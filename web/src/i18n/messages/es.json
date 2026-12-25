@@ -11866,6 +11866,11 @@
             "message": "No se pudo copiar el enlace."
           }
         }
+      },
+      "agentMenu": {
+        "label": "Agente",
+        "newChat": "Nuevo chat con {agent}",
+        "stop": "Dejar de usar {agent}"
       }
     },
     "banners": {
@@ -12047,6 +12052,9 @@
         },
         "manageSkills": {
           "label": "Gestionar habilidades"
+        },
+        "agentsGroup": {
+          "label": "Agentes"
         }
       },
       "microphoneButton": {
@@ -14193,6 +14201,11 @@
       "questionName": "Una pregunta",
       "previous": "Solicitud anterior ({position} de {count})",
       "next": "Siguiente solicitud ({position} de {count})"
+    },
+    "agentHandoff": {
+      "noAccess": "No puedes usar este agente. Selecciona Dejar de usar en el menú del agente del título del chat o pide a su propietario que lo comparta contigo.",
+      "projectChat": "Un chat de proyecto no puede enviar un mensaje a un agente.",
+      "oneAgent": "Un mensaje solo puede nombrar a un agente."
     }
   },
   "common": {

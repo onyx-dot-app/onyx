@@ -11866,6 +11866,11 @@
             "message": "Could not copy the link."
           }
         }
+      },
+      "agentMenu": {
+        "label": "Agent",
+        "newChat": "New Chat with {agent}",
+        "stop": "Stop Using {agent}"
       }
     },
     "banners": {
@@ -12047,6 +12052,9 @@
         },
         "manageSkills": {
           "label": "Manage skills"
+        },
+        "agentsGroup": {
+          "label": "Agents"
         }
       },
       "microphoneButton": {
@@ -14193,6 +14201,11 @@
       "questionName": "A question",
       "previous": "Previous request ({position} of {count})",
       "next": "Next request ({position} of {count})"
+    },
+    "agentHandoff": {
+      "noAccess": "You cannot use this agent. Select Stop Using in the agent menu of the chat title, or ask the agent's owner to share it with you.",
+      "projectChat": "A project chat cannot send a message to an agent.",
+      "oneAgent": "A message can name only one agent."
     }
   },
   "common": {

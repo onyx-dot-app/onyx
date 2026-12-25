@@ -18,7 +18,7 @@ export type { ChatSearchFilters } from "@/lib/tools/types";
 import type { TagSelection } from "@/lib/searchFilters/types";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
-import { useActiveAgent } from "@/lib/agents/hooks";
+import { useActiveAgent, useSessionAgent } from "@/lib/agents/hooks";
 import { toast } from "@opal/layouts";
 import { useAgentIntegrationIds } from "@/lib/integrations/hooks";
 import { useUser } from "@/providers/UserProvider";
@@ -147,6 +147,16 @@ const handedOffConfigurations = new Map<string, ChatConfiguration>();
 
 function chatKey(chatSessionId: string): string {
   return `${STORAGE_PREFIX}:chat:${chatSessionId}`;
+}
+
+/** A chat's choices for an agent that is not its own. The chat saves one tool
+ * list, for its own agent, so a chip agent's choices stay in this tab. */
+function chipChatKey(chatSessionId: string, agentId: number): string {
+  return `${STORAGE_PREFIX}:agent:${agentId}:chat:${chatSessionId}`;
+}
+
+function isChipChatKey(key: string): boolean {
+  return key.startsWith(`${STORAGE_PREFIX}:agent:`);
 }
 
 /** Whether this key names a chat that exists, which is the only kind kept. */
@@ -705,6 +715,8 @@ export interface ToolConfigurationHandle {
    * integration of the agent.
    */
   allowed: ToolOptionsEntry[] | null;
+  /** The agent whose tools `allowed` names. */
+  agentId: number | undefined;
 
   /**
    * Whether writes land yet: the composer's key has resolved and its
@@ -784,7 +796,14 @@ export function useToolConfiguration(
 ): ToolConfigurationHandle {
   const appPosition = useAppPosition();
   const activeAgent = useActiveAgent();
+  const sessionAgent = useSessionAgent();
   const t = useTranslations("actions");
+  const chipAgentId =
+    newChatWithAgentId === undefined &&
+    activeAgent !== undefined &&
+    activeAgent.id !== sessionAgent?.id
+      ? activeAgent.id
+      : null;
 
   const key = useMemo(() => {
     // A composer for a chat that the URL does not describe says which agent it
@@ -795,23 +814,32 @@ export function useToolConfiguration(
     }
 
     const chatSessionId = appPosition.chat();
-    if (chatSessionId !== null) return chatKey(chatSessionId);
+    if (chatSessionId !== null) {
+      return chipAgentId === null
+        ? chatKey(chatSessionId)
+        : chipChatKey(chatSessionId, chipAgentId);
+    }
 
+    // A bookmark names the first agent; the choices follow the chip after.
     const agentId = appPosition.agent();
-    if (agentId !== null) return `${STORAGE_PREFIX}:new:${agentId}`;
+    if (agentId !== null) {
+      return `${STORAGE_PREFIX}:new:${activeAgent?.id ?? agentId}`;
+    }
 
     if (activeAgent === undefined) return null;
     const projectId = appPosition.project();
     return projectId === null
       ? `${STORAGE_PREFIX}:new:${activeAgent.id}`
       : `${STORAGE_PREFIX}:new:${activeAgent.id}:${projectId}`;
-  }, [newChatWithAgentId, appPosition, activeAgent]);
+  }, [newChatWithAgentId, appPosition, activeAgent, chipAgentId]);
 
   const { user } = useUser();
   const signedIn = user !== null && !user.is_anonymous_user;
   const configAgentId = newChatWithAgentId ?? activeAgent?.id;
   const chatSessionId =
-    newChatWithAgentId === undefined ? appPosition.chat() : null;
+    newChatWithAgentId === undefined && chipAgentId === null
+      ? appPosition.chat()
+      : null;
   // The server's copy of an existing chat's options, undefined until its
   // details load, and the user's edits that the server has not confirmed.
   // The store holds both for every composer, so a remount or a chat switch
@@ -882,6 +910,13 @@ export function useToolConfiguration(
         : { key, configuration: { ...previous.configuration, approvalMode } }
     );
   }, [key, storageUserId]);
+
+  // A chip agent's choices last for the tab, so returning to it keeps them.
+  useEffect(() => {
+    if (entry.key !== null && isChipChatKey(entry.key)) {
+      writeConfiguration(entry.key, entry.configuration);
+    }
+  }, [entry]);
 
   useEffect(() => {
     if (
@@ -1062,8 +1097,13 @@ export function useToolConfiguration(
   // change picks the configuration up.
   const handOffTo = useCallback(
     (newChatSessionId: string) =>
-      handedOffConfigurations.set(chatKey(newChatSessionId), configuration),
-    [configuration]
+      chipAgentId === null
+        ? handedOffConfigurations.set(chatKey(newChatSessionId), configuration)
+        : writeConfiguration(
+            chipChatKey(newChatSessionId, chipAgentId),
+            configuration
+          ),
+    [configuration, chipAgentId]
   );
 
   const handOffToNewChatWith = useCallback(
@@ -1101,6 +1141,7 @@ export function useToolConfiguration(
       // not sent.
       isIntegrationEnabled: (integrationId: number) =>
         integrationIds === null || integrationIds.includes(integrationId),
+      agentId: activeAgent?.id,
       allowed:
         activeAgent === undefined
           ? null

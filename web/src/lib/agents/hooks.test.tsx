@@ -1,8 +1,16 @@
 import { act, deferred, renderHook } from "@tests/setup/test-utils";
 import { SeedContext } from "@/lib/dev/hooks";
 import { agents as examples } from "@/lib/dev/catalogExamples";
-import { useActiveAgent, useAgents, usePinnedAgents } from "@/lib/agents/hooks";
+import {
+  setAgentChip,
+  useActiveAgent,
+  useAgentChip,
+  useAgents,
+  useNewChatChipLifetime,
+  usePinnedAgents,
+} from "@/lib/agents/hooks";
 import { pinAgents } from "@/lib/agents/svc";
+import { useAppPosition } from "@/lib/navigation/hooks";
 import { useUser } from "@/providers/UserProvider";
 import type { UserResolution } from "@/providers/UserProvider";
 import type { MinimalAgent } from "@/lib/agents/types";
@@ -193,10 +201,10 @@ it("limits example agents to preview lists and never saves example pins", async 
 });
 
 let mockAgentPath = "/app";
+let mockAgentParam = String(examples[1]!.id);
 jest.mock("@opal/navigation", () => ({
   ...jest.requireActual("@opal/navigation"),
-  useSearchParams: () =>
-    new URLSearchParams({ agentId: String(examples[1]!.id) }),
+  useSearchParams: () => new URLSearchParams({ agentId: mockAgentParam }),
   usePathname: () => mockAgentPath,
 }));
 jest.mock("@/lib/settings/hooks", () => ({ useSettings: () => ({}) }));
@@ -217,4 +225,104 @@ it("resolves a preview URL only in the app chat", () => {
   mockAgentPath = "/nrf";
   rerender();
   expect(result.current).toBe(agents[0]);
+});
+
+let mockIncognito = false;
+jest.mock("@/providers/IncognitoProvider", () => ({
+  useIncognitoOptional: () => ({ incognitoEnabled: mockIncognito }),
+}));
+
+it("hides a bookmarked agent while incognito, and brings it back after", () => {
+  signedIn("resolved", []);
+  mockAgentPath = "/app";
+  const { result, rerender } = renderHook(() => useActiveAgent(), {
+    wrapper: ({ children }) => (
+      <SeedContext.Provider value={{ agents: examples }}>
+        {children}
+      </SeedContext.Provider>
+    ),
+  });
+  expect(result.current).toBe(examples[1]);
+  mockIncognito = true;
+  rerender();
+  expect(result.current).toBe(agents[0]);
+  mockIncognito = false;
+  rerender();
+  expect(result.current).toBe(examples[1]);
+});
+
+it("offers no chip outside the app's chat pages, so the extension keeps its agent", () => {
+  signedIn("resolved", []);
+  mockAgentParam = String(agents[1]!.id);
+  try {
+    mockAgentPath = "/app";
+    const { result, rerender } = renderHook(() => useActiveAgent());
+    expect(result.current).toBe(agents[1]);
+    mockAgentPath = "/nrf";
+    rerender();
+    expect(result.current).toBe(agents[0]);
+  } finally {
+    mockAgentParam = String(examples[1]!.id);
+    mockAgentPath = "/app";
+  }
+});
+
+it("starts each visit to a new agent chat from the URL's agent", () => {
+  signedIn("resolved", []);
+  const [session, a, b] = agents;
+  mockAgentParam = String(a!.id);
+  try {
+    const { result, rerender } = renderHook(() => {
+      const chip = useAgentChip();
+      useNewChatChipLifetime(chip.key);
+      return { key: chip.key, current: useActiveAgent() };
+    });
+    const visit = (agent: MinimalAgent) => {
+      mockAgentParam = String(agent.id);
+      rerender();
+    };
+    expect(result.current.current).toBe(a);
+
+    act(() => setAgentChip(result.current.key, b!.id));
+    expect(result.current.current).toBe(b);
+
+    act(() => setAgentChip(result.current.key, null));
+    expect(result.current.current).toBe(session);
+
+    visit(b!);
+    expect(result.current.current).toBe(b);
+    visit(a!);
+    expect(result.current.current).toBe(a);
+    visit(b!);
+    visit(a!);
+    expect(result.current.current).toBe(a);
+  } finally {
+    mockAgentParam = String(examples[1]!.id);
+    act(() => setAgentChip(null, null));
+  }
+});
+
+it("New Session on the same URL drops a new chat's agent pick", () => {
+  signedIn("resolved", []);
+  const [session, a] = agents;
+  mockAgentParam = "";
+  try {
+    const { result } = renderHook(() => {
+      const chip = useAgentChip();
+      useNewChatChipLifetime(chip.key);
+      return {
+        key: chip.key,
+        current: useActiveAgent(),
+        position: useAppPosition(),
+      };
+    });
+    act(() => setAgentChip(result.current.key, a!.id));
+    expect(result.current.current).toBe(a);
+
+    act(() => result.current.position.openNewSession());
+    expect(result.current.current).toBe(session);
+  } finally {
+    mockAgentParam = String(examples[1]!.id);
+    act(() => setAgentChip(null, null));
+  }
 });

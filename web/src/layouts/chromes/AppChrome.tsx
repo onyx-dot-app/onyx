@@ -11,11 +11,7 @@ import {
 } from "react";
 import AppPage from "@/views/AppPage";
 import SharedAppPageLoader from "@/views/SharedAppPageLoader";
-import {
-  RootLayout,
-  RootLayoutRightPanelSlotContext,
-  Section,
-} from "@opal/layouts";
+import { RootLayout, RootLayoutRightPanelSlotContext } from "@opal/layouts";
 import { cn, copyText, markdown } from "@opal/utils";
 import { INTERACTIVE_SELECTOR } from "@/lib/utils";
 import { useAppBackground } from "@/providers/AppBackgroundProvider";
@@ -26,13 +22,11 @@ import { useProjectsContext } from "@/lib/projects/providers";
 import useChatSessions from "@/hooks/useChatSessions";
 import { showErrorNotification } from "@/lib/sidebar/utils";
 import { endIncognitoSession } from "@/app/app/services/lib";
-import { useChatExportMenu, useChatSubagents } from "@/lib/chat/hooks";
-import { subagentName, useSubagentNavigation } from "@/lib/chat/subagents";
+import { useChatExportMenu } from "@/lib/chat/hooks";
 import ChatActivity from "@/sections/chat/ChatActivity";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import FrostedDiv from "@/refresh-components/FrostedDiv";
 import {
-  Badge,
   Button,
   Dropdown,
   SelectButton,
@@ -57,7 +51,6 @@ import {
   getNewSessionNavigation,
   useAppPosition,
 } from "@/lib/navigation/hooks";
-import { useActiveProject } from "@/lib/projects/hooks";
 import {
   KeptPage,
   PendingRoute,
@@ -84,63 +77,7 @@ import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { HEADER_END_INSET, PANEL_TOGGLE_ROOM } from "@/lib/outputPanel/layout";
 import PlaygroundReadOnlyRegion from "@/sections/playground-trial/PlaygroundReadOnlyRegion";
 import ReadOnlyExplainer from "@/sections/playground-trial/ReadOnlyExplainer";
-import TitleCrumbs, { type TitleCrumb } from "@/layouts/chromes/TitleCrumbs";
-
-interface ChatTitleProps {
-  sessionId: string;
-  title: string;
-}
-
-/**
- * The chat's title, after its project when it is in one, and before the open
- * subagent: `project / chat / subagent`, as T3 Code. Each crumb but the last
- * links to its page.
- */
-function ChatTitle({ sessionId, title }: ChatTitleProps) {
-  const appPosition = useAppPosition();
-  const project = useActiveProject();
-  const tSubagent = useTranslations("chat.subagents.view");
-  const { shownId, hrefFor } = useSubagentNavigation();
-  const { agents } = useChatSubagents(sessionId);
-  const agent = shownId
-    ? agents.find((candidate) => candidate.id === shownId)
-    : undefined;
-
-  const crumbs: TitleCrumb[] = [
-    ...(project
-      ? [
-          {
-            key: "project",
-            label: project.name,
-            link: appPosition.linkToProject(project.id),
-            truncate: true,
-          },
-        ]
-      : []),
-    {
-      key: "chat",
-      label: title,
-      link: agent ? { href: hrefFor(null) } : undefined,
-      truncate: true,
-    },
-    ...(agent
-      ? [{ key: "subagent", label: subagentName(agent.path), truncate: false }]
-      : []),
-  ];
-
-  return (
-    <TitleCrumbs
-      crumbs={crumbs}
-      trailing={
-        agent ? (
-          <Section width="fit" height="fit" className="ms-1">
-            <Badge title={tSubagent("tag")} size={5} />
-          </Section>
-        ) : undefined
-      }
-    />
-  );
-}
+import ChatTitle from "@/layouts/chromes/ChatTitle";
 
 interface HeaderProps {
   /** Receives the title's place, which a shared chat fills. */
@@ -349,14 +286,11 @@ function Header({ titleSlotRef }: HeaderProps) {
                   </Dropdown>
                 )}
               {appPosition.isChat() &&
-                currentChatSession?.id === appPosition.chat() &&
-                currentChatSession.name && (
-                  <div className="min-w-0">
-                    <ChatTitle
-                      sessionId={currentChatSession.id}
-                      title={currentChatSession.name}
-                    />
-                  </div>
+                currentChatSession?.id === appPosition.chat() && (
+                  <ChatTitle
+                    sessionId={currentChatSession.id}
+                    title={currentChatSession.name}
+                  />
                 )}
               {appPosition.isSharedChat() && (
                 <div ref={titleSlotRef} className="flex-1 min-w-0 px-2" />

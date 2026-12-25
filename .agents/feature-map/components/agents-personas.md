@@ -284,7 +284,8 @@ read. `seed_pinned_personas_from_featured` runs once, at account creation.
   and would get other users' private featured agents. Seeding uses
   `is_public` directly (`build_seed_pinned_personas_stmt`).
 - **An agent mention hands off one turn** ([[core-chat-loop]] `turn-agent`).
-  The session's `persona_id` answers messages without one.
+  The session's `persona_id` answers messages without one. The web sends the
+  mention from its `@` chip ([[chat-frontend]] `agent-chip-is-composer-state`).
 
 ---
 

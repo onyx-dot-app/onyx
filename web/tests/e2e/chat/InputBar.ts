@@ -70,6 +70,13 @@ export class InputBar {
     );
   }
 
+  /** Types `@query` and picks agent `agentId` from the `@` menu. */
+  async pickAgent(query: string, agentId: number): Promise<void> {
+    await this.textbox.click();
+    await this.textbox.pressSequentially(`@${query}`);
+    await this.page.getByTestId(`agent-picker-row-${agentId}`).click();
+  }
+
   async fill(text: string): Promise<void> {
     await this.textbox.fill(text);
   }
@@ -339,6 +346,10 @@ export class InputBar {
 
   async expectText(text: string): Promise<void> {
     await expect(this.textbox).toContainText(text);
+  }
+
+  async expectNoText(text: string): Promise<void> {
+    await expect(this.textbox).not.toContainText(text);
   }
 
   async expectTileCount(count: number): Promise<void> {

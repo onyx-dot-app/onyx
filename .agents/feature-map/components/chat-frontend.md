@@ -60,6 +60,27 @@
   ([[skills]]): sent into the running response, they apply to that response.
   Pending submission takes no attached files and is unavailable in incognito
   and for anonymous users.
+- **A user hands messages to an agent with `@`.** A second `useEntryPicker`
+  in `sections/input/AppInputBar.tsx` (`AGENT_TRIGGER`) sets the chat's agent
+  chip (`useAgentChip`). The composer shows no chip. Each message sends an
+  `agent` mention until the user stops the agent. The chip's agent, else the
+  session's, is the one current agent (`useActiveAgent`): the new chat's
+  greeting, the chat title, starter prompts and model follow it, after an `@`
+  pick and after `/app?agentId=N`. The empty new chat names the agent only in
+  its greeting; New Session drops the pick. A chat with messages names the
+  agent in its title, `agent / chat`
+  (`layouts/chromes/ChatTitle.tsx:AgentCrumb`). The agent crumb opens a menu:
+  a new chat with the agent, and Stop Using, which clears the chip. The chat's
+  own agent offers no Stop Using. Under the greeting,
+  `app/app/components/AgentDescription.tsx` shows the agent's description and
+  its integrations as logo tags, from the composer's
+  `useAgentChatIntegrations` list. An answer by an agent
+  shows its name and avatar: a saved answer from
+  `ChatMessageDetail.persona_name`, a live one from its question's agent
+  mention. Onyx answers show no label. A message for an agent sent during a
+  response waits in the queue for its own turn. Projects, edits, incognito,
+  search and pages outside chat (the extension's new tab) offer no agents. Refusals map by error code
+  (`lib/chat/mentions.ts:agentRejection`).
 - **A user drives the chat from the keyboard.** Cmd/Ctrl+Shift+O starts a
   new session, Cmd/Ctrl+Shift+S folds the sidebar, Cmd/Ctrl+Shift+E opens or closes the shown chat's right panel (only while a chat is shown: the store keeps the last chat on other windows), Cmd/Ctrl+/ opens or closes the
   model picker, Alt+Up and Alt+Down open the previous or next Recents chat,
@@ -1567,7 +1588,7 @@ while a chat is open: it renders `SubagentView` in the ChatUI slot (no
 `ChatScrollContainer`, no `ChatFind`) and `SubagentBar` in place of
 `MultiModelSelector` and `AppInputBar`. The sidebar and right panel stay the
 parent chat's; subagents never open in the output panel. The header title
-reads `{chat title} / {subagent name}` (`layouts/chromes/AppChrome.tsx:ChatTitle`),
+reads `{chat title} / {subagent name}` (`layouts/chromes/ChatTitle.tsx`),
 and the chat title links back to the parent chat. It gives way first on a narrow screen.
 `sections/chat/SubagentView.tsx:SubagentView` renders the
 agent's conversation; the way back to the parent is the back button of the
@@ -2021,6 +2042,21 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     them from loaded rows only, so a switch never waits on the network. Rows
     use `lib/chat/rowIds.ts:messageRowId`.
 
+16. `agent-chip-is-composer-state` **The chip is composer state
+    (`web/src/lib/agents/hooks.ts:useAgentChip`).** The server keeps no
+    current agent. The store holds one chat's chip; the first send moves it
+    to the new chat id, and a reopened chat starts with its latest
+    question's agent (`AppPage`). A new chat's choice ends when its page
+    closes or the user selects New Session (`useNewChatChipLifetime`), so
+    each visit to `/app?agentId=N` starts with N and plain `/app` starts with
+    Onyx. A new chat is created with `useSessionAgent`, never
+    the chip's agent. An edit or a regeneration resends its question's own
+    agent mention. A handoff turn does not save the chat's model. The chat's
+    saved tool list belongs to its own agent: a chip agent keeps its tool
+    choices in the tab (`lib/tools/hooks.ts:chipChatKey`), and a send to any
+    other agent carries no allow-list. A late chat creation moves the chip
+    only if no composer picked an agent since the send.
+
 ---
 
 ## Decisions
@@ -2070,7 +2106,7 @@ Opening or deleting the chat clears its record. Signing out clears all records.
 - [[chat-persistence]]: session reads, replay packets, branch and pick
   endpoints, feedback, sharing and incognito teardown.
 - [[citations]]: marker resolution inside the answer.
-- [[agents-personas]]: the active agent from `agentId`.
+- [[agents-personas]]: the session agent and the chip's agent.
 - [[projects]]: `ProjectsProvider` and project context.
 - [[llm-providers]]: `useLlmManager` and model capabilities.
 - [[file-store-and-user-files]]: `beginUpload` and attached files.

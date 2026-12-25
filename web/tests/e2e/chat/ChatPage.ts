@@ -152,6 +152,39 @@ export class ChatPage {
     return this.aiMessages.nth(index);
   }
 
+  /** The Onyx logo of the empty chat's welcome screen. */
+  get onyxWelcome(): Locator {
+    return this.page.getByTestId("onyx-logo");
+  }
+
+  /** The agent name of an agent's welcome screen. */
+  get agentWelcome(): Locator {
+    return this.page.getByTestId("agent-name-display");
+  }
+
+  /** The agent crumb of the chat title: the agent that answers the next
+   * messages. */
+  get titleAgent(): Locator {
+    return this.page.getByTestId("chat-title-agent");
+  }
+
+  /** Stops the chat's `@` agent from the chat title, so Onyx answers again. */
+  async stopUsingAgent(): Promise<void> {
+    await this.titleAgent.click();
+    await this.page.getByRole("menuitem", { name: /^Stop Using / }).click();
+  }
+
+  starterPrompt(text: string): Locator {
+    return this.page.getByText(text, { exact: true });
+  }
+
+  answerAgent(index = 0): Locator {
+    return this.messageRows
+      .filter({ has: this.aiMessages })
+      .nth(index)
+      .getByTestId("answer-agent");
+  }
+
   private firstRunStep(): Locator {
     return this.messageRows.last().locator("[data-run-step-id]").first();
   }

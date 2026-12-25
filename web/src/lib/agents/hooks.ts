@@ -2,9 +2,11 @@
 import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
 
-import { usePathname, useSearchParams } from "@opal/navigation";
+import { usePathname } from "@opal/navigation";
+import { useIncognitoOptional } from "@/providers/IncognitoProvider";
 import useSWR, { useSWRConfig } from "swr";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { create } from "zustand";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import {
   DefaultAssistantConfiguration,
@@ -21,7 +23,11 @@ import { pinAgents } from "@/lib/agents/svc";
 import type { ChatSession } from "@/app/app/types";
 import { useUser } from "@/providers/UserProvider";
 import type { UserResolution } from "@/providers/UserProvider";
-import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
+import {
+  subscribeNewSessionNavigation,
+  useAppPosition,
+} from "@/lib/navigation/hooks";
+import { useActiveProject } from "@/lib/projects/hooks";
 import { DEFAULT_AGENT_ID } from "@/lib/constants";
 import { useSettings } from "@/lib/settings/hooks";
 import useChatSessions from "@/hooks/useChatSessions";
@@ -285,7 +291,8 @@ export function usePinChatAgent() {
 }
 
 /**
- * The agent this chat is running on. There is no agent-less chat — every
+ * The agent of the chat session: it answers each message that names no
+ * agent (see {@link useAgentChip}). There is no agent-less chat — every
  * message is sent against one, and a plain chat is the Assistant, sent
  * explicitly as `personaId: 0`. So this answers whenever any agent is
  * available, and `undefined` means the list has not loaded or nothing is
@@ -293,12 +300,7 @@ export function usePinChatAgent() {
  *
  * Resolution, first match wins:
  *
- * 1. the agent the location names — the open session's, or the URL's. These
- *    are disjoint in practice: `AGENT_ID` is stripped from the URL the moment
- *    a chat opens (`PARAMS_TO_SKIP` in `app/app/services/lib.tsx`). The session
- *    wins anyway, for a hand-written URL carrying both — the messages already
- *    on screen came from the session's agent, and the URL's would mislabel
- *    them.
+ * 1. the open session's agent. The URL's agent (`?agentId=N`) is the chip's.
  * 2. the Assistant, when eligible — the plain-chat default
  * 3. the first pinned agent. A new user's pins are seeded from the featured
  *    agents at account creation, which is what "Set featured agents to help new
@@ -309,30 +311,28 @@ export function usePinChatAgent() {
  * "Always Start with an Agent" (`disable_default_assistant`) is a constraint,
  * not a preference: with it on the Assistant is never a valid answer, so it
  * leaves the candidate set up front rather than being skipped at step 2. That
- * is what stops a stale `?agentId=0`, or a session created before the setting
- * was enabled, from routing back to it.
+ * is what stops a session created before the setting was enabled from
+ * routing back to it.
  *
  * An id that matches no eligible agent falls through, which is how a deleted,
  * inaccessible, or disabled agent degrades.
  *
  * This is a derivation, not state, so it re-resolves on navigation rather than
- * latching. Its inputs are shared — the URL, the open session, the SWR-backed
+ * latching. Its inputs are shared — the open session, the SWR-backed
  * agent list — with one exception: {@link usePinnedAgents} keeps an optimistic
  * copy per hook instance, so during the moment after a pin toggle two callers
  * can disagree on step 3. Steps 1 and 2 answer in every ordinary case.
  */
-export function useActiveAgent(): MinimalAgent | undefined {
+export function useSessionAgent(): MinimalAgent | undefined {
   const { agents } = useAgents();
   const path = usePathname();
   const seeds = useSeeds();
   const examples = path === "/app" ? seeds.agents : undefined;
   const { pinnedAgents } = usePinnedAgents();
   const settings = useSettings();
-  const searchParams = useSearchParams();
   const { currentChatSession } = useChatSessions();
 
   const assistantDisabled = settings.disable_default_assistant ?? false;
-  const urlAgentIdRaw = searchParams?.get(SEARCH_PARAM_NAMES.AGENT_ID);
   const sessionAgentId = currentChatSession?.persona_id;
 
   return useMemo(() => {
@@ -342,11 +342,9 @@ export function useActiveAgent(): MinimalAgent | undefined {
       ? agents.filter((agent) => agent.id !== DEFAULT_AGENT_ID)
       : agents;
 
-    const namedId =
-      sessionAgentId ?? (urlAgentIdRaw ? parseInt(urlAgentIdRaw) : undefined);
     const named =
-      eligible.find((agent) => agent.id === namedId) ??
-      examples?.find((agent) => agent.id === namedId);
+      eligible.find((agent) => agent.id === sessionAgentId) ??
+      examples?.find((agent) => agent.id === sessionAgentId);
     if (named) return named;
 
     const assistant = eligible.find((agent) => agent.id === DEFAULT_AGENT_ID);
@@ -356,14 +354,98 @@ export function useActiveAgent(): MinimalAgent | undefined {
       eligible.some((agent) => agent.id === pinnedAgent.id)
     );
     return pinned ?? eligible[0];
-  }, [
-    agents,
-    examples,
-    assistantDisabled,
-    pinnedAgents,
-    sessionAgentId,
-    urlAgentIdRaw,
-  ]);
+  }, [agents, examples, assistantDisabled, pinnedAgents, sessionAgentId]);
+}
+
+const useAgentChipStore = create<{
+  key: string | null;
+  agentId: number | null;
+}>(() => ({ key: null, agentId: null }));
+
+/** The chip's current choice. A new choice is a new object. */
+export function agentChipChoice(): object {
+  return useAgentChipStore.getState();
+}
+
+/** Sets the chip of the chat that `key` names; a null agent removes it. */
+export function setAgentChip(key: string | null, agentId: number | null) {
+  useAgentChipStore.setState({ key, agentId });
+}
+
+/** Removes the choice of a new chat's chip (the chat that `key` names, or
+ * any new chat), so the chip starts again from the URL's agent. A sent chat
+ * keeps its choice. */
+function resetNewChatChip(key?: string) {
+  const stored = useAgentChipStore.getState();
+  if (!stored.key?.startsWith("new:")) return;
+  if (key !== undefined && stored.key !== key) return;
+  setAgentChip(null, null);
+}
+
+/** A new chat's chip choice lasts while its page is open. The next visit to
+ * the same URL, or New Session on it, starts from the URL's agent again, as
+ * the first visit did. */
+export function useNewChatChipLifetime(key: string | null) {
+  useEffect(() => {
+    if (!key?.startsWith("new:")) return;
+    const unsubscribe = subscribeNewSessionNavigation(() =>
+      resetNewChatChip(key)
+    );
+    return () => {
+      unsubscribe();
+      resetNewChatChip(key);
+    };
+  }, [key]);
+}
+
+/** The chat's chip: the agent that the user picked with `@`. It answers the
+ * next messages in place of the session's, until the user stops it from the
+ * chat title. A bookmark (`?agentId=N`) starts with N. `key` is null in a project and outside the chat pages (the
+ * extension's new tab), which offer no agents. */
+export function useAgentChip(): {
+  key: string | null;
+  agent: MinimalAgent | undefined;
+  /** The user or a send set the chip in this chat. */
+  chosen: boolean;
+} {
+  const appPosition = useAppPosition();
+  const activeProject = useActiveProject();
+  const { agents } = useAgents();
+  const path = usePathname();
+  const seeds = useSeeds();
+  const sessionAgent = useSessionAgent();
+  const incognito = useIncognitoOptional()?.incognitoEnabled ?? false;
+  const stored = useAgentChipStore();
+  // Only the app's chat pages offer agents. Any other path that reads as a
+  // new session, such as the extension's new tab, keeps its own agent.
+  const key =
+    activeProject !== null || path !== "/app"
+      ? null
+      : (appPosition.chat() ??
+        (appPosition.isNewSession() || appPosition.isAgent()
+          ? `new:${appPosition.agent()}`
+          : null));
+  const agentId = stored.key === key ? stored.agentId : appPosition.agent();
+  const agent = [
+    ...agents,
+    ...(path === "/app" ? (seeds.agents ?? []) : []),
+  ].find((agent) => agent.id === agentId && agent.id !== DEFAULT_AGENT_ID);
+  return {
+    key,
+    agent:
+      key !== null && !incognito && agent?.id !== sessionAgent?.id
+        ? agent
+        : undefined,
+    chosen: stored.key === key,
+  };
+}
+
+/** The current agent: the chip's, else the session's. It answers the next
+ * message. The new chat's greeting, the chat title, the starter prompts,
+ * model, tools, `/` menu and the sidebar's highlight follow it. */
+export function useActiveAgent(): MinimalAgent | undefined {
+  const sessionAgent = useSessionAgent();
+  return useAgentChip().agent ?? sessionAgent;
 }
 
 export function useAgentLabels() {

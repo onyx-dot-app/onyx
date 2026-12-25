@@ -1524,3 +1524,47 @@ test("live DevChatTools still hides the latest footer while queued follow-up wor
     expect(screen.getByTestId("AgentMessage/toolbar")).toBeVisible();
   });
 });
+
+test.each([false, true])(
+  "an answer shows its saved agent when the viewer cannot load it (multi-model: %s)",
+  async (multiModel) => {
+    const budget = { id: 9, name: "Budget Agent", uploaded_image_id: "gone" };
+    useChatSessionStore.getState().updateSessionData("session", {
+      messageTree: new Map<number, Message>([
+        [
+          1,
+          {
+            ...question,
+            childrenNodeIds: multiModel ? [2, 3] : [2],
+            latestChildNodeId: 2,
+          },
+        ],
+        [
+          2,
+          {
+            ...savedAnswer(2, "Budget answer", "Test model", multiModel),
+            agent: budget,
+          },
+        ],
+        ...(multiModel
+          ? ([
+              [
+                3,
+                {
+                  ...savedAnswer(3, "Other answer", "Other model", true),
+                  agent: budget,
+                },
+              ],
+            ] as [number, Message][])
+          : []),
+      ]),
+    });
+    render(<ChatUI {...props} />);
+    await act(async () => {});
+
+    const label = screen.getByTestId("answer-agent");
+    expect(label).toHaveTextContent("Budget Agent");
+    // Its image cannot load either, so the label shows the initial.
+    expect(label.querySelector("img")).toBeNull();
+  }
+);

@@ -11866,6 +11866,11 @@
             "message": "링크를 복사하지 못했습니다."
           }
         }
+      },
+      "agentMenu": {
+        "label": "에이전트",
+        "newChat": "{agent}와(과) 새 채팅",
+        "stop": "{agent} 사용 중지"
       }
     },
     "banners": {
@@ -12047,6 +12052,9 @@
         },
         "manageSkills": {
           "label": "스킬 관리"
+        },
+        "agentsGroup": {
+          "label": "에이전트"
         }
       },
       "microphoneButton": {
@@ -14193,6 +14201,11 @@
       "questionName": "질문",
       "previous": "이전 요청 ({count}개 중 {position}번째)",
       "next": "다음 요청 ({count}개 중 {position}번째)"
+    },
+    "agentHandoff": {
+      "noAccess": "이 에이전트를 사용할 수 없습니다. 채팅 제목의 에이전트 메뉴에서 사용 중지를 선택하거나 소유자에게 공유를 요청하세요.",
+      "projectChat": "프로젝트 채팅에서는 에이전트에게 메시지를 보낼 수 없습니다.",
+      "oneAgent": "메시지 하나에는 에이전트를 하나만 지정할 수 있습니다."
     }
   },
   "common": {

@@ -1,5 +1,6 @@
 import type { MemberIntegration } from "@/lib/integrations/types";
 import type { CaretText } from "@/lib/contentEditable";
+import type { MinimalAgent } from "@/lib/agents/types";
 
 export interface PickerSkill {
   kind: "skill";
@@ -21,11 +22,18 @@ export interface PickerIntegration {
   integration: MemberIntegration;
 }
 
-export type PickerEntry = PickerSkill | PickerIntegration;
+export interface PickerAgent {
+  kind: "agent";
+  agent: MinimalAgent;
+}
+
+export type PickerEntry = PickerSkill | PickerIntegration | PickerAgent;
 
 export interface PickerSections {
   skills: PickerSkill[];
   integrations: PickerIntegration[];
+  /** Only the `@` menu offers agents. */
+  agents?: PickerAgent[];
 }
 
 export interface PickerTrigger {
@@ -67,11 +75,17 @@ export function pickerEntryKey(entry: PickerEntry): string {
       return `skill:${entry.name}`;
     case "integration":
       return `integration:${entry.integration.id}`;
+    case "agent":
+      return `agent:${entry.agent.id}`;
   }
 }
 
-// Skills, then integrations; must match the popover's visual render order so
-// keyboard nav indices line up.
+// Skills, integrations, then agents; must match the popover's visual render
+// order so keyboard nav indices line up.
 export function flattenSections(sections: PickerSections): PickerEntry[] {
-  return [...sections.skills, ...sections.integrations];
+  return [
+    ...sections.skills,
+    ...sections.integrations,
+    ...(sections.agents ?? []),
+  ];
 }

@@ -11866,6 +11866,11 @@
             "message": "リンクをコピーできませんでした。"
           }
         }
+      },
+      "agentMenu": {
+        "label": "エージェント",
+        "newChat": "{agent} と新しいチャット",
+        "stop": "{agent} の使用を停止"
       }
     },
     "banners": {
@@ -12047,6 +12052,9 @@
         },
         "manageSkills": {
           "label": "スキルを管理"
+        },
+        "agentsGroup": {
+          "label": "エージェント"
         }
       },
       "microphoneButton": {
@@ -14193,6 +14201,11 @@
       "questionName": "質問",
       "previous": "前のリクエスト（{count} 件中 {position} 件目）",
       "next": "次のリクエスト（{count} 件中 {position} 件目）"
+    },
+    "agentHandoff": {
+      "noAccess": "このエージェントは使用できません。チャットタイトルのエージェントメニューで「使用を停止」を選択するか、所有者に共有を依頼してください。",
+      "projectChat": "プロジェクトのチャットではエージェントにメッセージを送信できません。",
+      "oneAgent": "1 つのメッセージで指定できるエージェントは 1 つだけです。"
     }
   },
   "common": {

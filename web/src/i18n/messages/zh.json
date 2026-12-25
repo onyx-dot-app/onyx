@@ -11866,6 +11866,11 @@
             "message": "无法复制链接。"
           }
         }
+      },
+      "agentMenu": {
+        "label": "智能体",
+        "newChat": "与 {agent} 新建聊天",
+        "stop": "停止使用 {agent}"
       }
     },
     "banners": {
@@ -12047,6 +12052,9 @@
         },
         "manageSkills": {
           "label": "管理技能"
+        },
+        "agentsGroup": {
+          "label": "智能体"
         }
       },
       "microphoneButton": {
@@ -14193,6 +14201,11 @@
       "questionName": "一个问题",
       "previous": "上一个请求（第 {position} 个，共 {count} 个）",
       "next": "下一个请求（第 {position} 个，共 {count} 个）"
+    },
+    "agentHandoff": {
+      "noAccess": "你无法使用此智能体。请在聊天标题的智能体菜单中选择“停止使用”，或请其所有者与你共享。",
+      "projectChat": "项目聊天不能向智能体发送消息。",
+      "oneAgent": "一条消息只能指定一个智能体。"
     }
   },
   "common": {
