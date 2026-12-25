@@ -794,7 +794,6 @@
             "label": "Choisissez le début de la période"
           }
         },
-        "description": "Exportez l'utilisation par utilisateur sous forme de ZIP de fichiers CSV. Les rapports se construisent en arrière-plan et restent disponibles ici.",
         "empty": {
           "description": "Aucun rapport pour l'instant. Choisissez une période et générez votre premier rapport."
         },
@@ -839,7 +838,6 @@
             "label": "système"
           }
         },
-        "title": "Rapports d'utilisation",
         "toasts": {
           "ready": "Rapport d'utilisation prêt.",
           "startFailed": "Échec du lancement de la génération du rapport : {message}",
@@ -848,6 +846,9 @@
         "failedRow": {
           "title": "La génération du rapport a échoué",
           "description": "Demandé le {time}. Générez un nouveau rapport pour réessayer."
+        },
+        "search": {
+          "item": "rapports"
         }
       },
       "slackChannelChart": {

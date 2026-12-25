@@ -794,7 +794,6 @@
             "label": "Wählen Sie den Beginn des Zeitraums"
           }
         },
-        "description": "Exportieren Sie die Nutzung pro Benutzer als ZIP mit CSV-Dateien. Berichte werden im Hintergrund erstellt und bleiben hier verfügbar.",
         "empty": {
           "description": "Noch keine Berichte. Wählen Sie einen Zeitraum und erstellen Sie Ihren ersten Bericht."
         },
@@ -839,7 +838,6 @@
             "label": "System"
           }
         },
-        "title": "Nutzungsberichte",
         "toasts": {
           "ready": "Nutzungsbericht ist fertig.",
           "startFailed": "Die Berichterstellung konnte nicht gestartet werden: {message}",
@@ -848,6 +846,9 @@
         "failedRow": {
           "title": "Berichterstellung fehlgeschlagen",
           "description": "Angefordert am {time}. Erstellen Sie einen neuen Bericht, um es erneut zu versuchen."
+        },
+        "search": {
+          "item": "Berichte"
         }
       },
       "slackChannelChart": {

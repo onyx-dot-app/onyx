@@ -136,6 +136,8 @@ export interface GridSearchInputProps {
   item?: string | RichStr;
   /** The field's accessible name. @default the placeholder */
   label?: string;
+  /** `"internal"` for a field inside a card, beside the card's action. */
+  variant?: "internal";
 }
 
 /**
@@ -180,6 +182,7 @@ export function GridSearchInput({
   onChange,
   item,
   label,
+  variant,
 }: GridSearchInputProps) {
   const { inputRef, onSearchKeyDown } = search;
   const placeholder = useGridSearchPlaceholder(item);
@@ -187,6 +190,7 @@ export function GridSearchInput({
     <InputTypeIn
       ref={inputRef}
       icon="search"
+      variant={variant}
       clearButton
       placeholder={placeholder}
       aria-label={label}

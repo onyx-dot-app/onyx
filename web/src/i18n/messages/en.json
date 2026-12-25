@@ -794,12 +794,11 @@
             "label": "Pick the start of the period"
           }
         },
-        "description": "Export per-user usage as a ZIP of CSV files. Reports build in the background and stay available here.",
         "empty": {
           "description": "No reports yet. Pick a period and generate your first one."
         },
         "generateButton": {
-          "label": "Generate report",
+          "label": "Generate Report",
           "pendingLabel": "Generating…"
         },
         "listError": {
@@ -839,7 +838,6 @@
             "label": "system"
           }
         },
-        "title": "Usage reports",
         "toasts": {
           "ready": "Usage report ready.",
           "startFailed": "Failed to start report generation: {message}",
@@ -848,6 +846,9 @@
         "failedRow": {
           "title": "Report generation failed",
           "description": "Requested {time}. Generate a new report to try again."
+        },
+        "search": {
+          "item": "reports"
         }
       },
       "slackChannelChart": {

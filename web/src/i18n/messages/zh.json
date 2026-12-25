@@ -794,7 +794,6 @@
             "label": "选择时间段的开始日期"
           }
         },
-        "description": "将每位用户的使用情况导出为包含 CSV 文件的 ZIP 压缩包。报告在后台生成，并保留在此处。",
         "empty": {
           "description": "暂无报告。选择一个时间段，生成第一份报告。"
         },
@@ -839,7 +838,6 @@
             "label": "系统"
           }
         },
-        "title": "使用报告",
         "toasts": {
           "ready": "使用报告已就绪。",
           "startFailed": "启动报告生成失败：{message}",
@@ -848,6 +846,9 @@
         "failedRow": {
           "title": "报告生成失败",
           "description": "请求时间：{time}。请生成新报告以重试。"
+        },
+        "search": {
+          "item": "报告"
         }
       },
       "slackChannelChart": {
