@@ -111,8 +111,10 @@ def fetch_run_feed(
     run_filter: CCPairRunFilter,
     page_num: int,
     page_size: int,
+    count_every_status: bool,
 ) -> RunFeed:
-    """The page of runs of ``kinds`` under ``run_filter``, newest first."""
+    """The page of runs of ``kinds`` under ``run_filter``, newest first. With
+    ``count_every_status``, the status counts ignore the status filter."""
     page = get_cc_pair_run_page(
         db_session,
         kinds,
@@ -131,7 +133,9 @@ def fetch_run_feed(
     )
     resolved_at = get_resolution_times(db_session, page.order)
     superseded = get_superseded_runs(db_session, run_filter, page.order)
-    status_counts = count_cc_pair_runs_by_status_group(db_session, kinds, run_filter)
+    status_counts = count_cc_pair_runs_by_status_group(
+        db_session, kinds, run_filter, with_status_filter=not count_every_status
+    )
     groups = run_filter.status_groups
     return RunFeed(
         page=page,

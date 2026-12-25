@@ -451,6 +451,30 @@ export interface ActivityPanelProps extends Partial<ActivityPanelLinks> {
   ref?: React.Ref<HTMLDivElement>;
 }
 
+/** A section's open runs under `narrowing`. Its list has the total when it lists exactly those (`listed`); only otherwise does the count poll on its own. Keeps the last count while a new one loads, so the tags do not blink. */
+function useHeaderCount(
+  scope: ActivityScope,
+  list: ActivitySectionState,
+  listed: boolean,
+  narrowing: ActivityNarrowing,
+  pollMs: number
+): number {
+  const asked = useActivityRunsCount(
+    scope,
+    [list.section],
+    narrowing,
+    !listed,
+    { refreshInterval: pollMs, keepPreviousData: true }
+  );
+  // A list that loads or failed can hold the total of its last narrowing.
+  const listTotal =
+    list.loaded && !list.isLoading && !list.failed ? list.total : null;
+  const count = listed ? listTotal : asked;
+  const [last, setLast] = useState(0);
+  if (count !== null && count !== last) setLast(count);
+  return count ?? last;
+}
+
 /** The scope's runs by level, in sections: open failures, open errors, running, the level's resolved runs a toggle away, then successes and cancels. */
 export default function ActivityPanel({
   scope,
@@ -496,8 +520,6 @@ export default function ActivityPanel({
   const [displayRef, displayed] = useIsDisplayed<HTMLDivElement>();
   const rootRef = useMemo(() => mergeRefs(ref, displayRef), [ref, displayRef]);
   const pollMs = displayed ? RUNS_POLL_MS : 0;
-  // The header counts poll like the feeds and keep the last count while a new range loads, so the tags do not blink.
-  const headerCountSwr = { refreshInterval: pollMs, keepPreviousData: true };
   const timeRange = {
     since: range?.since ?? null,
     until: range?.until ?? null,
@@ -520,22 +542,6 @@ export default function ActivityPanel({
     statusGroups,
   });
 
-  // The header counts every open failure and error the search would hide too.
-  const unsearched: ActivityNarrowing = { ...narrowing, q: "" };
-  const failureCount = useActivityRunsCount(
-    scope,
-    ["failures"],
-    unsearched,
-    true,
-    headerCountSwr
-  );
-  const errorCount = useActivityRunsCount(
-    scope,
-    ["errors"],
-    unsearched,
-    true,
-    headerCountSwr
-  );
   const open = {
     failures: useActivityItems(
       scope,
@@ -573,6 +579,22 @@ export default function ActivityPanel({
       feed(isShown("canceled"))
     ),
   };
+  // The header counts every open failure and error the search would hide too.
+  const unsearched: ActivityNarrowing = { ...narrowing, q: "" };
+  const failureCount = useHeaderCount(
+    scope,
+    open.failures,
+    isShown("failures") && search === "",
+    unsearched,
+    pollMs
+  );
+  const errorCount = useHeaderCount(
+    scope,
+    open.errors,
+    isShown("errors") && search === "" && errorStatusGroups === null,
+    unsearched,
+    pollMs
+  );
   // The run count each section's page was last asked at for a focus, so one page loads at a time.
   const focusPagedAt = useRef<Partial<Record<ActivitySection, number>>>({});
   // A focus request names an index run with open failures or errors, and an errors request any open error, so each shows the level, search and connectors that list both open sections, and a focus then pages to its run.
@@ -823,8 +845,8 @@ export default function ActivityPanel({
                   height="fit"
                 >
                   <ActivityCountTags
-                    failures={failureCount ?? 0}
-                    errors={errorCount ?? 0}
+                    failures={failureCount}
+                    errors={errorCount}
                   />
                   <SelectButton
                     icon={SvgFilter}

@@ -387,7 +387,9 @@ def get_cc_pair_runs(
         superseded=superseded,
         resolved=resolved,
     )
-    feed = fetch_run_feed(db_session, wanted, run_filter, page_num, page_size)
+    feed = fetch_run_feed(
+        db_session, wanted, run_filter, page_num, page_size, count_every_status=True
+    )
     return CCPairRunsResponse(
         items=feed.items,
         total_items=feed.total_items,
