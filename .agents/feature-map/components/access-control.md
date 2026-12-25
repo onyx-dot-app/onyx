@@ -153,6 +153,33 @@ hold an open ACL for them. A chunk missing from the output is dropped. If
 the function raises, every chunk of that source is dropped. Anonymous users get
 none of them.
 
+**Personal index re-check.** After the censoring above, the same function
+calls `ee/onyx/personal_index/recheck/run.py:run_personal_index_recheck`. A
+chunk whose document's only grant is the user's own user pair (`role = USER`)
+is kept only when the source answers GRANTED with the user's token
+(`ee/onyx/personal_index/recheck/selection.py:select_check_targets`, query in
+`ee/onyx/db/personal_index_recheck.py`). Answers are cached 10 minutes; the
+source calls run within `PERSONAL_INDEX_RECHECK_BUDGET_S`. Any other outcome
+drops the chunk and adds a `RecheckNotice` (no title or text) to the caller's
+list. REVOKED also goes to `ee/onyx/personal_index/revocation.py:handle_revoked`
+(exclusion set, revoke task). A hidden or non-granting own user pair drops the
+chunk with no call. A connector document with no pair row left (an orphan of a
+cleanup or connector deletion) drops too, and so does a document whose pair
+rows grant the user nothing in Postgres now (`CheckSelection.ungranted`: only
+stale chunks match it, for example after a revoke removed the user's row).
+User files, chat artifacts and federated results have no pair rows by design
+and skip the re-check. Paths that run it: the search pipeline (chat search, the
+search API, persona attached documents), admin search
+(`onyx/server/query_and_chat/query_backend.py:admin_search`, which also sends
+the exclusion set), the document endpoints (`server/documents/document.py`), open
+URL, the search tool's chunk expansion
+(`onyx/tools/tool_implementations/search/search_utils.py`), the postgres tool's
+document rows
+(`onyx/tools/tool_implementations/postgres/postgres_tool.py:_rechecked_rows`) and the suggested-question
+candidates (`server/features/suggested_questions/selection.py`). The rollout flag does not gate it: it fails closed. The
+exclusion set becomes a `must_not` on `document_id` in the OpenSearch query
+(`IndexFilters.excluded_document_ids`).
+
 **Hierarchy browsing** (`server/features/hierarchy/`) uses a database check,
 not the index filter. The CE implementation in `db/hierarchy.py` returns every
 non-stub node of the source. EE (`ee/onyx/db/hierarchy.py`) filters nodes by
@@ -219,6 +246,7 @@ user who can read a folder but not the folder above it can still browse to it.
    index. Callers are the search pipeline, search context expansion
    (`tools/tool_implementations/search/search_utils.py:_retrieve_adjacent_chunks`),
    the document chunk-info, size-info and content routes (`server/documents/document.py`),
+   admin search (`backend/onyx/server/query_and_chat/query_backend.py:admin_search`),
    and the Open URL tool. A new reader of indexed chunk text that skips it leaks
    Salesforce fields in EE.
 10. `acl-clause-size-limit` **The ACL clause is a separate `bool` clause** so
@@ -262,11 +290,6 @@ user who can read a folder but not the folder above it can still browse to it.
 
 - **CE tests do not cover EE ACLs.** A change verified only in the default CE
   dev setup has not tested group and external-group entries.
-- **Admin search does not censor.**
-  `onyx/server/query_and_chat/query_backend.py:admin_search` builds the admin's ACL
-  filter but returns chunk blurbs without `censor_chunks_for_user`
-  ([[#censor-every-chunk-reader]]). It needs full admin. The code does not say
-  whether censoring-only sources should apply to admins.
 - **The Slack federated lane has no ACL.** It is safe only while each search
   uses that user's own Slack token ([[federated-search]]). A new federated
   source needs its own reason, not a copy of that exception.

@@ -1,0 +1,202 @@
+"""Reads for the personal index retrieval re-check. The rules that turn these
+rows into check targets live in ee.onyx.personal_index.recheck.selection."""
+
+from collections.abc import Collection, Sequence
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import String, and_, any_, cast, or_, select
+from sqlalchemy.dialects import postgresql
+from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
+
+from onyx.configs.constants import DocumentSource
+from onyx.db.connector_credential_pair import (
+    build_user_acl_cc_pair_filter,
+    build_user_cc_pair_access_filter,
+    granting_cc_pair_clause,
+)
+from onyx.db.enums import AccessType, CCPairRole
+from onyx.db.models import (
+    Connector,
+    ConnectorCredentialPair,
+    Credential,
+    Document,
+    DocumentByConnectorCredentialPair,
+    PublicExternalUserGroup,
+)
+
+
+class DocumentGrantRow(BaseModel):
+    """One pair of one document, with what the re-check needs to decide
+    whether the pair grants the user the document outright."""
+
+    model_config = ConfigDict(frozen=True)
+
+    document_id: str
+    cc_pair_id: int
+    connector_id: int
+    credential_id: int
+    integration_id: int | None
+    role: CCPairRole
+    access_type: AccessType
+    hidden_from_chat: bool
+    credential_user_id: UUID | None
+    search_time_check: bool
+    # The pair may grant access now (granting_cc_pair_clause). Rows of every state are
+    # returned, so a document whose only link to the user is the user's own
+    # non-granting user pair still gets a target and drops.
+    is_granting: bool
+    # The pair is in the user's open set (build_user_cc_pair_access_filter).
+    is_open: bool
+    # The pair is in the user's ACL set (build_user_acl_cc_pair_filter).
+    is_acl: bool
+    # The document's ACL opens it to the user as the index ACL does (EE
+    # _get_access_for_documents): public, email, prior email, external group,
+    # a public external group, or a censoring-only source (the censor ran
+    # before the re-check).
+    document_acl_match: bool
+
+
+def _document_acl_match(
+    user_emails: Sequence[str],
+    external_group_ids: Sequence[str],
+    censoring_only_sources: Collection[DocumentSource],
+) -> ColumnElement[bool]:
+    public_external_group = (
+        select(1)
+        .where(
+            PublicExternalUserGroup.external_user_group_id
+            == any_(Document.external_user_group_ids)
+        )
+        .correlate(Document)
+        .exists()
+    )
+    clauses: list[ColumnElement[bool]] = [
+        Document.is_public.is_(True),
+        public_external_group,
+    ]
+    if censoring_only_sources:
+        clauses.append(Connector.source.in_(list(censoring_only_sources)))
+    if user_emails:
+        clauses.append(
+            Document.external_user_emails.overlap(
+                cast(postgresql.array(list(user_emails)), postgresql.ARRAY(String))
+            )
+        )
+    if external_group_ids:
+        clauses.append(
+            Document.external_user_group_ids.overlap(
+                cast(
+                    postgresql.array(list(external_group_ids)),
+                    postgresql.ARRAY(String),
+                )
+            )
+        )
+    return or_(*clauses)
+
+
+def get_document_grant_rows(
+    db_session: Session,
+    document_ids: Collection[str],
+    user_id: UUID | None,
+    user_emails: Sequence[str],
+    external_group_ids: Sequence[str],
+    censoring_only_sources: Collection[DocumentSource],
+) -> list[DocumentGrantRow]:
+    """Every pair of each document, in any state, in one query; ``is_granting``
+    says which pairs may grant now. A document with no row has no pair left.
+    ``user_id`` None is the anonymous user: only PUBLIC pairs are open to it, and only SYNC pairs
+    are in its ACL set. ``user_emails`` holds the user's email and prior
+    emails."""
+    if not document_ids:
+        return []
+    is_open: ColumnElement[bool] = (
+        build_user_cc_pair_access_filter(user_id)
+        if user_id is not None
+        else ConnectorCredentialPair.access_type == AccessType.PUBLIC
+    )
+    stmt = (
+        select(
+            DocumentByConnectorCredentialPair.id,
+            ConnectorCredentialPair.id,
+            ConnectorCredentialPair.connector_id,
+            ConnectorCredentialPair.credential_id,
+            Connector.integration_id,
+            ConnectorCredentialPair.role,
+            ConnectorCredentialPair.access_type,
+            ConnectorCredentialPair.hidden_from_chat,
+            Credential.user_id,
+            Connector.search_time_check,
+            granting_cc_pair_clause(),
+            is_open,
+            build_user_acl_cc_pair_filter(user_id),
+            _document_acl_match(
+                user_emails, external_group_ids, censoring_only_sources
+            ),
+        )
+        .select_from(DocumentByConnectorCredentialPair)
+        .join(
+            ConnectorCredentialPair,
+            and_(
+                DocumentByConnectorCredentialPair.connector_id
+                == ConnectorCredentialPair.connector_id,
+                DocumentByConnectorCredentialPair.credential_id
+                == ConnectorCredentialPair.credential_id,
+            ),
+        )
+        .join(Credential, Credential.id == ConnectorCredentialPair.credential_id)
+        .join(Connector, Connector.id == ConnectorCredentialPair.connector_id)
+        .join(Document, Document.id == DocumentByConnectorCredentialPair.id)
+        .where(DocumentByConnectorCredentialPair.id.in_(list(document_ids)))
+        .order_by(DocumentByConnectorCredentialPair.id, ConnectorCredentialPair.id)
+    )
+    return [
+        DocumentGrantRow(
+            document_id=document_id,
+            cc_pair_id=cc_pair_id,
+            connector_id=connector_id,
+            credential_id=credential_id,
+            integration_id=integration_id,
+            role=role,
+            access_type=access_type,
+            hidden_from_chat=hidden_from_chat,
+            credential_user_id=credential_user_id,
+            search_time_check=search_time_check,
+            is_granting=bool(granting),
+            is_open=bool(open_pair),
+            is_acl=bool(acl_pair),
+            document_acl_match=bool(acl_match),
+        )
+        for (
+            document_id,
+            cc_pair_id,
+            connector_id,
+            credential_id,
+            integration_id,
+            role,
+            access_type,
+            hidden_from_chat,
+            credential_user_id,
+            search_time_check,
+            granting,
+            open_pair,
+            acl_pair,
+            acl_match,
+        ) in db_session.execute(stmt).tuples()
+    ]
+
+
+def get_connectors_for_recheck(
+    db_session: Session, connector_ids: Collection[int]
+) -> dict[int, Connector]:
+    """The connectors of the check targets, to build their re-check
+    connectors and name them in notices."""
+    if not connector_ids:
+        return {}
+    return {
+        connector.id: connector
+        for connector in db_session.scalars(
+            select(Connector).where(Connector.id.in_(list(connector_ids)))
+        )
+    }

@@ -23442,6 +23442,29 @@ export interface components {
             type: "reasoning_start";
         };
         /**
+         * RecheckNotice
+         * @description Personal index: results of one connector that the re-check left out,
+         *     and why. It has no title, link or text, because the source did not
+         *     confirm that the user may read those documents.
+         */
+        RecheckNotice: {
+            source: components["schemas"]["DocumentSource"];
+            /** Connector Id */
+            connector_id: number;
+            /** Connector Name */
+            connector_name: string;
+            /** Integration Id */
+            integration_id: number;
+            reason: components["schemas"]["RecheckNoticeReason"];
+            /** Document Count */
+            document_count: number;
+        };
+        /**
+         * RecheckNoticeReason
+         * @enum {string}
+         */
+        RecheckNoticeReason: "UNKNOWN" | "CREDENTIAL_ERROR" | "REVOKED" | "NOT_CONNECTED";
+        /**
          * ReconciliationChoice
          * @description Opaque scope changes: the plan has no recommendation, so the admin must
          *     pick one of ``options``.
@@ -24975,6 +24998,11 @@ export interface components {
             time_filter_start?: string | null;
             /** Time Filter End */
             time_filter_end?: string | null;
+            /**
+             * Recheck Notices
+             * @default []
+             */
+            recheck_notices: components["schemas"]["RecheckNotice"][];
         };
         /** SearchToolQueriesDelta */
         SearchToolQueriesDelta: {
@@ -30355,6 +30383,8 @@ export type ReasoningDone = components['schemas']['ReasoningDone'];
 export type ReasoningEffort = components['schemas']['ReasoningEffort'];
 export type ReasoningEffortDefaultRequest = components['schemas']['ReasoningEffortDefaultRequest'];
 export type ReasoningStart = components['schemas']['ReasoningStart'];
+export type RecheckNotice = components['schemas']['RecheckNotice'];
+export type RecheckNoticeReason = components['schemas']['RecheckNoticeReason'];
 export type ReconciliationChoice = components['schemas']['ReconciliationChoice'];
 export type ReconciliationOption = components['schemas']['ReconciliationOption'];
 export type RecordedIntegrationMention = components['schemas']['RecordedIntegrationMention'];

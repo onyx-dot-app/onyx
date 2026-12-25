@@ -265,3 +265,35 @@ def test_keep_useful_chunks_drops_near_duplicates() -> None:
 )
 def test_looks_useful(content: str, useful: bool) -> None:
     assert selection.looks_useful(content) is useful
+
+
+def test_a_document_the_recheck_drops_is_not_a_candidate(
+    documents: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The personal index re-check (EE) leaves out a document whose source no
+    longer grants it to the person; the uploads fill the bucket."""
+    alice, bob = _people(documents, "alice@co.com", "bob@co.com")
+    calls: list[tuple[str, list[str]]] = []
+
+    selection_session = MagicMock(spec=Session)
+
+    def recheck(
+        user: User, document_ids: list[str], notices: None, *, db_session: Session
+    ) -> set[str]:
+        assert notices is None
+        assert db_session is selection_session
+        calls.append((user.email, document_ids))
+        return {d for d in document_ids if d != "alice-doc"}
+
+    monkeypatch.setattr(
+        selection, "fetch_ee_implementation_or_noop", lambda *_a: recheck
+    )
+
+    candidates = selection.choose_documents(selection_session, [alice, bob], set(), {})
+
+    assert calls == [("alice@co.com", ["alice-doc"]), ("bob@co.com", ["bob-doc"])]
+    assert [candidate.document_id for candidate in candidates] == [
+        "shared",
+        "alice-upload",
+        "bob-doc",
+    ]

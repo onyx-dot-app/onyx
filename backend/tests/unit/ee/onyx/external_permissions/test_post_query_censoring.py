@@ -13,7 +13,7 @@ from ee.onyx.external_permissions.post_query_censoring import (
     _post_query_chunk_censoring,
 )
 from onyx.configs.constants import DocumentSource
-from onyx.context.search.models import InferenceChunk
+from onyx.context.search.models import InferenceChunk, RecheckNotice
 from onyx.db.enums import AccessType
 
 _MODULE = "ee.onyx.external_permissions.post_query_censoring"
@@ -112,6 +112,12 @@ class TestPostQueryChunkCensoring:
                     f"{_MODULE}.get_source_perm_sync_config", return_value=sync_config
                 )
             )
+            self.recheck = stack.enter_context(
+                patch(
+                    f"{_MODULE}.run_personal_index_recheck",
+                    side_effect=lambda chunks, _user, _notices: chunks,
+                )
+            )
             yield
 
     def test_only_censored_documents_reach_the_censor(self) -> None:
@@ -151,3 +157,15 @@ class TestPostQueryChunkCensoring:
 
         assert result == chunks
         self.censor.assert_not_called()
+
+    def test_personal_index_recheck_runs_on_what_censoring_kept(self) -> None:
+        self.censor.return_value = [self.synced_1]
+        notices: list[RecheckNotice] = []
+        self.recheck.side_effect = lambda chunks, _user, _notices: chunks[1:]
+
+        result = _post_query_chunk_censoring(self.chunks, _user(), notices)
+
+        assert result == [self.slack, self.sf_public]
+        kept, _, passed_notices = self.recheck.call_args.args
+        assert kept == [self.synced_1, self.slack, self.sf_public]
+        assert passed_notices is notices
