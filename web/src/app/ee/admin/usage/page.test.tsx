@@ -1,5 +1,5 @@
 import { render, screen } from "@tests/setup/test-utils";
-import UsagePage from "@/app/ee/admin/performance/usage/page";
+import UsagePage from "@/app/ee/admin/usage/page";
 
 let mockPlayground = false;
 jest.mock("@/lib/settings/hooks", () => ({
