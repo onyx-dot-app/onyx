@@ -127,18 +127,14 @@ type LLMOverride struct {
 
 // ModelConfiguration is one model offered by an LLM provider.
 type ModelConfiguration struct {
-	ID                *int    `json:"id"`
-	Name              string  `json:"name"`
-	IsVisible         bool    `json:"is_visible"`
-	DisplayName       *string `json:"display_name"`
-	CustomDisplayName *string `json:"custom_display_name"`
+	ID          *int    `json:"id"`
+	Name        string  `json:"name"`
+	IsVisible   bool    `json:"is_visible"`
+	DisplayName *string `json:"display_name"`
 }
 
 // Label returns the human-readable name for the model.
 func (m ModelConfiguration) Label() string {
-	if m.CustomDisplayName != nil && *m.CustomDisplayName != "" {
-		return *m.CustomDisplayName
-	}
 	if m.DisplayName != nil && *m.DisplayName != "" {
 		return *m.DisplayName
 	}
