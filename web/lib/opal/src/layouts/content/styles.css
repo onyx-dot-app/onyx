@@ -32,7 +32,9 @@
   color: var(--content-foreground);
 }
 
-[data-content-color="default"] {
+/* The second attribute selector gives this rule the specificity of the
+   `:not()` rule above. With one, that rule wins and the icon stays text-04. */
+[data-content-color="default"][data-content-color] {
   --content-foreground-icon: var(
     --content-title-color,
     var(--content-status-color, var(--text-04))

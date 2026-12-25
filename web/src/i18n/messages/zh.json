@@ -16369,7 +16369,10 @@
         "label": "管理面板"
       },
       "agents": {
-        "title": "智能体"
+        "title": "智能体",
+        "empty": {
+          "text": "暂无固定的智能体"
+        }
       },
       "exploreAgents": {
         "label": "探索智能体"
@@ -16389,7 +16392,7 @@
       },
       "recents": {
         "empty": {
-          "text": "试着发送一条消息吧！您的对话历史将显示在这里。"
+          "text": "开始您的第一个会话，最近的历史记录将显示在这里"
         },
         "title": "最近"
       },
@@ -18114,7 +18117,7 @@
         "lastRun": "{status} · {time}"
       },
       "sidebarTitle": "自动化",
-      "noTasks": "没有自动化",
+      "noTasks": "暂无自动化",
       "loadFailed": "无法加载你的自动化。",
       "retry": "重试",
       "categories": {
