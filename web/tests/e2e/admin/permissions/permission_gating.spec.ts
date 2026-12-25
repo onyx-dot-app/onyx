@@ -767,7 +767,7 @@ test.describe("Permission gating: MANAGE_BOTS", () => {
 });
 
 test.describe("Permission gating: READ_QUERY_HISTORY", () => {
-  test("Admin panel /admin/performance/query-history is gated behind READ_QUERY_HISTORY", async ({
+  test("Admin panel /admin/query-history is gated behind READ_QUERY_HISTORY", async ({
     page,
     adminClient,
     testUserContext,
@@ -788,7 +788,7 @@ test.describe("Permission gating: READ_QUERY_HISTORY", () => {
       await adminClient.createChatSession(sessionDescription);
 
     try {
-      // Phase 1: Without READ_QUERY_HISTORY — /admin/performance/query-history should redirect to /app
+      // Phase 1: Without READ_QUERY_HISTORY — /admin/query-history should redirect to /app
       await page.context().clearCookies();
       await apiLogin(page, email, password);
       await page.goto(ADMIN_ROUTES.QUERY_HISTORY.path);
