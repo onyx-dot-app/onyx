@@ -9,6 +9,8 @@
  * without needing @jest-environment comments in every test file.
  */
 
+const { availableParallelism, loadavg } = require("node:os");
+
 // Packages that ship as ESM and must be transformed to CommonJS for Jest.
 // Add packages here when you encounter: "SyntaxError: Unexpected token 'export'".
 // Entries are regex fragments matched against the package name.
@@ -170,8 +172,17 @@ const sharedConfig = {
 // conversion on every machine. Workers inherit it.
 process.env.TZ = "America/Los_Angeles";
 
+// Other suites, type checks and dev stacks often run on the same machine. Past
+// its CPU count, more workers only make tests exceed their timeouts, so use the
+// CPUs that are free. Windows reports no load and gets half of the CPUs.
+function localWorkers() {
+  const cpus = availableParallelism();
+  const half = Math.max(1, Math.floor(cpus / 2));
+  return Math.min(half, Math.max(2, Math.floor(cpus - loadavg()[0])));
+}
+
 module.exports = {
-  maxWorkers: "50%",
+  maxWorkers: process.env.CI ? "50%" : localWorkers(),
   projects: [
     {
       displayName: "unit",
