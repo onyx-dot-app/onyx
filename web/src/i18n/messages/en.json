@@ -803,6 +803,21 @@
         "period": {
           "allTime": {
             "label": "All time"
+          },
+          "custom": {
+            "label": "Custom period…"
+          },
+          "last30Days": {
+            "label": "Last 30 days"
+          },
+          "last3Months": {
+            "label": "Last 3 months"
+          },
+          "last7Days": {
+            "label": "Last 7 days"
+          },
+          "today": {
+            "label": "Today"
           }
         },
         "row": {
@@ -833,27 +848,20 @@
         "search": {
           "item": "reports"
         },
-        "generateModal": {
-          "description": "The report builds in the background. A notification tells you when it is ready.",
-          "name": {
-            "title": "Name",
-            "placeholder": "Name the report",
-            "default": "Usage Report {period}"
-          },
-          "period": {
-            "title": "Period"
-          },
-          "submit": {
-            "label": "Generate",
-            "pendingLabel": "Starting…"
-          }
-        },
         "delete": {
           "confirm": {
             "title": "Delete Report",
             "description": "{name} and its ZIP file are deleted. You cannot undo this.",
             "submit": "Delete",
             "submitting": "Deleting…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "Pick the end of the period"
+          },
+          "pickStart": {
+            "label": "Pick the start of the period"
           }
         }
       },
@@ -15501,8 +15509,7 @@
       "oneDay": "1D",
       "oneMonth": "1M",
       "sevenDays": "7D",
-      "threeMonths": "3M",
-      "allTime": "All Time"
+      "threeMonths": "3M"
     },
     "divider": {
       "viewAll": "View All"

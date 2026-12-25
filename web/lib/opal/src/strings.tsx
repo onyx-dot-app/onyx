@@ -54,7 +54,6 @@ export type OpalStrings = {
   dateRangeOneMonth: string;
   dateRangeThreeMonths: string;
   dateRangeCustom: string;
-  dateRangeAllTime: string;
   dateRangeChooseCustom: string;
   dateRangeCustomRange: (from: string, to: string) => string;
   time: string;
@@ -228,7 +227,6 @@ export const defaultOpalStrings: OpalStrings = {
   dateRangeOneMonth: "1M",
   dateRangeThreeMonths: "3M",
   dateRangeCustom: "Custom",
-  dateRangeAllTime: "All Time",
   dateRangeChooseCustom: "Choose a custom range",
   dateRangeCustomRange: (from, to) => `Custom range: ${from} to ${to}`,
   time: "Time",

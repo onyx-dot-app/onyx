@@ -803,6 +803,21 @@
         "period": {
           "allTime": {
             "label": "كل الوقت"
+          },
+          "custom": {
+            "label": "فترة مخصصة…"
+          },
+          "last30Days": {
+            "label": "آخر 30 يومًا"
+          },
+          "last3Months": {
+            "label": "آخر 3 أشهر"
+          },
+          "last7Days": {
+            "label": "آخر 7 أيام"
+          },
+          "today": {
+            "label": "اليوم"
           }
         },
         "row": {
@@ -833,27 +848,20 @@
         "search": {
           "item": "التقارير"
         },
-        "generateModal": {
-          "description": "يُنشأ التقرير في الخلفية. يصلك إشعار عندما يصبح جاهزًا.",
-          "name": {
-            "title": "الاسم",
-            "placeholder": "سمِّ التقرير",
-            "default": "تقرير الاستخدام {period}"
-          },
-          "period": {
-            "title": "الفترة"
-          },
-          "submit": {
-            "label": "إنشاء",
-            "pendingLabel": "جارٍ البدء…"
-          }
-        },
         "delete": {
           "confirm": {
             "title": "حذف التقرير",
             "description": "سيُحذف {name} وملف ZIP الخاص به. لا يمكن التراجع عن ذلك.",
             "submit": "حذف",
             "submitting": "جارٍ الحذف…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "اختر نهاية الفترة"
+          },
+          "pickStart": {
+            "label": "اختر بداية الفترة"
           }
         }
       },
@@ -15501,8 +15509,7 @@
       "oneDay": "يوم",
       "oneMonth": "شهر",
       "sevenDays": "7 أيام",
-      "threeMonths": "3 أشهر",
-      "allTime": "كل الوقت"
+      "threeMonths": "3 أشهر"
     },
     "divider": {
       "viewAll": "عرض الكل"

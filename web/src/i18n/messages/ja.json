@@ -803,6 +803,21 @@
         "period": {
           "allTime": {
             "label": "全期間"
+          },
+          "custom": {
+            "label": "カスタム期間…"
+          },
+          "last30Days": {
+            "label": "過去 30 日間"
+          },
+          "last3Months": {
+            "label": "過去 3 か月間"
+          },
+          "last7Days": {
+            "label": "過去 7 日間"
+          },
+          "today": {
+            "label": "今日"
           }
         },
         "row": {
@@ -833,27 +848,20 @@
         "search": {
           "item": "レポート"
         },
-        "generateModal": {
-          "description": "レポートはバックグラウンドで作成されます。準備ができると通知が届きます。",
-          "name": {
-            "title": "名前",
-            "placeholder": "レポートに名前を付ける",
-            "default": "利用状況レポート {period}"
-          },
-          "period": {
-            "title": "期間"
-          },
-          "submit": {
-            "label": "生成",
-            "pendingLabel": "開始中…"
-          }
-        },
         "delete": {
           "confirm": {
             "title": "レポートを削除",
             "description": "{name} とその ZIP ファイルを削除します。この操作は元に戻せません。",
             "submit": "削除",
             "submitting": "削除中…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "期間の終了日を選択"
+          },
+          "pickStart": {
+            "label": "期間の開始日を選択"
           }
         }
       },
@@ -15501,8 +15509,7 @@
       "oneDay": "1日",
       "oneMonth": "1ヶ月",
       "sevenDays": "7日",
-      "threeMonths": "3ヶ月",
-      "allTime": "全期間"
+      "threeMonths": "3ヶ月"
     },
     "divider": {
       "viewAll": "すべて表示"

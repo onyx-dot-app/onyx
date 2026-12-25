@@ -16,7 +16,6 @@ formatted span (e.g. "Mar 3 – Apr 1"). The presets and calendar trigger share 
 | `disabled`      | `boolean`                    | `false` | Disables every preset and the custom trigger                                                      |
 | `tooltip`       | `string \| RichStr`          | —       | Shown on hover, in any state                                                                      |
 | `loading`       | `boolean`                    | `false` | Work behind the field is running: a spinner shows at the group's end, and the presets stay usable |
-| `allTime`       | `boolean`                    | `false` | Adds an "All Time" choice at the end. It sets `value` to `undefined`, which shows it as selected  |
 
 Inside `InputHorizontal` or `InputVertical`, the row's `disabled` also disables
 the picker, and its `disabledTooltip` replaces `tooltip` while disabled.

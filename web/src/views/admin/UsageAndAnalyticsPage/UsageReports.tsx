@@ -9,30 +9,26 @@ import React, {
   useState,
 } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Form, Formik } from "formik";
-import * as Yup from "yup";
+import { startOfDay, subDays } from "date-fns";
 import useSWR, { useSWRConfig } from "swr";
 import {
   AttachmentItemButton,
   Button,
+  Calendar,
   Card,
-  InputDateRangePicker,
-  InputTypeIn,
+  Dropdown,
   MessageCard,
   Text,
-  rangeForInclusiveDays,
   useCreateModal,
-  type DateRange,
+  type DropdownMenuItem,
+  type DropdownView,
 } from "@opal/components";
 import { useSearchableGrid } from "@opal/hooks";
-import {
-  ConfirmationModalLayout,
-  InputVertical,
-  Section,
-  toast,
-} from "@opal/layouts";
+import { ConfirmationModalLayout, Section, toast } from "@opal/layouts";
 import { PageLoader } from "@opal/loaders";
 import {
+  SvgCalendar,
+  SvgChevronLeft,
   SvgDownload,
   SvgDownloadCloud,
   SvgSpreadsheetFile,
@@ -56,9 +52,12 @@ import {
   usageReportDownloadUrl,
 } from "@/views/admin/UsageAndAnalyticsPage/svc";
 
+function presetPeriod(days: number): ReportPeriod {
+  const to = startOfDay(new Date());
+  return { range: { from: subDays(to, days - 1), to } };
+}
+
 const POLL_INTERVAL_MS = 3_000;
-// The backend's limit on a report name.
-const REPORT_NAME_MAX_LENGTH = 100;
 
 function isOpen(job: UsageReportJob): boolean {
   return job.status === "PENDING" || job.status === "STARTED";
@@ -221,145 +220,167 @@ function ReportRow({ report, justArrived }: ReportRowProps) {
   );
 }
 
-interface GenerateReportButtonProps {
+interface GenerateReportMenuProps {
   disabled: boolean;
   pending: boolean;
-  /** Starts the build. Resolves to false when the request failed. */
-  onGenerate: (period: ReportPeriod, displayName: string) => Promise<boolean>;
+  onGenerate: (period: ReportPeriod) => void;
 }
 
-interface GenerateReportValues {
-  name: string;
-  /** No range is all time. */
-  range: DateRange;
-}
-
-/**
- * The Generate Report button, and the modal that sets the report's name and
- * period. The name starts as one made from the period and follows the period
- * until the admin changes it.
- */
-function GenerateReportButton({
+function GenerateReportMenu({
   disabled,
   pending,
   onGenerate,
-}: GenerateReportButtonProps) {
+}: GenerateReportMenuProps) {
   const t = useTranslations("admin.analytics");
-  const locale = useLocale();
-  const modal = useCreateModal();
+  const [open, setOpen] = useState(false);
+  const calendarRef = useRef<HTMLDivElement>(null);
+  const [pendingStart, setPendingStart] = useState<Date | undefined>(undefined);
+  const [draftRange, setDraftRange] = useState<
+    { from: Date; to?: Date } | undefined
+  >(undefined);
 
-  function defaultName(range: DateRange): string {
-    return t("reports.generateModal.name.default", {
-      period: range
-        ? `${humanReadableFormat(range.from.toISOString(), locale)} – ${humanReadableFormat(
-            range.to.toISOString(),
-            locale
-          )}`
-        : t("reports.period.allTime.label"),
-    });
+  const allTimeLabel = t("reports.period.allTime.label");
+  const presetDays: { label: string; days: number }[] = [
+    { label: t("reports.period.today.label"), days: 1 },
+    { label: t("reports.period.last7Days.label"), days: 7 },
+    { label: t("reports.period.last30Days.label"), days: 30 },
+    { label: t("reports.period.last3Months.label"), days: 90 },
+  ];
+
+  function reset() {
+    setPendingStart(undefined);
+    setDraftRange(undefined);
   }
 
-  const initialRange = rangeForInclusiveDays(30);
+  const calendarView: DropdownView = {
+    items: [
+      {
+        kind: "action",
+        id: "back",
+        icon: SvgChevronLeft,
+        title: t("reports.period.custom.label"),
+        onSelect: (views) => {
+          reset();
+          views.pop();
+        },
+      },
+      {
+        kind: "custom",
+        id: "calendar",
+        keepOpen: true,
+        // ArrowRight steps into the calendar; its days take the keyboard
+        // from there.
+        onSecondary: () =>
+          calendarRef.current?.querySelector("button")?.focus(),
+        render: ({ props }) => (
+          <div
+            {...props}
+            role="menuitem"
+            tabIndex={-1}
+            ref={calendarRef}
+            // Escape from a focused day closes the list.
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setOpen(false);
+                reset();
+              }
+            }}
+          >
+            <Section
+              flexDirection="column"
+              justifyContent="start"
+              alignItems="stretch"
+              gap={0.25}
+              padding={0.5}
+              width="full"
+              height="fit"
+            >
+              <Text font="secondary-body" color="text-03">
+                {pendingStart
+                  ? t("reports.calendar.pickEnd.label")
+                  : t("reports.calendar.pickStart.label")}
+              </Text>
+              <Calendar
+                mode="range"
+                selected={draftRange}
+                onDayClick={(day) => {
+                  if (!pendingStart) {
+                    setDraftRange({ from: day });
+                    setPendingStart(day);
+                    return;
+                  }
+                  const from = day < pendingStart ? day : pendingStart;
+                  const to = day < pendingStart ? pendingStart : day;
+                  onGenerate({ range: { from, to } });
+                  setOpen(false);
+                  reset();
+                }}
+                numberOfMonths={1}
+                disabled={(date) => date > new Date()}
+              />
+            </Section>
+          </div>
+        ),
+      },
+    ],
+  };
+  const items: DropdownMenuItem[] = [
+    ...presetDays.map(
+      (preset): DropdownMenuItem => ({
+        kind: "action",
+        id: `preset-${preset.days}`,
+        title: preset.label,
+        onSelect: () => onGenerate(presetPeriod(preset.days)),
+      })
+    ),
+    {
+      kind: "action",
+      id: "all-time",
+      title: allTimeLabel,
+      onSelect: () => onGenerate({}),
+    },
+    {
+      kind: "group",
+      items: [
+        {
+          kind: "action",
+          id: "custom",
+          icon: SvgCalendar,
+          title: t("reports.period.custom.label"),
+          onSelect: (views) => views.push("calendar"),
+        },
+      ],
+    },
+  ];
+
   return (
-    <>
-      <modal.Provider>
-        <Formik<GenerateReportValues>
-          initialValues={{
-            name: defaultName(initialRange),
-            range: initialRange,
-          }}
-          validationSchema={Yup.object({
-            name: Yup.string().trim().required().max(REPORT_NAME_MAX_LENGTH),
-          })}
-          validateOnMount
-          onSubmit={async (values, { resetForm }) => {
-            const started = await onGenerate(
-              values.range ? { range: values.range } : {},
-              values.name.trim()
-            );
-            if (!started) return;
-            modal.toggle(false);
-            resetForm();
-          }}
+    <Dropdown
+      width={80}
+      align="end"
+      open={open}
+      onOpenChange={(nextOpen) => {
+        setOpen(nextOpen);
+        if (!nextOpen) reset();
+      }}
+    >
+      <Dropdown.Trigger asChild>
+        <Button
+          rightIcon={SvgDownloadCloud}
+          prominence="internal"
+          interaction={open ? "active" : "rest"}
+          disabled={disabled}
         >
-          {({
-            values,
-            handleChange,
-            handleBlur,
-            setFieldValue,
-            submitForm,
-            isSubmitting,
-            isValid,
-            touched,
-            errors,
-          }) => (
-            <Form>
-              <ConfirmationModalLayout
-                icon={SvgDownloadCloud}
-                title={t("reports.generateButton.label")}
-                description={t("reports.generateModal.description")}
-                onClose={() => modal.toggle(false)}
-                submit={
-                  <Button
-                    disabled={isSubmitting || !isValid}
-                    onClick={() => void submitForm()}
-                  >
-                    {isSubmitting
-                      ? t("reports.generateModal.submit.pendingLabel")
-                      : t("reports.generateModal.submit.label")}
-                  </Button>
-                }
-              >
-                <Section gap={4} alignItems="stretch">
-                  <InputVertical
-                    withLabel="name"
-                    title={t("reports.generateModal.name.title")}
-                  >
-                    <InputTypeIn
-                      name="name"
-                      placeholder={t("reports.generateModal.name.placeholder")}
-                      value={values.name}
-                      maxLength={REPORT_NAME_MAX_LENGTH}
-                      onChange={handleChange}
-                      onBlur={handleBlur}
-                      variant={
-                        touched.name && errors.name ? "error" : undefined
-                      }
-                    />
-                  </InputVertical>
-                  <InputVertical
-                    title={t("reports.generateModal.period.title")}
-                  >
-                    <InputDateRangePicker
-                      allTime
-                      value={values.range}
-                      onValueChange={(range) => {
-                        // A name that the admin did not change follows the period.
-                        if (values.name === defaultName(values.range)) {
-                          void setFieldValue("name", defaultName(range));
-                        }
-                        void setFieldValue("range", range);
-                      }}
-                    />
-                  </InputVertical>
-                </Section>
-              </ConfirmationModalLayout>
-            </Form>
-          )}
-        </Formik>
-      </modal.Provider>
-      <Button
-        rightIcon={SvgDownloadCloud}
-        prominence="internal"
-        interaction={modal.isOpen ? "active" : "rest"}
-        disabled={disabled}
-        onClick={() => modal.toggle(true)}
-      >
-        {pending
-          ? t("reports.generateButton.pendingLabel")
-          : t("reports.generateButton.label")}
-      </Button>
-    </>
+          {pending
+            ? t("reports.generateButton.pendingLabel")
+            : t("reports.generateButton.label")}
+        </Button>
+      </Dropdown.Trigger>
+      <Dropdown.Data
+        label={t("reports.generateButton.label")}
+        items={items}
+        views={{ calendar: calendarView }}
+      />
+    </Dropdown>
   );
 }
 
@@ -460,19 +481,12 @@ export default function UsageReports() {
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  async function requestReport(
-    period: ReportPeriod,
-    displayName: string
-  ): Promise<boolean> {
+  async function requestReport(period: ReportPeriod): Promise<void> {
     setRequesting(true);
     const abort = new AbortController();
     abortRef.current = abort;
     try {
-      const reportId = await generateUsageReport(
-        period,
-        displayName,
-        abort.signal
-      );
+      const reportId = await generateUsageReport(period, abort.signal);
       setRequestedReportId(reportId);
       setArrivedReportName(null);
       // Generation already started, so a failed refresh must not surface as
@@ -485,18 +499,17 @@ export default function UsageReports() {
         console.error("Failed to refresh the usage report list:", error);
       }
     } catch (error) {
-      if (abort.signal.aborted) return false;
+      if (abort.signal.aborted) return;
       console.error("Failed to start usage report generation:", error);
       const message =
         error instanceof Error
           ? error.message
           : t("reports.toasts.unknownError");
       toast.error(t("reports.toasts.startFailed", { message }));
-      return false;
+      return;
     } finally {
       if (!abort.signal.aborted) setRequesting(false);
     }
-    return true;
   }
 
   const orderedReports = useMemo(
@@ -537,12 +550,11 @@ export default function UsageReports() {
             item={t("reports.search.item")}
             variant="internal"
           />
-          {/* No gap: the open modal's form is a second child with no size. */}
-          <Section width="fit" shrink={false} gap={0}>
-            <GenerateReportButton
+          <Section width="fit" shrink={false}>
+            <GenerateReportMenu
               disabled={requesting || pending}
               pending={pending}
-              onGenerate={requestReport}
+              onGenerate={(period) => void requestReport(period)}
             />
           </Section>
         </Section>
