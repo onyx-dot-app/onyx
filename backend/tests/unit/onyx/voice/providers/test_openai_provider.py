@@ -1,9 +1,11 @@
+import asyncio
 import io
 import json
 import struct
 import wave
 from collections.abc import AsyncIterator
 from typing import Any, cast
+from unittest.mock import AsyncMock, Mock
 
 import aiohttp
 import pytest
@@ -222,3 +224,101 @@ async def test_close_after_cancelled_close_still_cleans_up() -> None:
 
     assert websocket.closed
     assert session.closed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("during_handshake", [True, False])
+@pytest.mark.parametrize("cancelled", [False, True])
+async def test_failed_streaming_connection_closes_allocated_resources(
+    monkeypatch: pytest.MonkeyPatch, during_handshake: bool, cancelled: bool
+) -> None:
+    """The factory never returns a transcriber when connection setup fails."""
+    session = Mock(spec=aiohttp.ClientSession)
+    websocket = Mock(spec=aiohttp.ClientWebSocketResponse)
+    session.ws_connect = AsyncMock(return_value=websocket)
+    websocket.send_str = AsyncMock()
+    failure = asyncio.CancelledError() if cancelled else ConnectionError("setup failed")
+    if during_handshake:
+        session.ws_connect.side_effect = failure
+    else:
+        websocket.send_str.side_effect = failure
+    monkeypatch.setattr(aiohttp, "ClientSession", lambda: session)
+
+    provider = OpenAIVoiceProvider(api_key="test")
+    with pytest.raises(type(failure)) as error:
+        await provider.create_streaming_transcriber()
+
+    assert error.value is failure
+    session.close.assert_awaited_once()
+    if during_handshake:
+        websocket.close.assert_not_awaited()
+    else:
+        websocket.close.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_failed_streaming_connection_closes_session_if_socket_close_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = Mock(spec=aiohttp.ClientSession)
+    websocket = Mock(spec=aiohttp.ClientWebSocketResponse)
+    session.ws_connect = AsyncMock(return_value=websocket)
+    failure = ConnectionError("setup failed")
+    websocket.send_str = AsyncMock(side_effect=failure)
+    websocket.close = AsyncMock(side_effect=RuntimeError("close failed"))
+    monkeypatch.setattr(aiohttp, "ClientSession", lambda: session)
+
+    provider = OpenAIVoiceProvider(api_key="test")
+    with pytest.raises(ConnectionError) as error:
+        await provider.create_streaming_transcriber()
+
+    assert error.value is failure
+    websocket.close.assert_awaited_once()
+    session.close.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_successful_streaming_connection_keeps_resources_open(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = Mock(spec=aiohttp.ClientSession)
+    websocket = Mock(spec=aiohttp.ClientWebSocketResponse)
+    session.ws_connect = AsyncMock(return_value=websocket)
+    websocket.send_str = AsyncMock()
+    monkeypatch.setattr(aiohttp, "ClientSession", lambda: session)
+    transcriber = OpenAIStreamingTranscriber(api_key="test")
+    receive_loop = AsyncMock()
+    monkeypatch.setattr(transcriber, "_receive_loop", receive_loop)
+
+    await transcriber.connect()
+    assert transcriber._receive_task is not None
+    await transcriber._receive_task
+
+    session.ws_connect.assert_awaited_once()
+    websocket.send_str.assert_awaited_once()
+    receive_loop.assert_awaited_once()
+    websocket.close.assert_not_awaited()
+    session.close.assert_not_awaited()
+
+    # Skip the manual commit in close(): the mock has already ended.
+    transcriber._closed = True
+    await transcriber.close()
+    websocket.close.assert_awaited_once()
+    session.close.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_failed_websocket_handshake_closes_real_client_session() -> None:
+    transcriber = OpenAIStreamingTranscriber(
+        api_key="test", api_base="not-a-websocket-url"
+    )
+    try:
+        # Invalid URL errors before making a network connection.
+        with pytest.raises(aiohttp.InvalidURL):
+            await transcriber.connect()
+
+        assert transcriber._session is not None
+        assert transcriber._session.closed
+    finally:
+        if transcriber._session is not None:
+            await transcriber._session.close()

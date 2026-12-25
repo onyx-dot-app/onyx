@@ -108,13 +108,6 @@ class OpenAIStreamingTranscriber(StreamingTranscriberProtocol):
         url = f"{ws_base}/v1/realtime?model={OPENAI_REALTIME_SESSION_MODEL}"
         headers = {"Authorization": f"Bearer {self.api_key}"}
 
-        try:
-            self._ws = await self._session.ws_connect(url, headers=headers)
-            self._logger.info("Connected to OpenAI Realtime API")
-        except Exception as e:
-            self._logger.error("Failed to connect to OpenAI Realtime API: %s", e)
-            raise
-
         # `session.type` must be `"realtime"`. GA has no transcription-only
         # session type on the WS — transcription is a side-effect configured
         # via `audio.input.transcription.model`. `"transcription"` here →
@@ -135,10 +128,29 @@ class OpenAIStreamingTranscriber(StreamingTranscriberProtocol):
                 },
             },
         }
-        await self._ws.send_str(json.dumps(config_message))
-        self._logger.info("Sent config for model: %s", self.model)
-
-        self._receive_task = asyncio.create_task(self._receive_loop())
+        try:
+            self._ws = await self._session.ws_connect(url, headers=headers)
+            self._logger.info("Connected to OpenAI Realtime API")
+            await self._ws.send_str(json.dumps(config_message))
+            self._logger.info("Sent config for model: %s", self.model)
+            self._receive_task = asyncio.create_task(self._receive_loop())
+        except (Exception, asyncio.CancelledError) as error:
+            self._logger.error("Failed to connect to OpenAI Realtime API: %s", error)
+            # The factory hasn't returned the transcriber yet, so the caller
+            # cannot close resources allocated during failed setup.
+            try:
+                if self._ws is not None:
+                    await self._ws.close()
+            except Exception:
+                self._logger.warning("Failed to close OpenAI WebSocket", exc_info=True)
+            finally:
+                try:
+                    await self._session.close()
+                except Exception:
+                    self._logger.warning(
+                        "Failed to close OpenAI client session", exc_info=True
+                    )
+            raise
 
     async def _receive_loop(self) -> None:
         """Background task to receive transcripts."""
