@@ -6,6 +6,7 @@ import time
 import uuid
 from collections.abc import Generator
 from contextlib import contextmanager
+from functools import cache
 from typing import Any, cast
 
 from slack_sdk import WebClient
@@ -527,16 +528,18 @@ def read_slack_thread(
     thread: str,
     client: WebClient,
 ) -> list[ThreadMessage]:
+    # Remembers a user without a name too. An exception is not cached: it ends the read.
+    @cache
+    def user_name(user_id: str | None) -> str | None:
+        return fetch_user_semantic_id_from_id(user_id, client)
+
     thread_messages: list[ThreadMessage] = []
     response = client.conversations_replies(channel=channel, ts=thread)
     replies = cast(dict, response.data).get("messages", [])
     for reply in replies:
         if "user" in reply and "bot_id" not in reply:
             message = reply["text"]
-            user_sem_id = (
-                fetch_user_semantic_id_from_id(reply.get("user"), client)
-                or "Unknown User"
-            )
+            user_sem_id = user_name(reply.get("user")) or "Unknown User"
             message_type = MessageType.USER
         else:
             blocks: Any
@@ -580,9 +583,7 @@ def read_slack_thread(
             else:
                 # Other bots are not counted as the LLM response which only comes from Onyx
                 message_type = MessageType.USER
-                bot_user_name = fetch_user_semantic_id_from_id(
-                    reply.get("user"), client
-                )
+                bot_user_name = user_name(reply.get("user"))
                 user_sem_id = bot_user_name or "Unknown" + " Bot"
 
                 message = reply.get("text")

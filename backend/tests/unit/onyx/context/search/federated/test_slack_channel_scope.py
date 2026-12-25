@@ -1,11 +1,13 @@
 """The connector's channel config decides which Slack results come back, with or
 without the workspace channel list. Chat searches run without it."""
 
+from collections import Counter
 from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from slack_sdk.errors import SlackApiError
 
 from onyx.context.search.federated import slack_search
 from onyx.context.search.models import ChunkIndexRequest, IndexFilters
@@ -126,3 +128,30 @@ def test_direct_message_search_adds_no_other_channel(
     assert set(kept) == expected
     queries = {call.kwargs["query"] for call in client.search_messages.call_args_list}
     assert queries == {"hello in:#eng"} | ({"hello"} if len(expected) > 1 else set())
+
+
+def test_bot_search_looks_up_each_channel_once() -> None:
+    """The bot searches without the workspace channel list. Private channels and
+    channels whose lookup fails stay hidden."""
+    client = _slack_client()
+    matches = client.search_messages.return_value.get.return_value["matches"]
+    client.search_messages.return_value.get.return_value = {"matches": matches * 3}
+    channels = {channel["id"]: channel for channel in _CHANNELS}
+
+    def conversations_info(channel: str) -> MagicMock:
+        if channel == "C3":
+            raise SlackApiError("ratelimited", {"error": "ratelimited"})
+        return MagicMock(data={"channel": {"is_channel": True, **channels[channel]}})
+
+    client.conversations_info.side_effect = conversations_info
+    with patch.object(slack_search, "WebClient", return_value=client):
+        result = slack_search.query_slack("hello", "xoxp-test", bot_token="xoxb-test")
+
+    kept = [message.metadata["channel"] for message in result.messages]
+    assert "secret" not in kept and "hr" not in kept and "mpdm-a--b-1" not in kept
+    assert kept[:2] == ["eng", "eng-infra"]
+    assert len(kept) + len(result.filtered_channels) == 3 * len(_CHANNELS)
+    lookups = Counter(
+        call.kwargs["channel"] for call in client.conversations_info.mock_calls
+    )
+    assert lookups == dict.fromkeys(channels, 1)
