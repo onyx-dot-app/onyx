@@ -14,6 +14,9 @@ from typing import Literal
 from .check_no_response_model import read_baseline
 
 _ROOT = Path(__file__).resolve().parents[2]
+# Every finding names one of these words, so a file without them needs no parse.
+_SOURCE_WORDS = re.compile(r"\b(?:sleep|skip|skipif)\b")
+_MARKER_TEXT = "test-flakes: allow"
 _MARKER = re.compile(r"^\s*#\s*test-flakes: allow\s+.*\w")
 Kind = Literal["sleep", "skip"]
 Finding = tuple[int, Kind, bool]
@@ -77,11 +80,15 @@ def python_findings(source: str) -> Iterator[Finding]:
         for alias in node.names
         if alias.name in {"time", "asyncio", "pytest"}
     )
-    marked = {
-        token.start[0]
-        for token in tokenize.generate_tokens(io.StringIO(source).readline)
-        if token.type == tokenize.COMMENT and _MARKER.match(token.string)
-    }
+    marked = (
+        {
+            token.start[0]
+            for token in tokenize.generate_tokens(io.StringIO(source).readline)
+            if token.type == tokenize.COMMENT and _MARKER.match(token.string)
+        }
+        if _MARKER_TEXT in source
+        else set()
+    )
     called = {id(node.func) for node in nodes if isinstance(node, ast.Call)}
     for node in nodes:
         if not isinstance(node, ast.Call | ast.Attribute | ast.Name):
@@ -109,7 +116,7 @@ def scan(root: Path) -> Iterator[tuple[str, Finding]]:
     paths = (root / "backend/tests").rglob("*.py")
     for path in sorted(paths):
         source = path.read_text(encoding="utf-8")
-        if any(word in source for word in ("sleep", "skip", "mark")):
+        if _SOURCE_WORDS.search(source):
             for finding in python_findings(source):
                 yield path.relative_to(root).as_posix(), finding
 

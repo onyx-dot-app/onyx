@@ -35,6 +35,9 @@ BASELINE_PATH = Path(__file__).resolve().with_name("user_load_permissions_baseli
 SCAN_ROOTS = ("backend/onyx", "backend/ee")
 ENTERPRISE_ROOT = "backend/ee/"
 _MARKER = re.compile(r"user-permissions:\s*needed\s*\(\s*\w")
+# Every load names both, so a file without them needs no parse.
+_USER = re.compile(r"\bUser\b")
+_LOAD = re.compile(r"\b(?:select|query)\b")
 _SKIP_NAME = "SKIP_USER_PERMISSIONS"
 _BASELINE_HEADER = """\
 # Per-file counts of User row loads that predate the check in
@@ -168,7 +171,7 @@ class _Finder:
 
 def find_violations(source: str) -> list[int]:
     """One-based line numbers of User row loads, one entry per load."""
-    if "User" not in source:
+    if not (_USER.search(source) and _LOAD.search(source)):
         return []
     finder = _Finder(*_marked_lines(source))
     finder.check(ast.parse(source))
