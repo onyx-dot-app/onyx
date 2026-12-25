@@ -17,9 +17,9 @@ import {
   FeedbackChart,
   SlackChannelChart,
   UsageChart,
-} from "@/views/admin/WorkspaceAnalyticsPage/AnalyticsCharts";
-import { PersonaMessagesChart } from "@/views/admin/WorkspaceAnalyticsPage/PersonaMessagesChart";
-import UsageReports from "@/views/admin/WorkspaceAnalyticsPage/UsageReports";
+} from "@/views/admin/UsageAndAnalyticsPage/AnalyticsCharts";
+import { PersonaMessagesChart } from "@/views/admin/UsageAndAnalyticsPage/PersonaMessagesChart";
+import UsageReports from "@/views/admin/UsageAndAnalyticsPage/UsageReports";
 
 const route = ADMIN_ROUTES.USAGE;
 
