@@ -58,6 +58,7 @@ from onyx.db.models import (
     FileRecord,
     IndexAttempt,
     IndexAttemptError,
+    NullFilteredString,
     User,
 )
 from onyx.db.models import Document as DbDocument
@@ -1531,15 +1532,17 @@ def update_docs_after_index_write__no_commit(
     """Also marks each document modified, so the metadata sync checks it."""
     if not states:
         return
-    # In id order, so two transactions that share documents cannot deadlock.
+    # In id order, so two transactions that share documents cannot deadlock. The
+    # key share form does not block the foreign key checks of a connector that
+    # links the same documents in another order.
     db_session.execute(
         select(DbDocument.id)
         .where(DbDocument.id.in_(states))
         .order_by(DbDocument.id)
-        .with_for_update()
+        .with_for_update(key_share=True)
     )
     written = values(
-        column("id", String),
+        column("id", NullFilteredString),
         column("doc_updated_at", DateTime(timezone=True)),
         column("doc_created_at", DateTime(timezone=True)),
         column("chunk_count", Integer),
@@ -1562,7 +1565,7 @@ def update_docs_after_index_write__no_commit(
             chunk_count=func.coalesce(
                 cast(written.c.chunk_count, Integer), DbDocument.chunk_count
             ),
-            last_modified=datetime.now(timezone.utc),
+            last_modified=later_last_modified(),
         )
         .execution_options(synchronize_session=False)
     )
@@ -1727,7 +1730,7 @@ def update_docs_content_hash__no_commit(
     if not ids_to_new_hash:
         return
     written = values(
-        column("id", String), column("content_hash", String), name="written"
+        column("id", NullFilteredString), column("content_hash", String), name="written"
     ).data(list(ids_to_new_hash.items()))
     db_session.execute(
         update(DbDocument)
@@ -1747,8 +1750,8 @@ def update_docs_source_info__no_commit(
     if not ids_to_source_info:
         return
     written = values(
-        column("id", String),
-        column("source_mime_type", String),
+        column("id", NullFilteredString),
+        column("source_mime_type", NullFilteredString),
         column("source_size_bytes", BigInteger),
         name="written",
     ).data(
