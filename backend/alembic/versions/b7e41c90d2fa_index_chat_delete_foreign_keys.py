@@ -9,24 +9,34 @@ delete and a user delete all delete messages.
 A NULL reference never matches that lookup. The columns that are often NULL get
 a partial index without those rows.
 
+Each index is built on its own, with a commit before the first one and after
+each one. The migration then never holds a lock on one table while it waits for
+another. Chat turns and deletes write these tables in different orders, and a
+transaction that kept the locks of all builds could deadlock with them. The
+commits make the earlier revisions of the run permanent, so a retry keeps each
+valid index and continues.
+
 Build method, for each table by its size:
 
-- A table under 128 MB gets a plain build in the migration transaction, in
-  with_bounded_lock_wait. This covers a new or a normal tenant schema. The build
-  takes less than a second, and writes to the table wait until the schema's
-  migration transaction commits. A concurrent build would wait for the older
+- A table under 128 MB gets a plain build in with_bounded_lock_wait. Writes to
+  that table wait for the build, which takes less than a second. Normal tenant
+  schemas take this path. A concurrent build would wait for the older
   transactions of all schemas in the database, for each index of each schema.
-- A larger table gets concurrent builds, after a commit, on an AUTOCOMMIT
-  connection. A large self-hosted deployment can hold tens of millions of rows
-  in chat_message, tool_call and the search doc links. Every chat turn writes
-  them, so users would notice a blocked write. The connection does not inherit
-  the tenant search_path, so its statements name the schema.
+- A larger table gets a concurrent build on an AUTOCOMMIT connection. A large
+  self-hosted deployment can hold tens of millions of rows in chat_message,
+  tool_call and the search doc links. Every chat turn writes them, so users
+  would notice a blocked write.
+
+The concurrent statements name the schema and use no session setting, because
+PgBouncer transaction pooling can run each one on another server connection.
+They need no lock_timeout: their SHARE UPDATE EXCLUSIVE lock blocks no reads or
+writes, also while it waits.
 
 chat_feedback, document_retrieval_feedback and memory_line_source grow only when
 a user rates an answer or a chat saves a memory, so they normally stay small.
 
 An interrupted concurrent build leaves an INVALID index. A retry drops it and
-builds it again, and keeps an index that is already valid.
+builds it again.
 
 Revision ID: b7e41c90d2fa
 Revises: 6df789784adb
@@ -48,7 +58,6 @@ branch_labels = None
 depends_on = None
 
 PLAIN_BUILD_MAX_BYTES = 128 * 1024 * 1024
-LOCK_TIMEOUT = "60s"
 
 # (table, column, whether the index leaves out NULL)
 _INDEXES = (
@@ -81,7 +90,7 @@ def _table_bytes(bind: sa.engine.Connection, table: str) -> int:
     ).scalar_one()
 
 
-def _build_in_transaction(
+def _build_plain(
     bind: sa.engine.Connection, table: str, column: str, skip_null: bool
 ) -> None:
     name = f"ix_{table}_{column}"
@@ -90,7 +99,7 @@ def _build_in_transaction(
         return
     if state is False:
         op.drop_index(name, table)
-    op.create_index(  # migration-design: allow blocking-index - runs only when the table is under PLAIN_BUILD_MAX_BYTES; chat turns write it
+    op.create_index(  # migration-design: allow blocking-index - table under 128 MB (chat_message: about 100k rows); written by chat turns, chat deletes, answer feedback and memory saves
         name,
         table,
         [column],
@@ -99,7 +108,7 @@ def _build_in_transaction(
 
 
 def _build_concurrently(
-    conn: sa.engine.Connection,
+    bind: sa.engine.Connection,
     quoted_schema: str,
     table: str,
     column: str,
@@ -107,53 +116,46 @@ def _build_concurrently(
 ) -> None:
     name = f"ix_{table}_{column}"
     qualified_name = f"{quoted_schema}.{name}"
-    state = _index_state(conn, qualified_name)
-    if state is True:
-        return
-    if state is False:
-        conn.exec_driver_sql(f"DROP INDEX CONCURRENTLY {qualified_name}")
     where = f" WHERE {column} IS NOT NULL" if skip_null else ""
-    conn.exec_driver_sql(
-        f"CREATE INDEX CONCURRENTLY {name} ON {quoted_schema}.{table} ({column}){where}"
-    )
+    with bind.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        state = _index_state(conn, qualified_name)
+        if state is True:
+            return
+        if state is False:
+            conn.exec_driver_sql(f"DROP INDEX CONCURRENTLY {qualified_name}")
+        conn.exec_driver_sql(
+            f"CREATE INDEX CONCURRENTLY {name} "
+            f"ON {quoted_schema}.{table} ({column}){where}"
+        )
+
+
+def _release_migration_locks() -> tuple[sa.engine.Connection, str]:
+    """Commits the migration transaction and returns (bind, quoted schema)."""
+    bind = op.get_bind()
+    schema: str = bind.execute(sa.text("SELECT current_schema()")).scalar_one()
+    bind.commit()
+    return bind, bind.dialect.identifier_preparer.quote_identifier(schema)
 
 
 def upgrade() -> None:
-    bind = op.get_bind()
-    large = []
-    for index in _INDEXES:
-        table, column, skip_null = index
+    bind, quoted_schema = _release_migration_locks()
+    for table, column, skip_null in _INDEXES:
         if _table_bytes(bind, table) > PLAIN_BUILD_MAX_BYTES:
-            large.append(index)
+            bind.commit()
+            _build_concurrently(bind, quoted_schema, table, column, skip_null)
             continue
         with_bounded_lock_wait(
             bind,
-            partial(_build_in_transaction, bind, table, column, skip_null),
+            partial(_build_plain, bind, table, column, skip_null),
             f"Building ix_{table}_{column}",
         )
-    if not large:
-        return
-
-    schema: str = bind.execute(sa.text("SELECT current_schema()")).scalar_one()
-    quoted_schema = bind.dialect.identifier_preparer.quote_identifier(schema)
-    # A concurrent build waits for this transaction's locks and snapshot.
-    bind.commit()
-    with bind.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-        conn.exec_driver_sql(f"SET lock_timeout = '{LOCK_TIMEOUT}'")
-        # A plain SET outlives the transaction, and the connection is pooled.
-        try:
-            for table, column, skip_null in large:
-                _build_concurrently(conn, quoted_schema, table, column, skip_null)
-        finally:
-            conn.exec_driver_sql("RESET lock_timeout")
+        bind.commit()
 
 
 def downgrade() -> None:
-    bind = op.get_bind()
-    for table, column, _ in reversed(_INDEXES):
-        name = f"ix_{table}_{column}"
-        with_bounded_lock_wait(
-            bind,
-            partial(op.drop_index, name, table_name=table, if_exists=True),
-            f"Dropping {name}",
-        )
+    bind, quoted_schema = _release_migration_locks()
+    with bind.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        for table, column, _ in reversed(_INDEXES):
+            conn.exec_driver_sql(
+                f"DROP INDEX CONCURRENTLY IF EXISTS {quoted_schema}.ix_{table}_{column}"
+            )
