@@ -81,6 +81,14 @@ interface RootLayoutRootProps {
 }
 
 function RootLayoutRoot({ children }: RootLayoutRootProps) {
+  // Locks the document (styles.css) before the frame's first paint. CSS alone
+  // needs `html:has()`, which restyles the whole page on each DOM change.
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute("data-opal-root-layout", "");
+    return () => root.removeAttribute("data-opal-root-layout");
+  }, []);
+
   return <div className="opal-root-layout">{children}</div>;
 }
 
