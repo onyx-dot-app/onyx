@@ -96,6 +96,11 @@ The staged batch file is the handoff and the recovery unit
 the `finally` block of `background/indexing/job_client.py:_initializer`; cleanup
 that must run there goes before the exit.
 
+On Linux, `SimpleJobClient` forks that process from a fork server, which imports
+the docfetching task module one time for each worker. So no module that this
+import reaches can start a thread or open a connection at import time. The process
+ends itself when the worker or the fork server dies. macOS uses spawn.
+
 **Two batch stores.** `file_store/document_batch_storage.py:DocumentBatchStorage`
 holds raw batches in the file store; they cross the task boundary and survive a
 crash. `StubBatchStorage` in the same module holds the stub batches of the

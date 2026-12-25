@@ -15,6 +15,7 @@ from onyx.background.celery.memory_monitoring import (
 )
 from onyx.background.celery.tasks.docfetching.worker_shutdown import (
     is_worker_shutting_down,
+    wait_for_worker_shutdown,
 )
 from onyx.background.celery.tasks.docprocessing.heartbeat import (
     start_heartbeat,
@@ -63,6 +64,9 @@ from onyx.utils.variable_functionality import global_version
 from shared_configs.configs import SENTRY_CELERY_TRACES_SAMPLE_RATE, SENTRY_DSN
 
 logger = setup_logger()
+
+WATCHDOG_POLL_SECONDS = 5.0
+SHUTDOWN_SIGNAL_GRACE_SECONDS = 2.0
 
 
 def _verify_indexing_attempt(
@@ -552,9 +556,13 @@ def docfetching_proxy_task(
             )
 
         while True:
-            sleep(5)
+            job.wait(timeout=WATCHDOG_POLL_SECONDS)
 
-            time.monotonic()
+            # supervisord sends SIGTERM to the process group, so the subprocess can
+            # end before this worker's handler sets the shutdown flag. Without the
+            # wait, a deploy marks the attempt failed instead of interrupted.
+            if job.status == "error":
+                wait_for_worker_shutdown(SHUTDOWN_SIGNAL_GRACE_SECONDS)
 
             # Worker shutting down (SIGTERM). Mark the attempt INTERRUPTED before
             # terminating so the subprocess can't write a competing status, then
