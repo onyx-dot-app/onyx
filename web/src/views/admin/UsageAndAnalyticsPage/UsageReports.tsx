@@ -37,7 +37,6 @@ import {
 } from "@opal/icons";
 import { humanReadableFormat, humanReadableFormatWithTime } from "@opal/time";
 import { GridSearchInput, SearchableListBody } from "@/lib/common/components";
-import { downloadFile } from "@/lib/download";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { UsageReportMetadata } from "@onyx-ai/shared/api";
@@ -105,8 +104,8 @@ interface ReportRowProps {
 }
 
 /**
- * A finished report. A click on the row or on its download button downloads
- * it. The title takes a name, and the trash button deletes the report.
+ * A finished report. Its download button saves the ZIP, its title takes a
+ * name, and its trash button deletes the report. The row itself does nothing.
  */
 function ReportRow({ report, justArrived }: ReportRowProps) {
   const t = useTranslations("admin.analytics");
@@ -187,18 +186,13 @@ function ReportRow({ report, justArrived }: ReportRowProps) {
         editable
         onTitleChange={rename}
         description={description}
-        aria-label={downloadLabel}
-        // The label names only the period, so two reports of one period need this.
-        aria-description={description}
-        onClick={() => downloadFile(report.report_name, { url: downloadUrl })}
-        // Lets the search field and the arrow keys find the row.
+        // Lets the search field and the arrow keys find the row's download
+        // button.
         data-usage-report=""
         rightChildren={
           // The default button size is as tall as the action slot.
           <Section flexDirection="row" gap={0} width="fit">
             <Button
-              // The row does the same, so the row is the tab stop.
-              tabIndex={-1}
               icon={SvgDownload}
               prominence="tertiary"
               tooltip={t("reports.row.downloadButton.tooltip")}
@@ -392,7 +386,7 @@ export default function UsageReports() {
   const search = useSearchableGrid({
     query: rawQuery,
     setQuery,
-    itemSelector: "[data-usage-report]",
+    itemSelector: "[data-usage-report] a",
   });
   const { gridRef } = search;
   const [requesting, setRequesting] = useState(false);
