@@ -44,27 +44,13 @@ interface MethodBadgeProps {
   method: SignInMethodSnapshot;
 }
 
-/**
- * What is not usual about a method. One badge at most: a method that the
- * user cannot use comes before a method that the user cannot remove.
- */
+/** Marks a method that an admin turned off for the workspace. */
 function MethodBadge({ method }: MethodBadgeProps) {
   const t = useTranslations("settings.signInMethods.badges");
-  if (method.turned_off) {
-    return (
-      <Badge
-        color="warning"
-        title={t("turnedOff.title")}
-        tooltip={t("turnedOff.tooltip")}
-      />
-    );
-  }
-  if (method.remove_blocked_by === "LAST_WAY_IN") {
-    return (
-      <Badge title={t("onlyMethod.title")} tooltip={t("onlyMethod.tooltip")} />
-    );
-  }
-  return null;
+  if (!method.turned_off) return null;
+  return (
+    <Badge title={t("turnedOff.title")} tooltip={t("turnedOff.tooltip")} />
+  );
 }
 
 /**

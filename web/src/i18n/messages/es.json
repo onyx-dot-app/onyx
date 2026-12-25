@@ -16171,10 +16171,6 @@
         "turnedOff": {
           "title": "Desactivado por un administrador",
           "tooltip": "Un administrador desactivó este método. No puedes iniciar sesión con él hasta que un administrador lo active."
-        },
-        "onlyMethod": {
-          "title": "Único método de inicio de sesión",
-          "tooltip": "Es tu única forma de iniciar sesión. No se puede quitar."
         }
       }
     }

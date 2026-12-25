@@ -16171,10 +16171,6 @@
         "turnedOff": {
           "title": "Désactivée par un administrateur",
           "tooltip": "Un administrateur a désactivé cette méthode. Vous ne pouvez pas vous connecter avec elle tant qu'un administrateur ne l'a pas activée."
-        },
-        "onlyMethod": {
-          "title": "Seule méthode de connexion",
-          "tooltip": "C'est votre seul moyen de connexion. Il ne peut pas être supprimé."
         }
       }
     }

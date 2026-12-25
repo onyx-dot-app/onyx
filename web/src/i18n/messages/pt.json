@@ -16171,10 +16171,6 @@
         "turnedOff": {
           "title": "Desativado por um administrador",
           "tooltip": "Um administrador desativou este método. Você não pode fazer login com ele até que um administrador o ative."
-        },
-        "onlyMethod": {
-          "title": "Único método de login",
-          "tooltip": "Esta é a sua única forma de fazer login. Não pode ser removida."
         }
       }
     }

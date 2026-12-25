@@ -16171,10 +16171,6 @@
         "turnedOff": {
           "title": "Turned Off by Admin",
           "tooltip": "An admin turned this method off. You cannot sign in with it until an admin turns it on."
-        },
-        "onlyMethod": {
-          "title": "Only Sign-In Method",
-          "tooltip": "This is your only way to sign in. It cannot be removed."
         }
       }
     }
