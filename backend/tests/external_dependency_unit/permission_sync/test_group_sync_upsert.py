@@ -1,6 +1,7 @@
 """The membership rows that a group sync writes, and what the write costs."""
 
 from collections.abc import Iterator
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
@@ -14,8 +15,13 @@ from ee.onyx.db.external_perm import (
 )
 from onyx.access.utils import build_ext_group_name_for_onyx
 from onyx.configs.constants import DocumentSource
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccountType
 from onyx.db.models import User, User__ExternalUserGroupId
+from onyx.db.users import (
+    _generate_ext_permissioned_user,
+    batch_add_ext_perm_user_if_not_exists,
+)
 from tests.external_dependency_unit.permission_sync.conftest import (
     create_test_connector_credential_pair,
     running_group_sync_attempt,
@@ -147,3 +153,43 @@ def test_new_email_in_two_letter_cases_adds_one_user(
         select(User.account_type).where(User.email == email)  # ty: ignore[invalid-argument-type]
     ).all()
     assert account_types == [AccountType.EXT_PERM_USER]
+
+
+def test_user_deleted_while_new_people_are_added_gets_no_membership(
+    db_session: Session, email_domain: str
+) -> None:
+    """The table has no foreign key to the user, so an id from before the
+    inserts stays as a row that belongs to nobody."""
+    cc_pair_id = create_test_connector_credential_pair(db_session, SOURCE).id
+    deleted, added = (f"{name}@{email_domain}" for name in ("deleted", "added"))
+    batch_add_ext_perm_user_if_not_exists(db_session, [deleted])
+
+    def delete_known_user_first(email: str) -> User:
+        with get_session_with_current_tenant() as other_session:
+            other_session.execute(delete(User).where(User.email == deleted))  # ty: ignore[invalid-argument-type]
+            other_session.commit()
+        return _generate_ext_permissioned_user(email)
+
+    with (
+        running_group_sync_attempt(db_session, cc_pair_id) as attempt_id,
+        patch(
+            "onyx.db.users._generate_ext_permissioned_user",
+            side_effect=delete_known_user_first,
+        ),
+    ):
+        upsert_external_groups(
+            db_session,
+            cc_pair_id,
+            [ExternalUserGroup(id="folder", user_emails=[deleted, added])],
+            SOURCE,
+            attempt_id,
+        )
+        member_ids = db_session.scalars(
+            select(User__ExternalUserGroupId.user_id).where(
+                User__ExternalUserGroupId.cc_pair_id == cc_pair_id
+            )
+        ).all()
+        added_ids = db_session.scalars(
+            select(User.id).where(User.email == added)  # ty: ignore[no-matching-overload]
+        ).all()
+        assert member_ids == added_ids
