@@ -80,7 +80,8 @@ def _reset_buffer_after_fork() -> None:
     _buffer.flusher = None
 
 
-os.register_at_fork(after_in_child=_reset_buffer_after_fork)
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_reset_buffer_after_fork)
 
 # Cloud shares the cluster across tenants and does not serve the page. The
 # PostgreSQL cache keeps set members without an expiry, so samples there would
