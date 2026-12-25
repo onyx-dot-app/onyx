@@ -31,8 +31,8 @@ from onyx.db.connector import delete_connector_row__no_commit, fetch_connector_b
 from onyx.db.connector_credential_pair import (
     add_deletion_failure_message,
     delete_connector_credential_pair__no_commit,
+    fetch_cc_pair_statuses_for_deletion_check,
     get_connector_credential_pair_from_id,
-    get_connector_credential_pairs,
 )
 from onyx.db.document import (
     count_documents_by_cc_pair_ids,
@@ -187,14 +187,13 @@ def check_for_connector_deletion_task(self: Task, *, tenant_id: str) -> bool | N
 
             r.set(OnyxRedisSignals.BLOCK_VALIDATE_CONNECTOR_DELETION_FENCES, 1, ex=300)
 
-        cc_pair_ids: list[int] = []
-        deleting_cc_pair_ids: set[int] = set()
         with get_session_with_current_tenant() as db_session:
-            cc_pairs = get_connector_credential_pairs(db_session)
-            for cc_pair in cc_pairs:
-                cc_pair_ids.append(cc_pair.id)
-                if cc_pair.status == ConnectorCredentialPairStatus.DELETING:
-                    deleting_cc_pair_ids.add(cc_pair.id)
+            cc_pair_statuses = fetch_cc_pair_statuses_for_deletion_check(db_session)
+        deleting_cc_pair_ids = {
+            cc_pair_id
+            for cc_pair_id, status in cc_pair_statuses.items()
+            if status == ConnectorCredentialPairStatus.DELETING
+        }
 
         # Tenant-work-gating hook: mark only when at least one cc_pair is in
         # DELETING status. Marking on bare cc_pair existence would keep
@@ -203,7 +202,7 @@ def check_for_connector_deletion_task(self: Task, *, tenant_id: str) -> bool | N
         if deleting_cc_pair_ids:
             maybe_mark_tenant_active(tenant_id, caller="connector_deletion")
 
-        for cc_pair_id in cc_pair_ids:
+        for cc_pair_id in cc_pair_statuses:
             with get_session_with_current_tenant() as db_session:
                 redis_connector = RedisConnector(tenant_id, cc_pair_id)
                 try:

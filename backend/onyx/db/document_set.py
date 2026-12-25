@@ -1,5 +1,4 @@
 from collections.abc import Sequence
-from typing import cast
 from uuid import UUID
 
 from sqlalchemy import Select, and_, delete, func, or_, select
@@ -11,7 +10,12 @@ from onyx.db.connector_credential_pair import (
     get_cc_pair_groups_for_ids,
     get_connector_credential_pairs,
 )
-from onyx.db.enums import AccessType, ConnectorCredentialPairStatus, Permission
+from onyx.db.enums import (
+    AccessType,
+    ConnectorCredentialPairStatus,
+    Permission,
+    SyncType,
+)
 from onyx.db.federated import create_federated_connector_document_set_mapping__no_commit
 from onyx.db.models import (
     Connector,
@@ -31,6 +35,7 @@ from onyx.db.scoped_permissions import (
     scoped_group_ids_subquery,
     within_managed_scope_clause,
 )
+from onyx.db.sync_record import has_running_sync_record
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.document_set.models import (
@@ -644,59 +649,23 @@ def delete_document_set_cc_pair_relationship__no_commit(
     return result.rowcount  # ty: ignore[unresolved-attribute]
 
 
-def fetch_document_sets(
-    user_id: UUID | None,  # noqa: ARG001
-    db_session: Session,
-    include_outdated: bool = False,
-) -> list[tuple[DocumentSetDBModel, list[ConnectorCredentialPair]]]:
-    """Return is a list where each element contains a tuple of:
-    1. The document set itself
-    2. All CC pairs associated with the document set"""
-    stmt = (
-        select(DocumentSetDBModel, ConnectorCredentialPair)
-        .join(
-            DocumentSet__ConnectorCredentialPair,
-            DocumentSetDBModel.id
-            == DocumentSet__ConnectorCredentialPair.document_set_id,
-            isouter=True,  # outer join is needed to also fetch document sets with no cc pairs
-        )
-        .join(
-            ConnectorCredentialPair,
-            ConnectorCredentialPair.id
-            == DocumentSet__ConnectorCredentialPair.connector_credential_pair_id,
-            isouter=True,  # outer join is needed to also fetch document sets with no cc pairs
+def fetch_document_set_ids_for_sync_check(db_session: Session) -> list[int]:
+    """The document sets that are out of date, and the ones with a running sync
+    record, which is stale when the set is up to date."""
+    return list(
+        db_session.scalars(
+            select(DocumentSetDBModel.id)
+            .where(
+                or_(
+                    DocumentSetDBModel.is_up_to_date.is_(False),
+                    has_running_sync_record(
+                        DocumentSetDBModel.id, SyncType.DOCUMENT_SET
+                    ),
+                )
+            )
+            .order_by(DocumentSetDBModel.id)
         )
     )
-    if not include_outdated:
-        stmt = stmt.where(
-            or_(
-                DocumentSet__ConnectorCredentialPair.is_current == True,  # noqa: E712
-                DocumentSet__ConnectorCredentialPair.is_current.is_(None),
-            )
-        )
-
-    results = cast(
-        list[tuple[DocumentSetDBModel, ConnectorCredentialPair | None]],
-        db_session.execute(stmt).all(),
-    )
-
-    aggregated_results: dict[
-        int, tuple[DocumentSetDBModel, list[ConnectorCredentialPair]]
-    ] = {}
-    for document_set, cc_pair in results:
-        if document_set.id not in aggregated_results:
-            aggregated_results[document_set.id] = (
-                document_set,
-                [cc_pair] if cc_pair else [],
-            )
-        else:
-            if cc_pair:
-                aggregated_results[document_set.id][1].append(cc_pair)
-
-    return [
-        (document_set, cc_pairs)
-        for document_set, cc_pairs in aggregated_results.values()
-    ]
 
 
 def fetch_all_document_sets_for_user(
