@@ -183,30 +183,44 @@ def load_files_from_zip(
                 yield file_info, subfile
 
 
+# Where the JSON object starts: after "#ONYX_METADATA=" or inside an HTML comment.
+_METADATA_HASHTAG_RE = re.compile(r"#ONYX_METADATA=(?=\{)")
+_METADATA_HTML_COMMENT_RE = re.compile(r"<!--\s*ONYX_METADATA=(?=\{)")
+_HTML_COMMENT_END_RE = re.compile(r"\s*-->")
+
+
 def _extract_onyx_metadata(line: str) -> dict | None:
     """
     Example: first line has:
         <!-- ONYX_METADATA={"title": "..."} -->
       or
         #ONYX_METADATA={"title":"..."}
+
+    The JSON is decoded in place rather than cut out with a pattern, so a "}"
+    inside a value or a nested object does not end it early.
     """
-    html_comment_pattern = r"<!--\s*ONYX_METADATA=\{(.*?)\}\s*-->"
-    hashtag_pattern = r"#ONYX_METADATA=\{(.*?)\}"
+    decoder = json.JSONDecoder()
 
-    html_comment_match = re.search(html_comment_pattern, line)
-    hashtag_match = re.search(hashtag_pattern, line)
+    for pattern, needs_comment_end in (
+        (_METADATA_HTML_COMMENT_RE, True),
+        (_METADATA_HASHTAG_RE, False),
+    ):
+        match = pattern.search(line)
+        if not match:
+            continue
+        # The HTML pattern can match text inside a hashtag value, so a
+        # failed candidate falls through to the next form.
+        try:
+            metadata, end = decoder.raw_decode(line, match.end())
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(metadata, dict):
+            continue
+        if needs_comment_end and not _HTML_COMMENT_END_RE.match(line, end):
+            continue
+        return metadata
 
-    if html_comment_match:
-        json_str = html_comment_match.group(1)
-    elif hashtag_match:
-        json_str = hashtag_match.group(1)
-    else:
-        return None
-
-    try:
-        return json.loads("{" + json_str + "}")
-    except json.JSONDecodeError:
-        return None
+    return None
 
 
 def read_text_file(
