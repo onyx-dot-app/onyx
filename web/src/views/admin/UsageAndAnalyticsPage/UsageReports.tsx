@@ -32,11 +32,11 @@ import { UsageReport } from "@/app/ee/admin/usage-and-analytics/types";
 import {
   ReportPeriod,
   UsageReportJob,
-} from "@/views/admin/WorkspaceAnalyticsPage/types";
+} from "@/views/admin/UsageAndAnalyticsPage/types";
 import {
   generateUsageReport,
   usageReportDownloadUrl,
-} from "@/views/admin/WorkspaceAnalyticsPage/svc";
+} from "@/views/admin/UsageAndAnalyticsPage/svc";
 
 function presetPeriod(days: number): ReportPeriod {
   const to = startOfDay(new Date());
