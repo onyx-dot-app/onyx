@@ -203,6 +203,8 @@ function ReportRow({ report, justArrived }: ReportRowProps) {
               tooltip={t("reports.row.downloadButton.tooltip")}
               aria-label={downloadLabel}
               href={downloadUrl}
+              // A file, not a page: without this the router opens the URL.
+              download={report.report_name}
             />
             <Button
               icon={SvgTrash}
