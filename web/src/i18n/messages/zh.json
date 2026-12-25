@@ -862,7 +862,7 @@
         },
         "pendingRow": {
           "cancelButton": {
-            "tooltip": "取消报告"
+            "tooltip": "取消生成报告"
           }
         }
       },

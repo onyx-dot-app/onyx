@@ -862,7 +862,7 @@
         },
         "pendingRow": {
           "cancelButton": {
-            "tooltip": "보고서 취소"
+            "tooltip": "보고서 생성 취소"
           }
         }
       },
