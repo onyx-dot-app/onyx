@@ -42,7 +42,10 @@ export class UsageReportsPage {
     await this.page
       .getByRole("button", { name: "Generate Report", exact: true })
       .click();
-    await this.page.getByRole("menuitem", { name: "All time" }).click();
+    await this.page.getByRole("switch", { name: "All Time" }).click();
+    await this.page
+      .getByRole("button", { name: "Generate", exact: true })
+      .click();
   }
 
   async expectCanGenerate(): Promise<void> {

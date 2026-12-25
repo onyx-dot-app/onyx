@@ -5,11 +5,12 @@ import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { InputDateRangePicker, MessageCard, Tabs } from "@opal/components";
 import { Section, SettingsLayouts } from "@opal/layouts";
+import { IconLoader } from "@opal/loaders";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { useSettings } from "@/lib/settings/hooks";
-import { useTimeRange } from "@/lib/usage/hooks";
+import { useTimeRange, useUsageReportBuilding } from "@/lib/usage/hooks";
 import { USAGE_TABS, parseUsageTab, type UsageTab } from "@/lib/usage/tabs";
 import PerUserUsagePanel from "@/views/admin/PerUserUsagePanel";
 import SystemUsagePanel from "@/views/admin/SystemUsagePanel";
@@ -34,6 +35,9 @@ export default function UsagePage() {
     parseUsageTab(searchParams.get("tab"))
   );
   const tabsId = useId();
+  // The Reports tab shows its own jobs. On the other tabs, the tab's spinner
+  // says that a report builds.
+  const reportBuilding = useUsageReportBuilding(tab !== "reports");
 
   // A shallow replace keeps the tab across a reload without a router navigation, which would refetch the page's data.
   function selectTab(value: string) {
@@ -77,6 +81,9 @@ export default function UsagePage() {
               <Tabs.Trigger
                 key={id}
                 value={id}
+                icon={
+                  id === "reports" && reportBuilding ? IconLoader : undefined
+                }
                 // The panel lives in the page body, outside this Tabs root.
                 id={`${tabsId}-tab-${id}`}
                 aria-controls={`${tabsId}-panel-${id}`}

@@ -9,28 +9,32 @@ import React, {
   useState,
 } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { startOfDay, subDays } from "date-fns";
 import useSWR, { useSWRConfig } from "swr";
 import {
   AttachmentItemButton,
   Button,
-  Calendar,
   Card,
-  Dropdown,
+  InputDateRangePicker,
+  InputSwitch,
+  InputTypeIn,
   MessageCard,
   Text,
-  type DropdownMenuItem,
-  type DropdownView,
+  useCreateModal,
 } from "@opal/components";
 import { useSearchableGrid } from "@opal/hooks";
-import { Section, toast } from "@opal/layouts";
+import {
+  ConfirmationModalLayout,
+  InputHorizontal,
+  InputVertical,
+  Section,
+  toast,
+} from "@opal/layouts";
 import { PageLoader } from "@opal/loaders";
 import {
-  SvgCalendar,
-  SvgChevronLeft,
   SvgDownload,
   SvgDownloadCloud,
   SvgSpreadsheetFile,
+  SvgTrash,
   SvgX,
 } from "@opal/icons";
 import { humanReadableFormat, humanReadableFormatWithTime } from "@opal/time";
@@ -38,35 +42,35 @@ import { GridSearchInput, SearchableListBody } from "@/lib/common/components";
 import { downloadFile } from "@/lib/download";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { UsageReport } from "@/app/ee/admin/usage-and-analytics/types";
+import type { UsageReportMetadata } from "@onyx-ai/shared/api";
+import { useTimeRange } from "@/lib/usage/hooks";
 import {
   ReportPeriod,
   UsageReportJob,
 } from "@/views/admin/UsageAndAnalyticsPage/types";
 import {
+  deleteUsageReport,
   generateUsageReport,
+  renameUsageReport,
   usageReportDownloadUrl,
 } from "@/views/admin/UsageAndAnalyticsPage/svc";
 
-function presetPeriod(days: number): ReportPeriod {
-  const to = startOfDay(new Date());
-  return { range: { from: subDays(to, days - 1), to } };
-}
-
 const POLL_INTERVAL_MS = 3_000;
+// The backend's limit on a report name.
+const REPORT_NAME_MAX_LENGTH = 100;
 
 function isOpen(job: UsageReportJob): boolean {
   return job.status === "PENDING" || job.status === "STARTED";
 }
 
 function periodLabel(
-  report: UsageReport,
+  report: UsageReportMetadata,
   allTimeLabel: string,
   locale: string
 ): string {
   return report.period_from
     ? `${humanReadableFormat(report.period_from, locale)} – ${humanReadableFormat(
-        report.period_to!,
+        report.period_to ?? report.period_from,
         locale
       )}`
     : allTimeLabel;
@@ -91,22 +95,58 @@ function PendingReportRow() {
   );
 }
 
-function requestorOf(report: UsageReport, systemLabel: string): string {
+function requestorOf(report: UsageReportMetadata, systemLabel: string): string {
   return report.requestor ?? systemLabel;
 }
 
 interface ReportRowProps {
-  report: UsageReport;
+  report: UsageReportMetadata;
   justArrived: boolean;
 }
 
-/** A finished report. A click on the row or on its button downloads it. */
+/**
+ * A finished report. A click on the row or on its download button downloads
+ * it. The title takes a name, and the trash button deletes the report.
+ */
 function ReportRow({ report, justArrived }: ReportRowProps) {
   const t = useTranslations("admin.analytics");
   const locale = useLocale();
-  const label = periodLabel(report, t("reports.period.allTime.label"), locale);
+  const { mutate } = useSWRConfig();
+  const deleteModal = useCreateModal();
+  const [deleting, setDeleting] = useState(false);
+  const period = periodLabel(report, t("reports.period.allTime.label"), locale);
+  const label = report.display_name ?? period;
   const downloadLabel = t("reports.row.downloadButton.ariaLabel", { label });
   const downloadUrl = usageReportDownloadUrl(report.report_name);
+  const details = {
+    requestor: requestorOf(report, t("reports.row.systemRequestor.label")),
+    time: humanReadableFormatWithTime(report.time_created, locale),
+  };
+
+  async function rename(next: string) {
+    try {
+      await renameUsageReport(report.report_name, next);
+      await mutate(SWR_KEYS.usageReport);
+    } catch (error) {
+      console.error("Failed to rename the usage report:", error);
+      toast.error(t("reports.toasts.renameFailed"));
+    }
+  }
+
+  async function remove() {
+    setDeleting(true);
+    try {
+      await deleteUsageReport(report.report_name);
+      await mutate(SWR_KEYS.usageReport);
+      deleteModal.toggle(false);
+    } catch (error) {
+      console.error("Failed to delete the usage report:", error);
+      toast.error(t("reports.toasts.deleteFailed"));
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   return (
     <div
       className={
@@ -115,200 +155,170 @@ function ReportRow({ report, justArrived }: ReportRowProps) {
           : undefined
       }
     >
+      <deleteModal.Provider>
+        <ConfirmationModalLayout
+          icon={SvgTrash}
+          title={t("reports.delete.confirm.title")}
+          onClose={() => deleteModal.toggle(false)}
+          submit={
+            <Button
+              variant="danger"
+              disabled={deleting}
+              onClick={() => void remove()}
+            >
+              {deleting
+                ? t("reports.delete.confirm.submitting")
+                : t("reports.delete.confirm.submit")}
+            </Button>
+          }
+        >
+          <Text as="p" font="main-ui-body" color="text-05">
+            {t("reports.delete.confirm.description", { name: label })}
+          </Text>
+        </ConfirmationModalLayout>
+      </deleteModal.Provider>
       <AttachmentItemButton
         prominence="secondary"
         icon={SvgSpreadsheetFile}
         title={label}
-        description={t("reports.row.description", {
-          requestor: requestorOf(
-            report,
-            t("reports.row.systemRequestor.label")
-          ),
-          time: humanReadableFormatWithTime(report.time_created, locale),
-        })}
+        editable
+        onTitleChange={rename}
+        description={
+          report.display_name
+            ? t("reports.row.namedDescription", { period, ...details })
+            : t("reports.row.description", details)
+        }
         aria-label={downloadLabel}
         onClick={() => downloadFile(report.report_name, { url: downloadUrl })}
         // Lets the search field and the arrow keys find the row.
         data-usage-report=""
         rightChildren={
-          // The default button size is as tall as the action slot. The row
-          // does the same, so the row is the tab stop.
-          <Button
-            tabIndex={-1}
-            icon={SvgDownload}
-            prominence="tertiary"
-            tooltip={t("reports.row.downloadButton.tooltip")}
-            tooltipSide="end"
-            aria-label={downloadLabel}
-            href={downloadUrl}
-          />
+          // The default button size is as tall as the action slot.
+          <Section flexDirection="row" gap={0} width="fit">
+            <Button
+              // The row does the same, so the row is the tab stop.
+              tabIndex={-1}
+              icon={SvgDownload}
+              prominence="tertiary"
+              tooltip={t("reports.row.downloadButton.tooltip")}
+              aria-label={downloadLabel}
+              href={downloadUrl}
+            />
+            <Button
+              icon={SvgTrash}
+              prominence="tertiary"
+              tooltip={t("reports.row.deleteButton.tooltip")}
+              tooltipSide="end"
+              interaction={deleteModal.isOpen ? "hover" : "rest"}
+              aria-label={t("reports.row.deleteButton.ariaLabel", { label })}
+              onClick={() => deleteModal.toggle(true)}
+            />
+          </Section>
         }
       />
     </div>
   );
 }
 
-interface GenerateReportMenuProps {
+interface GenerateReportButtonProps {
   disabled: boolean;
   pending: boolean;
-  onGenerate: (period: ReportPeriod) => void;
+  /** Starts the build. Resolves to false when the request failed. */
+  onGenerate: (period: ReportPeriod, displayName: string) => Promise<boolean>;
 }
 
-function GenerateReportMenu({
+/** The Generate Report button, and the modal that sets the report's name and period. */
+function GenerateReportButton({
   disabled,
   pending,
   onGenerate,
-}: GenerateReportMenuProps) {
+}: GenerateReportButtonProps) {
   const t = useTranslations("admin.analytics");
-  const [open, setOpen] = useState(false);
-  const calendarRef = useRef<HTMLDivElement>(null);
-  const [pendingStart, setPendingStart] = useState<Date | undefined>(undefined);
-  const [draftRange, setDraftRange] = useState<
-    { from: Date; to?: Date } | undefined
-  >(undefined);
+  const modal = useCreateModal();
+  const [name, setName] = useState("");
+  const [timeRange, setTimeRange] = useTimeRange();
+  const [allTime, setAllTime] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-  const allTimeLabel = t("reports.period.allTime.label");
-  const presetDays: { label: string; days: number }[] = [
-    { label: t("reports.period.today.label"), days: 1 },
-    { label: t("reports.period.last7Days.label"), days: 7 },
-    { label: t("reports.period.last30Days.label"), days: 30 },
-    { label: t("reports.period.last3Months.label"), days: 90 },
-  ];
-
-  function reset() {
-    setPendingStart(undefined);
-    setDraftRange(undefined);
+  async function submit() {
+    setSubmitting(true);
+    try {
+      const started = await onGenerate(
+        allTime ? {} : { range: { from: timeRange.from, to: timeRange.to } },
+        name
+      );
+      if (!started) return;
+      modal.toggle(false);
+      setName("");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
-  const calendarView: DropdownView = {
-    items: [
-      {
-        kind: "action",
-        id: "back",
-        icon: SvgChevronLeft,
-        title: t("reports.period.custom.label"),
-        onSelect: (views) => {
-          reset();
-          views.pop();
-        },
-      },
-      {
-        kind: "custom",
-        id: "calendar",
-        keepOpen: true,
-        // ArrowRight steps into the calendar; its days take the keyboard
-        // from there.
-        onSecondary: () =>
-          calendarRef.current?.querySelector("button")?.focus(),
-        render: ({ props }) => (
-          <div
-            {...props}
-            role="menuitem"
-            tabIndex={-1}
-            ref={calendarRef}
-            // Escape from a focused day closes the list.
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                setOpen(false);
-                reset();
-              }
-            }}
-          >
-            <Section
-              flexDirection="column"
-              justifyContent="start"
-              alignItems="stretch"
-              gap={0.25}
-              padding={0.5}
-              width="full"
-              height="fit"
-            >
-              <Text font="secondary-body" color="text-03">
-                {pendingStart
-                  ? t("reports.calendar.pickEnd.label")
-                  : t("reports.calendar.pickStart.label")}
-              </Text>
-              <Calendar
-                mode="range"
-                selected={draftRange}
-                onDayClick={(day) => {
-                  if (!pendingStart) {
-                    setDraftRange({ from: day });
-                    setPendingStart(day);
-                    return;
-                  }
-                  const from = day < pendingStart ? day : pendingStart;
-                  const to = day < pendingStart ? pendingStart : day;
-                  onGenerate({ range: { from, to } });
-                  setOpen(false);
-                  reset();
-                }}
-                numberOfMonths={1}
-                disabled={(date) => date > new Date()}
-              />
-            </Section>
-          </div>
-        ),
-      },
-    ],
-  };
-  const items: DropdownMenuItem[] = [
-    ...presetDays.map(
-      (preset): DropdownMenuItem => ({
-        kind: "action",
-        id: `preset-${preset.days}`,
-        title: preset.label,
-        onSelect: () => onGenerate(presetPeriod(preset.days)),
-      })
-    ),
-    {
-      kind: "action",
-      id: "all-time",
-      title: allTimeLabel,
-      onSelect: () => onGenerate({}),
-    },
-    {
-      kind: "group",
-      items: [
-        {
-          kind: "action",
-          id: "custom",
-          icon: SvgCalendar,
-          title: t("reports.period.custom.label"),
-          onSelect: (views) => views.push("calendar"),
-        },
-      ],
-    },
-  ];
-
   return (
-    <Dropdown
-      width={80}
-      align="end"
-      open={open}
-      onOpenChange={(nextOpen) => {
-        setOpen(nextOpen);
-        if (!nextOpen) reset();
-      }}
-    >
-      <Dropdown.Trigger asChild>
-        <Button
-          rightIcon={SvgDownloadCloud}
-          prominence="internal"
-          interaction={open ? "active" : "rest"}
-          disabled={disabled}
+    <>
+      <modal.Provider>
+        <ConfirmationModalLayout
+          icon={SvgDownloadCloud}
+          title={t("reports.generateButton.label")}
+          description={t("reports.generateModal.description")}
+          onClose={() => modal.toggle(false)}
+          submit={
+            <Button disabled={submitting} onClick={() => void submit()}>
+              {submitting
+                ? t("reports.generateModal.submit.pendingLabel")
+                : t("reports.generateModal.submit.label")}
+            </Button>
+          }
         >
-          {pending
-            ? t("reports.generateButton.pendingLabel")
-            : t("reports.generateButton.label")}
-        </Button>
-      </Dropdown.Trigger>
-      <Dropdown.Data
-        label={t("reports.generateButton.label")}
-        items={items}
-        views={{ calendar: calendarView }}
-      />
-    </Dropdown>
+          <Section gap={4} alignItems="stretch">
+            <InputVertical
+              withLabel="usage-report-name"
+              title={t("reports.generateModal.name.title")}
+            >
+              <InputTypeIn
+                name="usage-report-name"
+                placeholder={t("reports.generateModal.name.placeholder")}
+                value={name}
+                maxLength={REPORT_NAME_MAX_LENGTH}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </InputVertical>
+            <InputVertical title={t("reports.generateModal.period.title")}>
+              <InputDateRangePicker
+                value={timeRange}
+                onValueChange={(value) => {
+                  if (!value) return;
+                  setTimeRange((previous) => ({
+                    ...value,
+                    selectValue: previous.selectValue,
+                  }));
+                }}
+                disabled={allTime}
+              />
+            </InputVertical>
+            <InputHorizontal
+              withLabel
+              title={t("reports.generateModal.allTime.title")}
+              description={t("reports.generateModal.allTime.description")}
+            >
+              <InputSwitch checked={allTime} onCheckedChange={setAllTime} />
+            </InputHorizontal>
+          </Section>
+        </ConfirmationModalLayout>
+      </modal.Provider>
+      <Button
+        rightIcon={SvgDownloadCloud}
+        prominence="internal"
+        interaction={modal.isOpen ? "active" : "rest"}
+        disabled={disabled}
+        onClick={() => modal.toggle(true)}
+      >
+        {pending
+          ? t("reports.generateButton.pendingLabel")
+          : t("reports.generateButton.label")}
+      </Button>
+    </>
   );
 }
 
@@ -375,10 +385,14 @@ export default function UsageReports() {
     data: reports,
     error: listError,
     mutate,
-  } = useSWR<UsageReport[]>(SWR_KEYS.usageReport, errorHandlingFetcher, {
-    // Reports load only after a jobs read, from the jobs onSuccess above.
-    revalidateOnMount: false,
-  });
+  } = useSWR<UsageReportMetadata[]>(
+    SWR_KEYS.usageReport,
+    errorHandlingFetcher,
+    {
+      // Reports load only after a jobs read, from the jobs onSuccess above.
+      revalidateOnMount: false,
+    }
+  );
   const listLoading = !reports && !listError;
 
   useEffect(() => {
@@ -393,7 +407,6 @@ export default function UsageReports() {
     if (completed) {
       setRequestedReportId(null);
       setArrivedReportName(completed.report_name);
-      toast.success(t("reports.toasts.ready"));
     } else if (
       jobs?.some(
         (job) => job.report_id === requestedReportId && job.status === "FAILURE"
@@ -406,12 +419,19 @@ export default function UsageReports() {
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  async function requestReport(period: ReportPeriod): Promise<void> {
+  async function requestReport(
+    period: ReportPeriod,
+    displayName: string
+  ): Promise<boolean> {
     setRequesting(true);
     const abort = new AbortController();
     abortRef.current = abort;
     try {
-      const reportId = await generateUsageReport(period, abort.signal);
+      const reportId = await generateUsageReport(
+        period,
+        displayName,
+        abort.signal
+      );
       setRequestedReportId(reportId);
       setArrivedReportName(null);
       // Generation already started, so a failed refresh must not surface as
@@ -424,17 +444,18 @@ export default function UsageReports() {
         console.error("Failed to refresh the usage report list:", error);
       }
     } catch (error) {
-      if (abort.signal.aborted) return;
+      if (abort.signal.aborted) return false;
       console.error("Failed to start usage report generation:", error);
       const message =
         error instanceof Error
           ? error.message
           : t("reports.toasts.unknownError");
       toast.error(t("reports.toasts.startFailed", { message }));
-      return;
+      return false;
     } finally {
       if (!abort.signal.aborted) setRequesting(false);
     }
+    return true;
   }
 
   const orderedReports = useMemo(
@@ -451,6 +472,7 @@ export default function UsageReports() {
   // A report matches on its period, its requestor or the time of its request.
   const matchingReports = orderedReports.filter((report) =>
     [
+      report.display_name ?? "",
       periodLabel(report, allTimeLabel, locale),
       requestorOf(report, systemLabel),
       humanReadableFormatWithTime(report.time_created, locale),
@@ -475,10 +497,10 @@ export default function UsageReports() {
             variant="internal"
           />
           <Section width="fit" shrink={false}>
-            <GenerateReportMenu
+            <GenerateReportButton
               disabled={requesting || pending}
               pending={pending}
-              onGenerate={(period) => void requestReport(period)}
+              onGenerate={requestReport}
             />
           </Section>
         </Section>

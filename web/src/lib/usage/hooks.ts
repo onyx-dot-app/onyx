@@ -18,6 +18,7 @@ import {
   UserAnalytics,
 } from "@/lib/usage/interfaces";
 import type { SystemUsageResponse } from "@/lib/usage/systemUsage";
+import type { UsageReportJob } from "@onyx-ai/shared/api";
 import {
   THIRTY_DAYS,
   type DateRange,
@@ -30,6 +31,29 @@ export function useTimeRange() {
     ...rangeForInclusiveDays(30),
     selectValue: THIRTY_DAYS,
   });
+}
+
+const REPORT_JOBS_POLL_INTERVAL_MS = 3_000;
+
+function isBuilding(job: UsageReportJob): boolean {
+  return job.status === "PENDING" || job.status === "STARTED";
+}
+
+/**
+ * True while a usage report builds, for a part of the page that is not the
+ * report list. It has its own cache key, so its reads do not count as the
+ * list's reads, which the list uses to know when to load reports again.
+ */
+export function useUsageReportBuilding(enabled: boolean): boolean {
+  const { data } = useSWR<UsageReportJob[], Error>(
+    enabled ? [SWR_KEYS.usageReportJobs, "building"] : null,
+    () => errorHandlingFetcher(SWR_KEYS.usageReportJobs),
+    {
+      refreshInterval: (latest) =>
+        latest?.some(isBuilding) ? REPORT_JOBS_POLL_INTERVAL_MS : 0,
+    }
+  );
+  return data?.some(isBuilding) ?? false;
 }
 
 export function useSystemUsage(range?: DateRange) {

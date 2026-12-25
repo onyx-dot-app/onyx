@@ -786,14 +786,6 @@
         "title": "الملاحظات"
       },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "اختر نهاية الفترة"
-          },
-          "pickStart": {
-            "label": "اختر بداية الفترة"
-          }
-        },
         "empty": {
           "description": "لا توجد تقارير بعد. اختر فترة وأنشئ تقريرك الأول."
         },
@@ -811,21 +803,6 @@
         "period": {
           "allTime": {
             "label": "كل الوقت"
-          },
-          "custom": {
-            "label": "فترة مخصصة…"
-          },
-          "last30Days": {
-            "label": "آخر 30 يومًا"
-          },
-          "last3Months": {
-            "label": "آخر 3 أشهر"
-          },
-          "last7Days": {
-            "label": "آخر 7 أيام"
-          },
-          "today": {
-            "label": "اليوم"
           }
         },
         "row": {
@@ -836,12 +813,18 @@
           },
           "systemRequestor": {
             "label": "النظام"
+          },
+          "namedDescription": "{period} · أنشأه {requestor} · {time}",
+          "deleteButton": {
+            "tooltip": "حذف التقرير",
+            "ariaLabel": "حذف تقرير {label}"
           }
         },
         "toasts": {
-          "ready": "تقرير الاستخدام جاهز.",
           "startFailed": "فشل بدء إنشاء التقرير: {message}",
-          "unknownError": "خطأ غير معروف"
+          "unknownError": "خطأ غير معروف",
+          "renameFailed": "تعذرت إعادة تسمية التقرير.",
+          "deleteFailed": "تعذر حذف التقرير."
         },
         "failedRow": {
           "title": "فشل إنشاء التقرير",
@@ -849,6 +832,32 @@
         },
         "search": {
           "item": "التقارير"
+        },
+        "generateModal": {
+          "description": "يُنشأ التقرير في الخلفية. يصلك إشعار عندما يصبح جاهزًا.",
+          "name": {
+            "title": "الاسم",
+            "placeholder": "سمِّ التقرير (اختياري)"
+          },
+          "period": {
+            "title": "الفترة"
+          },
+          "allTime": {
+            "title": "كل الفترات",
+            "description": "تضمين كل الاستخدام، دون تاريخ بداية أو نهاية."
+          },
+          "submit": {
+            "label": "إنشاء",
+            "pendingLabel": "جارٍ البدء…"
+          }
+        },
+        "delete": {
+          "confirm": {
+            "title": "حذف التقرير",
+            "description": "سيُحذف {name} وملف ZIP الخاص به. لا يمكن التراجع عن ذلك.",
+            "submit": "حذف",
+            "submitting": "جارٍ الحذف…"
+          }
         }
       },
       "slackChannelChart": {
