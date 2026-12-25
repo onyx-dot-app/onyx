@@ -789,20 +789,24 @@ class MCPToolListIncomplete(Exception):
     """The server's tool list could not be read to its end."""
 
 
-async def _list_all_tools(session: ClientSession) -> list[ListToolsResult]:
+async def _list_all_tools(
+    session: ClientSession, *, on_page: Callable[[], None] | None = None
+) -> list[ListToolsResult]:
     """Every page of ``tools/list``, within MAX_TOOL_LIST_SECONDS. Raises
     instead of returning a partial list, because a sync deletes the saved
     tools that the list leaves out."""
     try:
         with anyio.fail_after(MAX_TOOL_LIST_SECONDS):
-            return await _list_pages(session)
+            return await _list_pages(session, on_page=on_page)
     except TimeoutError as error:
         raise MCPToolListIncomplete(
             f"The server's tool list took longer than {MAX_TOOL_LIST_SECONDS} seconds."
         ) from error
 
 
-async def _list_pages(session: ClientSession) -> list[ListToolsResult]:
+async def _list_pages(
+    session: ClientSession, *, on_page: Callable[[], None] | None = None
+) -> list[ListToolsResult]:
     pages: list[ListToolsResult] = []
     cursor: str | None = None
     seen_cursors: set[str] = set()
@@ -811,6 +815,8 @@ async def _list_pages(session: ClientSession) -> list[ListToolsResult]:
             params=PaginatedRequestParams(cursor=cursor) if cursor is not None else None
         )
         pages.append(page)
+        if on_page is not None:
+            on_page()
         # Only an absent cursor ends the list: a cursor is opaque, and "" is
         # one.
         cursor = page.next_cursor

@@ -86,6 +86,60 @@ def test_public_requires_mcp_initialization_and_lists_tools_without_credentials(
     ]
 
 
+def test_public_probe_counts_tools_across_large_pages(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cursors: list[str | None] = []
+    elapsed = 0.0
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        nonlocal elapsed
+        if request.method == "DELETE":
+            return httpx2.Response(204)
+        if request.method == "GET":
+            return httpx2.Response(405)
+        payload = json.loads(request.content)
+        if "id" not in payload:
+            return httpx2.Response(202)
+        if payload["method"] != "tools/list":
+            return httpx2.Response(200, json=_rpc_reply(payload))
+        elapsed += 3
+        cursor = (payload.get("params") or {}).get("cursor")
+        cursors.append(cursor)
+        tool = {
+            "name": f"tool_{len(cursors)}",
+            "description": "x" * (2 * 1024 * 1024),
+            "inputSchema": {"type": "object"},
+        }
+        result: dict = {"tools": [tool]}
+        if cursor != "p4":
+            result["nextCursor"] = "" if cursor is None else f"p{len(cursors) + 1}"
+        return httpx2.Response(
+            200, json={"jsonrpc": "2.0", "id": payload["id"], "result": result}
+        )
+
+    monkeypatch.setattr(
+        setup_probe,
+        "mcp_ssrf_httpx_client_factory",
+        lambda **_: httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
+    )
+
+    async def probe() -> setup_probe.MCPSetupProbeResult:
+        loop = asyncio.get_running_loop()
+        clock = loop.time
+        monkeypatch.setattr(loop, "time", lambda: clock() + elapsed)
+        return await setup_probe.probe_mcp_server("https://mcp.example/mcp")
+
+    result = asyncio.run(probe())
+    assert result.model_dump() == {
+        "kind": "public",
+        "transport": MCPTransport.STREAMABLE_HTTP,
+        "tool_count": 4,
+        "server_name": "Support tools",
+    }
+    assert cursors == [None, "", "p3", "p4"]
+
+
 def test_stream_close_cancels_inflight_probe(monkeypatch: pytest.MonkeyPatch) -> None:
     async def run() -> None:
         cancelled = asyncio.Event()
@@ -513,7 +567,7 @@ def test_probe_stops_reading_a_huge_answer(monkeypatch: pytest.MonkeyPatch) -> N
     result = asyncio.run(setup_probe.probe_mcp_server("https://mcp.example/mcp"))
     assert result.kind == "unreachable"
     # Each transport may read up to the limit and one chunk more.
-    assert sent[0] <= 2 * (setup_probe._MAX_PROBE_BYTES + len(_CHUNK))
+    assert sent[0] <= 2 * (setup_probe.MAX_TOOL_LIST_BYTES + len(_CHUNK))
 
 
 def test_probe_oauth_discovery_stops_reading_a_huge_answer(
