@@ -16,8 +16,8 @@ import type { LinkProps } from "@opal/navigation";
 import {
   Text,
   Button,
-  Card,
   Divider,
+  EmptyMessageCard,
   ShadowDiv,
   SidebarTab,
   Spacer,
@@ -26,7 +26,6 @@ import {
   type BadgeProps,
 } from "@opal/components";
 import { iconWrapper } from "@opal/components/buttons/icon-wrapper";
-import { Content } from "@opal/layouts/content/components";
 import { Disabled, Hoverable, Interactive } from "@opal/core";
 import { SvgSidebar } from "@opal/icons";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
@@ -1261,14 +1260,12 @@ interface SidebarEmptyProps {
 function SidebarEmpty({ icon, message, children }: SidebarEmptyProps) {
   return (
     <div className="opal-sidebar-empty">
-      <Card color="transparent" border="dashed" padding={2} rounding={3}>
-        <Content
-          font="secondary-body"
-          icon={icon}
-          title={message}
-          titleColor="text-02"
-        />
-      </Card>
+      <EmptyMessageCard
+        icon={icon}
+        title={message}
+        titleColor="text-02"
+        padding={2}
+      />
       {children}
     </div>
   );
