@@ -150,13 +150,17 @@ def visible_chat_messages_filter() -> ColumnElement[bool]:
     return ChatMessage.message_type != MessageType.SUMMARY
 
 
-def session_descendants(root_id: UUID | None = None) -> CTE:
+def session_descendants(
+    root_id: UUID | None = None, *, root_created_before: datetime | None = None
+) -> CTE:
     """Map conversations to their policy-owning root for lifecycle queries."""
     roots = select(
         ChatSession.id, ChatSession.id.label("root_id"), ChatSession.time_created
     ).where(ChatSession.spawned_by_message_id.is_(None))
     if root_id is not None:
         roots = roots.where(ChatSession.id == root_id)
+    if root_created_before is not None:
+        roots = roots.where(ChatSession.time_created < root_created_before)
     descendants = roots.cte("session_descendants", recursive=True)
     # UNION stops traversal if corrupt ancestry repeats a row.
     return descendants.union(
@@ -164,6 +168,8 @@ def session_descendants(root_id: UUID | None = None) -> CTE:
         .select_from(ChatSession)
         .join(ChatMessage, ChatMessage.id == ChatSession.spawned_by_message_id)
         .join(descendants, ChatMessage.chat_session_id == descendants.c.id)
+        # The join implies this. Without it, Postgres reads all of chat_message.
+        .where(ChatSession.spawned_by_message_id.is_not(None))
     )
 
 
@@ -453,14 +459,13 @@ def _without_failed_chats(
 
 
 def delete_orphaned_search_docs(db_session: Session) -> None:
-    orphaned_docs = (
-        db_session.query(DBSearchDoc)
-        .outerjoin(ChatMessage__SearchDoc)
-        .filter(ChatMessage__SearchDoc.chat_message_id.is_(None))
-        .all()
+    """Reads all of search_doc, so a caller that deletes many chats runs it
+    once, after the last one."""
+    db_session.execute(
+        delete(DBSearchDoc).where(
+            ~exists().where(ChatMessage__SearchDoc.search_doc_id == DBSearchDoc.id)
+        )
     )
-    for doc in orphaned_docs:
-        db_session.delete(doc)
     db_session.commit()
 
 
@@ -666,8 +671,6 @@ def delete_messages_and_files_from_chat_session(
         )
     )
     db_session.commit()
-
-    delete_orphaned_search_docs(db_session)
 
 
 def create_chat_session__no_commit(
@@ -886,6 +889,7 @@ def delete_all_chat_sessions_for_user(
         db_session.execute(
             delete(ChatSession).where(ChatSession.id.in_(chat_session_ids))
         )
+        delete_orphaned_search_docs(db_session)
     else:
         artifact_ids = stop_indexing_chat_artifacts__no_commit(
             db_session, chat_session_ids
@@ -906,9 +910,12 @@ def delete_chat_session(
     db_session: Session,
     include_deleted: bool = False,
     hard_delete: bool = HARD_DELETE_CHATS,
+    sweep_search_docs: bool = True,
 ) -> list[UUID]:
     """Returns the ids of the chat's artifacts, which the caller deletes from
-    the search index after this commits."""
+    the search index after this commits. A caller that hard-deletes many chats
+    passes ``sweep_search_docs=False`` and calls ``delete_orphaned_search_docs``
+    once at the end."""
     chat_session = get_chat_session_by_id(
         chat_session_id=chat_session_id,
         user_id=user_id,
@@ -925,6 +932,8 @@ def delete_chat_session(
     if hard_delete:
         delete_messages_and_files_from_chat_session(chat_session_id, db_session)
         db_session.execute(delete(ChatSession).where(ChatSession.id == chat_session_id))
+        if sweep_search_docs:
+            delete_orphaned_search_docs(db_session)
     else:
         chat_session = get_chat_session_by_id(
             chat_session_id=chat_session_id, user_id=user_id, db_session=db_session
@@ -976,7 +985,9 @@ def get_chat_sessions_older_than(
     """
 
     cutoff_time = datetime.now(tz=timezone.utc) - timedelta(days=days_old)
-    descendants = session_descendants()
+    # The last activity is never before the root's creation, so a newer root
+    # cannot be old. This skips the messages of all newer chats.
+    descendants = session_descendants(root_created_before=cutoff_time)
     last_activity = func.greatest(
         func.max(ChatMessage.time_sent), func.max(descendants.c.time_created)
     )

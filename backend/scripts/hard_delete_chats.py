@@ -6,7 +6,10 @@ parent_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 print(parent_dir)
 sys.path.append(parent_dir)
 
-from onyx.db.chat import delete_chat_session  # noqa: E402
+from onyx.db.chat import (  # noqa: E402
+    delete_chat_session,
+    delete_orphaned_search_docs,
+)
 from onyx.db.engine.sql_engine import (  # noqa: E402
     SqlEngine,
     get_session_with_current_tenant,
@@ -43,10 +46,12 @@ def main() -> None:
                     db_session=db_session,
                     include_deleted=True,
                     hard_delete=True,
+                    sweep_search_docs=False,
                 )
                 total += 1
             except Exception as e:
                 print(f"Error deleting session {session.id}: {e}")
+        delete_orphaned_search_docs(db_session)
         print(f"Deleted {total}")
 
 
