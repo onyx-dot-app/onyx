@@ -1,6 +1,6 @@
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -45,6 +45,7 @@ from onyx.server.manage.sso.models import (
     SSOProviderResponse,
     SSOProviderUpdateRequest,
 )
+from onyx.server.oidc_multi import sign_in_test_authorize_response
 from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_playground
 from onyx.server.security.store import (
     arm_default_password_lockdown,
@@ -358,6 +359,30 @@ def set_sso_provider_enabled_endpoint(
     _sync_login_domain_routing(db_session)
     invalidate_sso_provider_options_cache()
     return SSOProviderResponse.from_model(provider, WEB_DOMAIN)
+
+
+@admin_router.get("/provider/{provider_id}/sign-in-test")
+async def start_sso_provider_sign_in_test(
+    provider_id: int,
+    request: Request,
+    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> Response:
+    """Start a test of a provider's sign-in. The admin's browser opens the
+    returned URL. The callback reports what the provider returned, and it does
+    not create a user, a link or a session."""
+    provider = _fetch_sso_provider_or_raise(db_session, provider_id)
+    if provider.provider_type is SSOProviderType.SAML:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "A sign-in test is available for Google and OIDC providers only.",
+        )
+    if not provider.enabled:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Turn the SSO provider on before testing its sign-in.",
+        )
+    return await sign_in_test_authorize_response(db_session, provider.name, request)
 
 
 @admin_router.get("/provider/{provider_id}/handoff")

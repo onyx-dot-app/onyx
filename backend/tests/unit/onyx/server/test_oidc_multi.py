@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import Response
+from httpx_oauth.exceptions import GetIdEmailError
 from sqlalchemy.orm import Session
 
 from onyx.auth import users
@@ -633,3 +634,106 @@ async def test_provider_login_runs_the_default_password_lockdown(
     )
 
     lockdown.assert_awaited_once_with(user)
+
+
+class _StubCallbackClient:
+    name = "okta"
+
+    def __init__(self, identity: tuple[str, str | None] | Exception) -> None:
+        self._identity = identity
+        self.get_access_token = AsyncMock(return_value={"access_token": "token"})
+
+    async def get_id_email(self, _access_token: str) -> tuple[str, str | None]:
+        if isinstance(self._identity, Exception):
+            raise self._identity
+        return self._identity
+
+
+async def _run_callback(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    sign_in_test: bool,
+    identity: tuple[str, str | None] | Exception,
+) -> tuple[Response, AsyncMock]:
+    """Run the provider callback with a signed state. Returns the response and
+    the mock that stands in for the login completion."""
+    monkeypatch.setattr(oidc_multi, "USER_AUTH_SECRET", _TEST_SECRET)
+    monkeypatch.setattr(oidc_multi, "MULTI_TENANT", False)
+    flow = oidc_multi._CallbackFlow.model_construct(
+        client=cast(Any, _StubCallbackClient(identity)),
+        config={},
+        redirect_uri="https://onyx.example.com/auth/oidc/okta/callback",
+        allowed_email_domains=[],
+        provider_id=1,
+        enforce_verified_domain=True,
+    )
+    monkeypatch.setattr(oidc_multi, "_load_callback_flow", AsyncMock(return_value=flow))
+    login = AsyncMock(return_value=Response())
+    monkeypatch.setattr(oidc_multi, "complete_login_flow", login)
+
+    csrf = generate_csrf_token()
+    state_data: dict[str, Any] = {
+        "provider_name": "okta",
+        "pkce": False,
+        CSRF_TOKEN_KEY: csrf,
+    }
+    if sign_in_test:
+        state_data[oidc_multi._STATE_SIGN_IN_TEST_KEY] = True
+    request = cast(
+        Any,
+        SimpleNamespace(
+            cookies={CSRF_TOKEN_COOKIE_NAME: csrf},
+            headers={},
+            query_params={},
+            state=SimpleNamespace(),
+        ),
+    )
+    response = await oidc_multi.oidc_login_callback_for_provider(
+        provider_name="okta",
+        request=request,
+        code="code",
+        state=generate_state_token(state_data, _TEST_SECRET),
+        error=None,
+        strategy=cast(Any, object()),
+        user_manager=cast(Any, object()),
+    )
+    return response, login
+
+
+@pytest.mark.asyncio
+async def test_sign_in_test_reports_the_email_and_never_logs_in(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    response, login = await _run_callback(
+        monkeypatch, sign_in_test=True, identity=("subject-1", "admin@example.com")
+    )
+
+    login.assert_not_awaited()
+    assert response.status_code == 302
+    location = response.headers["location"]
+    assert oidc_multi.SIGN_IN_TEST_RESULT_PATH in location
+    assert "email=admin%40example.com" in location
+    assert "failure=" not in location
+
+
+@pytest.mark.asyncio
+async def test_sign_in_test_reports_a_missing_identity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    response, login = await _run_callback(
+        monkeypatch, sign_in_test=True, identity=GetIdEmailError()
+    )
+
+    login.assert_not_awaited()
+    assert "failure=identity" in response.headers["location"]
+
+
+@pytest.mark.asyncio
+async def test_callback_without_the_test_mark_logs_in(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, login = await _run_callback(
+        monkeypatch, sign_in_test=False, identity=("subject-1", "admin@example.com")
+    )
+
+    login.assert_awaited_once()

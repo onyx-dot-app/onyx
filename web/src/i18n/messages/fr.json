@@ -8184,7 +8184,8 @@
       },
       "toasts": {
         "unexpectedError": "Une erreur inattendue est survenue.",
-        "strandedCheckFailed": "Impossible de vérifier quels utilisateurs ce changement bloque. Réessayez."
+        "strandedCheckFailed": "Impossible de vérifier quels utilisateurs ce changement bloque. Réessayez.",
+        "popupBlocked": "Le navigateur a bloqué la fenêtre de connexion. Autorisez les fenêtres contextuelles pour ce site et réessayez."
       },
       "providerTypes": {
         "googleOauth": {
@@ -8265,7 +8266,11 @@
       "search": {
         "item": "fournisseurs"
       },
-      "lastSignInTooltip": "La connexion par mot de passe est désactivée et ce fournisseur est le seul activé. Activez d'abord la connexion par mot de passe dans [Sécurité et renforcement](/admin/security)."
+      "lastSignInTooltip": "La connexion par mot de passe est désactivée et ce fournisseur est le seul activé. Activez d'abord la connexion par mot de passe dans [Sécurité et renforcement](/admin/security).",
+      "testProvider": {
+        "tooltip": "Tester la connexion",
+        "disabledTooltip": "Activez ce fournisseur pour tester sa connexion."
+      }
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -11707,6 +11712,24 @@
       },
       "sendFailed": {
         "toast": "Impossible d'envoyer un nouvel e-mail de vérification : {errorDetail}"
+      }
+    },
+    "ssoTest": {
+      "success": {
+        "title": "La connexion via {provider} fonctionne",
+        "description": "Le fournisseur a renvoyé {email}. Le test n'a créé ni modifié aucun compte."
+      },
+      "failure": {
+        "title": "La connexion via {provider} a échoué",
+        "denied": "Le fournisseur a refusé la connexion, ou la connexion a été annulée.",
+        "invalid": "Le test ne s'est pas terminé. Fermez cette fenêtre et relancez le test.",
+        "provider": "Le fournisseur est désactivé ou n'existe plus. Activez-le et relancez le test.",
+        "exchange": "Le fournisseur a refusé l'échange du code. Vérifiez le secret client et l'URI de redirection.",
+        "identity": "La connexion a fonctionné, mais le fournisseur n'a pas renvoyé d'adresse e-mail vérifiée.",
+        "providerAnswer": "Réponse du fournisseur : {answer}"
+      },
+      "closeButton": {
+        "label": "Fermer"
       }
     }
   },

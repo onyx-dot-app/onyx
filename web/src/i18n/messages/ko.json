@@ -8184,7 +8184,8 @@
       },
       "toasts": {
         "unexpectedError": "예기치 않은 오류가 발생했습니다.",
-        "strandedCheckFailed": "이 변경으로 로그인하지 못하게 되는 사용자를 확인할 수 없습니다. 다시 시도하세요."
+        "strandedCheckFailed": "이 변경으로 로그인하지 못하게 되는 사용자를 확인할 수 없습니다. 다시 시도하세요.",
+        "popupBlocked": "브라우저가 로그인 창을 차단했습니다. 이 사이트의 팝업을 허용한 후 다시 시도하세요."
       },
       "providerTypes": {
         "googleOauth": {
@@ -8265,7 +8266,11 @@
       "search": {
         "item": "공급자"
       },
-      "lastSignInTooltip": "비밀번호 로그인이 꺼져 있고, 활성화된 공급자는 이것뿐입니다. 먼저 [보안 및 강화](/admin/security)에서 비밀번호 로그인을 켜세요."
+      "lastSignInTooltip": "비밀번호 로그인이 꺼져 있고, 활성화된 공급자는 이것뿐입니다. 먼저 [보안 및 강화](/admin/security)에서 비밀번호 로그인을 켜세요.",
+      "testProvider": {
+        "tooltip": "로그인 테스트",
+        "disabledTooltip": "로그인을 테스트하려면 이 공급자를 켜세요."
+      }
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -11707,6 +11712,24 @@
       },
       "sendFailed": {
         "toast": "새 인증 메일을 보내지 못했습니다 - {errorDetail}"
+      }
+    },
+    "ssoTest": {
+      "success": {
+        "title": "{provider} 로그인이 정상입니다",
+        "description": "공급자가 {email}을(를) 반환했습니다. 이 테스트는 계정을 만들거나 변경하지 않았습니다."
+      },
+      "failure": {
+        "title": "{provider} 로그인에 실패했습니다",
+        "denied": "공급자가 로그인을 거부했거나 로그인이 취소되었습니다.",
+        "invalid": "테스트가 완료되지 않았습니다. 이 창을 닫고 테스트를 다시 시작하세요.",
+        "provider": "공급자가 꺼져 있거나 더 이상 존재하지 않습니다. 공급자를 켜고 테스트를 다시 시작하세요.",
+        "exchange": "공급자가 코드 교환을 거부했습니다. 클라이언트 시크릿과 리디렉션 URI를 확인하세요.",
+        "identity": "로그인은 성공했지만 공급자가 인증된 이메일 주소를 반환하지 않았습니다.",
+        "providerAnswer": "공급자의 응답: {answer}"
+      },
+      "closeButton": {
+        "label": "닫기"
       }
     }
   },

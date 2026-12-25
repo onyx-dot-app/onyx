@@ -171,3 +171,9 @@ export const CONFIG_FIELDS_BY_TYPE: Record<SSOProviderType, SSOConfigField[]> =
       },
     ],
   };
+
+/**
+ * The page that ends an admin's sign-in test. Mirrors SIGN_IN_TEST_RESULT_PATH
+ * in backend/onyx/server/oidc_multi.py.
+ */
+export const SSO_SIGN_IN_TEST_PATH = "/auth/sso-test";

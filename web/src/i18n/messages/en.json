@@ -8184,7 +8184,8 @@
       },
       "toasts": {
         "unexpectedError": "Unexpected error occurred.",
-        "strandedCheckFailed": "Could not check which users this change strands. Try again."
+        "strandedCheckFailed": "Could not check which users this change strands. Try again.",
+        "popupBlocked": "The browser blocked the sign-in window. Allow pop-ups for this site and try again."
       },
       "providerTypes": {
         "googleOauth": {
@@ -8265,7 +8266,11 @@
       "search": {
         "item": "providers"
       },
-      "lastSignInTooltip": "Password login is off, and this is the only enabled provider. Turn on password login in [Security & Hardening](/admin/security) first."
+      "lastSignInTooltip": "Password login is off, and this is the only enabled provider. Turn on password login in [Security & Hardening](/admin/security) first.",
+      "testProvider": {
+        "tooltip": "Test Sign In",
+        "disabledTooltip": "Turn this provider on to test its sign-in."
+      }
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -11707,6 +11712,24 @@
       },
       "sendFailed": {
         "toast": "Failed to send a new verification email - {errorDetail}"
+      }
+    },
+    "ssoTest": {
+      "success": {
+        "title": "Sign-in through {provider} works",
+        "description": "The provider returned {email}. The test did not create or change an account."
+      },
+      "failure": {
+        "title": "Sign-in through {provider} failed",
+        "denied": "The provider refused the sign-in, or the sign-in was cancelled.",
+        "invalid": "The test did not complete. Close this window and start the test again.",
+        "provider": "The provider is off or no longer exists. Turn it on and start the test again.",
+        "exchange": "The provider refused the code exchange. Check the client secret and the redirect URI.",
+        "identity": "The sign-in worked, but the provider did not return a verified email address.",
+        "providerAnswer": "The provider answered: {answer}"
+      },
+      "closeButton": {
+        "label": "Close"
       }
     }
   },
