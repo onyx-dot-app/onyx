@@ -126,12 +126,11 @@ def ext_perm_user_headers(
     EXT_PERM_USER users can't log in via web, so we create one in the DB directly.
     """
     with get_session_with_current_tenant() as db_session:
-        users = batch_add_ext_perm_user_if_not_exists(
-            db_session, emails=["ext_perm_test@example.com"]
-        )
+        email = "ext_perm_test@example.com"
+        user_ids = batch_add_ext_perm_user_if_not_exists(db_session, emails=[email])
         _, raw_token = create_pat(
             db_session=db_session,
-            user_id=users[0].id,
+            user_id=user_ids[email],
             name="ext_perm_test_pat",
             expiration_days=None,
         )
