@@ -398,6 +398,9 @@
         "confluence": {
           "description": "Wiki Atlassian"
         },
+        "jiraServiceManagement": {
+          "description": "Demandes de service et commentaires publics"
+        },
         "jira": {
           "description": "Suivi des tickets Atlassian"
         },
@@ -3059,6 +3062,9 @@
               "description": "Indexe les fichiers et images joints aux pages. Voir [Paramètres d'indexation/de traitement des images]({indexSettingsPath})."
             }
           }
+        },
+        "jiraServiceManagement": {
+          "description": "Indexez les demandes des clients d’un projet Jira Service Management."
         },
         "jira": {
           "description": "Configurer le connecteur Jira",

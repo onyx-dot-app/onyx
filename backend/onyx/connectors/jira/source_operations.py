@@ -16,8 +16,9 @@ the SDK's retries.
 
 import contextlib
 import threading
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from typing import Any
+from urllib.parse import urlparse
 
 import requests
 from jira import JIRA
@@ -226,7 +227,9 @@ class JiraSourceOperations(SourceOperations):
                 f"{jira_base}/_edge/tenant_info returned no Atlassian cloud id."
             ) from e
 
-    def _build_client(self, api_url: str, *, fast: bool) -> JIRA:
+    def _build_client(
+        self, api_url: str, *, fast: bool, service_desk: bool = False
+    ) -> JIRA:
         credentials: dict[str, Any] = self._credentials()
         api_token: str = credentials[JIRA_API_TOKEN_KEY]
         options: dict[str, str | bool | Any] = {
@@ -237,6 +240,8 @@ class JiraSourceOperations(SourceOperations):
         timeout: int | None = (
             _FAST_TIMEOUT_SECONDS if fast else _INDEXING_TIMEOUT_SECONDS
         )
+        if service_desk and not fast:
+            timeout = 60
         max_retries: int = 0 if fast else _INDEXING_MAX_RETRIES
         auth: dict[str, Any] = (
             {"basic_auth": (credentials[JIRA_USER_EMAIL_KEY], api_token)}
@@ -254,6 +259,9 @@ class JiraSourceOperations(SourceOperations):
             **auth,
         )
         connector_http_session(client._session)
+        if service_desk:
+            # JSM does not need the platform serverInfo endpoint.
+            return client
         server_info: dict[str, Any] = client.server_info()
         client._version = tuple(server_info["versionNumbers"])
         client.deploymentType = server_info.get("deploymentType")
@@ -491,6 +499,30 @@ class JiraSourceOperations(SourceOperations):
                     "maxResults": max_results,
                 },
             )
+
+
+def service_desk_fetcher(
+    gateway: JiraSourceOperations, *, fast: bool
+) -> Callable[[str, dict[str, int | str]], dict[str, Any]]:
+    """Use a guarded Jira session and its resolved (possibly scoped) site."""
+    with _translate_errors(fast=fast):
+        server = gateway._api_url()
+        # The session carries the credential on every request, so refuse
+        # plaintext HTTP (a Data Center site) before it is built (CWE-319).
+        if urlparse(server).scheme.lower() != "https":
+            raise ValueError("Jira Service Management requires an https:// site URL.")
+        client = gateway._build_client(server, fast=fast, service_desk=True)
+
+    def fetch(path: str, params: dict[str, int | str]) -> dict[str, Any]:
+        # ResilientSession supplies the constructor timeout to every request.
+        with _translate_errors(fast=fast):
+            response = client._session.get(
+                f"{server}/rest/servicedeskapi/{path}", params=params
+            )
+            response.raise_for_status()
+            return response.json()
+
+    return fetch
 
 
 def is_cloud_gateway(gateway: JiraSourceOperations) -> bool:

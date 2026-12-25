@@ -27,7 +27,13 @@ import type { ConnectionConfiguration } from "@/lib/connectors/types";
 
 export function isLoadState(connector_name: string): boolean {
   // TODO: centralize connector metadata like this somewhere instead of hardcoding it here
-  const loadStateConnectors = ["web", "xenforo", "file", "airtable"];
+  const loadStateConnectors = [
+    "web",
+    "xenforo",
+    "file",
+    "airtable",
+    "jira_service_management",
+  ];
   if (loadStateConnectors.includes(connector_name)) {
     return true;
   }
