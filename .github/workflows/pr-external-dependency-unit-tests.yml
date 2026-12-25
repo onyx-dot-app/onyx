@@ -78,6 +78,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+          # The steps below compare file names between commits, which needs the
+          # history but not the content of old files.
+          filter: blob:none
 
       - name: Find the PR's place in a stack
         id: stack
