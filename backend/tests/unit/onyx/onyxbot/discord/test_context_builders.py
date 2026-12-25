@@ -4,12 +4,15 @@ Tests the thread and reply context building logic with mocked Discord API.
 """
 
 from collections.abc import AsyncIterator, Sequence
+from functools import partial
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import discord
 import pytest
 
+from onyx.chat.models import ChatFullResponse
+from onyx.onyxbot.discord.api_client import OnyxAPIClient
 from onyx.onyxbot.discord.constants import MAX_CONTEXT_MESSAGES
 from onyx.onyxbot.discord.handle_message import (
     _build_conversation_context,
@@ -17,6 +20,7 @@ from onyx.onyxbot.discord.handle_message import (
     _build_thread_context,
     _format_messages_as_context,
     format_message_content,
+    process_chat_message,
 )
 from tests.unit.onyx.onyxbot.discord.conftest import mock_message
 
@@ -55,7 +59,7 @@ def _thread(
     parent_messages: Sequence[MagicMock] = (),
     parent_type: type = discord.TextChannel,
 ) -> MagicMock:
-    """A thread whose history obeys `limit` and `oldest_first`, as Discord does."""
+    """A thread whose history obeys `limit`, `before` and `oldest_first`."""
     thread = MagicMock(spec=discord.Thread)
     thread.id = THREAD_ID
     thread.name = "Test Thread"
@@ -63,9 +67,16 @@ def _thread(
     thread.parent.fetch_message = _fetch_from(parent_messages)
 
     async def read_history(
-        *, limit: int | None = 100, oldest_first: bool = False
+        *,
+        limit: int | None = 100,
+        before: discord.abc.Snowflake | None = None,
+        oldest_first: bool = False,
     ) -> AsyncIterator[MagicMock]:
-        ordered = sorted(history, key=lambda m: m.id, reverse=not oldest_first)
+        ordered = sorted(
+            (m for m in history if before is None or m.id < before.id),
+            key=lambda m: m.id,
+            reverse=not oldest_first,
+        )
         for message in ordered[:limit]:
             yield message
 
@@ -132,6 +143,77 @@ class TestThreadContextBuilder:
         assert result == _context(
             *(f"@User: Message {i}" for i in range(total - MAX_CONTEXT_MESSAGES, total))
         )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("later_count", [0, 3, MAX_CONTEXT_MESSAGES])
+    async def test_outbound_prompt_keeps_history_before_the_triggering_message(
+        self, mock_bot_user: MagicMock, later_count: int
+    ) -> None:
+        # Use the actual discord.py history implementation, replacing just the
+        # network transport and message construction. Messages may arrive while
+        # the bot is awaiting the reaction or other API calls.
+        thread = _thread([], parent_type=discord.ForumChannel)
+        current = _message_in(thread, message_id=2000)
+        earlier = [
+            mock_message(
+                content=f"Earlier message {i}",
+                message_id=current.id - MAX_CONTEXT_MESSAGES + i,
+            )
+            for i in range(MAX_CONTEXT_MESSAGES)
+        ]
+        later = [
+            mock_message(content=f"Later message {i}", message_id=current.id + i + 1)
+            for i in range(later_count)
+        ]
+        messages = {m.id: m for m in [*earlier, current, *later]}
+
+        async def logs_from(
+            channel_id: int, limit: int, *, before: int | None = None
+        ) -> list[dict[str, str]]:
+            assert channel_id == THREAD_ID
+            ids = sorted(
+                (mid for mid in messages if before is None or mid < before),
+                reverse=True,
+            )
+            return [{"id": str(mid)} for mid in ids[:limit]]
+
+        thread._get_channel = AsyncMock(return_value=thread)
+        thread._state.http.logs_from = AsyncMock(side_effect=logs_from)
+
+        def create_message(
+            *, channel: discord.Thread, data: dict[str, str]
+        ) -> MagicMock:
+            assert channel is thread
+            return messages[int(data["id"])]
+
+        thread._state.create_message = MagicMock(side_effect=create_message)
+        thread.history = partial(discord.Thread.history, thread)
+
+        api_client = MagicMock(spec=OnyxAPIClient)
+        api_client.send_chat_message.return_value = MagicMock(
+            spec=ChatFullResponse,
+            answer="Answer",
+            citation_info=None,
+            top_documents=None,
+        )
+
+        await process_chat_message(
+            current, "test-key", None, False, api_client, mock_bot_user
+        )
+
+        api_client.send_chat_message.assert_awaited_once_with(
+            message=(
+                _context(*(f"@User: {m.content}" for m in earlier))
+                + "\n\nForum post title: Test Thread"
+                + "\n\nCurrent message from @User: Current message"
+            ),
+            api_key="test-key",
+            persona_id=None,
+        )
+        thread._state.http.logs_from.assert_awaited_once_with(
+            THREAD_ID, MAX_CONTEXT_MESSAGES, before=current.id
+        )
+        thread.send.assert_awaited_once_with("Answer")
 
     @pytest.mark.asyncio
     async def test_includes_the_starter_and_its_reply_chain(
