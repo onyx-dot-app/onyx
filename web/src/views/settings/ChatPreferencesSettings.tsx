@@ -101,7 +101,8 @@ export default function ChatPreferencesSettings() {
 
   return (
     <Section gap={8}>
-      <Section gap={2} alignItems="start">
+      {/* The gap of InputVertical between a title row and its input. */}
+      <Section gap={1} alignItems="start">
         <Section
           flexDirection="row"
           justifyContent="between"
