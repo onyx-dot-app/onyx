@@ -250,8 +250,6 @@ def test_runs_of_every_pair_merge_newest_first_and_name_their_pair(
 
     assert [item.run.attempt.id for item in failed.items] == [index_2.id, sync_1.id]
     assert failed.total_items == 2
-    assert failed.status_counts == response.status_counts
-    assert failed.status_counts[CCPairRunStatusGroup.SUCCEEDED] == 1
 
 
 def test_a_reader_without_access_to_a_pair_never_sees_its_runs(
@@ -332,7 +330,7 @@ def test_a_shared_group_sync_on_a_sibling_pair_supersedes_a_failure(
     assert [(item.run.kind, item.run.attempt.id) for item in live.items] == [
         (CCPairRunKind.GROUP_SYNC, new.id)
     ]
-    assert live.status_counts[CCPairRunStatusGroup.FAILED] == 1
+    assert live.total_items == 1
     assert [(item.run.kind, item.run.attempt.id) for item in closed.items] == [
         (CCPairRunKind.GROUP_SYNC, old.id)
     ]

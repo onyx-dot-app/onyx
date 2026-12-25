@@ -19133,10 +19133,6 @@ export interface components {
             items: components["schemas"]["IndexingRun"][];
             /** Total Items */
             total_items: number;
-            /** Status Counts */
-            status_counts: {
-                [key: string]: number;
-            };
         };
         /**
          * IndexingStatus
