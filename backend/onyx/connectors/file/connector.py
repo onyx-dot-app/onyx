@@ -181,10 +181,9 @@ def _process_file(
     file.seek(0)
 
     extraction_result: ExtractionResult
-    if (
-        skip_spreadsheet_content
-        and extension in OnyxFileExtensions.SPREADSHEET_EXTENSIONS
-    ):
+    if extension in OnyxFileExtensions.SPREADSHEET_EXTENSIONS:
+        # tabular_file_to_sections parses the workbook. An extraction here would
+        # parse it a second time, and it finds no images or metadata.
         extraction_result = ExtractionResult(
             text_content="", embedded_images=[], metadata={}
         )

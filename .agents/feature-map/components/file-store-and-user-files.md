@@ -411,7 +411,9 @@ own id, so `/chat/file/{preview id}` is a 404.
     `file_processing/extract_file_text.py:extract_file_text` and
     `_extract_text_and_images` both send the file to
     the Unstructured service before any local parser. This covers uploads and
-    connector and user-file indexing. File bytes leave the deployment. On
+    connector and user-file indexing, except a workbook that is staged as
+    tabular sections (`tabular_file_to_sections`), which only the local parser
+    reads. File bytes leave the deployment. On
     success, `_extract_text_and_images` returns no embedded images and no
     metadata, so image analysis, PDF metadata and per-file `ONYX_METADATA` do
     nothing. An Unstructured error falls back to the local parsers.
