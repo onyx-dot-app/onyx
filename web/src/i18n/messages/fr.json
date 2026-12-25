@@ -7220,16 +7220,19 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "Ajoutez un domaine (ex. onyx.app)",
-          "subDescription": "Les nouveaux utilisateurs peuvent seulement créer un compte avec une adresse e-mail de cette liste de domaines.",
-          "title": "Domaines de messagerie autorisés"
+          "subDescription": "Seules les adresses e-mail de ces domaines peuvent s'inscrire ou se connecter avec un mot de passe. Chaque fournisseur SSO a sa propre liste dans ses paramètres.",
+          "title": "Domaines de messagerie autorisés",
+          "invalid": "Saisissez un domaine e-mail valide, par exemple onyx.app",
+          "emptyWarning": "Aucun domaine pour l'instant, donc tout le monde peut s'inscrire. Ajoutez un domaine pour restreindre l'inscription."
         },
         "anonymousUsers": {
           "description": "Permettre à tous de démarrer des chats **sans se connecter**. Ils ne voient aucun autre chat et ne peuvent ni créer d'agents ni modifier les paramètres.",
           "title": "Autoriser les utilisateurs anonymes"
         },
         "emailDomains": {
-          "description": "Limitez les inscriptions de nouveaux utilisateurs à certains domaines de messagerie.",
-          "title": "Restreindre les domaines de messagerie"
+          "description": "Limitez l'inscription et la connexion par mot de passe à des domaines e-mail précis.",
+          "title": "Restreindre les domaines de messagerie",
+          "selfLockoutTooltip": "Votre propre domaine e-mail ne figure pas dans la liste. Ajoutez-le d'abord, sinon cette restriction vous bloque l'accès."
         },
         "idpExpiry": {
           "description": "Déconnectez les utilisateurs quand la session du fournisseur OAuth/OIDC en amont expire.",
@@ -8142,7 +8145,8 @@
             "optionalDescription": "Seules les adresses e-mail de ces domaines peuvent se connecter via ce fournisseur. Recommandé, mais vous pouvez laisser vide pour tout autoriser.",
             "placeholder": "Ajoutez un domaine (par ex. onyx.app)",
             "title": "Domaines de messagerie autorisés",
-            "recommendedSuffix": "(Recommandé)"
+            "recommendedSuffix": "(Recommandé)",
+            "invalid": "Saisissez un domaine e-mail valide, par exemple onyx.app"
           },
           "header": {
             "createDescription": "Ajoutez un fournisseur SSO pour la connexion.",
@@ -11252,6 +11256,9 @@
       },
       "tooManyRequests": {
         "error": "Trop de requêtes. Veuillez réessayer plus tard."
+      },
+      "emailDomainNotAllowed": {
+        "error": "Votre domaine e-mail n'est pas autorisé dans cet espace de travail. Contactez votre administrateur."
       }
     },
     "error": {

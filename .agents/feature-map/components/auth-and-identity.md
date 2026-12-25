@@ -416,7 +416,13 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    that turns password login off needs an enabled provider, and the admin who
    saves must have a link to one (`server/security/store.py:apply_patch`).
    A provider turn-off must not lock out the admin who makes it
-   (`server/manage/sso/api.py:_reject_stranding_yourself`). The page first
+   (`server/manage/sso/api.py:_reject_stranding_yourself`). The workspace
+   email domain list governs sign-up and password sign-in
+   (`onyx/auth/users.py:email_passes_workspace_domains`), not a sign-in
+   through an SSO provider, which uses the provider's own list. A save cannot
+   put a list in force that leaves out an acting admin who signs in with a
+   password
+   (`backend/onyx/server/security/store.py:_assert_email_domains_keep_acting_admin`). The page first
    shows the users who have only a password
    (`backend/onyx/server/security/api.py:get_password_login_handoff_endpoint`).
 9. `sso-claim-windows-default-off` **Relinking and renamed-account claims stay

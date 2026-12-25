@@ -624,3 +624,74 @@ def test_password_auth_pinned_off_keeps_other_saves_working(
     result = _put({"user_directory_admin_only": True})
     assert result.user_directory_admin_only is True
     assert result.password_auth_enabled is False
+
+
+def test_email_domain_list_survives_the_restriction_going_off() -> None:
+    """The switch and the list are two settings: off keeps the saved list and
+    takes it out of force, and on puts it in force again."""
+    result: SecuritySettings = _put({"valid_email_domains": ["onyx.app"]})
+    # With no switch value, a list with a domain means on.
+    assert result.email_domains_restricted is True
+    assert result.valid_email_domains == ("onyx.app",)
+
+    result = _put({"email_domains_restricted": False})
+    assert result.email_domains_restricted is False
+    assert result.valid_email_domains == ()
+    assert result.saved_email_domains == ("onyx.app",)
+
+    result = _put({"email_domains_restricted": True})
+    assert result.valid_email_domains == ("onyx.app",)
+
+
+def test_put_rejects_a_malformed_email_domain() -> None:
+    with pytest.raises(OnyxError) as exc_info:
+        _put({"valid_email_domains": ["onyx.app", "not a domain"]})
+    assert exc_info.value.error_code is OnyxErrorCode.INVALID_INPUT
+    assert _load_row_as_dict() is None
+
+
+def test_a_new_email_domain_list_turns_the_restriction_on() -> None:
+    """A list saved while the switch is off must not stay out of force with
+    no sign: the save turns the switch on, unless it sets the switch too."""
+    _put({"valid_email_domains": ["onyx.app"]})
+    _put({"email_domains_restricted": False})
+
+    result: SecuritySettings = _put({"valid_email_domains": ["example.com"]})
+    assert result.email_domains_restricted is True
+    assert result.valid_email_domains == ("example.com",)
+
+    result = _put(
+        {"valid_email_domains": ["onyx.app"], "email_domains_restricted": False}
+    )
+    assert result.email_domains_restricted is False
+    assert result.valid_email_domains == ()
+    assert result.saved_email_domains == ("onyx.app",)
+
+
+def test_an_email_domain_list_must_keep_the_admin_who_saves_it() -> None:
+    """Password sign-in checks the list, so a list without the domain of an
+    acting admin who signs in with a password locks that admin out. A list that does not change is
+    not checked again."""
+
+    def save(body: dict[str, Any], email: str | None) -> SecuritySettings:
+        overrides = SecuritySettingsOverrides.model_validate(body)
+        return security_store.apply_patch(overrides, set(body), acting_user_email=email)
+
+    with pytest.raises(OnyxError) as exc_info:
+        save({"valid_email_domains": ["example.com"]}, "admin@onyx.app")
+    assert exc_info.value.error_code is OnyxErrorCode.INVALID_INPUT
+    assert _load_row_as_dict() is None
+
+    save({"valid_email_domains": ["onyx.app"]}, "Admin@Onyx.App")
+    save({"email_domains_restricted": False}, "admin@onyx.app")
+    # Out of force, so the list can change freely.
+    save(
+        {"valid_email_domains": ["example.com"], "email_domains_restricted": False},
+        "admin@onyx.app",
+    )
+    with pytest.raises(OnyxError):
+        save({"email_domains_restricted": True}, "admin@onyx.app")
+    # A caller that does not sign in on the web, such as an API key.
+    save({"email_domains_restricted": True}, None)
+    # Another setting saves while the list in force stays the same.
+    save({"password_min_length": 10}, "admin@onyx.app")

@@ -11,7 +11,11 @@ from onyx.auth.sso_url_guard import UnsafeSSOUrl, validate_idp_url
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
 from onyx.db.models import User
-from onyx.db.sso_provider import fetch_password_only_user_emails, sign_in_user_id
+from onyx.db.sso_provider import (
+    fetch_password_only_user_emails,
+    is_valid_email_domain,
+    sign_in_user_id,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.security.models import (
@@ -25,6 +29,7 @@ from onyx.server.security.store import (
     apply_patch,
     env_pinned_active_fields,
     get_security_settings,
+    load_effective_uncached,
 )
 from onyx.server.settings.models import Tier
 from onyx.server.settings.tier_order import get_current_tier, tier_at_least
@@ -108,6 +113,24 @@ async def put_security_settings_endpoint(
         except UnsafeSSOUrl as e:
             raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e))
 
+    # An entry saved before this check stays accepted, so the admin can remove
+    # such entries one at a time.
+    saved_domains = (
+        set(load_effective_uncached().saved_email_domains)
+        if overrides.valid_email_domains
+        else set()
+    )
+    malformed_domains = [
+        domain
+        for domain in overrides.valid_email_domains or []
+        if domain not in saved_domains and not is_valid_email_domain(domain)
+    ]
+    if malformed_domains:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "These are not valid email domains: " + ", ".join(malformed_domains),
+        )
+
     # A clear refusal instead of silently storing an override the env pin
     # would render inert.
     pinned_in_payload = present_keys & env_pinned_active_fields()
@@ -160,6 +183,14 @@ async def put_security_settings_endpoint(
 
     actor = actor_from_user(user)
     # Sync DB + Redis IO — offload so the event loop isn't blocked.
+    acting_user_id = sign_in_user_id(user)
     return await run_in_threadpool(
-        apply_patch, overrides, present_keys, actor, sign_in_user_id(user)
+        apply_patch,
+        overrides,
+        present_keys,
+        actor,
+        acting_user_id,
+        # The list governs password accounts. An admin with a provider link
+        # signs in through SSO, which the list does not cover.
+        user.email if acting_user_id is not None and user.password_configured else None,
     )

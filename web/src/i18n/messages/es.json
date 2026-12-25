@@ -7220,16 +7220,19 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "Añade un dominio (p. ej., onyx.app)",
-          "subDescription": "Los usuarios nuevos solo pueden registrar cuentas con correos de esta lista de dominios.",
-          "title": "Dominios de correo permitidos"
+          "subDescription": "Solo los correos de estos dominios pueden registrarse o iniciar sesión con contraseña. Cada proveedor de SSO tiene su propia lista en su configuración.",
+          "title": "Dominios de correo permitidos",
+          "invalid": "Introduzca un dominio de correo válido, como onyx.app",
+          "emptyWarning": "Aún no hay dominios, así que cualquiera puede registrarse. Añada un dominio para restringir el registro."
         },
         "anonymousUsers": {
           "description": "Permite que cualquiera inicie chats **sin iniciar sesión**. No ven otros chats y no pueden crear agentes ni cambiar la configuración.",
           "title": "Permitir usuarios anónimos"
         },
         "emailDomains": {
-          "description": "Limita el registro de usuarios nuevos a dominios de correo concretos.",
-          "title": "Restringir los dominios de correo"
+          "description": "Limite el registro y el inicio de sesión con contraseña a dominios de correo específicos.",
+          "title": "Restringir los dominios de correo",
+          "selfLockoutTooltip": "Su propio dominio de correo no está en la lista. Añádalo primero, o esta restricción le dejará sin acceso."
         },
         "idpExpiry": {
           "description": "Cierra la sesión de los usuarios cuando caduca la sesión del proveedor OAuth/OIDC de origen.",
@@ -8142,7 +8145,8 @@
             "optionalDescription": "Solo los correos de estos dominios pueden iniciar sesión con este proveedor. Se recomienda, pero puedes dejarlo vacío para permitir cualquiera.",
             "placeholder": "Añade un dominio (p. ej., onyx.app)",
             "title": "Dominios de correo permitidos",
-            "recommendedSuffix": "(Recomendado)"
+            "recommendedSuffix": "(Recomendado)",
+            "invalid": "Introduzca un dominio de correo válido, como onyx.app"
           },
           "header": {
             "createDescription": "Añade un proveedor de SSO para el inicio de sesión.",
@@ -11252,6 +11256,9 @@
       },
       "tooManyRequests": {
         "error": "Demasiadas solicitudes. Inténtalo de nuevo más tarde."
+      },
+      "emailDomainNotAllowed": {
+        "error": "Su dominio de correo no está permitido en este espacio de trabajo. Consulte a su administrador."
       }
     },
     "error": {

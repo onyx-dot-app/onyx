@@ -7220,16 +7220,19 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "Add a domain (e.g. onyx.app)",
-          "subDescription": "New users can only register new accounts with emails in this domain list.",
-          "title": "Allowed Email Domains"
+          "subDescription": "Only emails in these domains can sign up or sign in with a password. Each SSO provider has its own list in its settings.",
+          "title": "Allowed Email Domains",
+          "invalid": "Enter a valid email domain, such as onyx.app",
+          "emptyWarning": "No domains yet, so anyone can register. Add a domain to restrict registration."
         },
         "anonymousUsers": {
           "description": "Allow anyone to start chats **without logging in**. They do not see any other chats and cannot create agents or update settings.",
           "title": "Allow Anonymous Users"
         },
         "emailDomains": {
-          "description": "Limit new user registrations to specific email domains.",
-          "title": "Restrict Email Domains"
+          "description": "Limit sign-up and password sign-in to specific email domains.",
+          "title": "Restrict Email Domains",
+          "selfLockoutTooltip": "Your own email domain is not in the list. Add it first, or this restriction locks you out."
         },
         "idpExpiry": {
           "description": "Log users out when the upstream OAuth/OIDC provider session expires.",
@@ -8142,7 +8145,8 @@
             "optionalDescription": "Only emails in these domains may sign in through this provider. Recommended, but you can leave it empty to allow any.",
             "placeholder": "Add a domain (e.g. onyx.app)",
             "title": "Allowed Email Domains",
-            "recommendedSuffix": "(Recommended)"
+            "recommendedSuffix": "(Recommended)",
+            "invalid": "Enter a valid email domain, such as onyx.app"
           },
           "header": {
             "createDescription": "Add an SSO provider for sign-in.",
@@ -11252,6 +11256,9 @@
       },
       "tooManyRequests": {
         "error": "Too many requests. Please try again later."
+      },
+      "emailDomainNotAllowed": {
+        "error": "Your email domain is not allowed in this workspace. Ask your admin."
       }
     },
     "error": {

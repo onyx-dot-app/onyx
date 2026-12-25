@@ -7220,16 +7220,19 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "도메인 추가(예: onyx.app)",
-          "subDescription": "신규 사용자는 이 도메인 목록에 있는 이메일로만 계정을 등록할 수 있습니다.",
-          "title": "허용된 이메일 도메인"
+          "subDescription": "이 도메인의 이메일만 가입하거나 비밀번호로 로그인할 수 있습니다. 각 SSO 제공자는 설정에 자체 목록이 있습니다.",
+          "title": "허용된 이메일 도메인",
+          "invalid": "onyx.app과 같은 올바른 이메일 도메인을 입력하세요",
+          "emptyWarning": "아직 도메인이 없어 누구나 가입할 수 있습니다. 가입을 제한하려면 도메인을 추가하세요."
         },
         "anonymousUsers": {
           "description": "누구나 **로그인 없이** 채팅을 시작할 수 있습니다. 다른 채팅은 볼 수 없으며 에이전트를 만들거나 설정을 변경할 수 없습니다.",
           "title": "익명 사용자 허용"
         },
         "emailDomains": {
-          "description": "신규 사용자 등록을 특정 이메일 도메인으로 제한합니다.",
-          "title": "이메일 도메인 제한"
+          "description": "가입과 비밀번호 로그인을 특정 이메일 도메인으로 제한합니다.",
+          "title": "이메일 도메인 제한",
+          "selfLockoutTooltip": "본인의 이메일 도메인이 목록에 없습니다. 먼저 추가하세요. 그렇지 않으면 이 제한으로 로그인할 수 없게 됩니다."
         },
         "idpExpiry": {
           "description": "상위 OAuth/OIDC 제공자의 세션이 만료되면 사용자를 로그아웃합니다.",
@@ -8142,7 +8145,8 @@
             "optionalDescription": "이 도메인에 속한 이메일만 이 공급자를 통해 로그인할 수 있습니다. 지정하는 것을 권장하지만, 비워 두면 모든 도메인을 허용합니다.",
             "placeholder": "도메인 추가 (예: onyx.app)",
             "title": "허용 이메일 도메인",
-            "recommendedSuffix": "(권장)"
+            "recommendedSuffix": "(권장)",
+            "invalid": "onyx.app과 같은 올바른 이메일 도메인을 입력하세요"
           },
           "header": {
             "createDescription": "로그인에 사용할 SSO 공급자를 추가하세요.",
@@ -11252,6 +11256,9 @@
       },
       "tooManyRequests": {
         "error": "요청이 너무 많습니다. 나중에 다시 시도해 주세요."
+      },
+      "emailDomainNotAllowed": {
+        "error": "이 워크스페이스에서 허용되지 않는 이메일 도메인입니다. 관리자에게 문의하세요."
       }
     },
     "error": {

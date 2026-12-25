@@ -7220,16 +7220,19 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "Adicione um domínio (ex.: onyx.app)",
-          "subDescription": "Novos usuários só podem registrar contas com e-mails desta lista de domínios.",
-          "title": "Domínios de e-mail permitidos"
+          "subDescription": "Somente e-mails desses domínios podem se cadastrar ou entrar com senha. Cada provedor de SSO tem sua própria lista nas configurações.",
+          "title": "Domínios de e-mail permitidos",
+          "invalid": "Insira um domínio de e-mail válido, como onyx.app",
+          "emptyWarning": "Ainda não há domínios, então qualquer pessoa pode se registrar. Adicione um domínio para restringir o registro."
         },
         "anonymousUsers": {
           "description": "Permite que qualquer pessoa inicie chats **sem fazer login**. Ela não vê outros chats e não pode criar agentes nem alterar configurações.",
           "title": "Permitir usuários anônimos"
         },
         "emailDomains": {
-          "description": "Limite os registros de novos usuários a domínios de e-mail específicos.",
-          "title": "Restringir domínios de e-mail"
+          "description": "Limite o cadastro e o login com senha a domínios de e-mail específicos.",
+          "title": "Restringir domínios de e-mail",
+          "selfLockoutTooltip": "Seu próprio domínio de e-mail não está na lista. Adicione-o primeiro, ou esta restrição bloqueia seu acesso."
         },
         "idpExpiry": {
           "description": "Encerre a sessão dos usuários quando a sessão do provedor OAuth/OIDC expirar.",
@@ -8142,7 +8145,8 @@
             "optionalDescription": "Somente e-mails destes domínios podem entrar por este provedor. Recomendado, mas você pode deixar vazio para permitir qualquer um.",
             "placeholder": "Adicione um domínio (ex.: onyx.app)",
             "title": "Domínios de e-mail permitidos",
-            "recommendedSuffix": "(Recomendado)"
+            "recommendedSuffix": "(Recomendado)",
+            "invalid": "Insira um domínio de e-mail válido, como onyx.app"
           },
           "header": {
             "createDescription": "Adicione um provedor de SSO para a entrada.",
@@ -11252,6 +11256,9 @@
       },
       "tooManyRequests": {
         "error": "Muitas solicitações. Tente novamente mais tarde."
+      },
+      "emailDomainNotAllowed": {
+        "error": "Seu domínio de e-mail não é permitido neste workspace. Fale com seu administrador."
       }
     },
     "error": {

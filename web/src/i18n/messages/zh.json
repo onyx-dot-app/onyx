@@ -7220,16 +7220,19 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "添加域名（例如 onyx.app）",
-          "subDescription": "新用户只能使用此域名列表中的邮箱注册新账户。",
-          "title": "允许的邮箱域名"
+          "subDescription": "只有这些域名的邮箱才能注册或使用密码登录。每个 SSO 提供商在其设置中有自己的列表。",
+          "title": "允许的邮箱域名",
+          "invalid": "请输入有效的邮箱域名，例如 onyx.app",
+          "emptyWarning": "尚未添加域名，因此任何人都可以注册。添加域名以限制注册。"
         },
         "anonymousUsers": {
           "description": "允许任何人**无需登录**即可开始聊天。他们看不到其他聊天，也无法创建智能体或更改设置。",
           "title": "允许匿名用户"
         },
         "emailDomains": {
-          "description": "将新用户注册限制为特定的邮箱域名。",
-          "title": "限制邮箱域名"
+          "description": "将注册和密码登录限制为特定的邮箱域名。",
+          "title": "限制邮箱域名",
+          "selfLockoutTooltip": "您自己的邮箱域名不在列表中。请先添加，否则此限制会将您锁在外面。"
         },
         "idpExpiry": {
           "description": "当上游 OAuth/OIDC 提供商的会话过期时，让用户退出登录。",
@@ -8142,7 +8145,8 @@
             "optionalDescription": "只有这些域名下的邮箱才能通过此提供商登录。建议填写，也可以留空以允许任何域名。",
             "placeholder": "添加域名（例如 onyx.app）",
             "title": "允许的邮箱域名",
-            "recommendedSuffix": "（推荐）"
+            "recommendedSuffix": "（推荐）",
+            "invalid": "请输入有效的邮箱域名，例如 onyx.app"
           },
           "header": {
             "createDescription": "添加用于登录的 SSO 提供商。",
@@ -11252,6 +11256,9 @@
       },
       "tooManyRequests": {
         "error": "请求过多。请稍后重试。"
+      },
+      "emailDomainNotAllowed": {
+        "error": "此工作区不允许您的邮箱域名。请联系管理员。"
       }
     },
     "error": {

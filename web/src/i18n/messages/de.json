@@ -7220,16 +7220,19 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "Domain hinzufügen (z. B. onyx.app)",
-          "subDescription": "Neue Benutzer können neue Konten nur mit E-Mail-Adressen aus dieser Domainliste registrieren.",
-          "title": "Zugelassene E-Mail-Domains"
+          "subDescription": "Nur E-Mail-Adressen dieser Domains können sich registrieren oder mit einem Passwort anmelden. Jeder SSO-Anbieter hat in seinen Einstellungen eine eigene Liste.",
+          "title": "Zugelassene E-Mail-Domains",
+          "invalid": "Geben Sie eine gültige E-Mail-Domain ein, z. B. onyx.app",
+          "emptyWarning": "Noch keine Domains, daher kann sich jeder registrieren. Fügen Sie eine Domain hinzu, um die Registrierung einzuschränken."
         },
         "anonymousUsers": {
           "description": "Erlaubt allen, Chats **ohne Anmeldung** zu starten. Sie sehen keine anderen Chats und können keine Agenten erstellen oder Einstellungen ändern.",
           "title": "Anonyme Benutzer zulassen"
         },
         "emailDomains": {
-          "description": "Beschränken Sie die Registrierung neuer Benutzer auf bestimmte E-Mail-Domains.",
-          "title": "E-Mail-Domains beschränken"
+          "description": "Beschränken Sie Registrierung und Passwortanmeldung auf bestimmte E-Mail-Domains.",
+          "title": "E-Mail-Domains beschränken",
+          "selfLockoutTooltip": "Ihre eigene E-Mail-Domain steht nicht in der Liste. Fügen Sie sie zuerst hinzu, sonst sperrt diese Einschränkung Sie aus."
         },
         "idpExpiry": {
           "description": "Benutzer abmelden, wenn die Sitzung beim vorgelagerten OAuth-/OIDC-Anbieter abläuft.",
@@ -8142,7 +8145,8 @@
             "optionalDescription": "Nur E-Mail-Adressen dieser Domains dürfen sich über diesen Anbieter anmelden. Empfohlen, aber Sie können das Feld leer lassen, um alle zuzulassen.",
             "placeholder": "Domain hinzufügen (z. B. onyx.app)",
             "title": "Zugelassene E-Mail-Domains",
-            "recommendedSuffix": "(Empfohlen)"
+            "recommendedSuffix": "(Empfohlen)",
+            "invalid": "Geben Sie eine gültige E-Mail-Domain ein, z. B. onyx.app"
           },
           "header": {
             "createDescription": "Fügen Sie einen SSO-Anbieter für die Anmeldung hinzu.",
@@ -11252,6 +11256,9 @@
       },
       "tooManyRequests": {
         "error": "Zu viele Anfragen. Bitte versuchen Sie es später erneut."
+      },
+      "emailDomainNotAllowed": {
+        "error": "Ihre E-Mail-Domain ist in diesem Workspace nicht zugelassen. Wenden Sie sich an Ihren Administrator."
       }
     },
     "error": {
