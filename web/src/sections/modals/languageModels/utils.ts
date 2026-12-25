@@ -107,12 +107,27 @@ function buildModelConfigurations(
   );
 
   return modelsForPurpose(Array.from(modelMap.values()), purpose).map((m) =>
-    clampModelSettings(
-      purpose === "decision" && savedDecisionModels.has(m.name)
-        ? { ...m, is_enabled: true }
-        : m
+    withoutLegacyDisplayName(
+      clampModelSettings(
+        purpose === "decision" && savedDecisionModels.has(m.name)
+          ? { ...m, is_enabled: true }
+          : m
+      )
     )
   );
+}
+
+/**
+ * A model as the form holds it and the save sends it. The API returns the
+ * deprecated `custom_display_name` with each saved model. A save that sends
+ * the field back, even as null, tells the API that an older client wrote the
+ * request, and the API then ignores `display_name`: a rename is lost.
+ */
+export function withoutLegacyDisplayName(
+  model: ModelConfiguration
+): ModelConfiguration {
+  const { custom_display_name: _legacy, ...formModel } = model;
+  return formModel;
 }
 
 /** Shared initial values for all LLM provider forms (both onboarding and

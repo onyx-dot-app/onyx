@@ -1,6 +1,7 @@
 import {
   mergeFetchedModelConfigurations,
   withFetchedModels,
+  withoutLegacyDisplayName,
   type ImageModelCandidate,
   type ImageModelChange,
 } from "@/sections/modals/languageModels/utils";
@@ -40,6 +41,19 @@ describe("mergeFetchedModelConfigurations", () => {
     );
 
     expect(merged[0]?.max_input_tokens).toBe(64000);
+  });
+});
+
+describe("withoutLegacyDisplayName", () => {
+  it("drops the deprecated name that makes the API ignore a rename", () => {
+    const model = withoutLegacyDisplayName({
+      ...chatModel,
+      display_name: "My Model",
+      custom_display_name: null,
+    });
+
+    expect(model).not.toHaveProperty("custom_display_name");
+    expect(model.display_name).toBe("My Model");
   });
 });
 
