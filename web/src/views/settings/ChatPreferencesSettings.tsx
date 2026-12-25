@@ -101,13 +101,11 @@ export default function ChatPreferencesSettings() {
 
   return (
     <Section gap={8}>
-      {/* The title is as far from the text area as a section title is from
-          its card. The count is at the bottom of the title row. */}
-      <Section gap={3} alignItems="start">
+      <Section gap={2} alignItems="start">
         <Section
           flexDirection="row"
           justifyContent="between"
-          alignItems="end"
+          alignItems="center"
           gap={2}
         >
           <Content
