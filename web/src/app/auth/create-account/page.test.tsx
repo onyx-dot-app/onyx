@@ -9,5 +9,5 @@ test("the new organization button opens the sign-up page", () => {
   render(<Page />);
   expect(
     screen.getByRole("link", { name: "Create New Organization" })
-  ).toHaveAttribute("href", "/auth/signup");
+  ).toHaveAttribute("href", "/auth/signup?start_new_team=true");
 });

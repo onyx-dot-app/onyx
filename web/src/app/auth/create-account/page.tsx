@@ -26,7 +26,7 @@ export default function Page() {
         </ul>
         <div className="flex justify-center">
           <Button
-            {...navigation.linkTo(signupPath())}
+            {...navigation.linkTo(signupPath({ startNewTeam: true }))}
             width="full"
             icon={SvgImport}
           >

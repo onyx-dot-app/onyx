@@ -6,6 +6,7 @@ import { renderToString } from "react-dom/server";
 import { TooltipProvider } from "@radix-ui/react-tooltip";
 import { NextIntlClientProvider } from "next-intl";
 import AuthFlowContainer from "@/components/auth/AuthFlowContainer";
+import AuthPageGuard from "@/components/auth/AuthPageGuard";
 import { EmailPasswordForm } from "@/lib/auth/components";
 import englishMessages from "@/i18n/messages/en.json";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -39,9 +40,11 @@ function loginPage() {
         fallback={{ [SWR_KEYS.enterpriseSettings]: enterpriseSettings }}
       >
         <TooltipProvider>
-          <AuthFlowContainer>
-            <EmailPasswordForm label="submit" nextUrl={null} />
-          </AuthFlowContainer>
+          <AuthPageGuard>
+            <AuthFlowContainer>
+              <EmailPasswordForm label="submit" nextUrl={null} />
+            </AuthFlowContainer>
+          </AuthPageGuard>
         </TooltipProvider>
       </SWRConfigProvider>
     </NextIntlClientProvider>
