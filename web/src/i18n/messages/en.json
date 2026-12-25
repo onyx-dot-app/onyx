@@ -791,7 +791,7 @@
         },
         "generateButton": {
           "label": "Generate Report",
-          "pendingLabel": "Generating…"
+          "pendingTooltip": "A report is being generated. Wait until it is ready."
         },
         "listError": {
           "title": "Failed to load usage reports."

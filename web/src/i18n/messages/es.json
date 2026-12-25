@@ -791,7 +791,7 @@
         },
         "generateButton": {
           "label": "Generar informe",
-          "pendingLabel": "Generando…"
+          "pendingTooltip": "Se está generando un informe. Espera a que esté listo."
         },
         "listError": {
           "title": "No se pudieron cargar los informes de uso."
