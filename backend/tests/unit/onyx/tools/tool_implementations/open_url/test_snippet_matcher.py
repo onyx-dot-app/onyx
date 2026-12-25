@@ -8,9 +8,14 @@ from pathlib import Path
 
 import pytest
 from pydantic import BaseModel, field_validator
+from rapidfuzz import utils, utils_py
 
+from onyx.tools.tool_implementations.open_url.models import WebContent
 from onyx.tools.tool_implementations.open_url.snippet_matcher import (
     find_snippet_in_content,
+)
+from onyx.tools.tool_implementations.web_search.utils import (
+    inference_section_from_internet_page_scrape,
 )
 
 """
@@ -238,3 +243,71 @@ def test_long_fuzzy_snippet_keeps_its_length() -> None:
     assert result.snippet_located
     assert abs(result.start_idx - start) <= 10
     assert abs(result.end_idx - (start + len(snippet))) <= 10
+
+
+_FUZZY_SOURCE = "This is the definitive experiment result and the useful answer"
+_FUZZY_SNIPPET = "This is the definitive experimental result and the useful answer"
+
+
+@pytest.mark.parametrize(
+    "prefix",
+    [" " * 20_000, "!" * 20_000, "—" * 20_000],
+    ids=["spaces", "ascii-punctuation", "unicode-punctuation"],
+)
+def test_fuzzy_snippet_uses_original_page_coordinates(prefix: str) -> None:
+    content = prefix + _FUZZY_SOURCE
+    match = find_snippet_in_content(content, _FUZZY_SNIPPET)
+
+    assert match.snippet_located
+    assert match.start_idx == len(prefix)
+    assert match.end_idx == len(content) - 1
+    assert content[match.start_idx : match.end_idx + 1] == _FUZZY_SOURCE
+
+
+def test_inference_section_contains_fuzzy_snippet_after_large_prefix() -> None:
+    content = " " * 20_000 + _FUZZY_SOURCE
+    section = inference_section_from_internet_page_scrape(
+        WebContent(
+            title="Article", link="https://example.com/page", full_content=content
+        ),
+        _FUZZY_SNIPPET,
+    )
+    assert _FUZZY_SOURCE in section.combined_content
+
+
+def test_fuzzy_snippet_end_inclusive_like_exact_match() -> None:
+    exact = find_snippet_in_content(_FUZZY_SOURCE, _FUZZY_SOURCE)
+    fuzzy = find_snippet_in_content(_FUZZY_SOURCE, _FUZZY_SNIPPET)
+    assert exact.snippet_located and fuzzy.snippet_located
+    assert exact.start_idx == fuzzy.start_idx == 0
+    assert exact.end_idx == fuzzy.end_idx == len(_FUZZY_SOURCE) - 1
+
+
+def test_fuzzy_snippet_offset_after_supplementary_characters() -> None:
+    prefix = "\u200d!" + "𐐀" * 12 + " "
+    content = prefix + _FUZZY_SOURCE
+    match = find_snippet_in_content(content, _FUZZY_SNIPPET)
+    assert match.snippet_located
+    assert match.start_idx == len(prefix)
+    assert match.end_idx == len(content) - 1
+
+
+def test_fuzzy_snippet_offset_after_python_lowercase_expansion(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The pure Python RapidFuzz fallback expands each capital dotted I.
+    monkeypatch.setattr(utils, "default_process", utils_py.default_process)
+    prefix = "İ" * 100 + "\n"
+    content = prefix + _FUZZY_SOURCE
+    assert len(utils.default_process(content)) == len(content) + 100
+    match = find_snippet_in_content(content, _FUZZY_SNIPPET)
+    assert match.snippet_located
+    assert match.start_idx == len(prefix)
+    assert match.end_idx == len(content) - 1
+
+
+def test_fuzzy_snippet_ignores_stripped_trailing_punctuation() -> None:
+    content = "!! " + _FUZZY_SOURCE + " !!!"
+    match = find_snippet_in_content(content, _FUZZY_SNIPPET)
+    assert match.snippet_located
+    assert content[match.start_idx : match.end_idx + 1] == _FUZZY_SOURCE
