@@ -837,14 +837,11 @@
           "description": "Der Bericht wird im Hintergrund erstellt. Eine Benachrichtigung meldet, wenn er bereit ist.",
           "name": {
             "title": "Name",
-            "placeholder": "Bericht benennen (optional)"
+            "placeholder": "Bericht benennen",
+            "default": "Nutzungsbericht {period}"
           },
           "period": {
             "title": "Zeitraum"
-          },
-          "allTime": {
-            "title": "Gesamter Zeitraum",
-            "description": "Die gesamte Nutzung einbeziehen, ohne Start- oder Enddatum."
           },
           "submit": {
             "label": "Erstellen",
@@ -15504,7 +15501,8 @@
       "oneDay": "1T",
       "oneMonth": "1M",
       "sevenDays": "7T",
-      "threeMonths": "3M"
+      "threeMonths": "3M",
+      "allTime": "Gesamter Zeitraum"
     },
     "divider": {
       "viewAll": "Alle anzeigen"

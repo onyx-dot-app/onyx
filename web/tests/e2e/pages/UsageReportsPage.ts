@@ -42,7 +42,9 @@ export class UsageReportsPage {
     await this.page
       .getByRole("button", { name: "Generate Report", exact: true })
       .click();
-    await this.page.getByRole("switch", { name: "All Time" }).click();
+    await this.page
+      .getByRole("button", { name: "All Time", exact: true })
+      .click();
     await this.page
       .getByRole("button", { name: "Generate", exact: true })
       .click();

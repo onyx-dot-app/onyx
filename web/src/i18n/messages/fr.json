@@ -837,14 +837,11 @@
           "description": "Le rapport est généré en arrière-plan. Une notification vous prévient lorsqu'il est prêt.",
           "name": {
             "title": "Nom",
-            "placeholder": "Nommez le rapport (facultatif)"
+            "placeholder": "Nommez le rapport",
+            "default": "Rapport d'utilisation {period}"
           },
           "period": {
             "title": "Période"
-          },
-          "allTime": {
-            "title": "Toute la période",
-            "description": "Inclure toute l'utilisation, sans date de début ni de fin."
           },
           "submit": {
             "label": "Générer",
@@ -15504,7 +15501,8 @@
       "oneDay": "1J",
       "oneMonth": "1M",
       "sevenDays": "7J",
-      "threeMonths": "3M"
+      "threeMonths": "3M",
+      "allTime": "Depuis le début"
     },
     "divider": {
       "viewAll": "Tout voir"

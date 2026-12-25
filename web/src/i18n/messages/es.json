@@ -837,14 +837,11 @@
           "description": "El informe se genera en segundo plano. Una notificación te avisa cuando está listo.",
           "name": {
             "title": "Nombre",
-            "placeholder": "Pon un nombre al informe (opcional)"
+            "placeholder": "Pon un nombre al informe",
+            "default": "Informe de uso {period}"
           },
           "period": {
             "title": "Periodo"
-          },
-          "allTime": {
-            "title": "Todo el periodo",
-            "description": "Incluye todo el uso, sin fecha de inicio ni de fin."
           },
           "submit": {
             "label": "Generar",
@@ -15504,7 +15501,8 @@
       "oneDay": "1D",
       "oneMonth": "1M",
       "sevenDays": "7D",
-      "threeMonths": "3M"
+      "threeMonths": "3M",
+      "allTime": "Todo el tiempo"
     },
     "divider": {
       "viewAll": "Ver todo"
