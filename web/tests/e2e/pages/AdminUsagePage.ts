@@ -12,7 +12,7 @@ export class AdminUsagePage {
   }
 
   async goto(): Promise<void> {
-    await this.page.goto("/admin/performance/usage");
+    await this.page.goto("/admin/usage-and-analytics");
     await expect(this.usageRows.first()).toBeVisible({ timeout: 15_000 });
   }
 

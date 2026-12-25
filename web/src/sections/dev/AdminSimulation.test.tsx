@@ -6,8 +6,7 @@ import { AdminSimulation } from "./AdminSimulation";
 const routes = [
   ["/admin/users", "Users"],
   ["/ee/admin/groups", "Groups"],
-  ["/admin/performance/analytics", "Analytics"],
-  ["/ee/admin/performance/usage", "Usage"],
+  ["/ee/admin/usage-and-analytics", "Usage"],
   ["/admin/indexing-status", "Index attempts"],
   ["/admin/connectors", "Connectors"],
   ["/ee/admin/export-logs", "Audit log"],

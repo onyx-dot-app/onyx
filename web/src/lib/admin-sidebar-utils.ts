@@ -45,7 +45,6 @@ export type AdminNavItemId =
   | "ssoProviders"
   | "usage"
   | "spendingLimits"
-  | "analytics"
   | "queryHistory"
   | "tracing"
   | "exportLogs"
@@ -103,7 +102,6 @@ export const NAV_ITEM_IDS: Record<
   SSO_PROVIDERS: "ssoProviders",
   USAGE: "usage",
   SPENDING_LIMITS: "spendingLimits",
-  WORKSPACE_ANALYTICS: "analytics",
   QUERY_HISTORY: "queryHistory",
   TRACING: "tracing",
   EXPORT_LOGS: "exportLogs",
@@ -165,7 +163,7 @@ const NAV_SECTION_IDS: readonly (readonly [
   ["Channels", "channels"],
   ["Permissions", "permissions"],
   ["Organization", "organization"],
-  ["Usage", "usage"],
+  ["Monitoring", "usage"],
 ];
 
 /** `null` for the unlabeled (default) section. */
