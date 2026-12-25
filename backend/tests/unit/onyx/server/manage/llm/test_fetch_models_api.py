@@ -1717,6 +1717,45 @@ class TestGetOpenAICompatibleAvailableModels:
             assert by_name["gpt-4-turbo"] is False
             assert by_name["deepseek-r1"] is True
 
+    def test_reads_context_window_from_max_model_len(self) -> None:
+        """vLLM and SGLang list the window only as `max_model_len`; it must not
+        fall through to the 32k fallback. `context_length` still wins."""
+        from onyx.server.manage.llm.api import (
+            get_openai_compatible_server_available_models,
+        )
+
+        response = {
+            "data": [
+                {"id": "served-by-vllm", "max_model_len": 8192},
+                {
+                    "id": "both-fields",
+                    "context_length": 65536,
+                    "max_model_len": 4096,
+                },
+                {"id": "no-window"},
+                {"id": "bad-window", "max_model_len": "8k"},
+                {"id": "huge-window", "max_model_len": 2**31},
+            ]
+        }
+
+        with _guarded_get() as mock_get:
+            mock_response = MagicMock()
+            mock_response.json.return_value = response
+            mock_response.raise_for_status = MagicMock()
+            mock_get.return_value = mock_response
+
+            request = OpenAICompatibleModelsRequest(api_base="http://localhost:8000")
+            results = get_openai_compatible_server_available_models(
+                request, MagicMock(), MagicMock()
+            )
+
+        by_name = {r.name: r.max_input_tokens for r in results}
+        assert by_name["served-by-vllm"] == 8192
+        assert by_name["both-fields"] == 65536
+        assert by_name["no-window"] is None
+        assert by_name["bad-window"] is None
+        assert by_name["huge-window"] is None
+
 
 class _StopBeforeSend(Exception):
     """Aborts a boto3 call right after signing so tests can inspect headers
