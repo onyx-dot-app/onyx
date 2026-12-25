@@ -82,8 +82,7 @@ function PendingReportRow() {
     <AttachmentItemButton
       loading
       prominence="secondary"
-      icon={SvgSpreadsheetFile}
-      rightChildren={<IconLoader className="stroke-text-03" />}
+      icon={IconLoader}
       data-testid="pending-report-row"
     />
   );
