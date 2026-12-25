@@ -141,6 +141,21 @@ const nextConfig = {
         destination: "/app/automations/:path*",
         permanent: false,
       },
+      {
+        source: "/app/agents",
+        destination: "/app/customize/agents",
+        permanent: false,
+      },
+      {
+        source: "/app/agents/create",
+        destination: "/app/customize/agents/new",
+        permanent: false,
+      },
+      {
+        source: "/app/agents/edit/:id",
+        destination: "/app/customize/agents/:id/edit",
+        permanent: false,
+      },
       // A shared chat opens in the chat's page. Share links sent before the
       // change keep working; the query (a file link's artifact) carries over.
       {

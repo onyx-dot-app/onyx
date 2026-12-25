@@ -110,7 +110,7 @@ export default function SlackChannelConfigsTable({
                           slackChannelConfig.persona
                         ) ? (
                           <NavLink
-                            href={`/app/agents/edit/${slackChannelConfig.persona.id}`}
+                            href={`/app/customize/agents/${slackChannelConfig.persona.id}/edit`}
                             className="text-primary hover:underline"
                           >
                             {slackChannelConfig.persona.name}

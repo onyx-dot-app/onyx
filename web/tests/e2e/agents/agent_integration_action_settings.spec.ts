@@ -131,6 +131,7 @@ test.describe("Agent integration action settings", () => {
     );
 
     await editor.gotoEdit(agentId);
+    await editor.openIntegration(integrationName);
     await editor.expectActionSetting(
       DELETE_ACTION,
       "Blocked",

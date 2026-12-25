@@ -44,7 +44,7 @@ export type RowHeading =
  * its source, then the states that matter, such as "From your
  * organization · Required". Nothing repeats the heading the row sits under:
  * the organization's or Onyx's source under its own section, a marketplace
- * under its name, Off under Not active. Undefined when nothing is left. */
+ * under its name, Off and Not pinned under Not active. Undefined when nothing is left. */
 export function usePlacementLine(): (
   placement: Placement,
   heading: RowHeading,
@@ -64,7 +64,13 @@ export function usePlacementLine(): (
       ...(prefix ? [prefix] : []),
       ...(repeatsHeading ? [] : [words(source)]),
       ...placement.notes
-        .filter((note) => !(heading === "notActive" && note.kind === "off"))
+        .filter(
+          (note) =>
+            !(
+              heading === "notActive" &&
+              (note.kind === "off" || note.kind === "notPinned")
+            )
+        )
         .map((note) =>
           note.kind === "needs"
             ? t("notes.needs", {
@@ -89,8 +95,8 @@ interface RowControlProps {
   id: string;
   /** The item's name, for the controls' accessible names. */
   name: string;
-  /** Integrations connect; skills and plugins enable. */
-  verb: "enable" | "connect";
+  /** Integrations connect; skills and plugins enable; agents pin. */
+  verb: "enable" | "connect" | "pin";
   placement: Placement;
   onPrimary?: () => void;
   /** The "…" menu with every other action, even a single one. */
@@ -99,7 +105,7 @@ interface RowControlProps {
 }
 
 /** A row's controls: the one action the user must take, then "…". In the
- * From sections Enable and Connect are a "+" that shows on hover or focus.
+ * From sections Enable, Connect and Pin are a "+" that shows on hover or focus.
  * In Your … a row has one control: the action that needs the user ("+",
  * Reconnect or Finish setup) in place of "…", whose actions stay on the
  * item's page; else "…". Reconnect and Finish setup are labeled. A row with
@@ -117,9 +123,14 @@ export function RowControl({
   const t = useTranslations("customize.catalog.placement.actions");
   const { primary } = placement;
   const actionOff = disabled || isFixtureId(id);
-  const plus = primary === "enable" || primary === "connect";
+  const plus =
+    primary === "enable" || primary === "connect" || primary === "pin";
   const plusLabel =
-    verb === "connect" ? t("connect", { name }) : t("enableName", { name });
+    verb === "connect"
+      ? t("connect", { name })
+      : verb === "pin"
+        ? t("pinName", { name })
+        : t("enableName", { name });
   const plusButton = plus && onPrimary && (
     <Button
       size="sm"

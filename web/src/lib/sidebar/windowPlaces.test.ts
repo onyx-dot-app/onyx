@@ -55,7 +55,7 @@ test("a page moves to the window that remembers it last", () => {
 });
 
 test("clearing forgets every place, also after a reload", () => {
-  freshStore().rememberWindowPlace("agents", "/app/agents/7");
+  freshStore().rememberWindowPlace("customize", "/app/customize/agents");
   freshStore().clearWindowPlaces();
   expect(freshStore().getWindowPlaces()).toEqual({});
 });

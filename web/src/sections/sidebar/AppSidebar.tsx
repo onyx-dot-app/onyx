@@ -100,7 +100,6 @@ import { formatHotkey } from "@/lib/shortcuts/utils";
 import { useSidebarWindow, useWindowHomes } from "@/lib/sidebar/hooks";
 import AdminSidebarContent from "@/sections/sidebar/AdminSidebarContent";
 import AppRail from "@/sections/sidebar/AppRail";
-import AgentsSidebarContent from "@/sections/sidebar/AgentsSidebarContent";
 import CustomizeSidebarContent from "@/sections/customize/CustomizeSidebarContent";
 import SettingsSidebarContent from "@/sections/settings/SettingsSidebarContent";
 import ReadOnlyCard from "@/sections/playground-trial/ReadOnlyCard";
@@ -452,13 +451,9 @@ export default function AppSidebar() {
   const activeWindow = useSidebarWindow();
   const [peekWindow, setPeekWindow] = useState<string | null>(null);
   const shownWindow = peekWindow ?? activeWindow;
-  const chatShown = ![
-    "agents",
-    "scheduled",
-    "customize",
-    "settings",
-    "admin",
-  ].includes(shownWindow);
+  const chatShown = !["scheduled", "customize", "settings", "admin"].includes(
+    shownWindow
+  );
   const activeSidebarTab = useAppPosition();
   const createProjectModal = useCreateModal();
 
@@ -519,12 +514,7 @@ export default function AppSidebar() {
           onPeekChange={setPeekWindow}
           rail={<AppRail />}
         >
-          {shownWindow === "agents" ? (
-            <>
-              <BrandedSidebarHeader railWindow="agents" />
-              <AgentsSidebarContent sensors={sensors} />
-            </>
-          ) : shownWindow === "scheduled" ? (
+          {shownWindow === "scheduled" ? (
             <>
               <BrandedSidebarHeader railWindow="scheduled" />
               <ScheduledTasksSidebarContent />

@@ -13,7 +13,8 @@ import {
   makeMemberIntegration,
 } from "@tests/setup/memberIntegrationTestUtils";
 import type { PluginNeedView } from "@onyx-ai/shared/api";
-import { integrations, skills } from "@/lib/dev/catalogExamples";
+import { agents, integrations, skills } from "@/lib/dev/catalogExamples";
+import type { MinimalAgent } from "@/lib/agents/types";
 
 const MARKETPLACE = {
   id: "acme",
@@ -391,7 +392,10 @@ describe("local examples", () => {
   test("seeded skills, plugins and integrations each get a valid place", () => {
     const places = [
       ...skills.map((skill) =>
-        placeItem({ kind: skill.kind === "plugin" ? "plugin" : "skill", skill })
+        placeItem({
+          kind: skill.kind === "plugin" ? "plugin" : "skill",
+          skill,
+        })
       ),
       ...integrations.map((integration) =>
         placeItem({ kind: "integration", integration })
@@ -412,5 +416,81 @@ describe("local examples", () => {
       primary: "reconnect",
       notes: [{ kind: "signInExpired" }],
     });
+  });
+});
+
+describe("agents", () => {
+  const [example] = agents;
+  if (!example) throw new Error("The local examples have no agent.");
+  const base: MinimalAgent = { ...example, owner: null, owner_group: null };
+  const place = (over: Partial<MinimalAgent>, mine: boolean, pinned: boolean) =>
+    placeItem({ kind: "agent", agent: { ...base, ...over }, mine, pinned });
+
+  test.each<[string, Partial<MinimalAgent>, boolean, boolean, object]>([
+    [
+      "a pinned agent of the user's is in Your agents, active",
+      { owner: own },
+      true,
+      true,
+      {
+        section: "yours",
+        active: true,
+        source: { kind: "you" },
+        primary: null,
+      },
+    ],
+    [
+      "an unpinned agent of the user's is in Your agents, not active, Not pinned, with Pin",
+      { owner: own },
+      true,
+      false,
+      {
+        section: "yours",
+        active: false,
+        source: { kind: "you" },
+        notes: [{ kind: "notPinned" }],
+        primary: "pin",
+      },
+    ],
+    [
+      "a colleague's shared agent is From your organization, with Pin",
+      { owner: colleague },
+      false,
+      false,
+      {
+        notes: [],
+        section: "organization",
+        source: { kind: "sharedBy", name: colleague.email },
+        primary: "pin",
+      },
+    ],
+    [
+      "a group's agent is From your organization",
+      { owner_group: { id: 3, name: "Support" } },
+      false,
+      false,
+      { section: "organization", source: { kind: "organization" } },
+    ],
+    [
+      "an agent with no owner is From Onyx",
+      {},
+      false,
+      false,
+      { section: "onyx", source: { kind: "onyx" }, primary: "pin" },
+    ],
+    [
+      "a pinned agent from Onyx moves to Your agents and keeps its source",
+      {},
+      false,
+      true,
+      {
+        section: "yours",
+        active: true,
+        source: { kind: "onyx" },
+        primary: null,
+      },
+    ],
+  ])("%s", (_name, over, mine, pinned, expected) => {
+    expect(place(over, mine, pinned)).toMatchObject(expected);
   });
 });

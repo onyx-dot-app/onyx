@@ -100,10 +100,10 @@ export interface DetailHeader {
     /** The open list's width. @default 40 */
     width?: DropdownWidth;
   };
-  /** One labeled button, such as Share or Test connection. Labeled buttons
-   * have no icon: only the icon buttons do. */
+  /** One labeled button, such as Share or Test connection. */
   secondary?: {
     label: string | RichStr;
+    icon?: IconFunctionComponent;
     ariaLabel?: string;
     onClick: () => void;
     disabled?: boolean;
@@ -122,8 +122,10 @@ type CustomizePanelProps<T extends string> = (
        * GitHub. The title row reads Plugins > GitHub > title, with no icon. */
       trail: SettingsTrailItem[];
       icon?: never;
+      /** The item's image before the title, such as an agent's avatar. */
+      avatar?: ReactNode;
     }
-  | { trail?: undefined; icon?: IconFunctionComponent }
+  | { trail?: undefined; icon?: IconFunctionComponent; avatar?: never }
 ) & {
   /** In place of a trail, a link back to the parent page. It asks
    * `canLeave` before it opens. */
@@ -163,6 +165,7 @@ export default function CustomizePanel<T extends string = string>({
   trail,
   back,
   icon,
+  avatar,
   title,
   onTitleSave,
   description,
@@ -261,6 +264,7 @@ export default function CustomizePanel<T extends string = string>({
       <Button
         key="secondary"
         prominence="secondary"
+        icon={header.secondary.icon}
         aria-label={header.secondary.ariaLabel}
         disabled={header.secondary.disabled}
         onClick={header.secondary.onClick}
@@ -315,6 +319,7 @@ export default function CustomizePanel<T extends string = string>({
                   else item.onClick?.(event);
                 },
               })),
+              avatar,
             }
           : { icon })}
         actions={actions.length > 0 ? actions : undefined}

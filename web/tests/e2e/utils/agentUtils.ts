@@ -3,6 +3,7 @@ import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { expect } from "@playwright/test";
 import { verifyAgentIsChosen } from "./chatActions";
 import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
+import { AGENT_PAGE_URL } from "@tests/e2e/pages/AgentEditorPage";
 
 export type AgentParams = {
   name: string;
@@ -20,7 +21,7 @@ export async function createAgent(page: Page, params: AgentParams) {
     await page.goto("/app");
   }
 
-  await new AppShellPage(page).clickRailTab("agents");
+  await new AppShellPage(page).openAgents();
   await page.getByLabel("AgentsPage/new-agent-button").click();
 
   await page.locator('input[name="name"]').fill(name);
@@ -30,39 +31,17 @@ export async function createAgent(page: Page, params: AgentParams) {
   await page.locator('textarea[name="instructions"]').fill(instructions);
 
   await page.getByRole("button", { name: "Create" }).click();
+  await chatWithSavedAgent(page);
 
   await verifyAgentIsChosen(page, name);
 }
 
-// Pin an assistant by its visible name in the sidebar list.
-// If already pinned, this will leave it pinned (no-op).
-export async function pinAgentByName(
-  page: Page,
-  agentName: string
-): Promise<void> {
-  const row = page
-    .locator('[data-testid^="assistant-["]')
-    .filter({ hasText: agentName })
-    .first();
-
-  await row.waitFor({ state: "visible", timeout: 10000 });
-  await row.hover();
-
-  const button = row.locator("button").first();
-  await button.hover();
-
-  // Tooltip indicates pin vs unpin; use it if available
-  const pinTooltip = page.getByText("Pin this assistant to the sidebar");
-  const unpinTooltip = page.getByText("Unpin this assistant from the sidebar");
-
-  try {
-    await expect(pinTooltip.or(unpinTooltip)).toBeVisible({ timeout: 2000 });
-  } catch {}
-
-  if (await pinTooltip.isVisible().catch(() => false)) {
-    await button.click();
-    await page.waitForTimeout(300);
-  }
+/** After the editor saves, it opens the agent's page; Chat there opens a chat
+ * with the agent. */
+export async function chatWithSavedAgent(page: Page): Promise<void> {
+  await page.waitForURL(AGENT_PAGE_URL);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.waitForURL(/\/app\?agentId=\d+/);
 }
 
 /**

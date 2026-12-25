@@ -1,3 +1,4 @@
+import { chatWithSavedAgent } from "@tests/e2e/utils/agentUtils";
 import { test } from "@tests/e2e/fixtures/base";
 import { loginAsRandomUser } from "@tests/e2e/utils/auth";
 import {
@@ -34,7 +35,7 @@ test.describe("Live Agent Tests", () => {
 
     await verifyDefaultAgentIsChosen(page);
 
-    await new AppShellPage(page).clickRailTab("agents");
+    await new AppShellPage(page).openAgents();
     await page.getByLabel("AgentsPage/new-agent-button").click();
     await page.locator('input[name="name"]').click();
     await page.locator('input[name="name"]').fill("Test Assistant");
@@ -47,6 +48,7 @@ test.describe("Live Agent Tests", () => {
       .locator('textarea[name="instructions"]')
       .fill("Test Assistant Instructions");
     await page.getByRole("button", { name: "Create" }).click();
+    await chatWithSavedAgent(page);
 
     await verifyAgentIsChosen(page, "Test Assistant");
 

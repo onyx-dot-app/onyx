@@ -41,6 +41,13 @@ import type { MemberIntegration } from "@/lib/integrations/types";
 import type { CustomSkill, Skill } from "@/lib/skills/types";
 
 /** The panel that the current page sits in. */
+/** True when Customize shows only the Agents catalog: for a guest, and until
+ * the user loads, since the other tabs send a guest to sign in. */
+export function useAgentsOnlyCustomize(): boolean {
+  const { user, userResolution } = useUser();
+  return !!user?.is_anonymous_user || userResolution === "loading";
+}
+
 export function usePanel(): CustomizePanel {
   return usePathname().startsWith("/admin") ? "admin" : "customize";
 }

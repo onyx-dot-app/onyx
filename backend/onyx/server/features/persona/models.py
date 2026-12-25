@@ -503,3 +503,10 @@ class PersonaLabelSnapshot(BaseModel):
             id=label.id,
             name=label.name,
         )
+
+
+class PersonaAvatarRequest(BaseModel):
+    """An uploaded image, or an icon; neither is the default avatar."""
+
+    uploaded_image_id: str | None = None
+    icon_name: str | None = None

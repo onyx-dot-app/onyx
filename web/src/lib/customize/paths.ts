@@ -1,4 +1,9 @@
-export const CUSTOMIZE_TABS = ["skills", "integrations", "plugins"] as const;
+export const CUSTOMIZE_TABS = [
+  "agents",
+  "skills",
+  "integrations",
+  "plugins",
+] as const;
 
 export type CustomizeTab = (typeof CUSTOMIZE_TABS)[number];
 
@@ -8,6 +13,10 @@ export function customizeTabHref(
   tab: CustomizeTab
 ): `/app/customize/${CustomizeTab}` {
   return `${CUSTOMIZE_PATH}/${tab}`;
+}
+
+export function agentHref(agentId: number): `/app/customize/agents/${string}` {
+  return `/app/customize/agents/${agentId}`;
 }
 
 export function skillHref(skillId: string): `/app/customize/skills/${string}` {

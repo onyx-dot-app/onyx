@@ -108,12 +108,64 @@ function user() {
   return setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
 }
 
-function select(name: string): HTMLElement {
-  return screen.getByRole("combobox", { name });
+const labels = messages.actions.policyToggle;
+const actionsCopy = messages.admin.integrations.detail.actions;
+const POLICIES = [labels.always.label, labels.ask.label, labels.deny.label];
+
+/** The policy toggle of an action, or of the default when `name` is the
+ * default's label. */
+function toggle(name: string): HTMLElement {
+  return screen.getByRole("group", { name });
+}
+
+function pressed(name: string): string[] {
+  return within(toggle(name))
+    .getAllByRole("button")
+    .filter((button) => button.getAttribute("aria-pressed") === "true")
+    .map((button) => button.textContent ?? "");
+}
+
+function allowButton(name: string): HTMLElement {
+  return within(toggle(name)).getByRole("button", {
+    name: labels.always.label,
+  });
+}
+
+async function press(name: string, policy: string) {
+  await user().click(
+    within(toggle(name)).getByRole("button", { name: policy })
+  );
+}
+
+function followMenu(action: string): HTMLElement {
+  return screen.getByRole("button", { name: `Other settings for ${action}` });
+}
+
+/** The choices of the menu that follow another setting, and the selected one. */
+async function followChoices(
+  action: string
+): Promise<{ titles: string[]; selected: string[] }> {
+  await user().click(followMenu(action));
+  const listbox = await screen.findByRole("listbox");
+  const options = within(listbox).getAllByRole("option");
+  const result = {
+    titles: options.map((option) => option.textContent ?? ""),
+    selected: options
+      .filter((option) => option.getAttribute("aria-selected") === "true")
+      .map((option) => option.textContent ?? ""),
+  };
+  await user().keyboard("{Escape}");
+  return result;
+}
+
+async function follow(action: string, choice: string) {
+  const u = user();
+  await u.click(followMenu(action));
+  await u.click(await screen.findByRole("option", { name: choice }));
 }
 
 async function optionsOf(name: string): Promise<string[]> {
-  await user().click(select(name));
+  await user().click(screen.getByRole("combobox", { name }));
   const listbox = await screen.findByRole("listbox");
   const titles = within(listbox)
     .getAllByRole("option")
@@ -124,8 +176,19 @@ async function optionsOf(name: string): Promise<string[]> {
 
 async function pick(name: string, option: string) {
   const u = user();
-  await u.click(select(name));
+  await u.click(screen.getByRole("combobox", { name }));
   await u.click(await screen.findByRole("option", { name: option }));
+}
+
+/** Opens the card of an integration that the agent had at the start. */
+async function expand(integration: string, actionCount: number) {
+  const card = await screen.findByRole("region", { name: integration });
+  await user().click(
+    within(card).getByRole("button", {
+      name: `${actionCount} action${actionCount === 1 ? "" : "s"}`,
+    })
+  );
+  return card;
 }
 
 afterEach(() => {
@@ -139,10 +202,23 @@ test("adds an integration from the catalog with every action inherited", async (
   await pick(copy.add.placeholder, "Linear");
 
   expect(onChange).toHaveBeenLastCalledWith([draft()]);
+  // An added integration starts open.
   expect(await screen.findByText("Issues and projects")).toBeInTheDocument();
   expect(screen.getByText("List issues")).toBeInTheDocument();
   expect(screen.getByText("Create issue")).toBeInTheDocument();
   expect(await optionsOf(copy.add.placeholder)).toEqual(["Jira"]);
+});
+
+test("shows the integration logo and name in the header of a folded card", async () => {
+  setup([draft()]);
+  const card = await screen.findByRole("region", { name: "Linear" });
+  expect(within(card).getByText("Linear")).toBeInTheDocument();
+  expect(within(card).getByText("Issues and projects")).toBeInTheDocument();
+  expect(card.querySelector("svg")).not.toBeNull();
+  // The saved integration starts folded, with its action count.
+  expect(screen.queryByText("List issues")).not.toBeInTheDocument();
+  await expand("Linear", 3);
+  expect(within(card).getByText("List issues")).toBeInTheDocument();
 });
 
 test("removes an integration", async () => {
@@ -151,7 +227,7 @@ test("removes an integration", async () => {
     await screen.findByRole("button", { name: "Remove Linear" })
   );
   expect(onChange).toHaveBeenLastCalledWith([]);
-  expect(screen.queryByText("List issues")).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Linear" })).toBeNull();
 });
 
 test("keeps an integration the user cannot see, with its settings", async () => {
@@ -171,43 +247,51 @@ test("says when no integration is available", async () => {
 
 test("offers the agent default and four choices, and sets each action", async () => {
   const onChange = setup([draft()]);
+  await expand("Linear", 3);
   const createIssue = "Setting for Create issue";
-  await screen.findByRole("combobox", { name: createIssue });
-  expect(await optionsOf(createIssue)).toEqual([
-    copy.choice.agentDefault,
-    copy.choice.inherit,
-    "Allow",
-    "Ask",
-    "Blocked",
-  ]);
+  expect(
+    within(toggle(createIssue))
+      .getAllByRole("button")
+      .map((button) => button.textContent)
+  ).toEqual(POLICIES);
+  expect(pressed(createIssue)).toEqual([]);
+  expect(await followChoices("Create issue")).toEqual({
+    titles: [copy.choice.agentDefault, copy.choice.inherit],
+    selected: [copy.choice.agentDefault],
+  });
 
-  await pick(createIssue, "Blocked");
+  await press(createIssue, "Blocked");
   expect(onChange).toHaveBeenLastCalledWith([
     draft({ actions: { 2: "blocked" } }),
   ]);
-  await pick(createIssue, "Allow");
+  expect(pressed(createIssue)).toEqual(["Blocked"]);
+  await press(createIssue, "Allow");
   expect(onChange).toHaveBeenLastCalledWith([
     draft({ actions: { 2: "allow" } }),
   ]);
-  await pick(createIssue, "Ask");
+  await press(createIssue, "Ask");
   expect(onChange).toHaveBeenLastCalledWith([draft({ actions: { 2: "ask" } })]);
-  await pick(createIssue, copy.choice.inherit);
+  await follow("Create issue", copy.choice.inherit);
   expect(onChange).toHaveBeenLastCalledWith([
     draft({ actions: { 2: "inherit" } }),
   ]);
-  await pick(createIssue, copy.choice.agentDefault);
+  expect(pressed(createIssue)).toEqual([]);
+  await follow("Create issue", copy.choice.agentDefault);
   expect(onChange).toHaveBeenLastCalledWith([draft()]);
 });
 
 test("shows a migrated inherit action as the integration setting under a blocked default", async () => {
   setup([draft({ default: "blocked", actions: { 1: "inherit" } })]);
-  expect(
-    await screen.findByRole("combobox", { name: "Setting for List issues" })
-  ).toHaveValue(copy.choice.inherit);
+  await expand("Linear", 3);
+  expect(pressed("Setting for List issues")).toEqual([]);
+  expect((await followChoices("List issues")).selected).toEqual([
+    copy.choice.inherit,
+  ]);
   expect(screen.getByText("Allows (integration setting)")).toBeInTheDocument();
-  expect(
-    screen.getByRole("combobox", { name: "Setting for Create issue" })
-  ).toHaveValue(copy.choice.agentDefault);
+  expect((await followChoices("Create issue")).selected).toEqual([
+    copy.choice.agentDefault,
+  ]);
+  expect(screen.getAllByText("Blocked (agent default)")).toHaveLength(2);
 });
 
 test("hides an unavailable action and keeps its setting", async () => {
@@ -221,10 +305,9 @@ test("hides an unavailable action and keeps its setting", async () => {
       }),
     ]
   );
-  const createIssue = "Setting for Create issue";
-  await screen.findByRole("combobox", { name: createIssue });
+  await expand("Linear", 2);
   expect(screen.queryByText("Delete issue")).not.toBeInTheDocument();
-  await pick(createIssue, "Ask");
+  await press("Setting for Create issue", "Ask");
   expect(onChange).toHaveBeenLastCalledWith([
     draft({ actions: { 3: "blocked", 2: "ask" } }),
   ]);
@@ -232,39 +315,53 @@ test("hides an unavailable action and keeps its setting", async () => {
 
 test("sets the default for other actions", async () => {
   const onChange = setup([draft()]);
+  await expand("Linear", 3);
   const defaultRow = "Default setting for Linear";
-  await screen.findByRole("combobox", { name: defaultRow });
-  expect(await optionsOf(defaultRow)).toEqual([
-    copy.choice.inherit,
-    "Allow",
-    "Ask",
-    "Blocked",
-  ]);
-  await pick(defaultRow, "Ask");
+  expect(screen.getByText(actionsCopy.default.title)).toBeInTheDocument();
+  expect(screen.getByText(copy.default.unset)).toBeInTheDocument();
+  expect(pressed(defaultRow)).toEqual([]);
+  expect(allowButton(defaultRow)).toBeEnabled();
+  expect(
+    screen.queryByRole("button", { name: actionsCopy.default.clear })
+  ).toBeNull();
+
+  await press(defaultRow, "Ask");
   expect(onChange).toHaveBeenLastCalledWith([draft({ default: "ask" })]);
+  expect(pressed(defaultRow)).toEqual(["Ask"]);
   expect(screen.getAllByText("Asks (agent default)")).toHaveLength(2);
+  expect(screen.getByText(actionsCopy.default.description)).toBeInTheDocument();
+
+  // Clear goes back to the integration setting.
+  await user().click(
+    screen.getByRole("button", { name: actionsCopy.default.clear })
+  );
+  expect(onChange).toHaveBeenLastCalledWith([draft()]);
+  expect(pressed(defaultRow)).toEqual([]);
 });
 
 test("does not offer Allow on an action the admin blocked", async () => {
   setup([draft()]);
+  await expand("Linear", 3);
   const deleteIssue = "Setting for Delete issue";
-  await screen.findByRole("combobox", { name: deleteIssue });
-  expect(await optionsOf(deleteIssue)).toEqual([
-    copy.choice.agentDefault,
-    copy.choice.inherit,
-    "Ask",
-    "Blocked",
-  ]);
-  expect(screen.getByText(copy.lock.adminBlocked)).toBeInTheDocument();
+  expect(allowButton(deleteIssue)).toBeDisabled();
+  expect(
+    within(toggle(deleteIssue)).getByRole("button", { name: "Ask" })
+  ).toBeEnabled();
+  expect(await followChoices("Delete issue")).toEqual({
+    titles: [copy.choice.agentDefault, copy.choice.inherit],
+    selected: [copy.choice.agentDefault],
+  });
+  expect(screen.getAllByLabelText(copy.lock.adminBlocked)).toHaveLength(1);
 });
 
 test("does not offer Allow when users cannot save Always allow", async () => {
   setup([draft()], [linear({ users_can_save_always_allow: false })]);
-  const createIssue = "Setting for Create issue";
-  await screen.findByRole("combobox", { name: createIssue });
-  expect(await optionsOf(createIssue)).not.toContain("Allow");
-  expect(await optionsOf("Default setting for Linear")).not.toContain("Allow");
-  expect(screen.getAllByText(copy.lock.adminFinal)).toHaveLength(3);
+  await expand("Linear", 3);
+  expect(allowButton("Setting for Create issue")).toBeDisabled();
+  expect(allowButton("Setting for List issues")).toBeDisabled();
+  expect(allowButton("Default setting for Linear")).toBeDisabled();
+  // The reason and the hint show once for the integration.
+  expect(screen.getAllByText(copy.lock.adminFinal)).toHaveLength(1);
   expect(screen.getAllByText(copy.askHintAdminOnly)).toHaveLength(1);
 });
 
@@ -287,31 +384,31 @@ test("does not offer Allow on an action that always asks", async () => {
       }),
     ]
   );
-  const anyRequest = "Setting for Any request";
-  await screen.findByRole("combobox", { name: anyRequest });
-  expect(await optionsOf(anyRequest)).not.toContain("Allow");
-  expect(screen.getByText(copy.lock.alwaysAsks)).toBeInTheDocument();
+  await expand("Linear", 1);
+  expect(allowButton("Setting for Any request")).toBeDisabled();
+  expect(screen.getByText(actionsCopy.alwaysAsks)).toBeInTheDocument();
   expect(screen.queryByText(copy.askHint)).not.toBeInTheDocument();
 });
 
 test("keeps showing a migrated Allow on a locked action and lets the owner change it", async () => {
   const onChange = setup([draft({ actions: { 3: "allow" } })]);
+  await expand("Linear", 3);
   const deleteIssue = "Setting for Delete issue";
-  expect(
-    await screen.findByRole("combobox", { name: deleteIssue })
-  ).toHaveValue("Allow");
+  expect(pressed(deleteIssue)).toEqual(["Allow"]);
+  expect(allowButton(deleteIssue)).toBeEnabled();
   expect(screen.getByText("Blocked (integration setting)")).toBeInTheDocument();
-  await pick(deleteIssue, "Blocked");
+  await press(deleteIssue, "Blocked");
   expect(onChange).toHaveBeenLastCalledWith([
     draft({ actions: { 3: "blocked" } }),
   ]);
-  expect(await optionsOf(deleteIssue)).not.toContain("Allow");
+  expect(allowButton(deleteIssue)).toBeDisabled();
 });
 
 test("tells the owner to change an agent Ask that the integration allows", async () => {
   mockManage = true;
   setup([draft({ actions: { 1: "ask" } })]);
-  expect(await screen.findByText("Asks (agent setting)")).toBeInTheDocument();
+  await expand("Linear", 3);
+  expect(screen.getByText("Asks (agent setting)")).toBeInTheDocument();
   expect(screen.getAllByText(copy.askHintAgent)).toHaveLength(1);
   expect(screen.getAllByText(copy.askHint)).toHaveLength(1);
   // Only the Ask of the integration links to its Actions tab.
@@ -320,11 +417,32 @@ test("tells the owner to change an agent Ask that the integration allows", async
   ).toHaveLength(1);
 });
 
+test("shows the hint and the link once for the integration, not once for each action", async () => {
+  mockManage = true;
+  setup(
+    [draft({ default: "inherit" })],
+    [
+      linear({
+        actions: linear().actions.map((action) =>
+          action.id === 1
+            ? { ...action, effective_admin_policy: "ask" as const }
+            : action
+        ),
+      }),
+    ]
+  );
+  await expand("Linear", 3);
+  expect(screen.getAllByText("Asks (integration setting)")).toHaveLength(2);
+  expect(screen.getAllByText(copy.askHint)).toHaveLength(1);
+  expect(
+    screen.getAllByRole("link", { name: "Open Linear actions" })
+  ).toHaveLength(1);
+});
+
 test("names the agent setting in the hint for an integration Ask that the agent can allow", async () => {
   setup([draft()]);
-  const createIssue = "Setting for Create issue";
-  await screen.findByRole("combobox", { name: createIssue });
-  expect(await optionsOf(createIssue)).toContain("Allow");
+  await expand("Linear", 3);
+  expect(allowButton("Setting for Create issue")).toBeEnabled();
   expect(screen.getByText(copy.askHint)).toHaveTextContent(
     /change the agent setting/
   );
@@ -335,14 +453,16 @@ test("leaves out Always allow from the agent hint when users cannot save it", as
     [draft({ actions: { 1: "ask" } })],
     [linear({ users_can_save_always_allow: false })]
   );
-  expect(await screen.findByText("Asks (agent setting)")).toBeInTheDocument();
+  await expand("Linear", 3);
+  expect(screen.getByText("Asks (agent setting)")).toBeInTheDocument();
   expect(screen.getAllByText(copy.askHintAgentOnly)).toHaveLength(1);
 });
 
 test("links an admin to the Actions tab of the integration", async () => {
   mockManage = true;
   setup([draft()]);
+  await expand("Linear", 3);
   expect(
-    await screen.findByRole("link", { name: "Open Linear actions" })
+    screen.getByRole("link", { name: "Open Linear actions" })
   ).toHaveAttribute("href", "/admin/integrations/7?tab=actions");
 });

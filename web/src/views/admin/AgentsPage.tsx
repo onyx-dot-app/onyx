@@ -21,7 +21,7 @@ export default function AgentsPage() {
         actions={[
           <Button
             key="primary"
-            {...navigation.linkTo("/app/agents/create?admin=true")}
+            {...navigation.linkTo("/app/customize/agents/new?admin=true")}
             icon={SvgPlus}
           >
             {t("newAgentButton.label")}

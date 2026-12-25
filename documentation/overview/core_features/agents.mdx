@@ -28,29 +28,21 @@ Scope each Agent to one task. A focused instruction set and a narrow document sc
 
 <img
   className="rounded-image"
-  src="/assets/overview/getting_started/explore_agents.webp"
-  alt="The Agents page with Featured Agents and agent cards"
+  src="/assets/admins/agents/explore_agents.webp"
+  alt="Onyx Customize Agents page with Agent cards under Created by you"
 />
 
-Select **Agents** in the left rail (or **Explore Agents** in the sidebar) to open the Agents catalog.
-
-The catalog groups Agents into three sections:
-
-- **Featured**: Agents highlighted by your workspace admins.
-- **Created by you**: Custom Agents that you own.
-- **Created by others**: Public Agents and Agents shared with you.
-
-Use the search bar to search by Agent name or label. Select **Filter** to narrow the list by **Created by** or **Actions**.
+Open **Customize → Agents** from the rail to see the Agents that you can use. [Create a custom Agent](#create-a-custom-agent) describes the lists on this page.
 
 ### Pin Agents to your sidebar
 
-Select **Pin to Sidebar** on any Agent card to keep it in your sidebar. Select **Unpin from Sidebar** to remove it. Each user manages their own pinned Agents.
+Click **\+** on an Agent in **Customize → Agents** to pin it to your sidebar. Each user manages their own pinned Agents.
 
 New accounts start with admin-featured Agents pinned automatically. Featuring an Agent later does not change existing users' pins.
 
 ### Run an Agent
 
-Select an Agent from your sidebar or the **Agents** page to start a chat with it. The chat uses the Agent's instructions, knowledge scope, default model, and linked actions.
+Select an Agent in your sidebar, or open it in **Customize → Agents** and click **Chat**, to start a chat with it. You can also type **@** in the message box and pick the Agent. The chat uses the Agent's instructions, knowledge scope, default model, and linked actions.
 
 You can still invoke your enabled [Skills](/overview/core_features/skills) inside a custom Agent chat by typing `/` in the message box. If someone edits an Agent, the changes apply to the next turn of every chat using that Agent; earlier messages do not change.
 
@@ -62,13 +54,17 @@ You can still invoke your enabled [Skills](/overview/core_features/skills) insid
   alt="The Create Agent editor with Name, Instructions, Knowledge, and Actions"
 />
 
+Open **Customize → Agents** from the rail, the thin column at the far left. **Your agents** lists your own Agents and the Agents you pinned to the sidebar. **From your organization** lists the Agents that are shared with you, and **From Onyx** lists the Agents that Onyx provides. Click **\+** on an Agent to pin it. Click **Add** to create one. Admins manage all Agents at **Admin Panel → Agents**, and edit the default Agent that powers plain chats.
+
+Click an Agent to open its page. **Chat** starts a chat with the Agent, and the gear opens the editor. If you can edit the Agent, click its avatar beside the name to upload an image or pick an icon. The change saves at once. The **Summary** shows the **Agent ID** and the **Chat link**, such as `/app?agentId=12`, each with a copy button. To make the Agent answer API chats, set `chat_session_info.persona_id` to that ID in `POST /api/chat/send-chat-message`. See [Send a Message to Onyx](/developers/guides/chat_new_guide).
+
 <Note>
   In Community Edition, every user can create Agents. On **Enterprise** or Onyx Cloud, admins can limit Agent creation to specific users or groups. Admins manage all Agents at **Admin Panel → Agents** and configure the default Agent at **Admin Panel → Chat Preferences**.
 </Note>
 
 <Steps>
   <Step title="Open the Agent editor">
-    Select **Agents** in the left rail, then select **New**. Enter a **Name**, an optional **Description**, and an optional **Agent Avatar** (choose an icon or **Upload Image**).
+    Open **Customize → Agents**, then click **Add**. Enter a **Name**, an optional **Description**, and an optional **Agent Avatar** (choose an icon or **Upload Image**).
   </Step>
   <Step title="Write Instructions and Conversation Starters">
     In **Instructions**, write plain-language rules for how the Agent should answer. Select the `{}` icon to insert user variables such as `{{user.name}}`, `{{user.email}}`, `{{user.department}}`, or `{{user.job_title}}`, which Onyx fills from each user's profile at chat time.
