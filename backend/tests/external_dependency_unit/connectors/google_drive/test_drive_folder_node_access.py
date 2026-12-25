@@ -11,7 +11,7 @@ from typing import cast
 from unittest.mock import patch
 
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.hierarchy import _get_accessible_hierarchy_nodes_for_source
@@ -119,13 +119,21 @@ def _private_folder_ids(nodes: list[HierarchyNode]) -> list[str]:
     ]
 
 
-def _visible_to_outsider(db_session: Session) -> set[str]:
-    return {
-        n.raw_node_id
-        for n in _get_accessible_hierarchy_nodes_for_source(
-            db_session, DocumentSource.GOOGLE_DRIVE, _OUTSIDER, []
+def _visible_raw_ids(db_session: Session, group_ids: list[str]) -> set[str]:
+    listed = _get_accessible_hierarchy_nodes_for_source(
+        db_session, DocumentSource.GOOGLE_DRIVE, _OUTSIDER, group_ids
+    )
+    return set(
+        db_session.scalars(
+            select(DBHierarchyNode.raw_node_id).where(
+                DBHierarchyNode.id.in_([node.id for node in listed])
+            )
         )
-    }
+    )
+
+
+def _visible_to_outsider(db_session: Session) -> set[str]:
+    return _visible_raw_ids(db_session, [])
 
 
 def _first_run(
@@ -270,15 +278,7 @@ def _stored_group_ids(db_session: Session, raw_ids: list[str]) -> dict[str, set[
 
 
 def _visible_to_group_member(db_session: Session, group_ids: set[str]) -> set[str]:
-    return {
-        n.raw_node_id
-        for n in _get_accessible_hierarchy_nodes_for_source(
-            db_session,
-            DocumentSource.GOOGLE_DRIVE,
-            _OUTSIDER,
-            sorted(_group_synced_ids(group_ids)),
-        )
-    }
+    return _visible_raw_ids(db_session, sorted(_group_synced_ids(group_ids)))
 
 
 @pytest.mark.parametrize(

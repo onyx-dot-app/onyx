@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import (
     ColumnElement,
     Integer,
+    Select,
     and_,
     case,
     delete,
@@ -538,6 +539,44 @@ def get_all_hierarchy_nodes_for_source(
     return list(db_session.execute(stmt).scalars().all())
 
 
+class HierarchyNodeListing(BaseModel):
+    """The columns that a folder list shows. A list can hold every folder of a
+    source, so it does not load full rows."""
+
+    id: int
+    display_name: str
+    link: str | None
+    source: DocumentSource
+    node_type: HierarchyNodeType
+    parent_id: int | None
+
+
+def fetch_hierarchy_node_listings(
+    db_session: Session, stmt: Select[tuple[HierarchyNode]]
+) -> list[HierarchyNodeListing]:
+    rows = db_session.execute(
+        stmt.with_only_columns(
+            HierarchyNode.id,
+            HierarchyNode.display_name,
+            HierarchyNode.link,
+            HierarchyNode.source,
+            HierarchyNode.node_type,
+            HierarchyNode.parent_id,
+        )
+    ).tuples()
+    return [
+        HierarchyNodeListing(
+            id=node_id,
+            display_name=display_name,
+            link=link,
+            source=source,
+            node_type=node_type,
+            parent_id=parent_id,
+        )
+        for node_id, display_name, link, source, node_type, parent_id in rows
+    ]
+
+
 # MIT hierarchy queries intentionally omit permission filters.
 # Supported Community connectors are public; private/group and permission-sync
 # connector access are Enterprise features handled by the EE implementation.
@@ -547,14 +586,14 @@ def _get_accessible_hierarchy_nodes_for_source(
     user_email: str,  # noqa: ARG001
     external_group_ids: list[str],  # noqa: ARG001
     user_id: UUID | None = None,  # noqa: ARG001
-) -> list[HierarchyNode]:
+) -> list[HierarchyNodeListing]:
     """MIT version: return all non-stub nodes for the source."""
     stmt = select(HierarchyNode).where(
         HierarchyNode.source == source,
         HierarchyNode.node_type != HierarchyNodeType.STUB,
     )
     stmt = stmt.order_by(HierarchyNode.display_name)
-    return list(db_session.execute(stmt).scalars().all())
+    return fetch_hierarchy_node_listings(db_session, stmt)
 
 
 def get_accessible_hierarchy_nodes_for_source(
@@ -563,7 +602,7 @@ def get_accessible_hierarchy_nodes_for_source(
     user_email: str,
     external_group_ids: list[str],
     user_id: UUID | None = None,
-) -> list[HierarchyNode]:
+) -> list[HierarchyNodeListing]:
     """Get source nodes allowed by the edition-specific access policy.
 
     EE combines node ACLs with associated connector permissions; MIT returns all.
@@ -592,7 +631,7 @@ def _search_accessible_hierarchy_nodes(
     external_group_ids: list[str],  # noqa: ARG001
     limit: int = HIERARCHY_NODE_SEARCH_LIMIT,
     user_id: UUID | None = None,  # noqa: ARG001
-) -> list[HierarchyNode]:
+) -> list[HierarchyNodeListing]:
     """MIT version: case-insensitive display_name search without ACL filtering."""
     pattern = f"%{escape_like_pattern(query)}%"
     stmt = (
@@ -608,7 +647,7 @@ def _search_accessible_hierarchy_nodes(
     )
     if sources:
         stmt = stmt.where(HierarchyNode.source.in_(sources))
-    return list(db_session.execute(stmt).scalars().all())
+    return fetch_hierarchy_node_listings(db_session, stmt)
 
 
 def search_accessible_hierarchy_nodes(
@@ -619,7 +658,7 @@ def search_accessible_hierarchy_nodes(
     external_group_ids: list[str],
     limit: int = HIERARCHY_NODE_SEARCH_LIMIT,
     user_id: UUID | None = None,
-) -> list[HierarchyNode]:
+) -> list[HierarchyNodeListing]:
     """Search hierarchy nodes by display_name substring, ACL-gated.
 
     MIT version returns all matching nodes; EE version applies permission filtering.

@@ -1,24 +1,31 @@
 """Tests hierarchy node and document visibility through connector permissions."""
 
+import re
 from collections.abc import Generator
 from uuid import UUID, uuid4
 
 import pytest
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import text, update
+from sqlalchemy import and_, delete, select, text, update
 from sqlalchemy.orm import Session
 
-from ee.onyx.db.hierarchy import _get_accessible_hierarchy_nodes_for_source
+from ee.onyx.db.hierarchy import (
+    _filter_accessible_hierarchy_node_ids,
+    _get_accessible_hierarchy_nodes_for_source,
+    _search_accessible_hierarchy_nodes,
+)
 from onyx.configs.constants import DocumentSource
 from onyx.db.document import get_accessible_documents_for_hierarchy_node_paginated
 from onyx.db.enums import (
     AccessType,
     AccountType,
+    ConnectorCredentialPairStatus,
     ConnectorManageRole,
     HierarchyNodeType,
 )
 from onyx.db.hierarchy import get_source_hierarchy_node
 from onyx.db.models import (
+    ConnectorCredentialPair,
     Credential,
     Document,
     DocumentByConnectorCredentialPair,
@@ -232,12 +239,12 @@ def test_group_overlap_filter(
         user_email="",
         external_group_ids=["group_engineering"],
     )
-    result_ids = {n.raw_node_id for n in results}
+    result_ids = {n.id for n in results}
 
     public_node, _, group_node, private_node = seeded_nodes
-    assert public_node.raw_node_id in result_ids
-    assert group_node.raw_node_id in result_ids
-    assert private_node.raw_node_id not in result_ids
+    assert public_node.id in result_ids
+    assert group_node.id in result_ids
+    assert private_node.id not in result_ids
 
 
 def test_connector_credential_owner_can_access_node(
@@ -287,6 +294,167 @@ def test_connector_user_group_member_can_access_node(
 
     assert seed.node.id in {node.id for node in member_results}
     assert seed.node.id not in {node.id for node in outsider_results}
+
+
+@pytest.mark.usefixtures("ee")
+@pytest.mark.parametrize(
+    ("access_type", "status", "in_node_acl", "expected"),
+    [
+        (
+            AccessType.PUBLIC,
+            ConnectorCredentialPairStatus.ACTIVE,
+            False,
+            {"owner", "member", "outsider"},
+        ),
+        (
+            AccessType.PRIVATE,
+            ConnectorCredentialPairStatus.ACTIVE,
+            False,
+            {"owner", "member"},
+        ),
+        (AccessType.PRIVATE, ConnectorCredentialPairStatus.DELETING, False, set()),
+        (AccessType.SYNC, ConnectorCredentialPairStatus.ACTIVE, False, set()),
+        (
+            AccessType.SYNC,
+            ConnectorCredentialPairStatus.ACTIVE,
+            True,
+            {"owner", "member", "outsider"},
+        ),
+        (
+            AccessType.SYNC_RESTRICTED,
+            ConnectorCredentialPairStatus.ACTIVE,
+            False,
+            set(),
+        ),
+        (
+            AccessType.SYNC_RESTRICTED,
+            ConnectorCredentialPairStatus.ACTIVE,
+            True,
+            {"member"},
+        ),
+    ],
+)
+def test_pair_access_decides_node_visibility(
+    db_session: Session,
+    connector_access_seed: ConnectorAccessSeed,
+    access_type: AccessType,
+    status: ConnectorCredentialPairStatus,
+    in_node_acl: bool,
+    expected: set[str],
+) -> None:
+    """The list, the search and the id check agree on who can see the node.
+    A second node with no pair and no ACL stays hidden from each user."""
+    seed = connector_access_seed
+    users = {
+        "owner": (seed.owner_id, seed.owner_email),
+        "member": (seed.member_id, seed.member_email),
+        "outsider": (seed.outsider_id, seed.outsider_email),
+    }
+    pair_id = db_session.scalars(
+        select(ConnectorCredentialPair.id)
+        .join(
+            HierarchyNodeByConnectorCredentialPair,
+            and_(
+                HierarchyNodeByConnectorCredentialPair.connector_id
+                == ConnectorCredentialPair.connector_id,
+                HierarchyNodeByConnectorCredentialPair.credential_id
+                == ConnectorCredentialPair.credential_id,
+            ),
+        )
+        .where(HierarchyNodeByConnectorCredentialPair.hierarchy_node_id == seed.node.id)
+    ).one()
+    if access_type not in (AccessType.PRIVATE, AccessType.SYNC_RESTRICTED):
+        # Only these access types can have data-access groups.
+        db_session.execute(
+            delete(UserGroup__CCPairDataAccess).where(
+                UserGroup__CCPairDataAccess.cc_pair_id == pair_id
+            )
+        )
+    db_session.execute(
+        update(ConnectorCredentialPair)
+        .where(ConnectorCredentialPair.id == pair_id)
+        .values(access_type=access_type, status=status)
+    )
+    if in_node_acl:
+        seed.node.external_user_emails = [email for _, email in users.values()]
+    unlinked = _make_node(f"unlinked_{uuid4().hex}", seed.node.display_name)
+    db_session.add(unlinked)
+    db_session.flush()
+
+    listed: set[str] = set()
+    found: set[str] = set()
+    allowed: set[str] = set()
+    for name, (user_id, email) in users.items():
+        list_ids = {
+            node.id
+            for node in _get_accessible_hierarchy_nodes_for_source(
+                db_session, DocumentSource.GOOGLE_DRIVE, email, [], user_id
+            )
+        }
+        search_ids = {
+            node.id
+            for node in _search_accessible_hierarchy_nodes(
+                db_session, seed.node.display_name, None, email, [], user_id=user_id
+            )
+        }
+        checked_ids = _filter_accessible_hierarchy_node_ids(
+            db_session, [seed.node.id, unlinked.id], email, [], user_id
+        )
+        for ids, visible in (
+            (list_ids, listed),
+            (search_ids, found),
+            (checked_ids, allowed),
+        ):
+            assert unlinked.id not in ids
+            if seed.node.id in ids:
+                visible.add(name)
+    assert listed == found == allowed == expected
+
+
+def test_folder_list_reads_only_the_columns_it_shows(
+    db_session: Session,
+    connector_access_seed: ConnectorAccessSeed,
+    executed_sql: list[str],
+) -> None:
+    """A list can hold every folder of a source. Full rows, or a pair check
+    that Postgres prices for each node, make it slow."""
+    seed = connector_access_seed
+    executed_sql.clear()
+    _get_accessible_hierarchy_nodes_for_source(
+        db_session, DocumentSource.GOOGLE_DRIVE, seed.owner_email, [], seed.owner_id
+    )
+    _search_accessible_hierarchy_nodes(
+        db_session,
+        seed.node.display_name,
+        None,
+        seed.owner_email,
+        [],
+        user_id=seed.owner_id,
+    )
+
+    reads = [sql for sql in executed_sql if "hierarchy_node.display_name" in sql]
+    assert len(reads) == 2
+    for sql in reads:
+        assert "external_user_emails" not in sql.split("FROM", 1)[0]
+        assert not re.search(r"hierarchy_node_id = hierarchy_node\.id", sql)
+
+
+def test_id_check_reads_only_the_links_of_its_nodes(
+    db_session: Session,
+    connector_access_seed: ConnectorAccessSeed,
+    executed_sql: list[str],
+) -> None:
+    seed = connector_access_seed
+    executed_sql.clear()
+    _filter_accessible_hierarchy_node_ids(
+        db_session, [seed.node.id], seed.owner_email, [], seed.owner_id
+    )
+
+    (check,) = [sql for sql in executed_sql if "FROM hierarchy_node" in sql]
+    assert re.search(
+        r"hierarchy_node_by_connector_credential_pair\.hierarchy_node_id IN \(%\(",
+        check,
+    )
 
 
 def test_connector_credential_owner_can_access_hierarchy_document(
@@ -353,13 +521,13 @@ def test_email_filter(
         user_email="alice@example.com",
         external_group_ids=[],
     )
-    result_ids = {n.raw_node_id for n in results}
+    result_ids = {n.id for n in results}
 
     public_node, email_node, group_node, private_node = seeded_nodes
-    assert public_node.raw_node_id in result_ids
-    assert email_node.raw_node_id in result_ids
-    assert group_node.raw_node_id not in result_ids
-    assert private_node.raw_node_id not in result_ids
+    assert public_node.id in result_ids
+    assert email_node.id in result_ids
+    assert group_node.id not in result_ids
+    assert private_node.id not in result_ids
 
 
 def test_no_credentials_returns_only_public(
@@ -373,13 +541,13 @@ def test_no_credentials_returns_only_public(
         user_email="",
         external_group_ids=[],
     )
-    result_ids = {n.raw_node_id for n in results}
+    result_ids = {n.id for n in results}
 
     public_node, email_node, group_node, private_node = seeded_nodes
-    assert public_node.raw_node_id in result_ids
-    assert email_node.raw_node_id not in result_ids
-    assert group_node.raw_node_id not in result_ids
-    assert private_node.raw_node_id not in result_ids
+    assert public_node.id in result_ids
+    assert email_node.id not in result_ids
+    assert group_node.id not in result_ids
+    assert private_node.id not in result_ids
 
 
 def test_combined_email_and_group(
@@ -393,13 +561,13 @@ def test_combined_email_and_group(
         user_email="alice@example.com",
         external_group_ids=["group_design"],
     )
-    result_ids = {n.raw_node_id for n in results}
+    result_ids = {n.id for n in results}
 
     public_node, email_node, group_node, private_node = seeded_nodes
-    assert public_node.raw_node_id in result_ids
-    assert email_node.raw_node_id in result_ids
-    assert group_node.raw_node_id in result_ids
-    assert private_node.raw_node_id not in result_ids
+    assert public_node.id in result_ids
+    assert email_node.id in result_ids
+    assert group_node.id in result_ids
+    assert private_node.id not in result_ids
 
 
 def test_source_node_always_accessible(
