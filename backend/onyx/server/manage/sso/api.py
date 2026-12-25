@@ -12,6 +12,7 @@ from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission, SSOProviderType
 from onyx.db.models import SSOProvider, User
 from onyx.db.sso_provider import (
+    PasswordSignIn,
     admin_has_enabled_provider_link,
     admin_sign_in_survives_provider_off,
     count_sso_provider_links,
@@ -160,6 +161,16 @@ def _fetch_sso_provider_or_raise(db_session: Session, provider_id: int) -> SSOPr
     return provider
 
 
+def current_password_sign_in() -> PasswordSignIn:
+    """The current rules of a password sign-in. The email domain list is
+    operator-locked on multi-tenant, where a password sign-in does not read it."""
+    settings = load_effective_uncached()
+    return PasswordSignIn(
+        enabled=settings.password_auth_enabled,
+        email_domains=() if MULTI_TENANT else settings.valid_email_domains,
+    )
+
+
 def _reject_disabling_last_sign_in(db_session: Session, provider_id: int) -> None:
     """Refuse to take the last enabled provider out of sign-in while password
     login is off. Hold security_settings_write_lock so a concurrent password
@@ -187,7 +198,7 @@ def _reject_stranding_every_admin(db_session: Session, provider: SSOProvider) ->
         db_session,
         provider.name,
         get_active_admin_user_ids(db_session),
-        load_effective_uncached().password_auth_enabled,
+        current_password_sign_in(),
     ):
         return
     raise OnyxError(
@@ -205,7 +216,12 @@ def _reject_stranding_yourself(
     if (
         not provider.enabled
         or user_id is None
-        or user_sign_in_survives_provider_off(db_session, provider.name, user_id)
+        or user_sign_in_survives_provider_off(
+            db_session,
+            provider.name,
+            user_id,
+            password_sign_in=current_password_sign_in(),
+        )
     ):
         return
     raise OnyxError(
@@ -417,7 +433,8 @@ def sso_sign_in_locks_endpoint(
     _reject_stranding_every_admin and the security settings save refuse, so
     the admin UI can disable those switches."""
     admin_user_ids = get_active_admin_user_ids(db_session)
-    password_auth_enabled = load_effective_uncached().password_auth_enabled
+    password_sign_in = current_password_sign_in()
+    password_auth_enabled = password_sign_in.enabled
     enabled_providers = fetch_sso_providers(db_session, enabled_only=True)
     user_id = sign_in_user_id(user)
     return SSOSignInLocksResponse(
@@ -426,7 +443,10 @@ def sso_sign_in_locks_endpoint(
             for provider in enabled_providers
             if user_id is not None
             and not user_sign_in_survives_provider_off(
-                db_session, provider.name, user_id
+                db_session,
+                provider.name,
+                user_id,
+                password_sign_in=password_sign_in,
             )
         ],
         self_lockout_password_login=password_auth_enabled
@@ -436,7 +456,7 @@ def sso_sign_in_locks_endpoint(
             provider.id
             for provider in enabled_providers
             if not admin_sign_in_survives_provider_off(
-                db_session, provider.name, admin_user_ids, password_auth_enabled
+                db_session, provider.name, admin_user_ids, password_sign_in
             )
         ],
         admin_lockout_password_login=password_auth_enabled
@@ -459,7 +479,9 @@ def sso_provider_handoff_endpoint(
         linked_users=counts.linked_users,
         renamed_users=counts.renamed_users,
         stranded_user_emails=fetch_sso_provider_stranded_user_emails(
-            db_session, provider.name
+            db_session,
+            provider.name,
+            password_sign_in=current_password_sign_in(),
         ),
     )
 

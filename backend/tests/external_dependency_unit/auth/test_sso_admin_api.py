@@ -399,7 +399,7 @@ def test_create_duplicate_name_returns_duplicate_resource(
 
 
 def _auth_disabled_settings() -> SimpleNamespace:
-    return SimpleNamespace(password_auth_enabled=False)
+    return SimpleNamespace(password_auth_enabled=False, valid_email_domains=[])
 
 
 def test_cannot_disable_last_provider_when_password_auth_off(

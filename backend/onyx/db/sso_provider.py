@@ -1,13 +1,14 @@
 import json
 import os
 import re
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 from uuid import UUID
 
 from email_validator import EmailNotValidError, validate_email
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from sqlalchemy import delete, func, select
+from sqlalchemy import ColumnElement, Subquery, delete, exists, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
@@ -19,8 +20,8 @@ from onyx.configs.constants import (
     NO_AUTH_PLACEHOLDER_USER_EMAIL,
 )
 from onyx.db.api_key_email import api_key_email_clause, is_api_key_email_address
-from onyx.db.enums import AccountType, SSOProviderType
-from onyx.db.models import OAuthAccount, SSOProvider, User
+from onyx.db.enums import AccountType, SignInMethodKind, SSOProviderType
+from onyx.db.models import OAuthAccount, SSOProvider, User, UserSignInMethod
 from onyx.key_value_store.factory import get_kv_store
 from onyx.key_value_store.interface import KeyValueStore, KvKeyNotFoundError
 from onyx.utils.encryption import mask_string
@@ -344,52 +345,111 @@ def count_sso_provider_links(db_session: Session, name: str) -> SSOProviderLinkC
     return SSOProviderLinkCounts(linked_users=linked, renamed_users=renamed)
 
 
+def email_domain_is_allowed(email: str, allowed_domains: Sequence[str]) -> bool:
+    """True when ``allowed_domains`` is empty or holds the domain of ``email``."""
+    if not allowed_domains:
+        return True
+    _, _, domain = email.rpartition("@")
+    return domain.strip().lower() in allowed_domains
+
+
+def _sso_links() -> Subquery:
+    """(user_id, provider_name) for each provider that a user signed in
+    through: the SSO rows of UserSignInMethod with a provider row."""
+    methods = UserSignInMethod.__table__.c
+    providers = SSOProvider.__table__.c
+    return (
+        select(methods.user_id, providers.name.label("provider_name"))
+        .join_from(
+            UserSignInMethod, SSOProvider, methods.sso_provider_id == providers.id
+        )
+        .subquery("sso_link")
+    )
+
+
+def _knows_password(user_id: ColumnElement[UUID]) -> ColumnElement[bool]:
+    """True for a user with a PASSWORD row: the user knows the password."""
+    methods = UserSignInMethod.__table__.c
+    return (
+        exists()
+        .where(methods.user_id == user_id, methods.kind == SignInMethodKind.PASSWORD)
+        .label("knows_password")
+    )
+
+
+class PasswordSignIn(BaseModel):
+    """What decides if a password is a way in for a user: password login is
+    on, the user knows the password (a PASSWORD row of UserSignInMethod), and the
+    email passes the domain list that a password sign-in checks. An empty
+    list restricts nothing."""
+
+    model_config = ConfigDict(frozen=True)
+
+    enabled: bool
+    email_domains: tuple[str, ...] = ()
+
+    def is_a_way_in(self, email: str, knows_password: bool) -> bool:
+        return (
+            self.enabled
+            and knows_password
+            and email_domain_is_allowed(email, self.email_domains)
+        )
+
+
 def fetch_sso_provider_stranded_user_emails(
-    db_session: Session, name: str
+    db_session: Session, name: str, *, password_sign_in: PasswordSignIn
 ) -> list[str]:
     """Emails, in order, of the active users who cannot sign in when this
-    provider is off or gone: they are linked to it and to no other enabled
-    provider. A user with a provider link has no password (see
-    User.password_configured)."""
-    links = OAuthAccount.__table__.c
+    provider is off or gone: they sign in through it and through no other
+    enabled provider, and a password is not a way in for them (see
+    PasswordSignIn). The providers of a user are the SSO rows of
+    UserSignInMethod, which also hold SAML sign-ins."""
+    links = _sso_links().c
     other_enabled_names = select(SSOProvider.name).where(
         SSOProvider.enabled.is_(True), SSOProvider.name != name
     )
     other_link_user_ids = select(links.user_id).where(
-        links.oauth_name.in_(other_enabled_names)
+        links.provider_name.in_(other_enabled_names)
     )
     user_columns = User.__table__.c
     stmt = (
-        select(user_columns.email)
+        select(user_columns.email, _knows_password(user_columns.id))
         .where(
             user_columns.is_active.is_(True),
-            user_columns.id.in_(select(links.user_id).where(links.oauth_name == name)),
+            user_columns.id.in_(
+                select(links.user_id).where(links.provider_name == name)
+            ),
             user_columns.id.not_in(other_link_user_ids),
         )
         .distinct()
         .order_by(user_columns.email)
     )
-    return list(db_session.scalars(stmt).all())
+    return [
+        email
+        for email, knows_password in db_session.execute(stmt)
+        if not password_sign_in.is_a_way_in(email, knows_password)
+    ]
 
 
 def admin_sign_in_survives_provider_off(
     db_session: Session,
     name: str,
     admin_user_ids: list[UUID],
-    password_auth_enabled: bool,
+    password_sign_in: PasswordSignIn,
 ) -> bool:
     """False when turning this provider off takes the admins' way in: an admin
     signs in through it, and no admin has a link to another enabled provider
-    or, with password login on, a password. A user with a provider link has no
-    password (see User.password_configured)."""
-    links = OAuthAccount.__table__.c
+    or a password that is a way in (see PasswordSignIn)."""
+    links = _sso_links().c
     provider_names_by_admin: dict[UUID, set[str]] = {
         admin_id: set() for admin_id in admin_user_ids
     }
-    for user_id, oauth_name in db_session.execute(
-        select(links.user_id, links.oauth_name).where(links.user_id.in_(admin_user_ids))
+    for user_id, provider_name in db_session.execute(
+        select(links.user_id, links.provider_name).where(
+            links.user_id.in_(admin_user_ids), links.provider_name.is_not(None)
+        )
     ):
-        provider_names_by_admin[user_id].add(oauth_name)
+        provider_names_by_admin[user_id].add(provider_name)
     if not any(name in names for names in provider_names_by_admin.values()):
         return True
 
@@ -398,9 +458,19 @@ def admin_sign_in_survives_provider_off(
         for provider in fetch_sso_providers(db_session, enabled_only=True)
         if provider.name != name
     }
+    user_columns = User.__table__.c
+    admins_with_password = {
+        admin_id
+        for admin_id, email, knows_password in db_session.execute(
+            select(
+                user_columns.id, user_columns.email, _knows_password(user_columns.id)
+            ).where(user_columns.id.in_(admin_user_ids))
+        )
+        if password_sign_in.is_a_way_in(email, knows_password)
+    }
     return any(
-        bool(names & other_enabled_names) or (password_auth_enabled and not names)
-        for names in provider_names_by_admin.values()
+        bool(names & other_enabled_names) or admin_id in admins_with_password
+        for admin_id, names in provider_names_by_admin.items()
     )
 
 
@@ -418,15 +488,25 @@ def sign_in_user_id(user: User | None) -> UUID | None:
 
 
 def user_sign_in_survives_provider_off(
-    db_session: Session, name: str, user_id: UUID
+    db_session: Session, name: str, user_id: UUID, *, password_sign_in: PasswordSignIn
 ) -> bool:
     """False when turning this provider off locks this user out: the user
-    signs in through it and has no link to another enabled provider. A user
-    with a provider link has no password (see User.password_configured)."""
-    links = OAuthAccount.__table__.c
+    signs in through it, has no link to another enabled provider, and a
+    password is not a way in (see PasswordSignIn)."""
+    user_columns = User.__table__.c
+    row = db_session.execute(
+        select(user_columns.email, _knows_password(user_columns.id)).where(
+            user_columns.id == user_id
+        )
+    ).first()
+    if row is not None and password_sign_in.is_a_way_in(row.email, row.knows_password):
+        return True
+    links = _sso_links().c
     provider_names = set(
         db_session.scalars(
-            select(links.oauth_name).where(links.user_id == user_id)
+            select(links.provider_name).where(
+                links.user_id == user_id, links.provider_name.is_not(None)
+            )
         ).all()
     )
     if name not in provider_names:
@@ -439,19 +519,54 @@ def user_sign_in_survives_provider_off(
     return bool(provider_names & other_enabled_names)
 
 
+def user_keeps_a_way_in_without(
+    db_session: Session,
+    user_id: UUID,
+    method_id: int,
+    *,
+    password_sign_in: PasswordSignIn,
+) -> bool:
+    """True when the user can still sign in after this sign-in method is
+    taken away: with a password that is a way in (see PasswordSignIn), or
+    through an enabled provider. An emailed link and a JWT do not count: the
+    workspace can turn them off."""
+    methods = UserSignInMethod.__table__.c
+    kept = db_session.execute(
+        select(methods.kind, methods.sso_provider_id).where(
+            methods.user_id == user_id, methods.id != method_id
+        )
+    ).all()
+    email = db_session.scalar(
+        select(User.__table__.c.email).where(User.__table__.c.id == user_id)
+    )
+    if email is None:
+        return False
+    if any(
+        kind == SignInMethodKind.PASSWORD for kind, _ in kept
+    ) and password_sign_in.is_a_way_in(email, knows_password=True):
+        return True
+    enabled_ids = {
+        provider.id for provider in fetch_sso_providers(db_session, enabled_only=True)
+    }
+    return any(provider_id in enabled_ids for _, provider_id in kept)
+
+
 def fetch_password_only_user_emails(db_session: Session) -> list[str]:
-    """Emails, in order, of the active users who sign in with a password: they
-    have no provider link (see User.password_configured). With password login
-    off, each can sign in only through SSO with the same email, which works
-    when the identity provider knows that email."""
-    links = OAuthAccount.__table__.c
+    """Emails, in order, of the active users whose only way in is a password:
+    they know it and have signed in through no provider. With
+    password login off, each can sign in only through SSO with the same email,
+    which works when the identity provider knows that email."""
+    links = _sso_links().c
     user_columns = User.__table__.c
     stmt = (
         select(user_columns.email)
         .where(
             user_columns.is_active.is_(True),
             user_columns.account_type == AccountType.STANDARD,
-            user_columns.id.not_in(select(links.user_id)),
+            _knows_password(user_columns.id),
+            user_columns.id.not_in(
+                select(links.user_id).where(links.provider_name.is_not(None))
+            ),
             ~api_key_email_clause(user_columns.email),
             user_columns.email != ANONYMOUS_USER_EMAIL,
             user_columns.email != NO_AUTH_PLACEHOLDER_USER_EMAIL,
@@ -464,13 +579,15 @@ def fetch_password_only_user_emails(db_session: Session) -> list[str]:
 def admin_has_enabled_provider_link(
     db_session: Session, admin_user_ids: list[UUID]
 ) -> bool:
-    """True when an admin can sign in with password login off: the admin has a
-    link to an enabled provider."""
-    links = OAuthAccount.__table__.c
+    """True when an admin can sign in with password login off: the admin has
+    signed in through an enabled provider (an SSO row of UserSignInMethod)."""
+    links = _sso_links().c
     enabled_names = select(SSOProvider.name).where(SSOProvider.enabled.is_(True))
     stmt = (
         select(links.user_id)
-        .where(links.user_id.in_(admin_user_ids), links.oauth_name.in_(enabled_names))
+        .where(
+            links.user_id.in_(admin_user_ids), links.provider_name.in_(enabled_names)
+        )
         .limit(1)
     )
     return db_session.execute(stmt).first() is not None
@@ -505,7 +622,8 @@ def delete_sso_provider_row__no_commit(db_session: Session, provider_id: int) ->
 def delete_sso_provider_links__no_commit(db_session: Session, name: str) -> None:
     """Second half: drop the login links. A row left unlinked and never renamed
     is claimable by email, so its users sign in through a remaining provider
-    into the same account."""
+    into the same account. The sign-in method rows go with the provider row
+    (foreign key)."""
     db_session.execute(
         delete(OAuthAccount).where(OAuthAccount.__table__.c.oauth_name == name)
     )

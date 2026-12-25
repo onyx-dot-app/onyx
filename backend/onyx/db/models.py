@@ -159,6 +159,7 @@ from onyx.db.enums import (
     ScheduledTaskTriggerSource,
     SessionOrigin,
     SharingScope,
+    SignInMethodKind,
     SkillSharePermission,
     SSOProviderType,
     SwitchoverType,
@@ -512,6 +513,64 @@ class OAuthAccount(SQLAlchemyBaseOAuthAccountTableUUID, Base):
     refresh_token: Mapped[str] = mapped_column(Text, nullable=False)
 
 
+class UserSignInMethod(Base):
+    """One way that a user signed in. The sign-in paths write it, and the
+    rules that keep users able to sign in read it. A PASSWORD row means that
+    the user knows the password: an account that a provider, a JWT or SAML
+    created has a random password and no such row. An SSO row points at its
+    provider, also for SAML, which has no oauth_account row. `oauth_account`
+    stays the store of the provider's identity and tokens."""
+
+    __tablename__ = "user_sign_in_method"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[SignInMethodKind] = mapped_column(
+        Enum(SignInMethodKind, native_enum=False), nullable=False
+    )
+    # An SSO row has one of the two. A provider delete removes its rows.
+    sso_provider_id: Mapped[int | None] = mapped_column(
+        ForeignKey("sso_provider.id", ondelete="CASCADE"), nullable=True
+    )
+    # The oauth_account.oauth_name of a login that has no provider row: the
+    # Google login from environment credentials.
+    legacy_oauth_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    last_used_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        Index(
+            "uq_user_sign_in_method_kind",
+            "user_id",
+            "kind",
+            unique=True,
+            postgresql_where=text(
+                "sso_provider_id IS NULL AND legacy_oauth_name IS NULL"
+            ),
+        ),
+        Index(
+            "uq_user_sign_in_method_provider",
+            "user_id",
+            "sso_provider_id",
+            unique=True,
+            postgresql_where=text("sso_provider_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_user_sign_in_method_legacy_oauth",
+            "user_id",
+            "legacy_oauth_name",
+            unique=True,
+            postgresql_where=text("legacy_oauth_name IS NOT NULL"),
+        ),
+    )
+
+
 class User(SQLAlchemyBaseUserTableUUID, Base):
     oauth_accounts: Mapped[list[OAuthAccount]] = relationship(
         "OAuthAccount", lazy="joined", cascade="all, delete-orphan"
@@ -628,6 +687,19 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
             expire_on_flush=False,
         )
 
+    @declared_attr
+    def knows_password(cls) -> Mapped[bool]:
+        """True when the user has a PASSWORD sign-in method. A subquery of the
+        user's own SELECT, so it costs no join and no second query."""
+        methods = UserSignInMethod.__table__.alias("password_method")
+        return column_property(
+            exists().where(
+                methods.c.user_id == cls.id,
+                methods.c.kind == SignInMethodKind.PASSWORD.value,
+            ),
+            expire_on_flush=False,
+        )
+
     oidc_expiry: Mapped[datetime.datetime] = mapped_column(
         TIMESTAMPAware(timezone=True), nullable=True
     )
@@ -683,10 +755,10 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
 
     @property
     def password_configured(self) -> bool:
-        """
-        Returns True if the user has at least one OAuth (or OIDC) account.
-        """
-        return not bool(self.oauth_accounts)
+        """True when the user can use the password features: the user knows
+        the password (see UserSignInMethod). A provider link does not take a
+        password away."""
+        return bool(self.knows_password)
 
     @property
     def addressed_name(self) -> str | None:

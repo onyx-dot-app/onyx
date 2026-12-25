@@ -45,6 +45,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/manage/users/{user_id}/sign-in-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List User Sign In Methods
+         * @description The ways that a user signed in: a password that the user knows, each
+         *     SSO provider, an emailed link and a JWT.
+         */
+        get: operations["list_user_sign_in_methods"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/manage/users/{user_id}/sign-in-methods/{method_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove User Sign In Method
+         * @description Take a password or an SSO provider from a user, sign the user out and
+         *     revoke their personal access tokens. Refused for the user's last way in:
+         *     deactivate the user for that.
+         *
+         *     This revokes what the user holds now. It does not block the method: a
+         *     later sign-in through the provider, or a password reset, adds it again.
+         *     To block a provider, turn it off or restrict its email domains.
+         */
+        delete: operations["remove_user_sign_in_method"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/get-user-chat-sessions": {
         parameters: {
             query?: never;
@@ -25060,6 +25107,39 @@ export interface components {
             /** Complete */
             complete: boolean;
         };
+        /**
+         * SignInMethodKind
+         * @description A way that a user signed in. A user holds a password or a link to an
+         *     SSO provider, so an admin can take one away. An emailed link and a JWT
+         *     are open to every allowed user while the workspace setting is on, so
+         *     their rows only show that the user came in that way.
+         * @enum {string}
+         */
+        SignInMethodKind: "PASSWORD" | "SSO" | "EMAIL_LINK" | "JWT";
+        /** SignInMethodSnapshot */
+        SignInMethodSnapshot: {
+            /** Id */
+            id: number;
+            kind: components["schemas"]["SignInMethodKind"];
+            /** Provider Id */
+            provider_id: number | null;
+            /** Provider Name */
+            provider_name: string | null;
+            /** Provider Display Name */
+            provider_display_name: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Last Used At
+             * Format: date-time
+             */
+            last_used_at: string;
+            /** Removable */
+            removable: boolean;
+        };
         /** SimilarCredentialSnapshot */
         SimilarCredentialSnapshot: {
             /** Credential Json */
@@ -29840,6 +29920,8 @@ export type SetPreferredResponseRequest = components['schemas']['SetPreferredRes
 export type Settings = components['schemas']['Settings'];
 export type SharedChatStatus = components['schemas']['SharedChatStatus'];
 export type ShowWidgetStart = components['schemas']['ShowWidgetStart'];
+export type SignInMethodKind = components['schemas']['SignInMethodKind'];
+export type SignInMethodSnapshot = components['schemas']['SignInMethodSnapshot'];
 export type SimilarCredentialSnapshot = components['schemas']['SimilarCredentialSnapshot'];
 export type SimpleKnownModel = components['schemas']['SimpleKnownModel'];
 export type SkillAccessLevel = components['schemas']['SkillAccessLevel'];
@@ -30154,6 +30236,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserResetResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_user_sign_in_methods: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInMethodSnapshot"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_user_sign_in_method: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+                method_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
