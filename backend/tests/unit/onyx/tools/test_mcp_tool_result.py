@@ -34,6 +34,7 @@ from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.tools.tool_implementations.mcp.models import MCPResultView
 from onyx.tools.tool_implementations.mcp.results import (
     IMAGE_NOTE,
+    _repeats,
     program_call_result,
     result_view,
 )
@@ -141,6 +142,19 @@ def _run_with_server_result(
         pytest.param("42", "42", id="json-number-stays-text"),
         pytest.param('"quoted"', '"quoted"', id="json-string-stays-text"),
         pytest.param('{"value": NaN}', '{"value": NaN}', id="non-finite-stays-text"),
+        pytest.param(
+            '{"value":1e400}', '{"value":1e400}', id="positive-overflow-stays-text"
+        ),
+        pytest.param(
+            '[{"value":-1e400}]',
+            '[{"value":-1e400}]',
+            id="nested-negative-overflow-stays-text",
+        ),
+        pytest.param(
+            '{"large":1e300,"small":-1e-300}',
+            {"large": 1e300, "small": -1e-300},
+            id="finite-exponents-still-parsed",
+        ),
         pytest.param(
             'Found 1 issue\n\n{"id": 1}',
             'Found 1 issue\n\n{"id": 1}',
@@ -649,3 +663,19 @@ def test_an_image_gives_no_text_and_a_note_for_any_model() -> None:
     assert isinstance(entry, dict)
     assert "text" not in entry
     assert entry["note"] == IMAGE_NOTE
+
+
+def test_overflow_text_is_not_equated_to_nonfinite_structured_content() -> None:
+    # A raw decimal exponent is not the Infinity value produced by float().
+    assert not _repeats('{"value":1e400}', {"value": float("inf")})
+
+
+def test_finite_exponent_text_still_repeats_structured_content() -> None:
+    result = MCPCallResult(
+        content=[TextContent(type="text", text='{"value":1e300}')],
+        structured_content={"value": 1e300},
+    )
+    response, delta = _run_with_server_result(result)
+    expected = {"structured_content": {"value": 1e300}}
+    assert json.loads(response.text) == expected
+    assert delta.data == expected
