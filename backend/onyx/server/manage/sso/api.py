@@ -12,6 +12,7 @@ from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission, SSOProviderType
 from onyx.db.models import SSOProvider, User
 from onyx.db.sso_provider import (
+    admin_has_enabled_provider_link,
     admin_sign_in_survives_provider_off,
     count_sso_provider_links,
     create_sso_provider,
@@ -25,9 +26,11 @@ from onyx.db.sso_provider import (
     new_sso_login_callback_uri,
     normalize_email_domains,
     set_sso_provider_enabled,
+    sign_in_user_id,
     sso_provider_type_supported,
     supported_sso_provider_types,
     update_sso_provider,
+    user_sign_in_survives_provider_off,
 )
 from onyx.db.users import get_active_admin_user_ids
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -44,6 +47,7 @@ from onyx.server.manage.sso.models import (
     SSOProviderRedirectUriTemplatesResponse,
     SSOProviderResponse,
     SSOProviderUpdateRequest,
+    SSOSignInLocksResponse,
 )
 from onyx.server.oidc_multi import sign_in_test_authorize_response
 from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_playground
@@ -193,6 +197,24 @@ def _reject_stranding_every_admin(db_session: Session, provider: SSOProvider) ->
     )
 
 
+def _reject_stranding_yourself(
+    db_session: Session, provider: SSOProvider, user: User
+) -> None:
+    """Refuse a turn-off that locks out the admin who makes it."""
+    user_id = sign_in_user_id(user)
+    if (
+        not provider.enabled
+        or user_id is None
+        or user_sign_in_survives_provider_off(db_session, provider.name, user_id)
+    ):
+        return
+    raise OnyxError(
+        OnyxErrorCode.INVALID_INPUT,
+        "You sign in through this SSO provider and have no other way to sign "
+        "in. Turning it off locks you out.",
+    )
+
+
 @admin_router.get("/provider-type")
 def list_supported_sso_provider_types(
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
@@ -329,7 +351,7 @@ def update_sso_provider_endpoint(
 def set_sso_provider_enabled_endpoint(
     provider_id: int,
     request: SSOProviderEnabledRequest,
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> SSOProviderResponse:
     provider_to_toggle = _fetch_sso_provider_or_raise(db_session, provider_id)
@@ -349,6 +371,7 @@ def set_sso_provider_enabled_endpoint(
     else:
         with security_settings_write_lock():
             _reject_disabling_last_sign_in(db_session, provider_id)
+            _reject_stranding_yourself(db_session, provider_to_toggle, user)
             _reject_stranding_every_admin(db_session, provider_to_toggle)
             provider = set_sso_provider_enabled(
                 db_session=db_session,
@@ -383,6 +406,42 @@ async def start_sso_provider_sign_in_test(
             "Turn the SSO provider on before testing its sign-in.",
         )
     return await sign_in_test_authorize_response(db_session, provider.name, request)
+
+
+@admin_router.get("/sign-in-locks")
+def sso_sign_in_locks_endpoint(
+    user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> SSOSignInLocksResponse:
+    """The turn-offs that _reject_stranding_yourself,
+    _reject_stranding_every_admin and the security settings save refuse, so
+    the admin UI can disable those switches."""
+    admin_user_ids = get_active_admin_user_ids(db_session)
+    password_auth_enabled = load_effective_uncached().password_auth_enabled
+    enabled_providers = fetch_sso_providers(db_session, enabled_only=True)
+    user_id = sign_in_user_id(user)
+    return SSOSignInLocksResponse(
+        self_lockout_provider_ids=[
+            provider.id
+            for provider in enabled_providers
+            if user_id is not None
+            and not user_sign_in_survives_provider_off(
+                db_session, provider.name, user_id
+            )
+        ],
+        self_lockout_password_login=password_auth_enabled
+        and user_id is not None
+        and not admin_has_enabled_provider_link(db_session, [user_id]),
+        admin_lockout_provider_ids=[
+            provider.id
+            for provider in enabled_providers
+            if not admin_sign_in_survives_provider_off(
+                db_session, provider.name, admin_user_ids, password_auth_enabled
+            )
+        ],
+        admin_lockout_password_login=password_auth_enabled
+        and not admin_has_enabled_provider_link(db_session, admin_user_ids),
+    )
 
 
 @admin_router.get("/provider/{provider_id}/handoff")

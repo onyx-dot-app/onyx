@@ -412,7 +412,13 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    path that skips it never applies the default. Env-credential Google login
    (`OAUTH_ENABLED`, `/auth/oauth`) has no provider and does not call it. A
    failed first create disarms the flag
-   (`server/manage/sso/api.py:create_sso_provider_endpoint`).
+   (`server/manage/sso/api.py:create_sso_provider_endpoint`). An admin save
+   that turns password login off needs an enabled provider, and the admin who
+   saves must have a link to one (`server/security/store.py:apply_patch`).
+   A provider turn-off must not lock out the admin who makes it
+   (`server/manage/sso/api.py:_reject_stranding_yourself`). The page first
+   shows the users who have only a password
+   (`backend/onyx/server/security/api.py:get_password_login_handoff_endpoint`).
 9. `sso-claim-windows-default-off` **Relinking and renamed-account claims stay
    closed unless an admin opens them.** A web-login user who already has a
    link, or who was renamed, cannot be claimed by an SSO login. The security

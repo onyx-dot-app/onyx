@@ -23,6 +23,7 @@ export default function OpalStringsBridge({
       close: t("common.close"),
       loading: t("common.loading"),
       settingsHeaderCancel: t("settingsHeader.cancel"),
+      confirmationModalCancel: t("confirmationModal.cancel"),
       settingsBodyErrorTitle: (page) => t("settingsBody.error.title", { page }),
       errorStateDescription: t("settingsBody.error.description"),
       loadingPage: t("common.loadingPage"),

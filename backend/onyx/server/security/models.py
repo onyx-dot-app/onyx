@@ -2,7 +2,14 @@ import ipaddress
 from enum import Enum
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 from typing_extensions import Self
 
 from onyx.db.enums import IncognitoRecordMode
@@ -306,6 +313,23 @@ class SecuritySettingsOverrides(BaseModel):
         # Mirror env-parse for VALID_EMAIL_DOMAINS exactly. NO dedup — env
         # parser doesn't dedupe and behavior must match byte-for-byte.
         return [d.strip().lower() for d in v if d.strip()]
+
+
+def validation_error_message(error: ValidationError) -> str:
+    """One sentence per problem, for an admin to read. The text of the error
+    itself is for developers: it carries type names and documentation links."""
+    problems: list[str] = []
+    for detail in error.errors():
+        message = str(detail["msg"]).removeprefix("Value error, ")
+        field = ".".join(str(part) for part in detail["loc"])
+        problems.append(f"{field}: {message}" if field else message)
+    return "; ".join(problems)
+
+
+class PasswordLoginHandoffResponse(BaseModel):
+    # Users who have only a password. With password login off, each can sign
+    # in only through SSO with the same email.
+    stranded_user_emails: list[str]
 
 
 def _derive_operator_locked_fields() -> frozenset[str]:

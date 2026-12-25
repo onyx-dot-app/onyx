@@ -4,17 +4,22 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
+from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
 from onyx.auth.sso_url_guard import UnsafeSSOUrl, validate_idp_url
+from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
 from onyx.db.models import User
+from onyx.db.sso_provider import fetch_password_only_user_emails, sign_in_user_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.security.models import (
     OPERATOR_LOCKED_FIELDS,
+    PasswordLoginHandoffResponse,
     SecuritySettings,
     SecuritySettingsOverrides,
+    validation_error_message,
 )
 from onyx.server.security.store import (
     apply_patch,
@@ -56,7 +61,7 @@ def _parse_put_body(raw: bytes) -> tuple[SecuritySettingsOverrides, set[str]]:
     try:
         overrides = SecuritySettingsOverrides.model_validate(payload_dict)
     except ValidationError as e:
-        raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e))
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, validation_error_message(e))
 
     payload_dict_typed: dict[str, Any] = payload_dict
     return overrides, set(payload_dict_typed.keys())
@@ -75,6 +80,18 @@ def get_pinned_fields_endpoint(
 ) -> list[str]:
     """Fields currently pinned by env vars, so the UI can lock their inputs."""
     return sorted(env_pinned_active_fields())
+
+
+@admin_router.get("/password-login-handoff")
+def get_password_login_handoff_endpoint(
+    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> PasswordLoginHandoffResponse:
+    """Who signs in with a password, so the admin sees them before password
+    login goes off."""
+    return PasswordLoginHandoffResponse(
+        stranded_user_emails=fetch_password_only_user_emails(db_session)
+    )
 
 
 @admin_router.put("")
@@ -143,4 +160,6 @@ async def put_security_settings_endpoint(
 
     actor = actor_from_user(user)
     # Sync DB + Redis IO — offload so the event loop isn't blocked.
-    return await run_in_threadpool(apply_patch, overrides, present_keys, actor)
+    return await run_in_threadpool(
+        apply_patch, overrides, present_keys, actor, sign_in_user_id(user)
+    )

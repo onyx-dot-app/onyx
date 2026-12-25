@@ -7144,7 +7144,8 @@
           "usageOnly": {
             "description": "No se guarda el contenido de los mensajes. El uso de tokens se sigue registrando y estos chats no aparecen en el historial de consultas.",
             "label": "Solo el uso"
-          }
+          },
+          "offTooltip": "Los chats de incógnito están desactivados, por lo que este ajuste no tiene efecto. Active los chats de incógnito para cambiarlo."
         },
         "maskCredentials": {
           "description": "Formato con el que los administradores ven las claves de API y las credenciales guardadas.",
@@ -7241,7 +7242,9 @@
         "passwordLockdown": {
           "description": "Todos inician sesión y se registran solo mediante SSO. Requiere al menos un proveedor de SSO activado.",
           "title": "Desactivar el inicio de sesión y el registro con contraseña",
-          "noProviderTooltip": "Activa primero un proveedor de SSO. Sin él, nadie puede iniciar sesión cuando el inicio de sesión con contraseña está desactivado. Consulta [Proveedores de SSO](/admin/sso-providers)."
+          "noProviderTooltip": "Activa primero un proveedor de SSO. Sin él, nadie puede iniciar sesión cuando el inicio de sesión con contraseña está desactivado. Consulta [Proveedores de SSO](/admin/sso-providers).",
+          "noAdminTooltip": "Ningún administrador inicia sesión con SSO todavía. Inicie sesión primero como administrador con un [proveedor de SSO](/admin/sso-providers); de lo contrario, ningún administrador podrá iniciar sesión con el inicio de sesión con contraseña desactivado.",
+          "selfLockoutTooltip": "Usted inicia sesión con contraseña. Inicie sesión primero con un [proveedor de SSO](/admin/sso-providers); de lo contrario, desactivar el inicio de sesión con contraseña le dejará fuera."
         },
         "renamedClaim": {
           "description": "Permite que los usuarios cuyo correo electrónico fue renombrado inicien sesión con otro proveedor en la cuenta que tiene su correo actual, cuando esa cuenta ya no tiene ningún vínculo con un proveedor. Active esto solo mientras migra usuarios desde un proveedor SSO eliminado.",
@@ -7279,7 +7282,6 @@
       "networkSafety": {
         "envInjection": {
           "description": "Permite que las configuraciones de proveedores de LLM personalizados definan temporalmente variables de entorno del proceso durante las llamadas. Desactívalo para exigir que todas las opciones del proveedor tengan un parámetro equivalente en LiteLLM.",
-          "multiTenantDescription": "Las configuraciones de proveedores de LLM personalizados nunca pueden definir variables de entorno del proceso en instalaciones multiinquilino.",
           "title": "Inyección de variables de entorno para LLM"
         },
         "section": {
@@ -7338,11 +7340,14 @@
         "section": {
           "description": "Requisitos para todas las contraseñas nuevas. Solo se aplica a la autenticación básica.",
           "title": "Política de contraseñas"
-        }
+        },
+        "offTooltip": "El inicio de sesión con contraseña está desactivado, así que la política de contraseñas no tiene efecto. Actívalo para cambiarla.",
+        "pinnedOffTooltip": "Una variable de entorno desactiva el inicio de sesión con contraseña, por lo que la política de contraseñas no tiene efecto."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "No se pudo actualizar la configuración de seguridad",
-        "settingsUpdateFailed": "No se pudo actualizar la configuración"
+        "settingsUpdateFailed": "No se pudo actualizar la configuración",
+        "strandedCheckFailed": "No se pudo comprobar qué usuarios quedan bloqueados con este cambio. Inténtalo de nuevo."
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7366,8 +7371,8 @@
             "description": "El flujo de auditoría requiere una licencia Enterprise."
           },
           "logFormat": {
-            "title": "Use registros JSON",
-            "description": "El formato de registro es {logFormat}. Establezca LOG_FORMAT=json para que su recopilador de registros pueda analizar cada registro."
+            "title": "Los registros no están en formato JSON",
+            "description": "El formato de registro es `{logFormat}`. Establezca `LOG_FORMAT=json` para que su recopilador de registros pueda analizar cada registro."
           },
           "noEvents": "Aún no hay eventos",
           "eventSummary": "{count, plural, one {# evento} other {# eventos}} en las últimas 24 horas. Último evento {lastEvent}.",
@@ -7429,7 +7434,20 @@
         },
         "queryText": {
           "title": "Incluir el texto de la consulta",
-          "description": "Agrega lo que escribió el usuario a los eventos de chat y búsqueda. Onyx lo agrega solo cuando el historial de consultas es normal."
+          "description": "Agrega lo que escribió el usuario a los eventos de chat y búsqueda. Onyx lo agrega solo cuando el historial de consultas es normal.",
+          "offTooltip": "Las categorías Mensajes de chat y Búsquedas están desactivadas, por lo que ningún evento incluye el texto de la consulta. Active una para cambiar esto."
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "Desactivar el inicio de sesión con contraseña",
+          "submit": {
+            "label": "Desactivar"
+          },
+          "stranded": {
+            "title": "{count, plural, one {# usuario inicia sesión con contraseña} other {# usuarios inician sesión con contraseña}}",
+            "description": "Cada uno puede seguir iniciando sesión con SSO con el mismo correo. Un usuario que su proveedor de identidad no conoce no podrá iniciar sesión hasta que vuelva a activar el inicio de sesión con contraseña."
+          }
         }
       }
     },
@@ -8073,7 +8091,7 @@
         "deleteProvider": {
           "title": "Eliminar *{name}*",
           "description": "¿Seguro que quieres eliminar este proveedor? Esta acción no se puede deshacer.",
-          "renamedUsers": "{count, plural, one {# de ellos fue renombrado.} other {# de ellos fueron renombrados.}} Para que los usuarios renombrados inicien sesión con otro proveedor, activa **Reclamar cuentas renombradas tras eliminar un proveedor** en [Seguridad y protección](/admin/security). Desactívalo cuando hayan terminado.",
+          "renamedUsers": "{count, plural, one {# de ellos fue renombrado.} other {# de ellos fueron renombrados.}} Para que los usuarios renombrados inicien sesión con otro proveedor, activa **Reclamar cuentas renombradas tras eliminar un proveedor** en [Seguridad y protección](/admin/security-and-hardening). Desactívalo cuando hayan terminado.",
           "submit": {
             "label": "Eliminar"
           }
@@ -8266,11 +8284,13 @@
       "search": {
         "item": "proveedores"
       },
-      "lastSignInTooltip": "El inicio de sesión con contraseña está desactivado y este es el único proveedor habilitado. Activa primero el inicio de sesión con contraseña en [Seguridad y protección](/admin/security).",
+      "lastSignInTooltip": "El inicio de sesión con contraseña está desactivado y este es el único proveedor habilitado. Activa primero el inicio de sesión con contraseña en [Seguridad y protección](/admin/security-and-hardening).",
       "testProvider": {
         "tooltip": "Probar inicio de sesión",
         "disabledTooltip": "Activa este proveedor para probar su inicio de sesión."
-      }
+      },
+      "adminLockoutTooltip": "Ningún administrador inicia sesión con otro proveedor activado ni con contraseña. Desactivar este proveedor dejaría fuera a todos los administradores.",
+      "selfLockoutTooltip": "Usted inicia sesión con este proveedor y no tiene otra forma de iniciar sesión. Desactivarlo le dejaría fuera."
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -15547,6 +15567,9 @@
       "emptySet": "No se encontraron elementos",
       "invalidOption": "Selecciona una opción válida de la lista",
       "searchPlaceholder": "Buscar"
+    },
+    "confirmationModal": {
+      "cancel": "Cancelar"
     },
     "settingsHeader": {
       "cancel": "Cancelar"

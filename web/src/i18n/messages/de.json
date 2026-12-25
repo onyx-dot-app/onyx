@@ -7144,7 +7144,8 @@
           "usageOnly": {
             "description": "Es werden keine Nachrichteninhalte gespeichert. Die Token-Nutzung wird weiterhin erfasst, und diese Chats erscheinen nicht im Abfrageverlauf.",
             "label": "Nur Nutzung"
-          }
+          },
+          "offTooltip": "Inkognito-Chats sind ausgeschaltet, daher hat diese Einstellung keine Wirkung. Schalten Sie Inkognito-Chats ein, um sie zu ändern."
         },
         "maskCredentials": {
           "description": "Anzeigeformat gespeicherter API-Schlüssel und Anmeldedaten für Administratoren.",
@@ -7241,7 +7242,9 @@
         "passwordLockdown": {
           "description": "Alle melden sich ausschließlich über SSO an und registrieren sich darüber. Erfordert mindestens einen aktivierten SSO-Anbieter.",
           "title": "Anmeldung und Registrierung mit Passwort deaktivieren",
-          "noProviderTooltip": "Aktivieren Sie zuerst einen SSO-Anbieter. Ohne ihn kann sich niemand anmelden, wenn die Passwortanmeldung deaktiviert ist. Siehe [SSO-Anbieter](/admin/sso-providers)."
+          "noProviderTooltip": "Aktivieren Sie zuerst einen SSO-Anbieter. Ohne ihn kann sich niemand anmelden, wenn die Passwortanmeldung deaktiviert ist. Siehe [SSO-Anbieter](/admin/sso-providers).",
+          "noAdminTooltip": "Noch meldet sich kein Admin über SSO an. Melden Sie sich zuerst als Admin über einen [SSO-Anbieter](/admin/sso-providers) an, sonst kann sich bei ausgeschalteter Passwortanmeldung kein Admin anmelden.",
+          "selfLockoutTooltip": "Sie melden sich mit einem Passwort an. Melden Sie sich zuerst über einen [SSO-Anbieter](/admin/sso-providers) an, sonst sperrt das Ausschalten der Passwortanmeldung Sie aus."
         },
         "renamedClaim": {
           "description": "Lässt Benutzer, deren E-Mail-Adresse umbenannt wurde, sich über einen anderen Anbieter beim Konto mit ihrer aktuellen E-Mail-Adresse anmelden, wenn dieses Konto keine Anbieterverknüpfung mehr hat. Nur während des Umzugs von einem gelöschten SSO-Anbieter einschalten.",
@@ -7279,7 +7282,6 @@
       "networkSafety": {
         "envInjection": {
           "description": "Erlauben Sie benutzerdefinierten LLM-Anbieterkonfigurationen, während der Aufrufe vorübergehend Prozess-Umgebungsvariablen zu setzen. Deaktivieren Sie dies, um für alle Anbietereinstellungen ein LiteLLM-Parameteräquivalent zu verlangen.",
-          "multiTenantDescription": "Benutzerdefinierte LLM-Anbieterkonfigurationen können in mandantenfähigen Bereitstellungen niemals Prozess-Umgebungsvariablen setzen.",
           "title": "Einschleusen von LLM-Umgebungsvariablen"
         },
         "section": {
@@ -7338,11 +7340,14 @@
         "section": {
           "description": "Anforderungen an alle neuen Passwörter. Gilt nur für die Basisauthentifizierung.",
           "title": "Passwortrichtlinie"
-        }
+        },
+        "offTooltip": "Die Passwortanmeldung ist deaktiviert, daher hat die Passwortrichtlinie keine Wirkung. Aktivieren Sie die Passwortanmeldung, um sie zu ändern.",
+        "pinnedOffTooltip": "Die Passwortanmeldung ist durch eine Umgebungsvariable ausgeschaltet, daher hat die Passwortrichtlinie keine Wirkung."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "Die Sicherheitseinstellungen konnten nicht aktualisiert werden",
-        "settingsUpdateFailed": "Die Einstellungen konnten nicht aktualisiert werden"
+        "settingsUpdateFailed": "Die Einstellungen konnten nicht aktualisiert werden",
+        "strandedCheckFailed": "Es konnte nicht geprüft werden, welche Benutzer diese Änderung aussperrt. Versuchen Sie es erneut."
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7366,8 +7371,8 @@
             "description": "Der Audit-Stream erfordert eine Enterprise-Lizenz."
           },
           "logFormat": {
-            "title": "JSON-Logs verwenden",
-            "description": "Das Log-Format ist {logFormat}. Setzen Sie LOG_FORMAT=json, damit Ihr Log-Shipper jeden Log-Eintrag lesen kann."
+            "title": "Logs sind nicht im JSON-Format",
+            "description": "Das Log-Format ist `{logFormat}`. Setzen Sie `LOG_FORMAT=json`, damit Ihr Log-Shipper jeden Log-Eintrag lesen kann."
           },
           "noEvents": "Noch keine Ereignisse",
           "eventSummary": "{count, plural, one {# Ereignis} other {# Ereignisse}} in den letzten 24 Stunden. Letztes Ereignis {lastEvent}.",
@@ -7429,7 +7434,20 @@
         },
         "queryText": {
           "title": "Abfragetext einschließen",
-          "description": "Fügt Chat- und Suchereignissen hinzu, was der Benutzer eingegeben hat. Onyx fügt ihn nur hinzu, wenn der Abfrageverlauf auf normal steht."
+          "description": "Fügt Chat- und Suchereignissen hinzu, was der Benutzer eingegeben hat. Onyx fügt ihn nur hinzu, wenn der Abfrageverlauf auf normal steht.",
+          "offTooltip": "Die Kategorien Chat-Nachrichten und Suchen sind ausgeschaltet, daher enthält kein Ereignis den Abfragetext. Schalten Sie eine ein, um dies zu ändern."
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "Passwortanmeldung ausschalten",
+          "submit": {
+            "label": "Ausschalten"
+          },
+          "stranded": {
+            "title": "{count, plural, one {# Benutzer meldet sich mit einem Passwort an} other {# Benutzer melden sich mit einem Passwort an}}",
+            "description": "Jeder kann sich weiterhin über SSO mit derselben E-Mail-Adresse anmelden. Ein Benutzer, den Ihr Identitätsanbieter nicht kennt, kann sich nicht anmelden, bis Sie die Passwortanmeldung wieder einschalten."
+          }
         }
       }
     },
@@ -8073,7 +8091,7 @@
         "deleteProvider": {
           "title": "*{name}* löschen",
           "description": "Möchten Sie diesen Anbieter wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
-          "renamedUsers": "{count, plural, one {# davon wurde umbenannt.} other {# davon wurden umbenannt.}} Damit sich umbenannte Benutzer über einen anderen Anbieter anmelden können, aktivieren Sie **Umbenannte Konten nach dem Löschen eines Anbieters übernehmen** unter [Sicherheit & Härtung](/admin/security). Deaktivieren Sie die Einstellung, wenn alle umgezogen sind.",
+          "renamedUsers": "{count, plural, one {# davon wurde umbenannt.} other {# davon wurden umbenannt.}} Damit sich umbenannte Benutzer über einen anderen Anbieter anmelden können, aktivieren Sie **Umbenannte Konten nach dem Löschen eines Anbieters übernehmen** unter [Sicherheit & Härtung](/admin/security-and-hardening). Deaktivieren Sie die Einstellung, wenn alle umgezogen sind.",
           "submit": {
             "label": "Löschen"
           }
@@ -8266,11 +8284,13 @@
       "search": {
         "item": "Anbieter"
       },
-      "lastSignInTooltip": "Die Passwortanmeldung ist deaktiviert, und dies ist der einzige aktivierte Anbieter. Aktivieren Sie zuerst die Passwortanmeldung unter [Sicherheit & Härtung](/admin/security).",
+      "lastSignInTooltip": "Die Passwortanmeldung ist deaktiviert, und dies ist der einzige aktivierte Anbieter. Aktivieren Sie zuerst die Passwortanmeldung unter [Sicherheit & Härtung](/admin/security-and-hardening).",
       "testProvider": {
         "tooltip": "Anmeldung testen",
         "disabledTooltip": "Aktivieren Sie diesen Anbieter, um die Anmeldung zu testen."
-      }
+      },
+      "adminLockoutTooltip": "Kein Admin meldet sich über einen anderen aktivierten Anbieter oder mit einem Passwort an. Das Ausschalten dieses Anbieters würde alle Admins aussperren.",
+      "selfLockoutTooltip": "Sie melden sich über diesen Anbieter an und haben keine andere Anmeldemöglichkeit. Das Ausschalten würde Sie aussperren."
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -15547,6 +15567,9 @@
       "emptySet": "Keine Einträge gefunden",
       "invalidOption": "Bitte eine gültige Option aus der Liste auswählen",
       "searchPlaceholder": "Suchen"
+    },
+    "confirmationModal": {
+      "cancel": "Abbrechen"
     },
     "settingsHeader": {
       "cancel": "Abbrechen"

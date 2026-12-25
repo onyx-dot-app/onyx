@@ -91,6 +91,7 @@ The delete modal asks you to confirm. You cannot undo a delete.
 - Add the replacement provider before you delete the old one.
 - If the provider has users whose email changed after they signed up, the modal tells you. These users need **Claim Renamed Accounts After a Provider Delete** in **Security & Hardening** to sign in through another provider.
 - You cannot disable the last enabled provider while **Disable Password Login & Signup** is on.
+- You cannot disable a provider when that locks you out, or leaves no admin who can sign in. The switch is disabled, and its tooltip gives the reason.
 
 ## How accounts match
 
@@ -150,7 +151,7 @@ To set it yourself:
     Go to **Admin Panel → Organization → Security & Hardening**.
   </Step>
   <Step title={"Toggle Disable Password Login & Signup"}>
-    Turn **Disable Password Login & Signup** on or off.
+    Turn **Disable Password Login & Signup** on or off. If some users have only a password, Onyx shows them first. Each of them can still sign in through SSO with the same email. A user that your identity provider does not know cannot sign in while password login is off. Onyx refuses the change until you have signed in through an enabled SSO provider, so you cannot lock yourself out.
   </Step>
 </Steps>
 

@@ -7144,7 +7144,8 @@
           "usageOnly": {
             "description": "메시지 내용은 저장되지 않습니다. token 사용량은 계속 추적되며, 이 채팅은 질의 기록에 표시되지 않습니다.",
             "label": "사용량만"
-          }
+          },
+          "offTooltip": "시크릿 채팅이 꺼져 있어 이 설정은 효과가 없습니다. 변경하려면 시크릿 채팅을 켜세요."
         },
         "maskCredentials": {
           "description": "관리자에게 저장된 API 키와 자격 증명을 표시하는 형식입니다.",
@@ -7241,7 +7242,9 @@
         "passwordLockdown": {
           "description": "모든 사용자가 SSO로만 로그인하고 가입합니다. 활성화된 SSO 제공자가 하나 이상 필요합니다.",
           "title": "비밀번호 로그인 및 가입 비활성화",
-          "noProviderTooltip": "먼저 SSO 공급자를 켜세요. 켜진 공급자가 없으면 비밀번호 로그인을 껐을 때 아무도 로그인할 수 없습니다. [SSO 제공자](/admin/sso-providers)를 참조하세요."
+          "noProviderTooltip": "먼저 SSO 공급자를 켜세요. 켜진 공급자가 없으면 비밀번호 로그인을 껐을 때 아무도 로그인할 수 없습니다. [SSO 제공자](/admin/sso-providers)를 참조하세요.",
+          "noAdminTooltip": "아직 SSO로 로그인하는 관리자가 없습니다. 먼저 관리자로 [SSO 제공자](/admin/sso-providers)를 통해 로그인하세요. 그렇지 않으면 비밀번호 로그인을 껐을 때 어떤 관리자도 로그인할 수 없습니다.",
+          "selfLockoutTooltip": "비밀번호로 로그인하고 있습니다. 먼저 [SSO 제공자](/admin/sso-providers)를 통해 로그인하세요. 그렇지 않으면 비밀번호 로그인을 껐을 때 로그인할 수 없게 됩니다."
         },
         "renamedClaim": {
           "description": "이메일이 변경된 사용자가 공급자 연결이 남아 있지 않은 현재 이메일의 계정에 다른 공급자를 통해 로그인할 수 있게 합니다. 삭제된 SSO 공급자에서 사용자를 옮기는 동안에만 켜세요.",
@@ -7279,7 +7282,6 @@
       "networkSafety": {
         "envInjection": {
           "description": "사용자 지정 LLM 제공자 구성이 호출 중에 프로세스 환경 변수를 임시로 설정하도록 허용합니다. 비활성화하면 모든 제공자 설정에 대응하는 LiteLLM 파라미터가 있어야 합니다.",
-          "multiTenantDescription": "멀티테넌트 배포에서는 사용자 지정 LLM 제공자 구성이 프로세스 환경 변수를 설정할 수 없습니다.",
           "title": "LLM 환경 변수 주입"
         },
         "section": {
@@ -7338,11 +7340,14 @@
         "section": {
           "description": "모든 새 비밀번호에 적용되는 요건입니다. 기본 인증에만 적용됩니다.",
           "title": "비밀번호 정책"
-        }
+        },
+        "offTooltip": "비밀번호 로그인이 꺼져 있어 비밀번호 정책이 적용되지 않습니다. 변경하려면 비밀번호 로그인을 켜세요.",
+        "pinnedOffTooltip": "환경 변수로 비밀번호 로그인이 꺼져 있어 비밀번호 정책은 효과가 없습니다."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "보안 설정을 업데이트하지 못했습니다",
-        "settingsUpdateFailed": "설정을 업데이트하지 못했습니다"
+        "settingsUpdateFailed": "설정을 업데이트하지 못했습니다",
+        "strandedCheckFailed": "이 변경으로 로그인하지 못하게 되는 사용자를 확인할 수 없습니다. 다시 시도하세요."
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7366,8 +7371,8 @@
             "description": "감사 스트림에는 Enterprise 라이선스가 필요합니다."
           },
           "logFormat": {
-            "title": "JSON 로그 사용",
-            "description": "로그 형식이 {logFormat}입니다. 로그 수집기가 모든 로그 레코드를 분석할 수 있도록 LOG_FORMAT=json으로 설정하세요."
+            "title": "로그가 JSON 형식이 아닙니다",
+            "description": "로그 형식이 `{logFormat}`입니다. 로그 수집기가 모든 로그 레코드를 분석할 수 있도록 `LOG_FORMAT=json`으로 설정하세요."
           },
           "noEvents": "아직 이벤트가 없습니다",
           "eventSummary": "지난 24시간 동안 {count, plural, one {이벤트 #개} other {이벤트 #개}}. 마지막 이벤트 {lastEvent}.",
@@ -7429,7 +7434,20 @@
         },
         "queryText": {
           "title": "쿼리 텍스트 포함",
-          "description": "사용자가 입력한 내용을 채팅 및 검색 이벤트에 추가합니다. 쿼리 기록이 일반일 때만 추가됩니다."
+          "description": "사용자가 입력한 내용을 채팅 및 검색 이벤트에 추가합니다. 쿼리 기록이 일반일 때만 추가됩니다.",
+          "offTooltip": "채팅 메시지와 검색 범주가 꺼져 있어 쿼리 텍스트를 담는 이벤트가 없습니다. 변경하려면 하나를 켜세요."
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "비밀번호 로그인 끄기",
+          "submit": {
+            "label": "끄기"
+          },
+          "stranded": {
+            "title": "{count, plural, other {사용자 #명이 비밀번호로 로그인합니다}}",
+            "description": "각 사용자는 같은 이메일로 SSO를 통해 계속 로그인할 수 있습니다. ID 제공자가 모르는 사용자는 비밀번호 로그인을 다시 켤 때까지 로그인할 수 없습니다."
+          }
         }
       }
     },
@@ -8073,7 +8091,7 @@
         "deleteProvider": {
           "title": "*{name}* 삭제",
           "description": "이 공급자를 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
-          "renamedUsers": "{count, plural, other {그중 #명은 이름이 변경되었습니다.}} 이름이 변경된 사용자가 다른 공급자를 통해 로그인할 수 있게 하려면 [보안 및 강화](/admin/security)에서 **공급자 삭제 후 이름이 변경된 계정 인계**를 켜세요. 이전이 끝나면 끄세요.",
+          "renamedUsers": "{count, plural, other {그중 #명은 이름이 변경되었습니다.}} 이름이 변경된 사용자가 다른 공급자를 통해 로그인할 수 있게 하려면 [보안 및 강화](/admin/security-and-hardening)에서 **공급자 삭제 후 이름이 변경된 계정 인계**를 켜세요. 이전이 끝나면 끄세요.",
           "submit": {
             "label": "삭제"
           }
@@ -8266,11 +8284,13 @@
       "search": {
         "item": "공급자"
       },
-      "lastSignInTooltip": "비밀번호 로그인이 꺼져 있고, 활성화된 공급자는 이것뿐입니다. 먼저 [보안 및 강화](/admin/security)에서 비밀번호 로그인을 켜세요.",
+      "lastSignInTooltip": "비밀번호 로그인이 꺼져 있고, 활성화된 공급자는 이것뿐입니다. 먼저 [보안 및 강화](/admin/security-and-hardening)에서 비밀번호 로그인을 켜세요.",
       "testProvider": {
         "tooltip": "로그인 테스트",
         "disabledTooltip": "로그인을 테스트하려면 이 공급자를 켜세요."
-      }
+      },
+      "adminLockoutTooltip": "다른 활성화된 제공자나 비밀번호로 로그인하는 관리자가 없습니다. 이 제공자를 끄면 모든 관리자가 로그인할 수 없게 됩니다.",
+      "selfLockoutTooltip": "이 제공자를 통해 로그인하고 있으며 다른 로그인 방법이 없습니다. 끄면 로그인할 수 없게 됩니다."
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -15547,6 +15567,9 @@
       "emptySet": "항목을 찾을 수 없습니다",
       "invalidOption": "목록에서 유효한 옵션을 선택하세요",
       "searchPlaceholder": "검색"
+    },
+    "confirmationModal": {
+      "cancel": "취소"
     },
     "settingsHeader": {
       "cancel": "취소"

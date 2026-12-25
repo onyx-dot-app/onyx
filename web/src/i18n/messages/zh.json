@@ -7144,7 +7144,8 @@
           "usageOnly": {
             "description": "不存储任何消息内容。仍会跟踪 token 用量，且这些对话不会出现在查询历史中。",
             "label": "仅用量"
-          }
+          },
+          "offTooltip": "无痕聊天已关闭，因此此设置不起作用。开启无痕聊天后才能更改。"
         },
         "maskCredentials": {
           "description": "向管理员显示已保存的 API 密钥和凭据时使用的格式。",
@@ -7241,7 +7242,9 @@
         "passwordLockdown": {
           "description": "所有人只能通过 SSO 登录和注册。需要至少启用一个 SSO 提供商。",
           "title": "禁用密码登录和注册",
-          "noProviderTooltip": "请先开启一个 SSO 提供商。没有已开启的提供商时，关闭密码登录后将无人能够登录。请参阅[SSO 提供商](/admin/sso-providers)。"
+          "noProviderTooltip": "请先开启一个 SSO 提供商。没有已开启的提供商时，关闭密码登录后将无人能够登录。请参阅[SSO 提供商](/admin/sso-providers)。",
+          "noAdminTooltip": "还没有管理员通过 SSO 登录。请先以管理员身份通过 [SSO 提供商](/admin/sso-providers) 登录，否则关闭密码登录后将没有管理员可以登录。",
+          "selfLockoutTooltip": "您使用密码登录。请先通过 [SSO 提供商](/admin/sso-providers) 登录，否则关闭密码登录后您将无法登录。"
         },
         "renamedClaim": {
           "description": "允许电子邮件被改名的用户通过其他提供商登录当前电子邮件对应的账户，前提是该账户不再有任何提供商关联。仅在从已删除的 SSO 提供商迁移用户期间开启。",
@@ -7279,7 +7282,6 @@
       "networkSafety": {
         "envInjection": {
           "description": "允许自定义 LLM 提供商配置在调用期间临时设置进程环境变量。禁用后，所有提供商设置都必须有对应的 LiteLLM 参数。",
-          "multiTenantDescription": "在多租户部署中，自定义 LLM 提供商配置永远无法设置进程环境变量。",
           "title": "LLM 环境变量注入"
         },
         "section": {
@@ -7338,11 +7340,14 @@
         "section": {
           "description": "所有新密码的要求。仅适用于基本身份验证。",
           "title": "密码策略"
-        }
+        },
+        "offTooltip": "密码登录已关闭，因此密码策略不起作用。请开启密码登录后再修改。",
+        "pinnedOffTooltip": "密码登录已被环境变量关闭，因此密码策略不起作用。"
       },
       "toasts": {
         "securitySettingsUpdateFailed": "更新安全设置失败",
-        "settingsUpdateFailed": "更新设置失败"
+        "settingsUpdateFailed": "更新设置失败",
+        "strandedCheckFailed": "无法检查此更改会使哪些用户被困。请重试。"
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7366,8 +7371,8 @@
             "description": "审计流需要 Enterprise 许可证。"
           },
           "logFormat": {
-            "title": "使用 JSON 日志",
-            "description": "日志格式为 {logFormat}。请设置 LOG_FORMAT=json，以便您的日志采集器能解析每条日志记录。"
+            "title": "日志不是 JSON 格式",
+            "description": "日志格式为 `{logFormat}`。请设置 `LOG_FORMAT=json`，以便您的日志采集器能解析每条日志记录。"
           },
           "noEvents": "暂无事件",
           "eventSummary": "过去 24 小时内有 {count, plural, one {# 个事件} other {# 个事件}}。最后一个事件 {lastEvent}。",
@@ -7429,7 +7434,20 @@
         },
         "queryText": {
           "title": "包含查询文本",
-          "description": "将用户输入的内容添加到聊天和搜索事件中。仅当查询历史为正常时才会添加。"
+          "description": "将用户输入的内容添加到聊天和搜索事件中。仅当查询历史为正常时才会添加。",
+          "offTooltip": "聊天消息和搜索类别均已关闭，因此没有事件包含查询文本。开启其中一个后才能更改。"
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "关闭密码登录",
+          "submit": {
+            "label": "关闭"
+          },
+          "stranded": {
+            "title": "{count, plural, other {# 位用户使用密码登录}}",
+            "description": "每位用户仍可使用相同的邮箱通过 SSO 登录。身份提供商不认识的用户将无法登录，直到您重新开启密码登录。"
+          }
         }
       }
     },
@@ -8073,7 +8091,7 @@
         "deleteProvider": {
           "title": "删除 *{name}*",
           "description": "确定要删除此提供商吗？此操作无法撤销。",
-          "renamedUsers": "{count, plural, other {其中 # 位用户已改名。}}要让已改名的用户通过其他提供商登录，请在[安全与加固](/admin/security)中开启“提供商删除后接管已改名的账户”。迁移完成后请将其关闭。",
+          "renamedUsers": "{count, plural, other {其中 # 位用户已改名。}}要让已改名的用户通过其他提供商登录，请在[安全与加固](/admin/security-and-hardening)中开启“提供商删除后接管已改名的账户”。迁移完成后请将其关闭。",
           "submit": {
             "label": "删除"
           }
@@ -8266,11 +8284,13 @@
       "search": {
         "item": "提供商"
       },
-      "lastSignInTooltip": "密码登录已关闭，且这是唯一启用的提供商。请先在[安全与加固](/admin/security)中开启密码登录。",
+      "lastSignInTooltip": "密码登录已关闭，且这是唯一启用的提供商。请先在[安全与加固](/admin/security-and-hardening)中开启密码登录。",
       "testProvider": {
         "tooltip": "测试登录",
         "disabledTooltip": "开启此提供商后才能测试登录。"
-      }
+      },
+      "adminLockoutTooltip": "没有管理员通过其他已启用的提供商或密码登录。关闭此提供商会使所有管理员无法登录。",
+      "selfLockoutTooltip": "您通过此提供商登录，且没有其他登录方式。关闭它会使您无法登录。"
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -15547,6 +15567,9 @@
       "emptySet": "未找到任何项目",
       "invalidOption": "请从列表中选择有效选项",
       "searchPlaceholder": "搜索"
+    },
+    "confirmationModal": {
+      "cancel": "取消"
     },
     "settingsHeader": {
       "cancel": "取消"

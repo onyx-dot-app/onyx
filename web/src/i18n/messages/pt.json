@@ -7144,7 +7144,8 @@
           "usageOnly": {
             "description": "Nenhum conteúdo de mensagem é armazenado. O uso de tokens continua sendo registrado, e esses chats não aparecem no histórico de consultas.",
             "label": "Somente uso"
-          }
+          },
+          "offTooltip": "Os chats anônimos estão desativados, então esta configuração não tem efeito. Ative os chats anônimos para alterá-la."
         },
         "maskCredentials": {
           "description": "Formato de exibição das chaves de API e credenciais salvas para administradores.",
@@ -7241,7 +7242,9 @@
         "passwordLockdown": {
           "description": "Todos entram e se cadastram somente por SSO. Requer pelo menos um provedor de SSO ativado.",
           "title": "Desativar login e cadastro por senha",
-          "noProviderTooltip": "Ative primeiro um provedor de SSO. Sem ele, ninguém pode entrar quando o login por senha está desativado. Consulte [Provedores de SSO](/admin/sso-providers)."
+          "noProviderTooltip": "Ative primeiro um provedor de SSO. Sem ele, ninguém pode entrar quando o login por senha está desativado. Consulte [Provedores de SSO](/admin/sso-providers).",
+          "noAdminTooltip": "Nenhum administrador entra por SSO ainda. Entre primeiro como administrador por um [provedor de SSO](/admin/sso-providers); caso contrário, nenhum administrador poderá entrar com o login por senha desativado.",
+          "selfLockoutTooltip": "Você entra com senha. Entre primeiro por um [provedor de SSO](/admin/sso-providers); caso contrário, desativar o login por senha bloqueará você."
         },
         "renamedClaim": {
           "description": "Permite que usuários cujo e-mail foi renomeado entrem por outro provedor na conta que tem seu e-mail atual, quando essa conta não tem mais vínculo com um provedor. Ative apenas enquanto migra usuários de um provedor SSO excluído.",
@@ -7279,7 +7282,6 @@
       "networkSafety": {
         "envInjection": {
           "description": "Permite que configurações personalizadas de provedores de LLM definam temporariamente variáveis de ambiente do processo durante as chamadas. Desative para exigir que todas as configurações do provedor tenham um parâmetro equivalente no LiteLLM.",
-          "multiTenantDescription": "Configurações personalizadas de provedores de LLM nunca podem definir variáveis de ambiente do processo em implantações multi-tenant.",
           "title": "Injeção de variáveis de ambiente do LLM"
         },
         "section": {
@@ -7338,11 +7340,14 @@
         "section": {
           "description": "Requisitos para todas as novas senhas. Aplica-se somente à autenticação básica.",
           "title": "Política de senhas"
-        }
+        },
+        "offTooltip": "O login por senha está desativado, portanto a política de senhas não tem efeito. Ative o login por senha para alterá-la.",
+        "pinnedOffTooltip": "O login por senha está desativado por uma variável de ambiente, então a política de senha não tem efeito."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "Falha ao atualizar as configurações de segurança",
-        "settingsUpdateFailed": "Falha ao atualizar as configurações"
+        "settingsUpdateFailed": "Falha ao atualizar as configurações",
+        "strandedCheckFailed": "Não foi possível verificar quais usuários esta alteração bloqueia. Tente novamente."
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7366,8 +7371,8 @@
             "description": "O fluxo de auditoria requer uma licença Enterprise."
           },
           "logFormat": {
-            "title": "Use logs em JSON",
-            "description": "O formato de log é {logFormat}. Defina LOG_FORMAT=json para que seu coletor de logs consiga analisar cada registro."
+            "title": "Os logs não estão em formato JSON",
+            "description": "O formato de log é `{logFormat}`. Defina `LOG_FORMAT=json` para que seu coletor de logs consiga analisar cada registro."
           },
           "noEvents": "Nenhum evento ainda",
           "eventSummary": "{count, plural, one {# evento} other {# eventos}} nas últimas 24 horas. Último evento {lastEvent}.",
@@ -7429,7 +7434,20 @@
         },
         "queryText": {
           "title": "Incluir o texto da consulta",
-          "description": "Adiciona o que o usuário digitou aos eventos de chat e pesquisa. O Onyx o adiciona somente quando o histórico de consultas é normal."
+          "description": "Adiciona o que o usuário digitou aos eventos de chat e pesquisa. O Onyx o adiciona somente quando o histórico de consultas é normal.",
+          "offTooltip": "As categorias Mensagens de chat e Pesquisas estão desativadas, então nenhum evento inclui o texto da consulta. Ative uma para alterar isto."
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "Desativar o login por senha",
+          "submit": {
+            "label": "Desativar"
+          },
+          "stranded": {
+            "title": "{count, plural, one {# usuário entra com senha} other {# usuários entram com senha}}",
+            "description": "Cada um ainda pode entrar por SSO com o mesmo e-mail. Um usuário que seu provedor de identidade não conhece não poderá entrar até que você ative o login por senha novamente."
+          }
         }
       }
     },
@@ -8073,7 +8091,7 @@
         "deleteProvider": {
           "title": "Excluir *{name}*",
           "description": "Tem certeza de que deseja excluir este provedor? Esta ação não pode ser desfeita.",
-          "renamedUsers": "{count, plural, one {# deles foi renomeado.} other {# deles foram renomeados.}} Para que os usuários renomeados entrem por outro provedor, ative **Reivindicar contas renomeadas após excluir um provedor** em [Segurança e proteção](/admin/security). Desative quando eles terminarem.",
+          "renamedUsers": "{count, plural, one {# deles foi renomeado.} other {# deles foram renomeados.}} Para que os usuários renomeados entrem por outro provedor, ative **Reivindicar contas renomeadas após excluir um provedor** em [Segurança e proteção](/admin/security-and-hardening). Desative quando eles terminarem.",
           "submit": {
             "label": "Excluir"
           }
@@ -8266,11 +8284,13 @@
       "search": {
         "item": "provedores"
       },
-      "lastSignInTooltip": "O login por senha está desativado e este é o único provedor ativado. Ative primeiro o login por senha em [Segurança e proteção](/admin/security).",
+      "lastSignInTooltip": "O login por senha está desativado e este é o único provedor ativado. Ative primeiro o login por senha em [Segurança e proteção](/admin/security-and-hardening).",
       "testProvider": {
         "tooltip": "Testar login",
         "disabledTooltip": "Ative este provedor para testar o login."
-      }
+      },
+      "adminLockoutTooltip": "Nenhum administrador entra por outro provedor ativado nem com senha. Desativar este provedor bloquearia todos os administradores.",
+      "selfLockoutTooltip": "Você entra por este provedor e não tem outra forma de entrar. Desativá-lo bloquearia você."
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -15547,6 +15567,9 @@
       "emptySet": "Nenhum item encontrado",
       "invalidOption": "Selecione uma opção válida da lista",
       "searchPlaceholder": "Pesquisar"
+    },
+    "confirmationModal": {
+      "cancel": "Cancelar"
     },
     "settingsHeader": {
       "cancel": "Cancelar"

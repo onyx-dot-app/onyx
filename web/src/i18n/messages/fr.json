@@ -7144,7 +7144,8 @@
           "usageOnly": {
             "description": "Aucun contenu de message n'est stocké. La consommation de jetons reste suivie, et ces discussions n'apparaissent pas dans l'historique des requêtes.",
             "label": "Utilisation uniquement"
-          }
+          },
+          "offTooltip": "Les conversations incognito sont désactivées, ce réglage n'a donc aucun effet. Activez les conversations incognito pour le modifier."
         },
         "maskCredentials": {
           "description": "Format d'affichage des clés d'API et des identifiants enregistrés pour les administrateurs.",
@@ -7241,7 +7242,9 @@
         "passwordLockdown": {
           "description": "Tout le monde se connecte et s'inscrit uniquement via SSO. Nécessite au moins un fournisseur SSO activé.",
           "title": "Désactiver la connexion et l'inscription par mot de passe",
-          "noProviderTooltip": "Activez d'abord un fournisseur SSO. Sans lui, personne ne peut se connecter lorsque la connexion par mot de passe est désactivée. Voir [Fournisseurs SSO](/admin/sso-providers)."
+          "noProviderTooltip": "Activez d'abord un fournisseur SSO. Sans lui, personne ne peut se connecter lorsque la connexion par mot de passe est désactivée. Voir [Fournisseurs SSO](/admin/sso-providers).",
+          "noAdminTooltip": "Aucun administrateur ne se connecte encore via SSO. Connectez-vous d'abord en tant qu'administrateur via un [fournisseur SSO](/admin/sso-providers), sinon aucun administrateur ne pourra se connecter une fois la connexion par mot de passe désactivée.",
+          "selfLockoutTooltip": "Vous vous connectez avec un mot de passe. Connectez-vous d'abord via un [fournisseur SSO](/admin/sso-providers), sinon la désactivation de la connexion par mot de passe vous bloquera."
         },
         "renamedClaim": {
           "description": "Permet aux utilisateurs dont l'adresse e-mail a été renommée de se connecter via un autre fournisseur au compte qui porte leur adresse actuelle, lorsque ce compte n'a plus de lien avec un fournisseur. Activez uniquement pendant la migration depuis un fournisseur SSO supprimé.",
@@ -7279,7 +7282,6 @@
       "networkSafety": {
         "envInjection": {
           "description": "Autorisez les configurations de fournisseurs LLM personnalisés à définir temporairement des variables d'environnement du processus pendant les appels. Désactivez cette option pour exiger que chaque paramètre de fournisseur ait un équivalent LiteLLM.",
-          "multiTenantDescription": "Les configurations de fournisseurs LLM personnalisés ne peuvent jamais définir de variables d'environnement du processus sur les déploiements multi-locataires.",
           "title": "Injection de variables d'environnement LLM"
         },
         "section": {
@@ -7338,11 +7340,14 @@
         "section": {
           "description": "Exigences pour tous les nouveaux mots de passe. S'applique uniquement à l'authentification de base.",
           "title": "Politique de mots de passe"
-        }
+        },
+        "offTooltip": "La connexion par mot de passe est désactivée, la politique de mot de passe n'a donc aucun effet. Activez-la pour la modifier.",
+        "pinnedOffTooltip": "La connexion par mot de passe est désactivée par une variable d'environnement, la politique de mot de passe n'a donc aucun effet."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "Échec de la mise à jour des paramètres de sécurité",
-        "settingsUpdateFailed": "Échec de la mise à jour des paramètres"
+        "settingsUpdateFailed": "Échec de la mise à jour des paramètres",
+        "strandedCheckFailed": "Impossible de vérifier quels utilisateurs ce changement bloque. Réessayez."
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7366,8 +7371,8 @@
             "description": "Le flux d'audit nécessite une licence Enterprise."
           },
           "logFormat": {
-            "title": "Utiliser des journaux JSON",
-            "description": "Le format des journaux est {logFormat}. Définissez LOG_FORMAT=json pour que votre collecteur de journaux puisse analyser chaque enregistrement."
+            "title": "Les journaux ne sont pas au format JSON",
+            "description": "Le format des journaux est `{logFormat}`. Définissez `LOG_FORMAT=json` pour que votre collecteur de journaux puisse analyser chaque enregistrement."
           },
           "noEvents": "Aucun événement pour l'instant",
           "eventSummary": "{count, plural, one {# événement} other {# événements}} au cours des dernières 24 heures. Dernier événement {lastEvent}.",
@@ -7429,7 +7434,20 @@
         },
         "queryText": {
           "title": "Inclure le texte de la requête",
-          "description": "Ajoute ce que l'utilisateur a saisi aux événements de chat et de recherche. Onyx l'ajoute uniquement lorsque l'historique des requêtes est normal."
+          "description": "Ajoute ce que l'utilisateur a saisi aux événements de chat et de recherche. Onyx l'ajoute uniquement lorsque l'historique des requêtes est normal.",
+          "offTooltip": "Les catégories Messages de chat et Recherches sont désactivées, donc aucun événement ne contient le texte de la requête. Activez-en une pour modifier ce réglage."
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "Désactiver la connexion par mot de passe",
+          "submit": {
+            "label": "Désactiver"
+          },
+          "stranded": {
+            "title": "{count, plural, one {# utilisateur se connecte avec un mot de passe} other {# utilisateurs se connectent avec un mot de passe}}",
+            "description": "Chacun peut toujours se connecter via SSO avec la même adresse e-mail. Un utilisateur que votre fournisseur d'identité ne connaît pas ne pourra pas se connecter tant que vous n'aurez pas réactivé la connexion par mot de passe."
+          }
         }
       }
     },
@@ -8073,7 +8091,7 @@
         "deleteProvider": {
           "title": "Supprimer *{name}*",
           "description": "Voulez-vous vraiment supprimer ce fournisseur ? Cette action est irréversible.",
-          "renamedUsers": "{count, plural, one {# d'entre eux a été renommé.} other {# d'entre eux ont été renommés.}} Pour que les utilisateurs renommés se connectent via un autre fournisseur, activez **Réclamer les comptes renommés après la suppression d'un fournisseur** dans [Sécurité et renforcement](/admin/security). Désactivez-le une fois qu'ils ont terminé.",
+          "renamedUsers": "{count, plural, one {# d'entre eux a été renommé.} other {# d'entre eux ont été renommés.}} Pour que les utilisateurs renommés se connectent via un autre fournisseur, activez **Réclamer les comptes renommés après la suppression d'un fournisseur** dans [Sécurité et renforcement](/admin/security-and-hardening). Désactivez-le une fois qu'ils ont terminé.",
           "submit": {
             "label": "Supprimer"
           }
@@ -8266,11 +8284,13 @@
       "search": {
         "item": "fournisseurs"
       },
-      "lastSignInTooltip": "La connexion par mot de passe est désactivée et ce fournisseur est le seul activé. Activez d'abord la connexion par mot de passe dans [Sécurité et renforcement](/admin/security).",
+      "lastSignInTooltip": "La connexion par mot de passe est désactivée et ce fournisseur est le seul activé. Activez d'abord la connexion par mot de passe dans [Sécurité et renforcement](/admin/security-and-hardening).",
       "testProvider": {
         "tooltip": "Tester la connexion",
         "disabledTooltip": "Activez ce fournisseur pour tester sa connexion."
-      }
+      },
+      "adminLockoutTooltip": "Aucun administrateur ne se connecte via un autre fournisseur activé ni avec un mot de passe. Désactiver ce fournisseur bloquerait tous les administrateurs.",
+      "selfLockoutTooltip": "Vous vous connectez via ce fournisseur et n'avez aucun autre moyen de vous connecter. Le désactiver vous bloquerait."
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -15547,6 +15567,9 @@
       "emptySet": "Aucun élément trouvé",
       "invalidOption": "Veuillez sélectionner une option valide dans la liste",
       "searchPlaceholder": "Rechercher"
+    },
+    "confirmationModal": {
+      "cancel": "Annuler"
     },
     "settingsHeader": {
       "cancel": "Annuler"

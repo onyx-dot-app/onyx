@@ -21,7 +21,7 @@ from onyx.auth.users import current_user
 from onyx.configs.app_configs import WEB_DOMAIN
 from onyx.configs.constants import KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY
 from onyx.db.engine.sql_engine import get_session
-from onyx.db.enums import SSOProviderType
+from onyx.db.enums import AccountType, SSOProviderType
 from onyx.db.models import SSOProvider
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError, register_onyx_exception_handlers
@@ -49,8 +49,12 @@ def client(
     register_onyx_exception_handlers(app)
     app.include_router(admin_router)
 
+    # An admin who signs in on the web, with no row and so no provider link.
     app.dependency_overrides[current_user] = lambda: SimpleNamespace(
-        effective_permissions=["admin"]
+        id=uuid4(),
+        email="sso-admin-api@example.com",
+        account_type=AccountType.STANDARD,
+        effective_permissions=["admin"],
     )
 
     def override_get_session() -> Generator[Session, None, None]:

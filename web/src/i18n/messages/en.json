@@ -7144,7 +7144,8 @@
           "usageOnly": {
             "description": "No message content is stored. Token usage is still tracked, and these chats do not appear in query history.",
             "label": "Usage Only"
-          }
+          },
+          "offTooltip": "Incognito chats are off, so this setting has no effect. Turn incognito chats on to change it."
         },
         "maskCredentials": {
           "description": "Display format for saved API keys and credentials for admins.",
@@ -7241,7 +7242,9 @@
         "passwordLockdown": {
           "description": "Everyone signs in and registers through SSO only. Requires at least one enabled SSO provider.",
           "title": "Disable Password Login & Signup",
-          "noProviderTooltip": "Turn on an SSO provider first. Without one, no one can sign in when password login is off. See [SSO Providers](/admin/sso-providers)."
+          "noProviderTooltip": "Turn on an SSO provider first. Without one, no one can sign in when password login is off. See [SSO Providers](/admin/sso-providers).",
+          "noAdminTooltip": "No admin signs in through SSO yet. Sign in through an [SSO provider](/admin/sso-providers) as an admin first, or no admin can sign in when password login is off.",
+          "selfLockoutTooltip": "You sign in with a password. Sign in through an [SSO provider](/admin/sso-providers) first, or turning off password login locks you out."
         },
         "renamedClaim": {
           "description": "Let users whose email was renamed sign in through another provider to the account that holds their current email, when that account has no provider link left. Turn on only while moving users off a deleted SSO provider.",
@@ -7279,7 +7282,6 @@
       "networkSafety": {
         "envInjection": {
           "description": "Allow custom LLM provider configurations to temporarily set process environment variables during calls. Disable to require all provider settings to have a LiteLLM parameter equivalent.",
-          "multiTenantDescription": "Custom LLM provider configurations can never set process environment variables on multi-tenant deployments.",
           "title": "LLM Environment Variable Injection"
         },
         "section": {
@@ -7338,11 +7340,14 @@
         "section": {
           "description": "Requirements for all new passwords. Applies to basic auth only.",
           "title": "Password Policy"
-        }
+        },
+        "offTooltip": "Password login is off, so the password policy has no effect. Turn password login on to change it.",
+        "pinnedOffTooltip": "Password login is turned off by an environment variable, so the password policy has no effect."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "Failed to update security settings",
-        "settingsUpdateFailed": "Failed to update settings"
+        "settingsUpdateFailed": "Failed to update settings",
+        "strandedCheckFailed": "Could not check which users this change strands. Try again."
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7366,8 +7371,8 @@
             "description": "The audit stream needs an Enterprise license."
           },
           "logFormat": {
-            "title": "Use JSON logs",
-            "description": "The log format is {logFormat}. Set LOG_FORMAT=json so that your log shipper can parse every log record."
+            "title": "Logs Are Not in JSON Format",
+            "description": "The log format is `{logFormat}`. Set `LOG_FORMAT=json` so that your log shipper can parse every log record."
           },
           "noEvents": "No events yet",
           "eventSummary": "{count, plural, one {# event} other {# events}} in the last 24 hours. Last event {lastEvent}.",
@@ -7429,7 +7434,20 @@
         },
         "queryText": {
           "title": "Include Query Text",
-          "description": "Add what the user typed to chat and search events. Onyx adds it only when query history is normal."
+          "description": "Add what the user typed to chat and search events. Onyx adds it only when query history is normal.",
+          "offTooltip": "The Chat Messages and Searches categories are off, so no event carries query text. Turn one on to change this."
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "Turn Off Password Login",
+          "submit": {
+            "label": "Turn Off"
+          },
+          "stranded": {
+            "title": "{count, plural, one {# user signs in with a password} other {# users sign in with a password}}",
+            "description": "Each can still sign in through SSO with the same email. A user your identity provider does not know cannot sign in until you turn password login on again."
+          }
         }
       }
     },
@@ -8073,7 +8091,7 @@
         "deleteProvider": {
           "title": "Delete *{name}*",
           "description": "Are you sure you want to delete this provider? This action cannot be undone.",
-          "renamedUsers": "{count, plural, one {# of them was renamed.} other {# of them were renamed.}} To let renamed users sign in through another provider, turn on **Claim Renamed Accounts After a Provider Delete** in [Security & Hardening](/admin/security). Turn it off when they are through.",
+          "renamedUsers": "{count, plural, one {# of them was renamed.} other {# of them were renamed.}} To let renamed users sign in through another provider, turn on **Claim Renamed Accounts After a Provider Delete** in [Security & Hardening](/admin/security-and-hardening). Turn it off when they are through.",
           "submit": {
             "label": "Delete"
           }
@@ -8266,11 +8284,13 @@
       "search": {
         "item": "providers"
       },
-      "lastSignInTooltip": "Password login is off, and this is the only enabled provider. Turn on password login in [Security & Hardening](/admin/security) first.",
+      "lastSignInTooltip": "Password login is off, and this is the only enabled provider. Turn on password login in [Security & Hardening](/admin/security-and-hardening) first.",
       "testProvider": {
         "tooltip": "Test Sign In",
         "disabledTooltip": "Turn this provider on to test its sign-in."
-      }
+      },
+      "adminLockoutTooltip": "No admin signs in through another enabled provider or with a password. Turning this provider off would lock every admin out.",
+      "selfLockoutTooltip": "You sign in through this provider and have no other way to sign in. Turning it off would lock you out."
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -15547,6 +15567,9 @@
       "emptySet": "No items found",
       "invalidOption": "Please select a valid option from the list",
       "searchPlaceholder": "Search"
+    },
+    "confirmationModal": {
+      "cancel": "Cancel"
     },
     "settingsHeader": {
       "cancel": "Cancel"

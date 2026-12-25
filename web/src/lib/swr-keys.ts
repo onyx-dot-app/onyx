@@ -105,6 +105,8 @@ export const SWR_KEYS = {
   authType: "/api/auth/type",
   adminSecuritySettings: "/api/admin/security",
   adminSecurityPinnedFields: "/api/admin/security/pinned-fields",
+  adminSecurityPasswordLoginHandoff:
+    "/api/admin/security/password-login-handoff",
   adminAuditStatus: "/api/admin/security/audit-status",
   incognitoAvailability: "/api/chat/incognito-availability",
   chatFilePreview: (fileId: string) => `chat-file-preview:${fileId}`,
@@ -132,6 +134,7 @@ export const SWR_KEYS = {
   maxSelectedDocumentTokens: (personaId: number) =>
     `/api/chat/max-selected-document-tokens?persona_id=${personaId}`,
   adminSsoProviders: "/api/admin/sso/provider",
+  adminSsoSignInLocks: "/api/admin/sso/sign-in-locks",
   adminSsoProviderHandoff: (providerId: number) =>
     `/api/admin/sso/provider/${providerId}/handoff`,
   adminSsoProviderTypes: "/api/admin/sso/provider-type",

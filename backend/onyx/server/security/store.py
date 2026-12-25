@@ -3,6 +3,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
+from uuid import UUID
 
 from cachetools import TTLCache
 from pydantic import ValidationError
@@ -20,7 +21,11 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import IncognitoRecordMode
 from onyx.db.security_settings import load_overrides as _db_load_overrides
 from onyx.db.security_settings import upsert_overrides as _db_upsert_overrides
-from onyx.db.sso_provider import fetch_sso_providers
+from onyx.db.sso_provider import (
+    admin_has_enabled_provider_link,
+    fetch_sso_providers,
+)
+from onyx.db.users import get_active_admin_user_ids
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.key_value_store.factory import get_kv_store
@@ -32,6 +37,7 @@ from onyx.server.security.models import (
     SecuritySettings,
     SecuritySettingsOverrides,
     SSRFProtectionLevel,
+    validation_error_message,
 )
 from onyx.utils.audit import (
     DEFAULT_AUDIT_EVENT_CATEGORIES,
@@ -243,6 +249,31 @@ def _assert_login_path_survives(effective: SecuritySettings) -> None:
             )
 
 
+def _assert_admin_sign_in_survives(acting_user_id: UUID | None) -> None:
+    """Refuse turning password login off when it locks out the admin who
+    turns it off, or when no admin signs in through an enabled SSO provider,
+    because then no one can turn it on again."""
+    with get_session_with_current_tenant() as db_session:
+        if acting_user_id is not None and not admin_has_enabled_provider_link(
+            db_session, [acting_user_id]
+        ):
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                "You do not sign in through an enabled SSO provider. Sign in "
+                "through SSO before turning off password login, or you lock "
+                "yourself out.",
+            )
+        if admin_has_enabled_provider_link(
+            db_session, get_active_admin_user_ids(db_session)
+        ):
+            return
+    raise OnyxError(
+        OnyxErrorCode.INVALID_INPUT,
+        "No admin signs in through an enabled SSO provider. Sign in through "
+        "SSO as an admin before turning off password login.",
+    )
+
+
 @contextmanager
 def security_settings_write_lock() -> Iterator[None]:
     """Serialize mutations that depend on the joint settings + SSO provider
@@ -351,6 +382,7 @@ def apply_patch(
     patch: SecuritySettingsOverrides,
     present_keys: set[str],
     actor: AuditActor | None = None,
+    acting_user_id: UUID | None = None,
 ) -> SecuritySettings:
     """Public write entry point. Holds the shared write lock for the full
     read-modify-write so concurrent writers can't clobber each other.
@@ -366,8 +398,16 @@ def apply_patch(
             # SecuritySettings invariants run via model_validator on construction.
             effective = merge_with_env(merged)
         except ValidationError as e:
-            raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e))
+            raise OnyxError(OnyxErrorCode.INVALID_INPUT, validation_error_message(e))
         _assert_login_path_survives(effective)
+        # Only for the save that turns it off: the first admin SSO sign-in
+        # turns it off through apply_default_password_lockdown.
+        if (
+            "password_auth_enabled" in present_keys
+            and not effective.password_auth_enabled
+            and merge_with_env(existing).password_auth_enabled
+        ):
+            _assert_admin_sign_in_survives(acting_user_id)
         _store_overrides_unlocked(merged)
         _audit_settings_change(existing, merged, present_keys, actor)
         return effective
