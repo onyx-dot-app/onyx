@@ -791,7 +791,7 @@
         },
         "generateButton": {
           "label": "生成报告",
-          "pendingLabel": "正在生成…"
+          "pendingTooltip": "正在生成报告。请等待其准备就绪。"
         },
         "listError": {
           "title": "加载使用报告失败。"

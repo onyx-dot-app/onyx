@@ -221,16 +221,12 @@ function ReportRow({ report, justArrived }: ReportRowProps) {
 }
 
 interface GenerateReportMenuProps {
+  /** A report that this admin asked for is starting or building. */
   disabled: boolean;
-  pending: boolean;
   onGenerate: (period: ReportPeriod) => void;
 }
 
-function GenerateReportMenu({
-  disabled,
-  pending,
-  onGenerate,
-}: GenerateReportMenuProps) {
+function GenerateReportMenu({ disabled, onGenerate }: GenerateReportMenuProps) {
   const t = useTranslations("admin.analytics");
   const [open, setOpen] = useState(false);
   const calendarRef = useRef<HTMLDivElement>(null);
@@ -369,10 +365,11 @@ function GenerateReportMenu({
           prominence="internal"
           interaction={open ? "active" : "rest"}
           disabled={disabled}
+          tooltip={
+            disabled ? t("reports.generateButton.pendingTooltip") : undefined
+          }
         >
-          {pending
-            ? t("reports.generateButton.pendingLabel")
-            : t("reports.generateButton.label")}
+          {t("reports.generateButton.label")}
         </Button>
       </Dropdown.Trigger>
       <Dropdown.Data
@@ -553,7 +550,6 @@ export default function UsageReports() {
           <Section width="fit" shrink={false}>
             <GenerateReportMenu
               disabled={requesting || pending}
-              pending={pending}
               onGenerate={(period) => void requestReport(period)}
             />
           </Section>

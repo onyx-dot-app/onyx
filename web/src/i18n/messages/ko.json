@@ -791,7 +791,7 @@
         },
         "generateButton": {
           "label": "보고서 생성",
-          "pendingLabel": "생성하는 중…"
+          "pendingTooltip": "보고서를 생성하는 중입니다. 준비될 때까지 기다리세요."
         },
         "listError": {
           "title": "사용량 보고서를 불러오지 못했습니다."

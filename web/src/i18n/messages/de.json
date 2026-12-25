@@ -791,7 +791,7 @@
         },
         "generateButton": {
           "label": "Bericht erstellen",
-          "pendingLabel": "Wird erstellt…"
+          "pendingTooltip": "Ein Bericht wird erstellt. Warten Sie, bis er bereit ist."
         },
         "listError": {
           "title": "Nutzungsberichte konnten nicht geladen werden."

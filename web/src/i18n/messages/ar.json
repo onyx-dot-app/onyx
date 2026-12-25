@@ -791,7 +791,7 @@
         },
         "generateButton": {
           "label": "إنشاء تقرير",
-          "pendingLabel": "جارٍ الإنشاء…"
+          "pendingTooltip": "يجري إنشاء تقرير. انتظر حتى يصبح جاهزًا."
         },
         "listError": {
           "title": "فشل تحميل تقارير الاستخدام."

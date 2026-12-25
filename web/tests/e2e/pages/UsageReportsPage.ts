@@ -34,7 +34,7 @@ export class UsageReportsPage {
   async expectGenerating(): Promise<void> {
     await this.expectPendingRow();
     await expect(
-      this.page.getByRole("button", { name: "Generating…" })
+      this.page.getByRole("button", { name: "Generate Report", exact: true })
     ).toBeDisabled();
   }
 

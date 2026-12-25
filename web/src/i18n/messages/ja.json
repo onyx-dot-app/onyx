@@ -791,7 +791,7 @@
         },
         "generateButton": {
           "label": "レポートを作成",
-          "pendingLabel": "作成中…"
+          "pendingTooltip": "レポートを生成中です。準備ができるまでお待ちください。"
         },
         "listError": {
           "title": "利用状況レポートの読み込みに失敗しました。"

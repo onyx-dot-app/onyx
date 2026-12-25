@@ -791,7 +791,7 @@
         },
         "generateButton": {
           "label": "Générer un rapport",
-          "pendingLabel": "Génération…"
+          "pendingTooltip": "Un rapport est en cours de génération. Attendez qu'il soit prêt."
         },
         "listError": {
           "title": "Échec du chargement des rapports d'utilisation."
