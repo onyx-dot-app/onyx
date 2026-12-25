@@ -1,5 +1,5 @@
 import datetime
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from typing import Any, TypedDict, Unpack
 from uuid import UUID
 
@@ -838,22 +838,18 @@ def get_or_create_slack_service_account(db_session: Session) -> User:
         return concurrent_user
 
 
-def _get_users_by_emails(
-    db_session: Session, lower_emails: list[str]
-) -> tuple[list[User], list[str]]:
-    """given a list of lowercase emails,
-    returns a list[User] of Users whose emails match and a list[str]
-    the missing emails that had no User"""
-    stmt = select(User).filter(func.lower(User.email).in_(lower_emails))
-    found_users = list(db_session.scalars(stmt).unique().all())  # Convert to list
-
-    # Extract found emails and convert to lowercase to avoid case sensitivity issues
-    found_users_emails = [user.email.lower() for user in found_users]
-
-    missing_user_emails = [
-        email for email in lower_emails if email not in found_users_emails
-    ]
-    return found_users, missing_user_emails
+def _get_user_ids_by_email(
+    db_session: Session, lower_emails: Collection[str]
+) -> dict[str, UUID]:
+    """The id of each user with one of these lowercase emails, by email."""
+    # Stored emails are always lowercase (the ensure_lowercase_email check), so
+    # this uses the index on email. A filter on lower(email) reads every user.
+    rows = db_session.execute(
+        select(User.email, User.id).where(  # ty: ignore[no-matching-overload]
+            User.email.in_(lower_emails)  # ty: ignore[unresolved-attribute]
+        )
+    ).tuples()
+    return dict(rows.all())
 
 
 def _generate_ext_permissioned_user(email: str) -> User:
@@ -868,10 +864,14 @@ def _generate_ext_permissioned_user(email: str) -> User:
 
 
 def batch_add_ext_perm_user_if_not_exists(
-    db_session: Session, emails: list[str], continue_on_error: bool = False
-) -> list[User]:
-    lower_emails = [email.lower() for email in emails]
-    found_users, missing_lower_emails = _get_users_by_emails(db_session, lower_emails)
+    db_session: Session, emails: Collection[str], continue_on_error: bool = False
+) -> dict[str, UUID]:
+    """Adds an EXT_PERM_USER for each email that has no user, and commits.
+    Returns the user ids by lowercase email."""
+    lower_emails = {email.lower() for email in emails}
+    user_ids = _get_user_ids_by_email(db_session, lower_emails)
+    # Sorted, so that two workers that add the same users cannot deadlock
+    missing_lower_emails = sorted(lower_emails - user_ids.keys())
 
     # Use savepoints (begin_nested) so that a failed insert only rolls back
     # that single user, not the entire transaction. A plain rollback() would
@@ -890,9 +890,10 @@ def batch_add_ext_perm_user_if_not_exists(
                 raise
 
     db_session.commit()
-    # Fetch all users again to ensure we have the most up-to-date list
-    all_users, _ = _get_users_by_emails(db_session, lower_emails)
-    return all_users
+    if missing_lower_emails:
+        # Read again, so that a user another worker added is in the result too
+        user_ids |= _get_user_ids_by_email(db_session, missing_lower_emails)
+    return user_ids
 
 
 def assign_user_to_default_groups__no_commit(

@@ -1,17 +1,22 @@
 from collections.abc import Collection, Mapping, Sequence
+from itertools import batched
 from uuid import UUID
 
 from pydantic import BaseModel
 from sqlalchemy import (
     ColumnElement,
+    String,
     and_,
     delete,
     func,
+    literal,
     or_,
     select,
     tuple_,
     union,
 )
+from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -28,7 +33,6 @@ from onyx.db.models import (
     HierarchyNode,
     HierarchyNodeByConnectorCredentialPair,
     PublicExternalUserGroup,
-    User,
     User__ExternalUserGroupId,
 )
 from onyx.db.permission_sync_attempt import (
@@ -131,22 +135,22 @@ def upsert_external_groups(
     if not external_groups:
         return
 
-    all_group_member_emails: set[str] = set()
-    for external_group in external_groups:
-        all_group_member_emails.update(external_group.user_emails)
-
     # Batch add users if they don't exist and get their ids
-    all_group_members: list[User] = batch_add_ext_perm_user_if_not_exists(
+    user_id_by_email = batch_add_ext_perm_user_if_not_exists(
         db_session=db_session,
-        emails=list(all_group_member_emails),
+        emails={
+            email
+            for external_group in external_groups
+            for email in external_group.user_emails
+        },
     )
-
-    email_id_map = {user.email.lower(): user.id for user in all_group_members}
 
     # After the user insert, which commits, so the lock covers the group writes
     lock_external_group_sync_attempt_if_owned(attempt_id, db_session)
 
-    user_group_mappings: list[dict] = []
+    # Unique keys, because ON CONFLICT DO UPDATE cannot write one row two times.
+    # Duplicate emails and overlapping groups give the same membership again.
+    memberships: dict[tuple[UUID, str], None] = {}
     public_group_mappings: list[dict] = []
 
     for external_group in external_groups:
@@ -156,7 +160,7 @@ def upsert_external_groups(
         )
 
         for user_email in external_group.user_emails:
-            user_id = email_id_map.get(user_email.lower())
+            user_id = user_id_by_email.get(user_email.lower())
             if user_id is None:
                 logger.warning(
                     "User in group %s with email %s not found",
@@ -165,14 +169,7 @@ def upsert_external_groups(
                 )
                 continue
 
-            user_group_mappings.append(
-                {
-                    "user_id": user_id,
-                    "external_user_group_id": external_group_id,
-                    "cc_pair_id": cc_pair_id,
-                    "last_seen_attempt_id": attempt_id,
-                }
-            )
+            memberships[user_id, external_group_id] = None
 
         if external_group.gives_anyone_access:
             public_group_mappings.append(
@@ -183,19 +180,27 @@ def upsert_external_groups(
                 }
             )
 
-    # Deduplicate to avoid "ON CONFLICT DO UPDATE command cannot affect row
-    # a second time" when duplicate emails or overlapping groups produce
-    # identical (user_id, external_user_group_id, cc_pair_id) tuples.
-    user_group_mappings_deduped = list(
-        {
-            (m["user_id"], m["external_user_group_id"], m["cc_pair_id"]): m
-            for m in user_group_mappings
-        }.values()
-    )
-
-    for i in range(0, len(user_group_mappings_deduped), _UPSERT_BATCH_SIZE):
-        chunk = user_group_mappings_deduped[i : i + _UPSERT_BATCH_SIZE]
-        stmt = pg_insert(User__ExternalUserGroupId).values(chunk)
+    for chunk in batched(memberships, _UPSERT_BATCH_SIZE, strict=False):
+        user_ids, external_group_ids = zip(*chunk, strict=True)
+        # Two array parameters. A VALUES list compiles four parameters for each
+        # row, which takes longer than the write.
+        rows = (
+            func.unnest(
+                literal(user_ids, ARRAY(PGUUID(as_uuid=True))),
+                literal(external_group_ids, ARRAY(String)),
+            )
+            .table_valued("user_id", "external_user_group_id")
+            .render_derived()
+        )
+        stmt = pg_insert(User__ExternalUserGroupId).from_select(
+            ["user_id", "external_user_group_id", "cc_pair_id", "last_seen_attempt_id"],
+            select(
+                rows.c.user_id,
+                rows.c.external_user_group_id,
+                literal(cc_pair_id),
+                literal(attempt_id),
+            ),
+        )
         stmt = stmt.on_conflict_do_update(
             index_elements=["user_id", "external_user_group_id", "cc_pair_id"],
             set_={"last_seen_attempt_id": attempt_id},

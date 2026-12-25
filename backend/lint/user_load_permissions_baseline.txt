@@ -8,4 +8,4 @@ backend/onyx/db/api_key.py 4
 backend/onyx/db/oauth_provider.py 2
 backend/onyx/db/pat.py 1
 backend/onyx/db/persona.py 1
-backend/onyx/db/users.py 9
+backend/onyx/db/users.py 8
