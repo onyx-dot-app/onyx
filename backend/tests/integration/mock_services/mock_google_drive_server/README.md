@@ -186,6 +186,13 @@ Google calls of the test process to the mock. The fixtures in
 `backend/tests/external_dependency_unit/connectors/google_drive/conftest.py` and the benchmark
 use it.
 
+In a test whose Onyx processes start later (for example the Celery workers of
+the integration tests), call `route_new_processes_to_mock(url)` in
+`patch_onyx.py` before they start. It sets `MOCK_GDRIVE_URL` and puts this
+directory on `PYTHONPATH`, so `sitecustomize.py` points each new process at the
+mock. `tests/integration/tests/personal_index/test_dr_drive_end_to_end.py` uses
+it.
+
 ## Point a running Onyx at it
 
 Onyx has no setting for this. `sitecustomize.py` in this directory patches the Google client
@@ -228,3 +235,8 @@ curl -X PATCH localhost:9650/_mock/config -H 'content-type: application/json' \
 | `POST /_mock/corpus/touch` | Mark files as modified now, for incremental runs |
 | `GET /_mock/service-account-key` | A service account key for the mock |
 | `GET /_mock/oauth-credentials?email=` | An OAuth token for one domain user (404 for anyone else). Upload it as an OAuth credential with that user as the primary admin |
+| `POST /_mock/tokens` | Register an opaque access token for a domain user: `{"token", "email", "scopes", "expired"}`. The token acts as that user with those scopes. `expired: true` makes every call with it answer 401. Use it for a personal index connection, whose token Onyx stores as it is |
+| `POST /_mock/access` | Change what one user gets for files or folders: `{"email", "file_ids", "access"}`. `revoked`: the user no longer lists or reads them, and `files.get` answers 404, as after the owner removes the share. `unavailable`: each call of that user about them answers 503. `granted`: the corpus's own answer again |
+| `GET /_mock/stats/files/{id}` | Successful content reads of one file (download, export or Docs API read) since the last stats reset |
+
+`POST /_mock/corpus` also drops the registered tokens and the access changes.

@@ -13,6 +13,8 @@ It patches four things:
 In a test, use ``point_onyx_at_mock`` as a context manager. For a running
 Onyx, ``sitecustomize.py`` in the parent directory calls
 ``install_for_process`` when ``MOCK_GDRIVE_URL`` is set.
+``route_new_processes_to_mock`` sets both for the processes that a test
+process starts later, such as Celery workers.
 
 This module imports Onyx only inside its functions, so a process can load it
 before Onyx.
@@ -22,14 +24,19 @@ import importlib
 import importlib.abc
 import importlib.machinery
 import json
+import os
 import sys
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import ExitStack, contextmanager
+from pathlib import Path
 from types import ModuleType
 from typing import Any
 from unittest import mock
 
 type _ModulePatch = Callable[[ModuleType], dict[str, object]]
+
+# The directory of sitecustomize.py.
+MOCK_SERVER_DIR = Path(__file__).resolve().parent.parent
 
 
 def _base(url: str) -> str:
@@ -150,3 +157,14 @@ def install_for_process(mock_url: str) -> None:
             setattr(module, name, value)
     if pending:
         sys.meta_path.insert(0, _PatchOnImport(pending))
+
+
+def route_new_processes_to_mock(mock_url: str) -> None:
+    """Sends the Google calls of every Python process that this process
+    starts from now on to the mock: sets ``MOCK_GDRIVE_URL`` and puts the
+    directory of sitecustomize.py on ``PYTHONPATH``. This process does not
+    change: use ``point_onyx_at_mock`` for it."""
+    os.environ["MOCK_GDRIVE_URL"] = mock_url
+    paths = [p for p in os.environ.get("PYTHONPATH", "").split(os.pathsep) if p]
+    if str(MOCK_SERVER_DIR) not in paths:
+        os.environ["PYTHONPATH"] = os.pathsep.join([*paths, str(MOCK_SERVER_DIR)])

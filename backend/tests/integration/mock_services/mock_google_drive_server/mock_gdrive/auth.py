@@ -67,6 +67,16 @@ class Principal(BaseModel):
     is_admin: bool
 
 
+class RegisteredToken(BaseModel):
+    """An opaque access token that a test registers for a domain user, as an
+    OAuth sign-in stores it in Onyx. An expired token gets 401, as Google
+    answers a revoked or expired token."""
+
+    email: str
+    scopes: frozenset[str]
+    expired: bool = False
+
+
 def _b64encode(data: dict[str, Any]) -> str:
     raw = json.dumps(data, separators=(",", ":")).encode()
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
@@ -151,11 +161,21 @@ def _jwt_grant(assertion: str, corpus: Corpus, faults: FaultSettings) -> MockRes
     return _issue(subject, scopes)
 
 
-def authenticate(headers: dict[str, str], corpus: Corpus) -> Principal | None:
+def authenticate(
+    headers: dict[str, str],
+    corpus: Corpus,
+    registered: dict[str, RegisteredToken] | None = None,
+) -> Principal | None:
     authorization = headers.get("authorization", "")
     if not authorization.lower().startswith("bearer "):
         return None
     token = authorization[7:].strip()
+    grant = (registered or {}).get(token)
+    if grant is not None:
+        user = corpus.users.get(grant.email)
+        if grant.expired or user is None:
+            return None
+        return Principal(email=grant.email, scopes=grant.scopes, is_admin=user.is_admin)
     if not token.startswith(_ACCESS_PREFIX):
         return None
     payload = _b64decode(token.removeprefix(_ACCESS_PREFIX))
