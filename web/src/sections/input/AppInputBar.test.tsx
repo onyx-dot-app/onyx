@@ -228,6 +228,7 @@ function Composer({
   initialContent,
   lockedTooltip,
   setPresentingDocument,
+  optionsLoaded,
 }: {
   agentId?: number;
   tools?: MinimalAgent["tools"];
@@ -239,6 +240,7 @@ function Composer({
   initialContent?: ComposedMessage;
   lockedTooltip?: string;
   setPresentingDocument?: AppInputBarProps["setPresentingDocument"];
+  optionsLoaded?: boolean;
 }) {
   const configuration = useToolConfiguration(agentId);
   const llmManager = useLlmManager();
@@ -259,7 +261,11 @@ function Composer({
       <AppInputBar
         ref={inputBarRef}
         activeAgent={{ ...agent, id: agentId, tools }}
-        toolConfiguration={configuration}
+        toolConfiguration={
+          optionsLoaded === undefined
+            ? configuration
+            : { ...configuration, optionsLoaded }
+        }
         llmManager={llmManager}
         stopGenerating={jest.fn()}
         onSubmit={onSubmit}
@@ -461,6 +467,113 @@ test("a different account cannot restore the previous account's draft", async ()
   mockUser = { id: "another-user", preferences: {} };
   render(<Composer />);
   expect(screen.getByRole("textbox")).not.toHaveTextContent("account A draft");
+});
+
+test("text typed before the user loads stays, and an account change clears it", async () => {
+  mockUser = null;
+  const { rerender } = render(<Composer />);
+  const message = () => screen.getByRole("textbox");
+  await setupUser().type(message(), "typed early");
+
+  mockUser = { id: "test-user", preferences: {} };
+  rerender(<Composer />);
+  expect(message()).toHaveTextContent("typed early");
+  expect(localStorage.getItem(draftKey("chat", ":test-user:new"))).toContain(
+    "typed early"
+  );
+
+  mockUser = { id: "another-user", preferences: {} };
+  rerender(<Composer />);
+  expect(message()).toBeEmptyDOMElement();
+});
+
+describe("a held send of files with no text", () => {
+  const sendFiles = () =>
+    setupUser().click(document.getElementById("onyx-chat-input-send-button")!);
+
+  test.each([true, false])(
+    "ends when the user loads, and the files stay (saved draft: %s)",
+    async (hasDraft) => {
+      if (hasDraft)
+        localStorage.setItem(
+          draftKey("chat", ":test-user:new"),
+          JSON.stringify({ message: "unsent draft", mentions: [] })
+        );
+      mockUser = null;
+      const files = [projectFile("notes")];
+      mockProjectsContext.currentMessageFiles = files;
+      const onSubmit = jest.fn();
+      const { rerender } = render(
+        <Composer onSubmit={onSubmit} optionsLoaded={false} />
+      );
+      await sendFiles();
+      mockProjectsContext.setCurrentMessageFiles.mockClear();
+
+      mockUser = { id: "test-user", preferences: {} };
+      rerender(<Composer onSubmit={onSubmit} optionsLoaded />);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      const updates = mockProjectsContext.setCurrentMessageFiles.mock.calls;
+      expect(
+        updates.reduce(
+          (current, [update]) =>
+            typeof update === "function" ? update(current) : update,
+          files
+        )
+      ).toEqual(files);
+      if (hasDraft)
+        expect(screen.getByRole("textbox")).toHaveTextContent("unsent draft");
+    }
+  );
+
+  describe("while a link waits to fill the text", () => {
+    const link: ComposedMessage = {
+      message: "/later ",
+      mentions: [{ type: "skill", name: "later", index: 0 }],
+    };
+    const offerSkill = () => {
+      mockChatSkills = {
+        skills: [{ kind: "skill", name: "later", description: "", path: "" }],
+        integrations: [],
+      };
+    };
+
+    test("ends when the link fills before the user loads", async () => {
+      mockUser = null;
+      mockProjectsContext.currentMessageFiles = [projectFile("notes")];
+      const onSubmit = jest.fn();
+      const props = { onSubmit, initialContent: link };
+      const { rerender } = render(
+        <Composer {...props} optionsLoaded={false} />
+      );
+      await sendFiles();
+      offerSkill();
+      rerender(<Composer {...props} optionsLoaded={false} />);
+      mockUser = { id: "test-user", preferences: {} };
+      rerender(<Composer {...props} optionsLoaded={false} />);
+      rerender(<Composer {...props} optionsLoaded />);
+
+      expect(screen.getByRole("textbox")).toHaveTextContent("later");
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    test("goes without the link's text when both load at once", async () => {
+      mockProjectsContext.currentMessageFiles = [projectFile("notes")];
+      const onSubmit = jest.fn();
+      const props = { onSubmit, initialContent: link };
+      const { rerender } = render(
+        <Composer {...props} optionsLoaded={false} />
+      );
+      await sendFiles();
+      offerSkill();
+      rerender(<Composer {...props} optionsLoaded />);
+
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ message: "", mentions: [] })
+      );
+    });
+  });
 });
 
 test("incognito keeps its draft out of storage and restores the regular draft on exit", async () => {

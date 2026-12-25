@@ -121,6 +121,9 @@
   logout removes all of them. Incognito keeps its composer text and files
   in memory. Persisted drafts are scoped to the signed-in account and tenant.
   Drafts from older tabs without an account or privacy mode are not restored.
+  Input from before the user loads stays when the user loads, and so does a send
+  of text that waits for the tool options. A waiting send of only files ends
+  when the user loads or when a link fills the text; its files stay.
 - **The composer styles Markdown as the user types**
   (`lib/richInputMarks.ts`, called from `hooks/useContentEditable.ts`): bold,
   italic, underline (`__`), strikethrough, code, links, headings, quotes
@@ -1518,7 +1521,8 @@ the store when it runs. Incognito chats and anonymous users get a disabled
 queue. One pending-message request runs at a time, and its cache writes use
 the key of the chat that made it. Each request revalidates session status when
 it ends, so polling starts for input it made startable. Submit appends the
-accepted message, then revalidates, because a turn can take it at once. The list does not poll. A turn reloads it
+accepted message, or replaces it in place when a list read already has it, then
+revalidates, because a turn can take it at once. The list does not poll. A turn reloads it
 once, when the status shows a new `latest_response_id` for the same chat: the
 server takes a queued input in the transaction that starts its response.
 Input that joins a running response arrives as a `user_message` packet;

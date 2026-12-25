@@ -1106,10 +1106,14 @@ export function useChatSessionQueue(
               }
             );
             // Revalidates after the write, since a turn can consume it at once.
-            void mutate<PendingChatMessage[]>(key, (current = []) => [
-              ...current,
-              accepted,
-            ]);
+            // A read during the write can already hold the message.
+            void mutate<PendingChatMessage[]>(key, (current = []) =>
+              current.some((message) => message.id === accepted.id)
+                ? current.map((message) =>
+                    message.id === accepted.id ? accepted : message
+                  )
+                : [...current, accepted]
+            );
             onMessageSaved?.();
             return true;
           } catch (failure) {
