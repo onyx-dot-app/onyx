@@ -29,6 +29,8 @@ type EmptyMessageCardProps =
   | (EmptyMessageCardBaseProps & {
       /** @default "secondary" */
       sizePreset?: "secondary";
+      /** Colour of the message. @default "text-03" */
+      titleColor?: "text-01" | "text-02" | "text-03";
     })
   | (EmptyMessageCardBaseProps & {
       sizePreset: "main-ui";
@@ -58,7 +60,9 @@ function EmptyMessageCard(props: EmptyMessageCardProps) {
           font="secondary-body"
           icon={icon}
           title={title}
-          titleColor="text-03"
+          titleColor={
+            ("titleColor" in props ? props.titleColor : undefined) ?? "text-03"
+          }
         />
       ) : (
         <Content

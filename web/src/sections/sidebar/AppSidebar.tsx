@@ -73,7 +73,6 @@ import { SidebarLoader } from "@opal/loaders";
 import { SidebarLayouts } from "@opal/layouts";
 import BrandedSidebarHeader from "@/sections/sidebar/BrandedSidebarHeader";
 import GettingStartedFooter from "@/sections/playground-onboarding/GettingStartedFooter";
-import { Text } from "@opal/components";
 import { cn, prefersReducedMotion } from "@opal/utils";
 import { DRAG_TYPES, LOCAL_STORAGE_KEYS } from "@/lib/sidebar/constants";
 import {
@@ -87,7 +86,12 @@ import { useAppPosition } from "@/lib/navigation/hooks";
 import { useOpenedSharedChats } from "@/lib/chat/sharedChat";
 import SharedChatButton from "@/sections/sidebar/SharedChatButton";
 import { useCreateModal } from "@opal/components";
-import { SvgEditBig, SvgFolderPlus, SvgSearchMenu } from "@opal/icons";
+import {
+  SvgBubbleText,
+  SvgEditBig,
+  SvgFolderPlus,
+  SvgSearchMenu,
+} from "@opal/icons";
 import ScheduledTasksSidebarContent from "@/sections/scheduledTasks/ScheduledTasksSidebarContent";
 import ChatSearchCommandMenu, {
   ChatSearchTrigger,
@@ -183,11 +187,10 @@ function RecentsSection({
         {isLoading ? (
           <SidebarLoader count={5} />
         ) : shownChats.length === 0 ? (
-          <div className="px-3">
-            <Text as="p" color="text-01">
-              {t("appSidebar.recents.empty.text")}
-            </Text>
-          </div>
+          <SidebarLayouts.Empty
+            icon={SvgBubbleText}
+            message={t("appSidebar.recents.empty.text")}
+          />
         ) : (
           <SortableContext
             id={DRAG_TYPES.RECENTS}

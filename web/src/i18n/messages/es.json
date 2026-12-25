@@ -16369,7 +16369,10 @@
         "label": "Panel de administración"
       },
       "agents": {
-        "title": "Agentes"
+        "title": "Agentes",
+        "empty": {
+          "text": "No hay agentes fijados"
+        }
       },
       "exploreAgents": {
         "label": "Explorar agentes"
@@ -16389,7 +16392,7 @@
       },
       "recents": {
         "empty": {
-          "text": "¡Prueba a enviar un mensaje! Tu historial de chats aparecerá aquí."
+          "text": "Inicia tu primera sesión, el historial reciente se mostrará aquí"
         },
         "title": "Recientes"
       },

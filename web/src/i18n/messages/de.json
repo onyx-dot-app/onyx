@@ -16369,7 +16369,10 @@
         "label": "Admin-Bereich"
       },
       "agents": {
-        "title": "Agenten"
+        "title": "Agenten",
+        "empty": {
+          "text": "Keine angehefteten Agenten"
+        }
       },
       "exploreAgents": {
         "label": "Agenten erkunden"
@@ -16389,7 +16392,7 @@
       },
       "recents": {
         "empty": {
-          "text": "Senden Sie eine Nachricht! Ihr Chat-Verlauf erscheint hier."
+          "text": "Starten Sie Ihre erste Sitzung, der Verlauf wird hier angezeigt"
         },
         "title": "Zuletzt verwendet"
       },

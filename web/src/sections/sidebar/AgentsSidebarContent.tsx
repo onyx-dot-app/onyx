@@ -122,28 +122,31 @@ export default function AgentsSidebarContent({
           {t("appSidebar.exploreAgents.label")}
         </SidebarTab>
       </SidebarLayouts.Section>
-      {(isLoadingAgentList || visibleAgents.length > 0) && (
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragEnd={handleAgentDragEnd}
-        >
-          <SidebarLayouts.Section title={t("appSidebar.agents.title")}>
-            <SortableContext
-              items={visibleAgentIds}
-              strategy={verticalListSortingStrategy}
-            >
-              {isLoadingAgentList ? (
-                <SidebarLoader count={3} />
-              ) : (
-                visibleAgents.map((visibleAgent) => (
-                  <AgentButton key={visibleAgent.id} agent={visibleAgent} />
-                ))
-              )}
-            </SortableContext>
-          </SidebarLayouts.Section>
-        </DndContext>
-      )}
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragEnd={handleAgentDragEnd}
+      >
+        <SidebarLayouts.Section title={t("appSidebar.agents.title")}>
+          <SortableContext
+            items={visibleAgentIds}
+            strategy={verticalListSortingStrategy}
+          >
+            {isLoadingAgentList ? (
+              <SidebarLoader count={3} />
+            ) : visibleAgents.length === 0 ? (
+              <SidebarLayouts.Empty
+                icon={SvgOnyxOctagon}
+                message={t("appSidebar.agents.empty.text")}
+              />
+            ) : (
+              visibleAgents.map((visibleAgent) => (
+                <AgentButton key={visibleAgent.id} agent={visibleAgent} />
+              ))
+            )}
+          </SortableContext>
+        </SidebarLayouts.Section>
+      </DndContext>
     </SidebarLayouts.Body>
   );
 }
