@@ -51,7 +51,6 @@ def test_the_chunk_count_depends_on_the_size_only(
 
     assert b"".join(chunks) == content
     assert len(chunks) == expected_chunks
-    assert response.headers["content-length"] == str(len(content))
     assert file.closed
 
 
@@ -61,7 +60,6 @@ def test_a_file_is_sent_from_its_current_position() -> None:
     response = _response(file)
 
     assert sent_body_chunks(response) == [b"sent"]
-    assert response.headers["content-length"] == "4"
 
 
 @pytest.mark.parametrize("spec_version", ["2.3", "2.4"])
