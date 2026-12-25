@@ -30,7 +30,7 @@ type EmptyMessageCardProps =
       /** @default "secondary" */
       sizePreset?: "secondary";
       /** Colour of the message. @default "text-03" */
-      titleColor?: "text-02" | "text-03";
+      titleColor?: "text-01" | "text-02" | "text-03";
     })
   | (EmptyMessageCardBaseProps & {
       sizePreset: "main-ui";
