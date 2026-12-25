@@ -38,7 +38,6 @@ import {
 } from "@opal/icons";
 import { humanReadableFormat, humanReadableFormatWithTime } from "@opal/time";
 import { GridSearchInput, SearchableListBody } from "@/lib/common/components";
-import { invalidateNotificationCaches } from "@/lib/notifications/api";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { UsageReportMetadata } from "@onyx-ai/shared/api";
@@ -113,10 +112,6 @@ function ReportRow({ report, justArrived }: ReportRowProps) {
   const label = report.display_name ?? period;
   const downloadLabel = t("reports.row.downloadButton.ariaLabel", { label });
   const downloadUrl = usageReportDownloadUrl(report.report_name);
-  const details = {
-    requestor: requestorOf(report, t("reports.row.systemRequestor.label")),
-    time: humanReadableFormatWithTime(report.time_created, locale),
-  };
 
   async function rename(next: string) {
     try {
@@ -178,11 +173,13 @@ function ReportRow({ report, justArrived }: ReportRowProps) {
         title={label}
         editable
         onTitleChange={rename}
-        description={
-          report.display_name
-            ? t("reports.row.namedDescription", { period, ...details })
-            : t("reports.row.description", details)
-        }
+        description={t("reports.row.description", {
+          requestor: requestorOf(
+            report,
+            t("reports.row.systemRequestor.label")
+          ),
+          time: humanReadableFormatWithTime(report.time_created, locale),
+        })}
         centerChildren={
           // The dot of an unread notification: this report arrived while the
           // admin looked at the list.
@@ -425,13 +422,6 @@ export default function UsageReports() {
       const open = new Set(latest.filter(isOpen).map((job) => job.report_id));
       const ended = [...openJobIdsRef.current].some((id) => !open.has(id));
       openJobIdsRef.current = open;
-      // The worker wrote a notification for the job that ended. The bell does
-      // not poll, so read it now.
-      if (ended) {
-        void invalidateNotificationCaches().catch((error: unknown) => {
-          console.error("Failed to refresh the notifications:", error);
-        });
-      }
       if (visitReadJobsRef.current && !ended) return;
       visitReadJobsRef.current = true;
       void mutateKey(SWR_KEYS.usageReport).catch((error: unknown) => {

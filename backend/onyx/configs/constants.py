@@ -426,7 +426,6 @@ class NotificationType(str, Enum):
     SKILL_REVIEW_DENIED = "skill_review_denied"
     # An ALERT_ONLY spending limit was reached, for admins and group managers.
     SPENDING_LIMIT_ALERT = "spending_limit_alert"
-    # A usage report that the user asked for is ready, or its build failed.
 
 
 class BlobType(str, Enum):

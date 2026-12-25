@@ -825,7 +825,6 @@
           "systemRequestor": {
             "label": "système"
           },
-          "namedDescription": "{period} · Généré par {requestor} · {time}",
           "deleteButton": {
             "tooltip": "Supprimer le rapport",
             "ariaLabel": "Supprimer le rapport pour {label}"

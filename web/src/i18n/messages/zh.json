@@ -825,7 +825,6 @@
           "systemRequestor": {
             "label": "系统"
           },
-          "namedDescription": "{period} · 由 {requestor} 生成 · {time}",
           "deleteButton": {
             "tooltip": "删除报告",
             "ariaLabel": "删除 {label} 的报告"

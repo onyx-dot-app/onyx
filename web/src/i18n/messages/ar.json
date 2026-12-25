@@ -825,7 +825,6 @@
           "systemRequestor": {
             "label": "النظام"
           },
-          "namedDescription": "{period} · أنشأه {requestor} · {time}",
           "deleteButton": {
             "tooltip": "حذف التقرير",
             "ariaLabel": "حذف تقرير {label}"
