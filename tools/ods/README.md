@@ -641,6 +641,16 @@ worktrees, so prune never stops them as idle. Idle stacks keep their volumes, al
 in the worktree starts the stack again with its data. To prune on a schedule,
 run `ods stack prune --idle 6h --yes` from cron or a systemd timer.
 
+A tool can keep an agent process alive for days after its last turn, and that
+process keeps the stack. With `--idle-agents 24h`, a running agent counts as
+activity only if the worktree had an agent prompt or agent edit in the last 24
+hours. The last of these also counts as activity when no agent runs. The
+repo's agent hook (`.agents/hooks/pre_commit_on_stop.py`) records them in the Git
+directory of the worktree. If it recorded none there, a running agent always
+counts. An agent that does not run the hook is not seen in a worktree where
+another agent ran it. A turn that runs longer than the duration with no edit
+looks idle, so do not use a short duration. `--idle-agents` needs `--idle`.
+
 `ods stack restart` clears the current worktree's `web/.next/dev` cache after
 stopping the services. It then starts the services against the running infrastructure.
 If the other stack mode runs a web server in this worktree, restart returns an
@@ -678,6 +688,9 @@ ods stack prune
 
 # Also stop isolated stacks with no work in their worktree for 6 hours
 ods stack prune --idle 6h --yes
+
+# Also ignore agent processes with no prompt or edit for 24 hours
+ods stack prune --idle 6h --idle-agents 24h
 ```
 
 ### `object-store migrate` - Move a Dev MinIO's Files to the Object Store

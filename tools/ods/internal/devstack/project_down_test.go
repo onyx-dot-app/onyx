@@ -4,6 +4,7 @@ package devstack
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -290,5 +291,52 @@ func TestCleanupRowSkipsAnIdleStackRestartedAfterItWasListed(t *testing.T) {
 	}
 	if len(compose.projects) != 0 {
 		t.Fatalf("a restarted stack was stopped: %v", compose.projects)
+	}
+}
+
+func TestCleanupRowChecksTheAgentTurnsAgain(t *testing.T) {
+	stack, _ := isolatedLinkedStack(t, "idle-agent")
+	startFakeAgent(t, stack.Root)
+	st, err := stack.ReadState()
+	if err != nil || st == nil {
+		t.Fatalf("state %v, %v", st, err)
+	}
+	old := time.Now().Add(-48 * time.Hour)
+	st.UpdatedAt = old
+	data, err := json.Marshal(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(stack.StateDir, stateFileName), string(data))
+	gitDir, err := gitOutput(stack.Root, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		t.Fatal(err)
+	}
+	turn := filepath.Join(gitDir, "agent-turns", "session.json")
+	writeFile(t, turn, "{}")
+	age(t, stack.Root, old)
+	age(t, gitDir, old)
+
+	row := StackRow{Project: stack.Project, Mode: Isolated, StateDir: stack.StateDir, Root: stack.Root, RootExists: true,
+		Worktree: true, Status: StatusActive, Since: old}
+	compose := &fakeCompose{}
+	opts := ProjectOptions{StopTimeout: testOptions().StopTimeout, LockWait: time.Second, Force: true, IdleCutoff: time.Now().Add(-6 * time.Hour)}
+	if _, err := CleanupRow(context.Background(), stack.Registry, row, compose.down, opts); !errors.Is(err, ErrNotIdle) {
+		t.Fatalf("without IdleAgents: err = %v, want ErrNotIdle", err)
+	}
+
+	opts.IdleAgents = 24 * time.Hour
+	if err := os.Chtimes(turn, time.Now(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CleanupRow(context.Background(), stack.Registry, row, compose.down, opts); !errors.Is(err, ErrNotIdle) {
+		t.Fatalf("a turn after the listing: err = %v, want ErrNotIdle", err)
+	}
+
+	if err := os.Chtimes(turn, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CleanupRow(context.Background(), stack.Registry, row, compose.down, opts); err != nil || len(compose.projects) != 1 {
+		t.Fatalf("an agent with an old turn kept the stack: err = %v, compose = %v", err, compose.projects)
 	}
 }

@@ -261,10 +261,19 @@ func TestPrintStackRowsShowsEachRowState(t *testing.T) {
 	}
 }
 
-func TestStackPruneRejectsANegativeIdle(t *testing.T) {
+func TestStackPruneRejectsInvalidIdleFlags(t *testing.T) {
 	stackLsEnv(t, "exit 0\n")
-	if code, out := runStackCLI(t, "stack", "prune", "--idle", "-1h"); code != 1 || !strings.Contains(out, "--idle must not be negative") {
-		t.Fatalf("prune --idle -1h exit %d:\n%s", code, out)
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--idle", "-1h"}, "--idle must not be negative"},
+		{[]string{"--idle", "6h", "--idle-agents", "-1h"}, "--idle-agents must not be negative"},
+		{[]string{"--idle-agents", "24h"}, "--idle-agents needs --idle"},
+	} {
+		if code, out := runStackCLI(t, append([]string{"stack", "prune"}, tc.args...)...); code != 1 || !strings.Contains(out, tc.want) {
+			t.Errorf("prune %v exit %d:\n%s", tc.args, code, out)
+		}
 	}
 }
 

@@ -341,9 +341,11 @@ func TestRunServiceStartupInterruptHelper(t *testing.T) {
 	fmt.Println("startup canceled")
 }
 
-// The agent is a copy of the test binary rather than of a system tool such as
+// startFakeAgent runs a process named claude in dir until the test ends. The
+// agent is a copy of the test binary rather than of a system tool such as
 // sleep: a multicall coreutils (uutils) exits when its name is unknown.
-func TestAgentDirsFindsARunningAgent(t *testing.T) {
+func startFakeAgent(t *testing.T, dir string) {
+	t.Helper()
 	if runtime.GOOS != "linux" {
 		t.Skip("reads /proc, which exists only on Linux")
 	}
@@ -359,14 +361,18 @@ func TestAgentDirsFindsARunningAgent(t *testing.T) {
 	if err := os.WriteFile(agent, data, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	work := t.TempDir()
 	cmd := exec.Command(agent)
-	cmd.Dir = work
+	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), fakeServiceEnv+"=1")
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+}
+
+func TestAgentDirsFindsARunningAgent(t *testing.T) {
+	work := t.TempDir()
+	startFakeAgent(t, work)
 	if dirs, err := AgentDirs(); err != nil || !slices.Contains(dirs, work) {
 		t.Fatalf("AgentDirs() = %v, want it to contain %s", dirs, work)
 	}

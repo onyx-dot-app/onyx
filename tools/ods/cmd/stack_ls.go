@@ -86,7 +86,7 @@ source could be read.`,
 
 func newStackPruneCommand() *cobra.Command {
 	var yes, volumes bool
-	var stopTimeout, lockWait, idle time.Duration
+	var stopTimeout, lockWait, idle, idleAgents time.Duration
 	cmd := &cobra.Command{
 		Use:   "prune",
 		Short: "Run 'down --project' for every orphaned stack, and with --idle every idle one (volumes are kept)",
@@ -104,14 +104,28 @@ file, or a running coding agent (claude, codex, opencode, cursor-agent) whose
 working directory is in the worktree. prune checks the activity again after
 it holds the stack lock, and skips a stack that had activity. Shared stacks
 serve several worktrees and are never stopped as idle. Run 'ods stack up' in the worktree to start a
-pruned stack again.`,
+pruned stack again.
+
+A tool can keep an agent process alive for days after its last turn. With
+--idle-agents DURATION, a running agent counts as activity only if the
+worktree had an agent prompt or agent edit within DURATION. The repo's agent
+hook records these. If it recorded none in the worktree, a running agent always
+counts. A turn that runs longer than DURATION with no edit looks idle, so use a
+long DURATION such as 24h.`,
 		Example: `  ods stack prune
   ods stack prune --idle 6h --yes
+  ods stack prune --idle 6h --idle-agents 24h
   ods stack prune --volumes`,
 		Args: cobra.NoArgs,
 		Run: func(cmd *cobra.Command, args []string) {
 			if idle < 0 {
 				log.Fatal("--idle must not be negative")
+			}
+			if idleAgents < 0 {
+				log.Fatal("--idle-agents must not be negative")
+			}
+			if idleAgents > 0 && idle == 0 {
+				log.Fatal("--idle-agents needs --idle")
 			}
 			inv := discoverStacks()
 			for _, warning := range inv.Warnings {
@@ -126,7 +140,7 @@ pruned stack again.`,
 				}
 			}
 			rows := pruneRows(inv.Rows, idle, volumes, now, func(row devstack.StackRow) time.Time {
-				last, err := devstack.LastActivity(row, agents, now)
+				last, err := devstack.LastActivity(row, agents, idleAgents, now)
 				if err != nil {
 					log.Warnf("%s: not stopped as idle: %v", stackRowName(row), err)
 					return now
@@ -175,6 +189,7 @@ pruned stack again.`,
 				opts := devstack.ProjectOptions{StopTimeout: stopTimeout, LockWait: lockWait, Volumes: volumes && orphan, Force: !orphan}
 				if !orphan {
 					opts.IdleCutoff = now.Add(-idle)
+					opts.IdleAgents = idleAgents
 				}
 				result, err := devstack.CleanupRow(context.Background(), registry, row, devstack.ComposeDownProject, opts)
 				if errors.Is(err, devstack.ErrNotIdle) {
@@ -196,6 +211,7 @@ pruned stack again.`,
 	cmd.Flags().BoolVar(&yes, "yes", false, "Do not ask for confirmation (the --volumes confirmation is still asked)")
 	cmd.Flags().BoolVar(&volumes, "volumes", false, "Also delete the Docker volumes of the orphaned stacks (idle stacks keep theirs)")
 	cmd.Flags().DurationVar(&idle, "idle", 0, "Also stop isolated and own-data stacks whose worktree had no activity for this long, such as 6h")
+	cmd.Flags().DurationVar(&idleAgents, "idle-agents", 0, "With --idle, ignore a running agent whose worktree had no agent prompt or edit for this long, such as 24h; a longer turn with no edit looks idle")
 	cmd.Flags().DurationVar(&stopTimeout, "timeout", 20*time.Second, "Grace period before a service is killed")
 	cmd.Flags().DurationVar(&lockWait, "lock-wait", 10*time.Minute, "How long to wait for another lifecycle command on a stack")
 	return cmd
