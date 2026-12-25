@@ -50,6 +50,7 @@ from onyx.server.gateway.models import (
     AnthropicMessagesRequest,
 )
 from onyx.tracing.flows import LLMFlow
+from tests.unit.ee.onyx.server.gateway.stream_reader import read_frames
 from tests.unit.ee.onyx.server.gateway.test_llm_gateway_api import (
     _ChunkStreamLLM,
     _InvokeLLM,
@@ -553,19 +554,21 @@ def _anthropic_stream_events(
 ) -> list[dict[str, Any]]:
     with patch.object(gateway_api, "llm_generation_span", return_value=nullcontext()):
         frames = list(
-            stream_bridge._run_bridged_stream(
-                gateway_api._anthropic_stream_worker,
-                {
-                    "llm": llm,
-                    "flow": LLMFlow.LLM_GATEWAY,
-                    "messages": [UserMessage(content="hi")],
-                    "tools": tools,
-                    "tool_choice": None,
-                    "max_tokens": 1024,
-                    "reasoning_effort": ReasoningEffort.AUTO,
-                    "model": model,
-                    "message_id": message_id,
-                },
+            read_frames(
+                stream_bridge._run_bridged_stream(
+                    gateway_api._anthropic_stream_worker,
+                    {
+                        "llm": llm,
+                        "flow": LLMFlow.LLM_GATEWAY,
+                        "messages": [UserMessage(content="hi")],
+                        "tools": tools,
+                        "tool_choice": None,
+                        "max_tokens": 1024,
+                        "reasoning_effort": ReasoningEffort.AUTO,
+                        "model": model,
+                        "message_id": message_id,
+                    },
+                )
             )
         )
 

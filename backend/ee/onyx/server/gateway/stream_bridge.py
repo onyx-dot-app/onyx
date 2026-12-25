@@ -7,7 +7,7 @@ circular import.
 import queue
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
 from typing import Any, Protocol, cast, runtime_checkable
 
@@ -21,6 +21,7 @@ from onyx.llm.model_response import (
     ResponseFunctionCall,
 )
 from onyx.llm.models import Usage
+from onyx.server.stream_body import NotifyingQueue, StreamPause, stream_body
 from onyx.tracing.framework.span_data import GenerationSpanData
 from onyx.tracing.framework.spans import Span
 from onyx.tracing.llm_utils import record_llm_span_output
@@ -31,6 +32,8 @@ from onyx.utils.url import HostnameResolutionError, SSRFException
 logger = setup_logger()
 
 _STREAM_END = object()
+# Each item ends a pause, so this only bounds it.
+_MAX_PAUSE_S = 60.0
 
 
 @runtime_checkable
@@ -190,33 +193,31 @@ def _stream_worker_guard(
 
 def _run_bridged_stream(
     worker: Callable[..., None], worker_kwargs: dict[str, Any]
-) -> Iterator[str]:
+) -> Generator[str | StreamPause, None, None]:
     """Bridge a stream worker through a queue so the whole consumption —
     including the generation span's ContextVar enter/exit — happens on ONE
     thread. Yielding directly from a sync generator breaks under Starlette,
     which resumes the generator on varying threadpool threads (ContextVar
     tokens can't be reset across contexts)."""
-    out: "queue.Queue[Any]" = queue.Queue(maxsize=256)
+    out = NotifyingQueue[Any](maxsize=256)
     cancelled = threading.Event()
-    worker_thread = start_thread_with_context(
-        worker,
-        name="llm-gateway-stream",
-        daemon=True,
-        kwargs={**worker_kwargs, "out": out, "cancelled": cancelled},
-    )
+
+    def run_worker() -> None:
+        try:
+            worker(**worker_kwargs, out=out, cancelled=cancelled)
+        finally:
+            # A worker that dies outside its guard must also end the body.
+            _put_stream_item(out, _STREAM_END, cancelled)
+
+    start_thread_with_context(run_worker, name="llm-gateway-stream", daemon=True)
     try:
         while True:
-            if worker_thread.is_alive():
-                try:
-                    item = out.get(timeout=0.5)
-                except queue.Empty:
-                    continue
-            else:
-                # Worker died before signalling: drain, or the stream truncates.
-                try:
-                    item = out.get_nowait()
-                except queue.Empty:
-                    return
+            try:
+                item = out.get_nowait()
+            except queue.Empty:
+                # Each item is a finished frame, so sending it is short work.
+                yield StreamPause(_MAX_PAUSE_S, out.notify, lambda: True)
+                continue
             if item is _STREAM_END:
                 return
             yield item
@@ -228,7 +229,7 @@ def _sse_response(
     worker: Callable[..., None], worker_kwargs: dict[str, Any]
 ) -> StreamingResponse:
     return StreamingResponse(
-        _run_bridged_stream(worker, worker_kwargs),
+        stream_body(_run_bridged_stream(worker, worker_kwargs)),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
