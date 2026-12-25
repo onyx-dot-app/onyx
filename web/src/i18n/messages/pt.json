@@ -851,7 +851,7 @@
         "delete": {
           "confirm": {
             "title": "Excluir relatório",
-            "description": "{name} e o arquivo ZIP são excluídos. Não é possível desfazer.",
+            "description": "{name} e o arquivo ZIP serão excluídos. Não é possível desfazer.",
             "submit": "Excluir",
             "submitting": "Excluindo…"
           }

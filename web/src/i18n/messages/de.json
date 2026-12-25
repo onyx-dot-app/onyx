@@ -851,7 +851,7 @@
         "delete": {
           "confirm": {
             "title": "Bericht löschen",
-            "description": "{name} und die zugehörige ZIP-Datei werden gelöscht. Dies kann nicht rückgängig gemacht werden.",
+            "description": "{name} und die zugehörige ZIP-Datei werden gelöscht. Sie können dies nicht rückgängig machen.",
             "submit": "Löschen",
             "submitting": "Wird gelöscht…"
           }

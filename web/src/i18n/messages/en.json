@@ -851,7 +851,7 @@
         "delete": {
           "confirm": {
             "title": "Delete Report",
-            "description": "{name} and its ZIP file are deleted. You cannot undo this.",
+            "description": "{name} and its ZIP file will be deleted. You cannot undo this.",
             "submit": "Delete",
             "submitting": "Deleting…"
           }
