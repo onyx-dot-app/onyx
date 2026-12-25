@@ -9,7 +9,6 @@ from fastapi import (
     Response,
     UploadFile,
 )
-from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, model_validator
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -92,6 +91,7 @@ from onyx.server.features.persona.models import (
 )
 from onyx.server.features.tool.api import openapi_tool_snapshots
 from onyx.server.features.tool.models import ToolSnapshot
+from onyx.server.file_response import OpenFileResponse
 from onyx.server.manage.llm.api import get_valid_model_configuration_ids_for_persona
 from onyx.server.manage.llm.provider_cache import invalidate_provider_listing_cache
 from onyx.server.models import DisplayPriorityRequest
@@ -1007,7 +1007,7 @@ def get_persona_avatar(
     )
     file_store = get_default_file_store()
     file_io = file_store.read_file(file_id, mode="b")
-    return StreamingResponse(
+    return OpenFileResponse(
         file_io,
         media_type=media_type,
         headers={**cache_headers, **security_headers},

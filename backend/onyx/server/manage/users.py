@@ -121,6 +121,7 @@ from onyx.llm.models import ReasoningEffort, parse_user_selectable_reasoning_eff
 from onyx.redis.redis_pool import get_raw_redis_client
 from onyx.server.documents.models import PaginatedReturn
 from onyx.server.features.projects.models import UserFileSnapshot
+from onyx.server.file_response import OpenFileResponse
 from onyx.server.manage.invite_rate_limit import (
     INVITE_RATE_LIMIT_CACHE_TIMEOUT_S,
     enforce_invite_rate_limit,
@@ -554,7 +555,7 @@ def download_users_csv(
     csv_content = output.getvalue()
     output.close()
 
-    return StreamingResponse(
+    return OpenFileResponse(
         io.BytesIO(csv_content.encode("utf-8")),
         media_type="text/csv",
         headers={"Content-Disposition": "attachment;"},
@@ -1688,7 +1689,7 @@ def get_user_profile_image(
     media_type, security_headers = resolve_inline_disposition(
         file_record.file_type, inline_types=INLINE_SAFE_IMAGE_MIME_TYPES
     )
-    return StreamingResponse(
+    return OpenFileResponse(
         get_default_file_store().read_file(file_id, mode="b"),
         media_type=media_type,
         headers={**cache_headers, **security_headers},

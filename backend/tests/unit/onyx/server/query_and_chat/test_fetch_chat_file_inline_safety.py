@@ -24,6 +24,7 @@ from onyx.server.query_and_chat.chat_backend import (
     make_chat_file_preview,
     router,
 )
+from tests.common.asgi import sent_body_chunks
 
 FILE_ID = "chat-file-1"
 CURRENT_ETAG = f'"{FILE_ID}-{RESPONSE_POLICY_VERSION}"'
@@ -292,6 +293,23 @@ def test_a_made_preview_pdf_is_inline_and_never_cached(
     assert response.headers["cache-control"] == "private, no-store"
     assert "etag" not in response.headers
     convert.assert_called_once()
+
+
+def test_each_file_body_is_sent_in_one_chunk(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A response that iterates the file by line sends one chunk for each line."""
+    content = b"\n" * 1000
+    read_stored, convert = _setup_preview(monkeypatch)
+    read_stored.return_value = BytesIO(content)
+    convert.return_value = BytesIO(content)
+    assert sent_body_chunks(_call(preview="pdf")) == [content]
+    preview = make_chat_file_preview(
+        file_id=FILE_ID, user=cast(User, SimpleNamespace(id=uuid4()))
+    )
+    assert sent_body_chunks(preview) == [content]
+
+    file_store = _setup(monkeypatch, "image/png")
+    file_store.read_file.return_value = BytesIO(content)
+    assert sent_body_chunks(_call()) == [content]
 
 
 def test_the_preview_post_takes_a_file_id_with_a_slash() -> None:
