@@ -202,7 +202,7 @@ export default function SignInMethodsSection() {
                     // The dates have one length, so the badges of all rows
                     // start at one place.
                     <Section flexDirection="row" justifyContent="start" gap={2}>
-                      <Section width="fit">
+                      <Section width="fit" shrink minWidth={0}>
                         <Text
                           as="p"
                           font="secondary-body"
