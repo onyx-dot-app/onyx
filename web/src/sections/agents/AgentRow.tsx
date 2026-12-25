@@ -1,7 +1,7 @@
 "use client";
 
 import { isFixtureId } from "@/lib/dev/fixtureIds";
-import { createContext, useCallback, useContext, useMemo } from "react";
+import { createContext, memo, useCallback, useContext, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import {
   Button,
@@ -37,7 +37,7 @@ export interface AgentRowProps {
   /** The agent's owner is the signed-in user. */
   mine: boolean;
   /** Opens this agent's details, which the listing renders. */
-  onView: () => void;
+  onView: (agentId: number) => void;
   /** This agent's viewer is open: the row keeps its hover look under it. */
   viewing?: boolean;
 }
@@ -62,8 +62,9 @@ function RotatingPinIcon({ className, ...props }: IconProps) {
 }
 
 /** One agent in the Agents list: avatar, name, owner and description. The
- * pin shows at rest while pinned; the menu holds the other actions. */
-export function AgentRow({
+ * pin shows at rest while pinned; the menu holds the other actions.
+ * Memoized: the page renders on each key of its search. */
+export const AgentRow = memo(function AgentRow({
   agent,
   mine,
   onView,
@@ -112,7 +113,7 @@ export function AgentRow({
       id: "details",
       icon: SvgInfo,
       title: t("row.viewDetails"),
-      onSelect: onView,
+      onSelect: () => onView(agent.id),
     },
     ...(can(agent, "edit")
       ? [
@@ -211,4 +212,4 @@ export function AgentRow({
       </Hoverable.Root>
     </>
   );
-}
+});
