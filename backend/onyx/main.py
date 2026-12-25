@@ -1,3 +1,4 @@
+import gc
 import logging
 import re
 import sys
@@ -537,6 +538,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
 
         recover_stuck_user_files(POSTGRES_DEFAULT_SCHEMA)
         start_periodic_poller(POSTGRES_DEFAULT_SCHEMA)
+
+    # Most live objects are modules, mappers and schemas that stay for the life of
+    # the process. Without the freeze, each full collection scans them all and
+    # stops every open stream. Collect first: frozen garbage is never freed.
+    gc.collect()
+    gc.freeze()
 
     # Shutdown runs even when the app exits with an error. Each step has its
     # own try so one failure cannot skip the steps after it.
