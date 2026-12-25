@@ -1,10 +1,14 @@
+import hashlib
 import json
+import pickle
 import re
+import threading
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import quote, urlencode
 
 import yaml
+from cachetools import LRUCache, cached
 from pydantic import BaseModel, JsonValue
 from yaml.composer import ComposerError
 
@@ -88,7 +92,23 @@ def _load_openapi_document(document: str) -> Any:
     try:
         return json.loads(document)
     except json.JSONDecodeError:
-        pass
+        return pickle.loads(_pickled_yaml(document))  # noqa: S301
+
+
+_MAX_PICKLED_YAML_BYTES = 32 * 1024 * 1024
+
+
+# The YAML loader is pure Python, about 100 times slower than JSON, and chat
+# turns and proxied requests read the same stored document again and again.
+# The cache holds bytes, because callers change the object that they get.
+@cached(
+    LRUCache(maxsize=_MAX_PICKLED_YAML_BYTES, getsizeof=len),
+    key=lambda document: hashlib.sha256(
+        document.encode(errors="surrogatepass")
+    ).digest(),
+    condition=threading.Condition(),
+)
+def _pickled_yaml(document: str) -> bytes:
     try:
         parsed = yaml.load(document, Loader=_OpenApiYamlLoader)  # noqa: S506
     except yaml.YAMLError as e:
@@ -99,7 +119,7 @@ def _load_openapi_document(document: str) -> Any:
         raise ValueError(
             f"The OpenAPI document has a value that is not JSON: {e}"
         ) from e
-    return parsed
+    return pickle.dumps(parsed, protocol=pickle.HIGHEST_PROTOCOL)
 
 
 class MethodSpec(BaseModel):

@@ -1,26 +1,20 @@
+import gc
 import sys
-from typing import TypeVar
-
-T = TypeVar("T", dict, list, tuple, set, frozenset)
+from types import FunctionType, ModuleType
 
 
-def deep_getsizeof(obj: T, seen: set[int] | None = None) -> int:
-    """Recursively sum size of objects, handling circular references."""
-    if seen is None:
-        seen = set()
-
-    obj_id = id(obj)
-    if obj_id in seen:
-        return 0  # Prevent infinite recursion for circular references
-
-    seen.add(obj_id)
-    size = sys.getsizeof(obj)
-
-    if isinstance(obj, dict):
-        size += sum(
-            deep_getsizeof(k, seen) + deep_getsizeof(v, seen) for k, v in obj.items()
-        )
-    elif isinstance(obj, (list, tuple, set, frozenset)):
-        size += sum(deep_getsizeof(i, seen) for i in obj)
-
-    return size
+def deep_getsizeof(root: object) -> int:
+    """The bytes of ``root`` and of all that it refers to, without code. Each
+    object counts one time."""
+    seen: dict[int, object] = {}
+    stack = [root]
+    while stack:
+        item = stack.pop()
+        if id(item) in seen or isinstance(item, (type, ModuleType, FunctionType)):
+            continue
+        seen[id(item)] = item
+        stack.extend(gc.get_referents(item))
+        if isinstance(item, dict):
+            # get_referents leaves out the keys of a dict with only text keys.
+            stack.extend(item)
+    return sum(sys.getsizeof(item) for item in seen.values())
