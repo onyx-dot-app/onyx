@@ -94,6 +94,25 @@ class UsageExportResponse(BaseModel):
     users: list[UsageExportUser]
 
 
+class UsageSummaryRecord(UsageExportTotals):
+    model: str
+    flow: str
+
+
+class UsageSummaryUser(BaseModel):
+    email: str
+    totals: UsageExportTotals
+    records: list[UsageSummaryRecord]
+
+
+class UsageSummaryResponse(BaseModel):
+    """Per-user usage for the whole range, split by model and flow."""
+
+    start: str
+    end: str
+    users: list[UsageSummaryUser]
+
+
 class SystemUsageRecord(BaseModel):
     attribution: SystemUsageAttribution
     model: str

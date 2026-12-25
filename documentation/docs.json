@@ -655,6 +655,7 @@
                   "developers/api_reference/usage/get_my_usage",
                   "developers/api_reference/usage/export_usage",
                   "developers/api_reference/usage/get_system_usage",
+                  "developers/api_reference/usage/get_usage_summary",
                   "developers/api_reference/usage/reset_usage"
                 ]
               },

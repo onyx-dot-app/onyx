@@ -138,6 +138,7 @@
   "GET /admin/usage-report-jobs": "admin",
   "GET /admin/usage-report/{report_name}": "admin",
   "GET /admin/usage/export": "admin",
+  "GET /admin/usage/summary": "admin",
   "GET /admin/usage/system": "admin",
   "GET /admin/web-search/content-providers": "admin",
   "GET /admin/web-search/search-providers": "admin",

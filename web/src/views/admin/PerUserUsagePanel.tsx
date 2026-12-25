@@ -8,7 +8,7 @@ import { Section } from "@opal/layouts";
 import { PageLoader } from "@opal/loaders";
 import type { DateRange } from "@opal/components";
 import { formatCalendarDay } from "@/lib/dateUtils";
-import { useUsageExport } from "@/lib/usage/userUsage";
+import { useUsageSummary } from "@/lib/usage/userUsage";
 import { formatCost, formatTokens } from "@/lib/utils";
 import SpendByUserTable from "@/sections/usage/SpendByUserTable";
 import UserUsageDetailModal from "@/sections/usage/UserUsageDetailModal";
@@ -52,7 +52,7 @@ export default function PerUserUsagePanel({
 }: PerUserUsagePanelProps) {
   const t = useTranslations("admin.perUserUsage");
   const locale = useLocale();
-  const { usage, isLoading, error } = useUsageExport(timeRange);
+  const { usage, isLoading, error } = useUsageSummary(timeRange);
   const [selectedEmail, setSelectedEmail] = useState<string | null>(null);
   // `selectedEmail` stays set on close so the modal can animate out.
   const detailModal = useCreateModal();
@@ -239,14 +239,12 @@ export default function PerUserUsagePanel({
       </Section>
 
       <detailModal.Provider>
-        {selectedUser && (
+        {usage && selectedUser && (
           <UserUsageDetailModal
             user={selectedUser}
-            periodLabel={
-              usage
-                ? `${formatDate(usage.start, locale)} – ${formatDate(usage.end, locale)}`
-                : undefined
-            }
+            start={usage.start}
+            end={usage.end}
+            periodLabel={`${formatDate(usage.start, locale)} – ${formatDate(usage.end, locale)}`}
             onOpenChange={(open) => {
               if (!open) detailModal.toggle(false);
             }}
