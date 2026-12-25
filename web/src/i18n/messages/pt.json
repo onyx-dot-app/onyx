@@ -1372,7 +1372,8 @@
             "citationNote": "Incluído somente quando as ferramentas de pesquisa são usadas.",
             "currentDatetime": "`{token}` - Data atual e dia da semana em formato legível.",
             "intro": "Você pode usar os seguintes espaços reservados no seu prompt:",
-            "reminderTag": "`{token}` - Instruções sobre como interpretar os lembretes do sistema nas mensagens dos usuários."
+            "reminderTag": "`{token}` - Instruções sobre como interpretar os lembretes do sistema nas mensagens dos usuários.",
+            "diagramGuidance": "`{token}` - Que o app web mostra blocos de código Mermaid como diagramas. Vazio no Slack e em outros apps."
           },
           "restoreTooltip": "Restaurar padrão",
           "saveButton": {
@@ -11153,11 +11154,6 @@
         "placeholder": "Pesquisar agentes"
       }
     },
-    "userVariables": {
-      "insert": {
-        "tooltip": "Inserir variável de usuário"
-      }
-    },
     "row": {
       "source": {
         "mine": "por você",
@@ -12047,6 +12043,12 @@
         },
         "manageSkills": {
           "label": "Gerenciar habilidades"
+        },
+        "placeholdersGroup": {
+          "label": "Marcadores"
+        },
+        "placeholderRow": {
+          "description": "{description}: {value}"
         }
       },
       "microphoneButton": {
@@ -12098,6 +12100,11 @@
         },
         "taskBox": {
           "ariaLabel": "Tarefa: {text}"
+        },
+        "placeholderMark": {
+          "emptyTooltip": "Você não tem um valor para isto agora. O Onyx deixa vazio.",
+          "guidanceTooltip": "O Onyx coloca aqui as próprias orientações.",
+          "unknownTooltip": "Marcador inválido. Ele fica como texto."
         }
       },
       "queuedMessageBar": {
@@ -12153,6 +12160,11 @@
             "description": "Você aprova cada ação que pede aprovação."
           }
         }
+      },
+      "placeholders": {
+        "currentDatetime": "Data e dia da semana de hoje",
+        "reminderTag": "Como ler os lembretes do sistema",
+        "diagramGuidance": "Que o app web mostra diagramas Mermaid"
       }
     },
     "messages": {

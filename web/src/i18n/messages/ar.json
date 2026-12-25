@@ -1372,7 +1372,8 @@
             "citationNote": "تُضمَّن فقط عند استخدام أدوات البحث.",
             "currentDatetime": "`{token}` - التاريخ الحالي واليوم من الأسبوع بتنسيق مقروء.",
             "intro": "يمكنك استخدام العناصر النائبة التالية في مطالبتك:",
-            "reminderTag": "`{token}` - تعليمات حول كيفية تفسير تذكيرات النظام في رسائل المستخدمين."
+            "reminderTag": "`{token}` - تعليمات حول كيفية تفسير تذكيرات النظام في رسائل المستخدمين.",
+            "diagramGuidance": "`{token}` - أن تطبيق الويب يعرض كتل تعليمات Mermaid البرمجية كمخططات. فارغ في Slack والتطبيقات الأخرى."
           },
           "restoreTooltip": "استعادة الافتراضي",
           "saveButton": {
@@ -11153,11 +11154,6 @@
         "placeholder": "البحث عن الوكلاء"
       }
     },
-    "userVariables": {
-      "insert": {
-        "tooltip": "إدراج متغير مستخدم"
-      }
-    },
     "row": {
       "source": {
         "mine": "بواسطتك",
@@ -12047,6 +12043,12 @@
         },
         "manageSkills": {
           "label": "إدارة المهارات"
+        },
+        "placeholdersGroup": {
+          "label": "العناصر النائبة"
+        },
+        "placeholderRow": {
+          "description": "{description}: {value}"
         }
       },
       "microphoneButton": {
@@ -12098,6 +12100,11 @@
         },
         "taskBox": {
           "ariaLabel": "مهمة: {text}"
+        },
+        "placeholderMark": {
+          "emptyTooltip": "ليست لديك قيمة لهذا الآن. يتركه Onyx فارغًا.",
+          "guidanceTooltip": "يضع Onyx هنا إرشاداته الخاصة.",
+          "unknownTooltip": "عنصر نائب غير صالح. يبقى نصًا."
         }
       },
       "queuedMessageBar": {
@@ -12153,6 +12160,11 @@
             "description": "أنت توافق على كل إجراء يطلب الموافقة."
           }
         }
+      },
+      "placeholders": {
+        "currentDatetime": "تاريخ اليوم ويوم الأسبوع",
+        "reminderTag": "كيفية قراءة تذكيرات النظام",
+        "diagramGuidance": "أن تطبيق الويب يعرض مخططات Mermaid"
       }
     },
     "messages": {

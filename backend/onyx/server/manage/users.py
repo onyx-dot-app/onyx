@@ -67,7 +67,11 @@ from onyx.db.api_key_email import is_api_key_email_address
 from onyx.db.engine.sql_engine import get_session, get_session_with_shared_schema
 from onyx.db.enums import AccountType, Permission, PermissionAuthority
 from onyx.db.file_record import get_filerecord_by_file_id_optional
-from onyx.db.memory import list_memory_files, list_memory_line_sources
+from onyx.db.memory import (
+    get_user_placeholder_values,
+    list_memory_files,
+    list_memory_line_sources,
+)
 from onyx.db.models import User
 from onyx.db.models import UserPreferences as UserPreferencesModel
 from onyx.db.pinned_personas import set_pinned_personas
@@ -149,6 +153,7 @@ from onyx.server.manage.models import (
     UserByEmail,
     UserInfo,
     UserPermissionsResponse,
+    UserPlaceholderValues,
     UserProfileImageResponse,
     UserSpecificAssistantPreference,
     UserSpecificAssistantPreferences,
@@ -1748,6 +1753,15 @@ def update_user_assistant_visibility_api(
         chosen_assistants=chosen_assistants,
     )
     db_session.commit()
+
+
+@router.get("/user/placeholder-values")
+def get_placeholder_values_for_user(
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+) -> UserPlaceholderValues:
+    """The values that each `{{user.<key>}}` placeholder takes in the
+    caller's chats now."""
+    return UserPlaceholderValues(values=get_user_placeholder_values(user))
 
 
 @router.get("/user/assistant/preferences")

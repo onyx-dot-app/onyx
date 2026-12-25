@@ -1372,7 +1372,8 @@
             "citationNote": "Only included when search tools are used.",
             "currentDatetime": "`{token}` - Current date and day of the week in a human-readable format.",
             "intro": "You can use the following placeholders in your prompt:",
-            "reminderTag": "`{token}` - Instructions for how to interpret system reminders in user messages."
+            "reminderTag": "`{token}` - Instructions for how to interpret system reminders in user messages.",
+            "diagramGuidance": "`{token}` - That the web app shows Mermaid code blocks as diagrams. Empty in Slack and other apps."
           },
           "restoreTooltip": "Restore default",
           "saveButton": {
@@ -11153,11 +11154,6 @@
         "placeholder": "Search agents"
       }
     },
-    "userVariables": {
-      "insert": {
-        "tooltip": "Insert user variable"
-      }
-    },
     "row": {
       "source": {
         "mine": "by you",
@@ -12047,6 +12043,12 @@
         },
         "manageSkills": {
           "label": "Manage skills"
+        },
+        "placeholdersGroup": {
+          "label": "Placeholders"
+        },
+        "placeholderRow": {
+          "description": "{description}: {value}"
         }
       },
       "microphoneButton": {
@@ -12098,6 +12100,11 @@
         },
         "taskBox": {
           "ariaLabel": "Task: {text}"
+        },
+        "placeholderMark": {
+          "emptyTooltip": "You have no value for this now. Onyx leaves it empty.",
+          "guidanceTooltip": "Onyx puts its own guidance here.",
+          "unknownTooltip": "Invalid placeholder. It stays as text."
         }
       },
       "queuedMessageBar": {
@@ -12153,6 +12160,11 @@
             "description": "You approve each action that asks."
           }
         }
+      },
+      "placeholders": {
+        "currentDatetime": "Today's date and weekday",
+        "reminderTag": "How to read system reminders",
+        "diagramGuidance": "That the web app shows Mermaid diagrams"
       }
     },
     "messages": {

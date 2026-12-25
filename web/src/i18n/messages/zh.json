@@ -1372,7 +1372,8 @@
             "citationNote": "仅在使用搜索工具时包含。",
             "currentDatetime": "`{token}` - 以易读格式显示的当前日期和星期。",
             "intro": "您可以在提示词中使用以下占位符：",
-            "reminderTag": "`{token}` - 如何解读用户消息中系统提醒的说明。"
+            "reminderTag": "`{token}` - 如何解读用户消息中系统提醒的说明。",
+            "diagramGuidance": "`{token}` - 网页应用会把 Mermaid 代码块显示为图表。在 Slack 和其他应用中为空。"
           },
           "restoreTooltip": "恢复默认",
           "saveButton": {
@@ -11153,11 +11154,6 @@
         "placeholder": "搜索智能体"
       }
     },
-    "userVariables": {
-      "insert": {
-        "tooltip": "插入用户变量"
-      }
-    },
     "row": {
       "source": {
         "mine": "由你创建",
@@ -12047,6 +12043,12 @@
         },
         "manageSkills": {
           "label": "管理技能"
+        },
+        "placeholdersGroup": {
+          "label": "占位符"
+        },
+        "placeholderRow": {
+          "description": "{description}：{value}"
         }
       },
       "microphoneButton": {
@@ -12098,6 +12100,11 @@
         },
         "taskBox": {
           "ariaLabel": "任务：{text}"
+        },
+        "placeholderMark": {
+          "emptyTooltip": "你当前没有此项的值。Onyx 会留空。",
+          "guidanceTooltip": "Onyx 会在这里放入自己的指引。",
+          "unknownTooltip": "无效的占位符。它保留为文本。"
         }
       },
       "queuedMessageBar": {
@@ -12153,6 +12160,11 @@
             "description": "每个需要批准的操作都由您批准。"
           }
         }
+      },
+      "placeholders": {
+        "currentDatetime": "今天的日期和星期",
+        "reminderTag": "如何阅读系统提醒",
+        "diagramGuidance": "网页应用会显示 Mermaid 图表"
       }
     },
     "messages": {

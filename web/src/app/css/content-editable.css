@@ -106,6 +106,32 @@
   border-radius: var(--radius-04);
 }
 
+/* A `{{name}}` token that the prompt fills in (`decorateMarks`): the name
+ * in blue over a dotted line, the braces dim. One that the prompt does not
+ * fill in is red over a wavy line. */
+[data-md~="placeholder"] {
+  color: var(--theme-blue-05);
+  text-decoration: underline dotted var(--text-03);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+[data-md~="placeholder"][data-md~="unknown"] {
+  color: var(--status-error-05);
+  text-decoration: underline wavy var(--status-error-05);
+  text-decoration-thickness: 1px;
+}
+
+[data-md~="placeholder"][data-md~="edge"],
+[data-md~="placeholder"][data-md~="empty"] {
+  color: var(--text-03);
+}
+
+/* The token under the pointer (`PromptInput`), braces included. */
+[data-md~="placeholder"][data-placeholder-hover] {
+  background: var(--background-tint-02);
+}
+
 /* An inline code span and its backticks are one box. */
 [data-md~="code-start"] {
   border-start-end-radius: 0;
@@ -141,6 +167,13 @@
 [data-md~="list"],
 [data-md~="quote"] {
   color: var(--text-03);
+}
+
+/* A placeholder in a link destination keeps its look. */
+[data-md~="delimiter"][data-md~="placeholder"]:not([data-md~="edge"]):not(
+  [data-md~="empty"]
+):not([data-md~="unknown"]) {
+  color: var(--theme-blue-05);
 }
 
 /*

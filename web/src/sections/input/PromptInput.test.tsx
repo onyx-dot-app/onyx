@@ -42,12 +42,14 @@ function Field({
   picks,
   savedPicks = [],
   shared,
+  placeholders,
 }: {
   initial: string;
   /** Pass picks, as a form that saves them does. */
   picks?: boolean;
   savedPicks?: PlacedMention[];
   shared?: boolean;
+  placeholders?: "agent" | "system";
 }) {
   const [value, setValue] = useState(initial);
   const [mentions, setMentions] = useState<PlacedMention[]>(savedPicks);
@@ -55,6 +57,7 @@ function Field({
     <PromptInput
       value={value}
       shared={shared}
+      placeholders={placeholders}
       mentions={picks ? mentions : undefined}
       onChange={(text, next) => {
         changes.push({ text, mentions: next });
@@ -76,7 +79,10 @@ function skillTiles() {
 // jsdom has no layout; the `/` menu anchors at the caret's rect.
 const rangeRect = Range.prototype.getBoundingClientRect;
 const rangeRects = Range.prototype.getClientRects;
+const scrollIntoView = Element.prototype.scrollIntoView;
 beforeAll(() => {
+  // The menu scrolls its highlighted row into view.
+  Element.prototype.scrollIntoView = () => undefined;
   Range.prototype.getBoundingClientRect = () => new DOMRect();
   // SAFETY: the code reads only `[0]` of the list, which is absent here.
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
@@ -84,11 +90,13 @@ beforeAll(() => {
 afterAll(() => {
   Range.prototype.getBoundingClientRect = rangeRect;
   Range.prototype.getClientRects = rangeRects;
+  Element.prototype.scrollIntoView = scrollIntoView;
 });
 
 beforeEach(() => {
   changes = [];
   mockSkills = SKILLS;
+  mockValues = { name: "Dana" };
 });
 
 it("shows the skills that saved instructions name as tiles", () => {
@@ -264,4 +272,219 @@ it("keeps the tile of a skill that the user no longer has", () => {
       .querySelector('[data-mention-type="skill"]')
       ?.getAttribute("aria-description")
   ).toBe("You do not have this skill. Remove it, or ask an admin for access.");
+});
+
+let mockValues: Record<string, string> | undefined = { name: "Dana" };
+jest.mock("@/lib/agents/hooks", () => ({
+  usePlaceholderValues: (enabled: boolean) =>
+    enabled ? mockValues : undefined,
+}));
+
+/** Each placeholder token, and the tooltip a hover over its name shows. */
+function hoverPlaceholders() {
+  const input = screen.getByRole("textbox");
+  const names = Array.from(
+    input.querySelectorAll<HTMLElement>(
+      '[data-md~="placeholder"]:not([data-md~="edge"])'
+    )
+  );
+  return names.map((name) => {
+    fireEvent.pointerOver(name);
+    const token = Array.from(
+      input.querySelectorAll("[data-placeholder-hover]"),
+      (mark) => mark.textContent
+    ).join("");
+    return [token, screen.getByRole("tooltip").textContent];
+  });
+}
+
+const UNKNOWN = "Invalid placeholder. It stays as text.";
+
+it("marks the placeholders that each prompt fills in, with their values", () => {
+  const text =
+    "Hi {{user.name}}, {{user.city}}, {{user.nmae}} at {{CITATION_GUIDANCE}}.";
+  const { unmount } = render(<Field initial={text} placeholders="agent" />);
+  expect(hoverPlaceholders()).toEqual([
+    ["{{user.name}}", "Dana"],
+    ["{{user.city}}", "You have no value for this now. Onyx leaves it empty."],
+    ["{{user.nmae}}", UNKNOWN],
+    ["{{CITATION_GUIDANCE}}", "Onyx puts its own guidance here."],
+  ]);
+  // Filled in for each user, but empty for the caller now: gray.
+  expect(
+    screen
+      .getByRole("textbox")
+      .querySelector('[data-md~="empty"]:not([data-md~="edge"])')
+  ).toHaveTextContent("user.city");
+  unmount();
+
+  // The admin system prompt fills in no user placeholder.
+  const system = render(<Field initial={text} placeholders="system" />);
+  expect(hoverPlaceholders().map(([, title]) => title)).toEqual([
+    UNKNOWN,
+    UNKNOWN,
+    UNKNOWN,
+    "Onyx puts its own guidance here.",
+  ]);
+  system.unmount();
+
+  render(<Field initial={text} />);
+  expect(hoverPlaceholders()).toEqual([]);
+  expect(changes).toEqual([]);
+});
+
+it("previews each of two placeholders side by side", () => {
+  mockValues = { name: "Dana", email: "dana@example.com" };
+  render(<Field initial="{{user.name}}{{user.email}}" placeholders="agent" />);
+
+  expect(hoverPlaceholders()).toEqual([
+    ["{{user.name}}", "Dana"],
+    ["{{user.email}}", "dana@example.com"],
+  ]);
+  mockValues = { name: "Dana" };
+});
+
+it("shows no value preview while the values load", () => {
+  mockValues = undefined;
+  render(<Field initial="Hi {{user.name}}" placeholders="agent" />);
+  const name = screen
+    .getByRole("textbox")
+    .querySelector<HTMLElement>(
+      '[data-md~="placeholder"]:not([data-md~="edge"])'
+    );
+  if (!name) throw new Error("No placeholder");
+
+  fireEvent.pointerOver(name);
+
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  mockValues = { name: "Dana" };
+});
+
+it("previews the placeholder that holds the caret", () => {
+  render(<Field initial="Hi {{user.name}}" placeholders="agent" />);
+  const name = screen
+    .getByRole("textbox")
+    .querySelector<HTMLElement>(
+      '[data-md~="placeholder"]:not([data-md~="edge"])'
+    );
+  const text = name?.firstChild;
+  if (!name || !text) throw new Error("No placeholder");
+
+  act(() => {
+    window.getSelection()?.collapse(text, 2);
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+
+  const tooltip = screen.getByRole("tooltip");
+  expect(tooltip).toHaveTextContent("Dana");
+  expect(name).toHaveAttribute("aria-describedby", tooltip.id);
+});
+
+it("clears the hover background when an edit keeps the placeholder", () => {
+  render(<Field initial="Hi {{user.name}}" placeholders="agent" />);
+  const input = screen.getByRole("textbox");
+  const name = input.querySelector<HTMLElement>(
+    '[data-md~="placeholder"]:not([data-md~="edge"])'
+  );
+  if (!name) throw new Error("No placeholder");
+  fireEvent.pointerOver(name);
+  expect(name).toHaveAttribute("data-placeholder-hover");
+
+  // Typing after the placeholder keeps its marks.
+  input.append("!");
+  fireEvent.input(input);
+
+  expect(changes.at(-1)?.text).toBe("Hi {{user.name}}!");
+  expect(input.querySelector("[data-placeholder-hover]")).toBeNull();
+});
+
+it("offers the placeholders that the prompt fills in after `{{`", async () => {
+  const user = setupUser();
+  render(<Field initial="" placeholders="agent" />);
+
+  // `{{` types one literal `{` in user-event.
+  await user.type(screen.getByRole("textbox"), "Hi {{{{user.na");
+  const menu = await screen.findByTestId("skill-picker-popover");
+  expect(menu).toHaveTextContent("{{user.name}}");
+  expect(menu).toHaveTextContent("Dana");
+  await user.keyboard("{Enter}");
+
+  expect(changes.at(-1)?.text).toBe("Hi {{user.name}}");
+});
+
+it("offers only the system placeholders in the system prompt", async () => {
+  const user = setupUser();
+  render(<Field initial="" placeholders="system" />);
+
+  await user.type(screen.getByRole("textbox"), "{{{{");
+  const menu = await screen.findByTestId("skill-picker-popover");
+
+  expect(menu).toHaveTextContent("{{DIAGRAM_GUIDANCE}}");
+  expect(menu).not.toHaveTextContent("{{user.name}}");
+});
+
+it("previews a placeholder whose braces hold a line break", () => {
+  render(<Field initial="Hi {{user.name}}" placeholders="agent" />);
+  const input = screen.getByRole("textbox");
+  const name = input.querySelector<HTMLElement>(
+    '[data-md~="placeholder"]:not([data-md~="edge"])'
+  );
+  if (!name) throw new Error("No placeholder");
+  // A browser line break inside the braces, as a `<br>` between marks.
+  name.after(document.createElement("br"));
+
+  fireEvent.pointerOver(name);
+
+  expect(screen.getByRole("tooltip")).toHaveTextContent("Dana");
+});
+
+it("closes the placeholder menu on a token typed to its end", async () => {
+  const user = setupUser();
+  render(<Field initial="" placeholders="agent" />);
+  const input = screen.getByRole("textbox");
+
+  await user.type(input, "Hi {{{{user.name");
+  expect(await screen.findByTestId("skill-picker-popover")).toBeVisible();
+  await user.type(input, "}}");
+
+  expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
+});
+
+it("leaves the citation placeholder out of the menu", async () => {
+  const user = setupUser();
+  render(<Field initial="" placeholders="system" />);
+
+  await user.type(screen.getByRole("textbox"), "{{{{");
+
+  expect(
+    await screen.findByTestId("skill-picker-popover")
+  ).not.toHaveTextContent("{{CITATION_GUIDANCE}}");
+});
+
+it("undoes a placeholder pick in one step", async () => {
+  const user = setupUser();
+  render(<Field initial="" placeholders="agent" />);
+  const input = screen.getByRole("textbox");
+  await user.type(input, "Hi {{{{user.na");
+  await screen.findByTestId("skill-picker-popover");
+  await user.keyboard("{Enter}");
+  expect(changes.at(-1)?.text).toBe("Hi {{user.name}}");
+
+  await user.keyboard("{Control>}z{/Control}");
+
+  expect(changes.at(-1)?.text).toBe("Hi {{user.na");
+});
+
+it("picks the placeholder row under the pointer", async () => {
+  const user = setupUser();
+  render(<Field initial="" placeholders="system" />);
+  await user.type(screen.getByRole("textbox"), "{{{{");
+  const menu = await screen.findByTestId("skill-picker-popover");
+  const row = menu.querySelector('[data-row-index="1"]');
+  if (!row) throw new Error("No second row");
+
+  fireEvent.mouseEnter(row);
+  await user.keyboard("{Enter}");
+
+  expect(changes.at(-1)?.text).toBe("{{REMINDER_TAG_DESCRIPTION}}");
 });

@@ -29,6 +29,26 @@ const CODE_END = 1 << 13;
 const FENCE = CODE_START | CODE_END;
 const TASK = 1 << 14;
 const DONE = 1 << 15;
+// A `{{name}}` placeholder, and one that `PlaceholderCheck` does not know.
+// They sit above the 16 bits of `inlineMarks`, in the flags of `flatMarks`.
+const PLACEHOLDER = 1 << 16;
+const UNKNOWN_PLACEHOLDER = 1 << 17;
+// The `{{` and the `}}` of a placeholder: two flags, so the `}}{{` of two
+// tokens side by side stays two marks.
+const PLACEHOLDER_OPEN = 1 << 18;
+const PLACEHOLDER_CLOSE = 1 << 20;
+// A placeholder that the prompt fills in, with no value for the caller now.
+const EMPTY_PLACEHOLDER = 1 << 19;
+// Whitespace, line breaks included, may pad the name, as
+// `onyx/prompts/prompt_utils.py:_USER_PLACEHOLDER_RE` reads it.
+// The name group is optional as a whole, so the two runs of whitespace never
+// compete for the same characters: the scan stays linear.
+const PLACEHOLDER_TOKEN = /\{\{\s*(?:[^{}\s]+\s*)?\}\}|\{\{[^{}\n]*\}\}/g;
+
+/** What a `{{name}}` token, as typed, becomes: `filled` by the prompt,
+ * filled but `empty` for the caller now, or `unknown` to the prompt. */
+export type PlaceholderState = "filled" | "empty" | "unknown";
+export type PlaceholderCheck = (token: string) => PlaceholderState;
 
 const STYLE_NAMES: readonly (readonly [number, string])[] = [
   [BOLD, "bold"],
@@ -76,6 +96,18 @@ function urlAt(line: string, from: number): string | null {
 }
 const ESCAPABLE = /[\\`*_~[\]()#+\-.!]/;
 
+/** The placeholder names of `flags`: a placeholder in a link destination is
+ * also a delimiter, and keeps its status there. */
+function placeholderNames(flags: number): string[] {
+  if (!(flags & PLACEHOLDER)) return [];
+  const names = ["placeholder"];
+  if (flags & UNKNOWN_PLACEHOLDER) names.push("unknown");
+  if (flags & EMPTY_PLACEHOLDER) names.push("empty");
+  if (flags & PLACEHOLDER_OPEN) names.push("edge", "open");
+  if (flags & PLACEHOLDER_CLOSE) names.push("edge", "close");
+  return names;
+}
+
 /** The `data-md` value for one character's marks, or `""` for plain text. */
 export function markName(flags: number): string {
   const level = (flags >> HEADING_SHIFT) & HEADING_LEVELS;
@@ -89,6 +121,7 @@ export function markName(flags: number): string {
     if (fence) names.push("fence");
     else if (flags & CODE_START) names.push("code-start");
     else if (flags & CODE_END) names.push("code-end");
+    names.push(...placeholderNames(flags));
     if (heading) names.push(heading);
     return names.join(" ");
   }
@@ -102,6 +135,7 @@ export function markName(flags: number): string {
   const names = STYLE_NAMES.filter(([bit]) => flags & bit).map(
     ([, name]) => name
   );
+  names.push(...placeholderNames(flags));
   if (fence) names.push("fence");
   if (heading) names.push(heading);
   if (quote) names.push(quote);
@@ -371,7 +405,10 @@ export function inlineMarks(text: string): Uint16Array {
 
 /** The first offset and the end offset of the link text that holds `offset`:
  * a whole bare URL, or a whole label. Marks inside it do not end it. */
-export function linkRun(flags: Uint16Array, offset: number): [number, number] {
+export function linkRun(
+  flags: Uint16Array | Uint32Array,
+  offset: number
+): [number, number] {
   const linked = (at: number) => {
     const bits = flags[at] ?? 0;
     return (bits & LINK) !== 0 && !(bits & DELIMITER);
@@ -524,14 +561,42 @@ function selectionLineIndex(
   return startsInBlockAt(flat, offset) ? index : index - 1;
 }
 
-function flatMarks({ text, breaks }: FlatText): Uint16Array {
-  if (!breaks.length) return inlineMarks(text);
-  const flags = new Uint16Array(text.length);
+/** Marks each `{{name}}` token of `text` in `flags`. */
+function markPlaceholders(
+  text: string,
+  flags: Uint32Array,
+  check: PlaceholderCheck
+): void {
+  for (const match of text.matchAll(PLACEHOLDER_TOKEN)) {
+    const state = check(match[0]);
+    const bits =
+      PLACEHOLDER |
+      (state === "unknown" ? UNKNOWN_PLACEHOLDER : 0) |
+      (state === "empty" ? EMPTY_PLACEHOLDER : 0);
+    const end = match.index + match[0].length;
+    for (let k = match.index; k < end; k++) {
+      const edge =
+        k < match.index + 2
+          ? PLACEHOLDER_OPEN
+          : k >= end - 2
+            ? PLACEHOLDER_CLOSE
+            : 0;
+      flags[k] = (flags[k] ?? 0) | bits | edge;
+    }
+  }
+}
+
+function flatMarks(
+  { text, breaks }: FlatText,
+  placeholders?: PlaceholderCheck
+): Uint32Array {
+  const flags = new Uint32Array(text.length);
   let from = 0;
   for (const to of [...breaks, text.length]) {
     flags.set(inlineMarks(text.slice(from, to)), from);
     from = to;
   }
+  if (placeholders) markPlaceholders(text, flags, placeholders);
   return flags;
 }
 
@@ -545,7 +610,7 @@ export interface MarkRun {
  * first character. */
 export function markRuns(
   text: string,
-  flags: Uint16Array,
+  flags: Uint16Array | Uint32Array,
   start = 0
 ): MarkRun[] {
   const runs: MarkRun[] = [];
@@ -569,8 +634,11 @@ interface DirtyNode {
   runs: MarkRun[];
 }
 
-function dirtyNodes(flat: FlatText): DirtyNode[] {
-  const flags = flatMarks(flat);
+function dirtyNodes(
+  flat: FlatText,
+  placeholders?: PlaceholderCheck
+): DirtyNode[] {
+  const flags = flatMarks(flat, placeholders);
   const dirty: DirtyNode[] = [];
   for (const { node, start } of flat.nodes) {
     const text = node.data;
@@ -648,18 +716,23 @@ function selectOffsets(
 /**
  * Wraps the text of each mark in `root` in a `<span data-md>`, and removes
  * the wrappers that no longer match. The text does not change, so the caret
- * keeps its offset. A DOM that is already correct is left alone.
+ * keeps its offset. A DOM that is already correct is left alone. With
+ * `placeholders`, each `{{name}}` token is marked `placeholder`, and also
+ * `unknown` when the check does not know it.
  */
-export function decorateMarks(root: HTMLElement): void {
+export function decorateMarks(
+  root: HTMLElement,
+  placeholders?: PlaceholderCheck
+): void {
   let flat = flatten(root);
-  let dirty = dirtyNodes(flat);
+  let dirty = dirtyNodes(flat, placeholders);
   if (!flat.strays.length && !dirty.length) return;
 
   const selection = selectionOffsets(root);
   if (flat.strays.length) {
     for (const stray of flat.strays) stray.replaceWith(...stray.childNodes);
     flat = flatten(root);
-    dirty = dirtyNodes(flat);
+    dirty = dirtyNodes(flat, placeholders);
   }
   for (const { target, runs } of dirty) {
     const fragment = document.createDocumentFragment();
@@ -925,7 +998,10 @@ export interface LinkLabel {
 
 /** The `[label](target)` links of `text` that `flags` reads as links. An
  * escaped `\[` or a label across lines is text. */
-export function linkLabels(text: string, flags: Uint16Array): LinkLabel[] {
+export function linkLabels(
+  text: string,
+  flags: Uint16Array | Uint32Array
+): LinkLabel[] {
   return Array.from(text.matchAll(LINK_SOURCES))
     .filter((match) => (flags[match.index] ?? 0) & DELIMITER)
     .map((match) => ({

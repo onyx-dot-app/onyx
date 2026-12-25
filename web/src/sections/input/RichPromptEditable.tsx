@@ -12,6 +12,7 @@ import { PasteTiles, TaskBoxes } from "@/lib/chat/components";
 import { MENTION_TRIGGER } from "@/lib/chat/mentions";
 import { firstStrongTextDir } from "@/lib/rehypeDirection";
 import type { MentionMenu } from "@/lib/chat/hooks";
+import type { UseEntryPickerResult } from "@/lib/skills/hooks";
 import type { UseContentEditableReturn } from "@/hooks/useContentEditable";
 import EntryPickerPopover from "@/sections/input/EntryPickerPopover";
 
@@ -20,6 +21,9 @@ export interface RichPromptEditableProps {
   editor: UseContentEditableReturn;
   /** The `/` menu, from `useMentionMenu`. Without it, `/` is plain text. */
   menu?: MentionMenu;
+  /** The `{{` menu, from `usePlaceholderMenu`. Without it, `{{` is plain
+   * text. */
+  placeholderMenu?: UseEntryPickerResult;
   disabled?: boolean;
   /** False keeps the text as it is without the disabled look. */
   editable?: boolean;
@@ -48,6 +52,7 @@ export interface RichPromptEditableProps {
 export default function RichPromptEditable({
   editor,
   menu,
+  placeholderMenu,
   disabled = false,
   editable = !disabled,
   placeholder,
@@ -87,18 +92,23 @@ export default function RichPromptEditable({
   const resetPicker = picker?.reset;
   const pickerInput = picker?.onInput;
   const menuFocus = menu?.onInputFocus;
+  const resetPlaceholders = placeholderMenu?.reset;
+  const placeholderInput = placeholderMenu?.onInput;
 
   useEffect(() => {
-    if (!message) resetPicker?.();
-  }, [message, resetPicker]);
+    if (message) return;
+    resetPicker?.();
+    resetPlaceholders?.();
+  }, [message, resetPicker, resetPlaceholders]);
 
   const handleEditableInput = useCallback(
     (event: SyntheticEvent<HTMLDivElement>) => {
       handleInput(event);
       pickerInput?.(event);
+      placeholderInput?.(event);
       onInput?.(event);
     },
-    [handleInput, pickerInput, onInput]
+    [handleInput, pickerInput, placeholderInput, onInput]
   );
   const handleFocus = useCallback(() => {
     menuFocus?.();
@@ -159,6 +169,18 @@ export default function RichPromptEditable({
           onDismiss={picker.reset}
           trigger={MENTION_TRIGGER}
           onManageSkills={onManageSkills}
+        />
+      )}
+      {placeholderMenu && (
+        <EntryPickerPopover
+          open={placeholderMenu.open}
+          anchorRect={placeholderMenu.anchorRect}
+          query={placeholderMenu.query}
+          sections={placeholderMenu.sections}
+          onSelect={placeholderMenu.onSelect}
+          onEscape={placeholderMenu.onEscape}
+          onDismiss={placeholderMenu.reset}
+          trigger="{{"
         />
       )}
     </>

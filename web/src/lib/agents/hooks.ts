@@ -1,4 +1,5 @@
 "use client";
+import type { UserPlaceholderValues } from "@onyx-ai/shared/api";
 import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
 
@@ -534,4 +535,17 @@ export function useDefaultAssistantConfiguration() {
     }
   };
   return { ...result, isSaving, canEdit: isGlobalHolder, updateTools };
+}
+
+/** The value of each `{{user.<key>}}` placeholder in the caller's chats now,
+ * by key. Fetched only while `enabled`. */
+export function usePlaceholderValues(
+  enabled: boolean
+): Readonly<Record<string, string>> | undefined {
+  const { data } = useSWR<UserPlaceholderValues>(
+    enabled ? SWR_KEYS.userPlaceholderValues : null,
+    errorHandlingFetcher,
+    { revalidateOnFocus: false }
+  );
+  return data?.values;
 }

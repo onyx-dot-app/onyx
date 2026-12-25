@@ -836,6 +836,7 @@ export default function ChatPreferencesPage() {
                         <PromptInputField
                           name="system_prompt"
                           shared
+                          placeholders="system"
                           placeholder={t("systemPrompt.modal.placeholder")}
                           rows={8}
                           maxRows={20}
@@ -873,6 +874,9 @@ export default function ChatPreferencesPage() {
                           t("systemPrompt.modal.placeholders.citationNote"),
                           t("systemPrompt.modal.placeholders.reminderTag", {
                             token: "{{REMINDER_TAG_DESCRIPTION}}",
+                          }),
+                          t("systemPrompt.modal.placeholders.diagramGuidance", {
+                            token: "{{DIAGRAM_GUIDANCE}}",
                           })
                         )}
                       </Text>

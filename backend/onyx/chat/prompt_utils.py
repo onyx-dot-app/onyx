@@ -79,6 +79,7 @@ from onyx.prompts.user_info import (
     ORGANIZATION_PROFILE_PROMPT,
     QUERY_LANGUAGE_PROMPT,
     TEAM_INFORMATION_PROMPT,
+    USER_DETAILS_HEADER,
     USER_FULL_NAME_PROMPT,
     USER_INFORMATION_FRAMING,
     USER_INFORMATION_HEADER,
@@ -305,10 +306,13 @@ def build_chat_prompt(
             memory, memory_read_name=memory_reader
         ).strip()
     elif persona and persona.replace_base_system_prompt:
+        # The author's prompt is the whole prompt: no hidden user details.
+        # `{{user.<key>}}` placeholders in it name the ones it wants.
         system = render(persona_system, True)
     else:
         system = render(custom_prompt, True)
         custom = None
+        user_info = build_user_details_prompt(memory) or None
     open_url_tool = next(
         (tool for tool in callable_tools(tools) if isinstance(tool, OpenURLTool)),
         None,
@@ -511,6 +515,57 @@ def _build_shared_user_information_section(company_context: str | None) -> str:
     return section
 
 
+def _user_detail_sections(ctx: UserMemoryContext) -> list[str]:
+    """Basic Info and Organization Profile: who the user is."""
+    sections: list[str] = []
+    has_basic_info = ctx.user_info.name or ctx.user_info.email or ctx.user_info.role
+    if has_basic_info:
+        role_line = (
+            USER_ROLE_PROMPT.format(user_role=ctx.user_info.role).strip()
+            if ctx.user_info.role
+            else ""
+        )
+        if role_line:
+            role_line = "\n" + role_line
+        full_name = ctx.user_info.full_name
+        full_name_line = (
+            "\n" + USER_FULL_NAME_PROMPT.format(user_full_name=full_name).strip()
+            if full_name and full_name != ctx.user_info.name
+            else ""
+        )
+        sections.append(
+            BASIC_INFORMATION_PROMPT.format(
+                user_name=ctx.user_info.name or "",
+                user_full_name=full_name_line,
+                user_email=ctx.user_info.email or "",
+                user_role=role_line,
+            )
+        )
+    if ctx.user_info.organization_profile:
+        formatted_profile = "\n".join(
+            f"- {label}: {value}"
+            for label, value in ctx.user_info.organization_profile.items()
+        )
+        sections.append(
+            ORGANIZATION_PROFILE_PROMPT.format(organization_profile=formatted_profile)
+        )
+    return sections
+
+
+def build_user_details_prompt(user_memory_context: UserMemoryContext | None) -> str:
+    """Who the user is, for a prompt whose base system prompt is empty.
+    Instructions name the user's details in plain words ("the user's
+    department"), so the prompt needs them. An agent that replaces the base
+    prompt gets none (its placeholders name the ones it wants). Preferences
+    and memories stay with the base prompt."""
+    if not user_memory_context:
+        return ""
+    sections = _user_detail_sections(user_memory_context)
+    if not sections:
+        return ""
+    return USER_DETAILS_HEADER + "\n".join(sections)
+
+
 def build_user_information_prompt(
     user_memory_context: UserMemoryContext | None, *, memory_read_name: str | None
 ) -> str:
@@ -521,42 +576,7 @@ def build_user_information_prompt(
     sections: list[str] = []
 
     if user_memory_context:
-        ctx = user_memory_context
-        has_basic_info = ctx.user_info.name or ctx.user_info.email or ctx.user_info.role
-
-        if has_basic_info:
-            role_line = (
-                USER_ROLE_PROMPT.format(user_role=ctx.user_info.role).strip()
-                if ctx.user_info.role
-                else ""
-            )
-            if role_line:
-                role_line = "\n" + role_line
-            full_name = ctx.user_info.full_name
-            full_name_line = (
-                "\n" + USER_FULL_NAME_PROMPT.format(user_full_name=full_name).strip()
-                if full_name and full_name != ctx.user_info.name
-                else ""
-            )
-            sections.append(
-                BASIC_INFORMATION_PROMPT.format(
-                    user_name=ctx.user_info.name or "",
-                    user_full_name=full_name_line,
-                    user_email=ctx.user_info.email or "",
-                    user_role=role_line,
-                )
-            )
-
-        if ctx.user_info.organization_profile:
-            formatted_profile = "\n".join(
-                f"- {label}: {value}"
-                for label, value in ctx.user_info.organization_profile.items()
-            )
-            sections.append(
-                ORGANIZATION_PROFILE_PROMPT.format(
-                    organization_profile=formatted_profile
-                )
-            )
+        sections += _user_detail_sections(user_memory_context)
 
     # Language sits before Preferences so an explicit preference wins over the hint.
     # Every prompt carries one line, so the model never infers whether a language was set.
