@@ -1,11 +1,13 @@
 """The membership rows that a group sync writes, and what the write costs."""
 
 from collections.abc import Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
+from contextvars import copy_context
 from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, event, select
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.external_perm import (
@@ -22,6 +24,7 @@ from onyx.db.users import (
     _generate_ext_permissioned_user,
     batch_add_ext_perm_user_if_not_exists,
 )
+from tests.external_dependency_unit.conftest import wait_for_lock_waiter
 from tests.external_dependency_unit.permission_sync.conftest import (
     create_test_connector_credential_pair,
     running_group_sync_attempt,
@@ -193,3 +196,52 @@ def test_user_deleted_while_new_people_are_added_gets_no_membership(
             select(User.id).where(User.email == added)  # ty: ignore[no-matching-overload]
         ).all()
         assert member_ids == added_ids
+
+
+def test_two_syncs_that_add_the_same_person_both_succeed(
+    db_session: Session, email_domain: str
+) -> None:
+    """The second insert waits for the first one, and then breaks the unique
+    email. That failed the whole second sync."""
+    first_id, second_id = (
+        create_test_connector_credential_pair(db_session, SOURCE).id for _ in range(2)
+    )
+    email = f"person@{email_domain}"
+    folder = ExternalUserGroup(id="folder", user_emails=[email])
+
+    def sync_second(attempt_id: int) -> None:
+        with get_session_with_current_tenant() as session:
+            upsert_external_groups(session, second_id, [folder], SOURCE, attempt_id)
+
+    with (
+        running_group_sync_attempt(db_session, first_id) as first_attempt,
+        running_group_sync_attempt(db_session, second_id) as second_attempt,
+        get_session_with_current_tenant() as first_session,
+        ThreadPoolExecutor(max_workers=1) as executor,
+    ):
+        second_syncs: list[Future] = []
+
+        def start_second_before_commit(session: Session) -> None:
+            # The commit of a savepoint also comes here, before its insert
+            if second_syncs or session.in_nested_transaction():
+                return
+            context = copy_context()
+            second_syncs.append(
+                executor.submit(context.run, sync_second, second_attempt)
+            )
+            wait_for_lock_waiter(first_session)
+
+        event.listen(first_session, "before_commit", start_second_before_commit)
+        upsert_external_groups(first_session, first_id, [folder], SOURCE, first_attempt)
+        second_syncs[0].result(timeout=30)
+
+        group_id = build_ext_group_name_for_onyx("folder", SOURCE)
+        assert _memberships(db_session, first_id) == {(email, group_id, first_attempt)}
+        assert _memberships(db_session, second_id) == {
+            (email, group_id, second_attempt)
+        }
+
+    user_ids = db_session.scalars(
+        select(User.id).where(User.email == email)  # ty: ignore[no-matching-overload]
+    ).all()
+    assert len(user_ids) == 1

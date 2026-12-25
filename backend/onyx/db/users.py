@@ -886,7 +886,10 @@ def batch_add_ext_perm_user_if_not_exists(
             savepoint.commit()
         except IntegrityError:
             savepoint.rollback()
-            if not continue_on_error:
+            # Another worker can add the same user first
+            if not continue_on_error and not _get_user_ids_by_email(
+                db_session, [email]
+            ):
                 raise
 
     db_session.commit()
