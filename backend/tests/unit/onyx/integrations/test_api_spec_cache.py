@@ -133,7 +133,7 @@ def test_a_spec_that_does_not_parse_fails_each_time() -> None:
             parse_graphql_schema("type Query {")
 
 
-def test_turns_share_one_graphql_schema_and_do_not_change_it() -> None:
+def test_concurrent_turns_build_one_graphql_schema() -> None:
     app = ApiApp(
         api_type=ApiAppType.GRAPHQL,
         base_url="https://api.example.com/graphql",
@@ -168,14 +168,45 @@ def test_turns_share_one_graphql_schema_and_do_not_change_it() -> None:
     )
 
 
+def test_a_caller_can_change_its_graphql_schema() -> None:
+    sdl = _sdl()
+    changed = parse_graphql_schema(sdl)
+    assert changed.query_type is not None
+    node = changed.query_type.fields["node"]
+    node.description = "changed"
+    node.args["id"].description = "changed"
+    del node.args["kind"]
+    del changed.query_type.fields["search"]
+    changed.type_map["Order"].description = "changed"
+    del changed.type_map["Ticket"]
+
+    assert print_schema(parse_graphql_schema(sdl)) == print_schema(build_schema(sdl))
+
+
 def test_a_graphql_schema_over_the_cache_limit_is_not_kept(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    sdl = _sdl() + "#" * graphql_tool._MAX_CACHED_SDL_CHARS
+    sdl = _sdl()
     build = MagicMock(wraps=build_schema)
     monkeypatch.setattr(graphql_tool, "build_schema", build)
+    monkeypatch.setattr(
+        graphql_tool,
+        "deep_getsizeof",
+        lambda _: graphql_tool._MAX_CACHED_SCHEMA_BYTES + 1,
+    )
 
-    first = parse_graphql_schema(sdl)
+    for _ in range(2):
+        parse_graphql_schema(sdl)
 
-    assert parse_graphql_schema(sdl) is not first
     assert build.call_count == 2
+
+
+def test_the_graphql_cache_counts_the_memory_and_not_the_text() -> None:
+    dense = "type Query {" + " ".join(f"f{i}:Int" for i in range(1000)) + "}"
+    sparse = f'type Query {{ "{"x" * len(dense)}" f: Int }}'
+
+    dense_bytes, sparse_bytes = (
+        graphql_tool.deep_getsizeof(build_schema(sdl)) for sdl in (dense, sparse)
+    )
+
+    assert dense_bytes > 10 * sparse_bytes

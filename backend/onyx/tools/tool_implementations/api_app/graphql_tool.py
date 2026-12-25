@@ -1,6 +1,7 @@
 """The chat tool of one root field of a GraphQL app. The server writes the
 document for that one field, so a call cannot reach a second root field."""
 
+import copy
 import json
 import threading
 from collections.abc import Mapping
@@ -45,6 +46,7 @@ from onyx.tools.models import (
 from onyx.tools.tool_implementations.api_app.openapi_parsing import InlineBudget
 from onyx.tools.tool_implementations.api_app.rest_tool import ApiTool
 from onyx.tools.tool_implementations.code_mode.stubs import MAX_TOOL_DESCRIPTION_CHARS
+from onyx.utils.object_size_check import deep_getsizeof
 
 SELECTION = "selection"
 # An input object deeper than this takes any object, so a recursive filter
@@ -60,29 +62,31 @@ _SCALARS: dict[str, dict[str, JsonValue]] = {
 
 
 def parse_graphql_schema(sdl: str) -> GraphQLSchema:
-    """Callers share the schema and must not change it. Raises ``ValueError``
-    for text that is not a valid schema, such as one with no query root type."""
+    """A schema whose types, fields and arguments belong to the caller. Raises
+    ``ValueError`` for text that is not a valid schema, such as one with no
+    query root type."""
     schema, _ = _parsed_schema(sdl)
-    return schema
+    # Much cheaper than a build. A pickle, as for YAML, loads as slowly as one.
+    return copy.deepcopy(schema)
 
 
-# A parsed schema takes about 50 times the memory of its text, so the full
-# cache takes about 100 MB. A larger schema is not cached.
-_MAX_CACHED_SDL_CHARS = 2 * 1024 * 1024
+# In memory, not text: a schema of short fields takes 150 times its text.
+_MAX_CACHED_SCHEMA_BYTES = 100 * 1024 * 1024
 
 
 @cached(
-    LRUCache(maxsize=_MAX_CACHED_SDL_CHARS, getsizeof=lambda entry: entry[1]),
+    LRUCache(maxsize=_MAX_CACHED_SCHEMA_BYTES, getsizeof=lambda entry: entry[1]),
     condition=threading.Condition(),
 )
 def _parsed_schema(sdl: str) -> tuple[GraphQLSchema, int]:
-    """The schema and its size in the cache."""
+    """The schema and the bytes that it holds. A schema over the limit is not
+    kept."""
     try:
         schema = build_schema(sdl)
         assert_valid_schema(schema)
-        return schema, len(sdl)
     except (GraphQLError, TypeError) as e:
         raise ValueError(f"The GraphQL schema is not valid: {e}") from e
+    return schema, deep_getsizeof(schema)
 
 
 def introspection_to_sdl(result: object) -> str:
