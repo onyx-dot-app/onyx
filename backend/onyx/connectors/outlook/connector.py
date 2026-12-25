@@ -144,7 +144,7 @@ from onyx.file_processing.extract_file_text import (
 from onyx.file_processing.file_types import is_indexable_file_type
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.logger import setup_logger
-from onyx.utils.process_isolation import run_in_isolated_process
+from onyx.utils.process_isolation import IsolatedProcessPool
 from onyx.utils.threadpool_concurrency import (
     parallel_yield,
     run_functions_tuples_in_parallel,
@@ -200,6 +200,8 @@ MAX_ATTACHMENT_TEXT_PER_CONVERSATION = 1_000_000
 MAX_ATTACHMENT_READS_PER_CONVERSATION = 25
 
 ATTACHMENT_EXTRACTION_TIMEOUT_SECONDS = 120
+# Child processes that parse attachments, shared by all the mailboxes of a step.
+ATTACHMENT_EXTRACTION_PROCESSES = 4
 
 
 # Graph stops a filtered delta round at this many messages without saying so.
@@ -723,6 +725,7 @@ class OutlookConnector(
         self._available: dict[str, bool] = {}
         self._roster: Roster | None = None
         self._thread_conversations: dict[tuple[str, str], str] = {}
+        self._attachment_parsers = IsolatedProcessPool(ATTACHMENT_EXTRACTION_PROCESSES)
 
     @property
     def ops(self) -> OutlookSourceOperations:
@@ -828,6 +831,8 @@ class OutlookConnector(
             # The client already backed off and retried. The attempt's error
             # is what the admin reads, so say what happened in plain words.
             raise RateLimitTriedTooManyTimesError(THROTTLED_MESSAGE) from e
+        finally:
+            self._attachment_parsers.close()
 
     def _step(
         self,
@@ -1925,7 +1930,7 @@ class OutlookConnector(
         # A parser refusing the file, a crash and a timeout all cost this
         # attachment only, the way break_on_unprocessable=False would.
         try:
-            return run_in_isolated_process(
+            return self._attachment_parsers.run(
                 extract_attachment_text,
                 data,
                 attachment.name,
@@ -1961,6 +1966,8 @@ class OutlookConnector(
             if e.status != THROTTLED_STATUS:
                 raise
             raise RateLimitTriedTooManyTimesError(THROTTLED_MESSAGE) from e
+        finally:
+            self._attachment_parsers.close()
 
     def _reindex(
         self, document_ids: list[str], include_permissions: bool

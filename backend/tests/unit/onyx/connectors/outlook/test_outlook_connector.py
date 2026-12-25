@@ -6,8 +6,9 @@ machine and document assembly against the gateway's plain models.
 
 import base64
 import json
+import subprocess
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from unittest.mock import MagicMock, call, create_autospec, patch
@@ -1721,7 +1722,7 @@ def test_attachment_text_follows_its_message_and_skips_the_rest() -> None:
     connector = _attachment_connector(gateway)
 
     with patch(
-        f"{CONNECTOR_MODULE}.run_in_isolated_process",
+        f"{CONNECTOR_MODULE}.IsolatedProcessPool.run",
         side_effect=_extraction("Quarterly numbers"),
     ):
         items = _finish(connector, _folder_checkpoint())
@@ -1800,13 +1801,81 @@ def test_attachment_extraction_that_hangs_or_crashes_is_skipped() -> None:
     connector = _attachment_connector(gateway)
 
     with patch(
-        f"{CONNECTOR_MODULE}.run_in_isolated_process",
+        f"{CONNECTOR_MODULE}.IsolatedProcessPool.run",
         side_effect=IsolatedProcessError("timed out"),
     ):
         items = _finish(connector, _folder_checkpoint())
 
     docs = [item for item in items if isinstance(item, Document)]
     assert len(docs[0].sections) == 2
+
+
+@pytest.fixture
+def started_children() -> Iterator[list[subprocess.Popen[Any]]]:
+    """The child processes that the connector starts."""
+    started: list[subprocess.Popen[Any]] = []
+    popen = subprocess.Popen
+
+    def start(*args: Any, **kwargs: Any) -> subprocess.Popen[Any]:
+        started.append(popen(*args, **kwargs))
+        return started[-1]
+
+    with patch("onyx.utils.process_isolation.subprocess.Popen", side_effect=start):
+        yield started
+
+
+def test_attachments_of_a_conversation_share_one_child(
+    started_children: list[subprocess.Popen[Any]],
+) -> None:
+    gateway = _attachment_gateway()
+    names = [f"part-{n}.txt" for n in range(MAX_ATTACHMENTS_PER_MESSAGE)]
+    gateway.list_message_attachments.return_value = [
+        attachment(id=name, name=name) for name in names
+    ]
+    gateway.download_attachment.side_effect = lambda **kwargs: (
+        f"text of {kwargs['attachment_id']}".encode()
+    )
+    connector = _attachment_connector(gateway)
+
+    items = _finish(connector, _folder_checkpoint())
+
+    (doc,) = [item for item in items if isinstance(item, Document)]
+    assert [section.text for section in doc.sections[2:]] == [
+        f"Attachment: {name}\n\ntext of {name}" for name in names
+    ]
+    assert len(started_children) == 1
+    assert started_children[0].returncode is not None
+
+
+def test_no_child_outlives_a_walk_that_is_closed_early(
+    started_children: list[subprocess.Popen[Any]],
+) -> None:
+    gateway = _attachment_gateway()
+    gateway.list_message_attachments.return_value = [attachment(name="note.txt")]
+    gateway.download_attachment.return_value = b"hello"
+    connector = _attachment_connector(gateway)
+    checkpoint = _folder_checkpoint()
+    while not started_children and checkpoint.has_more:
+        walk = connector.load_from_checkpoint(START, END, checkpoint)
+        for item in walk:
+            if isinstance(item, Document):
+                assert started_children[0].returncode is None
+                break
+        walk.close()
+
+    assert len(started_children) == 1
+    assert started_children[0].returncode is not None
+
+
+def test_walk_without_attachments_starts_no_child(
+    started_children: list[subprocess.Popen[Any]],
+) -> None:
+    connector = _attachment_connector(_happy_gateway())
+
+    items = _finish(connector, _folder_checkpoint())
+
+    assert [item for item in items if isinstance(item, Document)]
+    assert not started_children
 
 
 def test_attachment_text_is_capped_per_conversation() -> None:
@@ -1820,7 +1889,7 @@ def test_attachment_text_is_capped_per_conversation() -> None:
     text = "x" * (MAX_ATTACHMENT_TEXT_PER_CONVERSATION * 3 // 5)
 
     with patch(
-        f"{CONNECTOR_MODULE}.run_in_isolated_process", side_effect=_extraction(text)
+        f"{CONNECTOR_MODULE}.IsolatedProcessPool.run", side_effect=_extraction(text)
     ):
         items = _finish(connector, _folder_checkpoint())
 
@@ -1842,7 +1911,7 @@ def test_failed_extractions_spend_the_read_budget() -> None:
     connector = _attachment_connector(gateway)
 
     with patch(
-        f"{CONNECTOR_MODULE}.run_in_isolated_process",
+        f"{CONNECTOR_MODULE}.IsolatedProcessPool.run",
         side_effect=IsolatedProcessError("timed out"),
     ):
         items = _finish(connector, _folder_checkpoint())
