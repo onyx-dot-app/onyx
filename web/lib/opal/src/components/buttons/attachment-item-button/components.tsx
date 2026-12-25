@@ -10,6 +10,7 @@ import {
   handleRowKeyUp,
 } from "@opal/components/buttons/row-interaction";
 import { Content } from "@opal/layouts";
+import { LineLoader } from "@opal/loaders";
 
 /**
  * The leading tile shows exactly one thing: an icon on the tinted tile, or an
@@ -41,10 +42,21 @@ type AttachmentItemButtonTileProps =
  * row renders the same `main-ui`/`section` Content. The tile is this
  * component's identity; the Content axis stays frozen.
  */
-type AttachmentItemButtonContentProps = {
-  /** Main label. */
-  title: string | RichStr;
-
+type AttachmentItemButtonContentProps = (
+  | {
+      /** Main label. */
+      title: string | RichStr;
+      loading?: false;
+    }
+  | {
+      /**
+       * The row's item has not loaded: two shimmering lines stand in for the
+       * title and the description, which do not show.
+       */
+      loading: true;
+      title?: never;
+    }
+) & {
   /**
    * Cap the title at N lines and truncate the rest. Defaults to `1` — these
    * rows show user-authored names (file names, token names).
@@ -161,6 +173,7 @@ function AttachmentItemButton({
   imageAlt,
 
   title,
+  loading = false,
   titleMaxLines = 1,
   description,
   descriptionMaxLines = 1,
@@ -237,17 +250,24 @@ function AttachmentItemButton({
                 Icon && <Icon className="opal-attachment-item-button-icon" />
               )}
             </div>
-            <Content
-              font="main-ui-action"
-              color="interactive"
-              title={title}
-              titleMaxLines={titleMaxLines}
-              description={description}
-              descriptionMaxLines={descriptionMaxLines}
-              editable={editable}
-              onTitleChange={onTitleChange}
-              width="full"
-            />
+            {loading ? (
+              <div className="opal-attachment-item-button-loading">
+                <LineLoader />
+                <LineLoader height={4} width="2/3" />
+              </div>
+            ) : (
+              <Content
+                font="main-ui-action"
+                color="interactive"
+                title={title ?? ""}
+                titleMaxLines={titleMaxLines}
+                description={description}
+                descriptionMaxLines={descriptionMaxLines}
+                editable={editable}
+                onTitleChange={onTitleChange}
+                width="full"
+              />
+            )}
           </div>
           {centerChildren != null && (
             <div

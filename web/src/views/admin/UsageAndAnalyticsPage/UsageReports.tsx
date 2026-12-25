@@ -31,6 +31,7 @@ import {
   SvgChevronLeft,
   SvgDownload,
   SvgDownloadCloud,
+  SvgNotificationBubble,
   SvgSpreadsheetFile,
   SvgTrash,
   SvgX,
@@ -75,20 +76,14 @@ function periodLabel(
     : allTimeLabel;
 }
 
+/** A report that still builds: the row of a report, with no text yet. */
 function PendingReportRow() {
-  const t = useTranslations("admin.analytics");
   return (
     <AttachmentItemButton
+      loading
       prominence="secondary"
       icon={SvgSpreadsheetFile}
-      title={t("reports.pendingRow.title")}
-      description={t("reports.pendingRow.slowDescription")}
-      rightChildren={
-        <IconLoader
-          size={16}
-          className="shrink-0 animate-spin stroke-text-03 motion-reduce:animate-none"
-        />
-      }
+      rightChildren={<IconLoader className="stroke-text-03" />}
       data-testid="pending-report-row"
     />
   );
@@ -186,6 +181,15 @@ function ReportRow({ report, justArrived }: ReportRowProps) {
           report.display_name
             ? t("reports.row.namedDescription", { period, ...details })
             : t("reports.row.description", details)
+        }
+        centerChildren={
+          // The dot of an unread notification: this report arrived while the
+          // admin looked at the list.
+          justArrived ? (
+            <Section alignItems="end">
+              <SvgNotificationBubble size={6} />
+            </Section>
+          ) : undefined
         }
         // Lets the search field and the arrow keys find the row's download
         // button.

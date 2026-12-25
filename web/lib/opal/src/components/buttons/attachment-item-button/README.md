@@ -59,6 +59,13 @@ component's identity, so `sizePreset`/`variant` are not exposed. `title` and
 `descriptionMaxLines` widen this). `editable` + `onTitleChange` enable
 Content's inline title editing.
 
+## Loading
+
+`loading` is for a row whose item has not loaded, such as a file that the
+server still builds. Two shimmering lines stand in for the title and the
+description, which do not show, so `title` is not given. The tile and
+`rightChildren` show as usual.
+
 ## Gap
 
 `gap` adds space between the title and `centerChildren`, in `Spacing` steps

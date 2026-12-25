@@ -796,10 +796,6 @@
         "listError": {
           "title": "Falha ao carregar os relatórios de uso."
         },
-        "pendingRow": {
-          "slowDescription": "Ainda em processamento. Você pode sair desta página; o relatório vai aparecer aqui.",
-          "title": "Preparando relatório…"
-        },
         "period": {
           "allTime": {
             "label": "Todo o período"

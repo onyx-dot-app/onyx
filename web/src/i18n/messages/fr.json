@@ -796,10 +796,6 @@
         "listError": {
           "title": "Échec du chargement des rapports d'utilisation."
         },
-        "pendingRow": {
-          "slowDescription": "Toujours en cours. Vous pouvez quitter cette page ; le rapport apparaîtra ici.",
-          "title": "Préparation du rapport…"
-        },
         "period": {
           "allTime": {
             "label": "Depuis le début"

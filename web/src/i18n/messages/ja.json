@@ -796,10 +796,6 @@
         "listError": {
           "title": "利用状況レポートの読み込みに失敗しました。"
         },
-        "pendingRow": {
-          "slowDescription": "処理中です。このページを離れても、レポートはここに表示されます。",
-          "title": "レポートを準備中…"
-        },
         "period": {
           "allTime": {
             "label": "全期間"
