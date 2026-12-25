@@ -1,17 +1,28 @@
 "use client";
 
+import type { UsageExportRecord, UsageSummaryUser } from "@onyx-ai/shared/api";
 import { useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Button, Modal, ProgressBar, Text, Tooltip } from "@opal/components";
+import {
+  Button,
+  MessageCard,
+  Modal,
+  ProgressBar,
+  Text,
+  Tooltip,
+} from "@opal/components";
+import { SvgX } from "@opal/icons";
 import { Section } from "@opal/layouts";
+import { PageLoader } from "@opal/loaders";
 import type { IconFunctionComponent } from "@opal/types";
 import { formatCalendarDay } from "@/lib/dateUtils";
 import { getModelIcon } from "@/lib/languageModels/utils";
-import type { UsageExportUser } from "@/lib/usage/userUsage";
+import { useUserUsageDetail } from "@/lib/usage/userUsage";
 import { formatCost, formatTokens } from "@/lib/utils";
 
 const MAX_DAILY_COLUMNS = 62;
 const UNLABELED_FLOW = "other";
+const NO_RECORDS: UsageExportRecord[] = [];
 
 interface BreakdownSlice {
   label: string;
@@ -20,11 +31,11 @@ interface BreakdownSlice {
 }
 
 function sliceBy(
-  user: UsageExportUser,
-  key: (record: { model: string; flow?: string; provider?: string }) => string
+  records: UsageExportRecord[],
+  key: (record: UsageExportRecord) => string
 ): BreakdownSlice[] {
   const byLabel = new Map<string, BreakdownSlice>();
-  for (const record of user.records) {
+  for (const record of records) {
     const label = key(record);
     const slice = byLabel.get(label) ?? {
       label,
@@ -45,9 +56,9 @@ interface DailySpend {
   cost_cents: number;
 }
 
-function dailySpend(user: UsageExportUser): DailySpend[] {
+function dailySpend(records: UsageExportRecord[]): DailySpend[] {
   const byDay = new Map<string, number>();
-  for (const record of user.records) {
+  for (const record of records) {
     byDay.set(record.day, (byDay.get(record.day) ?? 0) + record.cost_cents);
   }
   const days = Array.from(byDay.keys()).sort();
@@ -255,35 +266,40 @@ function DailySpendStrip({ days }: { days: DailySpend[] }) {
 }
 
 export interface UserUsageDetailModalProps {
-  user: UsageExportUser | null;
+  user: UsageSummaryUser;
+  start: string;
+  end: string;
   periodLabel?: string;
   onOpenChange: (open: boolean) => void;
 }
 
 export default function UserUsageDetailModal({
   user,
+  start,
+  end,
   periodLabel,
   onOpenChange,
 }: UserUsageDetailModalProps) {
   const t = useTranslations("admin.usage");
+  const tPanel = useTranslations("admin.perUserUsage");
+  const { detail, isLoading, error } = useUserUsageDetail(user, start, end);
+  const records = detail?.records ?? NO_RECORDS;
   const byModel = useMemo(
-    () => (user ? sliceBy(user, (record) => record.model) : []),
-    [user]
+    () => sliceBy(records, (record) => record.model),
+    [records]
   );
   const byFlow = useMemo(
-    () =>
-      user ? sliceBy(user, (record) => record.flow || UNLABELED_FLOW) : [],
-    [user]
+    () => sliceBy(records, (record) => record.flow || UNLABELED_FLOW),
+    [records]
   );
   const byProvider = useMemo(
-    () =>
-      user ? sliceBy(user, (record) => record.provider || UNLABELED_FLOW) : [],
-    [user]
+    () => sliceBy(records, (record) => record.provider || UNLABELED_FLOW),
+    [records]
   );
-  const days = useMemo(() => (user ? dailySpend(user) : []), [user]);
+  const days = useMemo(() => dailySpend(records), [records]);
 
-  if (!user) return null;
-  const totals = user.totals;
+  // The records can be newer than the summary, so the totals come with them.
+  const totals = detail?.totals ?? user.totals;
 
   return (
     <Modal open onOpenChange={onOpenChange}>
@@ -328,6 +344,14 @@ export default function UserUsageDetailModal({
               </div>
             </div>
 
+            {isLoading && <PageLoader />}
+            {error && (
+              <MessageCard
+                variant="error"
+                icon={SvgX}
+                title={tPanel("panel.error.title")}
+              />
+            )}
             <DailySpendStrip days={days} />
             <BreakdownList
               title={t("detail.breakdown.byModel.title")}
@@ -347,7 +371,7 @@ export default function UserUsageDetailModal({
               getIcon={(slice) => getModelIcon(slice.label)}
             />
 
-            {byModel.length === 0 && (
+            {!isLoading && !error && byModel.length === 0 && (
               <Text font="main-ui-body" color="text-03">
                 {t("detail.empty.description")}
               </Text>

@@ -1,4 +1,5 @@
 from datetime import datetime
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -92,6 +93,27 @@ class UsageExportResponse(BaseModel):
     start: str
     end: str
     users: list[UsageExportUser]
+
+
+class UsageSummaryRecord(UsageExportTotals):
+    model: str
+    flow: str
+
+
+class UsageSummaryUser(BaseModel):
+    # None: the usage of all deleted users and API keys.
+    user_id: UUID | None
+    email: str
+    totals: UsageExportTotals
+    records: list[UsageSummaryRecord]
+
+
+class UsageSummaryResponse(BaseModel):
+    """Per-user usage for the whole range, split by model and flow."""
+
+    start: str
+    end: str
+    users: list[UsageSummaryUser]
 
 
 class SystemUsageRecord(BaseModel):

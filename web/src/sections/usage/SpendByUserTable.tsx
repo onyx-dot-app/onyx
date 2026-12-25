@@ -1,6 +1,6 @@
 "use client";
 
-import type { UsageExportTotals } from "@onyx-ai/shared/api";
+import type { UsageExportTotals, UsageSummaryUser } from "@onyx-ai/shared/api";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
@@ -12,7 +12,6 @@ import {
 } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { SvgUser } from "@opal/icons";
-import type { UsageExportUser } from "@/lib/usage/userUsage";
 import { formatCost, formatTokens } from "@/lib/utils";
 
 const ALL = "__all__";
@@ -38,7 +37,7 @@ function emptyTotals(): UsageExportTotals {
 }
 
 function filteredRow(
-  user: UsageExportUser,
+  user: UsageSummaryUser,
   model: string,
   flow: string
 ): SpendRow | null {
@@ -171,7 +170,7 @@ function buildColumns(t: UsageTranslate): TableColumn<SpendRow>[] {
 }
 
 interface SpendByUserTableProps {
-  users: UsageExportUser[];
+  users: UsageSummaryUser[];
   onSelectUser: (email: string) => void;
 }
 
@@ -199,11 +198,7 @@ export default function SpendByUserTable({
     () =>
       Array.from(
         new Set(
-          users.flatMap((user) =>
-            user.records.flatMap((record) =>
-              record.flow !== undefined ? [record.flow] : []
-            )
-          )
+          users.flatMap((user) => user.records.map((record) => record.flow))
         )
       ).sort(),
     [users]

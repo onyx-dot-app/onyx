@@ -157,6 +157,22 @@ def _seed_two_users(db_session: Session) -> tuple[str, str]:
     return alice, bob
 
 
+def _seed_deleted_user_usage(db_session: Session) -> None:
+    db_session.add(
+        UserUsage(
+            user_id=None,
+            window_start=_W1,
+            model="model-a",
+            flow="CHAT",
+            provider="",
+            input_tokens=20,
+            output_tokens=7,
+            cost_cents=0.0,
+        )
+    )
+    db_session.commit()
+
+
 def _seed_system_usage(db_session: Session) -> None:
     db_session.add_all(
         [
@@ -376,6 +392,26 @@ class TestExportEndpoint:
         assert body["users"][0]["email"] == "alice@example.com"
         assert all(r["model"] == "model-b" for r in body["users"][0]["records"])
 
+    def test_user_filter_returns_one_user(self, db_session: Session) -> None:
+        _seed_two_users(db_session)
+        _seed_deleted_user_usage(db_session)
+        client = TestClient(_make_app(db_session, _ADMIN))
+        params = {"start": "2026-06-01", "end": "2026-06-14"}
+        everyone = client.get("/admin/usage/export", params=params).json()["users"]
+        assert len(everyone) == 3
+
+        summary = client.get("/admin/usage/summary", params=params).json()["users"]
+        assert [user["email"] for user in summary] == [
+            user["email"] for user in everyone
+        ]
+        assert [user["user_id"] is None for user in summary] == [True, False, False]
+        for user, exported in zip(summary, everyone, strict=True):
+            body = client.get(
+                "/admin/usage/export",
+                params={**params, "user_id": user["user_id"] or "deleted"},
+            ).json()
+            assert body["users"] == [exported]
+
     def test_date_range_end_excludes_later_window(self, db_session: Session) -> None:
         alice, _ = _seed_two_users(db_session)
         _seed_usage(
@@ -414,6 +450,68 @@ class TestExportEndpoint:
         )
         assert resp.status_code == 400
         assert resp.json()["error_code"] == "INVALID_INPUT"
+
+
+class TestSummaryEndpoint:
+    _PARAMS = {"start": "2026-06-01", "end": "2026-06-14"}
+
+    def test_one_record_per_model_and_flow_for_the_whole_range(
+        self, db_session: Session
+    ) -> None:
+        alice, _ = _seed_two_users(db_session)
+        for day in range(1, 7):
+            for provider in ("openai", "azure"):
+                _seed_usage(
+                    db_session,
+                    alice,
+                    "model-a",
+                    "CHAT",
+                    provider,
+                    10,
+                    1,
+                    0,
+                    0.1,
+                    _W1 + datetime.timedelta(days=day),
+                )
+        _seed_usage(db_session, alice, "model-a", "BATCH", "openai", 1, 1, 0, 0.0, _W1)
+        db_session.commit()
+        client = TestClient(_make_app(db_session, _ADMIN))
+
+        body = client.get("/admin/usage/summary", params=self._PARAMS).json()
+
+        assert (body["start"], body["end"]) == ("2026-06-01", "2026-06-14")
+        records = {
+            user["email"]: [
+                (record["model"], record["flow"], record["input_tokens"])
+                for record in user["records"]
+            ]
+            for user in body["users"]
+        }
+        assert records == {
+            "alice@example.com": [
+                ("model-a", "BATCH", 1),
+                ("model-a", "CHAT", 520),
+                ("model-b", "CHAT", 200),
+            ],
+            "bob@example.com": [("model-a", "CHAT", 400)],
+        }
+
+    def test_totals_match_the_export(self, db_session: Session) -> None:
+        _seed_two_users(db_session)
+        _seed_deleted_user_usage(db_session)
+        _seed_system_usage(db_session)
+        client = TestClient(_make_app(db_session, _ADMIN))
+
+        for params in (self._PARAMS, {"start": "2026-06-02", "end": "2026-06-08"}):
+            summary = client.get("/admin/usage/summary", params=params).json()
+            export = client.get("/admin/usage/export", params=params).json()
+            assert [(u["email"], u["totals"]) for u in summary["users"]] == [
+                (u["email"], u["totals"]) for u in export["users"]
+            ]
+
+    def test_non_admin_rejected(self, db_session: Session) -> None:
+        client = TestClient(_make_app(db_session, _NON_ADMIN))
+        assert client.get("/admin/usage/summary").status_code == 403
 
 
 class TestSystemUsageEndpoint:

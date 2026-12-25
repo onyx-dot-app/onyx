@@ -179,6 +179,7 @@ export const SWR_KEYS = {
   userUsage: "/api/user/usage",
   costOverrides: "/api/admin/cost-overrides",
   adminUsageExport: "/api/admin/usage/export",
+  adminUsageSummary: "/api/admin/usage/summary",
   adminSystemUsage: "/api/admin/usage/system",
   adminUsageReset: "/api/admin/usage/reset",
 

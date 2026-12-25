@@ -6,7 +6,8 @@ model, flow, provider, incognito), not an append-only per-call ledger."""
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Sequence
 from datetime import datetime, timedelta
-from typing import Any, cast
+from typing import Any, Literal, cast
+from uuid import UUID
 
 from pydantic import BaseModel
 from sqlalchemy import delete, func, insert, literal, select, text
@@ -42,6 +43,11 @@ def cost_micros(cost_cents: float) -> int:
 
 # Not email-shaped on purpose: it can never collide with a real address.
 DELETED_USER_EXPORT_EMAIL = "(deleted user)"
+DeletedUsers = Literal["deleted"]
+# Deleted users/API keys leave user_id NULL but keep their spend. An inner
+# join would hide that spend while the tenant-wide totals still count it, so
+# the export would silently stop reconciling with them.
+_EXPORT_EMAIL = func.coalesce(User.email, DELETED_USER_EXPORT_EMAIL)
 _CONFLICT_COLS = [
     "user_id",
     "window_start",
@@ -204,6 +210,19 @@ class UsageExportRow(BaseModel):
     cost_cents: float
 
 
+class UsageSummaryRow(BaseModel):
+    # None: the usage of all deleted users and API keys.
+    user_id: UUID | None
+    email: str
+    model: str
+    flow: str
+    input_tokens: int
+    output_tokens: int
+    cache_read_tokens: int
+    cache_creation_tokens: int
+    cost_cents: float
+
+
 def record_user_usage(
     db_session: Session,
     user_id: str,
@@ -291,15 +310,12 @@ def _get_usage_export_query(
     start: datetime,
     end: datetime,
     model: str | None = None,
+    user_id: UUID | DeletedUsers | None = None,
 ) -> Any:
     utc_day = func.date(func.timezone("UTC", UserUsage.window_start))
-    # Deleted users/API keys leave user_id NULL but keep their spend. An inner
-    # join would hide that spend here while the tenant-wide totals still count
-    # it, so the export would silently stop reconciling with them.
-    email_label = func.coalesce(User.email, DELETED_USER_EXPORT_EMAIL)
     query = (
         select(
-            email_label,
+            _EXPORT_EMAIL,
             UserUsage.model,
             UserUsage.flow,
             UserUsage.provider,
@@ -318,7 +334,7 @@ def _get_usage_export_query(
             UserUsage.window_start < end,
         )
         .group_by(
-            email_label,
+            _EXPORT_EMAIL,
             UserUsage.model,
             UserUsage.flow,
             UserUsage.provider,
@@ -326,7 +342,7 @@ def _get_usage_export_query(
             utc_day,
         )
         .order_by(
-            email_label,
+            _EXPORT_EMAIL,
             utc_day,
             UserUsage.model,
             UserUsage.flow,
@@ -336,6 +352,12 @@ def _get_usage_export_query(
     )
     if model is not None:
         query = query.where(UserUsage.model == model)
+    if user_id is not None:
+        query = query.where(
+            UserUsage.user_id.is_(None)
+            if user_id == "deleted"
+            else UserUsage.user_id == user_id
+        )
 
     return query
 
@@ -345,9 +367,10 @@ def iter_usage_export(
     start: datetime,
     end: datetime,
     model: str | None = None,
+    user_id: UUID | DeletedUsers | None = None,
 ) -> Iterator[UsageExportRow]:
     result = db_session.execute(
-        _get_usage_export_query(start, end, model).execution_options(
+        _get_usage_export_query(start, end, model, user_id).execution_options(
             stream_results=True
         )
     ).yield_per(1000)
@@ -384,8 +407,60 @@ def get_usage_export(
     start: datetime,
     end: datetime,
     model: str | None = None,
+    user_id: UUID | DeletedUsers | None = None,
 ) -> list[UsageExportRow]:
-    return list(iter_usage_export(db_session, start, end, model))
+    return list(iter_usage_export(db_session, start, end, model, user_id))
+
+
+def get_usage_summary(
+    db_session: Session, start: datetime, end: datetime
+) -> list[UsageSummaryRow]:
+    """One row per user, model and flow for the whole range, in email order."""
+    rows = db_session.execute(
+        select(
+            UserUsage.user_id,
+            _EXPORT_EMAIL,
+            UserUsage.model,
+            UserUsage.flow,
+            func.sum(UserUsage.input_tokens),
+            func.sum(UserUsage.output_tokens),
+            func.sum(UserUsage.cache_read_tokens),
+            func.sum(UserUsage.cache_creation_tokens),
+            func.sum(UserUsage.cost_cents),
+        )
+        .outerjoin(User, UserUsage.user_id == User.id)
+        .where(
+            UserUsage.actor_kind == UsageActorKind.USER,
+            UserUsage.window_start >= start,
+            UserUsage.window_start < end,
+        )
+        .group_by(UserUsage.user_id, _EXPORT_EMAIL, UserUsage.model, UserUsage.flow)
+        .order_by(_EXPORT_EMAIL, UserUsage.model, UserUsage.flow)
+    ).all()
+    return [
+        UsageSummaryRow(
+            user_id=user_id,
+            email=email,
+            model=model,
+            flow=flow,
+            input_tokens=int(input_tokens),
+            output_tokens=int(output_tokens),
+            cache_read_tokens=int(cache_read_tokens),
+            cache_creation_tokens=int(cache_creation_tokens),
+            cost_cents=float(cost_cents),
+        )
+        for (
+            user_id,
+            email,
+            model,
+            flow,
+            input_tokens,
+            output_tokens,
+            cache_read_tokens,
+            cache_creation_tokens,
+            cost_cents,
+        ) in rows
+    ]
 
 
 def get_usage_reset_window_start(
