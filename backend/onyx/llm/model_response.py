@@ -40,6 +40,7 @@ from onyx.llm.models import (
 from onyx.llm.tool_parsing import (
     XmlToolCallContentFilter,
     extract_tool_calls_from_response_text,
+    looks_like_named_tool_call_payload,
     looks_like_xml_tool_call_payload,
 )
 from onyx.utils.logger import setup_logger
@@ -824,10 +825,15 @@ def recover_tool_calls(
     if message.tool_calls or not _provider_may_call(request, sent_tool_choice):
         return message
     choice = request.options.tool_choice
+    sources = (message.text, message.thinking)
+    named_sources = [
+        source for source in sources if looks_like_named_tool_call_payload(source)
+    ]
     should_try = (
         choice == ToolChoiceOptions.REQUIRED
         or isinstance(choice, NamedToolChoice)
         or bool(message.thinking and not message.text)
+        or bool(named_sources)
         or looks_like_xml_tool_call_payload(message.text)
         or looks_like_xml_tool_call_payload(message.thinking)
     )
@@ -845,11 +851,13 @@ def recover_tool_calls(
             and (not isinstance(choice, NamedToolChoice) or tool.name == choice.name)
         }
     )
-    calls = extract_tool_calls_from_response_text(
-        message.text, request.tools, implicit_tool_names=implicit_names
-    ) or extract_tool_calls_from_response_text(
-        message.thinking, request.tools, implicit_tool_names=implicit_names
-    )
+    calls: list[ToolCall] = []
+    for source in named_sources or sources:
+        calls = extract_tool_calls_from_response_text(
+            source, request.tools, implicit_tool_names=implicit_names
+        )
+        if calls:
+            break
     # Explicit provider calls retain their names, like native calls. The runtime
     # rejects forbidden calls and returns tool errors; only inference is restricted.
     if not calls:
