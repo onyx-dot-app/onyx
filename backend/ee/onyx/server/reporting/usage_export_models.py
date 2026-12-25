@@ -49,7 +49,26 @@ class UsageReportMetadata(BaseModel):
     period_to: datetime | None
 
 
+class UsageReportRequest(BaseModel):
+    """What an admin asked for. The job row stores it until the report is ready."""
+
+    requestor_user_id: UUID | None
+    # None for both is all time.
+    period_from: datetime | None
+    period_to: datetime | None
+
+
+class UsageReportJobRequest(BaseModel):
+    """`UsageReportRequest` for a page: the requestor as an email."""
+
+    requestor: str | None
+    period_from: datetime | None
+    period_to: datetime | None
+
+
 class UsageReportJob(BaseModel):
     report_id: UUID
     status: TaskStatus
     time_created: datetime
+    # None for a job that an earlier release registered.
+    request: UsageReportJobRequest | None
