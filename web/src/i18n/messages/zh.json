@@ -16343,7 +16343,7 @@
           "label": "权限"
         },
         "usage": {
-          "label": "用量"
+          "label": "监控"
         },
         "agentsAndPlugins": {
           "label": "智能体与插件"
