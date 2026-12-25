@@ -186,6 +186,8 @@ export function navItemElementId(
 
 /** A run of a group's rows that the list mounts as one. */
 export interface RowRun {
+  /** Stable while other groups change: its group and its place in it. */
+  key: string;
   rows: DropdownRow[];
   /** How many rows of the list, folded ones included, come before it. */
   start: number;
@@ -215,6 +217,7 @@ export function layOutGroups(
     for (let from = 0; from < group.rows.length; from += runLength) {
       const rows = group.rows.slice(from, from + runLength);
       runs.push({
+        key: `${group.key}:${from}`,
         rows,
         start,
         firstIndex: group.folded ? -1 : index,

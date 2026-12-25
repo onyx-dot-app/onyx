@@ -1394,6 +1394,29 @@ describe("Dropdown long lists", () => {
     );
   });
 
+  test("rows stay mounted when a group above them grows", async () => {
+    const user = setupUser();
+    const items = (teams: number): DropdownItem[] => [
+      {
+        kind: "group",
+        title: "Teams",
+        items: Array.from({ length: teams }, (_, i) => ({
+          kind: "option",
+          value: `team${i}`,
+          title: `Team ${i}`,
+        })),
+      },
+      { kind: "group", title: "People", items: people(200) },
+    ];
+    const { rerender } = render(<LongList items={items(1)} />);
+    await user.click(screen.getByRole("combobox"));
+    comeNear(placeholders().at(-1)!);
+    const row = screen.getByRole("option", { name: "Person 200" });
+
+    rerender(<LongList items={items(2)} />);
+    expect(screen.getByRole("option", { name: "Person 200" })).toBe(row);
+  });
+
   test("a search that leaves a short list mounts all of it", async () => {
     const user = setupUser();
     render(<LongList items={people(3000)} />);

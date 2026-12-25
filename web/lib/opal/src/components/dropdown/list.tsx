@@ -700,13 +700,13 @@ function Rows({
     : undefined;
   const laidOut = layOutGroups(groups, RUN_ROWS, create !== undefined);
 
-  // The runs that have been mounted, by their start. They stay mounted, so a
+  // The runs that have been mounted, by key. They stay mounted, so a
   // row keeps its focus and its height.
-  const [mountedRuns, setMountedRuns] = useState<ReadonlySet<number>>(
+  const [mountedRuns, setMountedRuns] = useState<ReadonlySet<string>>(
     () => new Set()
   );
-  const mountRuns = (starts: number[]) =>
-    setMountedRuns((prev) => new Set([...prev, ...starts]));
+  const mountRuns = (keys: string[]) =>
+    setMountedRuns((prev) => new Set([...prev, ...keys]));
   const mustMount = (run: RowRun) =>
     run.start < headRows ||
     (run.firstIndex >= 0 &&
@@ -714,13 +714,13 @@ function Rows({
       highlightedIndex < run.firstIndex + run.rows.length) ||
     (firstSelected !== undefined && run.rows.includes(firstSelected));
   const isMounted = (run: RowRun) =>
-    !isLong || mountedRuns.has(run.start) || mustMount(run);
+    !isLong || mountedRuns.has(run.key) || mustMount(run);
   const newlyMounted = isLong
     ? laidOut
         .flatMap(({ runs }) => runs)
-        .filter((run) => mustMount(run) && !mountedRuns.has(run.start))
+        .filter((run) => mustMount(run) && !mountedRuns.has(run.key))
     : [];
-  if (newlyMounted.length > 0) mountRuns(newlyMounted.map((run) => run.start));
+  if (newlyMounted.length > 0) mountRuns(newlyMounted.map((run) => run.key));
 
   return (
     <>
@@ -759,9 +759,9 @@ function Rows({
           if (!isMounted(run))
             return [
               <UnmountedRows
-                key={`unmounted:${run.start}`}
+                key={`unmounted:${run.key}`}
                 rows={run.rows}
-                onNear={() => mountRuns([run.start])}
+                onNear={() => mountRuns([run.key])}
               />,
             ];
           return run.rows.map((row, offset) => {
