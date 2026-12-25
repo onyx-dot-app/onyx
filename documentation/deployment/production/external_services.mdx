@@ -83,6 +83,7 @@ The chart sets `POSTGRES_HOST`, `REDIS_HOST`, `OPENSEARCH_HOST`, and `S3_ENDPOIN
   <Accordion title="PostgreSQL">
     - The database user must be able to create tables. The API server runs database migrations when it starts.
     - For TLS with certificate verification, set `postgresTls.enabled: true` and give the CA in `postgresTls.caSecretName` or `postgresTls.caConfigMapName`.
+    - Turn off just-in-time (JIT) compilation, because it makes some Onyx queries slower. Connect as the Onyx database user, run `ALTER ROLE CURRENT_USER SET jit = off;`, and restart Onyx. If you use PgBouncer, also run its `RECONNECT` command, because the setting applies only to new connections.
     - For Amazon RDS, see the [RDS guide](/deployment/cloud/aws/rds).
     - For Cloud SQL for PostgreSQL, set `POSTGRES_DB` to the database you created. If you do not, Onyx uses the `postgres` database. See the [GCP guide](/deployment/cloud/gcp#gke-with-terraform).
   </Accordion>
