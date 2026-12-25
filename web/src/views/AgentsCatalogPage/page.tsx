@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent,
 } from "react";
 import { useTranslations } from "next-intl";
 import { AgentViewer } from "@/lib/agents/components";
@@ -56,11 +57,21 @@ export default function AgentsCatalogPage() {
   );
 
   const { filtered, filterButton } = useAgentsFilters(nonBuiltinAgents);
-  const search = useSearchableGrid({
+  const grid = useSearchableGrid({
     query: searchQuery,
     setQuery: setSearchQuery,
     itemSelector: CUSTOMIZE_ITEM_SELECTOR,
   });
+  const search = {
+    ...grid,
+    onSearchKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
+      // Until the list follows the text, its first row can be one that the
+      // search is about to remove, and focus would go with it.
+      const entersList = event.key === "Enter" || event.key === "ArrowDown";
+      if (entersList && listQuery !== searchQuery) event.preventDefault();
+      else grid.onSearchKeyDown(event);
+    },
+  };
   const { gridRef } = search;
 
   const visible = useMemo(() => {

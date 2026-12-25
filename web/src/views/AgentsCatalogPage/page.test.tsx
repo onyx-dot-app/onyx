@@ -1,4 +1,11 @@
-import { render, screen, setupUser } from "@tests/setup/test-utils";
+import { flushSync } from "react-dom";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  setupUser,
+} from "@tests/setup/test-utils";
 import type { MinimalAgent } from "@/lib/agents/types";
 import AgentsCatalogPage from "@/views/AgentsCatalogPage/page";
 
@@ -72,4 +79,22 @@ test("a row's menu opens the details of its own agent", async () => {
   await user.click(screen.getByRole("menuitem", { name: "View details" }));
 
   expect(screen.getByText("Details of 7")).toBeInTheDocument();
+});
+
+test("Enter moves to the first row only once the list shows the search", async () => {
+  const user = setupUser();
+  render(<AgentsCatalogPage />);
+  const search = screen.getByRole("searchbox");
+
+  // Both keys arrive before the deferred list renders.
+  act(() => {
+    fireEvent.change(search, { target: { value: "agent 7" } });
+    flushSync(() => {});
+    fireEvent.keyDown(search, { key: "Enter" });
+  });
+  expect(screen.getAllByTestId("AgentRow")).toHaveLength(1);
+  expect(search).toHaveFocus();
+
+  await user.keyboard("{Enter}");
+  expect(screen.getByRole("button", { name: /^Agent 7/ })).toHaveFocus();
 });
