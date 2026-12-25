@@ -1,3 +1,4 @@
+import asyncio
 import queue
 import threading
 from collections.abc import Callable, Iterator
@@ -6,6 +7,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from anyio import to_thread
 
 from ee.onyx.server.gateway import api, stream_bridge
 from ee.onyx.server.gateway.stream_bridge import (
@@ -21,6 +23,8 @@ from onyx.llm.model_response import (
 )
 from onyx.llm.models import ReasoningEffort, Usage
 from onyx.tracing.flows import LLMFlow
+from tests.unit.ee.onyx.server.gateway.stream_reader import read_frames
+from tests.unit.stream_waits import BodyWaits
 
 
 def _chunk(usage: Usage | None = None) -> ModelResponseStream:
@@ -248,3 +252,68 @@ def test_a_name_that_does_not_resolve_is_an_upstream_error() -> None:
         raise HostnameResolutionError("unknown")
 
     assert emit_error.call_args.kwargs["error_type"] == "upstream_error"
+
+
+def test_quiet_gateway_streams_hold_no_thread() -> None:
+    """More open streams than the pool has threads, all waiting on a model."""
+    answer = threading.Event()
+
+    def worker(*, out: "queue.Queue[Any]", cancelled: threading.Event) -> None:
+        stream_bridge._put_stream_item(out, "data: first\n\n", cancelled)
+        answer.wait(10)
+        stream_bridge._put_stream_item(out, "data: last\n\n", cancelled)
+        stream_bridge._put_stream_item(out, stream_bridge._STREAM_END, cancelled)
+
+    async def read() -> tuple[float, list[list[str]]]:
+        limiter = to_thread.current_default_thread_limiter()
+        bodies = [
+            stream_bridge._sse_response(worker, {}).body_iterator.__aiter__()
+            for _ in range(int(limiter.total_tokens) + 5)
+        ]
+
+        async def rest(body: Any) -> list[str]:
+            return ["".join([chunk async for chunk in body])]
+
+        first = [str(await anext(body)) for body in bodies]
+        with BodyWaits(len(bodies)) as waits:
+            tasks = [asyncio.create_task(rest(body)) for body in bodies]
+            await waits.reached()
+            held = limiter.borrowed_tokens
+        answer.set()
+        frames = await asyncio.gather(*tasks)
+        return held, [[one, *more] for one, more in zip(first, frames, strict=True)]
+
+    held, frames = asyncio.run(read())
+    assert held == 0
+    assert frames == [["data: first\n\n", "data: last\n\n"]] * len(frames)
+
+
+def test_a_worker_that_dies_ends_the_stream() -> None:
+    def worker(*, out: "queue.Queue[Any]", cancelled: threading.Event) -> None:
+        stream_bridge._put_stream_item(out, "data: sent\n\n", cancelled)
+        raise RuntimeError("outside the guard")
+
+    with patch.object(threading, "excepthook"):
+        frames = list(read_frames(stream_bridge._run_bridged_stream(worker, {})))
+    assert frames == ["data: sent\n\n"]
+
+
+def test_a_reader_that_stops_reading_stops_the_worker_at_the_queue_limit() -> None:
+    sent: list[int] = []
+    full = threading.Event()
+    ended = threading.Event()
+
+    def worker(*, out: "queue.Queue[Any]", cancelled: threading.Event) -> None:
+        while stream_bridge._put_stream_item(out, "data: x\n\n", cancelled):
+            sent.append(1)
+            if out.full():
+                full.set()
+        ended.set()
+
+    frames = read_frames(stream_bridge._run_bridged_stream(worker, {}))
+    next(frames)
+    assert full.wait(10)
+    # The queue, and at most one step that the reader took.
+    assert len(sent) < 5_000
+    frames.close()
+    assert ended.wait(10)
