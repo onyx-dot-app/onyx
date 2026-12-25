@@ -4,6 +4,8 @@ import pytest
 
 from onyx.tools.tool_implementations.sandbox import patch
 from onyx.tools.tool_implementations.sandbox.patch import PatchError, edit_text
+from onyx.utils import text_edit
+from onyx.utils.text_edit import TextEditError, TextEditErrorCode
 
 NOT_FOUND = "String to replace not found in file.\nString: "
 
@@ -82,6 +84,7 @@ def test_edit_text(
     [
         pytest.param("a\n", "b", "c", NOT_FOUND + "b", id="not_found"),
         pytest.param("x x\n", "x", "y", _matches(2, "x"), id="not_unique"),
+        pytest.param("aaa\n", "aa", "b", _matches(2, "aa"), id="overlapping_places"),
         pytest.param(
             # Trailing whitespace is text: no match, never a wrong edit.
             "x = 10\n",
@@ -130,6 +133,38 @@ def test_edit_text_errors(
     assert str(error.value) == message
 
 
+def test_an_ambiguous_edit_gives_its_code_and_places() -> None:
+    with pytest.raises(TextEditError) as error:
+        text_edit.edit_text("a\r\nab ab\n", "ab", "x", False, max_bytes=100)
+    assert error.value.code == TextEditErrorCode.MULTIPLE_MATCHES
+    assert error.value.match_count == 2
+    assert error.value.match_spans == ((3, 5), (6, 8))
+    with pytest.raises(TextEditError) as missing:
+        text_edit.edit_text("a\n", "b", "x", False, max_bytes=100)
+    assert missing.value.code == TextEditErrorCode.NOT_FOUND
+
+
+def test_places_that_overlap_across_crlf_get_their_spans_in_the_original() -> None:
+    with pytest.raises(TextEditError) as error:
+        text_edit.edit_text("a\r\na\r\na\r\na", "a\na\na", "x", False, max_bytes=100)
+    assert error.value.match_spans == ((0, 7), (3, 10))
+
+
+def test_a_count_past_the_kept_places_is_a_lower_bound() -> None:
+    # 5 places that do not overlap, 41 that do.
+    original, old = "a" * 50, "a" * 10
+    with pytest.raises(TextEditError) as error:
+        text_edit.edit_text(original, old, "x", False, max_bytes=100)
+    kept = text_edit.KEPT_MATCH_SPANS
+    assert str(error.value).startswith(f"Found at least {kept + 1} matches")
+    assert error.value.match_count == kept + 1
+    assert len(error.value.match_spans) == kept
+
+
+def test_replace_all_replaces_places_that_do_not_overlap() -> None:
+    assert text_edit.edit_text("aaa", "aa", "b", True, max_bytes=100) == "ba"
+
+
 def test_an_edit_that_would_make_the_file_too_large_fails() -> None:
     original = "a" * 1024
     with pytest.raises(PatchError) as error:
@@ -145,6 +180,7 @@ def test_an_edit_that_would_make_the_file_too_large_fails() -> None:
     [
         pytest.param("\n" * 1_000_000, "\n" * 2_000 + "x", "y", id="line_breaks"),
         pytest.param("a" * 1_000_000, "a" * 10_000 + "b", "", id="removal"),
+        pytest.param("a" * 1_000_000, "a" * 10_000, "b", id="overlapping_places"),
     ],
 )
 def test_the_search_time_is_linear_in_the_file_size(
