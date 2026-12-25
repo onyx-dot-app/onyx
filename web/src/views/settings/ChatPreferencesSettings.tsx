@@ -101,18 +101,22 @@ export default function ChatPreferencesSettings() {
 
   return (
     <Section gap={8}>
-      {/* The gap of InputVertical between a title row and its input. */}
+      {/* The title is 0.75rem above the text area, as a section title is
+          above its card: 0.5rem of padding and the 0.25rem gap. The count
+          sits at the bottom of the row, 0.25rem above the text area. */}
       <Section gap={1} alignItems="start">
         <Section
           flexDirection="row"
           justifyContent="between"
-          alignItems="center"
+          alignItems="end"
           gap={2}
         >
-          <Content
-            font="main-content-emphasis"
-            title={t("personalPreferences.title")}
-          />
+          <Section width="fit" padding={[0, 0, 2, 0]}>
+            <Content
+              font="main-content-emphasis"
+              title={t("personalPreferences.title")}
+            />
+          </Section>
           <CharacterCount
             value={personalizationValues.user_preferences}
             limit={500}
