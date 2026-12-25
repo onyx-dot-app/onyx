@@ -15628,6 +15628,11 @@
     },
     "inputColor": {
       "pick": "选择颜色"
+    },
+    "characterCount": {
+      "count": "（{count}/{limit} 个字符）",
+      "limitReached": "已达到 {limit} 个字符的上限。",
+      "over": "文本超出了 {limit} 个字符的上限。"
     }
   },
   "settings": {
@@ -16063,7 +16068,7 @@
     "usage": {
       "budget": {
         "limit": "上限 {amount}",
-        "none": "未设置预算",
+        "none": "未设置预算。",
         "remaining": "剩余 {amount}",
         "resetsOn": "{date} 重置",
         "title": "预算"

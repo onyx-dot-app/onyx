@@ -15628,6 +15628,11 @@
     },
     "inputColor": {
       "pick": "اختر لونًا"
+    },
+    "characterCount": {
+      "count": "({count}/{limit} حرف)",
+      "limitReached": "تم بلوغ الحد الأقصى وهو {limit} حرف.",
+      "over": "النص يتجاوز الحد الأقصى وهو {limit} حرف."
     }
   },
   "settings": {
@@ -16063,7 +16068,7 @@
     "usage": {
       "budget": {
         "limit": "الحد {amount}",
-        "none": "لا ميزانية معيّنة",
+        "none": "لا ميزانية معيّنة.",
         "remaining": "المتبقي {amount}",
         "resetsOn": "يُعاد الضبط في {date}",
         "title": "الميزانية"

@@ -109,6 +109,11 @@ export default function OpalStringsBridge({
       selectAnItemToContinue: t("table.selectAnItemToContinue"),
       singleItemSelected: t("table.singleItemSelected"),
       selectedItemCount: (count) => t("table.selectedItemCount", { count }),
+      characterCount: (count, limit) =>
+        t("characterCount.count", { count, limit }),
+      characterCountLimitReached: (limit) =>
+        t("characterCount.limitReached", { limit }),
+      characterCountOver: (limit) => t("characterCount.over", { limit }),
       imageUpload: t("inputImage.upload"),
       imageEdit: t("inputImage.edit"),
       imageEditButton: t("inputImage.editButton"),

@@ -15628,6 +15628,11 @@
     },
     "inputColor": {
       "pick": "색상 선택"
+    },
+    "characterCount": {
+      "count": "({count}/{limit}자)",
+      "limitReached": "{limit}자 제한에 도달했습니다.",
+      "over": "텍스트가 {limit}자 제한을 초과했습니다."
     }
   },
   "settings": {
@@ -16063,7 +16068,7 @@
     "usage": {
       "budget": {
         "limit": "한도 {amount}",
-        "none": "설정된 예산 없음",
+        "none": "설정된 예산 없음.",
         "remaining": "{amount} 남음",
         "resetsOn": "{date}에 재설정",
         "title": "예산"

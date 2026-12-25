@@ -119,7 +119,7 @@
     },
     "connections": {
       "cancel": "Cancel",
-      "title": "Connected apps",
+      "title": "Connected Apps",
       "description": "Apps you have allowed to search Onyx.",
       "empty": "No connected apps.",
       "loading": "Loading connected apps...",
@@ -15628,6 +15628,11 @@
     },
     "inputColor": {
       "pick": "Pick a color"
+    },
+    "characterCount": {
+      "count": "({count}/{limit} characters)",
+      "limitReached": "The limit of {limit} characters is reached.",
+      "over": "The text is over the limit of {limit} characters."
     }
   },
   "settings": {
@@ -15911,7 +15916,7 @@
       "accessToken": {
         "button": "New token",
         "description": "Create a scoped token before you connect an application.",
-        "title": "Access token"
+        "title": "Access Token"
       },
       "copyButton": {
         "copied": "Copied",
@@ -16063,7 +16068,7 @@
     "usage": {
       "budget": {
         "limit": "{amount} limit",
-        "none": "No budget set",
+        "none": "No budget set.",
         "remaining": "{amount} remaining",
         "resetsOn": "Resets on {date}",
         "title": "Budget"

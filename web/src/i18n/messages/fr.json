@@ -15628,6 +15628,11 @@
     },
     "inputColor": {
       "pick": "Choisir une couleur"
+    },
+    "characterCount": {
+      "count": "({count}/{limit} caractères)",
+      "limitReached": "La limite de {limit} caractères est atteinte.",
+      "over": "Le texte dépasse la limite de {limit} caractères."
     }
   },
   "settings": {
@@ -16063,7 +16068,7 @@
     "usage": {
       "budget": {
         "limit": "Limite de {amount}",
-        "none": "Aucun budget défini",
+        "none": "Aucun budget défini.",
         "remaining": "{amount} restant",
         "resetsOn": "Réinitialisation le {date}",
         "title": "Budget"

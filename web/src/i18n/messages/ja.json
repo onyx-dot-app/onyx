@@ -15628,6 +15628,11 @@
     },
     "inputColor": {
       "pick": "色を選択"
+    },
+    "characterCount": {
+      "count": "（{count}/{limit} 文字）",
+      "limitReached": "上限の {limit} 文字に達しました。",
+      "over": "テキストが上限の {limit} 文字を超えています。"
     }
   },
   "settings": {
@@ -16063,7 +16068,7 @@
     "usage": {
       "budget": {
         "limit": "上限 {amount}",
-        "none": "予算が設定されていません",
+        "none": "予算が設定されていません。",
         "remaining": "残り {amount}",
         "resetsOn": "{date} にリセット",
         "title": "予算"

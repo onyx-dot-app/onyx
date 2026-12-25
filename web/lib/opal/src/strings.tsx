@@ -115,6 +115,12 @@ export type OpalStrings = {
   selectAnItemToContinue: string;
   singleItemSelected: string;
   selectedItemCount: (count: number) => string;
+  /** CharacterCount's text, e.g. "(12/500 characters)". */
+  characterCount: (count: number, limit: number) => string;
+  /** CharacterCount's message to a screen reader when the text reaches the limit. */
+  characterCountLimitReached: (limit: number) => string;
+  /** CharacterCount's message to a screen reader when the text is over the limit. */
+  characterCountOver: (limit: number) => string;
   /** InputImage's button without an image, and with one; "Edit image" is also a row of its menu. */
   imageUpload: string;
   imageEdit: string;
@@ -278,6 +284,11 @@ export const defaultOpalStrings: OpalStrings = {
   singleItemSelected: "Item selected",
   selectedItemCount: (count) =>
     `${count} item${count !== 1 ? "s" : ""} selected`,
+  characterCount: (count, limit) => `(${count}/${limit} characters)`,
+  characterCountLimitReached: (limit) =>
+    `The limit of ${limit} characters is reached.`,
+  characterCountOver: (limit) =>
+    `The text is over the limit of ${limit} characters.`,
   imageUpload: "Upload image",
   imageEdit: "Edit image",
   imageEditButton: "Edit",
