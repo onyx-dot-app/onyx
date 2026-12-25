@@ -2,9 +2,9 @@ from collections.abc import Collection, Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Select, delete, func, not_, select
+from sqlalchemy import ColumnElement, Select, delete, func, not_, or_, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session, aliased, selectinload
+from sqlalchemy.orm import Session, selectinload
 
 from onyx.access.hierarchy_access import get_user_external_group_ids
 from onyx.auth.permission_projection import persona_permissions
@@ -107,39 +107,58 @@ def get_default_behavior_persona(
     return db_session.scalars(stmt).first()
 
 
+def _shared_with_user(
+    user: User,
+    permission: PersonaSharePermission | None = None,
+    persona_id: int | None = None,
+) -> ColumnElement[bool]:
+    """A persona__user row for the user, or a persona__user_group row for one of
+    the user's groups. With ``permission``, only rows at that level.
+
+    IN subqueries, not joins: a join gives one row for each member of each share
+    group. Correlated EXISTS subqueries make the planner price a long list above
+    ``jit_above_cost``. ``persona_id`` keeps a check of one persona on the
+    primary keys; neither table has an index that starts with the grantee."""
+    user_shares = select(Persona__User.persona_id).where(
+        Persona__User.user_id == user.id
+    )
+    group_shares = select(Persona__UserGroup.persona_id).where(
+        Persona__UserGroup.user_group_id.in_(
+            select(User__UserGroup.user_group_id).where(
+                User__UserGroup.user_id == user.id
+            )
+        )
+    )
+    if permission is not None:
+        user_shares = user_shares.where(Persona__User.permission == permission)
+        group_shares = group_shares.where(Persona__UserGroup.permission == permission)
+    if persona_id is not None:
+        user_shares = user_shares.where(Persona__User.persona_id == persona_id)
+        group_shares = group_shares.where(Persona__UserGroup.persona_id == persona_id)
+    return or_(Persona.id.in_(user_shares), Persona.id.in_(group_shares))
+
+
 def _add_user_filters(
-    stmt: Select[tuple[Persona]], user: User, get_editable: bool = True
+    stmt: Select[tuple[Persona]],
+    user: User,
+    get_editable: bool = True,
+    persona_id: int | None = None,
 ) -> Select[tuple[Persona]]:
+    """Limits ``stmt`` to the personas the user may use, or may edit. Adds no
+    joins, so it adds no duplicate rows. Pass ``persona_id`` when ``stmt``
+    selects only that persona."""
     if has_global_permission(user, Permission.MANAGE_AGENTS):
         return stmt
     if not get_editable and has_global_permission(user, Permission.READ_AGENTS):
         return stmt
 
-    stmt = stmt.distinct()
-    Persona__UG = aliased(Persona__UserGroup)
-    User__UG = aliased(User__UserGroup)
-    """
-    Join chain: Persona -> Persona__UserGroup (group share rows) ->
-    User__UserGroup (membership in the share group), plus direct
-    Persona__User share rows.
-    """
-    stmt = (
-        stmt.outerjoin(Persona__UG)
-        .outerjoin(
-            User__UserGroup,
-            User__UserGroup.user_group_id == Persona__UG.user_group_id,
-        )
-        .outerjoin(
-            Persona__User,
-            Persona__User.persona_id == Persona.id,
-        )
-    )
-
     # Anonymous users only see public Personas
     if user.is_anonymous:
         return stmt.where(Persona.is_public == True)  # noqa: E712
 
-    user_group_ids = select(User__UG.user_group_id).where(User__UG.user_id == user.id)
+    user_group_ids = select(User__UserGroup.user_group_id).where(
+        User__UserGroup.user_id == user.id
+    )
 
     # Owner: the owning user, or any member of the owning group
     owner_clause = (Persona.user_id == user.id) | (
@@ -148,17 +167,13 @@ def _add_user_filters(
 
     if get_editable:
         where_clause = owner_clause
-        # EDITOR-level direct share
-        where_clause |= (Persona__User.user_id == user.id) & (
-            Persona__User.permission == PersonaSharePermission.EDITOR
-        )
-        # EDITOR-level group share (any member of the share group)
-        where_clause |= (User__UserGroup.user_id == user.id) & (
-            Persona__UG.permission == PersonaSharePermission.EDITOR
-        )
         # Org-wide edit
         where_clause |= (Persona.is_public == True) & (  # noqa: E712
             Persona.public_permission == PersonaSharePermission.EDITOR
+        )
+        # EDITOR-level direct or group share (any member of the share group)
+        where_clause |= _shared_with_user(
+            user, PersonaSharePermission.EDITOR, persona_id
         )
         # Scoped group manager: PRIVATE agents whose every group they manage
         # (empty managed subquery for a non-manager → contributes no rows).
@@ -170,10 +185,11 @@ def _add_user_filters(
             managed_subq=scoped_group_ids_subquery(user),
         )
     else:
-        where_clause = User__UserGroup.user_id == user.id
-        where_clause |= Persona.is_public == True  # noqa: E712
-        where_clause |= Persona__User.user_id == user.id
-        where_clause |= owner_clause
+        where_clause = (
+            owner_clause
+            | (Persona.is_public == True)  # noqa: E712
+            | _shared_with_user(user, persona_id=persona_id)
+        )
 
     return stmt.where(where_clause)
 
@@ -192,7 +208,9 @@ def fetch_persona_by_id_for_user(
     stmt = select(Persona).where(Persona.id == persona_id).distinct()
     if not include_deleted:
         stmt = stmt.where(Persona.deleted.is_(False))
-    stmt = _add_user_filters(stmt=stmt, user=user, get_editable=get_editable)
+    stmt = _add_user_filters(
+        stmt=stmt, user=user, get_editable=get_editable, persona_id=persona_id
+    )
     persona = db_session.scalars(stmt).one_or_none()
     if not persona:
         raise OnyxError(
@@ -213,6 +231,7 @@ def get_best_persona_id_for_user(
             # We don't want to filter by editable here, we just want to see if the
             # persona is usable by the user
             get_editable=False,
+            persona_id=persona_id,
         )
         persona = db_session.scalars(stmt).one_or_none()
         if persona:
@@ -498,7 +517,9 @@ def is_persona_editable_by_user(
     """Non-raising editability check via the same get_editable filter the edit affordance
     should reflect (superset: owner ∪ EDITOR-share ∪ managed-scope)."""
     stmt = select(Persona).where(Persona.id == persona_id).distinct()
-    stmt = _add_user_filters(stmt=stmt, user=user, get_editable=True)
+    stmt = _add_user_filters(
+        stmt=stmt, user=user, get_editable=True, persona_id=persona_id
+    )
     return db_session.scalars(stmt).one_or_none() is not None
 
 
@@ -1091,6 +1112,7 @@ def get_minimal_persona_snapshots_for_user(
             Document.parent_hierarchy_node
         ),
         selectinload(Persona.user).options(*SKIP_USER_PERMISSIONS),
+        selectinload(Persona.user_files),
         # groups feeds the per-agent edit affordance (persona_edit_within_scope);
         # eager-load it so stamping the page's permissions isn't an N+1.
         selectinload(Persona.groups),
@@ -1239,6 +1261,7 @@ def get_minimal_persona_snapshots_paginated(
         selectinload(Persona.labels),
         selectinload(Persona.document_sets).options(*DOCUMENT_SET_SUMMARY_LOADS),
         selectinload(Persona.user).options(*SKIP_USER_PERMISSIONS),
+        selectinload(Persona.user_files),
         # groups feeds the per-agent edit affordance (persona_edit_within_scope);
         # eager-load it so stamping the page's permissions isn't an N+1.
         selectinload(Persona.groups),
@@ -2018,14 +2041,7 @@ def get_persona_by_id(
     is_for_edit: bool = True,  # NOTE: assume true for safety
     user_group_ids: set[int] | None = None,
 ) -> Persona:
-    persona_stmt = (
-        select(Persona)
-        .distinct()
-        .outerjoin(Persona.groups)
-        .outerjoin(Persona.users)
-        .outerjoin(UserGroup.user_group_relationships)
-        .where(Persona.id == persona_id)
-    )
+    persona_stmt = select(Persona).where(Persona.id == persona_id)
 
     if not include_deleted:
         persona_stmt = persona_stmt.where(Persona.deleted.is_(False))
@@ -2059,11 +2075,8 @@ def get_persona_by_id(
     if owner_group_ids:
         or_conditions |= Persona.owner_group_id.in_(owner_group_ids)
     if not is_for_edit:
-        # if the user is in a group related to the persona
-        or_conditions |= User__UserGroup.user_id == user.id
-        # if the user is in the .users of the persona
-        or_conditions |= User.id == user.id
         or_conditions |= Persona.is_public == True  # noqa: E712
+        or_conditions |= _shared_with_user(user, persona_id=persona_id)
 
     persona_stmt = persona_stmt.where(or_conditions)
     result = db_session.execute(persona_stmt)
@@ -2308,7 +2321,9 @@ def user_can_access_persona(
         True if user can access the persona, False otherwise
     """
     stmt = select(Persona).where(Persona.id == persona_id, Persona.deleted.is_(False))
-    stmt = _add_user_filters(stmt, user, get_editable=get_editable)
+    stmt = _add_user_filters(
+        stmt, user, get_editable=get_editable, persona_id=persona_id
+    )
     return db_session.scalar(stmt) is not None
 
 
