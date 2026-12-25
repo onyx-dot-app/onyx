@@ -146,11 +146,23 @@ repos:
       - id: ty
         name: ty
         language: system
-        entry: uv run --no-active
+        # Skips the check when it already passed on the same files. CI always
+        # runs it. `typescript-check` and `oxlint` work the same way.
+        entry: python3 backend/lint/run_once.py
         # Checks the whole backend, so a change also fails on the callers in
         # files that the commit does not touch. `[tool.ty.src]` in pyproject
         # sets the scope and the excludes.
-        args: ["ty", "check"]
+        args:
+          - --input=backend
+          - --input=pyproject.toml
+          - --input=uv.lock
+          - --stamp=.venv/lib/python*/site-packages
+          - --
+          - uv
+          - run
+          - --no-active
+          - ty
+          - check
         pass_filenames: false
         types_or: [python]
         files: ^backend/
@@ -200,11 +212,28 @@ repos:
       - id: typescript-check
         name: TypeScript type check and coverage
         language: system
-        entry: uv run --no-active
+        entry: python3 backend/lint/run_once.py
         # Type-checks web/ with TypeScript 7 and fails when a web/ directory
         # drops below its type coverage floor in web/.type-coverage-baseline.yaml.
         # Raise the floors with `ods type-coverage typescript --update`.
-        args: ["--frozen", "--only-group", "ods", "ods", "type-coverage", "typescript", "--check"]
+        args:
+          - --input=web
+          # pyproject.toml pins ods.
+          - --input=pyproject.toml
+          - --stamp=web/node_modules
+          - --stamp=web/node_modules/.bun
+          - --stamp=web/lib/*/dist
+          - --
+          - uv
+          - run
+          - --no-active
+          - --frozen
+          - --only-group
+          - ods
+          - ods
+          - type-coverage
+          - typescript
+          - --check
         pass_filenames: false
         files: ^web/(.*\.(ts|tsx)|src/i18n/messages/.*\.json|package\.json|bun\.lock|tsconfig.*\.json|\.type-coverage-baseline\.yaml)$
       - id: zizmor
@@ -624,7 +653,7 @@ repos:
 
       - id: oxlint
         name: oxlint
-        entry: bash -c 'cd web && bun run oxlint'
+        entry: python3 backend/lint/run_once.py --input=web --stamp=web/node_modules --stamp=web/node_modules/.bun -- bash -c 'cd web && bun run oxlint'
         language: system
         pass_filenames: false
         types_or: [javascript, ts, tsx]
