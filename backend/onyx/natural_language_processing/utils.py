@@ -16,7 +16,7 @@ TRIM_SEP_PAT = "\n... {n} tokens removed...\n"
 # do: p50k_base merges line breaks with the text after them. Do not add a name here
 # before test_token_count_shortcuts.py passes for it.
 _ADDITIVE_ENCODINGS = frozenset({"cl100k_base", "o200k_base"})
-_ADDITIVE_HF_TOKENIZERS = frozenset(
+ADDITIVE_HF_TOKENIZERS = frozenset(
     {
         "ibm-granite/granite-embedding-97m-multilingual-r2",
         "voyageai/voyage-4-nano",
@@ -111,7 +111,7 @@ class HuggingFaceTokenizer(BaseTokenizer):
         # server truncates embedding input with its own tokenizer.
         self.encoder.no_truncation()
         self.encoder.no_padding()
-        self.counts_add_up_at_cuts = model_name in _ADDITIVE_HF_TOKENIZERS
+        self.counts_add_up_at_cuts = model_name in ADDITIVE_HF_TOKENIZERS
 
     def _safer_encode(self, string: str) -> Encoding:
         """
@@ -270,14 +270,25 @@ def _counts_add_up(text: str, tokenizer: BaseTokenizer) -> bool:
     )
 
 
+def _count_part(text: str, tokenizer: BaseTokenizer, token_limit: int) -> int:
+    # tiktoken overflows its stack on a long run, so slice. An OpenAI token has at
+    # most 128 bytes: a full slice alone has more than 3,900 tokens, far above a
+    # chunk limit. HuggingFace has no such floor (WordPiece makes one token of a
+    # long word) and no overflow, so a slice could change the result there.
+    if isinstance(tokenizer, TiktokenTokenizer):
+        return count_tokens(text, tokenizer, token_limit)
+    return len(tokenizer.encode(text))
+
+
 _COUNT_WINDOW_CHARS = 4096
 
 
 def count_tokens_up_to(text: str, tokenizer: BaseTokenizer, token_limit: int) -> int:
     """The exact token count of ``text`` if it is at most ``token_limit``, else some
-    number above ``token_limit``. Reads only the start of a text that is too long."""
+    number above ``token_limit``. Reads only the start of a text that is too long.
+    ``token_limit`` is a chunk limit: at most a few thousand tokens."""
     if len(text) <= _COUNT_WINDOW_CHARS or not _counts_add_up(text, tokenizer):
-        return len(tokenizer.encode(text))
+        return _count_part(text, tokenizer, token_limit)
 
     total = 0
     start = 0
@@ -287,11 +298,11 @@ def count_tokens_up_to(text: str, tokenizer: BaseTokenizer, token_limit: int) ->
         if cut is None:
             window *= 4
             continue
-        total += len(tokenizer.encode(cut.group()))
+        total += _count_part(cut.group(), tokenizer, token_limit - total)
         if total > token_limit:
             return total
         start = cut.end()
-    return total + len(tokenizer.encode(text[start:]))
+    return total + _count_part(text[start:], tokenizer, token_limit - total)
 
 
 def count_joined_tokens(

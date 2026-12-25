@@ -13,7 +13,7 @@ from onyx.indexing import chunker as chunker_module
 from onyx.indexing.chunker import Chunker
 from onyx.indexing.models import DocAwareChunk
 from onyx.natural_language_processing.utils import (
-    _ADDITIVE_HF_TOKENIZERS,
+    ADDITIVE_HF_TOKENIZERS,
     BaseTokenizer,
     HuggingFaceTokenizer,
     TiktokenTokenizer,
@@ -32,7 +32,7 @@ _PIECES = (
 
 @pytest.fixture(
     scope="module",
-    params=["text-embedding-3-small", "gpt-4o", *sorted(_ADDITIVE_HF_TOKENIZERS)],
+    params=["text-embedding-3-small", "gpt-4o", *sorted(ADDITIVE_HF_TOKENIZERS)],
 )
 def tokenizer(request: pytest.FixtureRequest) -> BaseTokenizer:
     if "/" in request.param:
@@ -81,6 +81,22 @@ def test_joined_and_limited_counts_are_exact(tokenizer: BaseTokenizer) -> None:
         for limit in (0, 512, exact - 1, exact, exact + 1):
             count = count_tokens_up_to(text, tokenizer, limit)
             assert count == exact if exact <= limit else limit < count <= exact
+
+
+@pytest.mark.parametrize("model_name", ["gpt-4o", "text-davinci-003"])
+def test_long_run_does_not_overflow_the_openai_tokenizer(model_name: str) -> None:
+    assert count_tokens_up_to(" " * 2_000_000, TiktokenTokenizer(model_name), 512) > 512
+
+
+@pytest.mark.parametrize(
+    "model_name", ["nomic-ai/nomic-embed-text-v1", "intfloat/multilingual-e5-small"]
+)
+def test_text_above_the_slice_size_keeps_its_huggingface_count(model_name: str) -> None:
+    """The whole text has few tokens, but its slices can have many."""
+    tokenizer = HuggingFaceTokenizer(model_name)
+    for text in ("x" * 499_950 + "y" * 100, "中" * 600_000 + "\ud800"):
+        exact = len(tokenizer.encode(text))
+        assert count_tokens_up_to(text, tokenizer, max(exact, 512)) == exact
 
 
 def test_chunks_match_the_plain_chunker(
