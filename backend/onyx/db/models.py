@@ -1015,6 +1015,7 @@ class MemoryLineSource(Base):
         PGUUID(as_uuid=True),
         ForeignKey("chat_session.id", ondelete="CASCADE"),
         nullable=True,
+        index=True,
     )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -1328,7 +1329,7 @@ class ChatMessage__SearchDoc(Base):
         ForeignKey("chat_message.id", ondelete="CASCADE"), primary_key=True
     )
     search_doc_id: Mapped[int] = mapped_column(
-        ForeignKey("search_doc.id", ondelete="CASCADE"), primary_key=True
+        ForeignKey("search_doc.id", ondelete="CASCADE"), primary_key=True, index=True
     )
 
 
@@ -1339,7 +1340,7 @@ class ToolCall__SearchDoc(Base):
         ForeignKey("tool_call.id", ondelete="CASCADE"), primary_key=True
     )
     search_doc_id: Mapped[int] = mapped_column(
-        ForeignKey("search_doc.id", ondelete="CASCADE"), primary_key=True
+        ForeignKey("search_doc.id", ondelete="CASCADE"), primary_key=True, index=True
     )
     # The order the tool call returned this doc in. Rows saved before the
     # column existed have none.
@@ -4321,6 +4322,18 @@ class ChatMessage(Base):
         # failed-session check, retention/GC deletes and the cascade delete of
         # a session's messages), which otherwise seq-scan chat_message.
         Index("ix_chat_message_chat_session_id", "chat_session_id"),
+        # A message delete checks both self-references. Without an index, each
+        # check scans the table.
+        Index(
+            "ix_chat_message_latest_child_message_id",
+            "latest_child_message_id",
+            postgresql_where=text("latest_child_message_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_chat_message_preferred_response_id",
+            "preferred_response_id",
+            postgresql_where=text("preferred_response_id IS NOT NULL"),
+        ),
     )
 
     # Optional: the column stays SERIAL, so inserts keep the server default.
@@ -4729,6 +4742,13 @@ class ToolCall(Base):
     """Invocation arguments and their recorded output, with related search documents."""
 
     __tablename__ = "tool_call"
+    __table_args__ = (
+        Index(
+            "ix_tool_call_parent_tool_call_id",
+            "parent_tool_call_id",
+            postgresql_where=text("parent_tool_call_id IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
 
@@ -4748,7 +4768,9 @@ class ToolCall(Base):
         nullable=True,
     )
     chat_session_id: Mapped[UUID] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("chat_session.id", ondelete="CASCADE")
+        PGUUID(as_uuid=True),
+        ForeignKey("chat_session.id", ondelete="CASCADE"),
+        index=True,
     )
 
     # If this is not None, it's a top level tool call from the user message
@@ -4923,7 +4945,7 @@ class DocumentRetrievalFeedback(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     chat_message_id: Mapped[int | None] = mapped_column(
-        ForeignKey("chat_message.id", ondelete="SET NULL"), nullable=True
+        ForeignKey("chat_message.id", ondelete="SET NULL"), nullable=True, index=True
     )
     document_id: Mapped[str] = mapped_column(ForeignKey("document.id"))
     # How high up this document is in the results, 1 for first
