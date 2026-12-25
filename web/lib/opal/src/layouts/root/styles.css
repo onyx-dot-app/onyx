@@ -1,7 +1,7 @@
 @reference "#reference.css";
 
-html:has(.opal-root-layout),
-html:has(.opal-root-layout) body {
+html[data-opal-root-layout],
+html[data-opal-root-layout] body {
   height: 100%;
   overflow: hidden;
 }

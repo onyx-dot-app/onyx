@@ -79,89 +79,78 @@ html.onyx-desktop .opal-modal-positioner {
   expanded width, a folded inner is hidden, and a folded column has no width.
   Installed apps keep that script, so a railed sidebar would lose its rail and
   clip its panel. These rules restore the railed layout wherever the script
-  is present; the id in `:has()` outranks the script's selectors.
+  is present. They match its `data-onyx-fullscreen` attribute ("true" or
+  "false"), which every version of the script sets with the style. Do not match
+  the style with `:root:has()`: the browser then restyles the whole page on
+  each DOM change.
 
   With the chat layout the script removes the page's title-bar inset, so the
   traffic lights float over the top-left corner. The rail and the panel then
   keep an empty row at the top for them.
 */
-:root:has(#onyx-desktop-chrome)
+:root[data-onyx-fullscreen]
   :is(.opal-sidebar-root__column, .opal-sidebar-root__overlay)[data-railed] {
   width: calc(
     var(--sidebar-width-folded) + var(--sidebar-width-expanded)
   ) !important;
 }
-:root:has(#onyx-desktop-chrome)
+:root[data-onyx-fullscreen]
   :is(
     .opal-sidebar-root__column,
     .opal-sidebar-root__overlay[data-variant="small"]
   )[data-railed][data-folded="true"] {
   width: var(--sidebar-width-folded) !important;
 }
-:root:has(#onyx-desktop-chrome)
+:root[data-onyx-fullscreen]
   .opal-sidebar-root__overlay[data-variant="mobile"][data-railed][data-folded="true"] {
   width: 0 !important;
 }
-:root:has(#onyx-desktop-chrome)
+:root[data-onyx-fullscreen]
   :is(
     .opal-sidebar-root__column,
     .opal-sidebar-root__overlay[data-variant="small"]
   )[data-railed]:is([data-peek], [data-docking]) {
   overflow: visible !important;
 }
-:root:has(#onyx-desktop-chrome) [data-railed] > .opal-sidebar-root__rail {
+:root[data-onyx-fullscreen] [data-railed] > .opal-sidebar-root__rail {
   width: var(--sidebar-width-folded) !important;
   min-width: var(--sidebar-width-folded) !important;
   visibility: visible !important;
 }
-:root:has(#onyx-desktop-chrome)
+:root[data-onyx-fullscreen]
   .opal-sidebar-root__spacer:has(+ .opal-sidebar-root__overlay[data-railed]) {
   width: var(--sidebar-width-folded) !important;
   min-width: var(--sidebar-width-folded) !important;
 }
-:root:has(#onyx-desktop-chrome)
+:root[data-onyx-fullscreen]
   [data-railed]
   .opal-sidebar-header__railed-brand
   > .opal-sidebar-header__mark {
   display: flex !important;
 }
 
-:root:has(#onyx-desktop-chrome):has(.opal-root-layout):not(
-    [data-onyx-fullscreen="true"]
-  )
-  [data-railed]
-  .opal-sidebar-rail {
+:root[data-onyx-fullscreen="false"] [data-railed] .opal-sidebar-rail {
   padding-top: calc(0.75rem + 30px / var(--onyx-desktop-zoom, 1)) !important;
 }
-:root:has(#onyx-desktop-chrome):has(.opal-root-layout):not(
-    [data-onyx-fullscreen="true"]
-  )
-  [data-railed]
-  .opal-sidebar-header__topbar {
+:root[data-onyx-fullscreen="false"] [data-railed] .opal-sidebar-header__topbar {
   height: auto !important;
   margin-bottom: 0 !important;
   padding-top: calc(0.75rem + 30px / var(--onyx-desktop-zoom, 1)) !important;
 }
-:root:has(#onyx-desktop-chrome):has(
-    .opal-root-layout
-  )[data-onyx-fullscreen="true"]
-  [data-railed]
-  .opal-sidebar-header__topbar {
+:root[data-onyx-fullscreen="true"] [data-railed] .opal-sidebar-header__topbar {
   height: auto !important;
   margin-bottom: 0 !important;
   padding-top: 0.75rem !important;
 }
-:root:has(#onyx-desktop-chrome):not([dir="rtl"])
-  .opal-root-layout:has(.opal-sidebar-root__column[data-railed])
+:root[data-onyx-fullscreen]:not([dir="rtl"])
+  .opal-sidebar-root__column[data-railed]
+  ~ .opal-root-layout__app
   .opal-root-layout__header {
   padding-left: 0 !important;
 }
-:root:has(#onyx-desktop-chrome):not([data-onyx-fullscreen="true"]):not(
-    [dir="rtl"]
-  )
-  .opal-root-layout:has(
-    .opal-sidebar-root__column[data-railed][data-folded="true"]
-  )
+:root[data-onyx-fullscreen="false"]:not([dir="rtl"])
+  .opal-sidebar-root__column[data-railed][data-folded="true"]
+  ~ .opal-root-layout__app
   .opal-root-layout__header {
   padding-left: calc(
     84px / var(--onyx-desktop-zoom, 1) - var(--sidebar-width-folded)
