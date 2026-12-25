@@ -80,7 +80,7 @@ class UsageReportName(BaseModel):
         return (value.strip() or None) if value else None
 
 
-class GenerateUsageReportParams(UsageReportName):
+class GenerateUsageReportParams(BaseModel):
     period_from: str | None = None
     period_to: str | None = None
     report_id: UUID | None = None
@@ -114,7 +114,6 @@ def generate_report(
                 "period_from": params.period_from,
                 "period_to": params.period_to,
                 "report_id": str(report_id),
-                "display_name": params.display_name,
             },
         )
     except Exception:
