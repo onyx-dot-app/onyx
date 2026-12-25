@@ -837,14 +837,11 @@
           "description": "报告在后台生成。准备就绪后会通知你。",
           "name": {
             "title": "名称",
-            "placeholder": "为报告命名（可选）"
+            "placeholder": "为报告命名",
+            "default": "使用报告 {period}"
           },
           "period": {
             "title": "时间段"
-          },
-          "allTime": {
-            "title": "全部时间",
-            "description": "包含全部用量，不限开始和结束日期。"
           },
           "submit": {
             "label": "生成",
@@ -15504,7 +15501,8 @@
       "oneDay": "1天",
       "oneMonth": "1个月",
       "sevenDays": "7天",
-      "threeMonths": "3个月"
+      "threeMonths": "3个月",
+      "allTime": "全部时间"
     },
     "divider": {
       "viewAll": "查看全部"

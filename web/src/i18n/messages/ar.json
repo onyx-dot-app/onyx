@@ -837,14 +837,11 @@
           "description": "يُنشأ التقرير في الخلفية. يصلك إشعار عندما يصبح جاهزًا.",
           "name": {
             "title": "الاسم",
-            "placeholder": "سمِّ التقرير (اختياري)"
+            "placeholder": "سمِّ التقرير",
+            "default": "تقرير الاستخدام {period}"
           },
           "period": {
             "title": "الفترة"
-          },
-          "allTime": {
-            "title": "كل الفترات",
-            "description": "تضمين كل الاستخدام، دون تاريخ بداية أو نهاية."
           },
           "submit": {
             "label": "إنشاء",
@@ -15504,7 +15501,8 @@
       "oneDay": "يوم",
       "oneMonth": "شهر",
       "sevenDays": "7 أيام",
-      "threeMonths": "3 أشهر"
+      "threeMonths": "3 أشهر",
+      "allTime": "كل الوقت"
     },
     "divider": {
       "viewAll": "عرض الكل"

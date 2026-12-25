@@ -9,22 +9,24 @@ import React, {
   useState,
 } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { Form, Formik } from "formik";
+import * as Yup from "yup";
 import useSWR, { useSWRConfig } from "swr";
 import {
   AttachmentItemButton,
   Button,
   Card,
   InputDateRangePicker,
-  InputSwitch,
   InputTypeIn,
   MessageCard,
   Text,
+  rangeForInclusiveDays,
   useCreateModal,
+  type DateRange,
 } from "@opal/components";
 import { useSearchableGrid } from "@opal/hooks";
 import {
   ConfirmationModalLayout,
-  InputHorizontal,
   InputVertical,
   Section,
   toast,
@@ -43,7 +45,6 @@ import { downloadFile } from "@/lib/download";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { UsageReportMetadata } from "@onyx-ai/shared/api";
-import { useTimeRange } from "@/lib/usage/hooks";
 import {
   ReportPeriod,
   UsageReportJob,
@@ -227,85 +228,125 @@ interface GenerateReportButtonProps {
   onGenerate: (period: ReportPeriod, displayName: string) => Promise<boolean>;
 }
 
-/** The Generate Report button, and the modal that sets the report's name and period. */
+interface GenerateReportValues {
+  name: string;
+  /** No range is all time. */
+  range: DateRange;
+}
+
+/**
+ * The Generate Report button, and the modal that sets the report's name and
+ * period. The name starts as one made from the period and follows the period
+ * until the admin changes it.
+ */
 function GenerateReportButton({
   disabled,
   pending,
   onGenerate,
 }: GenerateReportButtonProps) {
   const t = useTranslations("admin.analytics");
+  const locale = useLocale();
   const modal = useCreateModal();
-  const [name, setName] = useState("");
-  const [timeRange, setTimeRange] = useTimeRange();
-  const [allTime, setAllTime] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
 
-  async function submit() {
-    setSubmitting(true);
-    try {
-      const started = await onGenerate(
-        allTime ? {} : { range: { from: timeRange.from, to: timeRange.to } },
-        name
-      );
-      if (!started) return;
-      modal.toggle(false);
-      setName("");
-    } finally {
-      setSubmitting(false);
-    }
+  function defaultName(range: DateRange): string {
+    return t("reports.generateModal.name.default", {
+      period: range
+        ? `${humanReadableFormat(range.from.toISOString(), locale)} – ${humanReadableFormat(
+            range.to.toISOString(),
+            locale
+          )}`
+        : t("reports.period.allTime.label"),
+    });
   }
 
+  const initialRange = rangeForInclusiveDays(30);
   return (
     <>
       <modal.Provider>
-        <ConfirmationModalLayout
-          icon={SvgDownloadCloud}
-          title={t("reports.generateButton.label")}
-          description={t("reports.generateModal.description")}
-          onClose={() => modal.toggle(false)}
-          submit={
-            <Button disabled={submitting} onClick={() => void submit()}>
-              {submitting
-                ? t("reports.generateModal.submit.pendingLabel")
-                : t("reports.generateModal.submit.label")}
-            </Button>
-          }
+        <Formik<GenerateReportValues>
+          initialValues={{
+            name: defaultName(initialRange),
+            range: initialRange,
+          }}
+          validationSchema={Yup.object({
+            name: Yup.string().trim().required().max(REPORT_NAME_MAX_LENGTH),
+          })}
+          validateOnMount
+          onSubmit={async (values, { resetForm }) => {
+            const started = await onGenerate(
+              values.range ? { range: values.range } : {},
+              values.name.trim()
+            );
+            if (!started) return;
+            modal.toggle(false);
+            resetForm();
+          }}
         >
-          <Section gap={4} alignItems="stretch">
-            <InputVertical
-              withLabel="usage-report-name"
-              title={t("reports.generateModal.name.title")}
-            >
-              <InputTypeIn
-                name="usage-report-name"
-                placeholder={t("reports.generateModal.name.placeholder")}
-                value={name}
-                maxLength={REPORT_NAME_MAX_LENGTH}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </InputVertical>
-            <InputVertical title={t("reports.generateModal.period.title")}>
-              <InputDateRangePicker
-                value={timeRange}
-                onValueChange={(value) => {
-                  if (!value) return;
-                  setTimeRange((previous) => ({
-                    ...value,
-                    selectValue: previous.selectValue,
-                  }));
-                }}
-                disabled={allTime}
-              />
-            </InputVertical>
-            <InputHorizontal
-              withLabel
-              title={t("reports.generateModal.allTime.title")}
-              description={t("reports.generateModal.allTime.description")}
-            >
-              <InputSwitch checked={allTime} onCheckedChange={setAllTime} />
-            </InputHorizontal>
-          </Section>
-        </ConfirmationModalLayout>
+          {({
+            values,
+            handleChange,
+            handleBlur,
+            setFieldValue,
+            submitForm,
+            isSubmitting,
+            isValid,
+            touched,
+            errors,
+          }) => (
+            <Form>
+              <ConfirmationModalLayout
+                icon={SvgDownloadCloud}
+                title={t("reports.generateButton.label")}
+                description={t("reports.generateModal.description")}
+                onClose={() => modal.toggle(false)}
+                submit={
+                  <Button
+                    disabled={isSubmitting || !isValid}
+                    onClick={() => void submitForm()}
+                  >
+                    {isSubmitting
+                      ? t("reports.generateModal.submit.pendingLabel")
+                      : t("reports.generateModal.submit.label")}
+                  </Button>
+                }
+              >
+                <Section gap={4} alignItems="stretch">
+                  <InputVertical
+                    withLabel="name"
+                    title={t("reports.generateModal.name.title")}
+                  >
+                    <InputTypeIn
+                      name="name"
+                      placeholder={t("reports.generateModal.name.placeholder")}
+                      value={values.name}
+                      maxLength={REPORT_NAME_MAX_LENGTH}
+                      onChange={handleChange}
+                      onBlur={handleBlur}
+                      variant={
+                        touched.name && errors.name ? "error" : undefined
+                      }
+                    />
+                  </InputVertical>
+                  <InputVertical
+                    title={t("reports.generateModal.period.title")}
+                  >
+                    <InputDateRangePicker
+                      allTime
+                      value={values.range}
+                      onValueChange={(range) => {
+                        // A name that the admin did not change follows the period.
+                        if (values.name === defaultName(values.range)) {
+                          void setFieldValue("name", defaultName(range));
+                        }
+                        void setFieldValue("range", range);
+                      }}
+                    />
+                  </InputVertical>
+                </Section>
+              </ConfirmationModalLayout>
+            </Form>
+          )}
+        </Formik>
       </modal.Provider>
       <Button
         rightIcon={SvgDownloadCloud}

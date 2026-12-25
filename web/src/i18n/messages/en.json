@@ -837,14 +837,11 @@
           "description": "The report builds in the background. A notification tells you when it is ready.",
           "name": {
             "title": "Name",
-            "placeholder": "Name the report (optional)"
+            "placeholder": "Name the report",
+            "default": "Usage Report {period}"
           },
           "period": {
             "title": "Period"
-          },
-          "allTime": {
-            "title": "All Time",
-            "description": "Include all usage, with no start or end date."
           },
           "submit": {
             "label": "Generate",
@@ -15504,7 +15501,8 @@
       "oneDay": "1D",
       "oneMonth": "1M",
       "sevenDays": "7D",
-      "threeMonths": "3M"
+      "threeMonths": "3M",
+      "allTime": "All Time"
     },
     "divider": {
       "viewAll": "View All"

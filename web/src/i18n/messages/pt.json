@@ -837,14 +837,11 @@
           "description": "O relatório é gerado em segundo plano. Uma notificação avisa quando ele estiver pronto.",
           "name": {
             "title": "Nome",
-            "placeholder": "Dê um nome ao relatório (opcional)"
+            "placeholder": "Dê um nome ao relatório",
+            "default": "Relatório de uso {period}"
           },
           "period": {
             "title": "Período"
-          },
-          "allTime": {
-            "title": "Todo o período",
-            "description": "Inclui todo o uso, sem data de início ou de fim."
           },
           "submit": {
             "label": "Gerar",
@@ -15504,7 +15501,8 @@
       "oneDay": "1D",
       "oneMonth": "1M",
       "sevenDays": "7D",
-      "threeMonths": "3M"
+      "threeMonths": "3M",
+      "allTime": "Todo o período"
     },
     "divider": {
       "viewAll": "Ver tudo"

@@ -837,14 +837,11 @@
           "description": "レポートはバックグラウンドで作成されます。準備ができると通知が届きます。",
           "name": {
             "title": "名前",
-            "placeholder": "レポートに名前を付ける（任意）"
+            "placeholder": "レポートに名前を付ける",
+            "default": "利用状況レポート {period}"
           },
           "period": {
             "title": "期間"
-          },
-          "allTime": {
-            "title": "全期間",
-            "description": "開始日と終了日を指定せず、すべての使用状況を含めます。"
           },
           "submit": {
             "label": "生成",
@@ -15504,7 +15501,8 @@
       "oneDay": "1日",
       "oneMonth": "1ヶ月",
       "sevenDays": "7日",
-      "threeMonths": "3ヶ月"
+      "threeMonths": "3ヶ月",
+      "allTime": "全期間"
     },
     "divider": {
       "viewAll": "すべて表示"

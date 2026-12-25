@@ -50,6 +50,7 @@ export default function OpalStringsBridge({
       dateRangeOneMonth: t("dateRange.oneMonth"),
       dateRangeThreeMonths: t("dateRange.threeMonths"),
       dateRangeCustom: t("dateRange.custom"),
+      dateRangeAllTime: t("dateRange.allTime"),
       dateRangeChooseCustom: t("dateRange.chooseCustom"),
       dateRangeCustomRange: (from, to) =>
         t("dateRange.customRange", { from, to }),
