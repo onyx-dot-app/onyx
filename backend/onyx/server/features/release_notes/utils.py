@@ -199,11 +199,13 @@ def ensure_release_notes_fresh_and_notify(db_session: Session) -> None:
 
             entries = parse_mdx_to_release_note_entries(response.text)
             new_etag = response.headers.get("ETag")
-            save_fetch_metadata(new_etag)
 
             # Create notifications, sorted semantically to create them in chronological order
             entries = sorted(entries, key=lambda x: parse_version_tuple(x.version))
             create_release_notifications_for_versions(db_session, entries)
+            # Cache the ETag only after notification writes succeed, so a failed
+            # write does not make the next refresh skip the same release.
+            save_fetch_metadata(new_etag)
 
         except Exception as e:
             logger.error("Failed to check release notes: %s", e)
