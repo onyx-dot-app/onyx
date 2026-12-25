@@ -43,7 +43,7 @@ def send_metadata_sync_tasks(
     Commits ``db_session`` before each send, so no transaction stays open while
     the tasks are sent. ``document_ids`` must not be a result that still streams
     on it."""
-    last_lock_time = time.monotonic()
+    last_lock_time: float | None = None
     num_docs = 0
 
     for batch in batch_generator(document_ids, DOCUMENT_METADATA_SYNC_BATCH_SIZE):
@@ -51,9 +51,14 @@ def send_metadata_sync_tasks(
             mark_document_ids_for_sync__no_commit(db_session, batch)
         db_session.commit()
 
-        # After the mark, which can wait for row locks.
+        # After the mark, which can wait for row locks. The first batch always
+        # renews, because the read of the ids can outlast the lease.
         current_time = time.monotonic()
-        if current_time - last_lock_time >= CELERY_DOCUMENT_SYNC_BEAT_LOCK_TIMEOUT / 4:
+        if (
+            last_lock_time is None
+            or current_time - last_lock_time
+            >= CELERY_DOCUMENT_SYNC_BEAT_LOCK_TIMEOUT / 4
+        ):
             lock.reacquire()
             last_lock_time = current_time
 

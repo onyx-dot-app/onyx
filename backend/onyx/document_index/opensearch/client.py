@@ -1881,7 +1881,7 @@ class OpenSearchIndexClient(OpenSearchClient):
 
         Args:
             chunk_updates: The OpenSearch ID of each document chunk to update,
-                with the properties to set on it. Each property should exist in
+                once each, with the properties to set on it. Each property should exist in
                 the schema.
             ignore_missing: If True, document chunks that do not exist
                 (OpenSearch reports a 404 ``document_missing_exception``) are

@@ -1916,8 +1916,13 @@ def mark_documents_as_synced__no_commit(
     secondary_pending_ids: Collection[str] = (),
 ) -> None:
     """Stamps each document's own ``last_modified``, captured when the synced
-    state was read. That watermark (not now()) keeps a doc that was modified
-    during the index write stale, so the newer state re-syncs.
+    state was read.
+
+    A document that was modified since is not stamped, and its ``last_modified``
+    moves again. A sync that overlapped this one may have read the change already,
+    and its index write may have landed before the older one of this sync. The move
+    keeps the document stale in each order of the two calls. The next sync has no
+    overlap and ends this.
 
     ``secondary_pending_ids``: reindex-port docs that PRESENT has but FUTURE does
     not have yet. Their needs-sync clears too, and the flag keeps the deferred
@@ -1938,11 +1943,23 @@ def mark_documents_as_synced__no_commit(
     )
     db_session.execute(
         update(DbDocument)
-        .where(DbDocument.id == synced.c.id)
+        .where(
+            DbDocument.id == synced.c.id,
+            DbDocument.last_modified == synced.c.synced_as_of,
+        )
         .values(
             last_synced=synced.c.synced_as_of,
             secondary_only_sync_pending=synced.c.secondary_pending,
         )
+        .execution_options(synchronize_session=False)
+    )
+    db_session.execute(
+        update(DbDocument)
+        .where(
+            DbDocument.id == synced.c.id,
+            DbDocument.last_modified.is_distinct_from(synced.c.synced_as_of),
+        )
+        .values(last_modified=later_last_modified())
         .execution_options(synchronize_session=False)
     )
 

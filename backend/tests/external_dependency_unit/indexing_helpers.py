@@ -12,11 +12,12 @@ tests share `make_index_attempt` and `throughput_clock_at`.
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime
 from io import BytesIO
 from unittest.mock import patch
 from uuid import uuid4
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import DocumentSource, FileOrigin
@@ -50,10 +51,15 @@ from onyx.server.documents import cc_pair_throughput
 def mark_document_synced(
     db_session: Session, document_id: str, *, secondary_pending: bool = False
 ) -> None:
-    """Records a metadata sync of the document that finished now."""
+    """Records a metadata sync of the document's current state."""
+    last_modified = db_session.scalar(
+        select(DBDocument.last_modified).where(DBDocument.id == document_id)
+    )
+    if last_modified is None:
+        raise ValueError(f"No document with ID: {document_id}")
     mark_documents_as_synced__no_commit(
         db_session,
-        {document_id: datetime.now(timezone.utc)},
+        {document_id: last_modified},
         secondary_pending_ids={document_id} if secondary_pending else set(),
     )
     db_session.commit()

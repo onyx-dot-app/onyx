@@ -2,7 +2,9 @@
 a batch costs one bulk request and a fixed number of SQL statements, each
 document keeps its own watermark, and only the documents that fail are retried."""
 
-from collections.abc import Generator
+import threading
+from collections.abc import Callable, Generator
+from contextvars import copy_context
 from datetime import datetime, timedelta, timezone
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
@@ -24,8 +26,12 @@ from onyx.configs.constants import (
     OnyxCeleryQueues,
     OnyxCeleryTask,
 )
-from onyx.db.document import upsert_document_by_connector_credential_pair
+from onyx.db.document import (
+    later_last_modified,
+    upsert_document_by_connector_credential_pair,
+)
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
+from onyx.db.enums import SyncType
 from onyx.db.models import (
     ConnectorCredentialPair,
     DocumentByConnectorCredentialPair,
@@ -34,7 +40,11 @@ from onyx.db.models import (
     SyncRecord,
 )
 from onyx.db.models import Document as DbDocument
-from onyx.document_index.interfaces import TenantState
+from onyx.document_index.interfaces import (
+    DocumentUpdateFailedError,
+    MetadataUpdateRequest,
+    TenantState,
+)
 from onyx.document_index.opensearch import client as client_module
 from onyx.document_index.opensearch.client import OpenSearchIndexClient
 from onyx.document_index.opensearch.opensearch_document_index import (
@@ -317,6 +327,109 @@ def test_an_outage_stops_the_one_by_one_try_and_leaves_all_stale(
     assert all(row.last_synced is None for row in _rows(db_session, doc_ids).values())
 
 
+class _StubIndex:
+    """Holds the boost of each document. `before_write` runs between the read of
+    the metadata and the write."""
+
+    def __init__(self) -> None:
+        self.boosts: dict[str, float | None] = {}
+        self.before_write: list[Callable[[], None]] = []
+        self.after_write: list[Callable[[], None]] = []
+
+    def update(self, requests: list[MetadataUpdateRequest]) -> None:
+        before = self.before_write.pop(0) if self.before_write else None
+        after = self.after_write.pop(0) if self.after_write else None
+        if before:
+            before()
+        for request in requests:
+            self.boosts[request.document_ids[0]] = request.boost
+        if after:
+            after()
+
+
+def _is_stale(db_session: Session, doc_id: str) -> bool:
+    row = _rows(db_session, [doc_id])[doc_id]
+    if row.last_modified is None:
+        raise RuntimeError("last_modified is not nullable")
+    return row.last_synced is None or row.last_modified > row.last_synced
+
+
+@pytest.mark.parametrize("late_writer_stamps_first", [True, False])
+def test_a_late_write_of_an_overlapping_sync_leaves_the_document_stale(
+    db_session: Session, doc_ids: list[str], late_writer_stamps_first: bool
+) -> None:
+    """The late sync reads boost 5. The boost changes to 9, and a second sync
+    reads and writes 9. Then the late sync writes 5 again."""
+    doc_id = doc_ids[0]
+    index = _StubIndex()
+    second_wrote, late_done = threading.Event(), threading.Event()
+
+    def _second_sync() -> None:
+        sync_tasks._sync_documents_metadata([doc_id])
+
+    second = threading.Thread(target=copy_context().run, args=(_second_sync,))
+
+    def _change_and_start_second_sync() -> None:
+        with get_session_with_current_tenant() as other_session:
+            other_session.execute(
+                update(DbDocument)
+                .where(DbDocument.id == doc_id)
+                .values(boost=9, last_modified=later_last_modified())
+            )
+            other_session.commit()
+        second.start()
+        assert second_wrote.wait(30)
+        if not late_writer_stamps_first:
+            second.join(30)
+
+    def _second_has_written() -> None:
+        second_wrote.set()
+        if late_writer_stamps_first:
+            assert late_done.wait(30)
+
+    # The late sync takes the first entries, the second sync the next ones.
+    index.before_write = [_change_and_start_second_sync, lambda: None]
+    index.after_write = [lambda: None, _second_has_written]
+    with patch.object(sync_tasks, "get_default_document_index", return_value=index):
+        sync_tasks._sync_documents_metadata([doc_id])
+        late_done.set()
+        second.join(30)
+        assert index.boosts[doc_id] == 5
+        assert _is_stale(db_session, doc_id)
+
+        # The next sync has no overlap, so it is the last one.
+        sync_tasks._sync_documents_metadata([doc_id])
+    assert index.boosts[doc_id] == 9
+    assert not _is_stale(db_session, doc_id)
+
+
+@pytest.mark.parametrize("names_the_document", [True, False])
+def test_a_sync_that_gives_up_leaves_the_document_stale(
+    db_session: Session, doc_ids: list[str], names_the_document: bool
+) -> None:
+    """The failed write can have changed some chunks after another sync wrote and
+    stamped the document."""
+    doc_id = doc_ids[0]
+    index = _StubIndex()
+
+    def _other_sync_then_fail(_requests: Any) -> None:
+        with patch.object(sync_tasks, "get_default_document_index", return_value=index):
+            sync_tasks._sync_documents_metadata([doc_id])
+        if names_the_document:
+            raise DocumentUpdateFailedError([doc_id], [])
+        raise ConnectionError("no index")
+
+    failing = MagicMock()
+    failing.update.side_effect = _other_sync_then_fail
+    with patch.object(sync_tasks, "get_default_document_index", return_value=failing):
+        result = sync_tasks.document_index_metadata_sync_task.apply(
+            kwargs={"document_ids": [doc_id], "tenant_id": TENANT_ID}
+        )
+
+    assert result.failed()
+    assert _is_stale(db_session, doc_id)
+
+
 def test_change_during_the_write_and_missing_chunks(
     db_session: Session,
     doc_ids: list[str],
@@ -349,7 +462,7 @@ def test_change_during_the_write_and_missing_chunks(
 
     assert result.successful(), result.traceback
     rows = _rows(db_session, doc_ids)
-    assert rows[changed_id].last_synced == MODIFIED_AT
+    assert rows[changed_id].last_synced is None
     for doc_id in doc_ids[1:]:
         assert rows[doc_id].last_synced == rows[doc_id].last_modified
 
@@ -417,8 +530,11 @@ def document_set(
     finally:
         redis_set.reset()
         db_session.rollback()
+        db_session.query(SyncRecord).filter(
+            SyncRecord.entity_id == set_id,
+            SyncRecord.sync_type == SyncType.DOCUMENT_SET,
+        ).delete(synchronize_session=False)
         for model, column in (
-            (SyncRecord, SyncRecord.entity_id),
             (
                 DocumentSet__ConnectorCredentialPair,
                 DocumentSet__ConnectorCredentialPair.document_set_id,
@@ -456,6 +572,7 @@ def test_a_document_set_marks_its_documents_and_queues_batches(
 
     celery_app = MagicMock()
     celery_app.send_task.side_effect = _send_task
+    lock = MagicMock()
     redis_client = get_redis_client(tenant_id=TENANT_ID)
     with (
         patch.object(redis_metadata_sync, "DOCUMENT_METADATA_SYNC_BATCH_SIZE", 3),
@@ -466,7 +583,7 @@ def test_a_document_set_marks_its_documents_and_queues_batches(
             int(document_set._id),
             session,
             redis_client,
-            MagicMock(),
+            lock,
             TENANT_ID,
         )
 
@@ -477,6 +594,8 @@ def test_a_document_set_marks_its_documents_and_queues_batches(
         doc_ids[3:],
     ]
     assert connections_when_sent == [0, 0]
+    # One before the read, and one after it: the read can outlast the lease.
+    assert lock.reacquire.call_count == 2
     assert stale_when_sent == [True] * len(doc_ids)
     assert redis_client.scard(document_set.taskset_key) == len(calls)
     for call in calls:

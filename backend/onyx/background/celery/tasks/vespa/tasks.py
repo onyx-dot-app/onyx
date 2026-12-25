@@ -30,6 +30,7 @@ from onyx.db.document import (
     filter_document_ids_with_indexable_cc_pair,
     get_documents_by_ids,
     get_metadata_entry_counts,
+    mark_document_ids_for_sync__no_commit,
     mark_documents_as_synced__no_commit,
 )
 from onyx.db.document_set import (
@@ -582,9 +583,8 @@ def _sync_documents_one_by_one(document_ids: list[str]) -> list[str]:
 
 
 def _run_metadata_sync(task: Task, document_ids: list[str], tenant_id: str) -> bool:
-    """Syncs the documents and retries the ones that fail. They keep a
-    last_modified after their last_synced, so the check for stale documents
-    sends them again after the last retry."""
+    """Syncs the documents and retries the ones that fail. After the last retry
+    they are marked, so the check for stale documents sends them again."""
     start = time.monotonic()
     is_last_try = (
         task.max_retries is not None and task.request.retries >= task.max_retries
@@ -609,6 +609,11 @@ def _run_metadata_sync(task: Task, document_ids: list[str], tenant_id: str) -> b
                 f"Metadata sync gave up: failed={len(failed_ids)} "
                 f"docs={len(document_ids)}"
             )
+            # A failed write can have changed some chunks after an overlapping
+            # sync wrote and stamped the document.
+            with get_session_with_current_tenant() as db_session:
+                mark_document_ids_for_sync__no_commit(db_session, failed_ids)
+                db_session.commit()
             raise
 
         # Exponential backoff from 2^4 to 2^6 ... i.e. 16, 32, 64

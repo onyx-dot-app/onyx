@@ -192,8 +192,9 @@ it deletes the old one.
 2. `sync-stamps-watermark` **Stamp the watermark, not the clock.**
    `backend/onyx/db/document.py:mark_documents_as_synced__no_commit` sets each
    document's `last_synced` to its own `last_modified` read before the index
-   write. A document changed during the write stays stale and syncs again. Using
-   `now()` loses that change.
+   write. A document changed during the write is not stamped, and its
+   `last_modified` moves again, because an overlapping sync can have written the
+   newer state before the older one landed. Using `now()` loses the change.
 3. `index-writes-primary-only` **A pair's `index` writes the primary only.**
    `document_index/opensearch/opensearch_document_index.py:OpenSearchIndexPair.index`
    ignores the secondary, so a caller that passes FUTURE as secondary does not

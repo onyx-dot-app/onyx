@@ -829,8 +829,9 @@ class OpenSearchDocumentIndex(DocumentIndex):
             len(update_requests),
             self._index_name,
         )
-        chunk_updates: list[tuple[str, dict[str, Any]]] = []
-        # Chunk ids drop some characters, so two documents can share one.
+        # Chunk ids drop some characters, so two documents can share one. The later
+        # request wins, in one write, so a retry cannot change the order.
+        chunk_updates: dict[str, dict[str, Any]] = {}
         chunk_id_to_doc_ids: dict[str, set[str]] = {}
         for update_request in update_requests:
             properties_to_update = _get_properties_to_update(update_request)
@@ -879,7 +880,12 @@ class OpenSearchDocumentIndex(DocumentIndex):
                         document_id=doc_id,
                         chunk_index=chunk_index,
                     )
-                    chunk_updates.append((document_chunk_id, properties_to_update))
+                    earlier = chunk_updates.get(document_chunk_id)
+                    chunk_updates[document_chunk_id] = (
+                        {**earlier, **properties_to_update}
+                        if earlier
+                        else properties_to_update
+                    )
                     chunk_id_to_doc_ids.setdefault(document_chunk_id, set()).add(doc_id)
 
         def document_ids_of(chunk_ids: list[str]) -> list[str]:
@@ -889,7 +895,7 @@ class OpenSearchDocumentIndex(DocumentIndex):
 
         try:
             self._client.bulk_update_documents(
-                chunk_updates,
+                list(chunk_updates.items()),
                 # Normal metadata sync tolerates benign 404s (indexing race);
                 # a port surfaces them instead so deferred-sync can retry.
                 ignore_missing=not surface_document_missing,
