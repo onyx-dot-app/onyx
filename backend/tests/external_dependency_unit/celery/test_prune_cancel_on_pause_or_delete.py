@@ -109,8 +109,8 @@ def _run_deletion_beat(
     # Only this pair, without fence validation, and clear of a running beat.
     monkeypatch.setattr(
         connector_deletion_tasks,
-        "get_connector_credential_pairs",
-        lambda _db_session: [pair],
+        "fetch_cc_pair_statuses_for_deletion_check",
+        lambda _db_session: {pair.id: pair.status},
     )
     monkeypatch.setattr(
         connector_deletion_tasks, "celery_get_broker_client", MagicMock()

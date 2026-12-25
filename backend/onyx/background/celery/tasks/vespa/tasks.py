@@ -39,7 +39,7 @@ from onyx.db.document import (
 )
 from onyx.db.document_set import (
     delete_document_set,
-    fetch_document_sets,
+    fetch_document_set_ids_for_sync_check,
     fetch_document_sets_for_document,
     get_document_set_by_id,
     mark_document_set_as_synced,
@@ -125,15 +125,8 @@ def check_for_vespa_sync_task(self: Task, *, tenant_id: str) -> bool | None:
 
         # region document set scan
         lock_beat.reacquire()
-        document_set_ids: list[int] = []
         with get_session_with_current_tenant() as db_session:
-            # check if any document sets are not synced
-            document_set_info = fetch_document_sets(
-                user_id=None, db_session=db_session, include_outdated=True
-            )
-
-            for document_set, _ in document_set_info:
-                document_set_ids.append(document_set.id)
+            document_set_ids = fetch_document_set_ids_for_sync_check(db_session)
 
         for document_set_id in document_set_ids:
             lock_beat.reacquire()
@@ -147,21 +140,16 @@ def check_for_vespa_sync_task(self: Task, *, tenant_id: str) -> bool | None:
         lock_beat.reacquire()
         if global_version.is_ee_version():
             try:
-                fetch_user_groups = fetch_versioned_implementation(
-                    "onyx.db.user_group", "fetch_user_groups"
+                fetch_user_group_ids_for_sync_check = fetch_versioned_implementation(
+                    "onyx.db.user_group", "fetch_user_group_ids_for_sync_check"
                 )
             except ModuleNotFoundError:
                 # Always exceptions on the MIT version, which is expected
                 # We shouldn't actually get here if the ee version check works
                 pass
             else:
-                usergroup_ids: list[int] = []
                 with get_session_with_current_tenant() as db_session:
-                    user_groups = fetch_user_groups(
-                        db_session=db_session, only_up_to_date=False
-                    )
-
-                    usergroup_ids.extend(usergroup.id for usergroup in user_groups)
+                    usergroup_ids = fetch_user_group_ids_for_sync_check(db_session)
 
                 for usergroup_id in usergroup_ids:
                     lock_beat.reacquire()

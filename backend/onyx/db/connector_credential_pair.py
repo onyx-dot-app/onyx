@@ -25,6 +25,7 @@ from onyx.db.enums import (
     PermissionAuthority,
     ProcessingMode,
     SwitchoverType,
+    SyncType,
     UsageType,
 )
 from onyx.db.models import (
@@ -44,6 +45,7 @@ from onyx.db.models import (
 )
 from onyx.db.permissions import SKIP_USER_PERMISSIONS
 from onyx.db.scoped_permissions import scoped_group_ids_subquery
+from onyx.db.sync_record import has_running_sync_record
 from onyx.db.usage import (
     UsageLimitExceededError,
     count_connectors,
@@ -616,6 +618,30 @@ def get_connector_credential_pairs(
         )
 
     return list(db_session.scalars(stmt).all())
+
+
+def fetch_cc_pair_statuses_for_deletion_check(
+    db_session: Session,
+) -> dict[int, ConnectorCredentialPairStatus]:
+    """The status by id of the pairs in DELETING, and of the ones with a running
+    deletion record, which is stale when the pair is not in DELETING."""
+    return dict(
+        db_session.execute(
+            select(ConnectorCredentialPair.id, ConnectorCredentialPair.status)
+            .where(
+                or_(
+                    ConnectorCredentialPair.status
+                    == ConnectorCredentialPairStatus.DELETING,
+                    has_running_sync_record(
+                        ConnectorCredentialPair.id, SyncType.CONNECTOR_DELETION
+                    ),
+                )
+            )
+            .order_by(ConnectorCredentialPair.id)
+        )
+        .tuples()
+        .all()
+    )
 
 
 def add_deletion_failure_message(

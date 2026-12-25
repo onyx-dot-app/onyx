@@ -4,7 +4,7 @@ from operator import and_
 from typing import Any, NamedTuple
 from uuid import UUID
 
-from sqlalchemy import Select, delete, func, select, union_all
+from sqlalchemy import Select, delete, func, or_, select, union_all
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy.sql.elements import KeyedColumnElement
@@ -52,6 +52,7 @@ from onyx.db.enums import (
     GrantSource,
     Permission,
     PermissionAuthority,
+    SyncType,
 )
 from onyx.db.models import (
     ConnectorCredentialPair,
@@ -74,6 +75,7 @@ from onyx.db.models import (
     UserGroup__ConnectorCredentialPair,
 )
 from onyx.db.permissions import SKIP_USER_PERMISSIONS, lock_group_membership
+from onyx.db.sync_record import has_running_sync_record
 from onyx.db.users import (
     assert_admin_access_survives_removal,
     assert_group_membership_survives_removal,
@@ -326,6 +328,23 @@ def fetch_user_groups(
     if eager_load_for_snapshot:
         stmt = _add_user_group_snapshot_eager_loads(stmt, include_users=include_users)
     return db_session.scalars(stmt).unique().all()
+
+
+def fetch_user_group_ids_for_sync_check(db_session: Session) -> list[int]:
+    """The user groups that are out of date, and the ones with a running sync
+    record, which is stale when the group is up to date."""
+    return list(
+        db_session.scalars(
+            select(UserGroup.id)
+            .where(
+                or_(
+                    UserGroup.is_up_to_date.is_(False),
+                    has_running_sync_record(UserGroup.id, SyncType.USER_GROUP),
+                )
+            )
+            .order_by(UserGroup.id)
+        )
+    )
 
 
 def fetch_user_group_member_ids(db_session: Session, user_group_id: int) -> list[UUID]:
