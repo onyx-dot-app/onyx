@@ -12,7 +12,11 @@ from onyx.configs.constants import (
     OnyxCeleryTask,
     OnyxRedisLocks,
 )
-from onyx.db.chat import delete_chat_session, get_chat_sessions_older_than
+from onyx.db.chat import (
+    delete_chat_session,
+    delete_orphaned_search_docs,
+    get_chat_sessions_older_than,
+)
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
 from onyx.microvm.configs import HARNESS_SANDBOX_CONFIGURED
@@ -137,6 +141,7 @@ def perform_ttl_management_task(
                     db_session,
                     include_deleted=True,
                     hard_delete=True,
+                    sweep_search_docs=False,
                 )
             delete_chat_artifacts_from_index(artifact_ids)
         except Exception:
@@ -145,6 +150,14 @@ def perform_ttl_management_task(
                 user_id,
                 session_id,
             )
+
+    # Also after an empty batch: a worker that stopped in the middle of a batch
+    # left the search docs of the chats that it deleted.
+    try:
+        with get_session_with_current_tenant() as db_session:
+            delete_orphaned_search_docs(db_session)
+    except Exception:
+        logger.exception("Failed to delete the search docs of deleted chats")
 
     # A full batch means more expired sessions probably remain; continue the
     # chain. Otherwise the backlog is drained — release the marker (if we own it).

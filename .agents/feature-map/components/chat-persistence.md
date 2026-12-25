@@ -476,7 +476,8 @@ media of an MCP result, also inside code mode cells,
 chat lists them. Then
 the checkpoint blobs by file ID prefix under the root
 session ID, then messages (tool calls,
-response items and checkpoints cascade), then `SearchDoc` rows no message links
+response items and checkpoints cascade). After the chats of the batch, one
+`delete_orphaned_search_docs` deletes the `SearchDoc` rows no message links
 to. `delete_chat_artifact_files` deletes each thumbnail and preview PDF before
 its file (a published file's delete cascades to its version, which links
 them). It deletes the file in the transaction that holds the version's row
