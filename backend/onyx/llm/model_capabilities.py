@@ -33,7 +33,11 @@ from onyx.llm.api_surfaces import (
     resolve_serving_provider,
     uses_anthropic_messages_route,
 )
-from onyx.llm.constants import BEDROCK_MODEL_TOKEN_LIMITS, LlmProviderNames
+from onyx.llm.constants import (
+    BEDROCK_MODEL_TOKEN_LIMITS,
+    MODEL_PREFIX_TO_VENDOR,
+    LlmProviderNames,
+)
 from onyx.llm.model_catalog import CHAT_MODES
 from onyx.llm.models import ReasoningEffort
 from onyx.utils.logger import setup_logger
@@ -901,6 +905,24 @@ def model_identity_names(
     if base_model and not deployment_name:
         return [base_model]
     return [name for name in (model_name, deployment_name) if name] or [model_name]
+
+
+_MISTRAL_FAMILY_MARKERS: frozenset[str] = frozenset(
+    prefix for prefix, vendor in MODEL_PREFIX_TO_VENDOR.items() if vendor == "mistral"
+)
+
+
+def is_mistral_family_name(identity_names: list[str]) -> bool:
+    """Whether any model/deployment identity name looks like a Mistral-family
+    model (mistral, mixtral, codestral, ...). The provider name alone is not
+    enough: Mistral models are frequently served behind Azure, Ollama or
+    OpenAI-compatible endpoints (e.g. vLLM), where only the configured names
+    carry the signal."""
+    return any(
+        marker in name.lower()
+        for name in identity_names
+        for marker in _MISTRAL_FAMILY_MARKERS
+    )
 
 
 class ReasoningParamStyle(str, Enum):

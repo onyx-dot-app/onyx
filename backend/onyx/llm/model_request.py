@@ -13,7 +13,11 @@ from pydantic import BaseModel, Field, JsonValue
 
 from onyx.llm import models as app
 from onyx.llm.constants import LlmProviderNames
-from onyx.llm.model_capabilities import model_needs_formatting_reenabled
+from onyx.llm.model_capabilities import (
+    is_mistral_family_name,
+    model_identity_names,
+    model_needs_formatting_reenabled,
+)
 from onyx.llm.models import (
     AnyThinkingBlock,
     ContentPart,
@@ -168,7 +172,19 @@ def serialize_request(
     ) + request.messages
     messages: list[ChatCompletionMessage] = []
     cacheable_prefix = cacheable_message_count(history)
-    ollama = config.model_provider == LlmProviderNames.OLLAMA_CHAT
+    # Ollama sends no tool call id with an assistant message, and a Mistral
+    # model rejects a tool result whose id it did not see. Only for those
+    # models, the tool history goes as text. Any other model gets real tool
+    # messages: a model that reads its calls as text writes its next call as
+    # text too.
+    flatten_tool_history = (
+        config.model_provider == LlmProviderNames.OLLAMA_CHAT
+        and is_mistral_family_name(
+            model_identity_names(
+                config.model_name, config.deployment_name, config.base_model
+            )
+        )
+    )
     for message in history:
         if isinstance(message, app.AssistantMessage):
             content = [
@@ -178,7 +194,7 @@ def serialize_request(
                 for block in message.content
             ]
             message = message.model_copy(update={"content": content})
-            if ollama and message.tool_calls:
+            if flatten_tool_history and message.tool_calls:
                 calls = [
                     f"[Tool Call] name={call.name} id={call.id} args={json.dumps(call.arguments)}"
                     for call in message.tool_calls
@@ -193,7 +209,7 @@ def serialize_request(
                 continue
         if isinstance(message, app.ToolResultMessage) and not message.tool_call_id:
             raise ValueError("Provider tool messages require tool_call_id")
-        if ollama and isinstance(message, app.ToolResultMessage):
+        if flatten_tool_history and isinstance(message, app.ToolResultMessage):
             messages.append(
                 UserMessage(
                     content=f"[Tool Result] id={message.tool_call_id}\n{message.text}"

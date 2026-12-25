@@ -40,7 +40,7 @@ from onyx.llm.cancellation import (
     isolated_context,
     wait_before_retry,
 )
-from onyx.llm.constants import MODEL_PREFIX_TO_VENDOR, LlmProviderNames
+from onyx.llm.constants import LlmProviderNames
 from onyx.llm.custom_config_mapping import (
     UI_ONLY_CONFIG_KEYS,
     is_injectable_env_key,
@@ -79,6 +79,7 @@ from onyx.llm.model_capabilities import (
     get_model_map,
     glm_lowest_reasoning_level_is_low,
     is_claude_model,
+    is_mistral_family_name,
     is_true_openai_model,
     model_is_reasoning_model,
     model_prefers_auto_tool_choice,
@@ -777,24 +778,6 @@ def _normalize_mistral_tool_call_ids(
             msg = {**msg, "tool_call_id": mapping[tool_call_id]}
         result.append(msg)
     return result
-
-
-_MISTRAL_FAMILY_MARKERS: frozenset[str] = frozenset(
-    prefix for prefix, vendor in MODEL_PREFIX_TO_VENDOR.items() if vendor == "mistral"
-)
-
-
-def _is_mistral_family_name(identity_names: list[str]) -> bool:
-    """Whether any model/deployment identity name looks like a Mistral-family
-    model (mistral, mixtral, codestral, ...). The provider name alone is not
-    enough: Mistral models are frequently served behind Azure or
-    OpenAI-compatible endpoints (e.g. vLLM), where only the configured names
-    carry the signal."""
-    return any(
-        marker in name.lower()
-        for name in identity_names
-        for marker in _MISTRAL_FAMILY_MARKERS
-    )
 
 
 _JSON_SCHEMA_LITERAL_KEYS = frozenset({"const", "default", "enum", "examples"})
@@ -1717,7 +1700,7 @@ class LitellmLLM(LLM):
             is_mistral_model = (
                 is_mistral
                 or self._custom_llm_provider == LlmProviderNames.MISTRAL
-                or _is_mistral_family_name(model_identity_names)
+                or is_mistral_family_name(model_identity_names)
             )
             if is_mistral_model:
                 messages = _fix_tool_user_message_ordering(messages)
