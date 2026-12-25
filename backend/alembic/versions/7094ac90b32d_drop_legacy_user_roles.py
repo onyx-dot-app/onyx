@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 revision = "7094ac90b32d"
-down_revision = None
+down_revision = "bcace6e80f4e"
 
 
 def upgrade() -> None:

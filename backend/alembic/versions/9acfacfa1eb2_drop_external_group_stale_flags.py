@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 revision = "9acfacfa1eb2"
-down_revision = None
+down_revision = "7094ac90b32d"
 
 _TABLES = ("user__external_user_group_id", "public_external_user_group")
 
