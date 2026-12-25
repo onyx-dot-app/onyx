@@ -5,6 +5,7 @@
 
 import { LitElement, html, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { guard } from "lit/directives/guard.js";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
@@ -215,6 +216,17 @@ export class OnyxChatWidget extends LitElement {
     });
   }
 
+  /**
+   * While a response is followed, waits for a task before a render. The
+   * packets of one network read are applied in microtasks, so they render
+   * once, and the page gets a turn between renders.
+   */
+  protected override async scheduleUpdate() {
+    if (this.abortController)
+      await new Promise((resolve) => setTimeout(resolve));
+    super.scheduleUpdate();
+  }
+
   updated(changedProperties: Map<string, any>) {
     super.updated(changedProperties);
 
@@ -393,14 +405,19 @@ export class OnyxChatWidget extends LitElement {
     clearSession();
   }
 
-  /** Render markdown content safely. */
+  /**
+   * Render markdown content safely. An answer on screen is parsed and
+   * sanitized again only when an input of `answerHtml` changes.
+   */
   private renderMarkdown(content: string, citations?: ResolvedCitation[]) {
-    try {
-      return unsafeHTML(this.answerHtml(content, citations));
-    } catch (err) {
-      console.error("Failed to parse markdown:", err);
-      return content; // Fallback to plain text
-    }
+    return guard([content, citations, this.config.includeCitations], () => {
+      try {
+        return unsafeHTML(this.answerHtml(content, citations));
+      } catch (err) {
+        console.error("Failed to parse markdown:", err);
+        return content; // Fallback to plain text
+      }
+    });
   }
 
   /**
