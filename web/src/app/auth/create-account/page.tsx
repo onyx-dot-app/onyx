@@ -1,14 +1,15 @@
 "use client";
 
-import { NavLink } from "@opal/navigation";
+import { NavLink, useNavigation } from "@opal/navigation";
 import AuthFlowContainer from "@/components/auth/AuthFlowContainer";
-import { REGISTRATION_URL } from "@/lib/constants";
+import { signupPath } from "@/lib/auth/paths";
 import { Button } from "@opal/components";
 import { SvgImport } from "@opal/icons";
 import { useTranslations } from "next-intl";
 
 export default function Page() {
   const t = useTranslations("auth");
+  const navigation = useNavigation();
 
   return (
     <AuthFlowContainer>
@@ -25,7 +26,7 @@ export default function Page() {
         </ul>
         <div className="flex justify-center">
           <Button
-            href={`${REGISTRATION_URL}/register`}
+            {...navigation.linkTo(signupPath())}
             width="full"
             icon={SvgImport}
           >

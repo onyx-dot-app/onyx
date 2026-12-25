@@ -1,8 +1,11 @@
 "use client";
 
 import { NavLink } from "@opal/navigation";
+import { useRef } from "react";
 import { useTranslations } from "next-intl";
 import { SvgOnyxLogo } from "@opal/logos";
+import useOnMount from "@/hooks/useOnMount";
+import { useEarlyValues } from "@/lib/auth/earlyValues";
 import { useSettings } from "@/lib/settings/hooks";
 import { Text } from "@opal/components";
 
@@ -17,8 +20,18 @@ export default function AuthFlowContainer({
 }) {
   const t = useTranslations("auth.flowContainer");
   const { appName, logoUrl } = useSettings();
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEarlyValues(rootRef);
+  // The server's HTML shows before the scripts run. Until then a key press
+  // would be lost, and a form would submit natively, with the password in the
+  // URL. So the page takes no input until React runs.
+  const isHydrated = useOnMount();
   return (
-    <div className="p-4 flex flex-col items-center justify-center min-h-screen bg-background">
+    <div
+      ref={rootRef}
+      inert={!isHydrated}
+      className="p-4 flex flex-col items-center justify-center min-h-screen bg-background"
+    >
       <div className="w-full max-w-md flex items-start flex-col bg-background-tint-00 rounded-16 shadow-lg shadow-box-02 p-6">
         {logoUrl ? (
           <div
@@ -28,6 +41,8 @@ export default function AuthFlowContainer({
             <img
               alt={t("logo.alt")}
               src={logoUrl}
+              // The URL holds the time, so the server's differs. React keeps it.
+              suppressHydrationWarning
               className="object-cover object-center w-full h-full"
             />
           </div>
