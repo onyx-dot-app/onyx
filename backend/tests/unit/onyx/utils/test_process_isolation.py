@@ -7,12 +7,15 @@ import multiprocessing as mp
 import operator
 import os
 import select
+import signal
+import subprocess
 import sys
 import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from multiprocessing.context import ForkServerContext, SpawnContext
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import psutil
 import pytest
@@ -129,7 +132,11 @@ def test_pool_child_survives_an_ordinary_exception(pool: IsolatedProcessPool) ->
     assert pool.run(os.getpid, timeout=30) == pid
 
 
-def test_pool_replaces_a_child_that_dies(pool: IsolatedProcessPool) -> None:
+def test_pool_replaces_a_child_that_dies(
+    pool: IsolatedProcessPool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    popen = MagicMock(wraps=subprocess.Popen)
+    monkeypatch.setattr(process_isolation.subprocess, "Popen", popen)
     first = pool.run(os.getpid, timeout=30)
     with pytest.raises(IsolatedProcessCrashed):
         pool.run(os.abort, timeout=30)
@@ -138,6 +145,22 @@ def test_pool_replaces_a_child_that_dies(pool: IsolatedProcessPool) -> None:
         pool.run(os._exit, 3, timeout=30)
     third = pool.run(os.getpid, timeout=30)
     assert len({first, second, third}) == 3
+    # A call that kills its child is not repeated in a new one.
+    assert popen.call_count == 3
+
+
+@pytest.mark.parametrize("dies_after_the_check", [False, True])
+def test_pool_replaces_a_child_that_died_while_idle(
+    pool: IsolatedProcessPool,
+    monkeypatch: pytest.MonkeyPatch,
+    dies_after_the_check: bool,
+) -> None:
+    pid = pool.run(os.getpid, timeout=30)
+    os.kill(pid, signal.SIGKILL)
+    os.waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT)
+    if dies_after_the_check:
+        monkeypatch.setattr(subprocess.Popen, "poll", lambda _: None)
+    assert pool.run(os.getpid, timeout=30) != pid
 
 
 def test_pool_replaces_a_child_that_hangs(pool: IsolatedProcessPool) -> None:

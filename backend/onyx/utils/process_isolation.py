@@ -68,6 +68,9 @@ class _IsolatedWorker:
 
     def run(self, fn: Callable[..., T], *args: Any, timeout: float, **kwargs: Any) -> T:
         request = pickle.dumps((fn, args, kwargs))
+        if self._process is not None and self._process.poll() is not None:
+            self.close()  # died while idle
+        reused = self._process is not None
         if self._process is None:
             try:
                 self._process = subprocess.Popen(
@@ -95,9 +98,11 @@ class _IsolatedWorker:
         timer = threading.Timer(timeout, expire)
         timer.daemon = True
         timer.start()
+        sent = False
         result: bytes | None = None
         try:
             write_message(process.stdin, request)
+            sent = True
             result = read_message(process.stdout)
         except (EOFError, OSError):
             process.wait()
@@ -110,6 +115,10 @@ class _IsolatedWorker:
         if result is None:
             if timed_out.is_set():
                 raise IsolatedProcessTimeout(timeout)
+            if reused and not sent:
+                # An idle child died after the check above. It never had the whole
+                # request, so fn did not run and is not what killed it.
+                return self.run(fn, *args, timeout=timeout, **kwargs)
             if process.returncode < 0:  # killed by signal -returncode
                 raise IsolatedProcessCrashed(-process.returncode)
             raise IsolatedProcessError(
