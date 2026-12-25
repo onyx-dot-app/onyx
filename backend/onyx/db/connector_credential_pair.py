@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 from sqlalchemy import Select, and_, delete, desc, false, func, or_, select, update
-from sqlalchemy.orm import Session, aliased, contains_eager, joinedload, selectinload
+from sqlalchemy.orm import Session, contains_eager, joinedload, selectinload
 from sqlalchemy.sql.elements import ColumnElement
 
 from onyx.auth.permissions import get_effective_permissions, has_permission
@@ -450,20 +450,23 @@ def _add_user_filters(
     if user.is_anonymous:
         return stmt.where(ConnectorCredentialPair.access_type == AccessType.PUBLIC)
 
-    stmt = stmt.distinct()
-    UG__CCpair = aliased(UserGroup__ConnectorCredentialPair)
-    User__UG = aliased(User__UserGroup)
-
-    stmt = stmt.outerjoin(UG__CCpair).outerjoin(
-        User__UG,
-        User__UG.user_group_id == UG__CCpair.user_group_id,
+    # A subquery, not a join: a join gives one row for each member of each group.
+    cc_pair_ids_of_user_groups = select(
+        UserGroup__ConnectorCredentialPair.cc_pair_id
+    ).where(
+        UserGroup__ConnectorCredentialPair.user_group_id.in_(
+            select(User__UserGroup.user_group_id).where(
+                User__UserGroup.user_id == user.id
+            )
+        )
     )
-
-    where_clause = User__UG.user_id == user.id
-    where_clause |= ConnectorCredentialPair.access_type == AccessType.PUBLIC
-    where_clause |= build_user_acl_cc_pair_filter(user.id)
-
-    return stmt.where(where_clause)
+    return stmt.where(
+        or_(
+            ConnectorCredentialPair.access_type == AccessType.PUBLIC,
+            ConnectorCredentialPair.id.in_(cc_pair_ids_of_user_groups),
+            build_user_acl_cc_pair_filter(user.id),
+        )
+    )
 
 
 def get_cc_pairs_using_credential(
