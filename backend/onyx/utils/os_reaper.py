@@ -25,6 +25,8 @@ logger = setup_logger()
 _PR_SET_CHILD_SUBREAPER = 36
 _PR_GET_CHILD_SUBREAPER = 37
 
+SIGTERM_EXIT_CODE = 128 + signal.SIGTERM
+
 
 def become_child_subreaper() -> bool:
     """Re-parent orphaned descendants to this process instead of PID 1."""
@@ -182,7 +184,7 @@ def install_sigterm_drain() -> None:
 
     def _drain_and_exit(signum: int, frame: object) -> None:  # noqa: ARG001
         reap_children_before_exit()
-        os._exit(128 + signal.SIGTERM)
+        os._exit(SIGTERM_EXIT_CODE)
 
     try:
         signal.signal(signal.SIGTERM, _drain_and_exit)

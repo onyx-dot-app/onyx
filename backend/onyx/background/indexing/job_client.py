@@ -5,11 +5,15 @@ not follow the expected behavior, etc.
 NOTE: cannot use Celery directly due to
 https://github.com/celery/celery/issues/7007#issuecomment-1740139367"""
 
+import gc
 import multiprocessing as mp
+import os
 import sys
+import threading
 import traceback
 from collections.abc import Callable
-from multiprocessing.context import SpawnProcess
+from multiprocessing.context import ForkServerContext, SpawnContext
+from multiprocessing.process import BaseProcess
 from multiprocessing.queues import Queue
 from typing import Any, Literal, Optional
 
@@ -26,8 +30,9 @@ from onyx.utils.fleet_telemetry import (
     start_telemetry,
     stop_telemetry,
 )
-from onyx.utils.logger import setup_logger
+from onyx.utils.logger import reopen_log_files, setup_logger
 from onyx.utils.os_reaper import (
+    SIGTERM_EXIT_CODE,
     become_child_subreaper,
     install_sigterm_drain,
     reap_children_before_exit,
@@ -36,6 +41,14 @@ from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA, TENANT_ID_PREFIX
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
 logger = setup_logger()
+
+# A fork server imports the job's module once and forks each job from it. The fork
+# is safe because that process has no threads and no connections. macOS system
+# libraries are not safe to fork, and Windows has no fork server.
+_START_METHOD: Literal["forkserver", "spawn"] = (
+    "forkserver" if sys.platform == "linux" else "spawn"
+)
+_PARENT_CHECK_SECONDS = 1.0
 
 
 class SimpleJobException(Exception):
@@ -56,6 +69,16 @@ JobStatusType = (
 )
 
 
+def _exit_when_parent_dies(worker: BaseProcess, parent_pid: int) -> None:
+    # The worker reads the exit code through the fork server. When either one is
+    # gone, nothing can cancel this process or apply its memory limit.
+    while worker.is_alive() and os.getppid() == parent_pid:
+        worker.join(timeout=_PARENT_CHECK_SECONDS)
+    logger.error("The parent of this worker child process is gone. Exiting.")
+    reap_children_before_exit()
+    os._exit(SIGTERM_EXIT_CODE)
+
+
 def _initializer(
     func: Callable,
     queue: mp.Queue,
@@ -70,12 +93,22 @@ def _initializer(
     if kwargs is None:
         kwargs = {}
 
+    reopen_log_files()
     logger.info("Initializing spawned worker child process.")
 
     # adopt orphans (e.g. Chromium helpers) instead of leaking zombies to PID 1,
     # and drain them even when a watchdog cancels this child with SIGTERM
     become_child_subreaper()
     install_sigterm_drain()
+
+    worker = mp.parent_process()
+    if worker is not None:
+        threading.Thread(
+            target=_exit_when_parent_dies,
+            args=(worker, os.getppid()),
+            daemon=True,
+            name="parent-watch",
+        ).start()
 
     tenant_id = POSTGRES_DEFAULT_SCHEMA
     for arg in reversed(args):
@@ -127,9 +160,37 @@ def _run_in_process(
     func: Callable,
     queue: mp.Queue,
     args: list | tuple,
-    kwargs: dict[str, Any] | None = None,
+    environ: dict[str, str],
 ) -> None:
-    _initializer(func, queue, args, kwargs)
+    # A full collection writes to every object that it scans, so it copies the pages
+    # that a forked child shares with the fork server.
+    gc.freeze()
+
+    # A forked child has the environment that the worker had when the fork server
+    # started.
+    os.environ.clear()
+    os.environ.update(environ)
+    _initializer(func, queue, args)
+
+
+def _start_process(
+    method: Literal["forkserver", "spawn"], func: Callable, args: tuple
+) -> tuple[BaseProcess, Queue]:
+    # An explicit context, because other code can change the default start method.
+    ctx: ForkServerContext | SpawnContext
+    if method == "forkserver":
+        ctx = mp.get_context("forkserver")
+        ctx.set_forkserver_preload([func.__module__])
+    else:
+        ctx = mp.get_context("spawn")
+    queue = ctx.Queue()
+    process = ctx.Process(
+        target=_run_in_process,
+        args=(func, queue, args, dict(os.environ)),
+        daemon=True,
+    )
+    process.start()
+    return process, queue
 
 
 class SimpleJob(BaseModel):
@@ -138,9 +199,14 @@ class SimpleJob(BaseModel):
     model_config = ConfigDict(strict=True, arbitrary_types_allowed=True)
 
     id: int
-    process: Optional["SpawnProcess"] = None
+    process: BaseProcess | None = None
     queue: Queue | None = None
     _exception: Optional[str] = PrivateAttr(default=None)
+
+    def wait(self, timeout: float) -> None:
+        """Returns when the process ends, or after `timeout` seconds."""
+        if self.process is not None:
+            self.process.join(timeout=timeout)
 
     def cancel(self) -> bool:
         return self.release()
@@ -253,16 +319,16 @@ class SimpleJobClient:
         job_id = self.job_id_counter
         self.job_id_counter += 1
 
-        # this approach allows us to always "spawn" a new process regardless of
-        # get_start_method's current setting
-        ctx = mp.get_context("spawn")
-        queue = ctx.Queue()
-        process = ctx.Process(
-            target=_run_in_process, args=(func, queue, args), daemon=True
-        )
-        job = SimpleJob(id=job_id, process=process, queue=queue)
-        process.start()
+        try:
+            process, queue = _start_process(_START_METHOD, func, args)
+        except (OSError, EOFError):
+            if _START_METHOD == "spawn":
+                raise
+            # The fork server died before it answered. The next job starts a new one.
+            logger.warning("The fork server failed. Spawning the job.", exc_info=True)
+            process, queue = _start_process("spawn", func, args)
 
+        job = SimpleJob(id=job_id, process=process, queue=queue)
         self.jobs[job_id] = job
 
         return job
