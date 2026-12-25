@@ -331,7 +331,7 @@ class ChatArtifactIndexInput(BaseModel):
     updated_at: datetime
     index_attempts: int
     created_at: datetime
-    # The owner's current email, the document's only ACL entry.
+    # The root owner's current email.
     owner_email: str
     link: str
     file_id: str

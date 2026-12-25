@@ -1,5 +1,6 @@
 from collections.abc import Callable, Mapping
 from typing import TypeVar, cast
+from uuid import UUID
 
 from sqlalchemy.orm import Session
 
@@ -11,6 +12,7 @@ from onyx.access.utils import (
     prefix_user_email,
 )
 from onyx.configs.constants import (
+    CHAT_ARTIFACT_FILE_ORIGINS,
     PUBLIC_DOC_PAT,
     DocumentSource,
 )
@@ -34,6 +36,9 @@ from onyx.db.document import (
     get_access_info_for_documents,
     get_cc_pair_ids_for_documents,
 )
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.library_access import library_findable
+from onyx.db.library_versions import can_read_library_version
 from onyx.db.models import User, UserFile
 from onyx.db.user_file import fetch_user_files_with_access_relationships
 from onyx.utils.variable_functionality import (
@@ -146,19 +151,51 @@ def _get_acl_for_user(
     }
 
 
-def get_acl_for_user(user: User, db_session: Session | None = None) -> set[str]:
+def get_acl_for_user(user: User, db_session: Session) -> set[str]:
     versioned_acl_for_user_fn = fetch_versioned_implementation(
         "onyx.access.access", "_get_acl_for_user"
     )
     return versioned_acl_for_user_fn(user, db_session)
 
 
+def _library_file_id(chunk: InferenceChunk) -> UUID | None:
+    if chunk.source_type != DocumentSource.CHAT_ARTIFACT:
+        return None
+    try:
+        return UUID(chunk.document_id)
+    except ValueError:
+        return None
+
+
+def drop_unfindable_library_chunks(
+    chunks: list[InferenceChunk], user: User, db_session: Session
+) -> list[InferenceChunk]:
+    """Drop Library file chunks that `library_findable` rejects. The index can
+    lag a delete or a searchable change; this check does not."""
+    is_library = [chunk.source_type == DocumentSource.CHAT_ARTIFACT for chunk in chunks]
+    if not any(is_library):
+        return chunks
+    file_ids = {
+        file_id for chunk in chunks if (file_id := _library_file_id(chunk)) is not None
+    }
+    findable = library_findable(db_session, user, file_ids)
+    return [
+        chunk
+        for chunk, library in zip(chunks, is_library, strict=True)
+        if not library or _library_file_id(chunk) in findable
+    ]
+
+
 def censor_chunks_for_user(
     chunks: list[InferenceChunk], user: User
 ) -> list[InferenceChunk]:
-    """EE post-query censoring for sources whose access is decided per user at
-    read time. Every path that hands chunk content to a user runs it, not only
-    search, since the index ACL alone lets those chunks through."""
+    """Post-query censoring for sources whose access is decided per user at
+    read time: Library files (CE), then the EE sources. Every path that hands
+    chunk content to a user runs it, not only search, since the index ACL alone
+    lets those chunks through."""
+    if any(chunk.source_type == DocumentSource.CHAT_ARTIFACT for chunk in chunks):
+        with get_session_with_current_tenant() as db_session:
+            chunks = drop_unfindable_library_chunks(chunks, user, db_session)
     return fetch_ee_implementation_or_noop(
         "onyx.external_permissions.post_query_censoring",
         "_post_query_chunk_censoring",
@@ -310,11 +347,13 @@ def user_can_access_chat_file(file_id: str, user: User, db_session: Session) -> 
     - `UserFile` owned by the user.
     - `UserFile` attached to a `Persona` the user can read (public, owned,
       or directly shared via `Persona.users`).
+    - A published file and its thumbnail (a Library file version) only for
+      the owner of the Library file, or by the version rule
+      (`can_read_library_version`); no other path grants them.
     - `ChatMessage.files` of a session the user owns or that is shared as
       `ChatSessionSharedStatus.PUBLIC`.
-    - A chat output file whose chat session the user may read (owned, or
-      shared as `PUBLIC`): a generated image by its stamped session, a
-      published file and its thumbnail by their artifact's chat.
+    - A generated image or tool file whose stamped chat session the user
+      may read (owned, or shared as `PUBLIC`).
     - `Document` whose ACL grants access (covers connector-ingested files).
 
     TODO(auth-perf): split `/chat/file` into per-asset-class endpoints so the
@@ -327,15 +366,23 @@ def user_can_access_chat_file(file_id: str, user: User, db_session: Session) -> 
     if user_can_access_persona_attached_file(db_session, file_id, user.id):
         return True
 
+    # A PK lookup, so previews skip the connector branch.
+    record = get_chat_output_file_row(db_session, file_id)
+    if record is not None and record.origin in CHAT_ARTIFACT_FILE_ORIGINS:
+        return (
+            record.artifact_id is not None
+            and record.version is not None
+            and can_read_library_version(
+                db_session, user, record.artifact_id, record.version
+            )
+        )
+
     if user_can_access_chat_message_file(db_session, file_id, user.id):
         return True
 
-    # Generated images never reach ChatMessage.files, a saved Python tool file
-    # reaches it only when the reply cites the id, and a published file only
-    # when its response is saved, so the stamp and the artifact are the real
-    # access paths for them. Kept above the connector branch so
-    # previews hit a PK lookup.
-    record = get_chat_output_file_row(db_session, file_id)
+    # Generated images never reach ChatMessage.files, and a saved Python tool
+    # file reaches it only when the reply cites the id, so the session stamp
+    # is the real access path for them.
     if record is not None:
         owner = record.owner()
         # An image from before the session stamp stays open to every user.
