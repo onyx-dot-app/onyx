@@ -401,6 +401,9 @@
         "jira": {
           "description": "Suivi des tickets Atlassian"
         },
+        "jiraServiceManagement": {
+          "description": "Centre de services informatiques Atlassian"
+        },
         "productboard": {
           "description": "Gestion de produit"
         },
@@ -3096,6 +3099,16 @@
             "comment_email_blacklist": {
               "label": "Liste noire d'e-mails des commentaires",
               "description": "Utile en général pour ignorer certains bots. Ajoutez les e-mails des utilisateurs dont les commentaires ne doivent PAS être indexés."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Configurer le connecteur Jira Service Management",
+          "subtext": "Configurez le contenu Jira Service Management à indexer. Vous pouvez indexer tous les projets de centre de services ou indiquer un projet spécifique.",
+          "fields": {
+            "everything": {
+              "label": "Indexer tous les tickets Service Management",
+              "description": "Onyx indexe tous les tickets de chaque projet Jira Service Management que le compte sélectionné peut lire. Pour en indexer moins, choisissez un autre onglet."
             }
           }
         },

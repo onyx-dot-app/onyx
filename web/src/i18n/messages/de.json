@@ -401,6 +401,9 @@
         "jira": {
           "description": "Atlassian-Issue-Tracker"
         },
+        "jiraServiceManagement": {
+          "description": "Atlassian-IT-Service-Desk"
+        },
         "productboard": {
           "description": "Produktmanagement"
         },
@@ -3096,6 +3099,16 @@
             "comment_email_blacklist": {
               "label": "Kommentar-E-Mail-Sperrliste",
               "description": "Nützlich, um bestimmte Bots zu ignorieren. Fügen Sie E-Mail-Adressen von Nutzern hinzu, deren Kommentare NICHT indexiert werden sollen."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Jira Service Management-Connector konfigurieren",
+          "subtext": "Konfigurieren Sie, welche Jira Service Management-Inhalte indiziert werden sollen. Sie können alle Service-Desk-Projekte indizieren oder ein bestimmtes Projekt angeben.",
+          "fields": {
+            "everything": {
+              "label": "Alle Service-Management-Vorgänge indizieren",
+              "description": "Onyx indiziert alle Vorgänge in jedem Jira Service Management-Projekt, das das ausgewählte Konto lesen kann. Um weniger zu indizieren, wählen Sie einen anderen Tab."
             }
           }
         },

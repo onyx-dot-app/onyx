@@ -5,7 +5,7 @@ description: "Access issues and projects from Jira"
 
 ## How it works
 
-The Jira connector indexes the issues from the projects you select. Onyx checks Jira for new and changed issues on the connector's refresh schedule. The default is every **30** minutes.
+The Jira and Jira Service Management connectors index issues from the projects you select. Onyx checks Jira for new and changed issues on the connector's refresh schedule. The default is every **30** minutes.
 
 For every Jira issue, this connector pulls:
 
@@ -26,7 +26,7 @@ Use a dedicated Jira account for the connector. This makes its access easier to 
 
 ### 2. Learn where to check and grant access
 
-Use the checks below to troubleshoot missing content or grant the permission sync access in step 4.
+Use the checks below to troubleshoot missing content or grant Jira permission sync access in step 4.
 
 Ask a Jira administrator to complete these steps while signed in to Jira:
 
@@ -67,6 +67,8 @@ A standard Jira user can run the connector if the user has all required access.
 
 ### 4. Add permission sync access
 
+These privilege-granting steps apply only to the **Jira** connector. Skip permission sync setup when configuring **Jira Service Management**.
+
 <Warning>
   Onyx syncs project-level and issue-level **Browse Projects** grants (including Reporter, Assignee, user picker, and group picker fields), but it does not sync Jira issue security levels or restricted comment visibility. Do not enable permission sync for projects that rely on issue security levels or restricted comments.
 </Warning>
@@ -88,7 +90,7 @@ Create an API token from the connector account. Follow Atlassian's [API token in
 
 If you create a token with scopes, enable **Scoped API Token** when you configure the connector in Onyx.
 
-For indexing, grant the token the `read:jira-work` scope. For permission sync, also grant `read:jira-user` and `manage:jira-configuration`. Alternatively, grant the complete granular read scopes listed for these Jira APIs:
+For indexing, grant the token the `read:jira-work` scope. For **Jira** permission sync, also grant `read:jira-user` and `manage:jira-configuration`. **Jira Service Management** does not use permission sync scopes. Alternatively, grant the complete granular read scopes listed for these Jira APIs:
 
 - [Issue search and fetch](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/)
 - [Project permission schemes](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-project-permission-schemes/)
@@ -107,7 +109,7 @@ Use a dedicated Jira account for the connector. This makes its access easier to 
 
 ### 2. Learn where to check and grant access
 
-Use the checks below to troubleshoot missing content or grant the permission sync access in step 4.
+Use the checks below to troubleshoot missing content or grant Jira permission sync access in step 4.
 
 Ask a Jira administrator to complete these steps while signed in to Jira:
 
@@ -142,6 +144,8 @@ A standard Jira user can run the connector if the user has all required access.
 
 ### 4. Add permission sync access
 
+These privilege-granting steps apply only to the **Jira** connector. Skip permission sync setup when configuring **Jira Service Management**.
+
 <Warning>
   Onyx syncs project-level and issue-level **Browse Projects** grants (including Reporter, Assignee, user picker, and group picker fields), but it does not sync Jira issue security levels or restricted comment visibility. Do not enable permission sync for projects that rely on issue security levels or restricted comments.
 </Warning>
@@ -161,7 +165,7 @@ The token has the same access as its Jira account. Jira Data Center personal acc
 
 ## Permission sync limitations
 
-Review these limitations before you enable permission sync:
+Permission sync applies only to the **Jira** connector. Review these limitations before you enable permission sync:
 
 - Onyx maps Jira users to Onyx users by email address. Jira Cloud profile visibility can hide `emailAddress`, even from an administrator's API token. Jira Data Center can also hide or mask user email addresses. A missing, hidden, or masked email prevents Onyx from mapping that user. If a user's Atlassian email is different from the email they sign in with, send the Atlassian email as another `emails` value through [SCIM](/deployment/authentication/scim#behavior-notes). Review Atlassian's [profile visibility documentation](https://developer.atlassian.com/cloud/jira/platform/profile-visibility/) and [Data Center email visibility settings](https://confluence.atlassian.com/adminjiraserver0912/configuring-jira-application-options-1346048127.html).
 - Onyx maps **Browse Projects** grants to users, groups, project roles, Reporter, Assignee, user picker fields, and group picker fields. Onyx gives each issue the users and groups in its Reporter, Assignee, and picker fields. Onyx cannot map other grants, such as Project Lead. Users who get access only through those grants cannot see the project's issues in Onyx.
@@ -173,7 +177,7 @@ Review these limitations before you enable permission sync:
 
 <Steps>
   <Step title="Provide credentials">
-    Go to **Admin Panel → Connectors** and select **Jira**. Select **New Jira Account**. For Jira Cloud, enter the connector account's email address and API token. For Jira Data Center, leave the email field empty and enter the personal access token.
+    Go to **Admin Panel → Connectors** and select **Jira** or **Jira Service Management**. Select **New Jira Account** for Jira or **New Jira Service Management Account** for Jira Service Management (or reuse an existing Atlassian account for Jira or Confluence; if an older Jira or Confluence credential is not offered for reuse, create a new account). For Jira Cloud, enter the connector account's email address and API token. For Jira Data Center, leave the email field empty and enter the personal access token.
 
     <img
       className="rounded-image"
@@ -189,9 +193,9 @@ Review these limitations before you enable permission sync:
   <Step title="Choose what to index">
     Select one indexing mode:
 
-    - **Everything** indexes all issues that the connector account can access.
-    - **Project** indexes one Jira project. Enter its project key, such as `PROJ`.
-    - **JQL Query** indexes issues that match a custom JQL query. Do not include time filters or an `ORDER BY` clause.
+    - **Everything** indexes all issues that the connector account can access in **Jira**, or all issues in Jira Service Management (`service_desk`) projects in **Jira Service Management**.
+    - **Project** indexes one project and overrides the default scope. Enter its project key, such as `PROJ`.
+    - **JQL Query** indexes issues that match a custom JQL query and overrides the default scope. Do not include time filters or an `ORDER BY` clause.
 
     To exclude comments from specified accounts, add their email addresses to **Comment Email Blacklist**.
 
@@ -202,7 +206,7 @@ Review these limitations before you enable permission sync:
     />
   </Step>
   <Step title="Choose document access">
-    Under **Document Access**, select **Everyone in Your Organization**, **Specific Groups**, or **Sync with Jira**. **Sync with Jira** mirrors Jira access and is the default where available.
+    Under **Document Access**, select **Everyone in Your Organization** or **Specific Groups**. For the **Jira** connector, you can also select **Sync with Jira**, which mirrors Jira access and is the default where available.
 
     **Specific Groups** and **Sync with Jira** need Onyx Cloud or Enterprise Edition.
 

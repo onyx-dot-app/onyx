@@ -401,6 +401,9 @@
         "jira": {
           "description": "Atlassian の課題管理"
         },
+        "jiraServiceManagement": {
+          "description": "Atlassian IT サービスデスク"
+        },
         "productboard": {
           "description": "プロダクトマネジメント"
         },
@@ -3096,6 +3099,16 @@
             "comment_email_blacklist": {
               "label": "コメントのメール除外リスト",
               "description": "特定のボットを無視する場合に便利です。コメントをインデックスしないユーザーのメールアドレスを追加してください。"
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Jira Service Management コネクタの設定",
+          "subtext": "インデックスを作成する Jira Service Management コンテンツを設定します。すべてのサービスデスクプロジェクトを対象にするか、特定のプロジェクトを指定できます。",
+          "fields": {
+            "everything": {
+              "label": "すべての Service Management 課題をインデックス化",
+              "description": "Onyx は選択したアカウントが読み取れるすべての Jira Service Management プロジェクトの課題をインデックス化します。範囲を絞るには別のタブを選択してください。"
             }
           }
         },
