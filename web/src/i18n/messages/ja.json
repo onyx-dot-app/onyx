@@ -834,7 +834,8 @@
           "startFailed": "レポート作成の開始に失敗しました: {message}",
           "unknownError": "不明なエラー",
           "renameFailed": "レポートの名前を変更できませんでした。",
-          "deleteFailed": "レポートを削除できませんでした。"
+          "deleteFailed": "レポートを削除できませんでした。",
+          "cancelFailed": "レポートをキャンセルできませんでした。"
         },
         "failedRow": {
           "title": "レポートの生成に失敗しました",
@@ -857,6 +858,11 @@
           },
           "pickStart": {
             "label": "期間の開始日を選択"
+          }
+        },
+        "pendingRow": {
+          "cancelButton": {
+            "tooltip": "レポートをキャンセル"
           }
         }
       },

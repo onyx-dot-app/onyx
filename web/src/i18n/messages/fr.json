@@ -834,7 +834,8 @@
           "startFailed": "Échec du lancement de la génération du rapport : {message}",
           "unknownError": "erreur inconnue",
           "renameFailed": "Impossible de renommer le rapport.",
-          "deleteFailed": "Impossible de supprimer le rapport."
+          "deleteFailed": "Impossible de supprimer le rapport.",
+          "cancelFailed": "Impossible d'annuler le rapport."
         },
         "failedRow": {
           "title": "La génération du rapport a échoué",
@@ -857,6 +858,11 @@
           },
           "pickStart": {
             "label": "Choisissez le début de la période"
+          }
+        },
+        "pendingRow": {
+          "cancelButton": {
+            "tooltip": "Annuler le rapport"
           }
         }
       },

@@ -834,7 +834,8 @@
           "startFailed": "启动报告生成失败：{message}",
           "unknownError": "未知错误",
           "renameFailed": "无法重命名报告。",
-          "deleteFailed": "无法删除报告。"
+          "deleteFailed": "无法删除报告。",
+          "cancelFailed": "无法取消报告。"
         },
         "failedRow": {
           "title": "报告生成失败",
@@ -857,6 +858,11 @@
           },
           "pickStart": {
             "label": "选择时间段的开始日期"
+          }
+        },
+        "pendingRow": {
+          "cancelButton": {
+            "tooltip": "取消报告"
           }
         }
       },

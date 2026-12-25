@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from ee.onyx.db.usage_export import (
     UsageReportMetadata,
+    cancel_usage_report_job,
     delete_usage_report,
     get_all_usage_reports,
     get_usage_report_data,
@@ -65,6 +66,26 @@ def fetch_usage_report_jobs(
             db_session, OnyxCeleryTask.GENERATE_USAGE_REPORT_TASK
         )
     ]
+
+
+@router.delete("/admin/usage-report-jobs/{report_id}", status_code=204)
+def cancel_report(
+    report_id: UUID,
+    user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """Cancels a report that waits or builds."""
+    if not cancel_usage_report_job(db_session, report_id):
+        raise OnyxError(
+            OnyxErrorCode.NOT_FOUND, f"No usage report {report_id} is in progress"
+        )
+    emit_audit_event(
+        AuditAction.USAGE_REPORT_CANCEL,
+        AuditOutcome.SUCCESS,
+        actor=actor_from_user(user),
+        resource_type="usage_report",
+        resource_id=str(report_id),
+    )
 
 
 class UsageReportName(BaseModel):

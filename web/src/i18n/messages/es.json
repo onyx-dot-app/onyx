@@ -834,7 +834,8 @@
           "startFailed": "No se pudo iniciar la generación del informe: {message}",
           "unknownError": "error desconocido",
           "renameFailed": "No se pudo cambiar el nombre del informe.",
-          "deleteFailed": "No se pudo eliminar el informe."
+          "deleteFailed": "No se pudo eliminar el informe.",
+          "cancelFailed": "No se pudo cancelar el informe."
         },
         "failedRow": {
           "title": "No se pudo generar el informe",
@@ -857,6 +858,11 @@
           },
           "pickStart": {
             "label": "Elige el inicio del periodo"
+          }
+        },
+        "pendingRow": {
+          "cancelButton": {
+            "tooltip": "Cancelar informe"
           }
         }
       },
