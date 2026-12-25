@@ -4,7 +4,7 @@ per-member allowance. Limits are created, changed and deleted one at a time;
 a card is only turned on or off as a whole."""
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 from typing import cast
 from uuid import UUID
@@ -19,6 +19,7 @@ from ee.onyx.db.token_limit import (
     fetch_card_token_rate_limits,
     fetch_groups_with_token_rate_limits,
     fetch_token_rate_limit,
+    fetch_token_rate_limits_by_card,
     fetch_unpriced_model_ids,
     reset_token_rate_limit_usage,
     set_card_enabled,
@@ -62,6 +63,8 @@ from onyx.db.llm import (
 )
 from onyx.db.models import TokenRateLimit, User
 from onyx.db.token_limit import (
+    LimitCard,
+    UsageBaseline,
     fetch_model_configuration_labels,
     fetch_pool_usage_baselines,
     fetch_token_rate_limits_applying_to_user,
@@ -70,10 +73,11 @@ from onyx.db.token_limit import (
 from onyx.db.user_group import assert_group_config_is_editable
 from onyx.db.user_usage import (
     COST_MICROS_PER_CENT,
+    ModelUsageBucket,
     cost_micros,
-    get_limit_usage_start,
     get_model_usage_buckets_since,
     get_period_window_reset,
+    period_fetch_cutoff,
     sum_limit_usage,
 )
 from onyx.db.users import fetch_user_by_id
@@ -116,20 +120,18 @@ def _qualified_model_names(
 
 
 def _pool_usage(
-    db_session: Session, limit: TokenRateLimit, now: datetime
+    limit: TokenRateLimit,
+    usage: Sequence[ModelUsageBucket],
+    baseline: UsageBaseline,
+    now: datetime,
 ) -> tuple[int, float]:
     """Tokens and cents that count toward the pool limit this period."""
-    group_id = limit.user_group_id
-    usage = get_model_usage_buckets_since(
-        db_session,
-        get_limit_usage_start(now, limit.period, limit.usage_reset_at),
-        limit.model_ids or None,
-        user_group_ids=None if group_id is None else [group_id],
-    ).get(group_id, [])
-    baseline = usage_baseline(limit, fetch_pool_usage_baselines(db_session, [limit]))
+    model_ids = limit.model_ids
     tokens: dict[datetime, float] = defaultdict(float)
     cost_cents: dict[datetime, float] = defaultdict(float)
     for bucket in usage:
+        if model_ids and bucket.model_configuration_id not in model_ids:
+            continue
         tokens[bucket.window_start] += bucket.tokens
         cost_cents[bucket.window_start] += cost_micros(bucket.cost_cents)
     return int(
@@ -152,33 +154,104 @@ def _pool_usage(
     )
 
 
-def _card(
-    db_session: Session,
-    scope: TokenRateLimitScope,
-    user_group_id: int | None = None,
-) -> SpendingLimitCard:
-    all_limits = fetch_card_token_rate_limits(db_session, scope, user_group_id)
-    # One switch per card. Any enabled row makes the card enabled and hides
-    # disabled leftovers; a card with no rows reads as enabled.
+def _read_pool_usage(
+    db_session: Session, limits: Sequence[TokenRateLimit], now: datetime
+) -> dict[int, tuple[int, float]]:
+    """`_pool_usage` of each pool limit, by limit id, from one usage query for
+    the workspace pool and one for every group pool."""
+    baselines = fetch_pool_usage_baselines(db_session, limits)
+    workspace = [limit for limit in limits if limit.user_group_id is None]
+    grouped = [limit for limit in limits if limit.user_group_id is not None]
+    pool_group_ids = [
+        group_id
+        for group_id in {limit.user_group_id for limit in limits}
+        if group_id is not None
+    ]
+
+    used: dict[int, tuple[int, float]] = {}
+    for pools, group_ids in ((workspace, None), (grouped, pool_group_ids)):
+        if not pools:
+            continue
+        every_model = any(not limit.model_ids for limit in pools)
+        usage = get_model_usage_buckets_since(
+            db_session,
+            period_fetch_cutoff(now, pools),
+            None
+            if every_model
+            else sorted({model_id for limit in pools for model_id in limit.model_ids}),
+            user_group_ids=group_ids,
+        )
+        for limit in pools:
+            used[limit.id] = _pool_usage(
+                limit,
+                usage.get(limit.user_group_id, []),
+                usage_baseline(limit, baselines),
+                now,
+            )
+    return used
+
+
+def _shown_limits(
+    all_limits: Sequence[TokenRateLimit],
+) -> tuple[bool, Sequence[TokenRateLimit]]:
+    """One switch per card. Any enabled row makes the card enabled and hides
+    disabled leftovers; a card with no rows reads as enabled."""
     enabled_limits = [limit for limit in all_limits if limit.enabled]
     enabled = bool(enabled_limits) or not all_limits
-    limits = enabled_limits if enabled else all_limits
-    names = _model_labels(db_session, limits)
-    now = datetime.now(timezone.utc)
-    is_pool = scope in (TokenRateLimitScope.GLOBAL, TokenRateLimitScope.USER_GROUP)
-    # A percentage alert counts its BLOCK limit's usage, from that limit's
-    # reset, as enforcement does.
+    return enabled, enabled_limits if enabled else all_limits
+
+
+def _usage_sources(limits: Sequence[TokenRateLimit]) -> dict[int, TokenRateLimit]:
+    """The limit whose usage each limit of a card shows, by limit id."""
+
     # A model row whose last model a removal just deleted has no models; it
     # is not the all-models row, as in enforcement.
+    def emptied(limit: TokenRateLimit) -> bool:
+        return limit.all_models is False and not limit.model_ids
+
+    # A percentage alert counts its BLOCK limit's usage, from that limit's
+    # reset, as enforcement does.
     blocks = {
         (limit.model_ids, limit.period): limit
         for limit in limits
-        if limit.action == TokenRateLimitAction.BLOCK
-        and not (limit.all_models is False and not limit.model_ids)
+        if limit.action == TokenRateLimitAction.BLOCK and not emptied(limit)
     }
-    views: list[SpendingLimitView] = []
+    sources: dict[int, TokenRateLimit] = {}
     for limit in limits:
-        view = SpendingLimitView(
+        source = (
+            limit
+            if limit.threshold_percent is None
+            else blocks.get((limit.model_ids, limit.period))
+        )
+        if source is not None and not emptied(limit):
+            sources[limit.id] = source
+    return sources
+
+
+def _cards(
+    db_session: Session, limits_by_card: Mapping[LimitCard, Sequence[TokenRateLimit]]
+) -> dict[LimitCard, SpendingLimitCard]:
+    """Each card from its rows. The labels and the usage are read once for all
+    the cards."""
+    shown = {card: _shown_limits(rows) for card, rows in limits_by_card.items()}
+    names = _model_labels(
+        db_session, [limit for _, limits in shown.values() for limit in limits]
+    )
+    now = datetime.now(timezone.utc)
+    sources: dict[int, TokenRateLimit] = {}
+    for (scope, _), (_, limits) in shown.items():
+        if scope in (TokenRateLimitScope.GLOBAL, TokenRateLimitScope.USER_GROUP):
+            sources.update(_usage_sources(limits))
+    used = _read_pool_usage(
+        db_session,
+        list({source.id: source for source in sources.values()}.values()),
+        now,
+    )
+
+    def view(limit: TokenRateLimit) -> SpendingLimitView:
+        source = sources.get(limit.id)
+        used_tokens, used_cost_cents = used[source.id] if source else (None, None)
+        return SpendingLimitView(
             id=limit.id,
             model_configuration_ids=list(limit.model_ids),
             model_names=_qualified_model_names(names, limit.model_ids),
@@ -188,21 +261,26 @@ def _card(
             action=limit.action,
             threshold_percent=limit.threshold_percent,
             reset_at=get_period_window_reset(now, limit.period),
+            used_tokens=used_tokens,
+            used_cost_cents=used_cost_cents,
         )
-        emptied = limit.all_models is False and not limit.model_ids
-        source = (
-            None
-            if emptied
-            else limit
-            if limit.threshold_percent is None
-            else blocks.get((limit.model_ids, limit.period))
+
+    return {
+        card: SpendingLimitCard(
+            enabled=enabled, limits=[view(limit) for limit in limits]
         )
-        if is_pool and source is not None:
-            view.used_tokens, view.used_cost_cents = _pool_usage(
-                db_session, source, now
-            )
-        views.append(view)
-    return SpendingLimitCard(enabled=enabled, limits=views)
+        for card, (enabled, limits) in shown.items()
+    }
+
+
+def _card(
+    db_session: Session,
+    scope: TokenRateLimitScope,
+    user_group_id: int | None = None,
+) -> SpendingLimitCard:
+    card = (scope, user_group_id)
+    limits = fetch_card_token_rate_limits(db_session, scope, user_group_id)
+    return _cards(db_session, {card: limits})[card]
 
 
 def _authorize_group_write(user: User, db_session: Session, group_id: int) -> None:
@@ -228,22 +306,28 @@ def get_spending_limits(
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> SpendingLimitsResponse:
+    groups = fetch_groups_with_token_rate_limits(db_session)
+    keys: list[LimitCard] = [
+        (TokenRateLimitScope.GLOBAL, None),
+        (TokenRateLimitScope.USER, None),
+    ]
+    for group in groups:
+        keys.append((TokenRateLimitScope.USER_GROUP, group.id))
+        keys.append((TokenRateLimitScope.USER_GROUP_MEMBER, group.id))
+    limits = fetch_token_rate_limits_by_card(db_session)
+    cards = _cards(db_session, {key: limits.get(key, []) for key in keys})
     return SpendingLimitsResponse(
-        workspace_pool=_card(db_session, TokenRateLimitScope.GLOBAL),
-        workspace_per_user=_card(db_session, TokenRateLimitScope.USER),
-        # TODO(evan-onyx): each group card runs its own row and usage queries;
-        # batch them across groups if group counts grow.
+        workspace_pool=cards[(TokenRateLimitScope.GLOBAL, None)],
+        workspace_per_user=cards[(TokenRateLimitScope.USER, None)],
         groups=[
             GroupSpendingLimits(
                 user_group_id=group.id,
                 group_name=group.name,
                 member_count=group.member_count,
-                pool=_card(db_session, TokenRateLimitScope.USER_GROUP, group.id),
-                per_member=_card(
-                    db_session, TokenRateLimitScope.USER_GROUP_MEMBER, group.id
-                ),
+                pool=cards[(TokenRateLimitScope.USER_GROUP, group.id)],
+                per_member=cards[(TokenRateLimitScope.USER_GROUP_MEMBER, group.id)],
             )
-            for group in fetch_groups_with_token_rate_limits(db_session)
+            for group in groups
         ],
         unpriced_model_configuration_ids=fetch_unpriced_model_ids(db_session),
     )
