@@ -28,6 +28,8 @@ def generate_data_plane_token() -> str:
 
 CONTROL_PLANE_SCOPE_TENANT_CREATE = "tenant:create"
 CONTROL_PLANE_SCOPE_TENANT_DECOMMISSION = "tenant:decommission"
+# Sending email has its own scope, so a token for the tenant routes cannot send it.
+CONTROL_PLANE_SCOPE_EMAIL_SEND = "email:send"
 
 
 def verify_control_plane_request(request: Request, required_scope: str) -> None:
@@ -64,3 +66,7 @@ async def control_plane_dep(request: Request) -> None:
 
 async def control_plane_decommission_dep(request: Request) -> None:
     verify_control_plane_request(request, CONTROL_PLANE_SCOPE_TENANT_DECOMMISSION)
+
+
+async def control_plane_email_dep(request: Request) -> None:
+    verify_control_plane_request(request, CONTROL_PLANE_SCOPE_EMAIL_SEND)

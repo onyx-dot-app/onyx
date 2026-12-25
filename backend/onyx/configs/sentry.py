@@ -69,6 +69,8 @@ _EXTRA_CREDENTIAL_DENYLIST = [
     "x-goog-api-key",
     "proxy-authorization",
     "anthropic-api-key",
+    # A signed license blob, which a self-hosted deployment presents as a credential.
+    "license_data",
 ]
 
 

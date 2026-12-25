@@ -6,6 +6,8 @@ from datetime import datetime
 from ee.onyx.utils.license_expiry import ExpiryWarningStage
 from onyx.email.definition import EmailDefinition
 from onyx.email.layout.blocks import Paragraph
+from onyx.email.layout.branding import onyx_branding
+from onyx.email.sender import send_required_email
 
 LICENSE_EXPIRY_EMAIL = EmailDefinition(
     key="license_expiry",
@@ -14,6 +16,20 @@ LICENSE_EXPIRY_EMAIL = EmailDefinition(
     body=(Paragraph(text="{message}"),),
     reason="Sent to {recipient} because you are an admin of this Onyx deployment.",
 )
+
+
+def send_license_expiry_email(
+    recipient: str, email: EmailDefinition, *, heading: str, message: str, subject: str
+) -> None:
+    """Sends ``email`` with the copy from ``build_license_copy``. The license is
+    Onyx's, so the email carries the Onyx wordmark. Raises when the send
+    fails."""
+    send_required_email(
+        recipient,
+        email,
+        {"subject": subject, "heading": heading, "message": message},
+        branding=onyx_branding(),
+    )
 
 
 def _build_trial_copy(

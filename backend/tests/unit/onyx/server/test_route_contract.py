@@ -99,6 +99,7 @@ _AUTH_DEPENDENCY_NAMES: frozenset[str] = frozenset(
         "bind_craft_session",
         "control_plane_decommission_dep",
         "control_plane_dep",
+        "control_plane_email_dep",
         "current_chat_accessible_user",
         "current_cloud_superuser",
         "current_limited_user",

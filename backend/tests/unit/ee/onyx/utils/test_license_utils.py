@@ -11,44 +11,17 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 from ee.onyx.server.license.models import LicensePayload, PlanType
 from ee.onyx.utils.license import (
+    format_license_file,
     get_license_status,
     is_license_valid,
+    normalize_license_file,
     verify_license_signature,
 )
 from onyx.server.settings.models import ApplicationStatus
-
-
-def generate_test_key_pair() -> tuple[rsa.RSAPrivateKey, rsa.RSAPublicKey]:
-    """Generate a test RSA key pair."""
-    private_key = rsa.generate_private_key(
-        public_exponent=65537,
-        key_size=2048,  # Use smaller key for faster tests
-    )
-    public_key = private_key.public_key()
-    return private_key, public_key
-
-
-def create_signed_license(
-    private_key: rsa.RSAPrivateKey,
-    payload: LicensePayload,
-) -> str:
-    """Create a signed license for testing."""
-    payload_json = json.dumps(payload.model_dump(mode="json"), sort_keys=True)
-    signature = private_key.sign(
-        payload_json.encode(),
-        padding.PSS(
-            mgf=padding.MGF1(hashes.SHA256()),
-            salt_length=padding.PSS.MAX_LENGTH,
-        ),
-        hashes.SHA256(),
-    )
-
-    license_data = {
-        "payload": payload.model_dump(mode="json"),
-        "signature": base64.b64encode(signature).decode(),
-    }
-
-    return base64.b64encode(json.dumps(license_data).encode()).decode()
+from tests.unit.ee.onyx.utils.license_signing import (
+    create_signed_license,
+    generate_test_key_pair,
+)
 
 
 class TestVerifyLicenseSignature:
@@ -302,3 +275,34 @@ class TestKeyRotationTrustSet:
             first.public_numbers(),
             second.public_numbers(),
         ]
+
+
+class TestLicenseFile:
+    def test_wraps_the_blob_as_the_upload_parser_reads_it(self) -> None:
+        text = format_license_file("abc==")
+
+        assert (
+            text == "-----BEGIN ONYX LICENSE-----\nabc==\n-----END ONYX LICENSE-----\n"
+        )
+        assert normalize_license_file(text) == "abc=="
+
+
+class TestVerifyLogs:
+    def test_a_malformed_license_is_logged_without_its_contents(self) -> None:
+        """A validation error's message repeats the decoded license."""
+        blob = base64.b64encode(
+            json.dumps(
+                {"payload": {"organization_name": "PrivateCo"}, "signature": "c2ln"}
+            ).encode()
+        ).decode()
+
+        with (
+            patch("ee.onyx.utils.license.logger") as logger,
+            pytest.raises(ValueError) as refused,
+        ):
+            verify_license_signature(blob)
+
+        logged = str(logger.mock_calls)
+        assert "PrivateCo" not in logged
+        assert "PrivateCo" not in str(refused.value)
+        assert "payload.tenant_id (missing)" in logged

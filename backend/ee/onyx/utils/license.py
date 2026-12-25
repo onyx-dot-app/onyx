@@ -14,6 +14,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from ee.onyx.configs.app_configs import CLOUD_DATA_PLANE_URL
@@ -61,6 +62,12 @@ def normalize_license_file(content: str) -> str:
     if content.startswith(_PEM_BEGIN) and content.endswith(_PEM_END):
         content = content[len(_PEM_BEGIN) : -len(_PEM_END)]
     return "".join(content.split())
+
+
+def format_license_file(license_data: str) -> str:
+    """The .lic file for a signed license blob, which normalize_license_file
+    reads back."""
+    return f"{_PEM_BEGIN}\n{license_data}\n{_PEM_END}\n"
 
 
 _LICENSE_CLAIM_COOLDOWN_KEY = "license_claim_cooldown"
@@ -187,6 +194,18 @@ def _get_public_keys() -> list[RSAPublicKey]:
     return _load_public_keys(key_pem)
 
 
+def _describe_license_error(error: Exception) -> str:
+    """The error type and, for a validation error, each field and failure.
+    A validation error's message repeats the decoded license, so it is left
+    out."""
+    if isinstance(error, ValidationError):
+        return "; ".join(
+            f"{'.'.join(str(part) for part in detail['loc'])} ({detail['type']})"
+            for detail in error.errors()
+        )
+    return type(error).__name__
+
+
 def verify_license_signature(license_data: str) -> LicensePayload:
     """
     Verify RSA-4096 signature and return payload if valid.
@@ -224,10 +243,9 @@ def verify_license_signature(license_data: str) -> LicensePayload:
         logger.error("[verify_license] FAILED: JSON decode error: %s", e)
         raise ValueError("Invalid license format: not valid JSON")
     except (ValueError, KeyError, TypeError) as e:
-        logger.error(
-            "[verify_license] FAILED: Validation error: %s: %s", type(e).__name__, e
-        )
-        raise ValueError(f"Invalid license format: {type(e).__name__}: {e}")
+        reason = _describe_license_error(e)
+        logger.error("[verify_license] FAILED: Validation error: %s", reason)
+        raise ValueError(f"Invalid license format: {reason}")
     except Exception:
         logger.exception("[verify_license] FAILED: Unexpected error")
         raise ValueError("License verification failed: unexpected error")

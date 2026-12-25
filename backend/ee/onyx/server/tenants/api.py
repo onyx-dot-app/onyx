@@ -4,6 +4,9 @@ from ee.onyx.configs.app_configs import IMPERSONATION_ENABLED
 from ee.onyx.server.tenants.admin_api import router as admin_router
 from ee.onyx.server.tenants.anonymous_users_api import router as anonymous_users_router
 from ee.onyx.server.tenants.billing_api import router as billing_router
+from ee.onyx.server.tenants.control_plane_api import (
+    email_router as control_plane_email_router,
+)
 from ee.onyx.server.tenants.control_plane_api import router as control_plane_router
 from ee.onyx.server.tenants.proxy import router as proxy_router
 from ee.onyx.server.tenants.team_membership_api import router as team_membership_router
@@ -28,12 +31,13 @@ def build_tenants_router(
     on the playground, which has no Stripe. The routes the control plane calls
     are always mounted.
 
-    Note: we don't add a prefix here as each sub-router already has the /tenants
-    prefix.
+    Note: we don't add a prefix here as each sub-router has its own, /tenants
+    for most and /control-plane for the control plane's emails.
     """
     router = APIRouter()
     router.include_router(anonymous_users_router)
     router.include_router(control_plane_router)
+    router.include_router(control_plane_email_router)
     router.include_router(team_membership_router)
     router.include_router(tenant_management_router)
     router.include_router(user_invitations_router)

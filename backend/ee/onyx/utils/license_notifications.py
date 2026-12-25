@@ -13,7 +13,11 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.license import acquire_license_store_lock, get_license
-from ee.onyx.email.license import LICENSE_EXPIRY_EMAIL, build_license_copy
+from ee.onyx.email.license import (
+    LICENSE_EXPIRY_EMAIL,
+    build_license_copy,
+    send_license_expiry_email,
+)
 from ee.onyx.utils.license import verify_license_signature
 from ee.onyx.utils.license_expiry import (
     ExpiryWarningStage,
@@ -27,8 +31,6 @@ from onyx.db.enums import NotificationSeverity, Permission
 from onyx.db.models import User
 from onyx.db.notification import batch_create_notifications
 from onyx.db.users import get_active_admin_users
-from onyx.email.layout.branding import onyx_branding
-from onyx.email.sender import send_required_email
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import MULTI_TENANT
 
@@ -44,12 +46,12 @@ def _send_email_for_stage(
         )
         return
     try:
-        # The email is about the Onyx license, so it carries the Onyx wordmark.
-        send_required_email(
+        send_license_expiry_email(
             user_email,
             LICENSE_EXPIRY_EMAIL,
-            {"subject": subject, "heading": heading, "message": message},
-            branding=onyx_branding(),
+            heading=heading,
+            message=message,
+            subject=subject,
         )
     except Exception:
         logger.exception("Failed to send license expiry email to %s", user_email)
