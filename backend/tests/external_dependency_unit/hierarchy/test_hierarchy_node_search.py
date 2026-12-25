@@ -103,11 +103,11 @@ def test_case_insensitive_match(
 ) -> None:
     tag = search_nodes[0].raw_node_id.split("_")[-1]
     results = mit_search(db_session, f"engineering {tag}", None, "", [])
-    result_ids = {n.raw_node_id for n in results}
+    result_ids = {n.id for n in results}
 
     eng_folder, eng_channel, *_ = search_nodes
-    assert eng_folder.raw_node_id in result_ids
-    assert eng_channel.raw_node_id in result_ids
+    assert eng_folder.id in result_ids
+    assert eng_channel.id in result_ids
 
 
 def test_case_insensitive_upper(
@@ -115,11 +115,11 @@ def test_case_insensitive_upper(
 ) -> None:
     tag = search_nodes[0].raw_node_id.split("_")[-1]
     results = mit_search(db_session, f"ENGINEERING {tag}", None, "", [])
-    result_ids = {n.raw_node_id for n in results}
+    result_ids = {n.id for n in results}
 
     eng_folder, eng_channel, *_ = search_nodes
-    assert eng_folder.raw_node_id in result_ids
-    assert eng_channel.raw_node_id in result_ids
+    assert eng_folder.id in result_ids
+    assert eng_channel.id in result_ids
 
 
 def test_no_match_returns_empty(db_session: Session) -> None:
@@ -132,10 +132,10 @@ def test_stub_nodes_excluded(
 ) -> None:
     tag = search_nodes[0].raw_node_id.split("_")[-1]
     results = mit_search(db_session, f"Engineering {tag}", None, "", [])
-    result_ids = {n.raw_node_id for n in results}
+    result_ids = {n.id for n in results}
 
     stub_node = search_nodes[3]
-    assert stub_node.raw_node_id not in result_ids
+    assert stub_node.id not in result_ids
 
 
 def test_source_nodes_never_returned(db_session: Session) -> None:
@@ -156,11 +156,11 @@ def test_source_filter_narrows_results(
     gdrive_results = mit_search(
         db_session, f"Engineering {tag}", [DocumentSource.GOOGLE_DRIVE], "", []
     )
-    gdrive_ids = {n.raw_node_id for n in gdrive_results}
+    gdrive_ids = {n.id for n in gdrive_results}
 
     eng_folder, eng_channel, *_ = search_nodes
-    assert eng_folder.raw_node_id in gdrive_ids
-    assert eng_channel.raw_node_id not in gdrive_ids  # Slack, filtered out
+    assert eng_folder.id in gdrive_ids
+    assert eng_channel.id not in gdrive_ids  # Slack, filtered out
 
 
 def test_multi_source_filter(
@@ -175,12 +175,12 @@ def test_multi_source_filter(
         "",
         [],
     )
-    result_ids = {n.raw_node_id for n in results}
+    result_ids = {n.id for n in results}
 
     eng_folder, eng_channel, marketing, *_ = search_nodes
-    assert eng_folder.raw_node_id in result_ids
-    assert eng_channel.raw_node_id in result_ids
-    assert marketing.raw_node_id not in result_ids
+    assert eng_folder.id in result_ids
+    assert eng_channel.id in result_ids
+    assert marketing.id not in result_ids
 
 
 def test_like_metacharacters_treated_as_literals(db_session: Session) -> None:
@@ -198,10 +198,10 @@ def test_like_metacharacters_treated_as_literals(db_session: Session) -> None:
 
     try:
         results = mit_search(db_session, f"foo_bar {tag}", None, "", [])
-        result_ids = {n.raw_node_id for n in results}
+        result_ids = {n.id for n in results}
 
-        assert node_with_underscore.raw_node_id in result_ids
-        assert node_without_underscore.raw_node_id not in result_ids
+        assert node_with_underscore.id in result_ids
+        assert node_without_underscore.id not in result_ids
     finally:
         db_session.delete(node_with_underscore)
         db_session.delete(node_without_underscore)
@@ -213,10 +213,10 @@ def test_ee_public_node_visible_to_all(
 ) -> None:
     tag = acl_nodes[0].raw_node_id.split("_")[-1]
     results = ee_search(db_session, f"Reports {tag}", None, "", [])
-    result_ids = {n.raw_node_id for n in results}
+    result_ids = {n.id for n in results}
 
     public_node = acl_nodes[0]
-    assert public_node.raw_node_id in result_ids
+    assert public_node.id in result_ids
 
 
 def test_ee_email_gated_node(
@@ -226,14 +226,14 @@ def test_ee_email_gated_node(
     public_node, email_node, group_node, hidden_node = acl_nodes
 
     results = ee_search(db_session, f"Reports {tag}", None, "alice@example.com", [])
-    result_ids = {n.raw_node_id for n in results}
-    assert email_node.raw_node_id in result_ids
-    assert hidden_node.raw_node_id not in result_ids
+    result_ids = {n.id for n in results}
+    assert email_node.id in result_ids
+    assert hidden_node.id not in result_ids
 
     # Bob cannot
     results = ee_search(db_session, f"Reports {tag}", None, "bob@example.com", [])
-    result_ids = {n.raw_node_id for n in results}
-    assert email_node.raw_node_id not in result_ids
+    result_ids = {n.id for n in results}
+    assert email_node.id not in result_ids
 
 
 def test_ee_group_gated_node(
@@ -243,9 +243,9 @@ def test_ee_group_gated_node(
     public_node, email_node, group_node, hidden_node = acl_nodes
 
     results = ee_search(db_session, f"Reports {tag}", None, "", ["group_eng"])
-    result_ids = {n.raw_node_id for n in results}
-    assert group_node.raw_node_id in result_ids
-    assert hidden_node.raw_node_id not in result_ids
+    result_ids = {n.id for n in results}
+    assert group_node.id in result_ids
+    assert hidden_node.id not in result_ids
 
 
 def test_ee_hidden_node_not_visible(
@@ -255,5 +255,5 @@ def test_ee_hidden_node_not_visible(
     hidden_node = acl_nodes[3]
 
     results = ee_search(db_session, f"Hidden Reports {tag}", None, "", [])
-    result_ids = {n.raw_node_id for n in results}
-    assert hidden_node.raw_node_id not in result_ids
+    result_ids = {n.id for n in results}
+    assert hidden_node.id not in result_ids

@@ -8,11 +8,12 @@ from onyx.db.document import get_accessible_documents_for_hierarchy_node_paginat
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import HierarchyNodeType, Permission
 from onyx.db.hierarchy import (
+    HierarchyNodeListing,
     get_accessible_hierarchy_node,
     get_accessible_hierarchy_nodes_for_source,
     search_accessible_hierarchy_nodes,
 )
-from onyx.db.models import HierarchyNode, User
+from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.hierarchy.constants import (
@@ -61,7 +62,9 @@ def list_accessible_hierarchy_nodes(
     return HierarchyNodesResponse(nodes=_reparent_under_root(nodes))
 
 
-def _reparent_under_root(nodes: list[HierarchyNode]) -> list[HierarchyNodeSummary]:
+def _reparent_under_root(
+    nodes: list[HierarchyNodeListing],
+) -> list[HierarchyNodeSummary]:
     """Put each node whose parent the list leaves out under the source root.
 
     A user can read a folder but not the site or folder above it, as in a

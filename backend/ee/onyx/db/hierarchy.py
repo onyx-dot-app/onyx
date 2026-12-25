@@ -1,5 +1,6 @@
 """EE hierarchy access control for source and connector permissions."""
 
+from collections.abc import Collection
 from uuid import UUID
 
 from sqlalchemy import String, and_, any_, cast, or_, select
@@ -17,7 +18,12 @@ from onyx.db.enums import (
     ConnectorCredentialPairStatus,
     HierarchyNodeType,
 )
-from onyx.db.hierarchy import HIERARCHY_NODE_SEARCH_LIMIT, escape_like_pattern
+from onyx.db.hierarchy import (
+    HIERARCHY_NODE_SEARCH_LIMIT,
+    HierarchyNodeListing,
+    escape_like_pattern,
+    fetch_hierarchy_node_listings,
+)
 from onyx.db.models import (
     ConnectorCredentialPair,
     HierarchyNode,
@@ -25,28 +31,32 @@ from onyx.db.models import (
 )
 
 
-def _build_connector_access_filter(user_id: UUID) -> ColumnElement[bool]:
-    """Grant the connector-level access applied to indexed documents."""
-    node_cc_pair = HierarchyNodeByConnectorCredentialPair
-    cc_pair = ConnectorCredentialPair
+def _node_has_cc_pair(
+    clause: ColumnElement[bool], node_ids: Collection[int] | None
+) -> ColumnElement[bool]:
+    """Nodes with a pair that matches ``clause``.
 
-    stmt = (
-        select(1)
-        .select_from(node_cc_pair)
+    An uncorrelated IN and not a correlated EXISTS: Postgres prices the EXISTS
+    for each node of the table, goes over ``jit_above_cost`` and compiles code
+    for longer than the query runs. ``node_ids`` are the only nodes the query
+    can return, so that a check of some nodes does not read each link."""
+    node_cc_pair = HierarchyNodeByConnectorCredentialPair
+    linked_node_ids = (
+        select(node_cc_pair.hierarchy_node_id)
         .join(
-            cc_pair,
+            ConnectorCredentialPair,
             and_(
-                cc_pair.connector_id == node_cc_pair.connector_id,
-                cc_pair.credential_id == node_cc_pair.credential_id,
+                ConnectorCredentialPair.connector_id == node_cc_pair.connector_id,
+                ConnectorCredentialPair.credential_id == node_cc_pair.credential_id,
             ),
         )
-        .where(
-            node_cc_pair.hierarchy_node_id == HierarchyNode.id,
-            cc_pair.status != ConnectorCredentialPairStatus.DELETING,
-            build_user_cc_pair_access_filter(user_id),
-        )
+        .where(clause)
     )
-    return stmt.exists()
+    if node_ids is not None:
+        linked_node_ids = linked_node_ids.where(
+            node_cc_pair.hierarchy_node_id.in_(node_ids)
+        )
+    return HierarchyNode.id.in_(linked_node_ids)
 
 
 def build_hierarchy_access_filter(
@@ -54,8 +64,10 @@ def build_hierarchy_access_filter(
     user_email: str,
     external_group_ids: list[str],
     user_id: UUID | None = None,
+    node_ids: Collection[int] | None = None,
 ) -> ColumnElement[bool]:
-    """Grant access through the node ACL or an associated connector."""
+    """Grant access through the node ACL or an associated connector. A query
+    that returns only some known nodes gives their ids as ``node_ids``."""
     acl_filters: list[ColumnElement[bool]] = [HierarchyNode.is_public.is_(True)]
     if user_email:
         acl_filters.append(any_(HierarchyNode.external_user_emails) == user_email)
@@ -66,36 +78,31 @@ def build_hierarchy_access_filter(
             )
         )
     acl_match = or_(*acl_filters)
-    # The guard's per-row EXISTS checks can only matter once a guarded pair exists.
+    # The guard's subqueries can only matter once a guarded pair exists.
     if has_guarded_cc_pairs(db_session):
         acl_match = and_(
-            acl_match, build_restricted_acl_guard(user_id, _node_has_cc_pair)
+            acl_match,
+            build_restricted_acl_guard(
+                user_id, lambda clause: _node_has_cc_pair(clause, node_ids)
+            ),
         )
     access_filters: list[ColumnElement[bool]] = [
         HierarchyNode.node_type == HierarchyNodeType.SOURCE,
         acl_match,
     ]
     if user_id:
-        access_filters.append(_build_connector_access_filter(user_id))
-    return or_(*access_filters)
-
-
-def _node_has_cc_pair(clause: ColumnElement[bool]) -> ColumnElement[bool]:
-    node_cc_pair = HierarchyNodeByConnectorCredentialPair
-    return (
-        select(1)
-        .select_from(node_cc_pair)
-        .join(
-            ConnectorCredentialPair,
-            and_(
-                ConnectorCredentialPair.connector_id == node_cc_pair.connector_id,
-                ConnectorCredentialPair.credential_id == node_cc_pair.credential_id,
-            ),
+        # The connector-level access applied to indexed documents.
+        access_filters.append(
+            _node_has_cc_pair(
+                and_(
+                    ConnectorCredentialPair.status
+                    != ConnectorCredentialPairStatus.DELETING,
+                    build_user_cc_pair_access_filter(user_id),
+                ),
+                node_ids,
+            )
         )
-        .where(node_cc_pair.hierarchy_node_id == HierarchyNode.id, clause)
-        .correlate(HierarchyNode)
-        .exists()
-    )
+    return or_(*access_filters)
 
 
 def _get_accessible_hierarchy_nodes_for_source(
@@ -104,7 +111,7 @@ def _get_accessible_hierarchy_nodes_for_source(
     user_email: str,
     external_group_ids: list[str],
     user_id: UUID | None = None,
-) -> list[HierarchyNode]:
+) -> list[HierarchyNodeListing]:
     """EE version: hierarchy nodes the user can access, always including the SOURCE root."""
     stmt = select(HierarchyNode).where(
         HierarchyNode.source == source,
@@ -116,7 +123,7 @@ def _get_accessible_hierarchy_nodes_for_source(
         )
     )
     stmt = stmt.order_by(HierarchyNode.display_name)
-    return list(db_session.execute(stmt).scalars().all())
+    return fetch_hierarchy_node_listings(db_session, stmt)
 
 
 def _search_accessible_hierarchy_nodes(
@@ -127,7 +134,7 @@ def _search_accessible_hierarchy_nodes(
     external_group_ids: list[str],
     limit: int = HIERARCHY_NODE_SEARCH_LIMIT,
     user_id: UUID | None = None,
-) -> list[HierarchyNode]:
+) -> list[HierarchyNodeListing]:
     """EE version: ACL-filtered case-insensitive display_name search."""
     pattern = f"%{escape_like_pattern(query)}%"
     stmt = (
@@ -146,7 +153,7 @@ def _search_accessible_hierarchy_nodes(
     )
     if sources:
         stmt = stmt.where(HierarchyNode.source.in_(sources))
-    return list(db_session.execute(stmt).scalars().all())
+    return fetch_hierarchy_node_listings(db_session, stmt)
 
 
 def _filter_accessible_hierarchy_node_ids(
@@ -160,7 +167,7 @@ def _filter_accessible_hierarchy_node_ids(
     stmt = select(HierarchyNode.id).where(HierarchyNode.id.in_(node_ids))
     stmt = stmt.where(
         build_hierarchy_access_filter(
-            db_session, user_email, external_group_ids, user_id
+            db_session, user_email, external_group_ids, user_id, node_ids
         )
     )
     return set(db_session.execute(stmt).scalars().all())
