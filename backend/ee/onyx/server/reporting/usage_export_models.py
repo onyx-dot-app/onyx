@@ -49,12 +49,6 @@ class UsageReportMetadata(BaseModel):
     period_to: datetime | None
 
 
-class UsageReportNotificationData(BaseModel):
-    # Part of the notification's dedup key, so each report notifies.
-    report_id: str
-    link: str
-
-
 class UsageReportJob(BaseModel):
     report_id: UUID
     status: TaskStatus

@@ -205,11 +205,9 @@ def write_usage_report(
     report_name: str,
     user_id: uuid.UUID | UUID_ID | None,
     period: tuple[datetime, datetime] | None,
-    display_name: str | None = None,
 ) -> UsageReport:
     new_report = UsageReport(
         report_name=report_name,
-        display_name=display_name,
         requestor_user_id=user_id,
         period_from=period[0] if period else None,
         period_to=period[1] if period else None,

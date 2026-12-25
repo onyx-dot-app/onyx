@@ -33,7 +33,6 @@ export function getNotificationIcon(
     case NotificationType.CONNECTOR_INVALID:
     case NotificationType.SCHEDULED_TASK_PRE_APPROVED_ACTION:
     case NotificationType.SKILL_REVIEW_DENIED:
-    case NotificationType.USAGE_REPORT_READY:
       return SvgAlertCircle;
 
     case NotificationType.TRIAL_ENDS_TWO_DAYS:
@@ -45,7 +44,6 @@ export function getNotificationIcon(
     case NotificationType.SCHEDULED_TASK_PAUSED:
     case NotificationType.OPENSEARCH_CLUSTER_ISSUE:
     case NotificationType.SPENDING_LIMIT_ALERT:
-    case NotificationType.USAGE_REPORT_FAILED:
       return SvgAlertTriangle;
 
     case NotificationType.RELEASE_NOTES:
