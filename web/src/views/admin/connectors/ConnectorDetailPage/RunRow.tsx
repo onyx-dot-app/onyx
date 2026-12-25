@@ -5,6 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import {
   Badge,
   BadgeButton,
+  type BadgeSize,
   Button,
   Card,
   Text,
@@ -282,17 +283,25 @@ export function useLiveRunDetail(): (run: CCPairRun) => string | null {
 interface ErrorCountTagProps {
   count: number;
   tooltip: string;
+  size?: BadgeSize;
   /** Makes the count a button, named by its tooltip. */
   onClick?: () => void;
 }
 /** A warning count of errors, or nothing at zero. */
-export function ErrorCountTag({ count, tooltip, onClick }: ErrorCountTagProps) {
+export function ErrorCountTag({
+  count,
+  tooltip,
+  size = 5,
+  onClick,
+}: ErrorCountTagProps) {
   const format = useFormatter();
   if (count === 0) return null;
   const tag = {
     ...ERROR_COUNT_TAG,
     title: format.number(count),
     titleColor: "text-04",
+    size,
+    variant: "ghost",
   } as const;
   if (onClick !== undefined) {
     return <BadgeButton {...tag} tooltip={tooltip} onClick={onClick} />;
@@ -302,17 +311,19 @@ export function ErrorCountTag({ count, tooltip, onClick }: ErrorCountTagProps) {
 
 interface RunWarningsTagProps {
   run: CCPairRun;
+  size?: BadgeSize;
   /** Makes the count a View Errors button. */
   onClick?: () => void;
 }
 /** The orange count of what the run could not handle, or nothing when it handled everything. */
-export function RunWarningsTag({ run, onClick }: RunWarningsTagProps) {
+export function RunWarningsTag({ run, size, onClick }: RunWarningsTagProps) {
   const t = useTranslations("admin.connector.runs.warnings");
   const tActions = useTranslations("admin.indexing.list.actions");
   const warnings = runWarnings(run);
   return (
     <ErrorCountTag
       count={warnings}
+      size={size}
       tooltip={
         onClick === undefined
           ? t(run.kind === "checks" ? "checks" : "tooltip", {

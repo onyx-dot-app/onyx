@@ -11,14 +11,15 @@ def test_resolve_allowlist_empty_or_blank_returns_none():
 
     # Empty list
     resolved, missing = _resolve_allowlist_user_ids(
-        {"respond_member_group_list": []}, client
+        {"channel_name": "general", "respond_member_group_list": []}, client
     )
     assert resolved is None
     assert missing == []
 
     # List of blank / whitespace strings
     resolved, missing = _resolve_allowlist_user_ids(
-        {"respond_member_group_list": ["", "  ", "\t"]}, client
+        {"channel_name": "general", "respond_member_group_list": ["", "  ", "\t"]},
+        client,
     )
     assert resolved is None
     assert missing == []
@@ -31,7 +32,10 @@ def test_resolve_allowlist_strips_valid_entries():
     client.users_lookupByEmail.return_value = mock_user_resp
 
     resolved, missing = _resolve_allowlist_user_ids(
-        {"respond_member_group_list": ["  user@example.com  ", ""]},
+        {
+            "channel_name": "general",
+            "respond_member_group_list": ["  user@example.com  ", ""],
+        },
         client,
     )
     assert resolved == ["U12345"]

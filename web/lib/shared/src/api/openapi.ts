@@ -45,6 +45,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/manage/users/{user_id}/sign-in-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List User Sign In Methods
+         * @description The ways that a user signed in: a password that the user knows, each
+         *     SSO provider, an emailed link and a JWT.
+         */
+        get: operations["list_user_sign_in_methods"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/manage/users/{user_id}/sign-in-methods/{method_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove User Sign In Method
+         * @description Take a password or an SSO provider from a user. See
+         *     _remove_sign_in_method. To take all access away, deactivate the user.
+         */
+        delete: operations["remove_user_sign_in_method"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/sign-in-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List My Sign In Methods
+         * @description The ways that the current user signed in.
+         */
+        get: operations["list_my_sign_in_methods"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/sign-in-methods/{method_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove My Sign In Method
+         * @description Take a password or an SSO provider from the current user. See
+         *     _remove_sign_in_method. The session that makes the request is also signed
+         *     out, so a stolen session cannot keep itself and end the others: the user
+         *     signs in again through a method that is left.
+         */
+        delete: operations["remove_my_sign_in_method"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/get-user-chat-sessions": {
         parameters: {
             query?: never;
@@ -5743,6 +5828,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/security/password-login-handoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Password Login Handoff Endpoint
+         * @description Who signs in with a password, so the admin sees them before password
+         *     login goes off.
+         */
+        get: operations["get_password_login_handoff_endpoint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/sso/provider-type": {
         parameters: {
             query?: never;
@@ -5756,6 +5862,27 @@ export interface paths {
          *     type the create endpoint would reject.
          */
         get: operations["list_supported_sso_provider_types"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/sso/provider-redirect-uri-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Sso Provider Redirect Uri Templates
+         * @description The redirect URI a new provider of each type gets, with a placeholder for
+         *     its name, so the admin UI can show it before the provider exists.
+         */
+        get: operations["list_sso_provider_redirect_uri_templates"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5817,6 +5944,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/sso/provider/{provider_id}/sign-in-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Start Sso Provider Sign In Test
+         * @description Start a test of a provider's sign-in. The admin's browser opens the
+         *     returned URL. The callback reports what the provider returned, and it does
+         *     not create a user, a link or a session.
+         */
+        get: operations["start_sso_provider_sign_in_test"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/sso/sign-in-locks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sso Sign In Locks Endpoint
+         * @description The turn-offs that _reject_stranding_yourself,
+         *     _reject_stranding_every_admin and the security settings save refuse, so
+         *     the admin UI can disable those switches.
+         */
+        get: operations["sso_sign_in_locks_endpoint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/sso/provider/{provider_id}/handoff": {
         parameters: {
             query?: never;
@@ -5827,7 +5998,8 @@ export interface paths {
         /**
          * Sso Provider Handoff Endpoint
          * @description Who a delete would unlink, so the admin can open the renamed-account
-         *     claim window before those users sign in through another provider.
+         *     claim window before those users sign in through another provider, and who
+         *     cannot sign in while the provider is off or gone.
          */
         get: operations["sso_provider_handoff_endpoint"];
         put?: never;
@@ -7339,6 +7511,28 @@ export interface paths {
          *     Rate limited to 10 tokens per minute per user.
          */
         post: operations["get_ws_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/email/unsubscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show Unsubscribe */
+        get: operations["show_unsubscribe"];
+        put?: never;
+        /**
+         * Unsubscribe
+         * @description Stops the person's optional emails. A browser gets a page; a mail
+         *     provider's one-click request gets plain text, with no redirect.
+         */
+        post: operations["unsubscribe"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13731,11 +13925,6 @@ export interface components {
              */
             email: string;
         };
-        /** Body_verify_verify_auth_verify_post */
-        Body_verify_verify_auth_verify_post: {
-            /** Token */
-            token: string;
-        };
         /** BoostDoc */
         BoostDoc: {
             /** Document Id */
@@ -13923,6 +14112,8 @@ export interface components {
             indexing_hold?: components["schemas"]["IndexingHold"] | null;
             /** Queue Position */
             queue_position?: number | null;
+            permission_sync_state?: components["schemas"]["ConnectorSyncState"] | null;
+            group_sync_state?: components["schemas"]["ConnectorSyncState"] | null;
             /** Pending Backfills */
             pending_backfills: components["schemas"]["PendingBackfillSnapshot"][];
         };
@@ -15915,6 +16106,12 @@ export interface components {
             /** Groups */
             groups: number[];
         };
+        /**
+         * ConnectorSyncState
+         * @description Health of a connector's doc permission sync or external group sync.
+         * @enum {string}
+         */
+        ConnectorSyncState: "syncing" | "failed_transient" | "failed_escalated";
         /** ConnectorUpdateRequest */
         ConnectorUpdateRequest: {
             /** Name */
@@ -18844,6 +19041,11 @@ export interface components {
             group_names: string[];
             /** Queue Position */
             queue_position: number | null;
+            /** In Repeated Error State */
+            in_repeated_error_state: boolean;
+            indexing_hold_reason: components["schemas"]["IndexingHoldReason"] | null;
+            permission_sync_state: components["schemas"]["ConnectorSyncState"] | null;
+            group_sync_state: components["schemas"]["ConnectorSyncState"] | null;
             /** Permissions */
             permissions: {
                 [key: string]: boolean;
@@ -18854,7 +19056,7 @@ export interface components {
          * @description How the status page buckets a pair. The list sorts by rank, not member order.
          * @enum {string}
          */
-        IndexingConnectorStatus: "indexing" | "failed" | "paused" | "deleting" | "scheduled" | "indexed" | "syncing";
+        IndexingConnectorStatus: "indexing" | "failed" | "paused" | "deleting" | "scheduled" | "indexed";
         /**
          * IndexingConnectorsResponse
          * @description One page of the readable pairs, sorted by rank then name.
@@ -21713,6 +21915,11 @@ export interface components {
             /** Total Items */
             total_items: number;
         };
+        /** PasswordLoginHandoffResponse */
+        PasswordLoginHandoffResponse: {
+            /** Stranded User Emails */
+            stranded_user_emails: string[];
+        };
         /** PatScopeOption */
         PatScopeOption: {
             scope: components["schemas"]["Permission"];
@@ -23357,6 +23564,8 @@ export interface components {
             linked_users: number;
             /** Renamed Users */
             renamed_users: number;
+            /** Stranded User Emails */
+            stranded_user_emails: string[];
         };
         /** SSOProviderOption */
         SSOProviderOption: {
@@ -23369,6 +23578,15 @@ export interface components {
             authorize_url: string;
             /** Native App Sso */
             native_app_sso: boolean;
+        };
+        /** SSOProviderRedirectUriTemplatesResponse */
+        SSOProviderRedirectUriTemplatesResponse: {
+            /** Name Placeholder */
+            name_placeholder: string;
+            /** Templates */
+            templates: {
+                [key: string]: string;
+            };
         };
         /** SSOProviderResponse */
         SSOProviderResponse: {
@@ -23405,6 +23623,22 @@ export interface components {
             config?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /**
+         * SSOSignInLocksResponse
+         * @description The switches that the backend refuses to turn off, because the admin
+         *     who asks, or every admin, could not sign in afterwards. The admin UI
+         *     disables them before a click.
+         */
+        SSOSignInLocksResponse: {
+            /** Self Lockout Provider Ids */
+            self_lockout_provider_ids: number[];
+            /** Self Lockout Password Login */
+            self_lockout_password_login: boolean;
+            /** Admin Lockout Provider Ids */
+            admin_lockout_provider_ids: number[];
+            /** Admin Lockout Password Login */
+            admin_lockout_password_login: boolean;
         };
         /**
          * SSRFProtectionLevel
@@ -24542,6 +24776,16 @@ export interface components {
             llm_custom_config_env_injection: boolean;
             /** Valid Email Domains */
             valid_email_domains: string[];
+            /**
+             * Email Domains Restricted
+             * @default false
+             */
+            email_domains_restricted: boolean;
+            /**
+             * Saved Email Domains
+             * @default []
+             */
+            saved_email_domains: string[];
             /** Password Min Length */
             password_min_length: number;
             /** Password Max Length */
@@ -24900,6 +25144,46 @@ export interface components {
             widget_code: string;
             /** Complete */
             complete: boolean;
+        };
+        /**
+         * SignInMethodKind
+         * @description A way that a user signed in. A user holds a password or a link to an
+         *     SSO provider, so an admin can take one away. An emailed link and a JWT
+         *     are open to every allowed user while the workspace setting is on, so
+         *     their rows only show that the user came in that way.
+         * @enum {string}
+         */
+        SignInMethodKind: "PASSWORD" | "SSO" | "EMAIL_LINK" | "JWT";
+        /**
+         * SignInMethodRemoveBlock
+         * @enum {string}
+         */
+        SignInMethodRemoveBlock: "WORKSPACE_SETTING" | "LAST_WAY_IN";
+        /** SignInMethodSnapshot */
+        SignInMethodSnapshot: {
+            /** Id */
+            id: number;
+            kind: components["schemas"]["SignInMethodKind"];
+            /** Provider Id */
+            provider_id: number | null;
+            provider_type: components["schemas"]["SSOProviderType"] | null;
+            /** Provider Name */
+            provider_name: string | null;
+            /** Provider Display Name */
+            provider_display_name: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Last Used At
+             * Format: date-time
+             */
+            last_used_at: string;
+            /** Turned Off */
+            turned_off: boolean;
+            remove_blocked_by: components["schemas"]["SignInMethodRemoveBlock"] | null;
         };
         /** SimilarCredentialSnapshot */
         SimilarCredentialSnapshot: {
@@ -28082,6 +28366,13 @@ export interface components {
             /** Provider Id */
             provider_id?: number | null;
         };
+        /** VerifyEmailRequest */
+        VerifyEmailRequest: {
+            /** Token */
+            token: string;
+            /** Password */
+            password: string;
+        };
         /** VersionResponse */
         VersionResponse: {
             /** Backend Version */
@@ -28906,7 +29197,6 @@ export type BodyUploadLicenseLicenseUploadPost = components['schemas']['Body_upl
 export type BodyUploadUserFilesUserProjectsFileUploadPost = components['schemas']['Body_upload_user_files_user_projects_file_upload_post'];
 export type BodyUploadUserProfileImageUserProfileImagePost = components['schemas']['Body_upload_user_profile_image_user_profile_image_post'];
 export type BodyVerifyRequestTokenAuthRequestVerifyTokenPost = components['schemas']['Body_verify_request_token_auth_request_verify_token_post'];
-export type BodyVerifyVerifyAuthVerifyPost = components['schemas']['Body_verify_verify_auth_verify_post'];
 export type BoostDoc = components['schemas']['BoostDoc'];
 export type BoostUpdateRequest = components['schemas']['BoostUpdateRequest'];
 export type BrowserTarget = components['schemas']['BrowserTarget'];
@@ -29055,6 +29345,7 @@ export type ConnectorManageRole = components['schemas']['ConnectorManageRole'];
 export type ConnectorRequestSubmission = components['schemas']['ConnectorRequestSubmission'];
 export type ConnectorSnapshot = components['schemas']['ConnectorSnapshot'];
 export type ConnectorStatus = components['schemas']['ConnectorStatus'];
+export type ConnectorSyncState = components['schemas']['ConnectorSyncState'];
 export type ConnectorUpdateRequest = components['schemas']['ConnectorUpdateRequest'];
 export type ConnectorWithCredentialCreateRequest = components['schemas']['ConnectorWithCredentialCreateRequest'];
 export type ContainerVersions = components['schemas']['ContainerVersions'];
@@ -29469,6 +29760,7 @@ export type PaginatedReturnIndexAttemptSnapshot = components['schemas']['Paginat
 export type PaginatedReturnMinimalPersonaSnapshot = components['schemas']['PaginatedReturn_MinimalPersonaSnapshot_'];
 export type PaginatedReturnPersonaSnapshot = components['schemas']['PaginatedReturn_PersonaSnapshot_'];
 export type PaginatedReturnSyncAttemptErrorSnapshot = components['schemas']['PaginatedReturn_SyncAttemptErrorSnapshot_'];
+export type PasswordLoginHandoffResponse = components['schemas']['PasswordLoginHandoffResponse'];
 export type PatScopeOption = components['schemas']['PatScopeOption'];
 export type PendingBackfillSnapshot = components['schemas']['PendingBackfillSnapshot'];
 export type PendingChatMessage = components['schemas']['PendingChatMessage'];
@@ -29595,9 +29887,11 @@ export type SsoProviderCreateRequest = components['schemas']['SSOProviderCreateR
 export type SsoProviderEnabledRequest = components['schemas']['SSOProviderEnabledRequest'];
 export type SsoProviderHandoffResponse = components['schemas']['SSOProviderHandoffResponse'];
 export type SsoProviderOption = components['schemas']['SSOProviderOption'];
+export type SsoProviderRedirectUriTemplatesResponse = components['schemas']['SSOProviderRedirectUriTemplatesResponse'];
 export type SsoProviderResponse = components['schemas']['SSOProviderResponse'];
 export type SsoProviderType = components['schemas']['SSOProviderType'];
 export type SsoProviderUpdateRequest = components['schemas']['SSOProviderUpdateRequest'];
+export type SsoSignInLocksResponse = components['schemas']['SSOSignInLocksResponse'];
 export type SsrfProtectionLevel = components['schemas']['SSRFProtectionLevel'];
 export type SandboxNodeStatus = components['schemas']['SandboxNodeStatus'];
 export type SandboxRuntime = components['schemas']['SandboxRuntime'];
@@ -29671,6 +29965,9 @@ export type SetPreferredResponseRequest = components['schemas']['SetPreferredRes
 export type Settings = components['schemas']['Settings'];
 export type SharedChatStatus = components['schemas']['SharedChatStatus'];
 export type ShowWidgetStart = components['schemas']['ShowWidgetStart'];
+export type SignInMethodKind = components['schemas']['SignInMethodKind'];
+export type SignInMethodRemoveBlock = components['schemas']['SignInMethodRemoveBlock'];
+export type SignInMethodSnapshot = components['schemas']['SignInMethodSnapshot'];
 export type SimilarCredentialSnapshot = components['schemas']['SimilarCredentialSnapshot'];
 export type SimpleKnownModel = components['schemas']['SimpleKnownModel'];
 export type SkillAccessLevel = components['schemas']['SkillAccessLevel'];
@@ -29880,6 +30177,7 @@ export type VectorQuantizationLevelSupport = components['schemas']['VectorQuanti
 export type VectorQuantizationSupport = components['schemas']['VectorQuantizationSupport'];
 export type VercelAiGatewayFinalModelResponse = components['schemas']['VercelAIGatewayFinalModelResponse'];
 export type VercelAiGatewayModelsRequest = components['schemas']['VercelAIGatewayModelsRequest'];
+export type VerifyEmailRequest = components['schemas']['VerifyEmailRequest'];
 export type VersionResponse = components['schemas']['VersionResponse'];
 export type VertexEmbeddingConfig = components['schemas']['VertexEmbeddingConfig'];
 export type VisionProviderResponse = components['schemas']['VisionProviderResponse'];
@@ -29984,6 +30282,120 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserResetResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_user_sign_in_methods: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInMethodSnapshot"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_user_sign_in_method: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+                method_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_my_sign_in_methods: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInMethodSnapshot"][];
+                };
+            };
+        };
+    };
+    remove_my_sign_in_method: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                method_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -39966,6 +40378,26 @@ export interface operations {
             };
         };
     };
+    get_password_login_handoff_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordLoginHandoffResponse"];
+                };
+            };
+        };
+    };
     list_supported_sso_provider_types: {
         parameters: {
             query?: never;
@@ -39982,6 +40414,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SSOProviderType"][];
+                };
+            };
+        };
+    };
+    list_sso_provider_redirect_uri_templates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SSOProviderRedirectUriTemplatesResponse"];
                 };
             };
         };
@@ -40136,6 +40588,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_sso_provider_sign_in_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sso_sign_in_locks_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SSOSignInLocksResponse"];
                 };
             };
         };
@@ -42768,6 +43271,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WSTokenResponse"];
+                };
+            };
+        };
+    };
+    show_unsubscribe: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unsubscribe: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                    "text/plain": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -47054,7 +47620,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Body_verify_verify_auth_verify_post"];
+                "application/json": components["schemas"]["VerifyEmailRequest"];
             };
         };
         responses: {
@@ -47065,15 +47631,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserRead"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorModel"];
                 };
             };
             /** @description Validation Error */

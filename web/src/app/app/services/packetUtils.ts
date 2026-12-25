@@ -79,15 +79,6 @@ export function isDisplayPacket(packet: Packet) {
   );
 }
 
-export function isSearchToolPacket(packet: Packet): boolean {
-  return (
-    packet.obj.type === PacketType.SEARCH_TOOL_START ||
-    packet.obj.type === PacketType.SEARCH_TOOL_QUERIES_DELTA ||
-    packet.obj.type === PacketType.SEARCH_TOOL_FILTER_DELTA ||
-    packet.obj.type === PacketType.SEARCH_TOOL_DOCUMENTS_DELTA
-  );
-}
-
 export function isFinalAnswerComplete(packets: Packet[]) {
   // Find the first MESSAGE_START packet and get its index
   const messageStartPacket = packets.find(

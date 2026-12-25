@@ -942,6 +942,56 @@ def test_a_task_ask_ignores_the_owners_always_allow(
     assert policy() is EffectivePolicy.ASK
 
 
+def test_a_run_lets_the_auto_approve_model_decide_a_task_ask(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],
+) -> None:
+    """Nobody watches a run, so its chat is in the Auto approval mode: the
+    Auto Approve Model decides an action that the task sets to Ask."""
+    linked, _ = make_mcp_integration(
+        db_session,
+        server_url=f"https://auto-{uuid4().hex[:8]}.example.com/mcp",
+        name=f"auto-{uuid4().hex[:8]}",
+        tools=("send_report",),
+    )
+    cleanup.append(linked.id)
+    give_access(
+        db_session, [linked], installation_policy=PluginInstallationPolicy.REQUIRED
+    )
+    send_report = stored_action_id(db_session, linked.id, "send_report")
+    task = _task(
+        db_session,
+        owner,
+        integrations=[
+            IntegrationLinkConfiguration(
+                integration_id=linked.id,
+                action_settings=ActionSettings(default=LinkValue.ASK),
+            )
+        ],
+    )
+    run = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.MANUAL_RUN_NOW,
+    )
+    db_session.commit()
+    started = _start_run(run.id)
+    assert started is not None
+    _, chat_session_id, _, _ = started
+
+    assert (
+        resolve_chat_action_policies(
+            db_session,
+            integration=linked,
+            action_ids=[send_report],
+            user_id=owner.id,
+            chat_session_id=chat_session_id,
+        )[send_report]
+        is EffectivePolicy.AUTO
+    )
+
+
 def test_a_run_over_budget_fails_before_its_chat(
     db_session: Session,
     owner: User,

@@ -101,6 +101,23 @@ A horizontal rule with inline padding for separating field groups.
 
 Wraps children in standard `p-2 w-full` padding.
 
+### InputColumns
+
+Puts vertical inputs side by side. Each child is a column of equal width, 0.25rem from the next, and
+the columns align at the top so the titles sit on one line. Use it for short related values, such
+as a minimum and a maximum.
+
+```tsx
+<InputColumns>
+  <InputVertical title="Minimum Length" withLabel>
+    <InputNumber value={min} onChange={setMin} />
+  </InputVertical>
+  <InputVertical title="Maximum Length" withLabel>
+    <InputNumber value={max} onChange={setMax} />
+  </InputVertical>
+</InputColumns>
+```
+
 ## Usage
 
 ```tsx

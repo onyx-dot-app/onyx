@@ -59,6 +59,8 @@ async def test_cloud_token_tenant_wins_over_cookie_without_membership_bypass(
             # User loads derive permissions from memberships and grants.
             "user__user_group",
             "permission_grant",
+            # User loads read the PASSWORD sign-in method.
+            "user_sign_in_method",
         )
     }
     pending = list(tables)

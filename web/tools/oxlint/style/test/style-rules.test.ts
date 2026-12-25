@@ -238,7 +238,7 @@ test("uses generated API models for duplicate declarations and renamed packets",
       `interface CapUsage { limit: number; used: number }
 type ExecOutputDelta = { type: "exec_output_delta"; text: string };
 interface MessageDelta extends BaseObj { content: string; type: 'message_delta' }
-interface SSOProviderHandoffResponse { linked_users: number; renamed_users: number }
+interface SSOProviderHandoffResponse { linked_users: number; renamed_users: number; stranded_user_emails: string[] }
 interface LocalUsage { used: number; limit: number }
 interface AdminBanner { title: string }
 interface Extended extends CapUsage { limit: number; used: number }

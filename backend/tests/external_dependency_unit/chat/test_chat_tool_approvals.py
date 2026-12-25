@@ -171,6 +171,7 @@ from tests.external_dependency_unit.integration_helpers import (
     stored_action_id,
 )
 from tests.unit.onyx.agents.fakes import FakeModelClient
+from tests.unit.onyx.chat.test_auto_approval_hook_ask import hook_call
 from tests.unit.onyx.tools.code_mode.fakes import (
     LIMITS,
     FakeMCPTool,
@@ -2711,4 +2712,28 @@ def test_each_new_or_resumed_scheduled_task_asks(
     assert isinstance(
         _ask_for_request_tool(chat, ToolApprovalScope(builtin_action=action)),
         PendingToolInput,
+    )
+
+
+def test_a_hooks_ask_waits_for_the_user_in_the_auto_mode(
+    db_session: Session, chat: ApprovalChat
+) -> None:
+    """The Auto Approve Model never decides a call that a plugin hook asked
+    the user to confirm: the call saves a request that waits for the user."""
+    tool, call = hook_call()
+    with patch.object(
+        run_store,
+        "decide_auto_approval",
+        side_effect=AssertionError("the model decided"),
+    ):
+        result = _store(chat, [tool]).request_approval(
+            MagicMock(spec=Run, id=str(chat.response_id)), call, None, tool
+        )
+    assert isinstance(result, PendingToolInput)
+    [row] = chat.rows(db_session)
+    assert str(row.id) == result.request_id
+    assert (row.tool_call_id, row.decision, row.reason) == (
+        call.id,
+        None,
+        "A hook wants the user to confirm.",
     )

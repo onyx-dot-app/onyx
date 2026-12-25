@@ -72,7 +72,9 @@ async def _login(
     settings: SecuritySettings = _build_env_defaults().model_copy(
         update={"allow_same_provider_subject_relink": relink_enabled}
     )
-    monkeypatch.setattr(users_module, "get_security_settings", lambda: settings)
+    monkeypatch.setattr(
+        users_module, "get_security_settings", lambda **_kwargs: settings
+    )
     async with get_async_session_context_manager() as session:
         manager: UserManager = UserManager(
             SQLAlchemyUserDatabase(session, User, OAuthAccount)

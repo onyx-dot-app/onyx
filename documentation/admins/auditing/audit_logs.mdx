@@ -239,6 +239,7 @@ Every `action` value, what triggers it, and the fields most useful for building 
 | `user.delete` | A user is deleted | user id | `target_email` |
 | `user.deactivate` | A user is deactivated | user id | `target_email` |
 | `user.reactivate` | A user is reactivated | user id | `target_email` |
+| `user.sign_in_method_remove` | An admin removes a user's password or SSO provider as a sign-in method | user id | `kind`, `provider_name` |
 | `user.role_change` | A user's role is changed | user id | `target_email`, `old_role`, `new_role` |
 | `user.craft_access_change` | Retired. Older records only: a user's Craft access was changed | user id |  |
 | `oauth_grant.create` | An MCP client that a user approved gets its first tokens | `resource_type` is `oauth_grant`: grant id | `client_id`, `client_name`, `scopes` (the scopes the user approved) |

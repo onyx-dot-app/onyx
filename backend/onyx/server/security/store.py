@@ -3,6 +3,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
+from uuid import UUID
 
 from cachetools import TTLCache
 from pydantic import ValidationError
@@ -13,6 +14,7 @@ from onyx.configs.constants import (
     KV_ALLOW_RENAMED_ACCOUNT_CLAIM_KEY,
     KV_ALLOW_SAME_PROVIDER_SUBJECT_RELINK_KEY,
     KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY,
+    KV_EMAIL_DOMAINS_RESTRICTED_KEY,
     KV_PASSWORD_AUTH_ENABLED_KEY,
     OnyxRedisLocks,
 )
@@ -20,7 +22,12 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import IncognitoRecordMode
 from onyx.db.security_settings import load_overrides as _db_load_overrides
 from onyx.db.security_settings import upsert_overrides as _db_upsert_overrides
-from onyx.db.sso_provider import fetch_sso_providers
+from onyx.db.sso_provider import (
+    admin_has_enabled_provider_link,
+    email_domain_is_allowed,
+    fetch_sso_providers,
+)
+from onyx.db.users import get_active_admin_user_ids
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.key_value_store.factory import get_kv_store
@@ -32,6 +39,7 @@ from onyx.server.security.models import (
     SecuritySettings,
     SecuritySettingsOverrides,
     SSRFProtectionLevel,
+    validation_error_message,
 )
 from onyx.utils.audit import (
     DEFAULT_AUDIT_EVENT_CATEGORIES,
@@ -121,6 +129,8 @@ def _build_env_defaults() -> SecuritySettings:
         mask_credential_prefix=_cfg.MASK_CREDENTIAL_PREFIX,
         llm_custom_config_env_injection=not MULTI_TENANT,
         valid_email_domains=tuple(_cfg.VALID_EMAIL_DOMAINS),
+        email_domains_restricted=bool(_cfg.VALID_EMAIL_DOMAINS),
+        saved_email_domains=tuple(_cfg.VALID_EMAIL_DOMAINS),
         password_min_length=_cfg.PASSWORD_MIN_LENGTH,
         password_max_length=_cfg.PASSWORD_MAX_LENGTH,
         password_require_uppercase=_cfg.PASSWORD_REQUIRE_UPPERCASE,
@@ -166,6 +176,20 @@ def merge_with_env(overrides: SecuritySettingsOverrides) -> SecuritySettings:
     for name in ("valid_email_domains", "audit_event_categories"):
         if isinstance(merged[name], list):
             merged[name] = tuple(merged[name])
+    # The saved list is in force only while the restriction is on. With no
+    # switch value, a list with a domain means on.
+    saved_domains: tuple[str, ...] = merged["valid_email_domains"]
+    restricted_override = (
+        None
+        if "email_domains_restricted" in locked
+        else override_values.get("email_domains_restricted")
+    )
+    restricted = (
+        bool(saved_domains) if restricted_override is None else restricted_override
+    )
+    merged["saved_email_domains"] = saved_domains
+    merged["email_domains_restricted"] = restricted
+    merged["valid_email_domains"] = saved_domains if restricted else ()
     return SecuritySettings(**merged)
 
 
@@ -175,6 +199,7 @@ KV_BACKED_OVERRIDE_KEYS: dict[str, str] = {
     "password_auth_enabled": KV_PASSWORD_AUTH_ENABLED_KEY,
     "allow_same_provider_subject_relink": KV_ALLOW_SAME_PROVIDER_SUBJECT_RELINK_KEY,
     "allow_renamed_account_claim": KV_ALLOW_RENAMED_ACCOUNT_CLAIM_KEY,
+    "email_domains_restricted": KV_EMAIL_DOMAINS_RESTRICTED_KEY,
 }
 
 
@@ -241,6 +266,48 @@ def _assert_login_path_survives(effective: SecuritySettings) -> None:
                 "Enable an SSO provider before turning off password login, "
                 "otherwise no one can sign in.",
             )
+
+
+def _assert_admin_sign_in_survives(acting_user_id: UUID | None) -> None:
+    """Refuse turning password login off when it locks out the admin who
+    turns it off, or when no admin signs in through an enabled SSO provider,
+    because then no one can turn it on again."""
+    with get_session_with_current_tenant() as db_session:
+        if acting_user_id is not None and not admin_has_enabled_provider_link(
+            db_session, [acting_user_id]
+        ):
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                "You do not sign in through an enabled SSO provider. Sign in "
+                "through SSO before turning off password login, or you lock "
+                "yourself out.",
+            )
+        if admin_has_enabled_provider_link(
+            db_session, get_active_admin_user_ids(db_session)
+        ):
+            return
+    raise OnyxError(
+        OnyxErrorCode.INVALID_INPUT,
+        "No admin signs in through an enabled SSO provider. Sign in through "
+        "SSO as an admin before turning off password login.",
+    )
+
+
+def _assert_email_domains_keep_acting_admin(
+    acting_user_email: str | None, effective: SecuritySettings
+) -> None:
+    """Refuse an email domain list that shuts out the admin who saves it.
+    ``acting_user_email`` is set only for an admin who signs in with a
+    password: the list does not cover a sign-in through an SSO provider."""
+    if acting_user_email is None or email_domain_is_allowed(
+        acting_user_email, effective.valid_email_domains
+    ):
+        return
+    raise OnyxError(
+        OnyxErrorCode.INVALID_INPUT,
+        "Your own email domain is not in the list. Add it first, or this "
+        "restriction locks you out.",
+    )
 
 
 @contextmanager
@@ -351,6 +418,8 @@ def apply_patch(
     patch: SecuritySettingsOverrides,
     present_keys: set[str],
     actor: AuditActor | None = None,
+    acting_user_id: UUID | None = None,
+    acting_user_email: str | None = None,
 ) -> SecuritySettings:
     """Public write entry point. Holds the shared write lock for the full
     read-modify-write so concurrent writers can't clobber each other.
@@ -362,12 +431,36 @@ def apply_patch(
     with security_settings_write_lock():
         existing = _load_raw_overrides_unlocked()
         merged = _apply_present_keys(existing, patch, present_keys)
+        # A caller that saves a list means it to apply. Without this, a
+        # switch that was turned off earlier leaves the new list out of force
+        # with no sign. A caller that wants a list held while off sends both.
+        if (
+            "valid_email_domains" in present_keys
+            and "email_domains_restricted" not in present_keys
+            and merged.valid_email_domains
+            and merged.email_domains_restricted is False
+        ):
+            merged = merged.model_copy(update={"email_domains_restricted": True})
+            present_keys = present_keys | {"email_domains_restricted"}
         try:
             # SecuritySettings invariants run via model_validator on construction.
             effective = merge_with_env(merged)
         except ValidationError as e:
-            raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e))
+            raise OnyxError(OnyxErrorCode.INVALID_INPUT, validation_error_message(e))
         _assert_login_path_survives(effective)
+        # Only for the save that turns it off: the first admin SSO sign-in
+        # turns it off through apply_default_password_lockdown.
+        if (
+            "password_auth_enabled" in present_keys
+            and not effective.password_auth_enabled
+            and merge_with_env(existing).password_auth_enabled
+        ):
+            _assert_admin_sign_in_survives(acting_user_id)
+        if (
+            effective.valid_email_domains
+            != merge_with_env(existing).valid_email_domains
+        ):
+            _assert_email_domains_keep_acting_admin(acting_user_email, effective)
         _store_overrides_unlocked(merged)
         _audit_settings_change(existing, merged, present_keys, actor)
         return effective

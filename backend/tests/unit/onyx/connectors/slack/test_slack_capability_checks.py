@@ -644,6 +644,55 @@ def test_user_profile_read_on_grid_passes_team_id() -> None:
     gateway.list_users.assert_called_once_with(limit=1, team_id="T1")
 
 
+def _grid_workspace_install_gateway() -> MagicMock:
+    """An app installed to one workspace of a Grid org: ``auth.teams.list``
+    lists no workspace for its token."""
+    gateway = autospec_gateway()
+    gateway.check_auth.return_value = auth_response(
+        enterprise_id="E123", is_enterprise_install=False, team_id="T1"
+    )
+    gateway.list_teams.side_effect = page_side_effect(SlackTeamsPage(teams=[]))
+    gateway.list_users.side_effect = page_side_effect(
+        SlackUsersPage(members=[{"id": "U1"}])
+    )
+    gateway.list_channels.side_effect = page_side_effect(
+        SlackChannelsPage(channels=[{"id": "C1", "name": "general"}])
+    )
+    return gateway
+
+
+def test_grid_workspace_install_lists_its_own_workspace() -> None:
+    gateway = _grid_workspace_install_gateway()
+
+    output = _run("slack_grid_workspace_listing", _context(gateway))
+
+    assert output is not None
+    assert output.summary is not None
+    assert output.summary.startswith("1 workspace")
+    gateway.list_teams.assert_not_called()
+
+
+def test_grid_workspace_install_lists_users_of_its_workspace() -> None:
+    gateway = _grid_workspace_install_gateway()
+
+    _run("slack_user_profile_read", _context(gateway))
+
+    gateway.list_users.assert_called_once_with(limit=1, team_id="T1")
+    gateway.list_teams.assert_not_called()
+
+
+def test_grid_workspace_install_lists_channels_of_its_workspace() -> None:
+    gateway = _grid_workspace_install_gateway()
+
+    _run("slack_public_channel_listing", _context(gateway))
+
+    assert gateway.list_channels.call_args_list
+    assert {
+        call.kwargs["team_id"] for call in gateway.list_channels.call_args_list
+    } == {"T1"}
+    gateway.list_teams.assert_not_called()
+
+
 def _grid_gateway() -> MagicMock:
     """A Grid org gateway whose ``conversations.list`` fails without a
     ``team_id``, as Slack does for an org-wide token."""

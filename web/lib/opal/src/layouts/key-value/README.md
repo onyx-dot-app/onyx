@@ -12,6 +12,7 @@ One read-only "label … value" row: the label on the start side, the value on t
 | `value` | `string \| RichStr` | **(required)** | The value                                                |
 | `mono`  | `boolean`           | `false`        | Sets the value in the mono font, as for a secret or a commit |
 | `oneLine` | `boolean`         | `false`        | Keeps the value on one line, cut with a tooltip, as for a long URL |
+| `loading` | `boolean`         | `false`        | Shows a shimmer (`LineLoader`) in place of the value, while the value loads |
 
 ## Usage
 

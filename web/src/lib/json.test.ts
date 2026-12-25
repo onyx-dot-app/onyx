@@ -2,7 +2,6 @@ import {
   isJsonArray,
   isJsonObject,
   readArray,
-  readNumber,
   readObject,
   readString,
 } from "@/lib/json";
@@ -49,13 +48,11 @@ describe("readers", () => {
 
   it("returns null when the first set value has a different type", () => {
     expect(readString(packet, "used_tokens", "session_id")).toBeNull();
-    expect(readNumber(packet, "count")).toBeNull();
     expect(readObject(packet, "items")).toBeNull();
     expect(readArray(packet, "meta")).toBeNull();
   });
 
   it("reads each JSON type", () => {
-    expect(readNumber(packet, "used_tokens")).toBe(42);
     expect(readObject(packet, "meta")).toEqual({ parent: "p" });
     expect(readArray(packet, "items")).toEqual([1, 2]);
   });

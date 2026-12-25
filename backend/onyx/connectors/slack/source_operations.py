@@ -457,6 +457,7 @@ class SlackAuthTestResponse(SlackResponseModel):
     error: str | None = None
     url: str | None = None
     team: str | None = None
+    team_id: str | None = None
     user: str | None = None
     user_id: str | None = None
     enterprise_id: str | None = None

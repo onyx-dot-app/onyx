@@ -94,6 +94,7 @@ from onyx.configs.constants import (
 )
 from onyx.db.api_key import fetch_api_key_chat_scope
 from onyx.db.chat import (
+    chat_approval_options,
     checkpoint_from_summary,
     create_new_chat_message,
     find_summary_for_branch,
@@ -104,6 +105,7 @@ from onyx.db.chat import (
     reserve_chat_response_ids,
     reserve_stream_id,
     save_chat_session_argument_headers__no_commit,
+    saved_tool_options,
     set_chat_session_use_chrome,
     set_response_model_names__no_commit,
 )
@@ -783,9 +785,18 @@ def prepare_chat_turn(
             # (`ChatSession.use_chrome`) decides; the request's `browser` sets
             # it, and a chat's first turn takes a grant it already has or the
             # owner's default browser. Chrome needs no sandbox, and extension
-            # surfaces never get the sandbox's browser.
+            # surfaces never get the sandbox's browser. Nobody watches an
+            # automation run, so it never gets the owner's Chrome.
+            scheduled_run_chat = (
+                get_run_of_chat_session(db_session, chat_session.id, user.id)
+                is not None
+            )
             tenant_id = get_current_tenant_id()
-            chrome_ok = owned_turn and load_browser_enabled(chrome=True)
+            chrome_ok = (
+                owned_turn
+                and not scheduled_run_chat
+                and load_browser_enabled(chrome=True)
+            )
             installations = (
                 connected_installations(tenant_id, user.id) if chrome_ok else []
             )
@@ -824,6 +835,7 @@ def prepare_chat_turn(
                 and not user.is_anonymous
                 and chat_session.user_id == user.id
                 and chat_session.incognito_record_mode is None
+                and not scheduled_run_chat
                 and load_browser_enabled(chrome=True)
             ):
                 if new_msg_req.browser is not None:
@@ -938,6 +950,10 @@ def prepare_chat_turn(
                 and sandbox_browser
             ):
                 browser_target = BrowserTarget.SANDBOX
+            approval_options = chat_approval_options(
+                saved_tool_options(chat_session), new_msg_req.tool_options
+            )
+            chat_auto = approval_options is not None and approval_options.chat_auto()
             # The root agent can ask the user questions where approval
             # requests can wait: a signed-in user's saved, single-model turn.
             # Its run parks while it waits. An
@@ -948,10 +964,6 @@ def prepare_chat_turn(
                 and not search_only
                 and not agent_host
                 and len(selected_models) == 1
-            )
-            scheduled_run_chat = (
-                get_run_of_chat_session(db_session, chat_session.id, user.id)
-                is not None
             )
             # The scheduled task tools; only a turn with a person to ask gets
             # the create and update tools, whose calls can ask
@@ -966,7 +978,6 @@ def prepare_chat_turn(
             )
             browser_switch = (
                 question_tool
-                and not scheduled_run_chat
                 and new_msg_req.origin in (MessageOrigin.WEBAPP, MessageOrigin.UNSET)
                 and chrome_ok
                 and sandbox_browser
@@ -1526,6 +1537,7 @@ def prepare_chat_turn(
             sandbox_tools=sandbox_tools,
             browser_target=browser_target,
             browser_switch=browser_switch,
+            chat_auto=chat_auto,
             vm_chat_files=[] if placed_chat_files is None else placed_chat_files.files,
             copy_vm_chat_files=placed_chat_files is not None,
             question_tool=question_tool,

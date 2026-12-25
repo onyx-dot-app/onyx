@@ -8,6 +8,8 @@ from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
+from fastapi.security import OAuth2PasswordRequestForm
+from fastapi_users.exceptions import InvalidVerifyToken
 from fastapi_users.jwt import generate_jwt
 from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
 from sqlalchemy.exc import OperationalError
@@ -100,7 +102,7 @@ async def _register(
         )
 
 
-async def _verify(user: User) -> None:
+async def _verify(user: User, password: str = _PASSWORD) -> None:
     async with get_async_session_context_manager() as session:
         manager = UserManager(SQLAlchemyUserDatabase(session, User, OAuthAccount))
         token = generate_jwt(
@@ -112,7 +114,7 @@ async def _verify(user: User) -> None:
             manager.verification_token_secret,
             manager.verification_token_lifetime_seconds,
         )
-        await manager.verify(token)
+        await manager.verify(token, password)
 
 
 def _reload(db_session: Session, email: str) -> User:
@@ -318,3 +320,145 @@ async def test_seeded_admin_email_needs_verification_even_when_not_required(
 
     await _verify(registered)
     assert is_user_admin(_reload(db_session, email))
+
+
+async def _password_works(email: str) -> bool:
+    async with get_async_session_context_manager() as session:
+        manager = UserManager(SQLAlchemyUserDatabase(session, User, OAuthAccount))
+        credentials = OAuth2PasswordRequestForm(username=email, password=_PASSWORD)
+        return await manager.authenticate(credentials) is not None
+
+
+@pytest.mark.usefixtures("tenant_context", "verification_required")
+@pytest.mark.asyncio
+async def test_link_without_the_password_does_not_verify(
+    db_session: Session, emails: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    email = f"registered_by_stranger_{uuid4().hex[:8]}@example.com"
+    emails.append(email)
+    registered = await _register(monkeypatch, email, [0, 1])
+
+    with pytest.raises(OnyxError) as excinfo:
+        await _verify(registered, password="Not-The-Password-1!")
+    assert excinfo.value.detail == users_module.VERIFY_WRONG_PASSWORD_CODE
+    unverified = _reload(db_session, email)
+    assert not unverified.is_verified
+    assert not is_user_admin(unverified)
+
+
+@pytest.mark.usefixtures("tenant_context", "verification_required")
+@pytest.mark.asyncio
+async def test_deactivated_account_cannot_verify(
+    db_session: Session, emails: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    email = f"deactivated_{uuid4().hex[:8]}@example.com"
+    emails.append(email)
+    registered = await _register(monkeypatch, email, [0, 1])
+    _reload(db_session, email).is_active = False
+    db_session.commit()
+
+    with pytest.raises(InvalidVerifyToken):
+        await _verify(registered)
+    assert not _reload(db_session, email).is_verified
+
+
+@pytest.mark.usefixtures("tenant_context", "verification_required")
+@pytest.mark.asyncio
+async def test_email_link_sign_in_removes_the_registrants_password(
+    db_session: Session, emails: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    email = f"claimed_by_owner_{uuid4().hex[:8]}@example.com"
+    emails.append(email)
+    await _register(monkeypatch, email, [0, 1])
+    assert await _password_works(email)
+
+    revoke = AsyncMock()
+    monkeypatch.setattr(UserManager, "revoke_sessions", revoke)
+    async with get_async_session_context_manager() as session:
+        manager = UserManager(SQLAlchemyUserDatabase(session, User, OAuthAccount))
+        await manager.magic_link_login(email)
+
+    owner = _reload(db_session, email)
+    assert owner.is_verified
+    assert is_user_admin(owner)
+    revoke.assert_awaited_once()
+    assert not await _password_works(email)
+
+
+@pytest.mark.usefixtures("tenant_context", "verification_required")
+@pytest.mark.asyncio
+async def test_email_link_keeps_the_password_when_verification_is_off(
+    db_session: Session, emails: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    email = f"normal_password_user_{uuid4().hex[:8]}@example.com"
+    emails.append(email)
+    monkeypatch.setattr(users_module, "user_needs_to_be_verified", lambda: False)
+    monkeypatch.setattr(users_module, "ADMIN_WAITS_FOR_VERIFICATION", False)
+    await _register(monkeypatch, email, [5, 6])
+
+    async with get_async_session_context_manager() as session:
+        manager = UserManager(SQLAlchemyUserDatabase(session, User, OAuthAccount))
+        await manager.magic_link_login(email)
+
+    assert _reload(db_session, email).is_verified
+    assert await _password_works(email)
+
+
+@pytest.mark.usefixtures("tenant_context", "verification_required")
+@pytest.mark.asyncio
+async def test_sso_sign_in_removes_the_registrants_password(
+    db_session: Session, emails: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    email = f"claimed_by_sso_{uuid4().hex[:8]}@example.com"
+    emails.append(email)
+    await _register(monkeypatch, email, [0, 1])
+
+    revoke = AsyncMock()
+    monkeypatch.setattr(UserManager, "revoke_sessions", revoke)
+    async with get_async_session_context_manager() as session:
+        manager = UserManager(SQLAlchemyUserDatabase(session, User, OAuthAccount))
+        await manager.oauth_callback(
+            "openid",
+            "access-token",
+            f"subject-{uuid4().hex}",
+            email,
+            associate_by_email=True,
+            is_verified_by_default=True,
+        )
+
+    assert _reload(db_session, email).is_verified
+    revoke.assert_awaited_once()
+    assert not await _password_works(email)
+
+
+@pytest.mark.usefixtures("tenant_context", "verification_required")
+@pytest.mark.asyncio
+async def test_owner_of_a_squatted_address_becomes_the_admin(
+    db_session: Session, emails: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A stranger registers the owner's address. The owner resets the password
+    by email, and then the link makes them the admin."""
+    email = f"squatted_{uuid4().hex[:8]}@example.com"
+    emails.append(email)
+    registered = await _register(monkeypatch, email, [0, 1])
+    owner_password = "Owner-Password-2!"
+
+    with pytest.raises(OnyxError):
+        await _verify(registered, password=owner_password)
+
+    tokens: list[str] = []
+
+    async def capture(_self: UserManager, _user: User, token: str, *_args: Any) -> None:
+        tokens.append(token)
+
+    monkeypatch.setattr(UserManager, "on_after_forgot_password", capture)
+    monkeypatch.setattr(UserManager, "reset_password_token_secret", _VERIFY_SECRET)
+    async with get_async_session_context_manager() as session:
+        manager = UserManager(SQLAlchemyUserDatabase(session, User, OAuthAccount))
+        await manager.forgot_password(await manager.get_by_email(email))
+        await manager.reset_password(tokens[0], owner_password)
+    assert not is_user_admin(_reload(db_session, email))
+
+    await _verify(registered, password=owner_password)
+    assert is_user_admin(_reload(db_session, email))
+    assert not await _password_works(email)

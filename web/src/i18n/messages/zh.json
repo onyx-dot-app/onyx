@@ -180,20 +180,9 @@
     }
   },
   "actions": {
-    "actionCard": {
-      "card": {
-        "ariaLabel": "{title} 操作卡片"
-      }
-    },
     "actionLineItem": {
       "addConnectors": {
         "label": "添加连接器"
-      },
-      "configure": {
-        "tooltip": "配置"
-      },
-      "configureConnectors": {
-        "label": "配置连接器"
       },
       "disable": {
         "label": "禁用"
@@ -212,33 +201,19 @@
       }
     },
     "cardHeader": {
-      "disconnected": {
-        "label": "（已断开连接）"
-      },
-      "notAuthenticated": {
-        "label": "（未验证身份）"
-      },
       "renameButton": {
-        "ariaLabel": "重命名 {title}",
         "tooltip": "重命名"
-      }
-    },
-    "cardSkeleton": {
-      "card": {
-        "ariaLabel": "正在加载操作卡片"
       }
     },
     "disconnectModal": {
       "body": {
-        "confirmation": "确定要继续吗？",
         "description": "连接到 {name} 的所有工具将停止工作。如有需要，您可以稍后重新连接此服务器。"
       },
       "cancelButton": {
         "label": "取消"
       },
       "confirmButton": {
-        "label": "断开连接",
-        "pendingLabel": "正在断开连接..."
+        "label": "断开连接"
       },
       "deleteButton": {
         "label": "断开连接并删除"
@@ -304,34 +279,16 @@
       "disableAllSources": {
         "label": "禁用所有来源"
       },
-      "disableAllTools": {
-        "label": "禁用所有工具"
-      },
       "enableAllSources": {
         "label": "启用所有来源"
       },
-      "enableAllTools": {
-        "label": "启用所有工具"
-      },
       "manageActions": {
         "tooltip": "管理操作"
-      },
-      "mcpTools": {
-        "searchPlaceholder": "搜索 {server} 工具"
-      },
-      "moreActions": {
-        "label": "更多操作"
-      },
-      "reauthenticate": {
-        "label": "重新验证"
       },
       "search": {
         "placeholder": "搜索操作..."
       },
       "selectionSaveFailed": "无法保存此聊天的工具选择。",
-      "serverFallback": {
-        "label": "服务器"
-      },
       "sourceFilters": {
         "searchPlaceholder": "搜索筛选器"
       },
@@ -357,11 +314,7 @@
       }
     },
     "toolsSection": {
-      "foldButton": {
-        "label": "折叠"
-      },
       "search": {
-        "ariaLabel": "搜索工具",
         "placeholder": "搜索工具…"
       }
     },
@@ -1386,12 +1339,8 @@
         "description": "组织范围的对话设置和默认值。用户可以在个人设置中覆盖其中部分项。"
       },
       "mcpServer": {
-        "authTooltip": "启用此 MCP 服务器的工具前，请先完成身份验证。",
         "expandButton": {
           "label": "展开"
-        },
-        "foldButton": {
-          "label": "折叠"
         },
         "search": {
           "placeholder": "搜索工具..."
@@ -1457,7 +1406,6 @@
         "memoryDreamingModelUpdateFailed": "无法更新记忆模型"
       },
       "tools": {
-        "description": "对话可以使用的工具和能力。此项不适用于智能体。",
         "pluginsNote": "在[集成]({url})中管理 MCP 服务器和 OpenAPI 应用。",
         "imageGeneration": {
           "description": "使用 AI 工具生成和处理图像。",
@@ -1498,7 +1446,6 @@
     "connector": {
       "advancedConfig": {
         "duration": {
-          "days": "{count, plural, one {# 天} other {# 天}}",
           "hours": "{count, plural, one {# 小时} other {# 小时}}",
           "minutes": "{count, plural, one {# 分钟} other {# 分钟}}"
         }
@@ -1514,10 +1461,7 @@
         }
       },
       "credentialForm": {
-        "errorToast": "错误：{detail}",
-        "successToast": "成功！",
         "updateButton": {
-          "ariaLabel": "更新凭据",
           "label": "更新"
         }
       },
@@ -1528,11 +1472,6 @@
       "deletionError": {
         "description": "尝试删除连接器时发生此错误。您可以点击“删除”按钮重新尝试删除。",
         "title": "删除错误"
-      },
-      "docsLink": {
-        "checkOutDocs": {
-          "text": "有关配置此连接器的更多信息，请查看<link>我们的文档</link>。"
-        }
       },
       "fileManagement": {
         "addFilesButton": {
@@ -1587,14 +1526,6 @@
           "updateFailed": "更新文件失败"
         },
         "units": "{count, plural, other {个文件}}"
-      },
-      "fileUpload": {
-        "dropzone": {
-          "message": "将{multiple, select, true {文件} other {文件}}拖放到此处，或点击选择{multiple, select, true {文件} other {文件}}"
-        },
-        "selectedFiles": {
-          "heading": "{multiple, select, true {已选择的文件} other {已选择的文件}}"
-        }
       },
       "groupRestriction": {
         "empty": {
@@ -1713,91 +1644,6 @@
           "postProcessing": {
             "label": "后处理"
           }
-        },
-        "stages": {
-          "batchLoad": {
-            "label": "批次加载"
-          },
-          "batchTotal": {
-            "label": "批次总计"
-          },
-          "batchUnaccounted": {
-            "label": "未归类"
-          },
-          "checkpointLoad": {
-            "label": "检查点加载"
-          },
-          "chunking": {
-            "label": "分块"
-          },
-          "connectorFetch": {
-            "label": "连接器抓取"
-          },
-          "connectorValidation": {
-            "label": "连接器验证"
-          },
-          "contextualRag": {
-            "label": "上下文 RAG"
-          },
-          "coordLockAcquireWait": {
-            "label": "协调锁获取等待"
-          },
-          "coordinationUpdate": {
-            "label": "协调更新"
-          },
-          "docBatchEnqueue": {
-            "label": "文档批次入队"
-          },
-          "docBatchStore": {
-            "label": "文档批次存储"
-          },
-          "docDbPrepare": {
-            "label": "文档数据库准备"
-          },
-          "docLockAcquireWait": {
-            "label": "文档锁等待"
-          },
-          "docprocessingSetup": {
-            "label": "文档处理初始化"
-          },
-          "embedding": {
-            "label": "Embedding"
-          },
-          "enrichmentPrep": {
-            "label": "元数据填充准备"
-          },
-          "finalization": {
-            "label": "收尾"
-          },
-          "gcCollect": {
-            "label": "垃圾回收"
-          },
-          "hierarchyUpsert": {
-            "label": "层级写入"
-          },
-          "imageProcessing": {
-            "label": "图片处理"
-          },
-          "permissionValidation": {
-            "label": "权限校验"
-          },
-          "postIndexDbUpdate": {
-            "label": "索引后数据库更新"
-          },
-          "queueWait": {
-            "label": "队列等待"
-          },
-          "vectorDbWrite": {
-            "label": "向量数据库写入"
-          },
-          "embeddingRateLimitWait": {
-            "label": "嵌入速率限制等待",
-            "description": "嵌入请求因索引设置中的嵌入速率限制而等待的时间。属于嵌入阶段，为所有嵌入线程的总和。"
-          },
-          "embeddingProviderThrottleWait": {
-            "label": "提供商限流等待",
-            "description": "嵌入提供商限流后嵌入请求等待的时间。属于嵌入阶段，为所有嵌入线程的总和。"
-          }
         }
       },
       "statusCard": {
@@ -1822,8 +1668,6 @@
         },
         "hold": {
           "checks_running": "正在运行索引前检查",
-          "checks_failed_to_run": "已暂停：检查无法运行",
-          "required_checks_failed": "已暂停：必需的检查失败",
           "start": "开始索引",
           "released": "索引已开始",
           "releaseFailed": "无法开始索引",
@@ -1835,9 +1679,18 @@
           "last": "上次同步 {when}",
           "never": "尚未同步",
           "neverTooltip": "在权限同步完成之前，已索引的文档将无法被搜索。",
-          "waitingForFirstIndex": "等待首次索引",
+          "waitingForFirstIndex": "首次索引完成后",
           "docsLabel": "已同步权限的文档",
-          "groupsLabel": "群组成员关系"
+          "groupsLabel": "群组成员关系",
+          "syncingDocs": "正在同步文档权限",
+          "syncingGroups": "正在同步群组",
+          "syncingDocsAndGroups": "正在同步文档与群组",
+          "lastSyncFailed": "上次同步失败",
+          "lastSyncCanceled": "上次同步已取消",
+          "syncQueued": "同步排队中",
+          "permissionSyncFailing": "权限同步持续失败",
+          "groupSyncFailed": "群组同步失败",
+          "groupSyncFailing": "群组同步持续失败"
         },
         "actions": {
           "showActivities": "显示活动",
@@ -2024,9 +1877,7 @@
           "indexed": "已索引",
           "synced": "已同步",
           "removed": "已移除",
-          "checksRun": "{count, plural, other {已运行 # 项检查}}",
-          "memberships": "个成员关系",
-          "checks": "项检查已运行"
+          "checksRun": "{count, plural, other {已运行 # 项检查}}"
         },
         "counts": {
           "newDocs": "{count, plural, other {本次运行新加入索引的文档 # 个}}",
@@ -2069,7 +1920,6 @@
           "pastRuns": "{count, plural, other {# 次过去的运行}}",
           "description": "运行在后台调度，可能需要一点时间才会显示。"
         },
-        "units": "{count, plural, other {个运行}}",
         "errorModal": {
           "indexing": "索引运行错误",
           "doc_permission_sync": "文档权限同步错误",
@@ -2245,8 +2095,7 @@
         },
         "trace": {
           "header": "堆栈跟踪 • 运行 ID：{id}",
-          "copy": "复制堆栈跟踪",
-          "runId": "运行 ID：{id}"
+          "copy": "复制堆栈跟踪"
         },
         "actions": {
           "resolve": "解决",
@@ -4047,8 +3896,7 @@
         },
         "model": {
           "description": "对所选的此模型应用成本覆盖。",
-          "label": "模型",
-          "placeholder": "选择模型"
+          "label": "模型"
         },
         "outputRate": {
           "label": "输出价格"
@@ -4089,14 +3937,6 @@
       }
     },
     "credentials": {
-      "card": {
-        "createdOn": {
-          "label": "创建于 <i>{date}</i>"
-        },
-        "createdOnBy": {
-          "label": "由 <i>{email}</i> 创建于 <i>{date}</i>"
-        }
-      },
       "create": {
         "accountEmailField": {
           "subDescription": "请使用拥有该 API 令牌的账户邮箱。"
@@ -4615,9 +4455,6 @@
       "feedback": {
         "loadError": {
           "message": "加载文档出错 - {detail}"
-        },
-        "loading": {
-          "label": "加载中"
         },
         "mostDisliked": {
           "title": "点踩最多的文档"
@@ -5982,7 +5819,6 @@
         "modelNameRequired": "模型名称为必填项",
         "reducedDimensionTooLarge": "必须小于模型维度",
         "serviceAccountJsonInvalid": "必须是有效的 Google 服务账号 JSON 文件",
-        "serviceAccountJsonRequired": "服务账号 JSON 为必填项",
         "targetUrlRequired": "目标 URL 为必填项",
         "urlInvalid": "必须是有效的 URL",
         "googleProjectRequired": "必须填写 GCP 项目 ID"
@@ -6091,16 +5927,15 @@
         },
         "statusFilter": {
           "label": "状态",
-          "all": "全部状态",
-          "running": "进行中"
+          "all": "全部状态"
         },
         "counts": {
           "indexed": "{count, plural, other {# 个连接器已索引}}",
-          "running": "{indexing, plural, other {# 个正在索引}}，{syncing, plural, other {# 个正在同步}}",
           "failed": "{count, plural, other {# 个连接器失败}}",
           "paused": "{count, plural, other {# 个连接器已暂停}}",
           "scheduled": "{count, plural, other {# 个连接器已计划}}",
-          "deleting": "{count, plural, other {# 个连接器正在删除}}"
+          "deleting": "{count, plural, other {# 个连接器正在删除}}",
+          "indexing": "{count, plural, other {# 个连接器正在建立索引}}"
         },
         "access": {
           "public": "对整个组织公开",
@@ -6112,7 +5947,28 @@
         "detail": {
           "queued": "队列中第 {position, selectordinal, other {#}} 位",
           "lastIndexed": "上次索引 {when}",
-          "neverIndexed": "尚未索引"
+          "neverIndexed": "尚未索引",
+          "deleting": "正在删除连接器",
+          "checkCredentials": "请检查凭据",
+          "checksFailedHeld": "预检失败 · 已暂停",
+          "checksRunning": "正在运行预检",
+          "repeatedFailures": "连续失败",
+          "initialIndexFailed": "首次索引失败",
+          "lastIndexCanceled": "上次索引已取消",
+          "lastRefreshFailed": "上次刷新失败",
+          "lastRefreshCanceled": "上次刷新已取消",
+          "nextRefreshQueued": "下次刷新排队 #{position}",
+          "retrying": "正在重试",
+          "retryingRate": "正在重试 · {rate} 篇/分",
+          "backfilling": "正在回填",
+          "backfillingRate": "正在回填 · {rate} 篇/分",
+          "syncingPermissions": "正在同步权限",
+          "syncingGroups": "正在同步群组",
+          "syncingDocsAndGroups": "正在同步文档与群组",
+          "permissionSyncFailed": "权限同步失败",
+          "permissionSyncFailing": "权限同步持续失败",
+          "groupSyncFailed": "群组同步失败",
+          "groupSyncFailing": "群组同步持续失败"
         },
         "docs": {
           "label": "文档",
@@ -6163,7 +6019,6 @@
         "title": "聊天模型"
       },
       "deleteModal": {
-        "defaultProviderWarning": "无法删除默认提供商。请先将其他提供商设为默认，再删除此提供商。",
         "description": "提供商 **{provider}** 的所有 LLM 模型都将被移除，后续对话中无法使用。聊天记录会保留。",
         "lastProviderNote": "请连接其他提供商以继续使用对话。",
         "submit": {
@@ -7289,7 +7144,8 @@
           "usageOnly": {
             "description": "不存储任何消息内容。仍会跟踪 token 用量，且这些对话不会出现在查询历史中。",
             "label": "仅用量"
-          }
+          },
+          "offTooltip": "无痕聊天已关闭，因此此设置不起作用。开启无痕聊天后才能更改。"
         },
         "maskCredentials": {
           "description": "向管理员显示已保存的 API 密钥和凭据时使用的格式。",
@@ -7364,16 +7220,19 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "添加域名（例如 onyx.app）",
-          "subDescription": "新用户只能使用此域名列表中的邮箱注册新账户。",
-          "title": "允许的邮箱域名"
+          "subDescription": "只有这些域名的邮箱才能注册或使用密码登录。每个 SSO 提供商在其设置中有自己的列表。",
+          "title": "允许的邮箱域名",
+          "invalid": "请输入有效的邮箱域名，例如 onyx.app",
+          "emptyWarning": "尚未添加域名，因此任何人都可以注册。添加域名以限制注册。"
         },
         "anonymousUsers": {
           "description": "允许任何人**无需登录**即可开始聊天。他们看不到其他聊天，也无法创建智能体或更改设置。",
           "title": "允许匿名用户"
         },
         "emailDomains": {
-          "description": "将新用户注册限制为特定的邮箱域名。",
-          "title": "限制邮箱域名"
+          "description": "将注册和密码登录限制为特定的邮箱域名。",
+          "title": "限制邮箱域名",
+          "selfLockoutTooltip": "您自己的邮箱域名不在列表中。请先添加，否则此限制会将您锁在外面。"
         },
         "idpExpiry": {
           "description": "当上游 OAuth/OIDC 提供商的会话过期时，让用户退出登录。",
@@ -7385,7 +7244,10 @@
         },
         "passwordLockdown": {
           "description": "所有人只能通过 SSO 登录和注册。需要至少启用一个 SSO 提供商。",
-          "title": "禁用密码登录和注册"
+          "title": "禁用密码登录和注册",
+          "noProviderTooltip": "请先开启一个 SSO 提供商。没有已开启的提供商时，关闭密码登录后将无人能够登录。请参阅[SSO 提供商](/admin/sso-providers)。",
+          "noAdminTooltip": "还没有管理员通过 SSO 登录。请先以管理员身份通过 [SSO 提供商](/admin/sso-providers) 登录，否则关闭密码登录后将没有管理员可以登录。",
+          "selfLockoutTooltip": "您使用密码登录。请先通过 [SSO 提供商](/admin/sso-providers) 登录，否则关闭密码登录后您将无法登录。"
         },
         "renamedClaim": {
           "description": "允许电子邮件被改名的用户通过其他提供商登录当前电子邮件对应的账户，前提是该账户不再有任何提供商关联。仅在从已删除的 SSO 提供商迁移用户期间开启。",
@@ -7423,7 +7285,6 @@
       "networkSafety": {
         "envInjection": {
           "description": "允许自定义 LLM 提供商配置在调用期间临时设置进程环境变量。禁用后，所有提供商设置都必须有对应的 LiteLLM 参数。",
-          "multiTenantDescription": "在多租户部署中，自定义 LLM 提供商配置永远无法设置进程环境变量。",
           "title": "LLM 环境变量注入"
         },
         "section": {
@@ -7482,11 +7343,14 @@
         "section": {
           "description": "所有新密码的要求。仅适用于基本身份验证。",
           "title": "密码策略"
-        }
+        },
+        "offTooltip": "密码登录已关闭，因此密码策略不起作用。请开启密码登录后再修改。",
+        "pinnedOffTooltip": "密码登录已被环境变量关闭，因此密码策略不起作用。"
       },
       "toasts": {
         "securitySettingsUpdateFailed": "更新安全设置失败",
-        "settingsUpdateFailed": "更新设置失败"
+        "settingsUpdateFailed": "更新设置失败",
+        "strandedCheckFailed": "无法检查此更改会使哪些用户被困。请重试。"
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7510,8 +7374,8 @@
             "description": "审计流需要 Enterprise 许可证。"
           },
           "logFormat": {
-            "title": "使用 JSON 日志",
-            "description": "日志格式为 {logFormat}。请设置 LOG_FORMAT=json，以便您的日志采集器能解析每条日志记录。"
+            "title": "日志不是 JSON 格式",
+            "description": "日志格式为 `{logFormat}`。请设置 `LOG_FORMAT=json`，以便您的日志采集器能解析每条日志记录。"
           },
           "noEvents": "暂无事件",
           "eventSummary": "过去 24 小时内有 {count, plural, one {# 个事件} other {# 个事件}}。最后一个事件 {lastEvent}。",
@@ -7573,7 +7437,20 @@
         },
         "queryText": {
           "title": "包含查询文本",
-          "description": "将用户输入的内容添加到聊天和搜索事件中。仅当查询历史为正常时才会添加。"
+          "description": "将用户输入的内容添加到聊天和搜索事件中。仅当查询历史为正常时才会添加。",
+          "offTooltip": "聊天消息和搜索类别均已关闭，因此没有事件包含查询文本。开启其中一个后才能更改。"
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "关闭密码登录",
+          "submit": {
+            "label": "关闭"
+          },
+          "stranded": {
+            "title": "{count, plural, other {# 位用户使用密码登录}}",
+            "description": "每位用户仍可使用相同的邮箱通过 SSO 登录。身份提供商不认识的用户将无法登录，直到您重新开启密码登录。"
+          }
         }
       }
     },
@@ -8201,27 +8078,23 @@
         "tooltip": "复制重定向 URI"
       },
       "deleteProvider": {
-        "tooltip": "删除"
+        "tooltip": "删除",
+        "enabledTooltip": "请先关闭此提供商，再将其删除。"
       },
       "editProvider": {
         "tooltip": "编辑"
       },
       "empty": {
-        "description": "添加提供商，让用户可以使用 Google、OIDC 或 SAML 登录。",
-        "title": "尚无 SSO 提供商"
+        "description": "添加提供商，让用户可以使用 Google、OIDC 或 SAML 登录。"
       },
       "loadError": {
-        "description": "无法加载 SSO 提供商。",
-        "title": "加载 SSO 提供商失败"
+        "description": "无法加载 SSO 提供商。"
       },
       "modals": {
         "deleteProvider": {
-          "title": "删除 {name}",
-          "description": "通过 {name} 登录的用户会保留其帐户。他们下次使用相同电子邮件通过其他提供商登录时，会进入同一个帐户。请先添加替代提供商，再删除此提供商。",
-          "countsError": "无法加载通过此提供商登录的用户。请关闭后重试。",
-          "countsLoading": "正在加载通过此提供商登录的用户…",
-          "linkedUsers": "{count, plural, =0 {没有用户通过 {name} 登录过。} other {# 位用户通过 {name} 登录过。}}",
-          "renamedUsers": "{count, plural, other {其中 # 位用户已改名，需要在安全加固中开启已改名账户接管，才能通过其他提供商登录。}}",
+          "title": "删除 *{name}*",
+          "description": "确定要删除此提供商吗？此操作无法撤销。",
+          "renamedUsers": "{count, plural, other {其中 # 位用户已改名。}}要让已改名的用户通过其他提供商登录，请在[安全与加固](/admin/security-and-hardening)中开启“提供商删除后接管已改名的账户”。迁移完成后请将其关闭。",
           "submit": {
             "label": "删除"
           }
@@ -8253,9 +8126,6 @@
           },
           "title": "域名验证",
           "verifiedDescription": "此域名会自动为其用户登录。",
-          "verifiedToast": {
-            "message": "{domain} 已验证"
-          },
           "verifyButton": {
             "label": "验证域名",
             "unclaimedTooltip": "请先保存包含此域名的提供商。"
@@ -8264,9 +8134,6 @@
         "provider": {
           "cancelButton": {
             "label": "取消"
-          },
-          "configField": {
-            "optionalTitle": "{label}（可选）"
           },
           "displayNameField": {
             "description": "显示在登录按钮上的标签。",
@@ -8277,24 +8144,27 @@
             "description": "只有这些域名下的邮箱才能通过此提供商登录。",
             "optionalDescription": "只有这些域名下的邮箱才能通过此提供商登录。建议填写，也可以留空以允许任何域名。",
             "placeholder": "添加域名（例如 onyx.app）",
-            "recommendedTitle": "允许的邮箱域名（推荐）",
-            "title": "允许的邮箱域名"
+            "title": "允许的邮箱域名",
+            "recommendedSuffix": "（推荐）",
+            "invalid": "请输入有效的邮箱域名，例如 onyx.app"
           },
           "header": {
             "createDescription": "添加用于登录的 SSO 提供商。",
             "createTitle": "添加 SSO 提供商",
             "editDescription": "更新此提供商的用户登录方式。",
-            "editTitle": "编辑 {name}"
+            "editTitle": "编辑 *{name}*"
           },
           "nameField": {
             "description": "用于登录 URL 的唯一小写标识符。创建后无法更改。",
             "title": "名称",
-            "placeholder": "gongsi-a"
+            "placeholder": "gongsi-a",
+            "lockedTooltip": "无法更改已保存提供商的名称。"
           },
           "providerTypeField": {
             "description": "此提供商使用的认证协议。",
             "placeholder": "选择提供商类型",
-            "title": "提供商类型"
+            "title": "提供商类型",
+            "lockedTooltip": "无法更改已保存提供商的类型。"
           },
           "redirectField": {
             "acsLabel": "ACS（回复）URL",
@@ -8304,11 +8174,9 @@
           },
           "submitButton": {
             "createLabel": "创建",
-            "updateLabel": "更新"
-          },
-          "toasts": {
-            "created": "SSO 提供商已创建",
-            "updated": "SSO 提供商已更新"
+            "updateLabel": "更新",
+            "noChangesTooltip": "没有要保存的更改。",
+            "invalidTooltip": "请先填写必填字段。"
           },
           "validation": {
             "displayNameRequired": "显示名称为必填项",
@@ -8318,24 +8186,38 @@
             "nameRequired": "名称为必填项",
             "providerTypeRequired": "提供商类型为必填项"
           }
+        },
+        "disableProvider": {
+          "title": "关闭 *{name}*",
+          "submit": {
+            "label": "关闭"
+          },
+          "noneStranded": "不会有用户被困。此提供商的每位用户都有其他登录方式。",
+          "stranded": {
+            "title": "{count, plural, other {# 位用户将被困}}",
+            "description": "此提供商是他们唯一的登录方式。在您重新开启之前，他们将无法再登录。",
+            "show": "显示用户",
+            "hide": "隐藏用户"
+          }
         }
       },
       "page": {
         "description": "让用户通过您的身份提供商登录。"
       },
       "toasts": {
-        "providerDeleted": "已删除 {name}",
-        "unexpectedError": "发生意外错误。"
+        "unexpectedError": "发生意外错误。",
+        "strandedCheckFailed": "无法检查此更改会使哪些用户被困。请重试。",
+        "popupBlocked": "浏览器阻止了登录窗口。请允许此网站的弹出窗口，然后重试。"
       },
       "providerTypes": {
         "googleOauth": {
-          "description": "使用 Google 作为身份提供方。"
+          "description": "使用 Google 作为身份提供方"
         },
         "oidc": {
-          "description": "连接通用的 OpenID Connect 提供方。"
+          "description": "连接通用的 OpenID Connect 提供方"
         },
         "saml": {
-          "description": "连接 SAML 身份提供方。"
+          "description": "连接 SAML 身份提供方"
         }
       },
       "configFields": {
@@ -8402,7 +8284,17 @@
           "description": "包含用户邮箱的 SAML 属性。默认使用常见键名。",
           "placeholder": "email"
         }
-      }
+      },
+      "search": {
+        "item": "提供商"
+      },
+      "lastSignInTooltip": "密码登录已关闭，且这是唯一启用的提供商。请先在[安全与加固](/admin/security-and-hardening)中开启密码登录。",
+      "testProvider": {
+        "tooltip": "测试登录",
+        "disabledTooltip": "开启此提供商后才能测试登录。"
+      },
+      "adminLockoutTooltip": "没有管理员通过其他已启用的提供商或密码登录。关闭此提供商会使所有管理员无法登录。",
+      "selfLockoutTooltip": "您通过此提供商登录，且没有其他登录方式。关闭它会使您无法登录。"
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -8576,8 +8468,6 @@
         "initialIndexing": "初始索引",
         "interrupted": "已中断",
         "invalid": "无效",
-        "invalidConnectorTooltip": "连接器处于无效状态。请更新凭据或创建新的连接器。",
-        "notStarted": "未开始",
         "paused": "已暂停",
         "scheduled": "已计划",
         "synced": "已同步",
@@ -8587,8 +8477,8 @@
         "checking": "检查中",
         "passed": "已完成",
         "failedToRun": "无法运行",
-        "completedWithErrors": "已完成但有错误",
-        "error": "错误"
+        "refreshing": "正在刷新",
+        "waiting": "等待中"
       }
     },
     "systemInfo": {
@@ -9531,9 +9421,7 @@
       "failedToRun": "检查未能运行。请重试。",
       "requiredFailed": "{count, plural, one {# 项必需检查失败} other {# 项必需检查失败}}",
       "state": {
-        "inProgress": "检查进行中...",
-        "completed": "检查已完成。",
-        "waiting": "正在等待连接器设置..."
+        "inProgress": "检查进行中..."
       },
       "advisory": {
         "title": "部分内容不会被索引。",
@@ -9662,9 +9550,7 @@
           },
           "error": {
             "title": "设置无效"
-          },
-          "blocks": "新设置未通过验证。请在应用前修复。",
-          "warns": "部分可选检查失败。你仍然可以应用。"
+          }
         },
         "warnings": {
           "title": "警告"
@@ -11370,6 +11256,9 @@
       },
       "tooManyRequests": {
         "error": "请求过多。请稍后重试。"
+      },
+      "emailDomainNotAllowed": {
+        "error": "此工作区不允许您的邮箱域名。请联系管理员。"
       }
     },
     "error": {
@@ -11810,8 +11699,23 @@
       "getNewEmailLink": {
         "label": "获取新的验证邮件"
       },
+      "heading": {
+        "title": "验证您的邮箱"
+      },
       "missingToken": {
         "error": "缺少验证令牌。请尝试重新请求验证邮件。"
+      },
+      "passwordField": {
+        "label": "密码"
+      },
+      "prompt": {
+        "text": "请输入您注册时设置的密码以完成验证。"
+      },
+      "resetPasswordLink": {
+        "label": "重置密码"
+      },
+      "submitButton": {
+        "label": "验证邮箱"
       },
       "unknownError": {
         "text": "未知错误"
@@ -11819,8 +11723,8 @@
       "verificationFailed": {
         "error": "验证您的邮箱失败 - {errorDetail}。请尝试重新请求验证邮件。"
       },
-      "verifying": {
-        "text": "正在验证您的邮箱..."
+      "wrongPassword": {
+        "error": "密码不正确。如果此账户不是您创建的，请先重置密码再进行验证。"
       }
     },
     "waitingOnVerification": {
@@ -11835,6 +11739,24 @@
       },
       "sendFailed": {
         "toast": "发送新的验证邮件失败 - {errorDetail}"
+      }
+    },
+    "ssoTest": {
+      "success": {
+        "title": "通过 {provider} 登录正常",
+        "description": "提供商返回了 {email}。此测试没有创建或更改任何账户。"
+      },
+      "failure": {
+        "title": "通过 {provider} 登录失败",
+        "denied": "提供商拒绝了登录，或登录已取消。",
+        "invalid": "测试未完成。请关闭此窗口并重新开始测试。",
+        "provider": "提供商已关闭或不再存在。请开启后重新开始测试。",
+        "exchange": "提供商拒绝了授权码交换。请检查客户端密钥和重定向 URI。",
+        "identity": "登录成功，但提供商没有返回已验证的邮箱地址。",
+        "providerAnswer": "提供商的回应：{answer}"
+      },
+      "closeButton": {
+        "label": "关闭"
       }
     }
   },
@@ -11913,7 +11835,6 @@
       },
       "incognitoStart": {
         "ariaLabel": "开始无痕聊天",
-        "lockedTooltip": "只能在聊天开始前设置无痕模式",
         "tooltip": "无痕聊天"
       },
       "mode": {
@@ -12043,14 +11964,6 @@
         },
         "image": {
           "alt": "聊天附件"
-        },
-        "viewFullImage": {
-          "label": "查看完整图片"
-        }
-      },
-      "inputBarPreviewImage": {
-        "image": {
-          "alt": "预览"
         },
         "viewFullImage": {
           "label": "查看完整图片"
@@ -12884,17 +12797,11 @@
           }
         },
         "python": {
-          "error": {
-            "label": "错误："
-          },
           "generatedFiles": {
             "label": "{count, plural, one {已生成 # 个文件} other {已生成 # 个文件}}"
           },
           "noOutput": {
             "text": "无输出"
-          },
-          "output": {
-            "label": "输出："
           },
           "running": {
             "status": "正在运行 Python..."
@@ -12959,9 +12866,6 @@
         },
         "thoughtUnknownDuration": {
           "label": "已工作"
-        },
-        "toggleRow": {
-          "ariaLabel": "切换时间线"
         },
         "webSearch": {
           "searching": {
@@ -14388,14 +14292,6 @@
         "placeholder": "搜索连接器..."
       }
     },
-    "datePicker": {
-      "selectDate": {
-        "label": "选择日期"
-      },
-      "todayButton": {
-        "label": "今天"
-      }
-    },
     "dateRange": {
       "anyTime": {
         "text": "任何时间..."
@@ -14418,14 +14314,6 @@
       },
       "updated": {
         "text": "更新于 {date}"
-      }
-    },
-    "dropdown": {
-      "default": {
-        "label": "默认"
-      },
-      "selectOption": {
-        "placeholder": "选择一个选项..."
       }
     },
     "editable": {
@@ -14599,9 +14487,7 @@
       "fileValidation": {
         "noTypeDefinition": "未找到字段的文件类型定义：{name}",
         "selectionError": "文件选择错误",
-        "unknownError": "未知错误",
-        "validating": "正在验证文件...",
-        "validationError": "验证错误"
+        "unknownError": "未知错误"
       },
       "markdown": {
         "editorLabel": "Markdown",
@@ -15295,9 +15181,6 @@
       "adminPanel": {
         "label": "在管理面板中查看"
       },
-      "connectedCount": {
-        "label": "{count, plural, one {已连接 # 个模型} other {已连接 # 个模型}}"
-      },
       "description": "{appName} 同时支持自托管模型和主流提供商。",
       "edit": {
         "ariaLabel": "编辑 LLM 提供商"
@@ -15692,6 +15575,9 @@
       "invalidOption": "请从列表中选择有效选项",
       "searchPlaceholder": "搜索"
     },
+    "confirmationModal": {
+      "cancel": "取消"
+    },
     "settingsHeader": {
       "cancel": "取消"
     },
@@ -15742,14 +15628,17 @@
     },
     "inputColor": {
       "pick": "选择颜色"
+    },
+    "characterCount": {
+      "count": "（{count}/{limit} 个字符）",
+      "limitReached": "已达到 {limit} 个字符的上限。",
+      "over": "文本超出了 {limit} 个字符的上限。"
     }
   },
   "settings": {
     "accounts": {
       "password": {
-        "changeButton": "修改密码",
-        "description": "更新您的账户密码。",
-        "title": "密码"
+        "changeTooltip": "修改密码"
       },
       "passwordModal": {
         "confirmPassword": {
@@ -16117,8 +16006,7 @@
       },
       "title": "记忆",
       "toasts": {
-        "saveFailed": "保存偏好设置失败",
-        "saved": "偏好设置已保存"
+        "saveFailed": "保存偏好设置失败"
       },
       "updateMemories": {
         "description": "允许 {appName} 在你聊天时保存并更新记忆。",
@@ -16180,7 +16068,7 @@
     "usage": {
       "budget": {
         "limit": "上限 {amount}",
-        "none": "未设置预算",
+        "none": "未设置预算。",
         "remaining": "剩余 {amount}",
         "resetsOn": "{date} 重置",
         "title": "预算"
@@ -16273,6 +16161,47 @@
         "title": "租户 ID"
       },
       "title": "组织"
+    },
+    "signInMethods": {
+      "title": "登录方式",
+      "description": "可以登录您账户的方式。",
+      "loading": "正在加载登录方式...",
+      "loadFailed": "无法加载您的登录方式。",
+      "empty": "尚未记录任何登录方式。您使用某种方式登录后，它会显示在这里。",
+      "kinds": {
+        "password": "密码",
+        "emailLink": "邮件链接",
+        "jwt": "工作区 JWT",
+        "sso": "SSO"
+      },
+      "row": {
+        "lastUsed": "上次使用于 {lastUsed}",
+        "added": "添加于 {added}"
+      },
+      "remove": {
+        "ariaLabel": "移除 {name}",
+        "blocked": {
+          "lastWayIn": "这是您唯一的登录方式，无法移除。",
+          "workspaceSetting": "您的工作区为所有用户启用了此方式，由管理员控制。"
+        },
+        "confirm": {
+          "title": "移除登录方式",
+          "description": "{name} 将无法再登录您的账户。",
+          "consequence": "您将在所有设备（包括此设备）上退出登录，并且您的个人访问令牌将被撤销。",
+          "ssoNote": "如果您再次通过 {name} 登录，它会被重新添加。",
+          "submit": "移除",
+          "submitting": "正在移除..."
+        },
+        "toasts": {
+          "failed": "无法移除登录方式"
+        }
+      },
+      "badges": {
+        "turnedOff": {
+          "title": "已被管理员关闭",
+          "tooltip": "管理员已关闭此方式。在管理员重新开启之前，您无法使用它登录。"
+        }
+      }
     }
   },
   "sidebar": {

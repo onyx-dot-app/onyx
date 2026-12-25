@@ -15,6 +15,8 @@ export type OpalStrings = {
   loadingPage: string;
   /** The Cancel action `SettingsLayouts.Header` renders when `cancel` is set. */
   settingsHeaderCancel: string;
+  /** The Cancel button of `ConfirmationModalLayout`, unless `cancelLabel` is set. */
+  confirmationModalCancel: string;
   /** `SettingsLayouts.Body`'s error state: a title from the page name, and the description used when the page gives none. */
   settingsBodyErrorTitle: (page: string) => string;
   /** `ErrorState`'s description when the caller gives none. */
@@ -113,6 +115,12 @@ export type OpalStrings = {
   selectAnItemToContinue: string;
   singleItemSelected: string;
   selectedItemCount: (count: number) => string;
+  /** CharacterCount's text, e.g. "(12/500 characters)". */
+  characterCount: (count: number, limit: number) => string;
+  /** CharacterCount's message to a screen reader when the text reaches the limit. */
+  characterCountLimitReached: (limit: number) => string;
+  /** CharacterCount's message to a screen reader when the text is over the limit. */
+  characterCountOver: (limit: number) => string;
   /** InputImage's button without an image, and with one; "Edit image" is also a row of its menu. */
   imageUpload: string;
   imageEdit: string;
@@ -193,6 +201,7 @@ export const defaultOpalStrings: OpalStrings = {
   loading: "Loading",
   loadingPage: "Loading …",
   settingsHeaderCancel: "Cancel",
+  confirmationModalCancel: "Cancel",
   settingsBodyErrorTitle: (page: string) => `${page} failed to load`,
   errorStateDescription: "Something went wrong. Try again in a moment.",
   copy: "Copy",
@@ -275,6 +284,11 @@ export const defaultOpalStrings: OpalStrings = {
   singleItemSelected: "Item selected",
   selectedItemCount: (count) =>
     `${count} item${count !== 1 ? "s" : ""} selected`,
+  characterCount: (count, limit) => `(${count}/${limit} characters)`,
+  characterCountLimitReached: (limit) =>
+    `The limit of ${limit} characters is reached.`,
+  characterCountOver: (limit) =>
+    `The text is over the limit of ${limit} characters.`,
   imageUpload: "Upload image",
   imageEdit: "Edit image",
   imageEditButton: "Edit",

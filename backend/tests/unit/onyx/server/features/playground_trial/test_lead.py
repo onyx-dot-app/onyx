@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 
 from onyx.db.models import User
+from onyx.server.features.email_layout.branding import onyx_branding
 from onyx.server.features.playground_onboarding.models import (
     CompanyInfo,
     OnboardingRole,
@@ -106,14 +107,15 @@ def test_renders_every_fact_and_escapes_the_message(
     _workspace(monkeypatch, _record(company=CompanyInfo(company_name="<Acme & Co>")))
     built = _build(message='<script>alert("x")</script>\nSecond line')
 
-    subject, text, html = lead.render_sales_lead(built)
+    rendered = lead.render_sales_lead(built)
+    subject, text, html = rendered.subject, rendered.text, rendered.html
 
     assert subject == "Playground lead: <Acme & Co> asked for an email reply"
     assert "<script>" in text
     assert "<script>" not in html
     assert "&lt;script&gt;" in html
     assert "&lt;Acme &amp; Co&gt;" in html
-    assert "Second line" in html
+    assert "<br>Second line" in html
     assert "Onyx Playground" in html
     assert "None" not in html
     for label in ("Who", "Company", "Role", "Opened from", "Trial", "Users"):
@@ -125,10 +127,10 @@ def test_renders_every_fact_and_escapes_the_message(
 def test_a_booked_call_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
     _workspace(monkeypatch, _record())
 
-    subject, text, _ = lead.render_sales_lead(_build(SalesLeadKind.CALL, None))
+    rendered = lead.render_sales_lead(_build(SalesLeadKind.CALL, None))
 
-    assert subject == "Playground lead: Acme booked a call"
-    assert "(no message)" in text
+    assert rendered.subject == "Playground lead: Acme booked a call"
+    assert "(no message)" in rendered.text
 
 
 def test_sends_to_sales_with_replies_to_the_admin(
@@ -136,14 +138,12 @@ def test_sends_to_sales_with_replies_to_the_admin(
 ) -> None:
     _workspace(monkeypatch, _record())
     sent = MagicMock()
-    monkeypatch.setattr(lead, "send_email", sent)
+    monkeypatch.setattr(lead, "send_rendered_email", sent)
     monkeypatch.setattr(lead, "PLAYGROUND_SALES_EMAIL", "sales@onyx.app")
-    monkeypatch.setattr(
-        lead.OnyxRuntime, "get_emailable_logo", lambda: MagicMock(data=b"png")
-    )
 
     lead.send_sales_lead(_build())
 
-    assert sent.call_args.args[0] == "sales@onyx.app"
+    recipient, rendered = sent.call_args.args
+    assert recipient == "sales@onyx.app"
     assert sent.call_args.kwargs["reply_to"] == "sam@acme.com"
-    assert sent.call_args.kwargs["inline_png"] == ("logo.png", b"png")
+    assert rendered.images == onyx_branding().images()

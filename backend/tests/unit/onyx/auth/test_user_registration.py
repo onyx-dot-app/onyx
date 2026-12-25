@@ -92,6 +92,16 @@ def _no_pinned_persona_seeding() -> Iterator[None]:
         yield
 
 
+@pytest.fixture
+def _env_security_settings() -> Iterator[None]:
+    """The OAuth callback reads the security settings with no fallback, and
+    that read needs a database. These tests get the env defaults."""
+    with patch(
+        "onyx.auth.users.get_security_settings", return_value=_build_env_defaults()
+    ):
+        yield
+
+
 def _mock_user_manager_methods(user_manager: UserManager) -> None:
     user_manager.validate_password = AsyncMock()
 
@@ -487,6 +497,7 @@ class TestRegistrationFlow:
         mock_verify_invited.assert_called_once()  # Existing tenant = invite needed
 
 
+@pytest.mark.usefixtures("_env_security_settings")
 class TestOAuthDottedGmail:
     """OAuth account creation must not apply the dotted-Gmail signup block.
 
@@ -558,6 +569,7 @@ class TestOAuthDottedGmail:
             assert call.kwargs.get("is_registration") is not True
 
 
+@pytest.mark.usefixtures("_env_security_settings")
 class TestOAuthNoAutoLinkExemptions:
     """With auto-link off, a web-login row refuses a same-email login once it is
     spoken for: a linked IdP (a second provider must not attach), a rename (a moved

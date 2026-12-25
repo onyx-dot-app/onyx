@@ -180,20 +180,9 @@
     }
   },
   "actions": {
-    "actionCard": {
-      "card": {
-        "ariaLabel": "بطاقة الإجراء {title}"
-      }
-    },
     "actionLineItem": {
       "addConnectors": {
         "label": "إضافة موصّلات"
-      },
-      "configure": {
-        "tooltip": "تكوين"
-      },
-      "configureConnectors": {
-        "label": "تكوين الموصّلات"
       },
       "disable": {
         "label": "تعطيل"
@@ -212,33 +201,19 @@
       }
     },
     "cardHeader": {
-      "disconnected": {
-        "label": "(غير متصل)"
-      },
-      "notAuthenticated": {
-        "label": "(غير مُصادَق)"
-      },
       "renameButton": {
-        "ariaLabel": "إعادة تسمية {title}",
         "tooltip": "إعادة تسمية"
-      }
-    },
-    "cardSkeleton": {
-      "card": {
-        "ariaLabel": "جارٍ تحميل بطاقة الإجراء"
       }
     },
     "disconnectModal": {
       "body": {
-        "confirmation": "هل أنت متأكد من رغبتك في المتابعة؟",
         "description": "ستتوقف جميع الأدوات المتصلة بـ {name} عن العمل. يمكنك إعادة الاتصال بهذا الخادم لاحقًا عند الحاجة."
       },
       "cancelButton": {
         "label": "إلغاء"
       },
       "confirmButton": {
-        "label": "قطع الاتصال",
-        "pendingLabel": "جارٍ قطع الاتصال..."
+        "label": "قطع الاتصال"
       },
       "deleteButton": {
         "label": "قطع الاتصال والحذف"
@@ -304,34 +279,16 @@
       "disableAllSources": {
         "label": "تعطيل جميع المصادر"
       },
-      "disableAllTools": {
-        "label": "تعطيل جميع الأدوات"
-      },
       "enableAllSources": {
         "label": "تمكين جميع المصادر"
       },
-      "enableAllTools": {
-        "label": "تمكين جميع الأدوات"
-      },
       "manageActions": {
         "tooltip": "إدارة الإجراءات"
-      },
-      "mcpTools": {
-        "searchPlaceholder": "البحث في أدوات {server}"
-      },
-      "moreActions": {
-        "label": "المزيد من الإجراءات"
-      },
-      "reauthenticate": {
-        "label": "إعادة المصادقة"
       },
       "search": {
         "placeholder": "البحث في الإجراءات..."
       },
       "selectionSaveFailed": "تعذر حفظ اختيار الأدوات لهذه المحادثة.",
-      "serverFallback": {
-        "label": "الخادم"
-      },
       "sourceFilters": {
         "searchPlaceholder": "البحث في عوامل التصفية"
       },
@@ -357,11 +314,7 @@
       }
     },
     "toolsSection": {
-      "foldButton": {
-        "label": "طي"
-      },
       "search": {
-        "ariaLabel": "البحث في الأدوات",
         "placeholder": "البحث في الأدوات…"
       }
     },
@@ -1386,12 +1339,8 @@
         "description": "إعدادات المحادثة وقيمها الافتراضية على مستوى المؤسسة. يمكن للمستخدمين تجاوز بعضها في إعداداتهم الشخصية."
       },
       "mcpServer": {
-        "authTooltip": "صادق على خادم MCP هذا قبل تفعيل أدواته.",
         "expandButton": {
           "label": "توسيع"
-        },
-        "foldButton": {
-          "label": "طي"
         },
         "search": {
           "placeholder": "البحث في الأدوات..."
@@ -1457,7 +1406,6 @@
         "memoryDreamingModelUpdateFailed": "تعذر تحديث نموذج الذاكرة"
       },
       "tools": {
-        "description": "الأدوات والقدرات المتاحة للمحادثة. لا ينطبق هذا على الوكلاء.",
         "pluginsNote": "أدِر خوادم MCP وتطبيقات OpenAPI من [التكاملات]({url}).",
         "imageGeneration": {
           "description": "توليد الصور ومعالجتها باستخدام أدوات مدعومة بالذكاء الاصطناعي.",
@@ -1498,7 +1446,6 @@
     "connector": {
       "advancedConfig": {
         "duration": {
-          "days": "{count, plural, one {# يوم} other {# أيام}}",
           "hours": "{count, plural, one {# ساعة} other {# ساعات}}",
           "minutes": "{count, plural, one {# دقيقة} other {# دقائق}}"
         }
@@ -1514,10 +1461,7 @@
         }
       },
       "credentialForm": {
-        "errorToast": "خطأ: {detail}",
-        "successToast": "تم بنجاح!",
         "updateButton": {
-          "ariaLabel": "تحديث بيانات الاعتماد",
           "label": "تحديث"
         }
       },
@@ -1528,11 +1472,6 @@
       "deletionError": {
         "description": "حدث هذا الخطأ أثناء محاولة حذف الموصل. يمكنك إعادة محاولة الحذف بالنقر على زر \"حذف\".",
         "title": "خطأ في الحذف"
-      },
-      "docsLink": {
-        "checkOutDocs": {
-          "text": "راجع <link>مستنداتنا</link> لمزيد من المعلومات حول إعداد هذا الموصّل."
-        }
       },
       "fileManagement": {
         "addFilesButton": {
@@ -1587,14 +1526,6 @@
           "updateFailed": "فشل تحديث الملفات"
         },
         "units": "{count, plural, one {ملف} other {ملفات}}"
-      },
-      "fileUpload": {
-        "dropzone": {
-          "message": "اسحب وأفلت {multiple, select, true {ملفات} other {ملفًا}} هنا، أو انقر لتحديد {multiple, select, true {ملفات} other {ملف}}"
-        },
-        "selectedFiles": {
-          "heading": "{multiple, select, true {الملفات المحددة} other {الملف المحدد}}"
-        }
       },
       "groupRestriction": {
         "empty": {
@@ -1713,91 +1644,6 @@
           "postProcessing": {
             "label": "المعالجة اللاحقة"
           }
-        },
-        "stages": {
-          "batchLoad": {
-            "label": "تحميل الدفعة"
-          },
-          "batchTotal": {
-            "label": "إجمالي الدفعة"
-          },
-          "batchUnaccounted": {
-            "label": "غير محسوب"
-          },
-          "checkpointLoad": {
-            "label": "تحميل نقطة التحقق"
-          },
-          "chunking": {
-            "label": "التقسيم"
-          },
-          "connectorFetch": {
-            "label": "جلب الموصل"
-          },
-          "connectorValidation": {
-            "label": "التحقق من الموصل"
-          },
-          "contextualRag": {
-            "label": "RAG السياقي"
-          },
-          "coordLockAcquireWait": {
-            "label": "انتظار قفل التنسيق"
-          },
-          "coordinationUpdate": {
-            "label": "تحديث التنسيق"
-          },
-          "docBatchEnqueue": {
-            "label": "إدراج دفعة المستندات في الطابور"
-          },
-          "docBatchStore": {
-            "label": "تخزين دفعة المستندات"
-          },
-          "docDbPrepare": {
-            "label": "تجهيز قاعدة بيانات المستندات"
-          },
-          "docLockAcquireWait": {
-            "label": "انتظار قفل المستند"
-          },
-          "docprocessingSetup": {
-            "label": "إعداد معالجة المستندات"
-          },
-          "embedding": {
-            "label": "التضمين"
-          },
-          "enrichmentPrep": {
-            "label": "تجهيز الإثراء"
-          },
-          "finalization": {
-            "label": "الإنهاء"
-          },
-          "gcCollect": {
-            "label": "جمع القمامة"
-          },
-          "hierarchyUpsert": {
-            "label": "تحديث التسلسل الهرمي"
-          },
-          "imageProcessing": {
-            "label": "معالجة الصور"
-          },
-          "permissionValidation": {
-            "label": "التحقق من الأذونات"
-          },
-          "postIndexDbUpdate": {
-            "label": "تحديث قاعدة البيانات بعد الفهرسة"
-          },
-          "queueWait": {
-            "label": "انتظار الطابور"
-          },
-          "vectorDbWrite": {
-            "label": "الكتابة في قاعدة المتجهات"
-          },
-          "embeddingRateLimitWait": {
-            "label": "انتظار حد معدل التضمين",
-            "description": "الوقت الذي انتظرته طلبات التضمين بسبب حد المعدل المحدد في إعدادات الفهرس. جزء من التضمين، ومجموع عبر خيوط التضمين."
-          },
-          "embeddingProviderThrottleWait": {
-            "label": "انتظار تقييد المزوّد",
-            "description": "الوقت الذي انتظرته طلبات التضمين بعد أن قيّدها مزوّد التضمين. جزء من التضمين، ومجموع عبر خيوط التضمين."
-          }
         }
       },
       "statusCard": {
@@ -1822,8 +1668,6 @@
         },
         "hold": {
           "checks_running": "جارٍ تشغيل فحوصات ما قبل الفهرسة",
-          "checks_failed_to_run": "متوقف: تعذر تشغيل الفحوصات",
-          "required_checks_failed": "متوقف: فشلت فحوصات مطلوبة",
           "start": "بدء الفهرسة",
           "released": "بدأت الفهرسة",
           "releaseFailed": "تعذر بدء الفهرسة",
@@ -1835,9 +1679,18 @@
           "last": "آخر مزامنة {when}",
           "never": "لم تتم المزامنة بعد",
           "neverTooltip": "لن تكون المستندات المفهرسة قابلة للبحث حتى تتم مزامنة أذوناتها.",
-          "waitingForFirstIndex": "في انتظار الفهرسة الأولى",
+          "waitingForFirstIndex": "بعد الفهرسة الأولى",
           "docsLabel": "مستندات بأذونات متزامنة",
-          "groupsLabel": "عضويات المجموعات"
+          "groupsLabel": "عضويات المجموعات",
+          "syncingDocs": "مزامنة المستندات",
+          "syncingGroups": "مزامنة المجموعات",
+          "syncingDocsAndGroups": "مزامنة المستندات والمجموعات",
+          "lastSyncFailed": "فشلت آخر مزامنة",
+          "lastSyncCanceled": "تم إلغاء آخر مزامنة",
+          "syncQueued": "المزامنة في الانتظار",
+          "permissionSyncFailing": "مزامنة الأذونات تفشل باستمرار",
+          "groupSyncFailed": "فشلت مزامنة المجموعات",
+          "groupSyncFailing": "مزامنة المجموعات تفشل باستمرار"
         },
         "actions": {
           "showActivities": "إظهار الأنشطة",
@@ -2024,9 +1877,7 @@
           "indexed": "مفهرس",
           "synced": "متزامن",
           "removed": "تمت إزالتها",
-          "checksRun": "{count, plural, zero {لم يتم تشغيل أي فحص} one {تم تشغيل فحص واحد} two {تم تشغيل فحصين} few {تم تشغيل # فحوصات} many {تم تشغيل # فحصًا} other {تم تشغيل # فحص}}",
-          "memberships": "عضويات",
-          "checks": "فحوصات تم تشغيلها"
+          "checksRun": "{count, plural, zero {لم يتم تشغيل أي فحص} one {تم تشغيل فحص واحد} two {تم تشغيل فحصين} few {تم تشغيل # فحوصات} many {تم تشغيل # فحصًا} other {تم تشغيل # فحص}}"
         },
         "counts": {
           "newDocs": "{count, plural, one {مستند واحد جديد على الفهرس في هذا التشغيل} other {# مستندات جديدة على الفهرس في هذا التشغيل}}",
@@ -2069,7 +1920,6 @@
           "pastRuns": "{count, plural, one {عملية تشغيل سابقة واحدة} other {# عمليات تشغيل سابقة}}",
           "description": "تتم جدولة عمليات التشغيل في الخلفية وقد يستغرق ظهورها بعض الوقت."
         },
-        "units": "{count, plural, one {تشغيل} other {عمليات تشغيل}}",
         "errorModal": {
           "indexing": "خطأ في تشغيل الفهرسة",
           "doc_permission_sync": "خطأ في مزامنة أذونات المستندات",
@@ -2245,8 +2095,7 @@
         },
         "trace": {
           "header": "تتبع المكدس • معرّف التشغيل: {id}",
-          "copy": "نسخ تتبع المكدس",
-          "runId": "معرّف التشغيل: {id}"
+          "copy": "نسخ تتبع المكدس"
         },
         "actions": {
           "resolve": "حل",
@@ -4047,8 +3896,7 @@
         },
         "model": {
           "description": "طبّق تجاوزًا للتكلفة على هذا النموذج المحدد.",
-          "label": "النموذج",
-          "placeholder": "اختر نموذجًا"
+          "label": "النموذج"
         },
         "outputRate": {
           "label": "سعر الإخراج"
@@ -4089,14 +3937,6 @@
       }
     },
     "credentials": {
-      "card": {
-        "createdOn": {
-          "label": "تم الإنشاء في <i>{date}</i>"
-        },
-        "createdOnBy": {
-          "label": "تم الإنشاء في <i>{date}</i> بواسطة <i>{email}</i>"
-        }
-      },
       "create": {
         "accountEmailField": {
           "subDescription": "استخدم البريد الإلكتروني للحساب الذي يملك رمز API."
@@ -4615,9 +4455,6 @@
       "feedback": {
         "loadError": {
           "message": "خطأ في تحميل المستندات - {detail}"
-        },
-        "loading": {
-          "label": "جارٍ التحميل"
         },
         "mostDisliked": {
           "title": "المستندات الأكثر رفضًا"
@@ -5982,7 +5819,6 @@
         "modelNameRequired": "اسم النموذج مطلوب",
         "reducedDimensionTooLarge": "يجب أن يكون أصغر من بُعد النموذج",
         "serviceAccountJsonInvalid": "يجب أن يكون ملف JSON صالحًا لحساب خدمة Google",
-        "serviceAccountJsonRequired": "JSON حساب الخدمة مطلوب",
         "targetUrlRequired": "عنوان URL الهدف مطلوب",
         "urlInvalid": "يجب أن يكون عنوان URL صالحًا",
         "googleProjectRequired": "معرّف مشروع GCP مطلوب"
@@ -6091,16 +5927,15 @@
         },
         "statusFilter": {
           "label": "الحالة",
-          "all": "كل الحالات",
-          "running": "قيد التنفيذ"
+          "all": "كل الحالات"
         },
         "counts": {
           "indexed": "{count, plural, one {موصل واحد مفهرس} other {# موصلات مفهرسة}}",
-          "running": "{indexing, plural, other {# قيد الفهرسة}}، {syncing, plural, other {# قيد المزامنة}}",
           "failed": "{count, plural, one {موصل واحد فشل} other {# موصلات فشلت}}",
           "paused": "{count, plural, one {موصل واحد متوقف مؤقتًا} other {# موصلات متوقفة مؤقتًا}}",
           "scheduled": "{count, plural, one {موصل واحد مجدول} other {# موصلات مجدولة}}",
-          "deleting": "{count, plural, one {موصل واحد قيد الحذف} other {# موصلات قيد الحذف}}"
+          "deleting": "{count, plural, one {موصل واحد قيد الحذف} other {# موصلات قيد الحذف}}",
+          "indexing": "{count, plural, one {جارٍ فهرسة موصل واحد} other {جارٍ فهرسة # موصلات}}"
         },
         "access": {
           "public": "عام لمؤسستك",
@@ -6112,7 +5947,28 @@
         "detail": {
           "queued": "الترتيب {position, selectordinal, other {#}} في قائمة الانتظار",
           "lastIndexed": "آخر فهرسة {when}",
-          "neverIndexed": "لم تتم الفهرسة بعد"
+          "neverIndexed": "لم تتم الفهرسة بعد",
+          "deleting": "جاري حذف الموصل",
+          "checkCredentials": "تحقق من بيانات الاعتماد",
+          "checksFailedHeld": "فشلت الفحوصات · معلق",
+          "checksRunning": "جاري تشغيل الفحوصات",
+          "repeatedFailures": "أخطاء متكررة",
+          "initialIndexFailed": "فشلت الفهرسة الأولية",
+          "lastIndexCanceled": "تم إلغاء آخر فهرسة",
+          "lastRefreshFailed": "فشل آخر تحديث",
+          "lastRefreshCanceled": "تم إلغاء آخر تحديث",
+          "nextRefreshQueued": "التحديث التالي #{position}",
+          "retrying": "إعادة المحاولة",
+          "retryingRate": "إعادة المحاولة · {rate} مستند/د",
+          "backfilling": "جاري الاستكمال",
+          "backfillingRate": "استكمال · {rate} مستند/د",
+          "syncingPermissions": "مزامنة الأذونات",
+          "syncingGroups": "مزامنة المجموعات",
+          "syncingDocsAndGroups": "مزامنة المستندات والمجموعات",
+          "permissionSyncFailed": "فشلت مزامنة الأذونات",
+          "permissionSyncFailing": "مزامنة الأذونات تفشل باستمرار",
+          "groupSyncFailed": "فشلت مزامنة المجموعات",
+          "groupSyncFailing": "مزامنة المجموعات تفشل باستمرار"
         },
         "docs": {
           "label": "مستندات",
@@ -6163,7 +6019,6 @@
         "title": "نموذج الدردشة"
       },
       "deleteModal": {
-        "defaultProviderWarning": "لا يمكن حذف الموفر الافتراضي. اختر موفرًا آخر كافتراضي قبل حذف هذا.",
         "description": "ستُزال جميع نماذج LLM من الموفر **{provider}** ولن تتاح للمحادثات المستقبلية. سيُحتفظ بسجل المحادثات.",
         "lastProviderNote": "اربط موفرًا آخر لمواصلة استخدام المحادثات.",
         "submit": {
@@ -7289,7 +7144,8 @@
           "usageOnly": {
             "description": "لا يُخزَّن محتوى الرسائل. لا يزال استخدام الرموز يُتتبع، ولا تظهر هذه المحادثات في سجل الاستعلامات.",
             "label": "الاستخدام فقط"
-          }
+          },
+          "offTooltip": "المحادثات الخفية متوقفة، لذا لا تأثير لهذا الإعداد. شغّل المحادثات الخفية لتغييره."
         },
         "maskCredentials": {
           "description": "تنسيق عرض مفاتيح API وبيانات الاعتماد المحفوظة للمسؤولين.",
@@ -7364,16 +7220,19 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "أضف نطاقًا (مثل onyx.app)",
-          "subDescription": "لا يمكن للمستخدمين الجدد تسجيل حسابات جديدة إلا ببريد ضمن قائمة النطاقات هذه.",
-          "title": "نطاقات البريد الإلكتروني المسموح بها"
+          "subDescription": "لا يمكن التسجيل أو تسجيل الدخول بكلمة مرور إلا برسائل بريد إلكتروني ضمن هذه النطاقات. لكل مزوّد SSO قائمته الخاصة في إعداداته.",
+          "title": "نطاقات البريد الإلكتروني المسموح بها",
+          "invalid": "أدخل نطاق بريد إلكتروني صالحًا، مثل onyx.app",
+          "emptyWarning": "لا توجد نطاقات بعد، لذا يمكن لأي شخص التسجيل. أضف نطاقًا لتقييد التسجيل."
         },
         "anonymousUsers": {
           "description": "السماح لأي شخص ببدء محادثات **دون تسجيل الدخول**. لا يرون أي محادثات أخرى ولا يمكنهم إنشاء وكلاء أو تحديث الإعدادات.",
           "title": "السماح بالمستخدمين المجهولين"
         },
         "emailDomains": {
-          "description": "قصر تسجيلات المستخدمين الجدد على نطاقات بريد محددة.",
-          "title": "تقييد نطاقات البريد الإلكتروني"
+          "description": "قصر التسجيل وتسجيل الدخول بكلمة المرور على نطاقات بريد إلكتروني محددة.",
+          "title": "تقييد نطاقات البريد الإلكتروني",
+          "selfLockoutTooltip": "نطاق بريدك الإلكتروني ليس في القائمة. أضفه أولًا، وإلا سيمنعك هذا التقييد من الدخول."
         },
         "idpExpiry": {
           "description": "تسجيل خروج المستخدمين عند انتهاء جلسة موفر OAuth/OIDC الأصلي.",
@@ -7385,7 +7244,10 @@
         },
         "passwordLockdown": {
           "description": "الجميع يسجّلون الدخول ويسجّلون عبر SSO فقط. يتطلب موفر SSO واحدًا مفعّلًا على الأقل.",
-          "title": "تعطيل تسجيل الدخول والتسجيل بكلمة المرور"
+          "title": "تعطيل تسجيل الدخول والتسجيل بكلمة المرور",
+          "noProviderTooltip": "شغّل موفر SSO أولاً. بدونه لا يستطيع أحد تسجيل الدخول عند إيقاف تسجيل الدخول بكلمة المرور. انظر [موفرو SSO](/admin/sso-providers).",
+          "noAdminTooltip": "لا يوجد مسؤول يسجّل الدخول عبر SSO بعد. سجّل الدخول أولاً كمسؤول عبر [مزوّد SSO](/admin/sso-providers)، وإلا فلن يتمكن أي مسؤول من تسجيل الدخول عند إيقاف تسجيل الدخول بكلمة المرور.",
+          "selfLockoutTooltip": "أنت تسجّل الدخول بكلمة مرور. سجّل الدخول أولاً عبر [مزوّد SSO](/admin/sso-providers)، وإلا فإن إيقاف تسجيل الدخول بكلمة المرور سيمنعك من الدخول."
         },
         "renamedClaim": {
           "description": "يتيح للمستخدمين الذين أُعيدت تسمية بريدهم الإلكتروني تسجيل الدخول عبر موفر آخر إلى الحساب الذي يحمل بريدهم الحالي، عندما لا يبقى لهذا الحساب أي ارتباط بموفر. فعّل هذا الخيار فقط أثناء نقل المستخدمين من موفر SSO محذوف.",
@@ -7423,7 +7285,6 @@
       "networkSafety": {
         "envInjection": {
           "description": "السماح لتهيئات موفري LLM المخصصين بتعيين متغيرات بيئة العملية مؤقتًا أثناء الاستدعاءات. عطّله لإلزام كل إعدادات الموفر بمكافئ من معاملات LiteLLM.",
-          "multiTenantDescription": "لا يمكن لتهيئات موفري LLM المخصصين أبدًا تعيين متغيرات بيئة العملية في عمليات النشر متعددة المستأجرين.",
           "title": "حقن متغيرات بيئة LLM"
         },
         "section": {
@@ -7482,11 +7343,14 @@
         "section": {
           "description": "متطلبات جميع كلمات المرور الجديدة. تنطبق على المصادقة الأساسية فقط.",
           "title": "سياسة كلمات المرور"
-        }
+        },
+        "offTooltip": "تسجيل الدخول بكلمة المرور متوقف، لذا لا تأثير لسياسة كلمات المرور. شغّل تسجيل الدخول بكلمة المرور لتغييرها.",
+        "pinnedOffTooltip": "تسجيل الدخول بكلمة المرور متوقف بواسطة متغير بيئة، لذا لا تأثير لسياسة كلمة المرور."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "فشل تحديث إعدادات الأمان",
-        "settingsUpdateFailed": "فشل تحديث الإعدادات"
+        "settingsUpdateFailed": "فشل تحديث الإعدادات",
+        "strandedCheckFailed": "تعذّر التحقق من المستخدمين الذين يتركهم هذا التغيير عالقين. حاول مرة أخرى."
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7510,8 +7374,8 @@
             "description": "يتطلب تدفق التدقيق ترخيص Enterprise."
           },
           "logFormat": {
-            "title": "استخدم سجلات JSON",
-            "description": "تنسيق السجل هو {logFormat}. اضبط LOG_FORMAT=json حتى يتمكن ناقل السجلات من تحليل كل سجل."
+            "title": "السجلات ليست بتنسيق JSON",
+            "description": "تنسيق السجل هو `{logFormat}`. اضبط `LOG_FORMAT=json` حتى يتمكن ناقل السجلات من تحليل كل سجل."
           },
           "noEvents": "لا توجد أحداث بعد",
           "eventSummary": "{count, plural, one {حدث واحد} other {# أحداث}} خلال آخر 24 ساعة. آخر حدث {lastEvent}.",
@@ -7573,7 +7437,20 @@
         },
         "queryText": {
           "title": "تضمين نص الاستعلام",
-          "description": "يضيف ما كتبه المستخدم إلى أحداث الدردشة والبحث. يضيفه Onyx فقط عندما يكون سجل الاستعلامات عاديًا."
+          "description": "يضيف ما كتبه المستخدم إلى أحداث الدردشة والبحث. يضيفه Onyx فقط عندما يكون سجل الاستعلامات عاديًا.",
+          "offTooltip": "فئتا رسائل المحادثة وعمليات البحث متوقفتان، لذا لا يحمل أي حدث نص الاستعلام. شغّل إحداهما لتغيير هذا."
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "إيقاف تسجيل الدخول بكلمة المرور",
+          "submit": {
+            "label": "إيقاف"
+          },
+          "stranded": {
+            "title": "{count, plural, one {مستخدم واحد يسجّل الدخول بكلمة مرور} other {# مستخدمين يسجّلون الدخول بكلمة مرور}}",
+            "description": "يمكن لكل منهم تسجيل الدخول عبر SSO بالبريد الإلكتروني نفسه. المستخدم الذي لا يعرفه مزوّد الهوية لن يتمكن من تسجيل الدخول حتى تعيد تشغيل تسجيل الدخول بكلمة المرور."
+          }
         }
       }
     },
@@ -8201,27 +8078,23 @@
         "tooltip": "نسخ عنوان إعادة التوجيه"
       },
       "deleteProvider": {
-        "tooltip": "حذف"
+        "tooltip": "حذف",
+        "enabledTooltip": "أوقف هذا الموفر قبل حذفه."
       },
       "editProvider": {
         "tooltip": "تعديل"
       },
       "empty": {
-        "description": "أضف موفرًا ليتمكن المستخدمون من تسجيل الدخول عبر Google أو OIDC أو SAML.",
-        "title": "لا يوجد موفرو SSO بعد"
+        "description": "أضف موفرًا ليتمكن المستخدمون من تسجيل الدخول عبر Google أو OIDC أو SAML."
       },
       "loadError": {
-        "description": "تعذّر تحميل موفري SSO.",
-        "title": "فشل تحميل موفري SSO"
+        "description": "تعذّر تحميل موفري SSO."
       },
       "modals": {
         "deleteProvider": {
-          "title": "حذف {name}",
-          "description": "يحتفظ المستخدمون الذين سجّلوا الدخول باستخدام {name} بحساباتهم. عند تسجيل الدخول التالي عبر موفر آخر بالبريد الإلكتروني نفسه، يُفتح الحساب نفسه. أضف الموفر البديل قبل حذف هذا الموفر.",
-          "countsError": "تعذّر تحميل من سجّل الدخول باستخدام هذا الموفر. أغلق النافذة وحاول مرة أخرى.",
-          "countsLoading": "جارٍ تحميل من سجّل الدخول باستخدام هذا الموفر…",
-          "linkedUsers": "{count, plural, =0 {لم يسجّل أي مستخدم الدخول باستخدام {name}.} one {سجّل مستخدم واحد الدخول باستخدام {name}.} other {سجّل # من المستخدمين الدخول باستخدام {name}.}}",
-          "renamedUsers": "{count, plural, one {أُعيدت تسمية مستخدم واحد منهم ويحتاج إلى نافذة المطالبة بالحسابات المعاد تسميتها في تعزيز الأمان لتسجيل الدخول عبر موفر آخر.} other {أُعيدت تسمية # منهم ويحتاجون إلى نافذة المطالبة بالحسابات المعاد تسميتها في تعزيز الأمان لتسجيل الدخول عبر موفر آخر.}}",
+          "title": "حذف *{name}*",
+          "description": "هل أنت متأكد من أنك تريد حذف هذا الموفر؟ لا يمكن التراجع عن هذا الإجراء.",
+          "renamedUsers": "{count, plural, one {أُعيدت تسمية مستخدم واحد منهم.} other {أُعيدت تسمية # منهم.}} للسماح للمستخدمين المعاد تسميتهم بتسجيل الدخول عبر موفر آخر، شغّل **المطالبة بالحسابات المعاد تسميتها بعد حذف موفر** في [الأمان والتحصين](/admin/security-and-hardening). أوقفه بعد أن ينتهوا.",
           "submit": {
             "label": "حذف"
           }
@@ -8253,9 +8126,6 @@
           },
           "title": "التحقق من النطاق",
           "verifiedDescription": "يسجّل هذا النطاق مستخدميه تلقائيًا.",
-          "verifiedToast": {
-            "message": "تم التحقق من {domain}"
-          },
           "verifyButton": {
             "label": "التحقق من النطاق",
             "unclaimedTooltip": "احفظ الموفر بهذا النطاق أولًا."
@@ -8264,9 +8134,6 @@
         "provider": {
           "cancelButton": {
             "label": "إلغاء"
-          },
-          "configField": {
-            "optionalTitle": "{label} (اختياري)"
           },
           "displayNameField": {
             "description": "التسمية الظاهرة على زر تسجيل الدخول.",
@@ -8277,24 +8144,27 @@
             "description": "لا يمكن تسجيل الدخول عبر هذا الموفر إلا لعناوين البريد ضمن هذه النطاقات.",
             "optionalDescription": "لا يمكن تسجيل الدخول عبر هذا الموفر إلا لعناوين البريد ضمن هذه النطاقات. موصى به، لكن يمكنك تركه فارغًا للسماح للجميع.",
             "placeholder": "أضف نطاقًا (مثل onyx.app)",
-            "recommendedTitle": "نطاقات البريد المسموح بها (موصى به)",
-            "title": "نطاقات البريد المسموح بها"
+            "title": "نطاقات البريد المسموح بها",
+            "recommendedSuffix": "(موصى به)",
+            "invalid": "أدخل نطاق بريد إلكتروني صالحًا، مثل onyx.app"
           },
           "header": {
             "createDescription": "أضف موفر SSO لتسجيل الدخول.",
             "createTitle": "إضافة موفر SSO",
             "editDescription": "حدّث كيفية تسجيل هذا الموفر دخول المستخدمين.",
-            "editTitle": "تعديل {name}"
+            "editTitle": "تعديل *{name}*"
           },
           "nameField": {
             "description": "معرّف فريد بأحرف صغيرة يُستخدم في رابط تسجيل الدخول. لا يمكن تغييره لاحقًا.",
             "title": "الاسم",
-            "placeholder": "sharika-a"
+            "placeholder": "sharika-a",
+            "lockedTooltip": "لا يمكنك تغيير اسم موفّر محفوظ."
           },
           "providerTypeField": {
             "description": "البروتوكول الذي يصادق به هذا الموفر.",
             "placeholder": "اختر نوع الموفر",
-            "title": "نوع الموفر"
+            "title": "نوع الموفر",
+            "lockedTooltip": "لا يمكنك تغيير نوع موفّر محفوظ."
           },
           "redirectField": {
             "acsLabel": "عنوان ACS (الرد)",
@@ -8304,11 +8174,9 @@
           },
           "submitButton": {
             "createLabel": "إنشاء",
-            "updateLabel": "تحديث"
-          },
-          "toasts": {
-            "created": "تم إنشاء موفر SSO",
-            "updated": "تم تحديث موفر SSO"
+            "updateLabel": "تحديث",
+            "noChangesTooltip": "لا توجد تغييرات للحفظ.",
+            "invalidTooltip": "املأ الحقول المطلوبة أولاً."
           },
           "validation": {
             "displayNameRequired": "اسم العرض مطلوب",
@@ -8318,24 +8186,38 @@
             "nameRequired": "الاسم مطلوب",
             "providerTypeRequired": "نوع الموفر مطلوب"
           }
+        },
+        "disableProvider": {
+          "title": "إيقاف *{name}*",
+          "submit": {
+            "label": "إيقاف"
+          },
+          "noneStranded": "لن يُترك أي مستخدم عالقاً. لدى كل مستخدم لهذا الموفر طريقة أخرى لتسجيل الدخول.",
+          "stranded": {
+            "title": "{count, plural, one {سيُترك مستخدم واحد عالقاً} two {سيُترك مستخدمان عالقَين} few {سيُترك # مستخدمين عالقين} many {سيُترك # مستخدماً عالقين} other {سيُترك # مستخدم عالقين}}",
+            "description": "هذا الموفر هو طريقتهم الوحيدة لتسجيل الدخول. لن يتمكنوا من تسجيل الدخول بعد الآن إلى أن تعيد تشغيله.",
+            "show": "إظهار المستخدمين",
+            "hide": "إخفاء المستخدمين"
+          }
         }
       },
       "page": {
         "description": "دع المستخدمين يسجّلون الدخول عبر موفر الهوية الخاص بك."
       },
       "toasts": {
-        "providerDeleted": "تم حذف {name}",
-        "unexpectedError": "حدث خطأ غير متوقع."
+        "unexpectedError": "حدث خطأ غير متوقع.",
+        "strandedCheckFailed": "تعذّر التحقق من المستخدمين الذين يتركهم هذا التغيير عالقين. حاول مرة أخرى.",
+        "popupBlocked": "حظر المتصفح نافذة تسجيل الدخول. اسمح بالنوافذ المنبثقة لهذا الموقع وحاول مرة أخرى."
       },
       "providerTypes": {
         "googleOauth": {
-          "description": "استخدام Google كموفّر هوية."
+          "description": "استخدام Google كموفّر هوية"
         },
         "oidc": {
-          "description": "ربط موفّر OpenID Connect عام."
+          "description": "ربط موفّر OpenID Connect عام"
         },
         "saml": {
-          "description": "ربط موفّر هوية SAML."
+          "description": "ربط موفّر هوية SAML"
         }
       },
       "configFields": {
@@ -8402,7 +8284,17 @@
           "description": "سمة SAML التي تحوي بريد المستخدم الإلكتروني. الافتراضي هو المفاتيح الشائعة.",
           "placeholder": "email"
         }
-      }
+      },
+      "search": {
+        "item": "الموفّرين"
+      },
+      "lastSignInTooltip": "تسجيل الدخول بكلمة المرور متوقف، وهذا هو الموفّر المفعّل الوحيد. شغّل تسجيل الدخول بكلمة المرور في [الأمان والتحصين](/admin/security-and-hardening) أولاً.",
+      "testProvider": {
+        "tooltip": "اختبار تسجيل الدخول",
+        "disabledTooltip": "شغّل هذا الموفر لاختبار تسجيل الدخول به."
+      },
+      "adminLockoutTooltip": "لا يوجد مسؤول يسجّل الدخول عبر مزوّد مفعّل آخر أو بكلمة مرور. إيقاف هذا المزوّد سيمنع جميع المسؤولين من الدخول.",
+      "selfLockoutTooltip": "أنت تسجّل الدخول عبر هذا المزوّد وليست لديك طريقة أخرى لتسجيل الدخول. إيقافه سيمنعك من الدخول."
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -8576,8 +8468,6 @@
         "initialIndexing": "فهرسة أولية",
         "interrupted": "متقطعة",
         "invalid": "غير صالحة",
-        "invalidConnectorTooltip": "الموصل في حالة غير صالحة. يرجى تحديث بيانات الاعتماد أو إنشاء موصل جديد.",
-        "notStarted": "لم تبدأ",
         "paused": "موقوف مؤقتًا",
         "scheduled": "مجدولة",
         "synced": "تمت المزامنة",
@@ -8587,8 +8477,8 @@
         "checking": "جارٍ الفحص",
         "passed": "مكتمل",
         "failedToRun": "تعذر التشغيل",
-        "completedWithErrors": "اكتملت مع أخطاء",
-        "error": "خطأ"
+        "refreshing": "جاري التحديث",
+        "waiting": "في الانتظار"
       }
     },
     "systemInfo": {
@@ -9531,9 +9421,7 @@
       "failedToRun": "تعذّر تشغيل عمليات التحقق. حاول مرة أخرى.",
       "requiredFailed": "{count, plural, one {فشل فحص مطلوب واحد} other {فشل # فحوصات مطلوبة}}",
       "state": {
-        "inProgress": "عمليات التحقق قيد التنفيذ...",
-        "completed": "اكتملت عمليات التحقق.",
-        "waiting": "بانتظار إعدادات الموصل..."
+        "inProgress": "عمليات التحقق قيد التنفيذ..."
       },
       "advisory": {
         "title": "لن تتم فهرسة بعض المحتوى.",
@@ -9662,9 +9550,7 @@
           },
           "error": {
             "title": "الإعدادات غير صالحة"
-          },
-          "blocks": "فشلت الإعدادات الجديدة في التحقق. أصلحها قبل التطبيق.",
-          "warns": "فشلت بعض الفحوصات الاختيارية. لا يزال بإمكانك التطبيق."
+          }
         },
         "warnings": {
           "title": "تحذيرات"
@@ -11370,6 +11256,9 @@
       },
       "tooManyRequests": {
         "error": "عدد كبير جدًا من الطلبات. يرجى المحاولة مرة أخرى لاحقًا."
+      },
+      "emailDomainNotAllowed": {
+        "error": "نطاق بريدك الإلكتروني غير مسموح به في مساحة العمل هذه. اسأل المسؤول."
       }
     },
     "error": {
@@ -11810,8 +11699,23 @@
       "getNewEmailLink": {
         "label": "طلب بريد تحقق جديد"
       },
+      "heading": {
+        "title": "تحقق من بريدك الإلكتروني"
+      },
       "missingToken": {
         "error": "رمز التحقق مفقود. جرّب طلب بريد تحقق جديد."
+      },
+      "passwordField": {
+        "label": "كلمة المرور"
+      },
+      "prompt": {
+        "text": "أدخل كلمة المرور التي سجّلت بها لإكمال التحقق."
+      },
+      "resetPasswordLink": {
+        "label": "إعادة تعيين كلمة المرور"
+      },
+      "submitButton": {
+        "label": "تحقق من البريد الإلكتروني"
       },
       "unknownError": {
         "text": "خطأ غير معروف"
@@ -11819,8 +11723,8 @@
       "verificationFailed": {
         "error": "فشل التحقق من بريدك الإلكتروني - {errorDetail}. يرجى طلب بريد تحقق جديد."
       },
-      "verifying": {
-        "text": "جارٍ التحقق من بريدك الإلكتروني..."
+      "wrongPassword": {
+        "error": "كلمة المرور غير صحيحة. إذا لم تنشئ هذا الحساب، فأعد تعيين كلمة المرور قبل التحقق."
       }
     },
     "waitingOnVerification": {
@@ -11835,6 +11739,24 @@
       },
       "sendFailed": {
         "toast": "فشل إرسال بريد تحقق جديد - {errorDetail}"
+      }
+    },
+    "ssoTest": {
+      "success": {
+        "title": "تسجيل الدخول عبر {provider} يعمل",
+        "description": "أعاد الموفر {email}. لم ينشئ الاختبار حسابًا ولم يغيّر أي حساب."
+      },
+      "failure": {
+        "title": "فشل تسجيل الدخول عبر {provider}",
+        "denied": "رفض الموفر تسجيل الدخول، أو أُلغي تسجيل الدخول.",
+        "invalid": "لم يكتمل الاختبار. أغلق هذه النافذة وابدأ الاختبار من جديد.",
+        "provider": "الموفر متوقف أو لم يعد موجودًا. شغّله وابدأ الاختبار من جديد.",
+        "exchange": "رفض الموفر تبادل الرمز. تحقق من سر العميل ومن عنوان إعادة التوجيه.",
+        "identity": "نجح تسجيل الدخول، لكن الموفر لم يُعد عنوان بريد إلكتروني موثّقًا.",
+        "providerAnswer": "ردّ الموفر: {answer}"
+      },
+      "closeButton": {
+        "label": "إغلاق"
       }
     }
   },
@@ -11913,7 +11835,6 @@
       },
       "incognitoStart": {
         "ariaLabel": "بدء محادثة تخفٍ",
-        "lockedTooltip": "لا يمكن تفعيل التخفي إلا قبل بدء المحادثة",
         "tooltip": "محادثة تخفٍ"
       },
       "mode": {
@@ -12043,14 +11964,6 @@
         },
         "image": {
           "alt": "مرفق المحادثة"
-        },
-        "viewFullImage": {
-          "label": "عرض الصورة الكاملة"
-        }
-      },
-      "inputBarPreviewImage": {
-        "image": {
-          "alt": "معاينة"
         },
         "viewFullImage": {
           "label": "عرض الصورة الكاملة"
@@ -12884,17 +12797,11 @@
           }
         },
         "python": {
-          "error": {
-            "label": "خطأ:"
-          },
           "generatedFiles": {
             "label": "{count, plural, one {تم توليد ملف واحد} other {تم توليد # ملفات}}"
           },
           "noOutput": {
             "text": "لا يوجد إخراج"
-          },
-          "output": {
-            "label": "الإخراج:"
           },
           "running": {
             "status": "جارٍ تشغيل Python..."
@@ -12959,9 +12866,6 @@
         },
         "thoughtUnknownDuration": {
           "label": "عمل"
-        },
-        "toggleRow": {
-          "ariaLabel": "تبديل الخط الزمني"
         },
         "webSearch": {
           "searching": {
@@ -14388,14 +14292,6 @@
         "placeholder": "البحث عن الموصّلات..."
       }
     },
-    "datePicker": {
-      "selectDate": {
-        "label": "تحديد التاريخ"
-      },
-      "todayButton": {
-        "label": "اليوم"
-      }
-    },
     "dateRange": {
       "anyTime": {
         "text": "أي وقت..."
@@ -14418,14 +14314,6 @@
       },
       "updated": {
         "text": "آخر تحديث {date}"
-      }
-    },
-    "dropdown": {
-      "default": {
-        "label": "افتراضي"
-      },
-      "selectOption": {
-        "placeholder": "اختر خيارًا..."
       }
     },
     "editable": {
@@ -14599,9 +14487,7 @@
       "fileValidation": {
         "noTypeDefinition": "لم يتم العثور على تعريف نوع الملف للحقل: {name}",
         "selectionError": "خطأ في تحديد الملف",
-        "unknownError": "خطأ غير معروف",
-        "validating": "جارٍ التحقق من الملف...",
-        "validationError": "خطأ في التحقق"
+        "unknownError": "خطأ غير معروف"
       },
       "markdown": {
         "editorLabel": "Markdown",
@@ -15295,9 +15181,6 @@
       "adminPanel": {
         "label": "عرض في لوحة الإدارة"
       },
-      "connectedCount": {
-        "label": "{count, plural, one {# نموذج متصل} other {# نماذج متصلة}}"
-      },
       "description": "يدعم {appName} النماذج المستضافة ذاتيًا والموفرين الشائعين.",
       "edit": {
         "ariaLabel": "تعديل موفري LLM"
@@ -15692,6 +15575,9 @@
       "invalidOption": "يرجى اختيار خيار صالح من القائمة",
       "searchPlaceholder": "بحث"
     },
+    "confirmationModal": {
+      "cancel": "إلغاء"
+    },
     "settingsHeader": {
       "cancel": "إلغاء"
     },
@@ -15742,14 +15628,17 @@
     },
     "inputColor": {
       "pick": "اختر لونًا"
+    },
+    "characterCount": {
+      "count": "({count}/{limit} حرف)",
+      "limitReached": "تم بلوغ الحد الأقصى وهو {limit} حرف.",
+      "over": "النص يتجاوز الحد الأقصى وهو {limit} حرف."
     }
   },
   "settings": {
     "accounts": {
       "password": {
-        "changeButton": "تغيير كلمة المرور",
-        "description": "تحديث كلمة مرور حسابك.",
-        "title": "كلمة المرور"
+        "changeTooltip": "تغيير كلمة المرور"
       },
       "passwordModal": {
         "confirmPassword": {
@@ -16117,8 +16006,7 @@
       },
       "title": "الذاكرة",
       "toasts": {
-        "saveFailed": "فشل حفظ التفضيلات",
-        "saved": "تم حفظ التفضيلات"
+        "saveFailed": "فشل حفظ التفضيلات"
       },
       "updateMemories": {
         "description": "اسمح لـ {appName} بحفظ الذكريات وتحديثها أثناء الدردشة.",
@@ -16180,7 +16068,7 @@
     "usage": {
       "budget": {
         "limit": "الحد {amount}",
-        "none": "لا ميزانية معيّنة",
+        "none": "لا ميزانية معيّنة.",
         "remaining": "المتبقي {amount}",
         "resetsOn": "يُعاد الضبط في {date}",
         "title": "الميزانية"
@@ -16273,6 +16161,47 @@
         "title": "معرّف المستأجر"
       },
       "title": "المؤسسة"
+    },
+    "signInMethods": {
+      "title": "طرق تسجيل الدخول",
+      "description": "الطرق التي يمكن بها تسجيل الدخول إلى حسابك.",
+      "loading": "جارٍ تحميل طرق تسجيل الدخول...",
+      "loadFailed": "تعذّر تحميل طرق تسجيل الدخول.",
+      "empty": "لم تُسجَّل أي طريقة لتسجيل الدخول بعد. تظهر الطريقة هنا بعد أن تسجّل الدخول بها.",
+      "kinds": {
+        "password": "كلمة المرور",
+        "emailLink": "رابط عبر البريد الإلكتروني",
+        "jwt": "JWT مساحة العمل",
+        "sso": "SSO"
+      },
+      "row": {
+        "lastUsed": "آخر استخدام في {lastUsed}",
+        "added": "أُضيفت في {added}"
+      },
+      "remove": {
+        "ariaLabel": "إزالة {name}",
+        "blocked": {
+          "lastWayIn": "هذه طريقتك الوحيدة لتسجيل الدخول. لا يمكن إزالتها.",
+          "workspaceSetting": "مساحة عملك تفعّل هذه الطريقة لجميع المستخدمين. يتحكم بها مسؤول."
+        },
+        "confirm": {
+          "title": "إزالة طريقة تسجيل الدخول",
+          "description": "لن يمكن تسجيل الدخول إلى حسابك عبر {name} بعد الآن.",
+          "consequence": "سيُسجَّل خروجك من جميع الأجهزة، بما فيها هذا الجهاز، وستُلغى رموز الوصول الشخصية.",
+          "ssoNote": "إذا سجّلت الدخول عبر {name} مرة أخرى، فستُضاف من جديد.",
+          "submit": "إزالة",
+          "submitting": "جارٍ الإزالة..."
+        },
+        "toasts": {
+          "failed": "تعذّرت إزالة طريقة تسجيل الدخول"
+        }
+      },
+      "badges": {
+        "turnedOff": {
+          "title": "أوقفها المسؤول",
+          "tooltip": "أوقف مسؤول هذه الطريقة. لا يمكنك تسجيل الدخول بها حتى يفعّلها مسؤول."
+        }
+      }
     }
   },
   "sidebar": {

@@ -11,6 +11,7 @@ import type {
   BrowserContext,
   CDPSession,
   Dialog,
+  ElementHandle,
   FileChooser,
   Page,
 } from "playwright-core";
@@ -81,6 +82,7 @@ const MAX_INSERT_TEXT_CHARS = 10_000;
 const MAX_ECHO_CHARS = 40;
 // A blank page answers at once; a busy opener can hold its inherited blank popup.
 const ORIGIN_READ_MS = 2_000;
+const MAX_TAB_BINDINGS = 20;
 const documentRequests = () => ({ patterns: [{ resourceType: "Document" as const, requestStage: "Request" as const }] });
 
 export type Log = (event: string, fields?: Record<string, unknown>) => void;
@@ -162,6 +164,8 @@ type Tab = {
   captureLock: Promise<void>;
   capturing: number;
   readonly frames: Set<string>;
+  /** The elements that the tab's latest site checks found, by the ID that an approved call sends. */
+  readonly bindings: Map<string, ReadonlyArray<BrowserPage.FoundTarget | null>>;
 };
 
 type ChatState = {
@@ -313,6 +317,9 @@ const targetOf = (params: Record<string, unknown>): Target => ({
   ref: optString(params, "ref"),
   selector: optString(params, "selector"),
 });
+
+/** The element that a drag drops onto. */
+const dropTargetOf = (params: Record<string, unknown>): Target => ({ ref: optString(params, "targetRef") });
 
 const hasTarget = (target: Target) => target.ref !== undefined || target.selector !== undefined;
 
@@ -861,6 +868,7 @@ export class BrowserService {
       captureLock: Promise.resolve(),
       capturing: 0,
       frames: new Set(),
+      bindings: new Map(),
     };
     // Page.frameNavigated fires for a new document only, not for a history rewrite (onyx.app
     // rewrites its URL after load): refs and the file chooser die with the document.
@@ -1110,16 +1118,73 @@ export class BrowserService {
     const history = optString(params, "history");
     const id = optString(params, "tab") ?? chat.current;
     const tab = id === null ? undefined : chat.tabs.get(id);
+    // One history read gives both the origin and the page of back or forward.
+    let entry: { url: string; title: string } | null = null;
     let origin: string | null = null;
     try {
       if (url !== undefined) origin = originOf(normalizeUrl(url));
-      else if (tab && (history === "back" || history === "forward"))
-        origin = await this.destinationOrigin(tab, { history });
-      else if (tab) origin = await this.siteOf(tab);
+      else if (tab && (history === "back" || history === "forward")) {
+        entry = await this.historyEntry(tab, history);
+        origin = entry === null ? null : originOf(entry.url);
+      } else if (tab) origin = await this.siteOf(tab);
     } catch {
       // The call that follows reports the bad URL or the closed tab.
     }
-    return { signedIn: this.signedIn, origin };
+    if (!this.signedIn) return { signedIn: this.signedIn, origin };
+    // What the call acts on, for the Auto Approve Model and the approval card: the page that
+    // a navigation goes to, else the tab's page and element. Strip query strings and fragments
+    // so tokens or PII in an unapproved page's URL are not sent before approval.
+    const shown = (pageUrl: string) => {
+      const cleaned = BrowserPage.withoutDataPayload(pageUrl);
+      try {
+        const parsed = new URL(cleaned);
+        if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+          return `${parsed.origin}${parsed.pathname}`.slice(0, MAX_TAB_URL_CHARS);
+        }
+      } catch {
+        return cleaned.replace(/[?#].*$/, "").slice(0, MAX_TAB_URL_CHARS);
+      }
+      return cleaned.slice(0, MAX_TAB_URL_CHARS);
+    };
+    let page: { url: string; title: string | null } | null = null;
+    if (url !== undefined) page = { url: shown(url), title: null };
+    else if (entry !== null) page = { url: shown(entry.url), title: entry.title.slice(0, BrowserPage.TITLE_LIMIT) };
+    else if (tab && history !== "back" && history !== "forward")
+      page = { url: shown(this.tabJson(tab).url), title: this.tabJson(tab).title };
+    if (!tab || url !== undefined || history !== undefined) return { signedIn: this.signedIn, origin, page };
+    return { signedIn: this.signedIn, origin, page, ...(await this.bindTargets(tab, params)) };
+  }
+
+  /**
+   * Finds the elements that a call acts on, and keeps them under a new ID: an approved call sends
+   * the ID and acts only on these elements. An element that was not found also has an ID, so a call
+   * whose card could not name its element does not run.
+   */
+  private async bindTargets(tab: Tab, params: Record<string, unknown>) {
+    const inputs = [targetOf(params), dropTargetOf(params)].filter(hasTarget);
+    if (inputs.length === 0) return {};
+    const found: Array<BrowserPage.FoundTarget | null> = [];
+    for (const input of inputs) found.push(await BrowserPage.findTarget(tab.page, tab.cdp, input));
+    const binding = NodeCrypto.randomUUID();
+    tab.bindings.set(binding, found);
+    for (const [id, old] of tab.bindings) {
+      if (tab.bindings.size <= MAX_TAB_BINDINGS) break;
+      tab.bindings.delete(id);
+      for (const each of old) void each?.handle.dispose().catch(() => {});
+    }
+    const labels = found.map((each) => each?.label ?? null);
+    return {
+      binding,
+      target: hasTarget(targetOf(params)) ? labels[0] : null,
+      dropTarget: hasTarget(dropTargetOf(params)) ? labels.at(-1) : null,
+    };
+  }
+
+  /** The page that back or forward goes to; null when there is none. */
+  private async historyEntry(tab: Tab, history: HistoryStep): Promise<{ url: string; title: string } | null> {
+    const { currentIndex, entries } = await tab.cdp.send("Page.getNavigationHistory");
+    const entry = entries[currentIndex + (history === "back" ? -1 : 1)];
+    return entry === undefined ? null : { url: entry.url, title: entry.title };
   }
 
   /** The origin of the page that a navigation goes to, before it starts; null when there is none. */
@@ -1202,11 +1267,12 @@ export class BrowserService {
         try {
           message = await this.agentWrite(tab, gate, deadlineMs, async () => {
             await this.checkSite(gate, tab, deadlineMs);
+            const bound = await this.checkTarget(tab, params);
             watch = params.observe && params.waitForText == null &&
               (params.action === "click" || (params.action === "press" && params.key === "Enter"))
               ? await BrowserPage.watchChange(tab.cdp, tab.targetId, remainingMs(deadlineMs)) : undefined;
             assertTimeLeft(deadlineMs);
-            return this.act(tab, params, deadlineMs);
+            return this.act(tab, params, deadlineMs, bound);
           });
           completed = true;
         } finally {
@@ -1516,13 +1582,42 @@ export class BrowserService {
       : error;
   }
 
+  /** An approved call acts only on the elements that its site check found. */
+  private async checkTarget(
+    tab: Tab,
+    params: Record<string, unknown>,
+  ): Promise<{ readonly target?: ElementHandle; readonly dropTarget?: ElementHandle } | undefined> {
+    const binding = optString(params, "binding");
+    if (binding === undefined) return undefined;
+    const bound = tab.bindings.get(binding);
+    const primary = targetOf(params);
+    const drop = dropTargetOf(params);
+    const inputs = [primary, drop].filter(hasTarget);
+    let same = bound !== undefined && bound.length === inputs.length;
+    for (const [i, input] of inputs.entries()) {
+      const found = bound?.[i];
+      same = same && found != null && (await BrowserPage.isSameTarget(tab.page, tab.cdp, input, found));
+    }
+    if (!same || bound === undefined)
+      throw new OperationError(
+        "stale_ref",
+        "The element changed or was not found when this call was approved. Take a fresh snapshot and call again, so Onyx checks the element.",
+      );
+    const handles = bound.map((each) => each!.handle);
+    return {
+      target: hasTarget(primary) ? handles[0] : undefined,
+      dropTarget: hasTarget(drop) ? handles.at(-1) : undefined,
+    };
+  }
+
   private async act(
     tab: Tab,
     params: Record<string, unknown>,
     deadlineMs: number,
+    bound?: { readonly target?: ElementHandle; readonly dropTarget?: ElementHandle },
   ): Promise<string | undefined> {
     const action = optString(params, "action");
-    const target = targetOf(params);
+    const target: Target = { ...targetOf(params), handle: bound?.target };
     const timeoutMs = remainingMs(deadlineMs);
     const pointer = this.pointerFor(tab);
     switch (action) {
@@ -1575,7 +1670,7 @@ export class BrowserService {
         return `Selected: ${selected.join(", ")}`;
       }
       case "drag": {
-        const dropTarget: Target = { ref: optString(params, "targetRef") };
+        const dropTarget: Target = { ...dropTargetOf(params), handle: bound?.dropTarget };
         if (!hasTarget(target) || !hasTarget(dropTarget))
           throw invalid("drag needs ref or selector, and targetRef.");
         await BrowserPage.drag(tab.page, { source: target, target: dropTarget, timeoutMs }, pointer);
