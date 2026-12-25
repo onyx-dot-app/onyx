@@ -196,6 +196,8 @@ The connector setup in Onyx is identical to the single-workspace flow. Paste the
 - Indexes org-shared channels once
 - Builds channel links with the correct per-workspace URL
 
+The channel listing and message checks sample workspaces where you added the app. Message-history and private-channel member checks only sample channels within the connector's include and exclude settings. If a bounded Grid sample finds no in-scope channel, those checks report that access could not be verified. These checks do not change which workspaces Onyx indexes.
+
 ### Index every private channel (Grid)
 
 By default, the bot reads a private channel only after someone invites it. On a Grid org, Onyx can use an Org Admin token to add the bot to private channels. Onyx then indexes the private channels of every workspace that the bot is deployed to. Nobody has to invite the bot.
