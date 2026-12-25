@@ -31,10 +31,10 @@ import { AuthenticationShell } from "@/lib/auth/components";
 import ProductGatingWrapper from "@/providers/ProductGatingWrapper";
 import AppShell from "@/layouts/chromes/AppShell";
 import SWRConfigProvider from "@/providers/SWRConfigProvider";
-import { NextIntlClientProvider } from "next-intl";
+import CatalogProvider from "@/i18n/CatalogProvider";
 import OpalStringsBridge from "@/i18n/OpalStringsBridge";
 import BrowserTimeZoneProvider from "@/i18n/BrowserTimeZoneProvider";
-import { getLocale, getMessages } from "next-intl/server";
+import { getLocale } from "next-intl/server";
 import { DirectionProvider } from "@radix-ui/react-direction";
 import { cookies } from "next/headers";
 import { htmlDirForLocale, messageLocale, type HtmlDir } from "@/i18n/config";
@@ -136,7 +136,6 @@ export default async function Layout({ children }: LayoutProps) {
   // The runtime tag comes from the NEXT_LOCALE cookie, or the workspace
   // default when there is none (see src/i18n/request.ts).
   const locale = await getLocale();
-  const messages = await getMessages();
   const enterpriseSettings = await fetchEnterpriseSettingsSS();
   const workspaceThemeColors = themeColorsOf(enterpriseSettings);
   // <html lang> and the direction drop the numbering extension, which belongs
@@ -240,7 +239,7 @@ export default async function Layout({ children }: LayoutProps) {
       </head>
 
       <body className="relative font-interface">
-        <NextIntlClientProvider locale={locale} messages={messages}>
+        <CatalogProvider locale={locale}>
           <BrowserTimeZoneProvider>
             <OpalStringsBridge>
               {/* Radix reads direction from context, not the DOM, so popovers,
@@ -288,7 +287,7 @@ export default async function Layout({ children }: LayoutProps) {
               </DirectionProvider>
             </OpalStringsBridge>
           </BrowserTimeZoneProvider>
-        </NextIntlClientProvider>
+        </CatalogProvider>
       </body>
     </html>
   );
