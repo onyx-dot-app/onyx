@@ -131,6 +131,18 @@
   scroll-margin-block: 0.75rem;
 }
 
+/* Holds the place of the rows of a long list that are not mounted yet: a
+   plain row is 2.25rem high, one with a one-line description 3.25rem, with
+   the gap of 0.25rem between them. Rows of another height take their own once
+   they mount. */
+.opal-dropdown-unmounted-rows {
+  @apply shrink-0;
+  height: calc(
+    var(--opal-dropdown-plain-rows) * 2.5rem +
+      var(--opal-dropdown-described-rows) * 3.5rem - 0.25rem
+  );
+}
+
 .opal-dropdown-toggle {
   @apply ms-2 flex shrink-0 items-center;
 }

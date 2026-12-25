@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useState } from "react";
-import { render, screen } from "@tests/setup/test-utils";
+import { act, render, screen } from "@tests/setup/test-utils";
 import "@testing-library/jest-dom";
 import userEvent from "@testing-library/user-event";
 import { Button, Dropdown, InputTypeIn } from "@opal/components";
@@ -1246,5 +1246,169 @@ describe("Dropdown custom rows and view maxHeight", () => {
     ).toHaveFocus();
     await user.click(screen.getByRole("option", { name: "Alpha" }));
     expect(screen.getByRole("button", { name: "Pick" })).toHaveFocus();
+  });
+});
+
+describe("Dropdown long lists", () => {
+  const people = (count: number): DropdownItem[] =>
+    Array.from({ length: count }, (_, i) => ({
+      kind: "option",
+      value: `p${i + 1}`,
+      title: `Person ${i + 1}`,
+    }));
+
+  function LongList({
+    items,
+    values = new Set<string>(),
+  }: {
+    items: DropdownItem[];
+    values?: ReadonlySet<string>;
+  }) {
+    const [query, setQuery] = useState("");
+    return (
+      <Dropdown>
+        <Dropdown.Trigger asChild typeIn>
+          <InputTypeIn
+            aria-label="People"
+            placeholder="People"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </Dropdown.Trigger>
+        <Dropdown.Data
+          label="People"
+          items={items}
+          query={query}
+          values={values}
+          onSelect={() => {}}
+        />
+      </Dropdown>
+    );
+  }
+
+  const observers = new Map<Element, IntersectionObserverCallback>();
+  const originalObserver = global.IntersectionObserver;
+
+  /** The unmounted rows come near the view, as a scroll brings them. */
+  function comeNear(placeholder: Element) {
+    act(() =>
+      observers.get(placeholder)?.(
+        [{ isIntersecting: true } as IntersectionObserverEntry],
+        {} as IntersectionObserver
+      )
+    );
+  }
+  const placeholders = () =>
+    Array.from(document.querySelectorAll(".opal-dropdown-unmounted-rows"));
+
+  beforeEach(() => {
+    observers.clear();
+    global.IntersectionObserver = class {
+      private target: Element | null = null;
+      constructor(private callback: IntersectionObserverCallback) {}
+      observe(target: Element) {
+        this.target = target;
+        observers.set(target, this.callback);
+      }
+      disconnect() {
+        if (this.target) observers.delete(this.target);
+      }
+    } as unknown as typeof IntersectionObserver;
+  });
+  afterEach(() => {
+    global.IntersectionObserver = originalObserver;
+  });
+
+  test("a list of 100 rows mounts every row and adds nothing", async () => {
+    const user = setupUser();
+    render(<LongList items={people(100)} />);
+    await user.click(screen.getByRole("combobox"));
+    const options = screen.getAllByRole("option");
+    expect(options).toHaveLength(100);
+    expect(placeholders()).toHaveLength(0);
+    expect(options[0]).not.toHaveAttribute("aria-setsize");
+  });
+
+  test("a list of 3,000 rows mounts its first rows, and more as they come near", async () => {
+    const user = setupUser();
+    render(<LongList items={people(3000)} />);
+    await user.click(screen.getByRole("combobox"));
+    expect(screen.getAllByRole("option")).toHaveLength(50);
+
+    comeNear(placeholders()[1]!);
+    expect(screen.getAllByRole("option")).toHaveLength(75);
+    const row = screen.getByRole("option", { name: "Person 80" });
+    expect(row).toHaveAttribute("aria-posinset", "80");
+    expect(row).toHaveAttribute("aria-setsize", "3000");
+  });
+
+  test("the keyboard reaches a row that was not mounted", async () => {
+    const user = setupUser();
+    render(<LongList items={people(3000)} />);
+    const trigger = screen.getByRole("combobox");
+    await user.click(trigger);
+    await user.keyboard("{ArrowUp}");
+    const last = screen.getByRole("option", { name: "Person 3000" });
+    expect(trigger).toHaveAttribute("aria-activedescendant", last.id);
+    // Moving on leaves the rows it passed in place.
+    await user.keyboard("{ArrowDown}");
+    expect(last).toBeInTheDocument();
+    expect(trigger).toHaveAttribute(
+      "aria-activedescendant",
+      screen.getByRole("option", { name: "Person 1" }).id
+    );
+  });
+
+  test("the first selected row mounts with the list", async () => {
+    const user = setupUser();
+    render(
+      <LongList items={people(3000)} values={new Set(["p1500", "p2500"])} />
+    );
+    await user.click(screen.getByRole("combobox"));
+    expect(
+      screen.getByRole("option", { name: "Person 1500", selected: true })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Person 2500" })).toBeNull();
+  });
+
+  test("groups keep their titles, and the places run across them", async () => {
+    const user = setupUser();
+    render(
+      <LongList
+        items={[
+          { kind: "group", title: "People", items: people(200) },
+          {
+            kind: "group",
+            title: "Teams",
+            items: [{ kind: "option", value: "team", title: "Design" }],
+          },
+        ]}
+      />
+    );
+    await user.click(screen.getByRole("combobox"));
+    expect(screen.getByText("Teams")).toBeInTheDocument();
+    comeNear(placeholders().at(-1)!);
+    expect(screen.getByRole("option", { name: "Design" })).toHaveAttribute(
+      "aria-posinset",
+      "201"
+    );
+  });
+
+  test("a search that leaves a short list mounts all of it", async () => {
+    const user = setupUser();
+    render(<LongList items={people(3000)} />);
+    await user.click(screen.getByRole("combobox"));
+    await user.keyboard("Person 299");
+    expect(screen.getAllByRole("option")).toHaveLength(11);
+    expect(placeholders()).toHaveLength(0);
+  });
+
+  test("a list that pages in past the limit keeps its rows mounted", async () => {
+    const user = setupUser();
+    const { rerender } = render(<LongList items={people(100)} />);
+    await user.click(screen.getByRole("combobox"));
+    rerender(<LongList items={people(200)} />);
+    expect(screen.getAllByRole("option")).toHaveLength(100);
+    expect(placeholders()).toHaveLength(4);
   });
 });

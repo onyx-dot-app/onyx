@@ -99,6 +99,8 @@ export interface DropdownRowProps {
   role: "option" | "menuitem";
   "aria-selected"?: boolean;
   "aria-disabled"?: boolean;
+  "aria-posinset"?: number;
+  "aria-setsize"?: number;
   "data-index": number;
   tabIndex: -1;
   onClick: (event: React.MouseEvent) => void;

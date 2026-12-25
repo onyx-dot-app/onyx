@@ -183,3 +183,48 @@ export function navItemElementId(
     ? undefined
     : groupElementId(listId, item.group.key);
 }
+
+/** A run of a group's rows that the list mounts as one. */
+export interface RowRun {
+  rows: DropdownRow[];
+  /** How many rows of the list, folded ones included, come before it. */
+  start: number;
+  /** The keyboard stop of its first row, or -1 while its group is folded. */
+  firstIndex: number;
+  /** The place of its first row among the rows on show, from 1. */
+  firstPosition: number;
+}
+
+/**
+ * Splits each group's rows into runs of at most `runLength`, and numbers the
+ * keyboard stops in render order: a foldable group's title claims its stop
+ * before its rows do. The create row, when shown, is the first stop.
+ */
+export function layOutGroups(
+  groups: RowGroup[],
+  runLength: number,
+  hasCreate: boolean
+): { group: RowGroup; headerIndex: number; runs: RowRun[] }[] {
+  let index = hasCreate ? 1 : 0;
+  let position = index + 1;
+  let start = 0;
+  return groups.map((group) => {
+    const isFoldable = group.foldable && group.title !== undefined;
+    const headerIndex = isFoldable ? index++ : -1;
+    const runs: RowRun[] = [];
+    for (let from = 0; from < group.rows.length; from += runLength) {
+      const rows = group.rows.slice(from, from + runLength);
+      runs.push({
+        rows,
+        start,
+        firstIndex: group.folded ? -1 : index,
+        firstPosition: position,
+      });
+      start += rows.length;
+      if (group.folded) continue;
+      index += rows.length;
+      position += rows.length;
+    }
+    return { group, headerIndex, runs };
+  });
+}
