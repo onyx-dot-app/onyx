@@ -1,0 +1,214 @@
+---
+title: "Plugins"
+description: "Bundle skills, commands, hooks, and integration links that you enable together"
+icon: "puzzle-piece"
+---
+
+A plugin packages [skills](/overview/core_features/skills), commands, [plugin hooks](/overview/core_features/plugin_hooks), and references to external [integrations](/overview/core_features/integrations) into one unit that you enable together.
+
+You can upload Claude Code or Codex plugins from your computer, or sync plugin collections from GitHub marketplaces. A plugin can list the integrations that its skills need, but it does not store credentials or grant access to those integrations. Manage your connected accounts on the [Integrations](/overview/core_features/integrations) page.
+
+<video className="rounded-image" src="/assets/overview/core_features/customize_walkthrough.mp4" controls autoPlay muted loop playsInline aria-label="Walkthrough of Customize showing Skills, Integrations, and Plugins" />
+
+## Browse and manage plugins
+
+Click **Customize** in the left rail. The Customize sidebar has three navigation tabs: **Skills**, **Integrations**, and **Plugins**. Customize opens on **Skills**; click **Plugins** to manage your plugins.
+
+The **Plugins** page groups plugins into four sections:
+
+- **Your plugins**: plugins you enabled or uploaded. Click **Show all** to view separate **Active** and **Not active** lists.
+- **From your organization**: plugins published by your admin or shared by colleagues.
+- **From your marketplaces**: plugins synced from your personal or company GitHub marketplaces.
+- **From Onyx**: built-in Onyx plugins, such as `deep-research`. Built-in plugins stay on for you. You can read their skills, but you cannot disable, edit, or share them. An admin can turn off deep research for everyone in **Admin Panel → Chat Preferences**.
+
+Use the search bar in the header to filter across every section. Click **Show all** on any section to view its full list.
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/plugins/member_plugins_directory.webp"
+  alt="The Plugins page of Customize showing Your plugins, From your organization, and From your marketplaces sections"
+/>
+
+<Note>
+  A plugin that contains only a `SKILL.md` file at its root appears on the [Skills](/overview/core_features/skills) page instead of **Plugins**. Admins see only the plugins they can use in Customize; private plugins of other users live in **Admin Panel → Plugins**.
+</Note>
+
+### Enable, disable, or delete a plugin
+
+Open a plugin and click **Enable** or **Disable**. The default agent uses only the plugins that you enable.
+
+| Install setting | Behavior |
+| --- | --- |
+| **Required** | Always on. You cannot disable the plugin. |
+| **On by default** | Enabled automatically. You can disable it. |
+| **Available** | Off until you enable it. |
+
+A plugin with errors in your active version shows **Has errors** on its card and detail page. It does not run, and you cannot enable or disable it until its owner fixes the errors.
+
+You can delete only personal plugins that you own, using the trash icon in the plugin header. Your admin deletes organization plugins in **Admin Panel → Plugins**.
+
+### Skill names inside plugins
+
+Each skill inside a plugin uses the format `plugin:skill`, for example `review-kit:review`. If two enabled plugins share the same plugin name, Onyx prefixes each skill with its source, such as `acme-tools:review-kit:review`. If two skills still collide, both load and one receives a six-character suffix, such as `acme-tools:review-kit:review-3f9a1c`.
+
+## Inspect a plugin
+
+Click any plugin to open its detail page. Tabs that have no content do not appear.
+
+| Tab | What it shows |
+| --- | --- |
+| **Overview** | Description, skills, and the first three needed integrations. Click a skill to view its instructions and supporting files. Beside the main list, metadata shows **Owner**, **Source**, **Audience**, **Groups**, **Integrations** (for example **3 of 5 integrations available**), and for uploaded plugins, the `plugin.json` version, author, homepage, license, and unsupported parts. A single-skill plugin available in chat also shows **Use in chat** with a copy button. |
+| **Integrations** | Every integration the uploaded plugin references, with your connection state and next action. |
+| **Hooks** | Every hook declared by the plugin, with its event, matcher, and **Runs** or **Skipped** status. See [Plugin hooks](/overview/core_features/plugin_hooks). |
+| **Files** | Folder tree of the plugin files for owners and editors. Select any version from the version picker, click folders to expand, click files to inspect (rendered Markdown with a **Raw markdown** toggle and formatted JSON), drag the divider to resize, or click **Download ZIP**. |
+| **Versions** | Table of saved versions for owners and editors (**Version**, **Version in plugin.json**, **Author**, **Saved**). Click **Restore** to copy an older version into a new version. Open a row's **...** menu for **View files**, **Download ZIP**, and **Compare with current** (diff modal for older versions). |
+| **Activity** | Reverse-chronological history for owners, editors, and plugin managers: added versions, publish requests, approvals, and denials (including the admin's reason when given). Only plugin managers see which admin made a decision; other viewers see "An admin". Publishes that require no review are not listed. |
+
+<Columns cols={2}>
+  <div>
+  <img className="rounded-image" src="/assets/overview/core_features/plugins/version_compare.webp" alt="The Compare with current dialog on a plugin version showing modified files and line diffs" />
+</div>
+
+  <div>
+  <img className="rounded-image" src="/assets/overview/core_features/plugins/plugin_activity.webp" alt="The Activity tab of a plugin page listing added versions and a publish request" />
+</div>
+</Columns>
+
+If you own or can edit the plugin, the header shows **Share** and a **...** menu with **Upload New Version**. Admins also see a gear icon that opens the plugin in **Admin Panel → Plugins**, where the **Users (30d)** column counts unique users who invoked the plugin's skills in the last 30 days.
+
+A skill inside a plugin is enabled or disabled with its plugin, so its skill page shows **Enable plugin** or **Disable plugin** and a **Part of** link back to the plugin.
+
+## Upload a plugin
+
+You can upload Claude Code or Codex plugins. Onyx uses these parts of a plugin bundle:
+
+- **Skills** in `skills/<name>/SKILL.md` and in folders listed under `skills` in `plugin.json`.
+- **Commands** in `commands/`. Each command becomes a skill named `command-<file name>` with its `description` and `argument-hint` (for example, `commands/review.md` becomes `command-review`). `$ARGUMENTS` receives the text you send in chat. Onyx skips commands that reference `${CLAUDE_PLUGIN_ROOT}` because command skills cannot read other plugin files.
+- **Hooks** in `hooks/hooks.json` or in the `hooks` field of `plugin.json`. See [Plugin hooks](/overview/core_features/plugin_hooks).
+- **MCP servers** in `.mcp.json` or in `mcpServers` of `plugin.json`. Onyx does not run local (`stdio`) MCP servers.
+
+Onyx does not use agents, LSP servers, output styles, executables (`bin/`), themes, or monitors. The upload preview lists those under **Not used in Onyx**, and the plugin card shows **Partly supported**. Onyx rejects a bundle that has no usable skill, command, hook, or MCP server.
+
+<Steps>
+  <Step title="Open the upload form">
+    Go to **Customize → Plugins** and click **Add → Upload plugin**.
+  </Step>
+  <Step title="Select the bundle">
+    Drop a `.zip` file or plugin folder, click the upload button to pick a `.zip`, or click **Choose a folder**. The bundle must contain `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, or `plugin.json` at the root or inside one top-level folder.
+  </Step>
+  <Step title="Review the preview">
+    Check the plugin name, version, skills, needed integrations and their states, hooks (**Runs** or **Skipped**), unsupported parts, and any warnings.
+  </Step>
+  <Step title="Save the plugin">
+    Click **Save**. Onyx creates or updates the plugin and opens its detail page.
+  </Step>
+</Steps>
+
+If you upload a `.zip` that contains `SKILL.md` without `plugin.json`, Onyx displays **This upload is a skill**. Click **Continue** to finish with the [skill upload flow](/overview/core_features/skills#create-or-upload-a-skill).
+
+### Upload a new version
+
+Onyx matches uploads by the `name` field in `plugin.json`:
+
+| Preview message | Result |
+| --- | --- |
+| **Updates _name_ to Onyx version _n_** | You own or can edit a plugin with that name. The upload becomes its next Onyx version (`1`, `2`, `3`). The **plugin.json _x.y.z_** badge shows the manifest version. |
+| **New plugin: _name_** | No editable plugin has that name. Onyx creates a new plugin and enables it for you. |
+
+To upload a version from an existing plugin page, open **...** in the header and click **Upload New Version**. Uploading identical files and skills shows **No changes** and creates no version. To keep an existing plugin untouched, click **Save as a New Plugin** and enter an unused name.
+
+## Needed integrations
+
+A plugin never grants access to an integration. Onyx matches each MCP server URL in the plugin to the integrations that you can use. A plugin still runs its skills when some of its integrations are unavailable.
+
+Open the **Integrations** tab on a plugin page to see each required server and act on it:
+
+| State | What you see and do |
+| --- | --- |
+| **Connected** | Ready to use. If the row notes **A product that this plugin uses is off.**, an integration manager must turn on that product. |
+| **Not connected** | Click **Connect** to enable the integration in default Chat and sign in if required. Automations enable integrations separately. |
+| **Not available** | Explains why (**Ask your admin for access.** or **Ask your admin to set this up.**). Users who can create integrations see **Set up**. |
+| **Not available** (**Onyx cannot use this server.**) | The server uses local `stdio`, lacks a type, includes a `${...}` variable in its URL, or embeds credentials in its URL. |
+
+When you enable a plugin or save a new upload, Onyx automatically enables any needed integration you can already use (without signing you in). If any needed integration is still unconnected, Onyx opens a dialog listing each one with its state and action.
+
+Clicking **Set up** opens the matching catalog app setup page, the integration's **Configuration** tab, or a prefilled **Add** form for the MCP server URL. If you manage an integration for the same service (such as the GitHub app), Onyx offers to link the plugin server URL to it. Admins can remove linked URLs under **Linked plugin servers** in **Admin Panel → Integrations**.
+
+## GitHub marketplaces
+
+A marketplace is a GitHub repository with a `.claude-plugin/marketplace.json` file. Each entry in `marketplace.json` becomes a plugin in Onyx, and syncing pulls updates from GitHub.
+
+### Add a marketplace
+
+<Steps>
+  <Step title="Open the marketplace form">
+    Go to **Customize → Plugins** and click **Add → Add marketplace**.
+  </Step>
+  <Step title="Choose the repository">
+    Enter `owner/repo` or the GitHub URL. To add Anthropic's official catalog, click **Use Anthropic's official marketplace** (fills `anthropics/claude-plugins-official`). Optionally set **Folder** if `.claude-plugin/marketplace.json` is in a subdirectory, and set **Branch, Tag or Commit** to pin a specific ref. Click **Continue**.
+  </Step>
+  <Step title="Review the entries">
+    Inspect the resolved repository, ref, commit, and the table of plugins. Filter by status (**Will install**, **With skipped parts**, **Cannot use**, **All**) or search by name. Click any row to view its skills, integrations, and skipped parts.
+  </Step>
+  <Step title="Start the sync">
+    Click **Add marketplace**. Onyx starts the initial sync and opens the marketplace page. Synced plugins appear on **Customize → Plugins** when the sync completes.
+  </Step>
+</Steps>
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/plugins/add_marketplace_pages.webp"
+  alt="The confirm step of Add marketplace showing paginated plugin entries, install counts, and status filters"
+/>
+
+| Entry status | Meaning |
+| --- | --- |
+| **Will install** | Onyx read the plugin and the sync will add it. |
+| **With skipped parts** | The sync adds the plugin without unsupported parts (such as commands using `${CLAUDE_PLUGIN_ROOT}`). Click the row to read **Skipped by Onyx**. |
+| **Checked during sync** | The entry points to another GitHub repository or exceeds preview limits; the background sync reads it. |
+| **Cannot install** | Missing folder or invalid plugin manifest. The row explains why. |
+| **Not yet supported** | Uses a non-GitHub source (such as npm) or contains only unsupported parts. |
+
+Public repositories require no sign-in, though GitHub enforces strict unauthenticated rate limits. To raise rate limits or sync a private repository, connect your GitHub account in **Customize → Integrations** before adding the marketplace.
+
+### Personal vs. company marketplaces
+
+- **Personal marketplace**: requires the `create:plugins` permission. Its plugins are visible only to you and start disabled so you enable only what you need. You cannot share personal marketplace plugins.
+- **Company marketplace**: requires the organization-wide `manage:plugins` permission. The confirm step adds **Marketplace Type** and **Default Access** (**Available**, **On by default**, **Required**, or **Not available**). Each synced plugin is published to the organization. You cannot add a repository as personal if a company marketplace already syncs it.
+
+### Manage marketplaces and sync schedule
+
+Open **Customize → Plugins** and click **Add → Manage marketplaces** (or **View marketplaces** if you have read-only access). Click any row to view its **Overview** (source, GitHub login, last commit) and **Entries** tabs.
+
+Each row's **...** menu provides:
+
+| Action | Effect |
+| --- | --- |
+| **Sync now** | Re-reads the repository and applies changes immediately. Disabled while a sync is running. |
+| **Default Access** | Changes the default install setting for a company marketplace's plugins. |
+| **Replace login** | Switches the marketplace to your GitHub connection (or unauthenticated for public repos) after a confirmation dialog that names the current login user. |
+| **Delete** | Deletes the marketplace and all of its plugins after listing every affected plugin. |
+
+Onyx syncs a marketplace when you add it, when you click **Sync now**, and after you replace the login.
+
+- **Scheduled resyncs**: by default, Onyx resyncs a marketplace when its last sync is older than 24 hours. Self-hosted operators can change the interval with the `MARKETPLACE_RESYNC_INTERVAL_HOURS` environment variable.
+- **Large marketplaces**: if a time or storage limit stops a sync, Onyx schedules another sync for the remaining entries.
+- **Content-locked plugins**: plugins synced from a marketplace cannot be edited, version-uploaded, restored, published, or deleted individually in Onyx. Update the source repository in GitHub and sync the marketplace instead. Removing an entry from `marketplace.json` deletes that plugin and its settings on the next sync.
+
+<CardGroup cols={2}>
+  <Card title="Skills" icon="wand-magic-sparkles" href="/overview/core_features/skills">
+    Create, upload, version, and share reusable agent instructions.
+  </Card>
+
+  <Card title="Integrations" icon="link" href="/overview/core_features/integrations">
+    Connect MCP servers, custom APIs, and built-in apps with approval controls.
+  </Card>
+
+  <Card title="Plugin hooks" icon="gears" href="/overview/core_features/plugin_hooks">
+    Run sandbox commands or server-side presets at fixed points in a chat.
+  </Card>
+
+  <Card title="Manage plugins (Admins)" icon="user-shield" href="/admins/plugins/overview">
+    Configure organization plugins, policies, review requests, and marketplaces.
+  </Card>
+</CardGroup>
