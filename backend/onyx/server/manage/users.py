@@ -63,7 +63,6 @@ from onyx.configs.constants import (
     FileOrigin,
 )
 from onyx.db.api_key import fetch_api_key_chat_scope
-from onyx.db.api_key_email import is_api_key_email_address
 from onyx.db.engine.sql_engine import get_session, get_session_with_shared_schema
 from onyx.db.enums import AccountType, Permission, PermissionAuthority
 from onyx.db.file_record import get_filerecord_by_file_id_optional
@@ -100,6 +99,7 @@ from onyx.db.users import (
     get_total_filtered_users_count,
     get_user_by_email,
     get_user_counts_by_account_type_and_status,
+    list_minimal_user_snapshots,
     replace_user_profile_image_file_id,
     set_user_admin_access,
     update_user_profile__no_commit,
@@ -1039,16 +1039,11 @@ def list_all_users_basic_info(
             "You do not have the required permissions for this action.",
         )
 
-    users = get_all_users(
+    return list_minimal_user_snapshots(
         db_session,
+        include_api_key_users=include_api_keys,
         grantable_by=user if authority is PermissionAuthority.SCOPED else None,
     )
-    return [
-        MinimalUserSnapshot(id=u.id, email=u.email)
-        for u in users
-        if u.account_type != AccountType.BOT
-        and (include_api_keys or not is_api_key_email_address(u.email))
-    ]
 
 
 def get_current_auth_token_expiry_redis(
