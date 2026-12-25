@@ -786,14 +786,6 @@
         "title": "Feedback"
       },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "Wählen Sie das Ende des Zeitraums"
-          },
-          "pickStart": {
-            "label": "Wählen Sie den Beginn des Zeitraums"
-          }
-        },
         "empty": {
           "description": "Noch keine Berichte. Wählen Sie einen Zeitraum und erstellen Sie Ihren ersten Bericht."
         },
@@ -811,21 +803,6 @@
         "period": {
           "allTime": {
             "label": "Gesamter Zeitraum"
-          },
-          "custom": {
-            "label": "Benutzerdefinierter Zeitraum…"
-          },
-          "last30Days": {
-            "label": "Letzte 30 Tage"
-          },
-          "last3Months": {
-            "label": "Letzte 3 Monate"
-          },
-          "last7Days": {
-            "label": "Letzte 7 Tage"
-          },
-          "today": {
-            "label": "Heute"
           }
         },
         "row": {
@@ -836,12 +813,18 @@
           },
           "systemRequestor": {
             "label": "System"
+          },
+          "namedDescription": "{period} · Erstellt von {requestor} · {time}",
+          "deleteButton": {
+            "tooltip": "Bericht löschen",
+            "ariaLabel": "Bericht für {label} löschen"
           }
         },
         "toasts": {
-          "ready": "Nutzungsbericht ist fertig.",
           "startFailed": "Die Berichterstellung konnte nicht gestartet werden: {message}",
-          "unknownError": "unbekannter Fehler"
+          "unknownError": "unbekannter Fehler",
+          "renameFailed": "Der Bericht konnte nicht umbenannt werden.",
+          "deleteFailed": "Der Bericht konnte nicht gelöscht werden."
         },
         "failedRow": {
           "title": "Berichterstellung fehlgeschlagen",
@@ -849,6 +832,32 @@
         },
         "search": {
           "item": "Berichte"
+        },
+        "generateModal": {
+          "description": "Der Bericht wird im Hintergrund erstellt. Eine Benachrichtigung meldet, wenn er bereit ist.",
+          "name": {
+            "title": "Name",
+            "placeholder": "Bericht benennen (optional)"
+          },
+          "period": {
+            "title": "Zeitraum"
+          },
+          "allTime": {
+            "title": "Gesamter Zeitraum",
+            "description": "Die gesamte Nutzung einbeziehen, ohne Start- oder Enddatum."
+          },
+          "submit": {
+            "label": "Erstellen",
+            "pendingLabel": "Wird gestartet…"
+          }
+        },
+        "delete": {
+          "confirm": {
+            "title": "Bericht löschen",
+            "description": "{name} und die zugehörige ZIP-Datei werden gelöscht. Dies kann nicht rückgängig gemacht werden.",
+            "submit": "Löschen",
+            "submitting": "Wird gelöscht…"
+          }
         }
       },
       "slackChannelChart": {

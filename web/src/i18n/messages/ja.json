@@ -786,14 +786,6 @@
         "title": "フィードバック"
       },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "期間の終了日を選択"
-          },
-          "pickStart": {
-            "label": "期間の開始日を選択"
-          }
-        },
         "empty": {
           "description": "レポートはまだありません。期間を選択して、最初のレポートを作成してください。"
         },
@@ -811,21 +803,6 @@
         "period": {
           "allTime": {
             "label": "全期間"
-          },
-          "custom": {
-            "label": "カスタム期間…"
-          },
-          "last30Days": {
-            "label": "過去 30 日間"
-          },
-          "last3Months": {
-            "label": "過去 3 か月間"
-          },
-          "last7Days": {
-            "label": "過去 7 日間"
-          },
-          "today": {
-            "label": "今日"
           }
         },
         "row": {
@@ -836,12 +813,18 @@
           },
           "systemRequestor": {
             "label": "システム"
+          },
+          "namedDescription": "{period} · {requestor} が作成 · {time}",
+          "deleteButton": {
+            "tooltip": "レポートを削除",
+            "ariaLabel": "{label} のレポートを削除"
           }
         },
         "toasts": {
-          "ready": "利用状況レポートが完成しました。",
           "startFailed": "レポート作成の開始に失敗しました: {message}",
-          "unknownError": "不明なエラー"
+          "unknownError": "不明なエラー",
+          "renameFailed": "レポートの名前を変更できませんでした。",
+          "deleteFailed": "レポートを削除できませんでした。"
         },
         "failedRow": {
           "title": "レポートの生成に失敗しました",
@@ -849,6 +832,32 @@
         },
         "search": {
           "item": "レポート"
+        },
+        "generateModal": {
+          "description": "レポートはバックグラウンドで作成されます。準備ができると通知が届きます。",
+          "name": {
+            "title": "名前",
+            "placeholder": "レポートに名前を付ける（任意）"
+          },
+          "period": {
+            "title": "期間"
+          },
+          "allTime": {
+            "title": "全期間",
+            "description": "開始日と終了日を指定せず、すべての使用状況を含めます。"
+          },
+          "submit": {
+            "label": "生成",
+            "pendingLabel": "開始中…"
+          }
+        },
+        "delete": {
+          "confirm": {
+            "title": "レポートを削除",
+            "description": "{name} とその ZIP ファイルを削除します。この操作は元に戻せません。",
+            "submit": "削除",
+            "submitting": "削除中…"
+          }
         }
       },
       "slackChannelChart": {

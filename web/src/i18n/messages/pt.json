@@ -786,14 +786,6 @@
         "title": "Feedback"
       },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "Escolha o fim do período"
-          },
-          "pickStart": {
-            "label": "Escolha o início do período"
-          }
-        },
         "empty": {
           "description": "Ainda não há relatórios. Escolha um período e gere o primeiro."
         },
@@ -811,21 +803,6 @@
         "period": {
           "allTime": {
             "label": "Todo o período"
-          },
-          "custom": {
-            "label": "Período personalizado…"
-          },
-          "last30Days": {
-            "label": "Últimos 30 dias"
-          },
-          "last3Months": {
-            "label": "Últimos 3 meses"
-          },
-          "last7Days": {
-            "label": "Últimos 7 dias"
-          },
-          "today": {
-            "label": "Hoje"
           }
         },
         "row": {
@@ -836,12 +813,18 @@
           },
           "systemRequestor": {
             "label": "sistema"
+          },
+          "namedDescription": "{period} · Gerado por {requestor} · {time}",
+          "deleteButton": {
+            "tooltip": "Excluir relatório",
+            "ariaLabel": "Excluir o relatório de {label}"
           }
         },
         "toasts": {
-          "ready": "Relatório de uso pronto.",
           "startFailed": "Falha ao iniciar a geração do relatório: {message}",
-          "unknownError": "erro desconhecido"
+          "unknownError": "erro desconhecido",
+          "renameFailed": "Não foi possível renomear o relatório.",
+          "deleteFailed": "Não foi possível excluir o relatório."
         },
         "failedRow": {
           "title": "Falha ao gerar o relatório",
@@ -849,6 +832,32 @@
         },
         "search": {
           "item": "relatórios"
+        },
+        "generateModal": {
+          "description": "O relatório é gerado em segundo plano. Uma notificação avisa quando ele estiver pronto.",
+          "name": {
+            "title": "Nome",
+            "placeholder": "Dê um nome ao relatório (opcional)"
+          },
+          "period": {
+            "title": "Período"
+          },
+          "allTime": {
+            "title": "Todo o período",
+            "description": "Inclui todo o uso, sem data de início ou de fim."
+          },
+          "submit": {
+            "label": "Gerar",
+            "pendingLabel": "Iniciando…"
+          }
+        },
+        "delete": {
+          "confirm": {
+            "title": "Excluir relatório",
+            "description": "{name} e o arquivo ZIP são excluídos. Não é possível desfazer.",
+            "submit": "Excluir",
+            "submitting": "Excluindo…"
+          }
         }
       },
       "slackChannelChart": {

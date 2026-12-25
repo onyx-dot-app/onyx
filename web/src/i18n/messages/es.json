@@ -786,14 +786,6 @@
         "title": "Valoraciones"
       },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "Elige el final del periodo"
-          },
-          "pickStart": {
-            "label": "Elige el inicio del periodo"
-          }
-        },
         "empty": {
           "description": "Todavía no hay informes. Elige un periodo y genera el primero."
         },
@@ -811,21 +803,6 @@
         "period": {
           "allTime": {
             "label": "Todo el tiempo"
-          },
-          "custom": {
-            "label": "Periodo personalizado…"
-          },
-          "last30Days": {
-            "label": "Últimos 30 días"
-          },
-          "last3Months": {
-            "label": "Últimos 3 meses"
-          },
-          "last7Days": {
-            "label": "Últimos 7 días"
-          },
-          "today": {
-            "label": "Hoy"
           }
         },
         "row": {
@@ -836,12 +813,18 @@
           },
           "systemRequestor": {
             "label": "sistema"
+          },
+          "namedDescription": "{period} · Generado por {requestor} · {time}",
+          "deleteButton": {
+            "tooltip": "Eliminar informe",
+            "ariaLabel": "Eliminar el informe de {label}"
           }
         },
         "toasts": {
-          "ready": "Informe de uso listo.",
           "startFailed": "No se pudo iniciar la generación del informe: {message}",
-          "unknownError": "error desconocido"
+          "unknownError": "error desconocido",
+          "renameFailed": "No se pudo cambiar el nombre del informe.",
+          "deleteFailed": "No se pudo eliminar el informe."
         },
         "failedRow": {
           "title": "No se pudo generar el informe",
@@ -849,6 +832,32 @@
         },
         "search": {
           "item": "informes"
+        },
+        "generateModal": {
+          "description": "El informe se genera en segundo plano. Una notificación te avisa cuando está listo.",
+          "name": {
+            "title": "Nombre",
+            "placeholder": "Pon un nombre al informe (opcional)"
+          },
+          "period": {
+            "title": "Periodo"
+          },
+          "allTime": {
+            "title": "Todo el periodo",
+            "description": "Incluye todo el uso, sin fecha de inicio ni de fin."
+          },
+          "submit": {
+            "label": "Generar",
+            "pendingLabel": "Iniciando…"
+          }
+        },
+        "delete": {
+          "confirm": {
+            "title": "Eliminar informe",
+            "description": "Se eliminan {name} y su archivo ZIP. No se puede deshacer.",
+            "submit": "Eliminar",
+            "submitting": "Eliminando…"
+          }
         }
       },
       "slackChannelChart": {

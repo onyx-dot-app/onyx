@@ -786,14 +786,6 @@
         "title": "反馈"
       },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "选择时间段的结束日期"
-          },
-          "pickStart": {
-            "label": "选择时间段的开始日期"
-          }
-        },
         "empty": {
           "description": "暂无报告。选择一个时间段，生成第一份报告。"
         },
@@ -811,21 +803,6 @@
         "period": {
           "allTime": {
             "label": "全部时间"
-          },
-          "custom": {
-            "label": "自定义时间段…"
-          },
-          "last30Days": {
-            "label": "最近 30 天"
-          },
-          "last3Months": {
-            "label": "最近 3 个月"
-          },
-          "last7Days": {
-            "label": "最近 7 天"
-          },
-          "today": {
-            "label": "今天"
           }
         },
         "row": {
@@ -836,12 +813,18 @@
           },
           "systemRequestor": {
             "label": "系统"
+          },
+          "namedDescription": "{period} · 由 {requestor} 生成 · {time}",
+          "deleteButton": {
+            "tooltip": "删除报告",
+            "ariaLabel": "删除 {label} 的报告"
           }
         },
         "toasts": {
-          "ready": "使用报告已就绪。",
           "startFailed": "启动报告生成失败：{message}",
-          "unknownError": "未知错误"
+          "unknownError": "未知错误",
+          "renameFailed": "无法重命名报告。",
+          "deleteFailed": "无法删除报告。"
         },
         "failedRow": {
           "title": "报告生成失败",
@@ -849,6 +832,32 @@
         },
         "search": {
           "item": "报告"
+        },
+        "generateModal": {
+          "description": "报告在后台生成。准备就绪后会通知你。",
+          "name": {
+            "title": "名称",
+            "placeholder": "为报告命名（可选）"
+          },
+          "period": {
+            "title": "时间段"
+          },
+          "allTime": {
+            "title": "全部时间",
+            "description": "包含全部用量，不限开始和结束日期。"
+          },
+          "submit": {
+            "label": "生成",
+            "pendingLabel": "正在开始…"
+          }
+        },
+        "delete": {
+          "confirm": {
+            "title": "删除报告",
+            "description": "将删除 {name} 及其 ZIP 文件。此操作无法撤销。",
+            "submit": "删除",
+            "submitting": "正在删除…"
+          }
         }
       },
       "slackChannelChart": {
