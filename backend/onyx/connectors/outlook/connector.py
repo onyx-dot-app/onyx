@@ -21,6 +21,7 @@ full re-index. A thread that lost one message keeps the stale text until it
 gains a message or a full re-index rebuilds it.
 """
 
+import os
 from collections import deque
 from collections.abc import Callable, Container, Generator, Iterable, Iterator
 from datetime import datetime, timedelta, timezone
@@ -200,8 +201,10 @@ MAX_ATTACHMENT_TEXT_PER_CONVERSATION = 1_000_000
 MAX_ATTACHMENT_READS_PER_CONVERSATION = 25
 
 ATTACHMENT_EXTRACTION_TIMEOUT_SECONDS = 120
-# Child processes that parse attachments, shared by all the mailboxes of a step.
-ATTACHMENT_EXTRACTION_PROCESSES = 4
+# Child processes that parse attachments, shared by all the mailboxes of a step. At
+# least 4, so a file that hangs does not stop the rest. At most 8, because a large
+# spreadsheet takes about 0.75 GB.
+ATTACHMENT_EXTRACTION_PROCESSES = min(max(os.process_cpu_count() or 1, 4), 8)
 
 
 # Graph stops a filtered delta round at this many messages without saying so.

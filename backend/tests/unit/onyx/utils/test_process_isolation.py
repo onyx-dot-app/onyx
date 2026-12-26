@@ -193,6 +193,15 @@ def test_pool_runs_at_most_size_children() -> None:
         pool.close()
 
 
+def test_pool_timeout_does_not_count_the_wait_for_a_child(
+    pool: IsolatedProcessPool,
+) -> None:
+    pool.run(abs, 0, timeout=30)
+    with ThreadPoolExecutor(2) as executor:
+        calls = [executor.submit(pool.run, time.sleep, 2, timeout=3) for _ in range(2)]
+    assert [call.result() for call in calls] == [None, None]
+
+
 def test_closed_pool_leaves_no_child(pool: IsolatedProcessPool) -> None:
     pid = pool.run(os.getpid, timeout=30)
     pool.close()
