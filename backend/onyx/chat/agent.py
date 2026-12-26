@@ -338,11 +338,6 @@ class ChatFeature(AgentFeature):
             )
         self.custom_agent_prompt = custom_agent_prompt
         self.session_files_prompt = session_files_prompt
-        # A user message: it is data, and it follows the shared instructions
-        # so that a new file leaves their cache prefix intact.
-        self.session_files_message = (
-            UserMessage(content=session_files_prompt) if session_files_prompt else None
-        )
         self.additional_context = additional_context
         self.delegated_agents_reminder = delegated_agents_reminder(
             [agent_type.definition for agent_type in agent_types]
@@ -1051,6 +1046,7 @@ class ChatFeature(AgentFeature):
                 else code_tool.functions.stubs.deferred_namespaces,
                 memory=memory_section,
                 skills=self.skills_catalog,
+                files=self.session_files_prompt,
             ),
             None if code_tool is None else code_tool.shape,
             first_step=previous is None,
@@ -1171,7 +1167,6 @@ class ChatFeature(AgentFeature):
             user_info_prompt=prompt.user_info_prompt,
             context=context,
             custom_agent_prompt=prompt.custom_prompt,
-            session_files_message=self.session_files_message,
             reminder_message=prompt.reminder,
             request_context_message=request_context_message,
             context_files=self.context_files,

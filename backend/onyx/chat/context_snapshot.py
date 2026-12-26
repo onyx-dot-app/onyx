@@ -1,7 +1,7 @@
 """The chat context snapshot: the prompt sections before the history that can
 change between turns (the deferred code mode namespaces, MEMORY.md in the
-user-information prompt, and the skills catalog), kept so that a cached
-prompt prefix can be reused.
+user-information prompt, the skills catalog and the list of the chat's
+files), kept so that a cached prompt prefix can be reused.
 
 Each step keeps how the snapshot that its model was told of differs from the
 step before (`ChatMessageMetadata.context`, a `ContextChange`), in memory, in
@@ -58,6 +58,12 @@ INTEGRATIONS_UNUSABLE = (
     "step needs one, tell the user to add it, turn it on or sign in under "
     "Customize > Integrations."
 )
+FILES_REMOVED = "Files of this chat that you can no longer use:"
+FILES_ADDED = "Files that you can now use in this chat:"
+FILES_CHANGED = (
+    "The files of this chat changed. This replaces the earlier list:\n{text}"
+)
+FILES_NONE = "This chat now has no files that you can use."
 
 
 class StepContext(NamedTuple):
@@ -95,6 +101,7 @@ def _with_sections(
         else snapshot.namespaces,
         memory=source.memory if "memory" in sections else snapshot.memory,
         skills=source.skills if "skills" in sections else snapshot.skills,
+        files=source.files if "files" in sections else snapshot.files,
     )
 
 
@@ -164,6 +171,7 @@ def step_context(
             ("namespaces", state is None or state.namespaces != snapshot.namespaces),
             ("memory", state is None or state.memory != snapshot.memory),
             ("skills", state is None or state.skills != snapshot.skills),
+            ("files", state is None or state.files != snapshot.files),
         )
         if changed
     )
@@ -184,6 +192,34 @@ def step_context(
         base_message_id=None if baseline or base is None else base[0],
         told=told,
         shape=shape,
+    )
+
+
+def _file_lines(text: str) -> tuple[str, dict[str, str]] | None:
+    """The text before the file lines of a files section, and each line by its
+    file ID. None when the section is not one list with one line for each file."""
+    head, *lines = text.split("\n- ")
+    if not lines or any("\n" in line for line in lines):
+        return None
+    return head, {line.partition(": ")[0]: f"- {line}" for line in lines}
+
+
+def _files_change_text(before: str | None, after: str | None) -> str:
+    """What changed between two files sections: the lines that differ, or the
+    whole new section when more than the lines differs."""
+    if after is None:
+        return FILES_NONE
+    if before is None:
+        return after
+    old, new = _file_lines(before), _file_lines(after)
+    if old is None or new is None or old[0] != new[0]:
+        return FILES_CHANGED.format(text=after)
+    removed = [line for file_id, line in old[1].items() if file_id not in new[1]]
+    added = [line for file_id, line in new[1].items() if old[1].get(file_id) != line]
+    return "\n\n".join(
+        "\n".join([heading, *lines])
+        for heading, lines in ((FILES_REMOVED, removed), (FILES_ADDED, added))
+        if lines
     )
 
 
@@ -300,6 +336,8 @@ def change_reminders(  # noqa: C901
                     if unusable
                     else INTEGRATIONS_NONE_UNUSABLE
                 )
+        if before.files != snapshot.files:
+            parts.append(_files_change_text(before.files, snapshot.files))
         text = "\n\n".join(part for part in parts if part)
         if text:
             # A reminder in the user's turn: some chat templates refuse a
