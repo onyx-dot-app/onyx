@@ -13,7 +13,6 @@ from onyx.configs.constants import DocumentSource
 from onyx.db.credentials import swap_cc_pair_credential__no_commit
 from onyx.db.document import (
     get_access_info_for_documents,
-    mark_document_as_synced,
     upsert_document_by_connector_credential_pair,
 )
 from onyx.db.enums import AccessType
@@ -23,6 +22,7 @@ from tests.external_dependency_unit.conftest import create_test_user, delete_tes
 from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair,
     make_cc_pair,
+    mark_document_synced,
 )
 
 _EARLIER = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -84,7 +84,7 @@ def _add_synced_document(db_session: Session, pair: ConnectorCredentialPair) -> 
         db_session, pair.connector_id, pair.credential_id, [doc_id]
     )
     # The new pair link marks the document.
-    mark_document_as_synced(doc_id, db_session)
+    mark_document_synced(db_session, doc_id)
     return doc_id
 
 

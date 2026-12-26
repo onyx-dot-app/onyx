@@ -8,8 +8,8 @@ correctness invariant the swap gate relies on:
   D1 (inflight): a metadata/permission update on a doc PRESENT has but FUTURE does
       not yet lands in PRESENT and is *deferred* for FUTURE -- surfaced as the typed
       SecondaryIndexDocumentMissingError carrying exactly the missing doc id.
-  flag lifecycle: mark_document_synced_secondary_pending sets the gate flag;
-      mark_document_as_synced clears it once FUTURE catches up.
+  flag lifecycle: mark_documents_as_synced__no_commit sets the gate flag;
+      a later sync clears it once FUTURE catches up.
   D4 (no stale-permission leak): after the port copies the doc into FUTURE carrying
       the OLD access, the deferred-sync drain re-applies and FUTURE ends with the
       NEW access -- not the stale one the port wrote.
@@ -28,9 +28,7 @@ from onyx.access.models import DocumentAccess
 from onyx.configs.constants import DocumentSource
 from onyx.db.document import (
     count_secondary_only_sync_pending_documents,
-    document_has_indexable_cc_pair,
-    mark_document_as_synced,
-    mark_document_synced_secondary_pending,
+    filter_document_ids_with_indexable_cc_pair,
 )
 from onyx.db.enums import (
     ConnectorCredentialPairStatus,
@@ -68,6 +66,7 @@ from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair,
     make_cc_pair,
     make_future_search_settings,
+    mark_document_synced,
 )
 
 _VECTOR_DIM = 8  # tiny: this test never re-embeds, it only updates metadata
@@ -285,7 +284,7 @@ def test_deferred_metadata_sync_no_stale_permission_leak(
         pair_index.update([req])
     assert exc.value.document_ids == [doc_id]
 
-    mark_document_synced_secondary_pending(doc_id, db_session)
+    mark_document_synced(db_session, doc_id, secondary_pending=True)
 
     present_client.refresh_index()
     assert _read_acl(present_client, doc_id, 0) == _ACL_NEW  # PRESENT got new access
@@ -308,7 +307,7 @@ def test_deferred_metadata_sync_no_stale_permission_leak(
 
     # --- D4: the deferred-sync drain re-applies; both indices now carry new access. ---
     pair_index.update([req])  # FUTURE present now -> no raise
-    mark_document_as_synced(doc_id, db_session)
+    mark_document_synced(db_session, doc_id)
 
     future_client.refresh_index()
     assert _read_acl(future_client, doc_id, 0) == _ACL_NEW  # no stale-permission leak
@@ -356,7 +355,7 @@ def test_instant_backfill_primary_missing_no_stale_permission_leak(
     with pytest.raises(SecondaryIndexDocumentMissingError) as exc:
         pair_index.update([req])
     assert exc.value.document_ids == [doc_id]
-    mark_document_synced_secondary_pending(doc_id, db_session)
+    mark_document_synced(db_session, doc_id, secondary_pending=True)
 
     db_session.expire_all()
     doc = db_session.get(DbDocument, doc_id)
@@ -376,7 +375,7 @@ def test_instant_backfill_primary_missing_no_stale_permission_leak(
     assert _read_acl(present_client, doc_id, 0) == _ACL_OLD  # stale right now
 
     pair_index.update([req])  # doc present now -> no raise
-    mark_document_as_synced(doc_id, db_session)
+    mark_document_synced(db_session, doc_id)
 
     present_client.refresh_index()
     assert _read_acl(present_client, doc_id, 0) == _ACL_NEW  # no stale-permission leak
@@ -495,10 +494,10 @@ def test_metadata_sync_does_not_defer_non_indexable_only_doc(
             pair_index.update([req])
 
         # the sync task's branch: no portable owner -> mark synced, do NOT defer
-        if document_has_indexable_cc_pair(db_session, doc_id):
-            mark_document_synced_secondary_pending(doc_id, db_session)
+        if filter_document_ids_with_indexable_cc_pair(db_session, [doc_id]):
+            mark_document_synced(db_session, doc_id, secondary_pending=True)
         else:
-            mark_document_as_synced(doc_id, db_session)
+            mark_document_synced(db_session, doc_id)
 
         db_session.expire_all()
         doc = db_session.get(DbDocument, doc_id)
@@ -621,7 +620,7 @@ def test_acl_update_during_port_applies_to_both_indices(
     # The permission change while the port runs: the doc exists in BOTH indices, so
     # the pair update succeeds outright -- no defer signal is raised.
     pair_index.update([req])
-    mark_document_as_synced(doc_id, db_session)  # the sync task's success branch
+    mark_document_synced(db_session, doc_id)  # the sync task's success branch
 
     present_client.refresh_index()
     future_client.refresh_index()

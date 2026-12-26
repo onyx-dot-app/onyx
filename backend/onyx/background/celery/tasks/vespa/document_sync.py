@@ -1,17 +1,17 @@
 import time
+from itertools import islice
 from typing import cast
-from uuid import uuid4
 
 from celery import Celery
+from redis import Redis
 from redis.lock import Lock as RedisLock
 from sqlalchemy.orm import Session
 
+from onyx.background.celery.celery_redis import celery_get_queue_length
 from onyx.configs.constants import (
-    CELERY_DOCUMENT_SYNC_BEAT_LOCK_TIMEOUT,
     CELERY_DOCUMENT_SYNC_TASK_EXPIRES,
     OnyxCeleryPriority,
     OnyxCeleryQueues,
-    OnyxCeleryTask,
     OnyxRedisConstants,
 )
 from onyx.db.document import (
@@ -21,6 +21,10 @@ from onyx.db.document import (
     stream_document_ids_with_secondary_pending,
 )
 from onyx.db.port_attempt import any_future_port_in_progress
+from onyx.redis.redis_metadata_sync import (
+    metadata_sync_progress_key,
+    send_metadata_sync_tasks,
+)
 from onyx.redis.redis_tenant_work_gating import maybe_mark_tenant_active
 from onyx.redis.tenant_redis_client import TenantRedisClient
 from onyx.utils.logger import setup_logger
@@ -30,6 +34,9 @@ DOCUMENT_SYNC_FENCE_KEY = f"{DOCUMENT_SYNC_PREFIX}_fence"
 DOCUMENT_SYNC_TASKSET_KEY = f"{DOCUMENT_SYNC_PREFIX}_taskset"
 FENCE_TTL = 7 * 24 * 60 * 60  # 7 days - defensive TTL to prevent memory leaks
 TASKSET_TTL = FENCE_TTL
+# Longer than the longest wait between two tries of a task.
+METADATA_SYNC_STALL_SECONDS = 10 * 60
+_PROGRESS_TTL = 24 * 60 * 60
 
 logger = setup_logger()
 
@@ -40,7 +47,7 @@ def is_document_sync_fenced(r: TenantRedisClient) -> bool:
 
 
 def get_document_sync_payload(r: TenantRedisClient) -> int | None:
-    """Get the initial number of tasks that were created."""
+    """Get the initial number of documents that were queued."""
     bytes_result = r.get(DOCUMENT_SYNC_FENCE_KEY)
     if bytes_result is None:
         return None
@@ -70,31 +77,64 @@ def reset_document_sync(r: TenantRedisClient) -> None:
     r.delete(DOCUMENT_SYNC_FENCE_KEY)
 
 
+def reset_stalled_metadata_sync(
+    r: TenantRedisClient,
+    broker: Redis,
+    fence_key: str,
+    taskset_key: str,
+    lock: RedisLock,
+) -> bool:
+    """Drops the fence of a sync whose tasks are lost, for example with a killed
+    worker. The broker sends such a task again only after its visibility timeout,
+    and until then the fence stops each new sync. The next check then sends the
+    work again: the documents, set or group are still not synced.
+
+    A sync is stalled when its taskset did not change for
+    METADATA_SYNC_STALL_SECONDS and no task waits in the queue. Without the second
+    condition, a slow worker would get more copies on each reset. A task that still
+    runs after a reset is harmless, because each task writes the current state."""
+    remaining = r.scard(taskset_key)
+    if remaining == 0:
+        return False
+
+    now = time.time()
+    progress = r.get(metadata_sync_progress_key(taskset_key))
+    last_remaining, _, since = (progress or b"").decode().partition(":")
+    if last_remaining != str(remaining):
+        r.set(
+            metadata_sync_progress_key(taskset_key),
+            f"{remaining}:{now}",
+            ex=_PROGRESS_TTL,
+        )
+        return False
+    if now - float(since) < METADATA_SYNC_STALL_SECONDS:
+        return False
+    if celery_get_queue_length(OnyxCeleryQueues.VESPA_METADATA_SYNC, broker):
+        return False
+
+    logger.warning(
+        "Metadata sync stalled, resetting its fence: fence=%s remaining_tasks=%s",
+        fence_key,
+        remaining,
+    )
+    # Raises when another check took the lock. The keys can then belong to a new sync.
+    lock.reacquire()
+    r.srem(OnyxRedisConstants.ACTIVE_FENCES, fence_key)
+    r.delete(taskset_key)
+    r.delete(fence_key)
+    return True
+
+
 def generate_document_sync_tasks(
     r: TenantRedisClient,
-    max_tasks: int,
+    max_docs: int,
     celery_app: Celery,
     db_session: Session,
     lock: RedisLock,
     tenant_id: str,
-) -> tuple[int, int]:
-    """Generate sync tasks for all documents that need syncing.
-
-    Args:
-        r: Redis client
-        max_tasks: Maximum number of tasks to generate
-        celery_app: Celery application instance
-        db_session: Database session
-        lock: Redis lock for coordination
-        tenant_id: Tenant identifier
-
-    Returns:
-        tuple[int, int]: (tasks_generated, total_docs_found)
-    """
-    last_lock_time = time.monotonic()
-    num_tasks_sent = 0
-    num_docs = 0
-
+) -> int:
+    """Queues sync tasks for up to max_docs documents that need syncing. Returns
+    the number of documents queued."""
     stmt = construct_document_id_select_by_needs_sync_or_secondary_pending()
     port_running = any_future_port_in_progress(db_session)
     # The backlog>0 guard keeps "no active port" from also matching normal steady
@@ -103,60 +143,50 @@ def generate_document_sync_tasks(
         not port_running and count_secondary_only_sync_pending_documents(db_session) > 0
     )
 
-    for doc_id, is_secondary_pending in stream_document_ids_with_secondary_pending(
-        db_session, stmt
+    needs_sync_ids: list[str] = []
+    secondary_pending_ids: list[str] = []
+    for doc_id, is_secondary_pending in islice(
+        stream_document_ids_with_secondary_pending(db_session, stmt), max_docs
     ):
-        doc_id = cast(str, doc_id)
-        current_time = time.monotonic()
-
-        # Reacquire lock periodically to prevent timeout
-        if current_time - last_lock_time >= (
-            CELERY_DOCUMENT_SYNC_BEAT_LOCK_TIMEOUT / 4
-        ):
-            lock.reacquire()
-            last_lock_time = current_time
-
-        num_docs += 1
-
-        custom_task_id = f"{DOCUMENT_SYNC_PREFIX}_{uuid4()}"
-
-        # Add to the tracking taskset in Redis BEFORE creating the celery task
-        r.sadd(DOCUMENT_SYNC_TASKSET_KEY, custom_task_id)
-        r.expire(DOCUMENT_SYNC_TASKSET_KEY, TASKSET_TTL)
-
-        # Deferred FUTURE sync: LOW mid-port (may not be in FUTURE yet; don't
-        # starve needs_sync), HIGH post-port since that drain gates the flip —
-        # which is also why needs_sync yields to LOW during it.
-        if is_secondary_pending:
-            priority = (
-                OnyxCeleryPriority.LOW if port_running else OnyxCeleryPriority.HIGH
-            )
-        elif draining_for_flip:
-            priority = OnyxCeleryPriority.LOW
-        else:
-            priority = OnyxCeleryPriority.MEDIUM
-
-        celery_app.send_task(
-            OnyxCeleryTask.DOCUMENT_INDEX_METADATA_SYNC_TASK,
-            kwargs={"document_id": doc_id, "tenant_id": tenant_id},
-            queue=OnyxCeleryQueues.VESPA_METADATA_SYNC,
-            task_id=custom_task_id,
-            priority=priority,
-            expires=CELERY_DOCUMENT_SYNC_TASK_EXPIRES,
-            ignore_result=True,
+        (secondary_pending_ids if is_secondary_pending else needs_sync_ids).append(
+            doc_id
         )
 
-        num_tasks_sent += 1
-
-        if num_tasks_sent >= max_tasks:
-            break
-
-    return num_tasks_sent, num_docs
+    # Deferred FUTURE sync: LOW mid-port (may not be in FUTURE yet; don't
+    # starve needs_sync), HIGH post-port since that drain gates the flip —
+    # which is also why needs_sync yields to LOW during it.
+    batches = (
+        (
+            needs_sync_ids,
+            OnyxCeleryPriority.LOW if draining_for_flip else OnyxCeleryPriority.MEDIUM,
+        ),
+        (
+            secondary_pending_ids,
+            OnyxCeleryPriority.LOW if port_running else OnyxCeleryPriority.HIGH,
+        ),
+    )
+    return sum(
+        send_metadata_sync_tasks(
+            db_session=db_session,
+            document_ids=document_ids,
+            celery_app=celery_app,
+            redis_client=r,
+            lock=lock,
+            tenant_id=tenant_id,
+            task_id_prefix=DOCUMENT_SYNC_PREFIX,
+            taskset_key=DOCUMENT_SYNC_TASKSET_KEY,
+            taskset_ttl=TASKSET_TTL,
+            priority=priority,
+            expires=CELERY_DOCUMENT_SYNC_TASK_EXPIRES,
+            mark_modified=False,
+        )
+        for document_ids, priority in batches
+    )
 
 
 def try_generate_stale_document_sync_tasks(
     celery_app: Celery,
-    max_tasks: int,
+    max_docs: int,
     db_session: Session,
     r: TenantRedisClient,
     lock_beat: RedisLock,
@@ -181,27 +211,15 @@ def try_generate_stale_document_sync_tasks(
 
     logger.info("generate_document_sync_tasks starting for all documents.")
 
-    result = generate_document_sync_tasks(
-        r, max_tasks, celery_app, db_session, lock_beat, tenant_id
+    num_docs = generate_document_sync_tasks(
+        r, max_docs, celery_app, db_session, lock_beat, tenant_id
     )
 
-    if result is None:
-        return None
+    logger.info(
+        "generate_document_sync_tasks finished: docs_queued=%s max_docs=%s",
+        num_docs,
+        max_docs,
+    )
 
-    tasks_generated, total_docs = result
-
-    if tasks_generated >= max_tasks:
-        logger.info(
-            "generate_document_sync_tasks reached the task generation limit: tasks_generated=%s max_tasks=%s",
-            tasks_generated,
-            max_tasks,
-        )
-    else:
-        logger.info(
-            "generate_document_sync_tasks finished for all documents. tasks_generated=%s total_docs_found=%s",
-            tasks_generated,
-            total_docs,
-        )
-
-    set_document_sync_fence(r, tasks_generated)
-    return tasks_generated
+    set_document_sync_fence(r, num_docs)
+    return num_docs

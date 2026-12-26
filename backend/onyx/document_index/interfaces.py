@@ -216,6 +216,22 @@ class SecondaryIndexDocumentMissingError(Exception):
         )
 
 
+class DocumentUpdateFailedError(Exception):
+    """A metadata update failed for some of its documents. Every document that
+    neither list names was updated, so the caller can retry only the failed ones."""
+
+    def __init__(
+        self, failed_document_ids: list[str], missing_document_ids: list[str]
+    ) -> None:
+        self.failed_document_ids = failed_document_ids
+        # Did not fail, but not in the index yet: see
+        # SecondaryIndexDocumentMissingError.
+        self.missing_document_ids = missing_document_ids
+        super().__init__(
+            f"The metadata update of {len(failed_document_ids)} document(s) failed."
+        )
+
+
 class IndexRetrievalFilters(BaseModel):
     """
     Filters for retrieving chunks from the index.
@@ -364,6 +380,10 @@ class Updatable(abc.ABC):
         The document and fields to update are specified in the update requests.
         Each update request in the list applies its changes to a list of
         document IDs. None values mean that the field does not need an update.
+
+        Raises SecondaryIndexDocumentMissingError or DocumentUpdateFailedError
+        after it updated every other document. With any other exception, the
+        state of all the documents is unknown.
 
         Args:
             update_requests: A list of update requests, each containing a list

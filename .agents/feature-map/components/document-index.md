@@ -126,16 +126,25 @@ beat: check_for_vespa_sync_task                 tasks/vespa/tasks.py
   try_generate_stale_document_sync_tasks        tasks/vespa/document_sync.py
     last_modified > last_synced OR last_synced IS NULL,
     or secondary_only_sync_pending
-    -> one DOCUMENT_INDEX_METADATA_SYNC_TASK per document, up to
-       DOCUMENT_INDEX_SYNC_MAX_TASKS, behind one tenant fence
+    -> one DOCUMENT_INDEX_METADATA_SYNC_TASK per 500 documents, up to
+       DOCUMENT_INDEX_SYNC_MAX_TASKS documents, behind one tenant fence
 document_index_metadata_sync_task               vespa_metadata_sync queue (light worker)
-  read Document, get_access_for_document, document sets -> MetadataUpdateRequest
-  OpenSearchIndexPair.update (primary and secondary), no re-embed
-  mark_document_as_synced(synced_as_of=last_modified read in step 1)
+  read the documents and build_metadata_update_requests
+  OpenSearchIndexPair.update (primary and secondary) in bulk, no re-embed
+  mark_documents_as_synced__no_commit(each document's last_modified from step 1)
+  retry only the documents that failed
 ```
 
 The same beat task also syncs document sets and user groups through their own
-fenced tasksets.
+fenced tasksets. It bumps `last_modified` of each batch before it sends the task.
+A taskset also drains when a task fails, so the stale check is what recovers a
+document whose task failed or was lost.
+`backend/onyx/background/celery/tasks/vespa/document_sync.py:reset_stalled_metadata_sync`
+drops the fence of a
+sync whose tasks are lost: no progress for 10 minutes and an empty queue.
+A transaction that writes more than one document row calls
+`backend/onyx/db/document.py:lock_documents__no_commit` first, so it cannot
+deadlock with a batch.
 
 **A reindex.**
 
@@ -184,11 +193,14 @@ it deletes the old one.
    `mark_cc_pair_documents_for_sync__no_commit`). Without it, the index keeps
    the old value and nothing reports an error. A document set or user group
    change syncs through its own taskset, keyed on the set's or group's
-   `is_up_to_date` flag.
+   `is_up_to_date` flag, and `redis/redis_metadata_sync.py:send_metadata_sync_tasks`
+   bumps the documents.
 2. `sync-stamps-watermark` **Stamp the watermark, not the clock.**
-   `backend/onyx/db/document.py:mark_document_as_synced` sets `last_synced` to the
-   `last_modified` read before the index write. A document changed during the
-   write stays stale and syncs again. Using `now()` loses that change.
+   `backend/onyx/db/document.py:mark_documents_as_synced__no_commit` sets each
+   document's `last_synced` to its own `last_modified` read before the index
+   write. A document changed during the write is not stamped, and its
+   `last_modified` moves again, because an overlapping sync can have written the
+   newer state before the older one landed. Using `now()` loses the change.
 3. `index-writes-primary-only` **A pair's `index` writes the primary only.**
    `document_index/opensearch/opensearch_document_index.py:OpenSearchIndexPair.index`
    ignores the secondary, so a caller that passes FUTURE as secondary does not
@@ -209,7 +221,7 @@ it deletes the old one.
    into a plain needs-sync ([[#swap-clears-what-future-missed]]), so the new
    PRESENT gets their permissions on the next sync. Clearing `needs_sync`
    instead lets the port install a stale ACL. A document with no indexable cc-pair
-   (`backend/onyx/db/document.py:document_has_indexable_cc_pair`) is marked
+   (`backend/onyx/db/document.py:filter_document_ids_with_indexable_cc_pair`) is marked
    synced instead: the port never copies it, so its flag would never clear.
 6. `filters-in-one-place` **All index-side filtering goes through one
    builder.**

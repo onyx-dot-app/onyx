@@ -217,6 +217,18 @@ class OpenSearchUpdateError(Exception):
     exceptions update calls can raise.
     """
 
+    def __init__(
+        self,
+        message: str,
+        failed_chunk_ids: list[str] | None = None,
+        missing_chunk_ids: list[str] | None = None,
+    ) -> None:
+        # Empty when it is not known which chunks failed.
+        self.failed_chunk_ids = failed_chunk_ids or []
+        # Chunks that were only missing, when the caller surfaces those.
+        self.missing_chunk_ids = missing_chunk_ids or []
+        super().__init__(message)
+
 
 class OpenSearchIndexError(Exception):
     """
@@ -264,6 +276,9 @@ _PIT_SCAN_PAGE_SIZE = 1000
 _PIT_SCAN_PAGE_SIZE_WITH_VECTORS = 200
 # Ids per mget request, so the body stays under the cluster's http.max_content_length.
 _MGET_BATCH_SIZE = 500
+# Size of one bulk update request. The chunks of a document repeat its whole ACL,
+# and managed clusters can set http.max_content_length as low as 10 MB.
+_BULK_UPDATE_MAX_BYTES = 5 * 1024 * 1024
 # Primary shard count per index name. The count is fixed when an index is
 # created, so it is read once per process. Creating or deleting the index in
 # this process clears its entry; another process that recreates the index under
@@ -1852,30 +1867,22 @@ class OpenSearchIndexClient(OpenSearchClient):
                     f'document chunk "{document_chunk_id}". This is unexpected.'
                 )
 
-    @log_function_time(
-        debug_only=True,
-        include_args_subset={
-            "document_chunk_ids": len,
-            "properties_to_update": lambda x: x.keys(),
-        },
-    )
+    @log_function_time(debug_only=True, include_args_subset={"chunk_updates": len})
     def bulk_update_documents(
         self,
-        document_chunk_ids: list[str],
-        properties_to_update: dict[str, Any],
+        chunk_updates: list[tuple[str, dict[str, Any]]],
         ignore_missing: bool = False,
         surface_document_missing: bool = False,
     ) -> None:
         """Bulk updates OpenSearch document chunks' properties.
 
-        The ``properties_to_update`` is applied to all the document chunks with
-        the given IDs.
+        Every update is attempted, so one chunk that fails does not stop the
+        others.
 
         Args:
-            document_chunk_ids: The OpenSearch IDs of the document chunks to
-                update.
-            properties_to_update: The properties of the document to update. Each
-                property should exist in the schema.
+            chunk_updates: The OpenSearch ID of each document chunk to update,
+                once each, with the properties to set on it. Each property should exist in
+                the schema.
             ignore_missing: If True, document chunks that do not exist
                 (OpenSearch reports a 404 ``document_missing_exception``) are
                 skipped instead of being treated as fatal errors. Defaults to
@@ -1886,164 +1893,128 @@ class OpenSearchIndexClient(OpenSearchClient):
                 Takes precedence over ``ignore_missing``.
 
         Raises:
-            Exception: There was an error during the bulk update.
-            BulkIndexError: There was an error during the bulk update. This is a
-                known specific error type that is raised by the opensearchpy
-                library's bulk function.
-            OpenSearchUpdateError: The number of successful operations reported
-                by OpenSearch does not match the number of document chunks to
-                update, or there was at least one other kind of fatal error for
-                a particular document chunk.
+            Exception: A whole bulk request failed. Any of the chunks may be
+                updated or not.
+            OpenSearchUpdateError: At least one chunk failed with a fatal error.
+                ``failed_chunk_ids`` names them. It is empty when the response
+                does not say which chunks failed.
             OpenSearchDocumentMissingError: ``surface_document_missing`` was set
                 and the only fatal errors were 404 document_missing.
         """
-        if not document_chunk_ids:
+        if not chunk_updates:
             return
         logger.debug(
             "Bulk updating %s document chunks for index %s.",
-            len(document_chunk_ids),
+            len(chunk_updates),
             self._index_name,
         )
-        data = [
-            {
-                "_index": self._index_name,
-                "_id": document_chunk_id,
-                "_op_type": "update",
-                "doc": properties_to_update,
-            }
-            for document_chunk_id in document_chunk_ids
-        ]
-        # max_retries is the number of times to retry a request if we get a 429.
-        # We do not raise on error (the default behavior of ``bulk`` is to
-        # raise) because we want to attempt to retry certain failed chunks in
-        # this function. Raising on exception indicates something went wrong
-        # with the entire batch, which we do not consider retryable in this
-        # function.
+        # Raising on exception indicates something went wrong with a whole
+        # request, which we do not consider retryable in this function.
+        errors = self._send_bulk_update(chunk_updates)
+
+        missing_chunk_ids: list[str] = []
+        retryable_ids: set[str] = set()
+        fatal_errors: list[dict[str, Any]] = []
+        for error in errors:
+            # error is {"update": {...}} since we only issue updates in this
+            # function.
+            info = error.get("update")
+            if info is None or not info.get("_id"):
+                raise OpenSearchUpdateError(
+                    f"OpenSearch returned a malformed error for index {self._index_name}: "
+                    f"{_summarize_write_errors([error])}"
+                )
+            chunk_id = info["_id"]
+            status = info.get("status", 0)
+            err_obj = info.get("error", {})
+            err_type = err_obj.get("type", "") if isinstance(err_obj, dict) else ""
+
+            if (
+                (ignore_missing or surface_document_missing)
+                and status == HTTPStatus.NOT_FOUND
+                and err_type == _DOCUMENT_MISSING_ERROR_TYPE
+            ):
+                if surface_document_missing:
+                    # doc not in this index yet; surface instead of failing
+                    # (FUTURE write during a reindex port)
+                    missing_chunk_ids.append(chunk_id)
+                else:
+                    # ignore_missing: skip silently (benign indexing race)
+                    logger.debug(
+                        "Document chunk %s not found in index %s during bulk update; "
+                        "ignoring as requested.",
+                        chunk_id,
+                        self._index_name,
+                    )
+            elif status >= 500 and err_type in _RETRYABLE_UPDATE_ERROR_TYPES:
+                # We have seen a bug in OpenSearch version 3.4.0 when using
+                # the knn plugin and when derived_source is enabled (the
+                # default), when OpenSearch is under load sometimes updates
+                # fail transiently with these errors. This is retryable, and
+                # we do so once here. This should be fixed in OpenSearch
+                # 3.6.0. See
+                # https://github.com/opensearch-project/k-NN/issues/3191
+                logger.warning(
+                    "OpenSearch returned a retryable error when trying to bulk update "
+                    "document chunks for index %s. Error: %s. Retrying once.",
+                    self._index_name,
+                    error,
+                )
+                retryable_ids.add(chunk_id)
+            else:
+                fatal_errors.append(error)
+
+        if retryable_ids:
+            fatal_errors.extend(
+                self._send_bulk_update(
+                    [update for update in chunk_updates if update[0] in retryable_ids]
+                )
+            )
+
+        if fatal_errors:
+            raise OpenSearchUpdateError(
+                f"Failed to bulk update document chunks for index {self._index_name}. "
+                f"{len(fatal_errors)} fatal error(s) occurred: "
+                f"{_summarize_write_errors(fatal_errors)}",
+                failed_chunk_ids=[error["update"]["_id"] for error in fatal_errors],
+                missing_chunk_ids=missing_chunk_ids,
+            )
+
+        if missing_chunk_ids:
+            raise OpenSearchDocumentMissingError(missing_chunk_ids)
+        logger.debug(
+            "Successfully bulk updated %s document chunks.", len(chunk_updates)
+        )
+
+    def _send_bulk_update(
+        self, chunk_updates: list[tuple[str, dict[str, Any]]]
+    ) -> list[dict[str, Any]]:
+        """Returns the error of each update that failed."""
         successes, errors = bulk(
             self._client,
-            data,
+            (
+                {
+                    "_index": self._index_name,
+                    "_id": chunk_id,
+                    "_op_type": "update",
+                    "doc": properties,
+                }
+                for chunk_id, properties in chunk_updates
+            ),
+            max_chunk_bytes=_BULK_UPDATE_MAX_BYTES,
+            # The number of times to retry a request, or the rejected chunks of
+            # one, if we get a 429.
             max_retries=3,
             raise_on_error=False,
             raise_on_exception=True,
         )
-
-        ignored_missing_count = 0
-        missing_chunk_ids: list[str] = []
-        if errors:
-            retryable_ids = []
-            fatal_errors = []
-            for error in errors:
-                # error is {"update": {...}} since we only issue updates in this
-                # function.
-                info = error.get("update")
-                if info is None:
-                    raise OpenSearchUpdateError(
-                        "OpenSearch returned a malformed error."
-                    )
-                status = info.get("status", 0)
-                err_obj = info.get("error", {})
-                err_type = err_obj.get("type", "") if isinstance(err_obj, dict) else ""
-
-                if (
-                    (ignore_missing or surface_document_missing)
-                    and status == HTTPStatus.NOT_FOUND
-                    and err_type == _DOCUMENT_MISSING_ERROR_TYPE
-                ):
-                    if surface_document_missing:
-                        # doc not in this index yet; surface instead of failing
-                        # (FUTURE write during a reindex port)
-                        missing_chunk_id = info.get("_id", "")
-                        if not missing_chunk_id:
-                            raise OpenSearchUpdateError(
-                                "OpenSearch returned a document_missing error when trying to bulk "
-                                f"update document chunks for index {self._index_name}. Error: {error}. "
-                                "The error did not contain an ID however.",
-                            )
-                        missing_chunk_ids.append(missing_chunk_id)
-                    else:
-                        # ignore_missing: skip silently (benign indexing race)
-                        logger.debug(
-                            "Document chunk %s not found in index %s during bulk update; "
-                            "ignoring as requested.",
-                            info.get("_id", ""),
-                            self._index_name,
-                        )
-                        ignored_missing_count += 1
-                elif status >= 500 and err_type in _RETRYABLE_UPDATE_ERROR_TYPES:
-                    # We have seen a bug in OpenSearch version 3.4.0 when using
-                    # the knn plugin and when derived_source is enabled (the
-                    # default), when OpenSearch is under load sometimes updates
-                    # fail transiently with these errors. This is retryable, and
-                    # we do so once here. This should be fixed in OpenSearch
-                    # 3.6.0. See
-                    # https://github.com/opensearch-project/k-NN/issues/3191
-                    logger.warning(
-                        "OpenSearch returned a retryable error when trying to bulk update "
-                        "document chunks for index %s. Error: %s. Retrying once.",
-                        self._index_name,
-                        error,
-                    )
-                    retryable_id = info.get("_id", "")
-                    if not retryable_id:
-                        raise OpenSearchUpdateError(
-                            "OpenSearch returned a retryable error when trying to bulk update "
-                            f"document chunks for index {self._index_name}. Error: {error}. The "
-                            "error did not contain an ID however.",
-                        )
-                    retryable_ids.append(retryable_id)
-                else:
-                    fatal_errors.append(error)
-
-            if fatal_errors:
-                raise OpenSearchUpdateError(
-                    f"Failed to bulk update document chunks for index {self._index_name}. "
-                    f"{len(fatal_errors)} fatal error(s) occurred: "
-                    f"{_summarize_write_errors(fatal_errors)}"
-                )
-
-            data = []
-            for document_chunk_id in retryable_ids:
-                data.append(
-                    {
-                        "_index": self._index_name,
-                        "_id": document_chunk_id,
-                        "_op_type": "update",
-                        "doc": properties_to_update,
-                    }
-                )
-            # max_retries is the number of times to retry a request if we get a
-            # 429.
-            # Explicitly raise on error and exception, we will no longer attempt
-            # retries.
-            new_successes, _ = bulk(
-                self._client,
-                data,
-                max_retries=3,
-                raise_on_error=True,
-                raise_on_exception=True,
-            )
-            if new_successes != len(retryable_ids):
-                raise OpenSearchUpdateError(
-                    "OpenSearch reported no errors during the second bulk update but the number of "
-                    f"successful operations ({new_successes}) does not match the number of "
-                    f"document chunks retried ({len(retryable_ids)})."
-                )
-            successes += new_successes
-
-        # ignored-missing are subtracted from the expected total; surfaced-
-        # missing are reported separately and not counted as successes.
-        expected_successes = len(document_chunk_ids) - ignored_missing_count
-        if successes + len(missing_chunk_ids) != expected_successes:
+        if successes + len(errors) != len(chunk_updates):
             raise OpenSearchUpdateError(
-                f"OpenSearch reported no errors during bulk update but the number of successful "
-                f"operations ({successes}) plus missing ({len(missing_chunk_ids)}) does not match "
-                f"the number of document chunks ({expected_successes})."
+                f"The bulk update response for index {self._index_name} does not match "
+                f"the request: {successes} successes and {len(errors)} errors for "
+                f"{len(chunk_updates)} document chunks."
             )
-        if missing_chunk_ids:
-            raise OpenSearchDocumentMissingError(missing_chunk_ids)
-        logger.debug(
-            "Successfully bulk updated %s document chunks.", len(document_chunk_ids)
-        )
+        return errors
 
     @log_function_time(debug_only=True, include_args=True)
     def get_document(self, document_chunk_id: str) -> DocumentChunk:

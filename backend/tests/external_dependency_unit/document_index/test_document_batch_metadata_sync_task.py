@@ -1,0 +1,934 @@
+"""Guards the batched metadata sync against real Postgres, Redis and OpenSearch:
+a batch costs one bulk request and a fixed number of SQL statements, each
+document keeps its own watermark, and only the documents that fail are retried."""
+
+import threading
+import time
+from collections.abc import Callable, Generator
+from concurrent.futures import Future, ThreadPoolExecutor, wait
+from contextvars import copy_context
+from datetime import datetime, timedelta, timezone
+from typing import Any, cast
+from unittest.mock import MagicMock, patch
+from uuid import uuid4
+
+import pytest
+from celery.exceptions import Retry
+from celery.result import EagerResult
+from redis.exceptions import LockNotOwnedError
+from sqlalchemy import create_engine, event, func, insert, select, text, update
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import QueuePool
+
+from onyx.background.celery.tasks.vespa import document_sync
+from onyx.background.celery.tasks.vespa import tasks as sync_tasks
+from onyx.background.celery.tasks.vespa.document_sync import (
+    METADATA_SYNC_STALL_SECONDS,
+    generate_document_sync_tasks,
+    reset_stalled_metadata_sync,
+)
+from onyx.configs.constants import (
+    OnyxCeleryPriority,
+    OnyxCeleryQueues,
+    OnyxCeleryTask,
+)
+from onyx.db.document import (
+    _update_documents__no_commit,
+    later_last_modified,
+    mark_document_ids_for_sync__no_commit,
+    mark_documents_for_sync__no_commit,
+    upsert_document_by_connector_credential_pair,
+    upsert_documents,
+)
+from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
+from onyx.db.enums import SyncType
+from onyx.db.models import (
+    ConnectorCredentialPair,
+    DocumentByConnectorCredentialPair,
+    DocumentSet,
+    DocumentSet__ConnectorCredentialPair,
+    SyncRecord,
+)
+from onyx.db.models import Document as DbDocument
+from onyx.document_index.document_metadata import DocumentMetadata
+from onyx.document_index.interfaces import (
+    DocumentUpdateFailedError,
+    MetadataUpdateRequest,
+    TenantState,
+)
+from onyx.document_index.opensearch import client as client_module
+from onyx.document_index.opensearch.client import OpenSearchIndexClient
+from onyx.document_index.opensearch.opensearch_document_index import (
+    OpenSearchDocumentIndex,
+    OpenSearchIndexPair,
+)
+from onyx.document_index.opensearch.schema import get_opensearch_doc_chunk_id
+from onyx.redis import redis_metadata_sync
+from onyx.redis.redis_document_set import RedisDocumentSet
+from onyx.redis.redis_pool import get_redis_client
+from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+from tests.external_dependency_unit.document_index.conftest import (
+    make_chunk,
+    make_indexing_metadata,
+)
+from tests.external_dependency_unit.indexing_helpers import (
+    cleanup_cc_pair,
+    make_cc_pair,
+)
+
+TENANT_ID = POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+TENANT_STATE = TenantState(tenant_id=TENANT_ID, multitenant=False)
+CHUNKS_PER_DOC = 2
+MODIFIED_AT = datetime(2026, 1, 1, tzinfo=timezone.utc)
+MAX_TRIES = sync_tasks.METADATA_SYNC_MAX_RETRIES + 1
+
+
+@pytest.fixture
+def pair(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+) -> Generator[ConnectorCredentialPair, None, None]:
+    cc_pair = make_cc_pair(db_session)
+    try:
+        yield cc_pair
+    finally:
+        db_session.rollback()
+        cleanup_cc_pair(db_session, cc_pair)
+
+
+@pytest.fixture
+def doc_ids(
+    db_session: Session,
+    pair: ConnectorCredentialPair,
+    opensearch_index: OpenSearchDocumentIndex,
+    test_index_name: str,
+) -> Generator[list[str], None, None]:
+    """Indexed documents that need a sync, each with its own last_modified."""
+    prefix = f"batch-sync-{uuid4().hex[:8]}"
+    ids = [f"{prefix}-{i}" for i in range(4)]
+    for doc_id in ids:
+        db_session.add(
+            DbDocument(
+                id=doc_id,
+                semantic_id=doc_id,
+                chunk_count=CHUNKS_PER_DOC,
+                boost=5,
+                doc_created_at=MODIFIED_AT,
+                last_synced=None,
+            )
+        )
+    db_session.commit()
+    upsert_document_by_connector_credential_pair(
+        db_session, pair.connector_id, pair.credential_id, ids
+    )
+    # The link above also stamps last_modified.
+    for i, doc_id in enumerate(ids):
+        db_session.execute(
+            update(DbDocument)
+            .where(DbDocument.id == doc_id)
+            .values(last_modified=MODIFIED_AT + timedelta(hours=i))
+        )
+    db_session.commit()
+    for doc_id in ids:
+        opensearch_index.index(
+            chunks=[make_chunk(doc_id, chunk_id=i) for i in range(CHUNKS_PER_DOC)],
+            indexing_metadata=make_indexing_metadata([doc_id], [0], [CHUNKS_PER_DOC]),
+        )
+    try:
+        yield ids
+    finally:
+        db_session.rollback()
+        OpenSearchIndexClient(index_name=test_index_name).refresh_index()
+        opensearch_index.delete_documents(ids)
+        db_session.query(DocumentByConnectorCredentialPair).filter(
+            DocumentByConnectorCredentialPair.id.in_(ids)
+        ).delete(synchronize_session=False)
+        db_session.query(DbDocument).filter(DbDocument.id.in_(ids)).delete(
+            synchronize_session=False
+        )
+        db_session.commit()
+
+
+def _sync(index: OpenSearchDocumentIndex, document_ids: list[str]) -> EagerResult:
+    document_index = OpenSearchIndexPair(primary=index, secondary=None)
+    with patch.object(
+        sync_tasks, "get_default_document_index", return_value=document_index
+    ):
+        return sync_tasks.document_index_metadata_sync_task.apply(
+            kwargs={"document_ids": document_ids, "tenant_id": TENANT_ID}
+        )
+
+
+def _boosts(index_name: str, doc_id: str) -> list[int | None]:
+    client = OpenSearchIndexClient(index_name=index_name)
+    return [
+        client.get_document(
+            get_opensearch_doc_chunk_id(TENANT_STATE, doc_id, chunk_index)
+        ).global_boost
+        for chunk_index in range(CHUNKS_PER_DOC)
+    ]
+
+
+def _rows(db_session: Session, doc_ids: list[str]) -> dict[str, DbDocument]:
+    db_session.expire_all()
+    rows = db_session.query(DbDocument).filter(DbDocument.id.in_(doc_ids))
+    return {row.id: row for row in rows}
+
+
+def _fail_chunks_of(
+    doc_id: str, error: dict[str, Any], attempts: list[set[str]]
+) -> Any:
+    """A bulk that answers `error` for the chunks of one document and really
+    sends the others. Records the chunk ids of each call."""
+    real_bulk = client_module.bulk
+
+    def _bulk(client: Any, actions: Any, **kwargs: Any) -> tuple[int, list[Any]]:
+        actions = list(actions)
+        attempts.append({action["_id"] for action in actions})
+        good = [action for action in actions if not action["_id"].startswith(doc_id)]
+        successes, errors = real_bulk(client, good, **kwargs) if good else (0, [])
+        return successes, errors + [
+            {"update": {"_id": action["_id"], **error}}
+            for action in actions
+            if action["_id"].startswith(doc_id)
+        ]
+
+    return patch.object(client_module, "bulk", _bulk)
+
+
+def test_a_batch_costs_one_bulk_and_a_fixed_number_of_statements(
+    db_session: Session,
+    doc_ids: list[str],
+    opensearch_index: OpenSearchDocumentIndex,
+    test_index_name: str,
+) -> None:
+    statements: list[str] = []
+
+    def _record(_conn: Any, _cursor: Any, statement: str, *_: Any) -> None:
+        statements.append(statement)
+
+    engine = SqlEngine.get_engine()
+    counts: list[int] = []
+    bulk = MagicMock(side_effect=client_module.bulk)
+    event.listen(engine, "before_cursor_execute", _record)
+    try:
+        with patch.object(client_module, "bulk", bulk):
+            for batch in (doc_ids[:1], doc_ids):
+                statements.clear()
+                result = _sync(opensearch_index, [*batch, "no-such-document"])
+                assert result.successful(), result.traceback
+                counts.append(len(statements))
+    finally:
+        event.remove(engine, "before_cursor_execute", _record)
+
+    assert bulk.call_count == 2
+    assert counts[0] == counts[1]
+    for doc_id, row in _rows(db_session, doc_ids).items():
+        assert _boosts(test_index_name, doc_id) == [5] * CHUNKS_PER_DOC
+        assert row.last_synced == row.last_modified
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        {"status": 409, "error": {"type": "version_conflict_engine_exception"}},
+        {"status": 429, "error": {"type": "rejected_execution_exception"}},
+        # Fails again when the client sends it a second time.
+        {"status": 503, "error": {"type": "already_closed_exception"}},
+    ],
+)
+def test_only_the_failed_document_is_retried_and_stays_stale(
+    db_session: Session,
+    doc_ids: list[str],
+    opensearch_index: OpenSearchDocumentIndex,
+    test_index_name: str,
+    error: dict[str, Any],
+) -> None:
+    bad_id, *good_ids = doc_ids
+    attempts: list[set[str]] = []
+
+    with _fail_chunks_of(bad_id, error, attempts):
+        result = _sync(opensearch_index, doc_ids)
+
+    assert result.failed()
+    assert len(attempts[0]) == len(doc_ids) * CHUNKS_PER_DOC
+    assert len(attempts) >= MAX_TRIES
+    assert all(
+        chunk_id.startswith(bad_id) for sent in attempts[1:] for chunk_id in sent
+    )
+    rows = _rows(db_session, doc_ids)
+    for doc_id in good_ids:
+        assert _boosts(test_index_name, doc_id) == [5] * CHUNKS_PER_DOC
+        assert rows[doc_id].last_synced == rows[doc_id].last_modified
+    assert rows[bad_id].last_synced is None
+
+
+def test_one_document_that_raises_does_not_block_the_batch(
+    db_session: Session, doc_ids: list[str], opensearch_index: OpenSearchDocumentIndex
+) -> None:
+    """An error that names no document, such as an id that cannot be a chunk id."""
+    bad_id, *good_ids = doc_ids
+    real_update = opensearch_index.update
+
+    def _update(requests: Any, **kwargs: Any) -> None:
+        if any(bad_id in request.document_ids for request in requests):
+            raise ValueError("bad document")
+        real_update(requests, **kwargs)
+
+    with patch.object(opensearch_index, "update", side_effect=_update):
+        result = _sync(opensearch_index, doc_ids)
+
+    assert result.failed()
+    rows = _rows(db_session, doc_ids)
+    assert rows[bad_id].last_synced is None
+    assert all(
+        rows[doc_id].last_synced == rows[doc_id].last_modified for doc_id in good_ids
+    )
+
+
+def test_a_batch_that_recovers_one_by_one_succeeds(
+    db_session: Session, doc_ids: list[str], opensearch_index: OpenSearchDocumentIndex
+) -> None:
+    real_update = opensearch_index.update
+
+    def _update(requests: Any, **kwargs: Any) -> None:
+        if len(requests) > 1:
+            raise ConnectionError("no index")
+        real_update(requests, **kwargs)
+
+    with patch.object(opensearch_index, "update", side_effect=_update):
+        result = _sync(opensearch_index, doc_ids)
+
+    assert result.successful(), result.traceback
+    assert all(
+        row.last_synced == row.last_modified
+        for row in _rows(db_session, doc_ids).values()
+    )
+
+
+def test_bad_documents_in_a_row_do_not_hold_back_the_others() -> None:
+    """The bad documents come first in the batch on every pass, and there are
+    enough of them to look like an outage."""
+    bad_ids = [f"bad-{i}" for i in range(sync_tasks.METADATA_SYNC_MAX_FAILURES_IN_ROW)]
+    synced: set[str] = set()
+
+    def _sync_one(document_ids: list[str]) -> list[str]:
+        synced.update(set(document_ids) - set(bad_ids))
+        return [doc_id for doc_id in document_ids if doc_id in bad_ids]
+
+    with patch.object(sync_tasks, "_sync_documents_metadata", side_effect=_sync_one):
+        # A pass misses the good document with a chance of 1 in 4.
+        for _ in range(100):
+            sync_tasks._sync_documents_one_by_one([*bad_ids, "good"])
+    assert synced == {"good"}
+
+
+def test_an_outage_stops_the_one_by_one_try_and_leaves_all_stale(
+    db_session: Session, doc_ids: list[str], opensearch_index: OpenSearchDocumentIndex
+) -> None:
+    update_mock = MagicMock(side_effect=ConnectionError("no index"))
+    with patch.object(opensearch_index, "update", update_mock):
+        result = _sync(opensearch_index, doc_ids)
+
+    assert result.failed()
+    assert (
+        update_mock.call_count
+        == MAX_TRIES + sync_tasks.METADATA_SYNC_MAX_FAILURES_IN_ROW
+    )
+    assert all(row.last_synced is None for row in _rows(db_session, doc_ids).values())
+
+
+class _StubIndex:
+    """Holds the boost of each document. `before_write` runs between the read of
+    the metadata and the write."""
+
+    def __init__(self) -> None:
+        self.boosts: dict[str, float | None] = {}
+        self.before_write: list[Callable[[], None]] = []
+        self.after_write: list[Callable[[], None]] = []
+
+    def update(self, requests: list[MetadataUpdateRequest]) -> None:
+        before = self.before_write.pop(0) if self.before_write else None
+        after = self.after_write.pop(0) if self.after_write else None
+        if before:
+            before()
+        for request in requests:
+            self.boosts[request.document_ids[0]] = request.boost
+        if after:
+            after()
+
+
+def _is_stale(db_session: Session, doc_id: str) -> bool:
+    row = _rows(db_session, [doc_id])[doc_id]
+    if row.last_modified is None:
+        raise RuntimeError("last_modified is not nullable")
+    return row.last_synced is None or row.last_modified > row.last_synced
+
+
+@pytest.mark.parametrize("late_writer_stamps_first", [True, False])
+def test_a_late_write_of_an_overlapping_sync_leaves_the_document_stale(
+    db_session: Session, doc_ids: list[str], late_writer_stamps_first: bool
+) -> None:
+    """The late sync reads boost 5. The boost changes to 9, and a second sync
+    reads and writes 9. Then the late sync writes 5 again."""
+    doc_id = doc_ids[0]
+    index = _StubIndex()
+    second_wrote, late_done = threading.Event(), threading.Event()
+
+    def _second_sync() -> None:
+        sync_tasks._sync_documents_metadata([doc_id])
+
+    second = threading.Thread(target=copy_context().run, args=(_second_sync,))
+
+    def _change_and_start_second_sync() -> None:
+        with get_session_with_current_tenant() as other_session:
+            other_session.execute(
+                update(DbDocument)
+                .where(DbDocument.id == doc_id)
+                .values(boost=9, last_modified=later_last_modified())
+            )
+            other_session.commit()
+        second.start()
+        assert second_wrote.wait(30)
+        if not late_writer_stamps_first:
+            second.join(30)
+
+    def _second_has_written() -> None:
+        second_wrote.set()
+        if late_writer_stamps_first:
+            assert late_done.wait(30)
+
+    # The late sync takes the first entries, the second sync the next ones.
+    index.before_write = [_change_and_start_second_sync, lambda: None]
+    index.after_write = [lambda: None, _second_has_written]
+    with patch.object(sync_tasks, "get_default_document_index", return_value=index):
+        sync_tasks._sync_documents_metadata([doc_id])
+        late_done.set()
+        second.join(30)
+        assert index.boosts[doc_id] == 5
+        assert _is_stale(db_session, doc_id)
+
+        # The next sync has no overlap, so it is the last one.
+        sync_tasks._sync_documents_metadata([doc_id])
+    assert index.boosts[doc_id] == 9
+    assert not _is_stale(db_session, doc_id)
+
+
+@pytest.mark.parametrize("names_the_document", [True, False])
+def test_a_sync_that_gives_up_leaves_the_document_stale(
+    db_session: Session, doc_ids: list[str], names_the_document: bool
+) -> None:
+    """The failed write can have changed some chunks after another sync wrote and
+    stamped the document."""
+    doc_id = doc_ids[0]
+    index = _StubIndex()
+
+    def _other_sync_then_fail(_requests: Any) -> None:
+        with patch.object(sync_tasks, "get_default_document_index", return_value=index):
+            sync_tasks._sync_documents_metadata([doc_id])
+        if names_the_document:
+            raise DocumentUpdateFailedError([doc_id], [])
+        raise ConnectionError("no index")
+
+    failing = MagicMock()
+    failing.update.side_effect = _other_sync_then_fail
+    with patch.object(sync_tasks, "get_default_document_index", return_value=failing):
+        result = sync_tasks.document_index_metadata_sync_task.apply(
+            kwargs={"document_ids": [doc_id], "tenant_id": TENANT_ID}
+        )
+
+    assert result.failed()
+    assert _is_stale(db_session, doc_id)
+
+
+@pytest.mark.parametrize("names_the_document", [True, False])
+def test_each_failed_try_marks_the_document_before_its_retry(
+    db_session: Session, doc_ids: list[str], names_the_document: bool
+) -> None:
+    """The failed write can have changed some chunks after another sync stamped the
+    document, and the retry can be lost. A retry that succeeds clears the mark."""
+    doc_id = doc_ids[0]
+    index = _StubIndex()
+    error = (
+        DocumentUpdateFailedError([doc_id], [])
+        if names_the_document
+        else ConnectionError("no index")
+    )
+
+    def _other_sync_then_fail(_requests: Any) -> None:
+        with patch.object(sync_tasks, "get_default_document_index", return_value=index):
+            sync_tasks._sync_documents_metadata([doc_id])
+        assert not _is_stale(db_session, doc_id)
+        raise error
+
+    failing = MagicMock()
+    failing.update.side_effect = _other_sync_then_fail
+    task = MagicMock(max_retries=3)
+    task.request.retries = 0
+    task.retry.side_effect = Retry()
+    with (
+        patch.object(sync_tasks, "get_default_document_index", return_value=failing),
+        pytest.raises(Retry),
+    ):
+        sync_tasks._run_metadata_sync(task, [doc_id], TENANT_ID)
+    assert _is_stale(db_session, doc_id)
+
+    task.request.retries = 1
+    with patch.object(sync_tasks, "get_default_document_index", return_value=index):
+        assert sync_tasks._run_metadata_sync(task, [doc_id], TENANT_ID)
+    assert not _is_stale(db_session, doc_id)
+
+
+def test_a_mark_that_fails_does_not_stop_the_retry(doc_ids: list[str]) -> None:
+    task = MagicMock(max_retries=3)
+    task.request.retries = 0
+    task.retry.side_effect = Retry()
+    failing = MagicMock()
+    failing.update.side_effect = ConnectionError("no index")
+    with (
+        patch.object(sync_tasks, "get_default_document_index", return_value=failing),
+        patch.object(
+            sync_tasks,
+            "mark_document_ids_for_sync__no_commit",
+            side_effect=ConnectionError("no database"),
+        ),
+        pytest.raises(Retry),
+    ):
+        sync_tasks._run_metadata_sync(task, doc_ids, TENANT_ID)
+    task.retry.assert_called_once()
+
+
+def test_change_during_the_write_and_missing_chunks(
+    db_session: Session,
+    doc_ids: list[str],
+    opensearch_index: OpenSearchDocumentIndex,
+) -> None:
+    changed_id, no_count_id, missing_chunk_id, _ = doc_ids
+    db_session.execute(
+        update(DbDocument).where(DbDocument.id == no_count_id).values(chunk_count=None)
+    )
+    db_session.execute(
+        update(DbDocument)
+        .where(DbDocument.id == missing_chunk_id)
+        .values(chunk_count=CHUNKS_PER_DOC + 1)
+    )
+    db_session.commit()
+    real_update = opensearch_index.update
+
+    def _change_then_update(requests: Any, **kwargs: Any) -> None:
+        with get_session_with_current_tenant() as other_session:
+            other_session.execute(
+                update(DbDocument)
+                .where(DbDocument.id == changed_id)
+                .values(last_modified=datetime.now(timezone.utc))
+            )
+            other_session.commit()
+        real_update(requests, **kwargs)
+
+    with patch.object(opensearch_index, "update", side_effect=_change_then_update):
+        result = _sync(opensearch_index, doc_ids)
+
+    assert result.successful(), result.traceback
+    rows = _rows(db_session, doc_ids)
+    assert rows[changed_id].last_synced is None
+    for doc_id in doc_ids[1:]:
+        assert rows[doc_id].last_synced == rows[doc_id].last_modified
+
+
+def test_documents_missing_from_the_future_index_are_deferred(
+    db_session: Session,
+    doc_ids: list[str],
+    opensearch_index: OpenSearchDocumentIndex,
+) -> None:
+    missing_id = doc_ids[0]
+    secondary = MagicMock()
+    secondary.update.side_effect = client_module.OpenSearchDocumentMissingError(
+        ["chunk"], [missing_id]
+    )
+    document_index = OpenSearchIndexPair(
+        primary=opensearch_index, secondary=secondary, secondary_embedding_dim=8
+    )
+    with patch.object(
+        sync_tasks, "get_default_document_index", return_value=document_index
+    ):
+        result = sync_tasks.document_index_metadata_sync_task.apply(
+            kwargs={"document_ids": doc_ids, "tenant_id": TENANT_ID}
+        )
+
+    assert result.successful(), result.traceback
+    for doc_id, row in _rows(db_session, doc_ids).items():
+        assert row.last_synced == row.last_modified
+        assert row.secondary_only_sync_pending is (doc_id == missing_id)
+
+
+@pytest.fixture
+def one_connection() -> Generator[Engine, None, None]:
+    """The pool of a primary worker with one thread and no overflow."""
+    engine = create_engine(
+        SqlEngine.get_engine().url, pool_size=1, max_overflow=0, pool_timeout=2
+    )
+    with patch.object(SqlEngine, "_engine", engine):
+        yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def document_set(
+    db_session: Session, pair: ConnectorCredentialPair, doc_ids: list[str]
+) -> Generator[RedisDocumentSet, None, None]:
+    """A changed document set with documents that are not stale."""
+    row = DocumentSet(name=f"batch-sync-{uuid4().hex[:8]}", is_up_to_date=False)
+    db_session.add(row)
+    db_session.flush()
+    db_session.add(
+        DocumentSet__ConnectorCredentialPair(
+            document_set_id=row.id, connector_credential_pair_id=pair.id
+        )
+    )
+    db_session.execute(
+        update(DbDocument)
+        .where(DbDocument.id.in_(doc_ids))
+        .values(last_synced=DbDocument.last_modified)
+    )
+    db_session.commit()
+    set_id = row.id
+    redis_set = RedisDocumentSet(TENANT_ID, set_id)
+    try:
+        yield redis_set
+    finally:
+        redis_set.reset()
+        db_session.rollback()
+        db_session.query(SyncRecord).filter(
+            SyncRecord.entity_id == set_id,
+            SyncRecord.sync_type == SyncType.DOCUMENT_SET,
+        ).delete(synchronize_session=False)
+        for model, column in (
+            (
+                DocumentSet__ConnectorCredentialPair,
+                DocumentSet__ConnectorCredentialPair.document_set_id,
+            ),
+            (DocumentSet, DocumentSet.id),
+        ):
+            db_session.query(model).filter(column == set_id).delete(
+                synchronize_session=False
+            )
+        db_session.commit()
+
+
+def test_a_document_set_marks_its_documents_and_queues_batches(
+    doc_ids: list[str], document_set: RedisDocumentSet, one_connection: Engine
+) -> None:
+    """The documents are stale before their task exists: the set is marked synced
+    even when a task fails. The dispatch works with one database connection and
+    gives it back before each send."""
+    stale_when_sent: list[bool] = []
+    pool = cast(QueuePool, one_connection.pool)
+    connections_when_sent: list[int] = []
+
+    def _send_task(*_: Any, **options: Any) -> None:
+        connections_when_sent.append(pool.checkedout())
+        with get_session_with_current_tenant() as other_session:
+            rows = _rows(other_session, options["kwargs"]["document_ids"]).values()
+            stale_when_sent.extend(
+                bool(
+                    row.last_modified
+                    and row.last_synced
+                    and row.last_modified > row.last_synced
+                )
+                for row in rows
+            )
+
+    celery_app = MagicMock()
+    celery_app.send_task.side_effect = _send_task
+    lock = MagicMock()
+    redis_client = get_redis_client(tenant_id=TENANT_ID)
+    with (
+        patch.object(redis_metadata_sync, "DOCUMENT_METADATA_SYNC_BATCH_SIZE", 3),
+        get_session_with_current_tenant() as session,
+    ):
+        num_docs = sync_tasks.try_generate_document_set_sync_tasks(
+            celery_app,
+            int(document_set._id),
+            session,
+            redis_client,
+            lock,
+            TENANT_ID,
+        )
+
+    calls = celery_app.send_task.call_args_list
+    assert num_docs == document_set.payload == len(doc_ids)
+    assert [call.kwargs["kwargs"]["document_ids"] for call in calls] == [
+        doc_ids[:3],
+        doc_ids[3:],
+    ]
+    assert connections_when_sent == [0, 0]
+    # One before the read, and one after it: the read can outlast the lease.
+    assert lock.reacquire.call_count == 2
+    assert stale_when_sent == [True] * len(doc_ids)
+    assert redis_client.scard(document_set.taskset_key) == len(calls)
+    for call in calls:
+        assert call.args == (OnyxCeleryTask.DOCUMENT_INDEX_METADATA_SYNC_TASK,)
+        assert call.kwargs["queue"] == OnyxCeleryQueues.VESPA_METADATA_SYNC
+        assert call.kwargs["priority"] == OnyxCeleryPriority.MEDIUM
+        assert call.kwargs["expires"] is None
+        assert call.kwargs["kwargs"]["tenant_id"] == TENANT_ID
+
+
+@pytest.mark.usefixtures("doc_ids")
+def test_the_stale_check_sends_with_no_connection_held(one_connection: Engine) -> None:
+    pool = cast(QueuePool, one_connection.pool)
+    connections_when_sent: list[int] = []
+    celery_app = MagicMock()
+    celery_app.send_task.side_effect = lambda *_, **__: connections_when_sent.append(
+        pool.checkedout()
+    )
+    with get_session_with_current_tenant() as session:
+        num_docs = generate_document_sync_tasks(
+            MagicMock(), 3, celery_app, session, MagicMock(), TENANT_ID
+        )
+
+    assert num_docs == 3
+    assert connections_when_sent
+    assert set(connections_when_sent) == {0}
+
+
+def test_a_batch_does_not_deadlock_with_links_in_another_order(
+    db_session: Session, doc_ids: list[str]
+) -> None:
+    """The foreign key check of a new link locks the document row. The batch locks
+    the first document, then the last. The other transaction links the last, then
+    the first."""
+    first_id, last_id = doc_ids[0], doc_ids[-1]
+    other_pair = make_cc_pair(db_session)
+
+    def _mark_batch() -> None:
+        with get_session_with_current_tenant() as batch_session:
+            mark_document_ids_for_sync__no_commit(batch_session, [first_id, last_id])
+            batch_session.commit()
+
+    def _link(session: Session, doc_id: str) -> None:
+        session.add(
+            DocumentByConnectorCredentialPair(
+                id=doc_id,
+                connector_id=other_pair.connector_id,
+                credential_id=other_pair.credential_id,
+                has_been_indexed=False,
+            )
+        )
+        session.flush()
+
+    try:
+        with (
+            ThreadPoolExecutor(max_workers=1) as executor,
+            get_session_with_current_tenant() as link_session,
+        ):
+            _link(link_session, last_id)
+            batch = executor.submit(copy_context().run, _mark_batch)
+            # Ends at once, or waits for the link and holds the first document.
+            wait([batch], timeout=2)
+            _link(link_session, first_id)
+            link_session.commit()
+            batch.result(timeout=30)
+    finally:
+        cleanup_cc_pair(db_session, other_pair)
+
+
+def _upsert_rows(
+    session: Session, _pair: ConnectorCredentialPair, ids: list[str]
+) -> None:
+    upsert_documents(
+        session,
+        [
+            DocumentMetadata(
+                connector_id=_pair.connector_id,
+                credential_id=_pair.credential_id,
+                document_id=doc_id,
+                semantic_identifier=doc_id,
+                first_link="link",
+            )
+            for doc_id in ids
+        ],
+    )
+
+
+def _link_rows(session: Session, pair: ConnectorCredentialPair, ids: list[str]) -> None:
+    upsert_document_by_connector_credential_pair(
+        session, pair.connector_id, pair.credential_id, ids
+    )
+
+
+def _mark_rows(
+    session: Session, _pair: ConnectorCredentialPair, ids: list[str]
+) -> None:
+    mark_documents_for_sync__no_commit(
+        session, select(DbDocument.id).where(DbDocument.id.in_(ids))
+    )
+
+
+def _clear_rows(
+    session: Session, _pair: ConnectorCredentialPair, ids: list[str]
+) -> None:
+    _update_documents__no_commit(
+        session,
+        select(DbDocument.id).where(DbDocument.id.in_(ids)),
+        {"content_hash": None},
+        skip_locked=False,
+    )
+
+
+@pytest.mark.parametrize("write", [_upsert_rows, _link_rows, _mark_rows, _clear_rows])
+def test_a_batch_does_not_deadlock_with_other_writers_of_its_rows(
+    db_session: Session,
+    pair: ConnectorCredentialPair,
+    write: Callable[[Session, ConnectorCredentialPair, list[str]], None],
+) -> None:
+    """The batch holds the first row and still needs the last one. A writer that
+    takes the rows in table order would hold the last one and wait for the first."""
+    prefix = f"lock-order-{uuid4().hex[:8]}"
+    first_id, last_id = f"{prefix}-a", f"{prefix}-z"
+    # The table holds the last id first.
+    db_session.execute(
+        insert(DbDocument),
+        [
+            {"id": doc_id, "semantic_id": doc_id, "chunk_count": 1}
+            for doc_id in (last_id, first_id)
+        ],
+    )
+    db_session.commit()
+    writer_pid: Future[int] = Future()
+
+    def _write() -> None:
+        with get_session_with_current_tenant() as session:
+            writer_pid.set_result(session.scalar(select(func.pg_backend_pid())) or 0)
+            # The plan of a long id list, for two ids.
+            session.execute(text("SET LOCAL enable_indexscan = off"))
+            session.execute(text("SET LOCAL enable_indexonlyscan = off"))
+            write(session, pair, [last_id, first_id])
+            session.commit()
+
+    def _writer_waits() -> bool:
+        with get_session_with_current_tenant() as session:
+            return bool(
+                session.scalar(
+                    select(
+                        func.cardinality(func.pg_blocking_pids(writer_pid.result(30)))
+                    )
+                )
+            )
+
+    try:
+        with (
+            ThreadPoolExecutor(max_workers=1) as executor,
+            get_session_with_current_tenant() as batch_session,
+        ):
+            mark_document_ids_for_sync__no_commit(batch_session, [first_id])
+            writer = executor.submit(copy_context().run, _write)
+            deadline = time.monotonic() + 30
+            while not _writer_waits() and time.monotonic() < deadline:
+                wait([writer], timeout=0.05)
+            mark_document_ids_for_sync__no_commit(batch_session, [first_id, last_id])
+            batch_session.commit()
+            writer.result(timeout=30)
+    finally:
+        db_session.rollback()
+        db_session.query(DocumentByConnectorCredentialPair).filter(
+            DocumentByConnectorCredentialPair.id.in_([first_id, last_id])
+        ).delete(synchronize_session=False)
+        db_session.query(DbDocument).filter(
+            DbDocument.id.in_([first_id, last_id])
+        ).delete(synchronize_session=False)
+        db_session.commit()
+
+
+@pytest.mark.parametrize("waiting_tasks", [0, 1])
+def test_a_sync_with_lost_tasks_drops_its_fence(
+    document_set: RedisDocumentSet, waiting_tasks: int
+) -> None:
+    """The fence of a killed worker's tasks must not stop the next change of the
+    set until the broker sends the tasks again."""
+    redis_client = get_redis_client(tenant_id=TENANT_ID)
+    redis_client.sadd(document_set.taskset_key, "lost-1", "lost-2")
+    document_set.set_fence(1000)
+    broker = MagicMock()
+    broker.llen.return_value = waiting_tasks
+    clock = MagicMock(return_value=1_000_000.0)
+    lock = MagicMock()
+
+    def _reset() -> bool:
+        return reset_stalled_metadata_sync(
+            redis_client,
+            broker,
+            fence_key=document_set.fence_key,
+            taskset_key=document_set.taskset_key,
+            lock=lock,
+        )
+
+    with patch.object(document_sync.time, "time", clock):
+        assert not _reset()
+        # One task ends, which starts the time again.
+        clock.return_value += METADATA_SYNC_STALL_SECONDS
+        redis_client.srem(document_set.taskset_key, "lost-1")
+        assert not _reset()
+        clock.return_value += METADATA_SYNC_STALL_SECONDS - 1
+        assert not _reset()
+        clock.return_value += 1
+        if waiting_tasks == 0:
+            # Another beat took the lock after the checks. Its new tasks must stay.
+            lock.reacquire.side_effect = LockNotOwnedError("lost")
+            with pytest.raises(LockNotOwnedError):
+                _reset()
+            assert document_set.fenced
+            assert redis_client.scard(document_set.taskset_key) == 1
+            lock.reacquire.side_effect = None
+        assert _reset() is (waiting_tasks == 0)
+
+    assert document_set.fenced is (waiting_tasks > 0)
+
+
+def test_large_documents_are_read_in_parts_of_bounded_memory(
+    db_session: Session, doc_ids: list[str], opensearch_index: OpenSearchDocumentIndex
+) -> None:
+    large_id = doc_ids[1]
+    db_session.execute(
+        update(DbDocument)
+        .where(DbDocument.id == large_id)
+        .values(external_user_emails=[f"u{i}@example.com" for i in range(1000)])
+    )
+    db_session.commit()
+    parts: list[set[str]] = []
+    real_update = opensearch_index.update
+
+    def _update(requests: Any, **kwargs: Any) -> None:
+        parts.append({request.document_ids[0] for request in requests})
+        real_update(requests, **kwargs)
+
+    limit = 1000 * sync_tasks._METADATA_ENTRY_BYTES
+    with (
+        patch.object(sync_tasks, "METADATA_SYNC_MAX_BYTES", limit),
+        patch.object(opensearch_index, "update", side_effect=_update),
+    ):
+        result = _sync(opensearch_index, doc_ids)
+
+    assert result.successful(), result.traceback
+    assert {large_id} in parts
+    assert set().union(*parts) == set(doc_ids)
+    assert all(
+        row.last_synced == row.last_modified
+        for row in _rows(db_session, doc_ids).values()
+    )
+
+
+def test_a_message_of_the_previous_release_still_syncs(
+    db_session: Session, doc_ids: list[str], opensearch_index: OpenSearchDocumentIndex
+) -> None:
+    document_index = OpenSearchIndexPair(primary=opensearch_index, secondary=None)
+    with patch.object(
+        sync_tasks, "get_default_document_index", return_value=document_index
+    ):
+        result = sync_tasks.document_index_metadata_sync_task.apply(
+            kwargs={"document_id": doc_ids[0], "tenant_id": TENANT_ID}
+        )
+    assert result.successful(), result.traceback
+    row = _rows(db_session, doc_ids)[doc_ids[0]]
+    assert row.last_synced == row.last_modified
