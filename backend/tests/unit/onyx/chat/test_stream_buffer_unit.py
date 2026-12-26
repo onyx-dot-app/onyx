@@ -362,8 +362,10 @@ def test_concurrent_delivery_keeps_reader_and_cache_order(
         placement=Placement(turn_index=0), obj=OverallStop(stop_reason="second")
     )
 
-    def hold_first(item: Packet | StreamingError | _StreamStatus) -> None:
-        publish(item)
+    def hold_first(
+        item: Packet | StreamingError | _StreamStatus, *, is_short: bool = False
+    ) -> None:
+        publish(item, is_short=is_short)
         if item is first:
             first_entered.set()
             assert release_first.wait(2)

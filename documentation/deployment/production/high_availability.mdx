@@ -166,7 +166,7 @@ webserver:
 
 ## Long-running requests
 
-Each chat stream holds one thread of the API threadpool until it ends. Deep research and code execution can hold a thread for many minutes. When all threads are busy, new requests wait in a queue.
+A streamed chat uses a thread of the API threadpool only while Onyx prepares the turn or sends output. It holds no thread while it waits for the model or a tool. A chat request with `stream: false` holds one thread until its answer is complete, which can take many minutes. When all threads are busy, new requests wait in a queue.
 
 | Key | Default | Effect |
 | --- | --- | --- |

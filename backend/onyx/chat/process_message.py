@@ -1995,11 +1995,15 @@ def _stream_chat_turn(
     response_future: Future[ChatResponseOutcome] | None = None,
     query_observation: QueryObservation | None = None,
     approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
+    reader_future: Future[ChatStream] | None = None,
 ) -> AnswerStream:
     """Prepare one request, then read its independently owned agent stream.
 
     When the turn ends, it starts the chat's queued work, such as a response
     whose approvals were decided while it handed off.
+
+    `reader_future` gets the turn's reader when the turn starts. An HTTP body
+    asks the reader whether a read would wait.
     """
     setup: ChatTurnSetup | None = None
     stream: ChatStream | None = None
@@ -2036,6 +2040,8 @@ def _stream_chat_turn(
             if setup.incognito_record_mode is None
             else None,
         )
+        if reader_future is not None:
+            reader_future.set_result(stream)
         yield from stream
     except Exception as error:
         if isinstance(error, OnyxError):
@@ -2074,6 +2080,7 @@ def handle_stream_message_objects(
     response_future: Future[ChatResponseOutcome] | None = None,
     query_observation: QueryObservation | None = None,
     approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
+    reader_future: Future[ChatStream] | None = None,
 ) -> AnswerStream:
     """Single-model streaming entrypoint. For multi-model comparison, use ``handle_multi_model_stream``.
 
@@ -2094,6 +2101,7 @@ def handle_stream_message_objects(
         response_future=response_future,
         query_observation=query_observation,
         approval_mode=approval_mode,
+        reader_future=reader_future,
     )
 
 
@@ -2109,6 +2117,7 @@ def handle_multi_model_stream(
     request_headers: Mapping[str, str] | None = None,
     query_observation: QueryObservation | None = None,
     approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
+    reader_future: Future[ChatStream] | None = None,
 ) -> AnswerStream:
     """Stream independent responses from two or three selected models."""
     n_models = len(llm_overrides)
@@ -2136,6 +2145,7 @@ def handle_multi_model_stream(
         mcp_headers=mcp_headers,
         request_headers=request_headers,
         approval_mode=approval_mode,
+        reader_future=reader_future,
     )
 
 
