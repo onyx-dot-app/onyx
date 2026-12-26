@@ -7900,6 +7900,8 @@ class UsageReport(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     report_name: Mapped[str] = mapped_column(ForeignKey("file_record.file_id"))
+    # The name that an admin gave the report. None shows the period.
+    display_name: Mapped[str | None] = mapped_column(String, nullable=True)
 
     # if None, report was auto-generated
     requestor_user_id: Mapped[UUID | None] = mapped_column(

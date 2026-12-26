@@ -4,17 +4,21 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Response
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.usage_export import (
     UsageReportMetadata,
+    delete_usage_report,
     get_all_usage_reports,
     get_usage_report_data,
     register_usage_report_job,
+    rename_usage_report,
+    usage_report_download_name,
 )
 from ee.onyx.server.reporting.usage_export_models import (
     USAGE_REPORT_MEDIA_TYPE,
+    USAGE_REPORT_NAME_MAX_LENGTH,
     UsageReportJob,
 )
 from onyx.auth.permissions import require_permission
@@ -61,6 +65,19 @@ def fetch_usage_report_jobs(
             db_session, OnyxCeleryTask.GENERATE_USAGE_REPORT_TASK
         )
     ]
+
+
+class UsageReportName(BaseModel):
+    """The name that an admin gives a report. Blank means no name."""
+
+    display_name: str | None = Field(
+        default=None, max_length=USAGE_REPORT_NAME_MAX_LENGTH
+    )
+
+    @field_validator("display_name")
+    @classmethod
+    def _blank_is_none(cls, value: str | None) -> str | None:
+        return (value.strip() or None) if value else None
 
 
 class GenerateUsageReportParams(BaseModel):
@@ -114,12 +131,13 @@ def generate_report(
 def read_usage_report(
     report_name: str,
     user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
-    db_session: Session = Depends(get_session),  # noqa: ARG001
+    db_session: Session = Depends(get_session),
 ) -> Response:
     try:
         file = get_usage_report_data(report_name)
     except (ValueError, RuntimeError) as e:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, str(e))
+    download_name = usage_report_download_name(db_session, report_name)
     emit_audit_event(
         AuditAction.EXPORT_USAGE_REPORT,
         AuditOutcome.SUCCESS,
@@ -139,8 +157,36 @@ def read_usage_report(
         content=iterfile(),
         media_type=USAGE_REPORT_MEDIA_TYPE,
         headers={
-            "Content-Disposition": build_content_disposition("attachment", report_name)
+            "Content-Disposition": build_content_disposition(
+                "attachment", download_name
+            )
         },
+    )
+
+
+@router.patch("/admin/usage-report/{report_name}", status_code=204)
+def rename_report(
+    report_name: str,
+    params: UsageReportName,
+    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    rename_usage_report(db_session, report_name, params.display_name)
+
+
+@router.delete("/admin/usage-report/{report_name}", status_code=204)
+def delete_report(
+    report_name: str,
+    user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    delete_usage_report(db_session, report_name)
+    emit_audit_event(
+        AuditAction.USAGE_REPORT_DELETE,
+        AuditOutcome.SUCCESS,
+        actor=actor_from_user(user),
+        resource_type="usage_report",
+        resource_id=report_name,
     )
 
 

@@ -35,8 +35,14 @@ class UserSkeleton(BaseModel):
     is_active: bool
 
 
+# The longest name that an admin can give a report.
+USAGE_REPORT_NAME_MAX_LENGTH = 100
+
+
 class UsageReportMetadata(BaseModel):
     report_name: str
+    # The name that an admin gave the report. None shows the period.
+    display_name: str | None
     requestor: str | None
     time_created: datetime
     period_from: datetime | None  # None = All time

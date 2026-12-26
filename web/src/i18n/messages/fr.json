@@ -786,27 +786,15 @@
         "title": "Commentaires"
       },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "Choisissez la fin de la période"
-          },
-          "pickStart": {
-            "label": "Choisissez le début de la période"
-          }
-        },
         "empty": {
           "description": "Aucun rapport pour l'instant. Choisissez une période et générez votre premier rapport."
         },
         "generateButton": {
           "label": "Générer un rapport",
-          "pendingLabel": "Génération…"
+          "pendingTooltip": "Un rapport est en cours de génération. Attendez qu'il soit prêt."
         },
         "listError": {
           "title": "Échec du chargement des rapports d'utilisation."
-        },
-        "pendingRow": {
-          "slowDescription": "Toujours en cours. Vous pouvez quitter cette page ; le rapport apparaîtra ici.",
-          "title": "Préparation du rapport…"
         },
         "period": {
           "allTime": {
@@ -836,12 +824,17 @@
           },
           "systemRequestor": {
             "label": "système"
+          },
+          "deleteButton": {
+            "tooltip": "Supprimer le rapport",
+            "ariaLabel": "Supprimer le rapport pour {label}"
           }
         },
         "toasts": {
-          "ready": "Rapport d'utilisation prêt.",
           "startFailed": "Échec du lancement de la génération du rapport : {message}",
-          "unknownError": "erreur inconnue"
+          "unknownError": "erreur inconnue",
+          "renameFailed": "Impossible de renommer le rapport.",
+          "deleteFailed": "Impossible de supprimer le rapport."
         },
         "failedRow": {
           "title": "La génération du rapport a échoué",
@@ -849,6 +842,22 @@
         },
         "search": {
           "item": "rapports"
+        },
+        "delete": {
+          "confirm": {
+            "title": "Supprimer le rapport",
+            "description": "{name} et son fichier ZIP seront supprimés. Cette action est irréversible.",
+            "submit": "Supprimer",
+            "submitting": "Suppression…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "Choisissez la fin de la période"
+          },
+          "pickStart": {
+            "label": "Choisissez le début de la période"
+          }
         }
       },
       "slackChannelChart": {

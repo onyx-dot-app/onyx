@@ -22,6 +22,13 @@
   @apply min-w-0;
 }
 
+/* The lines that stand in for the title (20px) and the description (16px).
+   The title slot has its natural width, so the lines need one of their own. */
+.opal-attachment-item-button-loading {
+  @apply flex max-w-full flex-col;
+  width: 12rem;
+}
+
 .opal-attachment-item-button-tile {
   @apply flex shrink-0 items-center justify-center overflow-hidden;
   height: var(--spacing-block-36);

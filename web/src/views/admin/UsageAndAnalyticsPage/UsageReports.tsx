@@ -19,32 +19,36 @@ import {
   Dropdown,
   MessageCard,
   Text,
+  useCreateModal,
   type DropdownMenuItem,
   type DropdownView,
 } from "@opal/components";
 import { useSearchableGrid } from "@opal/hooks";
-import { Section, toast } from "@opal/layouts";
+import { ConfirmationModalLayout, Section, toast } from "@opal/layouts";
 import { PageLoader } from "@opal/loaders";
 import {
   SvgCalendar,
   SvgChevronLeft,
   SvgDownload,
   SvgDownloadCloud,
+  SvgNotificationBubble,
   SvgSpreadsheetFile,
+  SvgTrash,
   SvgX,
 } from "@opal/icons";
 import { humanReadableFormat, humanReadableFormatWithTime } from "@opal/time";
 import { GridSearchInput, SearchableListBody } from "@/lib/common/components";
-import { downloadFile } from "@/lib/download";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { UsageReport } from "@/app/ee/admin/usage-and-analytics/types";
+import type { UsageReportMetadata } from "@onyx-ai/shared/api";
 import {
   ReportPeriod,
   UsageReportJob,
 } from "@/views/admin/UsageAndAnalyticsPage/types";
 import {
+  deleteUsageReport,
   generateUsageReport,
+  renameUsageReport,
   usageReportDownloadUrl,
 } from "@/views/admin/UsageAndAnalyticsPage/svc";
 
@@ -60,53 +64,78 @@ function isOpen(job: UsageReportJob): boolean {
 }
 
 function periodLabel(
-  report: UsageReport,
+  report: UsageReportMetadata,
   allTimeLabel: string,
   locale: string
 ): string {
   return report.period_from
     ? `${humanReadableFormat(report.period_from, locale)} – ${humanReadableFormat(
-        report.period_to!,
+        report.period_to ?? report.period_from,
         locale
       )}`
     : allTimeLabel;
 }
 
+/** A report that still builds: the row of a report, with no text yet. */
 function PendingReportRow() {
-  const t = useTranslations("admin.analytics");
   return (
     <AttachmentItemButton
+      loading
       prominence="secondary"
-      icon={SvgSpreadsheetFile}
-      title={t("reports.pendingRow.title")}
-      description={t("reports.pendingRow.slowDescription")}
-      rightChildren={
-        <IconLoader
-          size={16}
-          className="shrink-0 animate-spin stroke-text-03 motion-reduce:animate-none"
-        />
-      }
+      icon={IconLoader}
       data-testid="pending-report-row"
     />
   );
 }
 
-function requestorOf(report: UsageReport, systemLabel: string): string {
+function requestorOf(report: UsageReportMetadata, systemLabel: string): string {
   return report.requestor ?? systemLabel;
 }
 
 interface ReportRowProps {
-  report: UsageReport;
+  report: UsageReportMetadata;
   justArrived: boolean;
 }
 
-/** A finished report. A click on the row or on its button downloads it. */
+/**
+ * A finished report. Its download button saves the ZIP, its title takes a
+ * name, and its trash button deletes the report. The row itself does nothing.
+ */
 function ReportRow({ report, justArrived }: ReportRowProps) {
   const t = useTranslations("admin.analytics");
   const locale = useLocale();
-  const label = periodLabel(report, t("reports.period.allTime.label"), locale);
+  const { mutate } = useSWRConfig();
+  const deleteModal = useCreateModal();
+  const [deleting, setDeleting] = useState(false);
+  const period = periodLabel(report, t("reports.period.allTime.label"), locale);
+  const label = report.display_name ?? period;
   const downloadLabel = t("reports.row.downloadButton.ariaLabel", { label });
   const downloadUrl = usageReportDownloadUrl(report.report_name);
+
+  async function rename(next: string) {
+    try {
+      await renameUsageReport(report.report_name, next);
+      await mutate(SWR_KEYS.usageReport);
+    } catch (error) {
+      console.error("Failed to rename the usage report:", error);
+      toast.error(t("reports.toasts.renameFailed"));
+    }
+  }
+
+  async function remove() {
+    setDeleting(true);
+    try {
+      await deleteUsageReport(report.report_name);
+      await mutate(SWR_KEYS.usageReport);
+      deleteModal.toggle(false);
+    } catch (error) {
+      console.error("Failed to delete the usage report:", error);
+      toast.error(t("reports.toasts.deleteFailed"));
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   return (
     <div
       className={
@@ -115,10 +144,34 @@ function ReportRow({ report, justArrived }: ReportRowProps) {
           : undefined
       }
     >
+      <deleteModal.Provider>
+        <ConfirmationModalLayout
+          icon={SvgTrash}
+          title={t("reports.delete.confirm.title")}
+          onClose={() => deleteModal.toggle(false)}
+          submit={
+            <Button
+              variant="danger"
+              disabled={deleting}
+              onClick={() => void remove()}
+            >
+              {deleting
+                ? t("reports.delete.confirm.submitting")
+                : t("reports.delete.confirm.submit")}
+            </Button>
+          }
+        >
+          <Text as="p" font="main-ui-body" color="text-05">
+            {t("reports.delete.confirm.description", { name: label })}
+          </Text>
+        </ConfirmationModalLayout>
+      </deleteModal.Provider>
       <AttachmentItemButton
         prominence="secondary"
         icon={SvgSpreadsheetFile}
         title={label}
+        editable
+        onTitleChange={rename}
         description={t("reports.row.description", {
           requestor: requestorOf(
             report,
@@ -126,22 +179,41 @@ function ReportRow({ report, justArrived }: ReportRowProps) {
           ),
           time: humanReadableFormatWithTime(report.time_created, locale),
         })}
-        aria-label={downloadLabel}
-        onClick={() => downloadFile(report.report_name, { url: downloadUrl })}
-        // Lets the search field and the arrow keys find the row.
+        centerChildren={
+          // The dot of an unread notification: this report arrived while the
+          // admin looked at the list.
+          justArrived ? (
+            <Section alignItems="end">
+              <SvgNotificationBubble size={6} />
+            </Section>
+          ) : undefined
+        }
+        // Lets the search field and the arrow keys find the row's download
+        // button.
         data-usage-report=""
         rightChildren={
-          // The default button size is as tall as the action slot. The row
-          // does the same, so the row is the tab stop.
-          <Button
-            tabIndex={-1}
-            icon={SvgDownload}
-            prominence="tertiary"
-            tooltip={t("reports.row.downloadButton.tooltip")}
-            tooltipSide="end"
-            aria-label={downloadLabel}
-            href={downloadUrl}
-          />
+          // The default button size is as tall as the action slot.
+          <Section flexDirection="row" gap={0} width="fit">
+            <Button
+              icon={SvgDownload}
+              prominence="tertiary"
+              tooltip={t("reports.row.downloadButton.tooltip")}
+              aria-label={downloadLabel}
+              href={downloadUrl}
+              // A file, not a page: without this the router opens the URL.
+              // The server names the file, from the report's name.
+              download
+            />
+            <Button
+              icon={SvgTrash}
+              prominence="tertiary"
+              tooltip={t("reports.row.deleteButton.tooltip")}
+              tooltipSide="end"
+              interaction={deleteModal.isOpen ? "hover" : "rest"}
+              aria-label={t("reports.row.deleteButton.ariaLabel", { label })}
+              onClick={() => deleteModal.toggle(true)}
+            />
+          </Section>
         }
       />
     </div>
@@ -149,16 +221,12 @@ function ReportRow({ report, justArrived }: ReportRowProps) {
 }
 
 interface GenerateReportMenuProps {
+  /** A report that this admin asked for is starting or building. */
   disabled: boolean;
-  pending: boolean;
   onGenerate: (period: ReportPeriod) => void;
 }
 
-function GenerateReportMenu({
-  disabled,
-  pending,
-  onGenerate,
-}: GenerateReportMenuProps) {
+function GenerateReportMenu({ disabled, onGenerate }: GenerateReportMenuProps) {
   const t = useTranslations("admin.analytics");
   const [open, setOpen] = useState(false);
   const calendarRef = useRef<HTMLDivElement>(null);
@@ -297,10 +365,11 @@ function GenerateReportMenu({
           prominence="internal"
           interaction={open ? "active" : "rest"}
           disabled={disabled}
+          tooltip={
+            disabled ? t("reports.generateButton.pendingTooltip") : undefined
+          }
         >
-          {pending
-            ? t("reports.generateButton.pendingLabel")
-            : t("reports.generateButton.label")}
+          {t("reports.generateButton.label")}
         </Button>
       </Dropdown.Trigger>
       <Dropdown.Data
@@ -320,7 +389,7 @@ export default function UsageReports() {
   const search = useSearchableGrid({
     query: rawQuery,
     setQuery,
-    itemSelector: "[data-usage-report]",
+    itemSelector: "[data-usage-report] a",
   });
   const { gridRef } = search;
   const [requesting, setRequesting] = useState(false);
@@ -375,10 +444,14 @@ export default function UsageReports() {
     data: reports,
     error: listError,
     mutate,
-  } = useSWR<UsageReport[]>(SWR_KEYS.usageReport, errorHandlingFetcher, {
-    // Reports load only after a jobs read, from the jobs onSuccess above.
-    revalidateOnMount: false,
-  });
+  } = useSWR<UsageReportMetadata[]>(
+    SWR_KEYS.usageReport,
+    errorHandlingFetcher,
+    {
+      // Reports load only after a jobs read, from the jobs onSuccess above.
+      revalidateOnMount: false,
+    }
+  );
   const listLoading = !reports && !listError;
 
   useEffect(() => {
@@ -393,7 +466,6 @@ export default function UsageReports() {
     if (completed) {
       setRequestedReportId(null);
       setArrivedReportName(completed.report_name);
-      toast.success(t("reports.toasts.ready"));
     } else if (
       jobs?.some(
         (job) => job.report_id === requestedReportId && job.status === "FAILURE"
@@ -451,6 +523,7 @@ export default function UsageReports() {
   // A report matches on its period, its requestor or the time of its request.
   const matchingReports = orderedReports.filter((report) =>
     [
+      report.display_name ?? "",
       periodLabel(report, allTimeLabel, locale),
       requestorOf(report, systemLabel),
       humanReadableFormatWithTime(report.time_created, locale),
@@ -477,7 +550,6 @@ export default function UsageReports() {
           <Section width="fit" shrink={false}>
             <GenerateReportMenu
               disabled={requesting || pending}
-              pending={pending}
               onGenerate={(period) => void requestReport(period)}
             />
           </Section>

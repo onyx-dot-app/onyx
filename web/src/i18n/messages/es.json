@@ -786,27 +786,15 @@
         "title": "Valoraciones"
       },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "Elige el final del periodo"
-          },
-          "pickStart": {
-            "label": "Elige el inicio del periodo"
-          }
-        },
         "empty": {
           "description": "Todavía no hay informes. Elige un periodo y genera el primero."
         },
         "generateButton": {
           "label": "Generar informe",
-          "pendingLabel": "Generando…"
+          "pendingTooltip": "Se está generando un informe. Espera a que esté listo."
         },
         "listError": {
           "title": "No se pudieron cargar los informes de uso."
-        },
-        "pendingRow": {
-          "slowDescription": "Sigue en curso. Puedes salir de esta página; el informe aparecerá aquí.",
-          "title": "Preparando el informe…"
         },
         "period": {
           "allTime": {
@@ -836,12 +824,17 @@
           },
           "systemRequestor": {
             "label": "sistema"
+          },
+          "deleteButton": {
+            "tooltip": "Eliminar informe",
+            "ariaLabel": "Eliminar el informe de {label}"
           }
         },
         "toasts": {
-          "ready": "Informe de uso listo.",
           "startFailed": "No se pudo iniciar la generación del informe: {message}",
-          "unknownError": "error desconocido"
+          "unknownError": "error desconocido",
+          "renameFailed": "No se pudo cambiar el nombre del informe.",
+          "deleteFailed": "No se pudo eliminar el informe."
         },
         "failedRow": {
           "title": "No se pudo generar el informe",
@@ -849,6 +842,22 @@
         },
         "search": {
           "item": "informes"
+        },
+        "delete": {
+          "confirm": {
+            "title": "Eliminar informe",
+            "description": "Se eliminarán {name} y su archivo ZIP. No se puede deshacer.",
+            "submit": "Eliminar",
+            "submitting": "Eliminando…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "Elige el final del periodo"
+          },
+          "pickStart": {
+            "label": "Elige el inicio del periodo"
+          }
         }
       },
       "slackChannelChart": {

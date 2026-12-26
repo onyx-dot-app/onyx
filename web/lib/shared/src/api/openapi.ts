@@ -11655,10 +11655,12 @@ export interface paths {
         get: operations["read_usage_report"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete Report */
+        delete: operations["delete_report"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Rename Report */
+        patch: operations["rename_report"];
         trace?: never;
     };
     "/admin/log-export": {
@@ -27469,6 +27471,8 @@ export interface components {
         UsageReportMetadata: {
             /** Report Name */
             report_name: string;
+            /** Display Name */
+            display_name: string | null;
             /** Requestor */
             requestor: string | null;
             /**
@@ -27480,6 +27484,14 @@ export interface components {
             period_from: string | null;
             /** Period To */
             period_to: string | null;
+        };
+        /**
+         * UsageReportName
+         * @description The name that an admin gives a report. Blank means no name.
+         */
+        UsageReportName: {
+            /** Display Name */
+            display_name?: string | null;
         };
         /**
          * UsageThresholds
@@ -30134,6 +30146,7 @@ export type UsageLimitOverridesPushRequest = components['schemas']['UsageLimitOv
 export type UsageLimitOverridesPushResponse = components['schemas']['UsageLimitOverridesPushResponse'];
 export type UsageReportJob = components['schemas']['UsageReportJob'];
 export type UsageReportMetadata = components['schemas']['UsageReportMetadata'];
+export type UsageReportName = components['schemas']['UsageReportName'];
 export type UsageThresholds = components['schemas']['UsageThresholds'];
 export type UsageType = components['schemas']['UsageType'];
 export type UserAdminAccessUpdateRequest = components['schemas']['UserAdminAccessUpdateRequest'];
@@ -51800,6 +51813,68 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UsageReportName"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

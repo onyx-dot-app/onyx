@@ -786,27 +786,15 @@
         "title": "Feedback"
       },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "Escolha o fim do período"
-          },
-          "pickStart": {
-            "label": "Escolha o início do período"
-          }
-        },
         "empty": {
           "description": "Ainda não há relatórios. Escolha um período e gere o primeiro."
         },
         "generateButton": {
           "label": "Gerar relatório",
-          "pendingLabel": "Gerando…"
+          "pendingTooltip": "Um relatório está sendo gerado. Aguarde até que esteja pronto."
         },
         "listError": {
           "title": "Falha ao carregar os relatórios de uso."
-        },
-        "pendingRow": {
-          "slowDescription": "Ainda em processamento. Você pode sair desta página; o relatório vai aparecer aqui.",
-          "title": "Preparando relatório…"
         },
         "period": {
           "allTime": {
@@ -836,12 +824,17 @@
           },
           "systemRequestor": {
             "label": "sistema"
+          },
+          "deleteButton": {
+            "tooltip": "Excluir relatório",
+            "ariaLabel": "Excluir o relatório de {label}"
           }
         },
         "toasts": {
-          "ready": "Relatório de uso pronto.",
           "startFailed": "Falha ao iniciar a geração do relatório: {message}",
-          "unknownError": "erro desconhecido"
+          "unknownError": "erro desconhecido",
+          "renameFailed": "Não foi possível renomear o relatório.",
+          "deleteFailed": "Não foi possível excluir o relatório."
         },
         "failedRow": {
           "title": "Falha ao gerar o relatório",
@@ -849,6 +842,22 @@
         },
         "search": {
           "item": "relatórios"
+        },
+        "delete": {
+          "confirm": {
+            "title": "Excluir relatório",
+            "description": "{name} e o arquivo ZIP serão excluídos. Não é possível desfazer.",
+            "submit": "Excluir",
+            "submitting": "Excluindo…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "Escolha o fim do período"
+          },
+          "pickStart": {
+            "label": "Escolha o início do período"
+          }
         }
       },
       "slackChannelChart": {

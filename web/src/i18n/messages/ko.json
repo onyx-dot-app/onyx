@@ -786,27 +786,15 @@
         "title": "피드백"
       },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "기간 종료일 선택"
-          },
-          "pickStart": {
-            "label": "기간 시작일 선택"
-          }
-        },
         "empty": {
           "description": "아직 보고서가 없습니다. 기간을 선택하고 첫 보고서를 생성하세요."
         },
         "generateButton": {
           "label": "보고서 생성",
-          "pendingLabel": "생성하는 중…"
+          "pendingTooltip": "보고서를 생성하는 중입니다. 준비될 때까지 기다리세요."
         },
         "listError": {
           "title": "사용량 보고서를 불러오지 못했습니다."
-        },
-        "pendingRow": {
-          "slowDescription": "아직 작업 중입니다. 이 페이지를 벗어나도 되며, 보고서는 여기에 표시됩니다.",
-          "title": "보고서를 준비하는 중…"
         },
         "period": {
           "allTime": {
@@ -836,12 +824,17 @@
           },
           "systemRequestor": {
             "label": "시스템"
+          },
+          "deleteButton": {
+            "tooltip": "보고서 삭제",
+            "ariaLabel": "{label} 보고서 삭제"
           }
         },
         "toasts": {
-          "ready": "사용량 보고서가 준비되었습니다.",
           "startFailed": "보고서 생성을 시작하지 못했습니다: {message}",
-          "unknownError": "알 수 없는 오류"
+          "unknownError": "알 수 없는 오류",
+          "renameFailed": "보고서 이름을 변경하지 못했습니다.",
+          "deleteFailed": "보고서를 삭제하지 못했습니다."
         },
         "failedRow": {
           "title": "보고서 생성 실패",
@@ -849,6 +842,22 @@
         },
         "search": {
           "item": "보고서"
+        },
+        "delete": {
+          "confirm": {
+            "title": "보고서 삭제",
+            "description": "{name}과(와) 해당 ZIP 파일이 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
+            "submit": "삭제",
+            "submitting": "삭제하는 중…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "기간 종료일 선택"
+          },
+          "pickStart": {
+            "label": "기간 시작일 선택"
+          }
         }
       },
       "slackChannelChart": {

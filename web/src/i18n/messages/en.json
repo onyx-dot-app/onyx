@@ -786,27 +786,15 @@
         "title": "Feedback"
       },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "Pick the end of the period"
-          },
-          "pickStart": {
-            "label": "Pick the start of the period"
-          }
-        },
         "empty": {
           "description": "No reports yet. Pick a period and generate your first one."
         },
         "generateButton": {
           "label": "Generate Report",
-          "pendingLabel": "Generating…"
+          "pendingTooltip": "A report is being generated. Wait until it is ready."
         },
         "listError": {
           "title": "Failed to load usage reports."
-        },
-        "pendingRow": {
-          "slowDescription": "Still working. You can leave this page; the report will appear here.",
-          "title": "Preparing report…"
         },
         "period": {
           "allTime": {
@@ -836,12 +824,17 @@
           },
           "systemRequestor": {
             "label": "system"
+          },
+          "deleteButton": {
+            "tooltip": "Delete Report",
+            "ariaLabel": "Delete report for {label}"
           }
         },
         "toasts": {
-          "ready": "Usage report ready.",
           "startFailed": "Failed to start report generation: {message}",
-          "unknownError": "unknown error"
+          "unknownError": "unknown error",
+          "renameFailed": "Failed to rename the report.",
+          "deleteFailed": "Failed to delete the report."
         },
         "failedRow": {
           "title": "Report generation failed",
@@ -849,6 +842,22 @@
         },
         "search": {
           "item": "reports"
+        },
+        "delete": {
+          "confirm": {
+            "title": "Delete Report",
+            "description": "{name} and its ZIP file will be deleted. You cannot undo this.",
+            "submit": "Delete",
+            "submitting": "Deleting…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "Pick the end of the period"
+          },
+          "pickStart": {
+            "label": "Pick the start of the period"
+          }
         }
       },
       "slackChannelChart": {

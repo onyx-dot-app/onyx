@@ -786,27 +786,15 @@
         "title": "フィードバック"
       },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "期間の終了日を選択"
-          },
-          "pickStart": {
-            "label": "期間の開始日を選択"
-          }
-        },
         "empty": {
           "description": "レポートはまだありません。期間を選択して、最初のレポートを作成してください。"
         },
         "generateButton": {
           "label": "レポートを作成",
-          "pendingLabel": "作成中…"
+          "pendingTooltip": "レポートを生成中です。準備ができるまでお待ちください。"
         },
         "listError": {
           "title": "利用状況レポートの読み込みに失敗しました。"
-        },
-        "pendingRow": {
-          "slowDescription": "処理中です。このページを離れても、レポートはここに表示されます。",
-          "title": "レポートを準備中…"
         },
         "period": {
           "allTime": {
@@ -836,12 +824,17 @@
           },
           "systemRequestor": {
             "label": "システム"
+          },
+          "deleteButton": {
+            "tooltip": "レポートを削除",
+            "ariaLabel": "{label} のレポートを削除"
           }
         },
         "toasts": {
-          "ready": "利用状況レポートが完成しました。",
           "startFailed": "レポート作成の開始に失敗しました: {message}",
-          "unknownError": "不明なエラー"
+          "unknownError": "不明なエラー",
+          "renameFailed": "レポートの名前を変更できませんでした。",
+          "deleteFailed": "レポートを削除できませんでした。"
         },
         "failedRow": {
           "title": "レポートの生成に失敗しました",
@@ -849,6 +842,22 @@
         },
         "search": {
           "item": "レポート"
+        },
+        "delete": {
+          "confirm": {
+            "title": "レポートを削除",
+            "description": "{name} とその ZIP ファイルが削除されます。この操作は元に戻せません。",
+            "submit": "削除",
+            "submitting": "削除中…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "期間の終了日を選択"
+          },
+          "pickStart": {
+            "label": "期間の開始日を選択"
+          }
         }
       },
       "slackChannelChart": {

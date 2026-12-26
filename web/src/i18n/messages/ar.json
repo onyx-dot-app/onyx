@@ -786,27 +786,15 @@
         "title": "الملاحظات"
       },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "اختر نهاية الفترة"
-          },
-          "pickStart": {
-            "label": "اختر بداية الفترة"
-          }
-        },
         "empty": {
           "description": "لا توجد تقارير بعد. اختر فترة وأنشئ تقريرك الأول."
         },
         "generateButton": {
           "label": "إنشاء تقرير",
-          "pendingLabel": "جارٍ الإنشاء…"
+          "pendingTooltip": "يجري إنشاء تقرير. انتظر حتى يصبح جاهزًا."
         },
         "listError": {
           "title": "فشل تحميل تقارير الاستخدام."
-        },
-        "pendingRow": {
-          "slowDescription": "لا يزال العمل جاريًا. يمكنك مغادرة هذه الصفحة، وسيظهر التقرير هنا.",
-          "title": "جارٍ تجهيز التقرير…"
         },
         "period": {
           "allTime": {
@@ -836,12 +824,17 @@
           },
           "systemRequestor": {
             "label": "النظام"
+          },
+          "deleteButton": {
+            "tooltip": "حذف التقرير",
+            "ariaLabel": "حذف تقرير {label}"
           }
         },
         "toasts": {
-          "ready": "تقرير الاستخدام جاهز.",
           "startFailed": "فشل بدء إنشاء التقرير: {message}",
-          "unknownError": "خطأ غير معروف"
+          "unknownError": "خطأ غير معروف",
+          "renameFailed": "تعذرت إعادة تسمية التقرير.",
+          "deleteFailed": "تعذر حذف التقرير."
         },
         "failedRow": {
           "title": "فشل إنشاء التقرير",
@@ -849,6 +842,22 @@
         },
         "search": {
           "item": "التقارير"
+        },
+        "delete": {
+          "confirm": {
+            "title": "حذف التقرير",
+            "description": "سيتم حذف {name} وملف ZIP الخاص به. لا يمكن التراجع عن هذا الإجراء.",
+            "submit": "حذف",
+            "submitting": "جارٍ الحذف…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "اختر نهاية الفترة"
+          },
+          "pickStart": {
+            "label": "اختر بداية الفترة"
+          }
         }
       },
       "slackChannelChart": {

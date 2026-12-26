@@ -786,27 +786,15 @@
         "title": "反馈"
       },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "选择时间段的结束日期"
-          },
-          "pickStart": {
-            "label": "选择时间段的开始日期"
-          }
-        },
         "empty": {
           "description": "暂无报告。选择一个时间段，生成第一份报告。"
         },
         "generateButton": {
           "label": "生成报告",
-          "pendingLabel": "正在生成…"
+          "pendingTooltip": "正在生成报告。请等待其准备就绪。"
         },
         "listError": {
           "title": "加载使用报告失败。"
-        },
-        "pendingRow": {
-          "slowDescription": "仍在处理。您可以离开此页面，报告完成后会显示在这里。",
-          "title": "正在准备报告…"
         },
         "period": {
           "allTime": {
@@ -836,12 +824,17 @@
           },
           "systemRequestor": {
             "label": "系统"
+          },
+          "deleteButton": {
+            "tooltip": "删除报告",
+            "ariaLabel": "删除 {label} 的报告"
           }
         },
         "toasts": {
-          "ready": "使用报告已就绪。",
           "startFailed": "启动报告生成失败：{message}",
-          "unknownError": "未知错误"
+          "unknownError": "未知错误",
+          "renameFailed": "无法重命名报告。",
+          "deleteFailed": "无法删除报告。"
         },
         "failedRow": {
           "title": "报告生成失败",
@@ -849,6 +842,22 @@
         },
         "search": {
           "item": "报告"
+        },
+        "delete": {
+          "confirm": {
+            "title": "删除报告",
+            "description": "{name} 及其 ZIP 文件将被删除。此操作无法撤销。",
+            "submit": "删除",
+            "submitting": "正在删除…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "选择时间段的结束日期"
+          },
+          "pickStart": {
+            "label": "选择时间段的开始日期"
+          }
         }
       },
       "slackChannelChart": {

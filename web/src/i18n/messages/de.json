@@ -786,27 +786,15 @@
         "title": "Feedback"
       },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "Wählen Sie das Ende des Zeitraums"
-          },
-          "pickStart": {
-            "label": "Wählen Sie den Beginn des Zeitraums"
-          }
-        },
         "empty": {
           "description": "Noch keine Berichte. Wählen Sie einen Zeitraum und erstellen Sie Ihren ersten Bericht."
         },
         "generateButton": {
           "label": "Bericht erstellen",
-          "pendingLabel": "Wird erstellt…"
+          "pendingTooltip": "Ein Bericht wird erstellt. Warten Sie, bis er bereit ist."
         },
         "listError": {
           "title": "Nutzungsberichte konnten nicht geladen werden."
-        },
-        "pendingRow": {
-          "slowDescription": "Wird noch bearbeitet. Sie können diese Seite verlassen; der Bericht erscheint hier.",
-          "title": "Bericht wird vorbereitet…"
         },
         "period": {
           "allTime": {
@@ -836,12 +824,17 @@
           },
           "systemRequestor": {
             "label": "System"
+          },
+          "deleteButton": {
+            "tooltip": "Bericht löschen",
+            "ariaLabel": "Bericht für {label} löschen"
           }
         },
         "toasts": {
-          "ready": "Nutzungsbericht ist fertig.",
           "startFailed": "Die Berichterstellung konnte nicht gestartet werden: {message}",
-          "unknownError": "unbekannter Fehler"
+          "unknownError": "unbekannter Fehler",
+          "renameFailed": "Der Bericht konnte nicht umbenannt werden.",
+          "deleteFailed": "Der Bericht konnte nicht gelöscht werden."
         },
         "failedRow": {
           "title": "Berichterstellung fehlgeschlagen",
@@ -849,6 +842,22 @@
         },
         "search": {
           "item": "Berichte"
+        },
+        "delete": {
+          "confirm": {
+            "title": "Bericht löschen",
+            "description": "{name} und die zugehörige ZIP-Datei werden gelöscht. Sie können dies nicht rückgängig machen.",
+            "submit": "Löschen",
+            "submitting": "Wird gelöscht…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "Wählen Sie das Ende des Zeitraums"
+          },
+          "pickStart": {
+            "label": "Wählen Sie den Beginn des Zeitraums"
+          }
         }
       },
       "slackChannelChart": {
