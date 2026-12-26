@@ -70,3 +70,38 @@ def test_seat_lock_ends_after_the_invites_are_stored(
     assert stored_before_email == [True, True, True]
     assert sent == [(email, admin.email) for email in emails]
     assert response.email_invite_status == EmailInviteStatus.SENT
+
+
+def test_a_lost_connection_does_not_stop_the_emails(
+    db_session: Session, make_test_user: MakeTestUser
+) -> None:
+    admin = make_test_user("invite-admin", is_admin=True)
+    email = f"invitee-{uuid4().hex[:8]}@example.com"
+    sent: list[str] = []
+
+    with get_session_with_current_tenant() as request_session:
+        backend_pid = request_session.scalar(text("SELECT pg_backend_pid()"))
+
+        def write_then_lose_connection(all_emails: list[str]) -> int:
+            stored = write_invited_users(all_emails)
+            db_session.execute(
+                text("SELECT pg_terminate_backend(:pid)"), {"pid": backend_pid}
+            )
+            return stored
+
+        with (
+            patch.object(manage_users, "ENABLE_EMAIL_INVITES", True),
+            patch.object(manage_users, "EMAIL_CONFIGURED", True),
+            patch.object(
+                manage_users, "write_invited_users", write_then_lose_connection
+            ),
+            patch.object(
+                manage_users,
+                "send_user_email_invite",
+                lambda address, _sender: sent.append(address),
+            ),
+        ):
+            response = bulk_invite_users([email], admin, request_session)
+
+    assert sent == [email]
+    assert response.email_invite_status == EmailInviteStatus.SENT

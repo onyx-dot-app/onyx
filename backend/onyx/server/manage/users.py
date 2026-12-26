@@ -10,6 +10,7 @@ from email_validator import EmailNotValidError, EmailUndeliverableError, validat
 from fastapi import APIRouter, Body, Depends, Query, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, field_validator
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from onyx.auth.anonymous_user import fetch_anonymous_user_info
@@ -763,7 +764,12 @@ def bulk_invite_users(
     else:
         # The invites are stored. End the transaction, so that no sign-up waits
         # for its seat lock while the emails go out.
-        db_session.commit()
+        try:
+            db_session.commit()
+        except SQLAlchemyError:
+            # A lost connection also frees the lock, and a repeated request
+            # sends no email to a stored invite. So send the emails now.
+            logger.exception("Could not end the invite transaction")
         email_invite_status = EmailInviteStatus.SENT
         consecutive_failures = 0
         for email in emails_needing_seats:
