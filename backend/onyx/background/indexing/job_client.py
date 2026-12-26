@@ -10,8 +10,10 @@ import multiprocessing as mp
 import os
 import sys
 import threading
+import time
 import traceback
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from multiprocessing.context import (
     ForkServerContext,
     ForkServerProcess,
@@ -60,6 +62,12 @@ _FORK_SERVER_REPLY_SECONDS = 120.0
 _PARENT_CHECK_SECONDS = 1.0
 # From the end of a job to the report of its exit code.
 _EXIT_REPORT_SECONDS = 5.0
+# An idle fork server holds about 300 MB. A new one costs one slow start.
+_FORK_SERVER_IDLE_SECONDS = 10 * 60.0
+_FORK_SERVER_IDLE_CHECK_SECONDS = 30.0
+# What multiprocessing reports when the fork server is gone. A job that fails with this
+# code also reports an exception.
+_NO_EXIT_CODE = 255
 
 
 class SimpleJobException(Exception):
@@ -100,6 +108,65 @@ def _kill_fork_server(server: psutil.Process | None) -> None:
         server.kill()
     except psutil.NoSuchProcess:
         pass
+
+
+class _IdleForkServerStopper:
+    """Stops the fork server of this worker when it had no job for some minutes."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._starts = 0
+        self._last_use = 0.0
+        self._watching = False
+
+    @contextmanager
+    def job_start(self) -> Iterator[None]:
+        """The server does not stop during a start. After the start, the job is a child
+        of the server until it ends."""
+        with self._lock:
+            self._starts += 1
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._starts -= 1
+                self._last_use = time.monotonic()
+                if not self._watching:
+                    self._watching = True
+                    threading.Thread(
+                        target=self._watch, daemon=True, name="fork-server-idle"
+                    ).start()
+
+    def _watch(self) -> None:
+        while True:
+            time.sleep(_FORK_SERVER_IDLE_CHECK_SECONDS)
+            with self._lock:
+                if self._stop_if_idle():
+                    self._watching = False
+                    return
+
+    def _stop_if_idle(self) -> bool:
+        """Whether no fork server is left to watch."""
+        try:
+            server = _find_fork_server()
+            if self._starts or (server is not None and server.children()):
+                self._last_use = time.monotonic()
+                return False
+            if server is None:
+                return True
+            if time.monotonic() - self._last_use < _FORK_SERVER_IDLE_SECONDS:
+                return False
+            server.kill()
+            # Wait, so that the next start sees a dead server and starts a new one.
+            # WNOWAIT leaves the exit status for multiprocessing.
+            os.waitid(os.P_PID, server.pid, os.WEXITED | os.WNOWAIT)
+        except psutil.NoSuchProcess:
+            return True
+        logger.info("Stopped the idle fork server.")
+        return True
+
+
+_idle_stopper = _IdleForkServerStopper()
 
 
 def _has_ended(pid: int) -> bool:
@@ -252,7 +319,8 @@ def _start_process(
     deadline.daemon = True
     deadline.start()
     try:
-        process.start()
+        with _idle_stopper.job_start():
+            process.start()
     finally:
         deadline.cancel()
     return process, queue
@@ -358,16 +426,26 @@ class SimpleJob(BaseModel):
             or self.status == "error"
         )
 
-    def exception(self) -> str:
-        """Needed to match the Dask API, but not implemented since we don't currently
-        have a way to get back the exception information from the child process."""
+    def lost_fork_server(self) -> bool:
+        """The job ended because its fork server died, not because of an error."""
+        return (
+            isinstance(self.process, ForkServerProcess)
+            and self.process.exitcode == _NO_EXIT_CODE
+            and self._reported_exception() is None
+        )
 
+    def _reported_exception(self) -> str | None:
         """Retrieve exception from the multiprocessing queue if available."""
         if self._exception is None and self.queue and not self.queue.empty():
             self._exception = self.queue.get()  # Get exception from queue
+        return self._exception
 
+    def exception(self) -> str:
+        """Needed to match the Dask API, but not implemented since we don't currently
+        have a way to get back the exception information from the child process."""
         return (
-            self._exception or f"Job with ID '{self.id}' did not report an exception."
+            self._reported_exception()
+            or f"Job with ID '{self.id}' did not report an exception."
         )
 
 
