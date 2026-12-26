@@ -1,5 +1,6 @@
 import ipaddress
 import random
+import re
 import socket
 import time
 from typing import Any, cast
@@ -318,10 +319,16 @@ def extract_urls_from_sitemap(sitemap_url: str) -> list[str]:
         )
         response.raise_for_status()
         soup = BeautifulSoup(response.content, "html.parser")
-        if soup.find("sitemapindex"):
+        # html.parser keeps a namespace prefix in the tag name
+        is_index = soup.find(re.compile(r"^([^:]+:)?sitemapindex$")) is not None
+        if is_index:
             # A sitemap index lists child sitemaps, not pages; follow them.
             urls = list_pages_for_sitemap(
-                sitemap_url, allow_private_network, allow_loopback
+                sitemap_url,
+                response.content,
+                DEFAULT_HEADERS,
+                allow_private_network,
+                allow_loopback,
             )
         else:
             urls = [
@@ -329,7 +336,7 @@ def extract_urls_from_sitemap(sitemap_url: str) -> list[str]:
                 for loc_tag in soup.find_all("loc")
             ]
 
-        if len(urls) == 0 and len(soup.find_all("urlset")) == 0:
+        if len(urls) == 0 and not is_index and len(soup.find_all("urlset")) == 0:
             # the given url doesn't look like a sitemap, let's try to find one
             urls = list_pages_for_site(
                 sitemap_url, allow_private_network, allow_loopback

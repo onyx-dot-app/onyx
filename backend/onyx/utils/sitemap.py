@@ -49,8 +49,11 @@ def _extract_urls_from_sitemap(
     allow_private_network: bool = False,
     depth: int = 0,
     allow_loopback: bool = False,
+    headers: dict[str, str] | None = None,
+    content: bytes | None = None,
 ) -> Set[str]:
-    """Extract URLs from a sitemap XML file."""
+    """Extract URLs from a sitemap XML file. Pass `content` if the sitemap at
+    `sitemap_url` is already fetched."""
     urls: set[str] = set()
     if sitemap_url in crawl.visited:
         return urls
@@ -60,21 +63,30 @@ def _extract_urls_from_sitemap(
     crawl.visited.add(sitemap_url)
 
     try:
-        resp = ssrf_safe_get(
-            sitemap_url,
-            timeout=10,
-            allow_private_network=allow_private_network,
-            block_loopback_and_link_local=not allow_loopback,
-            block_link_local_only=True,
-        )
-        if resp.status_code != 200:
-            return urls
+        if content is None:
+            resp = ssrf_safe_get(
+                sitemap_url,
+                headers=headers,
+                timeout=10,
+                allow_private_network=allow_private_network,
+                block_loopback_and_link_local=not allow_loopback,
+                block_link_local_only=True,
+            )
+            if resp.status_code != 200:
+                # Top-level URLs can be guesses, so only a child that an index
+                # lists is worth a warning.
+                if depth > 0:
+                    logger.warning(
+                        "Skipping sitemap %s: HTTP %d", sitemap_url, resp.status_code
+                    )
+                return urls
+            content = resp.content
 
         # TODO(security): switch to defusedxml.ElementTree. Modern xml.etree
         # disables DTD/external-entity processing by default, but element-
         # expansion (billion-laughs) DoS is still possible on attacker-
         # controlled sitemap content.
-        root = ET.fromstring(resp.content)  # noqa: S314
+        root = ET.fromstring(content)  # noqa: S314
 
         # Handle both regular sitemaps and sitemap indexes
         # Remove namespace for easier parsing
@@ -91,6 +103,7 @@ def _extract_urls_from_sitemap(
                         allow_private_network,
                         depth + 1,
                         allow_loopback,
+                        headers,
                     )
                     urls.update(sub_urls)
         else:
@@ -146,17 +159,21 @@ def list_pages_for_site(
 
 def list_pages_for_sitemap(
     sitemap_url: str,
+    content: bytes,
+    headers: dict[str, str],
     allow_private_network: bool = False,
     allow_loopback: bool = False,
 ) -> list[str]:
-    """Get the list of pages a sitemap or sitemap index lists, following
-    nested sitemap indexes."""
+    """Get the list of pages an already fetched sitemap or sitemap index lists,
+    following nested sitemap indexes. `headers` are sent with each child request."""
     crawl = _SitemapCrawl()
     urls = _extract_urls_from_sitemap(
         sitemap_url,
         crawl,
         allow_private_network,
         allow_loopback=allow_loopback,
+        headers=headers,
+        content=content,
     )
     _warn_if_skipped(sitemap_url, crawl)
     return list(urls)
