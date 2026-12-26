@@ -24,6 +24,7 @@ export {
   type LinkProps,
 } from "@opal/navigation/hooks";
 export {
+  NavigationProvider,
   NavLink,
   PendingRoute,
   RouteUrl,

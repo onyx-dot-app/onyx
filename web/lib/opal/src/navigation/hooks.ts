@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  use,
   useContext,
   useEffect,
   useMemo,
@@ -28,7 +29,10 @@ import {
 // for the few places that decide what is mounted (`useRoutePathname`).
 // `clampedBack` goes back without leaving the app.
 
-type Router = ReturnType<typeof useRouter>;
+type Router = Pick<
+  ReturnType<typeof useRouter>,
+  "push" | "replace" | "refresh" | "prefetch"
+>;
 
 export interface NavigationOptions {
   /** Leaves no history entry, so going back skips this address. */
@@ -104,6 +108,40 @@ export function subscribeUrl(listener: () => void): () => void {
   };
 }
 
+// Next's URL and router, which `NavigationProvider` reads once for the app.
+// Next's own hooks render their caller on each navigation: `usePathname` and
+// `useSearchParams` also in a subtree that holds its own URL, and `useRouter`
+// because it reads the layout too.
+export const NextUrlContext = createContext<string | null>(null);
+export const RouterContext = createContext<Router | null>(null);
+
+/** Next's URL and router, for `NavigationProvider`. */
+export function useNextNavigation(): { url: string; router: Router } {
+  const pathname = useNextPathname();
+  const query = useNextSearchParams().toString();
+  const { push, replace, refresh, prefetch } = useRouter();
+  const router = useMemo(
+    () => ({ push, replace, refresh, prefetch }),
+    [push, replace, refresh, prefetch]
+  );
+  return { url: query ? `${pathname}?${query}` : pathname, router };
+}
+
+/** Records the URL that Next shows, which ends the lead of a click. */
+export function useRecordNextUrl(nextUrl: string) {
+  useEffect(() => {
+    lastNextUrl = nextUrl;
+    if (ahead !== null && ahead.from !== nextUrl) ahead = null;
+  }, [nextUrl]);
+}
+
+function provided<T>(value: T | null): T {
+  if (value === null) {
+    throw new Error("@opal/navigation needs a NavigationProvider");
+  }
+  return value;
+}
+
 /** The URL that a subtree has in place of the app's. */
 export interface SubtreeUrl {
   pathname: string;
@@ -133,21 +171,19 @@ function useUrlFrom<T extends string | number | boolean>(
   select: (url: string) => T,
   heldUrl: string | null
 ): T {
-  const pathname = useNextPathname();
-  const query = useNextSearchParams().toString();
-  const nextUrl = query ? `${pathname}?${query}` : pathname;
-  useEffect(() => {
-    lastNextUrl = nextUrl;
-    if (ahead !== null && ahead.from !== nextUrl) ahead = null;
-  });
+  // `use`, not `useContext`, because a subtree with its own URL must not read
+  // the context: each navigation would render it.
+  const url = heldUrl ?? provided(use(NextUrlContext));
   const snapshot = () =>
     select(
-      heldUrl ??
+      heldUrl === null &&
+        ahead !== null &&
+        ahead.from === url &&
         // The browser's URL must still be the one that was written: a URL
         // that something else wrote since is Next's to show.
-        (ahead !== null && ahead.from === nextUrl && ahead.url === readUrl()
-          ? ahead.url
-          : nextUrl)
+        ahead.url === readUrl()
+        ? ahead.url
+        : url
     );
   return useSyncExternalStore(
     heldUrl === null ? subscribeUrl : subscribeNothing,
@@ -547,7 +583,7 @@ function createQueryRequestCounter() {
 }
 
 export function useNavigation(): Navigation {
-  const router = useRouter();
+  const router = provided(useContext(RouterContext));
   const [isPending, startTransition] = useTransition();
   const [queryRequests] = useState(createQueryRequestCounter);
   const navigation = useMemo(

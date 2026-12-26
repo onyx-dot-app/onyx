@@ -18,6 +18,13 @@ makes navigation eager:
 3. While the URL is ahead of the rendered route, `PendingRoute` shows the URL's
    loader.
 
+## NavigationProvider
+
+Mount it one time, around the whole app. It reads Next's URL and router for all
+of this module, so the hooks throw an error without it. Next's own hooks render
+each caller on each navigation; with one reader, a subtree that has its own URL
+(see "The URL") does not render for a navigation that is not its own.
+
 ## useNavigation
 
 ```tsx

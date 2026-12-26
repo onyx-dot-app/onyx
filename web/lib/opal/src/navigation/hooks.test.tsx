@@ -12,14 +12,17 @@ import {
   useRouteRendering,
 } from "@opal/navigation";
 
-jest.mock("next/navigation", () => ({
-  ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
-    "@tests/setup/mocks/nextNavigation"
-  ).nextNavigationMock,
-  usePathname: jest.fn(),
-  useRouter: jest.fn(),
-  useSelectedLayoutSegments: jest.fn(),
-}));
+jest.mock("next/navigation", () => {
+  const { nextNavigationMock } = jest.requireActual<
+    typeof import("@tests/setup/mocks/nextNavigation")
+  >("@tests/setup/mocks/nextNavigation");
+  return {
+    ...nextNavigationMock,
+    usePathname: jest.fn(nextNavigationMock.usePathname),
+    useRouter: jest.fn(nextNavigationMock.useRouter),
+    useSelectedLayoutSegments: jest.fn(),
+  };
+});
 
 const mockSegments = useSelectedLayoutSegments as jest.MockedFunction<
   typeof useSelectedLayoutSegments

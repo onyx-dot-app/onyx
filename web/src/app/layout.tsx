@@ -35,6 +35,7 @@ import { NextIntlClientProvider } from "next-intl";
 import OpalStringsBridge from "@/i18n/OpalStringsBridge";
 import BrowserTimeZoneProvider from "@/i18n/BrowserTimeZoneProvider";
 import { getLocale, getMessages } from "next-intl/server";
+import { NavigationProvider } from "@opal/navigation";
 import { DirectionProvider } from "@radix-ui/react-direction";
 import { cookies } from "next/headers";
 import { htmlDirForLocale, messageLocale, type HtmlDir } from "@/i18n/config";
@@ -240,55 +241,57 @@ export default async function Layout({ children }: LayoutProps) {
       </head>
 
       <body className="relative font-interface">
-        <NextIntlClientProvider locale={locale} messages={messages}>
-          <BrowserTimeZoneProvider>
-            <OpalStringsBridge>
-              {/* Radix reads direction from context, not the DOM, so popovers,
+        <NavigationProvider>
+          <NextIntlClientProvider locale={locale} messages={messages}>
+            <BrowserTimeZoneProvider>
+              <OpalStringsBridge>
+                {/* Radix reads direction from context, not the DOM, so popovers,
               menus and roving focus need this alongside <html dir>. */}
-              <DirectionProvider dir={dir}>
-                <ThemeProvider
-                  attribute="class"
-                  defaultTheme="system"
-                  enableSystem
-                  disableTransitionOnChange
-                >
-                  <div className="text-text min-h-screen bg-background">
-                    <TooltipProvider>
-                      <PHProvider>
-                        <SWRConfigProvider>
-                          <AppHealthBanner />
-                          <BannerQueue />
-                          <AuthenticationShell>
-                            <AppProvider>
-                              <AppThemeColors
-                                serverWorkspaceColors={workspaceThemeColors}
-                                serverUserColors={userThemeColors}
-                              />
-                              <PostHogRuntimeInitializer />
-                              <CustomAnalyticsScript />
-                              <PostHogPageTracker />
-                              <div
-                                id={MODAL_ROOT_ID}
-                                className="h-screen w-screen"
-                              >
-                                <ProductGatingWrapper>
-                                  <AppShell>{children}</AppShell>
-                                </ProductGatingWrapper>
-                              </div>
-                              <WebVitals />
-                              {process.env.NEXT_PUBLIC_ENABLE_STATS ===
-                                "true" && <StatsOverlayLoader />}
-                            </AppProvider>
-                          </AuthenticationShell>
-                        </SWRConfigProvider>
-                      </PHProvider>
-                    </TooltipProvider>
-                  </div>
-                </ThemeProvider>
-              </DirectionProvider>
-            </OpalStringsBridge>
-          </BrowserTimeZoneProvider>
-        </NextIntlClientProvider>
+                <DirectionProvider dir={dir}>
+                  <ThemeProvider
+                    attribute="class"
+                    defaultTheme="system"
+                    enableSystem
+                    disableTransitionOnChange
+                  >
+                    <div className="text-text min-h-screen bg-background">
+                      <TooltipProvider>
+                        <PHProvider>
+                          <SWRConfigProvider>
+                            <AppHealthBanner />
+                            <BannerQueue />
+                            <AuthenticationShell>
+                              <AppProvider>
+                                <AppThemeColors
+                                  serverWorkspaceColors={workspaceThemeColors}
+                                  serverUserColors={userThemeColors}
+                                />
+                                <PostHogRuntimeInitializer />
+                                <CustomAnalyticsScript />
+                                <PostHogPageTracker />
+                                <div
+                                  id={MODAL_ROOT_ID}
+                                  className="h-screen w-screen"
+                                >
+                                  <ProductGatingWrapper>
+                                    <AppShell>{children}</AppShell>
+                                  </ProductGatingWrapper>
+                                </div>
+                                <WebVitals />
+                                {process.env.NEXT_PUBLIC_ENABLE_STATS ===
+                                  "true" && <StatsOverlayLoader />}
+                              </AppProvider>
+                            </AuthenticationShell>
+                          </SWRConfigProvider>
+                        </PHProvider>
+                      </TooltipProvider>
+                    </div>
+                  </ThemeProvider>
+                </DirectionProvider>
+              </OpalStringsBridge>
+            </BrowserTimeZoneProvider>
+          </NextIntlClientProvider>
+        </NavigationProvider>
       </body>
     </html>
   );

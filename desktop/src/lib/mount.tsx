@@ -1,9 +1,11 @@
 import { StrictMode, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { TooltipProvider } from "@radix-ui/react-tooltip";
+import { NavigationProvider } from "@opal/navigation";
 import "@/styles.css";
 
-// Opal's Button renders a Radix Tooltip, which needs the provider above it.
+// Opal's Button renders a Radix Tooltip and a link, which need the providers
+// above it.
 export function mount(element: ReactElement, bodyClass?: string): void {
   // Follow the system appearance live, as native windows do.
   const scheme = window.matchMedia("(prefers-color-scheme: dark)");
@@ -16,7 +18,9 @@ export function mount(element: ReactElement, bodyClass?: string): void {
   if (!container) throw new Error("missing #root");
   createRoot(container).render(
     <StrictMode>
-      <TooltipProvider>{element}</TooltipProvider>
+      <NavigationProvider>
+        <TooltipProvider>{element}</TooltipProvider>
+      </NavigationProvider>
     </StrictMode>
   );
 }

@@ -359,7 +359,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
 
   // A revalidation that fails still resolves, with the error kept in SWR's
   // state, so fetch here to learn whether it worked.
-  const refreshUser = async (): Promise<boolean> => {
+  const refreshUser = useCallback(async (): Promise<boolean> => {
     try {
       await mutateUser(errorHandlingFetcher<User | null>(SWR_KEYS.me), {
         revalidate: false,
@@ -368,33 +368,42 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     } catch {
       return false;
     }
-  };
+  }, [mutateUser]);
 
-  return (
-    <UserContext.Provider
-      value={{
-        user,
-        userResolution,
-        refreshUser,
-        authTypeMetadata,
-        updatePreferences,
-        updateUserPersonalization,
-        updateUserLanguage,
-        isAdmin: (user?.effective_permissions ?? EMPTY_PERMISSIONS).includes(
-          Permission.FULL_ADMIN_PANEL_ACCESS
-        ),
-        hasAdminAccess: hasAnyAdminPermission(
-          user?.admin_capabilities ?? EMPTY_PERMISSIONS
-        ),
-        permissions: user?.effective_permissions ?? EMPTY_PERMISSIONS,
-        adminCapabilities: user?.admin_capabilities ?? EMPTY_PERMISSIONS,
-        isUserLoading,
-        isCloudSuperuser: user?.is_cloud_superuser ?? false,
-      }}
-    >
-      {children}
-    </UserContext.Provider>
+  // Every sidebar row reads the user, so the value changes only with its data.
+  const value = useMemo(
+    (): UserContextType => ({
+      user,
+      userResolution,
+      refreshUser,
+      authTypeMetadata,
+      updatePreferences,
+      updateUserPersonalization,
+      updateUserLanguage,
+      isAdmin: (user?.effective_permissions ?? EMPTY_PERMISSIONS).includes(
+        Permission.FULL_ADMIN_PANEL_ACCESS
+      ),
+      hasAdminAccess: hasAnyAdminPermission(
+        user?.admin_capabilities ?? EMPTY_PERMISSIONS
+      ),
+      permissions: user?.effective_permissions ?? EMPTY_PERMISSIONS,
+      adminCapabilities: user?.admin_capabilities ?? EMPTY_PERMISSIONS,
+      isUserLoading,
+      isCloudSuperuser: user?.is_cloud_superuser ?? false,
+    }),
+    [
+      user,
+      userResolution,
+      refreshUser,
+      authTypeMetadata,
+      updatePreferences,
+      updateUserPersonalization,
+      updateUserLanguage,
+      isUserLoading,
+    ]
   );
+
+  return <UserContext.Provider value={value}>{children}</UserContext.Provider>;
 }
 
 export function useUser() {
