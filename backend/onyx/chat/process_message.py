@@ -79,7 +79,7 @@ from onyx.chat.prompt_utils import (
     get_default_base_system_prompt,
 )
 from onyx.chat.run_store import (
-    RETRYABLE_START_ERRORS,
+    RETRYABLE_RESUME_ERRORS,
     fail_suspended_response,
     interrupt_ownerless_responses,
     resume_failure,
@@ -1678,7 +1678,7 @@ def dispatch_pending_chat_messages(
     continue hands its `admission` over, so the chat never shows idle in
     between.
 
-    A resume whose start fails for a moment (`RETRYABLE_START_ERRORS`) asks
+    A resume whose start fails for a moment (`RETRYABLE_RESUME_ERRORS`) asks
     for `retry_resume`: the dispatch then runs after the next of
     `RESUME_RETRY_DELAYS_S`, and `resume_retries` counts the retries in a row.
     After the last one, the response waits for a later dispatch, such as a
@@ -1811,7 +1811,7 @@ def dispatch_pending_chat_messages(
                         # spent: a later dispatch tries again. Otherwise it
                         # cannot continue, for example because its model or
                         # agent is gone.
-                        if isinstance(error, RETRYABLE_START_ERRORS):
+                        if isinstance(error, RETRYABLE_RESUME_ERRORS):
                             dispatch(retry_resume=True)
                         elif not (
                             isinstance(error, OnyxError)
@@ -1852,7 +1852,7 @@ def dispatch_pending_chat_messages(
                             handed_admission=admission,
                         )
                     except Exception as error:
-                        if isinstance(error, RETRYABLE_START_ERRORS) or (
+                        if isinstance(error, RETRYABLE_RESUME_ERRORS) or (
                             isinstance(error, OnyxError)
                             and error.error_code is OnyxErrorCode.CONFLICT
                         ):

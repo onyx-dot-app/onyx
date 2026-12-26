@@ -3,6 +3,7 @@ preparation and when it builds its tools. A burst of turns must wait there, or
 the turns take the whole pool and block each other until the pool timeout."""
 
 import threading
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
 from unittest.mock import MagicMock, patch
@@ -417,6 +418,7 @@ def test_a_handed_over_turn_that_lost_its_chat_stops_its_wait(
 def test_slots_go_to_the_waiters_in_their_order(engines: dict[str, Engine]) -> None:
     """A waiter with a check, such as a handed-over turn, wakes many times and
     keeps its place before the waiters that came after it."""
+    slots = _slots_of(engines["b"])
     served: list[int] = []
     checks = threading.Semaphore(0)
 
@@ -432,8 +434,10 @@ def test_slots_go_to_the_waiters_in_their_order(engines: dict[str, Engine]) -> N
             turn = threading.Thread(target=wait_for_slot, args=(number,), daemon=True)
             turn.start()
             turns.append(turn)
-            # It waits: nothing gives a slot back yet.
-            turn.join(0.05)
+            deadline = time.monotonic() + 10
+            while slots.waiting <= number:
+                assert time.monotonic() < deadline, "The waiter is not in the queue"
+                turn.join(0.001)
         # Each of the three checks has run several times.
         for _ in range(9):
             assert checks.acquire(timeout=5)

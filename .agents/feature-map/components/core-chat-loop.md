@@ -341,7 +341,9 @@ termination grace period is much shorter, so it ends running turns first
    takes the whole pool and each turn waits for another until the timeout. Each
    engine has its own slots (`db/engine/session_slots.py`), given in the order
    of the waiters. A Stop ends the wait of `construct_tools`. A handed-over turn
-   and an agent host renew their admission while they wait.
+   and an agent host renew their admission while they wait. A resume that lost its
+   admission there writes no end: the response stays suspended for the next
+   dispatch (`chat/run_store.py:RETRYABLE_RESUME_ERRORS`).
 5. `presentation-does-not-drive-execution` **Rendering never drives execution.**
    Runtime state owns model and tool progress. `ResponsePresenter` and
    `chat/renderer.py:MessageRenderer` only read events and saved steps to make

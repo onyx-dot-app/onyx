@@ -56,7 +56,7 @@ from onyx.chat.presentation import ResponsePresenter, overall_stop
 from onyx.chat.prompt_utils import callable_tools
 from onyx.chat.restoration import restore_chat_agent, restore_subagent
 from onyx.chat.run_store import (
-    RETRYABLE_START_ERRORS,
+    RETRYABLE_RESUME_ERRORS,
     ChatRunStore,
     cancel_parked_response,
     fail_suspended_response,
@@ -624,7 +624,7 @@ class ChatTurnExecution:
             elif persistence.outcome.done() and not (
                 self._resume_deferred
                 and self.setup.resumed_response_id is not None
-                and isinstance(persistence.outcome.exception(), RETRYABLE_START_ERRORS)
+                and isinstance(persistence.outcome.exception(), RETRYABLE_RESUME_ERRORS)
             ):
                 # A failed worker has no response, but the message was sent. A
                 # deferred resume stays parked and writes its event on retry.
@@ -947,21 +947,28 @@ class ChatTurnExecution:
                         emitter.emit(
                             Packet(placement=Placement(turn_index=0), obj=ReplayEnd())
                         )
-                    if isinstance(failure, RETRYABLE_START_ERRORS):
-                        # The response stays suspended, and this turn's
-                        # release dispatches it again after a backoff.
-                        self._resume_deferred = True
-                        persistence.report_worker_failure(failure)
-                    elif isinstance(failure, AgentCancelled):
-                        # A Stop before the run continued ends the response as
-                        # a Stop of the parked response does.
+                    stopped = self._stopped_by_user or cancellation.reason == "deadline"
+                    if isinstance(failure, AgentCancelled) and stopped:
+                        # It ends as a Stop of the parked response ends it.
                         cancel_parked_response(
                             self.setup.cache,
                             get_current_tenant_id(),
                             resumed_id,
-                            cancellation_failure(cancellation.reason or "requested"),
+                            cancellation_failure(
+                                "user" if self._stopped_by_user else "deadline"
+                            ),
                         )
                         persistence.report_stopped()
+                        return None
+                    if isinstance(failure, AgentCancelled):
+                        failure = CacheLockLostError(
+                            "The turn lost the chat before its response continued"
+                        )
+                    if isinstance(failure, RETRYABLE_RESUME_ERRORS):
+                        # The response stays suspended, and this turn's
+                        # release dispatches it again after a backoff.
+                        self._resume_deferred = True
+                        persistence.report_worker_failure(failure)
                     else:
                         # The response ends as failed, so no later dispatch
                         # tries it again. The stream shows the saved failure.
