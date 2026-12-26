@@ -9,7 +9,8 @@ from redis.lock import Lock as RedisLock
 from onyx.cache.interface import CacheBackend, CacheLock, CacheLockLostError
 from onyx.redis.tenant_redis_client import TenantRedisClient
 
-_SCAN_BATCH_SIZE = 100
+_DELETE_BATCH_SIZE = 100
+_SET_SCAN_BATCH_SIZE = 100
 # Counting and clearing a namespace read the whole keyspace, so they ask for
 # larger pages.
 _COUNT_SCAN_BATCH_SIZE = 4096
@@ -120,9 +121,9 @@ class RedisCacheBackend(CacheBackend):
             "".join("\\" + char if char in "\\*?[]" else char for char in prefix) + "*"
         )
         batch: list[bytes] = []
-        for key in self._r.scan_iter(match=pattern, count=_SCAN_BATCH_SIZE):
+        for key in self._r.scan_iter(match=pattern):
             batch.append(key)
-            if len(batch) == _SCAN_BATCH_SIZE:
+            if len(batch) == _DELETE_BATCH_SIZE:
                 self._r.delete(*batch)
                 batch.clear()
         if batch:
@@ -169,7 +170,7 @@ class RedisCacheBackend(CacheBackend):
     def set_members(self, key: str, *, limit: int) -> list[bytes]:
         if limit < 1:
             raise ValueError("Cache set member limit must be positive")
-        return list(islice(self._r.sscan_iter(key, count=_SCAN_BATCH_SIZE), limit))
+        return list(islice(self._r.sscan_iter(key, count=_SET_SCAN_BATCH_SIZE), limit))
 
     # -- TTL ---------------------------------------------------------------
 
