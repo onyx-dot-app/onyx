@@ -401,6 +401,9 @@
         "jira": {
           "description": "Atlassian の課題管理"
         },
+        "jiraServiceManagement": {
+          "description": "Service desk tickets & customer requests"
+        },
         "productboard": {
           "description": "プロダクトマネジメント"
         },
@@ -3096,6 +3099,35 @@
             "comment_email_blacklist": {
               "label": "コメントのメール除外リスト",
               "description": "特定のボットを無視する場合に便利です。コメントをインデックスしないユーザーのメールアドレスを追加してください。"
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Configure Jira Service Management connector",
+          "subtext": "Configure which Jira Service Management service desks and tickets to index.",
+          "fields": {
+            "jsm_base_url": {
+              "label": "Site URL",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "project_key": {
+              "label": "Project Key",
+              "description": "The key of a specific Jira Service Management project to index (e.g., SUP). Leave empty to index all accessible service desks."
+            },
+            "service_desk_id": {
+              "label": "Service Desk ID",
+              "description": "Optional numeric Service Desk ID to index. Leave empty to select by project key or index all accessible service desks."
+            },
+            "include_internal_comments": {
+              "label": "Include Internal Comments",
+              "description": "Index agent-only internal comments in addition to public customer comments."
+            },
+            "include_attachments": {
+              "description": "Index text extracted from files attached to Jira Service Management tickets."
+            },
+            "comment_email_blacklist": {
+              "label": "Comment Email Blacklist",
+              "description": "Skip comments authored by these email addresses (useful for ignoring automated notification bots)."
             }
           }
         },
