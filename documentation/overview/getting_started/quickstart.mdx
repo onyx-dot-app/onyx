@@ -1,0 +1,90 @@
+---
+title: "Quickstart"
+description: "Ask your first question in Onyx, check the sources, and chat with an Agent"
+icon: "bolt"
+---
+
+import CloudSignupsClosed from "/snippets/cloud-signups-closed.mdx";
+
+This guide shows you how to use Onyx for the first time. You need an account in an Onyx workspace.
+
+<CloudSignupsClosed />
+
+<Note>
+  To set up a new Onyx workspace, follow the [Deployment Quickstart](/deployment/getting_started/quickstart) or [contact sales](https://www.onyx.app/contact-sales) about Onyx Cloud.
+</Note>
+
+<Steps>
+  <Step title="Sign in">
+    Open your Onyx workspace and sign in. On your first visit, Onyx asks what to call you.
+
+    If you are the first admin of a new workspace, Onyx also asks you to connect an LLM provider. You can then set up **Web Search** and **Image Generation**, or invite your team, before you select **Finish Setup**.
+  </Step>
+  <Step title="Ask a question">
+    Select **New Session** in the sidebar. Type a question in the input bar and press **Enter**.
+
+    When your admin has added [Connectors](/overview/core_features/connectors), Onyx searches your organization's knowledge and cites each source in the answer. Select **Sources** below the answer to see the documents that Onyx used.
+
+    <img
+      className="rounded-image"
+      src="/assets/overview/core_features/sources_sidebar.webp"
+      alt="An answer with inline citations and the Sources panel that lists the cited documents"
+    />
+  </Step>
+  <Step title="Attach a file">
+    Select **Attach Files** in the input bar, or drag a file into the chat. Then ask Onyx to summarize the file or answer a question about it.
+
+    <img
+      className="rounded-image"
+      src="/assets/overview/core_features/files.webp"
+      alt="Two attached files in the input bar and the Attach Files menu with Upload Files and Recent Files"
+    />
+  </Step>
+  <Step title="Choose a model">
+    Open the model selector above the input bar to change the model for the chat. To set your default model, go to **Settings → Chat Preferences**.
+
+    <img
+      className="rounded-image"
+      src="/assets/overview/core_features/model_selector.webp"
+      alt="The model selector open above the input bar with Temperature and Reasoning Level"
+    />
+  </Step>
+  <Step title="Chat with an Agent">
+    An Agent is a chat setup with its own instructions, knowledge, and actions. Select **Agents** in the left rail to see the Agents that you can use. Select an Agent to start a chat with it.
+
+    To make your own Agent, see [Agents](/overview/core_features/agents).
+  </Step>
+  <Step title="Keep related work in a Project">
+    Select **New Project** under **Projects** in the sidebar. Add files and instructions to the Project. Each chat that you start in the Project uses them.
+
+    <img
+      className="rounded-image"
+      src="/assets/overview/core_features/projects_overview.webp"
+      alt="A Project page with Instructions, Files, and the input bar"
+    />
+  </Step>
+</Steps>
+
+<Tip>
+  If Onyx does not find a document that you know exists, the Connector can still be indexing, or you do not have access to the document in its source application. Ask your admin.
+</Tip>
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="Chat" icon="comment" href="/overview/core_features/chat">
+    Learn the chat page, the input bar, and the sources panel.
+  </Card>
+
+  <Card title="Skills" icon="wand-magic-sparkles" href="/overview/core_features/skills">
+    Give Onyx reusable instructions for tasks that you do often.
+  </Card>
+
+  <Card title="Integrations" icon="link" href="/overview/core_features/integrations">
+    Connect your accounts in tools such as Slack, GitHub, and Linear.
+  </Card>
+
+  <Card title="Automations" icon="calendar-clock" href="/overview/core_features/automations">
+    Run a prompt on a schedule.
+  </Card>
+</Columns>

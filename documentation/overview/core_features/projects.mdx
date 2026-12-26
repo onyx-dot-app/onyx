@@ -1,0 +1,83 @@
+---
+title: "Projects"
+description: "Organize related chats with shared files, instructions, and a chosen model"
+icon: "folder-open"
+---
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/projects_overview.webp"
+  alt="Onyx Project workspace with files, instructions, model selector, and recent chats"
+/>
+
+A **Project** groups related chats with a shared set of **Files** and **Instructions**. Use Projects to organize ongoing work and reuse reference documents without creating a custom [Agent](/overview/core_features/agents).
+
+Every chat started in a Project, or moved into it, inherits the Project's files and instructions automatically.
+
+## Create a Project
+
+<Steps>
+  <Step title="Open the New Project dialog">
+    In the sidebar under **Projects**, select **New Project**.
+  </Step>
+  <Step title="Name and create the Project">
+    Enter a **Project Name** and select **Create Project**. Onyx adds the new Project to the end of your Projects list and opens its workspace page.
+  </Step>
+  <Step title="Add instructions and files">
+    Select **Set Instructions** to add standing guidance for every chat in the Project, and select **Add Files** to upload reference documents.
+  </Step>
+</Steps>
+
+## Organize Projects and chats
+
+### Reorder Projects in the sidebar
+
+Drag a Project row in the sidebar to place it where you want it. Onyx saves your exact order across sessions.
+
+- Chat activity never reorders your Projects list.
+- Each new Project appends to the end of the list until you drag it elsewhere.
+
+### Move, rename, or delete
+
+- **Move an existing chat into a Project**: open the chat's menu in the sidebar and select **Move to Project**.
+- **Rename or delete a Project**: open the Project's options menu in the sidebar and select **Rename Project** or **Delete Project**.
+- Deleting a Project removes the Project container only. Its files remain available in your recent files.
+
+## Add instructions and choose a model
+
+### Project instructions
+
+Select **Set Instructions** on the Project page to define tone, output format, domain context, or standing rules. Onyx applies these instructions on every turn in every chat inside the Project.
+
+If you select a custom [Agent](/overview/core_features/agents) inside a Project chat, Onyx provides both the Project instructions and the Agent instructions. When the two conflict, the Agent's instructions take precedence.
+
+### Project model selector
+
+The [Model Selector](/overview/core_features/chat#model-selector) sits directly above the input bar on the Project page, matching the new-session view. Pick the model, reasoning level, temperature, or multi-model comparison you want before sending your first message.
+
+## Manage Project files
+
+Select **Add Files** on the Project page to attach documents, spreadsheets, PDFs, images, or code files. Select **View All** to inspect the files linked to the Project.
+
+### Inline context vs. search retrieval
+
+Onyx indexes each Project file when you upload it. On every chat turn, Onyx checks whether the Project's non-metadata files fit within 60% of the model's available context window (using the smallest window in a multi-model turn):
+
+| Project size | How Onyx uses Project files |
+| --- | --- |
+| **Fits in context** | Onyx includes all Project files inline in every turn. Inline Project files are never truncated by chat history. The default agent answers from them directly without running search. |
+| **Exceeds context** | Onyx switches all Project files to search retrieval, searching the indexed chunks and citing relevant sections automatically. |
+
+- Spreadsheets above the token limit and code files are skipped from search indexing and exposed directly to sandbox tools instead.
+- A custom Agent inside a Project keeps its own search setting; when Project files overflow context, Onyx adds the Project files to the Agent's search scope.
+- The Project panel displays an estimated token warning when files approach the limit. Because the panel estimate includes all files, the actual per-turn fit check may differ slightly.
+
+### Remove or permanently delete files
+
+Removing a file from a Project unlinks it from that Project and keeps it in your recent files. To delete a file permanently, remove it from every Project and custom Agent that references it first.
+
+## Limits
+
+- **Single-user ownership**: Projects are private to the user who created them and cannot be shared. To share files and instructions with teammates, create a custom [Agent](/overview/core_features/agents).
+- **No Deep Research**: [Deep Research](/overview/core_features/deep_research) is disabled in Project chats.
+- **No Incognito uploads**: Files uploaded during an [Incognito Chat](/overview/core_features/chat#incognito-chat) never attach to a Project.
