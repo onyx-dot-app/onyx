@@ -519,14 +519,53 @@ class TestBufferStageEvents:
         )
 
 
+_SETUP_STAGES = {
+    IndexAttemptStage.QUEUE_WAIT,
+    IndexAttemptStage.BATCH_LOAD,
+    IndexAttemptStage.DOCPROCESSING_SETUP,
+}
+
+
 @pytest.mark.usefixtures("tenant_context")
-def test_a_docprocessing_task_writes_its_stages_twice(
+@pytest.mark.parametrize(
+    "has_document,pipeline_error,before_completion,after_completion",
+    [
+        pytest.param(
+            True,
+            None,
+            _SETUP_STAGES,
+            {
+                IndexAttemptStage.COORDINATION_UPDATE,
+                IndexAttemptStage.FINALIZATION,
+                IndexAttemptStage.GC_COLLECT,
+                IndexAttemptStage.BATCH_TOTAL,
+            },
+            id="indexed",
+        ),
+        pytest.param(
+            True, RuntimeError("batch failed"), _SETUP_STAGES, set(), id="failed"
+        ),
+        pytest.param(
+            False,
+            None,
+            {IndexAttemptStage.QUEUE_WAIT, IndexAttemptStage.BATCH_LOAD},
+            set(),
+            id="empty",
+        ),
+    ],
+)
+def test_a_docprocessing_task_writes_its_stages_before_it_completes(
     db_session: Session,
     cc_pair: ConnectorCredentialPair,
     metric_writes: list[str],
+    has_document: bool,
+    pipeline_error: Exception | None,
+    before_completion: set[IndexAttemptStage],
+    after_completion: set[IndexAttemptStage],
 ) -> None:
-    """One write before the update that can complete the attempt, so a reader
-    of the finished attempt sees the stages, and one at the end."""
+    """The update can complete the attempt, and a reader of the finished
+    attempt expects the stages. One write comes before it, and one at the end
+    for the stages after it."""
     attempt = IndexAttempt(
         connector_credential_pair_id=cc_pair.id,
         search_settings_id=get_current_search_settings(db_session).id,
@@ -537,8 +576,9 @@ def test_a_docprocessing_task_writes_its_stages_twice(
     db_session.add(attempt)
     db_session.commit()
     attempt_id = attempt.id
-    get_document_batch_storage(cc_pair.id, attempt_id, is_backfill=False).store_batch(
-        0, [make_doc(f"stage-metrics-{uuid4()}")]
+    storage = get_document_batch_storage(cc_pair.id, attempt_id, is_backfill=False)
+    storage.store_batch(
+        0, [make_doc(f"stage-metrics-{uuid4()}")] if has_document else []
     )
     stages_at_completion: set[IndexAttemptStage] = set()
     complete = IndexingCoordination.update_batch_completion_and_docs
@@ -548,10 +588,16 @@ def test_a_docprocessing_task_writes_its_stages_twice(
         return complete(**kwargs)
 
     with (
+        patch(
+            "onyx.background.celery.tasks.docprocessing.tasks.PERSISTENT_INDEXING",
+            True,
+        ),
+        patch("onyx.indexing.persistent_indexing.record_generic_failure"),
         patch("onyx.indexing.embedder.DefaultIndexingEmbedder.from_db_search_settings"),
         patch("onyx.document_index.factory.get_default_document_index"),
         patch(
             "onyx.indexing.indexing_pipeline.run_indexing_pipeline",
+            side_effect=pipeline_error,
             return_value=IndexingPipelineResult.empty(1),
         ),
         patch.object(
@@ -568,19 +614,13 @@ def test_a_docprocessing_task_writes_its_stages_twice(
             enqueue_time_ms=int(time.time() * 1000),
         )
 
-    before_completion = {
-        IndexAttemptStage.QUEUE_WAIT,
-        IndexAttemptStage.BATCH_LOAD,
-        IndexAttemptStage.DOCPROCESSING_SETUP,
-    }
+    if pipeline_error is not None:
+        # Only a processed batch is deleted.
+        storage.delete_batch_by_num(0)
+
     assert stages_at_completion == before_completion
-    assert set(_numbers(db_session, attempt_id)) == before_completion | {
-        IndexAttemptStage.COORDINATION_UPDATE,
-        IndexAttemptStage.FINALIZATION,
-        IndexAttemptStage.GC_COLLECT,
-        IndexAttemptStage.BATCH_TOTAL,
-    }
-    assert len(metric_writes) == 2
+    assert set(_numbers(db_session, attempt_id)) == before_completion | after_completion
+    assert len(metric_writes) == 1 + bool(after_completion)
 
 
 class TestNewStagesAndResidual:
