@@ -113,6 +113,19 @@ on its own threads, then returns the reader. `_stream_chat_turn` closes the
 reader when the client disconnects; the run, its save and its buffer continue.
 It turns a failure in setup or start into one `StreamingError` line.
 
+**No thread per open stream.** Starlette runs each step of a sync body on the
+API threadpool (40 threads by default), so a step that waits for the next
+packet would hold a thread. `server/stream_body.py:stream_body` sends both the
+live stream and the resumed streams: the sync generator yields a `StreamPause`
+where it would wait, the event loop waits, and one step serializes what is
+ready and sends it as one body chunk, so a chunk can hold several lines. The
+step runs on the event loop only when `StreamPause.next_is_short` says so: live
+packets with a short line. Long packets, the preparation, the end of the turn
+and every cache read of a resumed stream run in a thread. `ChatDelivery.publish`
+ends a pause early through `server/stream_body.py:NotifyingQueue`. A new long
+body that waits must use `stream_body`. In-process callers read the same
+`ChatStream` as a blocking iterator.
+
 **Line kinds.** `chat/models.py:AnswerStreamPart` lists what the backend
 writes: `Packet`, `MessageResponseIDInfo`, `MultiModelMessageResponseIDInfo`,
 `CreateChatSessionID` and `StreamingError`. Only `Packet` has a placement.

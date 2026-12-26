@@ -29,6 +29,7 @@ from onyx.server.query_and_chat.streaming_models import (
     StreamingError,
     heartbeat_packet,
 )
+from onyx.server.stream_body import NotifyingQueue, StreamPause
 from onyx.server.utils import get_json_line
 from onyx.utils.fleet_query_telemetry import QueryObservation
 from onyx.utils.logger import setup_logger
@@ -40,6 +41,9 @@ _PREFIX = "chatstream"
 _FLUSH_THRESHOLD_BYTES = 32 * 1024
 _REPLAY_BACKLOG_MAX_BYTES = 4 * 1024 * 1024
 _TRUNCATION_RETRY_INTERVAL_S = 1.0
+# A longer line, such as search results, is serialized in a thread, not on the
+# event loop of the API.
+_SHORT_LINE_CHARS = 4 * 1024
 
 
 class StreamBufferMeta(BaseModel):
@@ -355,19 +359,39 @@ class ChatStream(Iterator[AnswerStreamPart]):
     """Buffer live packets until consumed; closing detaches only the reader."""
 
     def __init__(self) -> None:
-        self._queue: queue.Queue[AnswerStreamPart | _StreamStatus] = queue.Queue()
+        # Each item with whether it is short to serialize.
+        self._queue: NotifyingQueue[tuple[AnswerStreamPart | _StreamStatus, bool]] = (
+            NotifyingQueue()
+        )
         self._lock = threading.Lock()
         self._closed = False
 
-    def publish(self, item: AnswerStreamPart | _StreamStatus) -> None:
+    def publish(
+        self, item: AnswerStreamPart | _StreamStatus, *, is_short: bool = False
+    ) -> None:
         with self._lock:
             if self._closed:
                 return
-            self._queue.put_nowait(item)
+            self._queue.put_nowait((item, is_short))
+
+    @property
+    def is_ready(self) -> bool:
+        """Whether the next read returns at once."""
+        return not self._queue.empty()
+
+    def pause(self) -> StreamPause:
+        """The wait of an HTTP body for the next packet or heartbeat."""
+        return StreamPause(
+            CHAT_HEARTBEAT_INTERVAL_S, self._queue.notify, self._next_is_short
+        )
+
+    def _next_is_short(self) -> bool:
+        head = self._queue.peek()
+        return head is None or head[1]
 
     def __next__(self) -> AnswerStreamPart:
         try:
-            item = self._queue.get(timeout=CHAT_HEARTBEAT_INTERVAL_S)
+            item, _ = self._queue.get(timeout=CHAT_HEARTBEAT_INTERVAL_S)
         except queue.Empty:
             return heartbeat_packet()
         if item is _StreamStatus.DONE:
@@ -383,7 +407,7 @@ class ChatStream(Iterator[AnswerStreamPart]):
                     self._queue.get_nowait()
                 except queue.Empty:
                     break
-            self._queue.put_nowait(_StreamStatus.DONE)
+            self._queue.put_nowait((_StreamStatus.DONE, False))
 
 
 class ChatDelivery:
@@ -430,7 +454,9 @@ class ChatDelivery:
                 return
             if self._query_observation is not None:
                 self._query_observation.observe_packet(item)
-            self.reader.publish(item)
+            self.reader.publish(
+                item, is_short=line is not None and len(line) <= _SHORT_LINE_CHARS
+            )
             if line is None or self._replay_unavailable.is_set():
                 return
             pending_bytes = self._pending_replay_bytes + len(line.encode("utf-8"))
