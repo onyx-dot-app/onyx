@@ -124,7 +124,7 @@ server {
         # Compress only large answers that hold no credential, token or key. A
         # compressed answer with a secret can leak it through its size (BREACH).
         # Check the response model before you add a route.
-        location ~ ^/api/(persona|admin/persona|users|manage/users|manage/users/accepted/all|manage/document-set|manage/admin/connector/indexing-status|user/files/recent|chat/get-chat-session/[^/]+)$ {
+        location ~ ^/api/(persona|admin/persona|users|manage/users|manage/users/accepted/all|manage/document-set|manage/admin/connector/indexing-status|user/files/recent)$ {
             gzip on;
             gzip_types application/json;
             gzip_min_length 1024;

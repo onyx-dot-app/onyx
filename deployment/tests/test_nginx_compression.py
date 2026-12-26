@@ -144,9 +144,7 @@ def _get(
 
 # A proxy in front of nginx, such as a CDN, sends Via.
 @pytest.mark.parametrize("proxy_headers", [{}, {"Via": "1.1 cdn"}])
-@pytest.mark.parametrize(
-    "path", ["/persona", "/manage/users?page=1", "/chat/get-chat-session/a?limit=20"]
-)
+@pytest.mark.parametrize("path", ["/persona", "/manage/users?page=1"])
 def test_listed_route_is_compressed(
     nginx: str, path: str, proxy_headers: dict[str, str]
 ) -> None:
@@ -168,10 +166,10 @@ def test_listed_route_is_compressed(
         "/user/pats",
         "/auth/mobile/refresh",
         "/oauth-provider/consent?request=a",
+        "/chat/get-chat-session/a?limit=20",
         # Below or beside a listed route.
         "/persona/1",
         "/users/a",
-        "/chat/get-chat-session/a/b",
         "/chat/file/a",
         # A listed route with a small answer.
         "/persona?small=1",
