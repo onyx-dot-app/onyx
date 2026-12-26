@@ -30,9 +30,7 @@ SECRET_NAME = re.compile(
 )
 NOT_A_SECRET = {
     "custom_headers",  # Null in agent lists, see the last test.
-    "max_tokens",
     "password_configured",
-    "reasoning_tokens",
     "token_count",
 }
 
@@ -65,7 +63,7 @@ def test_compressed_routes_hold_no_secret(
     routes = match[1].split("|")
 
     for route in routes:
-        path = "/" + route.replace("[^/]+", "{session_id}")
+        path = f"/{route}"
         for operation in openapi["paths"][path].values():
             fields = set(
                 _field_names(
