@@ -15,7 +15,12 @@ from onyx.llm.prompt_cache.utils import prepare_messages_with_cacheable_transfor
 EPHEMERAL_CACHE_LIFETIME_SECONDS = 300
 # Anthropic accepts 4 markers in a request. A top-level `cache_control`, which an
 # operator can add to each request body, is one of them.
-_MAX_BREAKPOINTS = 3 if (LITELLM_EXTRA_BODY or {}).get("cache_control") else 4
+# The setting is any JSON value, so a wrong type must not break the import.
+_MAX_BREAKPOINTS = (
+    3
+    if isinstance(LITELLM_EXTRA_BODY, dict) and LITELLM_EXTRA_BODY.get("cache_control")
+    else 4
+)
 
 
 def _cache_markers(message: ChatCompletionMessage) -> list[dict[str, JsonValue]]:
