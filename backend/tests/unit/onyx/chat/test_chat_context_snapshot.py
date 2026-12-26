@@ -25,7 +25,6 @@ from onyx.chat.checkpoint import (
 from onyx.chat.context_snapshot import (
     FILE_NAMES_NOTE,
     FILES_ADDED,
-    FILES_REMOVED,
     MEMORY_FILES_UNLISTED,
     StepContext,
     cache_lifetime_seconds,
@@ -871,40 +870,49 @@ def _reminder(text: str) -> str:
     return f"{SYSTEM_REMINDER_TAG_OPEN}\n{text}\n{SYSTEM_REMINDER_TAG_CLOSE}"
 
 
-@pytest.mark.parametrize(
-    ("before", "after", "reminder"),
-    [
-        (
-            ("a.txt",),
-            ("a.txt", "b.txt"),
-            f'{FILES_ADDED}\n- b.txt: "b.txt" (chat)',
-        ),
-        (
-            ("a.txt", "b.txt"),
-            ("b.txt", "c.txt"),
-            f'{FILES_REMOVED}\n- a.txt: "a.txt" (chat)\n\n'
-            f'{FILES_ADDED}\n- c.txt: "c.txt" (chat)',
-        ),
-        # A new name of a file is not a removal.
-        (("1=old.txt",), ("1=new.txt",), f'{FILES_ADDED}\n- 1: "new.txt" (chat)'),
-    ],
-)
-def test_changed_chat_files_keep_the_prefix_and_get_a_reminder(
-    before: tuple[str, ...], after: tuple[str, ...], reminder: str
-) -> None:
-    reminder = f"{reminder}\n\n{FILE_NAMES_NOTE}"
+def test_an_added_chat_file_keeps_the_prefix_and_gets_a_reminder() -> None:
     last, next_turn, agent = _two_turns(
-        _with_chat_files(_turn([EchoTool()]), *before),
-        _with_chat_files(_turn([EchoTool()]), *after),
+        _with_chat_files(_turn([EchoTool()]), "a.txt"),
+        _with_chat_files(_turn([EchoTool()]), "a.txt", "b.txt"),
     )
+    reminder = _reminder(f'{FILES_ADDED}\n- b.txt: "b.txt" (chat)\n\n{FILE_NAMES_NOTE}')
     assert next_turn[: len(last)] == last
-    assert next_turn[-1]["content"] == _reminder(reminder)
+    assert next_turn[-1]["content"] == reminder
     # A later turn with the same files replays the same bytes and adds no more.
-    third = _with_chat_files(_turn([EchoTool()]), *after)
+    third = _with_chat_files(_turn([EchoTool()]), "a.txt", "b.txt")
     _run(third, agent.state.messages, "Third")
     replay = _requests(third)[0]
     assert replay[: len(next_turn)] == next_turn
-    assert sum(m["content"] == _reminder(reminder) for m in replay) == 1
+    assert sum(m["content"] == reminder for m in replay) == 1
+
+
+@pytest.mark.parametrize(
+    ("after", "count_form"),
+    [
+        ((), False),
+        (("2=b.txt",), False),
+        # A new name, or a new file with the same name.
+        (("1=new.txt", "2=b.txt"), False),
+        (("3=a.txt", "2=b.txt"), False),
+        # Too many files to list.
+        (("1=a.txt", "2=b.txt", "3=c.txt"), True),
+    ],
+)
+def test_a_file_that_leaves_the_list_leaves_the_prompt(
+    after: tuple[str, ...], count_form: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The provider does not get the old line again, in the list or a reminder."""
+    monkeypatch.setattr("onyx.chat.files.SESSION_FILE_LIST_MAX_FILES", 2)
+    _, next_turn, _ = _two_turns(
+        _with_chat_files(_turn([EchoTool()]), "1=a.txt", "2=b.txt"),
+        _with_chat_files(_turn([EchoTool()]), *after),
+    )
+    text = "\n".join(str(message["content"]) for message in next_turn)
+    assert "- 1: a.txt" not in text and SYSTEM_REMINDER_TAG_OPEN not in text
+    for file in () if count_form else after:
+        file_id, _, name = file.partition("=")
+        assert text.count(f"- {file_id}: {name} (chat)") == 1
+    assert ("This chat has 3 files, too many to list here." in text) == count_form
 
 
 @pytest.mark.parametrize(
@@ -940,22 +948,6 @@ def test_the_first_file_of_a_chat_is_told_with_the_chat_session_id() -> None:
     assert f"Chat session ID: {_CHAT_ID}" in text and '- a.txt: "a.txt" (chat)' in text
 
 
-@pytest.mark.parametrize("after", [(), ("a.txt", "b.txt", "c.txt")])
-def test_a_file_list_that_leaves_the_prompt_leaves_no_copy(
-    after: tuple[str, ...], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """With no files, or too many to list, the earlier list must not stay: the
-    token reservation of the turn does not count it."""
-    monkeypatch.setattr("onyx.chat.files.SESSION_FILE_LIST_MAX_FILES", 2)
-    _, next_turn, _ = _two_turns(
-        _with_chat_files(_turn([EchoTool()]), "a.txt", "b.txt"),
-        _with_chat_files(_turn([EchoTool()]), *after),
-    )
-    text = "\n".join(str(message["content"]) for message in next_turn)
-    assert "- a.txt: " not in text and SYSTEM_REMINDER_TAG_OPEN not in text
-    assert ("This chat has 3 files, too many to list here." in text) == bool(after)
-
-
 def test_a_chat_over_the_list_limit_is_told_the_new_count_or_the_list(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -971,6 +963,17 @@ def test_a_chat_over_the_list_limit_is_told_the_new_count_or_the_list(
         )
         assert next_turn[: len(last)] == last
         assert told in str(next_turn[-1]["content"])
+
+
+def test_a_count_of_files_goes_when_no_file_is_left(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("onyx.chat.files.SESSION_FILE_LIST_MAX_FILES", 1)
+    _, next_turn, _ = _two_turns(
+        _with_chat_files(_turn([EchoTool()]), "a.txt", "b.txt"),
+        _with_chat_files(_turn([EchoTool()])),
+    )
+    assert not any("This chat has" in str(m["content"]) for m in next_turn)
 
 
 def test_a_cold_turn_lists_the_current_chat_files_once() -> None:
