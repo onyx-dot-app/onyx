@@ -36,10 +36,15 @@ def _add_anthropic_cache_control(
     available_breakpoints: int,
     one_hour_marker_follows: bool,
 ) -> Sequence[ChatCompletionMessage]:
-    """Mark the head, context before the newest question, and the prefix tail.
+    """Mark the head, context before the newest question, the prefix tail, and
+    the question of the turn before the newest one.
 
     The context breakpoint allows different questions to reuse shared files.
     The tail also caches the question and tool rounds as the conversation grows.
+    Claude models that do not get an earlier turn's thinking back share only the
+    prefix up to that turn's question with it. A breakpoint finds entries at most
+    20 positions back, so after a long tool loop only a breakpoint at that
+    question reads the entry that the turn's first request wrote.
     Preserve caller markers and add boundaries only within the remaining budget.
     Anthropic rejects a 5-minute marker ahead of a 1-hour marker, so added
     markers go only after the last 1-hour marker.
@@ -74,6 +79,15 @@ def _add_anthropic_cache_control(
     boundaries = [len(result) - 1, 0]
     if latest_user > 0:
         boundaries.append(latest_user - 1)
+    # Reminders can follow the question, so take the last user message before
+    # the newest answer or tool result.
+    answered = False
+    for index in range(len(result) - 1, 0, -1):
+        if not isinstance(result[index], UserMessage):
+            answered = True
+        elif answered:
+            boundaries.append(index)
+            break
     for index in dict.fromkeys(boundaries):
         if remaining <= 0:
             break
@@ -119,16 +133,20 @@ class AnthropicPromptCacheProvider(PromptCacheProvider):
         cacheable_prefix: list[ChatCompletionMessage] | None,
         suffix: list[ChatCompletionMessage],
         continuation: bool,
+        tool_markers: int = 0,
     ) -> list[ChatCompletionMessage]:
         """Prepare messages for Anthropic caching.
 
         Anthropic requires cache_control parameter on cacheable messages.
-        We mark the head, context boundary, and tail of the cacheable prefix.
+        We mark the head, context boundary, previous question, and tail of the
+        cacheable prefix.
 
         Args:
             cacheable_prefix: Optional cacheable prefix
             suffix: Non-cacheable suffix
             continuation: Whether to append suffix to last prefix message
+            tool_markers: Caller cache markers on the request's tools, which share
+                the budget of 4
 
         Returns:
             Combined messages with cache_control on cacheable messages
@@ -140,6 +158,7 @@ class AnthropicPromptCacheProvider(PromptCacheProvider):
             transform_cacheable=partial(
                 _add_anthropic_cache_control,
                 available_breakpoints=4
+                - tool_markers
                 - sum(len(_cache_markers(message)) for message in suffix),
                 one_hour_marker_follows=any(map(_has_one_hour_marker, suffix)),
             ),

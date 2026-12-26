@@ -19,6 +19,7 @@ class NoOpPromptCacheProvider(PromptCacheProvider):
         cacheable_prefix: list[ChatCompletionMessage] | None,
         suffix: list[ChatCompletionMessage],
         continuation: bool,
+        tool_markers: int = 0,  # noqa: ARG002
     ) -> list[ChatCompletionMessage]:
         """Combine the messages without cache markers.
 
@@ -26,6 +27,7 @@ class NoOpPromptCacheProvider(PromptCacheProvider):
             cacheable_prefix: Optional cacheable prefix as a message list
             suffix: Non-cacheable suffix as a message list
             continuation: Whether to append suffix to last prefix message
+            tool_markers: Unused; no marker budget to share
 
         Returns:
             Combined messages (prefix + suffix)

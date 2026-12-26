@@ -184,6 +184,7 @@ class OpenAIPromptCacheProvider(PromptCacheProvider):
         cacheable_prefix: list[ChatCompletionMessage] | None,
         suffix: list[ChatCompletionMessage],
         continuation: bool,
+        tool_markers: int = 0,  # noqa: ARG002
     ) -> list[ChatCompletionMessage]:
         """Prepare messages for OpenAI caching.
 
@@ -195,6 +196,7 @@ class OpenAIPromptCacheProvider(PromptCacheProvider):
             cacheable_prefix: Optional cacheable prefix
             suffix: Non-cacheable suffix
             continuation: Whether to append suffix to last prefix message
+            tool_markers: Unused; no marker budget to share
 
         Returns:
             Combined messages ready for LLM API call

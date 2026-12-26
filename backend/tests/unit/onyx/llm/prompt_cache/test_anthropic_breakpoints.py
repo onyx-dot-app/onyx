@@ -1,4 +1,5 @@
 from copy import deepcopy
+from itertools import product
 from typing import Any
 
 import pytest
@@ -23,6 +24,7 @@ _IMAGE = (
 def _prepare(
     prefix: list[ChatCompletionMessage],
     suffix: list[ChatCompletionMessage] | None = None,
+    tool_markers: int = 0,
 ) -> list[ChatCompletionMessage]:
     prepared = process_with_prompt_cache(
         LLMConfig(
@@ -33,6 +35,7 @@ def _prepare(
         ),
         prefix,
         suffix or [],
+        tool_markers=tool_markers,
     )
     return prepared
 
@@ -80,7 +83,7 @@ def test_shared_context_has_identical_breakpoint_for_different_questions() -> No
     assert all(message.cache_control is None for message in context)
 
 
-def test_tool_round_keeps_context_and_tail_breakpoints() -> None:
+def test_tool_round_keeps_context_question_and_tail_breakpoints() -> None:
     prefix: list[ChatCompletionMessage] = [
         SystemMessage(content="System instructions"),
         UserMessage(content="Shared project documents"),
@@ -91,8 +94,82 @@ def test_tool_round_keeps_context_and_tail_breakpoints() -> None:
     prepared = _prepare(prefix)
     assert [
         index for index, message in enumerate(prepared) if message.cache_control
-    ] == [0, 1, 4]
+    ] == [0, 1, 2, 4]
     assert all(message.cache_control is None for message in prefix)
+
+
+def _tool_steps(count: int) -> list[ChatCompletionMessage]:
+    return [
+        message
+        for index in range(count)
+        for message in (
+            AssistantMessage(content=f"Step {index}"),
+            ToolMessage(content="Tool result", tool_call_id=f"call_{index}"),
+        )
+    ]
+
+
+@pytest.mark.parametrize("reminder", [False, True])
+def test_new_turn_marks_the_end_of_the_previous_turns_first_request(
+    reminder: bool,
+) -> None:
+    """After a long tool loop, only a marker there reads that request's entry."""
+    reminders: list[ChatCompletionMessage] = (
+        [UserMessage(content="Skills changed")] if reminder else []
+    )
+    first: list[ChatCompletionMessage] = [
+        SystemMessage(content="System instructions"),
+        UserMessage(content="First question"),
+        *reminders,
+    ]
+    second: list[ChatCompletionMessage] = [
+        *first,
+        *_tool_steps(12),
+        AssistantMessage(content="Answer"),
+        UserMessage(content="Second question"),
+        *reminders,
+    ]
+    assert _prepare(first)[-1].cache_control == {"type": "ephemeral"}
+    prepared = _prepare(second)
+    assert prepared[len(first) - 1].cache_control == {"type": "ephemeral"}
+    assert prepared[-1].cache_control == {"type": "ephemeral"}
+    assert sum(message.cache_control is not None for message in prepared) == 4
+
+
+_MARKERS: list[dict[str, Any] | None] = [
+    None,
+    {"type": "ephemeral"},
+    {"type": "ephemeral", "ttl": "1h"},
+]
+
+
+@pytest.mark.parametrize("tool_markers", range(5))
+def test_caller_and_added_markers_keep_the_limit_and_the_ttl_order(
+    tool_markers: int,
+) -> None:
+    for markers in product(_MARKERS, repeat=6):
+        caller = [marker for marker in markers if marker]
+        ttls = [str(marker.get("ttl", "5m")) for marker in caller]
+        if len(caller) + tool_markers > 4 or ttls != sorted(ttls):
+            continue
+        messages: list[ChatCompletionMessage] = [
+            SystemMessage(content="Instructions", cache_control=markers[0]),
+            UserMessage(content="First question", cache_control=markers[1]),
+            AssistantMessage(content="Answer", cache_control=markers[2]),
+            UserMessage(content="Second question", cache_control=markers[3]),
+            AssistantMessage(content="Answer", cache_control=markers[4]),
+            UserMessage(content="Reminder", cache_control=markers[5]),
+        ]
+        prepared = _prepare(messages[:5], messages[5:], tool_markers)
+        sent = [message.cache_control for message in prepared]
+        sent_ttls = [str(marker.get("ttl", "5m")) for marker in sent if marker]
+        assert len(sent_ttls) + tool_markers <= 4
+        assert sent_ttls == sorted(sent_ttls)
+        assert all(
+            after == before
+            for before, after in zip(markers, sent, strict=True)
+            if before is not None
+        )
 
 
 @pytest.mark.parametrize(
