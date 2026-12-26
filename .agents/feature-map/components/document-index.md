@@ -139,6 +139,12 @@ The same beat task also syncs document sets and user groups through their own
 fenced tasksets. It bumps `last_modified` of each batch before it sends the task.
 A taskset also drains when a task fails, so the stale check is what recovers a
 document whose task failed or was lost.
+`backend/onyx/background/celery/tasks/vespa/document_sync.py:reset_stalled_metadata_sync`
+drops the fence of a
+sync whose tasks are lost: no progress for 10 minutes and an empty queue.
+A transaction that writes more than one document row calls
+`backend/onyx/db/document.py:lock_documents__no_commit` first, so it cannot
+deadlock with a batch.
 
 **A reindex.**
 
