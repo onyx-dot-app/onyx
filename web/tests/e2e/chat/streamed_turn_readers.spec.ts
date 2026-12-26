@@ -195,7 +195,8 @@ readerTest(
     const preferred = page.waitForResponse((response) =>
       response.url().includes("/api/chat/set-preferred-response")
     );
-    await chatPage.selectResponseButtons().last().click();
+    // A send without a preference continues from the last answer.
+    await chatPage.selectResponseButtons().first().click();
     const { preferred_response_id: preferredId } = (await preferred)
       .request()
       .postDataJSON();
