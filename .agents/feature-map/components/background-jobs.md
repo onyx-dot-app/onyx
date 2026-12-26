@@ -64,7 +64,9 @@ Its neighbours own:
 `background/celery/versioned_apps/<name>.py`, which loads the EE app when the
 build ships EE code (`fetch_versioned_implementation`). Every app sets
 `background/celery/apps/app_base.py:TenantAwareTask` as its task class, and all
-workers use thread pools.
+workers use thread pools. Every app calls
+`background/celery/apps/app_base.py:register_bootsteps`, which adds the liveness
+file and a timer that keeps a busy worker asking for tasks.
 
 | Worker | Role |
 | --- | --- |
