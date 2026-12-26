@@ -431,3 +431,103 @@ def test_validate_connector_settings_success(
     }
 
     zendesk_connector.validate_connector_settings()
+
+
+def _ticket_request_function(
+    pages: list[list[dict[str, Any]]],
+    comment_author_ids: list[int],
+    users: dict[int, dict[str, Any] | None],
+    user_reads: list[int],
+) -> Callable[[str, dict[str, Any]], dict[str, Any]]:
+    """A Zendesk with the same comments on each ticket. A user that is None
+    fails with HTTP 503."""
+
+    def request(endpoint: str, params: dict[str, Any]) -> dict[str, Any]:
+        if endpoint == "incremental/tickets.json":
+            index = int(params["start_time"])
+            return {
+                "tickets": pages[index],
+                "end_time": index + 1,
+                "end_of_stream": index == len(pages) - 1,
+            }
+        if endpoint.endswith("/comments"):
+            return {
+                "comments": [
+                    {"id": n, "author_id": author_id, "body": f"Comment {n}"}
+                    for n, author_id in enumerate(comment_author_ids)
+                ],
+                "meta": {"has_more": False},
+            }
+        user_id = int(endpoint.removeprefix("users/"))
+        user_reads.append(user_id)
+        user = users[user_id]
+        if user is None:
+            raise HTTPError(response=MagicMock(status_code=503))
+        return {"user": {"id": user_id, **user}}
+
+    return request
+
+
+def test_each_ticket_author_is_read_once(
+    monkeypatch: pytest.MonkeyPatch,
+    create_mock_ticket: Callable[..., dict[str, Any]],
+) -> None:
+    """Also across pages, and also for the users without an email or a name.
+    The checkpoint stores only the users with both."""
+    connector = ZendeskConnector(content_type="tickets")
+    user_reads: list[int] = []
+    set_request_function(
+        monkeypatch,
+        connector,
+        _ticket_request_function(
+            pages=[
+                [create_mock_ticket(id=1, submitter_id=1)],
+                [create_mock_ticket(id=2, submitter_id=2)],
+            ],
+            comment_author_ids=[1, 2, 3, 2, 1, 3],
+            users={
+                1: {"name": "Has Both", "email": "both@example.com"},
+                2: {"name": "No Email", "email": None},
+                3: {"name": None, "email": "no-name@example.com"},
+            },
+            user_reads=user_reads,
+        ),
+    )
+
+    outputs = load_everything_from_checkpoint_connector(connector, 0, time.time())
+
+    assert user_reads == [1, 2, 3]
+    docs = [item for output in outputs for item in output.items]
+    assert len(docs) == 2
+    for doc in docs:
+        assert isinstance(doc, Document)
+        text = doc.sections[0].text
+        assert text is not None
+        assert text.count("Comment by Has Both:") == 2
+        assert text.count("Comment:") == 4
+    author_map = outputs[1].next_checkpoint.cached_author_map
+    assert author_map is not None
+    assert list(author_map) == [1]
+
+
+def test_a_failed_author_read_is_tried_again(
+    monkeypatch: pytest.MonkeyPatch,
+    create_mock_ticket: Callable[..., dict[str, Any]],
+) -> None:
+    connector = ZendeskConnector(content_type="tickets")
+    user_reads: list[int] = []
+    set_request_function(
+        monkeypatch,
+        connector,
+        _ticket_request_function(
+            pages=[[create_mock_ticket(id=1, submitter_id=1)]],
+            comment_author_ids=[1],
+            users={1: None},
+            user_reads=user_reads,
+        ),
+    )
+
+    outputs = load_everything_from_checkpoint_connector(connector, 0, time.time())
+
+    assert user_reads == [1, 1]
+    assert sum(len(output.items) for output in outputs) == 1

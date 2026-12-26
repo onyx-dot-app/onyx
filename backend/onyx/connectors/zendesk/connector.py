@@ -110,39 +110,51 @@ def _iterate_ticket_pages(
         next_start_time = page.meta["end_time"]
 
 
-def _fetch_author(
-    ops: ZendeskSourceOperations, author_id: str | int
-) -> BasicExpertInfo | None:
-    # Skip fetching if author_id is invalid
-    # cast to str to avoid issues with zendesk changing their types
-    if not author_id or str(author_id) == "-1":
-        return None
+class _AuthorLookup:
+    """Reads each author once per run. ``author_map`` is the map that the
+    checkpoint stores. The users without a name or an email stay in memory,
+    in ``ids_without_author``."""
 
-    user = ops.get_user(user_id=author_id)
-    return (
-        BasicExpertInfo(display_name=user.name, email=user.email)
-        if user and user.name and user.email
-        else None
-    )
+    def __init__(
+        self,
+        ops: ZendeskSourceOperations,
+        author_map: dict[str, BasicExpertInfo],
+        ids_without_author: set[str],
+    ) -> None:
+        self._ops = ops
+        self._author_map = author_map
+        self._ids_without_author = ids_without_author
+
+    def get(self, author_id: Any) -> BasicExpertInfo | None:
+        # Skip fetching if author_id is invalid
+        # cast to str to avoid issues with zendesk changing their types
+        if not author_id or str(author_id) == "-1":
+            return None
+        if author_id in self._author_map:
+            return self._author_map[author_id]
+        if author_id in self._ids_without_author:
+            return None
+
+        user = self._ops.get_user(user_id=author_id)
+        if user is None:
+            # Not remembered: this can be a temporary Zendesk error.
+            return None
+        if not user.name or not user.email:
+            if len(self._ids_without_author) >= MAX_AUTHOR_MAP_SIZE:
+                self._ids_without_author.clear()
+            self._ids_without_author.add(author_id)
+            return None
+        author = BasicExpertInfo(display_name=user.name, email=user.email)
+        self._author_map[author_id] = author
+        return author
 
 
 def _article_to_document(
     article: dict[str, Any],
     content_tags: dict[str, str],
-    author_map: dict[str, BasicExpertInfo],
-    ops: ZendeskSourceOperations,
-) -> tuple[dict[str, BasicExpertInfo] | None, Document]:
-    author_id = article.get("author_id")
-    if not author_id:
-        author = None
-    else:
-        author = (
-            author_map.get(author_id)
-            if author_id in author_map
-            else _fetch_author(ops, author_id)
-        )
-
-    new_author_mapping = {author_id: author} if author_id and author else None
+    authors: _AuthorLookup,
+) -> Document:
+    author = authors.get(article.get("author_id"))
 
     updated_at = article.get("updated_at")
     update_time = time_str_to_utc(updated_at) if updated_at else None
@@ -161,7 +173,7 @@ def _article_to_document(
     # Remove empty values
     metadata = {k: v for k, v in metadata.items() if v}
 
-    return new_author_mapping, Document(
+    return Document(
         id=f"article:{article['id']}",
         sections=[
             TextSection(
@@ -180,49 +192,26 @@ def _article_to_document(
 
 def _get_comment_text(
     comment: dict[str, Any],
-    author_map: dict[str, BasicExpertInfo],
-    ops: ZendeskSourceOperations,
-) -> tuple[dict[str, BasicExpertInfo] | None, str]:
-    author_id = comment.get("author_id")
-    if not author_id:
-        author = None
-    else:
-        author = (
-            author_map.get(author_id)
-            if author_id in author_map
-            else _fetch_author(ops, author_id)
-        )
-
-    new_author_mapping = {author_id: author} if author_id and author else None
+    authors: _AuthorLookup,
+) -> str:
+    author = authors.get(comment.get("author_id"))
 
     comment_text = f"Comment{' by ' + author.display_name if author and author.display_name else ''}"
     comment_text += f"{' at ' + comment['created_at'] if comment.get('created_at') else ''}:\n{comment['body']}"
 
-    return new_author_mapping, comment_text
+    return comment_text
 
 
 def _ticket_to_document(
     ticket: dict[str, Any],
-    author_map: dict[str, BasicExpertInfo],
+    authors: _AuthorLookup,
     ops: ZendeskSourceOperations,
     default_subdomain: str,
     access_for: Callable[[list[dict[str, Any]]], ExternalAccess | None],
-) -> tuple[dict[str, BasicExpertInfo] | None, Document]:
+) -> Document:
     """`access_for` gets the ticket's comments, which decide whether end users
     may read it."""
-    submitter_id = ticket.get("submitter_id")
-    if not submitter_id:
-        submitter = None
-    else:
-        submitter = (
-            author_map.get(submitter_id)
-            if submitter_id in author_map
-            else _fetch_author(ops, submitter_id)
-        )
-
-    new_author_mapping = (
-        {submitter_id: submitter} if submitter_id and submitter else None
-    )
+    submitter = authors.get(ticket.get("submitter_id"))
 
     updated_at = ticket.get("updated_at")
     update_time = time_str_to_utc(updated_at) if updated_at else None
@@ -241,16 +230,9 @@ def _ticket_to_document(
 
     comments = ops.list_ticket_comments(ticket_id=ticket["id"])
 
-    comment_texts = []
-    for comment in comments:
-        comment_author_mapping, comment_text = _get_comment_text(
-            comment, author_map, ops
-        )
-        if comment_author_mapping:
-            author_map.update(comment_author_mapping)
-        comment_texts.append(comment_text)
-
-    comments_text = "\n\n".join(comment_texts)
+    comments_text = "\n\n".join(
+        _get_comment_text(comment, authors) for comment in comments
+    )
 
     subject = ticket.get("subject")
     full_text = f"Ticket Subject:\n{subject}\n\nComments:\n{comments_text}"
@@ -266,7 +248,7 @@ def _ticket_to_document(
         f"https://{subdomain}.zendesk.com/agent/tickets/{ticket.get('id')}"
     )
 
-    return new_author_mapping, Document(
+    return Document(
         id=f"zendesk_ticket_{ticket['id']}",
         sections=[TextSection(link=ticket_display_url, text=full_text)],
         source=DocumentSource.ZENDESK,
@@ -326,6 +308,7 @@ class ZendeskConnector(
         self._ops: ZendeskSourceOperations | None = None
         self._help_center_public: bool | None = None
         self._brand_members_cache: ZendeskBrandMembers | None = None
+        self._ids_without_author: set[str] = set()
 
     @property
     def ops(self) -> ZendeskSourceOperations:
@@ -476,6 +459,7 @@ class ZendeskConnector(
         checkpoint = copy.deepcopy(checkpoint)
         # This one is built on the fly as there may be more many more authors than tags
         author_map: dict[str, BasicExpertInfo] = checkpoint.cached_author_map or {}
+        authors = _AuthorLookup(self.ops, author_map, self._ids_without_author)
         after_cursor = checkpoint.after_cursor_articles
         doc_batch: list[Document] = []
 
@@ -497,9 +481,7 @@ class ZendeskConnector(
                 continue
 
             try:
-                new_author_map, document = _article_to_document(
-                    article, self.content_tags, author_map, self.ops
-                )
+                document = _article_to_document(article, self.content_tags, authors)
                 if include_permissions:
                     document.external_access = self._article_access(article)
             except Exception as e:
@@ -512,9 +494,6 @@ class ZendeskConnector(
                     exception=e,
                 )
                 continue
-
-            if new_author_map:
-                author_map.update(new_author_map)
 
             doc_batch.append(document)
 
@@ -549,6 +528,7 @@ class ZendeskConnector(
         checkpoint = copy.deepcopy(checkpoint)
 
         author_map: dict[str, BasicExpertInfo] = checkpoint.cached_author_map or {}
+        authors = _AuthorLookup(self.ops, author_map, self._ids_without_author)
 
         if include_permissions and access_enabled():
             # Read here, so a failure fails the run and not each ticket.
@@ -568,9 +548,9 @@ class ZendeskConnector(
                 continue
 
             try:
-                new_author_map, document = _ticket_to_document(
+                document = _ticket_to_document(
                     ticket=ticket,
-                    author_map=author_map,
+                    authors=authors,
                     ops=self.ops,
                     default_subdomain=self.subdomain,
                     access_for=lambda comments, ticket=ticket: (
@@ -589,9 +569,6 @@ class ZendeskConnector(
                     exception=e,
                 )
                 continue
-
-            if new_author_map:
-                author_map.update(new_author_map)
 
             doc_batch.append(document)
 
