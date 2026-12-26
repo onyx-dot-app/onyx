@@ -6,6 +6,7 @@ import time
 from typing import Any, cast
 
 from celery import (
+    Celery,
     Task,
     bootsteps,
 )
@@ -744,8 +745,39 @@ class LivenessProbe(bootsteps.StartStopStep):
         self.path.touch()
 
 
-def get_bootsteps() -> list[type]:
-    return [LivenessProbe]
+class BrokerPollTick(bootsteps.StartStopStep):
+    """Lets a worker with no free thread take its next task soon after one ends.
+
+    kombu 5.5 asks Redis for a message only when the event loop runs, and a task
+    that ends on a pool thread does not wake the loop. Without this timer the
+    loop sleeps until the next heartbeat timer, up to 2 seconds.
+
+    This is a consumer step because a broker reconnect clears the worker's
+    timer, and only the consumer steps start again after it.
+    """
+
+    requires = {"celery.worker.consumer.tasks:Tasks"}
+
+    INTERVAL_SECONDS = 0.05
+
+    def __init__(self, consumer: Any, **kwargs: Any) -> None:
+        super().__init__(consumer, **kwargs)
+        self.timer_entry: Any = None
+
+    def start(self, consumer: Any) -> None:  # ty: ignore[invalid-method-override]
+        self.timer_entry = consumer.timer.call_repeatedly(
+            self.INTERVAL_SECONDS, lambda: None
+        )
+
+    def stop(self, consumer: Any) -> None:  # noqa: ARG002  # ty: ignore[invalid-method-override]
+        if self.timer_entry:
+            self.timer_entry.cancel()
+
+
+def register_bootsteps(celery_app: Celery) -> None:
+    """Adds the steps that every worker app needs."""
+    celery_app.steps["worker"].add(LivenessProbe)
+    celery_app.steps["consumer"].add(BrokerPollTick)
 
 
 # Task modules that require a vector DB (OpenSearch).

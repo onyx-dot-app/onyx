@@ -179,9 +179,7 @@ def on_setup_logging(
     app_base.on_setup_logging(loglevel, logfile, format, colorize, **kwargs)
 
 
-base_bootsteps = app_base.get_bootsteps()
-for bootstep in base_bootsteps:
-    celery_app.steps["worker"].add(bootstep)
+app_base.register_bootsteps(celery_app)
 
 celery_app.autodiscover_tasks(
     app_base.filter_task_modules(

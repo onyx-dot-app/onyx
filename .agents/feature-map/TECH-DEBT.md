@@ -107,3 +107,17 @@ link here from **Known issues** and do not restate the entry.
   copy in `backend/onyx/utils/url.py` and keep one guard.
 - **Owner:** rohoswagger. **Added:** 2026-12-03.
 
+## A timer keeps busy Celery workers asking for tasks
+
+- **What:** `BrokerPollTick` runs an empty timer each 0.05 seconds in every
+  Celery worker.
+- **Why:** kombu 5.5 asks Redis for a message only when the worker's event loop
+  runs. A task that ends on a pool thread does not wake the loop, so a worker
+  with no free thread waited up to 2 seconds for its next task. kombu 5.7 wakes
+  the loop itself.
+- **Where:** `backend/onyx/background/celery/apps/app_base.py:BrokerPollTick`,
+  added by `register_bootsteps` in the same file.
+- **Ends when:** Celery and kombu are at 5.7 or later. Then delete the step.
+  Keep `backend/tests/external_dependency_unit/celery/test_busy_worker_refill.py`;
+  it must pass without the step.
+- **Owner:** rohoswagger. **Added:** 2026-12-25.

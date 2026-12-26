@@ -1,56 +1,48 @@
 """The worker status reads live workers by broadcast and waiting tasks from the
-broker lists. It runs on its own Redis database, so the workers of a local
-stack neither answer the broadcast nor take the test's messages."""
+broker lists. Its broker has its own key prefix, so the workers of a local stack
+neither answer the broadcast nor take the test's messages."""
 
 import threading
 import time
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlsplit, urlunsplit
 
 import pytest
 from celery import Celery
 from celery.contrib.testing.worker import start_worker
 from celery.signals import before_task_publish
 
-# no-direct-redis: allow client for a test broker database
+# no-direct-redis: allow type of the Celery broker client
 from redis import Redis
 
 from ee.onyx.server.service_status import celery_status
 from ee.onyx.server.service_status.celery_status import collect_celery_status
 from onyx.background.celery.apps.app_base import on_before_task_publish
-from onyx.background.celery.configs.base import broker_transport_options, broker_url
+from onyx.background.celery.celery_redis import celery_peek_queue
+from onyx.background.celery.models import QueuePeek
 from onyx.configs.constants import OnyxCeleryPriority, OnyxCeleryQueues
+from tests.external_dependency_unit.celery.broker_helpers import private_broker
 
-TEST_BROKER_DB = 12
 READ_QUEUE = OnyxCeleryQueues.CONNECTOR_PRUNING
 UNREAD_QUEUE = OnyxCeleryQueues.CONNECTOR_DOC_PERMISSIONS_SYNC
 BLOCKING_TASK = "test_worker_status_blocking"
 WORKER_NAME = "worker_status_test@localhost"
 
 
-def _test_broker_url() -> str:
-    parts = urlsplit(broker_url)
-    if parts.scheme not in ("redis", "rediss"):
-        pytest.skip("The test needs a direct Redis broker URL")
-    return urlunsplit(parts._replace(path=f"/{TEST_BROKER_DB}"))
-
-
 @pytest.fixture
-def broker() -> Iterator[tuple[Celery, Redis]]:
-    url = _test_broker_url()
-    app = Celery("test_worker_status", broker=url)
-    app.conf.broker_transport_options = broker_transport_options
-    r = Redis.from_url(url)
-    r.flushdb()
-    # The hook stamps the publish time, so the test could not set the ages.
-    before_task_publish.disconnect(on_before_task_publish)
-    try:
-        yield app, r
-    finally:
-        before_task_publish.connect(on_before_task_publish)
-        r.flushdb()
-        r.close()
+def broker(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Celery, Redis]]:
+    with private_broker("test_worker_status") as private:
+
+        def peek(queue: str, r: Redis, limit: int) -> QueuePeek:
+            return celery_peek_queue(private.key_prefix + queue, r, limit)
+
+        monkeypatch.setattr(celery_status, "celery_peek_queue", peek)
+        # The hook stamps the publish time, so the test could not set the ages.
+        before_task_publish.disconnect(on_before_task_publish)
+        try:
+            yield private.app, private.redis
+        finally:
+            before_task_publish.connect(on_before_task_publish)
 
 
 def _send(
