@@ -41,6 +41,8 @@ Create an API token from the connector account. Follow Atlassian's [API token in
 
 If you create a token with scopes, enable **Scoped API Token** when you configure the connector in Onyx. Grant the token the `read:servicedesk-request` scope, or the granular read scopes for service desks, requests, and comments.
 
+`read:jira-work` is optional. With that scope, Onyx reads each issue's Jira `updated` time and can skip requests that did not change in the poll window. Without it, Onyx still indexes the requests and keeps a request when the update time cannot be read.
+
 ## Jira Data Center setup
 
 ### 1. Choose a connector account

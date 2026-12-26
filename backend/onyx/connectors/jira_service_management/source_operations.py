@@ -114,6 +114,8 @@ class JiraServiceManagementSourceOperations(SourceOperations):
     config_keys = frozenset(JiraServiceManagementCredentialBinding.model_fields)
 
     _session_cache: tuple[requests.Session, str, str] | None = None
+    _site_api_base_cache: str | None = None
+    _logged_issue_updated_unavailable: bool = False
 
     def _binding(self) -> JiraServiceManagementCredentialBinding:
         return JiraServiceManagementCredentialBinding.model_validate(
@@ -127,16 +129,23 @@ class JiraServiceManagementSourceOperations(SourceOperations):
         return self._binding().jira_base_url.rstrip("/")
 
     def _site_api_base(self) -> str:
+        if self._site_api_base_cache is not None:
+            return self._site_api_base_cache
         binding = self._binding()
         jira_base = binding.jira_base_url.rstrip("/")
         if not binding.scoped_token:
+            self._site_api_base_cache = jira_base
             return jira_base
         try:
-            return scoped_url(jira_base, "jira", connector_http_session()).rstrip("/")
+            resolved = scoped_url(jira_base, "jira", connector_http_session()).rstrip(
+                "/"
+            )
         except KeyError as e:
             raise JsmCloudIdError(
                 f"{jira_base}/_edge/tenant_info returned no Atlassian cloud id."
             ) from e
+        self._site_api_base_cache = resolved
+        return resolved
 
     def _api_root(self) -> str:
         return f"{self._site_api_base()}/rest/servicedeskapi"
@@ -293,16 +302,39 @@ class JiraServiceManagementSourceOperations(SourceOperations):
         consumes=OperationConsumes.CREDENTIAL,
     )
     def get_issue_updated(self, issue_id_or_key: str) -> str | None:
-        """Jira's issue ``updated`` timestamp, or None when the field is absent."""
-        body = self._get_url(
-            f"{self._jira_issue_root()}/issue/{issue_id_or_key}",
-            {"fields": "updated"},
-        )
+        """Jira's issue ``updated`` timestamp, or None when it cannot be read.
+
+        A JSM-only scoped token can read service desk requests and still be
+        refused by the core Jira issue API. That refusal is not a failed
+        index: the caller keeps the request and skips the tighter time filter.
+        """
+        try:
+            body = self._get_url(
+                f"{self._jira_issue_root()}/issue/{issue_id_or_key}",
+                {"fields": "updated"},
+            )
+        except InsufficientPermissionsError:
+            self._log_issue_updated_unavailable()
+            return None
+        except JsmRequestError as e:
+            if e.status_code != 404:
+                raise
+            self._log_issue_updated_unavailable()
+            return None
         fields = body.get("fields") if isinstance(body, dict) else None
         if not isinstance(fields, dict):
             return None
         updated = fields.get("updated")
         return updated if isinstance(updated, str) and updated else None
+
+    def _log_issue_updated_unavailable(self) -> None:
+        if self._logged_issue_updated_unavailable:
+            return
+        self._logged_issue_updated_unavailable = True
+        logger.info(
+            "Jira issue updated time is unavailable to this credential. "
+            "Incremental runs keep requests whose update time cannot be read."
+        )
 
     @source_operation(
         capabilities={CredentialCapability.INDEXING},

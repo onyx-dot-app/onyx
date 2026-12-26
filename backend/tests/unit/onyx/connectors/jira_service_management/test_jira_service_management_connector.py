@@ -451,6 +451,121 @@ def test_data_center_credential_uses_bearer_token() -> None:
     assert session.auth is None
 
 
+def test_scoped_token_resolves_tenant_info_once() -> None:
+    scoped_base = "https://api.atlassian.com/ex/jira/cloud-id"
+    with (
+        patch.object(source_operations, "validate_base_url"),
+        patch.object(
+            source_operations, "scoped_url", return_value=scoped_base
+        ) as scoped,
+    ):
+        ops = JiraServiceManagementSourceOperations(
+            credentials_provider=OnyxStaticCredentialsProvider(
+                None, DocumentSource.JIRA_SERVICE_MANAGEMENT.value, _CLOUD_CREDS
+            ),
+            connector_specific_config={
+                "jira_base_url": _BASE,
+                "scoped_token": True,
+            },
+        )
+        session, api_root, _site = ops._session()
+        session.get = MagicMock(
+            side_effect=[
+                _response(200, _page([_desk()])),
+                _response(200, _page([_request()])),
+                _response(200, {"fields": {"updated": "2023-11-14T22:15:00.000+0000"}}),
+                _response(200, {"fields": {"updated": "2023-11-14T22:16:00.000+0000"}}),
+            ]
+        )
+        ops.list_service_desks()
+        ops.list_requests("10")
+        assert ops.get_issue_updated("ITH-1") == "2023-11-14T22:15:00.000+0000"
+        assert ops.get_issue_updated("ITH-2") == "2023-11-14T22:16:00.000+0000"
+    assert scoped.call_count == 1
+    assert api_root == f"{scoped_base}/rest/servicedeskapi"
+
+
+def test_issue_updated_403_returns_none() -> None:
+    with patch.object(source_operations, "validate_base_url"):
+        ops = JiraServiceManagementSourceOperations(
+            credentials_provider=OnyxStaticCredentialsProvider(
+                None, DocumentSource.JIRA_SERVICE_MANAGEMENT.value, _CLOUD_CREDS
+            ),
+            connector_specific_config={"jira_base_url": _BASE},
+        )
+        session, _api_root, _site = ops._session()
+        session.get = MagicMock(return_value=_response(403, {"message": "denied"}))
+        assert ops.get_issue_updated("ITH-1") is None
+        assert ops.get_issue_updated("ITH-2") is None
+
+
+def _jsm_get(url: str, params: dict[str, str | int] | None = None, **_kwargs: Any):
+    if "/rest/api/" in url and url.endswith("/issue/ITH-1"):
+        return _response(403, {"message": "denied"})
+    if url.endswith("/servicedesk"):
+        return _response(200, _page([_desk()]))
+    if url.endswith("/request"):
+        return _response(200, _page([_request()]))
+    if url.endswith("/request/ITH-1"):
+        return _response(200, _request())
+    if url.endswith("/comment"):
+        return _response(200, _page([]))
+    if url.endswith("/status"):
+        return _response(200, _page([]))
+    raise AssertionError(f"unexpected JSM request {url} {params}")
+
+
+def test_requests_check_passes_when_issue_updated_is_forbidden() -> None:
+    from onyx.connectors.capability_checks.models import CapabilityCheckContext
+    from onyx.connectors.jira_service_management.capability_checks import (
+        build_jsm_indexing_checks,
+    )
+
+    with patch.object(source_operations, "validate_base_url"):
+        ops = JiraServiceManagementSourceOperations(
+            credentials_provider=OnyxStaticCredentialsProvider(
+                None, DocumentSource.JIRA_SERVICE_MANAGEMENT.value, _CLOUD_CREDS
+            ),
+            connector_specific_config={
+                "jira_base_url": _BASE,
+                "project_key": "ITH",
+            },
+        )
+        session, _api_root, _site = ops._session()
+        session.get = MagicMock(side_effect=_jsm_get)
+        check = next(
+            item
+            for item in build_jsm_indexing_checks()
+            if item.check_id == "jsm_requests"
+        )
+        assert (
+            check.run(
+                CapabilityCheckContext(
+                    source=DocumentSource.JIRA_SERVICE_MANAGEMENT,
+                    credential_json={},
+                    connector_specific_config={
+                        "jira_base_url": _BASE,
+                        "project_key": "ITH",
+                    },
+                    source_operations=ops,
+                )
+            )
+            is None
+        )
+
+
+def test_ingestion_keeps_request_when_issue_updated_is_forbidden() -> None:
+    connector = _connector()
+    with patch.object(source_operations, "validate_base_url"):
+        ops = connector.ops
+        session, _api_root, _site = ops._session()
+        session.get = MagicMock(side_effect=_jsm_get)
+        items, checkpoint = _run(connector)
+    docs = [item for item in items if isinstance(item, Document)]
+    assert [doc.metadata["key"] for doc in docs] == ["ITH-1"]
+    assert checkpoint.has_more is False
+
+
 def test_cloud_credential_uses_basic_auth() -> None:
     with patch.object(source_operations, "validate_base_url"):
         ops = JiraServiceManagementSourceOperations(
