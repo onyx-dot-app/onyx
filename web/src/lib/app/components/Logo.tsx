@@ -42,7 +42,12 @@ export function Logo({ size, className, style }: LogoProps) {
       className={cn("app-logo", className)}
       style={{ ...logoSizeVar(resolvedSize), ...style }}
     >
-      <img alt={t("logo.image.alt")} src={logoUrl} />
+      <img
+        alt={t("logo.image.alt")}
+        src={logoUrl}
+        // The URL holds the time, so the server's differs. React keeps it.
+        suppressHydrationWarning
+      />
     </div>
   );
 }
