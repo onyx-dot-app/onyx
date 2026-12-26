@@ -21,6 +21,7 @@ import {
   type ComposerHistoryEntry,
   useSendChatMessageFromURL,
   useSpawnedSubagents,
+  useTurnAnchor,
   useWaitingQuestionIds,
 } from "@/lib/chat/hooks";
 import type { BackendChatSession, Message } from "@/app/app/types";
@@ -990,6 +991,36 @@ describe("useJumpToLatestReason", () => {
     rerender({ visible: false });
     rerender({ visible: true });
     expect(result.current).toBeNull();
+  });
+
+  it("does not render on each packet of a streamed answer", () => {
+    const rendered = jest.fn();
+    const { result } = renderHook(() => {
+      rendered();
+      return {
+        reason: useJumpToLatestReason(true),
+        questions: useWaitingQuestionIds(),
+        anchor: useTurnAnchor(),
+      };
+    });
+    const stream = (packets: number) => {
+      for (let count = 2; count <= packets; count++)
+        act(() =>
+          setReply(Array.from({ length: count }, (_, i) => delta(`${i}`)))
+        );
+    };
+    // The first packet makes the output new.
+    stream(2);
+    rendered.mockClear();
+    stream(20);
+    expect(rendered).not.toHaveBeenCalled();
+
+    act(() => useChatSessionStore.getState().updateChatState(SESSION, "input"));
+    expect(result.current.reason).toBe("newAnswer");
+    expect(result.current.anchor).toMatchObject({
+      hasMessages: true,
+      anchorNodeId: 1,
+    });
   });
 
   it("does not call a final stop packet a new answer", () => {

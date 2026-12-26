@@ -36,7 +36,7 @@ import { useActiveAgent } from "@/lib/agents/hooks";
 import {
   useCurrentChatState,
   useCurrentIsStreamDraining,
-  useCurrentMessageHistory,
+  currentMessageHistory,
   useChatSessionStore,
   useSelectedNodeForDocDisplay,
   useSourcesShown,
@@ -48,7 +48,7 @@ import ToolRequestsDock from "@/sections/chat/ToolRequestsDock";
 import { buildModelProviderLookup } from "@/lib/languageModels/options";
 import ChatActivity from "@/sections/chat/ChatActivity";
 import { SubagentLinksContext } from "@/lib/chat/subagents";
-import { messageRowId } from "@/lib/chat/rowIds";
+import { useTurnAnchor } from "@/lib/chat/hooks";
 import { useScrollToNewTurn } from "@/lib/chatScroll/hooks";
 import ChatScrollContainer, {
   type ChatScrollContainerHandle,
@@ -222,9 +222,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   const submitOnLoadPerformed = useRef<boolean>(false);
 
   const currentChatState = useCurrentChatState();
-  const messageHistory = useCurrentMessageHistory();
-
-  const hasMessages = messageHistory.length > 0;
+  const { hasMessages, anchorNodeId, anchorSelector } = useTurnAnchor();
 
   const resolvedAgent = activeAgent ?? undefined;
 
@@ -243,13 +241,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   const isSearch =
     state.phase === "searching" || state.phase === "search-results";
 
-  // Anchor for scroll positioning (matches ChatPage pattern)
-  const anchorMessage = messageHistory.at(-2) ?? messageHistory[0];
-  const anchorNodeId = anchorMessage?.nodeId;
-  // The row keeps the id it was first shown with (see messageRowId).
-  const anchorSelector = anchorMessage
-    ? `#${messageRowId(anchorMessage)}`
-    : undefined;
   const scrollContainerRef = useRef<ChatScrollContainerHandle>(null);
   useScrollToNewTurn(
     scrollContainerRef,
@@ -429,10 +420,9 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   );
 
   const handleResubmitLastMessage = useCallback(() => {
-    const lastUserMsg = messageHistory
-      .slice()
-      .reverse()
-      .find((m) => m.type === "user");
+    const lastUserMsg = currentMessageHistory().findLast(
+      (m) => m.type === "user"
+    );
     if (!lastUserMsg) {
       toast.error(t("nrf.page.noResubmitMessage.toast"));
       return;
@@ -444,7 +434,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
       currentMessageFiles: resendFiles(lastUserMsg, currentMessageFiles),
       messageIdToResend: lastUserMsg.messageId,
     });
-  }, [messageHistory, onSubmit, currentMessageFiles, t]);
+  }, [onSubmit, currentMessageFiles, t]);
 
   const handleNewChat = useCallback(() => {
     setCurrentSession(null);

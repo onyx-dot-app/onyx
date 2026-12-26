@@ -313,6 +313,29 @@ export class ChatPage {
     await this.regenerateButton(index).click();
   }
 
+  /** The button over the composer that returns to the end of the chat. It
+   * names why to return when there is a reason. */
+  jumpToLatestButton(
+    reason: "New answer" | "Question waiting" | "Approval needed"
+  ): Locator {
+    return this.page.getByRole("button", { name: reason, exact: true });
+  }
+
+  /** Adds a model to the row, so the next message asks each model. */
+  async addModel(modelName: string): Promise<void> {
+    await this.page.getByRole("button", { name: "Add Model" }).click();
+    await this.modelSearchInput.fill(modelName);
+    await this.modelOption(modelName).first().click();
+    await expect(this.modelPill(modelName)).toBeVisible();
+  }
+
+  /** The buttons that prefer one answer of a multi-model turn. */
+  selectResponseButtons(): Locator {
+    return this.scrollContainer.getByRole("button", {
+      name: "Select This Response",
+    });
+  }
+
   /** Opens an answer's sources in the right panel from its toolbar. */
   async openSources(index = 0): Promise<void> {
     await this.aiMessage(index)
@@ -1211,6 +1234,14 @@ export class ChatPage {
       .click();
     await expect(this.page.getByTestId("incognito-chat-pill")).toHaveCount(0);
     await this.expectNoHumanMessages();
+  }
+
+  /** Opens a chat from its sidebar row, without a page load. */
+  async openSession(sessionId: string): Promise<void> {
+    await this.page.locator(`a[href="/app?chatId=${sessionId}"]`).click();
+    await this.page.waitForURL(
+      (url) => url.searchParams.get("chatId") === sessionId
+    );
   }
 
   async expectNoSessionLink(sessionId: string): Promise<void> {

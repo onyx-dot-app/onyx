@@ -22,6 +22,7 @@ import { useLlmManager } from "@/lib/hooks";
 import { useFederatedConnectors } from "@/lib/connectors/hooks";
 import {
   useJumpToLatestReason,
+  useTurnAnchor,
   useOpenArtifactFromUrl,
   useSendChatMessageFromURL,
 } from "@/lib/chat/hooks";
@@ -68,8 +69,8 @@ import { isAssistant } from "@/lib/agents/utils";
 import AgentDescription from "@/app/app/components/AgentDescription";
 import {
   useChatSessionStore,
-  useCurrentMessageHistory,
-  useCurrentMessageTree,
+  currentMessageHistory,
+  useFromCurrentMessages,
 } from "@/app/app/stores/useChatSessionStore";
 import {
   useCurrentChatState,
@@ -81,7 +82,6 @@ import {
   useSelectedNodeForDocDisplay,
 } from "@/app/app/stores/useChatSessionStore";
 import FederatedOAuthModal from "@/components/chat/FederatedOAuthModal";
-import { messageRowId } from "@/lib/chat/rowIds";
 import { useScrollToNewTurn } from "@/lib/chatScroll/hooks";
 import ChatScrollContainer, {
   ChatScrollContainerHandle,
@@ -367,24 +367,26 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   );
   const selectedNodeForDocDisplay = useSelectedNodeForDocDisplay();
   const rightPanelShown = useRightPanelShown();
-  const messageHistory = useCurrentMessageHistory();
-  const messageTree = useCurrentMessageTree();
+  const { hasMessages, anchorNodeId, anchorSelector } = useTurnAnchor();
+  const selectedNodeHasSources = useFromCurrentMessages(
+    (_history, tree) =>
+      selectedNodeForDocDisplay !== null &&
+      (tree?.get(selectedNodeForDocDisplay)?.documents?.length ?? 0) > 0
+  );
   // A chat opened for the first time has nothing to show until its fetch
   // returns. A cached chat keeps rendering while it refreshes. The store takes
   // the URL's chat one effect late, so that frame counts as loading too.
   const isFetchingChatMessages = useIsFetchingChatMessages();
   const storeSessionId = useChatSessionStore((state) => state.currentSessionId);
   const showFirstOpenLoader =
-    messageHistory.length === 0 &&
+    !hasMessages &&
     (isFetchingChatMessages || storeSessionId !== currentChatSessionId);
 
   // The mode pins on creation, so lock the toggle whenever a session exists,
   // even an empty one: submitting would reuse it with its pinned mode.
   useEffect(() => {
-    setIncognitoLocked(
-      messageHistory.length > 0 || currentChatSessionId !== null
-    );
-  }, [messageHistory.length, currentChatSessionId, setIncognitoLocked]);
+    setIncognitoLocked(hasMessages || currentChatSessionId !== null);
+  }, [hasMessages, currentChatSessionId, setIncognitoLocked]);
 
   // Leaving an incognito session tears it down, whether the user goes to a
   // fresh chat or straight into another one. Only the id changing tells us
@@ -443,13 +445,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     setIncognitoSessionId,
   ]);
 
-  // Determine anchor: second-to-last message (last user message before current response)
-  const anchorMessage = messageHistory.at(-2) ?? messageHistory[0];
-  const anchorNodeId = anchorMessage?.nodeId;
-  // The row keeps the id it was first shown with (see messageRowId).
-  const anchorSelector = anchorMessage
-    ? `#${messageRowId(anchorMessage)}`
-    : undefined;
   useScrollToNewTurn(
     scrollContainerRef,
     storeSessionId,
@@ -611,10 +606,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   ]);
 
   const handleResubmitLastMessage = useCallback(() => {
-    const lastUserMsg = messageHistory
-      .slice()
-      .reverse()
-      .find((m) => m.type === "user");
+    const lastUserMsg = currentMessageHistory().findLast(
+      (m) => m.type === "user"
+    );
     if (!lastUserMsg) {
       toast.error(t("noPreviousMessage.toast"));
       return;
@@ -626,7 +620,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       currentMessageFiles: resendFiles(lastUserMsg, currentMessageFiles),
       messageIdToResend: lastUserMsg.messageId,
     });
-  }, [messageHistory, onSubmit, currentMessageFiles, t]);
+  }, [onSubmit, currentMessageFiles, t]);
 
   if (resolvedUser === null) {
     // Carries the current URL like the layout's redirect does, since both run
@@ -829,10 +823,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     [retrievalEnabled, presentInPanel]
   );
 
-  const sourcesHaveContent =
-    !!retrievalEnabled &&
-    selectedNodeForDocDisplay !== null &&
-    (messageTree?.get(selectedNodeForDocDisplay)?.documents?.length ?? 0) > 0;
+  const sourcesHaveContent = !!retrievalEnabled && selectedNodeHasSources;
 
   // A stable element: the app chrome's slot renders again only when one of
   // these inputs changes, not on each streamed packet or panel change

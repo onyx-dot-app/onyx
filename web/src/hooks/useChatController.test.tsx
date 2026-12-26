@@ -1323,10 +1323,12 @@ test("a send after a failed turn continues after the failed response", async () 
 
 function renderChatController(
   restoreInputBar = jest.fn(),
-  existingChatSessionId: string | null = "session"
+  existingChatSessionId: string | null = "session",
+  onRender?: () => void
 ) {
-  return renderHook(() =>
-    useChatController({
+  return renderHook(() => {
+    onRender?.();
+    return useChatController({
       llmManager: createLlmManager(),
       toolConfiguration,
       activeAgent: undefined,
@@ -1335,8 +1337,8 @@ function renderChatController(
       searchParams: new ReadonlyURLSearchParams(),
       resetInputBar: jest.fn(),
       restoreInputBar,
-    })
-  );
+    });
+  });
 }
 
 test("opening the new chat URL exposes the first turn immediately", async () => {
@@ -1512,6 +1514,57 @@ test("a sent question shows its picks until the server records its skills", asyn
       path: "",
     },
   ]);
+});
+
+test("a streamed answer neither rewrites its question nor renders the chat's controller", async () => {
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: "session",
+  });
+  useChatSessionStore.getState().createSession("session");
+  const steps = Array.from({ length: 6 }, () => Promise.withResolvers<void>());
+  jest.mocked(sendMessage).mockImplementationOnce(async function* () {
+    yield { user_message_id: 11, reserved_assistant_message_id: 12 };
+    for (const step of steps) {
+      await step.promise;
+      yield {
+        placement: { turn_index: 0 },
+        obj: { type: "message_delta", content: "word " },
+      };
+    }
+    yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+  });
+  const rendered = jest.fn();
+  const { result } = renderChatController(undefined, "session", rendered);
+  const chain = () =>
+    getLatestMessageChain(
+      useChatSessionStore.getState().sessions.get("session")!.messageTree
+    );
+  let sent: Promise<void> | undefined;
+  act(() => {
+    sent = result.current.onSubmit({
+      message: "Question",
+      mentions: [],
+      currentMessageFiles: [],
+    });
+  });
+  const receive = async (step: number) => {
+    await act(async () => steps[step]!.resolve());
+    await waitFor(() => expect(chain()[1]?.packets).toHaveLength(step + 1));
+  };
+  await receive(0);
+  const question = chain()[0];
+  expect(question?.messageId).toBe(11);
+  rendered.mockClear();
+
+  // The last step brings the stop packet and ends the run.
+  for (let step = 1; step < steps.length - 1; step++) await receive(step);
+  expect(chain()[0]).toBe(question);
+  expect(rendered).not.toHaveBeenCalled();
+  await act(async () => {
+    steps.at(-1)!.resolve();
+    await sent;
+  });
 });
 
 async function* rejectedSend() {
