@@ -1,4 +1,8 @@
-"""The routes that the shipped nginx configs compress hold no secret (BREACH)."""
+"""The routes that the shipped nginx configs compress hold no secret (BREACH).
+
+The guard reads the field names that the response models declare. It does not see
+the keys inside a `dict` field, or the values.
+"""
 
 import re
 from collections.abc import Iterator
@@ -7,7 +11,13 @@ from typing import Any
 
 import pytest
 
+from onyx.db.enums import PersonaSharePermission
+from onyx.db.models import Persona, Tool
 from onyx.main import get_application
+from onyx.server.features.persona.models import (
+    MinimalPersonaSnapshot,
+    PersonaSnapshot,
+)
 
 DEPLOYMENT = Path(__file__).resolve().parents[5] / "deployment"
 CONFIGS = [
@@ -19,7 +29,7 @@ SECRET_NAME = re.compile(
     re.IGNORECASE,
 )
 NOT_A_SECRET = {
-    "custom_headers",  # Null in agent lists: ToolSnapshot with_headers=False.
+    "custom_headers",  # Null in agent lists, see the last test.
     "max_tokens",
     "password_configured",
     "reasoning_tokens",
@@ -67,3 +77,34 @@ def test_compressed_routes_hold_no_secret(
             assert fields
             secrets = {name for name in fields if SECRET_NAME.search(name)}
             assert secrets <= NOT_A_SECRET, path
+
+
+@pytest.mark.parametrize("snapshot", [MinimalPersonaSnapshot, PersonaSnapshot])
+def test_agent_lists_send_no_tool_headers(
+    snapshot: type[MinimalPersonaSnapshot] | type[PersonaSnapshot],
+) -> None:
+    tool = Tool(
+        id=1,
+        name="tool",
+        display_name="Tool",
+        custom_headers=[{"key": "Authorization", "value": "Bearer a-long-secret"}],
+        passthrough_auth=False,
+        enabled=True,
+    )
+    persona = Persona(
+        id=1,
+        name="agent",
+        description="",
+        is_public=True,
+        is_listed=True,
+        is_featured=False,
+        builtin_persona=False,
+        replace_base_system_prompt=False,
+        datetime_aware=True,
+        public_permission=PersonaSharePermission.VIEWER,
+        tools=[tool],
+    )
+
+    sent = snapshot.from_model(persona).model_dump(mode="json")
+
+    assert [sent_tool["custom_headers"] for sent_tool in sent["tools"]] == [None]
