@@ -9,8 +9,6 @@ import mimetypes
 import re
 from urllib.parse import quote
 
-from fastapi import Request
-
 from onyx.file_processing.file_types import (
     PRESENTATION_MIME_TYPE,
     SPREADSHEET_MACRO_MIME_TYPE,
@@ -70,13 +68,6 @@ _AUDIO_EXTENSIONS: dict[str, str] = {
 # or the allowlist change: that is the only way to make clients drop entries
 # cached under the old policy.
 RESPONSE_POLICY_VERSION: str = "v4"
-
-
-def client_has_etag(request: Request, etag: str) -> bool:
-    """Whether `If-None-Match` names `etag`, by the weak comparison of
-    RFC 9110, section 13.1.2: `W/` does not count on either side."""
-    sent = request.headers.get("if-none-match", "").split(",")
-    return etag.removeprefix("W/") in (tag.strip().removeprefix("W/") for tag in sent)
 
 
 def resolve_inline_disposition(

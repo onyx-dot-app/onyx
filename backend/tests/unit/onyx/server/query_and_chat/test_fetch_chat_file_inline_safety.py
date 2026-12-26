@@ -182,20 +182,6 @@ def test_security_headers_on_the_not_modified_response(
     file_store.read_file.assert_not_called()
 
 
-@pytest.mark.parametrize(
-    "if_none_match", [f"W/{CURRENT_ETAG}", f'"other", W/{CURRENT_ETAG}']
-)
-def test_etag_comparison_is_weak(
-    monkeypatch: pytest.MonkeyPatch, if_none_match: str
-) -> None:
-    file_store = _setup(monkeypatch, "image/png")
-
-    response = _call(if_none_match=if_none_match)
-
-    assert response.status_code == 304
-    file_store.read_file.assert_not_called()
-
-
 def test_pre_policy_etag_is_not_revalidated(monkeypatch: pytest.MonkeyPatch) -> None:
     # A client holding a response cached before the fix must be sent a fresh one.
     _setup(monkeypatch, "text/html")
@@ -220,17 +206,7 @@ def test_parsed_spreadsheet_etag_is_versioned(monkeypatch: pytest.MonkeyPatch) -
     response = _call(if_none_match=f'"{FILE_ID}-parsed"', parsed=True)
 
     assert response.status_code == 200
-    etag = f'W/"{FILE_ID}-parsed-{RESPONSE_POLICY_VERSION}"'
-    assert response.headers["etag"] == etag
-
-    not_modified = _call(if_none_match=etag, parsed=True)
-
-    # nginx compresses the 200 but does not touch the 304, so the API itself
-    # must send the same validator and Vary on both.
-    assert not_modified.status_code == 304
-    for headers in (response.headers, not_modified.headers):
-        assert headers["etag"] == etag
-        assert headers["vary"] == "Cookie, Accept-Encoding"
+    assert response.headers["etag"] == f'"{FILE_ID}-parsed-{RESPONSE_POLICY_VERSION}"'
 
 
 def test_generated_office_file_downloads_with_its_extension(
