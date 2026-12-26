@@ -8,6 +8,7 @@ import pytest
 import requests
 
 import onyx.tools.tool_implementations.web_search.clients.serpapi_client as serpapi_module
+from onyx.configs.sentry import _redact_sensitive_query_params
 from onyx.error_handling.exceptions import OnyxError
 from onyx.tools.tool_implementations.web_search.clients.serpapi_client import (
     SerpApiSearchClient,
@@ -187,6 +188,24 @@ def test_transport_error_does_not_expose_request_url(
     assert _API_KEY not in "".join(traceback.format_exception(exc_info.value))
     assert _API_KEY not in caplog.text
     assert "unrelated request" in caplog.messages
+
+
+def test_sentry_transaction_redacts_serpapi_query_credentials() -> None:
+    query = f"engine=google_light&{_KEY_QUERY}&q=onyx"
+    span_data = {
+        "http.query": query,
+        "http.url": f"{_SEARCH_URL}?{query}#results",
+    }
+    request = {"query_string": query}
+
+    _redact_sensitive_query_params(
+        {"spans": [{"data": span_data}], "request": request}, {}
+    )
+
+    redacted = query.replace(_API_KEY, "[Filtered]")
+    assert span_data["http.query"] == redacted
+    assert span_data["http.url"] == f"{_SEARCH_URL}?{redacted}#results"
+    assert request["query_string"] == redacted
 
 
 def test_search_does_not_treat_other_api_errors_as_empty(

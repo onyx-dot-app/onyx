@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -60,6 +61,42 @@ def _add_instance_tags(
     return event
 
 
+_API_KEY_QUERY_PARAM = re.compile(r"(^|&)(api_key)=[^&]*", re.IGNORECASE)
+
+
+def _redact_api_key(query: str) -> str:
+    return _API_KEY_QUERY_PARAM.sub(r"\1\2=[Filtered]", query)
+
+
+def _redact_sensitive_query_params(
+    event: Event,
+    hint: dict[str, Any],  # noqa: ARG001
+) -> Event:
+    for span in event.get("spans") or ():
+        data = span.get("data")
+        if not data:
+            continue
+        query = data.get("http.query")
+        if isinstance(query, str):
+            data["http.query"] = _redact_api_key(query)
+        url = data.get("http.url")
+        if isinstance(url, str):
+            target, fragment_sep, fragment = url.partition("#")
+            path, query_sep, query = target.partition("?")
+            if query_sep:
+                redacted_query = _redact_api_key(query)
+                if redacted_query != query:
+                    data["http.url"] = f"{path}?{redacted_query}{fragment_sep}{fragment}"
+
+    request = event.get("request")
+    if request is not None:
+        query = request.get("query_string")
+        if isinstance(query, str):
+            request["query_string"] = _redact_api_key(query)
+
+    return event
+
+
 # Provider API keys ride in litellm's outbound request `headers` dict, which
 # Sentry can capture. Its default denylist only has the underscore `x_api_key`,
 # so the real hyphenated header names slip through — add them here.
@@ -112,6 +149,7 @@ def init_sentry(
         traces_sample_rate=traces_sample_rate,
         release=__version__,
         before_send=_add_instance_tags,
+        before_send_transaction=_redact_sensitive_query_params,
         # Never capture stack-frame locals: litellm holds the provider key in
         # the outbound request `headers` dict Sentry would otherwise store.
         # Also scrub nested credential keys (incl. the hyphenated x-api-key).

@@ -195,16 +195,15 @@ export function isSearchProviderConfigured(
 
 export function buildSearchProviderConfig(
   providerType: string,
-  searchEngineIdOrBaseUrl: string
+  searchEngineIdOrBaseUrl: string,
+  existingConfig?: SearchProviderConfig
 ): Record<string, string> {
-  const caps = getSearchCapabilities(providerType);
+  const requiredKey = getSearchCapabilities(providerType).requiredConfigKeys[0];
   const value = searchEngineIdOrBaseUrl.trim();
-  const config: Record<string, string> = {};
-  if (!value || caps.requiredConfigKeys.length === 0) return config;
-  const requiredKey = caps.requiredConfigKeys[0];
-  if (!requiredKey) return config;
-  config[requiredKey] = value;
-  return config;
+  if (!requiredKey || !value || existingConfig?.[requiredKey] === value) {
+    return existingConfig ?? {};
+  }
+  return { ...existingConfig, [requiredKey]: value };
 }
 
 export function getSingleConfigFieldValueForForm(
