@@ -118,14 +118,15 @@ class _AuthorLookup:
     def __init__(
         self,
         ops: ZendeskSourceOperations,
-        author_map: dict[str, BasicExpertInfo],
-        ids_without_author: set[str],
+        # The checkpoint types its ids as strings, but Zendesk sends numbers.
+        author_map: dict[Any, BasicExpertInfo],
+        ids_without_author: set[str | int],
     ) -> None:
         self._ops = ops
         self._author_map = author_map
         self._ids_without_author = ids_without_author
 
-    def get(self, author_id: Any) -> BasicExpertInfo | None:
+    def get(self, author_id: str | int | None) -> BasicExpertInfo | None:
         # Skip fetching if author_id is invalid
         # cast to str to avoid issues with zendesk changing their types
         if not author_id or str(author_id) == "-1":
@@ -308,7 +309,7 @@ class ZendeskConnector(
         self._ops: ZendeskSourceOperations | None = None
         self._help_center_public: bool | None = None
         self._brand_members_cache: ZendeskBrandMembers | None = None
-        self._ids_without_author: set[str] = set()
+        self._ids_without_author: set[str | int] = set()
 
     @property
     def ops(self) -> ZendeskSourceOperations:

@@ -530,4 +530,5 @@ def test_a_failed_author_read_is_tried_again(
     outputs = load_everything_from_checkpoint_connector(connector, 0, time.time())
 
     assert user_reads == [1, 1]
-    assert sum(len(output.items) for output in outputs) == 1
+    (doc,) = [item for output in outputs for item in output.items]
+    assert isinstance(doc, Document)
