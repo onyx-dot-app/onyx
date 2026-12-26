@@ -12,7 +12,7 @@ import sys
 import threading
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from multiprocessing import forkserver
 from pathlib import Path
 from typing import Any
@@ -413,11 +413,24 @@ def test_a_cancel_returns_when_the_fork_server_hangs(
     _wait_until_dead(server_pid)
 
 
+def _retire(stopper: _IdleForkServerStopper) -> None:
+    """The watcher of a stopper reads the patched limits too. It must not stop the
+    fork server of a later test."""
+    with stopper._lock:
+        setattr(stopper, "_stop_if_idle", lambda: True)  # noqa: B010
+
+
 @pytest.fixture
-def fast_idle_stop(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(job_client, "_idle_stopper", _IdleForkServerStopper())
+def fast_idle_stop(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    _retire(job_client._idle_stopper)
+    # The tests after this one get a stopper that works, too.
+    job_client._idle_stopper = _IdleForkServerStopper()
+    fast = _IdleForkServerStopper()
+    monkeypatch.setattr(job_client, "_idle_stopper", fast)
     monkeypatch.setattr(job_client, "_FORK_SERVER_IDLE_SECONDS", 0.0)
     monkeypatch.setattr(job_client, "_FORK_SERVER_IDLE_CHECK_SECONDS", 0.02)
+    yield
+    _retire(fast)
 
 
 @pytest.mark.usefixtures("fast_idle_stop")
