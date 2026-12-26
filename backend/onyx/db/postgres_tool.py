@@ -24,6 +24,7 @@ from sqlalchemy import (
     Select,
     String,
     and_,
+    case,
     cast,
     exists,
     false,
@@ -548,12 +549,22 @@ def _newest_documents(
     order, or None when the bounded walk does not find that many. The walk
     reads `ix_document_doc_updated_at_id` and checks the access of one document
     at a time, so it stops at the last row that it returns."""
+    # The document id must stay the only way into the pair table. With missing
+    # statistics, Postgres would otherwise start from the user's pairs or from
+    # the connectors, and look up each document one time for each of them. An
+    # index cannot match a CASE, and a subquery cannot start the lookup.
+    source_of_pair = (
+        select(Connector.source)
+        .where(Connector.id == DocumentByConnectorCredentialPair.connector_id)
+        .correlate(DocumentByConnectorCredentialPair)
+        .scalar_subquery()
+    )
     granted_source = (
-        select(func.min(Connector.source))
+        select(func.min(source_of_pair))
         .select_from(DocumentByConnectorCredentialPair)
-        .join(Connector, Connector.id == DocumentByConnectorCredentialPair.connector_id)
         .where(
-            DocumentByConnectorCredentialPair.id == Document.id, or_(*access_branches)
+            DocumentByConnectorCredentialPair.id == Document.id,
+            case((or_(*access_branches), true()), else_=false()),
         )
         .correlate(Document)
         .scalar_subquery()
@@ -582,6 +593,9 @@ def _newest_documents(
         .order_by(document.doc_updated_at.desc().nulls_last(), document.id.desc())
         .limit(limit)
     )
+    # With missing statistics, Postgres can spend seconds to compile this
+    # statement, which then runs for milliseconds. Ends with the transaction.
+    db_session.execute(select(func.set_config("jit", "off", True)))
     rows = list(_execute_with_timeout(db_session, stmt).tuples())
     return rows if len(rows) == limit else None
 

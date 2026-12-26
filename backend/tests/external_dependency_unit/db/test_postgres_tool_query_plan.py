@@ -110,9 +110,13 @@ def _pair_row_underestimates(plan: dict[str, Any]) -> list[float]:
 
 
 def _plan_of(
-    db_session: Session, read: Callable[[], object], marker: str
+    db_session: Session,
+    read: Callable[[], object],
+    marker: str,
+    prepare: Callable[[], object] = lambda: None,
 ) -> dict[str, Any]:
-    """The plan of the last statement that `read` sends with `marker` in it."""
+    """The plan of the last statement that `read` sends with `marker` in it.
+    `prepare` runs first in each transaction, and rolls back with it."""
     statements: list[tuple[str, Any]] = []
 
     def capture(
@@ -129,12 +133,14 @@ def _plan_of(
     engine = db_session.get_bind()
     event.listen(engine, "before_cursor_execute", capture)
     try:
+        prepare()
         read()
     finally:
         event.remove(engine, "before_cursor_execute", capture)
         db_session.rollback()
 
     statement, parameters = statements[-1]
+    prepare()
     raw = db_session.connection().connection.cursor()
     try:
         raw.execute(
@@ -158,6 +164,13 @@ def _document_rows_read(plan: dict[str, Any]) -> int:
             + plan.get("Rows Removed by Index Recheck", 0)
         )
     return rows + sum(_document_rows_read(child) for child in plan.get("Plans", []))
+
+
+def _pair_table_lookups(plan: dict[str, Any]) -> int:
+    lookups = 0
+    if plan.get("Relation Name") == "document_by_connector_credential_pair":
+        lookups = plan["Actual Loops"]
+    return lookups + sum(_pair_table_lookups(child) for child in plan.get("Plans", []))
 
 
 @pytest.mark.usefixtures("skewed_pairs")
@@ -192,3 +205,40 @@ def test_newest_listing_reads_only_its_page(db_session: Session) -> None:
 
         plan = _plan_of(db_session, list_page, "doc_metadata")
         assert _document_rows_read(plan) < 100
+
+
+@pytest.mark.usefixtures("skewed_pairs")
+def test_newest_listing_looks_up_each_document_once_without_statistics(
+    db_session: Session,
+) -> None:
+    """Such as just after a restore. The planner then takes the connector table
+    for tiny, and a plan that starts from it looks up each document one time for
+    each connector."""
+
+    def drop_statistics() -> None:
+        db_session.execute(
+            text(
+                "DELETE FROM pg_statistic WHERE starelid IN ('document'::regclass, "
+                "'document_by_connector_credential_pair'::regclass, "
+                "'connector'::regclass)"
+            )
+        )
+        db_session.execute(
+            text(
+                "UPDATE pg_class SET reltuples = -1, relpages = 0 WHERE oid IN "
+                "('document'::regclass, "
+                "'document_by_connector_credential_pair'::regclass)"
+            )
+        )
+        db_session.execute(
+            text(
+                "UPDATE pg_class SET reltuples = 1, relpages = 1 "
+                "WHERE oid = 'connector'::regclass"
+            )
+        )
+
+    def list_page() -> None:
+        assert len(query_documents_for_tool(db_session, None, [], limit=25).rows) == 25
+
+    plan = _plan_of(db_session, list_page, "doc_metadata", drop_statistics)
+    assert _pair_table_lookups(plan) < 100
