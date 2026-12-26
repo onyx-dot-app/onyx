@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { act, render, screen, waitFor } from "@tests/setup/test-utils";
 import { UserProvider, useUser } from "./UserProvider";
 import { FetchError } from "@/lib/fetcher";
@@ -64,6 +65,36 @@ function probeTree() {
 function renderProbe() {
   return render(probeTree());
 }
+
+it("renders the readers of the user only when the user data changes", () => {
+  const user = { id: "u1", email: "john@example.com" } as User;
+  const mutateUser = jest.fn();
+  setCurrentUser({ user, isLoading: false, mutateUser });
+  const reads = jest.fn();
+  const Reader = memo(function Reader() {
+    reads(useUser().user?.email);
+    return null;
+  });
+  const tree = () => (
+    <UserProvider>
+      <Reader />
+    </UserProvider>
+  );
+  const { rerender } = render(tree());
+  expect(reads).toHaveBeenCalledTimes(1);
+
+  rerender(tree());
+  expect(reads).toHaveBeenCalledTimes(1);
+
+  setCurrentUser({
+    user: { ...user, email: "jane@example.com" },
+    isLoading: false,
+    mutateUser,
+  });
+  rerender(tree());
+  expect(reads).toHaveBeenCalledTimes(2);
+  expect(reads).toHaveBeenLastCalledWith("jane@example.com");
+});
 
 describe("UserProvider user resolution", () => {
   it("reports loading while /api/me is unresolved", () => {

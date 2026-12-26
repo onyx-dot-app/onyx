@@ -14,12 +14,38 @@ import {
   useNavigation,
   type SubtreeUrl,
   SubtreeUrlContext,
+  NextUrlContext,
+  RouterContext,
+  useNextNavigation,
   usePathname,
   useQuery,
+  useRecordNextUrl,
   useRoutePathname,
   useRouteRendering,
   useRouteSearchParams,
 } from "@opal/navigation/hooks";
+
+function RecordNextUrl({ url }: { url: string }) {
+  useRecordNextUrl(url);
+  return null;
+}
+
+/**
+ * Reads Next's URL and router for all of `@opal/navigation`. Mount it one
+ * time, around the whole app.
+ */
+export function NavigationProvider({ children }: { children: ReactNode }) {
+  const { url, router } = useNextNavigation();
+  return (
+    <RouterContext.Provider value={router}>
+      <NextUrlContext.Provider value={url}>
+        {/* First, so that its effect runs before any effect that navigates. */}
+        <RecordNextUrl url={url} />
+        {children}
+      </NextUrlContext.Provider>
+    </RouterContext.Provider>
+  );
+}
 
 export interface PendingRouteProps {
   /** The path of the layout that renders this, e.g. `/admin`. */

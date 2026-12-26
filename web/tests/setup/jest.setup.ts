@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom";
-import type { RenderOptions } from "@testing-library/react";
+import type { RenderHookOptions, RenderOptions } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
 import { TextEncoder, TextDecoder, format } from "util";
 
@@ -15,6 +15,8 @@ global.TextDecoder = TextDecoder as any;
 // root. Every render gets one here, with no open delay, so a hover opens the
 // tooltip inside the act() that wraps it instead of on a later timer. A
 // test's own provider sits inside it and takes precedence.
+// `@opal/navigation` reads the router and the URL from its provider, which the
+// app also mounts once at its root.
 jest.mock("@testing-library/react", () => {
   const actual = jest.requireActual<typeof import("@testing-library/react")>(
     "@testing-library/react"
@@ -25,20 +27,41 @@ jest.mock("@testing-library/react", () => {
   >("@radix-ui/react-tooltip");
   type TooltipProviderProps =
     import("@radix-ui/react-tooltip").TooltipProviderProps;
-  function render(ui: ReactElement, options?: RenderOptions) {
-    const Inner = options?.wrapper;
-    function Wrapper({ children }: { children: ReactNode }) {
+  function appWrapper(Inner: RenderOptions["wrapper"]) {
+    // Here, so that it reads a test's own `next/navigation` mock.
+    const { NavigationProvider } = jest.requireActual<
+      typeof import("@opal/navigation/components")
+    >("@opal/navigation/components");
+    return function Wrapper({ children }: { children: ReactNode }) {
       // SAFETY: children go in createElement's third argument.
       const providerProps = { delayDuration: 0 } as TooltipProviderProps;
       return createElement(
-        Provider,
-        providerProps,
-        Inner ? createElement(Inner, null, children) : children
+        NavigationProvider,
+        null,
+        createElement(
+          Provider,
+          providerProps,
+          Inner ? createElement(Inner, null, children) : children
+        )
       );
-    }
-    return actual.render(ui, { ...options, wrapper: Wrapper });
+    };
   }
-  return { ...actual, render };
+  function render(ui: ReactElement, options?: RenderOptions) {
+    return actual.render(ui, {
+      ...options,
+      wrapper: appWrapper(options?.wrapper),
+    });
+  }
+  function renderHook<Result, Props>(
+    hook: (props: Props) => Result,
+    options?: RenderHookOptions<Props>
+  ) {
+    return actual.renderHook(hook, {
+      ...options,
+      wrapper: appWrapper(options?.wrapper),
+    });
+  }
+  return { ...actual, render, renderHook };
 });
 
 // Every link and navigation goes through `@opal/navigation`, which reads the

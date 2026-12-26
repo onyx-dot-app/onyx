@@ -10,7 +10,7 @@ import React, {
   useState,
 } from "react";
 import { useTranslations } from "next-intl";
-import { ShownOnly, useKeptPageShown } from "@opal/navigation";
+import { CurrentUrl, ShownOnly, useKeptPageShown } from "@opal/navigation";
 import { useDroppable } from "@dnd-kit/core";
 import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { SortableContext, useSortable } from "@dnd-kit/sortable";
@@ -191,6 +191,7 @@ export interface ProjectFolderButtonProps {
 export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
   const t = useTranslations("chat");
   const appPosition = useAppPosition();
+  const currentChatId = appPosition.isChat() ? appPosition.chat() : null;
   const activeProject = useActiveProject();
   const isActiveProject = activeProject?.id === project.id;
   // The project the URL names, else the open chat's.
@@ -447,12 +448,16 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
         >
           {withLeavingSlot(
             shownChats.map((chatSession) => (
-              <ChatButton
+              <CurrentUrl
                 key={chatSession.id}
-                chatSession={chatSession}
-                project={project}
-                draggable
-              />
+                current={chatSession.id === currentChatId}
+              >
+                <ChatButton
+                  chatSession={chatSession}
+                  project={project}
+                  draggable
+                />
+              </CurrentUrl>
             )),
             leavingSlot
           )}
