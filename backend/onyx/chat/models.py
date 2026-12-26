@@ -404,14 +404,16 @@ class MemorySection(BaseModel):
 
 class ContextSnapshot(BaseModel):
     """The prompt sections before the history that can change between
-    turns: the deferred code mode namespaces, MEMORY.md and the skills
-    catalog. None (or no namespaces) when the prompt has no such section."""
+    turns: the deferred code mode namespaces, MEMORY.md, the skills catalog
+    and the chat's files (`build_session_files_prompt`). None (or no
+    namespaces) when the prompt has no such section."""
 
     model_config = ConfigDict(frozen=True)
 
     namespaces: tuple[DeferredNamespace, ...] = ()
     memory: MemorySection | None = None
     skills: SkillsCatalog | None = None
+    files: str | None = None
 
 
 CONTEXT_SECTIONS: tuple[str, ...] = tuple(ContextSnapshot.model_fields)

@@ -1,5 +1,5 @@
-"""The chat context snapshot: the deferred code mode namespaces, MEMORY.md and
-the skills catalog reach the model in the prompt prefix, and each later change
+"""The chat context snapshot: the deferred code mode namespaces, MEMORY.md, the
+skills catalog and the chat's files reach the model in the prompt prefix, and each later change
 in one reminder, so a warm prompt prefix stays the same while the run tool's
 definition never changes."""
 
@@ -7,7 +7,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -17,11 +17,15 @@ from onyx.agents.tools import ToolInvocation, ToolOutcome
 from onyx.chat.agent import ChatFeature
 from onyx.chat.checkpoint import CHECKPOINT_PAYLOAD_TYPES, CheckpointSerializer
 from onyx.chat.context_snapshot import (
+    FILES_ADDED,
+    FILES_NONE,
+    FILES_REMOVED,
     MEMORY_FILES_UNLISTED,
     StepContext,
     cache_lifetime_seconds,
     step_context,
 )
+from onyx.chat.files import build_session_files_prompt
 from onyx.chat.models import (
     CONTEXT_SECTIONS,
     ChatMessageMetadata,
@@ -33,7 +37,11 @@ from onyx.chat.models import (
 from onyx.chat.prompt_utils import prepare_prompt
 from onyx.context.models import UserInfo, UserMemoryContext
 from onyx.db.memory import MAX_MEMORY_INDEX_CHARS
-from onyx.file_store.models import ExtractedContextFiles
+from onyx.file_store.models import (
+    ExtractedContextFiles,
+    SessionFile,
+    SessionFileSource,
+)
 from onyx.llm.interfaces import LLMConfig
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.model_response import (
@@ -831,3 +839,115 @@ def test_a_memory_read_function_that_goes_keeps_the_prefix_and_says_so() -> None
     assert "tools.memory_read reads them" in str(last[0]["content"])
     assert next_turn[: len(last)] == last
     assert MEMORY_FILES_UNLISTED in str(next_turn[-1]["content"])
+
+
+_CHAT_ID = UUID("00000000-0000-0000-0000-0000000000c1")
+
+
+def _with_chat_files(feature: ChatFeature, *names: str) -> ChatFeature:
+    """`feature` in a chat with these files; "id=name" gives the ID."""
+    feature.session_files_prompt = build_session_files_prompt(
+        _CHAT_ID,
+        [
+            SessionFile(
+                file_id=name.partition("=")[0],
+                filename=name.partition("=")[2] or name,
+                source=SessionFileSource.CHAT,
+            )
+            for name in names
+        ],
+    )
+    return feature
+
+
+def _reminder(text: str) -> str:
+    return f"{SYSTEM_REMINDER_TAG_OPEN}\n{text}\n{SYSTEM_REMINDER_TAG_CLOSE}"
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "reminder"),
+    [
+        (
+            ("a.txt",),
+            ("a.txt", "b.txt"),
+            f"{FILES_ADDED}\n- b.txt: b.txt (chat)",
+        ),
+        (
+            ("a.txt", "b.txt"),
+            ("b.txt", "c.txt"),
+            f"{FILES_REMOVED}\n- a.txt: a.txt (chat)\n\n"
+            f"{FILES_ADDED}\n- c.txt: c.txt (chat)",
+        ),
+        # A new name of a file is not a removal.
+        (("1=old.txt",), ("1=new.txt",), f"{FILES_ADDED}\n- 1: new.txt (chat)"),
+        (("a.txt",), (), FILES_NONE),
+    ],
+)
+def test_changed_chat_files_keep_the_prefix_and_get_a_reminder(
+    before: tuple[str, ...], after: tuple[str, ...], reminder: str
+) -> None:
+    last, next_turn, agent = _two_turns(
+        _with_chat_files(_turn([EchoTool()]), *before),
+        _with_chat_files(_turn([EchoTool()]), *after),
+    )
+    assert next_turn[: len(last)] == last
+    assert next_turn[-1]["content"] == _reminder(reminder)
+    # A later turn with the same files replays the same bytes and adds no more.
+    third = _with_chat_files(_turn([EchoTool()]), *after)
+    _run(third, agent.state.messages, "Third")
+    replay = _requests(third)[0]
+    assert replay[: len(next_turn)] == next_turn
+    assert sum(m["content"] == _reminder(reminder) for m in replay) == 1
+
+
+def test_the_first_file_of_a_chat_is_told_with_the_chat_session_id() -> None:
+    last, next_turn, _ = _two_turns(
+        _turn([EchoTool()]), _with_chat_files(_turn([EchoTool()]), "a.txt")
+    )
+    assert next_turn[: len(last)] == last
+    text = str(next_turn[-1]["content"])
+    assert f"Chat session ID: {_CHAT_ID}" in text and "- a.txt: a.txt (chat)" in text
+
+
+def test_chat_files_that_pass_the_list_limit_are_told_by_their_count(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("onyx.chat.files.SESSION_FILE_LIST_MAX_FILES", 2)
+    names = ("a.txt", "b.txt", "c.txt")
+    last, over, _ = _two_turns(
+        _with_chat_files(_turn([EchoTool()]), *names[:2]),
+        _with_chat_files(_turn([EchoTool()]), *names),
+    )
+    assert over[: len(last)] == last
+    assert "This chat has 3 files, too many to list here." in str(over[-1]["content"])
+    last, under, _ = _two_turns(
+        _with_chat_files(_turn([EchoTool()]), *names),
+        _with_chat_files(_turn([EchoTool()]), *names[1:]),
+    )
+    assert under[: len(last)] == last
+    text = str(under[-1]["content"])
+    assert "- a.txt" not in text
+    assert "- b.txt: b.txt (chat)\n- c.txt: c.txt (chat)" in text
+
+
+def test_a_cold_turn_lists_the_current_chat_files_once() -> None:
+    _, cold, _ = _two_turns(
+        _with_chat_files(_turn([EchoTool()]), "a.txt", "b.txt"),
+        _with_chat_files(_turn([EchoTool()]), "b.txt", "c.txt"),
+        timedelta(hours=1),
+    )
+    text = "\n".join(str(message["content"]) for message in cold)
+    assert SYSTEM_REMINDER_TAG_OPEN not in text and "a.txt" not in text
+    assert text.count("- b.txt: ") == text.count("- c.txt: ") == 1
+
+
+def test_a_chat_saved_before_the_files_section_starts_a_new_baseline() -> None:
+    """Such a step says nothing of the files, so the prefix lists the current ones."""
+    saved = _baseline(_ALPHA).model_copy(
+        update={"sections": ("namespaces", "memory", "skills")}
+    )
+    current = _ALPHA.model_copy(update={"files": "# Files"})
+    context = _step_context([_assistant("call-1", saved)], current)
+    assert context.change is not None and context.change.baseline
+    assert context.change.sections == CONTEXT_SECTIONS
+    assert context.base == current
