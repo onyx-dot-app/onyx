@@ -6,7 +6,7 @@ visited every document of that pair to apply a selective date filter, and the
 query timed out.
 """
 
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
@@ -21,7 +21,7 @@ from onyx.db.models import (
     Document,
     DocumentByConnectorCredentialPair,
 )
-from onyx.db.postgres_tool import count_documents_for_tool
+from onyx.db.postgres_tool import count_documents_for_tool, query_documents_for_tool
 from onyx.db.postgres_tool_models import DocumentScope
 from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair,
@@ -109,10 +109,14 @@ def _pair_row_underestimates(plan: dict[str, Any]) -> list[float]:
     return ratios
 
 
-def test_planner_sees_the_size_of_a_large_pair(
+def _plan_of(
     db_session: Session,
-    skewed_pairs: tuple[ConnectorCredentialPair, str],  # noqa: ARG001
-) -> None:
+    read: Callable[[], object],
+    marker: str,
+    prepare: Callable[[], object] = lambda: None,
+) -> dict[str, Any]:
+    """The plan of the last statement that `read` sends with `marker` in it.
+    `prepare` runs first in each transaction, and rolls back with it."""
     statements: list[tuple[str, Any]] = []
 
     def capture(
@@ -123,25 +127,20 @@ def test_planner_sees_the_size_of_a_large_pair(
         context: Any,  # noqa: ARG001
         executemany: bool,  # noqa: ARG001
     ) -> None:
-        if statement.lstrip().upper().startswith("SELECT COUNT(*)"):
+        if marker in statement:
             statements.append((statement, parameters))
 
     engine = db_session.get_bind()
     event.listen(engine, "before_cursor_execute", capture)
     try:
-        count = count_documents_for_tool(
-            db_session,
-            None,
-            [],
-            updated_after=datetime.now(timezone.utc) - timedelta(days=7),
-            scope=DocumentScope(),
-        )
+        prepare()
+        read()
     finally:
         event.remove(engine, "before_cursor_execute", capture)
         db_session.rollback()
 
-    assert count >= _RECENT_DOCS
     statement, parameters = statements[-1]
+    prepare()
     raw = db_session.connection().connection.cursor()
     try:
         raw.execute(
@@ -149,10 +148,97 @@ def test_planner_sees_the_size_of_a_large_pair(
         )
         row = raw.fetchone()
         assert row is not None
-        plan = row[0][0]["Plan"]
+        return row[0][0]["Plan"]
     finally:
         raw.close()
         db_session.rollback()
-    ratios = _pair_row_underestimates(plan)
+
+
+def _document_rows_read(plan: dict[str, Any]) -> int:
+    """The rows that the scans of the table visit, discarded ones included."""
+    rows = 0
+    if plan.get("Relation Name") == "document":
+        rows = plan["Actual Loops"] * (
+            plan["Actual Rows"]
+            + plan.get("Rows Removed by Filter", 0)
+            + plan.get("Rows Removed by Index Recheck", 0)
+        )
+    return rows + sum(_document_rows_read(child) for child in plan.get("Plans", []))
+
+
+def _pair_table_lookups(plan: dict[str, Any]) -> int:
+    lookups = 0
+    if plan.get("Relation Name") == "document_by_connector_credential_pair":
+        lookups = plan["Actual Loops"]
+    return lookups + sum(_pair_table_lookups(child) for child in plan.get("Plans", []))
+
+
+@pytest.mark.usefixtures("skewed_pairs")
+def test_planner_sees_the_size_of_a_large_pair(db_session: Session) -> None:
+    def count_recent() -> None:
+        count = count_documents_for_tool(
+            db_session,
+            None,
+            [],
+            updated_after=datetime.now(timezone.utc) - timedelta(days=7),
+            scope=DocumentScope(),
+        )
+        assert count >= _RECENT_DOCS
+
+    ratios = _pair_row_underestimates(
+        _plan_of(db_session, count_recent, "SELECT count(*)")
+    )
     assert ratios
     assert max(ratios) < 10
+
+
+@pytest.mark.usefixtures("skewed_pairs")
+def test_newest_listing_reads_only_its_page(db_session: Session) -> None:
+    after = None
+    for _ in range(3):
+
+        def list_page() -> None:
+            nonlocal after
+            page = query_documents_for_tool(db_session, None, [], after=after, limit=25)
+            assert len(page.rows) == 25
+            after = page.next_cursor
+
+        plan = _plan_of(db_session, list_page, "doc_metadata")
+        assert _document_rows_read(plan) < 100
+
+
+@pytest.mark.usefixtures("skewed_pairs")
+def test_newest_listing_looks_up_each_document_once_without_statistics(
+    db_session: Session,
+) -> None:
+    """Such as just after a restore. The planner then takes the connector table
+    for tiny, and a plan that starts from it looks up each document one time for
+    each connector."""
+
+    def drop_statistics() -> None:
+        db_session.execute(
+            text(
+                "DELETE FROM pg_statistic WHERE starelid IN ('document'::regclass, "
+                "'document_by_connector_credential_pair'::regclass, "
+                "'connector'::regclass)"
+            )
+        )
+        db_session.execute(
+            text(
+                "UPDATE pg_class SET reltuples = -1, relpages = 0 WHERE oid IN "
+                "('document'::regclass, "
+                "'document_by_connector_credential_pair'::regclass)"
+            )
+        )
+        db_session.execute(
+            text(
+                "UPDATE pg_class SET reltuples = 1, relpages = 1 "
+                "WHERE oid = 'connector'::regclass"
+            )
+        )
+
+    def list_page() -> None:
+        assert len(query_documents_for_tool(db_session, None, [], limit=25).rows) == 25
+
+    plan = _plan_of(db_session, list_page, "doc_metadata", drop_statistics)
+    assert _pair_table_lookups(plan) < 100

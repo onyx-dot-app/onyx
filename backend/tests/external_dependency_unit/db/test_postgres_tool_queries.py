@@ -10,12 +10,15 @@ display names, since the tests run against a real shared Postgres.
 """
 
 from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from functools import partial
+from typing import Any
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import Select, func, select, text, update
+from sqlalchemy import Select, event, func, select, text, update
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.postgres_tool import (
@@ -53,7 +56,11 @@ from onyx.db.postgres_tool import (
 from onyx.db.postgres_tool import (
     _hierarchy_node_access_filter as mit_hierarchy_filter,
 )
-from onyx.db.postgres_tool_models import DocumentOrder, DocumentScope
+from onyx.db.postgres_tool_models import (
+    DocumentCursor,
+    DocumentOrder,
+    DocumentScope,
+)
 from onyx.kg.models import KGStage
 from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair,
@@ -772,6 +779,145 @@ def test_paging_reads_timestamps_from_the_statement(
     db_session.rollback()
     assert len(walked) == 101
     assert set(walked) == paging_env.doc_ids
+
+
+@contextmanager
+def _listing_statements(db_session: Session) -> Generator[list[str], None, None]:
+    """The statements that read whole documents."""
+    statements: list[str] = []
+
+    def record(_conn: Any, _cursor: Any, statement: str, *_args: Any) -> None:
+        if "doc_metadata" in statement:
+            statements.append(statement)
+
+    connection = db_session.connection()
+    event.listen(connection, "before_cursor_execute", record)
+    try:
+        yield statements
+    finally:
+        event.remove(connection, "before_cursor_execute", record)
+
+
+@pytest.fixture()
+def newest_env(db_session: Session, doc_env: DocEnv) -> DocEnv:
+    """`doc_env` with documents that sort before every other document of the
+    database: public, private, synced, hidden and in two pairs, with ties."""
+    future = datetime.now(timezone.utc) + timedelta(days=3650)
+    granted: list[dict[str, Any]] = [
+        {},
+        {"is_public": True},
+        {"external_user_emails": [doc_env.alice]},
+        {"external_user_group_ids": [doc_env.group]},
+        {"hidden": True, "is_public": True},
+    ]
+    for i in range(40):
+        in_sync = i % 2 == 0
+        doc_id = f"pgtool_newest_{doc_env.tag}_{i:02d}"
+        _make_doc(
+            db_session,
+            doc_env.cc_sync if in_sync else doc_env.cc_public,
+            doc_id,
+            f"Newest {doc_env.tag} {i:02d}",
+            doc_updated_at=future - timedelta(days=i // 4),
+            **granted[i % len(granted)],
+        )
+        if i % 7 == 0:
+            _link_doc(
+                db_session, doc_env.cc_public if in_sync else doc_env.cc_sync, doc_id
+            )
+    db_session.commit()
+    return doc_env
+
+
+@pytest.mark.parametrize("reader", ["public", "email", "prior_email", "group"])
+@pytest.mark.parametrize("source_type", [None, [DocumentSource.GOOGLE_DRIVE]])
+@pytest.mark.parametrize("from_undated", [False, True])
+def test_newest_listing_gives_the_pages_of_the_sorted_listing(
+    db_session: Session,
+    newest_env: DocEnv,
+    reader: str,
+    source_type: list[DocumentSource] | None,
+    from_undated: bool,
+) -> None:
+    """A title that every document matches makes the listing sort, so both forms
+    must give the same documents, sources and cursors."""
+    after = (
+        # An id among the undated documents, which sort last.
+        DocumentCursor(sort_value=None, document_id=f"pgtool_t_{newest_env.tag}")
+        if from_undated
+        else None
+    )
+    walked, in_sorted = (
+        partial(
+            query_documents_for_tool,
+            db_session,
+            newest_env.alice if reader == "email" else None,
+            [newest_env.group] if reader == "group" else [],
+            prior_emails=[newest_env.alice] if reader == "prior_email" else None,
+            source_type=source_type,
+            title_contains=title_contains,
+            limit=4,
+        )
+        for title_contains in (None, [""])
+    )
+    for _ in range(12):
+        page = walked(after=after)
+        expected = in_sorted(after=after)
+        assert [(document.id, source) for document, source in page.rows] == [
+            (document.id, source) for document, source in expected.rows
+        ]
+        assert page.next_cursor == expected.next_cursor
+        after = page.next_cursor
+        if after is None:
+            break
+
+
+def test_newest_listing_does_not_sort_every_document(
+    db_session: Session, newest_env: DocEnv
+) -> None:
+    after = None
+    with _listing_statements(db_session) as statements:
+        for _ in range(3):
+            page = query_documents_for_tool(db_session, None, [], after=after, limit=4)
+            assert len(page.rows) == 4
+            assert all(newest_env.tag in doc.semantic_id for doc, _ in page.rows)
+            after = page.next_cursor
+    assert len(statements) == 3
+    assert not any("GROUP BY" in statement for statement in statements)
+
+
+@pytest.mark.usefixtures("newest_env")
+def test_newest_listing_sorts_when_the_walk_finds_too_few(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def ids() -> list[str]:
+        page = query_documents_for_tool(db_session, None, [], limit=4)
+        return [document.id for document, _ in page.rows]
+
+    expected = ids()
+    monkeypatch.setattr(postgres_tool_db, "_MAX_WALKED_DOCUMENTS", 5)
+    with _listing_statements(db_session) as statements:
+        assert ids() == expected
+    assert ["GROUP BY" in statement for statement in statements] == [False, True]
+
+
+@pytest.mark.parametrize(
+    "filters",
+    [
+        {"title_contains": ["Newest"]},
+        {"owned_by": ["owner@example.com"]},
+        {"updated_before": datetime(2000, 1, 1, tzinfo=timezone.utc)},
+        {"scope": DocumentScope(document_set_names=["No such set"])},
+        {"document_ids": ["no such document"]},
+        {"order": DocumentOrder.CREATED_DESC},
+    ],
+)
+def test_filtered_or_reordered_listing_does_not_walk(
+    db_session: Session, filters: dict[str, Any]
+) -> None:
+    with _listing_statements(db_session) as statements:
+        query_documents_for_tool(db_session, None, [], **filters)
+    assert ["GROUP BY" in statement for statement in statements] == [True]
 
 
 def test_page_size_is_capped_at_100(db_session: Session, paging_env: PagingEnv) -> None:
