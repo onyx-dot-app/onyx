@@ -114,7 +114,8 @@ class ResponseBudget:
                 response.stream = _BoundedStream(response.stream, self)
 
         client.event_hooks["request"].append(identity)
-        client.event_hooks["response"].append(bound)
+        # First, so that the limit also counts what `_ReadToEndStream` reads.
+        client.event_hooks["response"].insert(0, bound)
         return client
 
 

@@ -323,15 +323,19 @@ class _AnswerServer:
 
 
 async def _read_answers(
-    server: _AnswerServer, *, count: int = 2, method: str = "POST"
+    server: _AnswerServer,
+    client: httpx2.AsyncClient | None = None,
+    *,
+    count: int = 2,
+    method: str = "POST",
 ) -> None:
     """Read the first event of each answer, then close it, as the MCP SDK does."""
     listener = await asyncio.start_server(server.handle, "127.0.0.1", 0)
     url = f"http://127.0.0.1:{listener.sockets[0].getsockname()[1]}/mcp"
-    async with listener, mcp_ssrf.mcp_ssrf_httpx_client_factory() as client:
+    async with listener, client or mcp_ssrf.mcp_ssrf_httpx_client_factory() as http:
         for _ in range(count):
             body = b"{}" if method == "POST" else None
-            async with client.stream(method, url, content=body) as response:
+            async with http.stream(method, url, content=body) as response:
                 async for chunk in response.aiter_raw():
                     assert chunk == _ANSWER
                     await response.aclose()
@@ -395,6 +399,22 @@ def test_an_answer_without_an_end_closes_its_connection(
     assert asyncio.run(run()) == 2
 
 
+def test_the_end_of_an_answer_counts_toward_the_response_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _set_level(monkeypatch, SSRFProtectionLevel.DISABLED)
+    monkeypatch.setattr(mcp_ssrf, "_ANSWER_END_TIMEOUT", 3600)
+    budget = mcp_ssrf.ResponseBudget(len(_ANSWER) + 1)
+
+    async def run() -> None:
+        server = _AnswerServer(_send_without_end)
+        client = budget.attach(mcp_ssrf.mcp_ssrf_httpx_client_factory())
+        await asyncio.wait_for(_read_answers(server, client, count=1), 10)
+
+    asyncio.run(run())
+    assert budget.read > budget.max_bytes
+
+
 def test_the_stream_of_a_get_closes_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
     _set_level(monkeypatch, SSRFProtectionLevel.DISABLED)
     monkeypatch.setattr(mcp_ssrf, "_ANSWER_END_TIMEOUT", 3600)
@@ -427,7 +447,13 @@ def test_a_cancelled_request_does_not_wait_for_the_end_of_its_answer(
 
         async with listener, mcp_ssrf.mcp_ssrf_httpx_client_factory() as client:
             task = asyncio.create_task(read())
-            await first.wait()
+            arrived = asyncio.create_task(first.wait())
+            await asyncio.wait(
+                {task, arrived}, timeout=10, return_when=asyncio.FIRST_COMPLETED
+            )
+            if task.done():
+                task.result()
+            assert arrived.done()
             task.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await asyncio.wait_for(task, 10)
