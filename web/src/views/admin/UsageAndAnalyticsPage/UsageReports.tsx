@@ -1,21 +1,29 @@
 "use client";
 
 import { IconLoader } from "@opal/loaders";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { startOfDay, subDays } from "date-fns";
 import useSWR, { useSWRConfig } from "swr";
 import {
+  AttachmentItemButton,
   Button,
   Calendar,
+  Card,
   Dropdown,
   MessageCard,
-  Pagination,
   Text,
   type DropdownMenuItem,
   type DropdownView,
 } from "@opal/components";
-import { ContentAction, Section, toast } from "@opal/layouts";
+import { useSearchableGrid } from "@opal/hooks";
+import { Section, toast } from "@opal/layouts";
 import { PageLoader } from "@opal/loaders";
 import {
   SvgCalendar,
@@ -26,6 +34,8 @@ import {
   SvgX,
 } from "@opal/icons";
 import { humanReadableFormat, humanReadableFormatWithTime } from "@opal/time";
+import { GridSearchInput, SearchableListBody } from "@/lib/common/components";
+import { downloadFile } from "@/lib/download";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { UsageReport } from "@/app/ee/admin/usage-and-analytics/types";
@@ -43,7 +53,6 @@ function presetPeriod(days: number): ReportPeriod {
   return { range: { from: subDays(to, days - 1), to } };
 }
 
-const PAGE_SIZE = 8;
 const POLL_INTERVAL_MS = 3_000;
 
 function isOpen(job: UsageReportJob): boolean {
@@ -66,26 +75,24 @@ function periodLabel(
 function PendingReportRow() {
   const t = useTranslations("admin.analytics");
   return (
-    <div
-      className="rounded-12 border border-border-01 bg-background-tint-01"
+    <AttachmentItemButton
+      prominence="secondary"
+      icon={SvgSpreadsheetFile}
+      title={t("reports.pendingRow.title")}
+      description={t("reports.pendingRow.slowDescription")}
+      rightChildren={
+        <IconLoader
+          size={16}
+          className="shrink-0 animate-spin stroke-text-03 motion-reduce:animate-none"
+        />
+      }
       data-testid="pending-report-row"
-    >
-      <ContentAction
-        font="main-ui-action"
-        icon={SvgSpreadsheetFile}
-        title={t("reports.pendingRow.title")}
-        description={t("reports.pendingRow.slowDescription")}
-        padding={1}
-        center
-        rightChildren={
-          <IconLoader
-            size={16}
-            className="shrink-0 animate-spin stroke-text-03 motion-reduce:animate-none"
-          />
-        }
-      />
-    </div>
+    />
   );
+}
+
+function requestorOf(report: UsageReport, systemLabel: string): string {
+  return report.requestor ?? systemLabel;
 }
 
 interface ReportRowProps {
@@ -93,35 +100,47 @@ interface ReportRowProps {
   justArrived: boolean;
 }
 
+/** A finished report. A click on the row or on its button downloads it. */
 function ReportRow({ report, justArrived }: ReportRowProps) {
   const t = useTranslations("admin.analytics");
   const locale = useLocale();
   const label = periodLabel(report, t("reports.period.allTime.label"), locale);
+  const downloadLabel = t("reports.row.downloadButton.ariaLabel", { label });
+  const downloadUrl = usageReportDownloadUrl(report.report_name);
   return (
     <div
       className={
         justArrived
-          ? "rounded-12 border border-border-01 bg-background-neutral-00 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 motion-safe:duration-500"
-          : "rounded-12 border border-border-01 bg-background-neutral-00"
+          ? "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 motion-safe:duration-500"
+          : undefined
       }
     >
-      <ContentAction
-        font="main-ui-action"
+      <AttachmentItemButton
+        prominence="secondary"
         icon={SvgSpreadsheetFile}
         title={label}
         description={t("reports.row.description", {
-          requestor: report.requestor ?? t("reports.row.systemRequestor.label"),
+          requestor: requestorOf(
+            report,
+            t("reports.row.systemRequestor.label")
+          ),
           time: humanReadableFormatWithTime(report.time_created, locale),
         })}
-        padding={1}
-        center
+        aria-label={downloadLabel}
+        onClick={() => downloadFile(report.report_name, { url: downloadUrl })}
+        // Lets the search field and the arrow keys find the row.
+        data-usage-report=""
         rightChildren={
+          // The default button size is as tall as the action slot. The row
+          // does the same, so the row is the tab stop.
           <Button
-            prominence="tertiary"
+            tabIndex={-1}
             icon={SvgDownload}
+            prominence="tertiary"
             tooltip={t("reports.row.downloadButton.tooltip")}
-            aria-label={t("reports.row.downloadButton.ariaLabel", { label })}
-            href={usageReportDownloadUrl(report.report_name)}
+            tooltipSide="end"
+            aria-label={downloadLabel}
+            href={downloadUrl}
           />
         }
       />
@@ -273,7 +292,12 @@ function GenerateReportMenu({
       }}
     >
       <Dropdown.Trigger asChild>
-        <Button icon={SvgDownloadCloud} disabled={disabled}>
+        <Button
+          rightIcon={SvgDownloadCloud}
+          prominence="internal"
+          interaction={open ? "active" : "rest"}
+          disabled={disabled}
+        >
           {pending
             ? t("reports.generateButton.pendingLabel")
             : t("reports.generateButton.label")}
@@ -291,7 +315,14 @@ function GenerateReportMenu({
 export default function UsageReports() {
   const locale = useLocale();
   const t = useTranslations("admin.analytics");
-  const [page, setPage] = useState(1);
+  const [rawQuery, setQuery] = useState("");
+  const query = useDeferredValue(rawQuery).trim().toLowerCase();
+  const search = useSearchableGrid({
+    query: rawQuery,
+    setQuery,
+    itemSelector: "[data-usage-report]",
+  });
+  const { gridRef } = search;
   const [requesting, setRequesting] = useState(false);
   const [requestedReportId, setRequestedReportId] = useState<string | null>(
     null
@@ -362,7 +393,6 @@ export default function UsageReports() {
     if (completed) {
       setRequestedReportId(null);
       setArrivedReportName(completed.report_name);
-      setPage(1);
       toast.success(t("reports.toasts.ready"));
     } else if (
       jobs?.some(
@@ -416,103 +446,97 @@ export default function UsageReports() {
       ),
     [reports]
   );
-  const totalPages = Math.max(1, Math.ceil(orderedReports.length / PAGE_SIZE));
-  const pageReports = orderedReports.slice(
-    PAGE_SIZE * (page - 1),
-    PAGE_SIZE * page
+  const allTimeLabel = t("reports.period.allTime.label");
+  const systemLabel = t("reports.row.systemRequestor.label");
+  // A report matches on its period, its requestor or the time of its request.
+  const matchingReports = orderedReports.filter((report) =>
+    [
+      periodLabel(report, allTimeLabel, locale),
+      requestorOf(report, systemLabel),
+      humanReadableFormatWithTime(report.time_created, locale),
+    ].some((text) => text.toLowerCase().includes(query))
   );
+  // Jobs are not reports, so they show only when no search is typed.
+  const shownJobs =
+    query === ""
+      ? (jobs ?? []).filter((job) => job.status === "FAILURE" || isOpen(job))
+      : [];
 
   return (
-    <Section
-      flexDirection="column"
-      justifyContent="start"
-      alignItems="stretch"
-      gap={1}
-      width="full"
-      height="fit"
-    >
-      {/* sm:flex-row / sm:items-center / sm:justify-between have no Section equivalent, kept as a raw div */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <Section
-          flexDirection="column"
-          justifyContent="start"
-          alignItems="stretch"
-          gap={0.125}
-          width="full"
-          height="fit"
-        >
-          <Text font="heading-section">{t("reports.title")}</Text>
-          <Text font="secondary-body" color="text-03">
-            {t("reports.description")}
-          </Text>
+    // The layout of the access token list in the user's settings.
+    <Card border="solid" padding={1} rounding={4}>
+      <Section alignItems="stretch" gap={0} height="fit">
+        <Section flexDirection="row" padding={1} gap={2} height="fit">
+          <GridSearchInput
+            search={search}
+            value={rawQuery}
+            onChange={setQuery}
+            item={t("reports.search.item")}
+            variant="internal"
+          />
+          <Section width="fit" shrink={false}>
+            <GenerateReportMenu
+              disabled={requesting || pending}
+              pending={pending}
+              onGenerate={(period) => void requestReport(period)}
+            />
+          </Section>
         </Section>
-        <GenerateReportMenu
-          disabled={requesting || pending}
-          pending={pending}
-          onGenerate={(period) => void requestReport(period)}
-        />
-      </div>
 
-      {listError || jobsError ? (
-        <MessageCard
-          variant="error"
-          icon={SvgX}
-          title={t("reports.listError.title")}
-        />
-      ) : listLoading || jobsLoading ? (
-        <PageLoader />
-      ) : (
-        <Section
-          flexDirection="column"
-          justifyContent="start"
-          alignItems="stretch"
-          gap={0.5}
-          width="full"
-          height="fit"
-        >
-          {page === 1 &&
-            (jobs ?? []).map((job) =>
-              job.status === "FAILURE" ? (
-                <MessageCard
-                  key={job.report_id}
-                  variant="error"
-                  icon={SvgX}
-                  title={t("reports.failedRow.title")}
-                  description={t("reports.failedRow.description", {
-                    time: humanReadableFormatWithTime(job.time_created, locale),
-                  })}
+        {listError || jobsError ? (
+          <MessageCard
+            variant="error"
+            icon={SvgX}
+            title={t("reports.listError.title")}
+          />
+        ) : listLoading || jobsLoading ? (
+          <PageLoader />
+        ) : (
+          <SearchableListBody
+            query={rawQuery}
+            hasMatches={matchingReports.length > 0 || shownJobs.length > 0}
+            item={t("reports.search.item")}
+            emptyDescription={t("reports.empty.description")}
+            quiet
+          >
+            <Section
+              ref={gridRef}
+              flexDirection="column"
+              justifyContent="start"
+              alignItems="stretch"
+              gap={1}
+              width="full"
+              height="fit"
+            >
+              {shownJobs.map((job) =>
+                job.status === "FAILURE" ? (
+                  <MessageCard
+                    key={job.report_id}
+                    variant="error"
+                    icon={SvgX}
+                    title={t("reports.failedRow.title")}
+                    description={t("reports.failedRow.description", {
+                      time: humanReadableFormatWithTime(
+                        job.time_created,
+                        locale
+                      ),
+                    })}
+                  />
+                ) : (
+                  <PendingReportRow key={job.report_id} />
+                )
+              )}
+              {matchingReports.map((report) => (
+                <ReportRow
+                  key={report.report_name}
+                  report={report}
+                  justArrived={report.report_name === arrivedReportName}
                 />
-              ) : isOpen(job) ? (
-                <PendingReportRow key={job.report_id} />
-              ) : null
-            )}
-          {orderedReports.length === 0 && !jobs?.length ? (
-            <div className="rounded-12 border border-dashed border-border-02 p-4">
-              <Text font="secondary-body" color="text-03" as="p">
-                {t("reports.empty.description")}
-              </Text>
-            </div>
-          ) : (
-            pageReports.map((report) => (
-              <ReportRow
-                key={report.report_name}
-                report={report}
-                justArrived={report.report_name === arrivedReportName}
-              />
-            ))
-          )}
-          {totalPages > 1 && (
-            <div className="flex justify-end pt-1">
-              <Pagination
-                variant="simple"
-                currentPage={page}
-                totalPages={totalPages}
-                onChange={setPage}
-              />
-            </div>
-          )}
-        </Section>
-      )}
-    </Section>
+              ))}
+            </Section>
+          </SearchableListBody>
+        )}
+      </Section>
+    </Card>
   );
 }

@@ -794,7 +794,6 @@
             "label": "기간 시작일 선택"
           }
         },
-        "description": "사용자별 사용량을 CSV 파일 ZIP으로 내보냅니다. 보고서는 백그라운드에서 생성되며 여기에 계속 남아 있습니다.",
         "empty": {
           "description": "아직 보고서가 없습니다. 기간을 선택하고 첫 보고서를 생성하세요."
         },
@@ -839,7 +838,6 @@
             "label": "시스템"
           }
         },
-        "title": "사용량 보고서",
         "toasts": {
           "ready": "사용량 보고서가 준비되었습니다.",
           "startFailed": "보고서 생성을 시작하지 못했습니다: {message}",
@@ -848,6 +846,9 @@
         "failedRow": {
           "title": "보고서 생성 실패",
           "description": "요청 시간: {time}. 다시 시도하려면 새 보고서를 생성하세요."
+        },
+        "search": {
+          "item": "보고서"
         }
       },
       "slackChannelChart": {
