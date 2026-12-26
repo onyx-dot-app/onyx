@@ -460,3 +460,46 @@ def test_a_cancelled_request_does_not_wait_for_the_end_of_its_answer(
             await asyncio.wait_for(server.closed.wait(), 10)
 
     asyncio.run(run())
+
+
+def test_a_request_that_a_reused_connection_loses_is_not_sent_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The server may have run the tool of a request before it dropped the
+    connection, so the client reports the failure and does not repeat it."""
+    _set_level(monkeypatch, SSRFProtectionLevel.DISABLED)
+    monkeypatch.setattr(mcp_ssrf, "_ANSWER_END_TIMEOUT", 5)
+    connections = 0
+    received: list[bytes] = []
+
+    async def handle(
+        reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        nonlocal connections
+        connections += 1
+        try:
+            await reader.readuntil(b"\r\n\r\n")
+            received.append(await reader.readexactly(5))
+            writer.write(
+                b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\n"
+                b"content-length: %d\r\n\r\n%s" % (len(_ANSWER), _ANSWER)
+            )
+            await writer.drain()
+            await reader.readuntil(b"\r\n\r\n")
+            received.append(await reader.readexactly(5))
+        except asyncio.IncompleteReadError:
+            pass
+        finally:
+            writer.close()
+
+    async def run() -> None:
+        listener = await asyncio.start_server(handle, "127.0.0.1", 0)
+        url = f"http://127.0.0.1:{listener.sockets[0].getsockname()[1]}/mcp"
+        async with listener, mcp_ssrf.mcp_ssrf_httpx_client_factory() as client:
+            await client.post(url, content=b"first")
+            with pytest.raises(httpx2.RemoteProtocolError):
+                await client.post(url, content=b"calls")
+
+    asyncio.run(asyncio.wait_for(run(), 10))
+    assert connections == 1
+    assert received == [b"first", b"calls"]
