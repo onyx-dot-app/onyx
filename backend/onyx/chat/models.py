@@ -413,7 +413,9 @@ class ContextSnapshot(BaseModel):
     namespaces: tuple[DeferredNamespace, ...] = ()
     memory: MemorySection | None = None
     skills: SkillsCatalog | None = None
-    files: str | None = None
+    # Left out when None, so the history of a run that an older version paused
+    # keeps its digest (chat/checkpoint.py).
+    files: Annotated[str | None, OMITTED_WHEN_NONE] = None
 
 
 CONTEXT_SECTIONS: tuple[str, ...] = tuple(ContextSnapshot.model_fields)

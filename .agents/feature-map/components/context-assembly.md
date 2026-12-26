@@ -210,6 +210,9 @@ chat can get them after it starts. The FileReader accepts an
 attachment's user file ID as well as its stored file ID. Tools that take a chat session ID or a file ID get
 their values from it. It is built once per turn as the `files` section of the chat context
 snapshot, so a new file adds a reminder and leaves a warm prefix the same.
+The reminder gives each name as a JSON string, because a name can come from another
+person. A paused run's history digest leaves the list out (`chat/checkpoint.py:_digested`),
+so a server from before the list can resume the run.
 Mentioned skills are recorded history. When a message is accepted, each
 pick is stored as a record and a `<skill>` message with the cut SKILL.md and
 its token count ([[skills]]): a question's in `chat_message.mentions` and the
