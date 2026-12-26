@@ -3,6 +3,7 @@ import os
 import threading
 import time
 import traceback
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -33,6 +34,7 @@ from onyx.background.celery.tasks.docprocessing.targeted_reindex_task import (  
     targeted_reindex_task,
 )
 from onyx.background.celery.tasks.docprocessing.utils import (
+    NUM_REPEAT_ERRORS_BEFORE_REPEATED_ERROR_STATE,
     IndexingCallback,
     failures_before_repeated_error_state,
     is_in_repeated_error_state,
@@ -116,8 +118,10 @@ from onyx.db.index_attempt import (
     create_index_attempt_error,
     get_active_index_attempts,
     get_active_index_attempts_without_task,
+    get_cc_pair_ids_with_active_index_attempt,
     get_in_progress_index_attempts_with_task,
     get_index_attempt,
+    get_recent_attempts_by_cc_pair,
     get_recent_attempts_for_cc_pair,
     get_stale_not_started_index_attempts,
     get_waiting_index_attempt,
@@ -196,6 +200,19 @@ logger = setup_logger()
 # mappers a worker loads once. Those stay frozen between full collections, so
 # the collection after each batch scans only what the batches made.
 FULL_GC_INTERVAL_SECONDS = 300.0
+
+# How often the indexing check looks at each pair without the bulk filters. A
+# mistake in a filter then delays a connector, and does not stop it.
+FULL_INDEXING_CHECK_INTERVAL_SECONDS = 60 * 60
+
+_BulkFilter = Callable[[Session, list[int]], list[int]]
+_ReportNeeded = Callable[[int, str], None]
+
+
+def _ignore_needed(cc_pair_id: int, reason: str) -> None:
+    pass
+
+
 _last_full_gc_at: float | None = None
 _full_gc_lock = threading.Lock()
 
@@ -1060,6 +1077,110 @@ def _try_creating_pending_backfill(
     return True
 
 
+def _cc_pair_ids_entering_error_state(
+    db_session: Session, search_settings_id: int, cc_pair_ids: list[int]
+) -> list[int]:
+    if not cc_pair_ids:
+        return []
+    recent_attempts = get_recent_attempts_by_cc_pair(
+        db_session,
+        cc_pair_ids,
+        search_settings_id,
+        limit=NUM_REPEAT_ERRORS_BEFORE_REPEATED_ERROR_STATE,
+    )
+    return [
+        cc_pair.id
+        for cc_pair in get_connector_credential_pairs(
+            db_session, cc_pair_ids, eager_load_connector=True
+        )
+        if not cc_pair.in_repeated_error_state
+        and is_in_repeated_error_state(
+            cc_pair=cc_pair,
+            search_settings_id=search_settings_id,
+            db_session=db_session,
+            recent_attempts=recent_attempts.get(cc_pair.id, []),
+        )
+    ]
+
+
+def _without_idle_cc_pairs(
+    db_session: Session,
+    search_settings: SearchSettings,
+    cc_pair_ids: list[int],
+    secondary_index_building: bool,
+) -> list[int]:
+    """Leaves out the pairs that ``_kickoff_indexing_tasks`` would skip as not
+    due, decided on one bulk read. It reads each pair that is left again, so use
+    another session here: a shared one would give it these rows back."""
+    if not cc_pair_ids:
+        return []
+    active_ids = get_cc_pair_ids_with_active_index_attempt(
+        db_session, cc_pair_ids, search_settings.id
+    )
+    recent_attempts = get_recent_attempts_by_cc_pair(
+        db_session,
+        cc_pair_ids,
+        search_settings.id,
+        limit=NUM_REPEAT_ERRORS_BEFORE_REPEATED_ERROR_STATE,
+    )
+    now = get_db_current_time(db_session)
+    idle_ids = {
+        cc_pair.id
+        for cc_pair in get_connector_credential_pairs(
+            db_session, cc_pair_ids, eager_load_connector=True
+        )
+        if cc_pair.id not in active_ids
+        and not cc_pair.pending_backfills
+        and not should_index(
+            cc_pair=cc_pair,
+            search_settings_instance=search_settings,
+            secondary_index_building=secondary_index_building,
+            db_session=db_session,
+            recent_attempts=recent_attempts.get(cc_pair.id, []),
+            now=now,
+        )
+    }
+    return [cc_pair_id for cc_pair_id in cc_pair_ids if cc_pair_id not in idle_ids]
+
+
+def _filter_or_keep_all(bulk_filter: _BulkFilter, cc_pair_ids: list[int]) -> list[int]:
+    """Runs a bulk filter in its own session. The filters only save statements:
+    when one fails, the per-pair loop gets every pair, so one bad pair does not
+    hold back the pairs before it."""
+    try:
+        with get_session_with_current_tenant() as db_session:
+            return bulk_filter(db_session, cc_pair_ids)
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception:
+        task_logger.exception("Bulk filter failed, checking every pair")
+        return cc_pair_ids
+
+
+def _select_cc_pairs(
+    bulk_filter: _BulkFilter, cc_pair_ids: list[int], full_check: bool
+) -> tuple[list[int], _ReportNeeded]:
+    """The pairs for the per-pair loop: the ones that the filter keeps, or all of
+    them in a full check. The loop calls the returned function for each pair that
+    needs it. That logs an error when the filter had left the pair out."""
+    kept_ids = _filter_or_keep_all(bulk_filter, cc_pair_ids)
+    if not full_check:
+        return kept_ids, _ignore_needed
+    left_out_ids = set(cc_pair_ids) - set(kept_ids)
+
+    def report_needed(cc_pair_id: int, reason: str) -> None:
+        # Asked again, because the pair can need the loop only since the first read.
+        if cc_pair_id in left_out_ids and not _filter_or_keep_all(
+            bulk_filter, [cc_pair_id]
+        ):
+            task_logger.error(
+                f"Bulk filter left out a pair that needs work: cc_pair={cc_pair_id} "
+                f"reason={reason}"
+            )
+
+    return cc_pair_ids, report_needed
+
+
 def _kickoff_indexing_tasks(
     celery_app: Celery,
     db_session: Session,
@@ -1069,8 +1190,12 @@ def _kickoff_indexing_tasks(
     redis_client: TenantRedisClient,
     lock_beat: RedisLock,
     tenant_id: str,
+    report_needed: _ReportNeeded = _ignore_needed,
 ) -> _KickoffResult:
     """Kick off indexing tasks for the given cc_pair_ids and search_settings.
+
+    The beat first drops pairs with ``_without_idle_cc_pairs``, so a new reason
+    to start a pair belongs in ``should_index``, or there too.
 
     Returns a _KickoffResult with diagnostic counts.
     """
@@ -1084,6 +1209,7 @@ def _kickoff_indexing_tasks(
             search_settings_id=search_settings.id,
             db_session=db_session,
         ):
+            report_needed(cc_pair_id, "active attempt")
             # A first attempt that waits for the capability checks starts here
             # once they pass.
             if _dispatch_pair_waiting_attempt(
@@ -1109,6 +1235,9 @@ def _kickoff_indexing_tasks(
             )
             result.skipped_not_found += 1
             continue
+
+        if cc_pair.pending_backfills:
+            report_needed(cc_pair_id, "pending backfill")
 
         # Before should_index: a backfill does not wait for the refresh
         # schedule, and runs on a pair with no refresh_freq.
@@ -1139,6 +1268,7 @@ def _kickoff_indexing_tasks(
             result.skipped_not_indexable += 1
             continue
 
+        report_needed(cc_pair_id, "due")
         task_logger.debug(
             f"_kickoff_indexing_tasks - Will index cc_pair_id: {cc_pair_id} "
             f"search_settings={search_settings.id}, "
@@ -1401,8 +1531,19 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
 
                 secondary_cc_pair_ids = standard_cc_pair_ids
 
+        full_check = not redis_client.exists(OnyxRedisSignals.BLOCK_FULL_INDEXING_CHECK)
+
+        lock_beat.reacquire()
+        failing_cc_pair_ids, report_failing = _select_cc_pairs(
+            lambda db_session, cc_pair_ids: _cc_pair_ids_entering_error_state(
+                db_session, current_search_settings.id, cc_pair_ids
+            ),
+            primary_cc_pair_ids,
+            full_check,
+        )
+
         with get_session_with_current_tenant() as db_session:
-            for cc_pair_id in primary_cc_pair_ids:
+            for cc_pair_id in failing_cc_pair_ids:
                 lock_beat.reacquire()
 
                 cc_pair = get_connector_credential_pair_from_id(
@@ -1423,6 +1564,7 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
                         db_session=db_session,
                     )
                 ):
+                    report_failing(cc_pair_id, "repeated error state")
                     connector_name = (
                         cc_pair.name
                         or cc_pair.connector.name
@@ -1465,22 +1607,35 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
                             status=ConnectorCredentialPairStatus.PAUSED,
                         )
 
-                # A resolve in the API also clears the flag, so the gauge follows the row.
                 if cc_pair is not None:
                     _report_error_state(cc_pair, tenant_id)
 
-            paused_ids = set(
-                fetch_indexable_standard_connector_credential_pair_ids(
+            # A resolve in the API also clears the flag, so the gauge follows the row.
+            reported_ids = {
+                *primary_cc_pair_ids,
+                *fetch_indexable_standard_connector_credential_pair_ids(
                     db_session, active_cc_pairs_only=False
-                )
-            ) - set(primary_cc_pair_ids)
-            if paused_ids:
+                ),
+            }
+            if reported_ids:
                 for cc_pair in get_connector_credential_pairs(
-                    db_session, list(paused_ids), eager_load_connector=True
+                    db_session, list(reported_ids), eager_load_connector=True
                 ):
                     _report_error_state(cc_pair, tenant_id)
 
             heal_resolved_repeated_error_states(db_session, tenant_id)
+
+        lock_beat.reacquire()
+        primary_due_ids, report_primary = _select_cc_pairs(
+            lambda db_session, cc_pair_ids: _without_idle_cc_pairs(
+                db_session,
+                current_search_settings,
+                cc_pair_ids,
+                secondary_index_building=secondary_search_settings is not None,
+            ),
+            primary_cc_pair_ids,
+            full_check,
+        )
 
         with get_session_with_current_tenant() as db_session:
             # Primary first
@@ -1488,38 +1643,66 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
                 celery_app=self.app,
                 db_session=db_session,
                 search_settings=current_search_settings,
-                cc_pair_ids=primary_cc_pair_ids,
+                cc_pair_ids=primary_due_ids,
                 secondary_index_building=secondary_search_settings is not None,
                 redis_client=redis_client,
                 lock_beat=lock_beat,
                 tenant_id=tenant_id,
+                report_needed=report_primary,
+            )
+            primary_result.skipped_not_indexable += len(primary_cc_pair_ids) - len(
+                primary_due_ids
             )
             tasks_created += primary_result.created
 
-            # Secondary indexing (only if secondary search settings exist and switchover_type is not INSTANT)
-            if (
-                secondary_search_settings
-                and secondary_search_settings.switchover_type != SwitchoverType.INSTANT
-                and secondary_cc_pair_ids
-            ):
+        # Secondary indexing (only if secondary search settings exist and switchover_type is not INSTANT)
+        if (
+            secondary_search_settings
+            and secondary_search_settings.switchover_type != SwitchoverType.INSTANT
+            and secondary_cc_pair_ids
+        ):
+            # After the primary kickoff, so a failure here cannot hold it back.
+            lock_beat.reacquire()
+            secondary_due_ids, report_secondary = _select_cc_pairs(
+                lambda db_session, cc_pair_ids: _without_idle_cc_pairs(
+                    db_session,
+                    secondary_search_settings,
+                    cc_pair_ids,
+                    secondary_index_building=True,
+                ),
+                secondary_cc_pair_ids,
+                full_check,
+            )
+            with get_session_with_current_tenant() as db_session:
                 secondary_result = _kickoff_indexing_tasks(
                     celery_app=self.app,
                     db_session=db_session,
                     search_settings=secondary_search_settings,
-                    cc_pair_ids=secondary_cc_pair_ids,
+                    cc_pair_ids=secondary_due_ids,
                     secondary_index_building=True,
                     redis_client=redis_client,
                     lock_beat=lock_beat,
                     tenant_id=tenant_id,
+                    report_needed=report_secondary,
                 )
-                tasks_created += secondary_result.created
-            elif (
-                secondary_search_settings
-                and secondary_search_settings.switchover_type == SwitchoverType.INSTANT
-            ):
-                task_logger.info(
-                    f"Skipping secondary indexing: switchover_type=INSTANT for search_settings={secondary_search_settings.id}"
-                )
+            secondary_result.skipped_not_indexable += len(secondary_cc_pair_ids) - len(
+                secondary_due_ids
+            )
+            tasks_created += secondary_result.created
+        elif (
+            secondary_search_settings
+            and secondary_search_settings.switchover_type == SwitchoverType.INSTANT
+        ):
+            task_logger.info(
+                f"Skipping secondary indexing: switchover_type=INSTANT for search_settings={secondary_search_settings.id}"
+            )
+
+        if full_check:
+            redis_client.set(
+                OnyxRedisSignals.BLOCK_FULL_INDEXING_CHECK,
+                1,
+                ex=FULL_INDEXING_CHECK_INTERVAL_SECONDS,
+            )
 
         # Tenant-work-gating hook: refresh membership only when indexing
         # actually dispatched at least one docfetching task. `_kickoff_indexing_tasks`
