@@ -1262,7 +1262,7 @@ export const connectorConfigs: Record<
           "connectors.jira_service_management.fields.include_internal_comments.label",
         name: "include_internal_comments",
         optional: true,
-        default: true,
+        default: false,
         description:
           "connectors.jira_service_management.fields.include_internal_comments.description",
       },

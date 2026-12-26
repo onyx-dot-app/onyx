@@ -16,7 +16,7 @@ from onyx.connectors.load_all import load_all_from_connector
 def jsm_connector() -> JiraServiceManagementConnector:
     base_url = os.environ.get("JSM_BASE_URL")
     api_token = os.environ.get("JSM_API_TOKEN")
-    if not base_url or not api_token:
+    if base_url is None or not base_url or api_token is None or not api_token:
         pytest.skip("JSM_BASE_URL and JSM_API_TOKEN environment variables are required")
 
     connector = JiraServiceManagementConnector(
@@ -24,7 +24,8 @@ def jsm_connector() -> JiraServiceManagementConnector:
         project_key=os.environ.get("JSM_PROJECT_KEY"),
     )
     credentials: dict[str, str] = {JSM_API_TOKEN_KEY: api_token}
-    if user_email := os.environ.get("JSM_USER_EMAIL"):
+    user_email = os.environ.get("JSM_USER_EMAIL")
+    if user_email is not None and user_email:
         credentials[JSM_USER_EMAIL_KEY] = user_email
     connector.load_credentials(credentials)
     return connector
@@ -42,4 +43,4 @@ def test_jira_service_management_connector_basic(
     assert len(output.documents) > 0
     for doc in output.documents:
         assert doc.source == DocumentSource.JIRA_SERVICE_MANAGEMENT
-        assert doc.id.startswith(jsm_connector.jsm_base_url)
+        assert doc.id.startswith(f"jsm:{jsm_connector.jsm_base_url}")

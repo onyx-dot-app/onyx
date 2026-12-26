@@ -1,9 +1,12 @@
 import copy
+import hashlib
 import io
+import re
 import time
 from collections.abc import Iterator, Mapping
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, NoReturn
+from urllib.parse import urlparse
 
 import requests
 from pydantic import BaseModel
@@ -19,7 +22,11 @@ from onyx.connectors.exceptions import (
     ConnectorValidationError,
     CredentialExpiredError,
     InsufficientPermissionsError,
+    RateLimitedValidationError,
+    SourceApiError,
+    TimedOutValidationError,
     UnexpectedValidationError,
+    UnreachableValidationError,
 )
 from onyx.connectors.interfaces import (
     CheckpointedConnector,
@@ -57,6 +64,9 @@ JSM_USER_EMAIL_KEY = "jsm_user_email"
 JSM_API_TOKEN_KEY = "jsm_api_token"
 
 _JSM_API_PREFIX = "/rest/servicedeskapi"
+_JIRA_ISSUE_API_PREFIX = "/rest/api/2"
+_ATLASSIAN_GATEWAY_ORIGIN = ("https", "api.atlassian.com", 443)
+_ATTACHMENT_LINK_ID_RE = re.compile(r"/attachment/(?:(?:content|thumbnail)/)?([^/?#]+)")
 _PAGE_LIMIT = 50
 _MAX_RETRIES = 4
 _INITIAL_BACKOFF_SECONDS = 1.0
@@ -66,7 +76,7 @@ _FATAL_HTTP_STATUS_CODES = frozenset({401, 403})
 _TRANSIENT_HTTP_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
 
 
-class JiraServiceManagementApiError(Exception):
+class JiraServiceManagementApiError(SourceApiError):
     """Raised when the Jira Service Management REST API returns an error."""
 
     def __init__(
@@ -74,11 +84,21 @@ class JiraServiceManagementApiError(Exception):
         message: str,
         *,
         status_code: int | None = None,
+        method: str | None = None,
+        url: str | None = None,
         body: str | None = None,
+        is_timeout: bool = False,
+        is_network_error: bool = False,
     ) -> None:
-        super().__init__(message)
-        self.status_code = status_code
-        self.body = body
+        super().__init__(
+            message,
+            status_code=status_code,
+            method=method,
+            url=url,
+            body=body,
+        )
+        self.is_timeout = is_timeout
+        self.is_network_error = is_network_error
 
 
 class ServiceDeskRef(BaseModel):
@@ -128,7 +148,7 @@ def _parse_iso_str(value: str) -> datetime | None:
             return None
 
 
-def _render_field_value(value: Any) -> str:
+def _render_field_value(value: object) -> str:
     """Convert a JSM requestFieldValues entry value into readable plain text."""
     if value is None:
         return ""
@@ -142,9 +162,11 @@ def _render_field_value(value: Any) -> str:
         if value.get("type") == "doc" and isinstance(value.get("content"), list):
             return rich_text(value).strip()
         for key in ("displayName", "name", "value", "label", "key"):
-            candidate = value.get(key)
-            if isinstance(candidate, str) and candidate.strip():
-                return candidate.strip()
+            candidate: object = value.get(key)
+            if isinstance(candidate, str):
+                stripped = candidate.strip()
+                if stripped:
+                    return stripped
         return ""
     if isinstance(value, list):
         rendered_items = [
@@ -247,16 +269,96 @@ def _extract_participants(request_data: Mapping[str, Any]) -> list[BasicExpertIn
 
 
 def _extract_request_type_name(request_data: Mapping[str, Any]) -> str | None:
-    req_type = request_data.get("requestType")
+    req_type: object = request_data.get("requestType")
     if isinstance(req_type, dict):
-        name = req_type.get("name")
-        if isinstance(name, str) and name.strip():
-            return name.strip()
+        name: object = req_type.get("name")
+        if isinstance(name, str):
+            stripped = name.strip()
+            if stripped:
+                return stripped
     return None
 
 
-def _build_ticket_doc_id(jsm_base_url: str, issue_key: str) -> str:
+def _extract_status_fields(
+    request_data: Mapping[str, Any],
+) -> tuple[str | None, str | None]:
+    current_status: object = request_data.get("currentStatus")
+    if not isinstance(current_status, dict):
+        return None, None
+    status_name: str | None = None
+    status_category: str | None = None
+    raw_status: object = current_status.get("status")
+    if isinstance(raw_status, str):
+        stripped_status = raw_status.strip()
+        if stripped_status:
+            status_name = stripped_status
+    raw_cat: object = current_status.get("statusCategory")
+    if isinstance(raw_cat, str):
+        stripped_cat = raw_cat.strip()
+        if stripped_cat:
+            status_category = stripped_cat
+    return status_name, status_category
+
+
+def _extract_ticket_link(
+    request_data: Mapping[str, Any], jsm_base_url: str, issue_key: str
+) -> str:
+    links: object = request_data.get("_links")
+    if isinstance(links, dict):
+        for key in ("agent", "web"):
+            raw_link: object = links.get(key)
+            if isinstance(raw_link, str):
+                stripped = raw_link.strip()
+                if stripped:
+                    return stripped
     return build_jira_url(jsm_base_url, issue_key)
+
+
+def _normalized_https_origin(url: str) -> tuple[str, str, int] | None:
+    """Return normalized (scheme, host, port) for an HTTPS URL, or None."""
+    parsed = urlparse(url.strip())
+    hostname = parsed.hostname
+    if parsed.scheme.lower() != "https" or hostname is None or not hostname:
+        return None
+    try:
+        port = parsed.port or 443
+    except ValueError:
+        return None
+    return ("https", hostname.lower(), port)
+
+
+def _build_ticket_doc_id(jsm_base_url: str, issue_key: str) -> str:
+    # Namespace JSM document IDs separately from the classic Jira connector
+    # (which uses the bare browse URL) so dual-indexed issues never overwrite
+    # each other's content or merge access grants across connector pairs.
+    return f"jsm:{build_jira_url(jsm_base_url, issue_key)}"
+
+
+def _extract_attachment_id(attachment: Mapping[str, Any]) -> str | None:
+    """Derive a stable, unique attachment identifier without falling back to filename."""
+    raw_id: object = attachment.get("id")
+    if raw_id is not None:
+        cleaned = str(raw_id).strip()
+        if cleaned:
+            return cleaned
+
+    links: object = attachment.get("_links")
+    if isinstance(links, Mapping):
+        for link_key in ("jiraRest", "content", "self", "thumbnail"):
+            raw_link: object = links.get(link_key)
+            if not isinstance(raw_link, str) or not raw_link.strip():
+                continue
+            link_url = raw_link.strip()
+            parsed = urlparse(link_url)
+            match = _ATTACHMENT_LINK_ID_RE.search(parsed.path)
+            if match is not None:
+                segment = str(match.group(1)).strip()
+                if segment:
+                    return segment
+            digest = hashlib.sha256(link_url.encode("utf-8")).hexdigest()[:16]
+            return f"link-{digest}"
+
+    return None
 
 
 def _build_attachment_doc_id(ticket_doc_id: str, attachment_id: str) -> str:
@@ -290,7 +392,7 @@ class JiraServiceManagementConnector(
         jsm_base_url: str,
         project_key: str | None = None,
         service_desk_id: str | None = None,
-        include_internal_comments: bool = True,
+        include_internal_comments: bool = False,
         include_attachments: bool = False,
         comment_email_blacklist: list[str] | None = None,
         scoped_token: bool = False,
@@ -298,11 +400,13 @@ class JiraServiceManagementConnector(
     ) -> None:
         self.jsm_base_url = jsm_base_url.strip().rstrip("/")
         self.project_key = (
-            project_key.strip() if project_key and project_key.strip() else None
+            project_key.strip()
+            if project_key is not None and project_key.strip()
+            else None
         )
         self.service_desk_id = (
             service_desk_id.strip()
-            if service_desk_id and service_desk_id.strip()
+            if service_desk_id is not None and service_desk_id.strip()
             else None
         )
         self.include_internal_comments = include_internal_comments
@@ -319,6 +423,34 @@ class JiraServiceManagementConnector(
         self._api_token: str | None = None
         self._session: requests.Session | None = None
         self._resolved_api_base_url: str | None = None
+        self._issue_updated_endpoint_unsupported: bool = False
+
+    def _allowed_credential_origins(self) -> set[tuple[str, str, int]]:
+        base_origin = _normalized_https_origin(self.jsm_base_url)
+        if base_origin is None:
+            raise ConnectorValidationError(
+                "Jira Service Management requires an https:// base URL for credential-bearing requests."
+            )
+        origins: set[tuple[str, str, int]] = {base_origin}
+        if self.scoped_token:
+            origins.add(_ATLASSIAN_GATEWAY_ORIGIN)
+        if self._resolved_api_base_url is not None:
+            resolved_origin = _normalized_https_origin(self._resolved_api_base_url)
+            if resolved_origin is not None:
+                origins.add(resolved_origin)
+        return origins
+
+    def _validate_credential_url(self, url: str) -> None:
+        origin = _normalized_https_origin(url)
+        if origin is None:
+            raise ConnectorValidationError(
+                "Jira Service Management requires HTTPS for credential-bearing requests."
+            )
+        allowed = self._allowed_credential_origins()
+        if origin not in allowed:
+            raise ConnectorValidationError(
+                f"Refusing to send Jira Service Management credentials to untrusted origin: {origin[0]}://{origin[1]}:{origin[2]}"
+            )
 
     @override
     def load_credentials(self, credentials: dict[str, Any]) -> None:
@@ -349,23 +481,28 @@ class JiraServiceManagementConnector(
         if self._resolved_api_base_url is not None:
             return self._resolved_api_base_url
 
+        self._validate_credential_url(self.jsm_base_url)
         if not self.scoped_token:
             self._resolved_api_base_url = self.jsm_base_url
             return self._resolved_api_base_url
 
         session = self._get_session()
         try:
-            self._resolved_api_base_url = scoped_url(
-                self.jsm_base_url, "jira", session
-            ).rstrip("/")
+            resolved = scoped_url(self.jsm_base_url, "jira", session).rstrip("/")
         except KeyError as e:
             raise ConnectorValidationError(
                 f"{self.jsm_base_url}/_edge/tenant_info returned no Atlassian cloud ID."
             ) from e
+        except requests.Timeout as e:
+            raise TimedOutValidationError(
+                f"Timed out resolving Atlassian Cloud ID for scoped token: {e}"
+            ) from e
         except requests.RequestException as e:
-            raise ConnectorValidationError(
+            raise UnreachableValidationError(
                 f"Failed to resolve Atlassian Cloud ID for scoped token: {e}"
             ) from e
+        self._validate_credential_url(resolved)
+        self._resolved_api_base_url = resolved
         return self._resolved_api_base_url
 
     def _build_request_headers(self) -> dict[str, str]:
@@ -389,9 +526,10 @@ class JiraServiceManagementConnector(
         params: dict[str, Any] | None = None,
         extra_headers: dict[str, str] | None = None,
     ) -> requests.Response:
+        self._validate_credential_url(url)
         session = self._get_session()
         headers = self._build_request_headers()
-        if extra_headers:
+        if extra_headers is not None:
             headers.update(extra_headers)
         auth = self._build_basic_auth()
 
@@ -407,10 +545,27 @@ class JiraServiceManagementConnector(
                 )
             except SSRFException:
                 raise
+            except requests.Timeout as e:
+                if attempt == _MAX_RETRIES:
+                    raise JiraServiceManagementApiError(
+                        f"Timed out contacting Jira Service Management: {e}",
+                        status_code=None,
+                        method="GET",
+                        url=url,
+                        is_timeout=True,
+                        is_network_error=True,
+                    ) from e
+                time.sleep(backoff)
+                backoff *= 2
+                continue
             except requests.RequestException as e:
                 if attempt == _MAX_RETRIES:
                     raise JiraServiceManagementApiError(
-                        f"Network error contacting Jira Service Management: {e}"
+                        f"Network error contacting Jira Service Management: {e}",
+                        status_code=None,
+                        method="GET",
+                        url=url,
+                        is_network_error=True,
                     ) from e
                 time.sleep(backoff)
                 backoff *= 2
@@ -421,6 +576,8 @@ class JiraServiceManagementConnector(
                     raise JiraServiceManagementApiError(
                         f"Jira Service Management returned HTTP {response.status_code}",
                         status_code=response.status_code,
+                        method="GET",
+                        url=url,
                         body=response.text,
                     )
                 retry_after = response.headers.get("Retry-After")
@@ -446,36 +603,51 @@ class JiraServiceManagementConnector(
                 raise JiraServiceManagementApiError(
                     f"Jira Service Management API error HTTP {response.status_code}",
                     status_code=response.status_code,
+                    method="GET",
+                    url=url,
                     body=response.text,
                 )
 
             return response
 
         raise JiraServiceManagementApiError(
-            "Exhausted retries contacting Jira Service Management"
+            "Exhausted retries contacting Jira Service Management",
+            status_code=None,
+            method="GET",
+            url=url,
+            is_network_error=True,
         )
+
+    def _api_get_url(
+        self, url: str, params: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        response = self._request_raw(url, params=params)
+        try:
+            payload = response.json()
+        except ValueError as e:
+            raise JiraServiceManagementApiError(
+                f"Invalid JSON from Jira Service Management endpoint {url}: {e}",
+                status_code=response.status_code,
+                method="GET",
+                url=url,
+                body=response.text,
+            ) from e
+        if not isinstance(payload, dict):
+            raise JiraServiceManagementApiError(
+                f"Unexpected response shape from Jira Service Management endpoint {url}",
+                status_code=response.status_code,
+                method="GET",
+                url=url,
+                body=response.text,
+            )
+        return payload
 
     def _api_get(
         self, path: str, params: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         api_base = self._get_api_base_url()
         url = f"{api_base}{_JSM_API_PREFIX}{path}"
-        response = self._request_raw(url, params=params)
-        try:
-            payload = response.json()
-        except ValueError as e:
-            raise JiraServiceManagementApiError(
-                f"Invalid JSON from Jira Service Management endpoint {path}: {e}",
-                status_code=response.status_code,
-                body=response.text,
-            ) from e
-        if not isinstance(payload, dict):
-            raise JiraServiceManagementApiError(
-                f"Unexpected response shape from Jira Service Management endpoint {path}",
-                status_code=response.status_code,
-                body=response.text,
-            )
-        return payload
+        return self._api_get_url(url, params=params)
 
     def _paginate_values(
         self, path: str, params: dict[str, Any] | None = None
@@ -516,20 +688,24 @@ class JiraServiceManagementConnector(
                 )
             )
 
-        if self.service_desk_id:
+        if self.service_desk_id is not None:
             desks = [d for d in desks if d.id == self.service_desk_id]
-        if self.project_key:
+        if self.project_key is not None:
             target_key = self.project_key.lower()
             desks = [d for d in desks if d.project_key.lower() == target_key]
 
-        if (self.project_key or self.service_desk_id) and not desks:
+        if (
+            self.project_key is not None or self.service_desk_id is not None
+        ) and not desks:
             criteria = ", ".join(
                 part
                 for part in (
-                    f"project_key='{self.project_key}'" if self.project_key else "",
+                    f"project_key='{self.project_key}'"
+                    if self.project_key is not None
+                    else "",
                     (
                         f"service_desk_id='{self.service_desk_id}'"
-                        if self.service_desk_id
+                        if self.service_desk_id is not None
                         else ""
                     ),
                 )
@@ -572,22 +748,60 @@ class JiraServiceManagementConnector(
     def _fetch_request_attachments(self, issue_key: str) -> list[dict[str, Any]]:
         return list(self._paginate_values(f"/request/{issue_key}/attachment"))
 
-    def _format_comments(
-        self, comments: list[dict[str, Any]]
-    ) -> tuple[list[str], datetime | None]:
+    def _fetch_issue_updated_at(
+        self, issue_key: str, request_data: Mapping[str, Any]
+    ) -> datetime | None:
+        """Fetch the issue's authoritative modification timestamp from Jira.
+
+        The JSM ``/request`` payload only carries ``createdDate`` and
+        ``currentStatus.statusDate``; editing a ticket's summary, description,
+        custom fields, comments, or attachments updates the underlying Jira
+        issue's ``fields.updated`` timestamp. If the Jira issue endpoint is not
+        accessible to the token (e.g., JSM-only scoped token returning 403/404),
+        return ``None`` so the caller leaves ``doc_updated_at`` unset and relies
+        on Onyx's content-hash change detection instead of suppressing edits.
+        """
+        for key in ("updatedDate", "updated"):
+            if (parsed := _parse_jsm_timestamp(request_data.get(key))) is not None:
+                return parsed
+
+        if self._issue_updated_endpoint_unsupported:
+            return None
+
+        api_base = self._get_api_base_url()
+        issue_url = f"{api_base}{_JIRA_ISSUE_API_PREFIX}/issue/{issue_key}"
+        try:
+            payload = self._api_get_url(issue_url, params={"fields": "updated"})
+        except JiraServiceManagementApiError as e:
+            if e.status_code == 401:
+                self._raise_mapped_api_error(e)
+            if e.status_code in (403, 404):
+                logger.info(
+                    "Jira issue updated timestamp endpoint unavailable (HTTP %s); "
+                    "falling back to content-hash change detection for JSM tickets.",
+                    e.status_code,
+                )
+                self._issue_updated_endpoint_unsupported = True
+                return None
+            logger.warning(
+                "Could not fetch authoritative updated timestamp for JSM ticket %s: %s",
+                issue_key,
+                e,
+            )
+            return None
+
+        fields = payload.get("fields")
+        if isinstance(fields, Mapping):
+            return _parse_jsm_timestamp(fields.get("updated"))
+        return None
+
+    def _format_comments(self, comments: list[dict[str, Any]]) -> list[str]:
         formatted: list[str] = []
-        latest_comment_at: datetime | None = None
 
         for comment in comments:
             is_public = comment.get("public", True)
             if not is_public and not self.include_internal_comments:
                 continue
-
-            created_dt = _parse_jsm_timestamp(comment.get("created"))
-            if created_dt is not None and (
-                latest_comment_at is None or created_dt > latest_comment_at
-            ):
-                latest_comment_at = created_dt
 
             author = comment.get("author") or {}
             if isinstance(author, dict):
@@ -610,13 +824,15 @@ class JiraServiceManagementConnector(
             visibility = "Public" if is_public else "Internal"
             formatted.append(f"[{visibility}] {author_name}: {body_text}")
 
-        return formatted, latest_comment_at
+        return formatted
 
     def _build_ticket_document(
         self,
         request_data: dict[str, Any],
         desk: ServiceDeskRef,
         comments: list[dict[str, Any]],
+        *,
+        authoritative_updated_at: datetime | None = None,
     ) -> tuple[Document, datetime | None]:
         issue_key = str(
             request_data.get("issueKey") or request_data.get("issueId") or ""
@@ -625,36 +841,18 @@ class JiraServiceManagementConnector(
             raise ValueError("JSM request payload is missing both issueKey and issueId")
 
         summary, description, extra_fields = _extract_request_fields(request_data)
-        comment_lines, latest_comment_at = self._format_comments(comments)
+        comment_lines = self._format_comments(comments)
 
         created_at = _parse_jsm_timestamp(request_data.get("createdDate"))
-        current_status = request_data.get("currentStatus")
-        status_name: str | None = None
-        status_category: str | None = None
-        status_date: datetime | None = None
-        if isinstance(current_status, dict):
-            raw_status = current_status.get("status")
-            if isinstance(raw_status, str) and raw_status.strip():
-                status_name = raw_status.strip()
-            raw_cat = current_status.get("statusCategory")
-            if isinstance(raw_cat, str) and raw_cat.strip():
-                status_category = raw_cat.strip()
-            status_date = _parse_jsm_timestamp(current_status.get("statusDate"))
+        status_name, status_category = _extract_status_fields(request_data)
 
-        candidates = [
-            dt for dt in (created_at, status_date, latest_comment_at) if dt is not None
-        ]
-        updated_at = max(candidates) if candidates else None
+        # Only populate doc_updated_at when an authoritative modification
+        # timestamp covering all indexed content is available; otherwise leave
+        # it None so Onyx's indexing pipeline falls through to content-hash
+        # comparison rather than skipping edited descriptions/fields.
+        updated_at = authoritative_updated_at
 
-        links = request_data.get("_links")
-        ticket_link = _build_ticket_doc_id(self.jsm_base_url, issue_key)
-        if isinstance(links, dict):
-            agent_link = links.get("agent")
-            web_link = links.get("web")
-            if isinstance(agent_link, str) and agent_link.strip():
-                ticket_link = agent_link.strip()
-            elif isinstance(web_link, str) and web_link.strip():
-                ticket_link = web_link.strip()
+        ticket_link = _extract_ticket_link(request_data, self.jsm_base_url, issue_key)
 
         doc_id = _build_ticket_doc_id(self.jsm_base_url, issue_key)
         title = f"{issue_key}: {summary}" if summary else issue_key
@@ -673,30 +871,32 @@ class JiraServiceManagementConnector(
             "project_key": desk.project_key,
             "project_name": desk.project_name,
         }
-        if status_name:
+        if status_name is not None:
             metadata["status"] = status_name
-        if status_category:
+        if status_category is not None:
             metadata["status_category"] = status_category
-        if request_type_name := _extract_request_type_name(request_data):
+        request_type_name = _extract_request_type_name(request_data)
+        if request_type_name is not None:
             metadata["request_type"] = request_type_name
         if created_at is not None:
             metadata["created_at"] = created_at.isoformat()
 
         reporter = best_effort_basic_expert_info(request_data.get("reporter"))
         if reporter is not None:
-            if reporter.display_name:
+            if reporter.display_name is not None and reporter.display_name:
                 metadata["reporter"] = reporter.display_name
-            if reporter.email:
+            if reporter.email is not None and reporter.email:
                 metadata["reporter_email"] = reporter.email
 
         participants = _extract_participants(request_data)
-        participant_names = [
-            p.display_name or p.email
-            for p in participants
-            if (p.display_name or p.email)
-        ]
+        participant_names: list[str] = []
+        for p in participants:
+            if p.display_name is not None and p.display_name:
+                participant_names.append(p.display_name)
+            elif p.email is not None and p.email:
+                participant_names.append(p.email)
         if participant_names:
-            metadata["participants"] = [str(n) for n in participant_names]
+            metadata["participants"] = participant_names
 
         metadata.update(_extract_sla_metadata(request_data))
 
@@ -731,7 +931,9 @@ class JiraServiceManagementConnector(
             return None
 
         filename = str(attachment.get("filename") or "attachment").strip()
-        attachment_id = str(attachment.get("id") or filename).strip()
+        attachment_id = _extract_attachment_id(attachment)
+        if attachment_id is None:
+            return None
         att_doc_id = _build_attachment_doc_id(ticket_doc.id, attachment_id)
 
         size = attachment.get("size")
@@ -780,7 +982,7 @@ class JiraServiceManagementConnector(
             parent_hierarchy_raw_node_id=desk.project_key,
         )
 
-    def _raise_mapped_api_error(self, e: JiraServiceManagementApiError) -> None:
+    def _raise_mapped_api_error(self, e: JiraServiceManagementApiError) -> NoReturn:
         if e.status_code == 401:
             raise CredentialExpiredError(
                 "Jira Service Management credential appears to be expired or invalid (HTTP 401)."
@@ -790,8 +992,20 @@ class JiraServiceManagementConnector(
                 "Your Jira Service Management token does not have sufficient permissions (HTTP 403)."
             ) from e
         if e.status_code == 429:
-            raise ConnectorValidationError(
+            raise RateLimitedValidationError(
                 "Jira Service Management rate limit exceeded (HTTP 429). Please try again later."
+            ) from e
+        if e.is_timeout:
+            raise TimedOutValidationError(
+                f"Timed out contacting Jira Service Management: {e}"
+            ) from e
+        if e.is_network_error:
+            raise UnreachableValidationError(
+                f"Unable to reach Jira Service Management: {e}"
+            ) from e
+        if e.status_code is not None and e.status_code >= 500:
+            raise UnexpectedValidationError(
+                f"Jira Service Management server error (HTTP {e.status_code}): {e}"
             ) from e
         raise ConnectorValidationError(
             f"Jira Service Management API error (HTTP {e.status_code}): {e}"
@@ -803,6 +1017,7 @@ class JiraServiceManagementConnector(
         ticket_doc: Document,
         desk: ServiceDeskRef,
     ) -> Iterator[Document | ConnectorFailure]:
+        ticket_link = build_jira_url(self.jsm_base_url, issue_key)
         try:
             attachments = self._fetch_request_attachments(issue_key)
         except JiraServiceManagementApiError as e:
@@ -810,7 +1025,7 @@ class JiraServiceManagementConnector(
                 self._raise_mapped_api_error(e)
             yield ConnectorFailure(
                 failed_document=DocumentFailure(
-                    document_id=ticket_doc.id, document_link=ticket_doc.id
+                    document_id=ticket_doc.id, document_link=ticket_link
                 ),
                 failure_message=(
                     f"Failed to list attachments for JSM ticket {issue_key}: {e}"
@@ -820,9 +1035,9 @@ class JiraServiceManagementConnector(
             return
 
         for attachment in attachments:
-            att_id = str(
-                attachment.get("id") or attachment.get("filename") or "attachment"
-            )
+            att_id = _extract_attachment_id(attachment)
+            if att_id is None:
+                continue
             att_doc_id = _build_attachment_doc_id(ticket_doc.id, att_id)
             try:
                 att_doc = self._build_attachment_document(attachment, ticket_doc, desk)
@@ -840,7 +1055,7 @@ class JiraServiceManagementConnector(
                 yield ConnectorFailure(
                     failed_document=DocumentFailure(
                         document_id=att_doc_id,
-                        document_link=ticket_doc.id,
+                        document_link=ticket_link,
                     ),
                     failure_message=(
                         f"Failed to process attachment {att_id} on {issue_key}: {e}"
@@ -858,27 +1073,34 @@ class JiraServiceManagementConnector(
     ) -> Iterator[Document | ConnectorFailure]:
         issue_key = str(req.get("issueKey") or req.get("issueId") or "unknown")
         doc_id = _build_ticket_doc_id(self.jsm_base_url, issue_key)
+        ticket_link = build_jira_url(self.jsm_base_url, issue_key)
         try:
             comments = self._fetch_request_comments(issue_key)
-            ticket_doc, updated_at = self._build_ticket_document(req, desk, comments)
+            authoritative_updated_at = self._fetch_issue_updated_at(issue_key, req)
+            ticket_doc, updated_at = self._build_ticket_document(
+                req,
+                desk,
+                comments,
+                authoritative_updated_at=authoritative_updated_at,
+            )
         except JiraServiceManagementApiError as e:
             if e.status_code in _FATAL_HTTP_STATUS_CODES:
                 self._raise_mapped_api_error(e)
             yield ConnectorFailure(
                 failed_document=DocumentFailure(
-                    document_id=doc_id, document_link=doc_id
+                    document_id=doc_id, document_link=ticket_link
                 ),
                 failure_message=f"Failed to fetch JSM ticket {issue_key}: {e}",
                 exception=e,
             )
             return
-        except SSRFException:
+        except (SSRFException, CredentialExpiredError, InsufficientPermissionsError):
             raise
         except Exception as e:
             logger.exception("Failed to process JSM ticket %s", issue_key)
             yield ConnectorFailure(
                 failed_document=DocumentFailure(
-                    document_id=doc_id, document_link=doc_id
+                    document_id=doc_id, document_link=ticket_link
                 ),
                 failure_message=f"Failed to process JSM ticket {issue_key}: {e}",
                 exception=e,
@@ -913,7 +1135,7 @@ class JiraServiceManagementConnector(
             checkpoint.service_desks = desks
 
         if checkpoint.current_desk is None:
-            if not checkpoint.service_desks:
+            if checkpoint.service_desks is None or not checkpoint.service_desks:
                 checkpoint.has_more = False
                 return checkpoint
             checkpoint.current_desk = checkpoint.service_desks.pop(0)
@@ -939,7 +1161,7 @@ class JiraServiceManagementConnector(
         if is_last_page or not requests_page:
             checkpoint.current_desk = None
             checkpoint.start_offset = 0
-            if not checkpoint.service_desks:
+            if checkpoint.service_desks is None or not checkpoint.service_desks:
                 checkpoint.has_more = False
         else:
             checkpoint.start_offset += len(requests_page)
@@ -962,6 +1184,13 @@ class JiraServiceManagementConnector(
         emitted_projects: set[str] = set()
 
         for desk in desks:
+            # A partial slim listing would be interpreted as deleted tickets,
+            # so a stop signal must abort with an exception rather than ending
+            # the generator normally.
+            if callback is not None and callback.should_stop():
+                raise RuntimeError(
+                    "Jira Service Management slim retrieval: stop signal detected"
+                )
             if desk.project_key not in emitted_projects:
                 slim_batch.append(
                     _build_project_hierarchy_node(self.jsm_base_url, desk)
@@ -970,8 +1199,10 @@ class JiraServiceManagementConnector(
 
             offset = 0
             while True:
-                if callback and callback.should_stop():
-                    return
+                if callback is not None and callback.should_stop():
+                    raise RuntimeError(
+                        "Jira Service Management slim retrieval: stop signal detected"
+                    )
                 requests_page, is_last_page = self._fetch_request_page(desk.id, offset)
                 if not requests_page:
                     break
@@ -994,10 +1225,8 @@ class JiraServiceManagementConnector(
 
                     if self.include_attachments:
                         for attachment in self._fetch_request_attachments(issue_key):
-                            att_id = str(
-                                attachment.get("id") or attachment.get("filename") or ""
-                            ).strip()
-                            if not att_id:
+                            att_id = _extract_attachment_id(attachment)
+                            if att_id is None:
                                 continue
                             att_created = _parse_jsm_timestamp(
                                 attachment.get("created")
@@ -1011,14 +1240,25 @@ class JiraServiceManagementConnector(
                             )
 
                     if len(slim_batch) >= self.batch_size:
+                        batch_len = len(slim_batch)
                         yield slim_batch
                         slim_batch = []
+                        if callback is not None:
+                            if callback.should_stop():
+                                raise RuntimeError(
+                                    "Jira Service Management slim retrieval: stop signal detected"
+                                )
+                            callback.progress("jsm_slim_retrieval", batch_len)
 
                 if is_last_page:
                     break
                 offset += len(requests_page)
 
         if slim_batch:
+            if callback is not None and callback.should_stop():
+                raise RuntimeError(
+                    "Jira Service Management slim retrieval: stop signal detected"
+                )
             yield slim_batch
 
     @override
@@ -1029,8 +1269,7 @@ class JiraServiceManagementConnector(
             self._resolve_service_desks()
         except (
             ConnectorValidationError,
-            CredentialExpiredError,
-            InsufficientPermissionsError,
+            UnexpectedValidationError,
             SSRFException,
         ):
             raise

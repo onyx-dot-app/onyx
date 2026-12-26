@@ -11,6 +11,11 @@ from onyx.connectors.exceptions import (
     ConnectorValidationError,
     CredentialExpiredError,
     InsufficientPermissionsError,
+    RateLimitedValidationError,
+    SourceApiError,
+    TimedOutValidationError,
+    UnexpectedValidationError,
+    UnreachableValidationError,
 )
 from onyx.connectors.jira_service_management.config import (
     JiraServiceManagementConnectorConfig,
@@ -18,6 +23,7 @@ from onyx.connectors.jira_service_management.config import (
 from onyx.connectors.jira_service_management.connector import (
     JSM_API_TOKEN_KEY,
     JSM_USER_EMAIL_KEY,
+    JiraServiceManagementApiError,
     JiraServiceManagementConnector,
 )
 from onyx.connectors.models import (
@@ -210,6 +216,38 @@ _ATTACHMENTS_SUP_1: list[dict[str, Any]] = [
     }
 ]
 
+# Documented JSM attachment payloads omit top-level "id" and supply unique _links.
+_ATTACHMENTS_NO_ID_DUPLICATE_NAMES: list[dict[str, Any]] = [
+    {
+        "filename": "logs.txt",
+        "mimeType": "text/plain",
+        "size": 16,
+        "created": {
+            "epochMillis": int(
+                datetime(2026, 12, 6, 14, 5, tzinfo=timezone.utc).timestamp() * 1000
+            ),
+        },
+        "_links": {
+            "jiraRest": f"{_BASE_URL}/rest/api/2/attachment/10001",
+            "content": f"{_BASE_URL}/servicedesk/customershim/secure/attachment/10001/logs.txt",
+        },
+    },
+    {
+        "filename": "logs.txt",
+        "mimeType": "text/plain",
+        "size": 18,
+        "created": {
+            "epochMillis": int(
+                datetime(2026, 12, 6, 14, 10, tzinfo=timezone.utc).timestamp() * 1000
+            ),
+        },
+        "_links": {
+            "jiraRest": f"{_BASE_URL}/rest/api/2/attachment/10002",
+            "content": f"{_BASE_URL}/servicedesk/customershim/secure/attachment/10002/logs.txt",
+        },
+    },
+]
+
 
 def _make_response(
     status_code: int = 200,
@@ -287,14 +325,18 @@ def test_registry_and_config_validation() -> None:
     assert cfg.project_key == "SUP"
     assert cfg.service_desk_id is None
     assert cfg.include_attachments is False
-    assert cfg.include_internal_comments is True
+    assert cfg.include_internal_comments is False
 
+    # Reject non-HTTPS and malformed URLs
     with pytest.raises(pydantic.ValidationError):
         JiraServiceManagementConnectorConfig(jsm_base_url="not-a-url")
+    with pytest.raises(pydantic.ValidationError):
+        JiraServiceManagementConnectorConfig(jsm_base_url="http://acme.atlassian.net")
 
 
 def test_missing_credentials_raises() -> None:
     conn = JiraServiceManagementConnector(jsm_base_url=_BASE_URL)
+    assert conn.include_internal_comments is False
     with pytest.raises(ConnectorMissingCredentialError):
         conn.load_credentials({JSM_USER_EMAIL_KEY: "admin@acme.com"})
     with pytest.raises(ConnectorMissingCredentialError):
@@ -304,6 +346,7 @@ def test_missing_credentials_raises() -> None:
 def test_full_sync_extracts_rich_ticket_comments_metadata_and_hierarchy() -> None:
     conn = _make_connector(
         project_key="sup",  # case-insensitive match
+        include_internal_comments=True,
         comment_email_blacklist=["bot@acme.com"],
     )
 
@@ -323,6 +366,14 @@ def test_full_sync_extracts_rich_ticket_comments_metadata_and_hierarchy() -> Non
             return _make_response(200, {"values": _COMMENTS_SUP_1, "isLastPage": True})
         if url.endswith("/rest/servicedeskapi/request/SUP-102/comment"):
             return _make_response(200, {"values": [], "isLastPage": True})
+        if url.endswith("/rest/api/2/issue/SUP-101"):
+            return _make_response(
+                200, {"fields": {"updated": "2026-12-07T09:30:00.000+0000"}}
+            )
+        if url.endswith("/rest/api/2/issue/SUP-102"):
+            return _make_response(
+                200, {"fields": {"updated": "2026-11-02T09:00:00.000+0000"}}
+            )
         raise AssertionError(f"Unexpected URL: {url}")
 
     with patch.object(conn._session, "get", side_effect=fake_get):  # type: ignore[union-attr]
@@ -337,7 +388,8 @@ def test_full_sync_extracts_rich_ticket_comments_metadata_and_hierarchy() -> Non
 
     assert len(docs) == 2
     doc1 = docs[0]
-    assert doc1.id == f"{_BASE_URL}/browse/SUP-101"
+    # Namespaced doc ID prevents collision with classic Jira connector browse URLs
+    assert doc1.id == f"jsm:{_BASE_URL}/browse/SUP-101"
     assert doc1.source == DocumentSource.JIRA_SERVICE_MANAGEMENT
     assert doc1.title == "SUP-101: VPN disconnects every hour"
     assert doc1.parent_hierarchy_raw_node_id == "SUP"
@@ -347,6 +399,8 @@ def test_full_sync_extracts_rich_ticket_comments_metadata_and_hierarchy() -> Non
     assert doc1.secondary_owners[0].email == "bob@example.com"
 
     assert isinstance(doc1.sections[0], TextSection)
+    # Human-facing section link stays a clickable HTTPS URL
+    assert doc1.sections[0].link == f"{_BASE_URL}/browse/SUP-101"
     text = doc1.sections[0].text
     assert "WireGuard tunnel drops after 60m." in text
     assert "Urgency: High" in text
@@ -362,15 +416,14 @@ def test_full_sync_extracts_rich_ticket_comments_metadata_and_hierarchy() -> Non
         "Time to first response",
         "Time to resolution",
     ]
-    # Latest timestamp across created/status/comments is 2026-12-06T16:00Z
-    assert doc1.doc_updated_at == datetime(2026, 12, 6, 16, 0, tzinfo=timezone.utc)
+    # Authoritative Jira fields.updated reflects description/field edits on Dec 7
+    assert doc1.doc_updated_at == datetime(2026, 12, 7, 9, 30, tzinfo=timezone.utc)
 
 
-def test_exclude_internal_comments_and_datacenter_bearer_auth() -> None:
+def test_default_excludes_internal_comments_and_datacenter_bearer_auth() -> None:
     conn = JiraServiceManagementConnector(
         jsm_base_url=_BASE_URL,
         project_key="SUP",
-        include_internal_comments=False,
     )
     conn.load_credentials({JSM_API_TOKEN_KEY: "dc-pat-token"})
 
@@ -384,6 +437,10 @@ def test_exclude_internal_comments_and_datacenter_bearer_auth() -> None:
         if url.endswith("/rest/servicedeskapi/request/SUP-101/comment"):
             assert kwargs["params"]["internal"] == "false"
             return _make_response(200, {"values": _COMMENTS_SUP_1, "isLastPage": True})
+        if url.endswith("/rest/api/2/issue/SUP-101"):
+            return _make_response(
+                200, {"fields": {"updated": "2026-12-06T16:00:00.000+0000"}}
+            )
         raise AssertionError(f"Unexpected URL: {url}")
 
     with patch.object(conn._session, "get", side_effect=fake_get):  # type: ignore[union-attr]
@@ -396,11 +453,14 @@ def test_exclude_internal_comments_and_datacenter_bearer_auth() -> None:
     assert "We are investigating the VPN timeout now." in docs[0].sections[0].text
 
 
-def test_incremental_poll_window_filters_stale_tickets_but_keeps_new_comments() -> None:
+def test_incremental_poll_uses_authoritative_issue_updated_for_description_edits() -> (
+    None
+):
+    """Editing only description on Dec 7 advances Jira fields.updated even when
+    createdDate (Dec 1), statusDate (Dec 5), and comments (Dec 6) did not move."""
     conn = _make_connector(project_key="SUP")
-    # Window starts Dec 6 00:00Z: SUP-101 has statusDate Dec 5, but comment on Dec 6!
-    start = datetime(2026, 12, 6, 0, 0, tzinfo=timezone.utc).timestamp()
-    end = datetime(2026, 12, 7, 0, 0, tzinfo=timezone.utc).timestamp()
+    start = datetime(2026, 12, 7, 0, 0, tzinfo=timezone.utc).timestamp()
+    end = datetime(2026, 12, 8, 0, 0, tzinfo=timezone.utc).timestamp()
 
     def fake_get(url: str, **kwargs: Any) -> MagicMock:  # noqa: ARG001
         if url.endswith("/rest/servicedeskapi/servicedesk"):
@@ -413,6 +473,14 @@ def test_incremental_poll_window_filters_stale_tickets_but_keeps_new_comments() 
             return _make_response(200, {"values": _COMMENTS_SUP_1, "isLastPage": True})
         if url.endswith("/rest/servicedeskapi/request/SUP-102/comment"):
             return _make_response(200, {"values": [], "isLastPage": True})
+        if url.endswith("/rest/api/2/issue/SUP-101"):
+            return _make_response(
+                200, {"fields": {"updated": "2026-12-07T11:15:00.000+0000"}}
+            )
+        if url.endswith("/rest/api/2/issue/SUP-102"):
+            return _make_response(
+                200, {"fields": {"updated": "2026-11-02T09:00:00.000+0000"}}
+            )
         raise AssertionError(f"Unexpected URL: {url}")
 
     with patch.object(conn._session, "get", side_effect=fake_get):  # type: ignore[union-attr]
@@ -420,6 +488,42 @@ def test_incremental_poll_window_filters_stale_tickets_but_keeps_new_comments() 
 
     docs = [i for i in items if isinstance(i, Document)]
     assert [d.metadata["issue_key"] for d in docs] == ["SUP-101"]
+    assert docs[0].doc_updated_at == datetime(2026, 12, 7, 11, 15, tzinfo=timezone.utc)
+
+
+def test_missing_authoritative_timestamp_falls_back_to_content_hash_without_dropping() -> (
+    None
+):
+    """When Jira /rest/api/2/issue is unavailable (403 on JSM-only token), do not
+    populate doc_updated_at or drop tickets in poll window so Onyx content hashing
+    catches edits, and stop querying the unsupported endpoint after the first 403."""
+    conn = _make_connector(project_key="SUP")
+    start = datetime(2026, 12, 7, 0, 0, tzinfo=timezone.utc).timestamp()
+    end = datetime(2026, 12, 8, 0, 0, tzinfo=timezone.utc).timestamp()
+    issue_api_calls = 0
+
+    def fake_get(url: str, **kwargs: Any) -> MagicMock:  # noqa: ARG001
+        nonlocal issue_api_calls
+        if url.endswith("/rest/servicedeskapi/servicedesk"):
+            return _make_response(200, {"values": [_DESK_SUP], "isLastPage": True})
+        if url.endswith("/rest/servicedeskapi/request"):
+            return _make_response(
+                200, {"values": [_REQUEST_SUP_1, _REQUEST_SUP_2], "isLastPage": True}
+            )
+        if "/comment" in url:
+            return _make_response(200, {"values": [], "isLastPage": True})
+        if "/rest/api/2/issue/" in url:
+            issue_api_calls += 1
+            return _make_response(403, content=b"Forbidden")
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    with patch.object(conn._session, "get", side_effect=fake_get):  # type: ignore[union-attr]
+        items = _drain_checkpoints(conn, start=start, end=end)
+
+    docs = [i for i in items if isinstance(i, Document)]
+    assert [d.metadata["issue_key"] for d in docs] == ["SUP-101", "SUP-102"]
+    assert all(d.doc_updated_at is None for d in docs)
+    assert issue_api_calls == 1
 
 
 def test_multipage_pagination_across_multiple_service_desks() -> None:
@@ -452,6 +556,10 @@ def test_multipage_pagination_across_multiple_service_desks() -> None:
             return _make_response(200, {"values": [req_hr], "isLastPage": True})
         if "/comment" in url:
             return _make_response(200, {"values": [], "isLastPage": True})
+        if "/rest/api/2/issue/" in url:
+            return _make_response(
+                200, {"fields": {"updated": "2026-12-06T12:00:00.000+0000"}}
+            )
         raise AssertionError(f"Unexpected URL: {url}")
 
     with patch.object(conn._session, "get", side_effect=fake_get):  # type: ignore[union-attr]
@@ -474,6 +582,10 @@ def test_attachments_gated_and_parity_with_slim_docs() -> None:
                 )
             if url.endswith("/rest/servicedeskapi/request/SUP-101/comment"):
                 return _make_response(200, {"values": [], "isLastPage": True})
+            if url.endswith("/rest/api/2/issue/SUP-101"):
+                return _make_response(
+                    200, {"fields": {"updated": "2026-12-06T14:05:00.000+0000"}}
+                )
             if url.endswith("/rest/servicedeskapi/request/SUP-101/attachment"):
                 assert allow_attachments, "Attachment endpoint called when disabled"
                 return _make_response(
@@ -496,7 +608,7 @@ def test_attachments_gated_and_parity_with_slim_docs() -> None:
             for item in batch
             if isinstance(item, SlimDocument)
         ]
-    assert [d.id for d in full_off] == [f"{_BASE_URL}/browse/SUP-101"]
+    assert [d.id for d in full_off] == [f"jsm:{_BASE_URL}/browse/SUP-101"]
     assert [s.id for s in slim_off] == [d.id for d in full_off]
 
     # 2. include_attachments=True: BOTH full and slim emit exact same ticket + attachment IDs
@@ -516,12 +628,138 @@ def test_attachments_gated_and_parity_with_slim_docs() -> None:
             if isinstance(item, SlimDocument)
         ]
     assert [d.id for d in full_on] == [
-        f"{_BASE_URL}/browse/SUP-101",
-        f"{_BASE_URL}/browse/SUP-101#attachment:9001",
+        f"jsm:{_BASE_URL}/browse/SUP-101",
+        f"jsm:{_BASE_URL}/browse/SUP-101#attachment:9001",
     ]
     assert [s.id for s in slim_on] == [d.id for d in full_on]
     assert isinstance(full_on[1].sections[0], TextSection)
     assert "handshake timeout at 3600s" in full_on[1].sections[0].text
+
+
+def test_attachments_without_id_and_duplicate_filenames_get_distinct_ids() -> None:
+    """Two same-named attachments omitting top-level 'id' must derive distinct IDs
+    from _links.jiraRest across full docs, slim docs, and failure records."""
+    conn = _make_connector(include_attachments=True)
+
+    def fake_get(url: str, **kwargs: Any) -> MagicMock:  # noqa: ARG001
+        if url.endswith("/rest/servicedeskapi/servicedesk"):
+            return _make_response(200, {"values": [_DESK_SUP], "isLastPage": True})
+        if url.endswith("/rest/servicedeskapi/request"):
+            return _make_response(200, {"values": [_REQUEST_SUP_1], "isLastPage": True})
+        if url.endswith("/rest/servicedeskapi/request/SUP-101/comment"):
+            return _make_response(200, {"values": [], "isLastPage": True})
+        if url.endswith("/rest/api/2/issue/SUP-101"):
+            return _make_response(
+                200, {"fields": {"updated": "2026-12-06T14:10:00.000+0000"}}
+            )
+        if url.endswith("/rest/servicedeskapi/request/SUP-101/attachment"):
+            return _make_response(
+                200,
+                {"values": _ATTACHMENTS_NO_ID_DUPLICATE_NAMES, "isLastPage": True},
+            )
+        if url.endswith("/10001/logs.txt"):
+            return _make_response(200, content=b"first log file")
+        if url.endswith("/10002/logs.txt"):
+            return _make_response(200, content=b"second log file")
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    with (
+        patch.object(conn._session, "get", side_effect=fake_get),  # type: ignore[union-attr]
+        patch(
+            "onyx.file_processing.extract_file_text.get_unstructured_api_key",
+            return_value=None,
+        ),
+    ):
+        full_docs = [i for i in _drain_checkpoints(conn) if isinstance(i, Document)]
+        slim_docs = [
+            item
+            for batch in conn.retrieve_all_slim_docs()
+            for item in batch
+            if isinstance(item, SlimDocument)
+        ]
+
+    expected_ids = [
+        f"jsm:{_BASE_URL}/browse/SUP-101",
+        f"jsm:{_BASE_URL}/browse/SUP-101#attachment:10001",
+        f"jsm:{_BASE_URL}/browse/SUP-101#attachment:10002",
+    ]
+    assert [d.id for d in full_docs] == expected_ids
+    assert [s.id for s in slim_docs] == expected_ids
+
+
+def test_credential_requests_require_https_and_trusted_origin() -> None:
+    # 1. Non-HTTPS base URL rejected before any outbound HTTP call
+    conn_http = JiraServiceManagementConnector(
+        jsm_base_url="http://acme.atlassian.net",
+        project_key="SUP",
+    )
+    conn_http.load_credentials(
+        {JSM_USER_EMAIL_KEY: "admin@acme.com", JSM_API_TOKEN_KEY: "secret-token"}
+    )
+    with (
+        patch.object(conn_http._session, "get") as mock_get,  # type: ignore[union-attr]
+        pytest.raises(ConnectorValidationError, match="HTTPS"),
+    ):
+        conn_http.validate_connector_settings()
+    mock_get.assert_not_called()
+
+    # 2. Off-origin or HTTP attachment URLs are refused BEFORE sending credentials
+    conn = _make_connector(include_attachments=True)
+    evil_attachments = [
+        {
+            "id": "evil-1",
+            "filename": "a.txt",
+            "_links": {"content": "https://attacker.example.com/steal/a.txt"},
+        },
+        {
+            "id": "http-2",
+            "filename": "b.txt",
+            "_links": {"content": "http://acme.atlassian.net/insecure/b.txt"},
+        },
+    ]
+    seen_urls: list[str] = []
+
+    def fake_get(url: str, **kwargs: Any) -> MagicMock:  # noqa: ARG001
+        seen_urls.append(url)
+        if url.endswith("/rest/servicedeskapi/servicedesk"):
+            return _make_response(200, {"values": [_DESK_SUP], "isLastPage": True})
+        if url.endswith("/rest/servicedeskapi/request"):
+            return _make_response(200, {"values": [_REQUEST_SUP_1], "isLastPage": True})
+        if url.endswith("/rest/servicedeskapi/request/SUP-101/comment"):
+            return _make_response(200, {"values": [], "isLastPage": True})
+        if url.endswith("/rest/api/2/issue/SUP-101"):
+            return _make_response(
+                200, {"fields": {"updated": "2026-12-06T14:00:00.000+0000"}}
+            )
+        if url.endswith("/rest/servicedeskapi/request/SUP-101/attachment"):
+            return _make_response(200, {"values": evil_attachments, "isLastPage": True})
+        raise AssertionError(f"Credentials leaked to untrusted URL: {url}")
+
+    with patch.object(conn._session, "get", side_effect=fake_get):  # type: ignore[union-attr]
+        items = _drain_checkpoints(conn)
+
+    failures = [i for i in items if isinstance(i, ConnectorFailure)]
+    assert len(failures) == 2
+    assert not any(
+        "attacker.example.com" in u or u.startswith("http://") for u in seen_urls
+    )
+
+
+def test_slim_docs_raises_on_stop_signal_instead_of_truncating_pruning() -> None:
+    conn = _make_connector(project_key="SUP")
+    callback = MagicMock()
+    callback.should_stop.side_effect = [False, True]
+
+    def fake_get(url: str, **kwargs: Any) -> MagicMock:  # noqa: ARG001
+        if url.endswith("/rest/servicedeskapi/servicedesk"):
+            return _make_response(200, {"values": [_DESK_SUP], "isLastPage": True})
+        raise AssertionError(f"Should stop before fetching requests: {url}")
+
+    with (
+        patch.object(conn._session, "get", side_effect=fake_get),  # type: ignore[union-attr]
+        pytest.raises(RuntimeError, match="stop signal detected"),
+    ):
+        list(conn.retrieve_all_slim_docs(callback=callback))
 
 
 def test_per_ticket_failure_isolation_and_rate_limit_retry() -> None:
@@ -540,6 +778,10 @@ def test_per_ticket_failure_isolation_and_rate_limit_retry() -> None:
             if calls["sup101_comment"] == 1:
                 return _make_response(429, headers={"Retry-After": "0"})
             return _make_response(200, {"values": [], "isLastPage": True})
+        if url.endswith("/rest/api/2/issue/SUP-101"):
+            return _make_response(
+                200, {"fields": {"updated": "2026-12-06T12:00:00.000+0000"}}
+            )
         if url.endswith("/rest/servicedeskapi/request/SUP-102/comment"):
             return _make_response(404, content=b"Not Found")
         raise AssertionError(f"Unexpected URL: {url}")
@@ -556,10 +798,14 @@ def test_per_ticket_failure_isolation_and_rate_limit_retry() -> None:
     assert [d.metadata["issue_key"] for d in docs] == ["SUP-101"]
     assert len(failures) == 1
     assert failures[0].failed_document is not None
-    assert failures[0].failed_document.document_id == f"{_BASE_URL}/browse/SUP-102"
+    assert failures[0].failed_document.document_id == f"jsm:{_BASE_URL}/browse/SUP-102"
+    assert failures[0].failed_document.document_link == f"{_BASE_URL}/browse/SUP-102"
+    assert isinstance(failures[0].exception, SourceApiError)
+    assert isinstance(failures[0].exception, JiraServiceManagementApiError)
+    assert failures[0].exception.status_code == 404
 
 
-def test_validate_connector_settings_success_and_errors() -> None:
+def test_validate_connector_settings_success_and_error_classification() -> None:
     conn = _make_connector(project_key="SUP")
     with patch.object(
         conn._session,  # type: ignore[union-attr]
@@ -581,6 +827,7 @@ def test_validate_connector_settings_success_and_errors() -> None:
     ):
         conn_missing.validate_connector_settings()
 
+    # Auth/permission failures stay permanent validation errors
     with (
         patch.object(
             conn._session,  # type: ignore[union-attr]
@@ -598,6 +845,51 @@ def test_validate_connector_settings_success_and_errors() -> None:
             return_value=_make_response(403, content=b"Forbidden"),
         ),
         pytest.raises(InsufficientPermissionsError),
+    ):
+        conn.validate_connector_settings()
+
+    # Transient failures (429, 5xx, timeout, network) preserve UnexpectedValidationError subtypes
+    with (
+        patch.object(
+            conn._session,  # type: ignore[union-attr]
+            "get",
+            return_value=_make_response(429, headers={"Retry-After": "0"}),
+        ),
+        patch("onyx.connectors.jira_service_management.connector.time.sleep"),
+        pytest.raises(RateLimitedValidationError),
+    ):
+        conn.validate_connector_settings()
+
+    with (
+        patch.object(
+            conn._session,  # type: ignore[union-attr]
+            "get",
+            return_value=_make_response(503, content=b"Service Unavailable"),
+        ),
+        patch("onyx.connectors.jira_service_management.connector.time.sleep"),
+        pytest.raises(UnexpectedValidationError),
+    ):
+        conn.validate_connector_settings()
+
+    with (
+        patch.object(
+            conn._session,  # type: ignore[union-attr]
+            "get",
+            side_effect=requests.Timeout("read timed out"),
+        ),
+        patch("onyx.connectors.jira_service_management.connector.time.sleep"),
+        pytest.raises(TimedOutValidationError),
+    ):
+        conn.validate_connector_settings()
+
+    with (
+        patch.object(
+            conn._session,  # type: ignore[union-attr]
+            "get",
+            side_effect=requests.ConnectionError("dns failure"),
+        ),
+        patch("onyx.connectors.jira_service_management.connector.time.sleep"),
+        pytest.raises(UnreachableValidationError),
     ):
         conn.validate_connector_settings()
 
@@ -621,6 +913,10 @@ def test_scoped_token_routes_requests_via_atlassian_gateway_keeping_canonical_id
             return _make_response(200, {"values": [_REQUEST_SUP_1], "isLastPage": True})
         if "/ex/jira/cloud-abc-123/rest/servicedeskapi/request/SUP-101/comment" in url:
             return _make_response(200, {"values": [], "isLastPage": True})
+        if "/ex/jira/cloud-abc-123/rest/api/2/issue/SUP-101" in url:
+            return _make_response(
+                200, {"fields": {"updated": "2026-12-06T12:00:00.000+0000"}}
+            )
         raise AssertionError(f"Unexpected URL: {url}")
 
     with patch.object(conn._session, "get", side_effect=fake_get):  # type: ignore[union-attr]
@@ -628,7 +924,7 @@ def test_scoped_token_routes_requests_via_atlassian_gateway_keeping_canonical_id
 
     docs = [i for i in items if isinstance(i, Document)]
     assert len(docs) == 1
-    assert docs[0].id == f"{_BASE_URL}/browse/SUP-101"
+    assert docs[0].id == f"jsm:{_BASE_URL}/browse/SUP-101"
     assert any("api.atlassian.com/ex/jira/cloud-abc-123" in u for u in seen_urls)
 
 

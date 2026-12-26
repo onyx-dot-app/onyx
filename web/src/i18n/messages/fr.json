@@ -3112,15 +3112,15 @@
             },
             "project_key": {
               "label": "Project Key",
-              "description": "The key of a specific Jira Service Management project to index (e.g., SUP). Leave empty to index all accessible service desks."
+              "description": "The key of a specific Jira Service Management project to index (e.g., SUP). Leave both Project Key and Service Desk ID empty to index all accessible service desks; if both are set, both filters apply."
             },
             "service_desk_id": {
               "label": "Service Desk ID",
-              "description": "Optional numeric Service Desk ID to index. Leave empty to select by project key or index all accessible service desks."
+              "description": "Optional numeric Service Desk ID to index. Leave both Service Desk ID and Project Key empty to index all accessible service desks; if both are set, both filters apply."
             },
             "include_internal_comments": {
               "label": "Include Internal Comments",
-              "description": "Index agent-only internal comments in addition to public customer comments."
+              "description": "Index agent-only internal comments in addition to public customer comments. Disabled by default; only enable if all Onyx users with access to this connector are authorized to view internal agent notes."
             },
             "include_attachments": {
               "description": "Index text extracted from files attached to Jira Service Management tickets."
