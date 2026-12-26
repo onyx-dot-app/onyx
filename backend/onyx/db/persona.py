@@ -52,7 +52,7 @@ from onyx.db.models import (
     UserFile,
     UserGroup,
 )
-from onyx.db.notification import create_notification
+from onyx.db.notification import batch_create_notifications
 from onyx.db.permissions import SKIP_USER_PERMISSIONS
 from onyx.db.persona_sharing import (
     get_persona_access_level,
@@ -256,7 +256,7 @@ def apply_persona_user_share_diff(
 ) -> None:
     """Reconcile persona__user rows to ``desired_shares``: delete missing,
     update changed levels in place, insert + notify genuinely new users.
-    Level-only changes never re-notify."""
+    Level-only changes never re-notify. Does not commit."""
     existing_rows = (
         db_session.query(Persona__User)
         .filter(Persona__User.persona_id == persona_id)
@@ -270,22 +270,27 @@ def apply_persona_user_share_diff(
         elif row.permission != desired_shares[user_id]:
             row.permission = desired_shares[user_id]
 
-    for user_id, permission in desired_shares.items():
-        if user_id in existing_by_user:
-            continue
+    new_user_ids = [
+        user_id for user_id in desired_shares if user_id not in existing_by_user
+    ]
+    for user_id in new_user_ids:
         db_session.add(
-            Persona__User(persona_id=persona_id, user_id=user_id, permission=permission)
-        )
-        if user_id != creator_user_id:
-            create_notification(
+            Persona__User(
+                persona_id=persona_id,
                 user_id=user_id,
-                notif_type=NotificationType.PERSONA_SHARED,
-                title="A new agent was shared with you!",
-                db_session=db_session,
-                additional_data=PersonaSharedNotificationData(
-                    persona_id=persona_id,
-                ).model_dump(),
+                permission=desired_shares[user_id],
             )
+        )
+    batch_create_notifications(
+        user_ids=[user_id for user_id in new_user_ids if user_id != creator_user_id],
+        notif_type=NotificationType.PERSONA_SHARED,
+        title="A new agent was shared with you!",
+        db_session=db_session,
+        additional_data=PersonaSharedNotificationData(
+            persona_id=persona_id,
+        ).model_dump(),
+        autocommit=False,
+    )
 
 
 def resolve_desired_user_shares(

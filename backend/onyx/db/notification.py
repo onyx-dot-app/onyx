@@ -328,6 +328,7 @@ def batch_create_notifications(
     description: str | None = None,
     additional_data: dict | None = None,
     severity: NotificationSeverity = NotificationSeverity.INFO,
+    autocommit: bool = True,
 ) -> set[UUID]:
     """
     Create notifications for multiple users in a single batch operation.
@@ -374,7 +375,8 @@ def batch_create_notifications(
     )
     result = db_session.execute(stmt)
     inserted_ids = set(result.scalars())
-    db_session.commit()
+    if autocommit:
+        db_session.commit()
     return inserted_ids  # ty: ignore[invalid-return-type]
 
 
