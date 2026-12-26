@@ -13,6 +13,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
+from multiprocessing import forkserver
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, call
@@ -25,6 +26,7 @@ from onyx.background.indexing.job_client import (
     SimpleJob,
     SimpleJobClient,
     SimpleJobException,
+    _IdleForkServerStopper,
 )
 
 pytestmark = pytest.mark.skipif(
@@ -81,6 +83,10 @@ def _report_state(path: str) -> None:
 
 def _fail_with_code(code: int) -> None:
     raise SimpleJobException("the job failed", code=code)
+
+
+def _fail() -> None:
+    raise ValueError("the connector failed")
 
 
 def _write_pid_and_sleep(path: str) -> None:
@@ -405,6 +411,75 @@ def test_a_cancel_returns_when_the_fork_server_hangs(
     assert job.status == "error"
     _wait_until_dead(pid)
     _wait_until_dead(server_pid)
+
+
+@pytest.fixture
+def fast_idle_stop(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(job_client, "_idle_stopper", _IdleForkServerStopper())
+    monkeypatch.setattr(job_client, "_FORK_SERVER_IDLE_SECONDS", 0.0)
+    monkeypatch.setattr(job_client, "_FORK_SERVER_IDLE_CHECK_SECONDS", 0.02)
+
+
+@pytest.mark.usefixtures("fast_idle_stop")
+def test_an_idle_fork_server_stops_and_the_next_job_starts_a_new_one(
+    tmp_path: Path,
+) -> None:
+    server_pids = []
+    for name in ("first", "second"):
+        assert _run(_report_state, str(tmp_path / name)).status == "finished"
+        server_pid = json.loads((tmp_path / name).read_text())["parent_pid"]
+        assert server_pid != os.getpid(), "The job was spawned"
+        _wait_until_dead(server_pid)
+        server_pids.append(server_pid)
+    assert server_pids[0] != server_pids[1]
+
+
+@pytest.mark.usefixtures("fast_idle_stop")
+def test_the_idle_stop_spares_a_running_job(tmp_path: Path) -> None:
+    go = tmp_path / "go"
+    job = _submit(_write_pids_and_wait, str(tmp_path / "pids"), str(go))
+    _, server_pid = _read_pids(tmp_path / "pids")
+
+    # About 50 idle checks.
+    job.wait(timeout=1)
+    assert job.status == "running"
+
+    go.touch()
+    job.wait(timeout=_WAIT_SECONDS)
+    assert job.status == "finished"
+    _wait_until_dead(server_pid)
+
+
+@pytest.mark.usefixtures("fast_idle_stop")
+def test_the_idle_stop_spares_a_job_that_starts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The server has no child yet when a start is in progress."""
+    connect = forkserver.connect_to_new_process
+    stopped: list[bool] = []
+
+    def _check_and_connect(fds: list[int]) -> tuple[int, int]:
+        forkserver.ensure_running()
+        stopped.append(job_client._idle_stopper._stop_if_idle())
+        return connect(fds)
+
+    monkeypatch.setattr(forkserver, "connect_to_new_process", _check_and_connect)
+
+    assert _run(_report_state, str(tmp_path / "state")).status == "finished"
+    assert stopped == [False]
+    state = json.loads((tmp_path / "state").read_text())
+    assert state["parent_pid"] != os.getpid(), "The job was spawned"
+
+
+def test_only_a_job_without_an_exception_lost_its_fork_server(tmp_path: Path) -> None:
+    assert _run(_fail).lost_fork_server() is False
+
+    job = _submit(_write_pid_and_sleep, str(tmp_path / "pids"))
+    _, server_pid = _read_pids(tmp_path / "pids")
+    assert job.lost_fork_server() is False
+    _kill_fork_server(server_pid)
+    job.wait(timeout=_WAIT_SECONDS)
+    assert job.lost_fork_server() is True
 
 
 def test_an_orphaned_job_flushes_telemetry_before_it_exits(

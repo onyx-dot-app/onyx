@@ -19,6 +19,7 @@ def _session() -> Iterator[MagicMock]:
 @pytest.fixture
 def job(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     job = MagicMock()
+    job.lost_fork_server.return_value = False
     client = MagicMock()
     client.submit.return_value = job
     monkeypatch.setattr(tasks, "SimpleJobClient", lambda: client)
@@ -64,6 +65,26 @@ def test_a_deploy_that_stops_the_process_first_interrupts_the_attempt(
     monkeypatch.setattr(
         tasks, "wait_for_worker_shutdown", _handler_runs_during_the_wait
     )
+    interrupted = MagicMock()
+    failed = MagicMock()
+    monkeypatch.setattr(tasks, "mark_attempt_interrupted", interrupted)
+    monkeypatch.setattr(tasks, "mark_attempt_failed", failed)
+
+    _run_watchdog()
+
+    interrupted.assert_called_once()
+    failed.assert_not_called()
+
+
+def test_a_lost_fork_server_interrupts_the_attempt(
+    job: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One failed attempt can flag a connector, and here the connector did not fail."""
+    job.status = "error"
+    job.done.return_value = True
+    job.process.exitcode = 255
+    job.lost_fork_server.return_value = True
+    monkeypatch.setattr(tasks, "SHUTDOWN_SIGNAL_GRACE_SECONDS", 0.0)
     interrupted = MagicMock()
     failed = MagicMock()
     monkeypatch.setattr(tasks, "mark_attempt_interrupted", interrupted)

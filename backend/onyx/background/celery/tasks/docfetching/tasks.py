@@ -361,6 +361,20 @@ def process_job_result(
         ):
             return result
 
+        # The connector did not fail, so the attempt must not count as a failure.
+        if job.lost_fork_server():
+            result.status = (
+                IndexingWatchdogTerminalStatus.TERMINATED_BY_FORK_SERVER_LOSS
+            )
+            with get_session_with_current_tenant() as db_session:
+                mark_attempt_interrupted(
+                    index_attempt_id,
+                    db_session,
+                    "The indexing worker lost the process that runs its attempts. "
+                    "The next run resumes from the last checkpoint.",
+                )
+            return result
+
         job_level_exception = job.exception()
         result.exception_str = f"Docfetching returned exit code {result.exit_code} with exception: {job_level_exception}"
 
