@@ -2,7 +2,7 @@ import os
 import re
 import threading
 import time
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from typing import Any
 
@@ -33,6 +33,7 @@ from onyx.configs.app_configs import (
 from onyx.configs.constants import POSTGRES_UNKNOWN_APP_NAME
 from onyx.db.engine.iam_auth import provide_iam_token
 from onyx.db.engine.pg_ssl import pg_ssl_psycopg2_connect_args
+from onyx.db.engine.session_slots import add_session_slots, session_slot
 from onyx.db.engine.shard_registry import (
     ShardRegistry,
     get_catalog_engine,
@@ -290,6 +291,7 @@ class SqlEngine:
             if use_iam:
                 event.listen(engine, "do_connect", provide_iam_token)
 
+            add_session_slots(engine, final_engine_kwargs)
             cls._engine = engine
             cls._engine_profile = EngineProfile(
                 use_iam=use_iam, engine_kwargs=dict(final_engine_kwargs)
@@ -438,6 +440,18 @@ def get_session_with_current_tenant() -> Generator[Session, None, None]:
     """Standard way to get a DB session."""
     with get_session_with_tenant(tenant_id=get_optional_tenant_id()) as session:
         yield session
+
+
+@contextmanager
+def nested_session_slot(
+    check: Callable[[], None] | None = None,
+) -> Generator[None, None, None]:
+    """Wait for a turn to do work that opens a second session of the current
+    tenant while it holds one (`session_slots.py`). Enter it before the first
+    session, and never inside another slot. `check` raises to end the wait."""
+    tenant_id = require_tenant_schema(get_optional_tenant_id())
+    with session_slot(get_engine_for_tenant(tenant_id), check):
+        yield
 
 
 @contextmanager
