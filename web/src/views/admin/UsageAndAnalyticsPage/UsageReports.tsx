@@ -48,6 +48,7 @@ import {
 import {
   deleteUsageReport,
   generateUsageReport,
+  cancelUsageReport,
   renameUsageReport,
   usageReportDownloadUrl,
 } from "@/views/admin/UsageAndAnalyticsPage/svc";
@@ -76,13 +77,49 @@ function periodLabel(
     : allTimeLabel;
 }
 
-/** A report that still builds: the row of a report, with no text yet. */
-function PendingReportRow() {
+interface PendingReportRowProps {
+  job: UsageReportJob;
+}
+
+/**
+ * A report that still builds: the row of a report, with no text yet. Its
+ * button cancels the build.
+ */
+function PendingReportRow({ job }: PendingReportRowProps) {
+  const t = useTranslations("admin.analytics");
+  const { mutate } = useSWRConfig();
+  const [cancelling, setCancelling] = useState(false);
+
+  async function cancel() {
+    setCancelling(true);
+    try {
+      await cancelUsageReport(job.report_id);
+    } catch (error) {
+      console.error("Failed to cancel the usage report:", error);
+      toast.error(t("reports.toasts.cancelFailed"));
+    } finally {
+      // Also after a failure: the report can be ready by now.
+      await mutate(SWR_KEYS.usageReportJobs);
+      setCancelling(false);
+    }
+  }
+
   return (
     <AttachmentItemButton
       loading
       prominence="secondary"
       icon={IconLoader}
+      rightChildren={
+        <Button
+          icon={SvgX}
+          prominence="tertiary"
+          tooltip={t("reports.pendingRow.cancelButton.tooltip")}
+          tooltipSide="end"
+          aria-label={t("reports.pendingRow.cancelButton.tooltip")}
+          disabled={cancelling}
+          onClick={() => void cancel()}
+        />
+      }
       data-testid="pending-report-row"
     />
   );
@@ -595,7 +632,7 @@ export default function UsageReports() {
                     })}
                   />
                 ) : (
-                  <PendingReportRow key={job.report_id} />
+                  <PendingReportRow key={job.report_id} job={job} />
                 )
               )}
               {matchingReports.map((report) => (

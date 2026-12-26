@@ -834,7 +834,8 @@
           "startFailed": "보고서 생성을 시작하지 못했습니다: {message}",
           "unknownError": "알 수 없는 오류",
           "renameFailed": "보고서 이름을 변경하지 못했습니다.",
-          "deleteFailed": "보고서를 삭제하지 못했습니다."
+          "deleteFailed": "보고서를 삭제하지 못했습니다.",
+          "cancelFailed": "보고서를 취소하지 못했습니다."
         },
         "failedRow": {
           "title": "보고서 생성 실패",
@@ -857,6 +858,11 @@
           },
           "pickStart": {
             "label": "기간 시작일 선택"
+          }
+        },
+        "pendingRow": {
+          "cancelButton": {
+            "tooltip": "보고서 생성 취소"
           }
         }
       },

@@ -19,6 +19,7 @@
   "DELETE /admin/sso/provider/{provider_id}": "admin",
   "DELETE /admin/tool/custom/{tool_id}": "manage:actions +scope",
   "DELETE /admin/tracing/providers/{provider_type}": "admin",
+  "DELETE /admin/usage-report-jobs/{report_id}": "admin",
   "DELETE /admin/usage-report/{report_name}": "admin",
   "DELETE /admin/web-search/content-providers/{provider_id}": "admin",
   "DELETE /admin/web-search/search-providers/{provider_id}": "admin",

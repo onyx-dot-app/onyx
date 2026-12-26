@@ -203,6 +203,21 @@ def delete_task_with_id(
     db_session.commit()
 
 
+def delete_open_task(db_session: Session, task_name: str) -> bool:
+    """Deletes a job that waits or runs. A worker that publishes holds a lock
+    on its job row, so the delete waits and then finds the row gone."""
+    deleted = db_session.scalar(
+        delete(TaskQueueState)
+        .where(
+            TaskQueueState.task_name == task_name,
+            TaskQueueState.status.in_([TaskStatus.PENDING, TaskStatus.STARTED]),
+        )
+        .returning(TaskQueueState.id)
+    )
+    db_session.commit()
+    return deleted is not None
+
+
 def get_all_tasks_with_prefix(
     db_session: Session, task_name_prefix: str
 ) -> list[TaskQueueState]:

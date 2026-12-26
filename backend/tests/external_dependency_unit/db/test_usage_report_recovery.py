@@ -1,7 +1,7 @@
 from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy.orm import Session
@@ -145,7 +145,8 @@ def test_success_commits_report_and_removes_job(
     report_name: str | None = None
     try:
         generate_usage_report_task.apply(
-            task_id=report_id,
+            # A task with no job row and another id is not a manual request.
+            task_id=report_id if tracked else str(uuid4()),
             kwargs={
                 "tenant_id": "public",
                 "report_id": report_id,
@@ -171,6 +172,99 @@ def test_success_commits_report_and_removes_job(
         db_session.commit()
         if report_name:
             get_default_file_store().delete_file(report_name, error_on_missing=False)
+
+
+def test_cancel_before_start_builds_nothing(
+    db_session: Session, report_id: str
+) -> None:
+    from ee.onyx.background.celery.tasks.usage_reporting.tasks import (
+        generate_usage_report_task,
+    )
+    from ee.onyx.db.usage_export import cancel_usage_report_job
+    from onyx.configs.constants import OnyxCeleryTask
+    from onyx.db.tasks import register_task
+
+    register_task(
+        f"{OnyxCeleryTask.GENERATE_USAGE_REPORT_TASK}_{report_id}",
+        db_session,
+        report_id,
+    )
+    assert cancel_usage_report_job(db_session, UUID(report_id))
+    assert get_task_with_id(db_session, report_id) is None
+    # A second cancel finds no open job.
+    assert not cancel_usage_report_job(db_session, UUID(report_id))
+    with patch(
+        "ee.onyx.server.reporting.usage_export_generation.create_new_usage_report"
+    ) as generate:
+        generate_usage_report_task.apply(
+            task_id=report_id,
+            kwargs={"tenant_id": "public", "report_id": report_id},
+            throw=True,
+        )
+        generate.assert_not_called()
+
+
+def test_cancel_during_build_publishes_nothing(
+    db_session: Session, report_id: str
+) -> None:
+    from ee.onyx.background.celery.tasks.usage_reporting.tasks import (
+        generate_usage_report_task,
+    )
+    from ee.onyx.db.usage_export import cancel_usage_report_job
+    from onyx.configs.constants import OnyxCeleryTask
+    from onyx.db.models import UsageReport
+    from onyx.db.tasks import register_task
+
+    register_task(
+        f"{OnyxCeleryTask.GENERATE_USAGE_REPORT_TASK}_{report_id}",
+        db_session,
+        report_id,
+    )
+
+    def cancel_then_return(*_args: object, **_kwargs: object) -> str:
+        assert cancel_usage_report_job(db_session, UUID(report_id))
+        return f"{report_id}_chat_sessions"
+
+    with (
+        patch(
+            "ee.onyx.server.reporting.usage_export_generation.generate_chat_messages_report",
+            side_effect=cancel_then_return,
+        ),
+        patch(
+            "ee.onyx.server.reporting.usage_export_generation.generate_user_report"
+        ) as next_step,
+    ):
+        # A cancel is not an error of the task.
+        generate_usage_report_task.apply(
+            task_id=report_id,
+            kwargs={"tenant_id": "public", "report_id": report_id},
+            throw=True,
+        )
+        next_step.assert_not_called()
+    db_session.expire_all()
+    assert get_task_with_id(db_session, report_id) is None
+    assert (
+        db_session.query(UsageReport)
+        .filter(UsageReport.report_name.contains(report_id))
+        .first()
+        is None
+    )
+
+
+def test_cancel_leaves_a_failed_job(db_session: Session, report_id: str) -> None:
+    from ee.onyx.db.usage_export import cancel_usage_report_job
+    from onyx.configs.constants import OnyxCeleryTask
+    from onyx.db.enums import TaskStatus
+    from onyx.db.tasks import register_task
+
+    register_task(
+        f"{OnyxCeleryTask.GENERATE_USAGE_REPORT_TASK}_{report_id}",
+        db_session,
+        report_id,
+        status=TaskStatus.FAILURE,
+    )
+    assert not cancel_usage_report_job(db_session, UUID(report_id))
+    assert get_task_with_id(db_session, report_id) is not None
 
 
 def test_reaped_generation_cannot_publish(db_session: Session, report_id: str) -> None:

@@ -834,7 +834,8 @@
           "startFailed": "Failed to start report generation: {message}",
           "unknownError": "unknown error",
           "renameFailed": "Failed to rename the report.",
-          "deleteFailed": "Failed to delete the report."
+          "deleteFailed": "Failed to delete the report.",
+          "cancelFailed": "Failed to cancel the report."
         },
         "failedRow": {
           "title": "Report generation failed",
@@ -857,6 +858,11 @@
           },
           "pickStart": {
             "label": "Pick the start of the period"
+          }
+        },
+        "pendingRow": {
+          "cancelButton": {
+            "tooltip": "Cancel Report Generation"
           }
         }
       },

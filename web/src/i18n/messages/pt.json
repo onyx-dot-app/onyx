@@ -834,7 +834,8 @@
           "startFailed": "Falha ao iniciar a geração do relatório: {message}",
           "unknownError": "erro desconhecido",
           "renameFailed": "Não foi possível renomear o relatório.",
-          "deleteFailed": "Não foi possível excluir o relatório."
+          "deleteFailed": "Não foi possível excluir o relatório.",
+          "cancelFailed": "Não foi possível cancelar o relatório."
         },
         "failedRow": {
           "title": "Falha ao gerar o relatório",
@@ -857,6 +858,11 @@
           },
           "pickStart": {
             "label": "Escolha o início do período"
+          }
+        },
+        "pendingRow": {
+          "cancelButton": {
+            "tooltip": "Cancelar a geração do relatório"
           }
         }
       },
