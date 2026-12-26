@@ -172,6 +172,10 @@ class JiraServiceManagementConnector(
             doc_created_at=created,
             primary_owners=[reporter] if reporter else None,
             metadata=metadata,
+            # content_hash() reads doc_metadata, not metadata. Status and other
+            # request fields live only in metadata, so a missing updated time
+            # would otherwise skip a status-only change.
+            doc_metadata=dict(metadata),
             parent_hierarchy_raw_node_id=desk.project_key or self.project_key,
         )
 

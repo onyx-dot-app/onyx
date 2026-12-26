@@ -329,8 +329,35 @@ def test_document_conversion_includes_fields_and_comments() -> None:
     assert all("bot noise" not in (s.text or "") for s in doc.sections)
     assert doc.metadata["status"] == "Waiting for Support"
     assert doc.metadata["project"] == "ITH"
+    assert doc.doc_metadata == doc.metadata
     assert doc.primary_owners is not None
     assert doc.primary_owners[0].email == "ada@example.com"
+
+
+def test_status_change_changes_content_hash_when_updated_is_missing() -> None:
+    connector = _connector()
+    desk = JsmServiceDesk.model_validate(_desk())
+    comments = [JsmComment.model_validate(_comment())]
+    original = JsmRequest.model_validate(_request())
+    changed_raw = _request()
+    changed_raw["currentStatus"]["status"] = "Resolved"
+    changed_raw["currentStatus"]["statusCategory"] = "DONE"
+    changed = JsmRequest.model_validate(changed_raw)
+
+    first = connector._to_document(original, comments, desk, None)
+    same = connector._to_document(
+        JsmRequest.model_validate(_request()), comments, desk, None
+    )
+    updated_status = connector._to_document(changed, comments, desk, None)
+
+    assert first.doc_updated_at is None
+    assert first.doc_metadata is not None
+    assert first.doc_metadata["status"] == "Waiting for Support"
+    assert (
+        Document.model_validate(first.model_dump()).doc_metadata == first.doc_metadata
+    )
+    assert first.content_hash() == same.content_hash()
+    assert first.content_hash() != updated_status.content_hash()
 
 
 def test_full_index_yields_project_node_and_request() -> None:
