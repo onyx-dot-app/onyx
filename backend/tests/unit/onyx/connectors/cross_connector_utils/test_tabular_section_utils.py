@@ -103,6 +103,23 @@ class TestTabularFileToSections:
 
         assert sections == []
 
+    def test_tsv_keeps_an_empty_first_header_cell(self) -> None:
+        """The empty first cell of a row-label column is a leading tab. If it
+        is lost, every column name moves one column to the left."""
+        staged, fake_stage = _make_stage_callback()
+
+        sections = tabular_file_to_sections(
+            io.BytesIO(b"\n\tQ1\tQ2\nNorth\t10\t20\n"),
+            file_name="sales.tsv",
+            stage=fake_stage,
+        )
+
+        assert len(sections) == 1
+        section = sections[0]
+        assert isinstance(section, TabularSection)
+        csv_bytes, _ = staged[section.csv_file_id]
+        assert csv_bytes.decode("utf-8") == ",Q1,Q2\nNorth,10,20"
+
     def test_skip_content_returns_placeholder_without_parsing(self) -> None:
         """The bytes are not a valid workbook, so any parse would raise."""
         staged, fake_stage = _make_stage_callback()
