@@ -468,7 +468,7 @@ export function EmailPasswordForm({
                     !!values.email
                       ? markdown(
                           t("emailPasswordForm.forgotPassword.link", {
-                            url: `/auth/forgot-password?email=${encodeURIComponent(values.email)}`,
+                            url: "/auth/forgot-password",
                           })
                         )
                       : undefined
