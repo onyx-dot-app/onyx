@@ -13,6 +13,7 @@ from ee.onyx.db.usage_export import (
     delete_usage_report,
     get_all_usage_reports,
     get_usage_report_data,
+    get_usage_report_jobs,
     register_usage_report_job,
     rename_usage_report,
     usage_report_download_name,
@@ -21,6 +22,7 @@ from ee.onyx.server.reporting.usage_export_models import (
     USAGE_REPORT_MEDIA_TYPE,
     USAGE_REPORT_NAME_MAX_LENGTH,
     UsageReportJob,
+    UsageReportRequest,
 )
 from onyx.auth.permissions import require_permission
 from onyx.background.celery.versioned_apps.client import app as client_app
@@ -32,7 +34,7 @@ from onyx.configs.constants import (
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission, TaskStatus
 from onyx.db.models import User
-from onyx.db.tasks import fail_task_with_id, get_all_tasks_with_prefix
+from onyx.db.tasks import fail_task_with_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.constants import STANDARD_CHUNK_SIZE
@@ -56,16 +58,7 @@ def fetch_usage_report_jobs(
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> list[UsageReportJob]:
-    return [
-        UsageReportJob(
-            report_id=UUID(task.task_id),
-            status=task.status,
-            time_created=task.register_time,
-        )
-        for task in get_all_tasks_with_prefix(
-            db_session, OnyxCeleryTask.GENERATE_USAGE_REPORT_TASK
-        )
-    ]
+    return get_usage_report_jobs(db_session)
 
 
 @router.delete("/admin/usage-report-jobs/{report_id}", status_code=204)
@@ -113,15 +106,25 @@ def generate_report(
     user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> None:
+    period_from: datetime | None = None
+    period_to: datetime | None = None
     if params.period_from and params.period_to:
         try:
-            datetime.fromisoformat(params.period_from)
-            datetime.fromisoformat(params.period_to)
+            period_from = datetime.fromisoformat(params.period_from)
+            period_to = datetime.fromisoformat(params.period_to)
         except ValueError as e:
             raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
 
     report_id = params.report_id or uuid4()
-    register_usage_report_job(db_session, report_id)
+    register_usage_report_job(
+        db_session,
+        report_id,
+        UsageReportRequest(
+            requestor_user_id=user.id if user else None,
+            period_from=period_from,
+            period_to=period_to,
+        ),
+    )
     tenant_id = get_current_tenant_id()
     try:
         client_app.send_task(

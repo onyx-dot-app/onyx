@@ -33,12 +33,15 @@ def test_api_persists_report_before_dispatch(
     ) as send:
         generate_report(
             GenerateUsageReportParams(report_id=report_id),
-            user=MagicMock(),
+            user=MagicMock(id=uuid4()),
             db_session=db_session,
         )
     row = get_task_with_id(db_session, report_id)
     assert row is not None
     assert row.status == "PENDING"
+    # The job row holds the request, so the page can describe the job.
+    assert row.details is not None
+    assert set(row.details) == {"requestor_user_id", "period_from", "period_to"}
     assert send.call_args.kwargs["task_id"] == report_id
     assert send.call_args.kwargs["expires"] == 3600
     # Workers still on the earlier release accept only these arguments.
@@ -303,6 +306,7 @@ def test_concurrent_report_ids_register_only_one_job(
     from uuid import UUID
 
     from ee.onyx.db.usage_export import register_usage_report_job
+    from ee.onyx.server.reporting.usage_export_models import UsageReportRequest
     from onyx.db.engine.sql_engine import get_session_with_current_tenant
     from onyx.error_handling.error_codes import OnyxErrorCode
     from onyx.error_handling.exceptions import OnyxError
@@ -313,7 +317,13 @@ def test_concurrent_report_ids_register_only_one_job(
         with get_session_with_current_tenant() as session:
             barrier.wait(timeout=10)
             try:
-                register_usage_report_job(session, UUID(report_id))
+                register_usage_report_job(
+                    session,
+                    UUID(report_id),
+                    UsageReportRequest(
+                        requestor_user_id=None, period_from=None, period_to=None
+                    ),
+                )
                 return "registered"
             except OnyxError as error:
                 assert error.error_code == OnyxErrorCode.DUPLICATE_RESOURCE
@@ -339,7 +349,7 @@ def test_failed_send_fails_the_new_report(db_session: Session, report_id: str) -
     ):
         generate_report(
             GenerateUsageReportParams(report_id=report_id),
-            user=MagicMock(),
+            user=MagicMock(id=uuid4()),
             db_session=db_session,
         )
     assert error.value.error_code == OnyxErrorCode.SERVICE_UNAVAILABLE

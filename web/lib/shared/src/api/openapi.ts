@@ -27486,6 +27486,19 @@ export interface components {
              * Format: date-time
              */
             time_created: string;
+            request: components["schemas"]["UsageReportJobRequest"] | null;
+        };
+        /**
+         * UsageReportJobRequest
+         * @description `UsageReportRequest` for a page: the requestor as an email.
+         */
+        UsageReportJobRequest: {
+            /** Requestor */
+            requestor: string | null;
+            /** Period From */
+            period_from: string | null;
+            /** Period To */
+            period_to: string | null;
         };
         /** UsageReportMetadata */
         UsageReportMetadata: {
@@ -30165,6 +30178,7 @@ export type UsageExportUser = components['schemas']['UsageExportUser'];
 export type UsageLimitOverridesPushRequest = components['schemas']['UsageLimitOverridesPushRequest'];
 export type UsageLimitOverridesPushResponse = components['schemas']['UsageLimitOverridesPushResponse'];
 export type UsageReportJob = components['schemas']['UsageReportJob'];
+export type UsageReportJobRequest = components['schemas']['UsageReportJobRequest'];
 export type UsageReportMetadata = components['schemas']['UsageReportMetadata'];
 export type UsageReportName = components['schemas']['UsageReportName'];
 export type UsageThresholds = components['schemas']['UsageThresholds'];

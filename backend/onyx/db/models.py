@@ -5817,6 +5817,9 @@ class TaskQueueState(Base):
     register_time: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # What the requestor asked for, so a page can describe a job that still
+    # runs. The owner of the job type gives it a shape.
+    details: Mapped[dict[str, Any] | None] = mapped_column(PGJSONB, nullable=True)
 
 
 class KVStore(Base):
