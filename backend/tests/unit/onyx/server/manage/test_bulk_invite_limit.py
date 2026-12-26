@@ -437,7 +437,9 @@ def test_email_invite_status_not_configured(*_mocks: None) -> None:
 @patch("onyx.server.manage.users.send_user_email_invite")
 def test_email_invite_status_sent(mock_send: MagicMock, *_mocks: None) -> None:
     """When email invites are enabled and configured, status is sent."""
-    result = bulk_invite_users(emails=["user@example.com"], current_user=MagicMock())
+    result = bulk_invite_users(
+        emails=["user@example.com"], current_user=MagicMock(), db_session=MagicMock()
+    )
 
     mock_send.assert_called_once()
     assert result.email_invite_status == EmailInviteStatus.SENT
@@ -452,7 +454,9 @@ def test_email_invite_status_sent(mock_send: MagicMock, *_mocks: None) -> None:
 )
 def test_email_invite_status_send_failed(*_mocks: None) -> None:
     """When email sending throws, status is send_failed and invite is still saved."""
-    result = bulk_invite_users(emails=["user@example.com"], current_user=MagicMock())
+    result = bulk_invite_users(
+        emails=["user@example.com"], current_user=MagicMock(), db_session=MagicMock()
+    )
 
     assert result.email_invite_status == EmailInviteStatus.SEND_FAILED
     assert result.invited_count == 1
@@ -470,7 +474,9 @@ def test_one_failed_email_does_not_stop_the_others(
 ) -> None:
     emails = ["a@example.com", "b@example.com", "c@example.com", "a@example.com"]
 
-    result = bulk_invite_users(emails=emails, current_user=MagicMock())
+    result = bulk_invite_users(
+        emails=emails, current_user=MagicMock(), db_session=MagicMock()
+    )
 
     assert [call.args[0] for call in mock_send.call_args_list] == emails[:3]
     assert result.email_invite_status == EmailInviteStatus.SEND_FAILED
@@ -490,7 +496,9 @@ def test_a_mail_server_that_is_down_stops_the_emails(
     one attempt per address."""
     emails = [f"user{i}@example.com" for i in range(40)]
 
-    result = bulk_invite_users(emails=emails, current_user=MagicMock())
+    result = bulk_invite_users(
+        emails=emails, current_user=MagicMock(), db_session=MagicMock()
+    )
 
     assert mock_send.call_count == 3
     assert result.email_invite_status == EmailInviteStatus.SEND_FAILED

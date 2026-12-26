@@ -761,6 +761,9 @@ def bulk_invite_users(
     elif not EMAIL_CONFIGURED:
         email_invite_status = EmailInviteStatus.NOT_CONFIGURED
     else:
+        # The invites are stored. End the transaction, so that no sign-up waits
+        # for its seat lock while the emails go out.
+        db_session.commit()
         email_invite_status = EmailInviteStatus.SENT
         consecutive_failures = 0
         for email in emails_needing_seats:
