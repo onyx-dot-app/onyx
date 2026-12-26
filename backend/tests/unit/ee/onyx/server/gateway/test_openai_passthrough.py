@@ -34,6 +34,7 @@ from onyx.llm.interfaces import LLMConfig
 from onyx.llm.multi_llm import LitellmLLM
 from onyx.server.gateway.models import ResponsesRequest
 from onyx.tracing.flows import LLMFlow
+from tests.unit.ee.onyx.server.gateway.stream_reader import read_frames
 from tests.unit.ee.onyx.server.gateway.test_llm_gateway_api import (
     _ConfigOnlyLLM,
     _model,
@@ -884,9 +885,11 @@ def _run_passthrough_stream(
         patch.object(openai_passthrough, "llm_generation_span", span_patch),
     ):
         frames = list(
-            stream_bridge._run_bridged_stream(
-                _openai_passthrough_stream_worker,
-                {**_STREAM_WORKER_KWARGS, "llm": llm or _openai_llm()},
+            read_frames(
+                stream_bridge._run_bridged_stream(
+                    _openai_passthrough_stream_worker,
+                    {**_STREAM_WORKER_KWARGS, "llm": llm or _openai_llm()},
+                )
             )
         )
     return frames, fake_client
