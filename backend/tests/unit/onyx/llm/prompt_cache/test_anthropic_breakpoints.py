@@ -14,6 +14,7 @@ from onyx.llm.model_request import (
 )
 from onyx.llm.models import ImageContentPart, ImageUrlDetail, TextContentPart
 from onyx.llm.prompt_cache.processor import process_with_prompt_cache
+from onyx.llm.prompt_cache.providers import anthropic
 
 _IMAGE = (
     "data:image/png;base64,"
@@ -109,31 +110,52 @@ def _tool_steps(count: int) -> list[ChatCompletionMessage]:
     ]
 
 
-@pytest.mark.parametrize("reminder", [False, True])
+@pytest.mark.parametrize("reminder", [None, "opening", "mid-turn", "request-only"])
 def test_new_turn_marks_the_end_of_the_previous_turns_first_request(
-    reminder: bool,
+    reminder: str | None,
 ) -> None:
     """After a long tool loop, only a marker there reads that request's entry."""
-    reminders: list[ChatCompletionMessage] = (
-        [UserMessage(content="Skills changed")] if reminder else []
+    message = UserMessage(content="Skills changed")
+    opening: list[ChatCompletionMessage] = [message] if reminder == "opening" else []
+    middle: list[ChatCompletionMessage] = [message] if reminder == "mid-turn" else []
+    suffix: list[ChatCompletionMessage] = (
+        [message] if reminder == "request-only" else []
     )
     first: list[ChatCompletionMessage] = [
         SystemMessage(content="System instructions"),
         UserMessage(content="First question"),
-        *reminders,
+        *opening,
     ]
     second: list[ChatCompletionMessage] = [
         *first,
         *_tool_steps(12),
+        *middle,
+        *_tool_steps(1),
         AssistantMessage(content="Answer"),
         UserMessage(content="Second question"),
-        *reminders,
+        *opening,
     ]
-    assert _prepare(first)[-1].cache_control == {"type": "ephemeral"}
-    prepared = _prepare(second)
-    assert prepared[len(first) - 1].cache_control == {"type": "ephemeral"}
-    assert prepared[-1].cache_control == {"type": "ephemeral"}
-    assert sum(message.cache_control is not None for message in prepared) == 4
+    ephemeral = {"type": "ephemeral"}
+    assert _prepare(first, suffix)[len(first) - 1].cache_control == ephemeral
+    prepared = _prepare(second, suffix)
+    assert prepared[len(first) - 1].cache_control == ephemeral
+    assert prepared[len(second) - 1].cache_control == ephemeral
+    assert sum(item.cache_control is not None for item in prepared) == 4
+    assert prepared[len(second) :] == suffix
+
+
+def test_a_top_level_marker_of_the_operator_takes_one_place(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    prefix: list[ChatCompletionMessage] = [
+        SystemMessage(content="System instructions"),
+        UserMessage(content="First question"),
+        AssistantMessage(content="Answer"),
+        UserMessage(content="Second question"),
+    ]
+    monkeypatch.setattr(anthropic, "_MAX_BREAKPOINTS", 3)
+    prepared = _prepare(prefix)
+    assert [m.cache_control is not None for m in prepared] == [True, False, True, True]
 
 
 _MARKERS: list[dict[str, Any] | None] = [
