@@ -52,6 +52,7 @@ import {
   useDefaultCandidates,
   type DefaultChoices,
 } from "@/sections/modals/languageModels/defaults";
+import { preloadProviderModals } from "@/sections/modals/languageModels/lazyModals";
 
 const route = ADMIN_ROUTES.AI_PROVIDERS;
 
@@ -456,6 +457,7 @@ export default function AIProvidersPage() {
   const t = useTranslations("admin.languageModels");
   const adminRouteTitle = useAdminRouteTitle();
   const settings = useSettings();
+  useEffect(preloadProviderModals, []);
   const { llmProviders: existingLlmProviders, defaultText } =
     useAdminLanguageModels();
   const isConfigurationDisabled = usePHFeatureFlag(
