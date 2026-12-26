@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from onyx.background.celery.tasks.docprocessing import tasks
-from onyx.configs.constants import OnyxRedisLocks
+from onyx.configs.constants import OnyxRedisLocks, OnyxRedisSignals
 from onyx.db.enums import (
     ConnectorCredentialPairStatus,
     IndexingMode,
@@ -27,6 +27,7 @@ from onyx.db.index_attempt import (
 )
 from onyx.db.models import ConnectorCredentialPair, IndexAttempt, SearchSettings
 from onyx.db.search_settings import get_current_search_settings
+from onyx.redis.redis_pool import get_redis_client
 from shared_configs.contextvars import get_current_tenant_id
 from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair_and_attempts,
@@ -40,8 +41,12 @@ _DAY_SECONDS = 24 * 60 * 60
 
 
 @pytest.fixture
-def isolated_check(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Own beat lock, no reindex, no validation, and no real Celery sends."""
+def isolated_check(
+    tenant_context: None,  # noqa: ARG001
+    monkeypatch: pytest.MonkeyPatch,
+) -> Generator[None, None, None]:
+    """Own beat lock, no reindex, no validation, and no real Celery sends. The
+    hourly full check is not due."""
     monkeypatch.setattr(
         OnyxRedisLocks, "CHECK_INDEXING_BEAT_LOCK", f"idle-check-test-{uuid4()}"
     )
@@ -59,6 +64,11 @@ def isolated_check(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     monkeypatch.setattr(tasks, "get_active_index_attempts", lambda _db_session: [])
     monkeypatch.setattr(Celery, "send_task", MagicMock())
+    signal = f"idle-check-test-{uuid4()}"
+    monkeypatch.setattr(OnyxRedisSignals, "BLOCK_FULL_INDEXING_CHECK", signal)
+    get_redis_client().set(signal, 1, ex=600)
+    yield
+    get_redis_client().delete(signal)
 
 
 @pytest.fixture
@@ -172,6 +182,31 @@ def test_primary_starts_when_the_secondary_check_is_stopped(
         )
     ).all()
     assert started == [due.id]
+
+
+def test_full_check_starts_and_logs_a_pair_that_the_filter_left_out(
+    db_session: Session,
+    cc_pairs: list[ConnectorCredentialPair],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    due = cc_pairs[0]
+    due.connector.refresh_freq = 60
+    db_session.commit()
+    monkeypatch.setattr(tasks, "_without_idle_cc_pairs", MagicMock(return_value=[]))
+    log_error = MagicMock()
+    monkeypatch.setattr(tasks.task_logger, "error", log_error)
+
+    assert _run_check(monkeypatch, cc_pairs) == 0
+    log_error.assert_not_called()
+
+    signal = OnyxRedisSignals.BLOCK_FULL_INDEXING_CHECK
+    get_redis_client().delete(signal)
+    assert _run_check(monkeypatch, cc_pairs) == 1
+
+    (message,) = [call.args[0] for call in log_error.call_args_list]
+    assert f"cc_pair={due.id} reason=due" in message
+    interval = tasks.FULL_INDEXING_CHECK_INTERVAL_SECONDS
+    assert 0 < get_redis_client().ttl(signal) <= interval
 
 
 @pytest.mark.parametrize("filter_fails", [False, True])
