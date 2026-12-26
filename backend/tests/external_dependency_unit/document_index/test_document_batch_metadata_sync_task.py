@@ -13,7 +13,9 @@ from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
+from celery.exceptions import Retry
 from celery.result import EagerResult
+from redis.exceptions import LockNotOwnedError
 from sqlalchemy import create_engine, event, func, insert, select, text, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
@@ -440,6 +442,63 @@ def test_a_sync_that_gives_up_leaves_the_document_stale(
     assert _is_stale(db_session, doc_id)
 
 
+@pytest.mark.parametrize("names_the_document", [True, False])
+def test_each_failed_try_marks_the_document_before_its_retry(
+    db_session: Session, doc_ids: list[str], names_the_document: bool
+) -> None:
+    """The failed write can have changed some chunks after another sync stamped the
+    document, and the retry can be lost. A retry that succeeds clears the mark."""
+    doc_id = doc_ids[0]
+    index = _StubIndex()
+    error = (
+        DocumentUpdateFailedError([doc_id], [])
+        if names_the_document
+        else ConnectionError("no index")
+    )
+
+    def _other_sync_then_fail(_requests: Any) -> None:
+        with patch.object(sync_tasks, "get_default_document_index", return_value=index):
+            sync_tasks._sync_documents_metadata([doc_id])
+        assert not _is_stale(db_session, doc_id)
+        raise error
+
+    failing = MagicMock()
+    failing.update.side_effect = _other_sync_then_fail
+    task = MagicMock(max_retries=3)
+    task.request.retries = 0
+    task.retry.side_effect = Retry()
+    with (
+        patch.object(sync_tasks, "get_default_document_index", return_value=failing),
+        pytest.raises(Retry),
+    ):
+        sync_tasks._run_metadata_sync(task, [doc_id], TENANT_ID)
+    assert _is_stale(db_session, doc_id)
+
+    task.request.retries = 1
+    with patch.object(sync_tasks, "get_default_document_index", return_value=index):
+        assert sync_tasks._run_metadata_sync(task, [doc_id], TENANT_ID)
+    assert not _is_stale(db_session, doc_id)
+
+
+def test_a_mark_that_fails_does_not_stop_the_retry(doc_ids: list[str]) -> None:
+    task = MagicMock(max_retries=3)
+    task.request.retries = 0
+    task.retry.side_effect = Retry()
+    failing = MagicMock()
+    failing.update.side_effect = ConnectionError("no index")
+    with (
+        patch.object(sync_tasks, "get_default_document_index", return_value=failing),
+        patch.object(
+            sync_tasks,
+            "mark_document_ids_for_sync__no_commit",
+            side_effect=ConnectionError("no database"),
+        ),
+        pytest.raises(Retry),
+    ):
+        sync_tasks._run_metadata_sync(task, doc_ids, TENANT_ID)
+    task.retry.assert_called_once()
+
+
 def test_change_during_the_write_and_missing_chunks(
     db_session: Session,
     doc_ids: list[str],
@@ -794,6 +853,7 @@ def test_a_sync_with_lost_tasks_drops_its_fence(
     broker = MagicMock()
     broker.llen.return_value = waiting_tasks
     clock = MagicMock(return_value=1_000_000.0)
+    lock = MagicMock()
 
     def _reset() -> bool:
         return reset_stalled_metadata_sync(
@@ -801,6 +861,7 @@ def test_a_sync_with_lost_tasks_drops_its_fence(
             broker,
             fence_key=document_set.fence_key,
             taskset_key=document_set.taskset_key,
+            lock=lock,
         )
 
     with patch.object(document_sync.time, "time", clock):
@@ -812,6 +873,14 @@ def test_a_sync_with_lost_tasks_drops_its_fence(
         clock.return_value += METADATA_SYNC_STALL_SECONDS - 1
         assert not _reset()
         clock.return_value += 1
+        if waiting_tasks == 0:
+            # Another beat took the lock after the checks. Its new tasks must stay.
+            lock.reacquire.side_effect = LockNotOwnedError("lost")
+            with pytest.raises(LockNotOwnedError):
+                _reset()
+            assert document_set.fenced
+            assert redis_client.scard(document_set.taskset_key) == 1
+            lock.reacquire.side_effect = None
         assert _reset() is (waiting_tasks == 0)
 
     assert document_set.fenced is (waiting_tasks > 0)

@@ -78,7 +78,11 @@ def reset_document_sync(r: TenantRedisClient) -> None:
 
 
 def reset_stalled_metadata_sync(
-    r: TenantRedisClient, broker: Redis, fence_key: str, taskset_key: str
+    r: TenantRedisClient,
+    broker: Redis,
+    fence_key: str,
+    taskset_key: str,
+    lock: RedisLock,
 ) -> bool:
     """Drops the fence of a sync whose tasks are lost, for example with a killed
     worker. The broker sends such a task again only after its visibility timeout,
@@ -113,6 +117,8 @@ def reset_stalled_metadata_sync(
         fence_key,
         remaining,
     )
+    # Raises when another check took the lock. The keys can then belong to a new sync.
+    lock.reacquire()
     r.srem(OnyxRedisConstants.ACTIVE_FENCES, fence_key)
     r.delete(taskset_key)
     r.delete(fence_key)
