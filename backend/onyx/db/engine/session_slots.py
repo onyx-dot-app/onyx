@@ -1,9 +1,9 @@
-"""Slots for work that opens a second DB session while it holds one.
+"""Slots for work that opens more DB sessions while it holds one.
 
 A burst of such work can take every connection of a pool, and then each holder
-waits for another until the pool timeout. Each engine has its own slots, half
-as many as its pool has connections: every holder can get its second
-connection, and a busy database does not delay the tenants of another one.
+waits for another until the pool timeout. Each engine has its own slots, so few
+that every holder can get all its connections, and a busy database does not
+delay the tenants of another one.
 Slots go to the waiters in the order in which they came.
 """
 
@@ -16,10 +16,13 @@ from typing import Any
 
 from sqlalchemy.engine import Engine
 
+from onyx.configs.app_configs import CACHE_BACKEND
+from onyx.configs.constants import CacheBackendType
+
 _CHECK_INTERVAL_S = 0.25
 
 
-class _Slots:
+class SessionSlots:
     """A semaphore that keeps the order of its waiters. The one of `threading`
     puts a waiter that wakes to run its check behind all others."""
 
@@ -56,16 +59,26 @@ class _Slots:
                 self.free += 1
 
 
-_slots: weakref.WeakKeyDictionary[Engine, _Slots] = weakref.WeakKeyDictionary()
+_slots: weakref.WeakKeyDictionary[Engine, SessionSlots] = weakref.WeakKeyDictionary()
 
 
 def add_session_slots(engine: Engine, engine_kwargs: dict[str, Any]) -> None:
     """Give a new engine the slots for the pool in its `create_engine` arguments.
-    An engine without a pool opens connections without a limit and gets none."""
+    An engine that opens connections without a limit gets none: no pool, or a
+    pool with the size 0 or the overflow -1."""
     pool_size = engine_kwargs.get("pool_size")
-    if pool_size is not None:
-        connections = pool_size + engine_kwargs.get("max_overflow", 0)
-        _slots[engine] = _Slots(max(1, connections // 2))
+    max_overflow = engine_kwargs.get("max_overflow", 0)
+    if pool_size and max_overflow != -1:
+        connections = pool_size + max_overflow
+        # With the Postgres cache, the claim of a chat holds a connection for its
+        # lock and opens another one for the key, beside the turn's session.
+        per_holder = 3 if CACHE_BACKEND == CacheBackendType.POSTGRES else 2
+        _slots[engine] = SessionSlots(max(1, connections // per_holder))
+
+
+def get_session_slots(engine: Engine) -> SessionSlots | None:
+    """The engine's slots, or None when it has no limit."""
+    return _slots.get(engine)
 
 
 @contextmanager
@@ -73,7 +86,7 @@ def session_slot(
     engine: Engine, check: Callable[[], None] | None = None
 ) -> Generator[None, None, None]:
     """Hold one of the engine's slots. `check` raises to end the wait."""
-    slots = _slots.get(engine)
+    slots = get_session_slots(engine)
     if slots is None:
         yield
         return

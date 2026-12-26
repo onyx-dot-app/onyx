@@ -208,13 +208,15 @@ def construct_tools(
     search_usage_forcing_setting: SearchToolUsage = SearchToolUsage.AUTO,
     selection_llm_factory: Callable[[], LLM] | None = None,
     approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
+    wait_check: Callable[[], None] = check_cancelled,
 ) -> list[Tool]:
     """Build the built-in tools from captured settings and the tools of the
     integrations the agent can use, with current credentials and policies.
     A Blocked action is never built; ``approval_mode`` decides what an Ask
-    action does."""
+    action does. ``wait_check`` runs while the work waits for a DB slot and
+    raises to end the wait."""
     with (
-        nested_session_slot(check_cancelled),
+        nested_session_slot(wait_check),
         get_session_with_current_tenant_if_none(db_session) as db_session,
     ):
         return _construct_tools_impl(

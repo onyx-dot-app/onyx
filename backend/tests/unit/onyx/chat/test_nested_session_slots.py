@@ -4,7 +4,7 @@ the turns take the whole pool and block each other until the pool timeout."""
 
 import threading
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
 
@@ -12,18 +12,21 @@ import pytest
 from sqlalchemy.engine import Engine
 
 from onyx.cache.interface import CacheLockLostError
-from onyx.chat import chat_processing_checker, process_message
+from onyx.chat import chat_processing_checker, execution, process_message
 from onyx.chat.chat_processing_checker import (
     PREPARATION_LEASE_SECONDS,
     ChatTurnAdmission,
 )
+from onyx.configs.constants import CacheBackendType
 from onyx.db.engine import session_slots, shard_registry, sql_engine
+from onyx.db.engine.session_slots import SessionSlots, get_session_slots
 from onyx.db.engine.shard_registry import ShardRegistry, ShardSpec
 from onyx.db.engine.sql_engine import SqlEngine, nested_session_slot
 from onyx.llm.cancellation import (
     AgentCancelled,
     CancellationSignal,
     cancellation_scope,
+    check_cancelled,
 )
 from onyx.server.query_and_chat.models import SendMessageRequest
 from onyx.tools import tool_constructor
@@ -70,14 +73,19 @@ def _as_tenant(tenant: str) -> Iterator[None]:
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
 
+def _slots_of(engine: Engine) -> SessionSlots:
+    slots = get_session_slots(engine)
+    assert slots is not None
+    return slots
+
+
 @contextmanager
 def _hold_every_slot(engine: Engine) -> Iterator[Callable[[], None]]:
     """Takes all slots of the engine. Yields what gives one back."""
-    slots = session_slots._slots[engine]
-    held = 0
-    while slots.free:
+    slots = _slots_of(engine)
+    held = slots.free
+    for _ in range(held):
         slots.acquire()
-        held += 1
 
     def give_back() -> None:
         nonlocal held
@@ -92,7 +100,7 @@ def _hold_every_slot(engine: Engine) -> Iterator[Callable[[], None]]:
 
 
 def _free_slots(engine: Engine) -> int:
-    return session_slots._slots[engine].free
+    return _slots_of(engine).free
 
 
 def _prepare(
@@ -110,7 +118,9 @@ def _prepare(
         )
 
 
-def _build_tools(opens: MagicMock) -> None:
+def _build_tools(
+    opens: MagicMock, wait_check: Callable[[], None] = check_cancelled
+) -> None:
     with patch.object(
         tool_constructor, "get_session_with_current_tenant_if_none", opens
     ):
@@ -120,6 +130,7 @@ def _build_tools(opens: MagicMock) -> None:
             llm=MagicMock(),
             enable_memory_tool=False,
             read_memories=False,
+            wait_check=wait_check,
         )
 
 
@@ -136,11 +147,64 @@ def test_an_engine_has_at_least_one_slot() -> None:
     assert _free_slots(engine) == 1
 
 
-def test_an_engine_without_a_pool_has_no_limit() -> None:
+@pytest.mark.parametrize(
+    "engine_kwargs",
+    [{}, {"pool_size": 0, "max_overflow": 0}, {"pool_size": 5, "max_overflow": -1}],
+    ids=["no pool", "no size limit", "no overflow limit"],
+)
+def test_an_engine_without_a_limit_has_no_slots(
+    engine_kwargs: dict[str, int],
+) -> None:
     engine = MagicMock(spec=Engine)
-    session_slots.add_session_slots(engine, {})
+    session_slots.add_session_slots(engine, engine_kwargs)
+    assert get_session_slots(engine) is None
     with session_slots.session_slot(engine), session_slots.session_slot(engine):
         pass
+
+
+@pytest.mark.parametrize(
+    ("cache", "slots"), [(CacheBackendType.REDIS, 25), (CacheBackendType.POSTGRES, 16)]
+)
+def test_a_postgres_cache_leaves_a_third_connection_for_each_holder(
+    cache: CacheBackendType, slots: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(session_slots, "CACHE_BACKEND", cache)
+    engine = MagicMock(spec=Engine)
+    session_slots.add_session_slots(engine, {"pool_size": 40, "max_overflow": 10})
+    assert _free_slots(engine) == slots
+
+
+def test_an_agent_host_renews_its_admission_while_it_waits_for_its_tools() -> None:
+    """A host has no control thread yet, so its wait renews the lease."""
+    setup = MagicMock()
+    with (
+        patch.object(execution, "_chat_trace", return_value=nullcontext()),
+        patch.object(execution, "load_settings"),
+        patch.object(execution, "SearchToolConfig"),
+        patch.object(execution, "FileReaderToolConfig"),
+        patch.object(execution, "_custom_tool_config"),
+        patch.object(execution, "construct_tools", side_effect=_Opened) as build,
+        pytest.raises(_Opened),
+    ):
+        execution.host_agent_work(setup, MagicMock(), MagicMock())
+    assert build.call_args.kwargs["wait_check"] is setup.admission.refresh_while_waiting
+    setup.admission.release.assert_called_once()
+
+
+def test_tool_construction_runs_the_check_of_its_caller(
+    engines: dict[str, Engine],
+) -> None:
+    def lost() -> None:
+        raise CacheLockLostError("Chat session admission was lost")
+
+    opens = MagicMock()
+    with (
+        _as_tenant("a"),
+        _hold_every_slot(engines["a"]),
+        pytest.raises(CacheLockLostError),
+    ):
+        _build_tools(opens, wait_check=lost)
+    opens.assert_not_called()
 
 
 def test_a_full_engine_does_not_delay_the_tenants_of_another(
@@ -353,7 +417,6 @@ def test_a_handed_over_turn_that_lost_its_chat_stops_its_wait(
 def test_slots_go_to_the_waiters_in_their_order(engines: dict[str, Engine]) -> None:
     """A waiter with a check, such as a handed-over turn, wakes many times and
     keeps its place before the waiters that came after it."""
-    slots = session_slots._slots[engines["b"]]
     served: list[int] = []
     checks = threading.Semaphore(0)
 
@@ -369,8 +432,8 @@ def test_slots_go_to_the_waiters_in_their_order(engines: dict[str, Engine]) -> N
             turn = threading.Thread(target=wait_for_slot, args=(number,), daemon=True)
             turn.start()
             turns.append(turn)
-            while len(slots._waiters) <= number:
-                turn.join(0.001)
+            # It waits: nothing gives a slot back yet.
+            turn.join(0.05)
         # Each of the three checks has run several times.
         for _ in range(9):
             assert checks.acquire(timeout=5)
@@ -385,8 +448,7 @@ def test_a_waiter_that_fails_with_the_slot_passes_it_on(
     engines: dict[str, Engine],
 ) -> None:
     """The slot can come while the check of its waiter fails."""
-    slots = session_slots._slots[engines["b"]]
-    free = slots.free
+    free = _free_slots(engines["b"])
 
     with _hold_every_slot(engines["b"]) as give_back:
 
@@ -399,5 +461,5 @@ def test_a_waiter_that_fails_with_the_slot_passes_it_on(
             session_slots.session_slot(engines["b"], fail_with_the_slot),
         ):
             pass
-        assert slots.free == 1
-    assert slots.free == free
+        assert _free_slots(engines["b"]) == 1
+    assert _free_slots(engines["b"]) == free
