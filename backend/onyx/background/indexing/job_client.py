@@ -5,14 +5,25 @@ not follow the expected behavior, etc.
 NOTE: cannot use Celery directly due to
 https://github.com/celery/celery/issues/7007#issuecomment-1740139367"""
 
+import gc
 import multiprocessing as mp
+import os
 import sys
+import threading
+import time
 import traceback
-from collections.abc import Callable
-from multiprocessing.context import SpawnProcess
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from multiprocessing.context import (
+    ForkServerContext,
+    ForkServerProcess,
+    SpawnContext,
+)
+from multiprocessing.process import BaseProcess
 from multiprocessing.queues import Queue
 from typing import Any, Literal, Optional
 
+import psutil
 from pydantic import BaseModel, ConfigDict, PrivateAttr
 
 from onyx.configs.constants import POSTGRES_CELERY_WORKER_INDEXING_CHILD_APP_NAME
@@ -28,6 +39,7 @@ from onyx.utils.fleet_telemetry import (
 )
 from onyx.utils.logger import setup_logger
 from onyx.utils.os_reaper import (
+    SIGTERM_EXIT_CODE,
     become_child_subreaper,
     install_sigterm_drain,
     reap_children_before_exit,
@@ -36,6 +48,26 @@ from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA, TENANT_ID_PREFIX
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
 logger = setup_logger()
+
+# A fork server imports the job's module once and forks each job from it. The fork
+# is safe because that process has no threads and no connections. macOS system
+# libraries are not safe to fork, and Windows has no fork server.
+_START_METHOD: Literal["forkserver", "spawn"] = (
+    "forkserver" if sys.platform == "linux" else "spawn"
+)
+_FORK_SERVER_MODULE = "onyx.background.indexing.fork_server"
+# The first reply comes after the import of the job's module, which can take many
+# seconds in a new container.
+_FORK_SERVER_REPLY_SECONDS = 120.0
+_PARENT_CHECK_SECONDS = 1.0
+# From the end of a job to the report of its exit code.
+_EXIT_REPORT_SECONDS = 5.0
+# An idle fork server holds about 300 MB. A new one costs one slow start.
+_FORK_SERVER_IDLE_SECONDS = 10 * 60.0
+_FORK_SERVER_IDLE_CHECK_SECONDS = 30.0
+# What multiprocessing reports when the fork server is gone. A job that fails with this
+# code also reports an exception.
+_NO_EXIT_CODE = 255
 
 
 class SimpleJobException(Exception):
@@ -56,26 +88,138 @@ JobStatusType = (
 )
 
 
+def _find_fork_server() -> psutil.Process | None:
+    for child in psutil.Process().children():
+        try:
+            if "multiprocessing.forkserver" in " ".join(child.cmdline()):
+                return child
+        except psutil.Error:
+            continue
+    return None
+
+
+def _kill_fork_server(server: psutil.Process | None) -> None:
+    """For a fork server that does not reply. Its death closes the pipes that the
+    worker waits on. Its other jobs end too, and the next job starts a new server."""
+    if server is None:
+        return
+    logger.error("The fork server does not reply. Killing it.")
+    try:
+        server.kill()
+    except psutil.NoSuchProcess:
+        pass
+
+
+class _IdleForkServerStopper:
+    """Stops the fork server of this worker when it had no job for some minutes."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._starts = 0
+        self._last_use = 0.0
+        self._watching = False
+
+    @contextmanager
+    def job_start(self) -> Iterator[None]:
+        """The server does not stop during a start. After the start, the job is a child
+        of the server until it ends."""
+        with self._lock:
+            self._starts += 1
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._starts -= 1
+                self._last_use = time.monotonic()
+                if not self._watching:
+                    self._watching = True
+                    threading.Thread(
+                        target=self._watch, daemon=True, name="fork-server-idle"
+                    ).start()
+
+    def _watch(self) -> None:
+        while True:
+            time.sleep(_FORK_SERVER_IDLE_CHECK_SECONDS)
+            with self._lock:
+                if self._stop_if_idle():
+                    self._watching = False
+                    return
+
+    def _stop_if_idle(self) -> bool:
+        """Whether no fork server is left to watch."""
+        try:
+            server = _find_fork_server()
+            if self._starts or (server is not None and server.children()):
+                self._last_use = time.monotonic()
+                return False
+            if server is None:
+                return True
+            if time.monotonic() - self._last_use < _FORK_SERVER_IDLE_SECONDS:
+                return False
+            server.kill()
+            # Wait, so that the next start sees a dead server and starts a new one.
+            # WNOWAIT leaves the exit status for multiprocessing.
+            os.waitid(os.P_PID, server.pid, os.WEXITED | os.WNOWAIT)
+        except psutil.NoSuchProcess:
+            return True
+        logger.info("Stopped the idle fork server.")
+        return True
+
+
+_idle_stopper = _IdleForkServerStopper()
+
+
+def _has_ended(pid: int) -> bool:
+    try:
+        return psutil.Process(pid).status() == psutil.STATUS_ZOMBIE
+    except psutil.NoSuchProcess:
+        return True
+
+
+def _exit_if_orphaned(worker: BaseProcess, fork_server_pid: int | None) -> None:
+    # The worker reads the exit code through the fork server. When either one is
+    # gone, nothing can cancel this process or apply its memory limit.
+    if worker.is_alive() and fork_server_pid in (None, os.getppid()):
+        return
+    logger.error("The parent of this worker child process is gone. Exiting.")
+    reap_children_before_exit()
+    stop_telemetry(flush_timeout=EXIT_FLUSH_SECONDS)
+    os._exit(SIGTERM_EXIT_CODE)
+
+
+def _watch_parent(worker: BaseProcess, fork_server_pid: int | None) -> None:
+    while True:
+        worker.join(timeout=_PARENT_CHECK_SECONDS)
+        _exit_if_orphaned(worker, fork_server_pid)
+
+
 def _initializer(
     func: Callable,
     queue: mp.Queue,
     args: list | tuple,
-    kwargs: dict[str, Any] | None = None,
+    fork_server_pid: int | None,
 ) -> Any:
     """Initialize the child process with a fresh SQLAlchemy Engine.
 
     Based on SQLAlchemy's recommendations to handle multiprocessing:
     https://docs.sqlalchemy.org/en/20/core/pooling.html#using-connection-pools-with-multiprocessing-or-os-fork
     """
-    if kwargs is None:
-        kwargs = {}
-
     logger.info("Initializing spawned worker child process.")
 
     # adopt orphans (e.g. Chromium helpers) instead of leaking zombies to PID 1,
     # and drain them even when a watchdog cancels this child with SIGTERM
     become_child_subreaper()
     install_sigterm_drain()
+
+    worker = mp.parent_process()
+    if worker is not None:
+        _exit_if_orphaned(worker, fork_server_pid)
+        threading.Thread(
+            target=_watch_parent,
+            args=(worker, fork_server_pid),
+            daemon=True,
+            name="parent-watch",
+        ).start()
 
     tenant_id = POSTGRES_DEFAULT_SCHEMA
     for arg in reversed(args):
@@ -99,7 +243,7 @@ def _initializer(
     start_relay_writer()
 
     try:
-        return func(*args, **kwargs)
+        return func(*args)
     except SimpleJobException as e:
         logger.exception("SimpleJob raised a SimpleJobException")
         error_msg = traceback.format_exc()
@@ -127,9 +271,59 @@ def _run_in_process(
     func: Callable,
     queue: mp.Queue,
     args: list | tuple,
-    kwargs: dict[str, Any] | None = None,
+    environ: dict[str, str],
+    method: Literal["forkserver", "spawn"],
 ) -> None:
-    _initializer(func, queue, args, kwargs)
+    # A full collection writes to every object that it scans, so it copies the pages
+    # that a forked child shares with the fork server.
+    gc.freeze()
+
+    # A forked child has the environment that the worker had when the fork server
+    # started.
+    os.environ.clear()
+    os.environ.update(environ)
+
+    fork_server_pid: int | None = None
+    if method == "forkserver":
+        from onyx.background.indexing.fork_server import FORK_SERVER_PID
+
+        fork_server_pid = FORK_SERVER_PID
+    _initializer(func, queue, args, fork_server_pid)
+
+
+def _start_process(
+    method: Literal["forkserver", "spawn"], func: Callable, args: tuple
+) -> tuple[BaseProcess, Queue]:
+    # An explicit context, because other code can change the default start method.
+    ctx: ForkServerContext | SpawnContext
+    if method == "forkserver":
+        ctx = mp.get_context("forkserver")
+        ctx.set_forkserver_preload([func.__module__, _FORK_SERVER_MODULE])
+    else:
+        ctx = mp.get_context("spawn")
+    queue = ctx.Queue()
+    process = ctx.Process(
+        target=_run_in_process,
+        args=(func, queue, args, dict(os.environ), method),
+        daemon=True,
+    )
+    if method == "spawn":
+        process.start()
+        return process, queue
+
+    # start() has no timeout. It raises when the fork server dies, and a dead server
+    # cannot fork this job later.
+    deadline = threading.Timer(
+        _FORK_SERVER_REPLY_SECONDS, lambda: _kill_fork_server(_find_fork_server())
+    )
+    deadline.daemon = True
+    deadline.start()
+    try:
+        with _idle_stopper.job_start():
+            process.start()
+    finally:
+        deadline.cancel()
+    return process, queue
 
 
 class SimpleJob(BaseModel):
@@ -138,9 +332,30 @@ class SimpleJob(BaseModel):
     model_config = ConfigDict(strict=True, arbitrary_types_allowed=True)
 
     id: int
-    process: Optional["SpawnProcess"] = None
+    process: BaseProcess | None = None
     queue: Queue | None = None
     _exception: Optional[str] = PrivateAttr(default=None)
+
+    def wait(self, timeout: float) -> None:
+        """Returns when the process ends, or after `timeout` seconds."""
+        if self.process is None:
+            return
+        self.process.join(timeout=timeout)
+
+        # The exit code of a forked job comes from the fork server.
+        if (
+            isinstance(self.process, ForkServerProcess)
+            and self.process.is_alive()
+            and self.process.pid is not None
+            and _has_ended(self.process.pid)
+        ):
+            # Find the server before the check. While this job waits, its server is the
+            # only one, so a new server of a later job is never killed.
+            server = _find_fork_server()
+            self.process.join(timeout=_EXIT_REPORT_SECONDS)
+            if self.process.is_alive():
+                _kill_fork_server(server)
+                self.process.join(timeout=_EXIT_REPORT_SECONDS)
 
     def cancel(self) -> bool:
         return self.release()
@@ -171,7 +386,7 @@ class SimpleJob(BaseModel):
             pid,
         )
         self.process.terminate()
-        self.process.join(timeout=sigterm_grace_seconds)
+        self.wait(timeout=sigterm_grace_seconds)
 
         if self.process.is_alive():
             logger.warning(
@@ -181,7 +396,13 @@ class SimpleJob(BaseModel):
                 sigterm_grace_seconds,
             )
             self.process.kill()
-            self.process.join()
+            self.wait(timeout=sigterm_grace_seconds)
+            if self.process.is_alive():
+                logger.error(
+                    "SimpleJob.terminate_and_wait - no exit status after SIGKILL: id=%s pid=%s",
+                    self.id,
+                    pid,
+                )
 
         return True
 
@@ -205,16 +426,26 @@ class SimpleJob(BaseModel):
             or self.status == "error"
         )
 
-    def exception(self) -> str:
-        """Needed to match the Dask API, but not implemented since we don't currently
-        have a way to get back the exception information from the child process."""
+    def lost_fork_server(self) -> bool:
+        """The job ended because its fork server died, not because of an error."""
+        return (
+            isinstance(self.process, ForkServerProcess)
+            and self.process.exitcode == _NO_EXIT_CODE
+            and self._reported_exception() is None
+        )
 
+    def _reported_exception(self) -> str | None:
         """Retrieve exception from the multiprocessing queue if available."""
         if self._exception is None and self.queue and not self.queue.empty():
             self._exception = self.queue.get()  # Get exception from queue
+        return self._exception
 
+    def exception(self) -> str:
+        """Needed to match the Dask API, but not implemented since we don't currently
+        have a way to get back the exception information from the child process."""
         return (
-            self._exception or f"Job with ID '{self.id}' did not report an exception."
+            self._reported_exception()
+            or f"Job with ID '{self.id}' did not report an exception."
         )
 
 
@@ -253,16 +484,16 @@ class SimpleJobClient:
         job_id = self.job_id_counter
         self.job_id_counter += 1
 
-        # this approach allows us to always "spawn" a new process regardless of
-        # get_start_method's current setting
-        ctx = mp.get_context("spawn")
-        queue = ctx.Queue()
-        process = ctx.Process(
-            target=_run_in_process, args=(func, queue, args), daemon=True
-        )
-        job = SimpleJob(id=job_id, process=process, queue=queue)
-        process.start()
+        try:
+            process, queue = _start_process(_START_METHOD, func, args)
+        except (OSError, EOFError):
+            if _START_METHOD == "spawn":
+                raise
+            # The fork server died before it answered. The next job starts a new one.
+            logger.warning("The fork server failed. Spawning the job.", exc_info=True)
+            process, queue = _start_process("spawn", func, args)
 
+        job = SimpleJob(id=job_id, process=process, queue=queue)
         self.jobs[job_id] = job
 
         return job
