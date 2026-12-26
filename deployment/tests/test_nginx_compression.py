@@ -211,14 +211,23 @@ def test_stream_is_not_buffered_or_compressed(nginx: str) -> None:
     assert (first + response.read()).decode() == LARGE_BODY
 
 
+@pytest.mark.parametrize(
+    "path, encoding", [("/api/persona", "gzip"), ("/api/chat/file/a", None)]
+)
+def test_head_has_the_encoding_of_get(
+    nginx: str, path: str, encoding: str | None
+) -> None:
+    for method in ("HEAD", "GET"):
+        response = _get(nginx, path, GZIP, method=method)
+
+        assert response.status == 200
+        assert response.headers["Content-Encoding"] == encoding
+
+
 @pytest.mark.parametrize("path", ["/api/persona", "/api/chat/file/a"])
-def test_head_and_range_pass_through(nginx: str, path: str) -> None:
-    head = _get(nginx, path, GZIP, method="HEAD")
+def test_range_is_not_compressed(nginx: str, path: str) -> None:
     part = _get(nginx, path, {**GZIP, "Range": "bytes=0-9"})
 
-    assert head.status == 200
-    assert head.headers["Content-Encoding"] is None
-    assert head.headers["Content-Length"] == str(len(LARGE_BODY))
     assert part.status == 206
     assert part.headers["Content-Encoding"] is None
     assert part.headers["Content-Range"] == f"bytes 0-9/{len(LARGE_BODY)}"
