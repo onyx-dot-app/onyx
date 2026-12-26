@@ -16,10 +16,8 @@ class ZulipAPIError(Exception):
         self.msg = msg
 
     def __str__(self) -> str:
-        return (
-            f"Error occurred during Zulip API call: {self.msg}" + ""
-            if self.code is None
-            else f" ({self.code})"
+        return f"Error occurred during Zulip API call: {self.msg}" + (
+            "" if self.code is None else f" ({self.code})"
         )
 
 
