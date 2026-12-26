@@ -175,7 +175,8 @@ a cached prompt prefix can be reused:
   minutes when it gives none), when the compaction checkpoint differs
   from the one of the last baseline (`StepInput.checkpoint`), and when
   MEMORY.md leaves the prompt (the user turned memory off), so no reminder
-  repeats an earlier MEMORY.md. Steps within a run are otherwise warm.
+  repeats an earlier MEMORY.md, and when the file list leaves it (no files, or too
+  many to list), so the prompt does not keep the old list. Steps within a run are otherwise warm.
 - The prompt prefix holds the snapshot of the last baseline: the user
   information has its MEMORY.md, and `prepare_prompt` adds the skills catalog,
   the namespace list and the chat files message. `change_reminders` adds a user-turn
