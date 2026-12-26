@@ -4,6 +4,7 @@ and that the query returns one row for each agent without DISTINCT."""
 from collections.abc import Callable
 
 import pytest
+from sqlalchemy import inspect
 from sqlalchemy.orm import Session
 
 from onyx.auth.users import get_anonymous_user
@@ -18,6 +19,11 @@ from onyx.db.persona import (
     is_persona_editable_by_user,
     user_can_access_persona,
 )
+from onyx.db.persona_sharing import (
+    get_persona_access_level,
+    get_user_group_ids_for_user,
+)
+from onyx.server.features.persona.models import MinimalPersonaSnapshot
 from tests.external_dependency_unit.conftest import create_test_user
 from tests.external_dependency_unit.db.agent_sharing_helpers import (
     create_test_persona,
@@ -334,3 +340,58 @@ def test_agent_list_loads_user_files_in_one_statement(
 
     assert agent_ids <= {snapshot.id for snapshot in snapshots}
     assert len([sql for sql in executed_sql if "persona__user_file" in sql]) == 1
+
+
+def _agent_list(
+    db_session: Session, user: User, paginated: bool
+) -> dict[int, MinimalPersonaSnapshot]:
+    snapshots = (
+        get_minimal_persona_snapshots_paginated(
+            user, db_session, page_num=0, page_size=1000, get_editable=False
+        )
+        if paginated
+        else get_minimal_persona_snapshots_for_user(
+            user, db_session, get_editable=False
+        )
+    )
+    return {snapshot.id: snapshot for snapshot in snapshots}
+
+
+@pytest.mark.parametrize("paginated", [False, True])
+@pytest.mark.parametrize("case", [name for name, rule in _CASES.items() if rule[1]])
+def test_agent_list_reports_the_level_that_the_share_rows_give(
+    db_session: Session, case: str, paginated: bool
+) -> None:
+    world = World(db_session)
+    agent = _CASES[case][0](world)
+
+    listed = _agent_list(db_session, world.user, paginated)[agent.id]
+
+    group_ids = get_user_group_ids_for_user(db_session, world.user.id)
+    assert listed.user_permission is not None
+    assert listed.user_permission == get_persona_access_level(
+        agent, world.user, group_ids
+    )
+
+
+@pytest.mark.parametrize("paginated", [False, True])
+def test_agent_list_leaves_no_partial_share_list_on_the_agent(
+    db_session: Session, paginated: bool
+) -> None:
+    """The list reads only the caller's shares. A later reader in the session
+    must still get the rows of every other person."""
+    world = World(db_session)
+    agent = world.agent()
+    world.share(world.share(agent, world.user, VIEWER), world.other, EDITOR)
+    world.share(agent, world.group(world.user), VIEWER)
+    world.share(agent, world.group(world.other), EDITOR)
+    db_session.expire_all()
+
+    _agent_list(db_session, world.user, paginated)
+
+    assert {"user_shares", "group_shares"} <= inspect(agent).unloaded
+    assert {share.user_id for share in agent.user_shares} == {
+        world.user.id,
+        world.other.id,
+    }
+    assert len(agent.group_shares) == 2
