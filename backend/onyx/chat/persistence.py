@@ -90,13 +90,15 @@ class ChatResponsePersistence(RunStore):
             self.delivery.publish(chat_error(error, self.llm, self.model_index))
 
     def report_stopped(self) -> None:
-        """Resolve a response that a Stop ended before its run continued. The
-        turn sends the stop packet."""
+        """Resolve a response that a Stop or the deadline ended before its run
+        continued; the caller saved it. The turn sends the stop packet."""
         with self._lock:
-            if not self.outcome.done():
-                self.outcome.set_exception(
-                    RuntimeError("The response stopped before it continued")
+            self._report(
+                ChatResponseOutcome(
+                    response=self._project(None, AgentCancelled()),
+                    persistence_status=PersistenceStatus.SAVED,
                 )
+            )
 
     def report_save_failure(self, run: Run) -> None:
         """Report a rejected save without attempting another database write."""

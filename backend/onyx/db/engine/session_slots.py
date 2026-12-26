@@ -31,6 +31,11 @@ class SessionSlots:
         self._lock = threading.Lock()
         self._waiters: deque[threading.Event] = deque()
 
+    @property
+    def waiting(self) -> int:
+        with self._lock:
+            return len(self._waiters)
+
     def acquire(self, check: Callable[[], None] | None = None) -> None:
         with self._lock:
             if self.free:
