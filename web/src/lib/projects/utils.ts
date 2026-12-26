@@ -51,3 +51,19 @@ export function isFilePending(status: UserFileStatus): boolean {
     status === UserFileStatus.INDEXING
   );
 }
+
+const FAST_POLL_MS = 1_000;
+const NORMAL_POLL_MS = 3_000;
+const SLOW_POLL_MS = 5_000;
+
+/**
+ * The wait before the next status request, from the time since the newest file
+ * was added. Most files are ready within seconds, and Send stays blocked until
+ * then. The normal phase asks at 9, 12, ... 21 s. The slow phase makes up for
+ * the extra requests of the fast phase.
+ */
+export function fileStatusPollDelayMs(elapsedMs: number): number {
+  if (elapsedMs < 6_000) return FAST_POLL_MS;
+  if (elapsedMs < 21_000) return NORMAL_POLL_MS;
+  return SLOW_POLL_MS;
+}
