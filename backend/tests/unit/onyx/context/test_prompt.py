@@ -6,7 +6,8 @@ import pytest
 
 from onyx.agents.compaction import working_messages
 from onyx.agents.models import CompactionCheckpoint
-from onyx.chat.models import PromptMetadata
+from onyx.chat.context_snapshot import StepContext
+from onyx.chat.models import ContextSnapshot, PromptMetadata
 from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.chat.prompt_utils import prepare_prompt
 from onyx.context.search.models import SearchDocsResponse
@@ -110,11 +111,19 @@ def test_session_files_follow_the_instructions_and_precede_context_files() -> No
             )
         ],
     )
+    snapshot = ContextSnapshot(files="Files in this chat")
     result = prepare_prompt(
         system_prompt=SystemMessage(content="System instructions"),
         custom_agent_prompt=UserMessage(content="Task instructions"),
         agent_instructions="Agent role",
-        session_files_message=UserMessage(content="Files in this chat"),
+        context=StepContext(
+            change=None,
+            snapshot=snapshot,
+            base=snapshot,
+            base_message_id=None,
+            told={},
+            shape=None,
+        ),
         messages=[UserMessage(content="Question")],
         reminder_message=None,
         context_files=context,

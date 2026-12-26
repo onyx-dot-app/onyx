@@ -91,7 +91,7 @@ compaction candidate. The list on each model call:
 [skills catalog]            SYSTEM message: the snapshot's chat skills                  stable while warm
 [deferred namespaces]       SYSTEM message: code mode's deferred namespaces, full list    stable while warm
 [custom agent prompt]       USER message, fixed before conversation history               stable
-[chat files]                USER message: chat session ID and the chat's file IDs          stable
+[chat files]                USER message: chat session ID, the snapshot's chat files       stable while warm
 [project files and images]  USER message, JSON documents and image content blocks          stable
 [conversation summary]      SYSTEM message, when a compaction checkpoint applies          stable
 [chronological history]     questions, attachments, assistant messages, full tool results stable
@@ -151,9 +151,9 @@ once, when it is built, and renders the catalog for its own model's window
 
 ### Chat context snapshot
 
-Three sections before the history can change between turns: MEMORY.md in the
-user information, the skills catalog, and the code mode deferred namespaces
-([[code-execution#code-mode-nested-calls-are-real-calls]]).
+Four sections before the history can change between turns: MEMORY.md in the
+user information, the skills catalog, the code mode deferred namespaces
+([[code-execution#code-mode-nested-calls-are-real-calls]]) and the list of the chat's files.
 `chat/context_snapshot.py` keeps them as one snapshot (`ContextSnapshot`), so
 a cached prompt prefix can be reused:
 
@@ -175,16 +175,18 @@ a cached prompt prefix can be reused:
   minutes when it gives none), when the compaction checkpoint differs
   from the one of the last baseline (`StepInput.checkpoint`), and when
   MEMORY.md leaves the prompt (the user turned memory off), so no reminder
-  repeats an earlier MEMORY.md. Steps within a run are otherwise warm.
+  repeats an earlier MEMORY.md, and when a file leaves the list (removed, renamed, or too
+  many files to list), so the provider does not get its name and ID again. Steps within a run are otherwise warm.
 - The prompt prefix holds the snapshot of the last baseline: the user
-  information has its MEMORY.md, and `prepare_prompt` adds the skills catalog
-  and the namespace list. `change_reminders` adds a user-turn
+  information has its MEMORY.md, and `prepare_prompt` adds the skills catalog,
+  the namespace list and the chat files message. `change_reminders` adds a user-turn
   `<system-reminder>` before each later step whose snapshot differs, and at
   the end for the current step: namespaces added or removed, MEMORY.md
   changed (with its whole text), skills
   removed, with a changed description or added, and
   the whole list of integrations that skills need and the user cannot use,
-  when that list changes. Reminders
+  when that list changes, and the chat files that were added (or the whole
+  files section when more than its lines changed). Reminders
   before the baseline are left out, since the prefix holds those changes.
   Earlier requests of a warm chat stay a prefix of later ones.
 - History loading attaches each saved change to its message
@@ -206,8 +208,13 @@ files and filters them by a name glob and by source. In code mode `list_files`
 and `read_file` are DEFERRED functions of the `chat_files` group, because a
 chat can get them after it starts. The FileReader accepts an
 attachment's user file ID as well as its stored file ID. Tools that take a chat session ID or a file ID get
-their values from it. It is built once per turn, so a new file changes the
-prefix from this message on.
+their values from it. It is built once per turn as the `files` section of the chat context
+snapshot, so a new file adds a reminder and leaves a warm prefix the same.
+When compaction or a cut removes the base step in this very step, the request holds the current
+list and no file reminder, so it needs no more room than the list (`prefix_files`).
+The reminder gives each name as a JSON string, because a name can come from another
+person. A paused run's history digest leaves the list out (`chat/checkpoint.py:_digested`),
+so a server from before the list can resume the run.
 Mentioned skills are recorded history. When a message is accepted, each
 pick is stored as a record and a `<skill>` message with the cut SKILL.md and
 its token count ([[skills]]): a question's in `chat_message.mentions` and the

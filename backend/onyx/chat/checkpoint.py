@@ -179,12 +179,34 @@ class CheckpointSerializer:
         return progress
 
 
+def _digested(message: Message) -> Message:
+    """`message` without the file list of its chat context change. A version
+    from before that list drops it when it loads the history, and must still
+    find the digest of a run that this version paused."""
+    metadata = message.metadata
+    if (
+        not isinstance(metadata, ChatMessageMetadata)
+        or metadata.context is None
+        or metadata.context.snapshot.files is None
+    ):
+        return message
+    change = metadata.context
+    snapshot = change.snapshot.model_copy(update={"files": None})
+    return message.model_copy(
+        update={
+            "metadata": metadata.model_copy(
+                update={"context": change.model_copy(update={"snapshot": snapshot})}
+            )
+        }
+    )
+
+
 def _digest(context: AgentState, serializer: CheckpointSerializer) -> str:
     content = "\n".join(
         # The serializer preserves typed metadata that BaseMessage excludes from
         # JSON. Digests hash what PostgreSQL keeps, so stored history matches.
         json.dumps(
-            sanitize_json_like(serializer.encode_message(message)),
+            sanitize_json_like(serializer.encode_message(_digested(message))),
             sort_keys=True,
             separators=(",", ":"),
         )

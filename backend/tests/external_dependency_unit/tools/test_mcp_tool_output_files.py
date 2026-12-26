@@ -1016,10 +1016,10 @@ def test_tool_files_are_files_of_the_answer_in_later_turns(
     send(chat.chat_session_id, user, second, "What do they show?", code_mode=False)
 
     prompt = second.requests[0]["prompt"]
-    # The prompt's file list names both files as tool files.
+    # The reminder of the new files names both as tool files.
     context = _not_tool_results(prompt)
-    assert f"- {csv_id}: sales.csv (tool)" in context
-    assert f"- {red_id}: red-1.png (tool)" in context
+    assert f'- {csv_id}: "sales.csv" (tool)' in context
+    assert f'- {red_id}: "red-1.png" (tool)' in context
     # A tool file never comes back as an attachment: its text is only in
     # the results.
     assert "north,7" not in context
