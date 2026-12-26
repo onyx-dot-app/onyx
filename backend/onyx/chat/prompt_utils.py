@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from onyx.chat.citation_utils import result_cites_documents
-from onyx.chat.context_snapshot import StepContext, change_reminders
+from onyx.chat.context_snapshot import StepContext, change_reminders, prefix_files
 from onyx.chat.models import (
     ChatPrompt,
     ChatReminderContext,
@@ -977,11 +977,11 @@ def prepare_prompt(
     if agent_instructions is not None:
         # Keep shared instructions ahead of the fixed agent-role block for prefix caching.
         result.append(SystemMessage(content=agent_instructions))
-    if context is not None and context.base.files:
+    if context is not None and (files := prefix_files(messages, context)):
         # After the instructions, so another list leaves their cache prefix
         # intact. A user message, like the custom prompt before it: some chat
         # templates refuse a system message after a user message.
-        result.append(UserMessage(content=context.base.files))
+        result.append(UserMessage(content=files))
     if context_files and (context_files.file_texts or context_files.image_files):
         result.append(
             _create_context_files_message(context_files, context_file_citations)

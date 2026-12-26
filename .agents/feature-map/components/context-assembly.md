@@ -210,6 +210,8 @@ chat can get them after it starts. The FileReader accepts an
 attachment's user file ID as well as its stored file ID. Tools that take a chat session ID or a file ID get
 their values from it. It is built once per turn as the `files` section of the chat context
 snapshot, so a new file adds a reminder and leaves a warm prefix the same.
+When compaction or a cut removes the base step in this very step, the request holds the current
+list and no file reminder, so it needs no more room than the list (`prefix_files`).
 The reminder gives each name as a JSON string, because a name can come from another
 person. A paused run's history digest leaves the list out (`chat/checkpoint.py:_digested`),
 so a server from before the list can resume the run.

@@ -216,6 +216,22 @@ def step_context(
     )
 
 
+def _base_is_compacted(messages: Sequence[Message], context: StepContext) -> bool:
+    return context.base_message_id is not None and all(
+        message.id != context.base_message_id for message in messages
+    )
+
+
+def prefix_files(messages: Sequence[Message], context: StepContext) -> str | None:
+    """The files section before the history `messages`. A compaction or cut in
+    this very step that removes the base step ends the cached prefix, so the
+    prompt then holds the current list and no reminder of it, which takes the
+    least room."""
+    return (
+        context.snapshot if _base_is_compacted(messages, context) else context.base
+    ).files
+
+
 def _files_change_text(before: str | None, after: str) -> str:
     """What the files section `after` adds to `before`: the added lines, or all
     of `after` when more than its lines differs. No line is ever removed: that
@@ -251,7 +267,7 @@ def change_reminders(  # noqa: C901
     holds, after compaction."""
     if context.base_message_id is None:
         return {}
-    started = all(message.id != context.base_message_id for message in messages)
+    started = base_is_compacted = _base_is_compacted(messages, context)
     steps: list[tuple[int, ContextSnapshot]] = []
     for index, message in enumerate(messages):
         if message.id == context.base_message_id:
@@ -354,7 +370,11 @@ def change_reminders(  # noqa: C901
                     else INTEGRATIONS_NONE_UNUSABLE
                 )
         # A step that loses its files section is a baseline (step_context).
-        if snapshot.files is not None and before.files != snapshot.files:
+        if (
+            not base_is_compacted
+            and snapshot.files is not None
+            and before.files != snapshot.files
+        ):
             files = _files_change_text(before.files, snapshot.files)
             if files:
                 parts.append(f"{_quoted_names(files)}\n\n{FILE_NAMES_NOTE}")

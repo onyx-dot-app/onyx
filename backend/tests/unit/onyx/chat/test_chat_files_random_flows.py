@@ -400,3 +400,24 @@ def test_every_request_offers_exactly_the_current_files() -> None:
         "told in a reminder",
     ):
         assert seen[flow] >= 3, (flow, seen)
+
+
+def test_a_cut_of_old_turns_leaves_one_list_and_no_reminder() -> None:
+    """The turn needs no more room than with a list of the current files only."""
+    first = Turn([], None, {"1": "a.txt"}, words=_WINDOW // 2)
+    files = {"1": "a.txt", "2": "b.txt"}
+    warm = Turn(first.history, None, files, steps=0, number=1)
+    assert any(context_snapshot.FILES_ADDED in text for text in warm.requests[0])
+    cut = Turn(
+        first.history,
+        None,
+        files,
+        steps=0,
+        words=_WINDOW // 2,
+        summary_fails=True,
+        number=1,
+    )
+    [request] = cut.requests
+    assert cut.checkpoint is not None
+    assert offered(request) == files
+    assert not any(SYSTEM_REMINDER_TAG_OPEN in text for text in request)
