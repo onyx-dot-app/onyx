@@ -47,6 +47,8 @@ from shared_configs.enums import WebSearchProviderType
 from tests.unit.onyx.agents.fakes import ScriptedLLM
 from tests.unit.onyx.tools.code_mode.fakes import FakeMCPTool, echo
 
+pytestmark = pytest.mark.usefixtures("no_session_slots")
+
 
 class Chat(NamedTuple):
     """What can change during a chat."""

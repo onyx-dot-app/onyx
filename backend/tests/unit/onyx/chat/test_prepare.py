@@ -85,6 +85,8 @@ from onyx.tracing.framework.util import derive_trace_id
 from tests.unit.fakes import FakeCache
 from tests.unit.onyx.agents.fakes import ScriptedLLM
 
+pytestmark = pytest.mark.usefixtures("no_session_slots")
+
 
 @pytest.mark.parametrize(
     "hook_result, expected",

@@ -41,6 +41,7 @@ from onyx.configs.app_configs import (
     POSTGRES_PORT,
     POSTGRES_USER,
 )
+from onyx.db.engine.session_slots import add_session_slots
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -389,6 +390,7 @@ class ShardRegistry:
                 engine_kwargs.get("max_overflow", 0),
             )
         engine = create_engine(connection_string, **engine_kwargs)
+        add_session_slots(engine, engine_kwargs)
 
         if profile.use_iam:
             # Bound to this shard's coordinates: an RDS IAM token is only valid for

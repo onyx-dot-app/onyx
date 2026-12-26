@@ -21,6 +21,7 @@ PREFIX = "chatprocessing"
 FENCE_PREFIX = f"{PREFIX}_fence"
 PREPARATION_LEASE_SECONDS = 120
 ACTIVE_LEASE_SECONDS = 60
+_WAIT_RENEWAL_INTERVAL_SECONDS = 30
 ADMISSION_CACHE_TIMEOUT_S = 1.0
 PROCESSING_REFRESH_INTERVAL_S = 5.0
 _ADMISSION_LOCK_TTL_SECONDS = 30
@@ -177,6 +178,12 @@ class ChatTurnAdmission:
             self.cache.expire(_preparation_stop_key(session_id), self._lease_seconds)
         finally:
             lock.release()
+
+    def refresh_while_waiting(self) -> None:
+        """Renew a lease that would end during a long wait. A wait can call it
+        often: it renews only when the last renewal is 30 seconds old."""
+        if time.monotonic() - self._last_refresh >= _WAIT_RENEWAL_INTERVAL_SECONDS:
+            self.refresh()
 
     def check_owner(self, session_id: UUID) -> None:
         """Validate ownership; callers serialize history writes against newer turns."""

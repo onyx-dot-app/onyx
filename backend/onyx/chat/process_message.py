@@ -119,7 +119,10 @@ from onyx.db.chat_inputs import (
     read_chat_inbox,
 )
 from onyx.db.document_set import require_document_set_access
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.engine.sql_engine import (
+    get_session_with_current_tenant,
+    nested_session_slot,
+)
 from onyx.db.enums import (
     DefaultBrowser,
     HookPoint,
@@ -472,7 +475,14 @@ def prepare_chat_turn(
             admission.refresh()
 
     try:
-        with get_session_with_current_tenant() as db_session:
+        # A handed-over turn waits with a lease that runs. A fresh claim comes
+        # after the slot.
+        with (
+            nested_session_slot(
+                handed_admission.refresh_while_waiting if handed_admission else None
+            ),
+            get_session_with_current_tenant() as db_session,
+        ):
             chat_session = _load_session(new_msg_req, user, db_session)
             # The key behind a service account decides its agents, and
             # whether its chats may read what earlier chats left.
