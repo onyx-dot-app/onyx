@@ -1,13 +1,17 @@
+import time
 from itertools import islice
 from typing import cast
 
 from celery import Celery
+from redis import Redis
 from redis.lock import Lock as RedisLock
 from sqlalchemy.orm import Session
 
+from onyx.background.celery.celery_redis import celery_get_queue_length
 from onyx.configs.constants import (
     CELERY_DOCUMENT_SYNC_TASK_EXPIRES,
     OnyxCeleryPriority,
+    OnyxCeleryQueues,
     OnyxRedisConstants,
 )
 from onyx.db.document import (
@@ -17,7 +21,10 @@ from onyx.db.document import (
     stream_document_ids_with_secondary_pending,
 )
 from onyx.db.port_attempt import any_future_port_in_progress
-from onyx.redis.redis_metadata_sync import send_metadata_sync_tasks
+from onyx.redis.redis_metadata_sync import (
+    metadata_sync_progress_key,
+    send_metadata_sync_tasks,
+)
 from onyx.redis.redis_tenant_work_gating import maybe_mark_tenant_active
 from onyx.redis.tenant_redis_client import TenantRedisClient
 from onyx.utils.logger import setup_logger
@@ -27,6 +34,9 @@ DOCUMENT_SYNC_FENCE_KEY = f"{DOCUMENT_SYNC_PREFIX}_fence"
 DOCUMENT_SYNC_TASKSET_KEY = f"{DOCUMENT_SYNC_PREFIX}_taskset"
 FENCE_TTL = 7 * 24 * 60 * 60  # 7 days - defensive TTL to prevent memory leaks
 TASKSET_TTL = FENCE_TTL
+# Longer than the longest wait between two tries of a task.
+METADATA_SYNC_STALL_SECONDS = 10 * 60
+_PROGRESS_TTL = 24 * 60 * 60
 
 logger = setup_logger()
 
@@ -65,6 +75,48 @@ def reset_document_sync(r: TenantRedisClient) -> None:
     r.srem(OnyxRedisConstants.ACTIVE_FENCES, DOCUMENT_SYNC_FENCE_KEY)
     r.delete(DOCUMENT_SYNC_TASKSET_KEY)
     r.delete(DOCUMENT_SYNC_FENCE_KEY)
+
+
+def reset_stalled_metadata_sync(
+    r: TenantRedisClient, broker: Redis, fence_key: str, taskset_key: str
+) -> bool:
+    """Drops the fence of a sync whose tasks are lost, for example with a killed
+    worker. The broker sends such a task again only after its visibility timeout,
+    and until then the fence stops each new sync. The next check then sends the
+    work again: the documents, set or group are still not synced.
+
+    A sync is stalled when its taskset did not change for
+    METADATA_SYNC_STALL_SECONDS and no task waits in the queue. Without the second
+    condition, a slow worker would get more copies on each reset. A task that still
+    runs after a reset is harmless, because each task writes the current state."""
+    remaining = r.scard(taskset_key)
+    if remaining == 0:
+        return False
+
+    now = time.time()
+    progress = r.get(metadata_sync_progress_key(taskset_key))
+    last_remaining, _, since = (progress or b"").decode().partition(":")
+    if last_remaining != str(remaining):
+        r.set(
+            metadata_sync_progress_key(taskset_key),
+            f"{remaining}:{now}",
+            ex=_PROGRESS_TTL,
+        )
+        return False
+    if now - float(since) < METADATA_SYNC_STALL_SECONDS:
+        return False
+    if celery_get_queue_length(OnyxCeleryQueues.VESPA_METADATA_SYNC, broker):
+        return False
+
+    logger.warning(
+        "Metadata sync stalled, resetting its fence: fence=%s remaining_tasks=%s",
+        fence_key,
+        remaining,
+    )
+    r.srem(OnyxRedisConstants.ACTIVE_FENCES, fence_key)
+    r.delete(taskset_key)
+    r.delete(fence_key)
+    return True
 
 
 def generate_document_sync_tasks(

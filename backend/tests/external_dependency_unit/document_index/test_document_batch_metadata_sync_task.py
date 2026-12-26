@@ -3,8 +3,9 @@ a batch costs one bulk request and a fixed number of SQL statements, each
 document keeps its own watermark, and only the documents that fail are retried."""
 
 import threading
+import time
 from collections.abc import Callable, Generator
-from concurrent.futures import ThreadPoolExecutor, wait
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from contextvars import copy_context
 from datetime import datetime, timedelta, timezone
 from typing import Any, cast
@@ -13,14 +14,17 @@ from uuid import uuid4
 
 import pytest
 from celery.result import EagerResult
-from sqlalchemy import create_engine, event, update
+from sqlalchemy import create_engine, event, func, insert, select, text, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import QueuePool
 
+from onyx.background.celery.tasks.vespa import document_sync
 from onyx.background.celery.tasks.vespa import tasks as sync_tasks
 from onyx.background.celery.tasks.vespa.document_sync import (
+    METADATA_SYNC_STALL_SECONDS,
     generate_document_sync_tasks,
+    reset_stalled_metadata_sync,
 )
 from onyx.configs.constants import (
     OnyxCeleryPriority,
@@ -28,9 +32,12 @@ from onyx.configs.constants import (
     OnyxCeleryTask,
 )
 from onyx.db.document import (
+    _update_documents__no_commit,
     later_last_modified,
     mark_document_ids_for_sync__no_commit,
+    mark_documents_for_sync__no_commit,
     upsert_document_by_connector_credential_pair,
+    upsert_documents,
 )
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
 from onyx.db.enums import SyncType
@@ -42,6 +49,7 @@ from onyx.db.models import (
     SyncRecord,
 )
 from onyx.db.models import Document as DbDocument
+from onyx.document_index.document_metadata import DocumentMetadata
 from onyx.document_index.interfaces import (
     DocumentUpdateFailedError,
     MetadataUpdateRequest,
@@ -665,6 +673,148 @@ def test_a_batch_does_not_deadlock_with_links_in_another_order(
             batch.result(timeout=30)
     finally:
         cleanup_cc_pair(db_session, other_pair)
+
+
+def _upsert_rows(
+    session: Session, _pair: ConnectorCredentialPair, ids: list[str]
+) -> None:
+    upsert_documents(
+        session,
+        [
+            DocumentMetadata(
+                connector_id=_pair.connector_id,
+                credential_id=_pair.credential_id,
+                document_id=doc_id,
+                semantic_identifier=doc_id,
+                first_link="link",
+            )
+            for doc_id in ids
+        ],
+    )
+
+
+def _link_rows(session: Session, pair: ConnectorCredentialPair, ids: list[str]) -> None:
+    upsert_document_by_connector_credential_pair(
+        session, pair.connector_id, pair.credential_id, ids
+    )
+
+
+def _mark_rows(
+    session: Session, _pair: ConnectorCredentialPair, ids: list[str]
+) -> None:
+    mark_documents_for_sync__no_commit(
+        session, select(DbDocument.id).where(DbDocument.id.in_(ids))
+    )
+
+
+def _clear_rows(
+    session: Session, _pair: ConnectorCredentialPair, ids: list[str]
+) -> None:
+    _update_documents__no_commit(
+        session,
+        select(DbDocument.id).where(DbDocument.id.in_(ids)),
+        {"content_hash": None},
+        skip_locked=False,
+    )
+
+
+@pytest.mark.parametrize("write", [_upsert_rows, _link_rows, _mark_rows, _clear_rows])
+def test_a_batch_does_not_deadlock_with_other_writers_of_its_rows(
+    db_session: Session,
+    pair: ConnectorCredentialPair,
+    write: Callable[[Session, ConnectorCredentialPair, list[str]], None],
+) -> None:
+    """The batch holds the first row and still needs the last one. A writer that
+    takes the rows in table order would hold the last one and wait for the first."""
+    prefix = f"lock-order-{uuid4().hex[:8]}"
+    first_id, last_id = f"{prefix}-a", f"{prefix}-z"
+    # The table holds the last id first.
+    db_session.execute(
+        insert(DbDocument),
+        [
+            {"id": doc_id, "semantic_id": doc_id, "chunk_count": 1}
+            for doc_id in (last_id, first_id)
+        ],
+    )
+    db_session.commit()
+    writer_pid: Future[int] = Future()
+
+    def _write() -> None:
+        with get_session_with_current_tenant() as session:
+            writer_pid.set_result(session.scalar(select(func.pg_backend_pid())) or 0)
+            # The plan of a long id list, for two ids.
+            session.execute(text("SET LOCAL enable_indexscan = off"))
+            session.execute(text("SET LOCAL enable_indexonlyscan = off"))
+            write(session, pair, [last_id, first_id])
+            session.commit()
+
+    def _writer_waits() -> bool:
+        with get_session_with_current_tenant() as session:
+            return bool(
+                session.scalar(
+                    select(
+                        func.cardinality(func.pg_blocking_pids(writer_pid.result(30)))
+                    )
+                )
+            )
+
+    try:
+        with (
+            ThreadPoolExecutor(max_workers=1) as executor,
+            get_session_with_current_tenant() as batch_session,
+        ):
+            mark_document_ids_for_sync__no_commit(batch_session, [first_id])
+            writer = executor.submit(copy_context().run, _write)
+            deadline = time.monotonic() + 30
+            while not _writer_waits() and time.monotonic() < deadline:
+                wait([writer], timeout=0.05)
+            mark_document_ids_for_sync__no_commit(batch_session, [first_id, last_id])
+            batch_session.commit()
+            writer.result(timeout=30)
+    finally:
+        db_session.rollback()
+        db_session.query(DocumentByConnectorCredentialPair).filter(
+            DocumentByConnectorCredentialPair.id.in_([first_id, last_id])
+        ).delete(synchronize_session=False)
+        db_session.query(DbDocument).filter(
+            DbDocument.id.in_([first_id, last_id])
+        ).delete(synchronize_session=False)
+        db_session.commit()
+
+
+@pytest.mark.parametrize("waiting_tasks", [0, 1])
+def test_a_sync_with_lost_tasks_drops_its_fence(
+    document_set: RedisDocumentSet, waiting_tasks: int
+) -> None:
+    """The fence of a killed worker's tasks must not stop the next change of the
+    set until the broker sends the tasks again."""
+    redis_client = get_redis_client(tenant_id=TENANT_ID)
+    redis_client.sadd(document_set.taskset_key, "lost-1", "lost-2")
+    document_set.set_fence(1000)
+    broker = MagicMock()
+    broker.llen.return_value = waiting_tasks
+    clock = MagicMock(return_value=1_000_000.0)
+
+    def _reset() -> bool:
+        return reset_stalled_metadata_sync(
+            redis_client,
+            broker,
+            fence_key=document_set.fence_key,
+            taskset_key=document_set.taskset_key,
+        )
+
+    with patch.object(document_sync.time, "time", clock):
+        assert not _reset()
+        # One task ends, which starts the time again.
+        clock.return_value += METADATA_SYNC_STALL_SECONDS
+        redis_client.srem(document_set.taskset_key, "lost-1")
+        assert not _reset()
+        clock.return_value += METADATA_SYNC_STALL_SECONDS - 1
+        assert not _reset()
+        clock.return_value += 1
+        assert _reset() is (waiting_tasks == 0)
+
+    assert document_set.fenced is (waiting_tasks > 0)
 
 
 def test_large_documents_are_read_in_parts_of_bounded_memory(

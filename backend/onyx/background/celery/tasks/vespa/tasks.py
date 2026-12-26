@@ -10,12 +10,14 @@ from redis.lock import Lock as RedisLock
 from sqlalchemy.orm import Session
 
 from onyx.background.celery.apps.app_base import task_logger
+from onyx.background.celery.celery_redis import celery_get_broker_client
 from onyx.background.celery.tasks.shared.tasks import build_metadata_update_requests
 from onyx.background.celery.tasks.vespa.document_sync import (
     DOCUMENT_SYNC_FENCE_KEY,
     get_document_sync_payload,
     get_document_sync_remaining,
     reset_document_sync,
+    reset_stalled_metadata_sync,
     try_generate_stale_document_sync_tasks,
 )
 from onyx.configs.app_configs import DOCUMENT_INDEX_SYNC_MAX_TASKS, JOB_TIMEOUT
@@ -189,6 +191,20 @@ def check_for_vespa_sync_task(self: Task, *, tenant_id: str) -> bool | None:
             # NOTE: removing the "Redis*" classes, prefer to just have functions to
             # do these things going forward. In short, things should generally be like the doc
             # sync task rather than the others
+            if key_str.startswith(
+                (
+                    DOCUMENT_SYNC_FENCE_KEY,
+                    RedisDocumentSet.FENCE_PREFIX,
+                    RedisUserGroup.FENCE_PREFIX,
+                )
+            ) and reset_stalled_metadata_sync(
+                r,
+                celery_get_broker_client(self.app),
+                fence_key=key_str,
+                taskset_key=key_str.replace("_fence", "_taskset", 1),
+            ):
+                continue
+
             if key_str == DOCUMENT_SYNC_FENCE_KEY:
                 monitor_document_sync_taskset(r)
             elif key_str.startswith(RedisDocumentSet.FENCE_PREFIX):

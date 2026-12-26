@@ -18,6 +18,11 @@ from onyx.redis.tenant_redis_client import TenantRedisClient
 from onyx.utils.batching import batch_generator
 
 
+def metadata_sync_progress_key(taskset_key: str) -> str:
+    """Where the monitor keeps the last change of the taskset."""
+    return f"{taskset_key}_progress"
+
+
 def send_metadata_sync_tasks(
     *,
     db_session: Session,
@@ -43,6 +48,8 @@ def send_metadata_sync_tasks(
     Commits ``db_session`` before each send, so no transaction stays open while
     the tasks are sent. ``document_ids`` must not be a result that still streams
     on it."""
+    # A former sync of the same set or group can have left one.
+    redis_client.delete(metadata_sync_progress_key(taskset_key))
     last_lock_time: float | None = None
     num_docs = 0
 
