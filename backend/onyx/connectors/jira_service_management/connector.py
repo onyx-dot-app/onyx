@@ -862,6 +862,23 @@ class JiraServiceManagementConnector(
             text_parts.append(description)
         for label, value in extra_fields:
             text_parts.append(f"{label}: {value}")
+        sla_metadata = _extract_sla_metadata(request_data)
+        request_type_name = _extract_request_type_name(request_data)
+        if status_name is not None:
+            status_line = (
+                f"Status: {status_name} ({status_category})"
+                if status_category is not None
+                else f"Status: {status_name}"
+            )
+            text_parts.append(status_line)
+        if request_type_name is not None:
+            text_parts.append(f"Request Type: {request_type_name}")
+        if "sla_names" in sla_metadata:
+            sla_list = sla_metadata["sla_names"]
+            sla_text = ", ".join(sla_list) if isinstance(sla_list, list) else sla_list
+            text_parts.append(
+                f"SLA: {sla_text} (breached: {sla_metadata.get('sla_breached', 'false')})"
+            )
         if comment_lines:
             text_parts.append("Comments:\n" + "\n\n".join(comment_lines))
 
@@ -875,7 +892,6 @@ class JiraServiceManagementConnector(
             metadata["status"] = status_name
         if status_category is not None:
             metadata["status_category"] = status_category
-        request_type_name = _extract_request_type_name(request_data)
         if request_type_name is not None:
             metadata["request_type"] = request_type_name
         if created_at is not None:
@@ -898,7 +914,7 @@ class JiraServiceManagementConnector(
         if participant_names:
             metadata["participants"] = participant_names
 
-        metadata.update(_extract_sla_metadata(request_data))
+        metadata.update(sla_metadata)
 
         doc = Document(
             id=doc_id,

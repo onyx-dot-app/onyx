@@ -526,6 +526,40 @@ def test_missing_authoritative_timestamp_falls_back_to_content_hash_without_drop
     assert issue_api_calls == 1
 
 
+def test_content_hash_detects_status_request_type_and_sla_changes_in_fallback() -> None:
+    """When doc_updated_at is None, status/request-type/SLA-only changes must still
+    change content_hash() so Onyx's indexing pipeline re-indexes updated metadata."""
+    import copy
+
+    conn = _make_connector(project_key="SUP")
+    desk = MagicMock(id="1", project_key="SUP", project_name="IT Support")
+
+    base_doc, _ = conn._build_ticket_document(
+        copy.deepcopy(_REQUEST_SUP_1), desk, [], authoritative_updated_at=None
+    )
+
+    status_changed_req = copy.deepcopy(_REQUEST_SUP_1)
+    status_changed_req["currentStatus"]["status"] = "Resolved"
+    status_doc, _ = conn._build_ticket_document(
+        status_changed_req, desk, [], authoritative_updated_at=None
+    )
+    assert status_doc.content_hash() != base_doc.content_hash()
+
+    type_changed_req = copy.deepcopy(_REQUEST_SUP_1)
+    type_changed_req["requestType"]["name"] = "Report a system problem"
+    type_doc, _ = conn._build_ticket_document(
+        type_changed_req, desk, [], authoritative_updated_at=None
+    )
+    assert type_doc.content_hash() != base_doc.content_hash()
+
+    sla_changed_req = copy.deepcopy(_REQUEST_SUP_1)
+    sla_changed_req["sla"]["values"][1]["ongoingCycle"]["breached"] = False
+    sla_doc, _ = conn._build_ticket_document(
+        sla_changed_req, desk, [], authoritative_updated_at=None
+    )
+    assert sla_doc.content_hash() != base_doc.content_hash()
+
+
 def test_multipage_pagination_across_multiple_service_desks() -> None:
     conn = _make_connector(project_key=None)  # all desks
     req_hr = {
