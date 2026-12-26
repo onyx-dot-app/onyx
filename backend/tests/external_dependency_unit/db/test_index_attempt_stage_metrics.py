@@ -15,6 +15,8 @@ Validates the upsert + Chan-combination logic against real Postgres:
   contention correctly.
 - ``StageEventBuffer.flush`` produces a single DB write with the correct
   aggregated values.
+- ``buffer_stage_events`` gives the same rows as separate writes, in one
+  statement, also for a failed batch and for batches that run together.
 - Records with ``event_count <= 0`` are no-ops.
 """
 
@@ -23,35 +25,47 @@ import statistics
 import time
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from typing import Any
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
+from onyx.background.celery.tasks.docprocessing.tasks import _docprocessing_task
 from onyx.connectors.models import IndexAttemptMetadata
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
 from onyx.db.enums import IndexingStatus
 from onyx.db.index_attempt_metrics import (
     StageEventBuffer,
+    buffer_stage_events,
+    flush_stage_events,
     get_stage_metrics_for_attempt,
     record_single_event,
     record_stage_aggregate,
+    safe_record_single_event,
+    time_stage,
 )
 from onyx.db.index_attempt_metrics_models import IndexAttemptStage
+from onyx.db.indexing_coordination import IndexingCoordination
 from onyx.db.models import (
     ConnectorCredentialPair,
     IndexAttempt,
     IndexAttemptStageMetric,
 )
+from onyx.db.search_settings import get_current_search_settings
+from onyx.file_store.document_batch_storage import get_document_batch_storage
 from onyx.indexing.adapters.document_indexing_adapter import (
     DocumentIndexingBatchAdapter,
 )
+from onyx.indexing.indexing_pipeline import IndexingPipelineResult
 from onyx.server.documents.models import (
     IndexAttemptStageMetricSnapshot,
     synthesize_unaccounted,
 )
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+from shared_configs.contextvars import get_current_tenant_id
 from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair_and_attempts,
     make_cc_pair,
@@ -364,6 +378,209 @@ class TestConcurrentUpserts:
         assert row.max_duration_ms == per_event_ms
         # All samples are equal, so variance and therefore M2 must be 0.
         assert math.isclose(row.m2_duration_ms, 0.0, abs_tol=1e-9)
+
+
+_BatchEvents = list[tuple[IndexAttemptStage, int]]
+
+_BATCH_EVENTS: _BatchEvents = [
+    (IndexAttemptStage.QUEUE_WAIT, 900),
+    (IndexAttemptStage.CHUNKING, 12),
+    (IndexAttemptStage.EMBEDDING, 340),
+    (IndexAttemptStage.CHUNKING, 31),
+    (IndexAttemptStage.VECTOR_DB_WRITE, 77),
+    (IndexAttemptStage.BATCH_TOTAL, -5),
+]
+
+
+@pytest.fixture
+def metric_writes() -> Generator[list[str], None, None]:
+    """The statements that write stage metrics."""
+    statements: list[str] = []
+
+    def record(_conn: Any, _cursor: Any, statement: str, *_: Any) -> None:
+        if statement.startswith("INSERT INTO index_attempt_stage_metric"):
+            statements.append(statement)
+
+    engine = SqlEngine.get_engine()
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        yield statements
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+
+
+def _numbers(
+    db_session: Session, attempt_id: int
+) -> dict[IndexAttemptStage, tuple[int, int, float, int | None, int | None]]:
+    db_session.expire_all()
+    return {
+        row.stage: (
+            row.event_count,
+            row.total_duration_ms,
+            round(row.m2_duration_ms, 6),
+            row.min_duration_ms,
+            row.max_duration_ms,
+        )
+        for row in get_stage_metrics_for_attempt(db_session, attempt_id)
+    }
+
+
+@pytest.mark.usefixtures("tenant_context")
+class TestBufferStageEvents:
+    def test_one_write_gives_the_rows_of_separate_writes(
+        self,
+        db_session: Session,
+        cc_pair: ConnectorCredentialPair,
+        metric_writes: list[str],
+    ) -> None:
+        attempts = [
+            IndexAttempt(
+                connector_credential_pair_id=cc_pair.id,
+                search_settings_id=None,
+                from_beginning=False,
+                status=IndexingStatus.NOT_STARTED,
+            )
+            for _ in range(2)
+        ]
+        db_session.add_all(attempts)
+        db_session.commit()
+        separate, buffered = (attempt.id for attempt in attempts)
+
+        for _batch in range(3):
+            for stage, duration_ms in _BATCH_EVENTS:
+                safe_record_single_event(stage, separate, duration_ms)
+        assert len(metric_writes) == 3 * len(_BATCH_EVENTS)
+        metric_writes.clear()
+
+        for _batch in range(3):
+            with buffer_stage_events():
+                for stage, duration_ms in _BATCH_EVENTS:
+                    safe_record_single_event(stage, buffered, duration_ms)
+        assert len(metric_writes) == 3
+
+        numbers = _numbers(db_session, buffered)
+        assert len(numbers) == 5
+        assert numbers == _numbers(db_session, separate)
+
+    def test_a_failed_batch_keeps_its_stages(
+        self, db_session: Session, index_attempt: IndexAttempt
+    ) -> None:
+        with pytest.raises(ValueError, match="batch failed"), buffer_stage_events():
+            safe_record_single_event(IndexAttemptStage.CHUNKING, index_attempt.id, 5)
+            with time_stage(IndexAttemptStage.EMBEDDING, index_attempt.id):
+                raise ValueError("batch failed")
+
+        assert set(_numbers(db_session, index_attempt.id)) == {
+            IndexAttemptStage.CHUNKING,
+            IndexAttemptStage.EMBEDDING,
+        }
+
+    def test_a_flush_shows_the_stages_before_the_batch_ends(
+        self,
+        db_session: Session,
+        index_attempt: IndexAttempt,
+        metric_writes: list[str],
+    ) -> None:
+        with buffer_stage_events():
+            safe_record_single_event(IndexAttemptStage.CHUNKING, index_attempt.id, 5)
+            assert _numbers(db_session, index_attempt.id) == {}
+            flush_stage_events()
+            assert set(_numbers(db_session, index_attempt.id)) == {
+                IndexAttemptStage.CHUNKING
+            }
+        # The exit has nothing left to write.
+        assert len(metric_writes) == 1
+
+    def test_batches_that_run_together_do_not_deadlock(
+        self, db_session: Session, index_attempt: IndexAttempt
+    ) -> None:
+        """Half of the workers record the stages in the opposite order. A
+        deadlock would lose the events of one flush."""
+        workers, batches = 6, 40
+        stages = [
+            stage
+            for stage in IndexAttemptStage
+            if stage is not IndexAttemptStage.BATCH_UNACCOUNTED
+        ]
+
+        def worker(number: int) -> None:
+            for _batch in range(batches):
+                with buffer_stage_events():
+                    for stage in stages if number % 2 else reversed(stages):
+                        safe_record_single_event(stage, index_attempt.id, 3)
+
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            for future in [executor.submit(worker, n) for n in range(workers)]:
+                future.result()
+
+        events = workers * batches
+        assert _numbers(db_session, index_attempt.id) == dict.fromkeys(
+            stages, (events, 3 * events, 0.0, 3, 3)
+        )
+
+
+@pytest.mark.usefixtures("tenant_context")
+def test_a_docprocessing_task_writes_its_stages_twice(
+    db_session: Session,
+    cc_pair: ConnectorCredentialPair,
+    metric_writes: list[str],
+) -> None:
+    """One write before the update that can complete the attempt, so a reader
+    of the finished attempt sees the stages, and one at the end."""
+    attempt = IndexAttempt(
+        connector_credential_pair_id=cc_pair.id,
+        search_settings_id=get_current_search_settings(db_session).id,
+        from_beginning=False,
+        status=IndexingStatus.IN_PROGRESS,
+        celery_task_id="stage-metrics-test",
+    )
+    db_session.add(attempt)
+    db_session.commit()
+    attempt_id = attempt.id
+    get_document_batch_storage(cc_pair.id, attempt_id, is_backfill=False).store_batch(
+        0, [make_doc(f"stage-metrics-{uuid4()}")]
+    )
+    stages_at_completion: set[IndexAttemptStage] = set()
+    complete = IndexingCoordination.update_batch_completion_and_docs
+
+    def update_batch_completion(**kwargs: Any) -> Any:
+        stages_at_completion.update(_numbers(db_session, attempt_id))
+        return complete(**kwargs)
+
+    with (
+        patch("onyx.indexing.embedder.DefaultIndexingEmbedder.from_db_search_settings"),
+        patch("onyx.document_index.factory.get_default_document_index"),
+        patch(
+            "onyx.indexing.indexing_pipeline.run_indexing_pipeline",
+            return_value=IndexingPipelineResult.empty(1),
+        ),
+        patch.object(
+            IndexingCoordination,
+            "update_batch_completion_and_docs",
+            side_effect=update_batch_completion,
+        ),
+    ):
+        _docprocessing_task(
+            attempt_id,
+            cc_pair.id,
+            get_current_tenant_id(),
+            0,
+            enqueue_time_ms=int(time.time() * 1000),
+        )
+
+    before_completion = {
+        IndexAttemptStage.QUEUE_WAIT,
+        IndexAttemptStage.BATCH_LOAD,
+        IndexAttemptStage.DOCPROCESSING_SETUP,
+    }
+    assert stages_at_completion == before_completion
+    assert set(_numbers(db_session, attempt_id)) == before_completion | {
+        IndexAttemptStage.COORDINATION_UPDATE,
+        IndexAttemptStage.FINALIZATION,
+        IndexAttemptStage.GC_COLLECT,
+        IndexAttemptStage.BATCH_TOTAL,
+    }
+    assert len(metric_writes) == 2
 
 
 class TestNewStagesAndResidual:

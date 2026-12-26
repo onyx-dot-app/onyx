@@ -55,6 +55,7 @@ from onyx.db.enums import AccessType, HookPoint
 from onyx.db.hierarchy import link_hierarchy_nodes_to_documents
 from onyx.db.index_attempt_metrics import (
     IndexAttemptStage,
+    flush_stage_events,
     safe_record_single_event_if_set,
     time_stage_if_set,
 )
@@ -1638,6 +1639,7 @@ def index_doc_batch(
         for section in document.sections
     )
     if has_image_section:
+        flush_stage_events()
         with time_stage_if_set(IndexAttemptStage.IMAGE_PROCESSING, attempt_id):
             context.indexable_docs = _process_image_sections(
                 context.updatable_docs, image_summarization_llm
@@ -1673,6 +1675,7 @@ def index_doc_batch(
 
         # Because the chunker's tokens are different from the LLM's tokens,
         # We add a fudge factor to ensure we truncate prompts to the LLM's token limit
+        flush_stage_events()
         with time_stage_if_set(IndexAttemptStage.CONTEXTUAL_RAG, attempt_id):
             chunks = add_contextual_summaries(
                 chunks=chunks,
@@ -1682,6 +1685,7 @@ def index_doc_batch(
             )
 
     logger.debug("Starting embedding")
+    flush_stage_events()
     # ``embed_and_stream`` records EMBEDDING internally so the timer captures
     # only the actual embedding work (which finishes before ``yield``), not
     # the surrounding vector-db write loop in the ``with`` body.
