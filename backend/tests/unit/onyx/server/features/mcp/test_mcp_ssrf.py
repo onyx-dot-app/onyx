@@ -7,6 +7,7 @@ operators to the right remedy."""
 
 import asyncio
 import socket
+from collections.abc import Awaitable, Callable
 
 import httpx2
 import pytest
@@ -283,3 +284,153 @@ def test_oauth_endpoint_rejects_http_at_store_time() -> None:
 
 def test_server_url_allows_http() -> None:
     mcp_ssrf.validate_mcp_url("http://8.8.8.8/mcp", "server_url", require_https=False)
+
+
+_ANSWER = b'data: {"jsonrpc":"2.0","id":1,"result":{}}\n\n'
+
+
+_AfterAnswer = Callable[[asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None]]
+
+
+class _AnswerServer:
+    """A loopback server that sends `_ANSWER` to each request, then `after`."""
+
+    def __init__(self, after: _AfterAnswer):
+        self.after = after
+        self.connections = 0
+        self.closed = asyncio.Event()
+
+    async def handle(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        self.connections += 1
+        try:
+            while head := await reader.readuntil(b"\r\n\r\n"):
+                if b"content-length: 2" in head.lower():
+                    await reader.readexactly(2)
+                writer.write(
+                    b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\n"
+                    b"transfer-encoding: chunked\r\n\r\n"
+                )
+                writer.write(b"%x\r\n%s\r\n" % (len(_ANSWER), _ANSWER))
+                await writer.drain()
+                await self.after(reader, writer)
+        except (asyncio.IncompleteReadError, ConnectionError):
+            pass
+        finally:
+            self.closed.set()
+            writer.close()
+
+
+async def _read_answers(
+    server: _AnswerServer, *, count: int = 2, method: str = "POST"
+) -> None:
+    """Read the first event of each answer, then close it, as the MCP SDK does."""
+    listener = await asyncio.start_server(server.handle, "127.0.0.1", 0)
+    url = f"http://127.0.0.1:{listener.sockets[0].getsockname()[1]}/mcp"
+    async with listener, mcp_ssrf.mcp_ssrf_httpx_client_factory() as client:
+        for _ in range(count):
+            body = b"{}" if method == "POST" else None
+            async with client.stream(method, url, content=body) as response:
+                async for chunk in response.aiter_raw():
+                    assert chunk == _ANSWER
+                    await response.aclose()
+                    break
+        if server.connections == count:
+            await asyncio.wait_for(server.closed.wait(), 5)
+
+
+async def _end_answer(_reader: object, writer: asyncio.StreamWriter) -> None:
+    writer.write(b"0\r\n\r\n")
+    await writer.drain()
+
+
+async def _stay_open(reader: asyncio.StreamReader, _writer: object) -> None:
+    await reader.read()  # until the client closes the connection
+
+
+async def _send_without_end(_reader: object, writer: asyncio.StreamWriter) -> None:
+    while True:
+        writer.write(b"%x\r\n%s\r\n" % (16384, b"x" * 16384))
+        await writer.drain()
+
+
+async def _break_the_framing(_reader: object, writer: asyncio.StreamWriter) -> None:
+    writer.write(b"not a chunk\r\n")
+    await writer.drain()
+
+
+def test_an_answer_closed_early_leaves_its_connection_for_the_next_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _set_level(monkeypatch, SSRFProtectionLevel.DISABLED)
+    monkeypatch.setattr(mcp_ssrf, "_ANSWER_END_TIMEOUT", 5)
+
+    async def run() -> int:
+        server = _AnswerServer(_end_answer)
+        await _read_answers(server, count=3)
+        return server.connections
+
+    assert asyncio.run(run()) == 1
+
+
+@pytest.mark.parametrize("after", [_stay_open, _send_without_end, _break_the_framing])
+def test_an_answer_without_an_end_closes_its_connection(
+    after: _AfterAnswer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _set_level(monkeypatch, SSRFProtectionLevel.DISABLED)
+    # The size limit, not the time, must stop a server that never stops sending.
+    monkeypatch.setattr(
+        mcp_ssrf,
+        "_ANSWER_END_TIMEOUT",
+        3600 if after is _send_without_end else 0.05,
+    )
+
+    async def run() -> int:
+        server = _AnswerServer(after)
+        await asyncio.wait_for(_read_answers(server), 10)
+        return server.connections
+
+    assert asyncio.run(run()) == 2
+
+
+def test_the_stream_of_a_get_closes_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    _set_level(monkeypatch, SSRFProtectionLevel.DISABLED)
+    monkeypatch.setattr(mcp_ssrf, "_ANSWER_END_TIMEOUT", 3600)
+
+    async def run() -> int:
+        server = _AnswerServer(_stay_open)
+        await asyncio.wait_for(_read_answers(server, method="GET"), 10)
+        return server.connections
+
+    assert asyncio.run(run()) == 2
+
+
+def test_a_cancelled_request_does_not_wait_for_the_end_of_its_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """On protocol 2026-07-28, the closed connection tells the server to stop."""
+    _set_level(monkeypatch, SSRFProtectionLevel.DISABLED)
+    monkeypatch.setattr(mcp_ssrf, "_ANSWER_END_TIMEOUT", 3600)
+
+    async def run() -> None:
+        server = _AnswerServer(_stay_open)
+        listener = await asyncio.start_server(server.handle, "127.0.0.1", 0)
+        url = f"http://127.0.0.1:{listener.sockets[0].getsockname()[1]}/mcp"
+        first = asyncio.Event()
+
+        async def read() -> None:
+            async with client.stream("POST", url, content=b"{}") as response:
+                async for _ in response.aiter_raw():
+                    first.set()
+
+        async with listener, mcp_ssrf.mcp_ssrf_httpx_client_factory() as client:
+            task = asyncio.create_task(read())
+            await first.wait()
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await asyncio.wait_for(task, 10)
+            await asyncio.wait_for(server.closed.wait(), 10)
+
+    asyncio.run(run())

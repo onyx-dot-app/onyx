@@ -9,6 +9,7 @@ registration, and token request — connects only to an allowed address.
 
 from collections.abc import AsyncIterator
 
+import anyio
 import httpx2
 from mcp.shared._httpx_utils import McpHttpClientFactory
 
@@ -17,6 +18,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.security.models import outbound_ssrf_params, ssrf_error_hint
 from onyx.server.security.store import get_security_settings
+from onyx.utils.logger import setup_logger
 from onyx.utils.url import (
     OutboundSSRFParams,
     SSRFException,
@@ -24,8 +26,13 @@ from onyx.utils.url import (
 )
 from onyx.utils.url_httpx2 import SSRFGuardAsyncClient, SSRFGuardAsyncTransport
 
+logger = setup_logger()
+
 _MCP_DEFAULT_TIMEOUT = 30.0
 _MCP_DEFAULT_SSE_READ_TIMEOUT = 300.0
+# How long and how much the client reads of an answer that the SDK closes early.
+_ANSWER_END_TIMEOUT = 0.1
+_ANSWER_END_MAX_BYTES = 64 * 1024
 
 
 def _mcp_ssrf_params() -> OutboundSSRFParams:
@@ -127,6 +134,45 @@ class _BoundedStream(httpx2.AsyncByteStream):
         await self._stream.aclose()
 
 
+class _ReadToEndStream(httpx2.AsyncByteStream):
+    """The body of an answer to a POST. The MCP SDK closes it once it has the
+    JSON-RPC message, or without reading a 202. The HTTP client keeps a
+    connection for the next request only when the body was read to its end, so
+    closing reads the rest first, up to a time and a size. A body that does not
+    end by then loses its connection, as does one closed by a cancellation."""
+
+    def __init__(self, stream: httpx2.AsyncByteStream) -> None:
+        self._stream = stream
+        self._chunks: AsyncIterator[bytes] | None = None
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        self._chunks = aiter(self._stream)
+        async for chunk in self._chunks:
+            yield chunk
+
+    async def aclose(self) -> None:
+        try:
+            with anyio.move_on_after(_ANSWER_END_TIMEOUT):
+                read = 0
+                async for chunk in self._chunks or self._stream:
+                    read += len(chunk)
+                    if read > _ANSWER_END_MAX_BYTES:
+                        break
+        except (httpx2.HTTPError, RuntimeError):
+            # The answer is complete, so a failure after it is not the caller's.
+            logger.debug("Could not read an MCP answer to its end", exc_info=True)
+        finally:
+            await self._stream.aclose()
+
+
+async def _read_answers_to_end(response: httpx2.Response) -> None:
+    # The stream that a GET opens stays open for server messages.
+    if response.request.method == "POST" and isinstance(
+        response.stream, httpx2.AsyncByteStream
+    ):
+        response.stream = _ReadToEndStream(response.stream)
+
+
 def mcp_ssrf_httpx_client_factory(
     headers: dict[str, str] | None = None,
     timeout: httpx2.Timeout | None = None,
@@ -141,6 +187,7 @@ def mcp_ssrf_httpx_client_factory(
         headers=headers,
         timeout=timeout
         or httpx2.Timeout(_MCP_DEFAULT_TIMEOUT, read=_MCP_DEFAULT_SSE_READ_TIMEOUT),
+        event_hooks={"response": [_read_answers_to_end]},
     )
 
 
