@@ -17,11 +17,13 @@ per-test cleanup wipes every key under that tenant's namespace.
 import time
 from collections.abc import Generator
 from typing import cast
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
 from redis import Redis
 
+from onyx.cache.redis_backend import RedisCacheBackend
 from onyx.redis.redis_pool import get_raw_redis_client, redis_pool
 from onyx.redis.tenant_redis_client import (
     TenantRedisClient,
@@ -235,6 +237,20 @@ class TestScanIter:
             for k in tenant_redis.scan_iter(match=f"{match_prefix}_*")
         }
         assert returned == keys
+
+    def test_a_scan_without_a_count_reads_large_pages(
+        self, tenant_redis: TenantRedisClient
+    ) -> None:
+        # The Redis default of 10 keys for each call costs one round trip per 10
+        # keys of the whole server, whatever the pattern matches.
+        cache = RedisCacheBackend(tenant_redis)
+        cache.set("page:1", b"1")
+        with patch.object(Redis, "scan", autospec=True, side_effect=Redis.scan) as scan:
+            assert list(tenant_redis.scan_iter(match="page:*")) == [b"page:1"]
+            cache.delete_prefix("page:")
+
+        assert cache.get("page:1") is None
+        assert {call.kwargs["count"] for call in scan.call_args_list} == {1000}
 
     def test_scan_iter_no_match_does_not_leak_other_tenant_keys(
         self, tenant_redis: TenantRedisClient
