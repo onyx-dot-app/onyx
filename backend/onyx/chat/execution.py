@@ -19,6 +19,7 @@ from onyx.agents.models import (
     RunFailureKind,
     RunState,
     RunStatus,
+    cancellation_failure,
 )
 from onyx.agents.runtime import Agent, Run, RunFailed
 from onyx.browser_extension.relay import ChromeBrowser
@@ -55,8 +56,9 @@ from onyx.chat.presentation import ResponsePresenter, overall_stop
 from onyx.chat.prompt_utils import callable_tools
 from onyx.chat.restoration import restore_chat_agent, restore_subagent
 from onyx.chat.run_store import (
-    RETRYABLE_START_ERRORS,
+    RETRYABLE_RESUME_ERRORS,
     ChatRunStore,
+    cancel_parked_response,
     fail_suspended_response,
     resume_failure,
 )
@@ -84,7 +86,12 @@ from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.models import ApprovalMode
-from onyx.llm.cancellation import CancellationSignal, cancellation_scope
+from onyx.llm.cancellation import (
+    AgentCancelled,
+    CancellationSignal,
+    cancellation_scope,
+    check_cancelled,
+)
 from onyx.llm.factory import (
     get_auto_approval_client,
     get_search_selection_llm,
@@ -617,7 +624,7 @@ class ChatTurnExecution:
             elif persistence.outcome.done() and not (
                 self._resume_deferred
                 and self.setup.resumed_response_id is not None
-                and isinstance(persistence.outcome.exception(), RETRYABLE_START_ERRORS)
+                and isinstance(persistence.outcome.exception(), RETRYABLE_RESUME_ERRORS)
             ):
                 # A failed worker has no response, but the message was sent. A
                 # deferred resume stays parked and writes its event on retry.
@@ -940,7 +947,28 @@ class ChatTurnExecution:
                         emitter.emit(
                             Packet(placement=Placement(turn_index=0), obj=ReplayEnd())
                         )
-                    if isinstance(failure, RETRYABLE_START_ERRORS):
+                    stopped = self._stopped_by_user or cancellation.reason == "deadline"
+                    # It ends as a Stop of the parked response ends it, unless
+                    # another turn has the response.
+                    if (
+                        isinstance(failure, AgentCancelled)
+                        and stopped
+                        and cancel_parked_response(
+                            self.setup.cache,
+                            get_current_tenant_id(),
+                            resumed_id,
+                            cancellation_failure(
+                                "user" if self._stopped_by_user else "deadline"
+                            ),
+                        )
+                    ):
+                        persistence.report_stopped()
+                        return None
+                    if isinstance(failure, AgentCancelled):
+                        failure = CacheLockLostError(
+                            "The turn lost the chat before its response continued"
+                        )
+                    if isinstance(failure, RETRYABLE_RESUME_ERRORS):
                         # The response stays suspended, and this turn's
                         # release dispatches it again after a backoff.
                         self._resume_deferred = True
@@ -1175,6 +1203,8 @@ def host_agent_work(
                 0,
                 CancellationSignal(),
                 load_settings().auto_detect_search_filters is not False,
+                # No control thread renews the admission of a host yet.
+                wait_check=setup.admission.refresh_while_waiting,
             )
             store, _ = bind_run_store(
                 setup,
@@ -1248,6 +1278,7 @@ def construct_chat_tools(
     response_index: int,
     cancellation: CancellationSignal,
     auto_detect_search_filters: bool,
+    wait_check: Callable[[], None] = check_cancelled,
 ) -> tuple[list[Tool], SandboxTurn | None, ToolHookAttacher | None]:
     """The configured tools of one response, the sandbox turn that its
     root agent's runs end (its on_drained hook) when the turn offers the
@@ -1296,6 +1327,7 @@ def construct_chat_tools(
             tool_options=setup.new_msg_req.tool_options,
             search_usage_forcing_setting=setup.search_params.search_usage,
             approval_mode=setup.approval_mode,
+            wait_check=wait_check,
         )
         # A restricted API key's turn gets the agent's search tool and
         # nothing else: none of the tools below and no sandbox. The plugin

@@ -57,7 +57,7 @@ from onyx.agents.tools import (
     ToolProgress,
 )
 from onyx.cache.factory import get_cache_backend
-from onyx.cache.interface import CacheBackend
+from onyx.cache.interface import CacheBackend, CacheLockLostError
 from onyx.chat.agent_stream import BackgroundRunStream, is_background_run
 from onyx.chat.auto_approval import AutoApprovalClientFactory, decide_auto_approval
 from onyx.chat.checkpoint import (
@@ -206,6 +206,10 @@ RETRYABLE_START_ERRORS = (
     TimeoutError,
     AgentBusy,
 )
+# A resume or an agent host that fails with these leaves the saved state as it
+# is. After a lost admission this turn does not own the chat, so the present
+# owner or a later dispatch continues it.
+RETRYABLE_RESUME_ERRORS = (CacheLockLostError, *RETRYABLE_START_ERRORS)
 # A park that fails with these keeps the run resident, and a later control
 # poll tries again: the run changed, or storage failed for a moment.
 _RETRYABLE_PARK_ERRORS = (RunNotTransferable, *RETRYABLE_START_ERRORS)

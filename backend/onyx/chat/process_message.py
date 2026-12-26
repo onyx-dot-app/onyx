@@ -79,7 +79,7 @@ from onyx.chat.prompt_utils import (
     get_default_base_system_prompt,
 )
 from onyx.chat.run_store import (
-    RETRYABLE_START_ERRORS,
+    RETRYABLE_RESUME_ERRORS,
     fail_suspended_response,
     interrupt_ownerless_responses,
     resume_failure,
@@ -119,7 +119,10 @@ from onyx.db.chat_inputs import (
     read_chat_inbox,
 )
 from onyx.db.document_set import require_document_set_access
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.engine.sql_engine import (
+    get_session_with_current_tenant,
+    nested_session_slot,
+)
 from onyx.db.enums import (
     DefaultBrowser,
     HookPoint,
@@ -472,7 +475,14 @@ def prepare_chat_turn(
             admission.refresh()
 
     try:
-        with get_session_with_current_tenant() as db_session:
+        # A handed-over turn waits with a lease that runs. A fresh claim comes
+        # after the slot.
+        with (
+            nested_session_slot(
+                handed_admission.refresh_while_waiting if handed_admission else None
+            ),
+            get_session_with_current_tenant() as db_session,
+        ):
             chat_session = _load_session(new_msg_req, user, db_session)
             # The key behind a service account decides its agents, and
             # whether its chats may read what earlier chats left.
@@ -1668,7 +1678,7 @@ def dispatch_pending_chat_messages(
     continue hands its `admission` over, so the chat never shows idle in
     between.
 
-    A resume whose start fails for a moment (`RETRYABLE_START_ERRORS`) asks
+    A resume whose start fails for a moment (`RETRYABLE_RESUME_ERRORS`) asks
     for `retry_resume`: the dispatch then runs after the next of
     `RESUME_RETRY_DELAYS_S`, and `resume_retries` counts the retries in a row.
     After the last one, the response waits for a later dispatch, such as a
@@ -1801,7 +1811,7 @@ def dispatch_pending_chat_messages(
                         # spent: a later dispatch tries again. Otherwise it
                         # cannot continue, for example because its model or
                         # agent is gone.
-                        if isinstance(error, RETRYABLE_START_ERRORS):
+                        if isinstance(error, RETRYABLE_RESUME_ERRORS):
                             dispatch(retry_resume=True)
                         elif not (
                             isinstance(error, OnyxError)
@@ -1842,7 +1852,7 @@ def dispatch_pending_chat_messages(
                             handed_admission=admission,
                         )
                     except Exception as error:
-                        if isinstance(error, RETRYABLE_START_ERRORS) or (
+                        if isinstance(error, RETRYABLE_RESUME_ERRORS) or (
                             isinstance(error, OnyxError)
                             and error.error_code is OnyxErrorCode.CONFLICT
                         ):

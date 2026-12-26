@@ -34,6 +34,7 @@ from onyx.agents.models import (
 )
 from onyx.agents.runtime import Agent, Run
 from onyx.agents.tools import AgentTool, InputMode, PendingToolInput
+from onyx.cache.interface import CacheLockLostError
 from onyx.chat.agent import ChatFeature
 from onyx.chat.checkpoint import CheckpointVersionError
 from onyx.chat.emitter import Emitter
@@ -115,6 +116,7 @@ from onyx.server.query_and_chat.streaming_models import (
 from onyx.server.utils import get_json_line
 from onyx.tools.models import CapabilityEntry
 from onyx.tracing.flows import LLMFlow
+from onyx.utils.audit import AuditOutcome
 from onyx.utils.threadpool_concurrency import (
     start_thread_future,
 )
@@ -668,6 +670,84 @@ class TestRunModels:
                 published.error_code,
                 published.is_retryable,
             ) == (message, "AGENT_EXECUTION_FAILED", False)
+
+    @pytest.mark.parametrize("cause", ["stop", "stop after a loss", "lost chat"])
+    def test_a_resume_that_ends_in_its_wait_keeps_its_cause(self, cause: str) -> None:
+        """A turn that resumes a response waits to build its tools. A Stop of
+        the user there ends the response as cancelled, which is no failure. A
+        turn that lost the chat, also one that is stopped after another turn
+        took the response, writes no end: the response stays suspended, and the
+        turn asks for another start."""
+        setup = _make_setup(n_models=1)
+        setup.resumed_response_id = setup.responses[0].message_id
+        waiting = threading.Event()
+
+        def refresh() -> None:
+            if cause == "lost chat" and waiting.is_set():
+                raise CacheLockLostError("Chat session admission was lost")
+
+        cast(MagicMock, setup.admission.refresh).side_effect = refresh
+        dispatch = MagicMock()
+
+        def wait(**kwargs: Any) -> list[Any]:
+            waiting.set()
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                kwargs["wait_check"]()
+                time.sleep(0.01)  # test-flakes: allow the interval of the slot wait
+            raise AssertionError("The check did not end the wait")
+
+        with (
+            patch_execution(),
+            patch("onyx.chat.execution.PROCESSING_REFRESH_INTERVAL_S", 0.0),
+            patch(
+                "onyx.chat.execution.is_stop_requested",
+                side_effect=lambda *_args, **_kwargs: (
+                    cause != "lost chat" and waiting.is_set()
+                ),
+            ),
+            patch("onyx.chat.execution.construct_tools", side_effect=wait) as build,
+            patch(
+                "onyx.chat.execution.cancel_parked_response",
+                return_value=cause == "stop",
+            ) as cancel,
+            patch("onyx.chat.execution.fail_suspended_response") as fail,
+            patch("onyx.chat.execution.emit_audit_event") as audit,
+        ):
+            reader = start_chat_turn(
+                setup, MagicMock(), dispatch_pending_messages=dispatch
+            )
+            try:
+                packets = list(reader)
+            finally:
+                reader.close()
+
+        build.assert_called_once()
+        fail.assert_not_called()
+        stops = [
+            p.obj.stop_reason
+            for p in packets
+            if isinstance(p, Packet) and isinstance(p.obj, OverallStop)
+        ]
+        errors = [p for p in packets if isinstance(p, StreamingError)]
+        [dispatched] = dispatch.call_args_list
+        if cause == "stop":
+            [call] = cancel.call_args_list
+            assert call.args[2] == setup.resumed_response_id
+            assert call.args[3].kind == RunFailureKind.STOPPED_BY_USER
+            assert (stops, errors) == (["user_cancelled"], [])
+            [event] = audit.call_args_list
+            assert event.args[1] == AuditOutcome.SUCCESS
+            assert event.kwargs["extra"]["cancelled"] is True
+            assert dispatched.kwargs["retry_resume"] is False
+        else:
+            if cause == "lost chat":
+                cancel.assert_not_called()
+                assert "user_cancelled" not in stops
+            assert len(errors) == 1
+            # The turn that continues the response writes its event.
+            audit.assert_not_called()
+            assert dispatched.kwargs["retry_resume"] is True
 
     def test_a_stop_during_a_resume_keeps_its_replay(self) -> None:
         """A Stop while a resumed turn replays the saved response drops only

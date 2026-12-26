@@ -8,7 +8,10 @@ from onyx.configs.app_configs import DISABLE_VECTOR_DB
 from onyx.configs.chat_configs import DISABLE_POSTGRES_QUERY_TOOL
 from onyx.context.search.models import BaseFilters
 from onyx.db.chat import chat_approval_options, get_saved_tool_options
-from onyx.db.engine.sql_engine import get_session_with_current_tenant_if_none
+from onyx.db.engine.sql_engine import (
+    get_session_with_current_tenant_if_none,
+    nested_session_slot,
+)
 from onyx.db.image_generation import fetch_default_image_model
 from onyx.db.llm import can_user_generate_images
 from onyx.db.models import User
@@ -20,6 +23,7 @@ from onyx.image_gen.exceptions import ImageGenerationNotConfiguredError
 from onyx.image_gen.generation import resolve_image_model
 from onyx.integrations.chat_tools import build_integration_chat_tools
 from onyx.integrations.models import ApprovalMode
+from onyx.llm.cancellation import check_cancelled
 from onyx.llm.interfaces import LLM
 from onyx.onyxbot.slack.models import SlackContext
 from onyx.tools.built_in_tools import get_built_in_tool_by_id
@@ -204,12 +208,17 @@ def construct_tools(
     search_usage_forcing_setting: SearchToolUsage = SearchToolUsage.AUTO,
     selection_llm_factory: Callable[[], LLM] | None = None,
     approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
+    wait_check: Callable[[], None] = check_cancelled,
 ) -> list[Tool]:
     """Build the built-in tools from captured settings and the tools of the
     integrations the agent can use, with current credentials and policies.
     A Blocked action is never built; ``approval_mode`` decides what an Ask
-    action does."""
-    with get_session_with_current_tenant_if_none(db_session) as db_session:
+    action does. ``wait_check`` runs while the work waits for a DB slot and
+    raises to end the wait."""
+    with (
+        nested_session_slot(wait_check),
+        get_session_with_current_tenant_if_none(db_session) as db_session,
+    ):
         return _construct_tools_impl(
             configuration=configuration,
             db_session=db_session,
