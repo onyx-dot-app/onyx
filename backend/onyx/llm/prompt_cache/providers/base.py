@@ -30,6 +30,7 @@ class PromptCacheProvider(ABC):
         cacheable_prefix: list[ChatCompletionMessage] | None,
         suffix: list[ChatCompletionMessage],
         continuation: bool,
+        tool_markers: int = 0,
     ) -> list[ChatCompletionMessage]:
         """Transform messages to enable caching.
 
@@ -38,6 +39,8 @@ class PromptCacheProvider(ABC):
             suffix: Non-cacheable suffix as a message list
             continuation: If True, suffix should be appended to the last message
                 of cacheable_prefix rather than being separate messages.
+            tool_markers: Caller cache markers on the request's tools, which share
+                the request's marker budget
 
         Returns:
             Combined and transformed messages ready for LLM API call

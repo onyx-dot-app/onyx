@@ -181,7 +181,7 @@ def test_claude_request_body_carries_cache_control(
     # The context breakpoint ends before the newest question in the prefix.
     assert body["system"][1]["cache_control"] == ephemeral
     earlier_question, earlier_answer, new_question = body["messages"]
-    assert "cache_control" not in earlier_question["content"][-1]
+    assert earlier_question["content"][-1]["cache_control"] == ephemeral
     assert earlier_answer["content"][-1]["cache_control"] == ephemeral
     assert all("cache_control" not in block for block in new_question["content"])
 

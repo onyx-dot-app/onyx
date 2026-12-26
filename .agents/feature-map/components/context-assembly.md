@@ -121,11 +121,12 @@ step), and only the current run keeps its thinking. Prompt assembly marks the st
 (`chat/prompt_formatting.py:prepare_model_messages`), and provider-side prefix
 caching uses it for supported providers. Unsupported providers and Gemini, which caches implicitly, use the
 no-op adapter, which adds no cache markers. Anthropic breakpoints mark the head, the context before the newest
-user message, and the tail. This lets different questions reuse shared files while
-tool rounds reuse the growing history. List-valued messages carry their breakpoint
+user message, the tail, and the end of the user messages that open the newest answered turn (its question, or the last cacheable reminder after it; not a reminder in the middle of a turn). This lets different questions reuse shared files while
+tool rounds reuse the growing history. A turn after a long tool loop needs the last marker: Claude 5.5
+does not get that turn's thinking back, and a marker finds entries at most 20 positions back. List-valued messages carry their breakpoint
 on the final content block so image prefixes reach the provider cache.
-Caller markers in the prefix and suffix count toward the four-breakpoint limit.
-The adapter preserves them and uses remaining slots for the tail, head, then context.
+Caller markers in the prefix and suffix, and a gateway caller's markers on tools, count toward the four-breakpoint limit.
+The adapter preserves them and uses remaining slots for the tail, head, context, then the previous turn's opening.
 User-message continuation keeps message markers on separate content blocks so
 merging preserves the prefix and suffix cache boundaries.
 The OpenAI adapter flags every user
