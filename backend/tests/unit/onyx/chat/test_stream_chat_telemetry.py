@@ -111,7 +111,7 @@ def _call_endpoint(
 
 
 def _drain(response: StreamingResponse) -> list[str]:
-    """Consume the SSE body the way Starlette would when serving the response."""
+    """The lines of the SSE body, read the way Starlette serves the response."""
 
     async def collect() -> list[str]:
         return [
@@ -119,7 +119,7 @@ def _drain(response: StreamingResponse) -> list[str]:
             async for chunk in response.body_iterator
         ]
 
-    return asyncio.run(collect())
+    return "".join(asyncio.run(collect())).splitlines()
 
 
 def _query_outcomes(sink: Mock) -> list[str]:
