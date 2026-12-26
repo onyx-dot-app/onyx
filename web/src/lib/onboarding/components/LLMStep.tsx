@@ -18,6 +18,7 @@ import {
 } from "@/lib/languageModels/hooks";
 import { useProviderNames } from "@/lib/languageModels/useProviderNames";
 import ProviderSetupModal from "@/sections/modals/languageModels/ProviderSetupModal";
+import { preloadProviderModals } from "@/sections/modals/languageModels/lazyModals";
 import { Disabled } from "@opal/core";
 import {
   SvgArrowExchange,
@@ -47,6 +48,7 @@ const LLMStep = memo(
     const t = useTranslations("onboarding");
     const providerNames = useProviderNames();
     const { appName } = useSettings();
+    useEffect(preloadProviderModals, []);
     const navigation = useNavigation();
     const adminPanelLink = navigation.linkTo(ADMIN_ROUTES.AI_PROVIDERS.path);
     const { llmProviderOptions, isLoading: isLoadingOptions } =

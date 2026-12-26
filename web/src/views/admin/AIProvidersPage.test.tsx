@@ -3,6 +3,7 @@ import {
   render,
   screen,
   setupUser,
+  waitFor,
 } from "@tests/setup/test-utils";
 import AIProvidersPage from "@/views/admin/AIProvidersPage";
 import type {
@@ -77,15 +78,19 @@ const providers: LLMProviderView[] = [
   },
 ];
 
-jest.mock("@/sections/modals/languageModels/OpenAIModal", () => ({
-  __esModule: true,
-  default: ({ shouldMarkAsDefault }: LLMProviderFormProps) => (
-    <div
-      data-testid="chat-provider-setup"
-      data-default={String(shouldMarkAsDefault)}
-    />
-  ),
-}));
+let mockModalLoads = 0;
+jest.mock("@/sections/modals/languageModels/OpenAIModal", () => {
+  mockModalLoads += 1;
+  return {
+    __esModule: true,
+    default: ({ shouldMarkAsDefault }: LLMProviderFormProps) => (
+      <div
+        data-testid="chat-provider-setup"
+        data-default={String(shouldMarkAsDefault)}
+      />
+    ),
+  };
+});
 
 jest.mock("@/sections/modals/languageModels/AzureModal", () => ({
   __esModule: true,
@@ -174,6 +179,16 @@ describe("AIProvidersPage", () => {
   });
   afterEach(() => jest.restoreAllMocks());
 
+  // First in the file: a module loads one time for all of its tests.
+  test("the setup modals load when the page mounts, before a click", async () => {
+    expect(mockModalLoads).toBe(0);
+
+    render(<AIProvidersPage />);
+
+    await waitFor(() => expect(mockModalLoads).toBe(1));
+    expect(screen.queryByTestId("chat-provider-setup")).not.toBeInTheDocument();
+  });
+
   test("editing a fixed Azure provider loads the hidden models even when the picker fits on one page", async () => {
     const provider = providers[0];
     if (!provider) throw new Error("Missing provider fixture");
@@ -201,7 +216,7 @@ describe("AIProvidersPage", () => {
     render(<AIProvidersPage />);
     // OpenAI has one card, for all of its models.
     await user.click(await screen.findByLabelText("Add OpenAI GPT"));
-    expect(screen.getByTestId("chat-provider-setup")).toHaveAttribute(
+    expect(await screen.findByTestId("chat-provider-setup")).toHaveAttribute(
       "data-default",
       "true"
     );

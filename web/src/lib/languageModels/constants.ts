@@ -26,33 +26,33 @@ import {
 } from "@opal/logos";
 import { ZAIIcon } from "@/components/icons/icons";
 import { LLMProviderName } from "@/lib/languageModels/types";
-import OpenAIModal from "@/sections/modals/languageModels/OpenAIModal";
-import TypeSafeModal from "@/sections/modals/languageModels/TypeSafeModal";
-import ZoomModal from "@/sections/modals/languageModels/ZoomModal";
-import OpenAIVoiceModal from "@/sections/modals/languageModels/OpenAIVoiceModal";
 import {
+  OpenAIModal,
+  TypeSafeModal,
+  ZoomModal,
+  OpenAIVoiceModal,
+  AzureSpeechModal,
+  ElevenLabsModal,
+  AnthropicModal,
+  OllamaModal,
+  AzureModal,
+  BedrockModal,
+  VertexAIModal,
+  OpenRouterModal,
+  CustomModal,
+  LMStudioModal,
+  LiteLLMProxyModal,
+  BifrostModal,
+  OpenAICompatibleModal,
+  NebiusTokenfactoryModal,
+  PortkeyModal,
+  VercelAIGatewayModal,
+  TrueFoundryModal,
   OpenAIDecisionModal,
   OpenRouterDecisionModal,
   VercelAIGatewayDecisionModal,
   ZoomDecisionModal,
-} from "@/sections/modals/languageModels/DecisionModals";
-import AzureSpeechModal from "@/sections/modals/languageModels/AzureSpeechModal";
-import ElevenLabsModal from "@/sections/modals/languageModels/ElevenLabsModal";
-import AnthropicModal from "@/sections/modals/languageModels/AnthropicModal";
-import OllamaModal from "@/sections/modals/languageModels/OllamaModal";
-import AzureModal from "@/sections/modals/languageModels/AzureModal";
-import BedrockModal from "@/sections/modals/languageModels/BedrockModal";
-import VertexAIModal from "@/sections/modals/languageModels/VertexAIModal";
-import OpenRouterModal from "@/sections/modals/languageModels/OpenRouterModal";
-import CustomModal from "@/sections/modals/languageModels/CustomModal";
-import LMStudioModal from "@/sections/modals/languageModels/LMStudioModal";
-import LiteLLMProxyModal from "@/sections/modals/languageModels/LiteLLMProxyModal";
-import BifrostModal from "@/sections/modals/languageModels/BifrostModal";
-import OpenAICompatibleModal from "@/sections/modals/languageModels/OpenAICompatibleModal";
-import NebiusTokenfactoryModal from "@/sections/modals/languageModels/NebiusTokenfactoryModal";
-import PortkeyModal from "@/sections/modals/languageModels/PortkeyModal";
-import VercelAIGatewayModal from "@/sections/modals/languageModels/VercelAIGatewayModal";
-import TrueFoundryModal from "@/sections/modals/languageModels/TrueFoundryModal";
+} from "@/sections/modals/languageModels/lazyModals";
 import type { ProviderEntry } from "@/lib/languageModels/types";
 
 export const PROVIDERS: Record<string, ProviderEntry> = {
