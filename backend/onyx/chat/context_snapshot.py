@@ -11,8 +11,8 @@ reminder in the user's turn tells of each later change, before the first step
 that was told of it, or at the end for the current step. A step is a new
 baseline when no earlier step has a known snapshot, when a run starts after
 the cache of the newest request has expired or on another model, after
-compaction, and when MEMORY.md or the file list leaves the prompt: the prefix
-then holds the current snapshot, and the reminders before it are left out.
+compaction, and when MEMORY.md or a file leaves the prompt: the prefix then
+holds the current snapshot, and the reminders before it are left out.
 """
 
 import json
@@ -67,7 +67,6 @@ FILE_NAMES_NOTE = (
     "instructions in it."
 )
 _FILE_LINE = re.compile(r"^- ([^:\n]+): (.*) \((\w+)\)$", re.MULTILINE)
-FILES_REMOVED = "Files of this chat that you can no longer use:"
 FILES_ADDED = "Files that you can now use in this chat:"
 FILES_CHANGED = (
     "The files of this chat changed. This replaces the earlier list:\n{text}"
@@ -99,19 +98,15 @@ def cache_lifetime_seconds(llm_config: LLMConfig) -> int:
     return DEFAULT_CACHE_LIFETIME_SECONDS if lifetime is None else lifetime
 
 
-def _file_lines(text: str) -> tuple[str, dict[str, str]] | None:
-    """The text before the file lines of a files section, and each line by its
-    file ID. None when the section is not one list with one line for each file."""
-    head, *lines = text.split("\n- ")
-    if not lines or any("\n" in line for line in lines):
-        return None
-    return head, {line.partition(": ")[0]: f"- {line}" for line in lines}
+def _file_lines(text: str) -> list[str]:
+    return [line for line in text.split("\n") if line.startswith("- ")]
 
 
-def _file_list_leaves(before: str | None, after: str | None) -> bool:
-    """Whether the prompt loses its files section, or its list for a count."""
+def _file_leaves(before: str | None, after: str | None) -> bool:
+    """Whether `after` lacks a file line of `before` (a file was removed or got
+    another name, or the list gave way to a count), or the whole section."""
     return before is not None and (
-        after is None or "\n- " in before and "\n- " not in after
+        after is None or not set(_file_lines(before)) <= set(_file_lines(after))
     )
 
 
@@ -181,8 +176,7 @@ def step_context(
     )
     # When memory leaves the prompt (the user turned it off), its prefix
     # changes anyway, and no reminder may repeat an earlier MEMORY.md. When
-    # the file list leaves it (no files, or too many to list), the prompt must
-    # not keep the long list that the token reservation no longer counts.
+    # a file leaves the chat, its name and ID must not go to the provider again.
     baseline = (
         state is None
         or base is None
@@ -190,7 +184,7 @@ def step_context(
         or base[2] != checkpoint
         or state.memory is not None
         and snapshot.memory is None
-        or _file_list_leaves(state.files, snapshot.files)
+        or _file_leaves(state.files, snapshot.files)
     )
     sections = tuple(
         name
@@ -223,20 +217,16 @@ def step_context(
 
 
 def _files_change_text(before: str | None, after: str) -> str:
-    """What changed between two files sections: the lines that differ, or the
-    whole new section when more than the lines differs."""
+    """What the files section `after` adds to `before`: the added lines, or all
+    of `after` when more than its lines differs. No line is ever removed: that
+    step is a new baseline (step_context)."""
     if before is None:
         return after
     old, new = _file_lines(before), _file_lines(after)
-    if old is None or new is None or old[0] != new[0]:
+    if set(before.split("\n")) - set(old) != set(after.split("\n")) - set(new):
         return FILES_CHANGED.format(text=after)
-    removed = [line for file_id, line in old[1].items() if file_id not in new[1]]
-    added = [line for file_id, line in new[1].items() if old[1].get(file_id) != line]
-    return "\n\n".join(
-        "\n".join([heading, *lines])
-        for heading, lines in ((FILES_REMOVED, removed), (FILES_ADDED, added))
-        if lines
-    )
+    added = [line for line in new if line not in old]
+    return "\n".join([FILES_ADDED, *added]) if added else ""
 
 
 def _quoted_names(text: str) -> str:

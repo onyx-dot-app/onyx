@@ -3,6 +3,7 @@ reminder, every request offers exactly the chat's current files."""
 
 import json
 import random
+import re
 from collections import Counter
 from collections.abc import Sequence
 from datetime import timedelta
@@ -60,14 +61,16 @@ _LISTED = 40
 # Room for about three turns of `_TURN_WORDS`, so a long chat is compacted.
 _WINDOW = 16_000
 _TURN_WORDS = 3_000
+# Each name gets its own tag, so a request that still holds an old name shows.
 _NAMES = (
-    "report.txt",
-    "a - b: c (chat).md",
-    "two  words.pdf",
-    "<b>.html",
-    "ü.csv",
-    'a "quote".txt',
+    "report {}.txt",
+    "a - b: c (chat) {}.md",
+    "two  words {}.pdf",
+    "<b> {}.html",
+    "ü {}.csv",
+    'a "quote" {}.txt',
 )
+_TAG = re.compile(r"x[0-9a-f]{8}")
 
 Files = dict[str, str]
 
@@ -113,8 +116,6 @@ def offered(texts: Sequence[str]) -> Files | int:
                 current, heading = {}, "list"
             elif line.startswith("This chat has "):
                 current = int(line.split()[3])
-            elif line == context_snapshot.FILES_REMOVED:
-                heading = "removed"
             elif line == context_snapshot.FILES_ADDED:
                 heading = "added"
             elif not line.startswith("- "):
@@ -126,11 +127,8 @@ def offered(texts: Sequence[str]) -> Files | int:
                 name = name.removesuffix(" (chat)")
                 if text.startswith(SYSTEM_REMINDER_TAG_OPEN):
                     name = json.loads(name.replace("&lt;", "<"))
-                if heading == "removed":
-                    assert current.pop(file_id) == name
-                else:
-                    assert current.get(file_id) != name
-                    current[file_id] = name
+                assert file_id not in current
+                current[file_id] = name
     return current
 
 
@@ -285,6 +283,15 @@ def aged(history: list[Message]) -> list[Message]:
     ]
 
 
+def new_name(rng: random.Random) -> str:
+    return rng.choice(_NAMES).format(f"x{rng.getrandbits(32):08x}")
+
+
+def identities(files: Files) -> set[str]:
+    """The IDs of `files` and the tags of their names."""
+    return {*files, *_TAG.findall("\n".join(files.values()))}
+
+
 def change_files(rng: random.Random, files: Files, removed: Files) -> Files:
     """`files` after one user or tool action; `removed` keeps files that can
     come back with their ID."""
@@ -292,14 +299,14 @@ def change_files(rng: random.Random, files: Files, removed: Files) -> Files:
     action = rng.choice(["add", "add", "remove", "replace", "back", "rename", "many"])
     new_id = str(UUID(int=rng.getrandbits(128)))
     if action == "add":
-        files[new_id] = rng.choice(_NAMES)
+        files[new_id] = new_name(rng)
     elif action == "back" and removed:
         file_id = rng.choice(sorted(removed))
         files[file_id] = removed.pop(file_id)
     elif action == "many":
         count = rng.choice([1, 30, _LISTED, _LISTED + 1, _LISTED + 5])
         while len(files) < count:
-            files[str(UUID(int=rng.getrandbits(128)))] = rng.choice(_NAMES)
+            files[str(UUID(int=rng.getrandbits(128)))] = new_name(rng)
         for file_id in rng.sample(sorted(files), len(files) - count):
             removed[file_id] = files.pop(file_id)
     elif files:
@@ -310,7 +317,7 @@ def change_files(rng: random.Random, files: Files, removed: Files) -> Files:
         elif action == "replace":
             files[new_id] = name
         else:
-            files[file_id] = rng.choice(_NAMES)
+            files[file_id] = new_name(rng)
     return files
 
 
@@ -319,6 +326,7 @@ def random_chat(seed: int, seen: Counter[str], turns: int = 10) -> None:
     code_mode = rng.random() < 0.5
     family = rng.choice([ToolFamily.OPENAI, ToolFamily.CLAUDE])
     removed: Files = {}
+    every: set[str] = set()
     # Each point of the chat's branches: its history, checkpoint and files.
     points: list[tuple[list[Message], CompactionCheckpoint | None, Files]] = [
         ([], None, {})
@@ -331,6 +339,7 @@ def random_chat(seed: int, seen: Counter[str], turns: int = 10) -> None:
         history, checkpoint, files = point
         for _ in range(rng.choice([0, 0, 1, 1, 2])):
             files = change_files(rng, files, removed)
+            every |= identities(files)
         if rng.random() < 0.15:
             history = aged(history)
             seen["cache expired"] += 1
@@ -357,12 +366,15 @@ def random_chat(seed: int, seen: Counter[str], turns: int = 10) -> None:
             assert run.requests
             for request in run.requests:
                 assert offered(request) == expected(files), (seed, number)
+                # The provider gets no ID or name of a file that is gone.
+                body = "\n".join(request)
+                assert not [
+                    text for text in every - identities(files) if text in body
+                ], (seed, number)
             seen["requests"] += len(run.requests)
             seen["paused"] += options["pauses"]
             seen["told in a reminder"] += any(
-                context_snapshot.FILES_ADDED in text
-                or context_snapshot.FILES_REMOVED in text
-                for text in run.requests[-1]
+                context_snapshot.FILES_ADDED in text for text in run.requests[-1]
             )
             if run.llm.summaries:
                 seen["cut" if options["summary_fails"] else "compacted"] += 1
@@ -373,8 +385,8 @@ def random_chat(seed: int, seen: Counter[str], turns: int = 10) -> None:
 
 def test_every_request_offers_exactly_the_current_files() -> None:
     seen: Counter[str] = Counter()
-    for seed in range(12):
-        random_chat(seed, seen)
+    for seed in range(26):
+        random_chat(seed, seen, turns=8)
     # The seeds reach each kind of flow.
     for flow in (
         "branch or regenerate",
