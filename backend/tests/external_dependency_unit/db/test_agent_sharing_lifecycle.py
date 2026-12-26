@@ -3,17 +3,23 @@ deactivation both orphan every owned persona without soft-deleting any, and
 self-removal from the share list works for everyone except the owner."""
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from onyx.configs.constants import NotificationType
 from onyx.db.enums import PersonaSharePermission
-from onyx.db.models import Persona
+from onyx.db.models import Notification, Persona, Persona__User, User
 from onyx.db.persona import remove_user_from_persona_shares, update_persona_shared
 from onyx.db.persona_sharing import persona_ownership_is_vacant
 from onyx.db.user_preferences import activate_user, deactivate_user
 from onyx.db.users import delete_user_from_db
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from tests.external_dependency_unit.conftest import create_test_user
 from tests.external_dependency_unit.db.agent_sharing_helpers import (
     create_test_persona,
+    create_test_user_group,
+    share_persona_with_group,
     share_persona_with_user,
 )
 
@@ -124,8 +130,6 @@ def test_share_update_filters_owner_silently(db_session: Session) -> None:
 
 
 def test_share_update_denied_for_viewer(db_session: Session) -> None:
-    from onyx.error_handling.exceptions import OnyxError
-
     owner = create_test_user(db_session, "owner")
     viewer = create_test_user(db_session, "viewer")
     other = create_test_user(db_session, "other")
@@ -200,3 +204,85 @@ def test_editor_cannot_flip_public_visibility(db_session: Session) -> None:
     )
     db_session.refresh(persona)
     assert persona.is_public
+
+
+def _share_notifications(db_session: Session, users: list[User]) -> list[Notification]:
+    return list(
+        db_session.scalars(
+            select(Notification).where(
+                Notification.user_id.in_([user.id for user in users]),
+                Notification.notif_type == NotificationType.PERSONA_SHARED,
+            )
+        )
+    )
+
+
+@pytest.mark.usefixtures("enable_ee")
+def test_share_notifies_new_people_in_one_statement(
+    db_session: Session, executed_sql: list[str]
+) -> None:
+    """Not the person who shares, and not a person who already has access."""
+    owner = create_test_user(db_session, "owner")
+    editor = create_test_user(db_session, "editor")
+    known = create_test_user(db_session, "known")
+    new_people = [create_test_user(db_session, f"new{i}") for i in range(5)]
+    persona = create_test_persona(db_session, owner)
+    share_persona_with_user(db_session, persona, known, PersonaSharePermission.VIEWER)
+    group = create_test_user_group(db_session, [editor])
+    share_persona_with_group(db_session, persona, group, PersonaSharePermission.EDITOR)
+    executed_sql.clear()
+
+    update_persona_shared(
+        persona_id=persona.id,
+        user=editor,
+        db_session=db_session,
+        user_ids=None,
+        user_shares={
+            user.id: PersonaSharePermission.VIEWER
+            for user in [editor, known, *new_people]
+        },
+    )
+
+    assert sum("INSERT INTO notification" in sql for sql in executed_sql) == 1
+    notifications = _share_notifications(
+        db_session, [owner, editor, known, *new_people]
+    )
+    assert {n.user_id for n in notifications} == {user.id for user in new_people}
+    for notification in notifications:
+        assert notification.title == "A new agent was shared with you!"
+        assert notification.additional_data == {"persona_id": persona.id}
+        assert not notification.dismissed
+
+
+@pytest.mark.usefixtures("enable_ee")
+def test_refused_group_share_saves_no_user_share(db_session: Session) -> None:
+    """The group check runs after the user shares are written, so nothing before
+    it may commit."""
+    owner = create_test_user(db_session, "owner")
+    editor = create_test_user(db_session, "editor")
+    new_viewer = create_test_user(db_session, "newviewer")
+    persona = create_test_persona(db_session, owner)
+    share_persona_with_user(db_session, persona, editor, PersonaSharePermission.EDITOR)
+    group = create_test_user_group(db_session, [owner])
+
+    with pytest.raises(OnyxError) as error:
+        update_persona_shared(
+            persona_id=persona.id,
+            user=editor,
+            db_session=db_session,
+            user_ids=None,
+            user_shares={
+                editor.id: PersonaSharePermission.EDITOR,
+                new_viewer.id: PersonaSharePermission.VIEWER,
+            },
+            group_shares={group.id: PersonaSharePermission.VIEWER},
+        )
+    assert error.value.error_code == OnyxErrorCode.INSUFFICIENT_PERMISSIONS
+    db_session.rollback()
+
+    assert not _share_notifications(db_session, [new_viewer])
+    assert set(
+        db_session.scalars(
+            select(Persona__User.user_id).where(Persona__User.persona_id == persona.id)
+        )
+    ) == {editor.id}
