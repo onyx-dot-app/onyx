@@ -101,6 +101,7 @@ class _RequestsCheck(CapabilityCheck[JiraServiceManagementConnectorConfig]):
             gateway.get_request(request.issue_key)
             gateway.list_request_comments(request.issue_key)
             gateway.get_request_status(request.issue_key)
+            gateway.get_issue_updated(request.issue_key)
             return True
 
         if probe(read_first_request, "The account cannot read customer requests."):

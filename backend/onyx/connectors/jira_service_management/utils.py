@@ -104,19 +104,13 @@ def comment_text(comment: JsmComment) -> str:
     return ""
 
 
-def request_updated_at(
-    request: JsmRequest, comments: list[JsmComment]
-) -> datetime | None:
-    stamps: list[datetime] = []
-    created = utc_from_jsm_date(request.created_date)
-    if created is not None:
-        stamps.append(created)
-    if request.current_status is not None:
-        status_at = utc_from_jsm_date(request.current_status.status_date)
-        if status_at is not None:
-            stamps.append(status_at)
-    for comment in comments:
-        comment_at = utc_from_jsm_date(comment.created)
-        if comment_at is not None:
-            stamps.append(comment_at)
-    return max(stamps) if stamps else None
+def utc_from_jira_updated(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    text = value
+    if len(text) >= 5 and text[-5] in "+-" and text[-3] != ":":
+        text = f"{text[:-2]}:{text[-2:]}"
+    parsed = datetime.fromisoformat(text)
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)

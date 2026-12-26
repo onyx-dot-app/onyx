@@ -397,6 +397,7 @@ def _configure_jsm_spy(spy: MagicMock) -> None:
     spy.get_request.return_value = JsmRequest.model_validate(request)
     spy.list_request_comments.return_value = []
     spy.get_request_status.return_value = JsmStatus(status="Open")
+    spy.get_issue_updated.return_value = "2023-11-14T22:15:00.000+0000"
 
 
 def _configure_youtrack_spy(spy: MagicMock) -> None:

@@ -26,7 +26,7 @@ from onyx.connectors.jira_service_management.utils import (
     expert_from_user,
     request_description,
     request_summary,
-    request_updated_at,
+    utc_from_jira_updated,
     utc_from_jsm_date,
 )
 from onyx.connectors.models import (
@@ -99,8 +99,13 @@ class JiraServiceManagementConnector(
             )
         self.ops.find_service_desk(self.project_key)
 
-    def _doc_id(self, issue_key: str) -> str:
+    def _doc_link(self, issue_key: str) -> str:
         return f"{self.jira_base_url}/browse/{issue_key}"
+
+    def _doc_id(self, issue_key: str) -> str:
+        # Jira stores the same browse URL as Document.id. Prefix so both
+        # connectors can index one site in one tenant.
+        return f"jira_service_management:{self._doc_link(issue_key)}"
 
     def _project_node(self, desk: JsmServiceDesk) -> HierarchyNode:
         key = desk.project_key or self.project_key
@@ -119,9 +124,13 @@ class JiraServiceManagementConnector(
         return True
 
     def _to_document(
-        self, request: JsmRequest, comments: list[JsmComment], desk: JsmServiceDesk
+        self,
+        request: JsmRequest,
+        comments: list[JsmComment],
+        desk: JsmServiceDesk,
+        updated: datetime | None,
     ) -> Document:
-        link = self._doc_id(request.issue_key)
+        link = self._doc_link(request.issue_key)
         summary = request_summary(request)
         kept = [comment for comment in comments if self._keep_comment(comment)]
         sections: list[TextSection] = [
@@ -153,9 +162,8 @@ class JiraServiceManagementConnector(
             if email := reporter.get_email():
                 metadata["reporter_email"] = email
         created = utc_from_jsm_date(request.created_date)
-        updated = request_updated_at(request, comments)
         return Document(
-            id=link,
+            id=self._doc_id(request.issue_key),
             sections=sections,
             source=DocumentSource.JIRA_SERVICE_MANAGEMENT,
             semantic_identifier=f"{request.issue_key}: {summary}",
@@ -203,15 +211,20 @@ class JiraServiceManagementConnector(
                     status = self.ops.get_request_status(request.issue_key)
                     if status is not None:
                         request.current_status = status
-                    updated = request_updated_at(request, comments)
-                    if not self._in_window(updated, start, end):
+                    updated = utc_from_jira_updated(
+                        self.ops.get_issue_updated(request.issue_key)
+                    )
+                    # Activity dates miss description and comment edits. Skip
+                    # only when Jira's issue updated time is known.
+                    if updated is not None and not self._in_window(updated, start, end):
                         continue
-                    yield self._to_document(request, comments, desk)
+                    yield self._to_document(request, comments, desk, updated)
                 except Exception as e:
-                    link = self._doc_id(request.issue_key)
+                    doc_id = self._doc_id(request.issue_key)
+                    link = self._doc_link(request.issue_key)
                     yield ConnectorFailure(
                         failed_document=DocumentFailure(
-                            document_id=link, document_link=link
+                            document_id=doc_id, document_link=link
                         ),
                         failure_message=(
                             f"Failed to process Jira Service Management request "

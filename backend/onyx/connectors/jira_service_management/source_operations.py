@@ -126,18 +126,24 @@ class JiraServiceManagementSourceOperations(SourceOperations):
     def _site_url(self) -> str:
         return self._binding().jira_base_url.rstrip("/")
 
-    def _api_root(self) -> str:
+    def _site_api_base(self) -> str:
         binding = self._binding()
         jira_base = binding.jira_base_url.rstrip("/")
         if not binding.scoped_token:
-            return f"{jira_base}/rest/servicedeskapi"
+            return jira_base
         try:
-            scoped = scoped_url(jira_base, "jira", connector_http_session())
+            return scoped_url(jira_base, "jira", connector_http_session()).rstrip("/")
         except KeyError as e:
             raise JsmCloudIdError(
                 f"{jira_base}/_edge/tenant_info returned no Atlassian cloud id."
             ) from e
-        return f"{scoped.rstrip('/')}/rest/servicedeskapi"
+
+    def _api_root(self) -> str:
+        return f"{self._site_api_base()}/rest/servicedeskapi"
+
+    def _jira_issue_root(self) -> str:
+        version = "3" if self._credentials().get(JIRA_USER_EMAIL_KEY) else "2"
+        return f"{self._site_api_base()}/rest/api/{version}"
 
     def _session(self) -> tuple[requests.Session, str, str]:
         if self._session_cache is not None:
@@ -156,20 +162,28 @@ class JiraServiceManagementSourceOperations(SourceOperations):
             session.auth = (email, token)
         else:
             session.headers["Authorization"] = f"Bearer {token}"
-        session.mount(api_root, HTTPAdapter(max_retries=_RETRY))
+        retry = HTTPAdapter(max_retries=_RETRY)
+        session.mount(api_root, retry)
+        session.mount(self._jira_issue_root(), retry)
         connector_http_session(session)
         self._session_cache = (session, api_root, self._site_url())
         return self._session_cache
 
-    def _get(self, path: str, params: dict[str, str | int] | None = None) -> Any:
-        session, api_root, _site = self._session()
-        url = f"{api_root}{path}"
+    def _get_url(self, url: str, params: dict[str, str | int] | None = None) -> Any:
+        session, _api_root, _site = self._session()
         try:
             response = session.get(
                 url, params=params, timeout=_TIMEOUT_SECONDS, allow_redirects=False
             )
         except requests.exceptions.RetryError as e:
-            raise JsmRequestError(None, f"retries exhausted on {path}") from e
+            raise JsmRequestError(None, f"retries exhausted on {url}") from e
+        return self._read_response(response, url)
+
+    def _get(self, path: str, params: dict[str, str | int] | None = None) -> Any:
+        _session, api_root, _site = self._session()
+        return self._get_url(f"{api_root}{path}", params)
+
+    def _read_response(self, response: requests.Response, url: str) -> Any:
         if response.status_code == 401:
             raise CredentialInvalidError(
                 "Jira Service Management rejected the credential. Check the "
@@ -177,17 +191,17 @@ class JiraServiceManagementSourceOperations(SourceOperations):
             )
         if response.status_code == 403:
             raise InsufficientPermissionsError(
-                f"The Jira Service Management account cannot read {path}: "
+                f"The Jira Service Management account cannot read {url}: "
                 f"{_error_detail(response)}"
             )
         if response.status_code == 404:
-            raise JsmRequestError(404, _error_detail(response) or path)
+            raise JsmRequestError(404, _error_detail(response) or url)
         if response.status_code == 429:
             raise JsmRequestError(429, _error_detail(response) or "rate limited")
         if response.is_redirect:
             location = response.headers.get("Location", "")
             raise ConnectorValidationError(
-                f"Jira Service Management redirected {path} to "
+                f"Jira Service Management redirected {url} to "
                 f"{urlsplit(location).netloc or location}. Check the site URL."
             )
         if not response.ok:
@@ -273,6 +287,22 @@ class JiraServiceManagementSourceOperations(SourceOperations):
         for page in self._pages(f"/request/{issue_id_or_key}/comment"):
             comments.extend(JsmComment.model_validate(raw) for raw in page.values)
         return comments
+
+    @source_operation(
+        capabilities={CredentialCapability.INDEXING},
+        consumes=OperationConsumes.CREDENTIAL,
+    )
+    def get_issue_updated(self, issue_id_or_key: str) -> str | None:
+        """Jira's issue ``updated`` timestamp, or None when the field is absent."""
+        body = self._get_url(
+            f"{self._jira_issue_root()}/issue/{issue_id_or_key}",
+            {"fields": "updated"},
+        )
+        fields = body.get("fields") if isinstance(body, dict) else None
+        if not isinstance(fields, dict):
+            return None
+        updated = fields.get("updated")
+        return updated if isinstance(updated, str) and updated else None
 
     @source_operation(
         capabilities={CredentialCapability.INDEXING},

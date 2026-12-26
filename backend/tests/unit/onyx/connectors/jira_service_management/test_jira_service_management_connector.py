@@ -320,8 +320,9 @@ def test_document_conversion_includes_fields_and_comments() -> None:
             _comment("2", body="bot noise", email="bot@example.com")
         ),
     ]
-    doc = connector._to_document(request, comments, desk)
-    assert doc.id == f"{_BASE}/browse/ITH-1"
+    doc = connector._to_document(request, comments, desk, None)
+    assert doc.id == f"jira_service_management:{_BASE}/browse/ITH-1"
+    assert doc.sections[0].link == f"{_BASE}/browse/ITH-1"
     assert doc.source == DocumentSource.JIRA_SERVICE_MANAGEMENT
     assert "Screen stays black" in (doc.sections[0].text or "")
     assert any("We are looking at it" in (s.text or "") for s in doc.sections)
@@ -340,6 +341,7 @@ def test_full_index_yields_project_node_and_request() -> None:
     ops.list_requests.return_value = JsmPage.model_validate(_page([_request()]))
     ops.list_request_comments.return_value = [JsmComment.model_validate(_comment())]
     ops.get_request_status.return_value = request_status()
+    ops.get_issue_updated.return_value = "2023-11-14T22:15:00.000+0000"
     connector._ops = ops
 
     items, checkpoint = _run(connector)
@@ -372,11 +374,34 @@ def test_incremental_poll_skips_requests_outside_the_window() -> None:
     ops.list_requests.return_value = JsmPage.model_validate(_page([old, new]))
     ops.list_request_comments.return_value = []
     ops.get_request_status.return_value = None
+    ops.get_issue_updated.side_effect = lambda key: (
+        "2020-01-01T00:00:00.000+0000"
+        if key == "ITH-1"
+        else "2023-11-14T22:15:00.000+0000"
+    )
     connector._ops = ops
 
     items, _ = _run(connector, start=1_600_000_000, end=1_800_000_000)
     docs = [item for item in items if isinstance(item, Document)]
     assert [doc.metadata["key"] for doc in docs] == ["ITH-2"]
+
+
+def test_incremental_poll_keeps_a_request_when_updated_time_is_missing() -> None:
+    connector = _connector()
+    ops = MagicMock()
+    desk = JsmServiceDesk.model_validate(_desk())
+    ops.find_service_desk.return_value = desk
+    ops.list_requests.return_value = JsmPage.model_validate(
+        _page([_request("ITH-1", created_ms=1_000_000_000_000)])
+    )
+    ops.list_request_comments.return_value = []
+    ops.get_request_status.return_value = None
+    ops.get_issue_updated.return_value = None
+    connector._ops = ops
+
+    items, _ = _run(connector, start=1_600_000_000, end=1_800_000_000)
+    docs = [item for item in items if isinstance(item, Document)]
+    assert [doc.metadata["key"] for doc in docs] == ["ITH-1"]
 
 
 def test_checkpoint_resumes_from_saved_offset() -> None:
@@ -389,6 +414,7 @@ def test_checkpoint_resumes_from_saved_offset() -> None:
     )
     ops.list_request_comments.return_value = []
     ops.get_request_status.return_value = None
+    ops.get_issue_updated.return_value = "2023-11-14T22:15:00.000+0000"
     connector._ops = ops
 
     checkpoint = JiraServiceManagementCheckpoint(

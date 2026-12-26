@@ -14,7 +14,6 @@ from onyx.connectors.credentials_provider import OnyxStaticCredentialsProvider
 from onyx.connectors.jira_service_management.connector import (
     JiraServiceManagementConnector,
 )
-from onyx.connectors.models import Document
 from tests.daily.connectors.utils import load_all_from_connector
 from tests.utils.secret_names import TestSecret
 
@@ -49,10 +48,6 @@ def test_jsm_connector_loads_requests(
     jsm_connector: JiraServiceManagementConnector,
 ) -> None:
     jsm_connector.validate_connector_settings()
-    docs = [
-        doc
-        for doc in load_all_from_connector(jsm_connector, 0, time.time())
-        if isinstance(doc, Document)
-    ]
+    docs = load_all_from_connector(jsm_connector, 0, time.time()).documents
     assert docs
     assert all(doc.source == DocumentSource.JIRA_SERVICE_MANAGEMENT for doc in docs)
