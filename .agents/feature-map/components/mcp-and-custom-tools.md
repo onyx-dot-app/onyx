@@ -1074,7 +1074,11 @@ because it is the user's only way to make an agent's Allow ask again.
 checks every request the MCP SDK makes, redirects included, at the admin SSRF
 Protection level. The MCP SDK (mcp 2.x) sends through httpx2, so the factory
 returns `utils/url_httpx2.py:SSRFGuardAsyncClient`, the httpx2 copy of the
-`utils/url.py` guard.
+`utils/url.py` guard. The SDK closes the answer to a POST once it has the JSON-RPC
+message, which would drop the connection. The factory's client first reads the
+rest of that answer, for at most 0.1 seconds and 64 KiB (`_ReadToEndStream`), so
+the next request of the same session can use the connection. A client serves
+one session, so no connection is shared between calls or users.
 
 **Protocol version.** `server/features/mcp/client.py:_create_mcp_client_function_runner`
 opens an SDK `Client` with `mode="auto"`. It sends `server/discover`
