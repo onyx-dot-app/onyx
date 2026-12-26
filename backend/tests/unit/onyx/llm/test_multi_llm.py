@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import threading
@@ -7,6 +8,7 @@ from contextlib import contextmanager
 from typing import Any
 from unittest.mock import ANY, MagicMock, patch
 
+import httpx
 import litellm
 import pytest
 from litellm.types.utils import (
@@ -3358,6 +3360,95 @@ def test_aliased_claude_deployment_keeps_thinking() -> None:
     kwargs = mock_completion.call_args.kwargs
     assert kwargs["thinking"]["type"] == "enabled"
     assert "thinking" in kwargs["allowed_openai_params"]
+
+
+@pytest.mark.parametrize(
+    "model_provider", [AZURE_AI_PROVIDER_NAME, LlmProviderNames.OPENROUTER]
+)
+def test_aliased_claude_on_a_native_route_sends_thinking(model_provider: str) -> None:
+    request = _sent_claude_request(
+        model_provider, model_name="prod-chat", base_model="claude-sonnet-4-5"
+    )
+
+    assert request["thinking"]["type"] == "enabled"
+
+
+@pytest.mark.parametrize(
+    "model_provider",
+    [
+        LlmProviderNames.LITELLM_PROXY,
+        LlmProviderNames.VERCEL_AI_GATEWAY,
+        LlmProviderNames.OPENAI,
+        LlmProviderNames.AZURE,
+    ],
+)
+def test_claude_thinking_request_passes_the_openai_sdk(model_provider: str) -> None:
+    """The OpenAI SDK raises on a top-level `thinking` argument, so a request
+    that allows it never leaves Onyx."""
+    request = _sent_claude_request(model_provider, model_name="claude-sonnet-4-5")
+
+    assert request["model"] == "claude-sonnet-4-5"
+
+
+def test_litellm_proxy_forwards_claude_thinking() -> None:
+    request = _sent_claude_request(
+        LlmProviderNames.LITELLM_PROXY, model_name="claude-sonnet-5-6"
+    )
+
+    assert request["thinking"] == {"type": "adaptive", "display": "summarized"}
+    assert request["output_config"] == {"effort": "high"}
+
+
+def _sent_claude_request(
+    model_provider: str, model_name: str, base_model: str | None = None
+) -> dict[str, Any]:
+    """The JSON body that reaches the HTTP client, through the real LiteLLM and
+    provider SDK."""
+    bodies: list[dict[str, Any]] = []
+
+    def respond(
+        _client: httpx.Client, request: httpx.Request, **_kwargs: Any
+    ) -> httpx.Response:
+        bodies.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            request=request,
+            json={
+                "id": "chatcmpl-1",
+                "object": "chat.completion",
+                "created": 1,
+                "model": model_name,
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {"role": "assistant", "content": "hi"},
+                        "finish_reason": "stop",
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 1,
+                    "completion_tokens": 1,
+                    "total_tokens": 2,
+                },
+            },
+        )
+
+    llm = LitellmLLM(
+        api_key="test_key",
+        api_base="https://gateway.example.com",
+        api_version="2025-01-01",
+        model_provider=model_provider,
+        model_name=model_name,
+        base_model=base_model,
+        max_input_tokens=200000,
+    )
+    with patch.object(httpx.Client, "send", autospec=True, side_effect=respond):
+        llm.invoke_raw(
+            [UserMessage(content="Hi")], reasoning_effort=ReasoningEffort.HIGH
+        )
+
+    assert len(bodies) == 1
+    return bodies[0]
 
 
 def test_bifrost_claude_includes_allowed_openai_params() -> None:
