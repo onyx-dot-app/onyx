@@ -194,20 +194,16 @@ data:
             proxy_read_timeout {{ .Values.nginx.timeouts.read }}s;
             proxy_pass http://api_server;
 
-            # Compress JSON only. A chat stream is already slower than the network,
-            # and the web app reads Content-Length, which gzip removes, to refuse
-            # a large CSV.
-            gzip on;
-            gzip_types application/json;
-            gzip_min_length 1024;
-            gzip_vary on;
-            # Also compress for a CDN or load balancer in front, which sends Via.
-            gzip_proxied any;
-
-            # These responses can hold a sign-in secret beside text that another
-            # party chose, so their size must not leak the secret (BREACH).
-            location ~ ^/api/(auth|oauth-provider)/ {
-                gzip off;
+            # Compress only large answers that hold no credential, token or key. A
+            # compressed answer with a secret can leak it through its size (BREACH).
+            # Check the response model before you add a route.
+            location ~ ^/api/(persona|admin/persona|users|manage/users|manage/users/accepted/all|manage/document-set|manage/admin/connector/indexing-status|user/files/recent|chat/get-chat-session/[^/]+)$ {
+                gzip on;
+                gzip_types application/json;
+                gzip_min_length 1024;
+                gzip_vary on;
+                # Also compress for a CDN or load balancer in front, which sends Via.
+                gzip_proxied any;
                 rewrite ^/api(/.*)$ $1 break;
                 proxy_pass http://api_server;
             }

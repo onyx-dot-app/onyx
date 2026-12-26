@@ -210,7 +210,6 @@ from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.serving import (
     ATTACHMENT_SAFE_MIME_TYPES,
     RESPONSE_POLICY_VERSION,
-    client_has_etag,
     ensure_filename_extension,
     resolve_inline_disposition,
 )
@@ -1642,13 +1641,8 @@ def _chat_file_response(
         "Vary": "Cookie",
         **security_headers,
     }
-    if parse_spreadsheet:
-        # nginx compresses JSON, which makes the ETag weak and adds to Vary, but
-        # it leaves a 304 alone. Send both here, so that the 304 matches the 200.
-        cache_headers["ETag"] = f"W/{etag}"
-        cache_headers["Vary"] = "Cookie, Accept-Encoding"
 
-    if client_has_etag(request, etag):
+    if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=cache_headers)
 
     def audit_download() -> None:

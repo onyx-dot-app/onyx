@@ -27,28 +27,28 @@ UPSTREAM_HOSTS: tuple[str, ...] = (
     "onyx-webhook-server-service",
 )
 
-LARGE_BODY: str = "x" * 2000
+LARGE_BODY: str = "x" * 3000
 # A stand-in API server in the same container, on the port that the configs use.
+# It serves a file, so that it answers HEAD, Range and If-None-Match by itself.
 MOCK_API: str = f"""
 server {{
     listen 127.0.0.1:8080;
-    add_header ETag '"tag"';
+    root /etc/nginx/conf.d;
     add_header X-Upstream-Uri $request_uri;
     default_type application/json;
-    location / {{ return 200 "{LARGE_BODY}"; }}
-    location = /small {{ return 200 "[]"; }}
-    location = /stream {{ default_type text/event-stream; return 200 "{LARGE_BODY}"; }}
-    location = /csv {{ default_type text/csv; return 200 "{LARGE_BODY}"; }}
-    # The headers of a parsed spreadsheet preview.
-    location = /preview {{
-        add_header ETag 'W/"tag"';
-        add_header Vary "Cookie, Accept-Encoding";
-        if ($http_if_none_match) {{ return 304; }}
-        return 200 "{LARGE_BODY}";
+    location / {{
+        if ($arg_encoded) {{ add_header Content-Encoding br; return 200 "{LARGE_BODY}"; }}
+        if ($arg_small) {{ return 200 "[]"; }}
+        try_files /large.json =404;
     }}
-    location = /encoded {{ add_header Content-Encoding br; return 200 "{LARGE_BODY}"; }}
+    location = /chat/send-chat-message {{
+        types {{ text/event-stream json; }}
+        limit_rate 1000;
+        try_files /large.json =404;
+    }}
 }}
 """
+GZIP: dict[str, str] = {"Accept-Encoding": "gzip, br"}
 
 
 def _compose_config(directory: Path) -> list[str]:
@@ -96,6 +96,8 @@ def nginx(
     directory: Path = tmp_path_factory.mktemp("nginx")
     arguments: list[str] = request.param(directory)
     (directory / "mock_api.conf").write_text(MOCK_API)
+    (directory / "large.json").write_text(LARGE_BODY)
+    directory.chmod(0o755)  # The nginx workers are another user.
     container: str = f"nginx-compression-{uuid4().hex}"
     hosts: list[str] = [
         argument
@@ -130,38 +132,58 @@ def nginx(
 
 
 def _get(
-    address: str, path: str, headers: dict[str, str] | None = None
+    address: str,
+    path: str,
+    headers: dict[str, str] | None = None,
+    method: str = "GET",
 ) -> http.client.HTTPResponse:
-    connection = http.client.HTTPConnection(address, timeout=5)
-    connection.request("GET", path, headers=headers or {})
+    connection = http.client.HTTPConnection(address, timeout=10)
+    connection.request(method, path, headers=headers or {})
     return connection.getresponse()
 
 
 # A proxy in front of nginx, such as a CDN, sends Via.
 @pytest.mark.parametrize("proxy_headers", [{}, {"Via": "1.1 cdn"}])
-@pytest.mark.parametrize("path", ["/api/persona", "/openapi.json"])
-def test_large_json_is_compressed(
+@pytest.mark.parametrize(
+    "path", ["/persona", "/manage/users?page=1", "/chat/get-chat-session/a?limit=20"]
+)
+def test_listed_route_is_compressed(
     nginx: str, path: str, proxy_headers: dict[str, str]
 ) -> None:
-    response = _get(nginx, path, {"Accept-Encoding": "gzip", **proxy_headers})
+    response = _get(nginx, f"/api{path}", {**GZIP, **proxy_headers})
 
+    assert response.headers["X-Upstream-Uri"] == path
     assert response.headers["Content-Encoding"] == "gzip"
     assert response.headers["Vary"] == "Accept-Encoding"
-    assert response.headers["ETag"] == 'W/"tag"'
     assert gzip.decompress(response.read()).decode() == LARGE_BODY
 
 
-def test_not_modified_matches_the_compressed_response(nginx: str) -> None:
-    accept = {"Accept-Encoding": "gzip"}
-    response = _get(nginx, "/api/preview", accept)
-    etag = response.headers["ETag"]
-    not_modified = _get(nginx, "/api/preview", {**accept, "If-None-Match": etag})
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/manage/credential",
+        "/manage/admin/user-group",
+        "/manage/admin/connector/status",
+        "/admin/llm/provider",
+        "/user/pats",
+        "/auth/mobile/refresh",
+        "/oauth-provider/consent?request=a",
+        # Below or beside a listed route.
+        "/persona/1",
+        "/users/a",
+        "/chat/get-chat-session/a/b",
+        "/chat/file/a",
+        # A listed route with a small answer.
+        "/persona?small=1",
+    ],
+)
+def test_other_answer_is_not_compressed(nginx: str, path: str) -> None:
+    response = _get(nginx, f"/api{path}", GZIP)
 
-    assert response.headers["Content-Encoding"] == "gzip"
-    assert not_modified.status == 304
-    assert not_modified.headers["ETag"] == etag
-    for headers in (response.headers, not_modified.headers):
-        assert "Accept-Encoding" in ", ".join(headers.get_all("Vary", []))
+    assert response.status == 200
+    assert response.headers["X-Upstream-Uri"] == path
+    assert response.headers["Content-Encoding"] is None
+    assert response.headers["Content-Length"] == str(len(response.read()))
 
 
 def test_client_without_gzip_gets_plain_json(nginx: str) -> None:
@@ -172,27 +194,41 @@ def test_client_without_gzip_gets_plain_json(nginx: str) -> None:
     assert response.read().decode() == LARGE_BODY
 
 
-@pytest.mark.parametrize(
-    "path, upstream_uri",
-    [
-        ("/api/small", "/small"),
-        ("/api/stream", "/stream"),
-        ("/api/csv", "/csv"),
-        ("/api/auth/mobile/refresh", "/auth/mobile/refresh"),
-        ("/api/oauth-provider/consent?request=a", "/oauth-provider/consent?request=a"),
-    ],
-)
-def test_response_is_not_compressed(nginx: str, path: str, upstream_uri: str) -> None:
-    response = _get(nginx, path, {"Accept-Encoding": "gzip"})
-
-    assert response.status == 200
-    assert response.headers["X-Upstream-Uri"] == upstream_uri
-    assert response.headers["Content-Encoding"] is None
-    assert response.headers["Content-Length"] == str(len(response.read()))
-
-
 def test_encoded_response_is_not_compressed_again(nginx: str) -> None:
-    response = _get(nginx, "/api/encoded", {"Accept-Encoding": "gzip, br"})
+    response = _get(nginx, "/api/persona?encoded=1", GZIP)
 
     assert response.headers.get_all("Content-Encoding") == ["br"]
     assert response.read().decode() == LARGE_BODY
+
+
+def test_stream_is_not_buffered_or_compressed(nginx: str) -> None:
+    response = _get(nginx, "/api/chat/send-chat-message", GZIP)
+    first: bytes = response.read1()
+
+    assert response.headers["Content-Type"] == "text/event-stream"
+    assert response.headers["Content-Encoding"] is None
+    assert 0 < len(first) < len(LARGE_BODY)
+    assert (first + response.read()).decode() == LARGE_BODY
+
+
+@pytest.mark.parametrize("path", ["/api/persona", "/api/chat/file/a"])
+def test_head_and_range_pass_through(nginx: str, path: str) -> None:
+    head = _get(nginx, path, GZIP, method="HEAD")
+    part = _get(nginx, path, {**GZIP, "Range": "bytes=0-9"})
+
+    assert head.status == 200
+    assert head.headers["Content-Encoding"] is None
+    assert head.headers["Content-Length"] == str(len(LARGE_BODY))
+    assert part.status == 206
+    assert part.headers["Content-Encoding"] is None
+    assert part.headers["Content-Range"] == f"bytes 0-9/{len(LARGE_BODY)}"
+    assert part.read().decode() == LARGE_BODY[:10]
+
+
+def test_file_keeps_its_strong_etag(nginx: str) -> None:
+    etag = _get(nginx, "/api/chat/file/a", GZIP).headers["ETag"]
+    not_modified = _get(nginx, "/api/chat/file/a", {**GZIP, "If-None-Match": etag})
+
+    assert not etag.startswith("W/")
+    assert not_modified.status == 304
+    assert not_modified.headers["ETag"] == etag

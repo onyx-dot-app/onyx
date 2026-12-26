@@ -21,8 +21,8 @@ annotations:
       image: docker.io/onyxdotapp/onyx-backend:latest
   artifacthub.io/changes: |
     - kind: changed
-      description: The bundled NGINX compresses the JSON responses of the API
-        with gzip. The controller pods restart once.
+      description: The bundled NGINX compresses the large JSON responses of
+        the API that hold no credentials. The controller pods restart once.
 dependencies:
   # Helm uses the first condition path that exists: `postgresqlOperator.enabled`
   # is unset by default, so this falls through to `postgresql.enabled`. Set it

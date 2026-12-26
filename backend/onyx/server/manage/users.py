@@ -111,7 +111,6 @@ from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.serving import (
     INLINE_SAFE_IMAGE_MIME_TYPES,
     RESPONSE_POLICY_VERSION,
-    client_has_etag,
     resolve_inline_disposition,
 )
 from onyx.file_store.staging import delete_files_best_effort
@@ -1683,7 +1682,7 @@ def get_user_profile_image(
         "ETag": etag,
         "Vary": "Cookie",
     }
-    if client_has_etag(request, etag):
+    if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=cache_headers)
 
     media_type, security_headers = resolve_inline_disposition(
