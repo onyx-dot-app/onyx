@@ -55,6 +55,7 @@ from onyx.db.models import (
 from onyx.db.notification import create_notification
 from onyx.db.permissions import SKIP_USER_PERMISSIONS
 from onyx.db.persona_sharing import (
+    get_own_share_permissions,
     get_persona_access_level,
     get_user_group_ids_for_user,
     persona_ownership_is_vacant,
@@ -1082,15 +1083,18 @@ def get_minimal_persona_snapshots_for_user(
         # eager-load it so stamping the page's permissions isn't an N+1.
         selectinload(Persona.groups),
         selectinload(Persona.owner_group),
-        selectinload(Persona.user_shares),
-        selectinload(Persona.group_shares),
     )
     results = db_session.scalars(stmt).all()
     user_group_ids = get_user_group_ids_for_user(db_session, user.id)
+    own_share_permissions = get_own_share_permissions(
+        db_session, user.id, user_group_ids, [persona.id for persona in results]
+    )
     snapshots = [
         MinimalPersonaSnapshot.from_model(
             persona,
-            user_permission=get_persona_access_level(persona, user, user_group_ids),
+            user_permission=get_persona_access_level(
+                persona, user, user_group_ids, own_share_permissions.get(persona.id, ())
+            ),
             include_owner_email=_user_may_view_persona_owner_email(user, persona),
         )
         for persona in results
@@ -1231,16 +1235,19 @@ def get_minimal_persona_snapshots_paginated(
         # eager-load it so stamping the page's permissions isn't an N+1.
         selectinload(Persona.groups),
         selectinload(Persona.owner_group),
-        selectinload(Persona.user_shares),
-        selectinload(Persona.group_shares),
     )
 
     results = db_session.scalars(stmt).all()
     user_group_ids = get_user_group_ids_for_user(db_session, user.id)
+    own_share_permissions = get_own_share_permissions(
+        db_session, user.id, user_group_ids, [persona.id for persona in results]
+    )
     snapshots = [
         MinimalPersonaSnapshot.from_model(
             persona,
-            user_permission=get_persona_access_level(persona, user, user_group_ids),
+            user_permission=get_persona_access_level(
+                persona, user, user_group_ids, own_share_permissions.get(persona.id, ())
+            ),
             include_owner_email=_user_may_view_persona_owner_email(user, persona),
         )
         for persona in results
