@@ -857,16 +857,16 @@ def delete_all_chat_sessions_for_user(
     from the search index after this commits."""
     user_id = user.id
 
-    chat_sessions = (
-        db_session.query(ChatSession)
-        .filter(
+    # No ChatSession objects: the bulk writes below compare each loaded one with
+    # each id.
+    chat_sessions = db_session.execute(
+        select(ChatSession.id, ChatSession.deleted).where(
             ChatSession.user_id == user_id,
             ChatSession.onyxbot_flow.is_(False),
             not_a_scheduled_run_chat(),
             ChatSession.spawned_by_message_id.is_(None),
         )
-        .all()
-    )
+    ).all()
     chat_session_ids = [chat_session.id for chat_session in chat_sessions]
     newly_deleted_ids = [
         chat_session.id for chat_session in chat_sessions if not chat_session.deleted
