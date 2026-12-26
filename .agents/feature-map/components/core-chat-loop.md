@@ -336,12 +336,12 @@ termination grace period is much shorter, so it ends running turns first
    session before file loading. Cloud infrastructure drops idle connections
    during long runs.
    The preparation and `tools/tool_constructor.py:construct_tools` hold one
-   session while they open a second. They wait in
+   session while they open more. They wait in
    `db/engine/sql_engine.py:nested_session_slot` first, or a burst of turns
    takes the whole pool and each turn waits for another until the timeout. Each
-   engine has its own slots (`db/engine/session_slots.py`), half as many as
-   its pool has connections. A Stop ends the wait of `construct_tools`. A
-   handed-over turn renews its admission while it waits.
+   engine has its own slots (`db/engine/session_slots.py`), given in the order
+   of the waiters. A Stop ends the wait of `construct_tools`. A handed-over turn
+   and an agent host renew their admission while they wait.
 5. `presentation-does-not-drive-execution` **Rendering never drives execution.**
    Runtime state owns model and tool progress. `ResponsePresenter` and
    `chat/renderer.py:MessageRenderer` only read events and saved steps to make

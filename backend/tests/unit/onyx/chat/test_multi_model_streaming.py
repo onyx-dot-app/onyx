@@ -669,6 +669,55 @@ class TestRunModels:
                 published.is_retryable,
             ) == (message, "AGENT_EXECUTION_FAILED", False)
 
+    def test_a_stop_before_a_resume_continues_is_not_a_failure(self) -> None:
+        """A Stop while the resumed turn waits to build its tools ends the
+        response as a Stop of the parked response does: cancelled by the user,
+        with no error on the stream and no other start."""
+        setup = _make_setup(n_models=1)
+        setup.resumed_response_id = setup.responses[0].message_id
+        turns: list[ChatTurnExecution] = []
+        build_turn = ChatTurnExecution.__init__
+
+        def tracked(turn: ChatTurnExecution, *args: Any, **kwargs: Any) -> None:
+            build_turn(turn, *args, **kwargs)
+            turns.append(turn)
+
+        def stop_while_waiting(**kwargs: Any) -> list[Any]:
+            [turn] = turns
+            turn._stopped_by_user = True
+            turn.cancellation.cancel("user")
+            kwargs["wait_check"]()
+            raise AssertionError("The check ends the wait")
+
+        with (
+            patch_execution(),
+            patch.object(ChatTurnExecution, "__init__", tracked),
+            patch(
+                "onyx.chat.execution.construct_tools", side_effect=stop_while_waiting
+            ),
+            patch("onyx.chat.execution.cancel_parked_response") as cancel,
+            patch("onyx.chat.execution.fail_suspended_response") as fail,
+        ):
+            reader = start_chat_turn(
+                setup, MagicMock(), dispatch_pending_messages=MagicMock()
+            )
+            try:
+                packets = list(reader)
+            finally:
+                reader.close()
+
+        fail.assert_not_called()
+        [call] = cancel.call_args_list
+        assert call.args[2] == setup.resumed_response_id
+        assert call.args[3].kind == RunFailureKind.STOPPED_BY_USER
+        assert not [p for p in packets if isinstance(p, StreamingError)]
+        stops = [
+            p.obj
+            for p in packets
+            if isinstance(p, Packet) and isinstance(p.obj, OverallStop)
+        ]
+        assert [stop.stop_reason for stop in stops] == ["user_cancelled"]
+
     def test_a_stop_during_a_resume_keeps_its_replay(self) -> None:
         """A Stop while a resumed turn replays the saved response drops only
         new output: the replay and its end reach the stream and its buffer, so

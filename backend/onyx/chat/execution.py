@@ -19,6 +19,7 @@ from onyx.agents.models import (
     RunFailureKind,
     RunState,
     RunStatus,
+    cancellation_failure,
 )
 from onyx.agents.runtime import Agent, Run, RunFailed
 from onyx.browser_extension.relay import ChromeBrowser
@@ -57,6 +58,7 @@ from onyx.chat.restoration import restore_chat_agent, restore_subagent
 from onyx.chat.run_store import (
     RETRYABLE_START_ERRORS,
     ChatRunStore,
+    cancel_parked_response,
     fail_suspended_response,
     resume_failure,
 )
@@ -84,7 +86,12 @@ from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.models import ApprovalMode
-from onyx.llm.cancellation import CancellationSignal, cancellation_scope
+from onyx.llm.cancellation import (
+    AgentCancelled,
+    CancellationSignal,
+    cancellation_scope,
+    check_cancelled,
+)
 from onyx.llm.factory import (
     get_auto_approval_client,
     get_search_selection_llm,
@@ -945,6 +952,16 @@ class ChatTurnExecution:
                         # release dispatches it again after a backoff.
                         self._resume_deferred = True
                         persistence.report_worker_failure(failure)
+                    elif isinstance(failure, AgentCancelled):
+                        # A Stop before the run continued ends the response as
+                        # a Stop of the parked response does.
+                        cancel_parked_response(
+                            self.setup.cache,
+                            get_current_tenant_id(),
+                            resumed_id,
+                            cancellation_failure(cancellation.reason or "requested"),
+                        )
+                        persistence.report_stopped()
                     else:
                         # The response ends as failed, so no later dispatch
                         # tries it again. The stream shows the saved failure.
@@ -1175,6 +1192,8 @@ def host_agent_work(
                 0,
                 CancellationSignal(),
                 load_settings().auto_detect_search_filters is not False,
+                # No control thread renews the admission of a host yet.
+                wait_check=setup.admission.refresh_while_waiting,
             )
             store, _ = bind_run_store(
                 setup,
@@ -1248,6 +1267,7 @@ def construct_chat_tools(
     response_index: int,
     cancellation: CancellationSignal,
     auto_detect_search_filters: bool,
+    wait_check: Callable[[], None] = check_cancelled,
 ) -> tuple[list[Tool], SandboxTurn | None, ToolHookAttacher | None]:
     """The configured tools of one response, the sandbox turn that its
     root agent's runs end (its on_drained hook) when the turn offers the
@@ -1296,6 +1316,7 @@ def construct_chat_tools(
             tool_options=setup.new_msg_req.tool_options,
             search_usage_forcing_setting=setup.search_params.search_usage,
             approval_mode=setup.approval_mode,
+            wait_check=wait_check,
         )
         # A restricted API key's turn gets the agent's search tool and
         # nothing else: none of the tools below and no sandbox. The plugin
