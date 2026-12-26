@@ -5,7 +5,6 @@ session like tenant usage. Read-path helpers still run against in-memory SQLite
 seeded with ORM inserts."""
 
 import datetime
-import logging
 import sqlite3
 from collections.abc import Generator
 from typing import cast
@@ -13,7 +12,6 @@ from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
-from cachetools import TTLCache
 from sqlalchemy import Table, create_engine, event, text
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.dialects.postgresql import JSONB as PGJSONB
@@ -23,62 +21,59 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session, sessionmaker
 
-import onyx.db.user_usage as user_usage_module
+from onyx.configs.constants import TokenRateLimitPeriod
 from onyx.db.enums import SystemUsageAttribution, UsageActorKind
 from onyx.db.llm_usage import LLMUsageRecord
 from onyx.db.models import (
-    TokenRateLimit,
-    TokenRateLimitScope,
     User__UserGroup,
     UserUsage,
 )
 from onyx.db.user_usage import (
     DELETED_USER_EXPORT_EMAIL,
-    TokenUsageBucket,
+    ModelUsageBucket,
     UserUsageByDay,
-    cost_budget_limits,
-    get_cost_window_start,
     get_group_cost_cents_since,
-    get_group_token_buckets_since,
-    get_token_window_start,
+    get_model_usage_buckets_since,
+    get_period_window_reset,
+    get_period_window_start,
     get_total_cost_cents_buckets_since,
     get_total_cost_cents_since,
-    get_total_token_buckets_since,
     get_usage_export,
-    get_usage_reset_window_start,
-    get_user_cost_cents_buckets_since,
     get_user_cost_cents_in_window,
     get_user_cost_cents_since,
-    get_user_token_buckets_since,
     get_user_usage_by_day_and_model,
-    normalize_token_period_hours,
     record_user_usage,
 )
 
 
-def test_token_periods_use_whole_utc_days() -> None:
-    now = datetime.datetime(2026, 7, 21, 13, 30, tzinfo=datetime.timezone.utc)
+@pytest.mark.parametrize(
+    ("period", "start", "reset"),
+    [
+        (
+            TokenRateLimitPeriod.DAILY,
+            datetime.datetime(2026, 12, 23, tzinfo=datetime.timezone.utc),
+            datetime.datetime(2026, 12, 24, tzinfo=datetime.timezone.utc),
+        ),
+        (
+            TokenRateLimitPeriod.WEEKLY,
+            datetime.datetime(2026, 12, 21, tzinfo=datetime.timezone.utc),
+            datetime.datetime(2026, 12, 28, tzinfo=datetime.timezone.utc),
+        ),
+        (
+            TokenRateLimitPeriod.MONTHLY,
+            datetime.datetime(2026, 12, 1, tzinfo=datetime.timezone.utc),
+            datetime.datetime(2027, 1, 1, tzinfo=datetime.timezone.utc),
+        ),
+    ],
+)
+def test_period_windows_use_utc_calendar_periods(
+    period: TokenRateLimitPeriod, start: datetime.datetime, reset: datetime.datetime
+) -> None:
+    # Wednesday; the week starts Monday and December rolls into the next year.
+    now = datetime.datetime(2026, 12, 23, 13, 30, tzinfo=datetime.timezone.utc)
 
-    assert normalize_token_period_hours(1) == 24
-    assert normalize_token_period_hours(24) == 24
-    assert normalize_token_period_hours(25) == 48
-    assert get_token_window_start(now, 24) == datetime.datetime(
-        2026, 7, 21, tzinfo=datetime.timezone.utc
-    )
-    assert get_token_window_start(now, 48) == datetime.datetime(
-        2026, 7, 20, tzinfo=datetime.timezone.utc
-    )
-
-
-def test_cost_windows_use_fixed_utc_calendar_periods() -> None:
-    now = datetime.datetime(2026, 7, 21, 13, 30, tzinfo=datetime.timezone.utc)
-
-    assert get_cost_window_start(now, 24) == datetime.datetime(
-        2026, 7, 21, tzinfo=datetime.timezone.utc
-    )
-    assert get_cost_window_start(now, 168) == datetime.datetime(
-        2026, 7, 20, tzinfo=datetime.timezone.utc
-    )
+    assert get_period_window_start(now, period) == start
+    assert get_period_window_reset(now, period) == reset
 
 
 @compiles(PGUUID, "sqlite")
@@ -203,6 +198,7 @@ class TestRecordUserUsage:
                 model="claude-3",
                 flow="CHAT",
                 provider="anthropic",
+                model_configuration_id=None,
                 input_tokens=100,
                 output_tokens=50,
                 cache_read_tokens=10,
@@ -234,6 +230,7 @@ class TestRecordUserUsage:
                 model="model-a",
                 flow="CHAT",
                 provider=None,
+                model_configuration_id=None,
                 input_tokens=10,
                 output_tokens=5,
                 cache_read_tokens=0,
@@ -259,6 +256,7 @@ class TestRecordUserUsage:
                 model="model-a",
                 flow="CHAT",
                 provider="openai",
+                model_configuration_id=None,
                 input_tokens=10,
                 output_tokens=5,
                 cache_read_tokens=0,
@@ -550,21 +548,57 @@ class TestTotalCostSince:
         assert get_total_cost_cents_since(db_session, w2) == pytest.approx(9.0)
 
 
-class TestUserCostBucketsSince:
-    def test_returns_per_window_totals(self, db_session: Session) -> None:
+def _totals(
+    buckets: list[ModelUsageBucket],
+) -> dict[datetime.datetime, tuple[int, float]]:
+    """Tokens and cents per window, over every model."""
+    totals: dict[datetime.datetime, tuple[int, float]] = {}
+    for bucket in buckets:
+        tokens, cost = totals.get(bucket.window_start, (0, 0.0))
+        totals[bucket.window_start] = (
+            tokens + bucket.tokens,
+            cost + bucket.cost_cents,
+        )
+    return totals
+
+
+class TestModelUsageBucketsSince:
+    def test_user_usage_per_window(self, db_session: Session) -> None:
         user_id = str(uuid4())
         other = str(uuid4())
         w1 = datetime.datetime(2026, 6, 1, tzinfo=datetime.timezone.utc)
         w2 = datetime.datetime(2026, 6, 8, tzinfo=datetime.timezone.utc)
-        _seed_usage(db_session, user_id, "m", "CHAT", None, 1, 1, 0, 3.0, w1)
-        _seed_usage(db_session, user_id, "n", "CHAT", None, 1, 1, 0, 5.0, w1)
+        _seed_usage(db_session, user_id, "m", "CHAT", None, 100, 20, 80, 3.0, w1)
+        _seed_usage(db_session, user_id, "n", "CHAT", None, 50, 10, 0, 5.0, w1)
         _seed_usage(db_session, user_id, "m", "CHAT", None, 1, 1, 0, 9.0, w2)
-        _seed_usage(db_session, other, "m", "CHAT", None, 1, 1, 0, 99.0, w1)
+        _seed_usage(db_session, other, "m", "CHAT", None, 999, 1, 0, 99.0, w1)
 
-        buckets = dict(get_user_cost_cents_buckets_since(db_session, user_id, w1))
-        assert buckets[w1] == pytest.approx(8.0)
-        assert buckets[w2] == pytest.approx(9.0)
-        assert sum(c for ws, c in buckets.items() if ws >= w2) == pytest.approx(9.0)
+        usage = get_model_usage_buckets_since(db_session, w1, None, user_id=user_id)
+        # Tokens are provider input + output; cache reads are not added again.
+        assert _totals(usage[None]) == {
+            w1: (180, pytest.approx(8.0)),
+            w2: (2, pytest.approx(9.0)),
+        }
+
+    def test_workspace_usage_includes_system_usage(self, db_session: Session) -> None:
+        window = datetime.datetime(2026, 6, 1, tzinfo=datetime.timezone.utc)
+        _seed_usage(
+            db_session, str(uuid4()), "m", "CHAT", None, 100, 20, 0, 1.0, window
+        )
+        _seed_system_usage(
+            db_session, window, input_tokens=50, output_tokens=10, cost_cents=4.0
+        )
+        _seed_system_usage(
+            db_session,
+            window,
+            input_tokens=10,
+            output_tokens=5,
+            cost_cents=1.0,
+            attribution=SystemUsageAttribution.UNATTRIBUTED,
+        )
+
+        usage = get_model_usage_buckets_since(db_session, window, None)
+        assert _totals(usage[None]) == {window: (195, pytest.approx(6.0))}
 
 
 class TestTotalCostBucketsSince:
@@ -589,50 +623,6 @@ class TestTotalCostBucketsSince:
         assert dict(get_total_cost_cents_buckets_since(db_session, window))[
             window
         ] == pytest.approx(4.0)
-
-
-class TestTokenBuckets:
-    def test_user_tokens_are_provider_input_plus_output(
-        self, db_session: Session
-    ) -> None:
-        user_id, other_id = str(uuid4()), str(uuid4())
-        window = datetime.datetime(2026, 6, 1, tzinfo=datetime.timezone.utc)
-        _seed_usage(db_session, user_id, "m", "CHAT", None, 100, 20, 80, 1.0, window)
-        _seed_usage(db_session, user_id, "n", "CHAT", None, 50, 10, 0, 1.0, window)
-        _seed_usage(db_session, other_id, "m", "CHAT", None, 999, 1, 0, 1.0, window)
-
-        assert get_user_token_buckets_since(db_session, user_id, window) == [
-            TokenUsageBucket(window_start=window, tokens=180)
-        ]
-
-    def test_total_tokens_sum_across_users(self, db_session: Session) -> None:
-        window = datetime.datetime(2026, 6, 1, tzinfo=datetime.timezone.utc)
-        _seed_usage(
-            db_session, str(uuid4()), "m", "CHAT", None, 100, 20, 0, 1.0, window
-        )
-        _seed_usage(db_session, str(uuid4()), "m", "CHAT", None, 50, 10, 0, 1.0, window)
-
-        assert get_total_token_buckets_since(db_session, window) == [
-            TokenUsageBucket(window_start=window, tokens=180)
-        ]
-
-    def test_total_tokens_include_system_usage(self, db_session: Session) -> None:
-        window = datetime.datetime(2026, 6, 1, tzinfo=datetime.timezone.utc)
-        _seed_system_usage(
-            db_session, window, input_tokens=50, output_tokens=10, cost_cents=1.0
-        )
-        _seed_system_usage(
-            db_session,
-            window,
-            input_tokens=10,
-            output_tokens=5,
-            cost_cents=1.0,
-            attribution=SystemUsageAttribution.UNATTRIBUTED,
-        )
-
-        assert get_total_token_buckets_since(db_session, window) == [
-            TokenUsageBucket(window_start=window, tokens=75)
-        ]
 
 
 @pytest.fixture
@@ -667,7 +657,7 @@ class TestGroupCostSince:
 
         assert get_group_cost_cents_since(s, 10, window) == pytest.approx(7.0)
 
-    def test_token_buckets_sum_group_members(
+    def test_model_usage_sums_group_members(
         self, db_session_with_groups: Session
     ) -> None:
         session = db_session_with_groups
@@ -678,50 +668,8 @@ class TestGroupCostSince:
         _seed_usage(session, member, "m", "CHAT", None, 100, 25, 0, 1.0, window)
         _seed_usage(session, outsider, "m", "CHAT", None, 999, 1, 0, 1.0, window)
 
-        assert get_group_token_buckets_since(session, [10], window) == {
-            10: [TokenUsageBucket(window_start=window, tokens=125)]
-        }
-
-
-def test_usage_reset_window_start_skips_legacy_cost_period() -> None:
-    """An unsupported stored cost period is skipped instead of raising."""
-    now = datetime.datetime(2026, 8, 12, 15, tzinfo=datetime.timezone.utc)
-    legacy = TokenRateLimit(
-        enabled=True,
-        token_budget=None,
-        cost_budget_cents=100.0,
-        period_hours=2136,
-        scope=TokenRateLimitScope.GLOBAL,
-    )
-    assert get_usage_reset_window_start(now, [legacy]) == datetime.datetime(
-        2026, 8, 12, tzinfo=datetime.timezone.utc
-    )
-
-
-def test_invalid_cost_period_warning_is_rate_limited(
-    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(
-        user_usage_module,
-        "_invalid_cost_budget_warning_cache",
-        TTLCache(maxsize=10, ttl=300),
-    )
-    legacy = TokenRateLimit(
-        id=1,
-        enabled=True,
-        token_budget=None,
-        cost_budget_cents=100.0,
-        period_hours=2136,
-        scope=TokenRateLimitScope.GLOBAL,
-    )
-
-    with caplog.at_level(logging.WARNING):
-        assert cost_budget_limits([legacy]) == []
-        assert cost_budget_limits([legacy]) == []
-
-    warnings = [
-        record
-        for record in caplog.records
-        if "Skipping cost budget" in record.getMessage()
-    ]
-    assert len(warnings) == 1
+        usage = get_model_usage_buckets_since(
+            session, window, None, user_group_ids=[10]
+        )
+        assert list(usage) == [10]
+        assert _totals(usage[10]) == {window: (125, pytest.approx(1.0))}

@@ -1,0 +1,75 @@
+import { render, screen, waitFor } from "@tests/setup/test-utils";
+import { mockFetch } from "@tests/setup/integrationTestUtils";
+import CustomizeSidebarContent from "@/sections/customize/CustomizeSidebarContent";
+import { customFixture } from "@/lib/skills/__fixtures__/picker";
+import messages from "@/i18n/messages/en.json";
+
+const tabs = messages.customize.tabs;
+
+jest.mock("next/navigation", () => ({
+  ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
+    "@tests/setup/mocks/nextNavigation"
+  ).nextNavigationMock,
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+jest.mock("@/providers/UserProvider", () => ({
+  useUser: () => ({
+    user: { id: "user-me", email: "me@example.com" },
+    isAdmin: false,
+  }),
+}));
+
+afterEach(() => jest.restoreAllMocks());
+
+function mockSkills() {
+  return mockFetch({
+    "/api/integrations/catalog": [],
+    "/api/plugins/chat-skills": [],
+    "/api/plugins": {
+      builtins: [],
+      customs: [customFixture({ id: "notes", name: "meeting-notes" })],
+    },
+  });
+}
+
+test("the sidebar is navigation only: one link per tab, the open one selected", async () => {
+  window.history.replaceState(null, "", "/app/customize/skills/notes");
+  mockSkills();
+  render(<CustomizeSidebarContent />);
+
+  const skills = screen.getByRole("link", { name: tabs.skills });
+  expect(skills).toHaveAttribute("href", "/app/customize/skills");
+  expect(skills).toHaveAttribute("aria-current", "true");
+  expect(screen.getByRole("link", { name: tabs.integrations })).toHaveAttribute(
+    "href",
+    "/app/customize/integrations"
+  );
+  expect(screen.getByRole("link", { name: tabs.plugins })).toHaveAttribute(
+    "href",
+    "/app/customize/plugins"
+  );
+  // No item of the tab is listed.
+  expect(await screen.findAllByRole("link")).toHaveLength(3);
+  expect(
+    screen.queryByRole("link", { name: "meeting-notes" })
+  ).not.toBeInTheDocument();
+});
+
+test("the sidebar warms the integration catalog only after a list loads", async () => {
+  window.history.replaceState(null, "", "/app");
+  const requests = mockSkills();
+  const view = render(<CustomizeSidebarContent />);
+  expect(requests).not.toHaveBeenCalled();
+
+  window.history.replaceState(null, "", "/app/customize/skills");
+  view.rerender(<CustomizeSidebarContent />);
+  expect(requests.mock.calls.map(([url]) => url)).not.toContain(
+    "/api/integrations/catalog"
+  );
+  await waitFor(() =>
+    expect(requests.mock.calls.map(([url]) => url)).toContain(
+      "/api/integrations/catalog"
+    )
+  );
+});

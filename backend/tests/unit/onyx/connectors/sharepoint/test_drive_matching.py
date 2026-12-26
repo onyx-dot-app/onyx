@@ -100,6 +100,7 @@ def _fake_get_delta_page(
     drive_id: str,  # noqa: ARG001
     page_url: str,  # noqa: ARG001
     allow_full_resync: bool,  # noqa: ARG001
+    select_fields: str,  # noqa: ARG001
 ) -> DriveDeltaFetchResult:
     return _delta_fetch_result(_SAMPLE_ITEM)
 
@@ -172,6 +173,7 @@ def test_load_from_checkpoint_maps_drive_name(monkeypatch: pytest.MonkeyPatch) -
         treat_sharing_link_as_public: bool = False,  # noqa: ARG001
         raw_file_callback: Any = None,  # noqa: ARG001
         permission_cache: Any = None,  # noqa: ARG001
+        inherited_access: Any = None,  # noqa: ARG001
     ) -> Document:
         captured_drive_names.append(drive.display_name)
         return Document(
@@ -312,8 +314,6 @@ def test_resolve_drive_personal_prefers_type_over_name_collision() -> None:
     """A uniquely-typed primary drive wins even if another library reuses a name."""
     # Localized primary drive name so resolution must rely on driveType.
     primary = _drive("Mon lecteur OneDrive", drive_type="business")
-    # An extra library that happens to carry a fallback OneDrive name but is not
-    # the user's primary drive.
     extra_library = _drive("OneDrive", drive_type="documentLibrary")
 
     result = _resolve_personal([extra_library, primary])
@@ -331,7 +331,6 @@ def test_resolve_drive_personal_ambiguous_raises() -> None:
         _resolve_personal([first, second])
 
 
-# SharePoint strips "&" from the library URL, so "R&D Library" lives at "RD Library".
 _STRIPPED_URL_DRIVE = _drive("R&D Library", url_name="RD Library")
 _DOCUMENTS_SITE = SiteDescriptor(
     url="https://example.sharepoint.com/sites/sample",

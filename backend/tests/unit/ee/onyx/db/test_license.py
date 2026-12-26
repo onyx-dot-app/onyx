@@ -24,7 +24,6 @@ class TestGetLicense:
         mock_session = MagicMock()
         mock_license = License(id=1, license_data="test_data")
 
-        # Mock the query chain
         mock_session.execute.return_value.scalars.return_value.first.return_value = (
             mock_license
         )
@@ -55,7 +54,6 @@ class TestUpsertLicense:
 
         upsert_license(mock_session, "new_license_data")
 
-        # Verify add was called with a License object
         mock_session.add.assert_called_once()
         added_license = mock_session.add.call_args[0][0]
         assert isinstance(added_license, License)
@@ -74,7 +72,6 @@ class TestUpsertLicense:
 
         upsert_license(mock_session, "updated_license_data")
 
-        # Verify the existing license was updated
         assert existing_license.license_data == "updated_license_data"
         mock_session.add.assert_not_called()  # Should not add new
         mock_session.commit.assert_called_once()
@@ -150,16 +147,6 @@ class TestCheckSeatAvailabilitySelfHosted:
         assert result.error_message is not None
         assert "10 of 10" in result.error_message
 
-    @patch("ee.onyx.db.license.get_used_seats", return_value=10)
-    @patch("ee.onyx.db.license.get_license_metadata")
-    def test_exactly_at_capacity_allows_no_more(
-        self, mock_meta: MagicMock, _mock_used: MagicMock
-    ) -> None:
-        """Filling to 100% is allowed; exceeding is not."""
-        mock_meta.return_value = _make_license_metadata(seats=10)
-        result = check_seat_availability(MagicMock(), seats_needed=1)
-        assert result.available is False
-
     @patch("ee.onyx.db.license.get_used_seats", return_value=9)
     @patch("ee.onyx.db.license.get_license_metadata")
     def test_filling_to_capacity_is_allowed(
@@ -230,12 +217,10 @@ class TestGetUsedSeatsAccountTypeFiltering:
         result = get_used_seats()
 
         assert result == 5
-        # Inspect the compiled query to verify account_type filter
         call_args = mock_session.execute.call_args
         query = call_args[0][0]
         compiled = str(query.compile(compile_kwargs={"literal_binds": True}))
         assert "SERVICE_ACCOUNT" in compiled
-        # BOT should NOT be excluded
         assert "BOT" not in compiled
 
     @patch("ee.onyx.db.license.MULTI_TENANT", False)

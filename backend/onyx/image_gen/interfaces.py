@@ -23,6 +23,8 @@ class ImageGenerationProviderCredentials(BaseModel):
     api_base: str | None = None
     api_version: str | None = None
     deployment_name: str | None = None
+    # The model behind an aliased deployment; decides model capabilities.
+    base_model: str | None = None
     custom_config: dict[str, str] | None = None
 
 
@@ -68,7 +70,7 @@ class ImageGenerationProvider(abc.ABC):
         Given credentials, builds an instance of the provider.
         Should NOT be called directly - use build_from_credentials instead.
 
-        AssertionError if credentials are invalid.
+        Raises ImageProviderCredentialsError if credentials are invalid.
         """
         raise NotImplementedError("build_from_credentials not implemented")
 

@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from ee.onyx.external_permissions.azure_datalake.capability_checks import (
+    _GROUP_PROBE_MAX_PAGES,
     build_azure_datalake_doc_permission_sync_checks,
     build_azure_datalake_group_sync_checks,
 )
@@ -14,7 +15,6 @@ from ee.onyx.external_permissions.azure_datalake.connector import (
 )
 from ee.onyx.external_permissions.azure_datalake.group_sync import tenant_groups
 from onyx.access.models import ExternalAccess
-from onyx.access.utils import build_ext_group_name_for_onyx
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.azure_datalake.connector import AzureDataLakeConnector
 from onyx.connectors.azure_datalake.models import AzureDataLakePathPage
@@ -29,6 +29,7 @@ from onyx.connectors.exceptions import (
 )
 from onyx.connectors.microsoft_utils.entra import (
     EntraDirectoryObject,
+    EntraGroup,
     EntraPage,
     EntraUser,
 )
@@ -61,7 +62,7 @@ ACLS = {
 
 
 @pytest.mark.usefixtures("enable_ee")
-def test_slim_walk_names_bare_groups_on_files_and_prefixed_groups_on_nodes() -> None:
+def test_slim_walk_names_bare_groups_on_files_and_nodes() -> None:
     ops = fake_ops(ACLS)
     ops.list_paths_page.return_value = AzureDataLakePathPage(
         paths=[
@@ -90,10 +91,7 @@ def test_slim_walk_names_bare_groups_on_files_and_prefixed_groups_on_nodes() -> 
     assert document_access.external_user_group_ids == {GROUP_A, RBAC_GROUP}
     node_access = nodes[f"azure_datalake:{ACCOUNT}:{CONTAINER}:docs"].external_access
     assert node_access is not None
-    assert node_access.external_user_group_ids == {
-        build_ext_group_name_for_onyx(GROUP_A, DocumentSource.AZURE_DATALAKE),
-        build_ext_group_name_for_onyx(RBAC_GROUP, DocumentSource.AZURE_DATALAKE),
-    }
+    assert node_access.external_user_group_ids == {GROUP_A, RBAC_GROUP}
     container_access = nodes[f"azure_datalake:{ACCOUNT}:{CONTAINER}"].external_access
     assert container_access is not None
 
@@ -252,6 +250,47 @@ def test_one_group_with_hidden_members_does_not_fail_the_members_check() -> None
     _checks()["adls_graph_group_members"].run(
         _context(ops, {"authentication_method": "client_secret"})
     )
+
+
+def test_the_members_check_reads_groups_on_later_pages() -> None:
+    groups = fake_ops({}).list_groups().items
+    ops = _refusing_group({group.id for group in groups[:-1]})
+    pages: dict[str | None, EntraPage[EntraGroup]] = {
+        None: EntraPage[EntraGroup](items=groups[:-1], next_link="page-2"),
+        "page-2": EntraPage[EntraGroup](items=groups[-1:]),
+    }
+
+    def list_groups(
+        *,
+        next_link: str | None = None,
+        page_size: int,  # noqa: ARG001
+    ) -> EntraPage[EntraGroup]:
+        return pages[next_link]
+
+    ops.list_groups.side_effect = list_groups
+
+    output = _checks()["adls_graph_group_members"].run(
+        _context(ops, {"authentication_method": "client_secret"})
+    )
+
+    assert output is not None
+    assert output.summary == f"Read the members of {groups[-1].id}"
+
+
+def test_the_members_check_stops_at_the_group_page_limit() -> None:
+    groups = fake_ops({}).list_groups().items
+    ops = _refusing_group({group.id for group in groups})
+    ops.list_groups.side_effect = None
+    ops.list_groups.return_value = EntraPage[EntraGroup](
+        items=groups, next_link="next-page"
+    )
+
+    with pytest.raises(InsufficientPermissionsError):
+        _checks()["adls_graph_group_members"].run(
+            _context(ops, {"authentication_method": "client_secret"})
+        )
+
+    assert ops.list_groups.call_count == _GROUP_PROBE_MAX_PAGES
 
 
 def test_a_refusal_for_every_group_fails_the_members_check() -> None:

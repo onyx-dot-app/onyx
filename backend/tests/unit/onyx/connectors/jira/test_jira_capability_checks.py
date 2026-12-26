@@ -86,9 +86,6 @@ def _match_nothing(gateway: MagicMock) -> None:
     gateway.search_issues.return_value = []
 
 
-# --- jira_auth / jira_scoped_token_auth ---
-
-
 def test_auth_passes() -> None:
     result: CapabilityCheckResult = _run("jira_auth", _gateway(is_cloud=True))
     assert result.status == CapabilityCheckStatus.PASSED
@@ -230,9 +227,6 @@ def test_auth_is_incomplete_when_the_site_is_unreachable() -> None:
     assert result.status == CapabilityCheckStatus.INCOMPLETE
 
 
-# --- jira_projects_visible ---
-
-
 def test_projects_visible_fails_without_projects() -> None:
     gateway: MagicMock = _gateway(is_cloud=True)
     gateway.list_projects.return_value = []
@@ -256,9 +250,6 @@ def test_projects_visible_names_the_missing_scope() -> None:
     assert result.status == CapabilityCheckStatus.FAILED
     assert result.error_type == "InsufficientPermissionsError"
     assert "read:jira-work" in result.message
-
-
-# --- jira_configured_project ---
 
 
 def test_configured_project_applies_only_in_project_mode() -> None:
@@ -315,9 +306,6 @@ def test_whitespace_project_key_means_all_projects() -> None:
     _run("jira_issue_read", gateway, _config(project_key="   "))
 
     assert "project =" not in gateway.search_issue_ids.call_args.kwargs["jql"]
-
-
-# --- jira_jql_query ---
 
 
 @pytest.mark.parametrize("is_cloud", [True, False], ids=["cloud", "server"])
@@ -389,7 +377,8 @@ def test_jql_query_fails_when_it_matches_nothing(
     assert result.summary == "Query matches no issues"
 
 
-def test_jql_query_fails_when_the_matched_issue_is_not_returned() -> None:
+def test_jql_query_passes_when_the_matched_issue_is_not_returned() -> None:
+    """The query matched issues. The issue read check reports the fetch."""
     gateway: MagicMock = _gateway(is_cloud=True)
     gateway.bulk_fetch_issues.return_value = []
 
@@ -397,8 +386,7 @@ def test_jql_query_fails_when_the_matched_issue_is_not_returned() -> None:
         "jira_jql_query", gateway, _config(jql_query="project = X")
     )
 
-    assert result.status == CapabilityCheckStatus.FAILED
-    assert result.summary == "Query matches no issues"
+    assert result.status == CapabilityCheckStatus.PASSED
 
 
 def test_jql_query_has_no_advisory_when_it_matches_an_issue() -> None:
@@ -410,9 +398,6 @@ def test_jql_query_has_no_advisory_when_it_matches_an_issue() -> None:
     assert _advisories(result) == []
 
 
-# --- jira_issue_read ---
-
-
 def test_issue_read_reads_one_issue_on_cloud() -> None:
     gateway: MagicMock = _gateway(is_cloud=True)
 
@@ -421,7 +406,7 @@ def test_issue_read_reads_one_issue_on_cloud() -> None:
     )
 
     assert result.status == CapabilityCheckStatus.PASSED
-    assert gateway.search_issue_ids.call_args.kwargs["max_results"] == 1
+    assert gateway.search_issue_ids.call_args.kwargs["max_results"] == 5
     gateway.bulk_fetch_issues.assert_called_once_with(issue_ids=["1"], fast=True)
     gateway.search_issues.assert_not_called()
 
@@ -443,12 +428,40 @@ def test_issue_read_reads_one_issue_on_data_center() -> None:
 
 def test_issue_read_fails_when_issues_come_without_fields() -> None:
     gateway: MagicMock = _gateway(is_cloud=True)
+    gateway.bulk_fetch_issues.return_value = [{"id": "1", "key": "AS-7"}]
+
+    result: CapabilityCheckResult = _run("jira_issue_read", gateway)
+
+    assert result.status == CapabilityCheckStatus.FAILED
+    assert result.summary == "Issue AS-7 came back without its content"
+    assert "AS-7" in result.message
+
+
+def test_issue_read_reads_the_first_issue_the_fetch_returns() -> None:
+    gateway: MagicMock = _gateway(is_cloud=True)
+    gateway.search_issue_ids.return_value = JiraIssueIdPage(
+        issue_ids=["1", "2"], next_page_token=None
+    )
+    gateway.bulk_fetch_issues.return_value = [_ISSUE]
+
+    result: CapabilityCheckResult = _run("jira_issue_read", gateway)
+
+    assert result.status == CapabilityCheckStatus.PASSED
+    gateway.bulk_fetch_issues.assert_called_once_with(issue_ids=["1", "2"], fast=True)
+
+
+def test_issue_read_names_the_issues_the_fetch_did_not_return() -> None:
+    gateway: MagicMock = _gateway(is_cloud=True)
+    gateway.search_issue_ids.return_value = JiraIssueIdPage(
+        issue_ids=["10", "11"], next_page_token=None
+    )
     gateway.bulk_fetch_issues.return_value = []
 
     result: CapabilityCheckResult = _run("jira_issue_read", gateway)
 
     assert result.status == CapabilityCheckStatus.FAILED
-    assert "fields" in result.message
+    assert result.summary == "Matched issues could not be fetched"
+    assert "10, 11" in result.message
 
 
 def test_issue_read_fails_when_search_is_denied() -> None:

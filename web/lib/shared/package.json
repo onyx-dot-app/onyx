@@ -1,12 +1,14 @@
 {
   "name": "@onyx-ai/shared",
   "version": "0.1.0",
+  "private": true,
   "description": "Platform-agnostic shared design tokens, types, contracts, and utilities for Onyx web + mobile.",
   "license": "MIT",
-  "private": true,
+  "files": [
+    "dist"
+  ],
   "type": "module",
   "sideEffects": false,
-  "files": ["dist"],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -22,9 +24,19 @@
       "types": "./dist/types/index.d.ts",
       "import": "./dist/types/index.js"
     },
+    "./api": {
+      "types": "./dist/api/openapi.d.ts",
+      "import": "./dist/api/openapi.js"
+    },
+    "./widgets": {
+      "types": "./dist/widgets/index.d.ts",
+      "import": "./dist/widgets/index.js",
+      "default": "./dist/widgets/index.js"
+    },
     "./utils": {
       "types": "./dist/utils/index.d.ts",
-      "import": "./dist/utils/index.js"
+      "import": "./dist/utils/index.js",
+      "default": "./dist/utils/index.js"
     },
     "./tokens.css": "./dist/tokens.css",
     "./typography.css": "./dist/typography.css",

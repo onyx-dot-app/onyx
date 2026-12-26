@@ -1,13 +1,12 @@
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import datetime
 from enum import Enum
 from typing import TypeVarTuple
 from uuid import UUID
 
-from fastapi import HTTPException
 from pydantic import BaseModel
 from sqlalchemy import Select, and_, delete, desc, false, func, or_, select, update
-from sqlalchemy.orm import Session, aliased, joinedload, selectinload
+from sqlalchemy.orm import Session, aliased, contains_eager, joinedload, selectinload
 from sqlalchemy.sql.elements import ColumnElement
 
 from onyx.auth.permissions import get_effective_permissions, has_permission
@@ -26,6 +25,7 @@ from onyx.db.enums import (
     PermissionAuthority,
     ProcessingMode,
     SwitchoverType,
+    UsageType,
 )
 from onyx.db.models import (
     Connector,
@@ -42,7 +42,13 @@ from onyx.db.models import (
     UserGroup__CCPairDataAccess,
     UserGroup__ConnectorCredentialPair,
 )
+from onyx.db.permissions import SKIP_USER_PERMISSIONS
 from onyx.db.scoped_permissions import scoped_group_ids_subquery
+from onyx.db.usage import (
+    UsageLimitExceededError,
+    count_connectors,
+    counts_as_connector,
+)
 from onyx.db.user_group import assert_not_shared_with_default_group
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -52,6 +58,7 @@ from onyx.utils.variable_functionality import (
     fetch_ee_implementation_or_noop,
     fetch_versioned_implementation,
 )
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -85,6 +92,21 @@ def build_user_cc_pair_access_filter(user_id: UUID) -> ColumnElement[bool]:
         .correlate(ConnectorCredentialPair)
         .exists()
     )
+    ownerless_credential = (
+        select(1)
+        .select_from(Credential)
+        .where(
+            Credential.id == ConnectorCredentialPair.credential_id,
+            Credential.user_id.is_(None),
+        )
+        .correlate(ConnectorCredentialPair)
+        .exists()
+    )
+    personal_creator = and_(
+        ConnectorCredentialPair.access_type == AccessType.PERSONAL,
+        ConnectorCredentialPair.creator_id == user_id,
+        ownerless_credential,
+    )
     group_access_clause_fn = fetch_versioned_implementation(
         "onyx.db.connector_credential_pair", "_build_user_group_cc_pair_access_clause"
     )
@@ -92,7 +114,7 @@ def build_user_cc_pair_access_filter(user_id: UUID) -> ColumnElement[bool]:
         ConnectorCredentialPair.access_type == AccessType.PUBLIC,
         and_(
             ConnectorCredentialPair.access_type.notin_(AccessType.perm_synced_types()),
-            or_(credential_owner, group_access_clause_fn(user_id)),
+            or_(credential_owner, personal_creator, group_access_clause_fn(user_id)),
         ),
     )
 
@@ -167,15 +189,54 @@ def has_perm_synced_cc_pairs(db_session: Session) -> bool:
     )
 
 
+def _added_cc_pair_clause() -> ColumnElement[bool]:
+    """A pair the workspace added, not the built-in ingestion pair, that is not
+    being deleted."""
+    return and_(
+        ConnectorCredentialPair.id != DEFAULT_CC_PAIR_ID,
+        ConnectorCredentialPair.status != ConnectorCredentialPairStatus.DELETING,
+    )
+
+
+def has_added_cc_pairs(db_session: Session) -> bool:
+    return _has_cc_pair_matching(db_session, _added_cc_pair_clause())
+
+
+def has_first_index_pending_cc_pairs(db_session: Session) -> bool:
+    """An added pair that can index and has not finished an index yet. A
+    paused, invalid or repeatedly failing pair waits for someone, so it does
+    not count."""
+    return _has_cc_pair_matching(
+        db_session,
+        and_(
+            _added_cc_pair_clause(),
+            ConnectorCredentialPair.status.in_(
+                ConnectorCredentialPairStatus.active_statuses()
+            ),
+            ConnectorCredentialPair.in_repeated_error_state.is_(False),
+            ConnectorCredentialPair.last_successful_index_time.is_(None),
+        ),
+    )
+
+
+def has_indexed_added_cc_pairs(db_session: Session) -> bool:
+    """An added pair that has finished an index."""
+    return _has_cc_pair_matching(
+        db_session,
+        and_(
+            _added_cc_pair_clause(),
+            ConnectorCredentialPair.last_successful_index_time.is_not(None),
+        ),
+    )
+
+
 def has_guarded_cc_pairs(db_session: Session) -> bool:
     """False when the restricted guard can hide nothing, so readers skip it."""
     return _has_cc_pair_matching(db_session, _guarded_cc_pair_clause())
 
 
 class CCPairAccessSets(BaseModel):
-    # Documents of these pairs are visible with no document ACL match.
     open_cc_pair_ids: set[int]
-    # Documents of these pairs are visible if public or matching the user's ACL.
     acl_cc_pair_ids: set[int]
     # Guarded pairs that grant the user nothing: SYNC_RESTRICTED pairs (DELETING
     # ones included) and pairs awaiting their first permission sync.
@@ -223,11 +284,6 @@ def get_cc_pair_access_sets_for_user(
         else:
             access_sets.hidden_restricted_cc_pair_ids.add(cc_pair_id)
     return access_sets
-
-
-class ConnectorType(str, Enum):
-    STANDARD = "standard"
-    USER_FILE = "user_file"
 
 
 class ConnectorStateSnapshot(BaseModel):
@@ -418,7 +474,7 @@ def get_cc_pairs_using_credential(
     stmt = (
         select(ConnectorCredentialPair)
         .join(Connector, Connector.id == ConnectorCredentialPair.connector_id)
-        .options(selectinload(ConnectorCredentialPair.connector))
+        .options(contains_eager(ConnectorCredentialPair.connector))
         .where(
             ConnectorCredentialPair.credential_id == credential_id,
             ConnectorCredentialPair.status != ConnectorCredentialPairStatus.DELETING,
@@ -439,7 +495,7 @@ def get_manageable_cc_pairs_for_credentials(
     stmt = (
         select(ConnectorCredentialPair)
         .distinct()
-        .options(selectinload(ConnectorCredentialPair.connector))
+        .options(joinedload(ConnectorCredentialPair.connector, innerjoin=True))
         .where(ConnectorCredentialPair.credential_id.in_(credential_ids))
     )
     stmt = _add_user_filters(stmt, user, CCPairAccessLevel.OPERATE)
@@ -469,24 +525,30 @@ def get_connector_credential_pairs_for_user(
             to avoid fetching large JSONB blobs when they aren't needed.
         eager_load_creator: If True, loads each pair's creator in one query.
     """
-    if eager_load_user:
-        assert eager_load_credential, (
+    if eager_load_user and not eager_load_credential:
+        raise ValueError(
             "eager_load_credential must be True if eager_load_user is True"
         )
     stmt = select(ConnectorCredentialPair).distinct()
     if eager_load_creator:
-        stmt = stmt.options(selectinload(ConnectorCredentialPair.creator))
+        stmt = stmt.options(
+            selectinload(ConnectorCredentialPair.creator).options(
+                *SKIP_USER_PERMISSIONS
+            )
+        )
 
     if eager_load_connector:
-        connector_load = selectinload(ConnectorCredentialPair.connector)
+        connector_load = joinedload(ConnectorCredentialPair.connector, innerjoin=True)
         if defer_connector_config:
             connector_load = connector_load.defer(Connector.connector_specific_config)
         stmt = stmt.options(connector_load)
 
     if eager_load_credential:
-        load_opts = selectinload(ConnectorCredentialPair.credential)
+        load_opts = joinedload(ConnectorCredentialPair.credential, innerjoin=True)
         if eager_load_user:
-            load_opts = load_opts.joinedload(Credential.user)
+            load_opts = load_opts.joinedload(Credential.user).options(
+                *SKIP_USER_PERMISSIONS
+            )
         stmt = stmt.options(load_opts)
 
     stmt = _add_user_filters(stmt, user, access_level)
@@ -549,7 +611,9 @@ def get_connector_credential_pairs(
     if ids:
         stmt = stmt.where(ConnectorCredentialPair.id.in_(ids))
     if eager_load_connector:
-        stmt = stmt.options(selectinload(ConnectorCredentialPair.connector))
+        stmt = stmt.options(
+            joinedload(ConnectorCredentialPair.connector, innerjoin=True)
+        )
 
     return list(db_session.scalars(stmt).all())
 
@@ -580,6 +644,29 @@ def get_cc_pair_groups_for_ids(
     )
     stmt = stmt.where(UserGroup__ConnectorCredentialPair.cc_pair_id.in_(cc_pair_ids))
     return list(db_session.scalars(stmt).all())
+
+
+def get_data_access_group_names_for_cc_pairs(
+    db_session: Session,
+    cc_pair_ids: Collection[int],
+    visible_group_ids: set[int] | None,
+) -> dict[int, list[str]]:
+    """Each pair's data-access group names, sorted, kept to ``visible_group_ids``
+    unless it is None. Pairs with none are absent."""
+    if not cc_pair_ids or visible_group_ids == set():
+        return {}
+    stmt: Select[tuple[int, str]] = (
+        select(UserGroup__CCPairDataAccess.cc_pair_id, UserGroup.name)
+        .join(UserGroup, UserGroup.id == UserGroup__CCPairDataAccess.user_group_id)
+        .where(UserGroup__CCPairDataAccess.cc_pair_id.in_(cc_pair_ids))
+        .order_by(UserGroup.name)
+    )
+    if visible_group_ids is not None:
+        stmt = stmt.where(UserGroup.id.in_(visible_group_ids))
+    names: dict[int, list[str]] = {}
+    for cc_pair_id, name in db_session.execute(stmt):
+        names.setdefault(cc_pair_id, []).append(name)
+    return names
 
 
 # For use with our thread-level parallelism utils. Note that any relationships
@@ -722,6 +809,13 @@ def select_cc_pair_ids_for_user(
     return _add_user_filters(select(ConnectorCredentialPair.id), user, access_level)
 
 
+def get_cc_pair_ids_for_user(
+    db_session: Session, user: User, access_level: CCPairAccessLevel
+) -> set[int]:
+    """The ids of the pairs the user holds ``access_level`` on."""
+    return set(db_session.scalars(select_cc_pair_ids_for_user(user, access_level)))
+
+
 def get_managed_cc_pair_ids(
     cc_pair_ids: set[int],
     db_session: Session,
@@ -773,7 +867,7 @@ def get_cc_pairs_in_repeated_error_state(
         db_session.scalars(
             select(ConnectorCredentialPair)
             .where(ConnectorCredentialPair.in_repeated_error_state.is_(True))
-            .options(selectinload(ConnectorCredentialPair.connector))
+            .options(joinedload(ConnectorCredentialPair.connector, innerjoin=True))
         ).all()
     )
 
@@ -836,8 +930,10 @@ def get_connector_credential_pairs_for_source(
     return list(db_session.scalars(stmt).unique().all())
 
 
-def _has_unresolved_entity_error() -> ColumnElement[bool]:
-    """Correlates to the enclosing query's IndexAttempt row."""
+def has_unresolved_entity_error() -> ColumnElement[bool]:
+    """Correlates to the enclosing query's IndexAttempt row. Reads
+    ``is_resolved`` alone, since an entity an admin resolved without retry
+    still needs its time range fetched again."""
     return (
         select(IndexAttemptError.id)
         .where(
@@ -890,7 +986,7 @@ def get_last_successful_attempt_poll_range_end(
                 IndexAttempt.status == IndexingStatus.SUCCESS,
                 and_(
                     IndexAttempt.status == IndexingStatus.COMPLETED_WITH_ERRORS,
-                    ~_has_unresolved_entity_error(),
+                    ~has_unresolved_entity_error(),
                 ),
             ),
             IndexAttempt.is_backfill.is_(False),
@@ -929,7 +1025,6 @@ def _update_connector_credential_pair(
     if net_docs is not None:
         cc_pair.total_docs_indexed += net_docs
     if status is not None:
-        # Leaving INVALID means the connector was fixed: retire its alerts.
         if (
             cc_pair.status == ConnectorCredentialPairStatus.INVALID
             and status != ConnectorCredentialPairStatus.INVALID
@@ -1074,6 +1169,7 @@ def _relate_groups_to_cc_pair__no_commit(
 def _relate_data_access_groups_to_cc_pair__no_commit(
     db_session: Session,
     cc_pair_id: int,
+    access_type: AccessType,
     user_group_ids: list[int],
 ) -> None:
     if not user_group_ids:
@@ -1096,7 +1192,55 @@ def _relate_data_access_groups_to_cc_pair__no_commit(
 
     for group_id in set(user_group_ids):
         db_session.add(
-            UserGroup__CCPairDataAccess(user_group_id=group_id, cc_pair_id=cc_pair_id)
+            UserGroup__CCPairDataAccess(
+                user_group_id=group_id, cc_pair_id=cc_pair_id, access_type=access_type
+            )
+        )
+
+
+def ensure_personal_has_reader(
+    access_type: AccessType,
+    credential_user_id: UUID | None,
+    creator_id: UUID | None,
+) -> None:
+    """A PERSONAL pair is read by its credential's owner, or by its creator
+    when the credential has no owner, so one of them must exist."""
+    if (
+        access_type == AccessType.PERSONAL
+        and credential_user_id is None
+        and creator_id is None
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "An owner-only connector needs a credential owner or a creator.",
+        )
+
+
+def fetch_cc_pair_creator_id(db_session: Session, cc_pair_id: int) -> UUID | None:
+    return db_session.scalar(
+        select(ConnectorCredentialPair.creator_id).where(
+            ConnectorCredentialPair.id == cc_pair_id
+        )
+    )
+
+
+def reserve_connector_slot__no_commit(db_session: Session, connector_cap: int) -> None:
+    """Take the tenant's connector-cap lock until the transaction ends, then
+    raise ``UsageLimitExceededError`` when one more connector would pass
+    ``connector_cap``. Adding a pair and resuming a deleting one both take a
+    slot, one at a time per tenant, so the count read here already holds a
+    competing change that committed first."""
+    db_session.execute(
+        select(
+            func.pg_advisory_xact_lock(
+                func.hashtext(f"connector_cap:{get_current_tenant_id()}")
+            )
+        )
+    )
+    used = count_connectors(db_session)
+    if used + 1 > connector_cap:
+        raise UsageLimitExceededError(
+            UsageType.CONNECTORS, current=used + 1, limit=float(connector_cap)
         )
 
 
@@ -1114,9 +1258,12 @@ def add_credential_to_connector(
     last_successful_index_time: datetime | None = None,
     seeding_flow: bool = False,
     processing_mode: ProcessingMode = ProcessingMode.REGULAR,
+    connector_cap: int | None = None,
 ) -> StatusResponse:
     """Callers check the access type and data-access groups first with
-    ``validate_pairing_access``."""
+    ``validate_pairing_access``. With ``connector_cap``, the tenant's cap on
+    connectors is enforced inside this transaction: raises
+    ``UsageLimitExceededError`` when the pair would be one too many."""
     connector = fetch_connector_by_id(connector_id, db_session)
 
     # If we are in the seeding flow, we shouldn't need to check if the credential belongs to the user
@@ -1133,17 +1280,15 @@ def add_credential_to_connector(
         )
 
     if connector is None:
-        raise HTTPException(status_code=404, detail="Connector does not exist")
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Connector does not exist")
 
     if credential is None:
         error_msg = (
             f"Credential {credential_id} does not exist or does not belong to user"
         )
         logger.error(error_msg)
-        raise HTTPException(
-            status_code=401,
-            detail=error_msg,
-        )
+        raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, error_msg)
+    ensure_personal_has_reader(access_type, credential.user_id, user.id)
 
     existing_association = (
         db_session.query(ConnectorCredentialPair)
@@ -1159,6 +1304,19 @@ def add_credential_to_connector(
             message=f"Connector {connector_id} already has Credential {credential_id}",
             data=connector_id,
         )
+
+    if connector_cap is not None and counts_as_connector(
+        connector.source, processing_mode
+    ):
+        reserve_connector_slot__no_commit(db_session, connector_cap)
+
+    # The ingestion API never gets an index attempt, so nothing would ever
+    # move its pair out of SCHEDULED. It starts ACTIVE, like DefaultCCPair.
+    if (
+        connector.source == DocumentSource.INGESTION_API
+        and initial_status == ConnectorCredentialPairStatus.SCHEDULED
+    ):
+        initial_status = ConnectorCredentialPairStatus.ACTIVE
 
     association = ConnectorCredentialPair(
         creator_id=user.id,
@@ -1183,14 +1341,16 @@ def add_credential_to_connector(
     if access_type == AccessType.PRIVATE:
         # Callers that set only manage groups keep today's meaning: the
         # manage groups also get data access.
+        private_group_ids = (
+            data_access_group_ids
+            if data_access_group_ids is not None
+            else list(manage_access)
+        )
         _relate_data_access_groups_to_cc_pair__no_commit(
             db_session=db_session,
             cc_pair_id=association.id,
-            user_group_ids=(
-                data_access_group_ids
-                if data_access_group_ids is not None
-                else list(manage_access)
-            ),
+            access_type=access_type,
+            user_group_ids=private_group_ids,
         )
     elif access_type == AccessType.SYNC_RESTRICTED:
         # With no data-access group the pair would be visible to nobody.
@@ -1202,6 +1362,7 @@ def add_credential_to_connector(
         _relate_data_access_groups_to_cc_pair__no_commit(
             db_session=db_session,
             cc_pair_id=association.id,
+            access_type=access_type,
             user_group_ids=data_access_group_ids,
         )
 
@@ -1228,12 +1389,12 @@ def remove_credential_from_connector(
     )
 
     if connector is None:
-        raise HTTPException(status_code=404, detail="Connector does not exist")
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Connector does not exist")
 
     if credential is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Credential does not exist or does not belong to user",
+        raise OnyxError(
+            OnyxErrorCode.NOT_FOUND,
+            "Credential does not exist or does not belong to user",
         )
 
     association = get_connector_credential_pair_for_user(
@@ -1274,7 +1435,6 @@ def fetch_indexable_standard_connector_credential_pair_ids(
 ) -> list[int]:
     stmt = select(ConnectorCredentialPair.id)
 
-    # For regular indexing checks
     if active_cc_pairs_only:
         stmt = stmt.where(
             ConnectorCredentialPair.status.in_(
@@ -1282,7 +1442,6 @@ def fetch_indexable_standard_connector_credential_pair_ids(
             )
         )
     else:
-        # For embedding swap checks, include PAUSED and exclude DELETING or INVALID
         stmt = stmt.where(
             ConnectorCredentialPair.status.in_(
                 ConnectorCredentialPairStatus.indexable_statuses()

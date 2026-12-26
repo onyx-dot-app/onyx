@@ -1,0 +1,17 @@
+@reference "#reference.css";
+
+.opal-badge {
+  @apply flex flex-row items-center shrink-0;
+  border-radius: var(--radius-04);
+  padding: 0.125rem;
+  gap: 0;
+}
+
+.opal-badge[data-size="6"] {
+  border-radius: var(--radius-08);
+  padding: 0.25rem;
+}
+
+.opal-badge [data-opal-content-title] {
+  max-width: 10rem;
+}

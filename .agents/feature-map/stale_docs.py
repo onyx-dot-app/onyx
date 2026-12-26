@@ -30,12 +30,18 @@ match. The agent Stop hook (`.agents/hooks/pre_commit_on_stop.py`) runs this; wi
 `--session`, each section or key of a document, and each file, is named at most
 once per session.
 
+`--pr [BRANCH]` prints the same sections and keys for the whole PR: the change
+from the merge base with BRANCH (default `origin/main`; pass the lower branch in
+a stack) to the working tree. It includes the documents the PR edited, because
+they hold the claims the PR wrote. Run it before you push.
+
 `--cited` prints the documents and keys that cite the given files, for step 4 of
 VERIFYING.md. `--queue` lists the components by how much of their cited code
 changed since their Verified-against commit, as a queue for verify passes.
 
 Usage: stale_docs.py [--session ID] [--base COMMIT] [--start-blob PATH=BLOB ...]
                       FILE [FILE ...]
+       stale_docs.py --pr [BRANCH]
        stale_docs.py --cited FILE [FILE ...]
        stale_docs.py --queue
 """
@@ -73,11 +79,13 @@ from check_feature_map import (
 # Changes here never alter what a map document states.
 _IGNORED_PREFIXES = (".agents/", "backend/tests/", "web/tests/", "mobile/e2e/")
 _IGNORED_MARKERS = ("/tests/", "/__tests__/", ".test.", ".spec.")
-# Files with no behaviour of their own.
 _NO_BEHAVIOUR = re.compile(
     r"(^|/)(py\.typed|\.gitkeep|\.keep|(LICEN[CS]E|NOTICE|COPYING)[^/]*)$"
 )
 _JUDGMENT = ".agents/feature-map/README.md#editing-judgment"
+_PR_DEFAULT_BASE = "origin/main"
+# `--pr` names at most this many documents, so the list stays short enough to read.
+MAX_PR_DOCUMENTS = 15
 
 
 @dataclass(frozen=True)
@@ -113,8 +121,6 @@ class Reminder:
     """(place, section, matched by symbol) for each cited section or key."""
 
 
-# --- changed symbols -------------------------------------------------------
-
 _PY_DEF = re.compile(r"^(\s*)(?:async\s+def|def|class)\s+([A-Za-z_]\w*)")
 _PY_ASSIGN = re.compile(r"^(\s*)([A-Za-z_]\w*)\s*(?::[^=]*)?=(?!=)")
 _TS_DEF = re.compile(
@@ -122,12 +128,10 @@ _TS_DEF = re.compile(
     r"(?:async\s+)?(?:function\*?|class|interface|type|enum|const|let|var)\s+"
     r"([A-Za-z_$][\w$]*)"
 )
-# A method whose signature ends on this line with `{`, or continues on later lines.
 _TS_METHOD = re.compile(
     r"^(\s+)(?:(?:public|private|protected|static|readonly|async|override|get|set)"
     r"\s+)*([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\((?:.*\)\s*(?::[^{]*)?\{|[^)]*)\s*$"
 )
-# The value of a local `const` or `let` that names a function.
 _TS_FUNCTION_VALUE = re.compile(
     r"=\s*(?:async\s+)?(?:function\b|\(|[A-Za-z_$][\w$]*\s*=>|useCallback\s*\()"
 )
@@ -155,7 +159,6 @@ def _definition(line: str, language: str, parent: str | None) -> tuple[int, str]
     """(indent, name) when the line opens a definition."""
     if language == "python":
         match = _PY_DEF.match(line)
-        # A module constant or a class attribute, such as a model column.
         if match is None and parent in (None, "class"):
             match = _PY_ASSIGN.match(line)
     else:
@@ -262,7 +265,6 @@ def _names_by_indent(lines: list[str], wanted: set[int], language: str) -> set[s
             pass
         elif body and not body.startswith((comment, "*", "/*")):
             indent = len(line) - len(body)
-            # A closing bracket at the indent of its opener stays inside it.
             closing = body[0] in ")]}"
             while stack and (
                 stack[-1][0] > indent or (stack[-1][0] == indent and not closing)
@@ -323,12 +325,17 @@ def _run_git(repo_root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["git", *args], cwd=repo_root, capture_output=True, text=True)
 
 
+def merge_base(repo_root: Path, branch: str) -> str | None:
+    """The commit HEAD forked from `branch`; None when git cannot find it."""
+    result = _run_git(repo_root, "merge-base", "HEAD", branch)
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
 def branch_base(repo_root: Path) -> str | None:
     """The commit this branch forked from main."""
     for upstream in ("origin/main", "main"):
-        result = _run_git(repo_root, "merge-base", "HEAD", upstream)
-        if result.returncode == 0:
-            return result.stdout.strip()
+        if fork := merge_base(repo_root, upstream):
+            return fork
     return None
 
 
@@ -413,9 +420,6 @@ def diff_ref(
 def symbol_matches(symbol: str, names: Iterable[str]) -> bool:
     """`ToolRunner.run` and `run` both match the name `ToolRunner.run`."""
     return any(name == symbol or name.endswith("." + symbol) for name in names)
-
-
-# --- ownership and citations -----------------------------------------------
 
 
 def _has_code(text: str) -> bool:
@@ -538,7 +542,6 @@ def _add_place(reminder: Reminder, citation: Citation, by_symbol: bool) -> Remin
     if citation.place in known:
         if not by_symbol:
             return reminder
-        # A symbol match outranks an earlier file match of the same place.
         kept = tuple(p for p in reminder.places if p[0] != citation.place)
         return replace(reminder, places=kept + (place,))
     return replace(reminder, places=reminder.places + (place,))
@@ -550,9 +553,11 @@ def find(
     repo_root: Path = REPO_ROOT,
     base: str | None = None,
     start_blobs: Mapping[str, str] | None = None,
+    include_updated: bool = False,
 ) -> Findings:
-    """The documents the changed files touch, except documents in `changed`.
+    """The documents the changed files touch.
 
+    Documents in `changed` count only with `include_updated`.
     `base` is the commit the change is measured from, such as the turn's start.
     `start_blobs` maps a file that was dirty at the turn's start to the blob of
     its content then ("" when it did not exist); its change is measured from that
@@ -597,7 +602,9 @@ def find(
                     continue  # The parser found the symbol; the change is outside it.
             current = found.get(citation.doc.rel, Reminder(citation.doc))
             found[citation.doc.rel] = _add_place(current, citation, by_symbol)
-    kept = [r for rel, r in sorted(found.items()) if rel not in updated]
+    kept = [
+        r for rel, r in sorted(found.items()) if include_updated or rel not in updated
+    ]
     # Documents with symbol matches first: they are the most likely to need an edit.
     result.reminders.extend(
         sorted(kept, key=lambda r: not any(by_symbol for _, _, by_symbol in r.places))
@@ -605,15 +612,11 @@ def find(
     return result
 
 
-# --- output ----------------------------------------------------------------
-
-
 def branch_growth(repo_root: Path, base: str | None, scope: str) -> dict[str, int]:
     """Net lines each file under `scope` gained on the branch; a rename counts its edits only."""
     if base is None:
         return {}
     result = _run_git(repo_root, "diff", "-M", "--numstat", "-z", base, "--", scope)
-    # -z gives `added\tdeleted\tpath`, or `added\tdeleted\t` then old and new path.
     entries = iter(result.stdout.split("\0"))
     growth: dict[str, int] = {}
     for entry in entries:
@@ -629,10 +632,13 @@ def branch_growth(repo_root: Path, base: str | None, scope: str) -> dict[str, in
     return growth
 
 
-def format_reminder(reminder: Reminder, repo_rel: str, growth: int) -> str:
+def format_reminder(
+    reminder: Reminder, repo_rel: str, growth: int, edited: bool = False
+) -> str:
     size = reminder.doc.text.count("\n")
     head = f"- {reminder.doc.name} ({repo_rel}; {size} lines"
-    head += f", {growth:+d} on this branch)" if growth else ")"
+    head += f", {growth:+d} on this branch" if growth else ""
+    head += "; edited in this PR)" if edited else ")"
     # Symbol matches first: they are the most likely to need an edit.
     places = sorted(reminder.places, key=lambda p: not p[2])
     by_section: dict[str, list[str]] = {}
@@ -671,6 +677,45 @@ def format_cited(files: list[str], map_dir: Path, repo_root: Path) -> str:
             for c in cited.get(path, [])
         ]
         lines.append(f"{path}: {', '.join(dict.fromkeys(refs)) or 'not cited'}")
+    return "\n".join(lines)
+
+
+def pr_text(
+    base_branch: str = _PR_DEFAULT_BASE,
+    map_dir: Path = MAP_DIR,
+    repo_root: Path = REPO_ROOT,
+) -> str:
+    """The map sections and keys that cite code the PR changed, for a pre-push check."""
+    fork = merge_base(repo_root, base_branch)
+    if fork is None:
+        return f"Cannot find the merge base of HEAD and `{base_branch}`."
+    diff = _run_git(repo_root, "diff", "--name-only", "--no-renames", fork)
+    changed = diff.stdout.split()
+    map_prefix = map_dir.relative_to(repo_root).as_posix() + "/"
+    edited = {p.removeprefix(map_prefix) for p in changed if p.startswith(map_prefix)}
+    findings = find(changed, map_dir, repo_root, fork, include_updated=True)
+    # Documents the PR edited first: they hold the claims the PR wrote. Ownership
+    # alone asks for no recheck, so the list leaves it out.
+    cited = sorted(
+        (replace(r, owned=()) for r in findings.reminders if r.places),
+        key=lambda r: r.doc.rel not in edited,
+    )
+    if not cited:
+        return ""
+    map_rel = map_dir.relative_to(repo_root).as_posix()
+    lines = [
+        f"Feature map: these documents cite code that this PR changed (since {fork[:10]})."
+    ]
+    lines.extend(
+        format_reminder(r, f"{map_rel}/{r.doc.rel}", 0, edited=r.doc.rel in edited)
+        for r in cited[:MAX_PR_DOCUMENTS]
+    )
+    if len(cited) > MAX_PR_DOCUMENTS:
+        lines.append(f"... and {len(cited) - MAX_PR_DOCUMENTS} more documents.")
+    lines.append(
+        "Recheck each claim in the listed sections and keys against the code. "
+        f"See {_JUDGMENT}."
+    )
     return "\n".join(lines)
 
 
@@ -741,8 +786,6 @@ def reminder_text(
         findings = _filter_session(findings, _already_reminded(session)[1])
     cited = [r for r in findings.reminders if r.places]
     if not cited and not findings.unmapped:
-        # Ownership or a Not-mapped reason is context for a brief, not a reason to
-        # stop the agent.
         return ""
     if session:
         _record_session(findings, session)
@@ -845,6 +888,14 @@ def main() -> int:
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
+        "--pr",
+        nargs="?",
+        const=_PR_DEFAULT_BASE,
+        metavar="BRANCH",
+        help="list the map sections that cite code the PR changed since its merge "
+        f"base with BRANCH (default {_PR_DEFAULT_BASE})",
+    )
+    mode.add_argument(
         "--cited",
         action="store_true",
         help="print the documents and keys that cite each file",
@@ -857,6 +908,11 @@ def main() -> int:
     parser.add_argument("files", nargs="*")
     args = parser.parse_args()
 
+    if args.pr:
+        text = pr_text(args.pr)
+        if text:
+            print(text)
+        return 0
     if args.cited:
         print(format_cited(args.files, MAP_DIR, REPO_ROOT))
         return 0

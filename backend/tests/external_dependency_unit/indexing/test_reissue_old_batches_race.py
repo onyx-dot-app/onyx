@@ -29,7 +29,7 @@ from onyx.file_store.document_batch_storage import (
 from onyx.file_store.file_store import S3BackedFileStore, get_default_file_store
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.indexing_helpers import (
-    cleanup_cc_pair,
+    cleanup_cc_pair_and_attempts,
     make_cc_pair,
     make_doc,
 )
@@ -49,11 +49,7 @@ def cc_pair(
     finally:
         db_session.rollback()
         get_document_batch_storage(pair.id, 0, is_backfill=False).cleanup_all_batches()
-        db_session.query(IndexAttempt).filter(
-            IndexAttempt.connector_credential_pair_id == pair.id
-        ).delete(synchronize_session="fetch")
-        db_session.commit()
-        cleanup_cc_pair(db_session, pair)
+        cleanup_cc_pair_and_attempts(db_session, pair)
 
 
 def _make_attempt(
@@ -88,18 +84,11 @@ def _old_task_finishes(old_storage: DocumentBatchStorage, batch_num: int) -> Non
     old_storage.delete_batch_by_num(batch_num)
 
 
-def _reissue(
-    db_session: Session,
-    storage: DocumentBatchStorage,
-    attempt: IndexAttempt,
-    old_attempt_id: int,
-    app: MagicMock,
-) -> int:
+def _reissue(storage: DocumentBatchStorage, old_attempt_id: int, app: MagicMock) -> int:
     return reissue_old_batches(
         storage,
-        db_session,
-        attempt,
-        attempt.connector_credential_pair_id,
+        storage.index_attempt_id,
+        storage.cc_pair_id,
         POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
         app,
         old_attempt_id,
@@ -167,7 +156,7 @@ def test_batch_done_after_old_attempt_loaded(
     _old_task_finishes(old_storage, 0)
 
     app = MagicMock()
-    next_batch_num = _reissue(db_session, new_storage, new_attempt, old_attempt.id, app)
+    next_batch_num = _reissue(new_storage, old_attempt.id, app)
 
     _assert_no_batch_lost(
         db_session, new_storage, new_attempt.id, old_attempt.id, next_batch_num, app
@@ -194,9 +183,7 @@ def test_batch_done_between_listing_and_move(
     with patch.object(
         new_storage, "get_all_batches_for_cc_pair", list_then_old_task_finishes
     ):
-        next_batch_num = _reissue(
-            db_session, new_storage, new_attempt, old_attempt.id, app
-        )
+        next_batch_num = _reissue(new_storage, old_attempt.id, app)
 
     _assert_no_batch_lost(
         db_session, new_storage, new_attempt.id, old_attempt.id, next_batch_num, app
@@ -238,11 +225,10 @@ def test_batch_deleted_while_being_moved(
     app = MagicMock()
     result: list[int] = []
 
+    old_attempt_id = old_attempt.id
+
     def run_reissue() -> None:
-        with get_session_with_current_tenant() as session:
-            attempt = session.get(IndexAttempt, new_attempt.id)
-            assert attempt is not None
-            result.append(_reissue(session, new_storage, attempt, old_attempt.id, app))
+        result.append(_reissue(new_storage, old_attempt_id, app))
 
     reissue_thread = threading.Thread(
         target=contextvars.copy_context().run, args=(run_reissue,)
@@ -326,9 +312,7 @@ def test_count_from_attempt_that_fetched_nothing(
     )
 
     app = MagicMock()
-    next_batch_num = _reissue(
-        db_session, new_storage, new_attempt, empty_attempt.id, app
-    )
+    next_batch_num = _reissue(new_storage, empty_attempt.id, app)
 
     assert next_batch_num == 8
     assert IndexingCoordination.get_completed_batches(db_session, new_attempt.id) == 7

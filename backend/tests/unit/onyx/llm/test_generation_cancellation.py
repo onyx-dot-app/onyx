@@ -3,6 +3,7 @@ import pytest
 from onyx.llm.cancellation import (
     AgentCancelled,
     CancellationSignal,
+    CancelReason,
     cancellation_scope,
     current_cancellation,
 )
@@ -148,9 +149,26 @@ def test_stream_cancellation_preserves_partial_text_and_closes_client() -> None:
                     signal.cancel()
                 if isinstance(event, GenerationErrorEvent):
                     errors.append(event)
-        handler.return_value.close.assert_called_once()
+        handler.return_value.client.close.assert_called_once()
     assert message.text == "partial"
     assert message.stop_reason == "aborted"
     assert len(errors) == 1
     assert completion.call_count == 1
     assert current_cancellation() is None
+
+
+@pytest.mark.parametrize("reason", ["requested", "deadline"])
+def test_generation_scope_preserves_parent_cancellation_reason(
+    reason: CancelReason,
+) -> None:
+    from onyx.llm.cancellation import generation_scope
+    from onyx.llm.interfaces import GenerationContext
+
+    parent = CancellationSignal()
+    with generation_scope(
+        GenerationContext(cancellation=parent, total_timeout_s=10)
+    ) as child:
+        parent.cancel(reason)
+        assert child.reason == reason
+        with pytest.raises(AgentCancelled):
+            child.check()

@@ -70,7 +70,6 @@ def test_a_read_keeps_the_root_and_the_newest_messages_once_each(
         for i in range(1, MAX_MESSAGES_PER_CONVERSATION + 50)
     ]
     rows.append(_row("conv", "undated", received_at=None))
-    # The same messages seen again from another folder, the root included.
     listing.add(rows)
     listing.add(rows[:1] + rows[-20:])
     listing.group()

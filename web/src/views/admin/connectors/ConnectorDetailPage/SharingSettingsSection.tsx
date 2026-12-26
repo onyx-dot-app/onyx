@@ -16,6 +16,7 @@ import {
   SvgEditBig,
   SvgOrganization,
   SvgUserManage,
+  SvgUser,
   SvgUsers,
   SvgUserSync,
 } from "@opal/icons";
@@ -107,24 +108,23 @@ export default function SharingSettingsSection({
     usesGroups ? SWR_KEYS.ccPairDataAccess(ccPair.id) : null,
     errorHandlingFetcher
   );
-  // Below the Business tier groups do not exist, so neither request is sent
+  // Below the Enterprise tier groups do not exist, so neither request is sent
   // and admins alone manage the pair.
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
-  const { data: userGroups } = useUserGroups(businessTier);
-  // Who manages a pair is management data: a reader is refused it.
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
+  const { data: userGroups } = useUserGroups(enterpriseTier);
   const { data: manageRows, error: manageError } = useSWR<
     CCPairManageAccessRow[]
   >(
-    businessTier ? SWR_KEYS.ccPairManageAccess(ccPair.id) : null,
+    enterpriseTier ? SWR_KEYS.ccPairManageAccess(ccPair.id) : null,
     errorHandlingFetcher
   );
-  const manageKnown = !businessTier || manageRows !== undefined;
+  const manageKnown = !enterpriseTier || manageRows !== undefined;
   // The data-access tiles count from the groups list; the manage rows carry their own counts.
   const memberCountOf = (groupId: number): string | undefined => {
     const group = userGroups?.find((candidate) => candidate.id === groupId);
     return group === undefined
       ? undefined
-      : tGroups("memberCount", { count: group.users.length });
+      : tGroups("memberCount", { count: group.member_count });
   };
   const isDefaultGroup = (groupId: number): boolean =>
     userGroups?.find((candidate) => candidate.id === groupId)?.is_default ??
@@ -159,11 +159,17 @@ export default function SharingSettingsSection({
                   ? t("summary.groupsPending")
                   : t("summary.groups", { count: groupCount }),
             }
-          : {
-              icon: SvgOrganization,
-              label: tSettings("documentAccess.everyone.title"),
-              summary: t("summary.everyone"),
-            };
+          : ccPair.access_type === "personal"
+            ? {
+                icon: SvgUser,
+                label: tSettings("documentAccess.onlyMe.title"),
+                summary: t("summary.onlyMe"),
+              }
+            : {
+                icon: SvgOrganization,
+                label: tSettings("documentAccess.everyone.title"),
+                summary: t("summary.everyone"),
+              };
   const managedSummary = !manageKnown
     ? null
     : storedRows.length === 0
@@ -218,10 +224,9 @@ export default function SharingSettingsSection({
       hideable: false,
       cell: (name, row) => (
         <Content
+          font="main-ui-action"
           title={name}
           description={row.description}
-          sizePreset="main-ui"
-          variant="section"
         />
       ),
     },
@@ -285,7 +290,6 @@ export default function SharingSettingsSection({
       )}
       open={open}
       onOpenChange={setOpen}
-      // The edit action shows with the content it edits.
       rightChildren={
         open &&
         onEdit !== null && (
@@ -299,10 +303,9 @@ export default function SharingSettingsSection({
         <Section alignItems="stretch" gap={1} height="fit">
           <SharingPanel>
             <ContentAction
+              font="main-ui-action"
               title={tSettings("documentAccess.title")}
               description={tSettings("documentAccess.description")}
-              sizePreset="main-ui"
-              variant="section"
               padding={0}
               rightChildren={
                 <Section
@@ -348,11 +351,10 @@ export default function SharingSettingsSection({
                   >
                     <Card color="background-tint-01" rounding={2} padding={2}>
                       <Content
+                        font="main-ui-action"
                         icon={SvgUsers}
                         title={group.name}
                         description={memberCountOf(group.id)}
-                        sizePreset="main-ui"
-                        variant="section"
                       />
                     </Card>
                   </div>
@@ -362,10 +364,9 @@ export default function SharingSettingsSection({
           </SharingPanel>
           <SharingPanel>
             <ContentAction
+              font="main-ui-action"
               title={t("manageAccess.title")}
               description={tSettings("manageAccess.description")}
-              sizePreset="main-ui"
-              variant="section"
               padding={0}
             />
             {!manageKnown && manageError !== undefined && (

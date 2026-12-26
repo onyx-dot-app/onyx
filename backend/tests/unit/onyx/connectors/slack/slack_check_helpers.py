@@ -34,11 +34,22 @@ def slack_error(error: str, needed: str | None = None) -> SlackApiError:
 def auth_response(
     enterprise_id: str | None = None,
     granted_scopes: list[str] | None = None,
+    *,
+    is_enterprise_install: bool | None = None,
+    team_id: str | None = None,
 ) -> SlackAuthTestResponse:
+    """An ``auth.test`` answer. A Grid token is from an install on the whole
+    org unless ``is_enterprise_install`` says otherwise."""
     return SlackAuthTestResponse(
         ok=True,
         url="https://example.slack.com",
+        team_id=team_id,
         enterprise_id=enterprise_id,
+        is_enterprise_install=(
+            enterprise_id is not None
+            if is_enterprise_install is None
+            else is_enterprise_install
+        ),
         granted_scopes=granted_scopes,
     )
 
@@ -47,6 +58,8 @@ def autospec_gateway() -> MagicMock:
     """An autospecced gateway; tests set per-operation returns as needed."""
     gateway = create_autospec(SlackSourceOperations, instance=True)
     gateway.check_auth.return_value = auth_response()
+    # A bot-only credential, unless a test sets an Org Admin token.
+    gateway.check_org_admin_auth.return_value = None
     return gateway
 
 

@@ -29,7 +29,6 @@ def test_openai_reasoning_effort_mapping_covers_all_effort_levels() -> None:
     This ensures we don't accidentally forget to add a mapping when new effort levels are added.
     Note: ReasoningEffort.OFF maps to "none" in the OpenAI API.
     """
-    # These are the effort levels that should have OpenAI mappings
     expected_effort_levels = {
         ReasoningEffort.AUTO,
         ReasoningEffort.OFF,

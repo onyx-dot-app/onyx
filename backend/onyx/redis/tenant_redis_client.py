@@ -28,6 +28,9 @@ KeyArg = str | bytes | memoryview
 _BuiltinSet = set
 
 
+_DELETE_NAMESPACE_BATCH_SIZE = 100
+
+
 def _prefix_key(prefix: str, key: KeyArg) -> KeyArg:
     """Idempotently prepends the tenant prefix to a key.
 
@@ -381,6 +384,19 @@ class TenantRedisClient:
         """
         return cast(int, self._r.hdel(_prefix_key(self._prefix, name), *keys))
 
+    def hincrby(self, name: KeyArg, key: str | bytes, amount: int = 1) -> int:
+        """Atomically adds to an integer field of a tenant-prefixed hash key.
+
+        Args:
+            name: The (unprefixed) hash key.
+            key: The hash field. Stored verbatim (no prefixing).
+            amount: The amount to add. Defaults to ``1``.
+
+        Returns:
+            The new integer value of the field.
+        """
+        return cast(int, self._r.hincrby(_prefix_key(self._prefix, name), key, amount))
+
     def hexists(self, name: KeyArg, key: str | bytes) -> bool:
         """Tests whether a field exists in a tenant-prefixed hash key.
 
@@ -639,6 +655,18 @@ class TenantRedisClient:
             int, self._r.zremrangebyscore(_prefix_key(self._prefix, name), min, max)
         )
 
+    def zrem(self, name: KeyArg, *values: str | bytes) -> int:
+        """Removes members from a tenant-prefixed sorted-set key.
+
+        Args:
+            name: The (unprefixed) sorted-set key.
+            values: The members to remove.
+
+        Returns:
+            The number of members removed.
+        """
+        return cast(int, self._r.zrem(_prefix_key(self._prefix, name), *values))
+
     def zscore(self, name: KeyArg, value: str | bytes) -> float | None:
         """Returns the score of a member of a tenant-prefixed sorted-set key.
 
@@ -809,6 +837,40 @@ class TenantRedisClient:
                 ``-2`` if the key does not exist.
         """
         return cast(int, self._r.pttl(_prefix_key(self._prefix, name)))
+
+    def replace_if_value(
+        self,
+        name: KeyArg,
+        expected: bytes,
+        value: str | bytes | int | float,
+        ex: int | None,
+    ) -> bool:
+        """Set the current tenant's key only while it holds ``expected``."""
+        key = _prefix_key(self._prefix, name)
+        with self._r.pipeline() as pipeline:
+            try:
+                pipeline.watch(key)
+                if pipeline.get(key) != expected:
+                    return False
+                pipeline.multi()
+                pipeline.set(key, value, ex=ex)
+                return bool(pipeline.execute()[0])
+            except redis.WatchError:
+                return False
+
+    def delete_if_value(self, name: KeyArg, expected: bytes) -> bool:
+        """Delete the current tenant's key only while it holds ``expected``."""
+        key = _prefix_key(self._prefix, name)
+        with self._r.pipeline() as pipeline:
+            try:
+                pipeline.watch(key)
+                if pipeline.get(key) != expected:
+                    return False
+                pipeline.multi()
+                pipeline.delete(key)
+                return bool(pipeline.execute()[0])
+            except redis.WatchError:
+                return False
 
     def renew_if_value(self, name: KeyArg, expected: bytes, seconds: int) -> bool:
         """Renew only the current tenant's matching lease, without a lock wait."""
@@ -987,40 +1049,26 @@ class TenantRedisClient:
             thread_local=thread_local,
         )
 
-    def create_lock(
-        self,
-        name: str,
-        timeout: float | None = None,
-        sleep: float = 0.1,
-        blocking: bool = True,
-        blocking_timeout: float | None = None,
-        thread_local: bool = True,
-    ) -> RedisLock:
-        """Alias for :meth:`lock` — redis-py exposes both names.
-
-        Args:
-            name: The (unprefixed) lock key.
-            timeout: Maximum lifetime of the lock in seconds.
-            sleep: Sleep between blocking acquisition attempts.
-            blocking: Whether ``acquire()`` should block.
-            blocking_timeout: Max seconds to wait when blocking.
-            thread_local: Whether the lock token is thread-local.
-
-        Returns:
-            A ``redis.lock.Lock`` bound to the prefixed key.
-        """
-        return self.lock(
-            name,
-            timeout=timeout,
-            sleep=sleep,
-            blocking=blocking,
-            blocking_timeout=blocking_timeout,
-            thread_local=thread_local,
-        )
-
     # --------------------------------------------------------------------------
     # Scan
     # --------------------------------------------------------------------------
+
+    def delete_namespace(self, count: int | None = None) -> None:
+        """Deletes every key in this tenant's namespace.
+
+        Deletes the physical keys the server returns, so a key whose own name
+        starts with the prefix is deleted too; ``scan_iter`` strips one prefix
+        and ``delete`` would not add it back.
+        """
+        escaped = "".join("\\" + c if c in "\\*?[]" else c for c in self._prefix)
+        batch: list[bytes] = []
+        for key in self._r.scan_iter(match=f"{escaped}:*", count=count):
+            batch.append(key)
+            if len(batch) == _DELETE_NAMESPACE_BATCH_SIZE:
+                self._r.delete(*batch)
+                batch.clear()
+        if batch:
+            self._r.delete(*batch)
 
     def scan_iter(
         self,
@@ -1184,6 +1232,14 @@ class TenantRedisClient:
         """
         return cast(bool, self._r.ping())
 
+    def time(self) -> tuple[int, int]:
+        """Issues a TIME. Server-level command — no key, no prefix.
+
+        Returns:
+            The server's Unix time as (seconds, microseconds).
+        """
+        return cast("tuple[int, int]", self._r.time())
+
     def info(self, section: str | None = None) -> dict[str, Any]:
         """Issues an INFO. Server-level command — no key, no prefix.
 
@@ -1306,6 +1362,22 @@ class TenantRedisPipeline:
         self._p.incr(_prefix_key(self._prefix, name), amount)
         return self
 
+    def hincrby(
+        self, name: KeyArg, key: str | bytes, amount: int = 1
+    ) -> TenantRedisPipeline:
+        """Queues an HINCRBY against a tenant-prefixed hash key.
+
+        Args:
+            name: The (unprefixed) hash key.
+            key: The hash field. Stored verbatim (no prefixing).
+            amount: The amount to add. Defaults to ``1``.
+
+        Returns:
+            ``self``, to allow chaining further pipeline commands.
+        """
+        self._p.hincrby(_prefix_key(self._prefix, name), key, amount)
+        return self
+
     def expire(
         self,
         name: KeyArg,
@@ -1333,6 +1405,33 @@ class TenantRedisPipeline:
         )
         return self
 
+    def pexpire(
+        self,
+        name: KeyArg,
+        time: int,
+        nx: bool = False,
+        xx: bool = False,
+        gt: bool = False,
+        lt: bool = False,
+    ) -> TenantRedisPipeline:
+        """Queues a PEXPIRE against a tenant-prefixed key.
+
+        Args:
+            name: The (unprefixed) key.
+            time: TTL in milliseconds.
+            nx: Only set if the key has no current TTL.
+            xx: Only set if the key already has a TTL.
+            gt: Only set if the new TTL is greater than the current one.
+            lt: Only set if the new TTL is less than the current one.
+
+        Returns:
+            ``self``, to allow chaining further pipeline commands.
+        """
+        self._p.pexpire(
+            _prefix_key(self._prefix, name), time, nx=nx, xx=xx, gt=gt, lt=lt
+        )
+        return self
+
     def sadd(
         self,
         name: KeyArg,
@@ -1348,6 +1447,21 @@ class TenantRedisPipeline:
             ``self``, to allow chaining further pipeline commands.
         """
         self._p.sadd(_prefix_key(self._prefix, name), *values)
+        return self
+
+    def srem(
+        self, name: KeyArg, *values: str | bytes | int | float
+    ) -> TenantRedisPipeline:
+        """Queues an SREM against a tenant-prefixed set key.
+
+        Args:
+            name: The (unprefixed) set key.
+            *values: Members to remove. Matched verbatim (no prefixing).
+
+        Returns:
+            ``self``, to allow chaining further pipeline commands.
+        """
+        self._p.srem(_prefix_key(self._prefix, name), *values)
         return self
 
     def hset(self, name: KeyArg, mapping: Mapping[bytes, bytes]) -> TenantRedisPipeline:
@@ -1372,6 +1486,12 @@ class TenantRedisPipeline:
     def hgetall(self, name: KeyArg) -> TenantRedisPipeline:
         """Queue all hash fields under a tenant-prefixed key."""
         self._p.hgetall(_prefix_key(self._prefix, name))
+        return self
+
+    def pttl(self, name: KeyArg) -> TenantRedisPipeline:
+        """Queue a tenant-prefixed PTTL: the ms until expiry, ``-1`` with no
+        TTL, or ``-2`` with no key."""
+        self._p.pttl(_prefix_key(self._prefix, name))
         return self
 
     # --------------------------------------------------------------------------

@@ -1,45 +1,43 @@
 ---
 title: "Connectors"
-description: "Ingest knowledge from connected applications"
+description: "Index knowledge from your team's applications into Onyx"
 icon: "plug"
 ---
+
 import ConnectorGrid from "/snippets/connector-grid.mdx";
 
 ## What are Connectors?
 
-Connectors bring documents from your team's applications into Onyx.
-Onyx indexes them so answers are grounded in your organization's knowledge.
+Connectors sync documents from your team's applications into Onyx so answers stay grounded in your organization's knowledge.
 
 Connectors:
-- Keep documents in Onyx in sync with the source application.
-- Pull in metadata, such as owners and update times, to improve answer relevance.
-- Sync document permissions from the source, so users see only what they can access. Permission sync requires the
-  Enterprise Edition.
 
-Admins add and manage connectors at **Admin Panel → Connectors**,
-and can watch sync progress at **Admin Panel → Indexing Status**.
-Document Sets group documents from one or more connectors for use in [Agents](/overview/core_features/agents)
-and search filters.
+- Keep indexed documents in Onyx synchronized with the source application.
+- Import metadata, such as authors, owners, and update times, to improve search relevance.
+- Sync document permissions from supported sources so users find only documents they can access. Permission sync requires the Enterprise plan or Onyx Cloud.
+
+Admins add and configure connectors in **Admin Panel → Connectors** and monitor sync progress in **Admin Panel → Indexing Status**. Use Document Sets to group documents from one or more connectors for [Agents](/overview/core_features/agents) and search filters.
+
+<Note>
+  Connectors index documents for fast, read-only knowledge search. To let agents query external APIs live or take actions in external tools, use [Integrations](/overview/core_features/integrations).
+</Note>
 
 ## Supported Connectors
 
 <ConnectorGrid />
 
-You can also push documents into Onyx with the [Ingestion API](/developers/guides/index_files_ingestion_api),
-or upload files in a chat or [Project](/overview/core_features/chat#projects).
+You can also push documents into Onyx using the [Ingestion API](/developers/guides/index_files_ingestion_api), or upload files directly in a chat or [Project](/overview/core_features/projects).
 
-## Common Connector Questions
+## Common questions about Connectors
 
-<Card title="How do I ensure my data is secure?" icon="lock" href="/admins/connectors/overview#security">
-  Onyx processes and stores documents and metadata inside your deployment.
+<Card title="How do I ensure my data is secure?" icon="lock" href="/admins/connectors/overview#document-access-controls">
+  Onyx processes and stores indexed documents and metadata inside your deployment.
 
-  By default, Onyx embeds documents with a local model.
-  Admins can choose to use an external embedding provider or an LLM during indexing instead.
+  By default, Onyx embeds documents with a local model. Admins can configure an external embedding provider or an LLM during indexing instead.
 </Card>
 
-<Card title="Why are connectors/indexing important?" icon="circle-nodes" href="/overview/core_features/internal_search">
+<Card title="Why are connectors and indexing important?" icon="circle-nodes" href="/overview/core_features/internal_search">
   Onyx builds a searchable index of the documents, concepts, and people in your organization.
 
-  This gives more accurate answers to questions about internal knowledge than calling each application's own search API
-  at query time.
+  Searching a unified index produces more accurate answers about internal knowledge than querying each application's search API at chat time.
 </Card>

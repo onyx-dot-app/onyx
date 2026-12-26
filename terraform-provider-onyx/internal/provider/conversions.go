@@ -9,8 +9,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// jsonObjectFromNormalized decodes a JSON attribute into the map the API
-// expects, rejecting anything that is not a JSON object.
 func jsonObjectFromNormalized(value jsontypes.Normalized, attribute string, diags *diag.Diagnostics) (map[string]any, bool) {
 	object := map[string]any{}
 	if value.IsNull() || value.IsUnknown() {
@@ -26,7 +24,6 @@ func jsonObjectFromNormalized(value jsontypes.Normalized, attribute string, diag
 	return object, true
 }
 
-// normalizedFromJSONObject re-encodes an API map as a JSON attribute value.
 func normalizedFromJSONObject(object map[string]any, attribute string, diags *diag.Diagnostics) (jsontypes.Normalized, bool) {
 	if object == nil {
 		object = map[string]any{}
@@ -49,7 +46,6 @@ func int64Pointer(value types.Int64) *int64 {
 	return value.ValueInt64Pointer()
 }
 
-// stringPointer is int64Pointer for optional strings.
 func stringPointer(value types.String) *string {
 	if value.IsNull() || value.IsUnknown() {
 		return nil
@@ -83,7 +79,6 @@ func int64SetValues(ctx context.Context, set types.Set) ([]int64, diag.Diagnosti
 	return ids, set.ElementsAs(ctx, &ids, false)
 }
 
-// stringSetValues is int64SetValues for sets of strings.
 func stringSetValues(ctx context.Context, set types.Set) ([]string, diag.Diagnostics) {
 	values := []string{}
 	if set.IsNull() || set.IsUnknown() {

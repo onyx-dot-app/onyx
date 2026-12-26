@@ -1,8 +1,20 @@
+/* BlockLoader */
+export {
+  BlockLoader,
+  type BlockLoaderProps,
+} from "@opal/loaders/block-loader/components";
+
 /* CardLoader */
 export {
   CardLoader,
   type CardLoaderProps,
 } from "@opal/loaders/card-loader/components";
+
+/* ChatInputLoader */
+export {
+  ChatInputLoader,
+  type ChatInputLoaderProps,
+} from "@opal/loaders/chat-input-loader/components";
 
 /* ChatMessageLoader */
 export {

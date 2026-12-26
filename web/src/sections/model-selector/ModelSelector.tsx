@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useState, useCallback, useMemo, useRef } from "react";
+import { modelTitle } from "@/lib/languageModels/names";
+import React, { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Popover, SelectButton } from "@opal/components";
+import { Dropdown, SelectButton } from "@opal/components";
 import { getModelIcon } from "@/lib/languageModels/utils";
+import { SvgSparkle } from "@opal/icons";
 import { GLOBAL_DEFAULT_LLM_OPTION } from "@/lib/languageModels/options";
 import { useSettings } from "@/lib/settings/hooks";
 import {
@@ -31,7 +33,7 @@ export interface ModelSelectorProps {
   /** Pages in the models a host-supplied `providerOptions` list left out.
    *  Ignored when the selector fetches its own list, which pages itself. */
   modelPaging?: ModelPaging;
-  includeHiddenModels?: boolean;
+  includeDisabledModels?: boolean;
   requiresImageInput?: boolean;
 
   /**
@@ -59,7 +61,7 @@ export interface ModelSelectorProps {
    * (modelConfigurationId === null), which callers should treat as "clear."
    */
   includeGlobalDefault?: boolean;
-  /** Which side of the trigger the popover prefers to open on. */
+  /** Which side of the trigger the dropdown prefers to open on. */
   side?: "top" | "bottom" | "left" | "right";
 }
 
@@ -69,7 +71,7 @@ export default function ModelSelector({
   agentId,
   providerOptions,
   modelPaging: modelPagingProp,
-  includeHiddenModels = false,
+  includeDisabledModels = false,
   requiresImageInput,
   renderTrigger,
   temperatureManager,
@@ -100,26 +102,23 @@ export default function ModelSelector({
   const llmProviders = providerOptions ?? fetchedProviderOptions ?? [];
   const isLoading = providerOptions === undefined && providersLoading;
   const [open, setOpen] = useState(false);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
-  // Resolve the currently selected option from the ID
-  const currentOption = useMemo(() => {
+  function resolveCurrentOption() {
     if (value == null || !llmProviders) return null;
-    for (const provider of llmProviders) {
-      const mc = provider.model_configurations.find((m) => m.id === value);
-      if (mc) {
-        return {
-          provider: provider.provider,
-          modelName: mc.name,
-          displayName: mc.effectiveDisplayName,
-        };
-      }
-    }
-    return null;
-  }, [value, llmProviders]);
+    const provider = llmProviders.find((p) =>
+      p.model_configurations.some((m) => m.id === value)
+    );
+    const mc = provider?.model_configurations.find((m) => m.id === value);
+    if (!provider || !mc) return null;
+    return {
+      provider: provider.provider,
+      modelName: mc.name,
+      displayName: modelTitle(mc),
+    };
+  }
+  const currentOption = resolveCurrentOption();
 
-  // When no model is explicitly selected, fall back to showing the global default.
-  const defaultModelOption = useMemo(() => {
+  function resolveDefaultModelOption() {
     if (!defaultText || !llmProviders) return null;
     const provider = llmProviders.find((p) => p.id === defaultText.provider_id);
     const mc = provider?.model_configurations.find(
@@ -129,9 +128,10 @@ export default function ModelSelector({
     return {
       provider: provider.provider,
       modelName: mc.name,
-      displayName: mc.custom_display_name ?? mc.display_name ?? mc.name,
+      displayName: modelTitle(mc),
     };
-  }, [defaultText, llmProviders]);
+  }
+  const defaultModelOption = resolveDefaultModelOption();
 
   const effectiveOption = currentOption ?? defaultModelOption;
   const isAutoSelected: boolean =
@@ -141,50 +141,55 @@ export default function ModelSelector({
   const currentDisplayName: string = isAutoSelected
     ? t("autoItem.label")
     : (effectiveOption?.displayName ?? t("trigger.noSelection.label"));
-  const globalDefaultDisplayName = useMemo(() => {
+  function resolveGlobalDefaultDisplayName() {
     if (!globalDefaultText || !globalProviderOptions) return null;
     const provider = globalProviderOptions.find(
       (option) => option.id === globalDefaultText.provider_id
     );
-    return (
-      provider?.model_configurations.find(
-        (model) => model.name === globalDefaultText.model_name
-      )?.effectiveDisplayName ?? null
-    );
-  }, [globalDefaultText, globalProviderOptions]);
+    return (() => {
+      const model = provider?.model_configurations.find(
+        (candidate) => candidate.name === globalDefaultText.model_name
+      );
+      return model ? modelTitle(model) : null;
+    })();
+  }
+  const globalDefaultDisplayName = resolveGlobalDefaultDisplayName();
 
-  const isSelected = useCallback(
-    (option: LLMOption) => {
-      if (option === GLOBAL_DEFAULT_LLM_OPTION) return value === null;
-      return option.modelConfigurationId != null
-        ? option.modelConfigurationId === value
-        : option.provider === currentOption?.provider &&
-            option.modelName === currentOption?.modelName;
-    },
-    [value, currentOption]
-  );
+  function isSelected(option: LLMOption) {
+    if (option === GLOBAL_DEFAULT_LLM_OPTION) return value === null;
+    return option.modelConfigurationId != null
+      ? option.modelConfigurationId === value
+      : option.provider === currentOption?.provider &&
+          option.modelName === currentOption?.modelName;
+  }
 
-  const handleSelect = useCallback(
-    (option: LLMOption) => {
-      onChange(option);
-      setOpen(false);
-    },
-    [onChange]
-  );
+  function handleSelect(option: LLMOption) {
+    onChange(option);
+    setOpen(false);
+  }
 
   const modelDetail = useModelDetailManagers(
     temperatureManager,
     reasoningManager
   );
 
-  const triggerIcon = effectiveOption
-    ? getModelIcon(effectiveOption.provider, effectiveOption.modelName)
-    : getModelIcon("", "");
+  const triggerIcon = isAutoSelected
+    ? SvgSparkle
+    : effectiveOption
+      ? getModelIcon(effectiveOption.provider, effectiveOption.modelName)
+      : getModelIcon("", "");
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Dropdown
+      open={open}
+      onOpenChange={setOpen}
+      disabled={disabled}
+      side={side === "left" ? "bottom" : side}
+      align="end"
+      width={70}
+    >
       <div data-testid="llm-popover-trigger">
-        <Popover.Trigger asChild disabled={disabled}>
+        <Dropdown.Trigger asChild>
           {renderTrigger ? (
             renderTrigger()
           ) : (
@@ -192,28 +197,25 @@ export default function ModelSelector({
               {currentDisplayName}
             </SelectButton>
           )}
-        </Popover.Trigger>
+        </Dropdown.Trigger>
       </div>
 
-      <Popover.Content side={side} align="end" width={70} sticky="partial">
-        <ModelSelectorContent
-          currentModelName={currentOption?.modelName}
-          providerOptions={llmProviders}
-          modelPaging={
-            providerOptions === undefined ? fetchedModelPaging : modelPagingProp
-          }
-          isLoading={isLoading}
-          includeHiddenModels={includeHiddenModels}
-          requiresImageInput={requiresImageInput}
-          onSelect={handleSelect}
-          isSelected={isSelected}
-          includeGlobalDefault={includeGlobalDefault}
-          globalDefaultDisplayName={globalDefaultDisplayName}
-          scrollContainerRef={scrollContainerRef}
-          modelDetail={modelDetail}
-          onDetailSelect={onChange}
-        />
-      </Popover.Content>
-    </Popover>
+      <ModelSelectorContent
+        currentModelName={currentOption?.modelName}
+        providerOptions={llmProviders}
+        modelPaging={
+          providerOptions === undefined ? fetchedModelPaging : modelPagingProp
+        }
+        isLoading={isLoading}
+        includeDisabledModels={includeDisabledModels}
+        requiresImageInput={requiresImageInput}
+        onSelect={handleSelect}
+        isSelected={isSelected}
+        includeGlobalDefault={includeGlobalDefault}
+        globalDefaultDisplayName={globalDefaultDisplayName}
+        modelDetail={modelDetail}
+        onDetailSelect={onChange}
+      />
+    </Dropdown>
   );
 }

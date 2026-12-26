@@ -1,18 +1,19 @@
 import time
 from collections.abc import Callable, Generator
-from concurrent.futures import Future
 from contextlib import contextmanager
 from typing import Any
+from uuid import UUID
 
-from sqlalchemy import Engine, event
+from sqlalchemy import event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.orm.session import SessionTransaction
 
-from onyx.chat.models import ChatFullResponse, ChatResponseOutcome
-from onyx.chat.process_message import gather_stream_full, handle_stream_message_objects
+from onyx.chat.models import ChatFullResponse
+from onyx.chat.process_message import run_chat_turn
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.chat import create_chat_session
-from onyx.db.engine.sql_engine import get_sqlalchemy_engine
+from onyx.db.engine.shard_routing import get_engine_for_tenant
+from onyx.db.tools import get_builtin_tool
 from onyx.db.users import get_user_by_email
 from onyx.evals.models import (
     ChatFullEvalResult,
@@ -24,31 +25,67 @@ from onyx.evals.models import (
     EvalToolResult,
     MultiTurnEvalResult,
     ToolAssertion,
+    evaluation_input,
 )
 from onyx.evals.provider import get_provider
+from onyx.integrations.models import ApprovalMode
+from onyx.integrations.policy import agent_integration_ids
 from onyx.llm.override_models import LLMOverride
 from onyx.server.query_and_chat.models import (
     AUTO_PLACE_AFTER_LATEST_MESSAGE,
     ChatSessionCreationRequest,
     SendMessageRequest,
 )
+from onyx.tools.built_in_tools import BUILT_IN_TOOL_MAP
+from onyx.tools.models import CapabilityEntry, IntegrationEntry, ToolOptions
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
 
+def _tool_options(
+    db_session: Session,
+    user_id: UUID,
+    allowed_tool_ids: list[int],
+    preferred_tool: str | None,
+) -> ToolOptions:
+    """Limits the built-in tools to the configured ones and keeps each
+    integration that the default agent uses for the user."""
+    allowed: list[CapabilityEntry | IntegrationEntry] = [
+        CapabilityEntry(tool_id=tool_id) for tool_id in allowed_tool_ids
+    ]
+    allowed.extend(
+        IntegrationEntry(integration_id=integration_id)
+        for integration_id in agent_integration_ids(
+            db_session, user_id, DEFAULT_PERSONA_ID, {}
+        )
+    )
+    return ToolOptions(
+        allowed=allowed,
+        preferred=None
+        if preferred_tool is None
+        else CapabilityEntry(
+            tool_id=get_builtin_tool(db_session, BUILT_IN_TOOL_MAP[preferred_tool]).id
+        ),
+    )
+
+
 @contextmanager
-def isolated_ephemeral_session_factory(
-    engine: Engine,
-) -> Generator[Callable[[], Session], None, None]:
+def isolated_ephemeral_session_factory() -> Generator[
+    Callable[[], Session], None, None
+]:
     """
     Create a session factory that creates sessions that run in a transaction that gets rolled back.
     This is useful for running evals without any lasting db side effects.
     """
     tenant_id = get_current_tenant_id()
     schema_translate_map = {None: tenant_id}
-    conn = engine.connect().execution_options(schema_translate_map=schema_translate_map)
+    conn = (
+        get_engine_for_tenant(tenant_id)
+        .connect()
+        .execution_options(schema_translate_map=schema_translate_map)
+    )
     outer_tx = conn.begin()
     Maker = sessionmaker(bind=conn, expire_on_commit=False, future=True)
 
@@ -78,7 +115,7 @@ def _chat_full_response_to_eval_result(
     full: ChatFullResponse,
     stream_start_time: float,
 ) -> ChatFullEvalResult:
-    """Map ChatFullResponse from gather_stream_full to eval result components."""
+    """Map ChatFullResponse from run_chat_turn to eval result components."""
     tools_called = [tc.tool_name for tc in full.tool_calls]
     tool_call_details: list[dict[str, Any]] = [
         {"tool_name": tc.tool_name, "tool_arguments": tc.tool_arguments}
@@ -155,7 +192,7 @@ def _get_answer_with_tools(
     Args:
         eval_input: Dictionary containing:
             - 'message': The user message to send
-            - 'force_tools' (optional): List of tool types to force for this input
+            - 'preferred_tool' (optional): Tool type to prefer for this input
             - 'expected_tools' (optional): List of tool types expected to be called
             - 'require_all_tools' (optional): If true, all expected tools must be called
             - 'model' (optional): Model version to use (e.g., "gpt-6-sol", "claude-3-5-sonnet")
@@ -166,27 +203,11 @@ def _get_answer_with_tools(
     Returns:
         EvalToolResult containing the answer and tool call information
     """
-    engine = get_sqlalchemy_engine()
-    with isolated_ephemeral_session_factory(engine) as SessionLocal:
+    eval_input = evaluation_input(eval_input)
+    with isolated_ephemeral_session_factory() as SessionLocal:
         with SessionLocal() as db_session:
             full_configuration = configuration.get_configuration(db_session)
 
-            # Handle per-input tool forcing (from data file)
-            forced_tool_ids: list[int] = []
-            input_force_tools = eval_input.get("force_tools", [])
-            if input_force_tools:
-                from onyx.db.tools import get_builtin_tool
-                from onyx.tools.built_in_tools import BUILT_IN_TOOL_MAP
-
-                for tool_type in input_force_tools:
-                    if tool_type in BUILT_IN_TOOL_MAP:
-                        tool_id = get_builtin_tool(
-                            db_session, BUILT_IN_TOOL_MAP[tool_type]
-                        ).id
-                        if tool_id not in forced_tool_ids:
-                            forced_tool_ids.append(tool_id)
-
-            # Build tool assertions from per-input config
             tool_assertions: ToolAssertion | None = None
             input_expected_tools = eval_input.get("expected_tools", [])
             if input_expected_tools:
@@ -195,14 +216,12 @@ def _get_answer_with_tools(
                     require_all=eval_input.get("require_all_tools", False),
                 )
 
-            # Handle per-input model configuration
             llm_override = full_configuration.llm
             input_model = eval_input.get("model")
             input_model_provider = eval_input.get("model_provider")
             input_temperature = eval_input.get("temperature")
 
             if input_model or input_model_provider or input_temperature is not None:
-                # Create a new LLMOverride with per-input values, falling back to config
                 llm_override = LLMOverride(
                     model_provider=input_model_provider or llm_override.model_provider,
                     model_version=input_model or llm_override.model_version,
@@ -219,12 +238,15 @@ def _get_answer_with_tools(
                     f"User not found for email: {configuration.search_permissions_email}"
                 )
 
-            forced_tool_id = forced_tool_ids[0] if forced_tool_ids else None
             request = SendMessageRequest(
                 message=eval_input["message"],
                 llm_override=llm_override,
-                allowed_tool_ids=full_configuration.allowed_tool_ids,
-                forced_tool_id=forced_tool_id,
+                tool_options=_tool_options(
+                    db_session,
+                    user.id,
+                    full_configuration.allowed_tool_ids,
+                    eval_input.get("preferred_tool"),
+                ),
                 chat_session_info=ChatSessionCreationRequest(
                     persona_id=DEFAULT_PERSONA_ID,
                     description="Eval session",
@@ -232,17 +254,14 @@ def _get_answer_with_tools(
             )
 
             stream_start_time = time.time()
-            response_future: Future[ChatResponseOutcome] = Future()
-            packets = handle_stream_message_objects(
+            full = run_chat_turn(
                 new_msg_req=request,
                 user=user,
-                response_future=response_future,
+                approval_mode=ApprovalMode.RUN_WITHOUT_ASKING,
             )
-            full = gather_stream_full(packets, response_future)
 
             result = _chat_full_response_to_eval_result(full, stream_start_time)
 
-            # Evaluate tool assertions
             assertion_passed, assertion_details = evaluate_tool_assertions(
                 result.tools_called, tool_assertions
             )
@@ -281,17 +300,17 @@ def _get_multi_turn_answer_with_tools(
                 - 'model' (optional): Model version override for this turn
                 - 'model_provider' (optional): Provider override for this turn
                 - 'temperature' (optional): Temperature override for this turn
-                - 'force_tools' (optional): List of tool types to force
+                - 'preferred_tool' (optional): Tool type to prefer
         configuration: Evaluation configuration options
 
     Returns:
         MultiTurnEvalResult containing per-turn results and aggregate metrics
     """
+    eval_input = evaluation_input(eval_input)
     messages_data = eval_input.get("messages", [])
     if not messages_data:
         raise ValueError("Multi-turn eval requires 'messages' array in input")
 
-    # Parse messages into EvalMessage objects
     messages: list[EvalMessage] = [
         EvalMessage(
             message=msg_data["message"],
@@ -300,15 +319,14 @@ def _get_multi_turn_answer_with_tools(
             model=msg_data.get("model"),
             model_provider=msg_data.get("model_provider"),
             temperature=msg_data.get("temperature"),
-            force_tools=msg_data.get("force_tools", []),
+            preferred_tool=msg_data.get("preferred_tool"),
         )
         for msg_data in messages_data
     ]
 
     turn_results: list[EvalToolResult] = []
 
-    engine = get_sqlalchemy_engine()
-    with isolated_ephemeral_session_factory(engine) as SessionLocal:
+    with isolated_ephemeral_session_factory() as SessionLocal:
         with SessionLocal() as db_session:
             full_configuration = configuration.get_configuration(db_session)
 
@@ -320,7 +338,6 @@ def _get_multi_turn_answer_with_tools(
             # Cache user_id to avoid SQLAlchemy expiration issues
             user_id = user.id
 
-            # Create a single chat session for all turns
             chat_session = create_chat_session(
                 db_session=db_session,
                 description="Multi-turn eval session",
@@ -330,7 +347,6 @@ def _get_multi_turn_answer_with_tools(
             )
             chat_session_id = chat_session.id
 
-            # Process each turn sequentially
             for turn_idx, msg in enumerate(messages):
                 logger.info(
                     "Processing turn %s/%s: %s...",
@@ -339,21 +355,6 @@ def _get_multi_turn_answer_with_tools(
                     msg.message[:50],
                 )
 
-                # Handle per-turn tool forcing
-                forced_tool_ids: list[int] = []
-                if msg.force_tools:
-                    from onyx.db.tools import get_builtin_tool
-                    from onyx.tools.built_in_tools import BUILT_IN_TOOL_MAP
-
-                    for tool_type in msg.force_tools:
-                        if tool_type in BUILT_IN_TOOL_MAP:
-                            tool_id = get_builtin_tool(
-                                db_session, BUILT_IN_TOOL_MAP[tool_type]
-                            ).id
-                            if tool_id not in forced_tool_ids:
-                                forced_tool_ids.append(tool_id)
-
-                # Build tool assertions for this turn
                 tool_assertions: ToolAssertion | None = None
                 if msg.expected_tools:
                     tool_assertions = ToolAssertion(
@@ -361,7 +362,6 @@ def _get_multi_turn_answer_with_tools(
                         require_all=msg.require_all_tools,
                     )
 
-                # Handle per-turn model configuration
                 llm_override = full_configuration.llm
                 if msg.model or msg.model_provider or msg.temperature is not None:
                     llm_override = LLMOverride(
@@ -375,31 +375,28 @@ def _get_multi_turn_answer_with_tools(
                         ),
                     )
 
-                # Create request for this turn using SendMessageRequest (same API as handle_stream_message_objects)
-                # Use AUTO_PLACE_AFTER_LATEST_MESSAGE to chain messages
-                forced_tool_id = forced_tool_ids[0] if forced_tool_ids else None
                 request = SendMessageRequest(
                     chat_session_id=chat_session_id,
                     parent_message_id=AUTO_PLACE_AFTER_LATEST_MESSAGE,
                     message=msg.message,
                     llm_override=llm_override,
-                    allowed_tool_ids=full_configuration.allowed_tool_ids,
-                    forced_tool_id=forced_tool_id,
+                    tool_options=_tool_options(
+                        db_session,
+                        user_id,
+                        full_configuration.allowed_tool_ids,
+                        msg.preferred_tool,
+                    ),
                 )
 
-                # Stream and gather results for this turn via handle_stream_message_objects + gather_stream_full
                 stream_start_time = time.time()
-                response_future: Future[ChatResponseOutcome] = Future()
-                packets = handle_stream_message_objects(
+                full = run_chat_turn(
                     new_msg_req=request,
                     user=user,
-                    response_future=response_future,
+                    approval_mode=ApprovalMode.RUN_WITHOUT_ASKING,
                 )
-                full = gather_stream_full(packets, response_future)
 
                 result = _chat_full_response_to_eval_result(full, stream_start_time)
 
-                # Evaluate tool assertions for this turn
                 assertion_passed, assertion_details = evaluate_tool_assertions(
                     result.tools_called, tool_assertions
                 )
@@ -425,7 +422,6 @@ def _get_multi_turn_answer_with_tools(
                     )
                 )
 
-    # Calculate aggregate metrics
     pass_count = sum(1 for r in turn_results if r.assertion_passed is True)
     fail_count = sum(1 for r in turn_results if r.assertion_passed is False)
     # Consider "all passed" only if there are no failures

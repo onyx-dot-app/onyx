@@ -2,9 +2,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from onyx.configs.sandbox_configs import SandboxBackend
 from onyx.sandbox_proxy.certificate_authority import bootstrap as ca_mod
 from onyx.sandbox_proxy.sandbox_identity import resolution as identity_mod
-from onyx.server.features.build.configs import SandboxBackend
 
 # Each test patches only the single constructor the dispatch branch is expected
 # to hit. The unpatched branch's concrete class would require live config (kube

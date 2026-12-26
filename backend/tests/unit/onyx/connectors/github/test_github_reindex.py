@@ -70,7 +70,6 @@ def test_reindex_pull_request_and_issue(
 
     assert failed_ids == []
     assert sorted(d.id for d in docs) == sorted([pr.html_url, issue.html_url])
-    # One repository read serves both targets.
     assert mock_source_operations.get_repository.call_count == 1
 
 
@@ -184,7 +183,6 @@ def test_reindex_files_apply_the_crawl_file_filters(
         f"{_REPO_URL}/blob/main/docs/huge.md",
         f"{_REPO_URL}/blob/main/node_modules/pkg/README.md",
         f"{_REPO_URL}/blob/main/src/main.py",
-        # Not the indexed branch.
         f"{_REPO_URL}/blob/feature/docs/guide.md",
     ]
     connector = build_github_connector(include_files=True)
@@ -209,7 +207,6 @@ def _file_content(
 @pytest.mark.parametrize(
     "doc_id",
     [
-        # Dot segments that the HTTP client resolves into another repository.
         f"{_REPO_URL}/blob/main/x/../../../../test-org/private-repo/contents/README.md",
         f"{_REPO_URL}/blob/main/./README.md",
         # Escaped dot segments.
@@ -219,7 +216,6 @@ def _file_content(
         # Empty segments.
         f"{_REPO_URL}/blob/main/docs//README.md",
         f"{_REPO_URL}/blob/main/docs/README.md/",
-        # Backslash and control characters.
         f"{_REPO_URL}/blob/main/docs\\..\\README.md",
         f"{_REPO_URL}/blob/main/docs/READ\nME.md",
         # Unsafe owner or repository names.

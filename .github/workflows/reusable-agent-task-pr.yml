@@ -1,8 +1,8 @@
 ### Reusable "agent performs a repo task and opens a reviewed PR" workflow.
 ###
-### A caller supplies a Python task or a trusted prompt for a coding harness,
-### plus an optional deterministic fallback. This workflow owns the shared machinery:
-### App credentials, checkout, the agent-vs-fallback dance, commit + PR
+### A caller supplies a Python task or a trusted prompt for a coding harness.
+### This workflow owns the shared machinery: App credentials, checkout,
+### running the task, commit + PR
 ### mechanics, and self-repair — when the caller's validation workflow fails
 ### on the task branch, the caller's workflow_run trigger re-invokes this
 ### workflow with the failing logs so the agent can fix its own output.
@@ -28,6 +28,14 @@ on:
       script:
         description: "Task script to run (repo-relative path)"
         required: false
+        type: string
+        default: ""
+      base:
+        description: "Base branch for the maintenance PR"
+        type: string
+        default: main
+      diff-validator:
+        description: "Trusted Python script accepting base and head refs"
         type: string
         default: ""
       task-runner:
@@ -65,16 +73,11 @@ on:
         required: false
         type: string
         default: ""
-      fallback-script:
-        description: "Deterministic fallback script when the agent can't run"
+      setup-uv:
+        description: "Install the uv version of the uv-export pre-commit hooks"
         required: false
-        type: string
-        default: ""
-      fallback-args:
-        description: "Args for the fallback script"
-        required: false
-        type: string
-        default: "--write"
+        type: boolean
+        default: false
       files:
         description: "Repo paths the task may modify (git add, space-separated)"
         required: true
@@ -89,6 +92,11 @@ on:
         type: string
       reviewer:
         description: "GitHub username to request review from (empty = none)"
+        required: false
+        type: string
+        default: ""
+      co-author:
+        description: "Commit Co-authored-by value, e.g. 'Name <email>' (empty = none)"
         required: false
         type: string
         default: ""
@@ -122,8 +130,7 @@ on:
       CHERRY_PICK_APP_PRIVATE_KEY:
         description: "GitHub App private key for the PR token"
         required: true
-      # Any task not needing an agent call can omit it; empty → straight to
-      # the fallback script.
+      # Only script tasks that call the Responses API need it.
       OPENAI_API_KEY:
         description: "OpenAI API key for the agent call"
         required: false
@@ -135,7 +142,7 @@ on:
         required: false
 
 concurrency:
-  group: agent-task-${{ inputs.task-name }}
+  group: agent-task-${{ inputs.task-name }}-${{ inputs.base }}
   cancel-in-progress: false
 
 jobs:
@@ -155,6 +162,7 @@ jobs:
       actions: read
     timeout-minutes: ${{ inputs.timeout-minutes }}
     env:
+      BASE: ${{ inputs.base }}
       BRANCH: ${{ inputs.branch }}
       FILES: ${{ inputs.files }}
     steps:
@@ -166,15 +174,39 @@ jobs:
           private-key: ${{ secrets.CHERRY_PICK_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
+          # A branch from a release base differs from main in .github/workflows.
+          # GitHub rejects a push from an App that changes .github/workflows/** without this.
+          permission-workflows: write
 
+      # The task runs code from this checkout and from package indexes, so the
+      # checkout keeps no credentials. Only the publish step gets the token.
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
         with:
-          persist-credentials: true
+          persist-credentials: false
           # On a validation-failure repair, check out the PR head so the agent
           # iterates on its own last attempt instead of starting from main.
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || 'main' }}
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.base }}
           token: ${{ steps.app-token.outputs.token }}
+          fetch-depth: 0
+
+      - name: Checkout trusted task tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.workflow_sha }}
+          path: .task-source
+          sparse-checkout: |
+            .github/scripts
+            backend/scripts
+
+      # The uv version the uv-export pre-commit hooks use, on every branch.
+      - name: Setup uv
+        if: inputs.setup-uv
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # ratchet:astral-sh/setup-uv@v10.0.1
+        with:
+          version: "0.13.8"
+          enable-cache: false
 
       - name: Configure git identity as App
         env:
@@ -235,7 +267,7 @@ jobs:
         run: |
           case "${TASK_RUNNER}" in
             script)
-              test -f "${SCRIPT}"
+              test -f ".task-source/${SCRIPT}"
               ;;
             claude-code)
               test -f "${PROMPT_FILE}"
@@ -294,8 +326,6 @@ jobs:
           wc -c /tmp/failure_context.txt
 
       - name: Run script task
-        id: script-task
-        continue-on-error: true
         if: >-
           inputs.task-runner == 'script' &&
           (github.event_name != 'workflow_run' ||
@@ -313,12 +343,11 @@ jobs:
             args="${args} --failure-context-file /tmp/failure_context.txt"
           fi
 
-          test -n "${OPENAI_API_KEY:-}"
-          python3 "${SCRIPT}" ${args}
+          python3 ".task-source/${SCRIPT}" ${args}
 
       - name: Checkout harness action
         if: >-
-          inputs.task-runner != 'script' &&
+          inputs.task-runner == 'claude-code' &&
           (github.event_name != 'workflow_run' ||
            steps.repair-guard.outputs.proceed == 'true')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
@@ -331,10 +360,8 @@ jobs:
             .github/scripts
 
       - name: Run coding harness task
-        id: harness-task
-        continue-on-error: true
         if: >-
-          inputs.task-runner != 'script' &&
+          inputs.task-runner == 'claude-code' &&
           (github.event_name != 'workflow_run' ||
            steps.repair-guard.outputs.proceed == 'true')
         uses: ./.agent-actions/.github/actions/run-coding-agent
@@ -349,22 +376,6 @@ jobs:
           timeout-seconds: ${{ inputs.agent-timeout-seconds }}
           rationale-file: /tmp/agent_rationale.md
           failure-context-file: ${{ (github.event_name == 'workflow_run' || inputs.failure-run-id != '') && '/tmp/failure_context.txt' || '' }}
-
-      - name: Run deterministic fallback
-        if: >-
-          (github.event_name != 'workflow_run' ||
-           steps.repair-guard.outputs.proceed == 'true') &&
-          (steps.script-task.outcome == 'failure' ||
-           steps.harness-task.outcome == 'failure')
-        env:
-          FALLBACK_SCRIPT: ${{ inputs.fallback-script }}
-          FALLBACK_ARGS: ${{ inputs.fallback-args }}
-        run: |
-          if [ -z "${FALLBACK_SCRIPT}" ]; then
-            echo "::error::Agent task failed and no fallback is configured."
-            exit 1
-          fi
-          python3 "${FALLBACK_SCRIPT}" ${FALLBACK_ARGS}
 
       - name: Validate task output
         if: >-
@@ -387,63 +398,17 @@ jobs:
           FAILED_SHA: ${{ github.event.workflow_run.head_sha }}
           PR_TITLE: ${{ inputs.pr-title }}
           REVIEWER: ${{ inputs.reviewer }}
+          CO_AUTHOR: ${{ inputs.co-author }}
           TASK_NAME: ${{ inputs.task-name }}
-        # Fixed branch + force-push: the content changes run over run, so an
-        # already-open PR should be refreshed, not left stale.
+          DIFF_VALIDATOR: ${{ inputs.diff-validator != '' && format('.task-source/{0}', inputs.diff-validator) || '' }}
+        # Git reads this config from the environment, so only this step can push.
         run: |
-          changes="$(git status --porcelain -- ${FILES})"
-          if [ -z "${changes}" ]; then
-            echo "No changes to ${FILES}. Nothing to do."
-            exit 0
-          fi
-
-          # An approved path the task did not create would fail the whole add.
-          paths=()
-          for path in ${FILES}; do
-            if [ -e "${path}" ] || [ -L "${path}" ] || [ -n "$(git ls-files -- "${path}")" ]; then
-              paths+=("${path}")
-            fi
-          done
-
-          git switch -C "${BRANCH}"
-          git add -- "${paths[@]}"
-          git commit -m "${PR_TITLE}"
-          # Repair runs push on top of the sha the guard verified; refuse to
-          # clobber the branch if someone pushed in between.
-          if [ "${{ github.event_name }}" = "workflow_run" ]; then
-            git push --force-with-lease="${BRANCH}:${FAILED_SHA}" origin "${BRANCH}"
-          else
-            git push --force origin "${BRANCH}"
-          fi
-
-          body="Generated by the [${TASK_NAME} workflow run](${RUN_URL})."
-          if [ -s /tmp/agent_rationale.md ]; then
-            body="$(printf '%s\n\n%s\n' "${body}" "$(cat /tmp/agent_rationale.md)")"
-          fi
-
-          pr_number="$(gh pr list --state open --head "${BRANCH}" --json number --jq '.[0].number')"
-          if [ -n "${pr_number}" ]; then
-            echo "Refreshed existing PR #${pr_number} via force-push."
-          else
-            gh pr create \
-              --base main \
-              --head "${BRANCH}" \
-              --title "${PR_TITLE}" \
-              --body "${body}"
-            pr_number="$(gh pr list --state open --head "${BRANCH}" --json number --jq '.[0].number')"
-          fi
-
-          # Body refresh keeps the rationale/current run link current after a
-          # repair push; reviewer re-request makes sure the owner is notified.
-          edit_args=(--body "${body}")
-          if [ -n "${REVIEWER}" ]; then
-            edit_args+=(--add-reviewer "${REVIEWER}")
-          fi
-          gh pr edit "${pr_number}" "${edit_args[@]}" \
-            || echo "::warning::Could not update PR #${pr_number}"
-
-          echo "pr_number=${pr_number}" >> "${GITHUB_OUTPUT}"
-          echo "pr_url=${REPO_URL}/pull/${pr_number}" >> "${GITHUB_OUTPUT}"
+          auth="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
+          echo "::add-mask::${auth}"
+          GIT_CONFIG_COUNT=1 \
+            GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}" \
+            bash .task-source/.github/scripts/publish-task-pr.sh
 
       # Ping the reviewer in Slack when the task produced or refreshed a PR.
       # Non-fatal: the PR is the artifact; a Slack hiccup must not fail the run.
@@ -455,6 +420,7 @@ jobs:
         id: slack-actions
         if: >-
           inputs.slack-channel != '' &&
+          steps.pr.outputs.notify == 'true' &&
           (github.event_name != 'workflow_run' ||
            steps.repair-guard.outputs.proceed == 'true') &&
           steps.pr.outputs.pr_number != ''
@@ -469,6 +435,7 @@ jobs:
       - name: Post PR to Slack for review
         if: >-
           inputs.slack-channel != '' &&
+          steps.pr.outputs.notify == 'true' &&
           (github.event_name != 'workflow_run' ||
            steps.repair-guard.outputs.proceed == 'true') &&
           steps.pr.outputs.pr_number != '' &&

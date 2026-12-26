@@ -45,29 +45,25 @@ def parse_csv_file(csv_path: str) -> List[Dict[str, Any]]:
         # Skip the first few header rows and read the actual data
         lines = file.readlines()
 
-        # Find the actual data start (skip header rows)
         data_start = 0
         for i, line in enumerate(lines):
             if "Should we use it?" in line:
                 data_start = i + 1
                 break
 
-        # Parse the CSV data starting from the data_start line
         csv_rows = csv_reader(lines[data_start:])
 
-        # Define Google Sheets column references for easy modification
-        SHOULD_USE_COL = "C"  # "Should we use it?"
-        QUESTION_COL = "H"  # "Question"
-        EXPECTED_DEPTH_COL = "J"  # "Expected Depth"
-        CATEGORIES_COL = "M"  # "Categories"
-        OPENAI_DEEP_COL = "AA"  # "OpenAI Deep Answer"
-        OPENAI_THINKING_COL = "O"  # "OpenAI Thinking Answer"
+        SHOULD_USE_COL = "C"
+        QUESTION_COL = "H"
+        EXPECTED_DEPTH_COL = "J"
+        CATEGORIES_COL = "M"
+        OPENAI_DEEP_COL = "AA"
+        OPENAI_THINKING_COL = "O"
 
         for row_num, row in enumerate(csv_rows, start=data_start + 1):
-            if len(row) < 15:  # Ensure we have enough columns
+            if len(row) < 15:
                 continue
 
-            # Extract relevant fields using Google Sheets column references
             should_use = (
                 row[column_letter_to_index(SHOULD_USE_COL)].strip().upper()
                 if len(row) > column_letter_to_index(SHOULD_USE_COL)
@@ -99,10 +95,7 @@ def parse_csv_file(csv_path: str) -> List[Dict[str, Any]]:
                 else ""
             )
 
-            # Filter records: should_use = TRUE and categories contains "web-only"
-            if (
-                should_use == "TRUE" and "web-only" in categories and question
-            ):  # Ensure question is not empty
+            if should_use == "TRUE" and "web-only" in categories and question:
                 if expected_depth == "Deep":
                     records.extend(
                         [
@@ -137,7 +130,6 @@ def parse_csv_file(csv_path: str) -> List[Dict[str, Any]]:
 def create_braintrust_dataset(records: List[Dict[str, Any]], dataset_name: str) -> None:
     """Create a Braintrust dataset with the filtered records."""
 
-    # Check if BRAINTRUST_API_KEY is set
     if BRAINTRUST_API_KEY == "":
         print("WARNING: BRAINTRUST_API_KEY environment variable is not set.")
         print(
@@ -160,12 +152,10 @@ def create_braintrust_dataset(records: List[Dict[str, Any]], dataset_name: str) 
             print()
         return
 
-    # Initialize the dataset
     dataset = init_dataset("Onyx", dataset_name, api_key=BRAINTRUST_API_KEY)
 
     print(f"Creating Braintrust dataset with {len(records)} records...")
 
-    # Insert records into the dataset
     for i, record in enumerate(records, 1):
         record_id = dataset.insert(
             {"message": record["question"], "research_type": record["research_type"]},
@@ -218,7 +208,6 @@ def main() -> None:
         print("No records found matching the criteria!")
         sys.exit(1)
 
-    # Show summary of research types
     deep_count = sum(1 for r in records if r["research_type"] == "DEEP")
     thoughtful_count = sum(1 for r in records if r["research_type"] == "THOUGHTFUL")
 
@@ -227,7 +216,6 @@ def main() -> None:
     print(f"  THOUGHTFUL: {thoughtful_count}")
     print()
 
-    # Create the Braintrust dataset
     create_braintrust_dataset(records, dataset_name)
 
 

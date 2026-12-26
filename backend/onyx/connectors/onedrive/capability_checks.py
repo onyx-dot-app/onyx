@@ -94,7 +94,6 @@ _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     _USERS_CHECK_ID: (_SIGN_IN_CHECK_ID,),
     "onedrive_drive_count": (_USERS_CHECK_ID,),
     _CONFIGURED_USERS_CHECK_ID: (_USERS_CHECK_ID,),
-    # The selected users too: with none found there is no OneDrive to open.
     _DRIVE_CHECK_ID: (_USERS_CHECK_ID, _CONFIGURED_USERS_CHECK_ID),
     "onedrive_delta": (_DRIVE_CHECK_ID,),
     "onedrive_item_permissions": (_DRIVE_CHECK_ID,),

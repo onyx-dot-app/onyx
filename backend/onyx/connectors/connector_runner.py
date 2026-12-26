@@ -27,29 +27,6 @@ TimeRange = tuple[datetime, datetime]
 CT = TypeVar("CT", bound=ConnectorCheckpoint)
 
 
-def batched_doc_ids(
-    checkpoint_connector_generator: CheckpointOutput[CT],
-    batch_size: int,
-) -> Generator[set[str], None, None]:
-    batch: set[str] = set()
-    for document, _hierarchy_node, failure, _next_checkpoint in CheckpointOutputWrapper[
-        CT
-    ]()(checkpoint_connector_generator):
-        if document is not None:
-            batch.add(document.id)
-        elif (
-            failure and failure.failed_document and failure.failed_document.document_id
-        ):
-            batch.add(failure.failed_document.document_id)
-        # HierarchyNodes don't have IDs that need to be batched for doc processing
-
-        if len(batch) >= batch_size:
-            yield batch
-            batch = set()
-    if len(batch) > 0:
-        yield batch
-
-
 class CheckpointOutputWrapper(Generic[CT]):
     """
     Wraps a CheckpointOutput generator to give things back in a more digestible format,
@@ -72,7 +49,6 @@ class CheckpointOutputWrapper(Generic[CT]):
         None,
         None,
     ]:
-        # grabs the final return value and stores it in the `next_checkpoint` variable
         def _inner_wrapper(
             checkpoint_connector_generator: CheckpointOutput[CT],
         ) -> CheckpointOutput[CT]:
@@ -171,7 +147,6 @@ class ConnectorRunner(Generic[CT]):
                     checkpoint=checkpoint,  # ty: ignore[invalid-argument-type]
                 )
                 next_checkpoint: CT | None = None
-                # this is guaranteed to always run at least once with next_checkpoint being non-None
                 for (
                     document,
                     hierarchy_node,
@@ -212,7 +187,6 @@ class ConnectorRunner(Generic[CT]):
                     yield None, self.hierarchy_node_batch, None, None
                     self.hierarchy_node_batch = []
 
-                # yield remaining documents
                 if len(self.doc_batch) > 0:
                     yield self.doc_batch, None, None, None
                     self.doc_batch = []

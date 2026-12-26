@@ -1,11 +1,16 @@
+import { isFixtureRoute } from "@/lib/dev/fixtureIds";
 import {
   INTERNAL_URL,
   SERVER_SIDE_ONLY__AUTH_COOKIE_NAME,
 } from "@/lib/constants";
 import { NextRequest, NextResponse } from "next/server";
 
-/* NextJS is annoying and makes use use a separate function for
-each request type >:( */
+const UNFORWARDED_REQUEST_HEADERS = [
+  "expect",
+  "keep-alive",
+  "transfer-encoding",
+  "upgrade",
+];
 
 export async function GET(
   request: NextRequest,
@@ -66,8 +71,6 @@ export async function OPTIONS(
 async function handleRequest(request: NextRequest, path: string[]) {
   if (
     process.env.NODE_ENV !== "development" &&
-    // NOTE: Set this environment variable to 'true' for preview environments
-    // Where you want finer-grained control over API access
     process.env.OVERRIDE_API_PRODUCTION !== "true"
   ) {
     return NextResponse.json(
@@ -79,19 +82,30 @@ async function handleRequest(request: NextRequest, path: string[]) {
     );
   }
 
+  if (process.env.NODE_ENV === "development" && isFixtureRoute(path)) {
+    if (path.join("/") === "chat/file/dev-file-4" && request.method === "GET")
+      return NextResponse.redirect(new URL("/logo-dark.png", request.url));
+    const { fixtureResponse } = await import("@/lib/dev/fixtureRoutes");
+    return fixtureResponse(
+      "/api/" + path.join("/") + request.nextUrl.search,
+      request.method
+    );
+  }
+
   try {
     const backendUrl = new URL(`${INTERNAL_URL}/${path.join("/")}`);
 
-    // Get the URL parameters from the request
     const urlParams = new URLSearchParams(request.url.split("?")[1]);
 
-    // Append the URL parameters to the backend URL
     urlParams.forEach((value, key) => {
       backendUrl.searchParams.append(key, value);
     });
 
     // Build headers, optionally injecting debug auth cookie
     const headers = new Headers(request.headers);
+    for (const name of UNFORWARDED_REQUEST_HEADERS) {
+      headers.delete(name);
+    }
     if (
       process.env.DEBUG_AUTH_COOKIE &&
       process.env.NODE_ENV === "development"
@@ -126,7 +140,6 @@ async function handleRequest(request: NextRequest, path: string[]) {
     const responseHeaders = new Headers(response.headers);
     responseHeaders.delete("set-cookie");
 
-    // Check if the response is a stream
     if (
       response.headers.get("Transfer-Encoding") === "chunked" ||
       response.headers.get("Content-Type")?.includes("stream")

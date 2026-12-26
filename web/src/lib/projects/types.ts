@@ -1,3 +1,4 @@
+import type { RejectedFile } from "@onyx-ai/shared/api";
 import { ChatFileType, ChatSession } from "@/app/app/types";
 
 export interface Project {
@@ -8,19 +9,6 @@ export interface Project {
   user_id: string;
   instructions: string | null;
   chat_sessions: ChatSession[];
-}
-
-/**
- * One project that survived a search over project and chat names.
- *
- * A chat hit narrows `chatSessions` to the hits and sets `chatMatched`, so the
- * row can open itself — a match the user cannot see is no match at all. A hit on
- * the project's own name keeps every chat and leaves the row folded.
- */
-export interface ProjectSearchMatch {
-  project: Project;
-  chatSessions: ChatSession[];
-  chatMatched: boolean;
 }
 
 export interface CategorizedFiles {
@@ -44,21 +32,9 @@ export interface ProjectFile {
   temp_id?: string | null;
 }
 
-export interface RejectedFile {
-  file_name: string;
-  reason: string;
-}
-
-export interface UserFileDeleteResult {
-  has_associations: boolean;
-  project_names: string[];
-  assistant_names: string[];
-}
-
 export enum UserFileStatus {
   UPLOADING = "UPLOADING", //UI only
   PROCESSING = "PROCESSING",
-  // Lite mode (no vector DB) equivalent of PROCESSING.
   INDEXING = "INDEXING",
   COMPLETED = "COMPLETED",
   SKIPPED = "SKIPPED",

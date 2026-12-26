@@ -71,6 +71,71 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-09-01",
+      "status": "beta",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "claude-fable-5-2": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.2,
+        "cache_write": 10,
+        "input": 8,
+        "output": 40
+      },
+      "family": "claude-fable",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Fable 5.2",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-09",
+      "status": "beta",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "claude-fable-5-2-fast": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.4,
+        "cache_write": 20,
+        "input": 16,
+        "output": 80
+      },
+      "family": "claude-fable",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Fable 5.2 Fast",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-09",
+      "status": "beta",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -176,7 +241,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-06-09",
-      "status": "beta",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -217,26 +282,8 @@
       "cost": {
         "cache_read": 0.5,
         "cache_write": 6.25,
-        "context_over_200k": {
-          "cache_read": 1,
-          "cache_write": 12.5,
-          "input": 10,
-          "output": 37.5
-        },
         "input": 5,
-        "output": 25,
-        "tiers": [
-          {
-            "cache_read": 1,
-            "cache_write": 12.5,
-            "input": 10,
-            "output": 37.5,
-            "tier": {
-              "size": 200000,
-              "type": "context"
-            }
-          }
-        ]
+        "output": 25
       },
       "family": "claude-opus",
       "limit": {
@@ -297,26 +344,8 @@
       "cost": {
         "cache_read": 0.5,
         "cache_write": 6.25,
-        "context_over_200k": {
-          "cache_read": 1,
-          "cache_write": 12.5,
-          "input": 10,
-          "output": 37.5
-        },
         "input": 5,
-        "output": 25,
-        "tiers": [
-          {
-            "cache_read": 1,
-            "cache_write": 12.5,
-            "input": 10,
-            "output": 37.5,
-            "tier": {
-              "size": 200000,
-              "type": "context"
-            }
-          }
-        ]
+        "output": 25
       },
       "family": "claude-opus",
       "limit": {
@@ -403,6 +432,37 @@
       "temperature": false,
       "tool_call": true
     },
+    "claude-opus-5-5-fast": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.4,
+        "cache_write": 10,
+        "input": 8,
+        "output": 40
+      },
+      "family": "claude-opus",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Opus 5.5 Fast",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-09-22",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
     "claude-sonnet-4-5": {
       "attachment": true,
       "cost": {
@@ -430,6 +490,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2025-11-18",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -445,7 +506,7 @@
       "family": "claude-sonnet",
       "limit": {
         "context": 1000000,
-        "output": 64000
+        "output": 128000
       },
       "modalities": {
         "input": [
@@ -499,7 +560,7 @@
     "claude-sonnet-5-5": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.2,
+        "cache_read": 0.1,
         "cache_write": 2.5,
         "input": 2,
         "output": 10
@@ -660,6 +721,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2023-11-07",
+      "status": "deprecated",
       "temperature": false,
       "tool_call": false
     },
@@ -686,6 +748,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2023-11-07",
+      "status": "deprecated",
       "temperature": false,
       "tool_call": false
     },
@@ -744,6 +807,7 @@
     "deepseek-v4-flash": {
       "attachment": false,
       "cost": {
+        "cache_read": 0.028,
         "input": 0.19,
         "output": 0.51
       },
@@ -768,13 +832,43 @@
       "temperature": true,
       "tool_call": true
     },
+    "deepseek-v4-flash-0731": {
+      "attachment": false,
+      "cost": {
+        "cache_read": 0.014,
+        "input": 0.44,
+        "output": 1.32
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "DeepSeek-V4-Flash-0731",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-07-31",
+      "status": "beta",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "deepseek-v4-pro": {
       "attachment": false,
       "cost": {
+        "cache_read": 0.145,
         "input": 1.74,
         "output": 3.48
       },
-      "family": "deepseek-thinking",
+      "family": "deepseek-pro",
       "limit": {
         "context": 1000000,
         "output": 384000
@@ -796,7 +890,7 @@
       "tool_call": true
     },
     "deepseek-v4.1-flash": {
-      "attachment": true,
+      "attachment": false,
       "cost": {
         "cache_read": 0.006,
         "input": 0.3,
@@ -809,8 +903,7 @@
       },
       "modalities": {
         "input": [
-          "text",
-          "image"
+          "text"
         ],
         "output": [
           "text"
@@ -820,6 +913,35 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-09-10",
+      "status": "beta",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "deepseek-v4.1-flash-1017": {
+      "attachment": false,
+      "cost": {
+        "cache_read": 0.006,
+        "input": 0.3,
+        "output": 1.2
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "DeepSeek-V4.1-Flash-1017",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-10-17",
       "status": "beta",
       "structured_output": true,
       "temperature": true,
@@ -837,20 +959,6 @@
       },
       "mode": "realtime",
       "name": "eu/gpt-4o-mini-realtime-preview-2024-12-17"
-    },
-    "eu/gpt-4o-realtime-preview-2024-10-01": {
-      "cost": {
-        "cache_read": 2.75,
-        "input": 5.5,
-        "output": 22.0
-      },
-      "limit": {
-        "context": 128000,
-        "output": 4096
-      },
-      "mode": "realtime",
-      "name": "eu/gpt-4o-realtime-preview-2024-10-01",
-      "status": "deprecated"
     },
     "eu/gpt-4o-realtime-preview-2024-12-17": {
       "cost": {
@@ -885,6 +993,204 @@
       },
       "mode": "embedding",
       "name": "eu/text-embedding-ada-002"
+    },
+    "fw-deepseek-v4.1-flash": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.008,
+        "input": 0.375,
+        "output": 1.5
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 384000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "FW-DeepSeek-V4.1-Flash",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-09-10",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "fw-glm-5.3": {
+      "attachment": false,
+      "cost": {
+        "cache_read": 0.325,
+        "input": 1.75,
+        "output": 5.5
+      },
+      "family": "glm",
+      "limit": {
+        "context": 1048576,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "FW-GLM-5.3",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-08-14",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "fw-glm-5.3-flash": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.038,
+        "input": 0.188,
+        "output": 0.625
+      },
+      "family": "glm-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "FW-GLM-5.3-Flash",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-08-26",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "fw-kimi-k3": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.3,
+        "input": 3,
+        "output": 15
+      },
+      "family": "kimi",
+      "limit": {
+        "context": 1048576,
+        "output": 1048576
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "FW-Kimi-K3",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-07-16",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "fw-kimi-k3.1-pro": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.25,
+        "input": 2.5,
+        "output": 12.5
+      },
+      "family": "kimi-pro",
+      "limit": {
+        "context": 1048576,
+        "output": 1048576
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "FW-Kimi-K3.1-Pro",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-10-23",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "fw-nemotron-3-ultra-nvfp4": {
+      "attachment": false,
+      "cost": {
+        "cache_read": 0.13,
+        "input": 0.66,
+        "output": 2.64
+      },
+      "family": "nemotron-ultra",
+      "limit": {
+        "context": 262144,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "FW-Nemotron-3-Ultra-NVFP4",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-06-04",
+      "temperature": true,
+      "tool_call": true
+    },
+    "fw-nemotron-lightning-3.5-30b-a3b": {
+      "attachment": false,
+      "cost": {
+        "cache_read": 0.01,
+        "input": 0.06,
+        "output": 0.22
+      },
+      "family": "nemotron-lightning",
+      "limit": {
+        "context": 262144,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "FW-Nemotron-Lightning-3.5-30B-A3B",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-08-11",
+      "temperature": true,
+      "tool_call": true
     },
     "gpt-3.5-turbo-0125": {
       "attachment": false,
@@ -1213,20 +1519,6 @@
       "mode": "audio_speech",
       "name": "gpt-4o-mini-tts"
     },
-    "gpt-4o-realtime-preview-2024-10-01": {
-      "cost": {
-        "cache_read": 2.5,
-        "input": 5.0,
-        "output": 20.0
-      },
-      "limit": {
-        "context": 128000,
-        "output": 4096
-      },
-      "mode": "realtime",
-      "name": "gpt-4o-realtime-preview-2024-10-01",
-      "status": "deprecated"
-    },
     "gpt-4o-realtime-preview-2024-12-17": {
       "cost": {
         "cache_read": 2.5,
@@ -1250,8 +1542,7 @@
         "output": 2000
       },
       "mode": "audio_transcription",
-      "name": "gpt-4o-transcribe",
-      "status": "deprecated"
+      "name": "gpt-4o-transcribe"
     },
     "gpt-4o-transcribe-diarize": {
       "cost": {
@@ -1524,7 +1815,7 @@
         "input": 0.25,
         "output": 2
       },
-      "family": "gpt-codex",
+      "family": "gpt-codex-mini",
       "limit": {
         "context": 400000,
         "input": 272000,
@@ -1852,7 +2143,7 @@
       "release_date": "2026-04-24",
       "structured_output": true,
       "supports_none_reasoning_effort": true,
-      "temperature": false,
+      "temperature": true,
       "tool_call": true
     },
     "gpt-5.6-luna": {
@@ -1904,7 +2195,7 @@
       "release_date": "2026-07-09",
       "structured_output": true,
       "supports_none_reasoning_effort": true,
-      "temperature": false,
+      "temperature": true,
       "tool_call": true
     },
     "gpt-5.6-sol": {
@@ -1956,7 +2247,7 @@
       "release_date": "2026-07-09",
       "structured_output": true,
       "supports_none_reasoning_effort": true,
-      "temperature": false,
+      "temperature": true,
       "tool_call": true
     },
     "gpt-5.6-terra": {
@@ -2008,7 +2299,7 @@
       "release_date": "2026-07-09",
       "structured_output": true,
       "supports_none_reasoning_effort": true,
-      "temperature": false,
+      "temperature": true,
       "tool_call": true
     },
     "gpt-6-astra": {
@@ -2111,7 +2402,7 @@
       "release_date": "2026-09-22",
       "structured_output": true,
       "supports_none_reasoning_effort": true,
-      "temperature": false,
+      "temperature": true,
       "tool_call": true
     },
     "gpt-6-sol": {
@@ -2163,7 +2454,7 @@
       "release_date": "2026-09-22",
       "structured_output": true,
       "supports_none_reasoning_effort": true,
-      "temperature": false,
+      "temperature": true,
       "tool_call": true
     },
     "gpt-6.1-sol": {
@@ -2265,6 +2556,160 @@
       "reasoning": true,
       "release_date": "2026-10-26",
       "structured_output": true,
+      "supports_none_reasoning_effort": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "gpt-6.2-astra": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.4,
+        "cache_write": 10,
+        "context_over_200k": {
+          "cache_read": 0.8,
+          "cache_write": 20,
+          "input": 16,
+          "output": 60
+        },
+        "input": 8,
+        "output": 40,
+        "tiers": [
+          {
+            "cache_read": 0.8,
+            "cache_write": 20,
+            "input": 16,
+            "output": 60,
+            "tier": {
+              "size": 272000,
+              "type": "context"
+            }
+          }
+        ]
+      },
+      "family": "gpt-astra",
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "GPT-6.2 Astra",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-17",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "gpt-6.2-sol": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.1,
+        "cache_write": 2.5,
+        "context_over_200k": {
+          "cache_read": 0.2,
+          "cache_write": 5,
+          "input": 4,
+          "output": 15
+        },
+        "input": 2,
+        "output": 10,
+        "tiers": [
+          {
+            "cache_read": 0.2,
+            "cache_write": 5,
+            "input": 4,
+            "output": 15,
+            "tier": {
+              "size": 272000,
+              "type": "context"
+            }
+          }
+        ]
+      },
+      "family": "gpt-sol",
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "GPT-6.2 Sol",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-17",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "gpt-6.3-astra": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.4,
+        "cache_write": 10,
+        "context_over_200k": {
+          "cache_read": 0.8,
+          "cache_write": 20,
+          "input": 16,
+          "output": 60
+        },
+        "input": 8,
+        "output": 40,
+        "tiers": [
+          {
+            "cache_read": 0.8,
+            "cache_write": 20,
+            "input": 16,
+            "output": 60,
+            "tier": {
+              "size": 272000,
+              "type": "context"
+            }
+          }
+        ]
+      },
+      "family": "gpt-astra",
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "GPT-6.3 Astra",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-15",
+      "structured_output": true,
       "temperature": false,
       "tool_call": true
     },
@@ -2275,9 +2720,9 @@
         "input": 5,
         "output": 30
       },
+      "family": "gpt",
       "limit": {
-        "context": 400000,
-        "input": 272000,
+        "context": 128000,
         "output": 128000
       },
       "modalities": {
@@ -2301,13 +2746,21 @@
       "tool_call": true
     },
     "gpt-image-1": {
-      "attachment": true,
       "cost": {
         "cache_read": 1.25,
-        "input": 5,
-        "output": 40
+        "input": 5.0
       },
-      "family": "gpt-image",
+      "mode": "image_generation",
+      "name": "gpt-image-1",
+      "status": "deprecated"
+    },
+    "gpt-image-1-mini": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.19999999999999998,
+        "input": 2.0
+      },
+      "family": "gpt-image-mini",
       "limit": {
         "context": 0,
         "output": 0
@@ -2322,27 +2775,19 @@
         ]
       },
       "mode": "image_generation",
-      "name": "GPT-Image-1",
+      "name": "GPT-Image-1 Mini",
       "open_weights": false,
       "reasoning": false,
-      "release_date": "2025-04-24",
+      "release_date": "2025-10-06",
       "temperature": false,
       "tool_call": false
-    },
-    "gpt-image-1-mini": {
-      "cost": {
-        "cache_read": 0.19999999999999998,
-        "input": 2.0
-      },
-      "mode": "image_generation",
-      "name": "gpt-image-1-mini"
     },
     "gpt-image-1.5": {
       "attachment": true,
       "cost": {
         "cache_read": 1.25,
         "input": 5,
-        "output": 32
+        "output": 10
       },
       "family": "gpt-image",
       "limit": {
@@ -2380,8 +2825,7 @@
       "attachment": true,
       "cost": {
         "cache_read": 1.25,
-        "input": 5,
-        "output": 30
+        "input": 5.0
       },
       "family": "gpt-image",
       "limit": {
@@ -2417,8 +2861,7 @@
       "attachment": true,
       "cost": {
         "cache_read": 1.25,
-        "input": 5,
-        "output": 30
+        "input": 5.0
       },
       "family": "gpt-image",
       "limit": {
@@ -2446,8 +2889,7 @@
       "attachment": true,
       "cost": {
         "cache_read": 1.25,
-        "input": 5,
-        "output": 30
+        "input": 5.0
       },
       "family": "gpt-image",
       "limit": {
@@ -2478,6 +2920,13 @@
       "mode": "realtime",
       "name": "gpt-live-1"
     },
+    "gpt-live-1.1": {
+      "cost": {
+        "second_input": 0.000833333333333
+      },
+      "mode": "realtime",
+      "name": "gpt-live-1.1"
+    },
     "gpt-live-transcribe": {
       "cost": {
         "second_input": 0.000283333333333
@@ -2488,6 +2937,33 @@
       },
       "mode": "audio_transcription",
       "name": "gpt-live-transcribe"
+    },
+    "gpt-oss-120b": {
+      "attachment": false,
+      "cost": {
+        "input": 0.15,
+        "output": 0.6
+      },
+      "family": "gpt-oss",
+      "limit": {
+        "context": 131072,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GPT OSS 120B",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2025-08-05",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
     },
     "gpt-realtime": {
       "cost": {
@@ -2554,6 +3030,19 @@
       "mode": "realtime",
       "name": "gpt-realtime-2.1"
     },
+    "gpt-realtime-2.1-2026-07-07": {
+      "cost": {
+        "cache_read": 0.39999999999999997,
+        "input": 4.0,
+        "output": 24.0
+      },
+      "limit": {
+        "context": 32000,
+        "output": 4096
+      },
+      "mode": "realtime",
+      "name": "gpt-realtime-2.1-2026-07-07"
+    },
     "gpt-realtime-2.1-mini": {
       "cost": {
         "cache_read": 0.06,
@@ -2566,6 +3055,19 @@
       },
       "mode": "realtime",
       "name": "gpt-realtime-2.1-mini"
+    },
+    "gpt-realtime-2.1-mini-2026-07-07": {
+      "cost": {
+        "cache_read": 0.06,
+        "input": 0.6,
+        "output": 2.4
+      },
+      "limit": {
+        "context": 32000,
+        "output": 4096
+      },
+      "mode": "realtime",
+      "name": "gpt-realtime-2.1-mini-2026-07-07"
     },
     "gpt-realtime-2025-08-28": {
       "cost": {
@@ -2617,6 +3119,28 @@
       "mode": "realtime",
       "name": "gpt-realtime-translate"
     },
+    "gpt-realtime-translate-2026-05-06": {
+      "cost": {
+        "second_input": 0.0005666666666666667
+      },
+      "limit": {
+        "context": 32000,
+        "output": 4096
+      },
+      "mode": "realtime",
+      "name": "gpt-realtime-translate-2026-05-06"
+    },
+    "gpt-realtime-translate-2026-05-07": {
+      "cost": {
+        "second_input": 0.0005666666666666667
+      },
+      "limit": {
+        "context": 32000,
+        "output": 4096
+      },
+      "mode": "realtime",
+      "name": "gpt-realtime-translate-2026-05-07"
+    },
     "gpt-realtime-whisper": {
       "cost": {
         "second_input": 0.0002833333333333333
@@ -2627,6 +3151,28 @@
       },
       "mode": "audio_transcription",
       "name": "gpt-realtime-whisper"
+    },
+    "gpt-realtime-whisper-2026-05-06": {
+      "cost": {
+        "second_input": 0.0002833333333333333
+      },
+      "limit": {
+        "context": 32000,
+        "output": 4096
+      },
+      "mode": "audio_transcription",
+      "name": "gpt-realtime-whisper-2026-05-06"
+    },
+    "gpt-realtime-whisper-2026-05-07": {
+      "cost": {
+        "second_input": 0.0002833333333333333
+      },
+      "limit": {
+        "context": 32000,
+        "output": 4096
+      },
+      "mode": "audio_transcription",
+      "name": "gpt-realtime-whisper-2026-05-07"
     },
     "gpt-transcribe": {
       "cost": {
@@ -2646,7 +3192,7 @@
       "limit": {
         "context": 128000,
         "input": 128000,
-        "output": 8192
+        "output": 128000
       },
       "modalities": {
         "input": [
@@ -2675,7 +3221,7 @@
       "limit": {
         "context": 128000,
         "input": 128000,
-        "output": 8192
+        "output": 128000
       },
       "modalities": {
         "input": [
@@ -2696,8 +3242,8 @@
     "grok-4-20-non-reasoning": {
       "attachment": false,
       "cost": {
-        "input": 2,
-        "output": 6
+        "input": 1.25,
+        "output": 2.5
       },
       "family": "grok",
       "limit": {
@@ -2723,8 +3269,8 @@
     "grok-4-20-reasoning": {
       "attachment": false,
       "cost": {
-        "input": 2,
-        "output": 6
+        "input": 1.25,
+        "output": 2.5
       },
       "family": "grok",
       "limit": {
@@ -2747,12 +3293,72 @@
       "temperature": true,
       "tool_call": true
     },
+    "grok-4.3": {
+      "attachment": false,
+      "cost": {
+        "cache_read": 0.2,
+        "context_over_200k": {
+          "cache_read": 0.4,
+          "input": 2.5,
+          "output": 5
+        },
+        "input": 1.25,
+        "output": 2.5,
+        "tiers": [
+          {
+            "cache_read": 0.4,
+            "input": 2.5,
+            "output": 5,
+            "tier": {
+              "size": 200000,
+              "type": "context"
+            }
+          }
+        ]
+      },
+      "family": "grok",
+      "limit": {
+        "context": 200000,
+        "output": 8192
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Grok 4.3",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-04-17",
+      "status": "beta",
+      "temperature": true,
+      "tool_call": true
+    },
     "grok-4.6": {
       "attachment": true,
       "cost": {
         "cache_read": 0.5,
+        "context_over_200k": {
+          "cache_read": 1,
+          "input": 4,
+          "output": 12
+        },
         "input": 2,
-        "output": 6
+        "output": 6,
+        "tiers": [
+          {
+            "cache_read": 1,
+            "input": 4,
+            "output": 12,
+            "tier": {
+              "size": 200000,
+              "type": "context"
+            }
+          }
+        ]
       },
       "family": "grok",
       "limit": {
@@ -2779,6 +3385,27 @@
     },
     "grok-4.7": {
       "attachment": true,
+      "cost": {
+        "cache_read": 0.5,
+        "context_over_200k": {
+          "cache_read": 1,
+          "input": 4,
+          "output": 12
+        },
+        "input": 2,
+        "output": 6,
+        "tiers": [
+          {
+            "cache_read": 1,
+            "input": 4,
+            "output": 12,
+            "tier": {
+              "size": 200000,
+              "type": "context"
+            }
+          }
+        ]
+      },
       "family": "grok",
       "limit": {
         "context": 500000,
@@ -2787,8 +3414,7 @@
       "modalities": {
         "input": [
           "text",
-          "image",
-          "pdf"
+          "image"
         ],
         "output": [
           "text"
@@ -2798,7 +3424,6 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-09-21",
-      "status": "beta",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -2854,10 +3479,11 @@
     "kimi-k2.5": {
       "attachment": true,
       "cost": {
+        "cache_read": 0.1,
         "input": 0.6,
         "output": 3
       },
-      "family": "kimi-k2",
+      "family": "kimi",
       "limit": {
         "context": 262144,
         "output": 262144
@@ -2875,6 +3501,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-01-27",
+      "status": "beta",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -2882,10 +3509,11 @@
     "kimi-k2.6": {
       "attachment": true,
       "cost": {
+        "cache_read": 0.16,
         "input": 0.95,
         "output": 4
       },
-      "family": "kimi-k2",
+      "family": "kimi",
       "limit": {
         "context": 262144,
         "output": 262144
@@ -2903,6 +3531,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-04-20",
+      "status": "beta",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -2914,7 +3543,7 @@
         "input": 0.95,
         "output": 4
       },
-      "family": "kimi-k2",
+      "family": "kimi-code",
       "limit": {
         "context": 262144,
         "output": 262144
@@ -2932,6 +3561,36 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-06-12",
+      "status": "beta",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "kimi-k3.1-pro": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.23,
+        "input": 2.3,
+        "output": 11.5
+      },
+      "family": "kimi-pro",
+      "limit": {
+        "context": 1048576,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Kimi K3.1 Pro",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-10-23",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -2945,7 +3604,7 @@
       "family": "llama",
       "limit": {
         "context": 128000,
-        "output": 32768
+        "output": 8192
       },
       "modalities": {
         "input": [
@@ -3093,6 +3752,66 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2024-10-22",
+      "status": "deprecated",
+      "temperature": true,
+      "tool_call": true
+    },
+    "mistral-large-3": {
+      "attachment": true,
+      "cost": {
+        "input": 0.5,
+        "output": 1.5
+      },
+      "family": "mistral-large",
+      "limit": {
+        "context": 128000,
+        "output": 4096
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Mistral Large 3",
+      "open_weights": true,
+      "reasoning": false,
+      "release_date": "2025-12-02",
+      "status": "beta",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "mistral-large-4-latest": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.07,
+        "input": 0.7,
+        "output": 2.1
+      },
+      "family": "mistral-large",
+      "limit": {
+        "context": 128000,
+        "output": 4096
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Mistral Large 4 (latest)",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-10-05",
+      "status": "beta",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },
@@ -3120,8 +3839,38 @@
       "open_weights": false,
       "reasoning": false,
       "release_date": "2025-05-07",
+      "status": "deprecated",
       "temperature": true,
       "tool_call": true
+    },
+    "mistral-medium-3-5": {
+      "attachment": true,
+      "cost": {
+        "input": 1.5,
+        "output": 7.5
+      },
+      "family": "mistral-medium",
+      "limit": {
+        "context": 128000,
+        "output": 4096
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Mistral Medium 3.5",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-04-28",
+      "status": "beta",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": false
     },
     "mistral-small-2503": {
       "attachment": true,
@@ -3147,6 +3896,7 @@
       "open_weights": false,
       "reasoning": false,
       "release_date": "2025-03-01",
+      "status": "deprecated",
       "temperature": true,
       "tool_call": true
     },
@@ -3175,6 +3925,93 @@
       "open_weights": false,
       "reasoning": false,
       "release_date": "2025-05-19",
+      "tool_call": true
+    },
+    "muse-ember-1.1": {
+      "attachment": true,
+      "cost": {
+        "input": 0.07,
+        "output": 0.35
+      },
+      "family": "muse-ember",
+      "limit": {
+        "context": 1048576,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Muse Ember 1.1",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-08",
+      "status": "beta",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "muse-spark-1.3": {
+      "attachment": true,
+      "cost": {
+        "input": 1.25,
+        "output": 4.25
+      },
+      "family": "muse-spark",
+      "limit": {
+        "context": 1048576,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Muse Spark 1.3",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-09-02",
+      "status": "beta",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "muse-wonder-1.0": {
+      "attachment": true,
+      "cost": {
+        "input": 4,
+        "output": 20
+      },
+      "family": "muse-wonder",
+      "limit": {
+        "context": 1048576,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Muse Wonder",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-10-12",
+      "status": "beta",
+      "structured_output": true,
+      "temperature": true,
       "tool_call": true
     },
     "o1": {
@@ -3235,6 +4072,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2025-04-16",
+      "status": "deprecated",
       "temperature": false,
       "tool_call": true
     },
@@ -3306,8 +4144,8 @@
       },
       "family": "phi",
       "limit": {
-        "context": 128000,
-        "output": 4096
+        "context": 16384,
+        "output": 16384
       },
       "modalities": {
         "input": [
@@ -3320,7 +4158,7 @@
       "name": "Phi-4",
       "open_weights": true,
       "reasoning": false,
-      "release_date": "2024-12-11",
+      "release_date": "2024-12-12",
       "temperature": true,
       "tool_call": false
     },
@@ -3330,9 +4168,9 @@
         "input": 0.075,
         "output": 0.3
       },
-      "family": "phi",
+      "family": "phi-mini",
       "limit": {
-        "context": 128000,
+        "context": 131072,
         "output": 4096
       },
       "modalities": {
@@ -3346,9 +4184,9 @@
       "name": "Phi-4-mini",
       "open_weights": true,
       "reasoning": false,
-      "release_date": "2024-12-11",
+      "release_date": "2025-02-26",
       "temperature": true,
-      "tool_call": true
+      "tool_call": false
     },
     "phi-4-mini-reasoning": {
       "attachment": false,
@@ -3356,10 +4194,10 @@
         "input": 0.075,
         "output": 0.3
       },
-      "family": "phi",
+      "family": "phi-mini",
       "limit": {
         "context": 128000,
-        "output": 4096
+        "output": 128000
       },
       "modalities": {
         "input": [
@@ -3372,9 +4210,9 @@
       "name": "Phi-4-mini-reasoning",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2024-12-11",
+      "release_date": "2025-04-30",
       "temperature": true,
-      "tool_call": true
+      "tool_call": false
     },
     "phi-4-multimodal": {
       "attachment": true,
@@ -3385,7 +4223,7 @@
       },
       "family": "phi",
       "limit": {
-        "context": 128000,
+        "context": 131072,
         "output": 4096
       },
       "modalities": {
@@ -3398,10 +4236,10 @@
           "text"
         ]
       },
-      "name": "Phi-4-multimodal",
+      "name": "Phi-4-multimodal-instruct",
       "open_weights": true,
       "reasoning": false,
-      "release_date": "2024-12-11",
+      "release_date": "2025-02-26",
       "temperature": true,
       "tool_call": false
     },
@@ -3413,8 +4251,8 @@
       },
       "family": "phi",
       "limit": {
-        "context": 32000,
-        "output": 4096
+        "context": 32768,
+        "output": 32768
       },
       "modalities": {
         "input": [
@@ -3427,7 +4265,7 @@
       "name": "Phi-4-reasoning",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2024-12-11",
+      "release_date": "2025-04-30",
       "temperature": true,
       "tool_call": false
     },
@@ -3454,6 +4292,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2024-12-11",
+      "status": "deprecated",
       "temperature": true,
       "tool_call": false
     },
@@ -3491,7 +4330,8 @@
         "output": 0.0
       },
       "mode": "image_generation",
-      "name": "standard/1024-x-1024/dall-e-2"
+      "name": "standard/1024-x-1024/dall-e-2",
+      "status": "deprecated"
     },
     "standard/1024-x-1024/dall-e-3": {
       "cost": {
@@ -3606,7 +4446,7 @@
         "output": 0.0
       },
       "limit": {
-        "context": 8191
+        "context": 8192
       },
       "mode": "embedding",
       "name": "us-gov/text-embedding-3-large"
@@ -3617,10 +4457,21 @@
         "output": 0.0
       },
       "limit": {
-        "context": 8191
+        "context": 8192
       },
       "mode": "embedding",
       "name": "us-gov/text-embedding-3-small"
+    },
+    "us-gov/text-embedding-ada-002": {
+      "cost": {
+        "input": 0.125,
+        "output": 0.0
+      },
+      "limit": {
+        "context": 8192
+      },
+      "mode": "embedding",
+      "name": "us-gov/text-embedding-ada-002"
     },
     "us/gpt-4o-mini-realtime-preview-2024-12-17": {
       "cost": {
@@ -3635,20 +4486,6 @@
       "mode": "realtime",
       "name": "us/gpt-4o-mini-realtime-preview-2024-12-17"
     },
-    "us/gpt-4o-realtime-preview-2024-10-01": {
-      "cost": {
-        "cache_read": 2.75,
-        "input": 5.5,
-        "output": 22.0
-      },
-      "limit": {
-        "context": 128000,
-        "output": 4096
-      },
-      "mode": "realtime",
-      "name": "us/gpt-4o-realtime-preview-2024-10-01",
-      "status": "deprecated"
-    },
     "us/gpt-4o-realtime-preview-2024-12-17": {
       "cost": {
         "cache_read": 2.75,
@@ -3661,6 +4498,45 @@
       },
       "mode": "realtime",
       "name": "us/gpt-4o-realtime-preview-2024-12-17"
+    },
+    "us/gpt-realtime-1.5": {
+      "cost": {
+        "cache_read": 0.44,
+        "input": 4.4,
+        "output": 17.6
+      },
+      "limit": {
+        "context": 32000,
+        "output": 4096
+      },
+      "mode": "realtime",
+      "name": "us/gpt-realtime-1.5"
+    },
+    "us/gpt-realtime-2.1": {
+      "cost": {
+        "cache_read": 0.44,
+        "input": 4.4,
+        "output": 26.400000000000002
+      },
+      "limit": {
+        "context": 32000,
+        "output": 4096
+      },
+      "mode": "realtime",
+      "name": "us/gpt-realtime-2.1"
+    },
+    "us/gpt-realtime-2.1-mini": {
+      "cost": {
+        "cache_read": 0.06599999999999999,
+        "input": 0.66,
+        "output": 2.64
+      },
+      "limit": {
+        "context": 32000,
+        "output": 4096
+      },
+      "mode": "realtime",
+      "name": "us/gpt-realtime-2.1-mini"
     },
     "us/text-embedding-3-large": {
       "cost": {

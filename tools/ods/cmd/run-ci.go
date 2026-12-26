@@ -29,8 +29,11 @@ const (
 	fixBranchPrefix      = "fix/"
 	refactorBranchPrefix = "refactor/"
 
-	cherryPickOptionText = "Please cherry-pick this PR to the latest release version."
-	cherryPickOption     = "- [ ] [Optional] " + cherryPickOptionText
+	cherryPickOption = `- [ ] Cherry-pick to the latest release
+- [ ] Cherry-pick to the second-latest release
+- [ ] Cherry-pick to the third-latest release
+
+*Release versions are determined at merge time.*`
 
 	gitRefComponentMaxBytes = 255
 	githubPRTitleMaxRunes   = 256
@@ -46,8 +49,7 @@ var editableBranchPrefixes = [...]string{
 }
 
 var cherryPickOptionPattern = regexp.MustCompile(
-	`(?im)^[ \t]*-[ \t]*\[[ x]\][ \t]*(?:\[[^\r\n]*\][ \t]*)?` +
-		regexp.QuoteMeta(cherryPickOptionText) + `[ \t]*$`,
+	`(?im)^[ \t]*-[ \t]*\[[ x]\][ \t]*(?:\[Optional\][ \t]*)?(?:Please cherry-pick this PR to the latest release version\.|Cherry-pick to the (?:second-|third-)?latest release)[ \t]*\r?$`,
 )
 
 // NewRunCICommand creates a new run-ci command
@@ -238,14 +240,12 @@ func runCI(prNumber string, opts *RunCIOptions) error {
 		log.Warning("=== DRY RUN MODE: No remote operations will be performed ===")
 	}
 
-	// The current branch decides between resetting and pointing the CI branch
 	originalBranch, err := git.GetCurrentBranch()
 	if err != nil {
 		return fatalErrorf("Failed to get current branch: %w", err)
 	}
 	log.Debugf("Original branch: %s", originalBranch)
 
-	// Get PR info using GitHub CLI
 	prInfo, err := getPRInfo(prNumber)
 	if err != nil {
 		return fatalErrorf("Failed to get PR info: %w", err)
@@ -301,7 +301,6 @@ func runCI(prNumber string, opts *RunCIOptions) error {
 		}
 	}
 
-	// Fetch the fork's branch
 	if forkRepo == "" {
 		return fatalErrorf("Could not determine fork repository - headRepositoryOwner or headRepository.name is empty")
 	}
@@ -319,7 +318,6 @@ func runCI(prNumber string, opts *RunCIOptions) error {
 		return fatalErrorf("Fork branch moved since PR #%s was read: fetched %s, expected %s. Re-run to review the new head", prNumber, fetchedSHA, prInfo.HeadRefOid)
 	}
 
-	// Create or update the CI branch from the confirmed commit
 	if originalBranch == ciBranch {
 		// Already on the CI branch - stash any uncommitted changes before resetting
 		stashResult, err := git.StashChanges()
@@ -371,13 +369,11 @@ func runCI(prNumber string, opts *RunCIOptions) error {
 	}
 
 	if existingPRURL != "" {
-		// PR already exists - force push is enough to re-trigger CI
 		log.Infof("CI PR updated successfully: %s", existingPRURL)
 		log.Info("The force push will re-trigger CI. Remember to close (not merge) this PR after CI completes!")
 		return nil
 	}
 
-	// Create PR using GitHub CLI
 	log.Info("Creating PR...")
 	prURL, err := createCIPR(ciBranch, prInfo.BaseRefName, prMetadata.Title, prMetadata.Body)
 	if err != nil {
@@ -393,7 +389,6 @@ func runCI(prNumber string, opts *RunCIOptions) error {
 	return nil
 }
 
-// getPRInfo fetches PR information using the GitHub CLI
 func getPRInfo(prNumber string) (*PRInfo, error) {
 	cmd := exec.Command("gh", "pr", "view", prNumber,
 		"--json", "number,title,body,headRefName,headRefOid,headRepository,headRepositoryOwner,baseRefName,isCrossRepository")
@@ -468,7 +463,6 @@ func remoteBranchExists(branchName string) (bool, error) {
 	return strings.TrimSpace(string(output)) != "", nil
 }
 
-// createCIPR creates a pull request for CI using the GitHub CLI
 func createCIPR(headBranch, baseBranch, title, body string) (string, error) {
 	cmd := exec.Command("gh", "pr", "create",
 		"--base", baseBranch,

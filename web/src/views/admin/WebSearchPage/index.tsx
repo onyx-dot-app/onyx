@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { SettingsLayouts, toast } from "@opal/layouts";
 import { Content } from "@opal/layouts";
@@ -44,10 +44,6 @@ import type {
 
 const route = ADMIN_ROUTES.WEB_SEARCH;
 
-// ---------------------------------------------------------------------------
-// Page
-// ---------------------------------------------------------------------------
-
 export default function WebSearchPage() {
   const t = useTranslations("admin.webSearch");
   const [activeProvider, setActiveProvider] =
@@ -84,73 +80,37 @@ export default function WebSearchPage() {
   const firecrawlContentProvider = contentProviders.find(
     (p) => p.provider_type === "firecrawl"
   );
-  const openSearchModal = (
-    providerType: WebSearchProviderType,
-    provider?: WebSearchProviderView
-  ) => {
-    const hasStoredKey = !!provider?.masked_api_key;
-    // Exa, Tavily and Firecrawl share one API key across the search and content
-    // sides, so pre-fill the search modal from the stored content-provider key
-    // when the search side has none yet (the backend syncs the two on save).
-    const sharedContentProviders = new Map<
-      WebSearchProviderType,
-      WebContentProviderView | undefined
-    >([
-      ["exa", exaContentProvider],
-      ["tavily", tavilyContentProvider],
-      ["firecrawl", firecrawlContentProvider],
-    ]);
-    const sharedContentMaskedKey = hasStoredKey
-      ? null
-      : (sharedContentProviders.get(providerType)?.masked_api_key ?? null);
-
-    const effectiveProvider: WebSearchProviderView | null =
-      provider ??
-      (sharedContentMaskedKey
-        ? {
-            id: -1,
-            name: SEARCH_PROVIDER_DETAILS[providerType]?.label ?? providerType,
-            provider_type: providerType,
-            is_active: false,
-            config: null,
-            masked_api_key: sharedContentMaskedKey,
-          }
-        : null);
-
-    setActiveProvider({
-      category: "search",
-      providerType,
-      provider: effectiveProvider,
-    });
-    setupModal.toggle(true);
-  };
-
-  const openContentModal = (
-    providerType: WebContentProviderType,
-    provider?: WebContentProviderView
-  ) => {
-    setActiveProvider({
-      category: "content",
-      providerType,
-      provider: provider ?? null,
-    });
-    setupModal.toggle(true);
-  };
-
   const hasActiveSearchProvider = searchProviders.some(
     (provider) => provider.is_active
+  );
+
+  const hasGooglePse = searchProviders.some(
+    (provider) =>
+      provider.provider_type === "google_pse" &&
+      isSearchProviderConfigured("google_pse", provider)
   );
 
   const hasConfiguredSearchProvider = searchProviders.some((provider) =>
     isSearchProviderConfigured(provider.provider_type, provider)
   );
 
-  const combinedSearchProviders = useMemo(() => {
+  function buildCombinedSearchProviders() {
+    // The last entry of a type wins, so configured entries go last.
     const byType = new Map(
-      searchProviders.map((p) => [p.provider_type, p] as const)
+      [false, true].flatMap((configured) =>
+        searchProviders
+          .filter(
+            (p) => isSearchProviderConfigured(p.provider_type, p) === configured
+          )
+          .map((p) => [p.provider_type, p] as const)
+      )
     );
 
-    const ordered = SEARCH_PROVIDER_ORDER.map((providerType) => {
+    const ordered = SEARCH_PROVIDER_ORDER.filter(
+      (providerType) =>
+        !SEARCH_PROVIDER_DETAILS[providerType].retired ||
+        isSearchProviderConfigured(providerType, byType.get(providerType))
+    ).map((providerType) => {
       const provider = byType.get(providerType);
       const details = SEARCH_PROVIDER_DETAILS[providerType];
       return {
@@ -178,9 +138,10 @@ export default function WebSearchPage() {
       }));
 
     return [...ordered, ...additional];
-  }, [searchProviders, t]);
+  }
+  const combinedSearchProviders = buildCombinedSearchProviders();
 
-  const combinedContentProviders = useMemo(() => {
+  function buildCombinedContentProviders() {
     const byType = new Map(
       contentProviders.map((p) => [p.provider_type, p] as const)
     );
@@ -250,15 +211,61 @@ export default function WebSearchPage() {
     );
 
     return [...ordered, ...additional];
-  }, [
-    contentProviders,
-    exaSearchProvider,
-    exaContentProvider,
-    tavilySearchProvider,
-    tavilyContentProvider,
-    firecrawlSearchProvider,
-    firecrawlContentProvider,
-  ]);
+  }
+  const combinedContentProviders = buildCombinedContentProviders();
+
+  const openSearchModal = (
+    providerType: WebSearchProviderType,
+    provider?: WebSearchProviderView
+  ) => {
+    const hasStoredKey = !!provider?.masked_api_key;
+    // Exa, Tavily and Firecrawl share one API key across the search and content
+    // sides, so pre-fill the search modal from the stored content-provider key
+    // when the search side has none yet (the backend syncs the two on save).
+    const sharedContentProviders = new Map<
+      WebSearchProviderType,
+      WebContentProviderView | undefined
+    >([
+      ["exa", exaContentProvider],
+      ["tavily", tavilyContentProvider],
+      ["firecrawl", firecrawlContentProvider],
+    ]);
+    const sharedContentMaskedKey = hasStoredKey
+      ? null
+      : (sharedContentProviders.get(providerType)?.masked_api_key ?? null);
+
+    const effectiveProvider: WebSearchProviderView | null =
+      provider ??
+      (sharedContentMaskedKey
+        ? {
+            id: -1,
+            name: SEARCH_PROVIDER_DETAILS[providerType]?.label ?? providerType,
+            provider_type: providerType,
+            is_active: false,
+            config: null,
+            masked_api_key: sharedContentMaskedKey,
+          }
+        : null);
+
+    setActiveProvider({
+      category: "search",
+      providerType,
+      provider: effectiveProvider,
+    });
+    setupModal.toggle(true);
+  };
+
+  const openContentModal = (
+    providerType: WebContentProviderType,
+    provider?: WebContentProviderView
+  ) => {
+    setActiveProvider({
+      category: "content",
+      providerType,
+      provider: provider ?? null,
+    });
+    setupModal.toggle(true);
+  };
 
   const currentContentProviderType =
     getCurrentContentProviderType(contentProviders);
@@ -360,10 +367,9 @@ export default function WebSearchPage() {
         <SettingsLayouts.Body>
           <div className="flex w-full flex-col gap-3">
             <Content
+              font="main-content-emphasis"
               title={t("searchEngine.title")}
               description={t("searchEngine.description")}
-              sizePreset="main-content"
-              variant="section"
             />
 
             {!hasActiveSearchProvider && (
@@ -374,6 +380,14 @@ export default function WebSearchPage() {
                     ? t("searchEngine.selectPrompt.title")
                     : t("searchEngine.connectPrompt.title")
                 }
+              />
+            )}
+
+            {hasGooglePse && (
+              <MessageCard
+                variant="warning"
+                title={t("searchEngine.googlePseShutdown.title")}
+                description={t("searchEngine.googlePseShutdown.description")}
               />
             )}
 
@@ -472,10 +486,9 @@ export default function WebSearchPage() {
 
           <div className="flex w-full flex-col gap-3">
             <Content
+              font="main-content-emphasis"
               title={t("crawler.title")}
               description={t("crawler.description")}
-              sizePreset="main-content"
-              variant="section"
             />
 
             <div

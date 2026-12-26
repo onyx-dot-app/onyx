@@ -11,10 +11,21 @@ file_record can be large and takes writes on every upload, so the index is
 built CONCURRENTLY, as in e0ea2ae62e51: commit the migration transaction, then
 run the DDL on a dedicated AUTOCOMMIT connection. That connection does not get
 the migration connection's search_path, so the statements name the schema.
+
+An empty file_record, as in a new tenant schema, gets a plain build in the
+migration transaction instead. A concurrent build waits for every older
+transaction in the database, which is slow on a busy shared database.
+(1) The plain build runs only when file_record has no rows. (2) Uploads write
+file_record; with no rows, the build holds its lock for milliseconds. (3) The
+migration runs once per tenant schema, and the plain build does not wait for
+the transactions of other schemas.
 """
 
 from alembic import op
 import sqlalchemy as sa
+
+from onyx.db.engine.migration_catalog import table_is_empty
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 
 # revision identifiers, used by Alembic.
@@ -47,7 +58,29 @@ def _release_migration_snapshot() -> tuple[sa.engine.Connection, str]:
     return bind, schema
 
 
+def _build_index_in_transaction(bind: sa.engine.Connection) -> None:
+    schema = bind.execute(sa.text("SELECT current_schema()")).scalar_one()
+    state = _index_state(bind, schema)
+    if state is True:
+        return
+    if state is False:
+        op.drop_index(_INDEX_NAME, "file_record")
+    op.create_index(  # migration-design: allow blocking-index - runs only when file_record has no rows
+        _INDEX_NAME,
+        "file_record",
+        ["created_at"],
+        postgresql_where=sa.text("file_metadata ? 'staged_for_cc_pair_id'"),
+    )
+
+
 def upgrade() -> None:
+    bind = op.get_bind()
+    if table_is_empty(bind, "file_record"):
+        with_bounded_lock_wait(
+            bind, lambda: _build_index_in_transaction(bind), f"Create {_INDEX_NAME}"
+        )
+        return
+
     bind, schema = _release_migration_snapshot()
 
     with bind.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:

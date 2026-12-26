@@ -42,7 +42,6 @@ class CustomBuildHook(BuildHookInterface):
         """Build the Go binary before packaging."""
         build_data["pure_python"] = False
 
-        # Set platform tag for cross-compilation
         goos = os.getenv("GOOS")
         goarch = os.getenv("GOARCH")
         if manygo.is_goos(goos) and manygo.is_goarch(goarch):
@@ -51,7 +50,6 @@ class CustomBuildHook(BuildHookInterface):
                 goarch=goarch,
             )
 
-        # Get config and environment
         binary_name = self.config["binary_name"]
         # The Go module directory and the package to build, both relative to the
         # project root. `onyx-devtools-audit` builds a package of the module that
@@ -62,7 +60,6 @@ class CustomBuildHook(BuildHookInterface):
         tag = os.getenv("GITHUB_REF_NAME", "dev").removeprefix(f"{tag_prefix}/")
         commit = os.getenv("GITHUB_SHA", "none")
 
-        # Build the Go binary if it doesn't exist
         binary_path = os.path.join(self.root, binary_name)
         if not os.path.exists(binary_path):
             print(f"Building Go binary '{binary_name}'...")

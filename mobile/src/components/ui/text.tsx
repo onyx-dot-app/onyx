@@ -6,10 +6,10 @@ import { cn } from "@/lib/utils";
 
 // Literal strings so NativeWind's class scanner picks them up.
 const FONT_CONFIG: Record<TextFont, string> = {
-  "heading-h1": "font-heading-h1",
-  "heading-h2": "font-heading-h2",
-  "heading-h3": "font-heading-h3",
-  "heading-h3-muted": "font-heading-h3-muted",
+  "heading-hero": "font-heading-hero",
+  "heading-headline": "font-heading-headline",
+  "heading-section": "font-heading-section",
+  "heading-section-muted": "font-heading-section-muted",
   "main-content-body": "font-main-content-body",
   "main-content-muted": "font-main-content-muted",
   "main-content-emphasis": "font-main-content-emphasis",
@@ -21,7 +21,6 @@ const FONT_CONFIG: Record<TextFont, string> = {
   "secondary-body": "font-secondary-body",
   "secondary-action": "font-secondary-action",
   "secondary-mono": "font-secondary-mono",
-  "secondary-mono-label": "font-secondary-mono-label",
   "figure-small-label": "font-figure-small-label",
   "figure-small-value": "font-figure-small-value",
   "figure-keystroke": "font-figure-keystroke",
@@ -59,7 +58,6 @@ interface TextProps extends React.ComponentProps<typeof RNText> {
   color?: TextColor;
   // Clip to one line without an ellipsis.
   nowrap?: boolean;
-  // Truncate to N lines with a tail ellipsis.
   maxLines?: number;
 }
 
@@ -80,7 +78,6 @@ function Text({
     <RNText
       numberOfLines={clampLines}
       ellipsizeMode={ellipsizeMode}
-      // `px-2` = 2px: mobile's spacing scale is pixel-valued, not web Tailwind's 8px.
       className={cn("px-2", FONT_CONFIG[font], COLOR_CONFIG[color], className)}
       {...props}
     />

@@ -1,10 +1,9 @@
-import asyncio
 import os
 import time
 import tracemalloc
 import zipfile
 from io import BytesIO
-from typing import IO, Literal, cast
+from typing import cast
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
@@ -21,7 +20,6 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.file_processing import extract_file_text as extraction
 from onyx.file_processing import zip_limits
 from onyx.server.documents import connector
-from onyx.server.features.build.user_library import api as library
 from onyx.server.query_and_chat import chat_utils
 from onyx.skills import metadata
 
@@ -363,48 +361,6 @@ def test_connector_limits_actual_aggregate_bytes(
         with pytest.raises(OnyxError, match="too large"):
             connector.upload_files([upload])
         store.return_value.save_file.assert_called_once()
-
-
-def test_library_skips_oversized_member_before_decompression(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(library, "USER_LIBRARY_MAX_FILE_SIZE_BYTES", 4)
-    upload: UploadFile = UploadFile(
-        file=_archive({"huge.txt": b"12345", "small.txt": b"1234"}),
-        filename="files.zip",
-    )
-    original_open = zipfile.ZipFile.open
-
-    def open_member(
-        archive: zipfile.ZipFile,
-        name: str | zipfile.ZipInfo,
-        mode: Literal["r", "w"] = "r",
-        pwd: bytes | None = None,
-        *,
-        force_zip64: bool = False,
-    ) -> IO[bytes]:
-        member_name: str = name.filename if isinstance(name, zipfile.ZipInfo) else name
-        assert member_name != "huge.txt", "oversized member was decompressed"
-        return original_open(archive, name, mode, pwd, force_zip64=force_zip64)
-
-    with (
-        patch.object(library, "get_user_storage_bytes", return_value=0),
-        patch.object(library, "get_or_create_craft_connector", return_value=(1, 2)),
-        patch.object(
-            library, "store_user_file", return_value=("doc", None, None)
-        ) as store,
-        patch.object(library, "create_directory_record"),
-        patch.object(library, "update_connector_credential_pair"),
-        patch.object(library, "cleanup_old_blobs"),
-        patch.object(library, "sync_user_library_to_active_sandboxes"),
-        patch.object(zipfile.ZipFile, "open", open_member),
-    ):
-        response = asyncio.run(
-            library.upload_zip(upload, "/", User(id=uuid4()), MagicMock())
-        )
-    assert response.total_uploaded == 1
-    assert response.entries[0].name == "small.txt"
-    assert store.call_args.kwargs["content"] == b"1234"
 
 
 @pytest.mark.parametrize(

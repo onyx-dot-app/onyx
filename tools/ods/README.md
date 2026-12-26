@@ -28,13 +28,20 @@ Some commands require external tools to be installed and configured:
 - **uv** - Required for `backend` commands
   - Install from [docs.astral.sh/uv](https://docs.astral.sh/uv/)
 
-- **GitHub CLI** (`gh`) - Required for `run-ci`, `cherry-pick`, and `trace` commands
+- **GitHub CLI** (`gh`) - Required for `stamp`, `run-ci`, `cherry-pick`, and `trace` commands
   - Install from [cli.github.com](https://cli.github.com/)
   - Authenticate with `gh auth login`
 
 - **AWS CLI** - Required for `screenshot-diff` commands (S3 baseline sync)
   - Install from [aws.amazon.com/cli](https://aws.amazon.com/cli/)
   - Authenticate with `aws sso login` or `aws configure`
+
+- **bun** and the project venv - Required for `docs generate` and `docs check`
+  - Install the web dependencies with `cd web && bun install`
+  - Create the venv with `uv sync --frozen`
+
+- **Mintlify CLI** (`mint`) - Required for `docs check`
+  - Install with `npm install --global mint`
 
 ### Autocomplete
 
@@ -76,6 +83,7 @@ _Note: bash completion requires the [bash-completion](https://github.com/scop/ba
 | Use a separate dataset and infrastructure | `ods --isolated stack up` | Background, inspect with `ods --isolated stack status` |
 | Run a frontend build, test, or other package script | `ods web <script> [args...]` | Until the script exits |
 | Run Onyx in Docker containers | `ods compose [profile]` | Docker-managed containers |
+| Run Craft against the shared Firecracker dev cluster | `ods craft-dev api` and `ods craft-dev web` | Foreground, stop with Ctrl-C |
 
 Source commands use the selected project's ports and environment. Shared
 infrastructure is the default. `--project NAME` selects an existing project;
@@ -197,6 +205,53 @@ ods pull
 ods pull --tag edge
 ```
 
+### `seed` - Manage local workspace examples
+
+Use an existing account on a local single-tenant database with `DEV_MODE=true`.
+Use `--status` to inspect examples as JSON without changing them.
+
+```shell
+ods seed all --user wenxi@onyx.app --status
+ods seed chats --user wenxi@onyx.app --status
+```
+
+Omit `--status` to seed examples. Run the same command again to restore
+missing examples and keep existing ones. Use `--reset` to rebuild a scope
+with the selected preset, or `--clear` to remove it. Changing a preset also
+rebuilds the selected scope. Refresh the browser after CLI changes.
+
+Clear and reset keep records you edited, shared, or used elsewhere. To
+discard title changes on private gallery chats, add `--include-modified`
+to `--clear` or `--reset` for `chats` or `all`. This option still protects chats
+with new messages, feedback, or settings changes. In Dev mode, open the
+workspace menu to reset or clear all demos. Review the affected categories
+and confirm. Local integration services have a separate teardown action.
+
+- Choose `all` or one scope from `chats`, `projects`, `agents`, `automations`,
+  `skills`, `integrations`, `plugins`, and `admin`. The `plugins` scope includes
+  marketplaces. You can also call it `marketplaces`.
+- Set `--preset` to `populated` (default), `large`, `degraded`, `restricted`,
+  or `empty`. For example, use `--preset degraded` to exercise error states.
+- The default `chats` preset returns the existing gallery IDs and counts.
+  Clearing the gallery preserves chats you renamed, moved, or continued.
+
+In Dev mode, choose **New mock chat** or run a demo automation once. The
+local agent uses a text-only mock model. Ask for a table, code, a list, or
+Markdown. Follow-ups stream through the chat API and stay in chat history.
+**Mock LLM** identifies a local session. **Live LLM** means that sending
+a message can use your configured provider and incur charges. This includes
+regular gallery and project chats. Replay uses the saved answer.
+
+Demo automations show upcoming runs but never register a schedule.
+Connector sync reads built-in text documents.
+These actions do not schedule jobs, index files, or use model keys.
+The separate launch control on the Integrations page starts local
+providers. Use its teardown control to stop them. Marketplace examples use
+browser data so the server never needs to sync an example repository.
+
+ODS uses the selected stack. For a local scratch database, set `POSTGRES_DB`
+in the shell without stack flags. Shell values override `.vscode/.env`.
+
 ### `backend` - Run Backend Services
 
 Run backend services in the foreground with environment loaded from
@@ -247,6 +302,49 @@ ods backend model-server
 ods backend model-server --port 9001
 ```
 
+### `craft-dev` - Run Craft Against the Firecracker Dev Cluster
+
+Run a local Craft API and web server against the shared remote Firecracker dev
+cluster, and work with your own sandbox VM there. The commands run the Python
+launchers in `deployment/helm/dev` with `uv run`. That directory's
+[README](../../deployment/helm/dev/README.md) has the full workflow.
+
+A profile file holds the cluster facts: `--profile`, else `CRAFT_DEV_PROFILE`,
+else `dev/craft-dev.yaml` in the onyx-internal checkout next to this repository.
+kubectl always gets an explicit context. `--context` (or `CRAFT_DEV_CONTEXT`)
+must be in the profile's `kube.allowed_contexts`.
+
+```shell
+ods craft-dev <subcommand>
+```
+
+**Subcommands:**
+
+- `doctor` - Check AWS SSO, VPN egress, kube access, Telepresence, host agent mTLS, and the Alembic head. Changes nothing.
+- `api` - Start the local API server. Needs `telepresence connect`. Arguments after `--` go to uvicorn.
+- `web` - Start the local web server against the local API.
+- `vms` - Show your VM.
+- `skills push <dir>` - Put a local directory on a managed mount of your VM (`--mount`, `--wake`).
+- `exec -- <command>` - Run a command in your VM as the sandbox user (`--wake`, `--cwd`).
+- `logs` - Show the guest and agent lines of your VM (`--guest`, `--agent`, `--since`, `--tail`, `-f`).
+- `reset` - Save your sessions, then stop your VM (`--force` skips the save).
+
+The VM commands act only on your user: `--user`, else `CRAFT_DEV_USER`, else
+`user.email` in the profile.
+
+**Examples:**
+
+```shell
+ods craft-dev doctor
+ods craft-dev api --port 8081
+ods craft-dev web --port 8081
+CRAFT_DEV_USER=me@example.com ods craft-dev skills push ./my-skills --wake
+ods craft-dev exec -- ls -la /mnt/skills
+```
+
+Until an `onyx-devtools` release includes `craft-dev`, run it from source at the
+repository root: `go -C tools/ods run . craft-dev doctor`.
+
 ### `stack` - Run the Local Dev Stack of a Worktree
 
 Run the whole local dev stack from a source checkout without an editor:
@@ -262,13 +360,16 @@ ods stack <up|start|restart|stop|down|status|ls|prune|logs|plan> [flags]
 ```
 
 By default, worktrees of one repository share Postgres, Redis, search, object
-storage, model servers, and one active application checkout. Shared state and
+storage, and one active application checkout. Shared state and
 the lifecycle lock live under `git rev-parse --git-common-dir`, in
 `ods-stack-shared`. Running `up` from another checkout stops the previous
 managed application processes before migrations, then starts the new code.
 `status` reports the active checkout. Other lifecycle commands require that checkout.
 
-Use `ods --isolated stack up` for separate data, ports, and per-worktree state under
+Use `ods --own-data stack up` to run several checkouts at the same time, each
+with its own data, on one set of shared servers (see **Own data on shared
+servers** below). Use `ods --isolated stack up` for a full container set of the
+worktree: its own Postgres, Redis, OpenSearch and object store, ports, and state under
 `git rev-parse --git-path ods-stack`. Repeat this flag with status and shutdown
 commands. Existing isolated datasets remain intact. On first shared startup,
 ODS reuses a single existing legacy project. If several exist, choose one
@@ -299,7 +400,7 @@ replaces its preview with the managed frontend and retains its port.
 
 Port leases live in `~/.local/share/onyx-dev/stack/ports.json`. A stack keeps
 its ports while it runs. `stop` releases the application ports (web, API, MCP,
-model server and metrics) and keeps the infrastructure ports, because the
+local model server and metrics) and keeps the infrastructure ports, because the
 containers still bind them. `down` releases every lease. When shared mode adopts
 a stopped legacy isolated stack, ODS releases that stack's leases first. A lease
 of another stack is reclaimed when that stack's state is stopped or missing, none
@@ -319,7 +420,9 @@ running. It then:
 2. Checks `uv`, `bun` and `docker`, runs `uv sync --frozen` and `bun install`
    when needed (`--skip-prepare` skips this step).
 3. Leases the infrastructure and application ports, writes the Compose port
-   variables, and runs `ods compose dev --infra` for this project.
+   variables, and runs `ods compose dev --infra` for this project without the
+   model servers. It then starts the shared model server, or uses it if it
+   already runs (see below).
 4. Writes the infrastructure port variables to `.vscode/.env` (as `ods env`
    does) and checks migration state. Pending migrations stop managed application
    services before `alembic upgrade head`. If the database is already at head,
@@ -336,27 +439,105 @@ Services run in their own process groups with the shell, the launch
 configuration's `envFile` and `env`, and the stack's hosts and ports on top
 (`POSTGRES_HOST`, `REDIS_HOST`, `OPENSEARCH_HOST`, `MODEL_SERVER_HOST`,
 `PORT`, `WEB_DOMAIN`, `INTERNAL_URL`, `MCP_SERVER_PORT`, `MCP_INTERNAL_URL`,
-`MODEL_SERVER_PORT`). `stop` signals only the groups it started, checked by
-pid, group and start time, and waits for every descendant to exit before it
-forgets a service. `down` also stops the Compose containers; volumes are kept.
+`MODEL_SERVER_PORT`). Each stack also names its auth cookie
+`fastapiusersauth_<project>`, so logins to stacks on different ports of
+`localhost` do not replace each other. Export `AUTH_COOKIE_NAME` in the shell
+to choose another name for every service. `stop` signals only the groups it
+started, checked by pid, group and start time, and waits for every descendant
+to exit before it forgets a service. `down` also stops the Compose containers; volumes are kept.
+
+**Own data on shared servers** (`--own-data`): every own-data checkout on the
+machine uses one Compose project, `ods-servers`, with one Postgres, Redis,
+OpenSearch and object store. Each checkout keeps its data there under the
+names of its project, `data-<hash>-<directory>`:
+
+| Server | Data of one checkout |
+|--------|----------------------|
+| Postgres | The database `data_<hash>_<directory>`. Migrations run in this database only |
+| OpenSearch | Index names and search pipeline IDs that start with `data-<hash>-<directory>-` (`OPENSEARCH_INDEX_PREFIX`) |
+| Redis | Three databases (application, Celery results, Celery broker), from database 16 up. The shared Redis has 256 databases |
+| Object store | The bucket `data-<hash>-<directory>` |
+
+The checkout also has its own ports, application processes, state under
+`git rev-parse --git-path ods-stack-own-data`, and logs, as an isolated stack
+has. ODS writes these settings (`POSTGRES_DB`, `OPENSEARCH_INDEX_PREFIX`,
+`REDIS_DB_NUMBER`, `REDIS_DB_NUMBER_CELERY`,
+`REDIS_DB_NUMBER_CELERY_RESULT_BACKEND`, `S3_FILE_STORE_BUCKET_NAME`) to
+`.vscode/.env` with the ports, so tests and tools in the checkout use the same
+data. A shared or isolated stack in the checkout removes each setting whose
+value is the one that the own-data stack wrote, and keeps other values.
+
+- The first own-data `up` starts the servers. Later ones use the running
+  servers and never recreate a container, so the servers keep the images and
+  settings of the checkout that started them. Use `--isolated` to test a change
+  to the infrastructure containers.
+- The servers raise the Postgres connection limit to 1000 and give Redis 256
+  databases. A `minimal` stack holds about 40 Postgres connections, and each
+  worker adds more, so about 25 `minimal` stacks or fewer `default` stacks
+  fit. Past that, new connections fail with `too many clients`, and the
+  services of the stack that starts last fail their health checks. Redis
+  databases run out after 80 stacks, and `up` then fails with an error.
+- `start` and `restart` need the servers that `up` records. After `down`,
+  run `up` again.
+- `stop` keeps the servers. `down` keeps the checkout's data, and stops the
+  servers only when no other own-data stack uses them. Their volumes stay.
+- The checkout takes three free Redis databases on the first `up` after `down`,
+  and ODS empties them before use. The database, indexes and files stay until
+  the servers' volumes are deleted. `prune --volumes` keeps both: it reports
+  that an orphaned own-data stack kept its data, and it never deletes the
+  volumes of the shared servers. Delete them by hand only when no own-data
+  data is needed.
+- An ODS without own-data support (older than this mode) does not know the
+  servers. When the checkout that started them is removed, it can list them
+  as orphaned, and its `prune --volumes` can delete their volumes. Use the
+  same ODS version for all stacks on the machine.
+- `ods --own-data db ...` uses the checkout's database on the servers. `compose`,
+  `env` and `object-store migrate` refuse own-data checkouts, because these
+  have no containers of their own.
+- A backend without `OPENSEARCH_INDEX_PREFIX`, such as an older branch, uses
+  index names without a prefix. Two such checkouts share their indexes.
 
 **Profiles** (`--profile`):
 
 | Profile | Services |
 |---------|----------|
 | `minimal` | Web Server, API Server |
-| `default` | `minimal` plus the primary, light, beat, docfetching, docprocessing and user_file_processing Celery workers |
+| `default` | `minimal` plus the primary, light, beat, docfetching, docconversion, docprocessing and user_file_processing Celery workers |
 | `full` | Every service in the `Run All Onyx Services` compound |
 
-The model server comes from Compose and runs the `edge` image, which is built
-from `main` and bundles the checkout's default embedding model. The release
-image (`latest`) can lack that model, and the model server then downloads it
-from Hugging Face on the first embed. `up` pulls the current `edge` image and
-applies it when it creates or recreates the Compose containers; a failed pull
-keeps the cached image. `start` and `restart` do not touch the containers.
-Set `ONYX_MODEL_SERVER_IMAGE` or `IMAGE_TAG` in your shell to run another
-image. `--local-model-server` runs it from the checkout instead, on its own
-leased port, and leaves the Compose inference server down. The Slack bot (`full` only) binds its metrics server to port 8000;
+**Shared model server:** the model server holds no data, so every shared and
+isolated stack on the machine uses one model server. It runs in its own
+Compose project, `ods-model-server-<hash>`, on a leased port (9000 or the
+next free port). The services of each stack use it for inference and for
+indexing, so no stack runs an indexing model server. The stack's own Compose
+project runs no model server.
+
+- The first `up` that needs the server starts it, under the server's lock.
+  Later `up` commands use the running server when it is healthy. A server
+  that is not healthy gets the same health wait as a new one, and is
+  created again only when the wait fails.
+- The server keeps its port while stacks use it. When it starts again with
+  no other user, it can move to a free port.
+- `stop` keeps the server, because the stopped stack keeps its containers.
+- `down` stops the server only when no other stack whose containers run uses
+  it. `down --project` and `prune` follow the same rule. Like `ls`, this check
+  skips a stack record that it cannot read. The stop keeps the server's model
+  cache volume, so the next start does not download the model again. `ls`
+  shows these volumes as an orphaned shared model server, and
+  `prune --volumes` deletes them.
+- The server runs the `edge` image, which is built from `main` and bundles the
+  checkout's default embedding model. The release image (`latest`) can lack
+  that model, and the model server then downloads it from Hugging Face on the
+  first embed. When the server does not run, `up` pulls the current `edge`
+  image and creates the server again. A failed pull keeps the cached image. A
+  running server keeps its image until the last stack that uses it runs
+  `down`.
+- Set `ONYX_MODEL_SERVER_IMAGE` or `IMAGE_TAG` in your shell to run another
+  image. The project name contains a hash of the image, so stacks share a
+  server only when they use the same image.
+- When you change model server code, use `--local-model-server`. The stack
+  then runs the model server from the checkout, on its own leased port, and
+  uses no shared server. Use `up` to change between the two modes. The Slack bot (`full` only) binds its metrics server to port 8000;
 the stack never leases 8000 and skips the bot when the port is taken.
 
 **Flags** (`up`, `start`, `restart`):
@@ -364,20 +545,23 @@ the stack never leases 8000 and skips the bot when the port is taken.
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--profile` | `default` | `minimal`, `default` or `full` |
-| `--local-model-server` | `false` | Run the model server from the checkout |
+| `--local-model-server` | `false` | Run the model server from the checkout instead of the shared model server |
 | `--timeout` | `3m` | How long to wait for the services to become healthy |
 | `--lock-wait` | `10m` | How long to wait for another lifecycle command on this worktree |
 | `--stop-timeout` | `20s` | Grace period before a stale service is killed |
 | `--skip-prepare` | `false` | Skip `uv sync` and `bun install` |
 | `--json` | `false` | Print the status as JSON |
 
-`--isolated` is a global option. Use it with status and shutdown commands too,
-for example `ods --isolated stack down`. Without it, commands use shared mode.
+`--isolated` and `--own-data` are global options. Use the same one with status
+and shutdown commands too, for example `ods --own-data stack down`. Without
+them, commands use shared mode.
 
 `status --json` reports the project, profile, phase (`preparing`, `infra`,
 `migrating`, `starting`, `ready`, `degraded`, `stopped`, `failed`), the leased
 ports, the URLs, each service with its state (`running`, `exited`, `skipped`),
-pid, health and log path, and any errors. A service that exited or is
+pid, health and log path, `model_server` (the shared model server project
+that the services use), for an own-data stack `servers` and `data` (the
+settings above), and any errors. A service that exited or is
 unhealthy also carries `log_tail`, the last lines of its log, so an agent can
 read the failure from the status alone. Its exit code is 0 when the stack is
 ready, 2 when it is not, and 1 when the worktree has no stack.
@@ -402,18 +586,26 @@ state.
 
 | Status | Meaning |
 |--------|---------|
-| `orphaned` | No worktree owns the stack: its checkout or Compose directory is gone, or the directory is no longer a git worktree |
-| `active` | Application processes run |
+| `orphaned` | No worktree owns the stack: its checkout or Compose directory is gone, or the directory is no longer a git worktree. For a shared model server or the shared servers: no stack uses it |
+| `active` | Application processes run. For a shared model server or the shared servers: stacks use it |
 | `app-stopped` | Containers run, and `ods stack stop` stopped the application |
 | `infra-only` | Containers run, and no application process does |
 | `stopped` | Nothing runs (with `--all`) |
 | `stale-lease` | Port leases that no stack uses (with `--all`) |
 
-By default `ls` shows stacks with a running process or container. `--all` adds
+By default `ls` shows stacks with a running process or container, and orphans
+that left only Docker volumes. `--all` adds
 stopped stacks, and `--orphaned` shows only orphaned stacks. `--json` prints an
 array with the project, root, branch, mode, profile, phase, application and
 container counts, web URL, age, status, leases, errors, and `next`, the command
-that stops the stack. The text output prints the same command under the table. The exit code is 3
+that stops the stack. The text output prints the same command under the table.
+A shared model server has the mode `model-server`, and the shared servers
+have the mode `servers`. Each lists the projects of the stacks that use it in
+`users`. Its `next` is empty while stacks use it, because the last of them
+stops it. An own-data stack shows the containers of the shared servers. When
+only the volumes of the shared servers are left, `ls --all` shows them as
+`stopped`, and `prune` keeps them, because they hold the data of own-data
+stacks. The exit code is 3
 when `--orphaned` finds an orphan, and 1 when no source could be read.
 
 `ods stack down --project NAME` and `ods stack stop --project NAME` work from any
@@ -422,9 +614,37 @@ record and saved state, or else through its Docker labels. They stop the recorde
 processes, and `down` runs `docker compose -p NAME down` (volumes are kept),
 releases the stack's port leases, and removes the owner record of an orphan. They
 refuse a stack that still runs in an existing worktree unless you add `--force`.
+They also refuse a shared model server or the shared servers while stacks use
+them, unless you add `--force`. For an own-data stack, `down --project` leaves
+the shared servers and keeps the data.
 `ods stack prune` runs `down --project` for every orphaned stack after a
 confirmation (`--yes` skips it). `--volumes` also deletes their Docker volumes,
-after a separate confirmation.
+after a separate confirmation. A removed worktree whose stack was already down
+leaves only its volumes. `ls` shows it as orphaned, plain `prune` leaves it,
+and `prune --volumes` deletes the volumes. Plain `prune` keeps the owner record
+of a project with volumes, because that record is the only link from the
+removed worktree to them. When Docker cannot list the volumes, `prune` keeps
+every owner record. Docker keeps a volume that a container still uses, so
+`prune --volumes` lists the volumes again and keeps the owner record if any is left.
+
+`ods stack prune --idle 6h` also stops each isolated or own-data stack whose
+worktree had no activity for 6 hours. Activity is the stack start, a Git operation in the
+worktree (commit, checkout, add, rebase), a change to a modified or untracked
+file, a deleted tracked file or directory, or a running coding agent (`claude`, `codex`, `opencode`, `cursor-agent`)
+whose working directory is in the worktree. Ignored files, such as service
+logs, do not count. ods finds agents through `/proc` on Linux and `lsof` on
+macOS. If ods cannot find the agents, `prune --idle` fails and stops nothing.
+If Git cannot read a worktree, prune warns and does not stop its stack.
+After the confirmation and the stack lock, prune checks the activity again and
+skips a stack that had activity since the listing. Shared stacks serve several
+worktrees, so prune never stops them as idle. Idle stacks keep their volumes, also with `--volumes`, so `ods stack up`
+in the worktree starts the stack again with its data. To prune on a schedule,
+run `ods stack prune --idle 6h --yes` from cron or a systemd timer.
+
+`ods stack restart` clears the current worktree's `web/.next/dev` cache after
+stopping the services. It then starts the services against the running infrastructure.
+If the other stack mode runs a web server in this worktree, restart returns an
+error before stopping services.
 
 **Examples:**
 
@@ -432,10 +652,14 @@ after a separate confirmation.
 # Start everything a feature branch needs
 ods stack up
 
+# Run this checkout beside other checkouts, with its own data on the shared servers
+ods --own-data stack up
+ods --own-data stack down
+
 # The whole compound, as JSON for an agent
 ods stack up --profile full --json
 
-# Inspect, follow one service, restart the services only
+# Inspect, follow one service, and restart with a clean Next.js cache
 ods stack status --json
 ods stack logs api --follow
 ods stack restart
@@ -451,6 +675,9 @@ ods stack plan --profile full
 ods stack ls --all
 ods stack down --project fast-mode-93732ec3
 ods stack prune
+
+# Also stop isolated stacks with no work in their worktree for 6 hours
+ods stack prune --idle 6h --yes
 ```
 
 ### `object-store migrate` - Move a Dev MinIO's Files to the Object Store
@@ -535,6 +762,7 @@ later arguments go to the suite's test runner.
 | `ods` | | `tools/ods` | `go test` |
 | `cli` | | `cli` | `go test` |
 | `terraform` | `tf` | `terraform-provider-onyx` | `go test` |
+| `microvm` | | `microvm` | `go test` |
 
 The Go suites run with `-race`, the same as `pr-golang-tests.yml`. A runner that
 takes packages rather than files, such as `go test`, runs the package that holds
@@ -566,8 +794,10 @@ ods coverage <suite|module-dir> [flags]
 
 The baseline is a `.coverage-baseline.yaml` at the module root recording each
 package's floor. `--check` fails when a package drops below its floor, which is
-what `pr-golang-tests.yml` runs on every PR. After adding tests, `--update`
-raises the floors.
+what `pr-golang-tests.yml` runs on every PR. A floor is a coarse minimum, not
+the last measurement: `--update` rounds each package down to a multiple of 5%
+and leaves out a package below 5%. Run `--update` when a package crosses the
+next 5% step.
 
 The floors are the gate, but they are not always a good comparison: they go
 stale, so the report shows gains the current change never made. Give `--base` a
@@ -579,8 +809,8 @@ number counts only its own tests. That is a number the package's owner can act
 on; a cross-package `-coverpkg` total would credit a package for statements its
 own tests never assert on.
 
-The suites are the same Go modules `ods test` knows: `ods`, `cli`, and
-`terraform`. A module directory such as `tools/ods` is accepted in place of a
+The suites are the same Go modules `ods test` knows: `ods`, `cli`,
+`terraform` and `microvm`. A module directory such as `tools/ods` is accepted in place of a
 suite name, which is what CI passes.
 
 **Flags:**
@@ -593,7 +823,7 @@ suite name, which is what CI passes.
 | `--from-profile` | | Report from this coverage profile instead of running the tests |
 | `--html` | | Render the profile as a browsable page at this path |
 | `--markdown` | | Write the changed packages as a markdown table at this path, for a PR comment |
-| `--tolerance` | `0.1` | Percentage points a package may drop below its floor without failing |
+| `--tolerance` | `1` | Percentage points a package may drop below its floor without failing |
 | `--base` | | Report against the coverage snapshot of this commit instead of the floors |
 | `--publish` | `false` | Record this run as the snapshot of `HEAD` (needs AWS credentials) |
 | `--snapshot-bucket` | `onyx-playwright-artifacts` | S3 bucket that holds the snapshots |
@@ -672,9 +902,10 @@ In CI, each module's `--markdown` report goes to the job summary, and its
 One PR comment, updated in place, lists the modules where a package moved, each
 with a link to its page.
 
-Floors are rounded down to one decimal, and a package may sit `--tolerance`
+Floors are rounded down to a multiple of 5%, and a package may sit `--tolerance`
 below its floor without failing. That absorbs the jitter from suites that depend
-on ports or timing; a real regression is far larger.
+on ports, timing or the runner image. The step is recorded as `step` in the
+baseline file.
 
 The package floors are the gate. The module total is reported with its delta
 but never fails the check: a package added without tests, or a well-covered
@@ -828,6 +1059,30 @@ Generate OpenAPI schemas and client code.
 ```shell
 ods openapi all
 ```
+
+### `docs` - Build and Check the Documentation Site
+
+Build and check the Mintlify site in `documentation/`.
+
+```shell
+ods docs generate [--check]
+ods docs check
+ods docs connector-grid [--check]
+ods docs combine <versions_dir> <out_dir>
+```
+
+- `generate` builds the files that are not in git: the logo and icon
+  SVGs from `web/lib/opal`, and the public OpenAPI spec. Run it before
+  `mint dev`. With `--check`, it only checks the SVGs and fails when one is stale.
+- `check` runs the checks that CI runs: `generate`, then `mint validate` and
+  `mint broken-links`.
+- `connector-grid` writes `snippets/connector-grid.mdx` from the Supported
+  Connectors navigation in `docs.json`. With `--check`, it fails when the
+  snippet is stale.
+- `combine` puts the `documentation/` tree of each release into one site.
+  `<versions_dir>` has one folder for each release, named `vX.Y`. The newest
+  release goes at the site root. Each older release goes under its `vX.Y/`
+  folder and shows in the version picker. `<out_dir>` must not exist.
 
 ### `check-lazy-imports` - Verify Lazy Import Compliance
 
@@ -1002,16 +1257,77 @@ ods audit --format=sarif,text > audit.sarif
 ods audit --all-lockfiles --web --python
 ```
 
+#### Rust-built PyPI tools in images
+
+The image scanner records the `uv` binary as the crates.io crate `uv`, but uv advisories are
+filed on PyPI. `ods audit image` also matches each such crate as the PyPI package of the same
+version. Add other tools of this kind to `pypiToolsFromCrates` in `internal/audit/image.go`.
+
+#### Audit software installed outside package managers
+
+Use `ods audit image IMAGE --sbom /path/in/image.cdx.json` for a required CycloneDX inventory.
+ODS scans the inventory with pinned Grype and combines its findings with the OSV image report.
+Docker must be available. Missing inventory, empty inventory, and scanner errors fail the audit.
+Use `--sbom-only` when a job checks only software from supplemental inventories.
+The same advisory exceptions, JSON/SARIF reports, and CVE alerts apply to both scanners.
+
+Add `--sandbox-npm` to scan the installed npm packages in the sandbox container.
+The runtime records the global tools, browser service and their installed dependencies
+in `/opt/onyx/npm.cdx.json`. OSV must return a result for every name and version.
+A missing inventory or incomplete scan fails the audit. The container inherits the
+inventory from the runtime, so the gate checks it once. The browser update policy
+applies only to Chrome.
+
+Deployment applies update deadlines to the sandbox browser with `--update-policy s3://onyx-internal-tools/audit/updates.json`.
+The backend's Playwright Chromium has no update deadlines. Its critical findings block a release like other backend findings.
+PR audits and CVE collection scan vulnerabilities without reading update policy.
+Missing or invalid policy fails deployment audits.
+This state is separate from advisory exceptions. It records an emergency minimum and each release's first observation.
+Routine updates warn after 24 hours and block after 72 hours. Emergency minimums block immediately.
+Stale upstream observations warn without resetting recorded deadlines.
+Image scans leave freshness checks disabled unless `--update-policy` is supplied.
+`ods audit gate` applies the same deadlines to the sandbox browser.
+
+CVE Tracking owns policy observation and S3 writes. Its manual `minimum` input raises Chrome's emergency minimum.
+It saves this minimum before upstream discovery, preserving release timestamps even if discovery fails.
+It checks main and supported release branches. Update Browsers opens or updates pin PRs for stale branches.
+On the same branches, it updates the backend's Playwright pin when a newer Playwright release bundles a newer Chromium.
+CI builds the audit binary from source. Installed ODS commands receive these features through the normal devtools release.
+
+#### Audit the Craft Firecracker guest kernel and Firecracker
+
+A scanner cannot read a bare `vmlinux` or the Firecracker binaries.
+`ods audit craft-fc` reads the `KERNEL_TAG` and `FC_VERSION` pins in
+`deployment/craft-fc/Dockerfile.artifacts` and matches them against advisory feeds:
+
+- The guest kernel is an `amazonlinux/linux` tag: the AL2023 kernel package source
+  (`kernel6.18-<version>`) or a `microvm-kernel` tag. Each Amazon Linux 2023 advisory (ALAS)
+  for the same kernel series, fixed in a newer package than the pin, is a finding.
+- Firecracker is matched against the GitHub security advisories of `firecracker-microvm/firecracker`.
+
+The allowlist, report formats and `--fail-on` work as for `ods audit image`.
+A feed that cannot be read fails the command. Set `GH_TOKEN` to raise the GitHub API rate limit.
+
+```shell
+ods audit craft-fc --fail-on=high
+```
+
 #### Checking a release branch before a tag
 
-`ods audit gate` runs the deploy gate on the checked-out tree: the lockfiles,
-Dependabot alerts, pinned Actions, and the OS layer each shipped image carries
-(the pinned runtime base for web and model-server, the apt stages of backend
-and the sandbox built from their Dockerfiles). A critical here is the one that would fail the tag
-build, so run it on the release branch at the commit you are about to tag. It
-scans the same hardened bases CI ships, so it needs Docker, `docker login
-dhi.io`, and a signed-in `gh` for the Dependabot alerts; every scan is strict,
-so a source it cannot read fails the gate.
+`ods audit gate` scans the checked-out branch before a release. It checks
+the lockfiles, Dependabot alerts, pinned Actions, web and model server bases,
+and the backend OS stage with Playwright Chromium.
+
+The sandbox checks cover the runtime, container, host agent and guest filesystem.
+The container supplies the shared Chrome inventory for the vulnerability and
+update checks. Older branches use the inventory on their sandbox OS stage.
+Critical image findings block the gate. The guest kernel and Firecracker pins
+also block on high severity findings. The Go check fails on a reachable
+vulnerability in the Linux amd64 build of the sandbox module.
+
+Run the gate from the repository root. Use Docker with Buildx and access to
+the hardened images, Go, an authenticated GitHub CLI and AWS credentials that
+can read the update policy. A failed scan stops the gate.
 
 ```shell
 git switch release/v4.7
@@ -1030,6 +1346,15 @@ still labelled `cve-alert-pending` from a run that never announced them. The
 after a failed deploy audit, opens a fix PR when a pin applies, and posts each
 alert to Slack with the details in a thread.
 
+CVE Alerts builds the sandbox images from the branch it scans. It runs the
+browser vulnerability check without applying update deadlines. If a scan fails, CVE Alerts
+still opens issues for new packages and marks the run as failed. It records
+additional reports on existing issues. Only a complete scan can replace a
+fix, retry pending work or close an issue. The runtime, container and root drive
+reports together replace the old sandbox OS report. Each release branch uses
+its own workflow and report list. The Go reachability check runs separately. A failure sends a
+workflow alert and leaves the issue sync for the other scans running.
+
 ```shell
 ods audit --web --python --ignore-url "" --format=json > deps.json
 ods audit image docker.io/onyxdotapp/onyx-backend:edge --ignore-url "" --format=json > backend.json
@@ -1038,7 +1363,7 @@ ods audit alert --results deps.json --results backend.json --dry-run
 
 Pass the results of every scan: a package missing from all of them counts as
 resolved and has its issue closed. When a scan was skipped, pass `--keep-open`
-so no issue closes. `--scope <branch>` (default `main`) labels
+to defer changes to existing fixes and prevent closures. `--scope <branch>` (default `main`) labels
 the issues with the branch the results came from, so a package's issues on
 `main` and on a release branch stay apart.
 
@@ -1077,6 +1402,23 @@ The allowlist is a JSON document of the form:
 
 `id` matches a finding's id or any of its aliases (case-insensitive); `ecosystem`
 and `expires` are optional (an expired entry stops suppressing).
+
+### `stamp` - Approve pull requests
+
+Run `ods stamp <pr-number> [pr-number...]` to approve PRs in `onyx-dot-app/onyx` with your authenticated GitHub CLI account.
+Use `-R onyx-internal` or `--repo onyx-internal` to approve PRs in `onyx-dot-app/onyx-internal`.
+By default, ODS approves PRs authored by Onyx organization members or the Devin, Dependabot, and Mintlify bots.
+Use `--allow-oss` to include external contributors for this invocation.
+You can stamp an open draft PR by number. ODS applies the same author checks to drafts.
+ODS skips approved, closed, and merged PRs. It also skips PRs you already approved at their current commit. If GitHub rejects an approval, ODS stops and reports the PR.
+
+Use `--stack` or `-s` to approve a full PR stack from one PR number or GitHub stack number, for example `ods stamp -s 18880`.
+For a GitHub stack number, ODS approves the PRs of that stack.
+For a PR number, ODS finds the stack from the base branches:
+ODS follows the base branches down. It stops at the default branch, or at a base branch that is not the head of an open PR, such as a release branch.
+It then adds every open PR whose base is the branch of a PR in the stack, including fork PRs.
+ODS stops with an error before any approval if two open PRs use the same branch below the given PR, or if more than 100 open PRs use one stack branch as their base.
+It prints the stack and approves the PRs from the bottom up. The same author and approval checks apply to each PR.
 
 ### `run-ci` - Run CI on Fork PRs
 
@@ -1291,12 +1633,16 @@ edge environment.
 ods deploy edge [flags]
 ```
 
-Without `--ref`, or with `--ref main`, the command force-pushes the `edge` tag
-to `origin/main`. With `--ref <branch or commit>`, it pushes the tag
-`dev-build-<branch>-<short-sha>` on that commit. The tag starts
+The command pushes the tag `dev-build-<branch>-<short-sha>` on the commit of
+`--ref` (`dev-build-main-<short-sha>` for main). The tag starts
 `deployment.yml`, which publishes the images to Docker Hub. When the build
 succeeds, the command dispatches the configured deploy workflow with
-`version_tag=<tag>`.
+`version_tag=<tag>`, or `version_tag=edge` for main.
+
+The command never moves the `edge` tag. `deployment.yml` moves the `edge` git
+tag and the `:edge` images to a build when its commit is the newest commit of
+`main` that built. The "Edge Protection" tag ruleset blocks each other push of
+the `edge` tag.
 
 A `dev-build-` tag never moves. If the tag already points at the commit, the
 command waits for its build and does not push again. If the tag points at
@@ -1308,7 +1654,7 @@ filename, and saves them in the ods config file.
 | Flag                | Default | Description                                                         |
 | ------------------- | ------- | ------------------------------------------------------------------- |
 | `--ref`             | `main`  | Branch name or full commit SHA on origin to build                   |
-| `--tag`             |         | Tag for `--ref` instead of the derived tag; must start `dev-build-`, and must not contain `cloud` or end in `-dev` |
+| `--tag`             |         | Tag to push instead of the derived tag; must start `dev-build-`, and must not contain `cloud` or end in `-dev` |
 | `--dry-run`         | `false` | Resolve the ref and tag only; push and dispatch nothing             |
 | `--yes`             | `false` | Skip the confirmation prompt                                        |
 | `--no-wait-deploy`  | `false` | Do not wait for the deploy workflow to finish                       |
@@ -1397,16 +1743,20 @@ UV_BUILD_CONSTRAINT="$(git rev-parse --show-toplevel)/tools/requirements/build-c
 ```
 
 `tools/requirements/build-constraints.txt` is compiled from its `.in` by the
-`pip-compile` pre-commit hook, so a plain `pre-commit run pip-compile` refreshes
+`pip-compile` pre-commit hook, so `prek run pip-compile --all-files` refreshes
 it. To upgrade a pinned build dependency, edit `build-constraints.in` and the
 matching `[build-system] requires` in all three `pyproject.toml` files; the
 `build-constraints-drift` hook fails if they disagree.
 
 `go-bin` ships the Go toolchain used to compile the binary. Bumping Go means
-moving it everywhere at once: the `go` directive in `go.mod`, `cli/Dockerfile`,
-the `setup-go` and `GO_VERSION` pins across `.github/workflows/`,
-`.devcontainer/Dockerfile`, the `go-bin` pin in all three `pyproject.toml` files
-and in `tools/requirements/build-constraints.in`, and the compiled `build-constraints.txt`.
+moving it everywhere at once: the `go` directive in every `go.mod`, the `golang`
+image tag and digest in `cli/Dockerfile` and `microvm/Dockerfile`, the `setup-go`
+and `GO_VERSION` pins across `.github/workflows/`, `GO_VERSION` and both tarball
+checksums in `.devcontainer/Dockerfile`, the `go-bin` pin in all three
+`pyproject.toml` files and in `tools/requirements/build-constraints.in`, the
+compiled `build-constraints.txt`, and the golangci-lint `language_version` in
+`.pre-commit-config.yaml`. A new Go release can need a newer golangci-lint, so
+run the hook on a file in each module after the bump.
 
 ## Deploy
 

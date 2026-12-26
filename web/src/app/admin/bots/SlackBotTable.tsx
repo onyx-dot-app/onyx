@@ -1,9 +1,9 @@
 "use client";
 
+import { useNavigation } from "@opal/navigation";
 import { PageSelector } from "@/components/PageSelector";
 import { useTranslations } from "next-intl";
 import { useSettings } from "@/lib/settings/hooks";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   Table,
@@ -28,14 +28,14 @@ function ClickableTableRow({
   children: React.ReactNode;
   [key: string]: any;
 }) {
-  const router = useRouter();
+  const navigation = useNavigation();
 
   useEffect(() => {
-    router.prefetch(url);
-  }, [router, url]);
+    navigation.prefetch(url);
+  }, [navigation, url]);
 
   const navigate = () => {
-    router.push(url);
+    navigation.go(url);
   };
 
   return (
@@ -50,7 +50,6 @@ export const SlackBotTable = ({ slackBots }: { slackBots: SlackBot[] }) => {
   const { appName } = useSettings();
   const [page, setPage] = useState(1);
 
-  // sort by id for consistent ordering
   slackBots.sort((a, b) => {
     if (a.id < b.id) {
       return -1;
@@ -106,9 +105,7 @@ export const SlackBotTable = ({ slackBots }: { slackBots: SlackBot[] }) => {
                   </Badge>
                 </TableCell>
                 <TableCell>{slackBot.configs_count}</TableCell>
-                <TableCell>
-                  {/* Add any action buttons here if needed */}
-                </TableCell>
+                <TableCell></TableCell>
               </ClickableTableRow>
             );
           })}

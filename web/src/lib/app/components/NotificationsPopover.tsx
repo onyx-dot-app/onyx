@@ -1,5 +1,6 @@
 "use client";
 
+import { useNavigation } from "@opal/navigation";
 import { IconLoader } from "@opal/loaders";
 import {
   useCallback,
@@ -9,11 +10,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { track, AnalyticsEvent } from "@/lib/analytics/utils";
-import type { Notification as NotificationData } from "@/lib/notifications/interfaces";
-import { NotificationType } from "@/lib/notifications/interfaces";
+import type { Notification as NotificationData } from "@/lib/notifications/types";
+import { NotificationType } from "@/lib/notifications/types";
 import {
   getNotificationIcon,
   isExternalLink,
@@ -39,15 +39,10 @@ import {
   MessageCard,
   Text,
 } from "@opal/components";
-import { Section } from "@/layouts/general-layouts";
-import { IllustrationContent } from "@opal/layouts";
+import { IllustrationContent, Section } from "@opal/layouts";
 import { SvgEmpty } from "@opal/illustrations";
 import { Hoverable } from "@opal/core";
 import { noProp } from "@/lib/utils";
-
-// ---------------------------------------------------------------------------
-// NotificationItem
-// ---------------------------------------------------------------------------
 
 type NotificationState = "new" | "older";
 
@@ -70,12 +65,13 @@ function NotificationItem({
   return (
     <Hoverable.Root group="notifications-popover/NotificationItem">
       <LineItemButton
+        font="main-ui-action"
         icon={getNotificationIcon(notification.notif_type)}
         title={notification.title}
         description={notification.description ?? undefined}
-        sizePreset="main-ui"
         rounding={2}
-        color={state === "new" ? undefined : "muted"}
+        color={state === "new" ? undefined : "default"}
+        titleColor={state === "new" ? undefined : "text-03"}
         onClick={onClick}
         rightChildren={
           <Section justifyContent="start">
@@ -114,23 +110,17 @@ function NotificationItem({
   );
 }
 
-// ---------------------------------------------------------------------------
-// NotificationsPopover
-// ---------------------------------------------------------------------------
-
 interface NotificationsPopoverProps {
   onClose: () => void;
   onNavigate: () => void;
-  onShowBuildIntro?: () => void;
 }
 
 export default function NotificationsPopover({
   onClose,
   onNavigate,
-  onShowBuildIntro,
 }: NotificationsPopoverProps) {
   const t = useTranslations("sidebar");
-  const router = useRouter();
+  const navigation = useNavigation();
   const {
     notifications,
     undismissedCount,
@@ -172,16 +162,6 @@ export default function NotificationsPopover({
 
   const handleNotificationClick = useCallback(
     (notification: NotificationData) => {
-      if (
-        notification.notif_type === NotificationType.FEATURE_ANNOUNCEMENT &&
-        notification.additional_data?.feature === "build_mode" &&
-        onShowBuildIntro
-      ) {
-        onNavigate();
-        onShowBuildIntro();
-        return;
-      }
-
       const link = notification.additional_data?.link;
       if (!link) return;
 
@@ -197,9 +177,9 @@ export default function NotificationsPopover({
       if (!isExternalLink(link)) {
         onNavigate();
       }
-      openNotificationLink(link, router);
+      openNotificationLink(link, navigation);
     },
-    [handleDismiss, onNavigate, onShowBuildIntro, router]
+    [handleDismiss, onNavigate, navigation]
   );
 
   const getState = useCallback(

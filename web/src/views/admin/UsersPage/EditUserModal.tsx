@@ -1,35 +1,26 @@
 "use client";
 
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Divider } from "@opal/components";
 import { SvgUsers, SvgUser, SvgLogOut } from "@opal/icons";
-import { ContentAction, toast } from "@opal/layouts";
+import { ContentAction, toast, Section } from "@opal/layouts";
 import { Modal } from "@opal/components";
 import { InputTypeIn } from "@opal/components";
 import { Dropdown } from "@opal/components";
 import LineItem from "@/refresh-components/buttons/LineItem";
 import { ShadowDiv } from "@opal/components";
 import { Tooltip } from "@opal/components";
-import { Section } from "@/layouts/general-layouts";
 import useGroups from "@/hooks/useGroups";
 import { addUserToGroup, removeUserFromGroup } from "./svc";
 import type { UserRow } from "./types";
 import { cn } from "@opal/utils";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 interface EditUserModalProps {
   user: UserRow & { id: string };
   onClose: () => void;
   onMutate: () => void;
 }
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 export default function EditUserModal({
   user,
@@ -38,7 +29,11 @@ export default function EditUserModal({
 }: EditUserModalProps) {
   const t = useTranslations("admin.users");
   // defaults included; backend rejects the unsafe removals (last admin, self)
-  const { data: allGroups, isLoading: groupsLoading } = useGroups(true);
+  const {
+    data: allGroups,
+    isLoading: groupsLoading,
+    refreshGroups,
+  } = useGroups(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [popoverOpen, setPopoverOpen] = useState(false);
@@ -51,7 +46,6 @@ export default function EditUserModal({
     () => new Set(initialMemberGroupIds)
   );
 
-  // Dropdown shows all groups filtered by search term
   const dropdownGroups = useMemo(() => {
     if (!allGroups) return [];
     if (searchTerm.length === 0) return allGroups;
@@ -59,7 +53,6 @@ export default function EditUserModal({
     return allGroups.filter((g) => g.name.toLowerCase().includes(lower));
   }, [allGroups, searchTerm]);
 
-  // Joined groups shown in the modal body
   const joinedGroups = useMemo(() => {
     if (!allGroups) return [];
     return allGroups.filter((g) => memberGroupIds.has(g.id));
@@ -116,10 +109,12 @@ export default function EditUserModal({
       }
 
       onMutate();
+      refreshGroups();
       toast.success(t("editModal.toasts.updated"));
       onClose();
     } catch (err) {
-      onMutate(); // refresh to show partially-applied state
+      onMutate();
+      refreshGroups();
       toast.error(
         err instanceof Error ? err.message : t("editModal.toasts.error")
       );
@@ -129,17 +124,13 @@ export default function EditUserModal({
   };
 
   const displayName = user.personal_name ?? user.email;
-  const [contentEl, setContentEl] = useState<HTMLDivElement | null>(null);
-  const contentRef = useCallback((node: HTMLDivElement | null) => {
-    setContentEl(node);
-  }, []);
 
   return (
     <Modal
       open
       onOpenChange={(isOpen) => !isOpen && !isSubmitting && onClose()}
     >
-      <Modal.Content width="sm" ref={contentRef}>
+      <Modal.Content width="sm">
         <Modal.Header
           icon={SvgUsers}
           title={t("editModal.title")}
@@ -160,21 +151,16 @@ export default function EditUserModal({
               justifyContent="start"
               className="bg-background-tint-02 rounded-08"
             >
-              <Dropdown
-                open={popoverOpen}
-                onOpenChange={setPopoverOpen}
-                container={contentEl}
-              >
+              <Dropdown open={popoverOpen} onOpenChange={setPopoverOpen}>
                 <Dropdown.Trigger asChild typeIn behavior="open">
                   <InputTypeIn
                     value={searchTerm}
                     onChange={(e) => {
                       setSearchTerm(e.target.value);
-                      // Typing opens the list, as a type-in does.
                       setPopoverOpen(true);
                     }}
                     placeholder={t("editModal.search.placeholder")}
-                    searchIcon
+                    icon="search"
                     aria-label={t("editModal.search.placeholder")}
                   />
                 </Dropdown.Trigger>

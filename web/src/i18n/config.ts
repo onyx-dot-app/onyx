@@ -38,7 +38,6 @@ export const LOCALE_ENDONYMS = {
   ar: "العربية",
 } satisfies Record<Locale, string>;
 
-// Picker rows shared by the user and admin language selects.
 export const LOCALE_OPTIONS: { value: Locale; title: string }[] =
   SUPPORTED_LOCALES.map((locale) => ({
     value: locale,

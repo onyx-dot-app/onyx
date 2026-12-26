@@ -27,7 +27,6 @@ jest.mock("@/lib/connectors/checks/svc", () => ({
   fetchDraftCheckPlan: jest.fn(),
   cancelDraftCheckRun: jest.fn(async () => undefined),
 }));
-// A run fetch returns what the latest start request returned.
 jest.mock("@/lib/fetcher", () => ({
   ...jest.requireActual("@/lib/fetcher"),
   errorHandlingFetchWith: jest.fn(async () => {
@@ -153,6 +152,10 @@ function renderChecks(credentialId: number | null = 1) {
     { initialProps: { credentialId }, wrapper }
   );
 }
+
+afterEach(() => {
+  jest.useRealTimers();
+});
 
 beforeEach(() => {
   startMock.mockReset();
@@ -465,6 +468,7 @@ it("shows the server's reason when it refuses the start", async () => {
 });
 
 it("fails to run, and stops polling, when polling the run fails", async () => {
+  jest.useFakeTimers();
   startMock.mockResolvedValue(run([BINDING, CONTENT], "running"));
   const fetcher = jest.mocked(errorHandlingFetchWith);
   fetcher.mockRejectedValueOnce(new FetchError("gone", 404, null));
@@ -475,7 +479,8 @@ it("fails to run, and stops polling, when polling the run fails", async () => {
   expect(result.current.checks.failure).toEqual({ kind: "lost" });
   expect(result.current.checks.inProgressCount).toBe(0);
   const calls: number = fetcher.mock.calls.length;
-  await act(() => new Promise((resolve) => setTimeout(resolve, 2000)));
+  // SWR waits up to 15 seconds before its first retry.
+  await act(() => jest.advanceTimersByTimeAsync(20_000));
   expect(fetcher.mock.calls.length).toBe(calls);
 });
 

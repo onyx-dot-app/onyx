@@ -47,10 +47,8 @@ def test_google_drive_sections(
         output = load_connector_outputs(connector)
         retrieved_docs = output.documents
 
-        # Verify we got the 1 doc with sections
         assert len(retrieved_docs) == 1
 
-        # Verify each section has the expected structure
         doc = retrieved_docs[0]
         assert len(doc.sections) == 5
 

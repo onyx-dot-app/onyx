@@ -4,7 +4,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, JsonValue
 
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import get_current_tenant_id
@@ -41,6 +41,7 @@ def trace(
     metadata: dict[str, Any] | None = None,
     disabled: bool = False,
     content_mode: TraceContentMode = TraceContentMode.FULL,
+    root_trace_id: str | None = None,
 ) -> Trace:
     """
     Create a new trace. The trace will not be started automatically; you should either use
@@ -61,6 +62,7 @@ def trace(
             or process. For instance, you might use a chat thread ID.
         metadata: Optional dictionary of additional metadata to attach to the trace.
         disabled: If True, we will return a Trace but the Trace will not be recorded.
+        root_trace_id: The trace that this trace continues (`Trace.root_trace_id`).
 
     Returns:
         The newly created trace object.
@@ -78,6 +80,7 @@ def trace(
         metadata=metadata,
         content_mode=content_mode,
         disabled=disabled,
+        root_trace_id=root_trace_id,
     )
 
 
@@ -164,6 +167,8 @@ def function_span(
     span_id: str | None = None,
     parent: Trace | Span[Any] | None = None,
     disabled: bool = False,
+    *,
+    metadata: Mapping[str, JsonValue] | None = None,
 ) -> Span[FunctionSpanData]:
     """Create a new function span. The span will not be started automatically, you should either do
     `with function_span() ...` or call `span.start()` + `span.finish()` manually.
@@ -178,12 +183,15 @@ def function_span(
         parent: The parent span or trace. If not provided, we will automatically use the current
             trace/span as the parent.
         disabled: If True, we will return a Span but the Span will not be recorded.
+        metadata: Attributes of the call, for filtering.
 
     Returns:
         The newly created function span.
     """
     return get_trace_provider().create_span(
-        span_data=FunctionSpanData(name=name, input=input, output=output),
+        span_data=FunctionSpanData(
+            name=name, input=input, output=output, metadata=metadata
+        ),
         span_id=span_id,
         parent=parent,
         disabled=disabled,

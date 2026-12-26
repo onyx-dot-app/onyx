@@ -49,7 +49,6 @@ _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     _TASKS_CHECK_ID: (_WORKSPACE_CHECK_ID, _TEAM_CHECK_ID, _PROJECTS_CHECK_ID),
 }
 _REQUIRED_FIELDS: frozenset[str] = frozenset({"asana_workspace_id"})
-# Projects the tasks sample lists to find one that is not archived.
 _PROJECT_SAMPLE_SIZE: int = 20
 _STORY_SAMPLE_SIZE: int = 50
 # Sentinel: the sample held only projects the team filter skips.

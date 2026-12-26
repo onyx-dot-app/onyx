@@ -87,17 +87,13 @@ class MessageType(TypedDict):
     text: str
     ts: str
     attachments: NotRequired[list[AttachmentType]]
-    # Bot-related fields
     bot_id: NotRequired[str]
     app_id: NotRequired[str]
     bot_profile: NotRequired[BotProfileType]
-    # Message threading
     thread_ts: NotRequired[str]
-    # Message subtype (for filtering certain message types)
     subtype: NotRequired[str]
 
 
-# list of messages in a thread
 ThreadType = list[MessageType]
 
 
@@ -120,6 +116,5 @@ class HistoryRows(BaseModel):
 
 class ChannelPattern(BaseModel):
     pattern: str
-    # How the message and the row name the pattern's field.
     label: str
     line: str

@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
-from onyx.db.models import InternetContentProvider, InternetSearchProvider, User
+from onyx.db.models import User
 from onyx.db.web_search import (
     deactivate_web_content_provider,
     deactivate_web_search_provider,
@@ -26,7 +25,9 @@ from onyx.db.web_search import (
     set_web_content_provider_base_url,
     set_web_search_provider_base_url,
     upsert_web_content_provider,
+    upsert_web_content_provider_api_key__no_commit,
     upsert_web_search_provider,
+    upsert_web_search_provider_api_key__no_commit,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -59,9 +60,6 @@ logger = setup_logger()
 
 admin_router = APIRouter(prefix="/admin/web-search")
 
-# Providers whose API key is shared between the search and content sides: a key
-# entered on one side seeds the other (see the upsert endpoints below). Each
-# entry is (provider_type_on_this_side, display_name, provider_type_other_side).
 _SEARCH_TO_CONTENT_SYNC: list[
     tuple[WebSearchProviderType, str, WebContentProviderType]
 ] = [
@@ -139,7 +137,7 @@ def _require_stored_key_target_unchanged(
         )
 
 
-@admin_router.get("/search-providers", response_model=list[WebSearchProviderView])
+@admin_router.get("/search-providers")
 def list_search_providers(
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
@@ -162,7 +160,7 @@ def list_search_providers(
     ]
 
 
-@admin_router.post("/search-providers", response_model=WebSearchProviderView)
+@admin_router.post("/search-providers")
 def upsert_search_provider_endpoint(
     request: WebSearchProviderUpsertRequest,
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
@@ -174,9 +172,9 @@ def upsert_search_provider_endpoint(
         and request.id is not None
         and existing_by_name.id != request.id
     ):
-        raise HTTPException(
-            status_code=400,
-            detail=f"A search provider named '{request.name}' already exists.",
+        raise OnyxError(
+            OnyxErrorCode.BAD_REQUEST,
+            f"A search provider named '{request.name}' already exists.",
         )
 
     if request.id is not None and not request.api_key_changed:
@@ -200,7 +198,6 @@ def upsert_search_provider_endpoint(
         db_session=db_session,
     )
 
-    # Sync API key from search provider to content provider (Exa / Tavily / Firecrawl)
     if request.api_key_changed and request.api_key:
         for search_type, name, content_type in _SEARCH_TO_CONTENT_SYNC:
             if request.provider_type == search_type:
@@ -211,22 +208,13 @@ def upsert_search_provider_endpoint(
                 ):
                     # No matching endpoint; keep the sibling's key and URL paired.
                     break
-                stmt = (
-                    insert(InternetContentProvider)
-                    .values(
-                        name=name,
-                        provider_type=content_type.value,
-                        api_key=request.api_key,
-                        is_active=False,
-                        config=synced_config,
-                    )
-                    .on_conflict_do_update(
-                        index_elements=["name"],
-                        set_={"api_key": request.api_key},
-                    )
+                upsert_web_content_provider_api_key__no_commit(
+                    name=name,
+                    provider_type=content_type.value,
+                    api_key=request.api_key,
+                    config=synced_config,
+                    db_session=db_session,
                 )
-                db_session.execute(stmt)
-                db_session.flush()
                 if synced_config is not None and synced_config.base_url:
                     set_web_content_provider_base_url(
                         name=name,
@@ -301,16 +289,15 @@ def test_search_provider(
 ) -> dict[str, str]:
     requires_key = provider_requires_api_key(request.provider_type)
 
-    # Determine which API key to use
     api_key = request.api_key
     if request.use_stored_key and requires_key:
         existing_provider = fetch_web_search_provider_by_type(
             request.provider_type, db_session
         )
         if existing_provider is None or not existing_provider.api_key:
-            raise HTTPException(
-                status_code=400,
-                detail="No stored API key found for this provider type.",
+            raise OnyxError(
+                OnyxErrorCode.BAD_REQUEST,
+                "No stored API key found for this provider type.",
             )
         _require_stored_key_target_unchanged(
             stored_type=existing_provider.provider_type,
@@ -321,9 +308,9 @@ def test_search_provider(
         api_key = existing_provider.api_key.get_value(apply_mask=False)
 
     if requires_key and not api_key:
-        raise HTTPException(
-            status_code=400,
-            detail="API key is required. Either provide api_key or set use_stored_key to true.",
+        raise OnyxError(
+            OnyxErrorCode.BAD_REQUEST,
+            "API key is required. Either provide api_key or set use_stored_key to true.",
         )
 
     try:
@@ -333,11 +320,11 @@ def test_search_provider(
             config=request.config or {},
         )
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(exc)) from exc
 
     if provider is None:
-        raise HTTPException(
-            status_code=400, detail="Unable to build provider configuration."
+        raise OnyxError(
+            OnyxErrorCode.BAD_REQUEST, "Unable to build provider configuration."
         )
 
     # Run the API client's test_connection method to ensure the connection is valid.
@@ -346,10 +333,10 @@ def test_search_provider(
     except (HTTPException, OnyxError):
         raise
     except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e)) from e
 
 
-@admin_router.get("/content-providers", response_model=list[WebContentProviderView])
+@admin_router.get("/content-providers")
 def list_content_providers(
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
@@ -372,7 +359,7 @@ def list_content_providers(
     ]
 
 
-@admin_router.post("/content-providers", response_model=WebContentProviderView)
+@admin_router.post("/content-providers")
 def upsert_content_provider_endpoint(
     request: WebContentProviderUpsertRequest,
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
@@ -384,9 +371,9 @@ def upsert_content_provider_endpoint(
         and request.id is not None
         and existing_by_name.id != request.id
     ):
-        raise HTTPException(
-            status_code=400,
-            detail=f"A content provider named '{request.name}' already exists.",
+        raise OnyxError(
+            OnyxErrorCode.BAD_REQUEST,
+            f"A content provider named '{request.name}' already exists.",
         )
 
     if request.id is not None and not request.api_key_changed:
@@ -410,7 +397,6 @@ def upsert_content_provider_endpoint(
         db_session=db_session,
     )
 
-    # Sync API key from content provider to search provider (Exa / Tavily / Firecrawl)
     if request.api_key_changed and request.api_key:
         for content_type, name, search_type in _CONTENT_TO_SEARCH_SYNC:
             if request.provider_type == content_type:
@@ -418,22 +404,13 @@ def upsert_content_provider_endpoint(
                 if search_type == WebSearchProviderType.FIRECRAWL and not synced_config:
                     # No matching endpoint; keep the sibling's key and URL paired.
                     break
-                stmt = (
-                    insert(InternetSearchProvider)
-                    .values(
-                        name=name,
-                        provider_type=search_type.value,
-                        api_key=request.api_key,
-                        is_active=False,
-                        config=synced_config,
-                    )
-                    .on_conflict_do_update(
-                        index_elements=["name"],
-                        set_={"api_key": request.api_key},
-                    )
+                upsert_web_search_provider_api_key__no_commit(
+                    name=name,
+                    provider_type=search_type.value,
+                    api_key=request.api_key,
+                    config=synced_config,
+                    db_session=db_session,
                 )
-                db_session.execute(stmt)
-                db_session.flush()
                 if synced_config is not None and synced_config.get("base_url"):
                     set_web_search_provider_base_url(
                         name=name,
@@ -521,16 +498,15 @@ def test_content_provider(
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> dict[str, str]:
-    # Determine which API key to use
     api_key = request.api_key
     if request.use_stored_key:
         existing_provider = fetch_web_content_provider_by_type(
             request.provider_type, db_session
         )
         if existing_provider is None or not existing_provider.api_key:
-            raise HTTPException(
-                status_code=400,
-                detail="No stored API key found for this provider type.",
+            raise OnyxError(
+                OnyxErrorCode.BAD_REQUEST,
+                "No stored API key found for this provider type.",
             )
         _require_stored_key_target_unchanged(
             stored_type=existing_provider.provider_type,
@@ -543,9 +519,9 @@ def test_content_provider(
         api_key = existing_provider.api_key.get_value(apply_mask=False)
 
     if not api_key:
-        raise HTTPException(
-            status_code=400,
-            detail="API key is required. Either provide api_key or set use_stored_key to true.",
+        raise OnyxError(
+            OnyxErrorCode.BAD_REQUEST,
+            "API key is required. Either provide api_key or set use_stored_key to true.",
         )
 
     try:
@@ -555,14 +531,13 @@ def test_content_provider(
             config=request.config,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(exc)) from exc
 
     if provider is None:
-        raise HTTPException(
-            status_code=400, detail="Unable to build provider configuration."
+        raise OnyxError(
+            OnyxErrorCode.BAD_REQUEST, "Unable to build provider configuration."
         )
 
-    # Actually test the API key by making a real content fetch call
     try:
         test_url = "https://example.com"
         test_results = filter_web_contents_with_no_title_or_content(
@@ -571,11 +546,11 @@ def test_content_provider(
         if not test_results or not any(
             result.scrape_successful for result in test_results
         ):
-            raise HTTPException(
-                status_code=400,
-                detail="API key validation failed: content fetch returned no results.",
+            raise OnyxError(
+                OnyxErrorCode.BAD_REQUEST,
+                "API key validation failed: content fetch returned no results.",
             )
-    except HTTPException:
+    except (HTTPException, OnyxError):
         raise
     except Exception as e:
         error_msg = str(e)
@@ -584,13 +559,11 @@ def test_content_provider(
             or "key" in error_msg.lower()
             or "auth" in error_msg.lower()
         ):
-            raise HTTPException(
-                status_code=400,
-                detail=f"Invalid API key: {error_msg}",
+            raise OnyxError(
+                OnyxErrorCode.BAD_REQUEST, f"Invalid API key: {error_msg}"
             ) from e
-        raise HTTPException(
-            status_code=400,
-            detail=f"API key validation failed: {error_msg}",
+        raise OnyxError(
+            OnyxErrorCode.BAD_REQUEST, f"API key validation failed: {error_msg}"
         ) from e
 
     logger.info(

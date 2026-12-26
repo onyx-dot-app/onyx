@@ -8,13 +8,15 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from onyx.tracing.framework.span_data import GenerationSpanData
+from onyx.tracing.framework.span_data import FunctionSpanData, GenerationSpanData
 from onyx.tracing.langfuse_tracing_processor import LangfuseTracingProcessor
+from onyx.tracing.masking import MASKING_LENGTH
 
 
 def _make_trace(metadata: Mapping[str, Any]) -> MagicMock:
     trace = MagicMock()
     trace.trace_id = "trace-123"
+    trace.root_trace_id = None
     trace.name = "run_llm_loop"
     trace.export.return_value = {"metadata": metadata}
     return trace
@@ -138,7 +140,6 @@ def test_on_span_end_exports_cache_metadata_from_optional_mapping(
     client, observation = _make_client_with_observation()
     processor = LangfuseTracingProcessor(client=client)
     metadata: dict[str, str] = {
-        "prompt_cache_chat_history": "on",
         "cacheable_prefix_msgs": "2",
         "cacheable_prefix_tokens": "100",
         "history_msgs": "3",
@@ -162,3 +163,128 @@ def test_on_span_end_exports_cache_metadata_from_optional_mapping(
     else:
         assert update["metadata"] == metadata
     observation.end.assert_called_once()
+
+
+def test_on_span_end_exports_function_span_metadata() -> None:
+    client, observation = _make_client_with_observation()
+    processor = LangfuseTracingProcessor(client=client)
+    span = _make_span("trace-123", "span-1")
+    span.span_data = FunctionSpanData(
+        name="echo", input="{}", output="ok", metadata={"code_mode.index": 1}
+    )
+    span.error = None
+    processor._spans[span.span_id] = observation
+
+    processor.on_span_end(span)
+
+    update: dict[str, Any] = observation.update.call_args.kwargs
+    assert update["metadata"] == {"code_mode.index": 1}
+
+
+def test_on_span_end_bounds_a_large_function_output() -> None:
+    client, observation = _make_client_with_observation()
+    processor = LangfuseTracingProcessor(client=client)
+    span = _make_span("trace-123", "span-1")
+    output = "HEAD" + "x" * (2 * MASKING_LENGTH) + "TAIL"
+    span.span_data = FunctionSpanData(name="echo", input="{}", output=output)
+    span.error = None
+    processor._spans[span.span_id] = observation
+
+    processor.on_span_end(span)
+
+    exported = observation.update.call_args.kwargs["output"]
+    assert isinstance(exported, str)
+    assert len(exported) < MASKING_LENGTH + 100
+    assert exported.startswith("HEAD")
+    assert "TAIL[TRUNCATED" in exported
+
+
+def test_on_span_end_masks_a_bearer_token_across_the_cut() -> None:
+    client, observation = _make_client_with_observation()
+    processor = LangfuseTracingProcessor(client=client)
+    span = _make_span("trace-123", "span-1")
+    token = "Z" * 40
+    # The kept tail starts in the middle of the token.
+    tail = "y" * (MASKING_LENGTH // 5 - len(token) // 2)
+    output = "x" * (2 * MASKING_LENGTH) + "Authorization: Bearer " + token + tail
+    span.span_data = FunctionSpanData(name="echo", input="{}", output=output)
+    span.error = None
+    processor._spans[span.span_id] = observation
+
+    processor.on_span_end(span)
+
+    exported = observation.update.call_args.kwargs["output"]
+    assert isinstance(exported, str)
+    assert "[TRUNCATED" in exported
+    assert "Z" not in exported
+
+
+def test_on_span_end_masks_a_bearer_token_in_the_error() -> None:
+    client, observation = _make_client_with_observation()
+    processor = LangfuseTracingProcessor(client=client)
+    span = _make_span("trace-123", "span-1")
+    span.span_data = FunctionSpanData(name="echo", input="{}", output="failed")
+    span.error = {"message": "Authorization: Bearer SECRET", "data": None}
+    processor._spans[span.span_id] = observation
+
+    processor.on_span_end(span)
+
+    update: dict[str, Any] = observation.update.call_args.kwargs
+    assert update["level"] == "ERROR"
+    assert "SECRET" not in update["status_message"]
+
+
+def test_a_span_starts_under_its_parent_after_the_parent_ended() -> None:
+    """A background agent's spans start under the tool call that started the
+    agent, which ends first."""
+    root, spawn_observation = MagicMock(), MagicMock()
+    root.trace_id = spawn_observation.trace_id = "lf-trace-1"
+    root.id, spawn_observation.id = "lf-root", "lf-spawn"
+    client = MagicMock()
+    client.start_observation.side_effect = [root, spawn_observation, MagicMock()]
+    processor = LangfuseTracingProcessor(client=client)
+    trace = _make_trace({})
+    spawn = _make_span("trace-123", "spawn")
+    child = _make_span("trace-123", "child")
+    child.parent_id = "spawn"
+
+    with patch(
+        "onyx.tracing.langfuse_tracing_processor.propagate_attributes"
+    ) as propagate:
+        propagate.return_value = nullcontext()
+        processor.on_trace_start(trace)
+        processor.on_span_start(spawn)
+        processor.on_span_end(spawn)
+        processor.on_span_start(child)
+
+    assert client.start_observation.call_args.kwargs["trace_context"] == {
+        "trace_id": "lf-trace-1",
+        "parent_span_id": "lf-spawn",
+    }
+    processor.on_trace_end(trace)
+    assert processor._langfuse_span_ids == {}
+
+
+def test_a_continuing_trace_joins_the_langfuse_trace_of_its_root() -> None:
+    client, _ = _make_client_with_observation()
+    processor = LangfuseTracingProcessor(client=client)
+    root = _make_trace({})
+    part = _make_trace({})
+    part.trace_id = "trace-456"
+    part.root_trace_id = root.trace_id
+    other = _make_trace({})
+    other.trace_id = "trace-789"
+
+    with patch(
+        "onyx.tracing.langfuse_tracing_processor.propagate_attributes"
+    ) as propagate:
+        propagate.return_value = nullcontext()
+        for trace in (root, part, other):
+            processor.on_trace_start(trace)
+
+    root_id, part_id, other_id = (
+        call.kwargs["trace_context"]["trace_id"]
+        for call in client.start_observation.call_args_list
+    )
+    assert part_id == root_id
+    assert other_id != root_id

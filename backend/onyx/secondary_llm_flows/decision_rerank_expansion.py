@@ -37,14 +37,16 @@ _EXPANSION_TYPES = [
     ContextExpansionType.FULL_DOCUMENT,
 ]
 
-_EXPANSION_QUESTION = ScoreQuestion(
-    name="expansion",
-    instructions=DECISION_EXPANSION_QUESTION,
-    levels=[
-        ScoreLevel(label=label, description=description)
-        for label, description in DECISION_EXPANSION_LEVELS
-    ],
-)
+
+def _expansion_question() -> ScoreQuestion:
+    return ScoreQuestion(
+        name="expansion",
+        instructions=DECISION_EXPANSION_QUESTION,
+        levels=[
+            ScoreLevel(label=label, description=description)
+            for label, description in DECISION_EXPANSION_LEVELS
+        ],
+    )
 
 
 def _section_text(section: InferenceSection) -> str:
@@ -116,7 +118,7 @@ def decide_context_expansion(
         ]
     )
     response = client.decide(
-        DecisionRequest(input=request_input, questions=[_EXPANSION_QUESTION]),
+        DecisionRequest(input=request_input, questions=[_expansion_question()]),
         flow=LLMFlow.SEARCH_CONTEXT_EXPANSION_DECISION,
     )
     answer = response.answers[0]

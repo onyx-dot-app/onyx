@@ -1,19 +1,24 @@
 "use client";
 
 import "@opal/components/buttons/sidebar-tab/styles.css";
-import React from "react";
+import React, { useContext } from "react";
+import { flushSync } from "react-dom";
 import type { ButtonType, IconFunctionComponent, RichStr } from "@opal/types";
 import type { Route } from "next";
-import { Interactive, type InteractiveStatefulVariant } from "@opal/core";
-import { useSidebarFolded } from "@opal/layouts/sidebar/context";
+import {
+  Interactive,
+  type InteractiveStatefulInteraction,
+  type InteractiveStatefulVariant,
+} from "@opal/core";
+import {
+  SidebarLabelTooltipOffContext,
+  useSidebarFolded,
+} from "@opal/layouts/sidebar/context";
 import { Text, Tooltip } from "@opal/components";
-import useOverflow from "@opal/hooks/useOverflow";
+import { TextLoader } from "@opal/loaders/text-loader/components";
+import { overflows } from "@opal/hooks/useOverflow";
 import { cn } from "@opal/utils";
-import Link from "next/link";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import { NavLink } from "@opal/navigation/components";
 
 interface SidebarTabProps {
   /**
@@ -43,6 +48,15 @@ interface SidebarTabProps {
   /** Disables the tab — applies muted colors and suppresses clicks. */
   disabled?: boolean;
 
+  /** Shimmers a string label, for an item whose work is still in progress. */
+  loading?: boolean;
+
+  /**
+   * Forces a visual state, e.g. `"hover"` while the tab's label is edited in
+   * place, so it keeps its hover look. @default "rest"
+   */
+  interaction?: InteractiveStatefulInteraction;
+
   onClick?: React.MouseEventHandler<HTMLElement>;
   href?: string;
 
@@ -54,16 +68,26 @@ interface SidebarTabProps {
   icon?: IconFunctionComponent;
   children?: React.ReactNode;
 
+  /**
+   * The input that edits a string label in place. It takes the title's
+   * place, so the icon and the text do not move, and the tab takes the look
+   * of a focused input.
+   */
+  labelEditor?: React.ReactNode;
+
   /** Content rendered on the right side (e.g. action buttons). */
   rightChildren?: React.ReactNode;
+
+  /**
+   * `rightChildren` show at rest too, so the label keeps their room (1.5rem
+   * by default, or the supplied CSS width)
+   * at all times, not only on hover.
+   */
+  rightChildrenAtRest?: boolean | string;
 
   /** Tooltip shown on hover. Takes precedence over the label tooltip. */
   tooltip?: string | RichStr;
 }
-
-// ---------------------------------------------------------------------------
-// LabelTooltip
-// ---------------------------------------------------------------------------
 
 interface LabelTooltipProps {
   /** The tab's label, shown in full. */
@@ -72,8 +96,8 @@ interface LabelTooltipProps {
   /** Explicit fold state. Falls back to the enclosing sidebar's. */
   folded?: boolean;
 
-  /** The rendered title, measured to tell whether the tab cuts it off. */
-  titleElement: HTMLElement | null;
+  /** Whether the tab cuts its title off. */
+  overflowing: boolean;
 
   children: React.ReactElement;
 }
@@ -96,36 +120,30 @@ interface LabelTooltipProps {
 function LabelTooltip({
   label,
   folded,
-  titleElement,
+  overflowing,
   children,
 }: LabelTooltipProps) {
   const foldedFromSidebar = useSidebarFolded();
-  const overflowing = useOverflow(titleElement);
+  const tooltipOff = useContext(SidebarLabelTooltipOffContext);
 
   const effectiveFolded = folded ?? foldedFromSidebar;
 
-  /* `suppressed`, not a controlled `open`: hover stays Radix's to track, so the
-  tab keeps no hover state of its own that a later fold could act on. */
   return (
     <Tooltip
       tooltip={label}
       side="end"
-      suppressed={!effectiveFolded && !overflowing}
+      suppressed={tooltipOff || (!effectiveFolded && !overflowing)}
     >
       {children}
     </Tooltip>
   );
 }
 
-// ---------------------------------------------------------------------------
-// SidebarTab
-// ---------------------------------------------------------------------------
-
 /**
  * Sidebar navigation tab built on `Interactive.Stateful` > `Interactive.Container`.
  *
  * Uses `sidebar-heavy` (default) or `sidebar-light` (via `variant`) variants
- * for color styling. The click target is an overlay control — a `Link` when
+ * for color styling. The click target is an overlay control — a `NavLink` when
  * `href` is set, a `button` when only `onClick` is set — so both paths are
  * keyboard focusable. Supports `rightChildren` for inline actions, and folded
  * mode. A string label shows in a tooltip while folded or cut off.
@@ -139,14 +157,18 @@ function SidebarTab({
   variant = "sidebar-heavy",
   nested,
   disabled,
+  loading,
+  interaction,
 
   onClick,
   href,
   type,
   icon,
   rightChildren,
+  rightChildrenAtRest,
   tooltip,
   children,
+  labelEditor,
 }: SidebarTabProps) {
   const Icon =
     icon ??
@@ -162,48 +184,64 @@ function SidebarTab({
     <div className="opal-sidebar-tab__actions">{rightChildren}</div>
   );
 
-  // The `rightChildren` node is absolutely positioned to sit on top of the
-  // overlay control. A zero-width spacer reserves truncation space for the title.
   const truncationSpacer = rightChildren && (
-    <div className="w-0 group-hover/SidebarTab:w-6" />
+    <div
+      className={cn(
+        // A touch screen shows the actions at rest, so the title keeps
+        // their room there.
+        "w-0 group-hover/SidebarTab:w-6 no-hover:w-6",
+        rightChildrenAtRest && "w-6"
+      )}
+      style={
+        typeof rightChildrenAtRest === "string"
+          ? { width: rightChildrenAtRest }
+          : undefined
+      }
+    />
   );
 
-  /* The overlay holds no text of its own, and a folded tab hides its label, so
-  name the overlay explicitly. String children name it directly. Other content
-  (truncated or animated titles) names it through the element that renders the
-  title. */
   const label = typeof children === "string" ? children : undefined;
   const labelId = React.useId();
-  const [titleElement, setTitleElement] = React.useState<HTMLElement | null>(
-    null
-  );
+  // Measured when the tooltip can open, not on mount: a long list of tabs
+  // would otherwise force a layout per tab each time it renders.
+  const [overflowing, setOverflowing] = React.useState(false);
+  const [focusVisible, setFocusVisible] = React.useState(false);
+  const titleRef = React.useRef<HTMLElement | null>(null);
+  const setTitleElement = React.useCallback((element: HTMLElement | null) => {
+    titleRef.current = element;
+    // A title that replaces the loader while the pointer rests on the tab.
+    if (element?.closest(".opal-sidebar-tab")?.matches(":hover, :focus-within"))
+      setOverflowing(overflows(element));
+  }, []);
+  // A pointer's result applies at once, as a suppressed tooltip ignores the
+  // move that follows; focus can come during a commit, where React cannot
+  // flush.
+  const measureOverflow = (now: boolean) => {
+    const title = titleRef.current;
+    if (!title) return;
+    const overflowing = overflows(title);
+    if (now) flushSync(() => setOverflowing(overflowing));
+    else setOverflowing(overflowing);
+  };
   const labelProps =
     label !== undefined
       ? { "aria-label": label }
       : { "aria-labelledby": labelId };
 
-  /* The click target is an overlay that covers the whole row: a `Link` when
-  `href` is set, a `button` otherwise. It stays a sibling of the content so that
-  `rightChildren` and interactive icons remain valid nested controls. The focus
-  outline is inset because the container clips its overflow. `cursor-pointer` is
-  explicit because the UA stylesheet gives `button` a default cursor, which wins
-  over the value inherited from `.interactive`. */
   const overlayClassName = "absolute z-99 inset-0 rounded-08";
   const controlClassName = cn(
     overlayClassName,
-    "cursor-pointer outline-border-04 outline-offset-[-2px] focus-visible:outline-2"
+    "opal-sidebar-tab__control",
+    // Keyboard focus shows as the tab's hover look, with no outline.
+    "cursor-pointer outline-hidden"
   );
-  /* The tooltip hangs off the overlay, not the tab, so the tab's tree shape
-  never depends on whether there is one. Swapping `children` between a label and
-  an element (an inline rename input) then re-renders the row instead of
-  remounting it. A tab without a control gets an inert overlay as the trigger
-  when it has a tooltip to show. */
   const overlay =
     !disabled && href ? (
-      <Link
+      <NavLink
         href={href as Route}
         scroll={false}
         onClick={onClick}
+        aria-current={selected ? "true" : undefined}
         {...labelProps}
         className={controlClassName}
       />
@@ -225,7 +263,7 @@ function SidebarTab({
       </Tooltip>
     ) : label !== undefined ? (
       // Only a string label can stand in as its own tooltip.
-      <LabelTooltip label={label} folded={folded} titleElement={titleElement}>
+      <LabelTooltip label={label} folded={folded} overflowing={overflowing}>
         {overlay}
       </LabelTooltip>
     ) : (
@@ -236,10 +274,22 @@ function SidebarTab({
     <div
       className="opal-sidebar-tab"
       data-folded={folded === undefined ? undefined : String(folded)}
+      data-editing={labelEditor ? "" : undefined}
+      onPointerEnter={() => measureOverflow(true)}
+      onFocus={(event) => {
+        measureOverflow(false);
+        // Only the tab's own control, and only focus the keyboard gave it.
+        setFocusVisible(
+          event.target.classList.contains("opal-sidebar-tab__control") &&
+            event.target.matches(":focus-visible")
+        );
+      }}
+      onBlur={() => setFocusVisible(false)}
     >
       <Interactive.Stateful
         variant={variant}
         state={selected ? "selected" : "empty"}
+        interaction={interaction ?? (focusVisible ? "hover" : undefined)}
         disabled={disabled}
         type="button"
         group="group/SidebarTab"
@@ -256,14 +306,22 @@ function SidebarTab({
                   </div>
                 )}
                 <div className="opal-sidebar-tab__fold">
-                  <Text
-                    font="main-ui-body"
-                    color="inherit"
-                    maxLines={1}
-                    ref={setTitleElement}
-                  >
-                    {label}
-                  </Text>
+                  {labelEditor ? (
+                    labelEditor
+                  ) : loading ? (
+                    <TextLoader font="main-ui-body" truncate>
+                      {label}
+                    </TextLoader>
+                  ) : (
+                    <Text
+                      font="main-ui-body"
+                      color="inherit"
+                      maxLines={1}
+                      ref={setTitleElement}
+                    >
+                      {label}
+                    </Text>
+                  )}
                   {actions}
                 </div>
               </div>
@@ -279,7 +337,6 @@ function SidebarTab({
               className="flex flex-row items-center gap-2 w-full"
             >
               {Icon && (
-                /* Sits above the overlay so an interactive icon stays clickable. */
                 <div className="relative z-100 flex items-center justify-center p-0.5">
                   <Icon className="h-4 w-4 text-text-03" />
                 </div>

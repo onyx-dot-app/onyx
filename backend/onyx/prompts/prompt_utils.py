@@ -1,8 +1,6 @@
 import re
-from datetime import datetime
-from typing import cast
-
-from langchain_core.messages import BaseMessage
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 
 from onyx.auth.login_claims_capture import IDP_PLACEHOLDER_KEYS
 from onyx.configs.constants import DocumentSource
@@ -12,6 +10,8 @@ from onyx.prompts.chat_prompts import (
     COMPANY_DESCRIPTION_BLOCK,
     COMPANY_NAME_BLOCK,
     DATETIME_REPLACEMENT_PAT,
+    DIAGRAM_GUIDANCE,
+    DIAGRAM_GUIDANCE_REPLACEMENT_PAT,
     REMINDER_TAG_REPLACEMENT_PAT,
     REQUIRE_CITATION_GUIDANCE,
 )
@@ -29,8 +29,11 @@ def get_current_llm_day_time(
     include_day_of_week: bool = True,
     full_sentence: bool = True,
     include_hour_min: bool = False,
+    timezone: str = "UTC",
 ) -> str:
-    current_datetime = datetime.now()
+    """The current date on the clock of `timezone`, which follows it. A
+    prompt with no user time zone uses UTC, as the chat's new tasks do."""
+    current_datetime = datetime.now(UTC).astimezone(ZoneInfo(timezone))
     # Format looks like: "October 16, 2023 14:30" if include_hour_min, otherwise "October 16, 2023"
     formatted_datetime = (
         current_datetime.strftime("%B %d, %Y %H:%M")
@@ -39,10 +42,13 @@ def get_current_llm_day_time(
     )
     day_of_week = current_datetime.strftime("%A")
     if full_sentence:
-        return f"The current day and time is {day_of_week} {formatted_datetime}"
+        return (
+            f"The current day and time is {day_of_week} {formatted_datetime} "
+            f"({timezone})"
+        )
     if include_day_of_week:
-        return f"{day_of_week} {formatted_datetime}"
-    return f"{formatted_datetime}"
+        return f"{day_of_week} {formatted_datetime} ({timezone})"
+    return f"{formatted_datetime} ({timezone})"
 
 
 def replace_current_datetime_tag(
@@ -50,10 +56,12 @@ def replace_current_datetime_tag(
     *,
     full_sentence: bool = False,
     include_day_of_week: bool = True,
+    timezone: str = "UTC",
 ) -> str:
     datetime_str = get_current_llm_day_time(
         full_sentence=full_sentence,
         include_day_of_week=include_day_of_week,
+        timezone=timezone,
     )
 
     if DATETIME_REPLACEMENT_PAT in prompt_str:
@@ -81,7 +89,6 @@ def replace_citation_guidance_tag(
     placeholder_was_present = CITATION_GUIDANCE_REPLACEMENT_PAT in prompt_str
 
     if not placeholder_was_present:
-        # Placeholder not present - caller should append if citations are needed
         should_append = (
             append_citation_if_missing
             and (should_cite_documents or include_all_guidance)
@@ -121,30 +128,40 @@ def apply_prompt_placeholders(
     should_cite_documents: bool = False,
     include_all_guidance: bool = False,
     append_citation_if_missing: bool = False,
+    renders_diagrams: bool = False,
+    timezone: str = "UTC",
 ) -> tuple[str, bool]:
-    """Apply standard Onyx prompt placeholders to any prompt string.
+    """Apply standard Onyx prompt placeholders to any prompt string. The date
+    is on the clock of `timezone`. `renders_diagrams`: the turn's client
+    renders Mermaid code blocks; `include_all_guidance` (a token estimate)
+    also counts that guidance.
 
     Supported placeholders:
     - {{CURRENT_DATETIME}}
     - {{CITATION_GUIDANCE}}
     - {{REMINDER_TAG_DESCRIPTION}}
+    - {{DIAGRAM_GUIDANCE}}
 
     Returns:
         tuple[str, bool]: (processed prompt, whether citation guidance should be appended)
     """
     prompt_str = replace_reminder_tag(prompt_str)
+    prompt_str = prompt_str.replace(
+        DIAGRAM_GUIDANCE_REPLACEMENT_PAT,
+        DIAGRAM_GUIDANCE if renders_diagrams or include_all_guidance else "",
+    )
 
     original_prompt = prompt_str
     prompt_str = replace_current_datetime_tag(
         prompt_str,
         full_sentence=False,
         include_day_of_week=True,
+        timezone=timezone,
     )
-    # If no datetime tag was present (string unchanged), optionally append the date.
     if prompt_str == original_prompt and append_datetime_if_aware and datetime_aware:
         prompt_str = prompt_str + ADDITIONAL_INFO.format(
             datetime_info=_BASIC_TIME_STR.format(
-                datetime_info=get_current_llm_day_time()
+                datetime_info=get_current_llm_day_time(timezone=timezone)
             )
         )
 
@@ -156,9 +173,6 @@ def apply_prompt_placeholders(
     )
 
 
-# Basic identity placeholder keys, sourced from the user record rather than the
-# IdP directory profile. Combined with the IdP-derived keys to form the full
-# catalog of author-usable `{{user.<key>}}` placeholders.
 _IDENTITY_PLACEHOLDER_KEYS: frozenset[str] = frozenset({"email", "name", "role"})
 
 # Full allow-list of recognized `{{user.<key>}}` placeholder keys. A key in this
@@ -218,8 +232,6 @@ def get_company_context() -> str | None:
         return None
 
 
-# Maps connector enum string to a more natural language representation for the LLM
-# If not on the list, uses the original but slightly cleaned up, see below
 CONNECTOR_NAME_MAP = {
     "web": "Website",
     "github": "GitHub",
@@ -259,76 +271,3 @@ def build_doc_context_str(
             context_str += f"Updated: {update_str}\n"
     context_str += f"{CODE_BLOCK_PAT.format(content.strip())}\n\n\n"
     return context_str
-
-
-_PER_MESSAGE_TOKEN_BUFFER = 7
-
-
-def find_last_index(lst: list[int], max_prompt_tokens: int) -> int:
-    """From the back, find the index of the last element to include
-    before the list exceeds the maximum"""
-    running_sum = 0
-
-    if not lst:
-        logger.warning("Empty message history passed to find_last_index")
-        return 0
-
-    last_ind = 0
-    for i in range(len(lst) - 1, -1, -1):
-        running_sum += lst[i] + _PER_MESSAGE_TOKEN_BUFFER
-        if running_sum > max_prompt_tokens:
-            last_ind = i + 1
-            break
-
-    if last_ind >= len(lst):
-        logger.error(
-            "Last message alone is too large! max_prompt_tokens: %s, message_token_counts: %s",
-            max_prompt_tokens,
-            lst,
-        )
-        raise ValueError("Last message alone is too large!")
-
-    return last_ind
-
-
-def drop_messages_history_overflow(
-    messages_with_token_cnts: list[tuple[BaseMessage, int]],
-    max_allowed_tokens: int,
-) -> list[BaseMessage]:
-    """As message history grows, messages need to be dropped starting from the furthest in the past.
-    The System message should be kept if at all possible and the latest user input which is inserted in the
-    prompt template must be included"""
-
-    final_messages: list[BaseMessage] = []
-    messages, token_counts = cast(
-        tuple[list[BaseMessage], list[int]], zip(*messages_with_token_cnts, strict=True)
-    )
-    system_msg = (
-        final_messages[0]
-        if final_messages and final_messages[0].type == "system"
-        else None
-    )
-
-    history_msgs = messages[:-1]
-    final_msg = messages[-1]
-    if final_msg.type != "human":
-        if final_msg.type != "tool":
-            raise ValueError("Last message must be user input OR a tool result")
-        else:
-            final_msgs = messages[-3:]
-            history_msgs = messages[:-3]
-    else:
-        final_msgs = [final_msg]
-
-    # Start dropping from the history if necessary
-    ind_prev_msg_start = find_last_index(
-        token_counts, max_prompt_tokens=max_allowed_tokens
-    )
-
-    if system_msg and ind_prev_msg_start <= len(history_msgs):
-        final_messages.append(system_msg)
-
-    final_messages.extend(history_msgs[ind_prev_msg_start:])
-    final_messages.extend(final_msgs)
-
-    return final_messages

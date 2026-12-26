@@ -1,6 +1,6 @@
 name: Helm - Lint and Test Charts
 concurrency:
-  group: Helm-Lint-and-Test-Charts-${{ github.workflow }}-${{ github.head_ref || github.event.workflow_run.head_branch || github.run_id }}
+  group: Helm-Lint-and-Test-Charts-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.event.workflow_run.head_branch || github.run_id }}
   cancel-in-progress: true
 
 on:
@@ -16,6 +16,14 @@ permissions:
   contents: read
 
 jobs:
+  cancel-superseded:
+    # Keeps only the newest run for a same-repo PR (see the called workflow).
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      actions: write
+      contents: read
+    uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
+
   helm-chart-check:
     # See https://runs-on.com/runners/linux/
     runs-on:
@@ -44,7 +52,7 @@ jobs:
       - name: Set up chart-testing
         uses: helm/chart-testing-action@d6db0ca01d3598ea552ccf97edb5de6fe6b54ce0
         with:
-          uv_version: "0.11.25"
+          uv_version: "0.13.8"
 
       # even though we specify chart-dirs in ct.yaml, it isn't used by ct for the list-changed command...
       # Diff against the PR's own base so a stacked PR only lists its own chart
@@ -94,7 +102,6 @@ jobs:
           helm repo add cloudnative-pg https://cloudnative-pg.github.io/charts
           helm repo add ot-container-kit https://ot-container-kit.github.io/helm-charts
           helm repo add minio https://charts.min.io/
-          helm repo add code-interpreter https://onyx-dot-app.github.io/python-sandbox/
           helm repo update
 
       - name: Verify CNPG CRDs are in sync
@@ -110,10 +117,11 @@ jobs:
           KIND_CLUSTER=$(kubectl config current-context | sed 's/kind-//')
           echo "Kind cluster: $KIND_CLUSTER"
 
+          ONYX_TAG=$(yq '.global.version' deployment/helm/charts/onyx/ci/ct-values.yaml)
           IMAGES=(
             "ghcr.io/cloudnative-pg/cloudnative-pg:1.27.0"
             "quay.io/opstree/redis:v7.0.15"
-            "docker.io/onyxdotapp/onyx-web-server:latest"
+            "docker.io/onyxdotapp/onyx-web-server:${ONYX_TAG}"
           )
 
           for image in "${IMAGES[@]}"; do
@@ -213,6 +221,7 @@ jobs:
               --set=celery_beat.replicaCount=0 \
               --set=celery_worker_heavy.replicaCount=0 \
               --set=celery_worker_docfetching.replicaCount=0 \
+              --set=celery_worker_docconversion.replicaCount=0 \
               --set=celery_worker_docprocessing.replicaCount=0 \
               --set=celery_worker_light.replicaCount=0 \
               --set=celery_worker_monitoring.replicaCount=0 \
@@ -263,8 +272,14 @@ jobs:
           echo "=== Pod descriptions for debugging ==="
           kubectl describe pods --all-namespaces | grep -A 10 -B 3 "Failed\|Error\|Warning\|Pending" || echo "No problematic pods found"
 
-          echo "=== Recent logs for debugging ==="
-          kubectl logs --all-namespaces --tail=50 | grep -i "error\|timeout\|failed\|pull" || echo "No error logs found"
+          echo "=== Logs of pods that are not ready ==="
+          kubectl get pods --all-namespaces -o json \
+            | jq -r '.items[] | select(any(.status.containerStatuses[]?; .ready | not)) | "\(.metadata.namespace) \(.metadata.name)"' \
+            | while read -r ns pod; do
+                echo "--- ${ns}/${pod} ---"
+                kubectl logs -n "${ns}" "${pod}" --all-containers --previous --tail=50 2>/dev/null \
+                  || kubectl logs -n "${ns}" "${pod}" --all-containers --tail=50 || true
+              done
 
           echo "=== Helm releases ==="
           helm list --all-namespaces

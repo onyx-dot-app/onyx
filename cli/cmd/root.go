@@ -96,13 +96,13 @@ func Execute() error {
 	var showVersion bool
 	rootCmd.Flags().BoolVarP(&showVersion, "version", "v", false, "Print client and server version information")
 
-	// Register subcommands
 	chatCmd := newChatCmd()
 	rootCmd.AddCommand(chatCmd)
 	rootCmd.AddCommand(newAskCmd(ios))
 	rootCmd.AddCommand(newSearchCmd(ios))
 	rootCmd.AddCommand(newImageCmd(ios))
 	rootCmd.AddCommand(newAgentsCmd(ios))
+	rootCmd.AddCommand(newDocumentSetsCmd(ios))
 	rootCmd.AddCommand(newValidateConfigCmd(ios))
 	rootCmd.AddCommand(newServeCmd())
 	rootCmd.AddCommand(newInstallSkillCmd(ios))

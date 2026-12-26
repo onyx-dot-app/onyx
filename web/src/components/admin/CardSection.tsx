@@ -5,7 +5,6 @@ export interface CardSectionProps {
   children?: React.ReactNode;
 }
 
-// Used for all admin page sections
 export default function CardSection({ children, className }: CardSectionProps) {
   return (
     <div

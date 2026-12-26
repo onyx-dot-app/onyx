@@ -1,16 +1,11 @@
+import { NavLink } from "@opal/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { SvgArrowUpRight, SvgFilterPlus, SvgUserSync } from "@opal/icons";
-import { ContentAction } from "@opal/layouts";
+import { ContentAction, Section } from "@opal/layouts";
 import { Button, Card, Text } from "@opal/components";
 import { Hoverable } from "@opal/core";
-import { clickOnKeyDown } from "@opal/utils";
-import { Section } from "@/layouts/general-layouts";
-import Link from "next/link";
+import { clickOnKeyDown, cn } from "@opal/utils";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
-
-// ---------------------------------------------------------------------------
-// Stats cell — number + label + hover filter icon
-// ---------------------------------------------------------------------------
 
 type StatCellProps = {
   value: number | null;
@@ -23,9 +18,10 @@ function StatCell({ value, label, onFilter }: StatCellProps) {
   const locale = useLocale();
   const display = value === null ? "\u2014" : value.toLocaleString(locale);
 
-  const cellClassName = `relative flex flex-col items-start gap-0.5 w-full p-2 rounded-08 transition-colors ${
-    onFilter ? "cursor-pointer hover:bg-background-tint-02" : ""
-  }`;
+  const cellClassName = cn(
+    "relative flex flex-col items-start gap-0.5 w-full p-2 rounded-08 transition-colors",
+    onFilter && "cursor-pointer hover:bg-background-tint-02"
+  );
 
   const cellBody = (
     <>
@@ -76,24 +72,19 @@ function StatCell({ value, label, onFilter }: StatCellProps) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// SCIM card
-// ---------------------------------------------------------------------------
-
 function ScimCard() {
   const t = useTranslations("admin.users");
   return (
     <Card border="solid" padding={3} rounding={4}>
       <Section alignItems="start" height="fit" gap={2}>
         <ContentAction
+          font="main-ui-action"
           icon={SvgUserSync}
           title={t("summary.scim.title")}
           description={t("summary.scim.description")}
-          sizePreset="main-ui"
-          variant="section"
           padding={0}
           rightChildren={
-            <Link href={ADMIN_ROUTES.SCIM.path}>
+            <NavLink href={ADMIN_ROUTES.SCIM.path}>
               <Button
                 prominence="tertiary"
                 rightIcon={SvgArrowUpRight}
@@ -101,17 +92,13 @@ function ScimCard() {
               >
                 {t("summary.scim.manageButton.label")}
               </Button>
-            </Link>
+            </NavLink>
           }
         />
       </Section>
     </Card>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Stats bar: layout varies by SCIM status
-// ---------------------------------------------------------------------------
 
 type UsersSummaryProps = {
   activeUsers: number | null;

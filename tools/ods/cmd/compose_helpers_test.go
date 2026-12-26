@@ -28,8 +28,6 @@ func composeFakeBin(t *testing.T) string {
 	return bin
 }
 
-// composeFakeTool writes an executable script called name into bin. The script
-// appends its argv as one line to <bin>/<name>.calls and then runs body.
 func composeFakeTool(t *testing.T, bin, name, body string) {
 	t.Helper()
 	script := "#!/bin/sh\necho \"$*\" >> \"" + filepath.Join(bin, name+".calls") + "\"\n" + body + "\n"
@@ -92,8 +90,6 @@ func composeRepo(t *testing.T) string {
 	return resolved
 }
 
-// composeNoRepo makes a directory outside any git repository the working
-// directory.
 func composeNoRepo(t *testing.T) {
 	t.Helper()
 	dir := t.TempDir()
@@ -123,9 +119,6 @@ func composeCaptureLog(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
-// composeCapture replaces *stream (os.Stdout or os.Stderr) with a pipe while fn
-// runs and returns what fn wrote to it. The stream is restored even when fn
-// fails the test.
 func composeCapture(t *testing.T, stream **os.File, fn func()) string {
 	t.Helper()
 	r, w, err := os.Pipe()

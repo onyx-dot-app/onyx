@@ -112,8 +112,6 @@ resource "google_sql_database_instance" "this" {
   deletion_protection = var.deletion_protection
 
   settings {
-    # Pinned: PostgreSQL 16 and later default to ENTERPRISE_PLUS, which rejects
-    # the db-custom-* tiers this module takes.
     edition           = "ENTERPRISE"
     tier              = var.tier
     availability_type = var.availability_type
@@ -164,9 +162,7 @@ resource "google_sql_database_instance" "this" {
     }
 
     insights_config {
-      query_insights_enabled = true
-      # Off: client addresses and application tags are not needed to find a
-      # slow query, and client addresses are personal data in some regions.
+      query_insights_enabled  = true
       record_client_address   = false
       record_application_tags = false
     }

@@ -50,16 +50,20 @@ class DiscordCacheManager:
             new_api_keys: dict[str, str] = {}
 
             try:
-                gated = fetch_ee_implementation_or_noop(
-                    "onyx.server.tenants.product_gating",
-                    "get_gated_tenants",
-                    set(),
-                )()
+                # Gated tenants, and playground tenants in their read-only
+                # week, get no bot.
+                paused = await asyncio.to_thread(
+                    fetch_ee_implementation_or_noop(
+                        "onyx.server.tenants.product_gating",
+                        "get_paused_tenants",
+                        set(),
+                    )
+                )
 
                 tenant_ids = [
                     tenant_id
                     for tenant_id in await asyncio.to_thread(get_all_tenant_ids)
-                    if tenant_id not in gated
+                    if tenant_id not in paused
                 ]
 
                 # Log failures with tenant_id here; the thread pool only knows the
@@ -177,10 +181,6 @@ class DiscordCacheManager:
     def get_api_key(self, tenant_id: str) -> str | None:
         """Get API key for a tenant."""
         return self._api_keys.get(tenant_id)
-
-    def remove_guild(self, guild_id: int) -> None:
-        """Remove a guild from cache."""
-        self._guild_tenants.pop(guild_id, None)
 
     def get_all_guild_ids(self) -> list[int]:
         """Get all cached guild IDs."""

@@ -1,10 +1,13 @@
 package auditcmd
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -18,16 +21,15 @@ type AuditGateOptions struct {
 	Script    string
 }
 
-// gateComponents are the images whose OS layer ships, in scan order.
-var gateComponents = []string{"web", "model-server", "backend", "sandbox"}
+// Resolve the container first. Release branches through v6.0 carry Chrome
+// on the sandbox OS target and do not have a separate container target.
+var gateImages = []string{"web", "model-server", "backend", "sandbox-container", "sandbox", "craft-fc-host-agent", "sandbox-rootfs"}
 
-// The scans behind the gate, swapped for canned results in tests.
 var (
 	runDeps  = audit.Run
 	runImage = audit.RunImage
 )
 
-// newAuditGateCommand creates the `ods audit gate` subcommand.
 func newAuditGateCommand() *cobra.Command {
 	opts := &AuditGateOptions{}
 	cmd := &cobra.Command{
@@ -35,13 +37,15 @@ func newAuditGateCommand() *cobra.Command {
 		Short: "Run the deploy audit gate on the checked-out tree, as a tag build would",
 		Long: `Run the deploy audit gate on the checked-out tree, as a tag build would.
 
-Scans what deployment.yml's audit-gate scans: the lockfiles, the open Dependabot
-alerts, the pinned Actions, and the OS layer each shipped image carries (the
-pinned runtime base for web and model-server, the apt stages of backend and
-the sandbox built from their Dockerfiles). Run it from the repository root on the commit you are
-about to tag; a critical here is the one that would fail the tag build. Every
-scan is strict, so a source that cannot be read (gh not signed in, no
-docker login dhi.io) fails the gate instead of passing silently.
+Check dependencies, Dependabot alerts, Actions, application bases and the
+sandbox images built from this checkout. Scan the sandbox browser inventory
+once and enforce its update policy. Check installed npm packages when the
+branch builds the npm inventory. Check the kernel and Firecracker pins when
+the branch builds a host agent. Run its Go vulnerability check on branches
+that ship the check. Critical image findings, high or critical pin
+findings, reachable Go vulnerabilities and failed scans stop the gate.
+
+Run from the repository root with Docker, Go, gh and registry access.
 
 Example usage:
 
@@ -70,14 +74,17 @@ func runAuditGate(opts *AuditGateOptions, stdout, stderr io.Writer) error {
 		return failf("Audit failed: %v", err)
 	}
 	blocking := len(result.Blocking)
-	for _, component := range gateComponents {
+	var hasContainer, hasHost bool
+	for _, component := range gateImages {
 		resolve := exec.Command(opts.Script, component)
-		resolve.Stderr = stderr
+		var diagnostic bytes.Buffer
+		resolve.Stderr = io.MultiWriter(stderr, &diagnostic)
 		out, err := resolve.Output()
-		// The resolver exits 2 for a component it does not know: a release
-		// branch from before that component joined the gate ships without it.
 		var exit *exec.ExitError
-		if errors.As(err, &exit) && exit.ExitCode() == 2 {
+		// An image build can also exit 2. Only the resolver's explicit
+		// unknown-component response identifies an older branch.
+		if !hasContainer && errors.As(err, &exit) && exit.ExitCode() == 2 &&
+			strings.TrimSpace(diagnostic.String()) == "unknown component: "+component {
 			_, _ = fmt.Fprintf(stderr, "\nSkipping %s: this branch's gate does not scan it\n", component)
 			continue
 		}
@@ -85,8 +92,11 @@ func runAuditGate(opts *AuditGateOptions, stdout, stderr io.Writer) error {
 			return failf("Failed to resolve the %s image: %v", component, err)
 		}
 		ref := strings.TrimSpace(string(out))
+		if ref == "" {
+			return failf("No image returned for %s", component)
+		}
 		_, _ = fmt.Fprintf(stderr, "\nScanning %s: %s\n", component, ref)
-		res, err := runImage(audit.ImageOptions{
+		imageOpts := audit.ImageOptions{
 			Image:     ref,
 			Format:    "text",
 			FailOn:    audit.SeverityCritical,
@@ -94,11 +104,47 @@ func runAuditGate(opts *AuditGateOptions, stdout, stderr io.Writer) error {
 			Strict:    true,
 			Stdout:    stdout,
 			Stderr:    stderr,
-		})
+		}
+		switch component {
+		case "backend":
+			imageOpts.SBOMs = []string{"/app/.cache/ms-playwright/browser.cdx.json"}
+		case "craft-fc-host-agent":
+			hasHost = true
+		case "sandbox-container":
+			hasContainer = true
+			// Older checkouts build containers without an npm inventory.
+			_, err := os.Stat("deployment/craft-runtime/npm-inventory.sh")
+			imageOpts.SandboxNPM = !errors.Is(err, os.ErrNotExist)
+		}
+		if component == "sandbox-container" || (component == "sandbox" && !hasContainer) {
+			imageOpts.SBOMs = []string{"/opt/chrome/browser.cdx.json"}
+			imageOpts.UpdatePolicyURL = audit.DefaultUpdatePolicyURL
+		}
+		res, err := runImage(imageOpts)
 		if err != nil {
 			return failf("Image audit of %s failed: %v", component, err)
 		}
+		if res.BlockingUpdates() > 0 {
+			return failf("%s has overdue package updates", component)
+		}
 		blocking += len(res.Blocking)
+	}
+	if hasHost {
+		// Release v6.0 has the host agent but predates both the Go check
+		// and the separate container. Newer releases require the helper.
+		helper := filepath.Join(filepath.Dir(opts.Script), "check-sandbox-go.sh")
+		if _, err := os.Stat(helper); !hasContainer && errors.Is(err, os.ErrNotExist) {
+			_, _ = fmt.Fprintln(stderr, "Skipping sandbox Go check: this branch predates the helper")
+		} else {
+			check := exec.Command("bash", helper)
+			check.Stdout, check.Stderr = stdout, stderr
+			if err := check.Run(); err != nil {
+				return failf("Sandbox Go vulnerability check failed: %v", err)
+			}
+		}
+		if err := runAuditCraftFC(&AuditCraftFCOptions{FailOn: "high", Format: "text", IgnoreURL: opts.IgnoreURL}, stdout, stderr); err != nil {
+			return err
+		}
 	}
 	if blocking > 0 {
 		return &blockingError{count: blocking, failOn: audit.SeverityCritical}

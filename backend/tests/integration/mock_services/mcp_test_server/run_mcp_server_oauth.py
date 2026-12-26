@@ -11,9 +11,6 @@ from fastmcp.server.auth.providers.jwt import JWTVerifier
 from fastmcp.server.dependencies import get_access_token
 from starlette.middleware.base import BaseHTTPMiddleware
 
-# uncomment for debug logs
-# logging.basicConfig(level=logging.DEBUG)
-
 """
 Setup Okta:
 1. Create an authorization Server (Admin Console → Security →
@@ -50,9 +47,6 @@ def make_many_tools(mcp: FastMCP) -> None:
         }
 
 
-# ---------- FASTAPI APP ----------
-
-
 def init_app(
     app: FastAPI,
     mcp_resource_url: str,
@@ -74,11 +68,9 @@ def init_app(
                 "authorization_servers": authorization_servers,
                 "bearer_methods_supported": ["header"],
                 "scopes_supported": scopes_supported,
-                # (Optional extras: jwks_uri, resource_signing_alg_values_supported, etc.)
             }
         )
 
-    # Health check (unprotected)
     @app.get("/healthz")
     def health() -> PlainTextResponse:
         return PlainTextResponse("ok")
@@ -200,10 +192,6 @@ if __name__ == "__main__":
         protected_prefixes=["/mcp", "/sse"],
     )
 
-    # 3) Mount MCP apps
-    # Streamable HTTP transport (recommended for modern MCP clients)
     app.mount("/", mcp_app)
-    # SSE transport (some clients still use this)
-    # app.mount("/sse", mcp.sse_app()) # TODO: v2
 
     uvicorn.run(app, host=bind_host, port=port)

@@ -18,6 +18,11 @@ import (
 
 var _ provider.Provider = (*onyxProvider)(nil)
 
+// craftRemovedDeprecation marks the attributes left over from Onyx Craft. The
+// provider keeps them so existing configurations still plan, but sends and
+// reads nothing for them.
+const craftRemovedDeprecation = "Onyx Craft was removed; this attribute has no effect and will be removed in a future release."
+
 type onyxProvider struct {
 	version string
 }
@@ -155,6 +160,7 @@ func (p *onyxProvider) Resources(_ context.Context) []func() resource.Resource {
 		NewMCPServerResource,
 		NewUserGroupResource,
 		NewAgentLabelResource,
+		NewIntegrationResource,
 	}
 }
 
@@ -186,7 +192,6 @@ func clientFromResourceConfigure(req resource.ConfigureRequest, resp *resource.C
 	return c
 }
 
-// clientFromDataSourceConfigure is clientFromResourceConfigure for data sources.
 func clientFromDataSourceConfigure(req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) *client.Client {
 	if req.ProviderData == nil {
 		return nil

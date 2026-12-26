@@ -46,7 +46,6 @@ ORGANIZERS_URL = (
     "&$count=true&$top=100"
 )
 ADA = {"id": "user-1", "userPrincipalName": "ada@example.com", "mail": None}
-# The clock every test runs at.
 NOW = 1_789_997_600  # 2026-09-21T13:33:20Z
 CHAT = "19:meeting_abc@thread.v2"
 CHAT_URL = "https://teams.example/chat/abc"
@@ -55,7 +54,6 @@ MEMBERS_URL = f"chats/{CHAT}/members"
 ALL_MESSAGES_URL = f"chats/{CHAT}/messages?$top=50&$orderby=createdDateTime desc"
 WHOLE_CHAT = "0001-01-01T00:00:00Z"
 CHATS_EXPORT_PROBE = export_probe_url(user_chats_collection("user-1"))
-# What a poll asks a chat when no export stream answered for it.
 CHANGED_QUERY = (
     "messages?$top=50&$filter=lastModifiedDateTime gt "
     "2026-09-21T12:33:20Z&$orderby=lastModifiedDateTime desc"
@@ -89,7 +87,6 @@ def _chat(
 
 
 def _said(message_id: str, text: str | None, created: str, **kwargs: Any) -> dict:
-    # Graph gives a chat message no url of its own.
     return {**message(message_id, text, created=created, **kwargs), "webUrl": None}
 
 
@@ -318,7 +315,6 @@ def test_an_edit_moves_the_documents_update_time() -> None:
 
     items = _walk(connector(client, include_meeting_chats=True))
 
-    # Indexing skips a document whose update time has not moved.
     assert isinstance(items[0], Document) and items[0].doc_updated_at is not None
     assert items[0].doc_updated_at.isoformat() == "2026-09-21T09:00:00+00:00"
 

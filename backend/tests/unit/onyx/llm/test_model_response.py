@@ -21,6 +21,7 @@ from onyx.llm.model_response import (
     StreamingChoice,
     from_litellm_model_response,
     from_litellm_model_response_stream,
+    recover_tool_calls,
     to_assistant_message,
 )
 from onyx.llm.model_response import ChatCompletionMessageToolCall as WireToolCall
@@ -31,6 +32,7 @@ from onyx.llm.models import (
     GenerationOptions,
     GenerationRequest,
     RedactedThinkingBlock,
+    TextContent,
     TextDeltaEvent,
     ThinkingBlock,
     ThinkingDeltaEvent,
@@ -550,6 +552,29 @@ def test_stream_failure_preserves_unresolved_text_without_executing_it() -> None
                 {"type": "redacted_thinking", "data": ""},
             ],
         ),
+        (
+            {
+                "reasoning_items": [
+                    "malformed",
+                    {"type": "reasoning", "summary": []},
+                    {"type": "reasoning", "id": "rs_stored", "summary": None},
+                    {
+                        "type": "reasoning",
+                        "id": "rs_1",
+                        "encrypted_content": "blob",
+                        "summary": [{"type": "summary_text", "text": "Plan."}, {}],
+                    },
+                ]
+            },
+            [
+                {
+                    "type": "reasoning_item",
+                    "id": "rs_1",
+                    "summary": ["Plan."],
+                    "encrypted_content": "blob",
+                }
+            ],
+        ),
     ],
 )
 def test_provider_payload_tolerance(
@@ -647,15 +672,18 @@ def test_tool_recovery_does_not_delay_answer_text(
         events.close()
 
 
-@pytest.mark.parametrize("has_tools", [False, True])
-def test_disabled_recovery_preserves_literal_xml(has_tools: bool) -> None:
+@pytest.mark.parametrize("mode", ["no_tools", "choice_none", "empty_permissions"])
+def test_disabled_recovery_preserves_literal_xml(mode: str) -> None:
     text = '<function_calls><invoke name="search"></invoke></function_calls>'
     request = GenerationRequest(
         tools=[ToolDefinition(name="search", description="Search", parameters={})]
-        if has_tools
+        if mode != "no_tools"
         else [],
+        allowed_tool_names=frozenset() if mode == "empty_permissions" else None,
         options=GenerationOptions(
-            tool_choice=ToolChoiceOptions.NONE if has_tools else ToolChoiceOptions.AUTO
+            tool_choice=ToolChoiceOptions.NONE
+            if mode == "choice_none"
+            else ToolChoiceOptions.AUTO
         ),
     )
     accumulator = MessageAccumulator(request.tools)
@@ -675,6 +703,62 @@ def test_disabled_recovery_preserves_literal_xml(has_tools: bool) -> None:
     )
     assert message.text == complete.text == text
     assert message.tool_calls == []
+
+
+@pytest.mark.parametrize(
+    ("request_choice", "sent_choice"),
+    [(ToolChoiceOptions.AUTO, None), (ToolChoiceOptions.NONE, ToolChoiceOptions.AUTO)],
+)
+def test_xml_without_a_recovered_call_stays_in_the_answer(
+    request_choice: ToolChoiceOptions, sent_choice: ToolChoiceOptions | None
+) -> None:
+    text = (
+        'Before <function_calls><invoke name="unknown"></invoke></function_calls>'
+        ' {"name": ["search"]} after'
+    )
+    request = GenerationRequest(
+        tools=[ToolDefinition(name="search", description="Search", parameters={})],
+        options=GenerationOptions(tool_choice=request_choice),
+    )
+    accumulator = MessageAccumulator(request.tools)
+    events = list(
+        accumulator.consume(
+            iter(
+                [
+                    _stream_chunk(Delta(content=text[i : i + 9]))
+                    for i in range(0, len(text), 9)
+                ]
+            ),
+            request,
+            sent_choice,
+        )
+    )
+    events.extend(accumulator.end())
+    message = collect_generation(events)
+    complete = to_assistant_message(
+        ModelResponse(
+            id="test", created="1", choice=Choice(message=ResponseMessage(content=text))
+        ),
+        request,
+        sent_choice,
+    )
+    assert message.text == complete.text == text
+    assert message.tool_calls == complete.tool_calls == []
+
+
+def test_non_string_json_names_do_not_block_xml_recovery() -> None:
+    text = (
+        '{"name": ["search"]} {"function": {"name": {"x": 1}}}'
+        '<function_calls><invoke name="search"></invoke></function_calls>'
+    )
+    request = GenerationRequest(
+        tools=[ToolDefinition(name="search", description="Search", parameters={})],
+        options=GenerationOptions(tool_choice=ToolChoiceOptions.REQUIRED),
+    )
+    message = recover_tool_calls(
+        AssistantMessage(content=[TextContent(text=text)]), request
+    )
+    assert [call.name for call in message.tool_calls] == ["search"]
 
 
 def test_thinking_fragments_form_signed_blocks_for_replay() -> None:
@@ -719,14 +803,15 @@ def test_thinking_fragments_form_signed_blocks_for_replay() -> None:
 
 @pytest.mark.parametrize("streaming", [False, True], ids=["invoke", "stream"])
 @pytest.mark.parametrize(
-    "cache_fields, expected_cache_read_tokens",
+    "cache_fields, expected_cache_read_tokens, expected_cache_creation_tokens",
     [
-        pytest.param({}, 0, id="missing"),
-        pytest.param({"cache_read_input_tokens": None}, 0, id="null"),
-        pytest.param({"prompt_tokens_details": None}, 0, id="null-details"),
+        pytest.param({}, 0, 100, id="missing"),
+        pytest.param({"cache_read_input_tokens": None}, 0, 100, id="null"),
+        pytest.param({"prompt_tokens_details": None}, 0, 100, id="null-details"),
         pytest.param(
             {"prompt_tokens_details": {"cached_tokens": 400}},
             400,
+            100,
             id="nested-only",
         ),
         pytest.param(
@@ -735,6 +820,7 @@ def test_thinking_fragments_form_signed_blocks_for_replay() -> None:
                 "prompt_tokens_details": {"cached_tokens": 400},
             },
             400,
+            100,
             id="null-flat-falls-back",
         ),
         pytest.param(
@@ -743,6 +829,7 @@ def test_thinking_fragments_form_signed_blocks_for_replay() -> None:
                 "prompt_tokens_details": {"cached_tokens": 400},
             },
             0,
+            100,
             id="zero-flat-wins",
         ),
         pytest.param(
@@ -751,14 +838,88 @@ def test_thinking_fragments_form_signed_blocks_for_replay() -> None:
                 "prompt_tokens_details": {"cached_tokens": 400},
             },
             200,
+            100,
             id="positive-flat-wins",
+        ),
+        pytest.param(
+            {
+                "cache_creation_input_tokens": None,
+                "prompt_tokens_details": {"cache_write_tokens": 6327},
+            },
+            0,
+            6327,
+            id="nested-write",
+        ),
+        pytest.param(
+            {
+                "cache_creation_input_tokens": None,
+                "prompt_tokens_details": {"cache_creation_tokens": 6327},
+            },
+            0,
+            6327,
+            id="nested-creation-alias",
+        ),
+        pytest.param(
+            {
+                "cache_creation_input_tokens": None,
+                "prompt_tokens_details": {
+                    "cache_write_tokens": 6327,
+                    "cache_creation_tokens": 6327,
+                },
+            },
+            0,
+            6327,
+            id="aliases-not-added",
+        ),
+        pytest.param(
+            {
+                "cache_creation_input_tokens": None,
+                "prompt_tokens_details": {
+                    "cache_write_tokens": 0,
+                    "cache_creation_tokens": 6327,
+                },
+            },
+            0,
+            0,
+            id="zero-write-wins",
+        ),
+        pytest.param(
+            {
+                "cache_creation_input_tokens": None,
+                "prompt_tokens_details": {
+                    "cache_write_tokens": None,
+                    "cache_creation_tokens": 6327,
+                },
+            },
+            0,
+            6327,
+            id="null-write-falls-back",
+        ),
+        pytest.param(
+            {
+                "cache_creation_input_tokens": 0,
+                "prompt_tokens_details": {"cache_write_tokens": 6327},
+            },
+            0,
+            0,
+            id="zero-flat-write-wins",
+        ),
+        pytest.param(
+            {
+                "cache_creation_input_tokens": 100,
+                "prompt_tokens_details": {"cache_write_tokens": 6327},
+            },
+            0,
+            100,
+            id="positive-flat-write-wins",
         ),
     ],
 )
 def test_response_conversion_preserves_cached_token_usage(
     streaming: bool,
-    cache_fields: dict[str, int | None | dict[str, int]],
+    cache_fields: dict[str, int | None | dict[str, int | None]],
     expected_cache_read_tokens: int,
+    expected_cache_creation_tokens: int,
 ) -> None:
     payload = (
         _build_usage_only_chunk_payload()
@@ -786,7 +947,7 @@ def test_response_conversion_preserves_cached_token_usage(
     assert response.usage.prompt_tokens == 1000
     assert response.usage.completion_tokens == 20
     assert response.usage.total_tokens == 1020
-    assert response.usage.cache_creation_input_tokens == 100
+    assert response.usage.cache_creation_input_tokens == expected_cache_creation_tokens
 
 
 @pytest.mark.parametrize("call_type", [None, "function", "unsupported"])

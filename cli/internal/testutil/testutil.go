@@ -2,8 +2,6 @@ package testutil
 
 import (
 	"bytes"
-	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -25,25 +23,6 @@ func StatusServer(status int) *httptest.Server {
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(status)
 	}))
-}
-
-// OnyxServer returns an httptest.Server that simulates the Onyx backend.
-// Routes are mounted under /api to match the production URL layout.
-func OnyxServer(meStatus int) *httptest.Server {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/api/me", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(meStatus)
-		if meStatus == 200 {
-			fmt.Fprint(w, `{"id":1}`)
-		}
-	})
-	mux.HandleFunc("/api/version", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]string{"backend_version": "0.1.0"})
-	})
-	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(200)
-	})
-	return httptest.NewServer(mux)
 }
 
 // DeadServerURL returns a URL whose server has already been closed.

@@ -74,10 +74,6 @@ export class IndexSettingsPage {
     this.noModelSelectedWarning = page.getByText("No model selected");
   }
 
-  // ---------------------------------------------------------------------------
-  // Navigation
-  // ---------------------------------------------------------------------------
-
   async goto(): Promise<void> {
     await this.page.goto(INDEX_SETTINGS_URL);
     await this.page.waitForLoadState("networkidle");
@@ -93,11 +89,6 @@ export class IndexSettingsPage {
     await expect(this.cloudTab).toBeVisible({ timeout: 10000 });
     await this.cloudTab.click();
   }
-
-  // ---------------------------------------------------------------------------
-  // Cloud-provider setup modal (LiteLLM / Azure — providers with no
-  // pre-registered models render an "Add Configuration" card)
-  // ---------------------------------------------------------------------------
 
   private setupModalFor(displayName: string): Locator {
     return this.page.getByRole("dialog", {
@@ -212,10 +203,6 @@ export class IndexSettingsPage {
     this.currentSetupModal = null;
   }
 
-  // ---------------------------------------------------------------------------
-  // Model cards
-  // ---------------------------------------------------------------------------
-
   private modelCard(providerType: string, modelName: string): Locator {
     return this.page.getByTestId(
       `embedding-model-card:${providerType}:${modelName}`
@@ -232,10 +219,6 @@ export class IndexSettingsPage {
     await expect(card).toBeVisible({ timeout: 10000 });
     await expect(card.getByRole("button", { name: stateLabel })).toBeVisible();
   }
-
-  // ---------------------------------------------------------------------------
-  // Staging / apply
-  // ---------------------------------------------------------------------------
 
   /** Assert a model has been staged into the form (Apply & Re-index appears). */
   async expectModelStaged(): Promise<void> {
@@ -273,7 +256,7 @@ export class IndexSettingsPage {
     const listbox = this.page.getByRole("listbox", { name: "Select model" });
     await expect(listbox).toBeVisible();
     await this.page
-      .getByRole("textbox", { name: "Search" })
+      .getByRole("searchbox", { name: "Search" })
       .and(this.page.locator(":focus"))
       .fill(displayName);
     await listbox.getByRole("option", { name: displayName }).click();
@@ -305,10 +288,6 @@ export class IndexSettingsPage {
   private get modelListbox(): Locator {
     return this.page.getByRole("listbox", { name: "Select model" });
   }
-
-  // ---------------------------------------------------------------------------
-  // Vector quantization
-  // ---------------------------------------------------------------------------
 
   /** The staged-change banner calls a quantization-only change a rebuild. */
   async expectQuantizationRebuildBanner(): Promise<void> {
@@ -360,10 +339,6 @@ export class IndexSettingsPage {
       .getByRole("option", { name: label })
       .click();
   }
-
-  // ---------------------------------------------------------------------------
-  // Apply strategy
-  // ---------------------------------------------------------------------------
 
   async selectStrategy(label: string): Promise<void> {
     await this.strategySelect.click();

@@ -13,7 +13,6 @@ import { AppState, type AppStateStatus } from "react-native";
 import { refreshToken } from "@/api/auth/sessionManager";
 import { useTokenRefresh } from "@/hooks/useTokenRefresh";
 
-// Factory mock, not automock: evaluating the real module pulls in MMKV-backed session storage.
 jest.mock("@/api/auth/sessionManager", () => ({
   refreshToken: jest.fn(),
 }));
@@ -41,9 +40,11 @@ beforeEach(() => {
         AppState.currentState = status;
         (listener as (status: AppStateStatus) => void)(status);
       };
-      return { remove: jest.fn() } as unknown as ReturnType<
-        typeof AppState.addEventListener
-      >;
+      return {
+        remove: () => {
+          emitAppState = () => {};
+        },
+      } as unknown as ReturnType<typeof AppState.addEventListener>;
     });
 });
 
@@ -139,6 +140,7 @@ describe("useTokenRefresh", () => {
     unmount();
     act(() => {
       jest.advanceTimersByTime(REFRESH_INTERVAL_MS * 2);
+      emitAppState("active");
     });
 
     expect(mockRefreshToken).not.toHaveBeenCalled();

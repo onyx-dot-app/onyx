@@ -33,8 +33,6 @@ implementations, the tier gate middleware and the PostHog flag provider.
   [[access-control]], [[permission-sync]], [[cc-pairs-and-creds]],
   [[rate-and-usage-limits]], [[auth-and-identity]] and [[billing]]. In CE, an
   EE-only check is a no-op that returns a fixed value.
-- [[craft-sessions]] reads the craft flag and compares the tier with
-  `LLM_GATEWAY_MIN_TIER`.
 - [[llm-gateway]] is locked by its prefix in `PATH_PREFIX_MIN_TIER`.
 - The web client gates pages and options with `useTierAtLeast`, and on a 402
   shows the plan and an upgrade link to [[billing]].
@@ -60,7 +58,7 @@ Its neighbours own:
   license-state blocking (`GATED_ACCESS`, seat limit), cloud subscription gating
   and the Community downgrade.
 - [[access-control]]: the document ACL that the EE censoring adds to.
-- [[craft-external-apps]]: `GatedApp` and the Craft action policies. The name
+- [[sandbox-egress-proxy]]: `GatedApp` (one row per MCP server) and the action policies. The name
   says "gated", but this is not an edition or tier boundary.
 - [[multi-tenancy]]: the `MULTI_TENANT` switch and the tenant contextvar that the
   tier gate reads.
@@ -112,7 +110,7 @@ whole route      tier_gate_middleware       longest prefix in PATH_PREFIX_MIN_TI
                                             -> get_tier() -> tier_at_least -> 402 + required_tier
 one field        inline tier_at_least(current tier, Tier.X)
                  settings admin_patch_settings, PAT scopes, EE admin_ee_put_settings
-CE helper        fetch_ee_implementation_or_noop("onyx.utils.tier", "require_business_tier_for_...")
+CE helper        fetch_ee_implementation_or_noop("onyx.utils.tier", "require_enterprise_tier_for_...")
                  connector pairing access, security settings, SSO providers
 web              useTierAtLeast / tierAtLeast on settings.tier; app/ee/layout.tsx on ee_features_enabled
 ```
@@ -126,16 +124,8 @@ tenant middleware has set the tenant. `GET /settings` returns `tier` and
 **Settings writes.** `backend/onyx/server/settings/api.py:admin_patch_settings`
 merges the fields the caller sent under the store's lock
 ([[chat-preferences#settings-write-under-lock]]). It gates paid fields inline
-when their value changes: `search_ui_enabled` and
-`llm_gateway_enabled` need Business, and `maximum_chat_retention_days` needs
-Enterprise.
-
-**Craft availability.**
-`backend/onyx/server/features/build/utils.py:is_craft_available_for_deployment`
-needs the craft flag (PostHog `onyx-craft-enabled`, or `ENABLE_CRAFT` without
-PostHog) and `LLM_GATEWAY_MIN_TIER`, because every Craft turn uses the gateway.
-`is_craft_locked_by_tier` sets `onyx_craft_requires_upgrade` in the settings
-response, which drives the upgrade page.
+when their value changes: `search_ui_enabled`, `llm_gateway_enabled` and
+`maximum_chat_retention_days` need Enterprise.
 
 **Feature flags.**
 `backend/onyx/feature_flags/factory.py:get_default_feature_flag_provider`
@@ -156,10 +146,13 @@ to the no-op when no PostHog client is configured.
    `backend/ee/onyx/utils/encryption.py:_encrypt_string`, which encrypts with
    AES. Read the `ee.` mirror before you conclude what Onyx does. Every
    encrypted column and cache entry is encrypted only when EE code is loaded and
-   `ENCRYPTION_KEY_SECRET` is set. Without the key, the EE function also stores
-   plain text, and a key shorter than 16 bytes raises `RuntimeError`
-   (`backend/ee/onyx/utils/encryption.py:_get_trimmed_key`). The CE function only
-   logs a warning when the key is set.
+   `ENCRYPTION_KEY_SECRET` or `ENCRYPTION_WRITE_KEY_ID` is set. Without a key,
+   the EE function also stores plain text. Unusable key settings raise
+   `EncryptionConfigError` from
+   `backend/ee/onyx/utils/encryption.py:build_keyring`, which every process
+   runs at startup through
+   `backend/onyx/utils/encryption.py:validate_encryption_configuration`. The CE
+   function only logs a warning when a key setting is set.
 2. `loaded-ee-not-unlocked` **Loaded EE code is not an unlocked feature.** Gate a
    paid feature on `backend/onyx/server/settings/tier_order.py:tier_at_least`,
    never on `global_version.is_ee_version()`. The latter is true on every
@@ -201,7 +194,7 @@ to the no-op when no PostHog client is configured.
    after the API prefix is stripped.**
    (`backend/ee/onyx/configs/license_enforcement_config.py:PATH_PREFIX_MIN_TIER`)
    A nested path can need a higher tier than
-   its parent, as `/admin/enterprise-settings/scim` does. A plain string prefix
+   its parent. Every entry is `ENTERPRISE`, so no path does. A plain string prefix
    also matches a sibling that shares the start, such as `/analytics-foo` under
    `/analytics`.
 9. `tier-gate-fails-closed` **The tier gate fails closed.** When
@@ -216,7 +209,7 @@ to the no-op when no PostHog client is configured.
     `backend/onyx/server/settings/models.py:Tier` and
     `web/src/lib/tiers/types.ts:Tier` must match. `LLM_GATEWAY_MIN_TIER` exists in
     `backend/onyx/server/gateway/configs.py` and in `web/src/lib/tiers/utils.ts`.
-    The settings write gate for `llm_gateway_enabled` writes `Tier.BUSINESS`
+    The settings write gate for `llm_gateway_enabled` writes `Tier.ENTERPRISE`
     itself instead of reading `LLM_GATEWAY_MIN_TIER`. It must agree with the
     gateway prefix in `PATH_PREFIX_MIN_TIER`.
 12. `flags-off-self-hosted` **Feature flags are off on self-hosted unless
@@ -227,8 +220,7 @@ to the no-op when no PostHog client is configured.
     (`backend/onyx/feature_flags/interface.py:NoOpFeatureFlagProvider`), which
     answers `False` for every flag. A flagged feature that must
     work self-hosted checks for `NoOpFeatureFlagProvider` and reads an env var
-    instead, as `backend/onyx/server/features/build/utils.py` does with
-    `ENABLE_CRAFT`.
+    instead.
 
 ---
 
@@ -257,8 +249,7 @@ to the no-op when no PostHog client is configured.
 - **The flag key modules are not used.** `backend/onyx/feature_flags/flags.py` is
   empty, and no module imports
   `backend/onyx/feature_flags/feature_flags_keys.py`. Each feature defines its
-  flag key at its call site, for example
-  `backend/onyx/server/features/build/utils.py:ONYX_CRAFT_ENABLED_FLAG`.
+  flag key at its call site.
 
 ---
 
@@ -287,20 +278,20 @@ to the no-op when no PostHog client is configured.
   applies the `ee_features_enabled` redirect. A missing gate leaves the feature
   open on Community and no test fails, so add a case to
   `backend/tests/unit/ee/onyx/server/middleware/test_tier_gate.py`.
-- `add-paid-field` **Add a paid field in a shared route.** Copy `search_ui_enabled` (Business)
-  or `maximum_chat_retention_days` (Enterprise) in
+- `add-paid-field` **Add a paid field in a shared route.** Copy `search_ui_enabled`
+  or `maximum_chat_retention_days` in
   `backend/onyx/server/settings/api.py:admin_patch_settings`: compare the old and
   new values, and raise `FEATURE_NOT_AVAILABLE` when
   `tier_at_least(get_current_tier(), ...)` fails. Lock the admin control with
-  `useTierAtLeast` at the same tier, as
-  `web/src/views/admin/ChatPreferencesPage.tsx` does for both fields. Without it,
+  `useTierAtLeast` at the same tier, as `web/src/views/admin/ChatPreferencesPage.tsx`
+  does for Search Mode and `web/src/views/admin/RetentionField.tsx` does for
+  retention. Without it,
   the UI offers a value that the API refuses with 402. The API check runs only on a
   write, and a stored value keeps its effect after the license lapses. So also
   check the tier where the value is read, or clear it on downgrade, as
   `backend/onyx/server/settings/store.py:clear_chat_retention` does from
   `downgrade_to_community`.
-- `add-feature-flag` **Add a feature flag.** Copy `ONYX_CRAFT_ENABLED_FLAG` and its reader in
-  `backend/onyx/server/features/build/utils.py`. Call
+- `add-feature-flag` **Add a feature flag.** Name the flag key as a constant. Call
   `get_default_feature_flag_provider()` at request time, and decide what
   self-hosted gets ([[#flags-off-self-hosted]]). List the flags with
   `git grep -n "feature_enabled_for_user_tenant\|feature_variant_for_tenant" backend`.
@@ -329,9 +320,8 @@ to the no-op when no PostHog client is configured.
 ## Verification
 
 - Unit tests: `backend/tests/unit/onyx/utils/`,
-  `backend/tests/unit/ee/onyx/server/middleware/` and
+  `backend/tests/unit/ee/onyx/server/middleware/`,
+  `backend/tests/unit/ee/onyx/feature_flags/` and
   `backend/tests/unit/ee/onyx/utils/`; web tier helpers in `web/src/lib/tiers/`.
-- External dependency tests: `backend/tests/external_dependency_unit/tier/` and
-  `backend/tests/external_dependency_unit/feature_flags/`.
 - By hand: call a paid route on a deployment with no license. It must return 402
   with `required_tier`.

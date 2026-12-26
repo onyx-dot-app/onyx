@@ -19,9 +19,10 @@ class MCPServerToolName(str, Enum):
     SEARCH_INDEXED_DOCUMENTS = "search_indexed_documents"
     SEARCH_WEB = "search_web"
     OPEN_URLS = "open_urls"
+    QUERY_METADATA = "query_metadata"
+    RUN_SKILL = "run_skill"
 
 
-# TODO: Add resource metrics when MCP resource usage expands beyond discovery.
 UNKNOWN_SOURCE_LABEL = "unknown"
 
 MCP_SERVER_AUTH_TOTAL = Counter(

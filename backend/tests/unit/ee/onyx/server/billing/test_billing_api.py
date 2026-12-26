@@ -50,8 +50,10 @@ class TestCreateCheckoutSession:
     @patch("ee.onyx.server.billing.api.create_checkout_service")
     @patch("ee.onyx.server.billing.api._get_tenant_id")
     @patch("ee.onyx.server.billing.api._get_license_data")
+    @patch("ee.onyx.server.billing.api.verify_license_signature")
     async def test_creates_checkout_session_self_hosted(
         self,
+        mock_verify: MagicMock,
         mock_get_license: MagicMock,
         mock_get_tenant: MagicMock,
         mock_service: AsyncMock,
@@ -60,6 +62,7 @@ class TestCreateCheckoutSession:
         from ee.onyx.server.billing.api import create_checkout_session
         from ee.onyx.server.billing.models import CreateCheckoutSessionRequest
 
+        mock_verify.return_value.tenant_id = "tenant_123"
         mock_get_license.return_value = "license_data_blob"
         mock_get_tenant.return_value = None
         mock_service.return_value = CreateCheckoutSessionResponse(
@@ -78,6 +81,46 @@ class TestCreateCheckoutSession:
         assert call_kwargs["billing_period"] == "annual"
         assert call_kwargs["email"] == "test@example.com"
         assert call_kwargs["license_data"] == "license_data_blob"
+
+    @pytest.mark.asyncio
+    @patch("ee.onyx.server.billing.api.create_checkout_service")
+    @patch("ee.onyx.server.billing.api._get_tenant_id")
+    @patch("ee.onyx.server.billing.api._get_license_data")
+    @pytest.mark.parametrize(
+        "license_data,verified_tenant",
+        [(None, None), ("", None), ("unsigned", ValueError("bad")), ("signed", " ")],
+        ids=["no_license", "empty_blob", "bad_signature", "blank_tenant"],
+    )
+    async def test_refuses_self_hosted_with_no_license_that_names_a_tenant(
+        self,
+        mock_get_license: MagicMock,
+        mock_get_tenant: MagicMock,
+        mock_service: AsyncMock,
+        license_data: str | None,
+        verified_tenant: str | Exception | None,
+    ) -> None:
+        from ee.onyx.server.billing.api import create_checkout_session
+        from ee.onyx.server.billing.models import SELF_SERVE_CLOSED_DETAIL
+
+        mock_get_license.return_value = license_data
+        mock_get_tenant.return_value = None
+        verify = MagicMock()
+        if isinstance(verified_tenant, Exception):
+            verify.side_effect = verified_tenant
+        else:
+            verify.return_value.tenant_id = verified_tenant
+
+        with (
+            patch("ee.onyx.server.billing.api.verify_license_signature", verify),
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            await create_checkout_session(
+                request=None, _=MagicMock(), db_session=MagicMock()
+            )
+
+        assert exc_info.value.status_code == 403
+        assert exc_info.value.detail == SELF_SERVE_CLOSED_DETAIL
+        mock_service.assert_not_called()
 
     @pytest.mark.asyncio
     @patch("ee.onyx.server.billing.api.create_checkout_service")
@@ -613,3 +656,20 @@ class TestCheckoutSessionWithSeats:
 
         call_kwargs = mock_service.call_args[1]
         assert call_kwargs["seats"] is None
+
+
+class TestGetLicenseData:
+    @patch("ee.onyx.server.billing.api.MULTI_TENANT", False)
+    @patch("ee.onyx.server.billing.api.get_license")
+    def test_releases_the_connection_before_the_handler_uses_the_cache(
+        self, mock_get_license: MagicMock
+    ) -> None:
+        """With the PostgreSQL cache, a held session would make each cache call
+        wait for a second pooled connection."""
+        from ee.onyx.server.billing.api import _get_license_data
+
+        mock_get_license.return_value.license_data = "license-blob"
+        db_session = MagicMock()
+
+        assert _get_license_data(db_session) == "license-blob"
+        db_session.close.assert_called_once()

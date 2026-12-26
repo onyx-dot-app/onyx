@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { usePathname } from "next/navigation";
+import { useRoutePathname } from "@opal/navigation/hooks";
 import useScreenSize from "@opal/hooks/useScreenSize";
 
 const SELECTOR = "[data-main-container]";
@@ -33,11 +33,14 @@ function measure(el: HTMLElement): { x: number; y: number } | null {
  *
  * Uses a lazy `useState` initializer so the first render already has the
  * correct values (no flash), and a `ResizeObserver` to stay reactive when
- * the sidebar folds/unfolds. Re-subscribes on route changes because each
+ * the sidebar folds/unfolds. When the container is not in the DOM yet, a
+ * `MutationObserver` waits for it. Re-subscribes on route changes because each
  * page renders its own `AppLayouts.Root`, replacing the DOM element.
  */
 export default function useContainerCenter(): ContainerCenter {
-  const pathname = usePathname();
+  // The rendered route: its page has the container, which comes after the
+  // click.
+  const pathname = useRoutePathname();
   const { isMediumScreen } = useScreenSize();
   const [center, setCenter] = useState<{ x: number | null; y: number | null }>(
     () => {
@@ -50,21 +53,31 @@ export default function useContainerCenter(): ContainerCenter {
   );
 
   useEffect(() => {
-    const container = document.querySelector<HTMLElement>(SELECTOR);
-    if (!container) {
-      setCenter(NULL_CENTER);
-      return;
-    }
-
-    const update = () => {
-      const m = measure(container);
-      setCenter(m ?? NULL_CENTER);
-    };
+    let container = document.querySelector<HTMLElement>(SELECTOR);
+    const update = () =>
+      setCenter((container && measure(container)) ?? NULL_CENTER);
+    const resizeObserver = new ResizeObserver(update);
+    // An overlay mounted above the page (the toast stack) can run before
+    // the page renders its container.
+    const mutationObserver = new MutationObserver(() => {
+      container = document.querySelector<HTMLElement>(SELECTOR);
+      if (!container) return;
+      mutationObserver.disconnect();
+      update();
+      resizeObserver.observe(container);
+    });
 
     update();
-    const observer = new ResizeObserver(update);
-    observer.observe(container);
-    return () => observer.disconnect();
+    if (container) resizeObserver.observe(container);
+    else
+      mutationObserver.observe(document.body, {
+        childList: true,
+        subtree: true,
+      });
+    return () => {
+      resizeObserver.disconnect();
+      mutationObserver.disconnect();
+    };
   }, [pathname]);
 
   return {

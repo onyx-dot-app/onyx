@@ -1,11 +1,9 @@
-import json
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from onyx.access.cc_pair_access import get_cc_pair_access_mode
 from onyx.auth.permissions import require_permission
 from onyx.background.celery.tasks.index_reclaim.tasks import enqueue_index_reclaim
 from onyx.background.celery.tasks.port.tasks import (
@@ -13,7 +11,6 @@ from onyx.background.celery.tasks.port.tasks import (
     resume_paused_port_unit,
 )
 from onyx.background.celery.versioned_apps.client import app as client_app
-from onyx.cache.factory import get_cache_backend
 from onyx.configs.app_configs import (
     DISABLE_INDEX_UPDATE_ON_SWAP,
     DISABLE_VECTOR_DB,
@@ -21,7 +18,6 @@ from onyx.configs.app_configs import (
     OLD_INDEX_RECLAIM_ENABLED,
 )
 from onyx.context.search.models import (
-    CCPairAccessMode,
     ContextualRagModelUpdateResponse,
     SavedSearchSettings,
     SearchSettingsCreationRequest,
@@ -29,14 +25,9 @@ from onyx.context.search.models import (
 from onyx.db.connector_credential_pair import (
     compute_wont_port_cc_pair_ids,
     fetch_indexable_standard_connector_credential_pair_ids,
-    get_connector_credential_pair_from_id,
     get_connector_credential_pairs,
     get_last_successful_attempt_poll_range_end,
     resync_cc_pair,
-)
-from onyx.db.document import (
-    count_documents_by_cc_pair_ids,
-    count_documents_for_cc_pair_up_to,
 )
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import (
@@ -47,11 +38,7 @@ from onyx.db.enums import (
     VectorQuantization,
 )
 from onyx.db.index_attempt import create_synthetic_seed_attempt, expire_index_attempts
-from onyx.db.llm import (
-    fetch_default_model,
-    update_default_contextual_model,
-    update_no_default_contextual_rag_provider,
-)
+from onyx.db.llm import fetch_model_configuration_by_id
 from onyx.db.models import CloudEmbeddingProvider as CloudEmbeddingProviderModel
 from onyx.db.models import IndexModelStatus, SearchSettings, User
 from onyx.db.port_attempt import (
@@ -64,6 +51,7 @@ from onyx.db.port_attempt import (
     port_backfill_has_pending_work,
 )
 from onyx.db.search_settings import (
+    cc_pairs_with_full_run_in_progress,
     clear_reclaim_intent__no_commit,
     create_search_settings,
     delete_search_settings,
@@ -77,11 +65,9 @@ from onyx.db.search_settings import (
     update_current_search_settings,
     update_search_settings_status,
 )
+from onyx.db.swap_index import lock_index_swap
 from onyx.document_index.factory import get_default_document_index
 from onyx.document_index.interfaces import TenantState
-from onyx.document_index.opensearch.cc_pair_ids_backfill import (
-    load_cc_pair_ids_backfill_progress,
-)
 from onyx.document_index.opensearch.client import OpenSearchClient
 from onyx.document_index.opensearch.constants import LUCENE_SCALAR_QUANTIZATION
 from onyx.document_index.opensearch.index_reclaim import (
@@ -100,8 +86,6 @@ from onyx.natural_language_processing.embedding_auth import build_embedding_auth
 from onyx.server.manage.embedding.models import SearchSettingsDeleteRequest
 from onyx.server.manage.embedding.probe import probe_embedding_dimension
 from onyx.server.manage.models import (
-    CCPairAccessModeUpdateRequest,
-    CCPairIdsBackfillStatus,
     FullModelVersionResponse,
     ReindexProgress,
     UnstructuredApiKeyRequest,
@@ -109,7 +93,7 @@ from onyx.server.manage.models import (
     VectorQuantizationSupport,
 )
 from onyx.server.models import IdReturn
-from onyx.server.runtime.onyx_runtime import OnyxRuntime
+from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_playground
 from onyx.server.utils_vector_db import require_vector_db
 from onyx.utils.audit import (
     AuditAction,
@@ -134,8 +118,35 @@ from shared_configs.embedding_models import (
 from shared_configs.enums import EmbeddingProvider
 from shared_configs.utils import clean_model_name
 
-router = APIRouter(prefix="/search-settings")
+router = APIRouter(
+    prefix="/search-settings",
+    dependencies=[
+        Depends(restrict_in_playground(PlaygroundRestrictedFeature.EMBEDDING))
+    ],
+)
 logger = setup_logger()
+
+
+def _inherit_contextual_rag_model(
+    search_settings_new: SearchSettingsCreationRequest, current: SearchSettings
+) -> SearchSettingsCreationRequest:
+    """A new index that names no Contextual Retrieval model keeps the current
+    one; after the swap, the current index is the new one."""
+    if (
+        not search_settings_new.enable_contextual_rag
+        or search_settings_new.contextual_rag_model_configuration_id is not None
+    ):
+        return search_settings_new
+    inherited = current.contextual_rag_model_configuration_id
+    if inherited is None:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Contextual Retrieval is enabled but no Contextual Retrieval "
+            "model is configured, and the current index has none.",
+        )
+    return search_settings_new.model_copy(
+        update={"contextual_rag_model_configuration_id": inherited}
+    )
 
 
 @router.post("/set-new-search-settings", dependencies=[Depends(require_vector_db)])
@@ -149,6 +160,8 @@ def set_new_search_settings(
     Only one re-index runs at a time. This raises CONFLICT instead of superseding an
     existing one: either a secondary FUTURE is already in flight, or an INSTANT
     switchover is still backfilling the live index. Cancel the running re-index first.
+    It also raises CONFLICT while a connector runs a full re-index or a backfill on
+    PRESENT (see cc_pairs_with_full_run_in_progress).
 
     Embedding models only move forward: legacy models are refused as a new target,
     except for a re-index with the PRESENT model (see _check_embedding_model_target).
@@ -156,7 +169,6 @@ def set_new_search_settings(
     if search_settings_new.index_name:
         logger.warning("Index name was specified by request, this is not suggested")
 
-    # Disallow contextual RAG for cloud deployments.
     if MULTI_TENANT and search_settings_new.enable_contextual_rag:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT, "Contextual RAG disabled in Onyx Cloud"
@@ -170,14 +182,11 @@ def set_new_search_settings(
         if spec is not None and spec.status == EmbeddingModelStatus.SELECTABLE
         else None
     )
-    # A selectable model gets its canonical name: the probe, the model server and
-    # the tokenizer match it exactly.
     if selectable_spec is not None:
         search_settings_new = search_settings_new.model_copy(
             update={"model_name": selectable_spec.model_name}
         )
 
-    # Validate cloud provider exists or create new LiteLLM provider.
     if search_settings_new.provider_type is not None:
         cloud_provider = get_embedding_provider_from_provider_type(
             db_session, provider_type=search_settings_new.provider_type
@@ -210,6 +219,10 @@ def set_new_search_settings(
     # pass the no-FUTURE guard below and the loser trips the FUTURE unique index (raw 500).
     search_settings = get_current_search_settings(db_session, for_update=True)
 
+    search_settings_new = _inherit_contextual_rag_model(
+        search_settings_new, search_settings
+    )
+
     # An INSTANT backfill targets the PRESENT (not a secondary), so a new reindex would
     # abandon it — live index left short its un-ported docs, PAST source stuck
     # undeletable. Block until it drains (same condition _resolve_port_target_settings
@@ -225,13 +238,27 @@ def set_new_search_settings(
             "finish before starting another reindex.",
         )
 
-    # One re-index at a time: refuse a new one while a secondary FUTURE is still in flight
-    # (no supersede). Reuse of a retired index's name is handled by _guard_index_name_reuse.
     if get_secondary_search_settings(db_session) is not None:
         raise OnyxError(
             OnyxErrorCode.CONFLICT,
             "A re-index is already in progress. Cancel it before starting a new one.",
         )
+
+    # A connector that crawls from the beginning or backfills during the port adds
+    # documents FUTURE's incremental catch-up never fetches. The connector
+    # endpoints refuse such runs once the reindex exists and the beat holds queued
+    # ones until the swap; refuse the reindex while one is already running.
+    if search_settings_new.switchover_type != SwitchoverType.INSTANT:
+        running_full_runs = cc_pairs_with_full_run_in_progress(
+            db_session, search_settings.id
+        )
+        if running_full_runs:
+            names = ", ".join(f"'{name}'" for _, name in running_full_runs[:5])
+            raise OnyxError(
+                OnyxErrorCode.CONFLICT,
+                f"A full re-index or backfill is running or queued for {names}. "
+                "Wait for it to finish before starting a re-index.",
+            )
 
     # Upgrade-only: a new target must be the PRESENT model or a selectable model.
     # Runs before anything below writes or commits.
@@ -294,7 +321,6 @@ def set_new_search_settings(
         embedding_dim=search_settings.final_embedding_dim,
     )
 
-    # Pause index attempts for the currently in-use index to preserve resources.
     if DISABLE_INDEX_UPDATE_ON_SWAP:
         expire_index_attempts(
             search_settings_id=search_settings.id,
@@ -338,7 +364,6 @@ def set_new_search_settings(
                 poll_range_end=poll_range_end,
             )
 
-    # Atomic: FUTURE row, its seeds, and the reclaim intent become visible together.
     db_session.commit()
     return IdReturn(id=new_search_settings.id)
 
@@ -714,6 +739,8 @@ def cancel_new_embedding(
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> None:
+    # Until the status commit below, so a swap cannot promote the row meanwhile.
+    lock_index_swap(db_session)
     secondary_search_settings = get_secondary_search_settings(db_session)
 
     if secondary_search_settings is None:
@@ -729,7 +756,9 @@ def cancel_new_embedding(
         return
 
     expire_index_attempts(
-        search_settings_id=secondary_search_settings.id, db_session=db_session
+        search_settings_id=secondary_search_settings.id,
+        db_session=db_session,
+        commit=False,
     )
 
     update_search_settings_status(
@@ -786,7 +815,7 @@ def delete_search_settings_endpoint(
             search_settings_id=deletion_request.search_settings_id,
         )
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
 
 
 @router.get("/vector-quantization-support", dependencies=[Depends(require_vector_db)])
@@ -890,135 +919,6 @@ def get_reindex_progress(
     return ReindexProgress(
         **counts.model_dump(), reembeds=_port_reembeds(db_session, target)
     )
-
-
-_BACKFILL_DOC_COUNTS_TTL_S = 60
-
-
-def _cached_document_counts(
-    db_session: Session, search_settings: SearchSettings, cc_pair_ids: list[int]
-) -> dict[int, int]:
-    """Document counts of the cc-pairs for the backfill status. Counting a large
-    snapshot is slow, and the card polls it, so counts are cached briefly per
-    tenant and index generation. A cache failure only costs a recount."""
-    key = (
-        f"cc_pair_ids_backfill_doc_counts:{search_settings.id}:"
-        f"{search_settings.index_name}"
-    )
-    cache = get_cache_backend()
-    try:
-        raw = cache.get(key)
-        if raw is not None:
-            cached = {int(k): v for k, v in json.loads(raw).items()}
-            if set(cc_pair_ids) <= cached.keys():
-                return {cc_pair_id: cached[cc_pair_id] for cc_pair_id in cc_pair_ids}
-    except Exception:
-        logger.warning("Failed to read cached backfill document counts", exc_info=True)
-
-    counts = count_documents_by_cc_pair_ids(db_session, cc_pair_ids)
-    # Store zeros too, so a cached entry answers for every requested cc-pair.
-    counts = {cc_pair_id: counts.get(cc_pair_id, 0) for cc_pair_id in cc_pair_ids}
-    try:
-        cache.set(key, json.dumps(counts), ex=_BACKFILL_DOC_COUNTS_TTL_S)
-    except Exception:
-        logger.warning("Failed to cache backfill document counts", exc_info=True)
-    return counts
-
-
-@router.get("/cc-pair-ids-backfill-progress")
-def get_cc_pair_ids_backfill_status(
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
-    db_session: Session = Depends(get_session),
-) -> CCPairIdsBackfillStatus:
-    search_settings = get_current_search_settings(db_session)
-    progress = load_cc_pair_ids_backfill_progress(search_settings)
-    status = CCPairIdsBackfillStatus(
-        index_name=search_settings.index_name,
-        started=progress.pending_cc_pair_ids is not None,
-        completed=progress.completed,
-        total_cc_pairs=None,
-        pending_cc_pairs=None,
-        total_documents=None,
-        completed_documents=None,
-        remaining_documents=None,
-        current_cc_pair_name=None,
-        access_mode=get_cc_pair_access_mode(db_session) or CCPairAccessMode.OFF,
-        filter_enabled=OnyxRuntime.get_cc_pair_access_filter_enabled(),
-        enforce_requested=OnyxRuntime.get_cc_pair_access_filter_enforce(),
-        mode_editable=not MULTI_TENANT,
-    )
-    pending = progress.pending_cc_pair_ids
-    if not pending:
-        return status
-
-    snapshot = progress.snapshot_cc_pair_ids
-    doc_counts = _cached_document_counts(
-        db_session, search_settings, snapshot or pending
-    )
-    current_cc_pair = get_connector_credential_pair_from_id(
-        db_session=db_session, cc_pair_id=pending[0]
-    )
-    current_done = (
-        count_documents_for_cc_pair_up_to(
-            db_session, pending[0], progress.last_document_id
-        )
-        if progress.last_document_id is not None
-        else 0
-    )
-    pending_documents = sum(doc_counts.get(cc_pair_id, 0) for cc_pair_id in pending)
-    status.pending_cc_pairs = len(pending)
-    status.remaining_documents = max(pending_documents - current_done, 0)
-    status.current_cc_pair_name = current_cc_pair.name if current_cc_pair else None
-    if snapshot is not None:
-        status.total_cc_pairs = len(snapshot)
-        status.total_documents = sum(doc_counts.values())
-        status.completed_documents = status.total_documents - status.remaining_documents
-    return status
-
-
-@router.put("/cc-pair-access-mode")
-def update_cc_pair_access_mode(
-    request: CCPairAccessModeUpdateRequest,
-    user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
-    db_session: Session = Depends(get_session),
-) -> CCPairIdsBackfillStatus:
-    """Sets the search access mode of a self-hosted deployment. ENFORCE takes
-    effect only once the cc_pair_ids backfill is complete, so it is refused
-    before then."""
-    if MULTI_TENANT:
-        # The flags are shared by every tenant of a multi-tenant deployment.
-        raise OnyxError(
-            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-            "The search access mode is operator-controlled in multi-tenant "
-            "deployments.",
-        )
-    if request.mode == CCPairAccessMode.ENFORCE and not (
-        load_cc_pair_ids_backfill_progress(
-            get_current_search_settings(db_session)
-        ).completed
-    ):
-        raise OnyxError(
-            OnyxErrorCode.FEATURE_NOT_AVAILABLE,
-            "Connector-level access can be enforced only after the search index "
-            "update is complete.",
-        )
-
-    previous_mode = get_cc_pair_access_mode(db_session) or CCPairAccessMode.OFF
-    OnyxRuntime.set_cc_pair_access_filter_flags(
-        enabled=request.mode != CCPairAccessMode.OFF,
-        enforce=request.mode == CCPairAccessMode.ENFORCE,
-    )
-    logger.info(
-        "Updated the cc-pair access mode: %s -> %s", previous_mode, request.mode
-    )
-    emit_audit_event(
-        AuditAction.CC_PAIR_ACCESS_MODE_CHANGE,
-        AuditOutcome.SUCCESS,
-        actor=actor_from_user(user),
-        resource_type="search_settings",
-        extra={"previous_mode": previous_mode.value, "mode": request.mode.value},
-    )
-    return get_cc_pair_ids_backfill_status(_=user, db_session=db_session)
 
 
 @router.get("/reindex-errors")
@@ -1145,7 +1045,6 @@ def update_saved_search_settings(
     with a model, a new model, or off. Only documents indexed from now on take
     the change; the rest keep the context they have until they are updated or
     re-indexed."""
-    # Disallow contextual RAG for cloud deployments
     if MULTI_TENANT and search_settings.enable_contextual_rag:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
@@ -1185,15 +1084,12 @@ def update_saved_search_settings(
     update_current_search_settings(
         search_settings=search_settings,
         db_session=db_session,
-        # The flag is normally fixed for the life of an index. This endpoint
-        # is the one writer that changes it on PRESENT.
         preserved_fields=[
             field
             for field in PRESERVED_SEARCH_FIELDS
             if field != "enable_contextual_rag"
         ],
     )
-    _sync_default_contextual_model(db_session)
 
     logger.info(
         "Updated current contextual retrieval: enabled=%s model %s -> %s",
@@ -1252,19 +1148,20 @@ def validate_contextual_rag_model(
     enable_contextual_rag: bool = False,
 ) -> None:
     if model_configuration_id is None:
+        # The current index keeps its model while the feature is off, and a
+        # request that names none inherits it.
+        current = get_current_search_settings(db_session)
         if (
             enable_contextual_rag
-            and fetch_default_model(db_session, LLMModelFlowType.CONTEXTUAL_RAG) is None
+            and current.contextual_rag_model_configuration_id is None
         ):
             raise OnyxError(
                 OnyxErrorCode.INVALID_INPUT,
                 "Contextual Retrieval is enabled but no Contextual Retrieval "
-                "model is configured, and no tenant default exists.",
+                "model is configured, and the current index has none.",
             )
         return
-    from onyx.db.models import ModelConfiguration
-
-    model = db_session.get(ModelConfiguration, model_configuration_id)
+    model = fetch_model_configuration_by_id(db_session, model_configuration_id)
     if model is None:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
@@ -1274,24 +1171,4 @@ def validate_contextual_rag_model(
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             "Contextual Retrieval requires a chat model",
-        )
-
-
-def _sync_default_contextual_model(db_session: Session) -> None:
-    """Syncs the default CONTEXTUAL_RAG flow to match the PRESENT search settings."""
-    primary = get_current_search_settings(db_session)
-
-    try:
-        update_default_contextual_model(
-            db_session=db_session,
-            enable_contextual_rag=primary.enable_contextual_rag,
-            model_configuration_id=primary.contextual_rag_model_configuration_id,
-        )
-    except ValueError as e:
-        logger.error(
-            "Error syncing default contextual model, defaulting to no contextual model: %s",
-            e,
-        )
-        update_no_default_contextual_rag_provider(
-            db_session=db_session,
         )

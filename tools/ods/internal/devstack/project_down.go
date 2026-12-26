@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/docker"
@@ -21,17 +22,29 @@ type ProjectOptions struct {
 	// Force stops a stack that still runs in an existing worktree.
 	Force bool
 	// Volumes also removes the Compose volumes.
-	Volumes  bool
-	Discover DiscoverOptions
+	Volumes bool
+	// IdleCutoff, when set, stops the stack only if it still has no activity
+	// since the cutoff after the locks are held. Otherwise CleanupRow returns
+	// ErrNotIdle.
+	IdleCutoff time.Time
+	Discover   DiscoverOptions
 }
+
+// ErrNotIdle reports that a stack selected as idle had activity before it
+// was stopped.
+var ErrNotIdle = errors.New("the stack is no longer idle")
 
 // ProjectResult reports what a project stop or down changed.
 type ProjectResult struct {
 	Row             StackRow
 	StoppedServices int
 	ComposeDown     bool
+	RemovedVolumes  bool
 	ReleasedLeases  int
 	RemovedOwner    bool
+	// KeptData reports an own-data stack whose data stays on the shared
+	// servers, also when volumes were to be removed.
+	KeptData bool
 }
 
 // StopProject stops the application processes recorded for project,
@@ -104,12 +117,15 @@ func CleanupRow(ctx context.Context, registry *Registry, row StackRow, compose C
 	result := &ProjectResult{Row: row}
 	var stack *Stack
 	if row.StateDir != "" && pathExists(row.StateDir) {
-		stack = &Stack{StateDir: row.StateDir, Project: row.Project, Mode: row.Mode, Root: row.Root}
+		stack = &Stack{StateDir: row.StateDir, Project: row.Project, Mode: row.Mode, Root: row.Root, Registry: registry}
 		release, err := stack.Lock(ctx, "stack down --project", opts.LockWait)
 		if err != nil {
 			return nil, err
 		}
 		defer release()
+	}
+	if !opts.IdleCutoff.IsZero() && stack == nil {
+		return nil, ErrNotIdle
 	}
 	infra := compose != nil && row.Mode != Frontend && row.Project != ""
 	if lockDir := projectLockDir(registry, row, infra); lockDir != "" {
@@ -120,6 +136,24 @@ func CleanupRow(ctx context.Context, registry *Registry, row StackRow, compose C
 		}
 		defer release()
 	}
+	// The listing can be old, so the users are read again under the lock.
+	if (row.Mode == SharedModelServer || row.Mode == SharedServers) && !opts.Force && registry != nil {
+		uses, kind := usesModelServer(row.Project), "model server"
+		if row.Mode == SharedServers {
+			uses, kind = usesServers, "servers"
+		}
+		users, err := stackUsers(registry, "", uses, false)
+		if err != nil {
+			return nil, err
+		}
+		if len(users) > 0 {
+			names := make([]string, 0, len(users))
+			for _, user := range users {
+				names = append(names, user.Project)
+			}
+			return nil, fmt.Errorf("the shared %s %s serves %s; it stops with the last of them, or add --force to stop it now", kind, row.Project, strings.Join(names, ", "))
+		}
+	}
 
 	if stack != nil {
 		st, err := stack.ReadState()
@@ -129,11 +163,32 @@ func CleanupRow(ctx context.Context, registry *Registry, row StackRow, compose C
 		if st != nil && st.Project != row.Project {
 			return nil, fmt.Errorf("the state in %s now records project %s; run 'ods stack ls' again", row.StateDir, st.Project)
 		}
+		if !opts.IdleCutoff.IsZero() {
+			if st == nil {
+				return nil, ErrNotIdle
+			}
+			agents, err := AgentDirs()
+			if err != nil {
+				return nil, err
+			}
+			fresh := row
+			fresh.state = st
+			last, err := LastActivity(fresh, agents, time.Now())
+			if err != nil {
+				return nil, err
+			}
+			if !last.Before(opts.IdleCutoff) {
+				return nil, ErrNotIdle
+			}
+		}
 		if st != nil {
 			if !opts.Force && liveInWorktree(st) {
 				flag := ""
-				if row.Mode == Isolated {
+				switch row.Mode {
+				case Isolated:
 					flag = "--isolated "
+				case OwnData:
+					flag = "--own-data "
 				}
 				return nil, fmt.Errorf("project %s still runs in the worktree %s; run 'cd %s && ods %sstack down', or add --force to stop it from here", row.Project, st.Root, shellQuote(st.Root), flag)
 			}
@@ -155,6 +210,7 @@ func CleanupRow(ctx context.Context, registry *Registry, row StackRow, compose C
 	if compose == nil {
 		return result, nil
 	}
+	var volumeErr error
 	elsewhere := false
 	if infra {
 		var err error
@@ -162,14 +218,51 @@ func CleanupRow(ctx context.Context, registry *Registry, row StackRow, compose C
 			return result, err
 		}
 	}
+	// The volumes of the shared servers hold the data of every own-data
+	// stack, so they are never removed here.
+	volumes := opts.Volumes && row.Mode != SharedServers && row.Mode != OwnData
 	if infra && !elsewhere {
-		if err := compose(ctx, row.Project, opts.Volumes); err != nil {
-			return result, err
+		// An own-data stack has no containers; its data stays on the
+		// shared servers.
+		if row.Mode == OwnData {
+			result.KeptData = true
+		} else {
+			if err := compose(ctx, row.Project, volumes); err != nil {
+				return result, err
+			}
+			result.ComposeDown = true
 		}
-		result.ComposeDown = true
+		if stack != nil && registry != nil {
+			st, err := stack.ReadState()
+			if err == nil && st != nil {
+				err = stack.leaveServers(ctx, st, compose, opts.LockWait)
+			}
+			if err == nil && st != nil {
+				err = stack.leaveModelServer(ctx, st, compose, opts.LockWait)
+			}
+			if err != nil {
+				return result, err
+			}
+		}
+		if volumes {
+			// Compose exits 0 when Docker keeps a volume that a container uses.
+			listVolumes := opts.Discover.ListVolumes
+			if listVolumes == nil {
+				listVolumes = docker.ListComposeVolumes
+			}
+			left, err := listVolumes()
+			switch {
+			case err != nil:
+				volumeErr = fmt.Errorf("project %s: cannot check that its volumes were deleted: %w", row.Project, err)
+			case left[row.Project] > 0:
+				volumeErr = fmt.Errorf("project %s: Docker kept %d volume(s) that a container still uses; stop that container and run 'ods stack prune --volumes' again", row.Project, left[row.Project])
+			default:
+				result.RemovedVolumes = true
+			}
+		}
 	}
 	if registry == nil {
-		return result, nil
+		return result, volumeErr
 	}
 	if row.LeaseRoot != "" {
 		if err := registry.Release(row.LeaseRoot); err != nil {
@@ -177,18 +270,18 @@ func CleanupRow(ctx context.Context, registry *Registry, row StackRow, compose C
 		}
 		result.ReleasedLeases = len(row.Leases)
 	}
-	if row.Status == StatusOrphaned && (row.Project != "" || row.OwnerRecord != "") {
+	// The owner record is the only link from a removed worktree to its
+	// volumes, so it stays until the volumes are deleted.
+	if row.Status == StatusOrphaned && (row.Project != "" || row.OwnerRecord != "") && (result.RemovedVolumes || (row.Volumes == 0 && !row.volumesUnknown)) {
 		removed, err := removeOrphanOwner(registry, row)
 		if err != nil {
 			return result, err
 		}
 		result.RemovedOwner = removed
 	}
-	return result, nil
+	return result, volumeErr
 }
 
-// liveInWorktree reports whether st has a live service under a checkout
-// that still exists as a git worktree.
 func liveInWorktree(st *State) bool {
 	if st.Root == "" || !pathExists(st.Root) || !inspectCheckout(st.Root).Worktree {
 		return false
@@ -219,7 +312,6 @@ func removeOrphanOwner(registry *Registry, row StackRow) (bool, error) {
 	return true, nil
 }
 
-// projectLockDir is the project directory that guards row's owner record.
 func projectLockDir(registry *Registry, row StackRow, infra bool) string {
 	switch {
 	case registry == nil:

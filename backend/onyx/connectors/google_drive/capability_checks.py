@@ -64,6 +64,7 @@ from onyx.connectors.google_drive.connector import (
 from onyx.connectors.google_drive.constants import (
     DRIVE_FOLDER_TYPE,
     DRIVE_SHORTCUT_TYPE,
+    GOOGLE_APPS_MIME_PREFIX,
 )
 from onyx.connectors.google_drive.doc_conversion import GOOGLE_MIME_TYPES_TO_EXPORT
 from onyx.connectors.google_drive.drive_access import (
@@ -76,7 +77,6 @@ from onyx.connectors.google_drive.models import (
     GDriveMimeType,
     GoogleDirectoryUser,
     GoogleDriveAuth,
-    GoogleDriveFileType,
     GoogleSharedDrive,
 )
 from onyx.connectors.google_drive.source_operations import (
@@ -94,6 +94,7 @@ from onyx.connectors.google_utils.shared_constants import (
     MISSING_SCOPES_ERROR_STR,
     SCOPE_DOC_URL,
     GoogleCredentialKind,
+    GoogleDriveFileType,
     google_credential_kind,
 )
 from onyx.connectors.models import CheckRowText, ConnectorMissingCredentialError
@@ -121,24 +122,18 @@ _ID_FIELDS = "nextPageToken, files(id)"
 _SAMPLE_FIELDS = "nextPageToken, files(id, name, mimeType, size)"
 # Files sampled when a probe needs a file to download.
 _SAMPLE_FILES = 20
-# The download probe reads at most this much of a file.
 _MAX_PROBE_BYTES = 5 * 1024 * 1024
-# Users impersonated when a check probes listed users one by one.
 _MAX_PROBED_USERS = 25
 # Users read when a check needs the Workspace user list, as indexing reads it.
 _MAX_LISTED_USERS = 5000
 _ERROR_DETAIL_CHARS = 300
 _SHARED_DRIVE_FIELD = "shared_drive_urls"
-# The URL form of a shared drive or folder that the config fields take.
 _FOLDER_URL = "https://drive.google.com/drive/folders/{}"
 
-_DISABLED_API_REASONS = frozenset({"accessNotConfigured", "SERVICE_DISABLED"})
 _SCOPE_REASONS = frozenset(
     {"insufficientPermissions", "ACCESS_TOKEN_SCOPE_INSUFFICIENT"}
 )
 _DOWNLOAD_BLOCKED_REASONS = frozenset({"cannotDownloadFile", "cannotExportFile"})
-# What Google's token endpoint says when the service account's key is deleted
-# or not the account's: the key, not domain-wide delegation, is the problem.
 _BAD_KEY_TEXTS = ("Invalid JWT Signature", "invalid_client")
 
 _WORKSPACE_USERS_CHECK_ID = "google_drive_workspace_users"
@@ -171,7 +166,6 @@ _DEPENDS_ON: dict[str, tuple[str, ...]] = {
         "google_drive_directory_admin",
     ),
 }
-# Checks that show on another check's row.
 _ROW_IDS: dict[str, str] = {
     "google_drive_user_count": _WORKSPACE_USERS_CHECK_ID,
     "google_drive_directory_users": _WORKSPACE_USERS_CHECK_ID,
@@ -310,7 +304,6 @@ def _raise_google_error(
                 ),
             ) from e
         if any(text in message for text in _BAD_KEY_TEXTS):
-            # A deleted or wrong key, not a delegation problem.
             raise CredentialInvalidError(
                 f"Google refused the service account's key ({_detail(e)}). Upload "
                 "a new JSON key for the service account.",
@@ -347,7 +340,7 @@ def _raise_google_error(
                     )
                 ),
             ) from e
-        if _DISABLED_API_REASONS.intersection(e.reasons):
+        if e.api_disabled:
             raise ConnectorValidationError(
                 f"The {api} is turned off in the Google Cloud project of the "
                 "credential. Turn it on in the Google Cloud console (APIs & "
@@ -384,8 +377,6 @@ def _raise_google_error(
                 description=denied_row.description if denied_row else None,
             ) from e
         if e.status_code == 404:
-            # A 404 is what the check asked for not existing: a clear failure,
-            # not an unexpected answer.
             raise ConnectorValidationError(
                 f"{not_found or 'Google found nothing at the requested ID'} "
                 "(HTTP 404).",
@@ -406,8 +397,6 @@ def _raise_google_error(
             ),
         ) from e
     except PermissionError as e:
-        # get_google_creds: an invalid key, an unknown credential shape, or an
-        # OAuth token that no longer refreshes.
         raise CredentialInvalidError(
             f"Google rejected the credential: {_detail(e)}",
             summary="Google no longer accepts the account",
@@ -862,8 +851,6 @@ class _SharedDrivesCheck(_GoogleDriveCheck):
             )
         if first_drive is not None:
             return CheckOutput(summary="Shared drives visible")
-        # Not FAILED: the domain can have no shared drive yet, and the indexed
-        # users can see selected drives that the primary admin does not.
         return CheckOutput(
             summary="No shared drives visible",
             advisories=[
@@ -1096,7 +1083,6 @@ class _ConfiguredFoldersCheck(_GoogleDriveCheck):
                         ),
                     )
                 if not listed:
-                    # The crawl lists each folder's children as its viewer.
                     next(
                         ops.list_files(
                             variant=DriveCorpus.ALL_DRIVES,
@@ -1541,7 +1527,7 @@ class _ContentReadCheck(_GoogleDriveCheck):
         uploaded: list[tuple[int, GoogleDriveFileType]] = [
             (size, file)
             for file in files
-            if file.get("mimeType") not in GOOGLE_MIME_TYPES_TO_EXPORT
+            if not (file.get("mimeType") or "").startswith(GOOGLE_APPS_MIME_PREFIX)
             and (size := _size(file)) is not None
             and size <= _MAX_PROBE_BYTES
         ]
@@ -1738,7 +1724,7 @@ def _is_item_denial(error: GoogleDriveHttpError) -> bool:
     return (
         error.status_code in (403, 404)
         and error.access_denied
-        and not _DISABLED_API_REASONS.intersection(error.reasons)
+        and not error.api_disabled
         and not _SCOPE_REASONS.intersection(error.reasons)
     )
 

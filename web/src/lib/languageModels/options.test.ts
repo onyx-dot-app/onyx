@@ -19,11 +19,11 @@ function makeModelConfiguration(id: number, name: string): ModelConfiguration {
   return {
     id,
     name,
-    is_visible: true,
+    is_enabled: true,
     max_input_tokens: null,
     supports_image_input: false,
     supports_reasoning: false,
-    effectiveDisplayName: name,
+    display_name: name,
   };
 }
 
@@ -87,7 +87,7 @@ describe("buildLlmOptions", () => {
   it("includes hidden models when requested by an admin picker", () => {
     const hiddenModel = {
       ...makeModelConfiguration(11, "hidden-model"),
-      is_visible: false,
+      is_enabled: false,
     };
     const providers = [makeProvider(1, "OpenAI", "openai", [hiddenModel])];
 
@@ -127,7 +127,7 @@ describe("filterModelConfigurations", () => {
     ).toEqual([2, 3]);
     expect(
       filterModelConfigurations(providers, {
-        includeDecisionOnly: true,
+        capabilities: ["chat", "decision"],
       })[0]?.model_configurations.map((model) => model.id)
     ).toEqual([1, 2, 3]);
     expect(findLlmOptionById(providers, 1)?.modelName).toBe("decisions");
@@ -139,7 +139,7 @@ describe("filterModelConfigurations", () => {
     expect(
       buildModelSelectOptions(providers, {
         grouped: false,
-        includeDecisionOnly: true,
+        capabilities: ["chat", "decision"],
       }).map((option) => ("value" in option ? option.value : null))
     ).toEqual(["1", "2", "3"]);
   });
@@ -152,20 +152,20 @@ describe("filterModelConfigurations", () => {
         {
           id: 11,
           name: "gpt-6-sol",
-          is_visible: true,
+          is_enabled: true,
           max_input_tokens: null,
           supports_image_input: true,
           supports_reasoning: false,
-          effectiveDisplayName: "GPT-6 Sol",
+          display_name: "GPT-6 Sol",
         },
         {
           id: 12,
           name: "o3-mini",
-          is_visible: false,
+          is_enabled: false,
           max_input_tokens: null,
           supports_image_input: false,
           supports_reasoning: true,
-          effectiveDisplayName: "o3-mini",
+          display_name: "o3-mini",
         },
       ],
     },
@@ -177,11 +177,11 @@ describe("filterModelConfigurations", () => {
         {
           id: 21,
           name: "claude-sonnet-4",
-          is_visible: true,
+          is_enabled: true,
           max_input_tokens: null,
           supports_image_input: false,
           supports_reasoning: false,
-          effectiveDisplayName: "Claude Sonnet 4",
+          display_name: "Claude Sonnet 4",
         },
       ],
     },
@@ -194,14 +194,21 @@ describe("filterModelConfigurations", () => {
   });
 
   test("keeps only image-input models and drops providers left empty", () => {
-    const filtered = filterModelConfigurations(providers, { imageInput: true });
+    const filtered = filterModelConfigurations(providers, {
+      capabilities: ["vision"],
+    });
     expect(filtered.map((p) => p.id)).toEqual([1]);
     expect(ids(filtered)).toEqual([11]);
   });
 
   test("keeps the current value regardless of the other rules", () => {
     expect(
-      ids(filterModelConfigurations(providers, { imageInput: true, keep: 12 }))
+      ids(
+        filterModelConfigurations(providers, {
+          capabilities: ["vision"],
+          keep: 12,
+        })
+      )
     ).toEqual([11, 12]);
   });
 });
@@ -216,28 +223,28 @@ describe("model select options", () => {
         {
           id: 11,
           name: "gpt-6-sol",
-          is_visible: true,
+          is_enabled: true,
           max_input_tokens: null,
           supports_image_input: true,
           supports_reasoning: false,
-          effectiveDisplayName: "GPT-6 Sol",
+          display_name: "GPT-6 Sol",
         },
         {
           id: 12,
           name: "o3-mini",
-          is_visible: false,
+          is_enabled: false,
           max_input_tokens: null,
           supports_image_input: false,
           supports_reasoning: true,
-          effectiveDisplayName: "o3-mini",
+          display_name: "o3-mini",
         },
         {
           name: "unsaved",
-          is_visible: true,
+          is_enabled: true,
           max_input_tokens: null,
           supports_image_input: false,
           supports_reasoning: false,
-          effectiveDisplayName: "Unsaved",
+          display_name: "Unsaved",
         },
       ],
     },
@@ -249,11 +256,11 @@ describe("model select options", () => {
         {
           id: 21,
           name: "claude-sonnet-4",
-          is_visible: true,
+          is_enabled: true,
           max_input_tokens: null,
           supports_image_input: false,
           supports_reasoning: false,
-          effectiveDisplayName: "Claude Sonnet 4",
+          display_name: "Claude Sonnet 4",
         },
       ],
     },
@@ -287,13 +294,11 @@ describe("model select options", () => {
   });
 
   describe("buildModelSelectOptions", () => {
-    // Rows of a divider, or the entry itself when it is a loose row.
     const rowsOf = (entry: SelectOption | SelectDivider) =>
       "options" in entry ? entry.options : [entry];
 
     test("renders every model given, hidden ones included, under a divider per provider", () => {
       const dividers = buildModelSelectOptions(providers);
-      // A nameless provider groups under its product name.
       expect(dividers.map((d) => d.title)).toEqual(["Claude", "OpenAI"]);
       expect(rowsOf(dividers[1]!).map((o) => [o.value, o.title])).toEqual([
         ["11", "GPT-6 Sol"],
@@ -328,20 +333,14 @@ describe("model select options", () => {
       expect(rows).toHaveLength(2);
     });
 
-    test("labelSingleGroup keeps a lone provider's header, unfoldable", () => {
-      const only = providers.filter((p) => p.id === 1);
-      const [divider, ...rest] = buildModelSelectOptions(only, {
-        labelSingleGroup: true,
+    test("a provider with no passing model is left out, and does not count for grouping", () => {
+      const rows = buildModelSelectOptions(providers, {
+        capabilities: ["vision"],
       });
-      expect(rest).toHaveLength(0);
-      expect(divider && "options" in divider && divider.title).toBe("OpenAI");
-      expect(divider && "options" in divider && divider.foldable).toBeFalsy();
+      expect(rows.every((entry) => !("options" in entry))).toBe(true);
       expect(
-        buildModelSelectOptions(only, {
-          grouped: false,
-          labelSingleGroup: true,
-        }).every((entry) => !("options" in entry))
-      ).toBe(true);
+        rows.map((entry) => ("value" in entry ? entry.value : ""))
+      ).toEqual(["11"]);
     });
 
     test("an empty list yields no options", () => {

@@ -1,10 +1,10 @@
+import type { StandardAnswerCategory } from "@onyx-ai/shared/api";
 import { FC } from "react";
 import { useTranslations } from "next-intl";
 import { StandardAnswerCategoryResponse } from "./getStandardAnswerCategoriesIfEE";
 import { Label } from "@/components/Field";
-import { InputSingleComboBox } from "@opal/components";
-import Chip from "@/refresh-components/Chip";
-import { StandardAnswerCategory } from "@/lib/types";
+import { Tag, InputSingleComboBox } from "@opal/components";
+
 import { ErrorCallout } from "../ErrorCallout";
 import { LoadingAnimation } from "../Loading";
 
@@ -69,14 +69,13 @@ export const StandardAnswerCategoryDropdownField: FC<
         {categories.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {categories.map((category) => (
-              <Chip
+              <Tag
                 key={category.id}
+                title={category.name}
                 onRemove={() =>
                   setCategories(categories.filter((c) => c.id !== category.id))
                 }
-              >
-                {category.name}
-              </Chip>
+              />
             ))}
           </div>
         )}

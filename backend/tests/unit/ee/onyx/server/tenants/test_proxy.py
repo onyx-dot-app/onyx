@@ -6,7 +6,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
-from fastapi import HTTPException
 
 from ee.onyx.server.license.models import LicensePayload, PlanType
 from ee.onyx.server.tenants.proxy import (
@@ -18,6 +17,7 @@ from ee.onyx.server.tenants.proxy import (
     proxy_license_fetch,
     verify_license_auth,
 )
+from onyx.error_handling.exceptions import OnyxError
 
 
 def make_license_payload(
@@ -57,7 +57,7 @@ class TestExtractLicenseFromHeader:
 
     def test_missing_header_required(self) -> None:
         """Test that missing header raises 401 when required."""
-        with pytest.raises(HTTPException) as exc_info:
+        with pytest.raises(OnyxError) as exc_info:
             _extract_license_from_header(None, required=True)
         assert exc_info.value.status_code == 401
 
@@ -68,7 +68,7 @@ class TestExtractLicenseFromHeader:
 
     def test_non_bearer_required(self) -> None:
         """Test that non-Bearer auth raises 401 when required."""
-        with pytest.raises(HTTPException) as exc_info:
+        with pytest.raises(OnyxError) as exc_info:
             _extract_license_from_header("Basic sometoken", required=True)
         assert exc_info.value.status_code == 401
 
@@ -79,7 +79,7 @@ class TestExtractLicenseFromHeader:
 
     def test_empty_string_required(self) -> None:
         """Test that empty string raises 401 when required."""
-        with pytest.raises(HTTPException) as exc_info:
+        with pytest.raises(OnyxError) as exc_info:
             _extract_license_from_header("", required=True)
         assert exc_info.value.status_code == 401
 
@@ -108,7 +108,7 @@ class TestVerifyLicenseAuth:
         ) as mock_verify:
             mock_verify.side_effect = ValueError("Invalid signature")
 
-            with pytest.raises(HTTPException) as exc_info:
+            with pytest.raises(OnyxError) as exc_info:
                 verify_license_auth("bad_license", allow_expired=False)
 
             assert exc_info.value.status_code == 401
@@ -127,7 +127,7 @@ class TestVerifyLicenseAuth:
             mock_verify.return_value = payload
             mock_valid.return_value = False
 
-            with pytest.raises(HTTPException) as exc_info:
+            with pytest.raises(OnyxError) as exc_info:
                 verify_license_auth("expired_license", allow_expired=False)
 
             assert exc_info.value.status_code == 401
@@ -175,7 +175,7 @@ class TestGetLicensePayload:
     @pytest.mark.asyncio
     async def test_missing_auth_header(self) -> None:
         """Test that missing Authorization header raises 401."""
-        with pytest.raises(HTTPException) as exc_info:
+        with pytest.raises(OnyxError) as exc_info:
             await get_license_payload(None)
 
         assert exc_info.value.status_code == 401
@@ -184,7 +184,7 @@ class TestGetLicensePayload:
     @pytest.mark.asyncio
     async def test_invalid_auth_format(self) -> None:
         """Test that non-Bearer auth raises 401."""
-        with pytest.raises(HTTPException) as exc_info:
+        with pytest.raises(OnyxError) as exc_info:
             await get_license_payload("Basic sometoken")
 
         assert exc_info.value.status_code == 401
@@ -210,7 +210,7 @@ class TestGetLicensePayloadAllowExpired:
     @pytest.mark.asyncio
     async def test_missing_auth_header(self) -> None:
         """Test that missing Authorization header raises 401."""
-        with pytest.raises(HTTPException) as exc_info:
+        with pytest.raises(OnyxError) as exc_info:
             await get_license_payload_allow_expired(None)
 
         assert exc_info.value.status_code == 401
@@ -332,7 +332,7 @@ class TestForwardToControlPlane:
                 return_value=mock_response
             )
 
-            with pytest.raises(HTTPException) as exc_info:
+            with pytest.raises(OnyxError) as exc_info:
                 await forward_to_control_plane("GET", "/billing-information")
 
             assert exc_info.value.status_code == 404
@@ -356,7 +356,7 @@ class TestForwardToControlPlane:
                 side_effect=httpx.RequestError("Connection refused")
             )
 
-            with pytest.raises(HTTPException) as exc_info:
+            with pytest.raises(OnyxError) as exc_info:
                 await forward_to_control_plane("GET", "/test")
 
             assert exc_info.value.status_code == 502
@@ -453,7 +453,6 @@ class TestProxyCheckoutSessionWithSeats:
                 license_payload=license_payload,
             )
 
-            # Verify seats was included in the body
             call_kwargs = mock_post.call_args[1]
             body = call_kwargs["json"]
             assert body["seats"] == 25
@@ -495,53 +494,134 @@ class TestProxyCheckoutSessionWithSeats:
                 license_payload=license_payload,
             )
 
-            # Verify seats was NOT included in the body
             call_kwargs = mock_post.call_args[1]
             body = call_kwargs["json"]
             assert "seats" not in body
             assert body["billing_period"] == "annual"
 
     @pytest.mark.asyncio
-    async def test_includes_seats_for_new_customer(self) -> None:
-        """Should include seats for new customer without license."""
+    @pytest.mark.parametrize(
+        "license_payload",
+        [None, make_license_payload(tenant_id=""), make_license_payload(tenant_id=" ")],
+    )
+    async def test_refuses_a_request_that_names_no_tenant(
+        self, license_payload: LicensePayload | None
+    ) -> None:
+        from ee.onyx.server.billing.models import SELF_SERVE_CLOSED_DETAIL
         from ee.onyx.server.tenants.proxy import (
             CreateCheckoutSessionRequest,
             proxy_create_checkout_session,
         )
 
-        mock_response = MagicMock()
-        mock_response.json.return_value = {"url": "https://checkout.stripe.com/session"}
-        mock_response.raise_for_status = MagicMock()
+        with (
+            patch(
+                "ee.onyx.server.tenants.proxy.forward_to_control_plane"
+            ) as mock_forward,
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            await proxy_create_checkout_session(
+                request_body=CreateCheckoutSessionRequest(seats=10),
+                license_payload=license_payload,
+            )
+
+        assert exc_info.value.status_code == 403
+        assert exc_info.value.detail == SELF_SERVE_CLOSED_DETAIL
+        mock_forward.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_an_expired_license_still_reaches_the_control_plane(self) -> None:
+        """Renewal is for a lapsed license. The control plane decides on it."""
+        from ee.onyx.server.tenants.proxy import (
+            CreateCheckoutSessionRequest,
+            proxy_create_checkout_session,
+        )
+
+        expired = make_license_payload(expired=True)
+        with patch(
+            "ee.onyx.server.tenants.proxy.forward_to_control_plane",
+            new=AsyncMock(return_value={"url": "https://checkout.stripe.com/s"}),
+        ) as mock_forward:
+            result = await proxy_create_checkout_session(
+                request_body=CreateCheckoutSessionRequest(), license_payload=expired
+            )
+
+        assert result.url == "https://checkout.stripe.com/s"
+        assert mock_forward.call_args.kwargs["body"]["tenant_id"] == "tenant_123"
+
+
+class TestProxyClaimLicense:
+    @pytest.mark.asyncio
+    async def test_a_claim_drops_the_billing_snapshot(self) -> None:
+        from ee.onyx.server.tenants.proxy import (
+            BILLING_INFO_CACHE_KEY,
+            ClaimLicenseRequest,
+            proxy_claim_license,
+        )
 
         with (
             patch(
-                "ee.onyx.server.tenants.proxy.generate_data_plane_token"
-            ) as mock_token,
-            patch("ee.onyx.server.tenants.proxy.httpx.AsyncClient") as mock_client,
-            patch(
-                "ee.onyx.server.tenants.proxy.CONTROL_PLANE_API_BASE_URL",
-                "https://control.example.com",
+                "ee.onyx.server.tenants.proxy.forward_to_control_plane",
+                new=AsyncMock(
+                    return_value={"tenant_id": "tenant_123", "license": "signed"}
+                ),
             ),
+            patch("ee.onyx.server.tenants.proxy.get_cache_backend") as mock_cache,
         ):
-            mock_token.return_value = "cp_token"
-            mock_post = AsyncMock(return_value=mock_response)
-            mock_client.return_value.__aenter__.return_value.post = mock_post
+            await proxy_claim_license(ClaimLicenseRequest(session_id="cs_1"))
 
-            request = CreateCheckoutSessionRequest(
-                billing_period="monthly",
-                seats=10,
-            )
-            # New customer has no license
-            await proxy_create_checkout_session(
-                request_body=request,
-                license_payload=None,
-            )
+        mock_cache.assert_called_once_with(tenant_id="tenant_123")
+        mock_cache.return_value.delete.assert_called_once_with(BILLING_INFO_CACHE_KEY)
 
-            # Verify seats was included but no tenant_id
-            call_kwargs = mock_post.call_args[1]
-            body = call_kwargs["json"]
-            assert body["seats"] == 10
-            assert "tenant_id" not in body
+    @pytest.mark.asyncio
+    async def test_a_stalled_cache_does_not_hold_the_claimed_license(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import threading
+
+        from ee.onyx.server.tenants import proxy
+
+        release = threading.Event()
+        monkeypatch.setattr(proxy, "_SNAPSHOT_DROP_TIMEOUT_SEC", 0.05)
+        monkeypatch.setattr(
+            proxy, "_drop_billing_snapshot", lambda _tenant_id: release.wait(5)
+        )
+        monkeypatch.setattr(
+            proxy,
+            "forward_to_control_plane",
+            AsyncMock(return_value={"tenant_id": "tenant_123", "license": "signed"}),
+        )
+
+        try:
+            result = await proxy.proxy_claim_license(
+                proxy.ClaimLicenseRequest(session_id="cs_1")
+            )
+        finally:
+            release.set()
+
+        assert result.license == "signed"
+
+    @pytest.mark.asyncio
+    async def test_an_incomplete_claim_never_logs_the_license(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        from ee.onyx.server.tenants.proxy import (
+            ClaimLicenseRequest,
+            proxy_claim_license,
+        )
+
+        with (
+            patch(
+                "ee.onyx.server.tenants.proxy.forward_to_control_plane",
+                new=AsyncMock(return_value={"license": "signed-license-blob"}),
+            ),
+            patch("ee.onyx.server.tenants.proxy.get_cache_backend") as mock_cache,
+            caplog.at_level("ERROR"),
+            pytest.raises(OnyxError),
+        ):
+            await proxy_claim_license(ClaimLicenseRequest(session_id="cs_1"))
+
+        assert "signed-license-blob" not in caplog.text
+        mock_cache.return_value.delete.assert_not_called()
 
 
 class TestProxyLicenseFetch:
@@ -559,7 +639,7 @@ class TestProxyLicenseFetch:
     async def test_rejects_mismatched_tenant_id(self) -> None:
         payload = make_license_payload(tenant_id="tenant_a")
 
-        with pytest.raises(HTTPException) as exc_info:
+        with pytest.raises(OnyxError) as exc_info:
             await proxy_license_fetch(
                 tenant_id="tenant_b",
                 license_payload=payload,

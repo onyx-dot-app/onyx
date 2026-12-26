@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +17,7 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/exitcodes"
 	"github.com/onyx-dot-app/onyx/cli/internal/iostreams"
 	"github.com/onyx-dot-app/onyx/cli/internal/models"
+	"github.com/onyx-dot-app/onyx/cli/internal/testutil"
 	"github.com/spf13/cobra"
 )
 
@@ -65,8 +69,10 @@ func TestBuildSearchRequest(t *testing.T) {
 		agentIDSet       bool
 		defaultAgentID   int
 		noQueryExpansion bool
+		documentSets     []string
 
-		wantSources []string
+		wantSources      []string
+		wantDocumentSets []string
 		// wantDaysAgo is the expected "N days ago" cutoff; buildSearchRequest
 		// converts this to an ISO timestamp ~N*24h before now, asserted
 		// within a 10s tolerance below.
@@ -141,6 +147,20 @@ func TestBuildSearchRequest(t *testing.T) {
 			defaultAgentID: 0,
 			wantPersonaID:  nil,
 		},
+		{
+			name:             "document_sets_kept_verbatim_and_blank_dropped",
+			query:            "test query",
+			documentSets:     []string{" Engineering Wiki ", "", "  ", "Sales"},
+			wantDocumentSets: []string{" Engineering Wiki ", "Sales"},
+		},
+		{
+			name:             "document_sets_skip_default_agent",
+			query:            "test query",
+			documentSets:     []string{"Engineering Wiki"},
+			defaultAgentID:   7,
+			wantDocumentSets: []string{"Engineering Wiki"},
+			wantPersonaID:    nil,
+		},
 	}
 
 	for _, tt := range tests {
@@ -148,6 +168,7 @@ func TestBuildSearchRequest(t *testing.T) {
 			req := buildSearchRequest(searchFlags{
 				query:            tt.query,
 				sources:          tt.sources,
+				documentSets:     tt.documentSets,
 				days:             tt.days,
 				daysSet:          tt.daysSet,
 				agentID:          tt.agentID,
@@ -160,7 +181,6 @@ func TestBuildSearchRequest(t *testing.T) {
 				t.Errorf("Query = %q, want %q", req.Query, tt.query)
 			}
 
-			// Sources
 			if tt.wantSources == nil {
 				if req.Sources != nil {
 					t.Errorf("Sources = %v, want nil", req.Sources)
@@ -197,7 +217,6 @@ func TestBuildSearchRequest(t *testing.T) {
 				}
 			}
 
-			// PersonaID
 			if tt.wantPersonaID == nil {
 				if req.PersonaID != nil {
 					t.Errorf("PersonaID = %d, want nil", *req.PersonaID)
@@ -211,7 +230,10 @@ func TestBuildSearchRequest(t *testing.T) {
 				}
 			}
 
-			// SkipQueryExpansion
+			if !slices.Equal(req.DocumentSets, tt.wantDocumentSets) {
+				t.Errorf("DocumentSets = %v, want %v", req.DocumentSets, tt.wantDocumentSets)
+			}
+
 			if req.SkipQueryExpansion != tt.wantSkipQueryExpansion {
 				t.Errorf("SkipQueryExpansion = %v, want %v", req.SkipQueryExpansion, tt.wantSkipQueryExpansion)
 			}
@@ -234,10 +256,6 @@ func TestToSearchOutput(t *testing.T) {
 				UpdatedAt:  strPtr("2026-01-15T09:00:00Z"),
 			},
 			{
-				// Defensive case: the API contract guarantees every result is
-				// LLM-selected, but we still verify the projection handles
-				// nullable fields (CitationID, Link, UpdatedAt) cleanly when
-				// they happen to be nil.
 				CitationID: nil,
 				Title:      "Stale draft",
 				Content:    "Blurb for doc B",
@@ -254,7 +272,6 @@ func TestToSearchOutput(t *testing.T) {
 		t.Fatalf("Results length = %d, want 2", len(out.Results))
 	}
 
-	// Fully-populated result: every field should round-trip.
 	selected := out.Results[0]
 	if selected.Title != "Onboarding guide" {
 		t.Errorf("Results[0].Title = %q, want %q", selected.Title, "Onboarding guide")
@@ -291,7 +308,6 @@ func TestToSearchOutput(t *testing.T) {
 	}
 }
 
-// makeSearchResults builds n results with roughly equal-size content chunks.
 func makeSearchResults(n int, contentSize int) []searchOutputResult {
 	results := make([]searchOutputResult, 0, n)
 	for i := 0; i < n; i++ {
@@ -396,7 +412,6 @@ func TestWriteSearchJSON_OverLimitIsValidJSON(t *testing.T) {
 		t.Error("full response file does not match the full payload")
 	}
 
-	// Human note goes to stderr, not stdout.
 	if !strings.Contains(errOut.String(), "response truncated") {
 		t.Errorf("stderr should mention truncation, got %q", errOut.String())
 	}
@@ -447,7 +462,6 @@ func renderTruncated(
 }
 
 func TestTruncateSearchOutput_SingleOversizedResult(t *testing.T) {
-	// Multibyte runes verify the trim lands on a rune boundary.
 	content := strings.Repeat("héllo→wörld ", 500)
 	output := searchOutput{Results: []searchOutputResult{{
 		Title:      "Big doc",
@@ -608,7 +622,6 @@ func TestWriteMultiSearchJSON_OverLimitTruncatesPerQuery(t *testing.T) {
 		t.Fatalf("Searches length = %d, want all 4 entries", len(parsed.Searches))
 	}
 
-	// Both oversized entries are reduced and carry truncation metadata.
 	big, big2 := parsed.Searches[0], parsed.Searches[1]
 	tr := big.Truncation
 	if tr == nil || big2.Truncation == nil {
@@ -825,5 +838,62 @@ func TestClampError(t *testing.T) {
 		if !strings.HasPrefix(long.Error(), strings.TrimSuffix(got, " … (truncated)")) {
 			t.Errorf("%s: clamped message is not a prefix of the original", name)
 		}
+	}
+}
+
+func TestSearch_DocumentSetSentToServer(t *testing.T) {
+	var got models.SearchRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"results":[]}`))
+	}))
+	defer srv.Close()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("ONYX_SERVER_URL", srv.URL)
+	t.Setenv("ONYX_PAT", "test-pat")
+
+	ios, _, _ := testutil.TestIOStreams()
+	cmd := newSearchCmd(ios)
+	cmd.SetArgs([]string{"--document-set", "Engineering Wiki", "--document-set", "Sales, EMEA", "--document-set", "HR", "query"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	want := []string{"Engineering Wiki", "Sales, EMEA", "HR"}
+	if !slices.Equal(got.DocumentSets, want) {
+		t.Errorf("document_sets = %v, want %v", got.DocumentSets, want)
+	}
+}
+
+func TestSearch_DocumentSetFlagValidation(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{name: "with_agent_id", args: []string{"--document-set", "Wiki", "--agent-id", "3", "query"}},
+		{name: "with_agent_name", args: []string{"--document-set", "Wiki", "--agent-name", "Support", "query"}},
+		{name: "empty_name", args: []string{"--document-set", " ", "query"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				t.Errorf("unexpected request to %s", r.URL.Path)
+			}))
+			defer srv.Close()
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			t.Setenv("ONYX_SERVER_URL", srv.URL)
+			t.Setenv("ONYX_PAT", "test-pat")
+
+			ios, _, _ := testutil.TestIOStreams()
+			cmd := newSearchCmd(ios)
+			cmd.SetArgs(tt.args)
+			err := cmd.Execute()
+			var exitErr *exitcodes.ExitError
+			if !errors.As(err, &exitErr) || exitErr.Code != exitcodes.BadRequest {
+				t.Fatalf("err = %v, want a BadRequest exit error", err)
+			}
+		})
 	}
 }

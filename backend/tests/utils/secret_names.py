@@ -21,15 +21,18 @@ class TestSecret(StrEnum):
     __test__ = False
 
     OPENAI_API_KEY = "OPENAI_API_KEY"
-    ANTHROPIC_API_KEY = "ANTHROPIC_API_KEY"
+    ANTHROPIC_API_KEY = "anthropic-api-key"
     COHERE_API_KEY = "COHERE_API_KEY"
     AZURE_API_KEY = "AZURE_API_KEY"
     AZURE_API_URL = "AZURE_API_URL"
+    AZURE_AI_CLAUDE_API_KEY = "azure-ai-claude-api-key"
+    AZURE_AI_CLAUDE_API_BASE = "azure-ai-claude-api-base"
     LITELLM_API_KEY = "LITELLM_API_KEY"
     LITELLM_API_URL = "LITELLM_API_URL"
     OLLAMA_API_KEY = "OLLAMA_API_KEY"
     VERCEL_AI_GATEWAY_API_KEY = "VERCEL_AI_GATEWAY_API_KEY"
     BEDROCK_API_KEY = "bedrock-api-key"
+    VERTEX_AI_SERVICE_ACCOUNT_JSON = "nightly-llm-vertex-ai-custom-config-json"
     ONYX_DEV_LICENSE = "onyx-dev-license"
 
     # Connector test secrets. Member names match the CI env var; values match
@@ -60,6 +63,8 @@ class TestSecret(StrEnum):
     ZENDESK_SUBDOMAIN = "zendesk-subdomain"
     ZENDESK_EMAIL = "zendesk-email"
     ZENDESK_TOKEN = "zendesk-token"
+    ZENDESK_CLIENT_ID = "zendesk-client-id"
+    ZENDESK_CLIENT_SECRET = "zendesk-client-secret"
     SF_PASSWORD = "sf-password"
     SF_SECURITY_TOKEN = "sf-security-token"
     HUBSPOT_ACCESS_TOKEN = "hubspot-access-token"
@@ -78,6 +83,11 @@ class TestSecret(StrEnum):
     HIGHSPOT_KEY = "highspot-key"
     HIGHSPOT_SECRET = "highspot-secret"
     SLACK_BOT_TOKEN = "slack-bot-token"
+    # Slack Enterprise Grid test org: an app installed to one workspace, and an
+    # app installed to the whole org with its Org Admin user token.
+    SLACK_GRID_WORKSPACE_BOT_TOKEN = "slack-grid-workspace-bot-token"
+    SLACK_GRID_ORG_BOT_TOKEN = "slack-grid-org-bot-token"
+    SLACK_GRID_ORG_ADMIN_TOKEN = "slack-grid-org-admin-token"
     DISCORD_CONNECTOR_BOT_TOKEN = "discord-bot-token"
     TEAMS_APPLICATION_ID = "teams-application-id"
     TEAMS_DIRECTORY_ID = "teams-directory-id"
@@ -102,6 +112,10 @@ class TestSecret(StrEnum):
     BOX_USER_EMAIL = "box-user-email"
     BOX_COLLABORATOR_EMAIL = "box-collaborator-email"
     LINEAR_API_KEY = "linear-api-key"
+    EGNYTE_CLIENT_ID = "egnyte-client-id"
+    EGNYTE_CLIENT_SECRET = "egnyte-client-secret"
+    EGNYTE_TEST_USERNAME = "egnyte-test-username"
+    EGNYTE_TEST_PASSWORD = "egnyte-test-password"
 
     @classmethod
     def aws_prefix(cls) -> str:

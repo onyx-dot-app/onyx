@@ -17,9 +17,7 @@ from tests.integration.common_utils.test_models import DATestAPIKey, DATestUser
 from tests.integration.tests.permissions._access_matrix import (
     USER_KINDS,
     Endpoint,
-    assert_response,
-    call_endpoint,
-    resolve_credentials,
+    assert_access_case,
 )
 
 pytestmark = pytest.mark.skipif(
@@ -32,11 +30,9 @@ PERMISSION = Permission.READ_QUERY_HISTORY.value
 _BOGUS_UUID = "00000000-0000-0000-0000-000000000000"
 
 ENDPOINTS: list[Endpoint] = [
-    # Chat sessions — what the table and its detail drawer read
     ("GET", f"/admin/chat-sessions?user_id={_BOGUS_UUID}", None),
     ("GET", "/admin/chat-session-history", None),
     ("GET", f"/admin/chat-session-history/{_BOGUS_UUID}", None),
-    # CSV export
     ("GET", "/admin/query-history/list", None),
     ("POST", "/admin/query-history/start-export", None),
     ("GET", "/admin/query-history/export-status?request_id=nonexistent", None),
@@ -67,6 +63,4 @@ def test_access_matrix(
     request: pytest.FixtureRequest,
     permission_admin_user: DATestUser,  # noqa: ARG001 -- ensures module_reset ran
 ) -> None:
-    headers, cookies = resolve_credentials(user_kind, request)
-    resp = call_endpoint(method, path, body, headers, cookies)
-    assert_response(resp, method, path, user_kind, expected)
+    assert_access_case(method, path, body, user_kind, expected, request)

@@ -14,9 +14,6 @@ import (
 	"github.com/yuin/goldmark/text"
 )
 
-// mdParser is shared by all renderers: parsing is width-independent, and the
-// parser carries no state between Parse calls. Construction is done once so
-// NewRenderer stays cheap — the TUI rebuilds renderers on every resize.
 var mdParser parser.Parser = goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser()
 
 // Renderer converts markdown source into ANSI-styled text wrapped at a fixed

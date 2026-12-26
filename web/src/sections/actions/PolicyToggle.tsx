@@ -1,46 +1,72 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Button } from "@opal/components";
-import type { ActionPolicy } from "@/app/craft/v1/apps/registry";
+import { InputChoice } from "@opal/components";
+import { SvgCheckCircle, SvgHandStop, SvgSlash } from "@opal/icons";
+import type { IconFunctionComponent } from "@opal/types";
+import type { EffectivePolicy, PolicyValue } from "@/lib/integrations/types";
 
-interface PolicyToggleProps {
-  value: ActionPolicy;
+type PolicyToggleProps = {
+  /** `null` presses no button, for a value that is not set. A run's Auto
+   *  presses none: it is never a value that a person picks. */
+  value: EffectivePolicy | null;
   disabled?: boolean;
-  label?: string;
-  onChange: (value: ActionPolicy) => void;
+  /** Values that stay unavailable while the other values can change. */
+  disabledValues?: readonly EffectivePolicy[];
+  label: string;
+  /** Each choice shows its name beside its icon, not only in a tooltip. */
+  showLabels?: boolean;
+  onChange: (value: PolicyValue) => void;
+};
+
+export interface PolicyOption {
+  value: PolicyValue;
+  label: string;
+  /** What the choice does, in words for a user who does not know the term. */
+  description: string;
+  icon: IconFunctionComponent;
 }
 
-/** Three-state Craft approval policy selector, shared by per-action and
- * per-tool policy rows. */
-export default function PolicyToggle({
-  value,
-  onChange,
-  disabled = false,
-  label,
-}: PolicyToggleProps) {
-  const t = useTranslations("actions");
-
-  const policyOptions: { value: ActionPolicy; label: string }[] = [
-    { value: "ALWAYS", label: t("policyToggle.always.label") },
-    { value: "ASK", label: t("policyToggle.ask.label") },
-    { value: "DENY", label: t("policyToggle.deny.label") },
+export function usePolicyOptions(): PolicyOption[] {
+  const t = useTranslations("actions.policyToggle");
+  return [
+    {
+      value: "allow",
+      label: t("always.label"),
+      description: t("always.description"),
+      icon: SvgCheckCircle,
+    },
+    {
+      value: "ask",
+      label: t("ask.label"),
+      description: t("ask.description"),
+      icon: SvgHandStop,
+    },
+    {
+      value: "blocked",
+      label: t("deny.label"),
+      description: t("deny.description"),
+      icon: SvgSlash,
+    },
   ];
+}
+
+export default function PolicyToggle(props: PolicyToggleProps) {
+  const options = usePolicyOptions();
+  const value = props.value === "auto" ? null : props.value;
 
   return (
-    <div className="flex gap-1 shrink-0" role="group" aria-label={label}>
-      {policyOptions.map((option) => (
-        <Button
-          key={option.value}
-          disabled={disabled}
-          aria-pressed={value === option.value}
-          size="xs"
-          prominence={value === option.value ? "primary" : "tertiary"}
-          onClick={() => onChange(option.value)}
-        >
-          {option.label}
-        </Button>
-      ))}
-    </div>
+    <InputChoice
+      label={props.label}
+      options={options.map((option) => ({
+        ...option,
+        disabled: props.disabledValues?.includes(option.value),
+      }))}
+      value={value}
+      onValueChange={props.onChange}
+      disabled={props.disabled}
+      iconOnly={!props.showLabels}
+      size="sm"
+    />
   );
 }

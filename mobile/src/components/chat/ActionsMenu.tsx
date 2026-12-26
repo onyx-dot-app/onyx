@@ -1,7 +1,3 @@
-/*
- * A bottom sheet, not web's trigger-anchored popover: the mobile composer is keyboard-sticky, so
- * an anchored panel would chase a moving anchor.
- */
 import { useState } from "react";
 import { Keyboard, ScrollView } from "react-native";
 
@@ -24,8 +20,8 @@ export function ActionsMenu() {
     toggleDeepResearch,
     actionTools,
     unavailableToolIds,
-    forcedToolId,
-    toggleForcedTool,
+    preferredToolId,
+    togglePreferredTool,
     disabledToolIds,
     toggleToolEnabled,
     sourceToolId,
@@ -51,7 +47,6 @@ export function ActionsMenu() {
         icon={SvgSliders}
         accessibilityLabel="Manage Actions"
         onPress={() => {
-          // A raised keyboard covers the bottom of the sheet, which rises from the same edge.
           Keyboard.dismiss();
           setShowSources(false);
           setOpen(true);
@@ -73,9 +68,6 @@ export function ActionsMenu() {
             <SourceSwitchList />
           ) : (
             <>
-              {/* Deep research is a mode, not a tool: nothing to force or disable, so it renders
-                  as a plain switch rather than an ActionLineItem. Web keeps it as a composer
-                  pill instead. */}
               {showDeepResearch ? (
                 <LineItemButton
                   icon={SvgHourglass}
@@ -98,7 +90,7 @@ export function ActionsMenu() {
                 <ActionLineItem
                   key={tool.id}
                   tool={tool}
-                  isForced={forcedToolId === tool.id}
+                  isPreferred={preferredToolId === tool.id}
                   isDisabled={disabledToolIds.includes(tool.id)}
                   isUnavailable={unavailableToolIds.includes(tool.id)}
                   sourceCounts={
@@ -109,7 +101,7 @@ export function ActionsMenu() {
                         }
                       : null
                   }
-                  onForceToggle={() => toggleForcedTool(tool.id)}
+                  onPreferenceToggle={() => togglePreferredTool(tool.id)}
                   onToggleEnabled={() => toggleToolEnabled(tool.id)}
                   onOpenSources={() => setShowSources(true)}
                   onClose={close}

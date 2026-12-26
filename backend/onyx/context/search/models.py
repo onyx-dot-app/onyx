@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 from enum import Enum, StrEnum
 from typing import TYPE_CHECKING, Any, Literal
@@ -11,16 +11,6 @@ from onyx.tools.tool_implementations.web_search.models import WEB_SEARCH_PREFIX
 
 if TYPE_CHECKING:
     from onyx.db.models import SearchSettings
-
-
-class QueryExpansions(BaseModel):
-    keywords_expansions: list[str] | None = None
-    semantic_expansions: list[str] | None = None
-
-
-class QueryExpansionType(Enum):
-    KEYWORD = "keyword"
-    SEMANTIC = "semantic"
 
 
 class SearchSettingsCreationRequest(IndexingSetting):
@@ -44,7 +34,6 @@ class SavedSearchSettings(IndexingSetting):
     @classmethod
     def from_db_model(cls, search_settings: "SearchSettings") -> "SavedSearchSettings":
         return cls(
-            # Indexing Setting
             model_name=search_settings.model_name,
             model_dim=search_settings.model_dim,
             normalize=search_settings.normalize,
@@ -146,7 +135,6 @@ class AssistantKnowledgeFilters(BaseModel):
     are searched (in addition to ACL filtering).
     """
 
-    # Document IDs explicitly attached to the assistant
     attached_document_ids: list[str] | None = None
     # Hierarchy node IDs (folders/spaces) attached to the assistant.
     # Matches chunks where ancestor_hierarchy_node_ids contains any of these.
@@ -154,13 +142,10 @@ class AssistantKnowledgeFilters(BaseModel):
 
 
 class CCPairAccessMode(str, Enum):
-    # The cc-pair filter is off. It is built only to hide guarded pairs
-    # (SYNC_RESTRICTED, or awaiting a first permission sync) from the old ACL
-    # filter.
-    OFF = "off"
-    # Results use the old ACL filter; the cc-pair filter is only compared.
-    SHADOW = "shadow"
-    # Results use the cc-pair filter.
+    # Some chunks do not have cc_pair_ids yet, so results use the old ACL
+    # filter. The cc-pair filter is built only to hide guarded pairs
+    # (SYNC_RESTRICTED, or awaiting a first permission sync) from it.
+    BACKFILL_PENDING = "backfill_pending"
     ENFORCE = "enforce"
 
 
@@ -186,7 +171,6 @@ class UserAccessFilters(BaseModel):
     # NOTE: These strings must be formatted in the same way as the output of
     # DocumentAccess::to_acl.
     access_control_list: list[str]
-    # None when query-time cc-pair access is off.
     cc_pair_access: CCPairAccessFilter | None
 
 
@@ -197,34 +181,28 @@ class IndexFilters(BaseFilters, UserFileFilters, AssistantKnowledgeFilters):
     # Only read when access_control_list is not None.
     cc_pair_access: CCPairAccessFilter | None = None
     tenant_id: str | None = None
-    # Operator-forced document-set scope (NAMES, not IDs). When set, retrieval is
-    # restricted to these sets via a standalone AND clause — distinct from
-    # `document_set` (a user/persona OR-scope). Set only on the Search UI path
-    # (from FORCED_DOCUMENT_SET_NAMES); None = no restriction.
+    # Document-set scope (NAMES, not IDs) applied as a standalone AND clause,
+    # distinct from `document_set` (a part of the OR-ed knowledge scope). The
+    # Search UI sets it from FORCED_DOCUMENT_SET_NAMES; chat sets it from the
+    # request's sets when the agent has its own knowledge. None = no restriction.
     forced_document_set: list[str] | None = None
 
 
 class BasicChunkRequest(BaseModel):
     query: str
 
-    # In case the caller wants to override the weighting between semantic and keyword search.
     hybrid_alpha: float | None = None
 
-    # In case some queries favor recency more than other queries.
     recency_bias_multiplier: float = 1.0
 
     limit: int | None = None
 
 
 class ChunkSearchRequest(BasicChunkRequest):
-    # Final filters are calculated from these
     user_selected_filters: BaseFilters | None = None
 
 
-# From the Chat Session we know what project (if any) this search should include
-# From the user uploads and persona uploaded files, we know which of those to include
 class ChunkIndexRequest(BasicChunkRequest):
-    # Calculated final filters
     filters: IndexFilters
 
     query_keywords: list[str] | None = None
@@ -258,7 +236,6 @@ class InferenceChunk(BaseChunk):
     chunk_context: str
     source_types: tuple[DocumentSource, ...] | None = None
 
-    # when the doc was last updated
     updated_at: datetime | None
     primary_owners: list[str] | None = None
     secondary_owners: list[str] | None = None
@@ -266,8 +243,6 @@ class InferenceChunk(BaseChunk):
 
     is_federated: bool = False
 
-    # `Document.file_id` for the doc this chunk belongs to. Populated post-
-    # retrieval via a Postgres lookup
     file_id: str | None = None
 
     @property
@@ -363,11 +338,12 @@ class SearchDoc(BaseModel):
     # ["<hi>the</hi> <hi>answer</hi> is 42", "the answer is <hi>42</hi>""]
     match_highlights: list[str]
     source_types: tuple[DocumentSource, ...] | None = None
-    # when the doc was last updated
     updated_at: datetime | None = None
     primary_owners: list[str] | None = None
     secondary_owners: list[str] | None = None
     is_internet: bool = False
+    # Mirrors `InferenceChunk.is_federated`: found at the source, not in the index.
+    is_federated: bool = False
 
     # Mirrors `InferenceChunk.file_id`. Only present once sections have been
     # run through `populate_file_ids_on_sections`.
@@ -406,6 +382,7 @@ class SearchDoc(BaseModel):
                 primary_owners=chunk.primary_owners,
                 secondary_owners=chunk.secondary_owners,
                 is_internet=False,
+                is_federated=chunk.is_federated,
                 file_id=chunk.file_id,
             )
             for item in items
@@ -413,23 +390,12 @@ class SearchDoc(BaseModel):
 
         return search_docs  # ty: ignore[invalid-return-type]
 
-    # TODO - there is likely a way to clean this all up and not have the switch between these
     @classmethod
     def from_saved_search_doc(cls, saved_search_doc: "SavedSearchDoc") -> "SearchDoc":
         """Convert a SavedSearchDoc to SearchDoc by dropping the db_doc_id field."""
         saved_search_doc_data = saved_search_doc.model_dump()
-        # Remove db_doc_id as it's not part of SearchDoc
         saved_search_doc_data.pop("db_doc_id", None)
         return cls(**saved_search_doc_data)
-
-    @classmethod
-    def from_saved_search_docs(
-        cls, saved_search_docs: list["SavedSearchDoc"]
-    ) -> list["SearchDoc"]:
-        return [
-            cls.from_saved_search_doc(saved_search_doc)
-            for saved_search_doc in saved_search_docs
-        ]
 
     def model_dump(  # ty: ignore[invalid-method-override]
         self, *args: list, **kwargs: dict[str, Any]
@@ -442,6 +408,18 @@ class SearchDoc(BaseModel):
             self.updated_at.isoformat() if self.updated_at else None
         )
         return initial_dict
+
+
+def new_or_changed[K](
+    documents: Mapping[K, SearchDoc], earlier: Mapping[K, SearchDoc]
+) -> dict[K, SearchDoc]:
+    """The documents that `earlier` lacks, or holds another copy of: what a
+    step adds to the documents of its run's earlier steps."""
+    return {
+        key: document
+        for key, document in documents.items()
+        if (known := earlier.get(key)) is not document and known != document
+    }
 
 
 class SearchDocsResponse(BaseModel):
@@ -458,6 +436,8 @@ class SearchDocsResponse(BaseModel):
 
     # None uses all retrieved documents; an empty list selects no documents.
     displayed_docs: list[SearchDoc] | None = None
+    # open_url only: the requested URLs that these documents answer.
+    opened_urls: list[str] = Field(default_factory=list)
 
 
 class SavedSearchDoc(SearchDoc):

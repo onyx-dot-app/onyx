@@ -1,6 +1,199 @@
 {
   "aliases": {},
   "models": {
+    "coze-2-2-turbo-261215": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.02234,
+        "input": 0.44689,
+        "input_audio": 6.70339,
+        "output": 2.23446
+      },
+      "family": "coze-turbo",
+      "limit": {
+        "context": 1048576,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Coze 2.2 Turbo",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-16",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "deepseek-v4-1-flash-260910": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.00299,
+        "input": 0.14972,
+        "output": 0.59886
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "input": 1048576,
+        "output": 393216
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "DeepSeek V4.1 Flash",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-09-10",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "deepseek-v4-1-flash-261017": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.00299,
+        "input": 0.14972,
+        "output": 0.59886
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "input": 1048576,
+        "output": 393216
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "DeepSeek V4.1 Flash 1017",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-10-17",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "deepseek-v4-1-flash-261214": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.00298,
+        "input": 0.14922,
+        "output": 0.59686
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "input": 1048576,
+        "output": 393216
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "DeepSeek V4.1 Flash 1214",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-14",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "deepseek-v4-1-flash-economy-261017": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.0024,
+        "input": 0.11977,
+        "output": 0.47909
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "input": 1048576,
+        "output": 393216
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "DeepSeek V4.1 Flash 1017 Economy",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-10-17",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "deepseek-v4-1-flash-economy-261214": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.00239,
+        "input": 0.11937,
+        "output": 0.47749
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "input": 1048576,
+        "output": 393216
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "DeepSeek V4.1 Flash 1214 Economy",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-14",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "deepseek-v4-flash-ga-260731": {
       "attachment": false,
       "cost": {
@@ -10,8 +203,9 @@
       },
       "family": "deepseek-flash",
       "limit": {
-        "context": 1000000,
-        "output": 384000
+        "context": 1048576,
+        "input": 1048576,
+        "output": 393216
       },
       "modalities": {
         "input": [
@@ -36,10 +230,11 @@
         "input": 1.3359,
         "output": 4.00771
       },
-      "family": "deepseek-thinking",
+      "family": "deepseek-pro",
       "limit": {
-        "context": 1000000,
-        "output": 384000
+        "context": 1048576,
+        "input": 1048576,
+        "output": 393216
       },
       "modalities": {
         "input": [
@@ -315,6 +510,7 @@
       "cost": {
         "cache_read": 0.01781,
         "input": 0.08906,
+        "input_audio": 1.3359,
         "output": 0.53436,
         "tiers": [
           {
@@ -322,7 +518,7 @@
             "input": 0.13359,
             "output": 0.80154,
             "tier": {
-              "size": 32000,
+              "size": 32768,
               "type": "context"
             }
           },
@@ -331,22 +527,25 @@
             "input": 0.26718,
             "output": 1.60308,
             "tier": {
-              "size": 128000,
+              "size": 131072,
               "type": "context"
             }
           }
         ]
       },
-      "family": "seed",
+      "family": "seed-lite",
       "limit": {
-        "context": 256000,
+        "context": 262144,
+        "input": 229376,
         "output": 131072
       },
       "modalities": {
         "input": [
           "text",
           "image",
-          "video"
+          "audio",
+          "video",
+          "pdf"
         ],
         "output": [
           "text"
@@ -365,6 +564,7 @@
       "cost": {
         "cache_read": 0.00594,
         "input": 0.02969,
+        "input_audio": 0.4453,
         "output": 0.29687,
         "tiers": [
           {
@@ -372,7 +572,7 @@
             "input": 0.05937,
             "output": 0.59374,
             "tier": {
-              "size": 32000,
+              "size": 32768,
               "type": "context"
             }
           },
@@ -381,22 +581,25 @@
             "input": 0.11875,
             "output": 1.18747,
             "tier": {
-              "size": 128000,
+              "size": 131072,
               "type": "context"
             }
           }
         ]
       },
-      "family": "seed",
+      "family": "seed-mini",
       "limit": {
-        "context": 256000,
+        "context": 262144,
+        "input": 229376,
         "output": 131072
       },
       "modalities": {
         "input": [
           "text",
           "image",
-          "video"
+          "audio",
+          "video",
+          "pdf"
         ],
         "output": [
           "text"
@@ -422,7 +625,7 @@
             "input": 0.71248,
             "output": 3.56241,
             "tier": {
-              "size": 32000,
+              "size": 32768,
               "type": "context"
             }
           },
@@ -431,22 +634,24 @@
             "input": 1.42496,
             "output": 7.12482,
             "tier": {
-              "size": 128000,
+              "size": 131072,
               "type": "context"
             }
           }
         ]
       },
-      "family": "seed",
+      "family": "seed-pro",
       "limit": {
-        "context": 256000,
-        "output": 128000
+        "context": 262144,
+        "input": 229376,
+        "output": 131072
       },
       "modalities": {
         "input": [
           "text",
           "image",
-          "video"
+          "video",
+          "pdf"
         ],
         "output": [
           "text"
@@ -461,6 +666,40 @@
       "temperature": false,
       "tool_call": true
     },
+    "doubao-seed-2-1-lite-260915": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.02395,
+        "input": 0.11977,
+        "input_audio": 1.7966,
+        "output": 0.40423
+      },
+      "family": "seed-lite",
+      "limit": {
+        "context": 1048576,
+        "input": 1048576,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Seed 2.1 Lite",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-09-15",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "doubao-seed-2-1-pro-260628": {
       "attachment": true,
       "cost": {
@@ -468,16 +707,50 @@
         "input": 0.8906,
         "output": 4.45301
       },
-      "family": "seed",
+      "family": "seed-pro",
       "limit": {
-        "context": 256000,
-        "output": 256000
+        "context": 262144,
+        "input": 262144,
+        "output": 262144
       },
       "modalities": {
         "input": [
           "text",
           "image",
-          "video"
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Seed 2.1 Pro",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-06-23",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "doubao-seed-2-1-pro-260915": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.17966,
+        "input": 0.8983,
+        "output": 4.49149
+      },
+      "family": "seed-pro",
+      "limit": {
+        "context": 1048576,
+        "input": 1048576,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video",
+          "pdf"
         ],
         "output": [
           "text"
@@ -498,16 +771,17 @@
         "input": 0.4453,
         "output": 2.22651
       },
-      "family": "seed",
+      "family": "seed-turbo",
       "limit": {
-        "context": 256000,
-        "output": 256000
+        "context": 262144,
+        "output": 262144
       },
       "modalities": {
         "input": [
           "text",
           "image",
-          "video"
+          "video",
+          "pdf"
         ],
         "output": [
           "text"
@@ -518,6 +792,78 @@
       "reasoning": true,
       "release_date": "2026-06-23",
       "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "doubao-seed-2-2-turbo-261215": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.02238,
+        "input": 0.44765,
+        "input_audio": 6.71468,
+        "output": 2.23823
+      },
+      "family": "seed-turbo",
+      "limit": {
+        "context": 1048576,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Seed 2.2 Turbo",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-16",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "doubao-seed-character-251128": {
+      "attachment": false,
+      "cost": {
+        "cache_read": 0.02383,
+        "input": 0.11917,
+        "output": 0.29793,
+        "tiers": [
+          {
+            "cache_read": 0.02383,
+            "input": 0.17876,
+            "output": 0.89378,
+            "tier": {
+              "size": 32768,
+              "type": "context"
+            }
+          }
+        ]
+      },
+      "family": "seed",
+      "limit": {
+        "context": 131072,
+        "input": 98304,
+        "output": 32768
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Seed Character 251128",
+      "open_weights": false,
+      "reasoning": false,
+      "release_date": "2026-04",
       "temperature": true,
       "tool_call": true
     },
@@ -533,7 +879,7 @@
             "input": 0.17812,
             "output": 0.8906,
             "tier": {
-              "size": 32000,
+              "size": 32768,
               "type": "context"
             }
           }
@@ -541,14 +887,16 @@
       },
       "family": "seed",
       "limit": {
-        "context": 256000,
-        "output": 256000
+        "context": 131072,
+        "input": 131072,
+        "output": 32768
       },
       "modalities": {
         "input": [
           "text",
           "image",
-          "video"
+          "video",
+          "pdf"
         ],
         "output": [
           "text"
@@ -565,20 +913,24 @@
     "doubao-seed-evolving": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.17812,
-        "input": 0.8906,
-        "output": 4.45301
+        "cache_read": 0.02238,
+        "input": 0.44765,
+        "input_audio": 6.71468,
+        "output": 2.23823
       },
       "family": "seed",
       "limit": {
-        "context": 256000,
-        "output": 256000
+        "context": 1048576,
+        "input": 1048576,
+        "output": 262144
       },
       "modalities": {
         "input": [
           "text",
           "image",
-          "video"
+          "audio",
+          "video",
+          "pdf"
         ],
         "output": [
           "text"
@@ -592,6 +944,33 @@
       "temperature": true,
       "tool_call": true
     },
+    "doubao-seed-translation-250915": {
+      "attachment": false,
+      "cost": {
+        "input": 0.17989,
+        "output": 0.53966
+      },
+      "family": "seed-translation",
+      "limit": {
+        "context": 4000,
+        "input": 1000,
+        "output": 3000
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Seed Translation",
+      "open_weights": false,
+      "reasoning": false,
+      "release_date": "2025-09-15",
+      "temperature": true,
+      "tool_call": false
+    },
     "glm-5-2-260617": {
       "attachment": false,
       "cost": {
@@ -601,7 +980,8 @@
       },
       "family": "glm",
       "limit": {
-        "context": 1000000,
+        "context": 1048576,
+        "input": 1048576,
         "output": 131072
       },
       "modalities": {
@@ -615,8 +995,7 @@
       "name": "GLM-5.2",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2026-06-13",
-      "structured_output": true,
+      "release_date": "2026-06-16",
       "temperature": true,
       "tool_call": true
     },
@@ -629,7 +1008,8 @@
       },
       "family": "glm-flash",
       "limit": {
-        "context": 1000000,
+        "context": 1048576,
+        "input": 1048576,
         "output": 131072
       },
       "modalities": {
@@ -649,6 +1029,70 @@
       "release_date": "2026-08-26",
       "structured_output": true,
       "temperature": true,
+      "tool_call": true
+    },
+    "glm-5-4-261123": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.29952,
+        "input": 1.19808,
+        "output": 4.19328
+      },
+      "family": "glm",
+      "limit": {
+        "context": 1048576,
+        "input": 1048576,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GLM-5.4",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-23",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "kimi-k3-1-pro-261024": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.19463,
+        "input": 1.94631,
+        "output": 10.18071
+      },
+      "family": "kimi-pro",
+      "limit": {
+        "context": 1048576,
+        "input": 1048576,
+        "output": 1048576
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Kimi K3.1 Pro",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-10-23",
+      "structured_output": true,
+      "temperature": false,
       "tool_call": true
     }
   },

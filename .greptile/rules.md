@@ -2,7 +2,7 @@
 
 ## Best Practices
 
-Use the "Engineering Best Practices" section of `CONTRIBUTING.md` as core review context. Prefer consistency with existing patterns, fix issues in code you touch, avoid tacking new features onto muddy interfaces, fail loudly instead of silently swallowing errors, keep code strictly typed, preserve clear state boundaries, remove duplicate or dead logic, break up overly long functions, avoid hidden import-time side effects, respect module boundaries, and favor correctness-by-construction over relying on callers to use an API correctly.
+Use `contributing_guides/best_practices.md` as core review context. Prefer consistency with existing patterns, fix issues in code you touch, avoid tacking new features onto muddy interfaces, fail loudly instead of silently swallowing errors, keep code strictly typed, preserve clear state boundaries, remove duplicate or dead logic, break up overly long functions, avoid hidden import-time side effects, respect module boundaries, and favor correctness-by-construction over relying on callers to use an API correctly.
 
 ## TODOs
 
@@ -48,7 +48,7 @@ The backend HTTP API is not consumed only by `web/`. Changing a route path, its 
 
 When a change touches a route or a model it returns, check whether these consumers reference the path before treating the change as web-only. Prefer additive changes: adding an optional field is safe, renaming or removing one is not.
 
-Routes tagged `PUBLIC_API_TAGS` are a published contract. `backend/scripts/transform_openapi_for_docs.py` filters on the `public` tag to build the customer-facing API documentation, so those paths, parameters and response fields are visible to customers and should only change additively.
+Routes tagged `PUBLIC_API_TAGS` are a published contract. `ods docs generate` (`tools/ods/internal/docs/openapi.go`) filters on the `public` tag to build the customer-facing API documentation, so those paths, parameters and response fields are visible to customers and should only change additively.
 
 Any route intended to be reachable programmatically must declare an auth marker: either `Depends(require_permission(...))` or `dependencies=[Depends(scope_exempt)]`. `_scoped_pat_permitted_on_route` in `backend/onyx/auth/users.py` fails closed — a route whose auth dependency carries neither marker rejects scoped Personal Access Tokens with `INSUFFICIENT_PERMISSIONS`, while still working with a session cookie or an unscoped token. This is easy to miss, because the web app only ever authenticates with a session.
 
@@ -75,3 +75,7 @@ Never use `locator.getAttribute()`, `locator.textContent()`, `locator.count()`, 
 ## Docs Updates
 
 Customer docs live in `documentation/` (see `documentation/AGENTS.md`). When a PR adds or changes something a customer sees or configures (a UI flow, an admin setting, a connector, an environment variable, a public API, or a deployment step), the same PR should update the matching page in `documentation/`, including screenshots of changed UI. If it does not, leave one comment that names the page to update, or ask the author to state that no docs change is needed. Do not ask for docs on internal refactors, tests, CI, or changes that only affect multi-tenant cloud operations (for example `backend/ee/onyx/server/tenants/`, `backend/alembic_tenants/`, or code that runs only when `MULTI_TENANT` is set). Customers cannot use those.
+
+## Tool Exposure and the Prompt Cache
+
+Apply "Tool exposure and the prompt cache" in `backend/AGENTS.md`. Flag a change that adds a DIRECT tool, makes the DIRECT tools or the IMMEDIATE set depend on runtime state, or puts per-turn data in a tool description or schema; ask for an IMMEDIATE or DEFERRED function and an appended message.

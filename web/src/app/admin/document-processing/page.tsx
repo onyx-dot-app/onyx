@@ -8,7 +8,6 @@ import { Button, Text } from "@opal/components";
 import { InputTypeIn } from "@opal/components";
 import useSWR from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { PageLoader } from "@opal/loaders";
 import { SettingsLayouts } from "@opal/layouts";
 import { cn, richNodes } from "@opal/utils";
 import { SvgLock } from "@opal/icons";
@@ -17,19 +16,18 @@ import { useSettings } from "@/lib/settings/hooks";
 
 const route = ADMIN_ROUTES.DOCUMENT_PROCESSING;
 
-function Main() {
-  const t = useTranslations("admin.documentProcessing");
-  const { appName } = useSettings();
-  const {
-    data: isApiKeySet,
-    error,
-    mutate,
-    isLoading,
-  } = useSWR<{
+function useUnstructuredApiKeySet() {
+  return useSWR<{
     unstructured_api_key: string | null;
   }>(SWR_KEYS.unstructuredApiKeySet, (url: string) =>
     fetch(url).then((res) => res.json())
   );
+}
+
+function Main() {
+  const t = useTranslations("admin.documentProcessing");
+  const { appName } = useSettings();
+  const { data: isApiKeySet, error, mutate } = useUnstructuredApiKeySet();
 
   const [apiKey, setApiKey] = useState("");
 
@@ -58,15 +56,12 @@ function Main() {
     mutate();
   };
 
-  if (isLoading) {
-    return <PageLoader />;
-  }
   return (
     <div className="pb-36">
       <div className="w-full max-w-2xl">
         <CardSection className="flex flex-col gap-2">
           <div className="border-b border-border-01 pb-2">
-            <Text as="p" font="heading-h3" color="text-05">
+            <Text as="p" font="heading-section" color="text-05">
               {t("unstructured.title")}
             </Text>
           </div>
@@ -161,8 +156,10 @@ function Main() {
 
 export default function Page() {
   const adminRouteTitle = useAdminRouteTitle();
+  const { isLoading, error } = useUnstructuredApiKeySet();
   return (
-    <SettingsLayouts.Root>
+    // A retry after a failed request keeps the form and what the user typed.
+    <SettingsLayouts.Root loading={isLoading && !error}>
       <SettingsLayouts.Header
         icon={route.icon}
         title={adminRouteTitle(route)}

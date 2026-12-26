@@ -1,6 +1,7 @@
 "use client";
 
-import { OverflowText, Text } from "@opal/components";
+import "@/lib/app/components/styles.css";
+import { Text } from "@opal/components";
 import { useTranslations } from "next-intl";
 import { useSettings } from "@/lib/settings/hooks";
 import { DEFAULT_LOGO_SIZE_PX } from "@/lib/constants";
@@ -9,10 +10,11 @@ import { cn } from "@opal/utils";
 import { SvgOnyxLogo, SvgOnyxLogoWordmark, SvgOnyxWordmark } from "@opal/logos";
 import { IconProps } from "@opal/types";
 
-export interface LogoProps extends IconProps {
-  // Always render the real Onyx mark, ignoring the enterprise custom logo.
-  // Used by Onyx-branded surfaces like Craft.
-  onyxBranded?: boolean;
+export type LogoProps = IconProps;
+
+/** The size of the custom logo, read by `.app-logo` in styles.css. */
+function logoSizeVar(px: number): Record<`--${string}`, string> {
+  return { "--app-logo-size": `${px}px` };
 }
 
 /**
@@ -20,12 +22,12 @@ export interface LogoProps extends IconProps {
  * mark otherwise. Shaped like an Opal icon, so it fits any `icon` slot and
  * honours the size or style the slot passes.
  */
-export function Logo({ size, className, style, onyxBranded }: LogoProps) {
+export function Logo({ size, className, style }: LogoProps) {
   const t = useTranslations("common");
   const resolvedSize = size ?? DEFAULT_LOGO_SIZE_PX;
   const { logoUrl } = useSettings();
 
-  if (onyxBranded || !logoUrl) {
+  if (!logoUrl) {
     return (
       <SvgOnyxLogo
         size={resolvedSize}
@@ -37,17 +39,10 @@ export function Logo({ size, className, style, onyxBranded }: LogoProps) {
 
   return (
     <div
-      className={cn(
-        "aspect-square rounded-full overflow-hidden relative shrink-0",
-        className
-      )}
-      style={{ height: resolvedSize, ...style }}
+      className={cn("app-logo", className)}
+      style={{ ...logoSizeVar(resolvedSize), ...style }}
     >
-      <img
-        alt={t("logo.image.alt")}
-        src={logoUrl}
-        className="object-cover object-center w-full h-full"
-      />
+      <img alt={t("logo.image.alt")} src={logoUrl} />
     </div>
   );
 }
@@ -60,25 +55,12 @@ export interface FoldableLogoProps extends LogoProps {
  * The sidebar's brand block: the mark, and when unfolded the application
  * name and the "powered by" line beside it, per the enterprise display style.
  */
-export function FoldableLogo({
-  folded,
-  size,
-  className,
-  onyxBranded,
-}: FoldableLogoProps) {
+export function FoldableLogo({ folded, size, className }: FoldableLogoProps) {
   const t = useTranslations("common");
   const resolvedSize = size ?? DEFAULT_LOGO_SIZE_PX;
   const { enterprise, logoUrl, hide_onyx_branding, isLoading } = useSettings();
   const logoDisplayStyle = enterprise?.logo_display_style;
   const applicationName = enterprise?.application_name;
-
-  if (onyxBranded) {
-    return folded ? (
-      <Logo onyxBranded size={resolvedSize} className={className} />
-    ) : (
-      <SvgOnyxLogoWordmark size={resolvedSize} className={className} />
-    );
-  }
 
   const logo = <Logo size={resolvedSize} className={className} />;
 
@@ -90,17 +72,18 @@ export function FoldableLogo({
       <div className="flex min-w-0 gap-2">
         {opts.includeLogo && logo}
         {!folded && (
-          /* H3 text is 4px larger (28px) than the Logo icon (24px), so negative margin hack. */
           <div className="flex flex-1 flex-col -mt-0.5">
             {opts.includeName && (
-              <OverflowText
+              <Text
+                maxLines={1}
+                overflowTooltip
                 as="p"
                 textPosition="text-start"
-                font="heading-h3"
+                font="heading-section"
                 color="text-05"
               >
                 {applicationName ?? ""}
-              </OverflowText>
+              </Text>
             )}
             {/* Wait for settings so a hidden tagline never flashes. */}
             {!isLoading && !hide_onyx_branding && (
@@ -114,8 +97,6 @@ export function FoldableLogo({
     );
   };
 
-  // No custom name: the Onyx wordmark beside the mark, which a custom logo
-  // overrides.
   if (!applicationName) {
     if (folded) return <Logo size={resolvedSize} className={className} />;
     if (!logoUrl) {
@@ -136,8 +117,6 @@ export function FoldableLogo({
     );
   }
 
-  // A custom name, with the custom logo or the Onyx mark. The display style
-  // can leave out either one.
   return renderNameAndPoweredBy({
     includeLogo: logoDisplayStyle !== "name_only",
     includeName: logoDisplayStyle !== "logo_only",
@@ -175,8 +154,6 @@ export function SidebarWordmark({ size }: { size: number }) {
   }
 
   return (
-    /* The name's line is as tall as the 28px mark, so the two sit level; the
-    "Powered by" line hangs below and never moves the name. */
     <Section
       flexDirection="column"
       alignItems="start"
@@ -186,14 +163,16 @@ export function SidebarWordmark({ size }: { size: number }) {
       className="min-w-0 flex-1"
     >
       {logoDisplayStyle !== "logo_only" && (
-        <OverflowText
+        <Text
+          maxLines={1}
+          overflowTooltip
           as="p"
           textPosition="text-start"
-          font="heading-h3"
+          font="heading-section"
           color="text-05"
         >
           {applicationName}
-        </OverflowText>
+        </Text>
       )}
       {/* Wait for settings so a hidden tagline never flashes. */}
       {!isLoading && !hide_onyx_branding && (

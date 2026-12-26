@@ -6,13 +6,14 @@ import { MinimalAgent } from "@/lib/agents/types";
 import { usePinnedAgents, useActiveAgent } from "@/lib/agents/hooks";
 import { noProp } from "@/lib/utils";
 import { SidebarTab, Button } from "@opal/components";
+import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import useOnMount from "@/hooks/useOnMount";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 import { SvgX } from "@opal/icons";
 import { Hoverable } from "@opal/core";
-import { useAppPosition } from "@/lib/position/hooks";
+import { useAppPosition } from "@/lib/navigation/hooks";
 interface SortableItemProps {
   id: number;
   children?: React.ReactNode;
@@ -21,7 +22,7 @@ interface SortableItemProps {
 function SortableItem({ id, children }: SortableItemProps) {
   const isMounted = useOnMount();
   const { attributes, listeners, setNodeRef, transform, isDragging } =
-    useSortable({ id });
+    useSortable({ id, disabled: isFixtureId(id) });
 
   // Releasing a drag still fires a click, and the tab underneath is a link, so
   // the drop navigated. Remember that a drag happened and swallow that one
@@ -68,10 +69,14 @@ export interface AgentButtonProps {
 export function AgentButton({ agent }: AgentButtonProps) {
   const t = useTranslations("agents.modals");
   const activeAgent = useActiveAgent();
-  const { pinnedAgents, togglePinnedAgent } = usePinnedAgents();
+  const { pinnedAgents, togglePinnedAgent, canWritePins } = usePinnedAgents();
   const isActuallyPinned = pinnedAgents.some((a) => a.id === agent.id);
   const isCurrentAgent = activeAgent?.id === agent.id;
   const appPosition = useAppPosition();
+  // The agent the URL names, else the open chat's.
+  const urlAgentId = appPosition.agent();
+  const isOpenAgent =
+    urlAgentId !== null ? urlAgentId === agent.id : isCurrentAgent;
 
   const agentLink = appPosition.linkToAgent(agent.id);
 
@@ -89,7 +94,7 @@ export function AgentButton({ agent }: AgentButtonProps) {
           icon={() => <AgentAvatar agent={agent} />}
           href={agentLink.href}
           onClick={handleClick}
-          selected={appPosition.isAgentTabHighlightable() && isCurrentAgent}
+          selected={appPosition.isAgentTabHighlightable() && isOpenAgent}
           rightChildren={
             // Hide unpin button for current agent since auto-pin would immediately re-pin
             !isCurrentAgent && (
@@ -98,6 +103,8 @@ export function AgentButton({ agent }: AgentButtonProps) {
                   icon={SvgX}
                   prominence="internal"
                   size="sm"
+                  // Until the saved pins load, a write could drop them.
+                  disabled={!canWritePins || isFixtureId(agent.id)}
                   onClick={noProp(() => togglePinnedAgent(agent, false))}
                   tooltip={t("agentButton.unpin.tooltip")}
                 />

@@ -34,8 +34,8 @@ group admin API: permission grants on groups and group managers.
 ## Scope
 
 This component owns route authorization and the permission model: the
-`Permission` values and their implications, group grants and their stored
-projection on `User`, group-manager scope (GATE 1 and GATE 2), the list of PAT
+`Permission` values and their implications, group grants and how a `User`
+loads them, group-manager scope (GATE 1 and GATE 2), the list of PAT
 scopes a user can pick and the cap they put on a request, and the read-side
 permission map the UI uses to hide controls.
 
@@ -88,11 +88,13 @@ implied by the token's scopes as well as held by the user. Before that,
 `onyx/auth/users.py:_scoped_pat_permitted_on_route` refuses a scoped PAT on a
 route that has neither `require_permission` nor `scope_exempt`.
 
-**Storage.** `PermissionGrant` rows on groups are the source.
-`db/permissions.py:recompute_user_permissions__no_commit` writes the union of a
-user's grants to `User.effective_permissions` and refreshes
-`User.is_group_manager`. Implied permissions expand at read time only. A
-service account in no group gets `WRITE_CHAT` from `account_derived_permissions`.
+**Storage.** `PermissionGrant` rows on groups and `User__UserGroup` rows are
+the only source; nothing stores a copy. `User.effective_permissions` (the union
+of a user's grants) and `User.is_group_manager` are SQL subqueries mapped on
+`User` in `db/models.py`, so every load of a user row reads them in the same
+statement, and a refresh or expiry reads them again. A service account in no
+group gets `WRITE_CHAT`. Implied permissions expand at read time only. A change
+to grants or membership applies on the user's next load.
 
 **Projection.** `onyx/auth/permission_projection.py` stamps a per-resource map,
 such as `edit`, `delete` and `publish`, on resource DTOs. `/me` returns
@@ -145,23 +147,26 @@ the guards decide.
    | Connector (cc-pair) | EDIT access: global `MANAGE_CONNECTORS`, or a manager of a group with the Editor role on the pair; the Operator role gives only OPERATE ([[cc-pairs-and-creds]]) | Same as edit | Global `MANAGE_CONNECTORS` |
    | Agent | Owner or editor share; a change to its groups also needs GATE 2 on `MANAGE_AGENTS` | Owner, owner-group member, or global `MANAGE_AGENTS`, and `ADD_AGENTS` (scope admits); not a manager (`onyx/db/persona.py:can_delete_persona`) | Same people as delete, without `ADD_AGENTS` (`onyx/db/persona.py:update_persona_public_status`) |
    | Document set | Global, manager scope, or the creator of a private set with no groups | Global `MANAGE_DOCUMENT_SETS`, or the creator of a private set with no groups | Global `MANAGE_DOCUMENT_SETS` |
-   | Custom skill | Owner, editor share, manager scope, or global `MANAGE_SKILLS` | Any editor; a required skill needs full admin (`db/skill.py:delete_skill_for_user__no_commit`) | Owner or global `MANAGE_SKILLS` (`db/skill.py:ensure_can_edit_org_visibility`) |
-   | Custom action, MCP server | Owner or global `MANAGE_ACTIONS` (`db/tools.py:can_manage_tool`) | Same as edit | Not applicable |
+   | Custom skill | Owner, editor share, manager scope, or global `MANAGE_PLUGINS` | Any editor of a private skill; a published skill needs global `MANAGE_PLUGINS`, not the scoped permission; a required skill needs global `MANAGE_PLUGINS` too (`db/skill.py:delete_skill_for_user__no_commit`) | Owner or global `MANAGE_PLUGINS` (`db/skill.py:ensure_can_edit_org_visibility`). One-way: no unpublish, no organization edit |
+   | Integration (MCP server, custom action, app) | Global `MANAGE_ACTIONS`, or a scoped holder that added it while it is Off and each of its grants and group settings is within the holder's groups (`integrations/service.py:managed_integration_ids`) | Same as edit | Global `MANAGE_ACTIONS` sets its company setting; a scoped holder gives it only to the groups it manages and their members (`integrations/access.py:availability_scope`) |
    | User group | Manager of that group, or global `MANAGE_USER_GROUPS` | Global `MANAGE_USER_GROUPS`; never a default group | Grants: full admin only |
-6. `recompute-on-grant-change` **Every change to grants or membership must
-   recompute permissions.** `effective_permissions` and `is_group_manager` are
-   stored copies. A new write path that changes `PermissionGrant` or
-   `User__UserGroup` must call
-   `db/permissions.py:recompute_user_permissions__no_commit` or
-   `db/permissions.py:recompute_permissions_for_group__no_commit`, or the user keeps the old
-   rights.
+6. `skip-permissions-in-bulk-loads` **A bulk user load that never checks
+   permissions skips them.** Each `User` row runs the two permission subqueries.
+   A list of many users that does not check their permissions passes
+   `db/permissions.py:SKIP_USER_PERMISSIONS`; a later read on one of those users
+   costs one query. Do not read them in a loop over such a list. The values are a
+   snapshot of the load: after a membership or grant write in the same session,
+   refresh the user.
 7. `no-privilege-amplification` **Adding a member must not raise the actor's
    own power.** `ee/onyx/db/user_group.py:_assert_no_privilege_amplification`
    blocks a `MANAGE_USER_GROUPS` holder from adding anyone to a group whose
    grants they do not hold, such as the seeded Admin group. In the same way,
    adding or removing an agent's group share is a `MANAGE_AGENTS` action
    (`ee/onyx/db/persona.py:_assert_group_share_within_scope`), and changing a
-   skill's group shares is a `MANAGE_SKILLS` action.
+   skill's group shares is a `MANAGE_PLUGINS` action
+   (`db/plugin.py:apply_plugin_access_change__no_commit`). A skill's
+   organization and group install settings need global `MANAGE_PLUGINS`, so a
+   group manager cannot raise a skill to Required for their group.
 8. `scoped-pat-fails-closed` **A scoped PAT fails closed; an unscoped PAT does
    not.** A scoped PAT reaches only routes with `require_permission` or
    `scope_exempt()`, and only when its scopes imply the required permission. A
@@ -188,16 +193,17 @@ the guards decide.
     `backend/tests/external_dependency_unit/auth/test_permission_projection_contract.py`.
     The test drives the guard helpers and some handlers, not every route, so a
     route that stops calling its helper can drift without a failure.
-11. `user-role-is-dead` **`User.role` is not authority.** No code reads or
-    writes it; `UserRole` (`auth/schemas.py`) is only its column type. Use
+11. `user-role-is-dead` **Check permissions through the permission helpers.** Use
     `auth/permissions.py:has_permission`, or
     `auth/permissions.py:has_global_permission` to exclude scoped managers.
     "Curator" means `is_group_manager` plus the scoped bundle.
 12. `create-api-keys-gates-consent` **`CREATE_USER_API_KEYS` gates both PAT
     creation and OAuth-provider consent** (`server/pat/api.py:create_token`,
-    `server/oauth_provider/api.py`). It is the only grant an admin can switch
-    on the seeded Basic group (`auth/permissions.py:DEFAULT_GROUP_TOGGLEABLE_PERMISSIONS`),
-    so one toggle stops users from minting PATs and from approving third-party
+    `server/oauth_provider/api.py`). It is one of two grants an admin can
+    switch on the seeded Basic group
+    (`auth/permissions.py:DEFAULT_GROUP_TOGGLEABLE_PERMISSIONS`). The others
+    are `ADD_AGENTS`, off by default, and `CREATE_INTEGRATIONS` and
+    `CREATE_PLUGINS`, on by default (revision `dc7260857abe`). The `CREATE_USER_API_KEYS` toggle stops users from minting PATs and from approving third-party
     apps. `db/oauth_provider.py:create_oauth_provider_grant__no_commit`
     checks it again when it issues the grant. A new way for a user to mint a
     credential for themselves needs the same permission.
@@ -208,8 +214,9 @@ the guards decide.
 
 - **Group grants instead of user roles.** Capabilities come from
   `PermissionGrant` rows on groups, so an IdP that syncs group membership
-  through SCIM also decides capability. The granted set is stored on `User`,
-  so every auth query loads it with no join. The same `Permission` values scope
+  through SCIM also decides capability. The granted set loads in the
+  user's own statement, so a request makes no extra round trip, and no copy can
+  go stale. The same `Permission` values scope
   PATs, so one check (`require_permission`) covers users and tokens.
 - **Scope is never stored.** The scoped bundle is not written to
   `effective_permissions`, and managed groups are read live. A group rename,
@@ -221,7 +228,7 @@ the guards decide.
 
 - **The custom-skill projection disagrees with the routes.**
   `onyx/auth/permission_projection.py:custom_skill_permissions` says delete is full
-  admin only and publish is global `MANAGE_SKILLS` only. The routes let any
+  admin only and publish is global `MANAGE_PLUGINS` only. The routes let any
   editor delete a skill that is not required, and let the owner publish. No
   route calls this builder, so it affects only its contract test.
 - **API-key creation may be admin-equivalent.** An earlier audit reported that
@@ -256,8 +263,7 @@ the guards decide.
 - `new-pat-scope` **Add a PAT scope for a route.** Copy `READ_SEARCH` or `USE_LLM_GATEWAY`,
   not `MANAGE_ACTIONS`. Put the new value in `Permission.IMPLIED`
   (`db/enums.py`), because no grant stores it. Add it to the `BASIC_ACCESS`
-  entry of `IMPLIED_PERMISSIONS`, and to `CRAFT_SANDBOX` if Craft sandboxes
-  must reach the route, so users hold it. Add a `PatScopeOption` to
+  entry of `IMPLIED_PERMISSIONS`, so users hold it. Add a `PatScopeOption` to
   `server/pat/models.py:_ASSIGNABLE_SCOPES`, with `min_tier` if it is paid;
   `server/pat/api.py` rejects scopes outside `SELECTABLE_PAT_SCOPES`, and the
   token form reads the list from `list_selectable_scopes`. Put
@@ -266,6 +272,14 @@ the guards decide.
   step. An OAuth-provider token carries only `READ_SEARCH`, so an MCP tool can
   call the route only when it stays on `READ_SEARCH`
   ([[mcp-server#oauth-token-route-allowlist]]).
+- `rename-permission` **Rename a permission value.** Change the member in
+  `Permission` (`db/enums.py`) and in `web/src/lib/types.ts`. Map the old
+  value to the new one in `db/enums.py:LEGACY_PERMISSION_ALIASES` for one
+  release: `Permission._missing_` then reads it in request bodies, stored
+  effective permissions and PAT scopes. The `permission_grant.permission`
+  Enum column does not use the alias, so a migration must rewrite it, together
+  with `user.effective_permissions` and `personal_access_token.scopes`. Copy
+  the `manage:plugins` rename, revision `7b154e670bd8`.
 - `scoped-manager-route` **Add a route that group managers can use.** Copy
   `server/manage/administrative.py:create_deletion_attempt_for_connector_id`:
   `allow_scope=True` at GATE 1, then the resource lookup that applies the

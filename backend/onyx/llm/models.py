@@ -1,3 +1,5 @@
+from collections.abc import Sequence
+from datetime import datetime
 from enum import Enum
 from typing import Annotated, Literal
 
@@ -42,8 +44,6 @@ class ReasoningEffort(str, Enum):
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
-    # Supported by OpenAI and Anthropic adaptive-thinking models (Claude >= 4.7).
-    # Other provider mappings clamp it to their highest supported effort.
     XHIGH = "xhigh"
 
 
@@ -69,7 +69,6 @@ def parse_user_selectable_reasoning_effort(value: str) -> ReasoningEffort:
     return effort
 
 
-# AUTO has no rank: it defers a choice rather than naming an amount.
 _REASONING_EFFORT_RANK: dict[ReasoningEffort, int] = {
     ReasoningEffort.OFF: 0,
     ReasoningEffort.LOW: 1,
@@ -124,8 +123,6 @@ def resolve_reasoning_effort(
     return effort
 
 
-# Content part structures for multimodal messages
-# The classes in this mirror the OpenAI Chat Completions message types and work well with routers like LiteLLM
 class TextContentPart(BaseModel):
     type: Literal["text"] = "text"
     text: str
@@ -141,6 +138,10 @@ class ImageUrlDetail(BaseModel):
 class ImageContentPart(BaseModel):
     type: Literal["image_url"] = "image_url"
     image_url: ImageUrlDetail
+    cache_control: dict[str, JsonValue] | None = None
+    # The text that replaces the image when the provider rejects image input
+    # (`without_fallback_images`). Never sent.
+    fallback_text: str | None = Field(default=None, exclude=True)
 
 
 ContentPart = TextContentPart | ImageContentPart
@@ -159,7 +160,20 @@ class RedactedThinkingBlock(BaseModel):
     data: str
 
 
-AnyThinkingBlock = ThinkingBlock | RedactedThinkingBlock
+# An OpenAI Responses API reasoning item. The provider mints the id and the
+# encrypted content; both are replayed unmodified. Only the provider that
+# issued the encrypted content can read it.
+class ReasoningItemBlock(BaseModel):
+    type: Literal["reasoning_item"] = "reasoning_item"
+    id: str
+    summary: list[str] = Field(default_factory=list)
+    encrypted_content: str
+
+
+AnyThinkingBlock = Annotated[
+    ThinkingBlock | RedactedThinkingBlock | ReasoningItemBlock,
+    Field(discriminator="type"),
+]
 
 
 class Usage(BaseModel):
@@ -230,12 +244,27 @@ class UserMessage(BaseMessage):
         return content_text(self.content)
 
 
+class SentRequest(BaseModel):
+    """When the request that generated a message was sent, and to which
+    model."""
+
+    model_config = ConfigDict(frozen=True)
+
+    sent_at: datetime
+    provider: str
+    model: str
+    # The model's tool family (`LLMConfig.tool_family`).
+    tool_family: str
+
+
 class AssistantMessage(BaseMessage):
     role: Literal[MessageRole.ASSISTANT] = MessageRole.ASSISTANT
     content: list[AssistantContent] = Field(default_factory=list)
     stop_reason: str | None = None
     error_message: str | None = None
     usage: Usage | None = None
+    # Set by the agent runtime when it sends the request.
+    request: SentRequest | None = None
 
     @property
     def text(self) -> str:
@@ -263,7 +292,10 @@ class AssistantMessage(BaseMessage):
         return [block for block in self.content if isinstance(block, ToolCall)]
 
 
-class ToolResult(BaseMessage):
+class ToolResultFields(BaseMessage):
+    """What a tool's result and its recorded message share."""
+
+    # What the model reads: the tool's bounded view of its value.
     content: str
     details: SerializeAsAny[BaseModel] | None = None
     is_error: bool = False
@@ -274,10 +306,30 @@ class ToolResult(BaseMessage):
         return self.content
 
 
-class ToolResultMessage(ToolResult):
+class ToolResult(ToolResultFields):
+    """What a tool returns."""
+
+    # The value that `content` bounds, set when the bound left part of it out.
+    # A code mode program receives it (code_mode/stubs.py:program_value), and
+    # in a chat with a sandbox the spill writes it to a file
+    # (sandbox/spill.py). A recorded ToolResultMessage has no such field, so
+    # it is never saved.
+    full_value: str | BaseModel | None = Field(default=None, exclude=True, repr=False)
+    # The structured content of the CallToolResult that a code mode program
+    # receives from a tool whose result kind is CALL_TOOL_RESULT
+    # (code_mode/stubs.py:program_value). Live only, like `full_value`.
+    structured_content: dict[str, JsonValue] | None = Field(
+        default=None, exclude=True, repr=False
+    )
+
+
+class ToolResultMessage(ToolResultFields):
     role: Literal[MessageRole.TOOL_RESULT] = MessageRole.TOOL_RESULT
     tool_call_id: str
     tool_name: str
+    # Content after `content` in one model request, such as the images that
+    # the call returned. Prompt assembly sets it, so history never keeps it.
+    model_parts: list[ContentPart] | None = Field(default=None, exclude=True)
 
 
 Message = Annotated[
@@ -292,11 +344,59 @@ def content_text(content: str | list[ContentPart]) -> str:
     return "".join(part.text for part in content if isinstance(part, TextContentPart))
 
 
+def _parts_without_fallback_images(parts: list[ContentPart]) -> list[ContentPart]:
+    return [
+        TextContentPart(text=part.fallback_text)
+        if isinstance(part, ImageContentPart) and part.fallback_text is not None
+        else part
+        for part in parts
+    ]
+
+
+def _has_fallback_image(parts: list[ContentPart]) -> bool:
+    return any(
+        isinstance(part, ImageContentPart) and part.fallback_text is not None
+        for part in parts
+    )
+
+
+def without_fallback_images(messages: Sequence["Message"]) -> list["Message"] | None:
+    """The messages with each image that has a fallback text replaced by that
+    text, or None when no image has one."""
+    result: list[Message] = []
+    changed = False
+    for message in messages:
+        if (
+            isinstance(message, UserMessage)
+            and not isinstance(message.content, str)
+            and _has_fallback_image(message.content)
+        ):
+            message = message.model_copy(
+                update={"content": _parts_without_fallback_images(message.content)}
+            )
+            changed = True
+        elif (
+            isinstance(message, ToolResultMessage)
+            and message.model_parts
+            and _has_fallback_image(message.model_parts)
+        ):
+            message = message.model_copy(
+                update={
+                    "model_parts": _parts_without_fallback_images(message.model_parts)
+                }
+            )
+            changed = True
+        result.append(message)
+    return result if changed else None
+
+
 class ToolDefinition(BaseModel):
     model_config = ConfigDict(frozen=True)
     name: str
     description: str
     parameters: dict[str, JsonValue]
+    # The author supplies a strict-compatible schema and accepts nullable defaults.
+    strict: bool = False
 
 
 class GenerationOptions(BaseModel):
@@ -314,7 +414,9 @@ class GenerationRequest(BaseModel):
     messages: list[Message] = Field(default_factory=list)
     system_prompt: str = ""
     tools: list[ToolDefinition] = Field(default_factory=list)
+    allowed_tool_names: frozenset[str] | None = None
     options: GenerationOptions = Field(default_factory=GenerationOptions)
+    reserved_tool_call_ids: frozenset[str] = frozenset()
 
 
 class GenerationRequestParams(BaseModel):
@@ -363,6 +465,11 @@ class TextDeltaEvent(GenerationTextEvent):
     type: Literal["text_delta"] = "text_delta"
 
 
+class ThinkingStartEvent(_Event):
+    type: Literal["thinking_start"] = "thinking_start"
+    content_index: int = Field(ge=0)
+
+
 class ThinkingDeltaEvent(GenerationTextEvent):
     blocks: list[AnyThinkingBlock] | None = None
     type: Literal["thinking_delta"] = "thinking_delta"
@@ -390,6 +497,7 @@ class ToolCallEndEvent(GenerationToolCallEvent):
 
 GenerationContentEvent = Annotated[
     TextDeltaEvent
+    | ThinkingStartEvent
     | ThinkingDeltaEvent
     | ToolCallStartEvent
     | ToolCallDeltaEvent
@@ -403,6 +511,7 @@ GenerationEvent = Annotated[
     | GenerationDoneEvent
     | GenerationErrorEvent
     | TextDeltaEvent
+    | ThinkingStartEvent
     | ThinkingDeltaEvent
     | ToolCallStartEvent
     | ToolCallDeltaEvent
@@ -418,7 +527,7 @@ def apply_generation_event(message: AssistantMessage, event: GenerationEvent) ->
     copied, so later message updates cannot alter the event. Copy the message
     before exposing it as a snapshot.
     """
-    if isinstance(event, GenerationStartEvent):
+    if isinstance(event, (GenerationStartEvent, ThinkingStartEvent)):
         return
     if isinstance(event, (GenerationDoneEvent, GenerationErrorEvent)):
         message.stop_reason = event.stop_reason
@@ -485,3 +594,12 @@ def apply_generation_event(message: AssistantMessage, event: GenerationEvent) ->
         if not isinstance(content, TextContent):
             raise ValueError("Text update targets non-text content")
         content.text += event.text
+
+
+class VoiceCatalogModel(BaseModel):
+    """A speech-to-text or text-to-speech model a provider type offers."""
+
+    name: str
+    display_name: str
+    direction: Literal["stt", "tts"]
+    recommended: bool = False

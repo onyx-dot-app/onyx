@@ -1,5 +1,6 @@
 "use client";
 
+import type { AdminBanner } from "@onyx-ai/shared/api";
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { useTranslations } from "next-intl";
 import { SettingsLayouts, toast } from "@opal/layouts";
@@ -11,13 +12,18 @@ import {
 } from "./AppearanceThemeSettings";
 import { useRef, useState } from "react";
 import { useSettings } from "@/lib/settings/hooks";
-import { Formik, Form } from "formik";
+import { Formik, Form, setNestedObjectValues } from "formik";
 import * as Yup from "yup";
 import { EnterpriseSettings } from "@/lib/settings/types";
 import useSWR, { mutate } from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import {
+  MAX_CONTRAST,
+  MIN_CONTRAST,
+  isHexColor,
+} from "@/lib/settings/themeColors";
 import { errorHandlingFetcher } from "@/lib/fetcher";
-import { AdminBanner } from "@/lib/banner/interfaces";
+
 import { invalidateNotificationCaches } from "@/lib/notifications/api";
 
 const route = ADMIN_ROUTES.THEME;
@@ -72,6 +78,14 @@ export default function ThemePage() {
     });
     if (response.ok) {
       await mutate(SWR_KEYS.enterpriseSettings);
+      // /me holds a user's own colors only while the switch is on, so the
+      // admin's own colors must be read again after a change.
+      if (
+        newValues.allow_user_theme_colors !==
+        enterpriseSettings?.allow_user_theme_colors
+      ) {
+        await mutate(SWR_KEYS.me);
+      }
       return true;
     } else {
       const errorMsg = (await response.json()).detail;
@@ -99,6 +113,14 @@ export default function ThemePage() {
 
   const maxCharsMessage = (count: number) =>
     t("page.validation.maxChars", { count });
+
+  const hexColorSchema = Yup.string()
+    .nullable()
+    .test(
+      "hex-color",
+      t("page.validation.invalidHexColor"),
+      (value) => !value || isHexColor(value)
+    );
 
   const validationSchema = Yup.object().shape({
     application_name: Yup.string()
@@ -191,6 +213,9 @@ export default function ThemePage() {
               Yup.string().url().isValidSync(value)
           ),
       }),
+    theme_base_color: hexColorSchema,
+    theme_accent_color: hexColorSchema,
+    theme_contrast: Yup.number().nullable().min(MIN_CONTRAST).max(MAX_CONTRAST),
     system_announcement_enabled: Yup.boolean().nullable(),
     system_announcement_header: Yup.string()
       .trim()
@@ -219,7 +244,16 @@ export default function ThemePage() {
     system_announcement_show_as_popup: Yup.boolean().nullable(),
   });
 
-  if (!bannerLoaded) return null;
+  // The form seeds its values once, so it also waits for the settings.
+  if (!bannerLoaded || settings.isLoading) {
+    return (
+      <SettingsLayouts.Loading
+        icon={route.icon}
+        title={adminRouteTitle(route)}
+        description={t("page.description")}
+      />
+    );
+  }
 
   return (
     <Formik
@@ -244,6 +278,11 @@ export default function ThemePage() {
         custom_help_link_url: enterpriseSettings?.custom_help_link_url || "",
         custom_help_link_label:
           enterpriseSettings?.custom_help_link_label || "",
+        theme_base_color: enterpriseSettings?.theme_base_color || "",
+        theme_accent_color: enterpriseSettings?.theme_accent_color || "",
+        theme_contrast: enterpriseSettings?.theme_contrast ?? null,
+        allow_user_theme_colors:
+          enterpriseSettings?.allow_user_theme_colors ?? false,
         system_announcement_enabled: !!currentBanner,
         system_announcement_header: currentBanner?.title || "",
         system_announcement_content: currentBanner?.content || "",
@@ -251,11 +290,9 @@ export default function ThemePage() {
           currentBanner?.show_as_popup || false,
       }}
       validationSchema={validationSchema}
-      validateOnChange={false}
       onSubmit={async (values, formikHelpers) => {
         let logoUploaded = false;
 
-        // Handle logo upload if a new logo was selected
         if (selectedLogo) {
           const formData = new FormData();
           formData.append("file", selectedLogo);
@@ -275,7 +312,6 @@ export default function ThemePage() {
           values.use_custom_logo = true;
         }
 
-        // Update enterprise settings
         const success = await updateEnterpriseSettings({
           application_name: values.application_name || null,
           use_custom_logo: values.use_custom_logo,
@@ -296,6 +332,10 @@ export default function ThemePage() {
           consent_screen_prompt: values.consent_screen_prompt || null,
           custom_help_link_url: values.custom_help_link_url?.trim() || null,
           custom_help_link_label: values.custom_help_link_label?.trim() || null,
+          theme_base_color: values.theme_base_color || null,
+          theme_accent_color: values.theme_accent_color || null,
+          theme_contrast: values.theme_contrast,
+          allow_user_theme_colors: values.allow_user_theme_colors,
         });
 
         // Only touch the banner after the settings save succeeds, and only when
@@ -349,6 +389,7 @@ export default function ThemePage() {
       {({
         isSubmitting,
         dirty,
+        isValid,
         values,
         validateForm,
         setErrors,
@@ -367,11 +408,16 @@ export default function ThemePage() {
                 actions={[
                   <Button
                     key="primary"
-                    disabled={isSubmitting || (!dirty && !hasLogoChange)}
+                    disabled={
+                      isSubmitting || !isValid || (!dirty && !hasLogoChange)
+                    }
                     type="button"
                     onClick={async () => {
                       const errors = await validateForm();
                       if (Object.keys(errors).length > 0) {
+                        // Formik shows a field's message only when the
+                        // field is touched, as its own submit does.
+                        setTouched(setNestedObjectValues(errors, true), false);
                         setErrors(errors);
                         appearanceSettingsRef.current?.focusFirstError(errors);
                         return;

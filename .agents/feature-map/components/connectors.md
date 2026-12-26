@@ -84,9 +84,46 @@ one pass with a finished checkpoint, so a failure restarts the window.
 `connectors/factory.py:_validate_connector_supports_input_type` accepts a
 checkpointed connector for `InputType.POLL` and rejects `InputType.EVENT`.
 
+**Checkpointed slim listing.** `CheckpointedSlimConnector` is optional. It lists
+ids with the contract of `CheckpointedConnector`, so a long listing resumes. A
+connector can yield `SlimDocumentStub` (`connectors/models.py`): a slim document
+with the modified time, mime type, size and a `ListingPayload` that a later
+conversion step reads. No worker calls this interface yet. Google Drive is the
+only implementer ([[google-drive]]).
+
+**New-parent backfill.** `NewParentBackfillConnector` is optional. It is for a
+source whose update run reads a parent (a channel, a space) only over the run's
+window. Each run that yields hierarchy nodes links them to the pair
+(`backend/onyx/db/hierarchy.py:persist_hierarchy_nodes_for_cc_pair`). When the
+link of a node of `backfill_parent_node_type` is new, and the run does not
+read that parent from the indexing start, the same transaction queues a
+backfill of the parent from the indexing start
+(`db/new_parent_backfill.py:request_new_parent_backfill__no_commit`). New
+parents join the newest request that waits for its first attempt, up to
+`NEW_PARENT_BACKFILL_MAX_PARENTS` parents (`db/backfill_models.py`), so a run
+that links thousands of parents adds few requests to the pair's row. The beat
+runs a request as it runs the backfill of an edit, and it first folds the
+pair's requests of this kind that have had no attempt into one, up to the same
+limit (`db/connector_edit_requests.py:create_pending_backfill_attempt__no_commit`).
+A backfill does not resume a checkpoint, so the limit is the most reading
+that a failed or interrupted attempt loses. Many new parents are a series of
+attempts, and a due update run goes between two of them
+(`background/celery/tasks/docprocessing/tasks.py:_update_run_goes_first`). The
+attempt uses the saved config. It starts from
+`build_parent_backfill_checkpoint`, which limits the run to the parents in
+`IndexAttempt.backfill_parent_raw_node_ids`. A request that is made during a
+port-flow reindex waits in the beat until the swap, as the backfill of an edit
+does. A pair queues no backfill until one complete run has linked its parents
+(`ConnectorCredentialPair.hierarchy_nodes_linked`). Slack ([[slack]])
+and DealCloud implement it. DealCloud's parent is the folder of an object
+(`connectors/dealcloud/connector.py:build_parent_backfill_checkpoint`).
+
 **Permission fetching.** Two interfaces return `external_access` for EE
 permission sync ([[permission-sync]]). `SlimConnectorWithPermSync` lists every
-id with its access. Doc sync needs it
+id with its access. An id listed only to protect documents from pruning has
+`external_access=None`, and the source's doc sync skips it: Gmail lists a
+thread that holds only group mail this way, because indexing builds the group
+documents and no document for the thread. Doc sync needs the interface
 (`ee/onyx/external_permissions/utils.py:generic_doc_sync`), and prune uses it
 when the connector has no plain slim listing.
 `CheckpointedConnectorWithPermSync` fetches documents with their access.
@@ -94,9 +131,14 @@ Docfetching asks for it on a perm-synced pair's first index or a run from the
 beginning, when the source's doc sync config sets `initial_index_should_sync`.
 `connectors/connector_runner.py:ConnectorRunner` then raises when the connector
 does not implement it.
+A run that does not read permissions gives `external_access=None` on its
+hierarchy nodes, never an invented public or empty access.
+`onyx/db/hierarchy.py:upsert_hierarchy_node` then keeps the stored node
+access. A new node is private, or public on a PUBLIC pair.
 
 **Checkpoints.** `background/indexing/run_docfetching.py` loops while `checkpoint.has_more`. It
-starts from `build_dummy_checkpoint` for a run from the beginning, a backfill,
+starts from `build_dummy_checkpoint` for a run from the beginning, a backfill
+(a backfill of new parents starts from `build_parent_backfill_checkpoint`),
 a run after a successful attempt, or a config whose
 `connectors/config_hash.py:compute_connector_config_hash` changed since the last attempt.
 Otherwise it resumes the latest checkpoint of a failed attempt with the same
@@ -107,7 +149,9 @@ window and config hash
 id that is not in the list. `extract_ids_from_runnable_connector` uses the slim
 listing when the connector has one. Otherwise it runs a full load, poll or
 checkpoint pass, which downloads every body. Ids from `ConnectorFailure` items
-are kept, so a document that failed to fetch is not pruned.
+are kept, so a document that failed to fetch is not pruned. A failure with an
+`EntityFailure` means the listing is incomplete, so the prune deletes nothing
+and fails (`background/celery/tasks/pruning/tasks.py:_incomplete_listing_reason`).
 
 **Typed config.** Each `ConnectorMapping` carries a `ConnectorConfig`
 subclass whose fields mirror the `__init__` kwargs, with `extra="forbid"`. A
@@ -129,8 +173,75 @@ cannot run a window. A SCOPE field that narrows needs a prune, and an unknown
 direction makes the admin pick. A planning rule (`connectors/planning_rule_registry.py`)
 handles mode fields that change what other fields mean. `connectors/edit_plan/apply.py`
 writes the state and the steps in one transaction, and beat tasks run the
-steps. A stored plan applies only to the pair state it was computed from
+steps. During a port-flow reindex, a Full Re-index or a backfill is refused with
+CONFLICT. Such a run fetches documents with old source timestamps into PRESENT,
+and the incremental FUTURE polls never ask for those, so they would be missing
+from the new index ([[document-index]]). The check is
+`db/search_settings.py:raise_if_port_reindex_in_progress`, on an edit plan
+with a full re-index or backfill step and on a run-once from the beginning
+(`server/documents/connector.py:trigger_indexing_for_cc_pair`). A request that
+is already queued waits in the beat, untouched, until the swap
+(`background/celery/tasks/docprocessing/tasks.py:_kickoff_indexing_tasks` and
+`_try_creating_pending_backfill`), and then runs on the new index. A reindex
+cannot start while such a run is in progress
+(`db/search_settings.py:cc_pairs_with_full_run_in_progress`). A stored plan
+applies only to the pair state it was computed from
 (`connectors/edit_plan/store.py:ensure_base_state_matches`).
+
+**Pushed events.** A source that pushes instead of being polled declares one
+`WebhookSourceSpec` (`onyx/connectors/event_inbox/source_registry.py`): a
+parser, a signature verifier, and an optional handshake responder. Deliveries
+become rows in `connector_event_inbox` (`onyx/db/connector_event_inbox.py`),
+keyed `(pair, event_key)` so a redelivery writes nothing, and
+`EventInboxConnector` (`onyx/connectors/event_inbox/connector.py`) drains them
+inside an ordinary docfetching run. A claim takes every due row of each
+document it touches, not a flat row count, and claims for one pair are
+serialized, so one document never splits across batches or attempts. The
+drain keeps only the newest change per document: `claim_events` picks it in
+SQL and loads only the winners, and `superseded_by_newer_events` checks it
+against rows earlier claims took. An event pair has no poll interval:
+`background/celery/tasks/docprocessing/utils.py:should_index` runs it when
+its inbox holds a due or unsettled row (`event_pair_has_work`), whatever its
+`refresh_freq`. After a failed attempt it waits a fixed backoff before the
+next run. The factory returns
+that drain for an
+`EVENT` pair, so the source's own connector class is never loaded, and the run
+injects the pair and attempt ids because neither is stored config. One
+consequence: the probes dispatch on the connector class
+(`ee/onyx/connectors/perm_sync_valid.py:_VALIDATOR_BY_CONNECTOR_CLASS`), so an
+event pair runs neither the source's `validate_perm_sync` nor its
+`validate_connector_settings`. Both pass silently rather than failing.
+
+A spec gets one `POST /webhook/<slug>` on the webhook server
+(`onyx/webhook_server/routes.py`), built at startup. The route exists whether
+or not the source is set up; what opens it is an active `EVENT` pair, because
+without one there is no ACL to attribute a document to
+([[#handshake-after-verification]] governs the order within it). A source's
+parser, verifier and responder are each contained: the parser and responder
+answer 400 and the verifier 401, because a 5xx makes a provider retry a body
+that will never parse. A delivery belongs to the active pair whose secret it verifies
+against, so each account of a source signs with its own; an unsigned source
+serves one pair and refuses a delivery when several are active. Single tenant only; the webhook server refuses to start under
+`MULTI_TENANT`.
+
+A handler is given the pair's decrypted credential JSON alongside the row
+(`onyx/connectors/event_inbox/credentials.py:pair_secrets`), so a provider
+that pushes a link rather than a body can fetch it. That fetch is why the
+claim session closes before any handler runs, and why a failed handler
+returns to the queue with backoff until `MAX_EVENT_ATTEMPTS`, then fails: a
+timeout is not a payload the next run will also reject. A claim whose index
+attempt was deleted is released for the same reason -- nothing else would
+ever settle it, and `claim_events` reads only PENDING rows. An attempt that
+ends `COMPLETED_WITH_ERRORS` completes the rows whose documents stored and
+retries the rest the same bounded way, by its `IndexAttemptError` rows.
+
+Every write of a connector for a registered event source stores `input_type`
+as `EVENT` whatever the caller sent
+(`onyx/db/connector.py:_settle_event_input_type`, called from both
+`create_connector` and `update_connector`), because the registry settles it
+and a client cannot know. A pair stored as `poll` would never drain its
+queue, and would look healthy doing it, whether it was created that way or
+edited into it.
 
 **Source gateways.** A source can put every remote call in one
 `SourceOperations` subclass in `<source>/source_operations.py`, which indexing,
@@ -155,14 +266,25 @@ downloaded file with
 ## Contracts and traps
 
 1. `slim-listing-raises-on-auth-failure` **A slim listing must raise on an auth
-   failure, never return empty.** The prune diff in
+   or fetch failure, never return a short or empty list.** The prune diff in
    `background/celery/tasks/pruning/tasks.py:connector_pruning_generator_task` has no minimum-count or
-   ratio check, so an empty listing deletes every document of the pair. Only an
-   exception aborts the prune. [[google-drive]] raises when a requested target
-   is visible to no user, for the same reason.
+   ratio check, because a user can delete most or all of a source. An empty
+   listing deletes every document of the pair. Only an exception or an
+   `EntityFailure` aborts the prune.
+   [[google-drive]] raises when a requested target is visible to no user.
+   SharePoint and Airtable pass `fail_on_error=True` on their prune listings,
+   so a site, drive, page set, base or table that perm sync or indexing skips
+   aborts the prune instead. SharePoint still skips a site or page set that
+   Graph refuses for good (403, 404, 423): it was unshared or locked, so the
+   prune deletes its documents. The file connector's prune listing
+   (`connectors/file/connector.py:LocalFileConnector.retrieve_all_slim_docs`) keeps the id
+   of a file that failed to process, and raises when the zip metadata that
+   sets document ids is unreadable.
 2. `slim-and-index-same-ids` **The slim listing must return the same id set as
    the indexing pass.** An id the slim pass omits is pruned. An id the main
-   pass never indexes leaves a row with `chunk_count IS NULL`. This applies to
+   pass never indexes leaves a row with `chunk_count IS NULL`, unless the
+   listing gives it no access and the source's doc sync skips it (Permission
+   fetching). This applies to
    `include_attachments` too: gate both passes on the flag
    (`backend/onyx/connectors/README.md`). The flag defaults to `False`, except
    on a connector that indexed attachments before it had the flag: its stored
@@ -187,13 +309,19 @@ downloaded file with
    `connectors/sharepoint/connector.py:SharepointConnectorCheckpoint` does.
 6. `honor-time-window` **Honor the `start` and `end` window.** A poll or
    checkpointed connector that ignores it re-reads everything or misses
-   changes. A slim listing that filters by the indexing start must set
+   changes. The event drain is the exception: its queue holds exactly the
+   reported changes. A slim listing that filters by the indexing start must set
    `slim_listing_honors_indexing_start`. Prune then lists only documents from
    that date, and deletes older ones
    (`connectors/interfaces.py:prune_listing_honors_indexing_start`). A dated
    listing omits unchanged folders, so
    `background/celery/tasks/pruning/tasks.py:_get_live_hierarchy_node_ids` keeps the hierarchy nodes
-   above each kept document.
+   above each kept document. A source filter with only day precision must
+   filter exact times on the client. IMAP `SEARCH SINCE/BEFORE` compares
+   only the date of `INTERNALDATE`, in the server's timezone.
+   `connectors/imap/connector.py:_fetch_email_ids_in_mailbox` searches one
+   extra day on each side, then keeps messages whose `INTERNALDATE` is in
+   `[start, end)`.
 7. `one-credential-path` **Pick one credential path.**
    `connectors/factory.py:instantiate_connector` calls `set_credentials_provider` for a `CredentialsConnector` and
    `load_credentials` for the others. A connector that implements the provider
@@ -246,6 +374,49 @@ downloaded file with
     goes through `web/src/lib/connectors/utils.ts:withoutFormOnlyFields`. A new
     call site that skips it fails validation, because typed configs use
     `extra="forbid"`.
+13. `handshake-after-verification` **A webhook handshake responder runs only
+    after the signature verifies.** A responder answers a provider's
+    endpoint-validation challenge with the shared secret applied to
+    caller-chosen input, so running it on an unverified request is a signing
+    oracle: ask for the secret over the exact message the verifier checks,
+    then replay the answer as a signature. `WebhookSourceSpec` offers no way
+    to reverse the order, and `onyx/webhook_server/routes.py` calls the
+    responder after `spec.verifier`. A provider that signs challenges
+    differently needs its own challenge verifier, not an earlier responder.
+14. `first-link-queues-parent-backfill` **The first link of a parent to a pair
+    is the only signal for its backfill.** A path that links such a node and
+    does not ask hides the parent: later runs find the link and queue
+    nothing. So `new_parent_backfill` is a required argument of
+    `backend/onyx/db/hierarchy.py:persist_hierarchy_nodes_for_cc_pair`, and
+    `connectors/factory.py:source_new_parent_backfill` builds it for a
+    `NewParentBackfillConnector` source. A caller passes None only when its
+    run and the update runs after it read the parent from the indexing
+    start: a first index, a run from the beginning, and the backfill of an
+    edit that goes from the indexing start to the window of the update runs
+    (`background/indexing/run_docfetching.py:_new_parent_backfill`). A
+    backfill of new parents passes None too, because it reads only linked
+    parents. An update run asks, and so does the backfill of an edit over a
+    part of the history (an earlier indexing start). The conversion of an
+    attempt's stubs asks as the attempt does. Pruning, the retry of failed
+    documents and the hierarchy fetch read no parent in full, so they ask
+    for every new parent.
+    A link shows a new parent only after one complete run has linked the
+    pair's parents. `ConnectorCredentialPair.hierarchy_nodes_linked` records
+    that, and the request reads it under the pair's row lock: docfetching
+    sets it when a run that is not a backfill reads to the end, and the
+    migration sets it for a pair that has a link and a successful index.
+    Without it, a pair from a version that stored no links (before March
+    2026) would backfill every parent on its first update. The connector
+    yields a parent's node only when the run can read the parent, and the
+    backfill run skips a parent that it cannot open: the request retries
+    until a run succeeds. The request ends when its attempt succeeds, also
+    for a parent that the attempt skipped. If that parent opens again while
+    its link is there (before a prune removes it), no run asks again, and its
+    older documents need a full re-index. The requests that the beat folds
+    into one attempt fail and retry as one.
+    The request takes the pair's row with FOR NO KEY UPDATE, because
+    two writers that hold the key share lock of their link inserts would
+    deadlock on FOR UPDATE.
 
 ---
 
@@ -256,12 +427,27 @@ downloaded file with
   `ConnectorMissingException` when a pair first runs, not at import.
 - **Stored configs that fail validation still run.** Rows written before typed
   configs may not conform, so `build_connector_kwargs` logs a warning and passes
-  them through. An upgrade does not break running pairs.
+  them through. An upgrade does not break running pairs. The exception is a
+  playground limit: a stored web pair in recursive mode, or with a sitemap
+  over the playground's page limit, stops at `WebConnector.__init__`
+  ([[rate-and-usage-limits]]).
 
 ---
 
 ## Known issues
 
+- **A model swap can lose pushed events.** `check_for_indexing` can run a
+  PRESENT and a FUTURE attempt for one pair, and both drain
+  `connector_event_inbox`. The claim is exclusive, so whichever attempt takes
+  a row indexes it into its own index alone and the other index never sees
+  that change. A polled source re-reads and recovers; a queue consumed once
+  does not. Unreachable while no source is registered. Resolve it before the
+  first one is: either scope the claim per index, or keep event pairs out of
+  the two-run path.
+- **A delete event leaves its document indexed.** A handler returns None for
+  a delete, so the row settles and nothing removes the document. An event
+  pair has no prune run either. Resolve it before a source that reports
+  deletes ships.
 - **`backend/onyx/connectors/README.md` lags the code.** It names `connectors/factory.py`
   for the source mapping (in `connectors/registry.py`) and omits configs and gateways.
   Do not follow it as the add-a-connector checklist; use the recipe below.
@@ -317,8 +503,8 @@ downloaded file with
   ([[#slim-listing-raises-on-auth-failure]]), a slim pass that differs from the
   index pass ([[#slim-and-index-same-ids]]), or a listing that honors the
   indexing start ([[#honor-time-window]]). To reproduce, delete one document at
-  the source and run `POST /api/manage/admin/cc-pair/{id}/prune` through the
-  frontend. Only that document must leave the index.
+  the source and select **Manage Index > Prune Docs Now** on the connector page
+  (`POST /api/manage/admin/cc-pair/{id}/prune`). Only that document must leave the index.
 - `investigate-unrepaired-failure` **Investigate a failed document that re-index never repairs.** Compare the
   failure's `document_id` with the indexed `Document.id`
   ([[#failure-id-is-document-id]]). A source-native id never matches.

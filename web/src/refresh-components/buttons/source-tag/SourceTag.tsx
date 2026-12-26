@@ -1,20 +1,9 @@
 "use client";
 
-import {
-  memo,
-  useState,
-  useMemo,
-  useCallback,
-  useRef,
-  useLayoutEffect,
-} from "react";
+import { memo, useState, useMemo, useCallback } from "react";
 import { cn } from "@opal/utils";
-import {
-  OverflowText,
-  Text,
-  Tooltip as OpalTooltip,
-  type TextFont,
-} from "@opal/components";
+import { useOverflow } from "@opal/hooks";
+import { Text, Tooltip as OpalTooltip, type TextFont } from "@opal/components";
 import {
   Tooltip,
   TooltipContent,
@@ -22,72 +11,13 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { SourceIcon } from "@/components/SourceIcon";
-import { WebResultIcon } from "@/components/WebResultIcon";
+import { WebResultIcon } from "@/refresh-components/WebResultIcon";
 import { ValidSources } from "@/lib/connectors/types/source";
 import SourceTagDetailsCard, {
   SourceInfo,
 } from "@/refresh-components/buttons/source-tag/SourceTagDetailsCard";
 
 export type { SourceInfo };
-
-// Variant-specific styles
-const sizeClasses = {
-  inlineCitation: {
-    container: "rounded-04 p-0.5 gap-0.5",
-  },
-  tag: {
-    container: "rounded-08 p-1 gap-1",
-  },
-  button: {
-    container: "rounded-08 h-9 min-w-9 p-2 gap-1",
-  },
-} as const;
-
-/**
- * Hook to detect if text content is truncated within its container.
- *
- * Compares scrollWidth vs clientWidth to determine if CSS truncation is active.
- * Re-checks on window resize and when the text content changes.
- *
- * @param text - The text content to monitor for truncation
- * @returns Object containing:
- *   - `isTruncated`: Whether the text is currently truncated
- *   - `textRef`: Ref to attach to the text container element
- *
- * @example
- * ```tsx
- * const { isTruncated, textRef } = useIsTruncated(displayName);
- * return (
- *   <span ref={textRef} className="truncate">
- *     {displayName}
- *   </span>
- * );
- * ```
- */
-function useIsTruncated(text: string) {
-  const [isTruncated, setIsTruncated] = useState(false);
-  const textRef = useRef<HTMLSpanElement>(null);
-
-  useLayoutEffect(() => {
-    function checkTruncation() {
-      if (textRef.current) {
-        setIsTruncated(
-          textRef.current.scrollWidth > textRef.current.clientWidth
-        );
-      }
-    }
-
-    const timeoutId = setTimeout(checkTruncation, 0);
-    window.addEventListener("resize", checkTruncation);
-
-    return () => {
-      clearTimeout(timeoutId);
-      window.removeEventListener("resize", checkTruncation);
-    };
-  }, [text]);
-
-  return { isTruncated, textRef };
-}
 
 /**
  * Generates a unique key for a source based on its icon type.
@@ -158,32 +88,43 @@ const IconStack = ({
   isQuery,
   isOpen,
   showDetailsCard,
-}: IconStackProps) => (
-  <div className="flex items-center -space-x-1.5">
-    {sources.slice(0, 3).map((source, index) => (
-      <div
-        key={source.id ?? `source-${index}`}
-        className={cn(
-          "relative flex items-center justify-center p-0.5 rounded-04",
-          !isQuery && "bg-background-tint-00",
-          "border transition-colors duration-150",
-          isOpen
-            ? "border-background-tint-inverted-03"
-            : "border-background-tint-02",
-          !showDetailsCard &&
-            !isQuery &&
-            "group-hover:border-background-tint-inverted-03"
-        )}
-        style={{ zIndex: sources.length - index }}
-      >
-        <SourceIconRenderer source={source} />
-      </div>
-    ))}
-  </div>
-);
+}: IconStackProps) => {
+  const icons: SourceInfo[] = [];
+  const seen = new Set<string>();
+  for (const source of sources) {
+    const key = getIconKey(source);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    icons.push(source);
+    if (icons.length === 3) break;
+  }
+  return (
+    <div className="flex items-center -space-x-1.5">
+      {icons.map((source, index) => (
+        <div
+          key={source.id ?? `source-${index}`}
+          className={cn(
+            "relative flex items-center justify-center p-0.5 rounded-04",
+            !isQuery && "bg-background-tint-00",
+            "border transition-colors duration-150",
+            isOpen
+              ? "border-background-tint-inverted-03"
+              : "border-background-tint-02",
+            !showDetailsCard &&
+              !isQuery &&
+              "group-hover:border-background-tint-inverted-03"
+          )}
+          style={{ zIndex: icons.length - index }}
+        >
+          <SourceIconRenderer source={source} />
+        </div>
+      ))}
+    </div>
+  );
+};
 
 /**
- * Shared text styling, computed from `inlineCitation` and `isOpen`. The color
+ * Shared text styling, computed from `isOpen`. The color
  * is a class on a wrapper so that hover classes on the wrapper can override it.
  */
 interface TextStyle {
@@ -199,7 +140,7 @@ interface QueryTextProps {
   displayName: string;
   tooltipText?: string;
   isTruncated: boolean;
-  textRef: React.RefObject<HTMLSpanElement | null>;
+  textRef: React.RefCallback<HTMLSpanElement>;
   textStyle: TextStyle;
 }
 
@@ -212,7 +153,7 @@ interface QueryTextProps {
  * - Clicking expands to full width
  *
  * **Expanded mode**:
- * - Text displays at full width using `OverflowText`
+ * - Text displays at full width, clamped with an overflow tooltip
  * - Provides its own overflow handling with tooltip
  *
  * @param props.expanded - Whether text is in expanded (full-width) mode
@@ -240,9 +181,9 @@ const QueryText = ({
           colorClass
         )}
       >
-        <OverflowText as="p" font={font} color="inherit">
+        <Text maxLines={1} overflowTooltip as="p" font={font} color="inherit">
           {displayName}
-        </OverflowText>
+        </Text>
       </div>
     );
   }
@@ -272,8 +213,8 @@ const QueryText = ({
  * Props for the SourceTag component.
  */
 export interface SourceTagProps {
-  /** Sizing variant: "inlineCitation" for compact in-text use, "button" for interactive contexts, "tag" (default) for standard display */
-  variant?: "inlineCitation" | "tag" | "button";
+  /** Sizing variant: "inlineCitation" for compact in-text use, "tag" (default) for standard display */
+  variant?: "inlineCitation" | "tag";
 
   /** Display name shown on the tag (e.g., "Google Drive", "Business Insider") */
   displayName: string;
@@ -293,14 +234,11 @@ export interface SourceTagProps {
   /** Additional CSS classes */
   className?: string;
 
-  /** When true, removes icon background and wraps displayName with OverflowText */
+  /** When true, removes icon background and clamps displayName with an overflow tooltip */
   isQuery?: boolean;
 
   /** When true, hides icon, removes background, shows bg-background-tint-02 on hover */
   isMore?: boolean;
-
-  /** When true, no details card, no background, tint-02 on hover */
-  toggleSource?: boolean;
 
   /** Tooltip text shown when query is truncated (defaults to displayName) */
   tooltipText?: string;
@@ -316,7 +254,7 @@ export interface SourceTagProps {
  * - Hovering opens a details card with source navigation
  *
  * **Inline Citation** (`variant="inlineCitation"`):
- * - Compact size for use within text content
+ * - A compact source title that sits on the text line
  * - Shows "+N" count for multiple sources
  *
  * **Query Mode** (`isQuery`):
@@ -326,10 +264,6 @@ export interface SourceTagProps {
  *
  * **More Mode** (`isMore`):
  * - Hides icons, shows only text
- * - No default background, shows tint on hover
- *
- * **Toggle Source** (`toggleSource`):
- * - No details card on hover
  * - No default background, shows tint on hover
  *
  * @example
@@ -365,7 +299,6 @@ const SourceTagInner = ({
   className,
   isQuery,
   isMore,
-  toggleSource,
   tooltipText,
 }: SourceTagProps) => {
   const inlineCitation = variant === "inlineCitation";
@@ -373,50 +306,32 @@ const SourceTagInner = ({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const { isTruncated, textRef } = useIsTruncated(displayName);
-
-  const uniqueSources = useMemo(
-    () =>
-      sources.filter(
-        (source, index, arr) =>
-          arr.findIndex((s) => getIconKey(s) === getIconKey(source)) === index
-      ),
-    [sources]
-  );
+  const [queryText, setQueryText] = useState<HTMLSpanElement | null>(null);
+  const isTruncated = useOverflow(queryText);
 
   const extraCount = sources.length - 1;
 
-  const size = variant;
-  const styles = sizeClasses[size];
-
-  // Shared text styling props
   const textStyle = useMemo<TextStyle>(
     () => ({
-      font: inlineCitation ? "figure-small-value" : "secondary-body",
-      colorClass: isOpen
-        ? "text-text-inverted-05"
-        : inlineCitation
-          ? "text-text-03"
-          : "text-text-04",
+      font: "secondary-body",
+      colorClass: isOpen ? "text-text-inverted-05" : "text-text-04",
     }),
-    [inlineCitation, isOpen]
+    [isOpen]
   );
 
-  // Cursor class based on mode and state
   const cursorClass = useMemo(() => {
     if (!isQuery) return "cursor-pointer";
     if (!isTruncated || expanded) return "cursor-default";
     return "cursor-pointer";
   }, [isQuery, isTruncated, expanded]);
 
-  // Background class based on mode and state
   const backgroundClass = useMemo(() => {
     if (isOpen) return "bg-background-tint-inverted-03";
-    if (isMore || toggleSource) return "hover:bg-background-tint-02";
+    if (isMore) return "hover:bg-background-tint-02";
     if (!showDetailsCard && !isQuery)
       return "bg-background-tint-02 hover:bg-background-tint-inverted-03";
     return "bg-background-tint-02";
-  }, [isOpen, isMore, toggleSource, showDetailsCard, isQuery]);
+  }, [isOpen, isMore, showDetailsCard, isQuery]);
 
   const handlePrev = useCallback(() => {
     setCurrentIndex((prev) => Math.max(0, prev - 1));
@@ -442,14 +357,36 @@ const SourceTagInner = ({
     onSourceClick?.();
   }, [isQuery, expanded, isTruncated, onSourceClick]);
 
-  const buttonContent = (
+  const buttonContent = inlineCitation ? (
+    <button
+      type="button"
+      className={cn(
+        "inline-flex max-w-full items-baseline align-baseline gap-1 rounded-full px-1.5 py-px",
+        "bg-background-tint-02 text-text-04 hover:bg-background-tint-03 hover:text-text-05",
+        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current cursor-pointer",
+        className
+      )}
+      onClick={handleClick}
+    >
+      <span className="inline-flex min-w-0 max-w-32">
+        <Text font="secondary-body" color="inherit" maxLines={1}>
+          {displayName}
+        </Text>
+      </span>
+      {extraCount > 0 && (
+        <Text font="secondary-body" color="inherit">
+          {`+${extraCount}`}
+        </Text>
+      )}
+    </button>
+  ) : (
     <button
       type="button"
       className={cn(
         "group inline-flex items-center transition-all duration-150",
         "appearance-none border-none",
         backgroundClass,
-        styles.container,
+        "rounded-08 p-1 gap-1",
         isQuery && "gap-0",
         isQuery && expanded && "w-full max-w-full min-w-0",
         cursorClass,
@@ -457,10 +394,9 @@ const SourceTagInner = ({
       )}
       onClick={handleClick}
     >
-      {/* Stacked icons container - only for tag variant */}
-      {!inlineCitation && !isMore && (
+      {!isMore && (
         <IconStack
-          sources={uniqueSources}
+          sources={sources}
           isQuery={isQuery}
           isOpen={isOpen}
           showDetailsCard={showDetailsCard}
@@ -469,8 +405,7 @@ const SourceTagInner = ({
 
       <div
         className={cn(
-          "flex items-baseline",
-          !inlineCitation && "pe-0.5",
+          "flex items-baseline pe-0.5",
           isQuery && expanded && "w-full max-w-full min-w-0"
         )}
       >
@@ -480,7 +415,7 @@ const SourceTagInner = ({
             displayName={displayName}
             tooltipText={tooltipText}
             isTruncated={isTruncated}
-            textRef={textRef}
+            textRef={setQueryText}
             textStyle={textStyle}
           />
         ) : (
@@ -499,25 +434,7 @@ const SourceTagInner = ({
           </span>
         )}
 
-        {/* Count - for inline citation */}
-        {inlineCitation && sources.length > 1 && (
-          <span
-            className={cn(
-              "transition-colors duration-150",
-              isOpen ? "text-text-inverted-05" : "text-text-03",
-              !showDetailsCard &&
-                !isQuery &&
-                "group-hover:text-text-inverted-05"
-            )}
-          >
-            <Text font="figure-small-value" color="inherit">
-              {`+${extraCount}`}
-            </Text>
-          </span>
-        )}
-
-        {/* URL - for tag variant */}
-        {!inlineCitation && displayUrl && (
+        {displayUrl && (
           <span
             className={cn(
               "max-w-40 truncate transition-colors duration-150",
@@ -536,7 +453,7 @@ const SourceTagInner = ({
     </button>
   );
 
-  if (!showDetailsCard || toggleSource) {
+  if (!showDetailsCard) {
     return buttonContent;
   }
 

@@ -44,6 +44,7 @@ from onyx.utils.fleet_telemetry import (
 )
 from onyx.utils.fleet_telemetry_collector import collect_snapshots
 from onyx.utils.platform_utils import is_running_in_container, is_running_in_kubernetes
+from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 from shared_configs.configs import MULTI_TENANT
 
 _MONITORING_SOFT_TIME_LIMIT = 60 * 5  # 5 minutes
@@ -88,7 +89,6 @@ def cloud_check_alembic() -> bool | None:
     tenant_ids: list[str] | list[None] = []
 
     try:
-        # map tenant_id to revision (or ALEMBIC_NULL_REVISION if the query fails)
         tenant_ids = get_all_tenant_ids()
         for tenant_id in tenant_ids:
             current_time = time.monotonic()
@@ -111,6 +111,7 @@ def cloud_check_alembic() -> bool | None:
 
             with get_session_with_shared_schema() as session:
                 try:
+                    # db-ops-outside-db: allow reads the alembic version of a tenant schema
                     result = session.execute(
                         text(f'SELECT * FROM "{tenant_id}".alembic_version LIMIT 1')  # noqa: S608
                     )
@@ -123,16 +124,13 @@ def cloud_check_alembic() -> bool | None:
                     task_logger.error(f"Tenant {tenant_id} has no revision!")
                     tenant_to_revision[tenant_id] = ALEMBIC_NULL_REVISION
 
-        # get the total count of each revision
         for v in tenant_to_revision.values():
             revision_counts[v] = revision_counts.get(v, 0) + 1
 
-        # error if any null revision tenants are found
         if ALEMBIC_NULL_REVISION in revision_counts:
             num_null_revisions = revision_counts[ALEMBIC_NULL_REVISION]
             raise ValueError(f"No revision was found for {num_null_revisions} tenants!")
 
-        # get the revision with the most counts
         sorted_revision_counts = sorted(
             revision_counts.items(), key=lambda item: item[1], reverse=True
         )
@@ -144,7 +142,6 @@ def cloud_check_alembic() -> bool | None:
 
         top_revision, _ = sorted_revision_counts[0]
 
-        # build a list of out of date tenants
         for k, v in tenant_to_revision.items():
             if v == top_revision:
                 continue
@@ -216,6 +213,7 @@ def monitor_celery_queues_helper(
     n_docfetching = celery_get_queue_length(
         OnyxCeleryQueues.CONNECTOR_DOC_FETCHING, r_celery
     )
+    n_docconversion = celery_get_queue_length(OnyxCeleryQueues.DOCCONVERSION, r_celery)
     n_docprocessing = celery_get_queue_length(OnyxCeleryQueues.DOCPROCESSING, r_celery)
     n_port = celery_get_queue_length(OnyxCeleryQueues.PORT, r_celery)
 
@@ -246,9 +244,6 @@ def monitor_celery_queues_helper(
     n_hierarchy_fetching = celery_get_queue_length(
         OnyxCeleryQueues.CONNECTOR_HIERARCHY_FETCHING, r_celery
     )
-    n_llm_model_update = celery_get_queue_length(
-        OnyxCeleryQueues.LLM_MODEL_UPDATE, r_celery
-    )
     n_checkpoint_cleanup = celery_get_queue_length(
         OnyxCeleryQueues.CHECKPOINT_CLEANUP, r_celery
     )
@@ -267,9 +262,15 @@ def monitor_celery_queues_helper(
     )
     n_monitoring = celery_get_queue_length(OnyxCeleryQueues.MONITORING, r_celery)
     n_sandbox = celery_get_queue_length(OnyxCeleryQueues.SANDBOX, r_celery)
+    n_chat_compaction = celery_get_queue_length(
+        OnyxCeleryQueues.CHAT_COMPACTION, r_celery
+    )
 
     n_docfetching_prefetched = celery_get_unacked_task_ids(
         OnyxCeleryQueues.CONNECTOR_DOC_FETCHING, r_celery
+    )
+    n_docconversion_prefetched = celery_get_unacked_task_ids(
+        OnyxCeleryQueues.DOCCONVERSION, r_celery
     )
     n_docprocessing_prefetched = celery_get_unacked_task_ids(
         OnyxCeleryQueues.DOCPROCESSING, r_celery
@@ -279,6 +280,8 @@ def monitor_celery_queues_helper(
         f"Queue lengths: celery={n_celery} "
         f"docfetching={n_docfetching} "
         f"docfetching_prefetched={len(n_docfetching_prefetched)} "
+        f"docconversion={n_docconversion} "
+        f"docconversion_prefetched={len(n_docconversion_prefetched)} "
         f"docprocessing={n_docprocessing} "
         f"docprocessing_prefetched={len(n_docprocessing_prefetched)} "
         f"port={n_port} "
@@ -293,7 +296,6 @@ def monitor_celery_queues_helper(
         f"external_group_sync={n_external_group_sync} "
         f"permissions_upsert={n_permissions_upsert} "
         f"hierarchy_fetching={n_hierarchy_fetching} "
-        f"llm_model_update={n_llm_model_update} "
         f"checkpoint_cleanup={n_checkpoint_cleanup} "
         f"index_attempt_cleanup={n_index_attempt_cleanup} "
         f"index_reclaim={n_index_reclaim} "
@@ -302,6 +304,7 @@ def monitor_celery_queues_helper(
         f"capability_checks_draft={n_capability_checks_draft} "
         f"monitoring={n_monitoring} "
         f"sandbox={n_sandbox} "
+        f"chat_compaction={n_chat_compaction} "
     )
     _report_queue_depths(r_celery)
 
@@ -359,7 +362,6 @@ def monitor_process_memory(self: Task, *, tenant_id: str) -> None:  # noqa: ARG0
     if MULTI_TENANT:
         return
 
-    # Skip memory monitoring if not in container
     if not is_running_in_container():
         return
 
@@ -369,10 +371,8 @@ def monitor_process_memory(self: Task, *, tenant_id: str) -> None:  # noqa: ARG0
         return
 
     try:
-        # Get all supervisor-managed processes
         supervisor_processes: dict[int, str] = {}
 
-        # Map cmd line elements to more readable process names
         process_type_mapping = {
             "--hostname=primary": "primary",
             "--hostname=light": "light",
@@ -383,13 +383,11 @@ def monitor_process_memory(self: Task, *, tenant_id: str) -> None:  # noqa: ARG0
             "slack/listener.py": "slack",
         }
 
-        # Find all python processes that are likely celery workers
         for proc in psutil.process_iter():
             cmdline = _get_cmdline_for_process(proc)
             if not cmdline:
                 continue
 
-            # Match supervisor-managed processes
             for process_name, process_type in process_type_mapping.items():
                 if process_name in cmdline:
                     if process_type in supervisor_processes.values():
@@ -406,7 +404,6 @@ def monitor_process_memory(self: Task, *, tenant_id: str) -> None:  # noqa: ARG0
                 f"Missing processes: {set(process_type_mapping.keys()).symmetric_difference(supervisor_processes.values())}"
             )
 
-        # Log memory usage for each process
         for pid, process_type in supervisor_processes.items():
             try:
                 emit_process_memory(pid, process_type, {})
@@ -461,9 +458,6 @@ def cloud_monitor_celery_pidbox(
         )
         num_deleted += 1
 
-    # Enable later in case we want some aggregate metrics
-    # task_logger.info(f"Deleted idle pidbox: pidbox={key_str}")
-
 
 """OpenSearch resource health"""
 
@@ -475,6 +469,12 @@ def cloud_monitor_celery_pidbox(
 )
 def monitor_opensearch_resources(*, tenant_id: str | None = None) -> None:  # noqa: ARG001
     refresh_resource_health()
+    try:
+        fetch_ee_implementation_or_noop(
+            "onyx.utils.opensearch_notifications", "notify_admins_of_cluster_issues"
+        )()
+    except Exception:
+        task_logger.exception("Unable to notify admins of OpenSearch cluster issues")
 
 
 @shared_task(

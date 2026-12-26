@@ -1,187 +1,534 @@
 "use client";
 
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
-import { useState } from "react";
+import { useDeferredValue, useState } from "react";
 import { useTranslations } from "next-intl";
-import useSWR from "swr";
 import {
   Button,
-  Card,
   CopyButton,
-  MessageCard,
   InputSwitch,
+  SelectCard,
   Text,
+  useCreateModal,
 } from "@opal/components";
-import { SvgPlus, SvgSettings, SvgTrash } from "@opal/icons";
-import SvgNoResult from "@opal/illustrations/no-result";
+import { Hoverable } from "@opal/core";
+import { useSearchableGrid } from "@opal/hooks";
+import { GridSearchInput, SearchableListBody } from "@/lib/common/components";
+import StrandedUsersCard from "@/sections/sso/StrandedUsersCard";
+import {
+  SvgAlertTriangle,
+  SvgPlus,
+  SvgPlay,
+  SvgSettings,
+  SvgTrash,
+} from "@opal/icons";
 import {
   ConfirmationModalLayout,
   ContentAction,
-  IllustrationContent,
+  InputPadder,
   Section,
   SettingsLayouts,
   toast,
 } from "@opal/layouts";
-import { cn } from "@opal/utils";
+import { escapeMarkdown, markdown, richNodes } from "@opal/utils";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
-import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
+import { FetchError } from "@/lib/fetcher";
 import { useSettings } from "@/lib/settings/hooks";
 import { Tier } from "@/lib/tiers/types";
-import type {
-  SSOProviderHandoffResponse,
-  SSOProviderResponse,
-} from "@/lib/sso/types";
+import type { SSOProviderResponse } from "@/lib/sso/types";
 import { tierAtLeast } from "@/lib/tiers/utils";
-import { deleteSSOProvider, setSSOProviderEnabled } from "@/lib/sso/svc";
+import {
+  useLoadSSOProviderHandoff,
+  useSSOProviderHandoff,
+  useSSOProviderEnabledLock,
+  useSSOProviders,
+  useSSOSignInLocks,
+} from "@/lib/sso/hooks";
+import {
+  deleteSSOProvider,
+  setSSOProviderEnabled,
+  startSSOProviderSignInTest,
+} from "@/lib/sso/svc";
 import { SSO_PROVIDER_DETAILS } from "@/lib/sso/utils";
-import { SWR_KEYS } from "@/lib/swr-keys";
-import { useCreateModal } from "@opal/components";
 import { SSOProviderModal } from "@/sections/modals/sso/SSOProviderModal";
 
 const route = ADMIN_ROUTES.SSO_PROVIDERS;
 
 interface ShellProps {
   children: React.ReactNode;
+  /** The search field, under the title. */
+  search?: React.ReactNode;
   onAddProvider: () => void;
   addGated?: boolean;
   loading?: boolean;
+  /** Why the providers did not load. The body then shows the error state. */
+  error?: string | false;
 }
 
-function Shell({ children, onAddProvider, addGated, loading }: ShellProps) {
+function Shell({
+  children,
+  search,
+  onAddProvider,
+  addGated,
+  loading,
+  error = false,
+}: ShellProps) {
   const t = useTranslations("admin.ssoProviders");
   const adminRouteTitle = useAdminRouteTitle();
 
   return (
-    <SettingsLayouts.Root loading={loading}>
+    <SettingsLayouts.Root loading={loading} error={error}>
       <SettingsLayouts.Header
         icon={route.icon}
         title={adminRouteTitle(route)}
         description={t("page.description")}
-        divider
         actions={[
           <Button
             key="primary"
             icon={SvgPlus}
             onClick={onAddProvider}
-            disabled={addGated}
+            // Disabled until the providers load: the gate is not known.
+            disabled={loading || !!error || addGated}
             tooltip={addGated ? t("addProvider.gatedTooltip") : undefined}
           >
             {t("addProvider.button.label")}
           </Button>,
         ]}
-      />
+      >
+        {search}
+      </SettingsLayouts.Header>
       <SettingsLayouts.Body>{children}</SettingsLayouts.Body>
     </SettingsLayouts.Root>
   );
 }
 
+interface SSOProviderCardProps {
+  provider: SSOProviderResponse;
+}
+
+interface SSOProviderUsersProps {
+  provider: SSOProviderResponse;
+}
+
+/**
+ * The users a provider strands when it is turned off, for the confirmation's
+ * body: it is their only enabled provider, so they cannot sign in.
+ * Rendered only while its modal is open, so it fetches on open.
+ */
+function SSOProviderStrandedUsers({ provider }: SSOProviderUsersProps) {
+  const t = useTranslations("admin.ssoProviders.modals.disableProvider");
+  const { data: handoff } = useSSOProviderHandoff(provider.id);
+
+  // The modal opens only after the check loads the users.
+  if (!handoff) return null;
+  if (handoff.stranded_user_emails.length === 0) {
+    return (
+      <InputPadder>
+        <Text as="p" color="text-03">
+          {t("noneStranded")}
+        </Text>
+      </InputPadder>
+    );
+  }
+  return (
+    <StrandedUsersCard
+      emails={handoff.stranded_user_emails}
+      title={t("stranded.title", {
+        count: handoff.stranded_user_emails.length,
+      })}
+      description={t("stranded.description")}
+    />
+  );
+}
+
+/** One provider: its switch, its settings modal and its confirmations. */
+function SSOProviderCard({ provider }: SSOProviderCardProps) {
+  const t = useTranslations("admin.ssoProviders");
+  const { mutate: mutateProviders } = useSSOProviders();
+  const { mutate: mutateSignInLocks } = useSSOSignInLocks();
+  // Each switch lock depends on which providers are on.
+  const mutate = () => Promise.all([mutateProviders(), mutateSignInLocks()]);
+  const editModal = useCreateModal();
+  const deleteModal = useCreateModal();
+  // Warns before the switch turns the provider off.
+  const disableModal = useCreateModal();
+  // The switch shows the value being saved at once, and goes back if the
+  // save fails. `null` when no save runs.
+  const [savingEnabled, setSavingEnabled] = useState<boolean | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  // The check for stranded users that runs before the provider goes off.
+  const [checkingStranded, setCheckingStranded] = useState(false);
+  const loadHandoff = useLoadSSOProviderHandoff();
+  const isPending = savingEnabled !== null || deleting || checkingStranded;
+  // Fetched only while the delete confirmation is open. A delete does not
+  // wait for it: it only adds the note about renamed users.
+  const { data: handoff } = useSSOProviderHandoff(
+    deleteModal.isOpen ? provider.id : null
+  );
+  const renamedUsers = handoff?.renamed_users ?? 0;
+  const enabledLock = useSSOProviderEnabledLock(provider);
+  const lockTooltips = {
+    lastSignIn: markdown(t("lastSignInTooltip")),
+    selfLockout: t("selfLockoutTooltip"),
+    adminLockout: t("adminLockoutTooltip"),
+    tier: t("addProvider.gatedTooltip"),
+  };
+  // The card keeps its hover look while one of its modals is open.
+  const modalOpen =
+    editModal.isOpen || deleteModal.isOpen || disableModal.isOpen;
+
+  function showError(error: unknown) {
+    toast.error(
+      error instanceof Error ? error.message : t("toasts.unexpectedError")
+    );
+  }
+
+  async function handleEnabledChange(enabled: boolean): Promise<void> {
+    // A flip made while a save runs is ignored: two enable writes must not
+    // land out of order.
+    if (isPending) return;
+    await saveEnabled(enabled);
+  }
+
+  async function saveEnabled(enabled: boolean): Promise<void> {
+    setSavingEnabled(enabled);
+    try {
+      await setSSOProviderEnabled(provider.id, enabled);
+      await mutate();
+    } catch (error) {
+      showError(error);
+    } finally {
+      setSavingEnabled(null);
+    }
+  }
+
+  // Turning off strands the users who have no other provider. The warning
+  // shows only when there are such users. A failed check changes nothing.
+  async function handleTurnOff(): Promise<void> {
+    if (isPending) return;
+    setCheckingStranded(true);
+    let strandedUsers: number;
+    try {
+      const handoff = await loadHandoff(provider.id);
+      if (!handoff) throw new Error(t("toasts.strandedCheckFailed"));
+      strandedUsers = handoff.stranded_user_emails.length;
+    } catch {
+      toast.error(t("toasts.strandedCheckFailed"));
+      return;
+    } finally {
+      setCheckingStranded(false);
+    }
+    if (strandedUsers === 0) await saveEnabled(false);
+    else disableModal.toggle(true);
+  }
+
+  // The popup opens in the click, before the request: a browser blocks a
+  // window that opens after an await.
+  async function handleSignInTest(): Promise<void> {
+    const popup = window.open(
+      "about:blank",
+      "sso-sign-in-test",
+      "popup,width=520,height=720"
+    );
+    if (!popup) {
+      toast.error(t("toasts.popupBlocked"));
+      return;
+    }
+    // The provider's page must not get a handle on this admin page.
+    popup.opener = null;
+    try {
+      const url = new URL(await startSSOProviderSignInTest(provider.id));
+      // The URL comes from the provider's settings. Another scheme, such as
+      // javascript:, would run in this origin.
+      if (url.protocol !== "https:" && url.protocol !== "http:") {
+        throw new Error(t("toasts.unexpectedError"));
+      }
+      popup.location.href = url.href;
+    } catch (error) {
+      popup.close();
+      showError(error);
+    }
+  }
+
+  async function handleDelete(): Promise<void> {
+    setDeleting(true);
+    try {
+      await deleteSSOProvider(provider.id);
+      await mutate();
+      deleteModal.toggle(false);
+    } catch (error) {
+      showError(error);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <>
+      <editModal.Provider>
+        <SSOProviderModal
+          provider={provider}
+          onSaved={async () => {
+            await mutate();
+          }}
+        />
+      </editModal.Provider>
+
+      <deleteModal.Provider>
+        <ConfirmationModalLayout
+          padding={2}
+          gap={0}
+          icon={SvgTrash}
+          title={markdown(
+            t("modals.deleteProvider.title", {
+              name: escapeMarkdown(provider.display_name),
+            })
+          )}
+          submit={
+            <Button
+              variant="danger"
+              disabled={deleting}
+              onClick={() => {
+                void handleDelete();
+              }}
+            >
+              {t("modals.deleteProvider.submit.label")}
+            </Button>
+          }
+        >
+          <InputPadder>
+            <Section gap={2} alignItems="stretch" height="fit">
+              <Text as="p" color="text-03">
+                {t("modals.deleteProvider.description")}
+              </Text>
+              {renamedUsers > 0 && (
+                <Text as="p" color="text-03">
+                  {markdown(
+                    t("modals.deleteProvider.renamedUsers", {
+                      count: renamedUsers,
+                    })
+                  )}
+                </Text>
+              )}
+            </Section>
+          </InputPadder>
+        </ConfirmationModalLayout>
+      </deleteModal.Provider>
+
+      <disableModal.Provider>
+        <ConfirmationModalLayout
+          padding={2}
+          gap={0}
+          icon={SvgAlertTriangle}
+          title={markdown(
+            t("modals.disableProvider.title", {
+              name: escapeMarkdown(provider.display_name),
+            })
+          )}
+          submit={
+            <Button
+              variant="danger"
+              onClick={() => {
+                disableModal.toggle(false);
+                void handleEnabledChange(false);
+              }}
+            >
+              {t("modals.disableProvider.submit.label")}
+            </Button>
+          }
+        >
+          <SSOProviderStrandedUsers provider={provider} />
+        </ConfirmationModalLayout>
+      </disableModal.Provider>
+
+      <Hoverable.Root
+        group="SSOProviderCard"
+        interaction={modalOpen ? "hover" : "rest"}
+      >
+        <SelectCard
+          state="filled"
+          interaction={modalOpen ? "hover" : undefined}
+          padding={2}
+          rounding={4}
+          aria-label={provider.display_name}
+          // Lets the search field find the first card to focus.
+          data-sso-provider-card=""
+          onClick={() => editModal.toggle(true)}
+        >
+          <ContentAction
+            font="main-ui-action"
+            icon={SSO_PROVIDER_DETAILS[provider.provider_type].icon}
+            title={provider.display_name}
+            suffix={SSO_PROVIDER_DETAILS[provider.provider_type].label}
+            // The copy button is beside the URI that it copies.
+            description={richNodes(
+              <Section
+                flexDirection="row"
+                justifyContent="start"
+                width="fit"
+                height="fit"
+                gap={1}
+              >
+                <Text font="secondary-body" color="inherit" maxLines={1}>
+                  {provider.redirect_uri}
+                </Text>
+                <CopyButton
+                  size="xs"
+                  tooltip={t("copyRedirectUri.tooltip")}
+                  disabled={isPending}
+                  getCopyText={() => provider.redirect_uri}
+                />
+              </Section>
+            )}
+            titleMaxLines={1}
+            padding={2}
+            rightChildren={
+              <Section width="fit" height="fit" alignItems="end" gap={0}>
+                <Section
+                  // In line with the title, 0.5rem inside the card.
+                  flexDirection="row"
+                  width="fit"
+                  height="fit"
+                  padding={2}
+                >
+                  <InputSwitch
+                    checked={savingEnabled ?? provider.enabled}
+                    loading={savingEnabled !== null || checkingStranded}
+                    disabled={enabledLock !== null}
+                    tooltip={
+                      enabledLock ? lockTooltips[enabledLock] : undefined
+                    }
+                    onClick={(event) => event.stopPropagation()}
+                    onCheckedChange={(enabled) => {
+                      // Turning off needs a confirmation: users lose this
+                      // way to sign in.
+                      if (enabled) void handleEnabledChange(true);
+                      else void handleTurnOff();
+                    }}
+                  />
+                </Section>
+                <Section
+                  flexDirection="row"
+                  justifyContent="end"
+                  width="fit"
+                  height="fit"
+                  gap={0}
+                >
+                  <Hoverable.Item
+                    group="SSOProviderCard"
+                    variant="appear-on-hover"
+                  >
+                    <Button
+                      icon={SvgTrash}
+                      prominence="tertiary"
+                      // An enabled provider cannot be deleted: turn it off
+                      // first.
+                      tooltip={
+                        provider.enabled
+                          ? t("deleteProvider.enabledTooltip")
+                          : t("deleteProvider.tooltip")
+                      }
+                      disabled={isPending || provider.enabled}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        deleteModal.toggle(true);
+                      }}
+                    />
+                  </Hoverable.Item>
+                  {/* SAML sign-in has its own flow, with no test. */}
+                  {provider.provider_type !== "SAML" && (
+                    <Hoverable.Item
+                      group="SSOProviderCard"
+                      variant="appear-on-hover"
+                    >
+                      <Button
+                        icon={SvgPlay}
+                        prominence="tertiary"
+                        tooltip={
+                          provider.enabled
+                            ? t("testProvider.tooltip")
+                            : t("testProvider.disabledTooltip")
+                        }
+                        disabled={isPending || !provider.enabled}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void handleSignInTest();
+                        }}
+                      />
+                    </Hoverable.Item>
+                  )}
+                  <Button
+                    icon={SvgSettings}
+                    prominence="tertiary"
+                    // Does what a click on the card does, so the card is the
+                    // tab stop.
+                    tabIndex={-1}
+                    tooltip={t("editProvider.tooltip")}
+                    disabled={isPending}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      editModal.toggle(true);
+                    }}
+                  />
+                </Section>
+              </Section>
+            }
+          />
+        </SelectCard>
+      </Hoverable.Root>
+    </>
+  );
+}
+
 export default function SSOProvidersPage() {
   const t = useTranslations("admin.ssoProviders");
-  const [editProvider, setEditProvider] = useState<SSOProviderResponse | null>(
-    null
-  );
-  const [pendingProviderId, setPendingProviderId] = useState<number | null>(
-    null
-  );
-  const [deleteTarget, setDeleteTarget] = useState<SSOProviderResponse | null>(
-    null
-  );
-  const setupModal = useCreateModal();
-  const deleteModal = useCreateModal();
+  const createModal = useCreateModal();
   const settings = useSettings();
   const {
     data: providers,
     error,
     isLoading,
-    mutate,
-  } = useSWR<SSOProviderResponse[]>(
-    SWR_KEYS.adminSsoProviders,
-    errorHandlingFetcher
-  );
-  // Counts for the delete confirmation, fetched only while a target is picked.
-  const {
-    data: handoff,
-    error: handoffError,
-    isLoading: handoffLoading,
-  } = useSWR<SSOProviderHandoffResponse>(
-    deleteTarget ? SWR_KEYS.adminSsoProviderHandoff(deleteTarget.id) : null,
-    errorHandlingFetcher
-  );
+    mutate: mutateProviders,
+  } = useSSOProviders();
+  const { mutate: mutateSignInLocks } = useSSOSignInLocks();
+  // Each switch lock depends on which providers are on.
+  const mutate = () => Promise.all([mutateProviders(), mutateSignInLocks()]);
 
-  // Mirrors the backend gate: below Business, adding is blocked only while
+  // Mirrors the backend gate: below Enterprise, adding is blocked only while
   // another provider is enabled (new providers are created enabled).
   const addGated =
-    !tierAtLeast(settings?.tier, Tier.BUSINESS) &&
+    !tierAtLeast(settings?.tier, Tier.ENTERPRISE) &&
     Boolean(providers?.some((provider) => provider.enabled));
 
+  const [rawQuery, setQuery] = useState("");
+  const query = useDeferredValue(rawQuery).trim().toLowerCase();
+  const search = useSearchableGrid({
+    query: rawQuery,
+    setQuery,
+    itemSelector: "[data-sso-provider-card]",
+  });
+  const { gridRef } = search;
+  // A provider matches on its names, its type, its redirect URI or one of its
+  // email domains.
+  const visibleProviders = (providers ?? []).filter((provider) =>
+    [
+      provider.display_name,
+      provider.name,
+      SSO_PROVIDER_DETAILS[provider.provider_type].label,
+      provider.redirect_uri,
+      ...provider.allowed_email_domains,
+    ].some((text) => text.toLowerCase().includes(query))
+  );
+
   function openCreateModal() {
-    setEditProvider(null);
-    setupModal.toggle(true);
+    createModal.toggle(true);
   }
 
-  function openEditModal(provider: SSOProviderResponse) {
-    setEditProvider(provider);
-    setupModal.toggle(true);
-  }
-
-  async function handleEnabledChange(
-    provider: SSOProviderResponse,
-    enabled: boolean
-  ): Promise<void> {
-    setPendingProviderId(provider.id);
-
-    try {
-      await setSSOProviderEnabled(provider.id, enabled);
-      await mutate();
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : t("toasts.unexpectedError")
-      );
-    } finally {
-      setPendingProviderId(null);
-    }
-  }
-
-  function openDeleteModal(provider: SSOProviderResponse) {
-    setDeleteTarget(provider);
-    deleteModal.toggle(true);
-  }
-
-  async function handleDelete(provider: SSOProviderResponse): Promise<void> {
-    setPendingProviderId(provider.id);
-
-    try {
-      await deleteSSOProvider(provider.id);
-      await mutate();
-      deleteModal.toggle(false);
-      toast.success(
-        t("toasts.providerDeleted", { name: provider.display_name })
-      );
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : t("toasts.unexpectedError")
-      );
-    } finally {
-      setPendingProviderId(null);
-    }
-  }
-
-  if (error) {
-    const detail =
-      error instanceof FetchError && typeof error.info?.detail === "string"
-        ? error.info.detail
-        : error.message;
-
-    return (
-      <Shell onAddProvider={openCreateModal} addGated={addGated}>
-        <MessageCard
-          variant="error"
-          title={t("loadError.title")}
-          description={detail ?? t("loadError.description")}
-        />
-      </Shell>
-    );
-  }
+  // The backend's reason where it gives one.
+  const errorDetail =
+    error instanceof FetchError && typeof error.info?.detail === "string"
+      ? error.info.detail
+      : t("loadError.description");
 
   return (
     <>
@@ -189,140 +536,38 @@ export default function SSOProvidersPage() {
         onAddProvider={openCreateModal}
         addGated={addGated}
         loading={isLoading}
-      >
-        {!providers?.length ? (
-          <IllustrationContent
-            illustration={SvgNoResult}
-            title={t("empty.title")}
-            description={t("empty.description")}
+        error={error ? errorDetail : false}
+        search={
+          <GridSearchInput
+            search={search}
+            value={rawQuery}
+            onChange={setQuery}
+            item={t("search.item")}
           />
-        ) : (
-          <div className={cn("flex w-full flex-col gap-2")}>
-            {providers.map((provider) => {
-              const isPending = pendingProviderId === provider.id;
-
-              return (
-                <Card key={provider.id} border="solid" rounding={4}>
-                  <ContentAction
-                    icon={SSO_PROVIDER_DETAILS[provider.provider_type].icon}
-                    title={provider.display_name}
-                    suffix={SSO_PROVIDER_DETAILS[provider.provider_type].label}
-                    description={provider.redirect_uri}
-                    sizePreset="main-ui"
-                    variant="section"
-                    padding={1}
-                    rightChildren={
-                      <div
-                        className={cn(
-                          "flex h-full items-center gap-2 self-center"
-                        )}
-                      >
-                        <CopyButton
-                          size="sm"
-                          tooltip={t("copyRedirectUri.tooltip")}
-                          disabled={isPending}
-                          getCopyText={() => provider.redirect_uri}
-                        />
-                        <InputSwitch
-                          checked={provider.enabled}
-                          disabled={isPending}
-                          onCheckedChange={(enabled) => {
-                            void handleEnabledChange(provider, enabled);
-                          }}
-                        />
-                        <Button
-                          icon={SvgSettings}
-                          prominence="tertiary"
-                          size="sm"
-                          tooltip={t("editProvider.tooltip")}
-                          disabled={isPending}
-                          onClick={() => {
-                            openEditModal(provider);
-                          }}
-                        />
-                        <Button
-                          icon={SvgTrash}
-                          prominence="tertiary"
-                          size="sm"
-                          tooltip={t("deleteProvider.tooltip")}
-                          disabled={isPending}
-                          onClick={() => {
-                            openDeleteModal(provider);
-                          }}
-                        />
-                      </div>
-                    }
-                  />
-                </Card>
-              );
-            })}
-          </div>
-        )}
+        }
+      >
+        <SearchableListBody
+          query={rawQuery}
+          hasMatches={visibleProviders.length > 0}
+          item={t("search.item")}
+          emptyDescription={t("empty.description")}
+        >
+          <Section ref={gridRef} gap={2} alignItems="stretch" height="fit">
+            {visibleProviders.map((provider) => (
+              <SSOProviderCard key={provider.id} provider={provider} />
+            ))}
+          </Section>
+        </SearchableListBody>
       </Shell>
 
-      <setupModal.Provider>
+      <createModal.Provider>
         <SSOProviderModal
-          provider={editProvider}
+          provider={null}
           onSaved={async () => {
             await mutate();
           }}
         />
-      </setupModal.Provider>
-
-      {deleteTarget && (
-        <deleteModal.Provider>
-          <ConfirmationModalLayout
-            icon={SvgTrash}
-            title={t("modals.deleteProvider.title", {
-              name: deleteTarget.display_name,
-            })}
-            submit={
-              <Button
-                variant="danger"
-                disabled={pendingProviderId === deleteTarget.id || !handoff}
-                onClick={() => {
-                  void handleDelete(deleteTarget);
-                }}
-              >
-                {t("modals.deleteProvider.submit.label")}
-              </Button>
-            }
-          >
-            <Section gap={2} alignItems="start">
-              <Text as="p" color="text-03">
-                {t("modals.deleteProvider.description", {
-                  name: deleteTarget.display_name,
-                })}
-              </Text>
-              {handoffLoading && (
-                <Text as="p" color="text-03">
-                  {t("modals.deleteProvider.countsLoading")}
-                </Text>
-              )}
-              {handoffError && (
-                <Text as="p" color="text-03">
-                  {t("modals.deleteProvider.countsError")}
-                </Text>
-              )}
-              {handoff && (
-                <Text as="p" color="text-03">
-                  {t("modals.deleteProvider.linkedUsers", {
-                    count: handoff.linked_users,
-                    name: deleteTarget.display_name,
-                  })}
-                </Text>
-              )}
-              {handoff && handoff.renamed_users > 0 && (
-                <Text as="p" color="text-03">
-                  {t("modals.deleteProvider.renamedUsers", {
-                    count: handoff.renamed_users,
-                  })}
-                </Text>
-              )}
-            </Section>
-          </ConfirmationModalLayout>
-        </deleteModal.Provider>
-      )}
+      </createModal.Provider>
     </>
   );
 }

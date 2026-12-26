@@ -2,7 +2,6 @@ name: Model Server Tests
 
 on:
   schedule:
-    # This cron expression runs the job daily at 16:00 UTC (9am PT)
     - cron: "0 16 * * *"
   workflow_dispatch:
 
@@ -10,12 +9,10 @@ permissions:
   contents: read
 
 env:
-  # Bedrock
   AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
   AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
   AWS_REGION_NAME: ${{ vars.AWS_REGION_NAME }}
 
-  # API keys for testing
   COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
   OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
   AZURE_API_KEY: ${{ secrets.AZURE_API_KEY }}
@@ -44,6 +41,7 @@ jobs:
       - name: Setup Python and Install Dependencies
         uses: ./.github/actions/setup-python-and-install-dependencies
         with:
+          cache: branch
           requirements: |
             backend/requirements/default.txt
             backend/requirements/dev.txt
@@ -78,15 +76,6 @@ jobs:
         run: |
           py.test -o junit_family=xunit2 -xv --ff backend/tests/daily/embedding
 
-      - name: Alert on Failure
-        if: failure() && github.event_name == 'schedule'
-        uses: ./.github/actions/slack-notify
-        with:
-          webhook-url: ${{ secrets.SLACK_WEBHOOK }}
-          failed-jobs: model-check
-          title: "🚨 Scheduled Model Tests failed!"
-          ref-name: ${{ github.ref_name }}
-
       - name: Dump all-container logs (optional)
         if: always()
         run: |
@@ -99,3 +88,26 @@ jobs:
         with:
           name: docker-all-logs
           path: ${{ github.workspace }}/docker-compose.log
+
+  notify-slack:
+    needs: [model-check]
+    if: "!cancelled() && github.event_name == 'schedule'"
+    runs-on: ubuntu-slim
+    environment: ci-protected
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Send Slack alert
+        uses: ./.github/actions/test-run-alert
+        with:
+          github-token: ${{ github.token }}
+          webhook-url: ${{ secrets.SLACK_WEBHOOK }}
+          needs: ${{ toJSON(needs) }}
+          name: "Scheduled Model Tests"

@@ -42,11 +42,6 @@ def _identity(ip: str = "10.0.0.1") -> SandboxIdentity:
     )
 
 
-# ---------------------------------------------------------------------------
-# resolve_sandbox — pod IP → sandbox + user (no session lookup)
-# ---------------------------------------------------------------------------
-
-
 def test_resolve_sandbox_happy_path(monkeypatch: pytest.MonkeyPatch) -> None:
     sandbox_user_id = uuid4()
     stub = _StubSession([sandbox_user_id])
@@ -63,8 +58,8 @@ def test_resolve_sandbox_happy_path(monkeypatch: pytest.MonkeyPatch) -> None:
     # Tenant must be threaded into the DB factory for the per-tenant session.
     assert sandbox.tenant_id == "public"
     assert factory.last_tenant_id == "public"
-    # Only the sandbox-user query runs here; session lookup is deferred to
-    # resolve_session_by_id() so non-gated traffic avoids an extra round-trip.
+    # Only the sandbox-user query runs here; the chat lookup is deferred to
+    # resolve_chat_session() so non-gated traffic avoids an extra round-trip.
     assert stub.scalar_calls == 1
 
 
@@ -95,34 +90,6 @@ def test_resolve_sandbox_missing_sandbox_row_returns_none(
     assert stub.scalar_calls == 1
 
 
-# ---------------------------------------------------------------------------
-# resolve_session_by_id — validate the in-band tag against its owner
-# ---------------------------------------------------------------------------
-
-
-def test_resolve_session_by_id_propagates_scalar(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Pin both the verified (id returned) and unverified (None) cases so a
-    change like wrapping the scalar in a default would fail here."""
-    found_id = uuid4()
-    stub = _StubSession([found_id, None])
-    factory = _factory(stub)
-    monkeypatch.setattr(identity_mod, "get_session_with_tenant", factory)
-    resolver = IdentityResolver(ip_lookup=StaticLookup({}))
-
-    assert resolver.resolve_session_by_id(found_id, uuid4(), "public") == found_id
-    assert resolver.resolve_session_by_id(uuid4(), uuid4(), "public") is None
-    assert factory.last_tenant_id == "public"
-    assert stub.scalar_calls == 2
-
-
-# ---------------------------------------------------------------------------
-# `with_session` / `without_session` round-trip (the credential-injection seam
-# unpacks the SessionContext back to a ResolvedSandbox on ASK→APPROVED).
-# ---------------------------------------------------------------------------
-
-
 def test_with_session_then_without_session_round_trips() -> None:
     """A regression that drops any field would silently break ASK→APPROVED
     credential injection, where resolvers key off `sandbox_id` and `user_id`."""
@@ -135,7 +102,7 @@ def test_with_session_then_without_session_round_trips() -> None:
     )
     session_id = uuid4()
 
-    assert sandbox.with_session(session_id).without_session() == sandbox
+    assert sandbox.with_session(session_id, uuid4()).without_session() == sandbox
 
 
 @pytest.mark.parametrize(

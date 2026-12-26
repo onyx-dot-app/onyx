@@ -68,9 +68,7 @@ PORTAL_INFO_PATH = "/integrations/v1/me"
 USERS_PATH = "/settings/users/2026-09"
 PERMITTED_USERS_PATH = "/resource-permissions/v3/permitted-users"
 VIEW_ACTION = "crm-object:VIEW"
-# The batch association read reports a record with no links as an error.
 NO_ASSOCIATIONS_SUBCATEGORY = "crm.associations.NO_ASSOCIATIONS_FOUND"
-# The SDK calls' paths, for error details.
 _OBJECTS_PATH = "/crm/v3/objects"
 _ASSOCIATIONS_PATH = "/crm/v4/associations"
 CREDENTIAL_ACCESS_TOKEN = "hubspot_access_token"
@@ -79,12 +77,9 @@ HUBSPOT_PAGE_SIZE = 100
 # HubSpot's cap on the records in one batch association read.
 ASSOCIATIONS_BATCH_SIZE = 1_000
 USERS_PAGE_SIZE = 100
-# Measured: HubSpot rejects a permitted-users request naming more resources.
 PERMITTED_USERS_BATCH_SIZE = 20
-# Notes are an engagement, read through their own SDK client.
 NOTES_OBJECT_TYPE = "notes"
 
-# Each generated SDK client raises its own ApiException class.
 _SDK_API_EXCEPTIONS = (
     AssociationsApiException,
     CompaniesApiException,
@@ -424,7 +419,6 @@ class HubSpotSourceOperations(SourceOperations):
                     value=_epoch_ms(modified_before),
                 )
             )
-        # The request body is the same for every object type.
         request: PublicObjectSearchRequest = PublicObjectSearchRequest(
             filter_groups=[FilterGroup(filters=filters)],
             limit=limit,
@@ -518,7 +512,6 @@ class HubSpotSourceOperations(SourceOperations):
             raise ValueError(
                 f"HubSpot reads at most {HUBSPOT_PAGE_SIZE} records per batch"
             )
-        # The request body is the same for every object type.
         request: BatchReadInputSimplePublicObjectId = (
             BatchReadInputSimplePublicObjectId(
                 properties=properties,

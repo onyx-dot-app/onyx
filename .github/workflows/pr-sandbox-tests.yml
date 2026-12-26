@@ -1,0 +1,207 @@
+name: Sandbox Tests
+
+on:
+  merge_group:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: Sandbox-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cancel-superseded:
+    # Keeps only the newest run for a same-repo PR (see the called workflow).
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      actions: write
+      contents: read
+    uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
+
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      # A ready parent needs its own verdict even if its child later closes.
+      compose: ${{ github.event.pull_request.draft && 'false' || steps.filter.outputs.compose }}
+      rootfs: ${{ github.event.pull_request.draft && 'false' || steps.filter.outputs.rootfs }}
+      host: ${{ github.event.pull_request.draft && 'false' || steps.filter.outputs.host }}
+      container: ${{ github.event.pull_request.draft && 'false' || steps.filter.outputs.container }}
+      smoke: ${{ github.event.pull_request.draft && 'false' || steps.filter.outputs.smoke }}
+      full: ${{ steps.stack.outputs.skip_reason != '' && 'false' || steps.filter.outputs.full }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Find the PR's place in a stack
+        id: stack
+        if: github.event_name == 'pull_request'
+        uses: ./.github/actions/stack-position
+      - uses: dorny/paths-filter@7b450fff21473bca461d4b92ce414b9d0420d706
+        id: filter
+        with:
+          # Merge groups use the queue event’s base and head SHAs.
+          # A stacked PR diffs against the base of its whole stack: without a
+          # token, paths-filter runs git diff from `base`. See stack-position.
+          token: ${{ steps.stack.outputs.stack_base == '' && github.token || '' }}
+          base: ${{ steps.stack.outputs.stack_base }}
+          filters: |
+            compose:
+              - 'backend/onyx/sandbox_proxy/**'
+              - 'backend/onyx/configs/sandbox_configs.py'
+              - 'backend/onyx/server/features/sandbox/docker/**'
+              - 'deployment/craft-runtime/**'
+              - 'backend/onyx/server/features/sandbox/labels.py'
+              - 'backend/tests/unit/sandbox_proxy/**'
+              - 'backend/tests/external_dependency_unit/sandbox_proxy/**'
+              - 'deployment/docker_compose/docker-compose.yml'
+              - 'deployment/docker_compose/docker-compose.sandbox.yml'
+              - 'backend/tests/unit/onyx/server/features/sandbox/container/test_harness_compose_overlay.py'
+              - 'deployment/docker_compose/env.template'
+              - 'deployment/docker_compose/install.sh'
+              - '.github/workflows/pr-sandbox-compose-tests.yml'
+              - '.github/actions/setup-python-and-install-dependencies/**'
+              - '.github/workflows/pr-sandbox-tests.yml'
+            rootfs:
+              - 'deployment/craft-fc/rootfs/**'
+              - '.github/workflows/sandbox-rootfs.yml'
+              - '.github/actions/setup-release-registry/**'
+              - '.github/scripts/test-tag-sandbox-image.sh'
+              - '.github/scripts/runtime-tags.sh'
+              - '.github/actions/audit-sandbox-rootfs/**'
+              - '.github/actions/build-sandbox-rootfs/**'
+              - '.github/workflows/pr-sandbox-rootfs-tests.yml'
+              - '.github/workflows/pr-sandbox-tests.yml'
+            host:
+              - 'microvm/**/!(*.md)'
+              - 'deployment/craft-fc/**/!(*.md)'
+              - '.github/workflows/sandbox-host-agent.yml'
+              - '.github/actions/setup-release-registry/**'
+              - '.github/scripts/test-tag-sandbox-image.sh'
+              - '.github/scripts/runtime-tags.sh'
+              - '.github/actions/audit-sandbox-host-agent/**'
+              - '.github/actions/build-sandbox-host-agent/**'
+              - '.github/actions/validate-sandbox-host-agent/**'
+              - '.github/scripts/check-sandbox-go.sh'
+              - '.github/workflows/pr-sandbox-host-agent-tests.yml'
+              - '.github/workflows/pr-sandbox-tests.yml'
+            container:
+              - 'backend/onyx/server/features/sandbox/container/**'
+              - 'backend/onyx/server/features/sandbox/docker/**'
+              - 'backend/onyx/server/features/sandbox/kubernetes/**'
+              - 'backend/onyx/server/features/sandbox/daemon_harness.py'
+              - 'backend/onyx/server/features/sandbox/harness_*.py'
+              - 'backend/onyx/server/features/sandbox/labels.py'
+              - 'backend/onyx/server/features/sandbox/models.py'
+              - 'backend/onyx/server/features/sandbox/firecracker/harness_state.py'
+              - 'backend/onyx/server/features/sandbox/firecracker/session_saves.py'
+              - 'backend/onyx/configs/sandbox_configs.py'
+              - 'backend/onyx/microvm/**'
+              - 'backend/tests/external_dependency_unit/sandbox_container/**'
+              - 'backend/tests/external_dependency_unit/microvm/test_harness_selection.py'
+              - 'deployment/craft-runtime/**'
+              - 'microvm/go.mod'
+              - 'microvm/go.sum'
+              - 'microvm/cmd/guest-daemon/**'
+              - 'microvm/internal/guestd/**'
+              - 'microvm/proto/sandboxd/**'
+              - '.github/workflows/pr-sandbox-container-backend-tests.yml'
+              - '.github/actions/setup-python-and-install-dependencies/**'
+              - '.github/actions/login-ecr-pullthrough-cache/**'
+              - '.github/workflows/pr-sandbox-tests.yml'
+            smoke:
+              - 'microvm/**/!(*.md)'
+              - 'deployment/craft-fc/**/!(*.md)'
+              - 'backend/onyx/microvm/**/!(*.md)'
+              - 'backend/onyx/server/features/microvm/**/!(*.md)'
+              - 'backend/onyx/sandbox_proxy/**/!(*.md)'
+              - '.github/workflows/pr-sandbox-host-agent-kvm-tests.yml'
+              - '.github/workflows/pr-sandbox-tests.yml'
+            full:
+              - 'microvm/internal/kvmtest/**/!(*.md)'
+              - 'microvm/internal/egressca/**/!(*.md)'
+              - 'microvm/internal/egressrelay/**/!(*.md)'
+              - 'microvm/cmd/egress-relay/**/!(*.md)'
+              - 'microvm/internal/managed/**/!(*.md)'
+              - 'microvm/internal/template/**/!(*.md)'
+              - 'microvm/internal/tplbuild/**/!(*.md)'
+              - 'microvm/check-kvm.sh'
+              - 'deployment/craft-fc/**/!(*.md)'
+              - 'backend/onyx/microvm/**/!(*.md)'
+              - 'backend/onyx/server/features/microvm/**/!(*.md)'
+              - 'backend/onyx/sandbox_proxy/**/!(*.md)'
+              - '.github/workflows/pr-sandbox-host-agent-kvm-tests.yml'
+              - '.github/workflows/pr-sandbox-tests.yml'
+
+  compose:
+    needs: changes
+    if: needs.changes.outputs.compose == 'true'
+    uses: ./.github/workflows/pr-sandbox-compose-tests.yml
+
+  rootfs:
+    needs: changes
+    if: needs.changes.outputs.rootfs == 'true'
+    uses: ./.github/workflows/pr-sandbox-rootfs-tests.yml
+
+  host:
+    needs: changes
+    if: needs.changes.outputs.host == 'true'
+    uses: ./.github/workflows/pr-sandbox-host-agent-tests.yml
+
+  container:
+    needs: changes
+    if: needs.changes.outputs.container == 'true'
+    # The called workflow has an alert job, which runs only on its schedule.
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/pr-sandbox-container-backend-tests.yml
+
+  smoke:
+    needs: changes
+    if: needs.changes.outputs.smoke == 'true'
+    # The called workflow has an alert job, which runs only on its schedule.
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/pr-sandbox-host-agent-kvm-tests.yml
+    with:
+      lane: smoke
+
+  full:
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.full == 'true'
+    # The called workflow has an alert job, which runs only on its schedule.
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/pr-sandbox-host-agent-kvm-tests.yml
+    with:
+      lane: full
+
+  # The full KVM suite reports separately. Never wait for it here.
+  sandbox-required:
+    needs: [changes, compose, rootfs, host, container, smoke]
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check selected sandbox suites
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e '
+            .changes.result == "success" and
+            (.changes.outputs as $selected |
+             del(.changes) | to_entries | all(.[];
+               ($selected[.key] == "true" and .value.result == "success") or
+               ($selected[.key] == "false" and .value.result == "skipped")))
+          ' <<< "$RESULTS"

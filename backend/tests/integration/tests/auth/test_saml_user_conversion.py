@@ -67,7 +67,6 @@ def test_saml_converts_non_web_user(
     test_email = f"{seeded_account_type.value.lower()}_saml@example.com"
     UserManager.seed_non_web_user(seeded_account_type, test_email)
 
-    # Pre-condition: non-web users are not in Basic default group
     assert test_email not in _get_basic_group_member_emails(admin_user)
 
     user_data = _simulate_saml_login(test_email, admin_user)
@@ -77,7 +76,6 @@ def test_saml_converts_non_web_user(
         f"Expected account_type='{AccountType.STANDARD.value}', got '{user_data['account_type']}'"
     )
 
-    # Verify the user was assigned to the Basic default group
     assert test_email in _get_basic_group_member_emails(admin_user), (
         f"Converted user '{test_email}' not found in Basic default group"
     )
@@ -103,7 +101,6 @@ def test_saml_normal_signin_assigns_group(
 
     assert user_data["account_type"] == AccountType.STANDARD.value
 
-    # Verify user is in the Basic default group
     assert new_email in _get_basic_group_member_emails(admin_user), (
         f"New SAML user '{new_email}' not found in Basic default group"
     )

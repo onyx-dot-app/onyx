@@ -3,7 +3,7 @@
 Tests the decision tree for when the bot should respond to messages.
 """
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import discord
 import pytest
@@ -30,7 +30,6 @@ class TestBasicShouldRespond:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with patch(
                 "onyx.onyxbot.discord.handle_message.get_guild_config_by_discord_id",
@@ -41,44 +40,6 @@ class TestBasicShouldRespond:
                 )
 
         assert result.should_respond is False
-
-    @pytest.mark.asyncio
-    async def test_should_respond_guild_enabled(
-        self, mock_discord_message: MagicMock, mock_bot_user: MagicMock
-    ) -> None:
-        """Guild config enabled=true proceeds to channel check."""
-        mock_guild_config = MagicMock()
-        mock_guild_config.enabled = True
-        mock_guild_config.default_persona_id = 1
-
-        mock_channel_config = MagicMock()
-        mock_channel_config.enabled = True
-        mock_channel_config.require_bot_invocation = False
-        mock_channel_config.thread_only_mode = False
-        mock_channel_config.persona_override_id = None
-
-        with patch(
-            "onyx.onyxbot.discord.handle_message.get_session_with_tenant"
-        ) as mock_session:
-            mock_db = MagicMock()
-            mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
-
-            with (
-                patch(
-                    "onyx.onyxbot.discord.handle_message.get_guild_config_by_discord_id",
-                    return_value=mock_guild_config,
-                ),
-                patch(
-                    "onyx.onyxbot.discord.handle_message.get_channel_config_by_discord_ids",
-                    return_value=mock_channel_config,
-                ),
-            ):
-                result = await should_respond(
-                    mock_discord_message, "tenant1", mock_bot_user
-                )
-
-        assert result.should_respond is True
 
     @pytest.mark.asyncio
     async def test_should_respond_channel_disabled(
@@ -96,7 +57,6 @@ class TestBasicShouldRespond:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with (
                 patch(
@@ -115,10 +75,9 @@ class TestBasicShouldRespond:
         assert result.should_respond is False
 
     @pytest.mark.asyncio
-    async def test_should_respond_channel_enabled(
+    async def test_enabled_channel_uses_guild_persona_without_a_mention(
         self, mock_discord_message: MagicMock, mock_bot_user: MagicMock
     ) -> None:
-        """Channel config enabled=true proceeds to mention check."""
         mock_guild_config = MagicMock()
         mock_guild_config.enabled = True
         mock_guild_config.default_persona_id = 2
@@ -134,7 +93,6 @@ class TestBasicShouldRespond:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with (
                 patch(
@@ -166,7 +124,6 @@ class TestBasicShouldRespond:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with (
                 patch(
@@ -199,7 +156,6 @@ class TestBasicShouldRespond:
         mock_channel_config.thread_only_mode = False
         mock_channel_config.persona_override_id = None
 
-        # No bot mention
         mock_discord_message.mentions = []
 
         with patch(
@@ -207,7 +163,6 @@ class TestBasicShouldRespond:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with (
                 patch(
@@ -249,7 +204,6 @@ class TestBasicShouldRespond:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with (
                 patch(
@@ -267,44 +221,6 @@ class TestBasicShouldRespond:
 
         assert result.should_respond is True
 
-    @pytest.mark.asyncio
-    async def test_should_respond_require_mention_false_no_mention(
-        self, mock_discord_message: MagicMock, mock_bot_user: MagicMock
-    ) -> None:
-        """require_bot_invocation=false with no @mention returns True."""
-        mock_guild_config = MagicMock()
-        mock_guild_config.enabled = True
-        mock_guild_config.default_persona_id = 1
-
-        mock_channel_config = MagicMock()
-        mock_channel_config.enabled = True
-        mock_channel_config.require_bot_invocation = False
-        mock_channel_config.thread_only_mode = False
-        mock_channel_config.persona_override_id = None
-
-        with patch(
-            "onyx.onyxbot.discord.handle_message.get_session_with_tenant"
-        ) as mock_session:
-            mock_db = MagicMock()
-            mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
-
-            with (
-                patch(
-                    "onyx.onyxbot.discord.handle_message.get_guild_config_by_discord_id",
-                    return_value=mock_guild_config,
-                ),
-                patch(
-                    "onyx.onyxbot.discord.handle_message.get_channel_config_by_discord_ids",
-                    return_value=mock_channel_config,
-                ),
-            ):
-                result = await should_respond(
-                    mock_discord_message, "tenant1", mock_bot_user
-                )
-
-        assert result.should_respond is True
-
 
 class TestImplicitShouldRespond:
     """Tests for implicit invocation (no @mention required in certain contexts)."""
@@ -314,12 +230,10 @@ class TestImplicitShouldRespond:
         self, mock_bot_user: MagicMock
     ) -> None:
         """User replies to a bot message returns True."""
-        # Create a message that replies to the bot
         msg = MagicMock(spec=discord.Message)
         msg.reference = MagicMock()
         msg.reference.message_id = 12345
 
-        # Mock the referenced message as a bot message
         referenced_msg = MagicMock()
         referenced_msg.author.id = mock_bot_user.id
 
@@ -338,7 +252,6 @@ class TestImplicitShouldRespond:
         msg.reference = MagicMock()
         msg.reference.message_id = 12345
 
-        # Mock the referenced message as a user message
         referenced_msg = MagicMock()
         referenced_msg.author.id = 999999  # Different from bot
 
@@ -389,7 +302,6 @@ class TestImplicitShouldRespond:
         thread.owner_id = mock_bot_user.id
         thread.parent = MagicMock(spec=discord.TextChannel)
 
-        # User replying to another user in bot's thread
         referenced_msg = MagicMock()
         referenced_msg.author.id = 888888  # Another user
 
@@ -413,7 +325,6 @@ class TestImplicitShouldRespond:
         thread.owner_id = 999999  # User owns thread but...
         thread.parent = MagicMock(spec=discord.TextChannel)
 
-        # The starter message is from the bot
         starter_msg = MagicMock()
         starter_msg.author.id = mock_bot_user.id
         thread.parent.fetch_message = AsyncMock(return_value=starter_msg)
@@ -507,7 +418,6 @@ class TestThreadOnlyMode:
         mock_channel_config.thread_only_mode = True
         mock_channel_config.persona_override_id = None
 
-        # Create thread message
         thread = MagicMock(spec=discord.Thread)
         thread.parent = MagicMock(spec=discord.TextChannel)
         thread.parent.id = 111111111
@@ -524,7 +434,6 @@ class TestThreadOnlyMode:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with (
                 patch(
@@ -561,7 +470,6 @@ class TestThreadOnlyMode:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with (
                 patch(
@@ -608,7 +516,6 @@ class TestEdgeCases:
         mock_channel_config.thread_only_mode = False
         mock_channel_config.persona_override_id = 5  # Specific persona
 
-        # Create thread message
         thread = MagicMock(spec=discord.Thread)
         thread.id = 666666
         thread.parent = MagicMock(spec=discord.TextChannel)
@@ -626,7 +533,6 @@ class TestEdgeCases:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with (
                 patch(
@@ -636,10 +542,10 @@ class TestEdgeCases:
                 patch(
                     "onyx.onyxbot.discord.handle_message.get_channel_config_by_discord_ids",
                     return_value=mock_channel_config,
-                ),
+                ) as get_channel_config,
             ):
                 result = await should_respond(msg, "tenant1", mock_bot_user)
 
         assert result.should_respond is True
-        # Should use parent's persona override
         assert result.persona_id == 5
+        get_channel_config.assert_called_once_with(ANY, msg.guild.id, thread.parent.id)

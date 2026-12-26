@@ -8,7 +8,7 @@
         "input": 0.23,
         "output": 0.96
       },
-      "family": "minimax",
+      "family": "minimax-m",
       "limit": {
         "context": 262144,
         "output": 262144
@@ -16,7 +16,8 @@
       "modalities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "video"
         ],
         "output": [
           "text"
@@ -33,9 +34,9 @@
     "Qwen/Qwen3.6-35B-A3B": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.05,
+        "cache_read": 0.035,
         "input": 0.1,
-        "output": 0.95
+        "output": 0.89
       },
       "family": "qwen",
       "limit": {
@@ -45,7 +46,8 @@
       "modalities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "video"
         ],
         "output": [
           "text"
@@ -63,8 +65,8 @@
       "attachment": true,
       "cost": {
         "cache_read": 0.15,
-        "input": 0.4,
-        "output": 3
+        "input": 0.2,
+        "output": 1.25
       },
       "family": "qwen",
       "limit": {
@@ -74,7 +76,8 @@
       "modalities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "video"
         ],
         "output": [
           "text"
@@ -88,12 +91,41 @@
       "temperature": true,
       "tool_call": true
     },
+    "Qwen/Qwen4-35B-A3B": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.003,
+        "input": 0.06,
+        "output": 0.36
+      },
+      "family": "qwen",
+      "limit": {
+        "context": 1048576,
+        "output": 1048576
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Qwen4 35B A3B",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-04",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "deepseek-ai/DeepSeek-V3.1": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.55,
-        "input": 0.55,
-        "output": 1.65
+        "cache_read": 0.2,
+        "input": 0.5,
+        "output": 1.5
       },
       "family": "deepseek",
       "limit": {
@@ -112,6 +144,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2025-08-21",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -119,9 +152,9 @@
     "deepseek-ai/DeepSeek-V4-Flash-0731": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.07,
-        "input": 0.13,
-        "output": 0.28
+        "cache_read": 0.015,
+        "input": 0.06,
+        "output": 0.18
       },
       "family": "deepseek-flash",
       "limit": {
@@ -148,10 +181,10 @@
       "attachment": false,
       "cost": {
         "cache_read": 0.044,
-        "input": 1.31,
+        "input": 1.27,
         "output": 3.96
       },
-      "family": "deepseek-thinking",
+      "family": "deepseek-pro",
       "limit": {
         "context": 1048576,
         "output": 1048576
@@ -177,7 +210,7 @@
       "cost": {
         "cache_read": 0.002,
         "input": 0.13,
-        "output": 0.65
+        "output": 0.59
       },
       "family": "deepseek-flash",
       "limit": {
@@ -201,6 +234,64 @@
       "temperature": true,
       "tool_call": true
     },
+    "deepseek-ai/DeepSeek-V4.1-Flash-1017": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.006,
+        "input": 0.3,
+        "output": 0.6
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 1048576
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "DeepSeek V4.1 Flash 1017",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-10-17",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "deepseek-ai/DeepSeek-V4.1-Flash-1214": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.003,
+        "input": 0.15,
+        "output": 0.6
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 1048576
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "DeepSeek V4.1 Flash 1214",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-14",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "google/gemma-4-26B-A4B-it": {
       "attachment": true,
       "cost": {
@@ -216,7 +307,8 @@
       "modalities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "video"
         ],
         "output": [
           "text"
@@ -245,7 +337,8 @@
       "modalities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "video"
         ],
         "output": [
           "text"
@@ -350,7 +443,7 @@
         "input": 0.65,
         "output": 3.41
       },
-      "family": "kimi-k2",
+      "family": "kimi",
       "limit": {
         "context": 262144,
         "output": 262144
@@ -358,7 +451,8 @@
       "modalities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "video"
         ],
         "output": [
           "text"
@@ -379,7 +473,7 @@
         "input": 0.6,
         "output": 3
       },
-      "family": "kimi-k2",
+      "family": "kimi-code",
       "limit": {
         "context": 262144,
         "output": 262144
@@ -387,7 +481,8 @@
       "modalities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "video"
         ],
         "output": [
           "text"
@@ -408,7 +503,7 @@
         "input": 0.5,
         "output": 2.15
       },
-      "family": "nemotron",
+      "family": "nemotron-ultra",
       "limit": {
         "context": 262144,
         "output": 262144
@@ -425,6 +520,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-06-04",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -432,11 +528,11 @@
     "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.04,
-        "input": 0.07,
-        "output": 0.2
+        "cache_read": 0.01,
+        "input": 0.05,
+        "output": 0.16
       },
-      "family": "nemotron",
+      "family": "nemotron-lightning",
       "limit": {
         "context": 262144,
         "output": 262144
@@ -462,9 +558,9 @@
       "cost": {
         "cache_read": 0.02,
         "input": 0.15,
-        "output": 0.5
+        "output": 0.47
       },
-      "family": "nemotron",
+      "family": "nemotron-super",
       "limit": {
         "context": 1048576,
         "output": 1048576
@@ -472,7 +568,8 @@
       "modalities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "video"
         ],
         "output": [
           "text"
@@ -546,7 +643,7 @@
       "attachment": false,
       "cost": {
         "cache_read": 0.04,
-        "input": 0.3,
+        "input": 0.26,
         "output": 1
       },
       "family": "beam",
@@ -593,7 +690,7 @@
       "name": "GLM 5.2",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2026-06-13",
+      "release_date": "2026-06-16",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -602,8 +699,8 @@
       "attachment": false,
       "cost": {
         "cache_read": 0.19,
-        "input": 1.2,
-        "output": 4
+        "input": 0.75,
+        "output": 3
       },
       "family": "glm",
       "limit": {
@@ -641,7 +738,8 @@
       "modalities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "video"
         ],
         "output": [
           "text"

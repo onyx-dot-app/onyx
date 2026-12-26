@@ -12,9 +12,13 @@ from ee.onyx.configs.app_configs import (
     CANVAS_PERMISSION_GROUP_SYNC_FREQUENCY,
     CONFLUENCE_PERMISSION_DOC_SYNC_FREQUENCY,
     CONFLUENCE_PERMISSION_GROUP_SYNC_FREQUENCY,
+    DEALCLOUD_PERMISSION_SYNC_FREQUENCY,
     DEFAULT_PERMISSION_DOC_SYNC_FREQUENCY,
+    EGNYTE_PERMISSION_DOC_SYNC_FREQUENCY,
+    EGNYTE_PERMISSION_GROUP_SYNC_FREQUENCY,
     GITHUB_PERMISSION_DOC_SYNC_FREQUENCY,
     GITHUB_PERMISSION_GROUP_SYNC_FREQUENCY,
+    GMAIL_PERMISSION_GROUP_SYNC_FREQUENCY,
     GOOGLE_DRIVE_PERMISSION_GROUP_SYNC_FREQUENCY,
     HUBSPOT_PERMISSION_DOC_SYNC_FREQUENCY,
     JIRA_PERMISSION_DOC_SYNC_FREQUENCY,
@@ -27,10 +31,14 @@ from ee.onyx.configs.app_configs import (
     SHAREPOINT_PERMISSION_DOC_SYNC_FREQUENCY,
     SHAREPOINT_PERMISSION_GROUP_SYNC_FREQUENCY,
     SLACK_PERMISSION_DOC_SYNC_FREQUENCY,
+    SMB_PERMISSION_DOC_SYNC_FREQUENCY,
+    SMB_PERMISSION_GROUP_SYNC_FREQUENCY,
     TEAMS_PERMISSION_DOC_SYNC_FREQUENCY,
     TEAMS_PERMISSION_GROUP_SYNC_FREQUENCY,
     YOUTRACK_PERMISSION_DOC_SYNC_FREQUENCY,
     YOUTRACK_PERMISSION_GROUP_SYNC_FREQUENCY,
+    ZENDESK_PERMISSION_DOC_SYNC_FREQUENCY,
+    ZENDESK_PERMISSION_GROUP_SYNC_FREQUENCY,
     ZOOM_PERMISSION_DOC_SYNC_FREQUENCY,
     ZOOM_PERMISSION_GROUP_SYNC_FREQUENCY,
 )
@@ -48,6 +56,7 @@ from onyx.db.enums import ConnectorCredentialPairStatus
 
 if TYPE_CHECKING:
     from ee.onyx.db.external_perm import ExternalUserGroup  # noqa
+    from ee.onyx.external_permissions.models import SyncEntityFailure  # noqa
     from onyx.access.models import DocExternalAccess, ElementExternalAccess  # noqa
     from onyx.context.search.models import InferenceChunk  # noqa
     from onyx.db.models import ConnectorCredentialPair  # noqa
@@ -89,7 +98,7 @@ def _lazy_checkpointed_doc_sync(
 def _lazy_group_sync(load: Callable[[], GroupSyncFuncType]) -> GroupSyncFuncType:
     def run(
         tenant_id: str, cc_pair: "ConnectorCredentialPair"
-    ) -> Generator["ExternalUserGroup", None, None]:
+    ) -> Generator["ExternalUserGroup | SyncEntityFailure", None, None]:
         return load()(tenant_id, cc_pair)
 
     return run
@@ -100,6 +109,18 @@ def _lazy_censoring(load: Callable[[], CensoringFuncType]) -> CensoringFuncType:
         return load()(chunks, user_email)
 
     return run
+
+
+def _load_smb_doc_sync() -> DocSyncFuncType:
+    from ee.onyx.external_permissions.smb.doc_sync import smb_doc_sync
+
+    return smb_doc_sync
+
+
+def _load_smb_group_sync() -> GroupSyncFuncType:
+    from ee.onyx.external_permissions.smb.group_sync import smb_group_sync
+
+    return smb_group_sync
 
 
 def _load_azure_datalake_doc_sync() -> DocSyncFuncType:
@@ -154,6 +175,42 @@ def _load_confluence_group_sync() -> GroupSyncFuncType:
     return confluence_group_sync
 
 
+def _load_dealcloud_doc_sync() -> DocSyncFuncType:
+    from ee.onyx.external_permissions.dealcloud.doc_sync import dealcloud_doc_sync
+
+    return dealcloud_doc_sync
+
+
+def _load_dealcloud_group_sync() -> GroupSyncFuncType:
+    from ee.onyx.external_permissions.dealcloud.group_sync import dealcloud_group_sync
+
+    return dealcloud_group_sync
+
+
+def _load_egnyte_doc_sync() -> DocSyncFuncType:
+    from ee.onyx.external_permissions.egnyte.doc_sync import egnyte_doc_sync
+
+    return egnyte_doc_sync
+
+
+def _load_egnyte_group_sync() -> GroupSyncFuncType:
+    from ee.onyx.external_permissions.egnyte.group_sync import egnyte_group_sync
+
+    return egnyte_group_sync
+
+
+def _load_zendesk_doc_sync() -> DocSyncFuncType:
+    from ee.onyx.external_permissions.zendesk.doc_sync import zendesk_doc_sync
+
+    return zendesk_doc_sync
+
+
+def _load_zendesk_group_sync() -> GroupSyncFuncType:
+    from ee.onyx.external_permissions.zendesk.group_sync import zendesk_group_sync
+
+    return zendesk_group_sync
+
+
 def _load_github_doc_sync() -> DocSyncFuncType:
     from ee.onyx.external_permissions.github.doc_sync import github_doc_sync
 
@@ -170,6 +227,12 @@ def _load_gmail_doc_sync() -> DocSyncFuncType:
     from ee.onyx.external_permissions.gmail.doc_sync import gmail_doc_sync
 
     return gmail_doc_sync
+
+
+def _load_gmail_group_sync() -> GroupSyncFuncType:
+    from ee.onyx.external_permissions.gmail.group_sync import gmail_group_sync
+
+    return gmail_group_sync
 
 
 def _load_hubspot_doc_sync() -> DocSyncFuncType:
@@ -297,6 +360,10 @@ def _load_zoom_group_sync() -> GroupSyncFuncType:
 class DocSyncConfig(BaseModel):
     doc_sync_frequency: int
     initial_index_should_sync: bool
+    # Every indexing run reads each document's access, not only the first. For
+    # sources whose content can change who may read it (a Zendesk ticket that
+    # gains an internal note), so the new content never waits for a doc sync.
+    every_index_should_sync: bool = False
     # Exactly one sync func. The checkpointed one is for crawls long enough that a
     # stopped attempt (stall, stop signal, lost lease) must continue where it stopped.
     doc_sync_func: DocSyncFuncType | None = None
@@ -408,8 +475,6 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
             group_sync_is_cc_pair_agnostic=False,
         ),
     ),
-    # Groups are not needed for Slack.
-    # All channel access is done at the individual user level.
     DocumentSource.SLACK: SyncConfig(
         doc_sync_config=DocSyncConfig(
             doc_sync_frequency=SLACK_PERMISSION_DOC_SYNC_FREQUENCY,
@@ -422,6 +487,11 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
             doc_sync_frequency=DEFAULT_PERMISSION_DOC_SYNC_FREQUENCY,
             doc_sync_func=_lazy_doc_sync(_load_gmail_doc_sync),
             initial_index_should_sync=False,
+        ),
+        group_sync_config=GroupSyncConfig(
+            group_sync_frequency=GMAIL_PERMISSION_GROUP_SYNC_FREQUENCY,
+            group_sync_func=_lazy_group_sync(_load_gmail_group_sync),
+            group_sync_is_cc_pair_agnostic=False,
         ),
     ),
     DocumentSource.GITHUB: SyncConfig(
@@ -454,7 +524,6 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
             initial_index_should_sync=False,
         ),
     ),
-    # Domain sign-in rules: groups filled from the account's user roster.
     DocumentSource.ZOOM: SyncConfig(
         doc_sync_config=DocSyncConfig(
             doc_sync_frequency=ZOOM_PERMISSION_DOC_SYNC_FREQUENCY,
@@ -495,6 +564,48 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
             group_sync_is_cc_pair_agnostic=False,
         ),
     ),
+    DocumentSource.ZENDESK: SyncConfig(
+        doc_sync_config=DocSyncConfig(
+            doc_sync_frequency=ZENDESK_PERMISSION_DOC_SYNC_FREQUENCY,
+            doc_sync_func=_lazy_doc_sync(_load_zendesk_doc_sync),
+            initial_index_should_sync=True,
+            # A ticket that gains an internal note must lose its end users when
+            # the note is indexed, not at the next doc sync.
+            every_index_should_sync=True,
+        ),
+        group_sync_config=GroupSyncConfig(
+            group_sync_frequency=ZENDESK_PERMISSION_GROUP_SYNC_FREQUENCY,
+            group_sync_func=_lazy_group_sync(_load_zendesk_group_sync),
+            group_sync_is_cc_pair_agnostic=False,
+        ),
+    ),
+    DocumentSource.DEALCLOUD: SyncConfig(
+        doc_sync_config=DocSyncConfig(
+            doc_sync_frequency=DEALCLOUD_PERMISSION_SYNC_FREQUENCY,
+            doc_sync_func=_lazy_doc_sync(_load_dealcloud_doc_sync),
+            initial_index_should_sync=True,
+            # An entry's access is its object's group, which costs no request,
+            # so a new entry does not wait hidden for the next doc sync.
+            every_index_should_sync=True,
+        ),
+        group_sync_config=GroupSyncConfig(
+            group_sync_frequency=DEALCLOUD_PERMISSION_SYNC_FREQUENCY,
+            group_sync_func=_lazy_group_sync(_load_dealcloud_group_sync),
+            group_sync_is_cc_pair_agnostic=False,
+        ),
+    ),
+    DocumentSource.EGNYTE: SyncConfig(
+        doc_sync_config=DocSyncConfig(
+            doc_sync_frequency=EGNYTE_PERMISSION_DOC_SYNC_FREQUENCY,
+            doc_sync_func=_lazy_doc_sync(_load_egnyte_doc_sync),
+            initial_index_should_sync=True,
+        ),
+        group_sync_config=GroupSyncConfig(
+            group_sync_frequency=EGNYTE_PERMISSION_GROUP_SYNC_FREQUENCY,
+            group_sync_func=_lazy_group_sync(_load_egnyte_group_sync),
+            group_sync_is_cc_pair_agnostic=False,
+        ),
+    ),
     DocumentSource.AZURE_DATALAKE: SyncConfig(
         doc_sync_config=DocSyncConfig(
             doc_sync_frequency=AZURE_DATALAKE_PERMISSION_DOC_SYNC_FREQUENCY,
@@ -509,6 +620,20 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
             group_sync_is_cc_pair_agnostic=False,
         ),
     ),
+    DocumentSource.SMB: SyncConfig(
+        doc_sync_config=DocSyncConfig(
+            doc_sync_frequency=SMB_PERMISSION_DOC_SYNC_FREQUENCY,
+            doc_sync_func=_lazy_doc_sync(_load_smb_doc_sync),
+            # Indexing carries no access, so a file stays private until the
+            # first doc sync lists it.
+            initial_index_should_sync=False,
+        ),
+        group_sync_config=GroupSyncConfig(
+            group_sync_frequency=SMB_PERMISSION_GROUP_SYNC_FREQUENCY,
+            group_sync_func=_lazy_group_sync(_load_smb_group_sync),
+            group_sync_is_cc_pair_agnostic=False,
+        ),
+    ),
     DocumentSource.MOCK_CONNECTOR: SyncConfig(
         doc_sync_config=DocSyncConfig(
             doc_sync_frequency=DEFAULT_PERMISSION_DOC_SYNC_FREQUENCY,
@@ -516,8 +641,6 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
             initial_index_should_sync=True,
         ),
     ),
-    # A thread names the group of its channel's members, and a channel file the
-    # SharePoint groups of its channel site.
     DocumentSource.TEAMS: SyncConfig(
         doc_sync_config=DocSyncConfig(
             doc_sync_frequency=TEAMS_PERMISSION_DOC_SYNC_FREQUENCY,
@@ -530,8 +653,6 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
             group_sync_is_cc_pair_agnostic=False,
         ),
     ),
-    # A mailbox is read by its owner, and an event by its attendees as well, so
-    # the access lists are user emails and there are no groups to sync.
     DocumentSource.OUTLOOK: SyncConfig(
         doc_sync_config=DocSyncConfig(
             doc_sync_frequency=OUTLOOK_PERMISSION_DOC_SYNC_FREQUENCY,
@@ -645,6 +766,12 @@ def get_all_censoring_enabled_sources() -> set[DocumentSource]:
         for source, sync_config in _SOURCE_TO_SYNC_CONFIG.items()
         if sync_config.censoring_config is not None
     }
+
+
+def source_fetches_permissions_on_every_index(source: DocumentSource) -> bool:
+    sync_config = _SOURCE_TO_SYNC_CONFIG.get(source)
+    doc_sync_config = sync_config.doc_sync_config if sync_config else None
+    return doc_sync_config is not None and doc_sync_config.every_index_should_sync
 
 
 def source_should_fetch_permissions_during_indexing(source: DocumentSource) -> bool:

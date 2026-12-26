@@ -22,27 +22,34 @@ from tests.integration.common_utils.test_models import (
     DATestCredential,
     DATestUser,
 )
+from tests.integration.connector_job_tests.slack.conftest import (
+    SLACK_ADMIN_EMAIL,
+    SLACK_TEST_USER_1_EMAIL,
+)
 from tests.integration.connector_job_tests.slack.slack_api_utils import SlackManager
 
 
-@pytest.mark.xfail(reason="flaky - see DAN-986 for details", strict=False)
+@pytest.mark.skipif(
+    os.environ.get("RUN_EE_TESTS", "").lower() != "true",
+    reason="Permission sync is enterprise only",
+)
 def test_slack_prune(
     reset: None,  # noqa: ARG001
-    slack_test_setup: tuple[ChannelType, ChannelType],
+    slack_perm_sync_test_setup: tuple[ChannelType, ChannelType],
 ) -> None:
-    public_channel, private_channel = slack_test_setup
+    public_channel, private_channel = slack_perm_sync_test_setup
 
     # Creating an admin user (first user created is automatically an admin)
     admin_user: DATestUser = UserManager.create(
-        email="admin@example.com",
+        email=SLACK_ADMIN_EMAIL,
     )
 
-    # Creating a non-admin user
     test_user_1: DATestUser = UserManager.create(
-        email="test_user_1@example.com",
+        email=SLACK_TEST_USER_1_EMAIL,
     )
 
-    slack_client = SlackManager.get_slack_client(os.environ["SLACK_BOT_TOKEN"])
+    bot_token = os.environ["SLACK_BOT_TOKEN_TEST_SPACE"]
+    slack_client = SlackManager.get_slack_client(bot_token)
     email_id_map = SlackManager.build_slack_user_email_id_map(slack_client)
     admin_user_id = email_id_map[admin_user.email]
 
@@ -52,7 +59,7 @@ def test_slack_prune(
     credential: DATestCredential = CredentialManager.create(
         source=DocumentSource.SLACK,
         credential_json={
-            "slack_bot_token": os.environ["SLACK_BOT_TOKEN"],
+            "slack_bot_token": bot_token,
         },
         user_performing_action=admin_user,
     )
@@ -62,8 +69,9 @@ def test_slack_prune(
         source=DocumentSource.SLACK,
         connector_specific_config={
             "channels": [public_channel["name"], private_channel["name"]],
+            "include_bot_messages": True,
         },
-        access_type=AccessType.PUBLIC,
+        access_type=AccessType.SYNC,
         groups=[],
         user_performing_action=admin_user,
     )
@@ -79,8 +87,6 @@ def test_slack_prune(
         user_performing_action=admin_user,
     )
 
-    # ----------------------SETUP INITIAL SLACK STATE--------------------------
-    # Add test_user_1 and admin_user to the private channel
     desired_channel_members = [admin_user, test_user_1]
     SlackManager.set_channel_members(
         slack_client=slack_client,
@@ -112,7 +118,6 @@ def test_slack_prune(
         message=message_to_delete,
     )
 
-    # Run indexing
     before = datetime.now(timezone.utc)
     CCPairManager.run_once(
         cc_pair, from_beginning=True, user_performing_action=admin_user
@@ -123,7 +128,6 @@ def test_slack_prune(
         user_performing_action=admin_user,
     )
 
-    # Run permission sync
     before = datetime.now(timezone.utc)
     CCPairManager.sync(
         cc_pair=cc_pair,
@@ -133,10 +137,10 @@ def test_slack_prune(
         cc_pair=cc_pair,
         after=before,
         user_performing_action=admin_user,
+        should_wait_for_group_sync=False,
+        should_wait_for_index_sync=False,
     )
 
-    # ----------------------TEST THE SETUP--------------------------
-    # Search as admin with access to both channels
     onyx_doc_message_strings = DocumentSearchManager.search_documents(
         query="favorite number",
         user_performing_action=admin_user,
@@ -151,7 +155,6 @@ def test_slack_prune(
     assert private_message in onyx_doc_message_strings
     assert message_to_delete in onyx_doc_message_strings
 
-    # Search as test_user_1 with access to both channels
     onyx_doc_message_strings = DocumentSearchManager.search_documents(
         query="favorite number",
         user_performing_action=test_user_1,
@@ -175,7 +178,6 @@ def test_slack_prune(
         message=message_to_delete,
     )
 
-    # Prune the cc_pair
     now = datetime.now(timezone.utc)
     CCPairManager.prune(cc_pair, user_performing_action=admin_user)
     CCPairManager.wait_for_prune(cc_pair, now, user_performing_action=admin_user)

@@ -30,7 +30,6 @@ var (
 	_ resource.ResourceWithValidateConfig = (*ccPairResource)(nil)
 )
 
-// Access types whose readers come from data-access groups.
 var ccPairDataAccessTypes = map[string]bool{"private": true, "sync_restricted": true}
 
 // defaultCCPairDeleteTimeout bounds the wait for Celery to remove a pair and
@@ -113,7 +112,7 @@ func (r *ccPairResource) Schema(ctx context.Context, _ resource.SchemaRequest, r
 				MarkdownDescription: "Who may read the indexed documents: `public` (everyone), `private` " +
 					"(the groups below), `sync` (mirrored from the source system), or `sync_restricted` " +
 					"(mirrored from the source system, and only for members of " +
-					"`data_access_group_ids`). `sync` and `sync_restricted` need a Business tier license " +
+					"`data_access_group_ids`). `sync` and `sync_restricted` need an Enterprise license " +
 					"and a source that supports permission sync. `sync_restricted` needs Onyx v5.0 or " +
 					"later: v4.9 knows the value but refuses to create such a pair. Unset means `public`, " +
 					"also after an import: set it to match an imported pair, or the next apply replaces " +

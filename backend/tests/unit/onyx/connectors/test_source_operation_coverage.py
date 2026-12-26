@@ -8,6 +8,7 @@ a gateway is picked up here automatically; it cannot forget to wire the test.
 
 from collections.abc import Callable
 from datetime import datetime, timezone
+from io import BytesIO
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -28,6 +29,21 @@ from onyx.connectors.capability_checks.registry import get_capability_checks
 from onyx.connectors.confluence.source_operations import (
     ConfluenceRestSpacePermissionsNotAvailableError,
     ConfluenceSpacePermissionsVariant,
+)
+from onyx.connectors.dealcloud.models import (
+    DealCloudEntryType,
+    DealCloudUser,
+    DealCloudUserGroup,
+    DealCloudUserGroupRef,
+)
+from onyx.connectors.egnyte.models import (
+    EgnyteFile,
+    EgnyteFolder,
+    EgnyteFolderPage,
+    EgnyteGroup,
+    EgnyteGroupRef,
+    EgnyteUserInfo,
+    EgnyteUserType,
 )
 from onyx.connectors.github.models import (
     GitHubGitTree,
@@ -70,8 +86,26 @@ from onyx.connectors.slack.source_operations import (
     SlackAuthTestResponse,
     SlackChannelMembersPage,
     SlackChannelsPage,
+    SlackOrgChannelsPage,
     SlackTeamsPage,
     SlackUsersPage,
+)
+from onyx.connectors.smb.models import (
+    FILE_ATTRIBUTE_DIRECTORY,
+    DirectoryGroup,
+    DirectoryGroupPage,
+    DirectoryInfo,
+    DirectorySidPage,
+    DirectoryUser,
+    DirectoryUserPage,
+    KerberosTicket,
+    SmbEntry,
+    SmbSessionInfo,
+)
+from onyx.connectors.smb.security_descriptor import (
+    Ace,
+    AceKind,
+    SecurityDescriptor,
 )
 from onyx.connectors.source_operations import (
     SourceOperations,
@@ -84,6 +118,12 @@ from onyx.connectors.youtrack.models import (
     YouTrackProject,
     YouTrackRole,
     YouTrackUser,
+)
+from onyx.connectors.zendesk.models import (
+    ZendeskOrganization,
+    ZendeskPageResponse,
+    ZendeskTicketPage,
+    ZendeskUser,
 )
 from tests.unit.onyx.connectors.source_operation_harnesses import (
     compute_uncovered_units,
@@ -120,8 +160,24 @@ def _configure_confluence_rest_spy(spy: MagicMock) -> None:
 def _configure_slack_spy(spy: MagicMock) -> None:
     """A Grid org with one workspace, where the bot sees one channel with one
     member and one user, so the checks that read an item after they find one
-    run."""
-    spy.check_auth.return_value = SlackAuthTestResponse(ok=True, enterprise_id="E1")
+    run. The account has an Org Admin token for the same org that can search
+    its one private channel."""
+    spy.check_auth.return_value = SlackAuthTestResponse(
+        ok=True, enterprise_id="E1", is_enterprise_install=True
+    )
+    spy.check_org_admin_auth.return_value = SlackAuthTestResponse(
+        ok=True,
+        enterprise_id="E1",
+        is_enterprise_install=True,
+        granted_scopes=["admin.conversations:read", "admin.conversations:write"],
+    )
+    spy.search_org_private_channels.side_effect = lambda **_kwargs: iter(
+        [
+            SlackOrgChannelsPage(
+                conversations=[{"id": "G1", "name": "secret"}], total_count=1
+            )
+        ]
+    )
     spy.list_teams.side_effect = lambda **_kwargs: iter(
         [SlackTeamsPage(teams=[{"id": "T1", "name": "Acme"}])]
     )
@@ -347,6 +403,36 @@ def _configure_youtrack_spy(spy: MagicMock) -> None:
     )
 
 
+def _configure_zendesk_spy(spy: MagicMock) -> None:
+    """One article with an author and one ticket, so the checks reach the
+    author read and the comment read."""
+    spy.get_me.return_value = ZendeskUser(id=1, role="admin")
+    spy.list_content_tags.return_value = {}
+    spy.get_article_page.return_value = ZendeskPageResponse(
+        data=[{"id": 1, "author_id": 1}], meta={}, has_more=False
+    )
+    spy.get_user.return_value = ZendeskUser(id=1)
+    spy.get_ticket_page.return_value = ZendeskTicketPage(
+        data=[{"id": 1, "requester_id": 1}],
+        meta={"end_time": 1},
+        has_more=False,
+        users=[ZendeskUser(id=1, email="a@example.com")],
+    )
+    spy.list_ticket_comments.return_value = []
+    spy.is_article_public.return_value = False
+    spy.iterate_users.side_effect = lambda **_kwargs: iter(
+        [[ZendeskUser(id=1, email="a@example.com", role="admin")]]
+    )
+    spy.list_custom_roles.return_value = []
+    spy.iterate_group_memberships.side_effect = lambda: iter([[]])
+    spy.iterate_organization_memberships.side_effect = lambda **_kwargs: iter([[]])
+    spy.iterate_organizations.side_effect = lambda: iter([[ZendeskOrganization(id=1)]])
+    spy.iterate_organization_users.side_effect = lambda **_kwargs: iter([[]])
+    spy.list_user_segments.return_value = []
+    spy.list_brand_ids.return_value = [1]
+    spy.iterate_brand_memberships.side_effect = lambda: iter([[]])
+
+
 def _configure_azure_datalake_spy(spy: MagicMock) -> None:
     """A container holding one file, so the read check reaches the download,
     in an account that Azure Resource Manager lists with one role assignment,
@@ -405,6 +491,113 @@ def _configure_asana_spy(spy: MagicMock) -> None:
     )
 
 
+def _configure_dealcloud_spy(spy: MagicMock) -> None:
+    """One object holding one entry, and one group that reads everything, so
+    the checks reach the row read and the group read."""
+    spy.list_entry_types.return_value = [
+        DealCloudEntryType(
+            id=2014, api_name="Company", plural_name="Companies", entry_list_type=1
+        )
+    ]
+    spy.list_entry_ids.return_value = [7]
+    spy.list_active_users.return_value = [DealCloudUser(id=1, email="a@example.com")]
+    spy.list_user_groups.return_value = [DealCloudUserGroupRef(id=5)]
+    spy.get_user_group.return_value = DealCloudUserGroup.model_validate(
+        {
+            "id": 5,
+            "name": "All",
+            "readData": "All",
+            "entryLevelCapabilities": {"read": {"allEntryListsAllowed": True}},
+            "users": [1],
+        }
+    )
+
+
+def _configure_egnyte_spy(spy: MagicMock) -> None:
+    """A folder holding one file, so the files check reaches the download."""
+    folder = EgnyteFolder(name="Docs", path="/Shared/Docs", folder_id="f1")
+    spy.list_folder_page.return_value = EgnyteFolderPage(
+        folder=folder,
+        folders=[],
+        files=[
+            EgnyteFile(
+                name="a.txt",
+                path="/Shared/Docs/a.txt",
+                group_id="g1",
+                entry_id="e1",
+                last_modified="Tue, 10 Nov 2026 18:00:00 GMT",
+            )
+        ],
+    )
+    spy.list_folder_page_with_permissions.return_value = (
+        spy.list_folder_page.return_value
+    )
+    spy.download_file.return_value = BytesIO(b"text")
+    spy.get_user_info.return_value = EgnyteUserInfo(
+        username="admin", user_type=EgnyteUserType.ADMIN
+    )
+    spy.list_users.return_value = []
+    spy.list_groups.return_value = [EgnyteGroupRef(id="g1", display_name="Team")]
+    spy.get_group.return_value = EgnyteGroup(id="g1", display_name="Team")
+
+
+def _configure_smb_spy(spy: MagicMock) -> None:
+    """A share holding one file, so the read check reaches the download."""
+    changed = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    spy.connect.return_value = SmbSessionInfo(
+        dialect="3.1.1", signing_required=True, encrypted=True
+    )
+    spy.get_kerberos_ticket.return_value = KerberosTicket(principal="svc@EXAMPLE.COM")
+    spy.stat.return_value = SmbEntry(
+        name="docs",
+        attributes=FILE_ATTRIBUTE_DIRECTORY,
+        creation_time=changed,
+        last_write_time=changed,
+        change_time=changed,
+        size=0,
+    )
+    domain_sid = "S-1-5-21-1-2-3"
+    domain_users = DirectoryGroup(
+        sid=f"{domain_sid}-513",
+        distinguished_name="CN=Domain Users,CN=Users,DC=example,DC=com",
+        name="Domain Users",
+    )
+    spy.get_directory_info.return_value = DirectoryInfo(
+        base_dn="DC=example,DC=com", domain_sid=domain_sid
+    )
+    spy.list_directory_users.return_value = DirectoryUserPage(
+        users=[
+            DirectoryUser(sid=f"{domain_sid}-1104", mail="a@example.com", enabled=True)
+        ],
+        cookie=None,
+    )
+    spy.list_directory_groups.return_value = DirectoryGroupPage(
+        groups=[domain_users], cookie=None
+    )
+    spy.find_directory_group.return_value = domain_users
+    spy.list_group_member_sids.return_value = DirectorySidPage(
+        sids=[f"{domain_sid}-1104"], cookie=None
+    )
+    spy.read_security_descriptor.return_value = SecurityDescriptor(
+        dacl_present=True,
+        aces=[Ace(kind=AceKind.ALLOW, sid=domain_users.sid, mask=0x1)],
+    )
+    spy.read_share_security_descriptor.return_value = SecurityDescriptor(
+        dacl_present=True,
+        aces=[Ace(kind=AceKind.ALLOW, sid="S-1-1-0", mask=0x1200A9)],
+    )
+    spy.list_folder.return_value = [
+        SmbEntry(
+            name="readme.txt",
+            attributes=0,
+            creation_time=changed,
+            last_write_time=changed,
+            change_time=changed,
+            size=10,
+        )
+    ]
+
+
 # A unit is covered when the checks exercise it under any one configuration:
 # a source whose credential picks the API family needs one per family.
 _SPY_CONFIGURATIONS: dict[DocumentSource, list[Callable[[MagicMock], None]]] = {
@@ -419,7 +612,11 @@ _SPY_CONFIGURATIONS: dict[DocumentSource, list[Callable[[MagicMock], None]]] = {
     DocumentSource.GITHUB: [_configure_github_spy, _configure_github_user_owner_spy],
     DocumentSource.SLACK: [_configure_slack_spy],
     DocumentSource.YOUTRACK: [_configure_youtrack_spy],
+    DocumentSource.ZENDESK: [_configure_zendesk_spy],
     DocumentSource.AZURE_DATALAKE: [_configure_azure_datalake_spy],
+    DocumentSource.EGNYTE: [_configure_egnyte_spy],
+    DocumentSource.SMB: [_configure_smb_spy],
+    DocumentSource.DEALCLOUD: [_configure_dealcloud_spy],
 }
 
 # The connector config the checks read, per source (default: empty). Every
@@ -450,6 +647,19 @@ _CONNECTOR_CONFIGS: dict[DocumentSource, list[dict[str, Any]]] = {
     DocumentSource.AZURE_DATALAKE: [
         {"account_name": "onyxtest", "container_name": "docs", "path_prefix": "docs"}
     ],
+    DocumentSource.EGNYTE: [{"folder_path": "/Shared/Docs"}],
+    DocumentSource.ZENDESK: [{"content_type": "articles"}, {"content_type": "tickets"}],
+    DocumentSource.SMB: [
+        {
+            "host": "files.example.com",
+            "share": "Plans",
+            "path_prefix": "docs",
+            "share_permissions_confirmed": True,
+        }
+    ],
+    DocumentSource.DEALCLOUD: [
+        {"base_url": "https://example.dealcloud.com", "entry_types": ["Company"]}
+    ],
 }
 
 
@@ -467,10 +677,8 @@ def test_every_operation_unit_is_exercised_by_a_check(
     Runs with EE enabled: perm-sync checks live only in the EE registries, so
     perm-sync-tagged units are coverable only when EE resolution is on.
     """
-    # Precondition.
     checks = get_capability_checks(gateway_class.source)
 
-    # Under test.
     configurations = _SPY_CONFIGURATIONS.get(gateway_class.source) or [None]
     connector_configs = _CONNECTOR_CONFIGS.get(gateway_class.source) or [None]
     uncovered = set.intersection(
@@ -485,7 +693,6 @@ def test_every_operation_unit_is_exercised_by_a_check(
         )
     )
 
-    # Postcondition.
     assert not uncovered, (
         f"{gateway_class.source.value} has operation units no capability "
         f"check exercises: {uncovered}. Add a check composing them "

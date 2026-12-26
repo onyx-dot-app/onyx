@@ -149,8 +149,6 @@ def assignment(
     )
 
 
-# The test environment: the app and a group read through RBAC, and the
-# fixture writer owns the account's data.
 ASSIGNMENTS: list[AzureRoleAssignment] = [
     assignment(APP, "ServicePrincipal", DATA_READER_ROLE),
     assignment(APP, "ServicePrincipal", READER_ROLE),

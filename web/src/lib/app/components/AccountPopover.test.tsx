@@ -7,7 +7,10 @@ import { User } from "@/lib/types";
 // Factory mock: the global stub pins userResolution to "resolved".
 jest.mock("@/providers/UserProvider", () => ({ useUser: jest.fn() }));
 jest.mock("next/navigation", () => ({
-  useRouter: () => ({ push: jest.fn() }),
+  ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
+    "@tests/setup/mocks/nextNavigation"
+  ).nextNavigationMock,
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
   usePathname: () => "/app",
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -15,9 +18,10 @@ jest.mock("@/lib/app/components/NotificationsPopover", () => ({
   __esModule: true,
   default: () => null,
 }));
-jest.mock("@/lib/position/hooks", () => ({
+jest.mock("@/lib/sidebar/hooks", () => ({
   __esModule: true,
-  useAppPosition: () => ({ isUserSettings: () => false }),
+  useSidebarWindow: () => "chat",
+  useRailLink: () => () => ({ href: "/app/settings/account" }),
 }));
 jest.mock("@/hooks/useScreenSize", () => ({
   __esModule: true,
@@ -45,6 +49,7 @@ function setUser(
 it("shows a skeleton instead of Anonymous while the user is unresolved", () => {
   setUser(null, "loading");
   render(<AccountPopover />);
+  expect(screen.getByRole("status", { name: "Loading" })).toBeInTheDocument();
   expect(screen.queryByText("Anonymous")).not.toBeInTheDocument();
   expect(screen.queryByRole("button")).not.toBeInTheDocument();
 });

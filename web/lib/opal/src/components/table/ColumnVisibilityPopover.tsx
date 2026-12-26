@@ -7,15 +7,11 @@ import {
   type RowData,
   type VisibilityState,
 } from "@tanstack/react-table";
-import { Button, Divider, LineItemButton, Tag } from "@opal/components";
+import { Button, Divider, LineItemButton, Badge } from "@opal/components";
 import { useTableSize } from "@opal/components/table/TableSizeContext";
 import { SvgColumn, SvgCheck } from "@opal/icons";
 import { Popover } from "@opal/components/popover/components";
 import { useOpalStrings } from "@opal/strings";
-
-// ---------------------------------------------------------------------------
-// Popover UI
-// ---------------------------------------------------------------------------
 
 interface ColumnVisibilityPopoverProps<TData extends RowData = RowData> {
   table: Table<TData>;
@@ -66,15 +62,15 @@ function ColumnVisibilityPopover<TData extends RowData>({
 
             return (
               <LineItemButton
+                font="main-ui-action"
                 key={column.id}
                 selectVariant="select-heavy"
                 state={isVisible ? "selected" : "empty"}
                 title={label}
-                sizePreset="main-ui"
                 rightChildren={
                   !canHide ? (
                     <div className="flex items-center">
-                      <Tag title={strings.alwaysShown} color="blue" />
+                      <Badge title={strings.alwaysShown} color="info" />
                     </div>
                   ) : isVisible ? (
                     <SvgCheck size={16} className="text-action-selection-05" />
@@ -89,10 +85,6 @@ function ColumnVisibilityPopover<TData extends RowData>({
     </Popover>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Column definition factory
-// ---------------------------------------------------------------------------
 
 function createColumnVisibilityColumn<TData>(): ColumnDef<TData, unknown> {
   return {

@@ -109,54 +109,6 @@
       ]
     },
     {
-      "type": "shell",
-      "label": "Generate Typescript Fetch client (openapi-generator)",
-      "envFile": "${workspaceFolder}/.env",
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "command": "openapi-generator",
-      "args": [
-        "generate",
-        "-i",
-        "backend/generated/openapi.json",
-        "-g",
-        "typescript-fetch",
-        "-o",
-        "${workspaceFolder}/web/src/lib/generated/onyx_api",
-        "--additional-properties=disallowAdditionalPropertiesIfNotPresent=false,legacyDiscriminatorBehavior=false,supportsES6=true"
-      ]
-    },
-    {
-      "type": "shell",
-      "label": "Generate TypeScript Client (openapi-ts)",
-      "envFile": "${workspaceFolder}/.env",
-      "options": {
-        "cwd": "${workspaceFolder}/web"
-      },
-      "command": "npx",
-      "args": [
-        "openapi-typescript",
-        "../backend/generated/openapi.json",
-        "--output",
-        "./src/lib/generated/onyx-schema.ts"
-      ]
-    },
-    {
-      "type": "shell",
-      "label": "Generate TypeScript Client (orval)",
-      "envFile": "${workspaceFolder}/.env",
-      "options": {
-        "cwd": "${workspaceFolder}/web"
-      },
-      "command": "npx",
-      "args": [
-        "orval",
-        "--config",
-        "orval.config.js"
-      ]
-    },
-    {
       "label": "k8s: cluster up",
       "detail": "Create the kind cluster + helm install Onyx. Idempotent.",
       "type": "shell",
@@ -284,8 +236,8 @@
       }
     },
     {
-      "label": "craft: up (cluster + sandbox image + .env.k8s)",
-      "detail": "One-command Craft setup: kind cluster + Onyx helm install + sandbox image build/load + .env.k8s bootstrap. Idempotent.",
+      "label": "craft: up (cluster + .env.k8s)",
+      "detail": "One-command Craft setup: kind cluster + Onyx helm install + .env.k8s bootstrap. Idempotent.",
       "type": "shell",
       "command": "${workspaceFolder}/deployment/helm/dev/craft-up.sh",
       "options": {
@@ -314,30 +266,28 @@
       "problemMatcher": []
     },
     {
-      "label": "craft: rebuild sandbox image",
-      "detail": "Rebuild onyxdotapp/sandbox:dev and load it into the kind node. Use after editing backend/onyx/server/features/build/sandbox/image/.",
-      "type": "process",
-      "command": "make",
-      "args": [
-        "craft-sandbox-image"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "presentation": {
-        "reveal": "always",
-        "panel": "dedicated",
-        "clear": true
-      },
-      "problemMatcher": []
-    },
-    {
       "label": "craft: doctor",
       "detail": "Check Docker, cluster versions, Telepresence, disk space, and Craft env settings without changing resources.",
       "type": "process",
       "command": "make",
       "args": [
         "craft-doctor"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "craft-dev: doctor",
+      "detail": "Check AWS SSO, VPN egress, kube access, Telepresence, host agent mTLS, and the Alembic head against the craft-dev profile cluster (the same check as ods craft-dev doctor). Changes nothing.",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": [
+        "deployment/helm/dev/dev.py",
+        "--target",
+        "craft-dev",
+        "doctor"
       ],
       "options": {
         "cwd": "${workspaceFolder}"

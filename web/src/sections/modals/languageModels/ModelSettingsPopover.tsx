@@ -2,17 +2,16 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Popover, Text, Tooltip } from "@opal/components";
+import { Button, InputSlider, Popover, Text, Tooltip } from "@opal/components";
 import { SvgBarChart, SvgCode, SvgSliders, SvgThermometer } from "@opal/icons";
 import { ContentAction, Section } from "@opal/layouts";
 import { Disabled } from "@opal/core";
 import type { IconFunctionComponent } from "@opal/types";
 import { isAnthropic } from "@/lib/languageModels/svc";
 import type { ModelConfiguration } from "@/lib/languageModels/types";
-import { modelDisplayName } from "@/lib/languageModels/utils";
+import { modelTitle } from "@/lib/languageModels/names";
 import {
   ALL_REASONING_STOPS,
-  PaneSlider,
   REASONING_STOP_LABEL_KEYS,
   formatContextWindow,
   maxReasoningStop,
@@ -24,8 +23,6 @@ import {
  *  GEN_AI_TEMPERATURE for temperature). */
 const UNSET_REASONING_STOP = ALL_REASONING_STOPS.indexOf("medium");
 const UNSET_TEMPERATURE = 0;
-
-const TEMPERATURE_MARK_COUNT = 3;
 
 export type ModelSettingsPatch = Partial<
   Pick<
@@ -39,7 +36,6 @@ export type ModelSettingsModel = Pick<
   ModelConfiguration,
   | "name"
   | "display_name"
-  | "custom_display_name"
   | "vendor"
   | "max_input_tokens"
   | "supports_reasoning"
@@ -80,11 +76,10 @@ function SectionHeader({
       alignItems="stretch"
       width="auto"
       height="auto"
-      className="mx-2 mb-0.5 mt-2"
+      padding={[2, 2, 0.5, 2]}
     >
       <ContentAction
-        sizePreset="main-ui"
-        variant="section"
+        font="main-ui-action"
         icon={icon}
         title={title}
         description={caption}
@@ -114,12 +109,15 @@ interface PolicySliderProps {
   min?: number;
   max: number;
   step: number;
+  /** The labels under the track. */
   marks: string[];
-  activeMark: number;
+  /** Each mark is one value, from `min` up: the slider stops only on them. */
+  discrete?: boolean;
   onChange: (value: number) => void;
 }
 
-/** Mock spec: 32px left inset, 8px right, 16px label line, 28px slider.
+/** Mock spec: 32px left inset, 8px right, 16px label line, 36px slider
+ *  (a 20px track over 16px marks).
  *  Insets are margins because Section silences padding utilities. */
 function PolicySlider({
   label,
@@ -128,7 +126,7 @@ function PolicySlider({
   max,
   step,
   marks,
-  activeMark,
+  discrete = false,
   onChange,
 }: PolicySliderProps) {
   return (
@@ -139,7 +137,7 @@ function PolicySlider({
       gap={0}
       className="ms-8 me-2"
     >
-      <Section alignItems="start" width="auto" height="auto" className="mx-0.5">
+      <Section alignItems="start" width="auto" height="auto" padding={[0, 0.5]}>
         <Text
           font="secondary-action"
           color="text-03"
@@ -149,27 +147,29 @@ function PolicySlider({
         </Text>
       </Section>
       <Section alignItems="stretch" height="auto" padding={0.5}>
-        <PaneSlider
-          compact
-          value={value}
-          min={min}
-          max={max}
-          step={step}
-          onValueChange={onChange}
-          onValueCommit={onChange}
-        />
-        <Section flexDirection="row" justifyContent="between" height={0.75}>
-          {marks.map((mark, index) => (
-            <Text
-              key={mark}
-              font="figure-small-value"
-              color={index + min === activeMark ? "text-04" : "text-02"}
-              wordWrap="whitespace-nowrap"
-            >
-              {mark}
-            </Text>
-          ))}
-        </Section>
+        {discrete ? (
+          <InputSlider
+            aria-label={label}
+            options={marks.map((mark, index) => ({
+              value: min + index,
+              label: mark,
+            }))}
+            value={value}
+            onValueChange={onChange}
+            onValueCommit={onChange}
+          />
+        ) : (
+          <InputSlider
+            aria-label={label}
+            value={value}
+            min={min}
+            max={max}
+            step={step}
+            labels={marks}
+            onValueChange={onChange}
+            onValueCommit={onChange}
+          />
+        )}
       </Section>
     </Section>
   );
@@ -194,7 +194,6 @@ export function ModelSettingsPopover({
   // Models that always reason omit "off", so neither the cap nor the default
   // may park below the floor.
   const minStop = minReasoningStop(model.supported_reasoning_efforts);
-  // No supported levels means the model takes no effort parameter at all.
   const showReasoning = model.supports_reasoning && supportedStop >= 0;
   // The backend pins reasoning models to 1, so the control renders disabled.
   const temperatureDisabled = model.supports_reasoning;
@@ -228,10 +227,6 @@ export function ModelSettingsPopover({
     tModelSelector("temperature.creative.label"),
   ];
   const temperature = model.temperature_default ?? UNSET_TEMPERATURE;
-  const temperatureMark = Math.min(
-    Math.floor((temperature / maxTemperature) * TEMPERATURE_MARK_COUNT),
-    TEMPERATURE_MARK_COUNT - 1
-  );
 
   const capabilities = [
     model.supports_reasoning && t("modelSettings.capabilities.reasoning.label"),
@@ -279,14 +274,14 @@ export function ModelSettingsPopover({
             width="auto"
             height="auto"
             gap={0}
-            className="mx-2.5 my-2"
+            padding={[2, 2.5]}
           >
             <Text
               font="main-ui-body"
               color="text-02"
               wordWrap="whitespace-nowrap"
             >
-              {modelDisplayName(model)}
+              {modelTitle(model)}
             </Text>
             <Text font="secondary-body" color="text-02">
               {capabilities.length
@@ -316,7 +311,7 @@ export function ModelSettingsPopover({
               alignItems="stretch"
               height="auto"
               gap={0.375}
-              className="mb-1.5"
+              padding={[0, 0, 1.5, 0]}
             >
               <SectionHeader
                 icon={SvgBarChart}
@@ -330,7 +325,7 @@ export function ModelSettingsPopover({
                 max={supportedStop}
                 step={1}
                 marks={reasoningMarks}
-                activeMark={effectiveMaxStop}
+                discrete
                 onChange={setMax}
               />
               <PolicySlider
@@ -340,7 +335,7 @@ export function ModelSettingsPopover({
                 max={supportedStop}
                 step={1}
                 marks={reasoningMarks}
-                activeMark={defaultSliderStop}
+                discrete
                 onChange={setDefault}
               />
             </Section>
@@ -355,7 +350,7 @@ export function ModelSettingsPopover({
               alignItems="stretch"
               height="auto"
               gap={0.375}
-              className="mb-1.5"
+              padding={[0, 0, 1.5, 0]}
             >
               <SectionHeader
                 icon={SvgThermometer}
@@ -368,7 +363,6 @@ export function ModelSettingsPopover({
                 max={maxTemperature}
                 step={0.1}
                 marks={temperatureMarks}
-                activeMark={temperatureMark}
                 onChange={(v) => onChange({ temperature_default: v })}
               />
             </Section>

@@ -1,5 +1,6 @@
 "use client";
 
+import type { NotificationSummary } from "@onyx-ai/shared/api";
 import { useCallback, useMemo, useRef } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import useSWRInfinite from "swr/infinite";
@@ -7,9 +8,8 @@ import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type {
   Notification,
-  NotificationSummary,
   NotificationsResponse,
-} from "@/lib/notifications/interfaces";
+} from "@/lib/notifications/types";
 
 const DEFAULT_NOTIFICATIONS_PAGE_SIZE = 25;
 

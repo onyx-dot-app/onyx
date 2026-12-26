@@ -47,6 +47,7 @@ from onyx.db.connector_credential_pair import get_connector_credential_pair_from
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ConnectorCredentialPairStatus, IndexingStatus
 from onyx.db.index_attempt import (
+    IndexAttemptAlreadyStartedError,
     get_index_attempt,
     mark_attempt_canceled,
     mark_attempt_failed,
@@ -103,7 +104,6 @@ def _verify_indexing_attempt(
                 code=IndexingWatchdogTerminalStatus.FENCE_MISMATCH.code,
             )
 
-        # Check for cancellation
         if IndexingCoordination.check_cancellation_requested(
             db_session, index_attempt_id
         ):
@@ -118,6 +118,25 @@ def _verify_indexing_attempt(
         cc_pair_id,
         search_settings_id,
     )
+
+
+def _is_duplicate_delivery(index_attempt_id: int) -> bool:
+    """Whether another delivery of this task already started the attempt.
+
+    A worker acks a docfetching task when a thread starts it, not when the
+    worker reserves it. A reserved task that waits past the broker's
+    visibility_timeout is delivered again, so two workers can hold it.
+    """
+    try:
+        with get_session_with_current_tenant() as db_session:
+            attempt = get_index_attempt(db_session, index_attempt_id)
+            return attempt is not None and attempt.status != IndexingStatus.NOT_STARTED
+    except Exception:
+        # The spawned process checks again under the row lock.
+        task_logger.exception(
+            "Could not check for a duplicate delivery: attempt=%s", index_attempt_id
+        )
+        return False
 
 
 def docfetching_task(
@@ -137,7 +156,6 @@ def docfetching_task(
     This will cause the primary worker to abort the indexing attempt and clean up.
     """
 
-    # Start heartbeat for this indexing attempt
     heartbeat_thread, stop_event = start_heartbeat(index_attempt_id)
     # One-shot allocation-site report if memory nears the watchdog limit
     memory_observer = start_memory_observer(index_attempt_id)
@@ -162,8 +180,12 @@ def _docfetching_task(
     # the entrypoint, we init Sentry here.
     if SENTRY_DSN:
         from onyx.configs.sentry import init_sentry
+        from onyx.utils.telemetry import get_or_generate_uuid
 
-        init_sentry(traces_sample_rate=SENTRY_CELERY_TRACES_SAMPLE_RATE)
+        init_sentry(
+            traces_sample_rate=SENTRY_CELERY_TRACES_SAMPLE_RATE,
+            instance_id_resolver=get_or_generate_uuid,
+        )
     else:
         logger.debug("Sentry DSN not provided, skipping Sentry initialization")
 
@@ -177,7 +199,6 @@ def _docfetching_task(
 
     redis_connector = RedisConnector(tenant_id, cc_pair_id)
 
-    # TODO: remove all fences, cause all signals to be set in postgres
     if redis_connector.delete.fenced:
         raise SimpleJobException(
             f"Indexing will not start because connector deletion is in progress: "
@@ -196,8 +217,6 @@ def _docfetching_task(
             code=IndexingWatchdogTerminalStatus.BLOCKED_BY_STOP_SIGNAL.code,
         )
 
-    # Verify the indexing attempt exists and is valid
-    # This replaces the Redis fence payload waiting
     _verify_indexing_attempt(index_attempt_id, cc_pair_id, search_settings_id)
 
     try:
@@ -220,7 +239,6 @@ def _docfetching_task(
                     code=IndexingWatchdogTerminalStatus.INDEX_ATTEMPT_MISMATCH.code,
                 )
 
-        # define a callback class
         callback = IndexingCallback(
             redis_connector,
         )
@@ -233,7 +251,6 @@ def _docfetching_task(
             search_settings_id,
         )
 
-        # This is where the heavy/real work happens
         run_docfetching_entrypoint(
             app,
             index_attempt_id,
@@ -242,6 +259,12 @@ def _docfetching_task(
             is_ee,
             callback=callback,
         )
+
+    except IndexAttemptAlreadyStartedError as e:
+        # The attempt belongs to the delivery that started it: leave its status.
+        raise SimpleJobException(
+            str(e), code=IndexingWatchdogTerminalStatus.TASK_ALREADY_RUNNING.code
+        ) from e
 
     except ConnectorValidationError as e:
         mark_attempt_failed_unless_terminal(index_attempt_id, e)
@@ -303,7 +326,6 @@ def process_job_result(
         index_attempt = get_index_attempt(db_session, index_attempt_id)
         if index_attempt and index_attempt.total_batches is not None:
             ignore_exitcode = True
-        # A stop fence left by a pause whose commit failed is not a requested stop.
         stop_requested = index_attempt is not None and (
             index_attempt.cancellation_requested
             or index_attempt.connector_credential_pair.status
@@ -324,6 +346,9 @@ def process_job_result(
     else:
         if result.exit_code is not None:
             result.status = IndexingWatchdogTerminalStatus.from_code(result.exit_code)
+
+        if result.status == IndexingWatchdogTerminalStatus.TASK_ALREADY_RUNNING:
+            return result
 
         # A requested stop seen before the run started is not a failure.
         if (
@@ -415,7 +440,6 @@ def docfetching_proxy_task(
     NOTE: we try/except all db access in this function because as a watchdog, this function
     needs to be extremely stable.
     """
-    # TODO: remove dependence on Redis
     start = time.monotonic()
 
     result = SimpleJobResult()
@@ -438,6 +462,14 @@ def docfetching_proxy_task(
 
     if not self.request.id:
         task_logger.error("self.request.id is None!")
+
+    if _is_duplicate_delivery(index_attempt_id):
+        task_logger.warning(
+            log_builder.build(
+                "Indexing watchdog - duplicate delivery, attempt already started"
+            )
+        )
+        return
 
     client = SimpleJobClient()
     task_logger.info("submitting docfetching_task with tenant_id=%s", tenant_id)
@@ -491,7 +523,6 @@ def docfetching_proxy_task(
         )
     )
 
-    # Track the last time memory info was emitted
     last_memory_emit_time = 0.0
 
     # Set when the memory limit trips; reused for the post-loop re-mark
@@ -581,7 +612,6 @@ def docfetching_proxy_task(
                     job.release()
                 break
 
-            # log the memory usage for tracking down memory leaks / connector-specific memory issues
             pid = job.process.pid
             if pid is not None:
                 # Only emit memory info once per minute (60 seconds)
@@ -720,8 +750,6 @@ def docfetching_proxy_task(
             result.exception_str = str(e)
         else:
             result.exception_str = traceback.format_exc()
-        # Stop the spawned process: no watchdog follows this one, and this thread
-        # takes the next task at once. A no-op when the process already exited.
         try:
             job.terminate_and_wait(CELERY_INDEXING_WATCHDOG_SIGTERM_GRACE_SECONDS)
         except Exception:
@@ -732,10 +760,8 @@ def docfetching_proxy_task(
                 )
             )
 
-    # handle exit and reporting
     elapsed = time.monotonic() - start
     if result.exception_str is not None:
-        # print with exception
         try:
             with get_session_with_current_tenant() as db_session:
                 attempt = get_index_attempt(db_session, ctx.index_attempt_id)

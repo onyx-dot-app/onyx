@@ -31,7 +31,8 @@ def fireflies_connector(
 
 
 @pytest.mark.xfail(
-    reason="We don't have the key that is stored in GitHub Secrets and the returned data is different than expected",
+    reason="The account of the stored API key does not hold the expected transcript.",
+    strict=True,
 )
 def test_fireflies_connector_basic(fireflies_connector: FirefliesConnector) -> None:
     test_data = load_test_data()
@@ -59,7 +60,6 @@ def test_fireflies_connector_basic(fireflies_connector: FirefliesConnector) -> N
     )
     assert target_doc.metadata == test_data["metadata"]
 
-    # Check that the test data and the connector data contain the same section data
     assert {section.text for section in target_doc.sections} == {
         section["text"] for section in test_data["sections"]
     }

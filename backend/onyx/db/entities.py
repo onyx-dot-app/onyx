@@ -25,6 +25,16 @@ def delete_from_kg_entities__no_commit(
     )
 
 
+def delete_all_kg_entities_extraction_staging__no_commit(db_session: Session) -> None:
+    """Delete all entities from the extraction staging table."""
+    db_session.query(KGEntityExtractionStaging).delete()
+
+
+def delete_all_kg_entities__no_commit(db_session: Session) -> None:
+    """Delete all entities from the normalized table."""
+    db_session.query(KGEntity).delete()
+
+
 def get_entity_stats_by_grounded_source_name(
     db_session: Session,
 ) -> dict[str, tuple[datetime, int]]:
@@ -44,8 +54,6 @@ def get_entity_stats_by_grounded_source_name(
         .all()
     )
 
-    # `row.grounded_source_name` is NULLABLE in the database schema.
-    # Thus, for all "ungrounded" entity-types, we use a default name.
     return {
         (row.grounded_source_name or UNGROUNDED_SOURCE_NAME): (
             row.last_updated,

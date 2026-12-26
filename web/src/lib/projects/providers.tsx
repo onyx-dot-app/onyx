@@ -1,5 +1,7 @@
 "use client";
 
+import type { UserFileDeleteResult } from "@onyx-ai/shared/api";
+import { useSearchParams } from "@opal/navigation";
 import {
   createContext,
   useCallback,
@@ -14,6 +16,7 @@ import {
 } from "react";
 import { useTranslations } from "next-intl";
 import useSWR from "swr";
+import { endIncognitoSession } from "@/app/app/services/lib";
 import { errorHandlingFetcher, skipRetryOnAuthError } from "@/lib/fetcher";
 import {
   UserFileStatus,
@@ -21,17 +24,15 @@ import {
   type Project,
   type ProjectDetails,
   type ProjectFile,
-  type UserFileDeleteResult,
 } from "@/lib/projects/types";
-import { isFilePending } from "@/lib/projects/utils";
 import {
   fetchProjects as svcFetchProjects,
   createProject as svcCreateProject,
   uploadFiles as svcUploadFiles,
+  isUploadCancelled,
   getRecentFiles as svcGetRecentFiles,
   getFilesInProject as svcGetFilesInProject,
   getProject as svcGetProject,
-  getProjectInstructions as svcGetProjectInstructions,
   upsertProjectInstructions as svcUpsertProjectInstructions,
   getProjectDetails as svcGetProjectDetails,
   renameProject as svcRenameProject,
@@ -41,9 +42,10 @@ import {
   unlinkFileFromProject as svcUnlinkFileFromProject,
   linkFileToProject as svcLinkFileToProject,
 } from "@/lib/projects/svc";
-import { useSearchParams } from "next/navigation";
+import { isFilePending } from "@/lib/projects/utils";
+import { trackUpload } from "@/lib/projects/uploadProgress";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
-import { useAppPosition } from "@/lib/position/hooks";
+import { useAppPosition } from "@/lib/navigation/hooks";
 import { ChatFileType } from "@/app/app/types";
 import { toast } from "@opal/layouts";
 import { useProjects } from "@/lib/projects/hooks";
@@ -52,21 +54,18 @@ import { useIncognitoOptional } from "@/providers/IncognitoProvider";
 
 export type { Project, ProjectFile } from "@/lib/projects/types";
 
-// Helper to generate unique temp IDs
 const generateTempId = () => {
   try {
     return `temp_${crypto.randomUUID()}`;
   } catch {
-    // Extremely unlikely fallback
     return `temp_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
   }
 };
 
-// Create optimistic file from File object
 const createOptimisticFile = (
   file: File,
   projectId: number | null = null
-): ProjectFile => {
+): ProjectFile & { temp_id: string } => {
   const tempId = generateTempId();
   return {
     id: tempId, // Use temp ID as the actual ID initially
@@ -85,11 +84,6 @@ const createOptimisticFile = (
   };
 };
 
-function buildFileKey(file: File): string {
-  const namePrefix = (file.name ?? "").slice(0, 50);
-  return `${file.size}|${namePrefix}`;
-}
-
 interface ProjectsContextType {
   projects: Project[];
   recentFiles: ProjectFile[];
@@ -105,6 +99,13 @@ interface ProjectsContextType {
   allRecentFiles: ProjectFile[];
   allCurrentProjectFiles: ProjectFile[];
   isLoadingProjectDetails: boolean;
+  /**
+   * The details are the ones the page showed last, kept while the provider
+   * loads them again. They are for display: an edit must wait for the load.
+   */
+  isProjectDetailsRetained: boolean;
+  /** The last read of the current project's details failed. */
+  isProjectDetailsLoadFailed: boolean;
   setCurrentMessageFiles: Dispatch<SetStateAction<ProjectFile[]>>;
   upsertInstructions: (instructions: string) => Promise<void>;
   fetchProjects: () => Promise<Project[]>;
@@ -136,31 +137,56 @@ interface ProjectsProviderProps {
 
 export function ProjectsProvider({ children }: ProjectsProviderProps) {
   const t = useTranslations("chat");
-  // Use SWR hook for projects list - no more SSR initial data
-  const { projects, refreshProjects } = useProjects();
+  const { accountProjects: projects, refreshProjects } = useProjects();
   // Uploads made in an incognito chat are tied to its session so the server
   // deletes them at teardown. Optional: falls back to disabled when no
   // IncognitoProvider is mounted above.
+  // Read through a ref: the position is a new object on each URL change, and
+  // as a dependency it would change this context for every consumer.
   const appPosition = useAppPosition();
+  const appPositionRef = useRef(appPosition);
+  useEffect(() => {
+    appPositionRef.current = appPosition;
+  });
   const incognitoCtx = useIncognitoOptional();
   const incognitoUploadsEnabled = incognitoCtx?.incognitoEnabled ?? false;
   const incognitoSessionId = incognitoUploadsEnabled
     ? (incognitoCtx?.incognitoSessionId ?? null)
     : null;
+  const incognitoUploadSessionRef = useRef(incognitoSessionId);
+  useEffect(() => {
+    incognitoUploadSessionRef.current = incognitoSessionId;
+  }, [incognitoSessionId]);
   const [recentFiles, setRecentFiles] = useState<ProjectFile[]>([]);
   const [currentProjectDetails, setCurrentProjectDetails] =
     useState<ProjectDetails | null>(null);
-  const searchParams = useSearchParams();
-  const currentProjectIdRaw = searchParams.get(SEARCH_PARAM_NAMES.PROJECT_ID);
+  const currentProjectIdRaw = useSearchParams().get(
+    SEARCH_PARAM_NAMES.PROJECT_ID
+  );
   const currentProjectId = currentProjectIdRaw
     ? Number.parseInt(currentProjectIdRaw)
     : null;
-  const [currentMessageFiles, setCurrentMessageFiles] = useState<ProjectFile[]>(
-    []
-  );
+  const [currentMessageFiles, setMessageFiles] = useState<ProjectFile[]>([]);
+  // An empty list over an empty list is no change. A new array would render
+  // every reader of this context again, such as each chat row of the sidebar
+  // on each chat switch.
+  const setCurrentMessageFiles: Dispatch<SetStateAction<ProjectFile[]>> =
+    useCallback(
+      (next) =>
+        setMessageFiles((previous) => {
+          const files = typeof next === "function" ? next(previous) : next;
+          return previous.length === 0 && files.length === 0 ? previous : files;
+        }),
+      []
+    );
   const currentMessageFilesRef = useRef<ProjectFile[]>([]);
   const pollIntervalRef = useRef<number | null>(null);
   const isPollingRef = useRef<boolean>(false);
+  const pollAgainRef = useRef<boolean>(false);
+  // Cancelled uploads still being unlinked and deleted. The status poll does
+  // not refresh while one runs: its list could still hold the file, and the
+  // cleanup refreshes when it ends.
+  const pendingCleanupsRef = useRef(0);
   const [lastFailedFiles, setLastFailedFiles] = useState<ProjectFile[]>([]);
   const [trackedUploadIds, setTrackedUploadIds] = useState<Set<string>>(
     new Set()
@@ -174,6 +200,8 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     ProjectFile[]
   >([]);
   const [isLoadingProjectDetails, setIsLoadingProjectDetails] = useState(false);
+  const [isProjectDetailsLoadFailed, setIsProjectDetailsLoadFailed] =
+    useState(false);
   const projectToUploadFilesMapRef = useRef<Map<number, ProjectFile[]>>(
     new Map()
   );
@@ -191,11 +219,8 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     onError: (err) =>
       console.error("[ProjectsContext] recent files fetch failed:", err),
   });
-  // Track whether allRecentFiles has been seeded from the initial server fetch.
-  // Subsequent updates come through the merge effect below, not a full reset.
   const hasInitializedAllRecentFilesRef = useRef(false);
 
-  // Use SWR's mutate to refresh projects - returns the new data
   const fetchProjects = useCallback(async (): Promise<Project[]> => {
     try {
       const result = await refreshProjects();
@@ -205,13 +230,25 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     }
   }, [refreshProjects]);
 
-  // Load full details for current project
+  // The project of the URL now, for a read that ends after the user moved on.
+  const currentProjectIdRef = useRef(currentProjectId);
+  useEffect(() => {
+    currentProjectIdRef.current = currentProjectId;
+  }, [currentProjectId]);
+
   const refreshCurrentProjectDetails = useCallback(async () => {
     if (currentProjectId) {
+      const isCurrent = () => currentProjectIdRef.current === currentProjectId;
+      // A caller that kept this function from a project that was left, such
+      // as an upload that ends late, starts no read.
+      if (!isCurrent()) return;
       setIsLoadingProjectDetails(true);
+      setIsProjectDetailsLoadFailed(false);
       try {
         const details = await svcGetProjectDetails(currentProjectId);
         await fetchProjects();
+        // Another project's read owns the details and the loading state now.
+        if (!isCurrent()) return;
         setCurrentProjectDetails(details);
         setAllCurrentProjectFiles(details.files || []);
         if (projectToUploadFilesMapRef.current.has(currentProjectId)) {
@@ -220,8 +257,11 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
             ...(projectToUploadFilesMapRef.current.get(currentProjectId) || []),
           ]);
         }
+      } catch (error) {
+        if (isCurrent()) setIsProjectDetailsLoadFailed(true);
+        throw error;
       } finally {
-        setIsLoadingProjectDetails(false);
+        if (isCurrent()) setIsLoadingProjectDetails(false);
       }
     }
   }, [
@@ -237,6 +277,8 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
         throw new Error("No project selected");
       }
       await svcUpsertProjectInstructions(currentProjectId, instructions);
+      // This also reads the project list again, which holds the instructions
+      // that the project's page shows while its details load.
       await refreshCurrentProjectDetails();
     },
     [currentProjectId, refreshCurrentProjectDetails]
@@ -246,8 +288,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     async (name: string): Promise<Project> => {
       try {
         const project: Project = await svcCreateProject(name);
-        // Navigate to the newly created project's page
-        appPosition.openProject(project.id);
+        appPositionRef.current.openProject(project.id);
         // Refresh list to keep order consistent with backend
         await fetchProjects();
         return project;
@@ -257,12 +298,11 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
         throw err;
       }
     },
-    [fetchProjects, appPosition]
+    [fetchProjects]
   );
 
   const renameProject = useCallback(
     async (projectId: number, name: string): Promise<Project> => {
-      // Optimistically update project details UI if this is the current project
       if (currentProjectId === projectId) {
         setCurrentProjectDetails((prev) =>
           prev ? { ...prev, project: { ...prev.project, name } } : prev
@@ -271,14 +311,12 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
 
       try {
         const updated = await svcRenameProject(projectId, name);
-        // Refresh to get canonical state from server (SWR handles projects list)
         await fetchProjects();
         if (currentProjectId === projectId) {
           await refreshCurrentProjectDetails();
         }
         return updated;
       } catch (err) {
-        // Refresh to restore on failure
         await fetchProjects();
         if (currentProjectId === projectId) {
           await refreshCurrentProjectDetails();
@@ -299,10 +337,10 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
         setCurrentProjectDetails(null);
         setAllCurrentProjectFiles([]);
         projectToUploadFilesMapRef.current.delete(projectId);
-        appPosition.openNewSession();
+        appPositionRef.current.openNewSession();
       }
     },
-    [fetchProjects, currentProjectId, projectToUploadFilesMapRef, appPosition]
+    [fetchProjects, currentProjectId, projectToUploadFilesMapRef]
   );
 
   const getRecentFiles = useCallback(async (): Promise<ProjectFile[]> => {
@@ -320,36 +358,21 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     await mutateRecentFiles();
   }, [mutateRecentFiles]);
 
-  const getTempIdMap = (files: File[], optimisticFiles: ProjectFile[]) => {
-    const tempIdMap = new Map<string, string>();
-    for (const f of files) {
-      const tempId = optimisticFiles.find((o) => o.name === f.name)?.temp_id;
-      if (tempId) {
-        tempIdMap.set(buildFileKey(f), tempId);
-      }
-    }
-    return tempIdMap;
-  };
-
   const removeOptimisticFilesByTempIds = useCallback(
     (optimisticTempIds: Set<string>, projectId?: number | null) => {
-      // Remove from recent optimistic list
       setAllRecentFiles((prev) =>
         prev.filter((f) => !f.temp_id || !optimisticTempIds.has(f.temp_id))
       );
 
-      // Remove from current message files if present
       setCurrentMessageFiles((prev) =>
         prev.filter((f) => !f.temp_id || !optimisticTempIds.has(f.temp_id))
       );
 
-      // Remove from project optimistic list
       if (projectId) {
         setAllCurrentProjectFiles((prev) =>
           prev.filter((f) => !f.temp_id || !optimisticTempIds.has(f.temp_id))
         );
 
-        // Clear the tracked optimistic files for this project
         let projectIdToFiles: ProjectFile[] =
           projectToUploadFilesMapRef.current.get(projectId) || [];
         projectIdToFiles = projectIdToFiles.filter(
@@ -395,10 +418,12 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
         return [];
       }
 
+      // One optimistic file for each file, in order, so files of one name
+      // keep their own temporary IDs.
       const optimisticFiles = validFiles.map((f) =>
         createOptimisticFile(f, projectId)
       );
-      const tempIdMap = getTempIdMap(validFiles, optimisticFiles);
+      const tempIds = optimisticFiles.map((f) => f.temp_id);
       if (!incognitoUploadsEnabled) {
         setAllRecentFiles((prev) => [...optimisticFiles, ...prev]);
       }
@@ -406,9 +431,66 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
         setAllCurrentProjectFiles((prev) => [...optimisticFiles, ...prev]);
         projectToUploadFilesMapRef.current.set(projectId, optimisticFiles);
       }
-      svcUploadFiles(validFiles, projectId, tempIdMap, incognitoSessionId)
+      const upload = trackUpload(tempIds);
+      let settledFiles: ProjectFile[] = [];
+      // The cleanup of cancelled files; the refresh waits for it, so it does
+      // not list a file that is still linked.
+      let cleanup: Promise<unknown> = Promise.resolve();
+      svcUploadFiles(
+        validFiles,
+        projectId,
+        tempIds,
+        incognitoSessionId,
+        upload.options
+      )
         .then((uploaded) => {
-          const uploadedFiles = uploaded.user_files || [];
+          if (
+            incognitoSessionId &&
+            incognitoUploadSessionRef.current !== incognitoSessionId
+          ) {
+            void endIncognitoSession(incognitoSessionId).catch((error) =>
+              console.error(
+                "Failed to clean up discarded private upload:",
+                error
+              )
+            );
+            return;
+          }
+          const cancelledTempIds = new Set(
+            tempIds.filter((tempId) => upload.isCancelled(tempId))
+          );
+          const isCancelled = (f: ProjectFile) =>
+            Boolean(f.temp_id && cancelledTempIds.has(f.temp_id));
+          const cancelledFiles = (uploaded.user_files || []).filter(
+            isCancelled
+          );
+          if (cancelledFiles.length > 0) pendingCleanupsRef.current++;
+          cleanup = Promise.all(
+            cancelledFiles.map((f) =>
+              (async () => {
+                // The delete keeps a file that a project links, so a project
+                // upload is unlinked first.
+                if (projectId) {
+                  await svcUnlinkFileFromProject(projectId, f.id);
+                }
+                const result = await svcDeleteUserFile(f.id);
+                if (result.has_associations) {
+                  throw new Error("The cancelled upload is still linked");
+                }
+              })().catch((error: unknown) =>
+                console.error("Failed to delete a cancelled upload:", error)
+              )
+            )
+          ).finally(() => {
+            if (cancelledFiles.length > 0) pendingCleanupsRef.current--;
+          });
+          if (cancelledTempIds.size > 0) {
+            removeOptimisticFilesByTempIds(cancelledTempIds, projectId);
+          }
+          const uploadedFiles = (uploaded.user_files || []).filter(
+            (f) => !isCancelled(f)
+          );
+          settledFiles = uploadedFiles;
           const tempIdToUploadedFileMap = new Map(
             uploadedFiles.map((f) => [f.temp_id, f])
           );
@@ -457,15 +539,10 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
               })
             );
 
-            const failedNameSet = new Set<string>(
-              rejected_files.map((file) => file.file_name)
-            );
-            const failedTempIds = Array.from(
-              new Set(
-                optimisticFiles
-                  .filter((f) => f.temp_id && failedNameSet.has(f.name))
-                  .map((f) => f.temp_id as string)
-              )
+            const failedTempIds = tempIds.filter(
+              (tempId) =>
+                !tempIdToUploadedFileMap.has(tempId) &&
+                !cancelledTempIds.has(tempId)
             );
             removeOptimisticFilesByTempIds(new Set(failedTempIds), projectId);
             if (failedTempIds.length > 0) {
@@ -479,10 +556,9 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
               return next;
             });
           }
-          onSuccess?.(uploaded);
+          onSuccess?.({ ...uploaded, user_files: uploadedFiles });
         })
-        .catch((err) => {
-          // Roll back optimistic inserts on failure
+        .catch((err: unknown) => {
           const optimisticTempIds = new Set(
             optimisticFiles
               .map((f) => f.temp_id)
@@ -491,15 +567,20 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
 
           removeOptimisticFilesByTempIds(optimisticTempIds, projectId);
 
-          toast.error(t("projects.uploads.failed.toast"));
+          if (!isUploadCancelled(err)) {
+            toast.error(t("projects.uploads.failed.toast"));
+          }
 
           onFailure?.(Array.from(optimisticTempIds));
         })
         .finally(() => {
-          if (projectId && currentProjectId === projectId) {
-            refreshCurrentProjectDetails();
-          }
-          refreshRecentFiles();
+          upload.finish(settledFiles);
+          void cleanup.then(() => {
+            if (projectId && currentProjectId === projectId) {
+              refreshCurrentProjectDetails();
+            }
+            refreshRecentFiles();
+          });
         });
       return optimisticFiles;
     },
@@ -510,7 +591,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
       removeOptimisticFilesByTempIds,
       userFileMaxUploadSizeMb,
       incognitoUploadsEnabled,
-      incognitoUploadsEnabled,
+      incognitoSessionId,
       t,
     ]
   );
@@ -527,7 +608,6 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
         incognitoSessionId
       );
       const uploadedFiles = uploaded.user_files || [];
-      // Track these uploaded file IDs for targeted polling
       if (uploadedFiles.length > 0) {
         setTrackedUploadIds((prev) => {
           const next = new Set(prev);
@@ -579,6 +659,8 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     autoTrackedIdsRef.current.forEach((id) => {
       if (!attachedIds.has(id)) autoTrackedIdsRef.current.delete(id);
     });
+    // A completed file has no status left to poll, and a sent message's file
+    // may have no user file id to poll with.
     const toTrack = currentMessageFiles
       .filter(
         (f) =>
@@ -609,19 +691,27 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     }
   }, [recentFilesData]);
 
+  // Both effects keep a list that does not change: a new, equal list would
+  // render every reader of this context again.
   useEffect(() => {
-    setAllRecentFiles((prev) =>
-      prev.map((f) => {
+    setAllRecentFiles((prev) => {
+      let changed = false;
+      const next = prev.map((f) => {
         const newFile = recentFiles.find((f2) => f2.id === f.id);
-        return newFile ? { ...f, ...newFile } : f;
-      })
-    );
+        if (!newFile || newFile === f) return f;
+        changed = true;
+        return { ...f, ...newFile };
+      });
+      return changed ? next : prev;
+    });
   }, [recentFiles]);
 
-  // Clear project details when switching projects to show skeleton
   useEffect(() => {
     setCurrentProjectDetails(null);
-    setAllCurrentProjectFiles([]);
+    setAllCurrentProjectFiles((prev) => (prev.length === 0 ? prev : []));
+    setIsProjectDetailsLoadFailed(false);
+    // A read for the project that was left does not end the loading state.
+    if (currentProjectId === null) setIsLoadingProjectDetails(false);
   }, [currentProjectId]);
 
   useEffect(() => {
@@ -632,31 +722,22 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
 
   // Targeted polling for tracked uploaded files only
   useEffect(() => {
-    const ids = Array.from(trackedUploadIds);
-    const shouldPoll = ids.length > 0;
+    const shouldPoll = trackedUploadIds.size > 0;
 
     const poll = async () => {
-      if (isPollingRef.current) return;
+      if (isPollingRef.current) {
+        pollAgainRef.current = true;
+        return;
+      }
       isPollingRef.current = true;
+      // The latest set, so a poll run again after the one in flight asks for
+      // files tracked meanwhile.
+      const ids = Array.from(trackedUploadIdsRef.current);
       try {
+        if (ids.length === 0) return;
         const statuses = await svcGetUserFileStatuses(ids);
         if (!statuses) return;
-        if (statuses.length === 0) {
-          // The server reports none of the REQUESTED files: they were deleted
-          // (e.g. incognito teardown). Drop only those, not ids registered
-          // while this request was in flight.
-          const requested = new Set(ids);
-          setTrackedUploadIds((prev) => {
-            const remaining = new Set<string>();
-            prev.forEach((id) => {
-              if (!requested.has(id)) remaining.add(id);
-            });
-            return remaining;
-          });
-          return;
-        }
-
-        // Build maps for quick lookup
+        const requestedIds = new Set(ids);
         const statusById = new Map(statuses.map((f) => [f.id, f]));
 
         // Newly-failed detection uses the last committed snapshot.
@@ -682,6 +763,10 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
           const next: ProjectFile[] = [];
           for (const f of prev) {
             const latest = statusById.get(f.id);
+            if (!latest && requestedIds.has(f.id)) {
+              changed = true;
+              continue;
+            }
             if (latest) {
               const latestStatus = String(latest.status).toLowerCase();
               if (latestStatus === "failed") {
@@ -706,7 +791,6 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
           setLastFailedFiles(newlyFailedLocal);
         }
 
-        // Update currentProjectDetails.files with latest statuses
         setCurrentProjectDetails((prev) => {
           if (!prev || !prev.files || prev.files.length === 0) return prev;
           let changed = false;
@@ -729,7 +813,6 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
             : prev;
         });
 
-        // Update recent files list inline as well
         setRecentFiles((prev) => {
           if (prev.length === 0) return prev;
           let changed = false;
@@ -751,7 +834,6 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
           return changed ? Array.from(map.values()) : prev;
         });
 
-        // Remove completed/skipped/failed from tracking
         const finishedIds = new Set<string>();
         const newlyFailed: ProjectFile[] = [];
         for (const f of statuses) {
@@ -763,8 +845,6 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
             newlyFailed.push(f);
           }
         }
-        // Requested ids the server no longer reports are deleted files: stop
-        // tracking them.
         for (const id of ids) {
           if (!statusById.has(id)) {
             finishedIds.add(id);
@@ -785,8 +865,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
           return new Set(Array.from(prev).filter((id) => !finishedIds.has(id)));
         });
 
-        // If all tracked uploads finished (completed or failed), do a single refresh
-        if (remaining.size === 0) {
+        if (remaining.size === 0 && pendingCleanupsRef.current === 0) {
           if (currentProjectId) {
             await refreshCurrentProjectDetails();
           }
@@ -794,11 +873,14 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
         }
       } finally {
         isPollingRef.current = false;
+        if (pollAgainRef.current) {
+          pollAgainRef.current = false;
+          void poll();
+        }
       }
     };
 
     if (shouldPoll && pollIntervalRef.current === null) {
-      // Kick once immediately, then start interval
       poll();
       pollIntervalRef.current = window.setInterval(poll, 3000);
     }
@@ -821,16 +903,25 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     refreshRecentFiles,
   ]);
 
+  // The URL names the project in the click's render, and an effect clears the
+  // details after it. In between, the details are the last project's.
+  const shownProjectDetails =
+    currentProjectDetails?.project.id === currentProjectId
+      ? currentProjectDetails
+      : null;
+
   const value: ProjectsContextType = useMemo(
     () => ({
       projects,
       recentFiles,
-      currentProjectDetails,
+      currentProjectDetails: shownProjectDetails,
       currentProjectId,
       currentMessageFiles,
       allRecentFiles,
       allCurrentProjectFiles,
       isLoadingProjectDetails,
+      isProjectDetailsRetained: false,
+      isProjectDetailsLoadFailed,
       beginUpload,
       setCurrentMessageFiles,
       upsertInstructions,
@@ -857,19 +948,20 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
         return result;
       },
       unlinkFileFromProject: async (projectId: number, fileId: string) => {
+        // The list is empty while the details load again, and the page then
+        // shows the last list: a file of that list is removed all the same.
         const file = allCurrentProjectFiles.find((f) => f.id === fileId);
-        if (!file) return;
         setAllCurrentProjectFiles((prev) =>
-          prev.filter((f) => f.id !== file.id)
+          prev.filter((f) => f.id !== fileId)
         );
-        svcUnlinkFileFromProject(projectId, file.id).then(async (result) => {
+        svcUnlinkFileFromProject(projectId, fileId).then(async (result) => {
           if (result.ok) {
             if (currentProjectId === projectId) {
               await refreshCurrentProjectDetails();
             }
             await refreshRecentFiles();
           } else {
-            if (currentProjectId === projectId) {
+            if (file && currentProjectId === projectId) {
               setAllCurrentProjectFiles((prev) => [file, ...prev]);
             }
           }
@@ -898,12 +990,13 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     [
       projects,
       recentFiles,
-      currentProjectDetails,
+      shownProjectDetails,
       currentProjectId,
       currentMessageFiles,
       allRecentFiles,
       allCurrentProjectFiles,
       isLoadingProjectDetails,
+      isProjectDetailsLoadFailed,
       beginUpload,
       setCurrentMessageFiles,
       upsertInstructions,
@@ -935,4 +1028,70 @@ export function useProjectsContext(): ProjectsContextType {
     );
   }
   return ctx;
+}
+
+interface LastProjectProps {
+  /** The page shows a project. */
+  current: boolean;
+  children: ReactNode;
+}
+
+/**
+ * Gives a project's page the project it showed last while the provider has
+ * none for it. The current project goes with the app's URL, so without this
+ * the page is empty while it leaves, before its exit plays. The page is also
+ * empty when it comes back from another page: it shows at once, and the
+ * provider gets the project, and loads its details again, a moment later.
+ */
+export function LastProject({ current, children }: LastProjectProps) {
+  const projects = useProjectsContext();
+  const [last, setLast] = useState(projects);
+  // A read that failed has no details to wait for: the page shows the
+  // provider's state, as it does on a first load that fails.
+  const reloads =
+    projects.currentProjectId === last.currentProjectId &&
+    !projects.currentProjectDetails &&
+    !projects.isProjectDetailsLoadFailed &&
+    !!last.currentProjectDetails;
+  const live = current && projects.currentProjectId !== null && !reloads;
+  // Files of the last list that the user removed during the reload.
+  const [removedFileIds, setRemovedFileIds] = useState<ReadonlySet<string>>(
+    () => new Set()
+  );
+  if (live && last !== projects) {
+    setLast(projects);
+    if (removedFileIds.size > 0) setRemovedFileIds(new Set());
+  }
+  // Only the details and the files are the last ones. The actions and the
+  // rest are the provider's, and a file that an action adds during the
+  // reload shows at once.
+  const retained = useMemo(() => {
+    const lastFiles = last.allCurrentProjectFiles.filter(
+      (f) => !removedFileIds.has(f.id)
+    );
+    // A removed file that the user adds again is a live file, so it shows.
+    const lastFileIds = new Set(lastFiles.map((f) => f.id));
+    return {
+      ...projects,
+      currentProjectDetails: last.currentProjectDetails,
+      allCurrentProjectFiles: [
+        ...lastFiles,
+        ...projects.allCurrentProjectFiles.filter(
+          (f) => !lastFileIds.has(f.id)
+        ),
+      ],
+      unlinkFileFromProject: async (projectId: number, fileId: string) => {
+        setRemovedFileIds((prev) => new Set(prev).add(fileId));
+        await projects.unlinkFileFromProject(projectId, fileId);
+      },
+      isProjectDetailsRetained: true,
+    };
+  }, [projects, last, removedFileIds]);
+  return (
+    <ProjectsContext.Provider
+      value={live ? projects : reloads ? retained : last}
+    >
+      {children}
+    </ProjectsContext.Provider>
+  );
 }

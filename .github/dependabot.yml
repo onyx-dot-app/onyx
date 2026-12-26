@@ -6,6 +6,10 @@ version: 2
 # entry finds no dependencies and opens no pull requests. The
 # .github/workflows/update-base-image-digests.yml job covers them instead, by
 # running `ods update-base-digests`.
+#
+# Assignees are NOT set here: Dependabot assigns every listed login. The
+# .github/workflows/dependabot-assignee.yml job assigns each PR to one random
+# person instead.
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -54,15 +58,35 @@ updates:
     open-pull-requests-limit: 3
     labels:
       - "dependabot:javascript"
-  - package-ecosystem: "bun"
-    directory: "/backend/onyx/server/features/build/sandbox/image/templates/outputs/web"
+    # The major version of each Expo package is the Expo SDK version. A major
+    # bump of one package alone leaves it on a different SDK from `expo`.
+    # Upgrade the SDK for all packages together with
+    # `npx expo install expo@^<SDK> --fix`.
+    ignore:
+      - dependency-name: "expo"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "expo-*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "jest-expo"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "eslint-config-expo"
+        update-types: ["version-update:semver-major"]
+  # backend/requirements/*.txt are exports of uv.lock, written by the uv-export
+  # hooks. Security updates scan every manifest, so they treat these files as
+  # pip manifests and bump one of them alone, which leaves it out of sync with
+  # uv.lock. The uv entry above updates the same packages through uv.lock.
+  # `ignore` also applies to security updates; limit 0 turns off version updates.
+  - package-ecosystem: "pip"
+    directory: "/backend/requirements"
     schedule:
       interval: "weekly"
-    cooldown:
-      default-days: 7
-    open-pull-requests-limit: 3
-    assignees:
-      - "wenxi-onyx"
-    labels:
-      - "dependabot:javascript"
-      - "dependabot:sandbox"
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "*"
+  # Security updates only (limit 0 turns off version updates). Each Go bump
+  # needs the Craft Firecracker KVM tests.
+  - package-ecosystem: "gomod"
+    directory: "/microvm"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0

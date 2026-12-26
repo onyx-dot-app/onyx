@@ -1,7 +1,10 @@
 "use client";
 
 import type { CredentialRef } from "@/lib/credentials/types";
-import { CHECKS_CARD_ID } from "@/lib/connectors/checks/constants";
+import {
+  CHECKS_CARD_ID,
+  CHECKS_PROMPT_ID,
+} from "@/lib/connectors/checks/constants";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TextColor, TextFont } from "@onyx-ai/shared/contracts";
 import {
@@ -17,18 +20,17 @@ import {
   Card,
   Divider,
   Fold,
+  FoldButton,
   LinkButton,
-  Log,
-  type LogVariant,
-  OverflowText,
+  LogLine,
+  type LineVariant,
   SelectCard,
-  Tag,
+  Badge,
   Text,
 } from "@opal/components";
 import {
   SvgAlertCircle,
   SvgCheckCircle,
-  SvgChevronRight,
   SvgClock,
   SvgExpand,
   SvgFold,
@@ -40,7 +42,6 @@ import {
 } from "@opal/icons";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 import {
-  cn,
   escapeMarkdown,
   markdown,
   noProp,
@@ -64,10 +65,6 @@ import {
   useConnectorChecksProgress,
 } from "@/lib/connectors/checks/hooks";
 import { useSettings } from "@/lib/settings/hooks";
-
-// ---------------------------------------------------------------------------
-// Check lines
-// ---------------------------------------------------------------------------
 
 type CheckLineState = Exclude<DraftCheckStateKind, "not_applicable">;
 
@@ -122,8 +119,6 @@ const CHECK_LOGS = {
     detail: "status.skipped",
     ...MUTED,
   },
-  // A required check the admin skipped. It holds Create, so `CheckLog`
-  // shows it as blocking.
   stopped: {
     variant: "default",
     icon: SvgXCircle,
@@ -151,7 +146,7 @@ const CHECK_LOGS = {
 } as const satisfies Record<
   CheckLineState,
   {
-    variant: LogVariant;
+    variant: LineVariant;
     icon: IconFunctionComponent;
     detail: string;
     font: TextFont;
@@ -186,15 +181,21 @@ const ROW_HOVER_GROUP = "check-log";
 
 interface CheckLogProps extends CheckActions {
   check: CheckLine;
+  /** A finished check with details or docs folds open to show them. */
+  withDetails: boolean;
 }
-function CheckLog({ check, onSkipCheck, onRunCheck }: CheckLogProps) {
+function CheckLog({
+  check,
+  withDetails,
+  onSkipCheck,
+  onRunCheck,
+}: CheckLogProps) {
   const t = useTranslations("admin.connectorChecks");
   const [expanded, setExpanded] = useState(false);
   const { variant, icon, detail, font, color } = CHECK_LOGS[check.state];
   // A failed required check blocks the form or Create, so its line is heavy.
   const blocking =
     (check.state === "failed" || check.state === "stopped") && check.required;
-  // A finished check with details or docs opens to show them.
   const finished: boolean =
     check.state === "passed" ||
     check.state === "failed" ||
@@ -209,17 +210,18 @@ function CheckLog({ check, onSkipCheck, onRunCheck }: CheckLogProps) {
     ),
   ];
   const expandable: boolean =
-    finished && (detailTexts.length > 0 || check.docs_link !== null);
-  // Expected: queued, or waiting on a field.
+    withDetails &&
+    finished &&
+    (detailTexts.length > 0 || check.docs_link !== null);
   const expected: boolean =
     check.state === "pending" || check.state === "waiting";
 
-  const logVariant: LogVariant = blocking ? "error-heavy" : variant;
+  const logVariant: LineVariant = blocking ? "error-heavy" : variant;
   const messageFont: TextFont = blocking ? "main-ui-action" : font;
   const messageColor: TextColor = blocking ? "status-error-05" : color;
 
   const required = check.required ? (
-    <Tag title={t("required.label")} color="white" variant="status" />
+    <Badge title={t("required.label")} color="default" titleColor="text-04" />
   ) : undefined;
 
   // A required expected check cannot be skipped.
@@ -232,7 +234,6 @@ function CheckLog({ check, onSkipCheck, onRunCheck }: CheckLogProps) {
       check.state === "stopped" ||
       check.state === "pending") &&
     onRunCheck !== undefined;
-  // A finished check, whatever its outcome, can run again.
   const rerunnable: boolean = finished && onRunCheck !== undefined;
   const skipButton = (
     <Button
@@ -255,23 +256,12 @@ function CheckLog({ check, onSkipCheck, onRunCheck }: CheckLogProps) {
     />
   );
   const chevron = (
-    // Points right closed and turns down open, as a Divider's chevron does.
-    // Its click reaches the line's, which toggles the details.
-    <div
-      className={cn(
-        "transition-transform duration-200 ease-in-out",
-        expanded && "rotate-90"
-      )}
-    >
-      <Button
-        icon={SvgChevronRight}
-        prominence="tertiary"
-        size="md"
-        aria-expanded={expanded}
-        tooltip={t(expanded ? "details.collapse" : "details.expand")}
-        aria-label={t(expanded ? "details.collapse" : "details.expand")}
-      />
-    </div>
+    <FoldButton
+      open={expanded}
+      size="md"
+      tooltip={t(expanded ? "details.collapse" : "details.expand")}
+      aria-label={t(expanded ? "details.collapse" : "details.expand")}
+    />
   );
   const onHover = (button: React.ReactNode) => (
     <Hoverable.Item group={ROW_HOVER_GROUP} variant="appear-on-hover">
@@ -279,8 +269,6 @@ function CheckLog({ check, onSkipCheck, onRunCheck }: CheckLogProps) {
     </Hoverable.Item>
   );
 
-  // A row has at most two action buttons, both in the end slot. The slot has
-  // one minimum width on every row, so "Required" always sits in one column.
   const endButtonNode: React.ReactNode = expandable
     ? chevron
     : runnable
@@ -310,7 +298,6 @@ function CheckLog({ check, onSkipCheck, onRunCheck }: CheckLogProps) {
     </Section>
   );
 
-  // The docs link sits under the title, the fix under the message.
   const details = (
     <Section
       flexDirection="row"
@@ -342,7 +329,6 @@ function CheckLog({ check, onSkipCheck, onRunCheck }: CheckLogProps) {
     variant: logVariant,
     icon,
     title: check.display_name,
-    // The message at the start, "Required" at the end.
     centerChildren: (
       <Section
         flexDirection="row"
@@ -351,24 +337,26 @@ function CheckLog({ check, onSkipCheck, onRunCheck }: CheckLogProps) {
         gap={2}
         className="min-w-0"
       >
-        <OverflowText
+        <Text
+          maxLines={1}
+          overflowTooltip
           as="p"
           font={messageFont}
           color={messageColor}
           textPosition="text-start"
         >
           {check.summary ?? (check.message || t(detail))}
-        </OverflowText>
+        </Text>
         {required}
       </Section>
     ),
-    endButton: actions,
+    rightChildren: actions,
   };
 
   return (
     <Hoverable.Root group={ROW_HOVER_GROUP}>
       {expandable ? (
-        <Log
+        <LogLine
           {...line}
           onClick={() => setExpanded((value) => !value)}
           expandable
@@ -376,13 +364,11 @@ function CheckLog({ check, onSkipCheck, onRunCheck }: CheckLogProps) {
           expandedContent={details}
         />
       ) : (runnable || rerunnable) && onRunCheck ? (
-        // A row does what its right-most button does: here, Run or Re-run.
-        <Log {...line} onClick={() => onRunCheck(check.check_id)} />
+        <LogLine {...line} onClick={() => onRunCheck(check.check_id)} />
       ) : skippable && onSkipCheck ? (
-        // A running check's right-most button is Skip.
-        <Log {...line} onClick={() => onSkipCheck(check.check_id)} />
+        <LogLine {...line} onClick={() => onSkipCheck(check.check_id)} />
       ) : (
-        <Log {...line} />
+        <LogLine {...line} />
       )}
     </Hoverable.Root>
   );
@@ -391,8 +377,14 @@ function CheckLog({ check, onSkipCheck, onRunCheck }: CheckLogProps) {
 interface CheckGroupProps extends CheckActions {
   label: (typeof GROUPS)[number]["label"];
   checks: CheckLine[];
+  withDetails: boolean;
 }
-function CheckGroup({ label, checks, ...actions }: CheckGroupProps) {
+function CheckGroup({
+  label,
+  checks,
+  withDetails,
+  ...actions
+}: CheckGroupProps) {
   const t = useTranslations("admin.connectorChecks");
   return (
     <Divider title={t(label, { count: checks.length })} foldable defaultOpen>
@@ -402,7 +394,7 @@ function CheckGroup({ label, checks, ...actions }: CheckGroupProps) {
         alignItems="stretch"
         height="fit"
         gap={1}
-        className="mt-1"
+        padding={[1, 0, 0, 0]}
       >
         {checks.map((check) => (
           // The backend repeats some checks across capabilities under the
@@ -410,6 +402,7 @@ function CheckGroup({ label, checks, ...actions }: CheckGroupProps) {
           <CheckLog
             key={`${check.capability}:${check.check_id}`}
             check={check}
+            withDetails={withDetails}
             {...actions}
           />
         ))}
@@ -420,9 +413,15 @@ function CheckGroup({ label, checks, ...actions }: CheckGroupProps) {
 
 export interface CheckLineGroupsProps extends CheckActions {
   lines: CheckLine[];
+  /** Finished checks fold open to their details and docs. @default true */
+  withDetails?: boolean;
 }
 /** The lines grouped by outcome, blocking failures first. Empty groups are left out. */
-export function CheckLineGroups({ lines, ...actions }: CheckLineGroupsProps) {
+export function CheckLineGroups({
+  lines,
+  withDetails = true,
+  ...actions
+}: CheckLineGroupsProps) {
   const groups = useMemo(
     () =>
       GROUPS.map((group) => ({
@@ -440,6 +439,7 @@ export function CheckLineGroups({ lines, ...actions }: CheckLineGroupsProps) {
           key={group.label}
           label={group.label}
           checks={group.checks}
+          withDetails={withDetails}
           {...actions}
         />
       ))}
@@ -498,7 +498,6 @@ export function CheckCardView({
   stickyWhenFolded = false,
 }: CheckCardViewProps) {
   const t = useTranslations("admin.connectorChecks");
-  // The same "Re-run Checks" label the saved account cards use.
   const tAccount = useTranslations("admin.connectorsList.add.account");
   const format = useFormatter();
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
@@ -520,8 +519,6 @@ export function CheckCardView({
     })();
     return expanding.current;
   }, []);
-  // The card can outgrow the viewport. Centered, its failed rows still show.
-  // It centers once the opened card has rendered, not the folded one.
   const [centerRequest, setCenterRequest] = useState(0);
   useEffect(() => {
     if (expandRequest === 0) return;
@@ -554,7 +551,6 @@ export function CheckCardView({
   );
   const incompleteCount: number = count("incomplete") + count("indeterminate");
   const isRunning: boolean = status === "running";
-  // A broken run outranks the counts.
   const notice: string | undefined =
     status === "failedToRun" ? (failureReason ?? t("failedToRun")) : undefined;
   const hasResults: boolean = results.length > 0;
@@ -610,14 +606,13 @@ export function CheckCardView({
 
   const header = (
     <ContentAction
+      font="main-content-emphasis"
       // A run that broke has no counts, so the ring would read as complete;
       // a red X stands in, without dimming the title.
       icon={notice ? ChecksFailedIcon : progress.icon}
       title={t("title")}
       suffix={progress.suffix}
       description={summary}
-      sizePreset="main-content"
-      variant="section"
       padding={1.5}
       rightChildren={
         <Section flexDirection="row" width="fit" height="fit" gap={0}>
@@ -650,10 +645,10 @@ export function CheckCardView({
               )
             ))}
           {collapsed && requiredFailed > 0 && (
-            <Tag
+            <Badge
               icon={SvgXOctagon}
               title={t("requiredFailed", { count: requiredFailed })}
-              color="red"
+              color="error"
             />
           )}
           {/* Shown unless a run that broke left no rows to fold. */}
@@ -670,7 +665,6 @@ export function CheckCardView({
                 collapsed ? t("foldButton.expand") : t("foldButton.fold")
               }
               aria-expanded={!collapsed}
-              // Folded, it repeats the card's own action.
               tabIndex={collapsed ? -1 : undefined}
               onClick={() => (collapsed ? void expand() : setCollapsed(true))}
             />
@@ -694,7 +688,6 @@ export function CheckCardView({
       handleRef={stickyRef}
     >
       <SelectCard
-        // Filled rests on white.
         state="filled"
         border="solid"
         rounding={4}
@@ -719,8 +712,6 @@ export function CheckCardView({
           )}
 
           <Fold open={!collapsed}>
-            {/* The space below the header lives inside the fold, so a closed
-                fold takes none. */}
             <Section
               justifyContent="start"
               alignItems="stretch"
@@ -748,10 +739,6 @@ export function CheckCardView({
   );
 }
 
-// ---------------------------------------------------------------------------
-// CredentialChecksCard
-// ---------------------------------------------------------------------------
-
 /**
  * The capability checks for the connector being set up. Reads the shared
  * check session itself: before a run it shows the Start Checks prompt, after
@@ -764,7 +751,7 @@ export interface CredentialChecksCardProps {
   credential: CredentialRef | null;
   /** Locks the Start Checks prompt until the credential section is valid. */
   locked: boolean;
-  /** Called when Start Checks starts the first run. */
+  /** Called when the first run starts, from this prompt or the page header. */
   onStart?: () => void;
   /** Set when the form edits this pair: the checks are dry runs of it. */
   ccPairId?: number | null;
@@ -785,6 +772,15 @@ export default function CredentialChecksCard({
   useResetChecksOnCredentialChange({ source, credential });
   const checks = useConnectorChecks({ source, credential, ccPairId });
   useConnectorChecksAutoRun(checks);
+  // The page header can also start the first run, so the start is seen here
+  // and not in the prompt's click handler.
+  const previousStatus = useRef(checks.status);
+  useEffect(() => {
+    const started: boolean =
+      previousStatus.current === "notStarted" && checks.status === "running";
+    previousStatus.current = checks.status;
+    if (started) onStart?.();
+  }, [checks.status, onStart]);
   const cancel = checks.cancel;
   const failureReason: string | undefined =
     checks.failure === null
@@ -792,18 +788,21 @@ export default function CredentialChecksCard({
       : checks.failure.kind === "refused"
         ? checks.failure.detail
         : t("runLost");
-  // No check applies to this source and access type: nothing to start.
   if (checks.plan?.checks.every((check) => check.state === "not_applicable")) {
     return null;
   }
   if (checks.status === "notStarted") {
     return (
-      <Card border="solid" rounding={4} padding={4}>
+      <Card
+        border="solid"
+        rounding={4}
+        padding={4}
+        data-testid={CHECKS_PROMPT_ID}
+      >
         <ContentAction
+          font="main-content-emphasis"
           title={promptT("title")}
           description={promptT("description", { appName })}
-          sizePreset="main-content"
-          variant="section"
           center
           padding={0}
           rightChildren={
@@ -814,10 +813,7 @@ export default function CredentialChecksCard({
               tooltip={
                 locked ? promptT("startButton.disabledTooltip") : undefined
               }
-              onClick={() => {
-                checks.begin();
-                onStart?.();
-              }}
+              onClick={checks.begin}
             >
               {promptT("startButton.label")}
             </Button>

@@ -4,7 +4,6 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from onyx.access.access import censor_chunks_for_user
-from onyx.context.search.forced_document_set import get_forced_document_set_names
 from onyx.context.search.models import (
     BaseFilters,
     ChunkIndexRequest,
@@ -21,11 +20,9 @@ from onyx.context.search.preprocessing.access_filters import (
 )
 from onyx.context.search.retrieval.search_runner import search_chunks
 from onyx.context.search.utils import inference_section_from_chunks
-from onyx.db.document_set import filter_document_set_names_by_user_access
+from onyx.db.document_set import require_document_set_access
 from onyx.db.models import User
 from onyx.document_index.interfaces import DocumentIndex
-from onyx.error_handling.error_codes import OnyxErrorCode
-from onyx.error_handling.exceptions import OnyxError
 from onyx.federated_connectors.federated_retrieval import FederatedRetrievalInfo
 from onyx.natural_language_processing.english_stopwords import strip_stopwords
 from onyx.natural_language_processing.search_nlp_models import EmbeddingModel
@@ -37,6 +34,27 @@ from shared_configs.contextvars import get_current_tenant_id
 logger = setup_logger()
 
 
+def apply_search_start_floor(
+    updated_at_range: TimeRange | None, search_start_date: datetime | None
+) -> TimeRange | None:
+    """The persona's search_start_date is a floor on the updated-at range that a
+    request can raise but never loosen."""
+    floor_starts = [
+        bound
+        for bound in (
+            updated_at_range.start if updated_at_range else None,
+            search_start_date,
+        )
+        if bound is not None
+    ]
+    if not floor_starts:
+        return updated_at_range
+    return TimeRange(
+        start=max(floor_starts),
+        end=updated_at_range.end if updated_at_range else None,
+    )
+
+
 @log_function_time()
 def _build_index_filters(
     user_provided_filters: BaseFilters | None,
@@ -46,15 +64,12 @@ def _build_index_filters(
     persona_document_sets: list[str] | None,
     persona_time_cutoff: datetime | None,
     db_session: Session | None = None,
-    # Assistant knowledge filters
     attached_document_ids: list[str] | None = None,
     hierarchy_node_ids: list[int] | None = None,
-    # Pre-fetched ACL filters (skips DB query when provided)
     acl_filters: UserAccessFilters | None = None,
-    # Search UI only: apply the operator-forced document-set scope
-    # (FORCED_DOCUMENT_SET_NAMES) as a hard AND restriction. Left False for chat and
-    # every other caller, so they are unaffected.
-    force_configured_document_set_scope: bool = False,
+    # Search UI only: the operator-forced document-set scope
+    # (get_forced_document_set_names), applied as a hard AND restriction.
+    forced_document_set: list[str] | None = None,
 ) -> IndexFilters:
     base_filters = user_provided_filters or BaseFilters()
 
@@ -62,46 +77,32 @@ def _build_index_filters(
     # access to each one. This closes the API-layer bypass where a user could
     # override the persona's configured document sets with arbitrary names.
     # Skipped when no db_session is available for the lookup.
-    if (
-        base_filters.document_set is not None
-        and not user.is_anonymous
-        and db_session is not None
-    ):
-        accessible_names = filter_document_set_names_by_user_access(
-            db_session=db_session,
-            document_set_names=base_filters.document_set,
-            user=user,
-        )
-        unauthorized = sorted(
-            name for name in base_filters.document_set if name not in accessible_names
-        )
-        if unauthorized:
-            raise OnyxError(
-                OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-                f"User does not have access to document sets: {unauthorized}",
-            )
+    if db_session is not None:
+        require_document_set_access(db_session, base_filters.document_set, user)
 
-    document_set_filter = (
-        base_filters.document_set
-        if base_filters.document_set is not None
-        else persona_document_sets
+    # The request's document sets only narrow an agent that has its own
+    # knowledge. The index ORs the knowledge elements, so the request's sets
+    # cannot join them: they go into the AND clause.
+    requested_document_sets = base_filters.document_set or None
+    agent_has_knowledge = bool(
+        persona_document_sets
+        or attached_document_ids
+        or hierarchy_node_ids
+        or persona_id_filter is not None
     )
+    document_set_filter = persona_document_sets
+    if requested_document_sets is not None and not agent_has_knowledge:
+        document_set_filter = requested_document_sets
+    elif requested_document_sets is not None:
+        if forced_document_set is not None:
+            raise RuntimeError(
+                "Bug: only the Search UI forces document sets, and it has no agent"
+            )
+        forced_document_set = requested_document_sets
 
-    # The persona's search_start_date floor must never be loosened.
-    updated_at_range = base_filters.updated_at_range
-    floor_starts = [
-        bound
-        for bound in (
-            updated_at_range.start if updated_at_range else None,
-            persona_time_cutoff,
-        )
-        if bound is not None
-    ]
-    if floor_starts:
-        updated_at_range = TimeRange(
-            start=max(floor_starts),
-            end=updated_at_range.end if updated_at_range else None,
-        )
+    updated_at_range = apply_search_start_floor(
+        base_filters.updated_at_range, persona_time_cutoff
+    )
 
     source_filter = base_filters.source_type
 
@@ -111,13 +112,6 @@ def _build_index_filters(
         if db_session is None:
             raise ValueError("Either db_session or acl_filters must be provided")
         user_access_filters = build_access_filters_for_user(user, db_session)
-
-    # Enforced downstream as an AND clause in _get_search_filters (Search UI only).
-    forced_document_set = (
-        get_forced_document_set_names(db_session)
-        if force_configured_document_set_scope
-        else None
-    )
 
     final_filters = IndexFilters(
         project_id_filter=project_id_filter,
@@ -130,7 +124,6 @@ def _build_index_filters(
         access_control_list=user_access_filters.access_control_list,
         cc_pair_access=user_access_filters.cc_pair_access,
         tenant_id=get_current_tenant_id() if MULTI_TENANT else None,
-        # Assistant knowledge filters
         attached_document_ids=attached_document_ids,
         hierarchy_node_ids=hierarchy_node_ids,
         forced_document_set=forced_document_set,
@@ -157,12 +150,10 @@ def merge_individual_chunks(
     for idx, chunk in enumerate(chunks):
         chunk_to_original_index[(chunk.document_id, chunk.chunk_id)] = idx
 
-    # Group chunks by document_id
     doc_chunks: dict[str, list[InferenceChunk]] = defaultdict(list)
     for chunk in chunks:
         doc_chunks[chunk.document_id].append(chunk)
 
-    # For each document, sort chunks by chunk_id to identify adjacent chunks
     for doc_id in doc_chunks:
         doc_chunks[doc_id].sort(key=lambda c: c.chunk_id)
 
@@ -170,21 +161,17 @@ def merge_individual_chunks(
     # This helps us maintain the original order
     chunk_to_section: dict[tuple[str, int], InferenceSection] = {}
 
-    # Process each document's chunks
     for doc_chunk_list in doc_chunks.values():
         if not doc_chunk_list:
             continue
 
-        # Group adjacent chunks into sections
         current_section_chunks = [doc_chunk_list[0]]
 
         for i in range(1, len(doc_chunk_list)):
             prev_chunk = doc_chunk_list[i - 1]
             curr_chunk = doc_chunk_list[i]
 
-            # Check if chunks are adjacent (chunk_id difference is 1)
             if curr_chunk.chunk_id == prev_chunk.chunk_id + 1:
-                # Add to current section
                 current_section_chunks.append(curr_chunk)
             else:
                 # Create section from previous chunks
@@ -203,10 +190,8 @@ def merge_individual_chunks(
                     for chunk in current_section_chunks:
                         chunk_to_section[(chunk.document_id, chunk.chunk_id)] = section
 
-                # Start new section
                 current_section_chunks = [curr_chunk]
 
-        # Create section for the last group
         if current_section_chunks:
             # Find the chunk that appears first in the original list
             center_chunk = min(
@@ -239,7 +224,6 @@ def merge_individual_chunks(
                 seen_section_ids.add(section_id)
                 result.append(section)
         else:
-            # Chunk wasn't part of any merged section, create a single-chunk section
             single_section = inference_section_from_chunks(
                 center_chunk=chunk,
                 chunks=[chunk],
@@ -258,14 +242,10 @@ def merge_individual_chunks(
 
 @log_function_time(debug_only=True)
 def search_pipeline(
-    # Query and settings
     chunk_search_request: ChunkSearchRequest,
-    # Document index to search over
-    # Note that federated sources will also be used (not related to this arg)
     document_index: DocumentIndex,
     # Used for ACLs and federated search, anonymous users only see public docs
     user: User,
-    # Pre-extracted persona search configuration (None when no persona)
     persona_search_info: PersonaSearchInfo | None,
     db_session: Session | None = None,
     # Document index metadata filters for overflowing user files.  NOT the raw IDs
@@ -273,13 +253,12 @@ def search_pipeline(
     # in the LLM context and need to be searched via vector DB.
     project_id_filter: int | None = None,
     persona_id_filter: int | None = None,
-    # Pre-fetched data — when provided, avoids DB queries (no session needed)
     acl_filters: UserAccessFilters | None = None,
     embedding_model: EmbeddingModel | None = None,
     prefetched_federated_retrieval_infos: list[FederatedRetrievalInfo] | None = None,
-    # Search UI only: apply the operator-forced document-set scope
-    # (FORCED_DOCUMENT_SET_NAMES). Chat and other callers leave this False.
-    force_configured_document_set_scope: bool = False,
+    # Search UI only: the operator-forced document-set scope
+    # (get_forced_document_set_names). Chat and other callers leave this None.
+    forced_document_set: list[str] | None = None,
 ) -> list[InferenceChunk]:
     persona_document_sets: list[str] | None = (
         persona_search_info.document_set_names if persona_search_info else None
@@ -307,7 +286,7 @@ def search_pipeline(
         attached_document_ids=attached_document_ids,
         hierarchy_node_ids=hierarchy_node_ids,
         acl_filters=acl_filters,
-        force_configured_document_set_scope=force_configured_document_set_scope,
+        forced_document_set=forced_document_set,
     )
 
     query_keywords = strip_stopwords(chunk_search_request.query)

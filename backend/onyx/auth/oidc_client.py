@@ -4,15 +4,19 @@ trusted only when the IdP marks it verified, and the discovery document's
 issuer must own the configured discovery URL, so one provider's tokens cannot
 be replayed against another provider's callback (OIDC mix-up defense)."""
 
+from contextlib import AbstractAsyncContextManager as AsyncContextManager
 from typing import Literal
 from urllib.parse import unquote, urlsplit
 
 import httpx
 from httpx_oauth.clients.openid import BASE_SCOPES, OpenID
 from httpx_oauth.exceptions import GetIdEmailError
-from httpx_oauth.oauth2 import GetAccessTokenError
+from httpx_oauth.oauth2 import GetAccessTokenError, OAuth2Token
 
+from onyx.server.security.models import outbound_ssrf_params
+from onyx.server.security.store import get_security_settings
 from onyx.utils.logger import format_error_for_logging, setup_logger
+from onyx.utils.url import SSRFException, SSRFGuardAsyncClient
 
 logger = setup_logger()
 
@@ -45,6 +49,21 @@ def log_token_exchange_failure(error: GetAccessTokenError) -> None:
         summary = _error_body_summary(error.response)[:_TOKEN_ERROR_SNIPPET_CHARS]
         detail = f"{detail} response={summary}"
     logger.warning("Token exchange with the IdP failed: %s", detail)
+
+
+def is_authorization_code_rejected(error: GetAccessTokenError) -> bool:
+    """Whether the IdP refused the code itself. Any other failure (an outage, a
+    wrong client secret or redirect URI) is not the caller's to correct."""
+    if error.response is None or not error.response.is_client_error:
+        return False
+    try:
+        payload = error.response.json()
+    except ValueError:
+        return False
+    return isinstance(payload, dict) and payload.get("error") in (
+        "invalid_grant",
+        "invalid_request",
+    )
 
 
 class OpenIDConfigurationIssuerMismatch(ValueError):
@@ -160,18 +179,43 @@ class VerifiedEmailOpenID(OpenID):
         params = url.removeprefix(f"{self.authorize_endpoint}?")
         return f"{self.authorize_endpoint}&{params}"
 
+    def get_httpx_client(self) -> AsyncContextManager[httpx.AsyncClient]:
+        """Token, userinfo and revocation requests reach only addresses the SSRF
+        Protection setting allows, the same bound the discovery URL is held to."""
+        return SSRFGuardAsyncClient(
+            outbound_ssrf_params(get_security_settings().ssrf_protection_level)
+        )
+
     @property
     def expected_issuer(self) -> str:
         """The issuer this client is pinned to, for callers that validate
         tokens or store per-provider metadata."""
         return str(self.openid_configuration["issuer"])
 
+    async def get_access_token(
+        self, code: str, redirect_uri: str, code_verifier: str | None = None
+    ) -> OAuth2Token:
+        try:
+            return await super().get_access_token(code, redirect_uri, code_verifier)
+        except SSRFException as e:
+            raise GetAccessTokenError(
+                "The token endpoint names an address Onyx does not connect to"
+            ) from e
+
     async def get_id_email(self, token: str) -> tuple[str, str | None]:
         async with self.get_httpx_client() as client:
-            response = await client.get(
-                self.openid_configuration["userinfo_endpoint"],
-                headers={**self.request_headers, "Authorization": f"Bearer {token}"},
-            )
+            try:
+                response = await client.get(
+                    self.openid_configuration["userinfo_endpoint"],
+                    headers={
+                        **self.request_headers,
+                        "Authorization": f"Bearer {token}",
+                    },
+                )
+            except SSRFException as e:
+                raise GetIdEmailError(
+                    "The userinfo endpoint names an address Onyx does not connect to"
+                ) from e
 
             if response.status_code >= 400:
                 raise GetIdEmailError(response=response)

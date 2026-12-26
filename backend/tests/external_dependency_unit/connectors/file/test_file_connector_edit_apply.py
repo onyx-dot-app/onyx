@@ -159,7 +159,6 @@ def test_apply_indexes_only_the_claimed_files(
     [tracked] = pair.pending_backfills
     assert tracked.attempt_id == attempt.id
 
-    # Docfetching builds the connector from the override.
     connector = LocalFileConnector(**override)
     connector.load_credentials({})
     documents = [
@@ -207,7 +206,6 @@ def test_second_zip_merges_into_the_draft_metadata(
     )
     assert plain.zip_metadata_file_id == second.zip_metadata_file_id
 
-    # A file that is neither the pair's metadata nor staged for this edit.
     with pytest.raises(OnyxError) as exc:
         stage_file_connector_upload(
             db_session,

@@ -96,7 +96,6 @@ def test_a_token_another_sync_already_refreshed_is_reused(refresh: MagicMock) ->
         "expire_at": int(time.time()) + 3600,
     }
     provider = _provider(expiring)
-    # The second read, under the lock, sees the other sync's refresh.
     provider.get_credentials.side_effect = [expiring, fresh]
     ops = LinearSourceOperations(credentials_provider=provider)
 

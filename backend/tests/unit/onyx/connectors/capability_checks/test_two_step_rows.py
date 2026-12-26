@@ -86,9 +86,6 @@ def _step(**kwargs: Any) -> _Check:
     return _Check("step", step=_STEP, depends_on=("parent",), **kwargs)
 
 
-# Registry validation
-
-
 def test_a_sound_link_validates_and_takes_the_parent_row() -> None:
     step: _Check = _step()
 
@@ -135,8 +132,6 @@ def test_an_unsound_link_raises(checks: list[CapabilityCheck[Any]]) -> None:
         validate_step_links(checks)
 
 
-# Each connector's links
-
 _LINKS: dict[DocumentSource, dict[str, str]] = {
     DocumentSource.CONFLUENCE: {
         "confluence_space_listing": "confluence_spaces_visible",
@@ -156,8 +151,6 @@ _LINKS: dict[DocumentSource, dict[str, str]] = {
 
 @pytest.mark.parametrize("source", sorted(CONNECTOR_CLASS_MAP, key=str))
 def test_each_source_links_the_design_steps(source: DocumentSource) -> None:
-    # As an EE registry returns them: the perm-sync checks are not in an OSS
-    # unit test's registry.
     checks: list[CapabilityCheck[Any]] = [
         *get_capability_checks(source),
         *get_perm_sync_capability_checks(source),
@@ -174,9 +167,6 @@ def test_each_source_links_the_design_steps(source: DocumentSource) -> None:
             assert check.step.unfinished_caveat.startswith("Could not count every "), (
                 check.check_id
             )
-
-
-# Merged row rules
 
 
 def _entry(
@@ -337,9 +327,6 @@ def test_a_step_without_its_applicable_parent_shows_alone() -> None:
     step = _entry("step", CapabilityCheckStatus.PASSED, summary="12 spaces visible")
 
     assert two_step_row(parent, step).shown_check_id == "step"
-
-
-# The rows on the API's results
 
 
 def test_a_run_whose_step_times_out_reports_the_parent_row_with_a_caveat() -> None:

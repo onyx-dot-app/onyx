@@ -38,10 +38,9 @@ function ResourcePopover({
             render: ({ props }) => (
               <div {...props} className="px-3 py-3">
                 <Content
+                  font="secondary-action"
                   icon={SvgEmpty}
                   title={t("sharedResources.popover.noResults.title")}
-                  sizePreset="secondary"
-                  variant="section"
                 />
               </div>
             ),
@@ -55,8 +54,6 @@ function ResourcePopover({
               ...(section.label !== undefined && { title: section.label }),
               items: section.items.map(
                 (item): DropdownMenuRow => ({
-                  // `item.disabled` is a look (already picked), not a lock: the
-                  // row still toggles.
                   kind: "custom",
                   id: `${section.label ?? idx}-${item.key}`,
                   keywords: [item.label],
@@ -89,7 +86,6 @@ function ResourcePopover({
           value={searchValue}
           onChange={(e) => {
             onSearchChange(e.target.value);
-            // Typing opens the list, as a type-in does.
             setOpen(true);
           }}
         />

@@ -1,13 +1,11 @@
 import os
+import threading
 from abc import ABC, abstractmethod
-from copy import copy
 
 from tokenizers import Encoding, Tokenizer
 
 from onyx.configs.model_configs import DEFAULT_TOKENIZER_MODEL
-from onyx.context.search.models import InferenceChunk
 from onyx.utils.logger import setup_logger
-from shared_configs.configs import DOC_EMBEDDING_CONTEXT_SIZE
 from shared_configs.embedding_models import get_local_model_spec
 from shared_configs.enums import EmbeddingProvider
 
@@ -47,7 +45,6 @@ class TiktokenTokenizer(BaseTokenizer):
             self.encoder = tiktoken.encoding_for_model(model_name)
 
     def encode(self, string: str) -> list[int]:
-        # this ignores special tokens that the model is trained on, see encode_ordinary for details
         return self.encoder.encode_ordinary(string)
 
     def tokenize(self, string: str) -> list[str]:
@@ -79,6 +76,12 @@ class HuggingFaceTokenizer(BaseTokenizer):
             if revision is None
             else Tokenizer.from_pretrained(model_name, revision=revision)
         )
+        # Some tokenizer.json files enable truncation or fixed-length padding
+        # (thenlper/gte-small: both at 128). Callers count and split tokens,
+        # so encodes must cover the whole text and nothing more. The model
+        # server truncates embedding input with its own tokenizer.
+        self.encoder.no_truncation()
+        self.encoder.no_padding()
 
     def _safer_encode(self, string: str) -> Encoding:
         """
@@ -94,7 +97,6 @@ class HuggingFaceTokenizer(BaseTokenizer):
             )
 
     def encode(self, string: str) -> list[int]:
-        # this returns no special tokens
         return self._safer_encode(string).ids
 
     def tokenize(self, string: str) -> list[str]:
@@ -105,15 +107,25 @@ class HuggingFaceTokenizer(BaseTokenizer):
 
 
 _TOKENIZER_CACHE: dict[tuple[EmbeddingProvider | None, str | None], BaseTokenizer] = {}
+# One load at a time. A load takes about 250 MB, and the threads of a cold
+# worker all miss the cache at the same moment.
+_TOKENIZER_LOAD_LOCK = threading.RLock()
 
 
 def _check_tokenizer_cache(
     model_provider: EmbeddingProvider | None, model_name: str | None
 ) -> BaseTokenizer:
-    global _TOKENIZER_CACHE
     id_tuple = (model_provider, model_name)
 
-    if id_tuple not in _TOKENIZER_CACHE:
+    cached = _TOKENIZER_CACHE.get(id_tuple)
+    if cached is not None:
+        return cached
+
+    with _TOKENIZER_LOAD_LOCK:
+        cached = _TOKENIZER_CACHE.get(id_tuple)
+        if cached is not None:
+            return cached
+
         tokenizer = None
 
         if model_name:
@@ -127,8 +139,7 @@ def _check_tokenizer_cache(
             tokenizer = _get_default_tokenizer()
 
         _TOKENIZER_CACHE[id_tuple] = tokenizer
-
-    return _TOKENIZER_CACHE[id_tuple]
+        return tokenizer
 
 
 def _try_initialize_tokenizer(
@@ -154,7 +165,6 @@ def _try_initialize_tokenizer(
                     tiktoken_error,
                 )
     else:
-        # If no provider specified, try HuggingFaceTokenizer
         try:
             tokenizer = HuggingFaceTokenizer(model_name)
             logger.info("Initialized HuggingFaceTokenizer for: %s", model_name)
@@ -166,7 +176,6 @@ def _try_initialize_tokenizer(
                 hf_error,
             )
 
-    # If both initializations fail, return None
     return None
 
 
@@ -177,7 +186,9 @@ def _get_default_tokenizer() -> BaseTokenizer:
     """Lazy-load the default tokenizer to avoid loading it at module import time."""
     global _DEFAULT_TOKENIZER
     if _DEFAULT_TOKENIZER is None:
-        _DEFAULT_TOKENIZER = HuggingFaceTokenizer(DEFAULT_TOKENIZER_MODEL)
+        with _TOKENIZER_LOAD_LOCK:
+            if _DEFAULT_TOKENIZER is None:
+                _DEFAULT_TOKENIZER = HuggingFaceTokenizer(DEFAULT_TOKENIZER_MODEL)
     return _DEFAULT_TOKENIZER
 
 
@@ -196,7 +207,6 @@ def get_tokenizer(
     return _check_tokenizer_cache(provider_type, model_name)
 
 
-# Max characters per encode() call.
 _ENCODE_CHUNK_SIZE = 500_000
 
 
@@ -267,24 +277,10 @@ def tokenizer_trim_middle(
     sep_str = TRIM_SEP_PAT.format(n=len(tokens) - desired_length)
     sep_tokens = tokenizer.encode(sep_str)
     slice_size = (desired_length - len(sep_tokens)) // 2
-    assert slice_size > 0, "Slice size is not positive, desired length is too short"
+    if slice_size <= 0:
+        raise ValueError("Slice size is not positive, desired length is too short")
     return (
         tokenizer.decode(tokens[:slice_size])
         + sep_str
         + tokenizer.decode(tokens[-slice_size:])
     )
-
-
-def tokenizer_trim_chunks(
-    chunks: list[InferenceChunk],
-    tokenizer: BaseTokenizer,
-    max_chunk_toks: int = DOC_EMBEDDING_CONTEXT_SIZE,
-) -> list[InferenceChunk]:
-    new_chunks = copy(chunks)
-    for ind, chunk in enumerate(new_chunks):
-        new_content = tokenizer_trim_content(chunk.content, max_chunk_toks, tokenizer)
-        if len(new_content) != len(chunk.content):
-            new_chunk = copy(chunk)
-            new_chunk.content = new_content
-            new_chunks[ind] = new_chunk
-    return new_chunks

@@ -20,8 +20,12 @@ access, hierarchy filtering and post-query censoring.
   message says "you cannot see this".
 - **An anonymous visitor** sees public documents only.
 - **An admin** controls visibility through connector access types (public,
-  private to groups, or synced from the source), user groups, and document
-  sets. A document set narrows what an agent searches. It never grants access
+  private to groups, owner-only (`personal`, Enterprise), or synced from the
+  source), user groups, and document sets. `private` may have no groups, and
+  owner-only is its own type: nothing converts one to the other, so the edit
+  form shows what the admin saved. Data-access rows copy their pair's access type, and a composite
+  foreign key on `(cc_pair_id, access_type)` limits them to `private` and
+  `sync_restricted`: leaving a group type must delete the rows first. A document set narrows what an agent searches. It never grants access
   to a document the user could not already see.
 - **A user who asks for a document set they cannot access** gets a 403
   `INSUFFICIENT_PERMISSIONS`, not an empty answer.
@@ -29,9 +33,9 @@ access, hierarchy filtering and post-query censoring.
   the next permission sync and index metadata update. Until then the user can
   see the old access. A change to a user's Onyx group membership applies on
   the next query.
-- **A self-hosted admin** can switch query-time connector filtering between
-  off, shadow and enforce on the Index Settings page. On cloud, operators
-  control this.
+- **Search filters by connector access** once every chunk of the index has its
+  cc-pair IDs. Until a background job adds them after an upgrade or an index
+  swap, search uses the document ACLs. Nobody can turn this off.
 
 ---
 
@@ -115,19 +119,15 @@ chunk in an ACL pair is visible when it is public or matches the user's
 `user_email:` or `external_group:` entries. Group access comes from open pairs,
 so this filter carries no `group:` entries. Hidden pairs grant nothing. Chunks
 with no cc-pair, such as user files, fall back to the ACL filter.
-`access/cc_pair_access.py:get_cc_pair_access_mode` picks the mode from two
-`OnyxRuntime` flags:
+`access/cc_pair_access.py:get_cc_pair_access_mode` picks the mode from the
+`cc_pair_ids` backfill
+(`document_index/opensearch/cc_pair_ids_backfill.py:is_cc_pair_ids_backfill_complete`):
 
-- off: only the guard that hides restricted pairs runs;
-- `SHADOW`: results use the ACL filter, and the cc-pair filter is compared and
-  logged;
-- `ENFORCE`: the cc-pair filter replaces the ACL clause. It needs the enforce
-  flag and a complete `cc_pair_ids` backfill
-  (`document_index/opensearch/cc_pair_ids_backfill.py:is_cc_pair_ids_backfill_complete`).
+- `BACKFILL_PENDING`: results use the ACL filter, and only the guard that hides
+  restricted pairs runs;
+- `ENFORCE`: the cc-pair filter replaces the ACL clause.
 
-`server/manage/search_settings.py:update_cc_pair_access_mode` refuses `ENFORCE`
-before the backfill ends, and refuses every change on multi-tenant
-deployments, because all tenants share the flags.
+There is no flag or admin setting for the mode.
 
 **Hidden pairs.** A `SYNC_RESTRICTED` pair grants nothing to a user outside its
 data-access groups. A pair that moves from `PUBLIC` or `PRIVATE` to a synced type
@@ -157,6 +157,10 @@ none of them.
 not the index filter. The CE implementation in `db/hierarchy.py` returns every
 non-stub node of the source. EE (`ee/onyx/db/hierarchy.py`) filters nodes by
 their own ACL columns or the user's connector access.
+The list endpoint never adds a node the filter drops. A listed node whose parent
+is not listed moves under the source root with `parent_hidden` set
+(`backend/onyx/server/features/hierarchy/api.py:_reparent_under_root`), so a
+user who can read a folder but not the folder above it can still browse to it.
 
 ---
 
@@ -212,10 +216,11 @@ their own ACL columns or the user's connector access.
    chat and search do not return it unless they hold `READ_DOCUMENT_SETS`.
 9. `censor-every-chunk-reader` **Every path that returns chunk content must
    call `onyx/access/access.py:censor_chunks_for_user`.** Censoring-only documents are public in the
-   index. Callers are the search pipeline, the document chunk-info and
-   size-info routes (`server/documents/document.py`), and the Open URL tool. A
-   new reader of indexed chunk text that skips it leaks Salesforce fields in
-   EE.
+   index. Callers are the search pipeline, search context expansion
+   (`tools/tool_implementations/search/search_utils.py:_retrieve_adjacent_chunks`),
+   the document chunk-info, size-info and content routes (`server/documents/document.py`),
+   and the Open URL tool. A new reader of indexed chunk text that skips it leaks
+   Salesforce fields in EE.
 10. `acl-clause-size-limit` **The ACL clause is a separate `bool` clause** so
     OpenSearch can cache it apart from the other filters (see the
     `_get_acl_visibility_filter` docstring). An ACL above
@@ -304,9 +309,9 @@ their own ACL columns or the user's connector access.
   and `PUBLIC` entries; add `group:` entries and prior emails by hand for an
   EE group case. If the `Document` row is right but chunks are wrong, the metadata
   sync has not run ([[#write-side-snapshot-lag]]). If the access mode is
-  `SHADOW`, the API server log shows the disagreements from
-  `document_index/opensearch/opensearch_document_index.py`. On EE, check
-  whether the source is censoring-only.
+  `ENFORCE`, check the chunk's `cc_pair_ids` and the user's cc-pair access
+  sets (`backend/onyx/db/connector_credential_pair.py:get_cc_pair_access_sets_for_user`).
+  On EE, check whether the source is censoring-only.
 
 ---
 

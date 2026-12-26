@@ -26,17 +26,12 @@ import type {
   StatusCountMap,
 } from "./types";
 import UserAvatar from "@/refresh-components/avatars/UserAvatar";
-import type { User } from "@/lib/types";
-
-// ---------------------------------------------------------------------------
-// Column renderers
-// ---------------------------------------------------------------------------
+import { buildUserProfileImageUrl } from "@/lib/users/svc";
 
 function renderNameColumn(email: string, row: UserRow) {
   return (
     <Content
-      sizePreset="main-ui"
-      variant="section"
+      font="main-ui-action"
       title={row.personal_name ?? email}
       description={row.personal_name ? email : undefined}
     />
@@ -70,10 +65,6 @@ function renderLastActiveColumn(value: string | null, locale: string) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Columns
-// ---------------------------------------------------------------------------
-
 interface ColumnLabels {
   name: string;
   groups: string;
@@ -94,15 +85,14 @@ function buildColumns(
       kind: "qualifier",
       content: "icon",
       avatar: true,
-      icon: (row) => {
-        const user = {
-          email: row.email,
-          personalization: row.personal_name
-            ? { name: row.personal_name }
-            : undefined,
-        } as User;
-        return (props) => <UserAvatar user={user} size={props.size} />;
-      },
+      icon: (row) => (props) => (
+        <UserAvatar
+          name={row.personal_name}
+          email={row.email}
+          imageUrl={buildUserProfileImageUrl(row)}
+          size={props.size}
+        />
+      ),
     },
     {
       kind: "data",
@@ -149,10 +139,6 @@ function buildColumns(
   ];
 }
 
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
-
 const PAGE_SIZE = 8;
 
 interface UsersTableProps {
@@ -176,14 +162,14 @@ export default function UsersTable({
   >([]);
   const [selectedGroups, setSelectedGroups] = useState<number[]>([]);
 
-  const { data: allGroups } = useGroups(true);
+  const { data: allGroups } = useGroups(true, false);
 
   const groupOptions: GroupOption[] = useMemo(
     () =>
       (allGroups ?? []).map((g) => ({
         id: g.id,
         name: g.name,
-        memberCount: g.users.length,
+        memberCount: g.member_count,
       })),
     [allGroups]
   );
@@ -213,7 +199,6 @@ export default function UsersTable({
     [refresh, t, locale]
   );
 
-  // Client-side filtering
   const filteredUsers = useMemo(() => {
     let result = users;
 
@@ -260,7 +245,7 @@ export default function UsersTable({
         value={searchTerm}
         onChange={(e) => setSearchTerm(e.target.value)}
         placeholder={t("table.search.placeholder")}
-        searchIcon
+        icon="search"
       />
       <UserFilters
         selectedAccountTypes={selectedAccountTypes}

@@ -6,7 +6,7 @@ The backend owns the NEXT_LOCALE cookie the web server layout reads:
 - a user without a stored preference follows Settings.default_language
 """
 
-import httpx
+import httpx2
 
 from onyx.configs.constants import NEXT_LOCALE_COOKIE_NAME
 from tests.integration.common_utils.constants import API_SERVER_URL
@@ -15,7 +15,7 @@ from tests.integration.common_utils.managers.user import UserManager
 from tests.integration.common_utils.test_models import DATestUser
 
 
-def _locale_cookie(response: httpx.Response) -> str | None:
+def _locale_cookie(response: httpx2.Response) -> str | None:
     return response.cookies.get(NEXT_LOCALE_COOKIE_NAME)
 
 
@@ -48,7 +48,6 @@ def test_language_patch_sets_locale_cookie(reset: None) -> None:  # noqa: ARG001
     response.raise_for_status()
     assert _locale_cookie(response) == "es"
 
-    # The stored preference now reads back as Spanish.
     me = client.get(url=f"{API_SERVER_URL}/me", headers=user.headers)
     me.raise_for_status()
     assert me.json()["preferences"]["language"] == "es"
@@ -76,7 +75,6 @@ def test_me_reconciles_stale_locale_cookie(reset: None) -> None:  # noqa: ARG001
     stale.raise_for_status()
     assert _locale_cookie(stale) == "de"
 
-    # A request already carrying the right cookie is left alone.
     current = client.get(
         url=f"{API_SERVER_URL}/me",
         headers=_headers_with_locale_cookie(user, "de"),
@@ -101,14 +99,12 @@ def test_workspace_default_applies_until_user_chooses(
         assert anonymous.json()["is_anonymous_user"] is True
         assert _locale_cookie(anonymous) == "fr"
 
-        # A user with no language of their own follows the workspace default.
         user: DATestUser = UserManager.create()
         me = client.get(url=f"{API_SERVER_URL}/me", headers=user.headers)
         me.raise_for_status()
         assert _locale_cookie(me) == "fr"
         assert me.json()["preferences"]["language"] is None
 
-        # Their own choice wins over the workspace default.
         chosen = client.patch(
             url=f"{API_SERVER_URL}/user/language",
             json={"language": "es"},
@@ -117,7 +113,6 @@ def test_workspace_default_applies_until_user_chooses(
         chosen.raise_for_status()
         assert _locale_cookie(chosen) == "es"
 
-        # Clearing the choice returns them to the workspace default.
         cleared = client.patch(
             url=f"{API_SERVER_URL}/user/language",
             json={"language": None},

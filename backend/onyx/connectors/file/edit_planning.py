@@ -92,7 +92,6 @@ def _group_is_unchanged(new: list[FileDocument], old: list[FileDocument]) -> boo
 def _backfill_config(
     new: LocalFileConnectorConfig, file_ids: list[str]
 ) -> dict[str, Any]:
-    # Missing names fall back to the file id, as the file list endpoint does.
     names = dict(zip(new.file_locations, new.file_names or [], strict=False))
     return new.model_copy(
         update={

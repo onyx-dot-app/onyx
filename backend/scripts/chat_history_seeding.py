@@ -1,45 +1,29 @@
-import argparse
-import logging
-from logging import getLogger
+"""Generate a fixed volume of reporting data."""
 
+import argparse
+
+from onyx.db.engine.sql_engine import SqlEngine
 from onyx.db.seeding.chat_history_seeding import seed_chat_history
 
-# Configure the logger
-logging.basicConfig(
-    level=logging.INFO,  # Set the log level (DEBUG, INFO, WARNING, ERROR, CRITICAL)
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",  # Log format
-    handlers=[logging.StreamHandler()],  # Output logs to console
-)
 
-logger = getLogger(__name__)
-
-
-def go_main(num_sessions: int, num_messages: int, num_days: int) -> None:
-    seed_chat_history(num_sessions, num_messages, num_days)
-
-
-if __name__ == "__main__":
+def main() -> None:
     parser = argparse.ArgumentParser(description="Seed chat history")
     parser.add_argument(
-        "--sessions",
-        type=int,
-        default=2048,
-        help="Number of chat sessions to seed",
+        "--sessions", type=int, default=2048, help="Bulk session count (default 2048)"
     )
-
     parser.add_argument(
         "--messages",
         type=int,
         default=4,
-        help="Number of chat messages to seed per session",
+        help="Bulk messages per session (default 4)",
     )
-
     parser.add_argument(
-        "--days",
-        type=int,
-        default=90,
-        help="Number of days looking backwards over which to seed the timestamps with",
+        "--days", type=int, default=90, help="Bulk history age in days (default 90)"
     )
-
     args = parser.parse_args()
-    go_main(args.sessions, args.messages, args.days)
+    SqlEngine.init_engine(pool_size=1, max_overflow=1)
+    seed_chat_history(args.sessions, args.messages, args.days)
+
+
+if __name__ == "__main__":
+    main()

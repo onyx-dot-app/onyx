@@ -4,10 +4,11 @@ This module contains all CRUD operations for both DocPermissionSyncAttempt
 and ExternalGroupPermissionSyncAttempt models, along with shared utilities.
 """
 
-from dataclasses import dataclass
 from datetime import datetime, timedelta
+from enum import Enum
 from typing import Any, cast
 
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import ColumnElement, delete, func, or_, select, true, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine.cursor import CursorResult
@@ -15,7 +16,11 @@ from sqlalchemy.orm import Session, joinedload
 
 from onyx.configs.constants import DocumentSource
 from onyx.db.connector_edit_requests import request_retry_delay
-from onyx.db.enums import ConnectorCredentialPairStatus, PermissionSyncStatus
+from onyx.db.enums import (
+    ConnectorCredentialPairStatus,
+    ConnectorSyncState,
+    PermissionSyncStatus,
+)
 from onyx.db.models import (
     Connector,
     ConnectorCredentialPair,
@@ -29,9 +34,24 @@ logger = setup_logger()
 
 # Enough consecutive failures to reach the longest retry delay.
 _SYNC_BACKOFF_LOOKBACK = 8
+# Consecutive FAILED sync attempts before escalating to repeated failure.
+REPEATED_SYNC_FAILURE_THRESHOLD = 3
+
+
+def shared_group_sync_sources() -> set[DocumentSource]:
+    """Sources whose external group sync runs once per source rather than per pair."""
+    return fetch_ee_implementation_or_noop(
+        "onyx.external_permissions.sync_params",
+        "get_all_cc_pair_agnostic_group_sync_sources",
+        noop_return_value=set(),
+    )()
+
 
 _FAILURE_STATUSES = (PermissionSyncStatus.FAILED, PermissionSyncStatus.CANCELED)
 _OPEN_STATUSES = (PermissionSyncStatus.NOT_STARTED, PermissionSyncStatus.IN_PROGRESS)
+_RUNNING_STATUSES: tuple[PermissionSyncStatus, ...] = (
+    PermissionSyncStatus.IN_PROGRESS,
+)
 # The terminal statuses the retry backoff reads; see _get_sync_retry_after.
 _SYNC_OUTCOME_STATUSES = (
     PermissionSyncStatus.SUCCESS,
@@ -44,20 +64,32 @@ _AttemptModel = (
 )
 
 
-@dataclass
-class DocPermissionSyncProgress:
+class SyncNotQueued(Enum):
+    """Why a sync dispatch queued nothing."""
+
+    ALREADY_RUNNING = "already_running"
+    PAUSED = "paused"
+    # The cc_pair is being deleted or pruned.
+    CONNECTOR_BUSY = "connector_busy"
+    DISPATCH_FAILED = "dispatch_failed"
+
+
+class DocPermissionSyncProgress(BaseModel):
     """Running counts the worker updates in memory. The lease heartbeat writes
     them, so the attempt row shows progress while the sync runs."""
+
+    model_config = ConfigDict(strict=True)
 
     total_docs_synced: int = 0
     docs_with_permission_errors: int = 0
     last_progress_at: datetime | None = None
 
 
-@dataclass
-class ExternalGroupSyncProgress:
+class ExternalGroupSyncProgress(BaseModel):
     """Running counts the worker updates in memory. The lease heartbeat writes
     them, so the attempt row shows progress while the sync runs."""
+
+    model_config = ConfigDict(strict=True)
 
     total_users_processed: int = 0
     total_groups_processed: int = 0
@@ -68,11 +100,6 @@ class ExternalGroupSyncProgress:
 class PermissionSyncAttemptLostError(RuntimeError):
     """The attempt is no longer IN_PROGRESS, e.g. the reaper failed it after its
     lease expired. The worker that ran it must stop."""
-
-
-# =============================================================================
-# DOC PERMISSION SYNC ATTEMPT CRUD
-# =============================================================================
 
 
 def create_doc_permission_sync_attempt(
@@ -175,13 +202,15 @@ def _try_create_attempt(
     return attempt_id
 
 
-def _open_cc_pair_ids(model: _AttemptModel, db_session: Session) -> set[int]:
+def _cc_pair_ids_with_attempt_in(
+    model: _AttemptModel,
+    db_session: Session,
+    statuses: tuple[PermissionSyncStatus, ...],
+) -> set[int]:
     return {
         cc_pair_id
         for cc_pair_id in db_session.scalars(
-            select(model.connector_credential_pair_id).where(
-                model.status.in_(_OPEN_STATUSES)
-            )
+            select(model.connector_credential_pair_id).where(model.status.in_(statuses))
         )
         if cc_pair_id is not None
     }
@@ -265,7 +294,9 @@ def get_open_doc_permission_sync_attempt(
 def get_cc_pair_ids_with_open_doc_permission_sync_attempt(
     db_session: Session,
 ) -> set[int]:
-    return _open_cc_pair_ids(DocPermissionSyncAttempt, db_session)
+    return _cc_pair_ids_with_attempt_in(
+        DocPermissionSyncAttempt, db_session, _OPEN_STATUSES
+    )
 
 
 def cancel_open_doc_permission_sync_attempt(
@@ -295,7 +326,6 @@ def lock_open_doc_permission_sync_attempt__no_commit(
             == connector_credential_pair_id
         )
         .where(DocPermissionSyncAttempt.status.in_(_OPEN_STATUSES))
-        # FOR NO KEY UPDATE, the lock the cancel's UPDATE takes
         .with_for_update(key_share=True)
     ).scalar_one_or_none()
 
@@ -480,11 +510,9 @@ def complete_doc_permission_sync_attempt(
                 f"Doc permission sync attempt {attempt_id} is {attempt.status}, not IN_PROGRESS"
             )
 
-        # Final counts replace the running counts the heartbeat wrote
         attempt.total_docs_synced = total_docs_synced
         attempt.docs_with_permission_errors = docs_with_permission_errors
 
-        # Set final status based on whether there were errors
         if docs_with_permission_errors > 0:
             attempt.status = PermissionSyncStatus.COMPLETED_WITH_ERRORS
         else:
@@ -542,11 +570,6 @@ def is_doc_permission_sync_attempt_resumable(
         .limit(1)
     ).scalar_one_or_none()
     return later_non_failure is None
-
-
-# =============================================================================
-# EXTERNAL GROUP PERMISSION SYNC ATTEMPT CRUD
-# =============================================================================
 
 
 def create_external_group_sync_attempt(
@@ -624,7 +647,9 @@ def get_open_external_group_sync_attempt(
 def get_cc_pair_ids_with_open_external_group_sync_attempt(
     db_session: Session,
 ) -> set[int]:
-    return _open_cc_pair_ids(ExternalGroupPermissionSyncAttempt, db_session)
+    return _cc_pair_ids_with_attempt_in(
+        ExternalGroupPermissionSyncAttempt, db_session, _OPEN_STATUSES
+    )
 
 
 def cancel_open_external_group_sync_attempt(
@@ -824,12 +849,10 @@ def complete_external_group_sync_attempt(
                 f"External group sync attempt {attempt_id} is {attempt.status}, not IN_PROGRESS"
             )
 
-        # Final counts replace the running counts the heartbeat wrote
         attempt.total_users_processed = total_users_processed
         attempt.total_groups_processed = total_groups_processed
         attempt.total_group_memberships_synced = total_group_memberships_synced
 
-        # Set final status based on whether there were errors
         if errors_encountered > 0:
             attempt.status = PermissionSyncStatus.COMPLETED_WITH_ERRORS
         else:
@@ -921,9 +944,203 @@ def get_external_group_sync_retry_after(
     )
 
 
-# =============================================================================
-# LEASES
-# =============================================================================
+def _count_leading_failures(
+    rows: list[tuple[PermissionSyncStatus, datetime]],
+    cutoff: datetime | None = None,
+) -> int:
+    streak = 0
+    for status, time_created in rows:
+        if cutoff is not None and time_created < cutoff:
+            break
+        if status == PermissionSyncStatus.FAILED:
+            streak += 1
+        else:
+            break
+    return streak
+
+
+def _recent_sync_outcomes(
+    model: _AttemptModel,
+    *,
+    db_session: Session,
+    cc_pair_ids: list[int] | None = None,
+    sources: set[DocumentSource] | None = None,
+) -> dict[Any, list[tuple[PermissionSyncStatus, datetime]]]:
+    """Up to ``REPEATED_SYNC_FAILURE_THRESHOLD`` newest terminal outcomes per
+    pair (when ``cc_pair_ids`` is given) or per source (when ``sources`` is
+    given)."""
+    if cc_pair_ids is not None:
+        if not cc_pair_ids:
+            return {}
+        key_col: Any = model.connector_credential_pair_id
+        stmt = (
+            select(
+                key_col.label("group_key"),
+                model.status.label("status"),
+                model.time_created.label("time_created"),
+                func.row_number()
+                .over(
+                    partition_by=key_col,
+                    order_by=(model.time_created.desc(), model.id.desc()),
+                )
+                .label("rn"),
+            )
+            .join(
+                ConnectorCredentialPair,
+                ConnectorCredentialPair.id == model.connector_credential_pair_id,
+            )
+            .where(
+                model.connector_credential_pair_id.in_(cc_pair_ids),
+                model.status.in_(_SYNC_OUTCOME_STATUSES),
+                or_(
+                    ConnectorCredentialPair.perm_sync_pending_since.is_(None),
+                    model.time_created
+                    >= ConnectorCredentialPair.perm_sync_pending_since,
+                ),
+            )
+        )
+    elif sources:
+        key_col = Connector.source
+        stmt = (
+            select(
+                key_col.label("group_key"),
+                model.status.label("status"),
+                model.time_created.label("time_created"),
+                func.row_number()
+                .over(
+                    partition_by=key_col,
+                    order_by=(model.time_created.desc(), model.id.desc()),
+                )
+                .label("rn"),
+            )
+            .join(
+                ConnectorCredentialPair,
+                ConnectorCredentialPair.id == model.connector_credential_pair_id,
+            )
+            .join(ConnectorCredentialPair.connector)
+            .where(
+                Connector.source.in_(sources),
+                model.status.in_(_SYNC_OUTCOME_STATUSES),
+            )
+        )
+    else:
+        return {}
+
+    ranked = stmt.subquery()
+    rows = db_session.execute(
+        select(ranked.c.group_key, ranked.c.status, ranked.c.time_created)
+        .where(ranked.c.rn <= REPEATED_SYNC_FAILURE_THRESHOLD)
+        .order_by(ranked.c.group_key, ranked.c.rn)
+    ).all()
+
+    grouped: dict[Any, list[tuple[PermissionSyncStatus, datetime]]] = {}
+    for key, status, time_created in rows:
+        grouped.setdefault(key, []).append((status, time_created))
+    return grouped
+
+
+def _classify_sync_failure(
+    streak: int, last_synced_at: datetime | None
+) -> ConnectorSyncState | None:
+    if streak <= 0:
+        return None
+    if last_synced_at is None or streak >= REPEATED_SYNC_FAILURE_THRESHOLD:
+        return ConnectorSyncState.FAILED_ESCALATED
+    return ConnectorSyncState.FAILED_TRANSIENT
+
+
+def get_sync_health_by_pair(
+    db_session: Session,
+    cc_pairs: list[ConnectorCredentialPair],
+    shared_sources: set[DocumentSource],
+) -> tuple[dict[int, ConnectorSyncState], dict[int, ConnectorSyncState]]:
+    """Per perm-synced pair, current doc permission sync and external group sync
+    health, with shared sources evaluated across their combined history."""
+    perm_pairs = [p for p in cc_pairs if p.access_type.is_perm_synced()]
+    if not perm_pairs:
+        return {}, {}
+
+    perm_pair_ids = [p.id for p in perm_pairs]
+    doc_running = _cc_pair_ids_with_attempt_in(
+        DocPermissionSyncAttempt, db_session, _RUNNING_STATUSES
+    )
+    group_running = _cc_pair_ids_with_attempt_in(
+        ExternalGroupPermissionSyncAttempt, db_session, _RUNNING_STATUSES
+    )
+
+    shared_sources_present = {
+        p.connector.source for p in perm_pairs if p.connector.source in shared_sources
+    }
+    shared_sources_running: set[DocumentSource] = set()
+    if shared_sources_present and group_running:
+        shared_sources_running = set(
+            db_session.scalars(
+                select(Connector.source)
+                .join(ConnectorCredentialPair.connector)
+                .where(
+                    ConnectorCredentialPair.id.in_(group_running),
+                    Connector.source.in_(shared_sources_present),
+                )
+            )
+        )
+
+    doc_outcomes = _recent_sync_outcomes(
+        DocPermissionSyncAttempt, db_session=db_session, cc_pair_ids=perm_pair_ids
+    )
+    per_pair_group_ids = [
+        p.id for p in perm_pairs if p.connector.source not in shared_sources_present
+    ]
+    group_outcomes = _recent_sync_outcomes(
+        ExternalGroupPermissionSyncAttempt,
+        db_session=db_session,
+        cc_pair_ids=per_pair_group_ids,
+    )
+    shared_group_outcomes = _recent_sync_outcomes(
+        ExternalGroupPermissionSyncAttempt,
+        db_session=db_session,
+        sources=shared_sources_present,
+    )
+
+    doc_states: dict[int, ConnectorSyncState] = {}
+    group_states: dict[int, ConnectorSyncState] = {}
+    for cc_pair in perm_pairs:
+        doc_state = (
+            ConnectorSyncState.SYNCING
+            if cc_pair.id in doc_running
+            else _classify_sync_failure(
+                _count_leading_failures(doc_outcomes.get(cc_pair.id, [])),
+                cc_pair.last_time_perm_sync,
+            )
+        )
+        if doc_state is not None:
+            doc_states[cc_pair.id] = doc_state
+
+        source = cc_pair.connector.source
+        if source in shared_sources_present:
+            group_state: ConnectorSyncState | None = (
+                ConnectorSyncState.SYNCING
+                if source in shared_sources_running
+                else _classify_sync_failure(
+                    _count_leading_failures(
+                        shared_group_outcomes.get(source, []),
+                        cutoff=cc_pair.perm_sync_pending_since,
+                    ),
+                    cc_pair.last_time_external_group_sync,
+                )
+            )
+        else:
+            group_state = (
+                ConnectorSyncState.SYNCING
+                if cc_pair.id in group_running
+                else _classify_sync_failure(
+                    _count_leading_failures(group_outcomes.get(cc_pair.id, [])),
+                    cc_pair.last_time_external_group_sync,
+                )
+            )
+        if group_state is not None:
+            group_states[cc_pair.id] = group_state
+
+    return doc_states, group_states
 
 
 def _renew_lease(
@@ -1110,11 +1327,6 @@ def fail_expired_external_group_sync_attempts(
         lease_timeout,
         not_started_timeout,
     )
-
-
-# =============================================================================
-# DELETION FUNCTIONS
-# =============================================================================
 
 
 def delete_doc_permission_sync_attempts__no_commit(

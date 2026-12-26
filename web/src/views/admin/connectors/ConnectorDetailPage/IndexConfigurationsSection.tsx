@@ -154,7 +154,6 @@ function LabeledConfigGroups({
             : field.label,
       ])
     );
-    // A checkbox the form shows as tabs reads by its tab labels.
     const booleanLabels = new Map(
       fields.flatMap((field) =>
         field.type === "checkbox" && field.tabLabels !== undefined
@@ -232,7 +231,6 @@ export default function IndexConfigurationsSection({
     (breakdown !== null &&
       (groups.length > 0 || breakdown.other_doc_count > 0));
 
-  // The account's realm (its site or host) names the connector. The source does when there is none.
   const realm = credentialBoundFieldNames(source)
     .map((name) => config[name])
     .find((value) => typeof value === "string" && value !== "");
@@ -304,7 +302,6 @@ export default function IndexConfigurationsSection({
       description={description}
       open={open}
       onOpenChange={setOpen}
-      // The edit action shows with the content it edits.
       rightChildren={
         open &&
         onEdit !== null && (

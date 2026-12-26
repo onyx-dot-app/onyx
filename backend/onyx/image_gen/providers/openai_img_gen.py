@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from onyx.image_gen.exceptions import ImageProviderCredentialsError
 from onyx.image_gen.interfaces import (
     ImageGenerationProvider,
     ImageGenerationProviderCredentials,
@@ -38,7 +39,10 @@ class OpenAIImageGenerationProvider(ImageGenerationProvider):
         cls,
         credentials: ImageGenerationProviderCredentials,
     ) -> OpenAIImageGenerationProvider:
-        assert credentials.api_key
+        if not credentials.api_key:
+            raise ImageProviderCredentialsError(
+                "OpenAI image generation needs an API key"
+            )
 
         return cls(
             api_key=credentials.api_key,
@@ -51,7 +55,6 @@ class OpenAIImageGenerationProvider(ImageGenerationProvider):
 
     @property
     def max_reference_images(self) -> int:
-        # GPT image models support up to 16 input images for edits.
         return 16
 
     def _normalize_model_name(self, model: str) -> str:
@@ -95,12 +98,22 @@ class OpenAIImageGenerationProvider(ImageGenerationProvider):
 
             from litellm import image_edit
 
-            with traced_llm_call(
-                flow=LLMFlow.IMAGE_EDIT,
-                model=normalized_model,
-                provider="openai",
-                image_count=n,
-                input_messages=[{"role": "user", "content": prompt}],
+            from onyx.llm.litellm_singleton.ssrf_guard import (
+                guard_litellm_requests,
+                sends_to_configured_base_url,
+            )
+
+            with (
+                traced_llm_call(
+                    flow=LLMFlow.IMAGE_EDIT,
+                    model=normalized_model,
+                    provider="openai",
+                    image_count=n,
+                    input_messages=[{"role": "user", "content": prompt}],
+                ),
+                guard_litellm_requests(
+                    sends_to_configured_base_url({"api_base": self._api_base, **kwargs})
+                ),
             ):
                 return image_edit(
                     image=[image.data for image in reference_images],
@@ -116,12 +129,22 @@ class OpenAIImageGenerationProvider(ImageGenerationProvider):
 
         from litellm import image_generation
 
-        with traced_llm_call(
-            flow=LLMFlow.IMAGE_GENERATION,
-            model=normalized_model,
-            provider="openai",
-            image_count=n,
-            input_messages=[{"role": "user", "content": prompt}],
+        from onyx.llm.litellm_singleton.ssrf_guard import (
+            guard_litellm_requests,
+            sends_to_configured_base_url,
+        )
+
+        with (
+            traced_llm_call(
+                flow=LLMFlow.IMAGE_GENERATION,
+                model=normalized_model,
+                provider="openai",
+                image_count=n,
+                input_messages=[{"role": "user", "content": prompt}],
+            ),
+            guard_litellm_requests(
+                sends_to_configured_base_url({"api_base": self._api_base, **kwargs})
+            ),
         ):
             return image_generation(
                 prompt=prompt,

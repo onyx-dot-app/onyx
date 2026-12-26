@@ -1,9 +1,10 @@
 import asyncio
 
-import httpx
+import httpx2
 import pytest
 from mcp.client.auth.exceptions import OAuthRegistrationError
 
+from onyx.db.enums import OAuthTokenEndpointAuthMethod
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.mcp import oauth_discovery
@@ -31,21 +32,21 @@ def test_discovery_reads_capabilities_without_registration(
     automatic: bool,
     client_metadata: bool | None,
 ) -> None:
-    requests: list[httpx.Request] = []
+    requests: list[httpx2.Request] = []
 
-    def respond(request: httpx.Request) -> httpx.Response:
+    def respond(request: httpx2.Request) -> httpx2.Response:
         requests.append(request)
         assert request.method == "GET"
         assert "authorization" not in request.headers
         if request.url.path == "/mcp":
-            return httpx.Response(
+            return httpx2.Response(
                 401,
                 headers={
                     "www-authenticate": 'Bearer resource_metadata="https://mcp.example/metadata"'
                 },
             )
         if request.url.path == "/metadata":
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "resource": "https://mcp.example/mcp",
@@ -56,8 +57,8 @@ def test_discovery_reads_capabilities_without_registration(
             assert authorize_status is not None
             assert request.url.params["client_id"] == _CIMD_CLIENT_ID
             assert request.url.params["resource"] == "https://mcp.example/mcp"
-            return httpx.Response(authorize_status)
-        return httpx.Response(
+            return httpx2.Response(authorize_status)
+        return httpx2.Response(
             200,
             json={
                 "issuer": "https://issuer.example",
@@ -72,14 +73,14 @@ def test_discovery_reads_capabilities_without_registration(
     monkeypatch.setattr(
         oauth_discovery,
         "mcp_ssrf_httpx_client_factory",
-        lambda **_: httpx.AsyncClient(transport=httpx.MockTransport(respond)),
+        lambda **_: httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
     )
     monkeypatch.setattr(
         oauth_discovery,
         "validated_mcp_oauth_client_metadata_url",
         lambda: _CIMD_CLIENT_ID,
     )
-    result = asyncio.run(
+    result, _ = asyncio.run(
         oauth_discovery.discover_oauth_capabilities("https://mcp.example/mcp")
     )
     assert result.status == "metadata_found"
@@ -87,6 +88,52 @@ def test_discovery_reads_capabilities_without_registration(
     assert result.supports_client_metadata is client_metadata
     assert result.authorization_endpoint == "https://issuer.example/authorize"
     assert len(requests) == (4 if cimd else 3)
+
+
+@pytest.mark.parametrize(
+    ("supported", "expected"),
+    [
+        (["client_secret_basic"], OAuthTokenEndpointAuthMethod.CLIENT_SECRET_BASIC),
+        (
+            ["client_secret_basic", "client_secret_post"],
+            OAuthTokenEndpointAuthMethod.CLIENT_SECRET_POST,
+        ),
+        (["client_secret_post"], OAuthTokenEndpointAuthMethod.CLIENT_SECRET_POST),
+        (None, OAuthTokenEndpointAuthMethod.CLIENT_SECRET_POST),
+    ],
+    ids=["basic_only", "both", "post_only", "no_list"],
+)
+def test_discovery_fills_in_the_client_authentication(
+    monkeypatch: pytest.MonkeyPatch,
+    supported: list[str] | None,
+    expected: OAuthTokenEndpointAuthMethod,
+) -> None:
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path == "/mcp":
+            return httpx2.Response(401)
+        if request.url.path.startswith("/.well-known/oauth-authorization-server"):
+            return httpx2.Response(
+                200,
+                json={
+                    "issuer": "https://mcp.example",
+                    "authorization_endpoint": "https://mcp.example/authorize",
+                    "token_endpoint": "https://mcp.example/token",
+                    "response_types_supported": ["code"],
+                    "token_endpoint_auth_methods_supported": supported,
+                },
+            )
+        return httpx2.Response(404)
+
+    monkeypatch.setattr(
+        oauth_discovery,
+        "mcp_ssrf_httpx_client_factory",
+        lambda **_: httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
+    )
+    result, _ = asyncio.run(
+        oauth_discovery.discover_oauth_capabilities("https://mcp.example/mcp")
+    )
+    assert result.status == "metadata_found"
+    assert result.token_endpoint_auth_method is expected
 
 
 def test_private_instance_skips_client_metadata(
@@ -109,17 +156,17 @@ def test_private_instance_skips_client_metadata(
 def test_unknown_metadata_does_not_claim_registration_is_unsupported(
     monkeypatch: pytest.MonkeyPatch, unreachable: bool
 ) -> None:
-    def respond(request: httpx.Request) -> httpx.Response:
+    def respond(request: httpx2.Request) -> httpx2.Response:
         if unreachable:
-            raise httpx.ConnectError("private details", request=request)
-        return httpx.Response(404, text="<html>private details</html>")
+            raise httpx2.ConnectError("private details", request=request)
+        return httpx2.Response(404, text="<html>private details</html>")
 
     monkeypatch.setattr(
         oauth_discovery,
         "mcp_ssrf_httpx_client_factory",
-        lambda **_: httpx.AsyncClient(transport=httpx.MockTransport(respond)),
+        lambda **_: httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
     )
-    result = asyncio.run(
+    result, _ = asyncio.run(
         oauth_discovery.discover_oauth_capabilities("https://mcp.example/mcp")
     )
     assert result.status == ("unreachable" if unreachable else "metadata_missing")
@@ -162,12 +209,12 @@ def test_discovery_checks_server_management_before_network(
     from onyx.error_handling.exceptions import OnyxError
     from onyx.server.features.mcp import api
 
-    server = MagicMock()
+    server = MagicMock(integration_id=7)
     monkeypatch.setattr(api, "get_session_with_current_tenant", MagicMock())
     monkeypatch.setattr(api, "get_mcp_server_by_id", lambda *_: server)
     denied = MagicMock(side_effect=OnyxError(OnyxErrorCode.INSUFFICIENT_PERMISSIONS))
     discover = AsyncMock()
-    monkeypatch.setattr(api, "_ensure_mcp_server_owner_or_admin", denied)
+    monkeypatch.setattr(api, "get_manageable_integration", denied)
     monkeypatch.setattr(api, "discover_oauth_capabilities", discover)
     with pytest.raises(OnyxError):
         asyncio.run(
@@ -187,14 +234,14 @@ def test_invalid_resource_metadata_never_follows_untrusted_issuer(
 ) -> None:
     requested_hosts: list[str] = []
 
-    def respond(request: httpx.Request) -> httpx.Response:
+    def respond(request: httpx2.Request) -> httpx2.Response:
         requested_hosts.append(request.url.host)
         if request.url.path == "/mcp":
-            return httpx.Response(401)
+            return httpx2.Response(401)
         if "oauth-protected-resource" in request.url.path:
             if metadata_kind == "invalid_json":
-                return httpx.Response(200, text="<html>not metadata</html>")
-            return httpx.Response(
+                return httpx2.Response(200, text="<html>not metadata</html>")
+            return httpx2.Response(
                 200,
                 json={
                     "resource": "https://other.example/mcp"
@@ -205,14 +252,14 @@ def test_invalid_resource_metadata_never_follows_untrusted_issuer(
                     else ["https://untrusted.example"],
                 },
             )
-        return httpx.Response(404)
+        return httpx2.Response(404)
 
     monkeypatch.setattr(
         oauth_discovery,
         "mcp_ssrf_httpx_client_factory",
-        lambda **_: httpx.AsyncClient(transport=httpx.MockTransport(respond)),
+        lambda **_: httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
     )
-    result = asyncio.run(
+    result, _ = asyncio.run(
         oauth_discovery.discover_oauth_capabilities("https://mcp.example/mcp")
     )
     assert result.status == "metadata_missing"
@@ -224,17 +271,17 @@ def test_invalid_resource_metadata_never_follows_untrusted_issuer(
 def test_provider_outage_is_unknown_not_unsupported(
     monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
-    def respond(request: httpx.Request) -> httpx.Response:
+    def respond(request: httpx2.Request) -> httpx2.Response:
         if failure == "timeout":
-            raise httpx.ReadTimeout("secret upstream URL", request=request)
-        return httpx.Response(503)
+            raise httpx2.ReadTimeout("secret upstream URL", request=request)
+        return httpx2.Response(503)
 
     monkeypatch.setattr(
         oauth_discovery,
         "mcp_ssrf_httpx_client_factory",
-        lambda **_: httpx.AsyncClient(transport=httpx.MockTransport(respond)),
+        lambda **_: httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
     )
-    result = asyncio.run(
+    result, _ = asyncio.run(
         oauth_discovery.discover_oauth_capabilities("https://mcp.example/mcp")
     )
     assert result.status == "unreachable"
@@ -253,18 +300,18 @@ def test_discovery_blocks_metadata_network_hops_without_exposing_internal_url(
     blocked_url = "http://169.254.169.254/latest/meta-data/"
 
     async def respond(
-        _transport: httpx.AsyncHTTPTransport, request: httpx.Request
-    ) -> httpx.Response:
+        _transport: httpx2.AsyncHTTPTransport, request: httpx2.Request
+    ) -> httpx2.Response:
         requests.append(str(request.url))
         if hop == "redirect":
-            return httpx.Response(302, headers={"location": blocked_url})
-        return httpx.Response(
+            return httpx2.Response(302, headers={"location": blocked_url})
+        return httpx2.Response(
             401,
             headers={"www-authenticate": f'Bearer resource_metadata="{blocked_url}"'},
         )
 
-    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", respond)
-    result = asyncio.run(
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", respond)
+    result, _ = asyncio.run(
         oauth_discovery.discover_oauth_capabilities("https://8.8.8.8/mcp")
     )
     assert result.status == "unreachable"
@@ -276,7 +323,7 @@ def test_discovery_blocks_metadata_network_hops_without_exposing_internal_url(
 @pytest.mark.parametrize(
     "error,reason",
     [
-        (httpx.ConnectError("secret"), "connection_failed"),
+        (httpx2.ConnectError("secret"), "connection_failed"),
         (TimeoutError("secret"), "connection_failed"),
         (RuntimeError("secret"), "oauth_failed"),
         (ExceptionGroup("secret", [RuntimeError("secret")]), "oauth_failed"),
@@ -312,7 +359,11 @@ def test_discovery_route_authorizes_in_worker_and_closes_session_before_http(
     from sqlalchemy.orm import Session
 
     from onyx.db.models import MCPServer, User
-    from onyx.error_handling.exceptions import register_onyx_exception_handlers
+    from onyx.error_handling.error_codes import OnyxErrorCode
+    from onyx.error_handling.exceptions import (
+        OnyxError,
+        register_onyx_exception_handlers,
+    )
     from onyx.server.features.mcp import api
     from onyx.server.features.mcp.models import MCPOAuthDiscoveryResponse
 
@@ -348,23 +399,28 @@ def test_discovery_route_authorizes_in_worker_and_closes_session_before_http(
         return cast(
             MCPServer,
             SimpleNamespace(
-                server_url="https://example.com/mcp", name="MCP", owner=user.email
+                id=42,
+                integration_id=7,
+                server_url="https://example.com/mcp",
+                name="MCP",
             ),
         )
 
-    def can_manage(_user: User, _server: MCPServer) -> bool:
+    def can_manage(_user: User, integration_id: int, _db: Session) -> None:
+        assert integration_id == 7
         worker_threads.append(threading.get_ident())
-        return outcome != "forbidden"
+        if outcome == "forbidden":
+            raise OnyxError(OnyxErrorCode.INSUFFICIENT_PERMISSIONS, "no")
 
-    async def discover(url: str) -> MCPOAuthDiscoveryResponse:
+    async def discover(url: str) -> tuple[MCPOAuthDiscoveryResponse, str | None]:
         assert url == "https://example.com/mcp"
         assert events == ["session_open", "session_closed"]
         http_threads.append(threading.get_ident())
-        return MCPOAuthDiscoveryResponse(status="metadata_missing")
+        return MCPOAuthDiscoveryResponse(status="metadata_missing"), None
 
     monkeypatch.setattr(api, "get_session_with_current_tenant", session)
     monkeypatch.setattr(api, "get_mcp_server_by_id", lookup)
-    monkeypatch.setattr(api, "can_manage_mcp_server", can_manage)
+    monkeypatch.setattr(api, "get_manageable_integration", can_manage)
     monkeypatch.setattr(api, "discover_oauth_capabilities", discover)
     with TestClient(app) as client:
         response = client.post("/admin/mcp/oauth/discover", json={"server_id": 42})

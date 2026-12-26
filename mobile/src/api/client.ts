@@ -6,9 +6,7 @@ import { ApiError } from "@/api/errors";
 export interface ApiFetchInit extends Omit<RequestInit, "body"> {
   // Plain objects are JSON-serialized; pass a string/FormData to send as-is.
   body?: unknown;
-  // "stored" skips the wait on an in-flight refresh, so `refreshToken` doesn't await its own promise.
   auth?: boolean | "stored";
-  // Includes credential resolution and reading the response body.
   timeoutMs?: number;
 }
 
@@ -67,7 +65,6 @@ function extractErrorCode(record: Record<string, unknown>): string | undefined {
 function extractDetail(record: Record<string, unknown>): string | undefined {
   if (typeof record.detail === "string") return record.detail;
   if (typeof record.message === "string") return record.message;
-  // Raw FastAPI validation: array of { loc, msg, type }.
   if (Array.isArray(record.detail)) {
     const messages = record.detail
       .map((item) =>

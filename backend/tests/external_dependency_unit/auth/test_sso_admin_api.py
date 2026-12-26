@@ -19,11 +19,14 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.users import current_user
 from onyx.configs.app_configs import WEB_DOMAIN
+from onyx.configs.constants import KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY
 from onyx.db.engine.sql_engine import get_session
-from onyx.db.enums import SSOProviderType
+from onyx.db.enums import AccountType, SSOProviderType
 from onyx.db.models import SSOProvider
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError, register_onyx_exception_handlers
+from onyx.key_value_store.factory import get_kv_store
+from onyx.key_value_store.interface import KvKeyNotFoundError
 from onyx.server.manage.sso.api import admin_router
 from onyx.utils.encryption import is_masked_credential
 
@@ -46,8 +49,12 @@ def client(
     register_onyx_exception_handlers(app)
     app.include_router(admin_router)
 
+    # An admin who signs in on the web, with no row and so no provider link.
     app.dependency_overrides[current_user] = lambda: SimpleNamespace(
-        effective_permissions=["admin"]
+        id=uuid4(),
+        email="sso-admin-api@example.com",
+        account_type=AccountType.STANDARD,
+        effective_permissions=["admin"],
     )
 
     def override_get_session() -> Generator[Session, None, None]:
@@ -69,6 +76,11 @@ def provider_names(db_session: Session) -> Generator[list[str], None, None]:
     if names:
         db_session.execute(delete(SSOProvider).where(SSOProvider.name.in_(names)))
     db_session.commit()
+    # Creating the first provider arms the default password lockdown.
+    try:
+        get_kv_store().delete(KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY)
+    except KvKeyNotFoundError:
+        pass
 
 
 @pytest.fixture()
@@ -313,8 +325,6 @@ def test_create_saml_provider(
     provider_names.append(name)
     body = response.json()
     assert body["provider_type"] == SSOProviderType.SAML.value
-    # Single issuer-resolved ACS for every SAML row, no /api prefix (the
-    # AuthnRequest advertises this exact URL).
     assert body["redirect_uri"] == f"{WEB_DOMAIN}/auth/saml/callback"
     assert is_masked_credential(body["config"]["sp_private_key"]) is True
     assert body["config"]["idp_sso_url"] == "https://idp.example.com/sso"
@@ -389,7 +399,7 @@ def test_create_duplicate_name_returns_duplicate_resource(
 
 
 def _auth_disabled_settings() -> SimpleNamespace:
-    return SimpleNamespace(password_auth_enabled=False)
+    return SimpleNamespace(password_auth_enabled=False, valid_email_domains=[])
 
 
 def test_cannot_disable_last_provider_when_password_auth_off(
@@ -480,6 +490,12 @@ def test_delete_provider_removes_the_row(
         "/admin/sso/provider", json=_build_oidc_request(name, "secret-a")
     ).json()["id"]
     provider_names.append(name)
+    assert (
+        client.post(
+            f"/admin/sso/provider/{provider_id}/enabled", json={"enabled": False}
+        ).status_code
+        == 200
+    )
 
     response = client.delete(f"/admin/sso/provider/{provider_id}")
 
@@ -503,71 +519,32 @@ def test_handoff_counts_linked_users(
     response = client.get(f"/admin/sso/provider/{provider_id}/handoff")
 
     assert response.status_code == 200
-    assert response.json() == {"linked_users": 0, "renamed_users": 0}
+    assert response.json() == {
+        "linked_users": 0,
+        "renamed_users": 0,
+        "stranded_user_emails": [],
+    }
 
 
-def test_cannot_delete_last_provider_when_password_auth_off(
+def test_cannot_delete_enabled_provider(
     client: TestClient,
     db_session: Session,
     provider_names: list[str],
 ) -> None:
-    """Deleting the only enabled provider with password auth off would leave no
-    way in, so it is refused and the row survives."""
+    """An admin turns a provider off before deleting it, so a delete of an
+    enabled provider is refused and the row survives."""
     name = _new_provider_name()
     provider_id = client.post(
         "/admin/sso/provider", json=_build_oidc_request(name, "secret-a")
     ).json()["id"]
     provider_names.append(name)
 
-    with (
-        patch(
-            "onyx.server.manage.sso.api.load_effective_uncached",
-            _auth_disabled_settings,
-        ),
-        patch(
-            "onyx.server.manage.sso.api.fetch_sso_providers",
-            return_value=[SimpleNamespace(id=provider_id)],
-        ),
-    ):
-        response = client.delete(f"/admin/sso/provider/{provider_id}")
+    response = client.delete(f"/admin/sso/provider/{provider_id}")
 
     assert response.status_code == OnyxErrorCode.INVALID_INPUT.status_code
     assert response.json()["error_code"] == OnyxErrorCode.INVALID_INPUT.code
     db_session.expire_all()
     assert db_session.get(SSOProvider, provider_id) is not None
-
-
-def test_can_delete_disabled_provider_when_password_auth_off(
-    client: TestClient,
-    db_session: Session,
-    provider_names: list[str],
-) -> None:
-    """A disabled provider signs no one in, so deleting it never trips the
-    lockout guard, even when no enabled provider remains."""
-    name = _new_provider_name()
-    provider_id = client.post(
-        "/admin/sso/provider", json=_build_oidc_request(name, "secret-a")
-    ).json()["id"]
-    provider_names.append(name)
-    assert (
-        client.post(
-            f"/admin/sso/provider/{provider_id}/enabled", json={"enabled": False}
-        ).status_code
-        == 200
-    )
-
-    with (
-        patch(
-            "onyx.server.manage.sso.api.load_effective_uncached",
-            _auth_disabled_settings,
-        ),
-        patch("onyx.server.manage.sso.api.fetch_sso_providers", return_value=[]),
-    ):
-        response = client.delete(f"/admin/sso/provider/{provider_id}")
-
-    assert response.status_code == 200
-    db_session.expire_all()
-    assert db_session.get(SSOProvider, provider_id) is None
 
 
 def test_missing_provider_routes_return_not_found(client: TestClient) -> None:
@@ -593,23 +570,23 @@ def test_missing_provider_routes_return_not_found(client: TestClient) -> None:
 
 
 def _gated_bridge(*_args: Any, **_kwargs: Any) -> Any:
-    """Stands in for the EE tier bridge as a below-Business tenant."""
+    """Stands in for the EE tier bridge as a Community tenant."""
 
     def _deny() -> None:
         raise OnyxError(
             OnyxErrorCode.FEATURE_NOT_AVAILABLE,
-            "Multiple enabled SSO providers require the Business or Enterprise plan.",
+            "Multiple enabled SSO providers require the Enterprise plan.",
         )
 
     return _deny
 
 
 @pytest.mark.usefixtures("only_test_providers_enabled")
-def test_second_enabled_provider_requires_business_tier(
+def test_second_enabled_provider_requires_enterprise_tier(
     client: TestClient,
     provider_names: list[str],
 ) -> None:
-    """Below Business, a second simultaneously enabled provider is blocked
+    """Below Enterprise, a second simultaneously enabled provider is blocked
     while single-provider management stays fully allowed: toggling the only
     provider works, and a second create passes once the first is disabled."""
     first_name = _new_provider_name()

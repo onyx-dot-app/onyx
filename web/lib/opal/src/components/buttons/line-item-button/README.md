@@ -10,7 +10,7 @@ A composite component that wraps `Interactive.Stateful > Interactive.Container >
 Interactive.Stateful         <- selectVariant, state, interaction, onClick, href, ref
   └─ Interactive.Container   <- width, rounding
        └─ ContentAction      <- padding
-            ├─ Content       <- icon, title, description, sizePreset, variant, ...
+            ├─ Content       <- icon, title, description, font, ...
             └─ rightChildren
 ```
 
@@ -75,6 +75,7 @@ meanings in one prop. Use `tooltip` for hover text.
 | `padding`     | `0 \| 0.5 \| 1 \| 2` | `0.5`    | Padding around the inner `ContentAction`, as a spacing step (`N / 4` rem) |
 | `tooltip`     | `string \| RichStr`  | —        | Tooltip shown on hover; markdown, e.g. a link                             |
 | `tooltipSide` | `TooltipSide`        | `"top"`  | Tooltip side                                                              |
+| `tooltipAlign` | `TooltipAlign`      | —        | Where the tooltip sits along that side; `"follow"` tracks the pointer     |
 
 ### Content (pass-through to ContentAction)
 
@@ -83,45 +84,42 @@ meanings in one prop. Use `tooltip` for hover text.
 | `title`               | `string`                | **(required)**  | Row label                                                                                                                                                                                                                    |
 | `titleMaxLines`       | `number`                | —               | Cap the title at N lines and truncate the rest. Unset wraps without a limit — a row showing a user-authored name usually wants `1`                                                                                           |
 | `icon`                | `IconFunctionComponent` | —               | Left icon                                                                                                                                                                                                                    |
-| `description`         | `string`                | —               | Description below the title                                                                                                                                                                                                  |
+| `description`         | `string \| RichStr \| RichNodes` | —               | Description below the title (see `Content`) |
 | `descriptionMaxLines` | `number`                | —               | Cap the description at N lines and truncate the rest. Unset wraps without a limit — a row showing user-authored text usually wants `1`                                                                                       |
-| `suffix`              | `string`                | —               | Muted text beside the title, like "(Default)". Shown only by the `heading` variant with a `main-*` `sizePreset`; the default `headline` row drops it |
-| `tag`         | `TagProps`           | —        | Tag beside the title, like a plan badge; `heading` variant only           |
-| `sizePreset`          | `SizePreset`            | `"headline"`    | Content size preset                                                                                                                                                                                                          |
-| `variant`             | `ContentVariant`        | `"heading"`     | Content layout variant                                                                                                                                                                                                       |
-| `rightChildren`       | `ReactNode`             | —               | Content after the label (e.g. action button)                                                                                                                                                                                 |
-| `color`               | `ColorTypes`            | `"interactive"` | Content colour mode. Defaults to `"interactive"`, which is what lets the row's hover / selected / disabled colours reach its title and icon — passing anything else opts out of that. `undefined` counts as not passing one. |
+| `suffix`              | `string`                | —               | Muted text beside the title, like "(Default)"                                                                                        |
+| `badge`         | `BadgeProps \| BadgeProps[]` | —        | Badges beside the title, like a plan badge, in order                      |
+| `font`                | `TextFont`              | `"main-ui-action"` | The title's font; sets every size |
+| `rightChildren`       | `ReactNode`             | —               | Content after the label (e.g. action button). Without a `description`, it centers vertically on the title                                                                                                                    |
+| `color`               | `StatusColor \| "interactive"` | `"interactive"` | Content colour mode. Defaults to `"interactive"`, which is what lets the row's hover / selected / disabled colours reach its title and icon — passing anything else opts out of that. `undefined` counts as not passing one. |
 | `strikethrough`       | `boolean`               | `false`         | Strike the label through, e.g. a row switched off                                                                                                                                                                            |
 
 That table is the entire content surface. The remaining `ContentAction` /
-`Content` props — `editable`, `onTitleChange`, `auxIcon`, `tag`, and the rest —
+`Content` props — `editable`, `onTitleChange`, `auxIcon`, and the rest —
 are **not** part of `LineItemButton`'s type; no call site passed one. Naming
 only what a row uses is what lets everything else reach the row element.
 
 ## Usage
 
 ```tsx
-import { LineItemButton } from "@opal/components";
+import { Badge, LineItemButton } from "@opal/components";
 
 // Simple selectable row
 <LineItemButton
+  font="main-ui-action"
   selectVariant="select-heavy"
   state={isSelected ? "selected" : "empty"}
   rounding={2}
   onClick={handleClick}
   title="gpt-6-sol"
-  sizePreset="main-ui"
-  variant="section"
 />
 
 // With right-side action
 <LineItemButton
+  font="main-ui-action"
   selectVariant="select-heavy"
   state={isSelected ? "selected" : "empty"}
   onClick={handleClick}
   title="claude-opus-4"
-  sizePreset="main-ui"
-  variant="section"
-  rightChildren={<Tag title="Default" color="blue" />}
+  rightChildren={<Badge title="Default" color="info" />}
 />
 ```

@@ -1,4 +1,4 @@
-"""Skill/external-app table snapshot helpers for Craft tests."""
+"""Skill, plugin and gated-app table snapshot helpers for Craft tests."""
 
 from __future__ import annotations
 
@@ -8,25 +8,19 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, class_mapper
 
 from onyx.db.models import (
-    ExternalApp,
-    ExternalAppUserCredential,
     GatedApp,
+    Marketplace,
+    Plugin,
     Skill,
-    Skill__User,
-    Skill__UserGroup,
-    WorkspaceActionPolicy,
 )
 
 # Parent -> child order (FKs all point child -> parent). Restore/insert in this
 # order; delete in reverse so FK constraints stay satisfied.
 _SKILL_ISOLATION_MODELS: tuple[type[Any], ...] = (
     Skill,
-    ExternalApp,
     GatedApp,
-    Skill__User,
-    Skill__UserGroup,
-    WorkspaceActionPolicy,
-    ExternalAppUserCredential,
+    Marketplace,
+    Plugin,
 )
 
 
@@ -79,5 +73,4 @@ def restore_skill_tables(
         for row in snapshot[model]:
             session.merge(model(**row))
         session.flush()
-
     session.commit()

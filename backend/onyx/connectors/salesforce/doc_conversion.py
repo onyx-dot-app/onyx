@@ -13,14 +13,9 @@ from onyx.connectors.salesforce.utils import (
     NAME_FIELD,
     SalesforceObject,
 )
-from onyx.utils.logger import setup_logger
-
-logger = setup_logger()
 
 ID_PREFIX = "SALESFORCE_"
 
-# All of these types of keys are handled by specific fields in the doc
-# conversion process (E.g. URLs) or are not useful for the user (E.g. UUIDs)
 _SF_JSON_FILTER = r"Id$|Date$|stamp$|url$"
 
 
@@ -50,7 +45,6 @@ def _clean_salesforce_dict(data: dict | list) -> dict | list:
         filtered_dict = {}
         for key, value in data.items():
             if not re.search(_SF_JSON_FILTER, key, re.IGNORECASE):
-                # remove the custom object indicator for display
                 if "__c" in key:
                     key = key[:-3]
                 if isinstance(value, (dict, list)):
@@ -112,9 +106,6 @@ def _json_to_natural_language(data: dict | list, indent: int = 0) -> str:
 def _extract_section(salesforce_object_data: dict[str, Any], link: str) -> TextSection:
     """Converts a dict to a TextSection"""
 
-    # Extract text from a Salesforce API response dictionary by:
-    # 1. Cleaning the dictionary
-    # 2. Converting the cleaned dictionary to natural language
     processed_dict = _clean_salesforce_dict(salesforce_object_data)
     natural_language_for_dict = _json_to_natural_language(processed_dict)
 
@@ -122,39 +113,6 @@ def _extract_section(salesforce_object_data: dict[str, Any], link: str) -> TextS
         text=natural_language_for_dict,
         link=link,
     )
-
-
-def _extract_primary_owner(
-    sf_db: OnyxSalesforceSQLite,
-    sf_object: SalesforceObject,
-) -> BasicExpertInfo | None:
-    object_dict = sf_object.data
-    if not (last_modified_by_id := object_dict.get("LastModifiedById")):
-        logger.warning("No LastModifiedById found for %s", sf_object.id)
-        return None
-    if not (last_modified_by := sf_db.get_record(last_modified_by_id)):
-        logger.warning("No LastModifiedBy found for %s", last_modified_by_id)
-        return None
-
-    user_data = last_modified_by.data
-    expert_info = BasicExpertInfo(
-        first_name=user_data.get("FirstName"),
-        last_name=user_data.get("LastName"),
-        email=user_data.get("Email"),
-        display_name=user_data.get(NAME_FIELD),
-    )
-
-    # Check if all fields are None
-    if (
-        expert_info.first_name is None
-        and expert_info.last_name is None
-        and expert_info.email is None
-        and expert_info.display_name is None
-    ):
-        logger.warning("No identifying information found for user %s", user_data)
-        return None
-
-    return expert_info
 
 
 def convert_sf_query_result_to_doc(
@@ -194,7 +152,6 @@ def convert_sf_query_result_to_doc(
         source=DocumentSource.SALESFORCE,
         semantic_identifier=extracted_semantic_identifier,
         doc_updated_at=extracted_doc_updated_at,
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at=extracted_doc_created_at,
         primary_owners=primary_owner_list,
         metadata={},
@@ -241,7 +198,6 @@ def convert_sf_object_to_doc(
         source=DocumentSource.SALESFORCE,
         semantic_identifier=extracted_semantic_identifier,
         doc_updated_at=extracted_doc_updated_at,
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at=extracted_doc_created_at,
         primary_owners=primary_owner_list,
         metadata={},

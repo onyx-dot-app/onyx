@@ -31,7 +31,6 @@ from sqlalchemy.orm import Session
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from onyx.auth.permissions import require_permission
-from onyx.auth.schemas import AuthBackend
 from onyx.auth.users import (
     TenantAwareRedisStrategy,
     auth_backend,
@@ -39,7 +38,7 @@ from onyx.auth.users import (
     get_redis_strategy,
 )
 from onyx.configs import app_configs
-from onyx.configs.constants import FASTAPI_USERS_AUTH_COOKIE_NAME
+from onyx.configs.constants import FASTAPI_USERS_AUTH_COOKIE_NAME, AuthBackend
 from onyx.db.engine.async_sql_engine import reset_sqlalchemy_async_engine
 from onyx.db.engine.sql_engine import (
     SqlEngine,
@@ -56,6 +55,10 @@ from onyx.server.oauth_provider.protocol import router as protocol_router
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
+from tests.external_dependency_unit.permission_grants import (
+    delete_grant_group,
+    grant_through_group,
+)
 
 pytestmark = pytest.mark.usefixtures("tenant_context")
 
@@ -63,7 +66,7 @@ _CLI_TIMEOUT_SECONDS = 120
 _STRICT_ENV = "MCP_NATIVE_CLIENTS_REQUIRED"
 _URL_PATTERN = re.compile(r"https?://[^\s'\"<>\x00-\x1f]+")
 _REPO_ROOT = Path(__file__).resolve().parents[4]
-_NGINX_IMAGE = os.environ.get("MCP_PROXY_NGINX_IMAGE", "nginx:1.25.5-alpine")
+_NGINX_IMAGE = os.environ.get("MCP_PROXY_NGINX_IMAGE", "nginx:1.30.7-alpine")
 _MCP_NGINX_TEMPLATE = _REPO_ROOT / "deployment/data/nginx/mcp.conf.inc.template"
 
 
@@ -622,10 +625,11 @@ def native_oauth_server(
     user: User = create_test_user(
         db_session, "mcp_native_client", assign_default_group=False
     )
-    user.effective_permissions = [
-        Permission.READ_SEARCH.value,
-        Permission.CREATE_USER_API_KEYS.value,
-    ]
+    grant_group_id = grant_through_group(
+        db_session,
+        user,
+        [Permission.BASIC_ACCESS, Permission.CREATE_USER_API_KEYS],
+    ).id
     db_session.commit()
     strategy: TenantAwareRedisStrategy = get_redis_strategy()
     session_token: str = event_loop.run_until_complete(strategy.write_token(user))
@@ -740,6 +744,7 @@ def native_oauth_server(
         db_session.execute(
             delete(OAuthProviderGrant).where(OAuthProviderGrant.user_id == user.id)
         )
+        delete_grant_group(db_session, grant_group_id)
         delete_test_user(db_session, user)
         db_session.commit()
         with get_catalog_session() as catalog:

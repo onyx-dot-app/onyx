@@ -1,6 +1,8 @@
+import re
+from datetime import datetime
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from onyx.configs.app_configs import (
     DEFAULT_EMBEDDING_RATE_LIMIT_PERIOD_SECONDS,
@@ -13,19 +15,17 @@ from onyx.configs.app_configs import (
     MAX_EMBEDDING_RATE_LIMIT_REQUESTS,
 )
 from onyx.configs.constants import QueryHistoryType
-from onyx.db.enums import SupportedLanguage
+from onyx.db.enums import (
+    PluginHooksPolicy,
+    PluginPublishingPolicy,
+    SupportedLanguage,
+)
 from onyx.server.features.notifications.models import NotificationResponse
+from onyx.server.playground import PlaygroundRestrictedFeature
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA
 
 DEFAULT_FILE_TOKEN_COUNT_THRESHOLD_K_VECTOR_DB = 200
 DEFAULT_FILE_TOKEN_COUNT_THRESHOLD_K_NO_VECTOR_DB = 10000
-
-CRAFT_INSTRUCTIONS_MAX_LENGTH = 4000
-
-
-class PageType(str, Enum):
-    CHAT = "chat"
-    SEARCH = "search"
 
 
 class ApplicationStatus(str, Enum):
@@ -34,12 +34,40 @@ class ApplicationStatus(str, Enum):
     GRACE_PERIOD = "grace_period"
     GATED_ACCESS = "gated_access"
     SEAT_LIMIT_EXCEEDED = "seat_limit_exceeded"
+    # Playground only: the trial has ended and the data is not deleted yet.
+    # Reads pass and writes are refused (middleware/tenant_tracking.py).
+    READ_ONLY = "read_only"
 
 
 class Tier(str, Enum):
     COMMUNITY = "community"
-    BUSINESS = "business"
     ENTERPRISE = "enterprise"
+
+
+_HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
+
+
+class ThemeColors(BaseModel):
+    """None follows the workspace theme for a user, and the stock theme for the workspace."""
+
+    theme_base_color: str | None = None
+    theme_accent_color: str | None = None
+    theme_contrast: int | None = Field(default=None, ge=0, le=100)
+
+    @field_validator("theme_base_color", "theme_accent_color")
+    @classmethod
+    def _validate_theme_color(cls, v: str | None) -> str | None:
+        if not v:
+            return None
+        if not _HEX_COLOR.fullmatch(v):
+            raise ValueError("Theme colors must be hex colors such as #990000")
+        return v.lower()
+
+
+THEME_FIELDS: set[str] = set(ThemeColors.model_fields)
+
+# Resolved from the license on each read, so a write never stores them.
+DERIVED_SETTINGS_FIELDS: set[str] = {"tier"}
 
 
 class BuildInfo(BaseModel):
@@ -77,6 +105,15 @@ class Settings(BaseModel):
 
     # Resolved per-tenant tier for ENTERPRISE-only feature gating in the FE.
     tier: Tier = Tier.COMMUNITY
+
+    @field_validator("tier", mode="before")
+    @classmethod
+    def _unknown_tier_is_community(cls, v: object) -> Tier:
+        # Older versions stored the tier, and some stored values are not tiers today.
+        try:
+            return Tier(v)
+        except ValueError:
+            return Tier.COMMUNITY
 
     temperature_override_enabled: bool | None = True
     reasoning_override_enabled: bool | None = True
@@ -126,11 +163,7 @@ class Settings(BaseModel):
     # Default Assistant settings
     disable_default_assistant: bool | None = False
 
-    # Workspace default for Craft access; per-user User.craft_enabled
-    # overrides win. The deployment-level Craft gate still applies on top.
-    craft_default_enabled: bool = True
-
-    # Workspace UI language for users without a stored User.language.
+    # Workspace UI language for users without a stored UserPreferences.language.
     default_language: SupportedLanguage = SupportedLanguage.EN
 
     # Workspace-wide switch for the LLM gateway (/api/gateway — direct model
@@ -138,11 +171,26 @@ class Settings(BaseModel):
     # every gateway route rejects requests. Default on.
     llm_gateway_enabled: bool = True
 
-    # Workspace-wide instructions injected into every Craft agent's AGENTS.md
-    # as an "Organization instructions" section.
-    craft_instructions: str | None = Field(
-        default=None, max_length=CRAFT_INSTRUCTIONS_MAX_LENGTH
-    )
+    # Workspace-wide switch for the chat browser: the agent's browser tools
+    # in the chat VM and the live view of its tabs. Default on.
+    browser_enabled: bool = True
+    # With browser_enabled, chats can also drive the user's own Chrome
+    # through the Onyx extension, in the tabs that the user shares. Off until
+    # an admin turns it on.
+    chrome_browser_enabled: bool = False
+
+    # Workspace-wide switch for user memory. Off, chats neither read nor
+    # update memory, and no daily dream tidies it. Default on.
+    memory_enabled: bool = True
+
+    # Who can publish skills to the organization. Organization-wide skill
+    # managers always publish at once.
+    plugin_publishing: PluginPublishingPolicy = PluginPublishingPolicy.OPEN
+    # Which plugins' hooks run (onyx/skills/hook_runtime.py).
+    plugin_hooks: PluginHooksPolicy = PluginHooksPolicy.ALL
+    # Whether members can share skills with people and groups.
+    # Organization-wide skill managers always can.
+    plugin_sharing: bool = True
 
     # Seat usage - populated by license enforcement when seat limit is exceeded
     seat_count: int | None = None
@@ -158,25 +206,37 @@ class UserSettings(Settings):
     notifications: list[NotificationResponse]
     needs_reindexing: bool
     tenant_id: str = POSTGRES_DEFAULT_SCHEMA
-    # Feature flag for Onyx Craft (Build Mode) - used for server-side redirects
-    onyx_craft_enabled: bool = False
-    # Deployment-level Craft availability, ignoring the per-user admin toggle.
-    # Gates visibility of the admin per-user Craft controls.
-    onyx_craft_available: bool = False
-    # Craft is switched on but the tier is too low: show the upgrade prompt.
-    onyx_craft_requires_upgrade: bool = False
-    # Dev/debug flag: when true, the FE renders a button that streams the
-    # user's sandbox pod's opencode-serve logs. Gated by the
-    # ENABLE_OPENCODE_DEBUGGING env var; never set in prod.
-    opencode_debugging_enabled: bool = False
     # True when a vector database (OpenSearch) is available.
     # False when DISABLE_VECTOR_DB is set — connectors, RAG search, and
     # document sets are unavailable.
     vector_db_enabled: bool = True
     # HIDE_ONYX_BRANDING env var, honored only on the Enterprise tier.
     hide_onyx_branding: bool = False
+    # True when the user's chats can use the browser: a signed-in user,
+    # harness sandboxes run in this deployment and browser_enabled is on.
+    chat_browser_available: bool = False
+    # True when the user's chats can use the user's own Chrome: a signed-in
+    # user, and browser_enabled and chrome_browser_enabled are on.
+    chrome_browser_available: bool = False
     # True when hooks are available: single-tenant EE deployments only.
     hooks_enabled: bool = False
+    # True on the playground deployment (IS_PLAYGROUND env var). The web app
+    # reads this instead of a build-time flag, so cloud and playground share
+    # one web image.
+    is_playground: bool = False
+    # The features the playground restricts (onyx/server/playground.py). Empty
+    # elsewhere. The web app disables each page and control from this list.
+    playground_restrictions: list[PlaygroundRestrictedFeature] = Field(
+        default_factory=list
+    )
+    # The playground trial (features/playground_trial/trial_settings.py): when
+    # it ends, when the tenant's data is deleted after the read-only week, the
+    # cal.com booking link for "Talk to sales", and whether a lead can be
+    # emailed. None and False elsewhere.
+    playground_trial_end: datetime | None = None
+    playground_delete_at: datetime | None = None
+    playground_sales_cal_link: str | None = None
+    playground_sales_email_enabled: bool = False
     # Application version, read from the ONYX_VERSION env var at startup.
     version: str | None = None
     # Git details of the server's build (server/settings/build_info.py).

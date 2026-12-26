@@ -15,6 +15,7 @@ var (
 	// own project name when it is empty.
 	rootProject  string
 	rootIsolated bool
+	rootOwnData  bool
 )
 
 func flagProjectName() string { return rootProject }
@@ -24,6 +25,7 @@ type RootOptions struct {
 	Debug    bool
 	Project  string
 	Isolated bool
+	OwnData  bool
 }
 
 // NewRootCommand creates the root command.
@@ -45,6 +47,7 @@ func NewRootCommand() *cobra.Command {
 			})
 			rootProject = opts.Project
 			rootIsolated = opts.Isolated
+			rootOwnData = opts.OwnData
 		},
 		Version: fmt.Sprintf("%s\ncommit %s", Version, Commit),
 	}
@@ -52,15 +55,19 @@ func NewRootCommand() *cobra.Command {
 	cmd.PersistentFlags().BoolVar(&opts.Debug, "debug", false, "run in debug mode")
 	cmd.PersistentFlags().StringVar(&opts.Project, "project", "", "Infrastructure project (default: saved shared or isolated target)")
 	cmd.PersistentFlags().BoolVar(&opts.Isolated, "isolated", false, "Use this worktree's separate infrastructure and data")
+	cmd.PersistentFlags().BoolVar(&opts.OwnData, "own-data", false, "Use this worktree's own data on the servers that own-data worktrees share")
+	cmd.MarkFlagsMutuallyExclusive("isolated", "own-data")
 
-	// Add subcommands
 	cmd.AddCommand(NewAuditCommand())
 	cmd.AddCommand(NewBackendCommand())
 	cmd.AddCommand(NewCheckGetattrCommand())
 	cmd.AddCommand(NewCheckLazyImportsCommand())
 	cmd.AddCommand(NewCherryPickCommand())
+	cmd.AddCommand(NewCraftDevCommand())
+	cmd.AddCommand(NewCraftFCCommand())
 	cmd.AddCommand(NewDBCommand())
 	cmd.AddCommand(NewDeployCommand())
+	cmd.AddCommand(NewDocsCommand())
 	cmd.AddCommand(NewOpenAPICommand())
 	cmd.AddCommand(NewComposeCommand())
 	cmd.AddCommand(NewGenerateComposeCommand())
@@ -70,8 +77,10 @@ func NewRootCommand() *cobra.Command {
 	cmd.AddCommand(NewLintCommand())
 	cmd.AddCommand(NewLogsCommand())
 	cmd.AddCommand(NewPullCommand())
+	cmd.AddCommand(NewStampCommand())
 	cmd.AddCommand(NewRunCICommand())
 	cmd.AddCommand(NewScreenshotDiffCommand())
+	cmd.AddCommand(NewSeedCommand())
 	cmd.AddCommand(NewStackCommand())
 	cmd.AddCommand(NewTestCommand())
 	cmd.AddCommand(NewCoverageCommand())
@@ -85,12 +94,12 @@ func NewRootCommand() *cobra.Command {
 	cmd.AddCommand(NewInstallSkillCommand())
 	cmd.AddCommand(NewReleaseCommand())
 	groups := map[string][]string{
-		"local":       {"stack", "backend", "web", "desktop", "dev"},
+		"local":       {"stack", "seed", "backend", "web", "desktop", "dev", "craft-dev"},
 		"infra":       {"compose", "env", "logs", "pull", "db", "object-store"},
 		"quality":     {"test", "coverage", "type-coverage", "fmt", "lint", "check-getattr", "check-lazy-imports", "audit"},
 		"ci":          {"run-ci", "trace", "screenshot-diff"},
-		"maintenance": {"generate-compose", "openapi", "update-base-digests", "install-skill"},
-		"operations":  {"deploy", "release", "cherry-pick", "whois"},
+		"maintenance": {"generate-compose", "openapi", "docs", "update-base-digests", "install-skill"},
+		"operations":  {"deploy", "release", "cherry-pick", "stamp", "whois"},
 	}
 	for _, group := range []struct{ id, title string }{{"local", "Local development:"}, {"infra", "Infrastructure and data:"}, {"quality", "Checks and tests:"}, {"ci", "CI diagnostics:"}, {"maintenance", "Generation and setup:"}, {"operations", "Release and operations:"}} {
 		cmd.AddGroup(&cobra.Group{ID: group.id, Title: group.title})

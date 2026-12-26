@@ -2,6 +2,7 @@
 
 from pydantic import BaseModel
 
+from onyx.configs.app_configs import INTEGRATION_TESTS_MODE
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.airtable.config import AirtableConnectorConfig
 from onyx.connectors.asana.config import AsanaConnectorConfig
@@ -17,6 +18,7 @@ from onyx.connectors.clickup.config import ClickupConnectorConfig
 from onyx.connectors.coda.config import CodaConnectorConfig
 from onyx.connectors.confluence.config import ConfluenceConnectorConfig
 from onyx.connectors.connector_config import ConnectorConfig
+from onyx.connectors.dealcloud.config import DealCloudConnectorConfig
 from onyx.connectors.discord.config import DiscordConnectorConfig
 from onyx.connectors.discourse.config import DiscourseConnectorConfig
 from onyx.connectors.document360.config import Document360ConnectorConfig
@@ -52,6 +54,7 @@ from onyx.connectors.salesforce.config import SalesforceConnectorConfig
 from onyx.connectors.sharepoint.config import SharepointConnectorConfig
 from onyx.connectors.slab.config import SlabConnectorConfig
 from onyx.connectors.slack.config import SlackConnectorConfig
+from onyx.connectors.smb.config import SmbConnectorConfig
 from onyx.connectors.teams.config import TeamsConnectorConfig
 from onyx.connectors.testrail.config import TestRailConnectorConfig
 from onyx.connectors.web.config import WebConnectorConfig
@@ -69,8 +72,7 @@ class ConnectorMapping(BaseModel):
     config_class: type[ConnectorConfig]
 
 
-# Mapping of DocumentSource to connector details for lazy loading
-CONNECTOR_CLASS_MAP = {
+CONNECTOR_CLASS_MAP: dict[DocumentSource, ConnectorMapping] = {
     DocumentSource.WEB: ConnectorMapping(
         module_path="onyx.connectors.web.connector",
         class_name="WebConnector",
@@ -311,6 +313,11 @@ CONNECTOR_CLASS_MAP = {
         class_name="ZoomConnector",
         config_class=ZoomConnectorConfig,
     ),
+    DocumentSource.DEALCLOUD: ConnectorMapping(
+        module_path="onyx.connectors.dealcloud.connector",
+        class_name="DealCloudConnector",
+        config_class=DealCloudConnectorConfig,
+    ),
     DocumentSource.EGNYTE: ConnectorMapping(
         module_path="onyx.connectors.egnyte.connector",
         class_name="EgnyteConnector",
@@ -366,10 +373,17 @@ CONNECTOR_CLASS_MAP = {
         class_name="AzureDataLakeConnector",
         config_class=AzureDataLakeConnectorConfig,
     ),
-    # just for integration tests
-    DocumentSource.MOCK_CONNECTOR: ConnectorMapping(
+    DocumentSource.SMB: ConnectorMapping(
+        module_path="onyx.connectors.smb.connector",
+        class_name="SmbConnector",
+        config_class=SmbConnectorConfig,
+    ),
+}
+
+# A test fixture, registered only in test mode.
+if INTEGRATION_TESTS_MODE:
+    CONNECTOR_CLASS_MAP[DocumentSource.MOCK_CONNECTOR] = ConnectorMapping(
         module_path="onyx.connectors.mock_connector.connector",
         class_name="MockConnector",
         config_class=MockConnectorConfig,
-    ),
-}
+    )

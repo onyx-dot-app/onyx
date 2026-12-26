@@ -22,11 +22,8 @@ _GDRIVE_DOC_ID = f"https://docs.google.com/document/d/{_GDRIVE_ID}"
         # type-ambiguous file/d form (the reported bug)
         f"https://drive.google.com/file/d/{_GDRIVE_ID}",
         f"https://drive.google.com/file/d/{_GDRIVE_ID}/view",
-        # multi-account /u/N/ form
         f"https://docs.google.com/document/u/0/d/{_GDRIVE_ID}/edit",
-        # ?id= share form
         f"https://drive.google.com/open?id={_GDRIVE_ID}",
-        # already-canonical native doc form
         f"{_GDRIVE_DOC_ID}/edit?usp=sharing",
     ],
 )
@@ -37,7 +34,8 @@ def test_google_drive_candidates_include_native_doc_form(url: str) -> None:
 
 
 def test_google_drive_candidates_cover_all_type_forms() -> None:
-    """A type-ambiguous file/d URL should offer doc, sheet, slide, and file forms."""
+    """A type-ambiguous file/d URL should offer doc, sheet, slide, Google Form,
+    and file forms."""
     candidates = normalize_url_candidates(
         f"https://drive.google.com/file/d/{_GDRIVE_ID}",
         source_type=DocumentSource.GOOGLE_DRIVE,
@@ -46,6 +44,7 @@ def test_google_drive_candidates_cover_all_type_forms() -> None:
         _GDRIVE_DOC_ID,
         f"https://docs.google.com/spreadsheets/d/{_GDRIVE_ID}",
         f"https://docs.google.com/presentation/d/{_GDRIVE_ID}",
+        f"https://docs.google.com/forms/d/{_GDRIVE_ID}",
         f"https://drive.google.com/file/d/{_GDRIVE_ID}",
     }
 
@@ -110,7 +109,6 @@ def test_google_drive_normalization(url: str, expected: str) -> None:
             "https://app.notion.com/p/Page-1234567890abcdef1234567890abcdef#fedcba0987654321fedcba0987654321",
             "12345678-90ab-cdef-1234-567890abcdef",
         ),
-        # Edge case: URL with title prefix but valid UUID
         (
             "https://www.notion.so/My-Page-abc123def456ghi789jkl012mno345pq",
             None,  # May not extract correctly if UUID is incomplete
@@ -246,7 +244,6 @@ def test_sharepoint_normalization(url: str, expected: str) -> None:
         ("https://gitlab.com/owner/repo", DocumentSource.GITLAB),
         ("https://example.sharepoint.com/sites/Site", DocumentSource.SHAREPOINT),
         ("https://workspace.slack.com/archives/C123/p456", DocumentSource.SLACK),
-        # Host match, not substring: a look-alike domain is not Slack.
         ("https://notslack.com/archives/C123/p456", None),
         ("https://example.com/doc", None),  # Unknown source
     ],
@@ -318,7 +315,6 @@ def test_normalize_url_with_auto_detection(
 )
 def test_default_normalizer(url: str, expected: str) -> None:
     """Test default normalizer for connectors without custom normalizers."""
-    # Use a source type that doesn't have a custom normalizer
     result = normalize_url(url, source_type=DocumentSource.WEB)
     assert result == expected
 
@@ -332,7 +328,6 @@ def test_normalize_url_returns_none_for_invalid_url() -> None:
 def test_normalize_url_with_unknown_source_type() -> None:
     """Test that normalize_url falls back to default for unknown source types."""
     url = "https://example.com/doc?query=param"
-    # Use a source type that doesn't have a custom normalizer
     result = normalize_url(url, source_type=DocumentSource.WEB)
     assert result == "https://example.com/doc"
 
@@ -350,14 +345,12 @@ def test_url_lookup_variants_strips_query_and_fragment() -> None:
     variants = _url_lookup_variants("https://example.com/path?a=1#section")
     assert "https://example.com/path" in variants
     assert "https://example.com/path/" in variants
-    # Should not include query/fragment variants
     assert "https://example.com/path?a=1" not in variants
     assert "https://example.com/path#section" not in variants
 
 
 def test_url_lookup_variants_handles_normalized_urls() -> None:
     """Test that variants work correctly with already-normalized URLs."""
-    # Test with a Google Drive URL that's already normalized
     variants = _url_lookup_variants("https://docs.google.com/document/d/abc123def456")
     assert "https://docs.google.com/document/d/abc123def456" in variants
     assert "https://docs.google.com/document/d/abc123def456/" in variants

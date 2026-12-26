@@ -1,10 +1,17 @@
+import type { ChromeContext } from "@onyx-ai/shared/api";
 import { DocumentInfoPacket, StreamStopInfo } from "@/lib/search/types";
-import type { SearchFiltersRequest } from "@/lib/searchFilters/types";
+import type { ChatToolOptions } from "@/lib/tools/types";
+
+import { mutate } from "swr";
 import { handleSSEStream } from "@/lib/search/streamingUtils";
+import { SWR_KEYS } from "@/lib/swr-keys";
+import type { ComposedMention, PendingChatMessage } from "@/lib/chat/types";
+import { requestMentions } from "@/lib/chat/mentions";
 import { ReasoningEffortOverride } from "@/lib/languageModels/types";
 import { FeedbackType } from "@/app/app/types";
 import {
   BackendMessage,
+  ChatSessionNameInfo,
   DocumentsResponse,
   FileDescriptor,
   FileChatDisplay,
@@ -13,16 +20,17 @@ import {
   MultiModelMessageResponseIDInfo,
   RateLimitDetails,
   RATE_LIMITED_ERROR_CODE,
+  APPROVAL_PENDING_ERROR_CODE,
   ResearchType,
   RetrievalType,
   StreamingError,
   ToolCallMetadata,
   UserKnowledgeFilePacket,
 } from "@/app/app/types";
-import { ReadonlyURLSearchParams } from "next/navigation";
-import { SEARCH_PARAM_NAMES } from "./searchParams";
+import { ONE_SHOT_SEARCH_PARAMS, SEARCH_PARAM_NAMES } from "./searchParams";
+import { forgetChatPlaces } from "@/lib/sidebar/windowPlaces";
 import { Packet, StreamCursor } from "@/app/app/services/streamingModels";
-import type { ErrorResponseBody } from "@/lib/fetcher";
+import { FetchError, type ErrorResponseBody } from "@/lib/fetcher";
 import { isSessionEndedResponse } from "@/lib/auth/utils";
 import { revalidateCurrentUser } from "@/lib/users/svc";
 
@@ -148,6 +156,7 @@ export type PacketType =
   | StreamingError
   | MessageResponseIDInfo
   | MultiModelMessageResponseIDInfo
+  | ChatSessionNameInfo
   | StreamStopInfo
   | UserKnowledgeFilePacket
   | Packet;
@@ -172,40 +181,41 @@ export interface LLMOverride {
 export interface SendMessageParams {
   message: string;
   fileDescriptors?: FileDescriptor[];
+  mentions?: ComposedMention[];
   parentMessageId: number | null;
   chatSessionId: string;
-  filters: SearchFiltersRequest | null;
+  // The tools, plugins and search filters of this request. A preferred tool
+  // is a preference; invocation is not guaranteed.
+  toolOptions: ChatToolOptions;
   signal?: AbortSignal;
-  deepResearch?: boolean;
-  enabledToolIds?: number[];
-  // Single forced tool ID (new API uses singular, not array)
-  forcedToolId?: number | null;
-  // LLM override parameters
   modelProvider?: string;
   modelVersion?: string;
   modelConfigurationId?: number | null;
   temperature?: number;
-  // Multi-model: send multiple LLM overrides for parallel generation
   llmOverrides?: LLMOverride[];
-  // Origin of the message for telemetry tracking
   origin?: MessageOrigin;
   // Additional context injected into the LLM call but not stored/shown in chat.
   // Used e.g. by Chrome extension "Read this tab" feature.
   additionalContext?: string;
+  // The extension side panel's Chrome window and tab
+  chromeContext?: ChromeContext | null;
+  // The chat's "Your Chrome" switch, when the user flipped it
+  browser?: "chrome" | "sandbox" | null;
 }
 
 export class ChatSendRejectedError extends Error {}
 
+/** The chat waits for a tool approval or answers; the server saved nothing. */
+export class ApprovalPendingError extends ChatSendRejectedError {}
+
 export async function* sendMessage({
   message,
   fileDescriptors,
+  mentions,
   parentMessageId,
   chatSessionId,
-  filters,
+  toolOptions,
   signal,
-  deepResearch,
-  enabledToolIds,
-  forcedToolId,
   modelProvider,
   modelVersion,
   modelConfigurationId,
@@ -213,17 +223,16 @@ export async function* sendMessage({
   llmOverrides,
   origin,
   additionalContext,
+  chromeContext,
+  browser,
 }: SendMessageParams): AsyncGenerator<PacketType, void, unknown> {
-  // Build payload for new send-chat-message API
   const payload = {
     message: message,
     chat_session_id: chatSessionId,
     parent_message_id: parentMessageId,
     file_descriptors: fileDescriptors,
-    internal_search_filters: filters,
-    deep_research: deepResearch ?? false,
-    allowed_tool_ids: enabledToolIds,
-    forced_tool_id: forcedToolId ?? null,
+    mentions: requestMentions(mentions ?? []),
+    tool_options: toolOptions,
     llm_override:
       temperature || modelVersion || modelConfigurationId != null
         ? {
@@ -233,11 +242,15 @@ export async function* sendMessage({
             model_configuration_id: modelConfigurationId ?? null,
           }
         : null,
-    // Multi-model: list of LLM overrides for parallel generation
     llm_overrides: llmOverrides ?? null,
     // Default to "unknown" for consistency with backend; callers should set explicitly
     origin: origin ?? "unknown",
     additional_context: additionalContext ?? null,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    chrome_context: chromeContext ?? null,
+    browser: browser ?? null,
+    accepts_follow_ups: true,
+    accepts_chat_session_name: true,
   };
 
   const body = JSON.stringify(payload);
@@ -267,6 +280,10 @@ export async function* sendMessage({
         scope: data.scope,
         reset_at: data.reset_at,
         retry_after_seconds: data.retry_after_seconds,
+        model: data.model,
+        shared_model_budget: data.shared_model_budget,
+        limit_type: data.limit_type,
+        policy: data.policy,
       };
       const streamingError: StreamingError = {
         error: data.detail ?? "You've reached your usage limit.",
@@ -285,13 +302,38 @@ export async function* sendMessage({
     }
 
     const message = data.detail ?? `HTTP error! status: ${response.status}`;
+    if (data.error_code === APPROVAL_PENDING_ERROR_CODE) {
+      throw new ApprovalPendingError(message);
+    }
     if (response.status < 500 && response.status !== 408) {
       throw new ChatSendRejectedError(message);
     }
     throw new Error(message);
   }
 
-  yield* withoutHeartbeats(handleSSEStream<PacketType>(response, signal));
+  yield* withoutHeartbeats(
+    readChatStream<PacketType>(chatSessionId, response, signal)
+  );
+}
+
+// Both readers of a turn pass through here, so either one removes the pending
+// input a turn accepts.
+async function* readChatStream<T extends PacketType | StreamCursor>(
+  chatSessionId: string,
+  response: Response,
+  signal?: AbortSignal
+): AsyncGenerator<T, void, unknown> {
+  for await (const packet of handleSSEStream<T>(response, signal)) {
+    if ("obj" in packet && packet.obj.type === "user_message") {
+      const { id } = packet.obj;
+      void mutate<PendingChatMessage[]>(
+        SWR_KEYS.pendingChatMessages(chatSessionId),
+        (current) => current?.filter((message) => message.id !== id),
+        { revalidate: false }
+      );
+    }
+    yield packet;
+  }
 }
 
 // Drops keepalive heartbeats so stream consumers only ever see run state.
@@ -307,23 +349,33 @@ async function* withoutHeartbeats(
 }
 
 // Cursors apply only to the named stream and its retained packet prefix.
+// A shared reader reads a public chat through its share link.
 export async function* resumeStream(
   chatSessionId: string,
   streamId: number,
   cursor: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  { shared = false }: { shared?: boolean } = {}
 ): AsyncGenerator<PacketType | StreamCursor, void, unknown> {
   const response = await fetch(
-    `/api/chat/chat-session/${chatSessionId}/resume-stream?stream_id=${streamId}&cursor=${cursor}`,
+    `/api/chat/chat-session/${chatSessionId}/resume-stream?stream_id=${streamId}&cursor=${cursor}${shared ? "&is_shared=True" : ""}`,
     { signal }
   );
 
   if (!response.ok) {
     const data: ErrorResponseBody = await response.json().catch(() => ({}));
-    throw new Error(data.detail ?? `HTTP error! status: ${response.status}`);
+    throw new FetchError(
+      data.detail ?? `HTTP error! status: ${response.status}`,
+      response.status,
+      data
+    );
   }
 
-  yield* handleSSEStream<PacketType | StreamCursor>(response, signal);
+  yield* readChatStream<PacketType | StreamCursor>(
+    chatSessionId,
+    response,
+    signal
+  );
 }
 
 export async function setPreferredResponse(
@@ -401,9 +453,12 @@ export async function removeChatFeedback(messageId: number) {
   return response;
 }
 
+/** A `null` name asks the server to generate one; `regenerate` replaces a
+ * saved name too. */
 export async function renameChatSession(
   chatSessionId: string,
-  newName: string
+  newName: string | null,
+  regenerate = false
 ) {
   const response = await fetch(`/api/chat/rename-chat-session`, {
     method: "PUT",
@@ -413,19 +468,24 @@ export async function renameChatSession(
     body: JSON.stringify({
       chat_session_id: chatSessionId,
       name: newName,
+      regenerate,
     }),
   });
   return response;
 }
 
-export async function deleteChatSession(chatSessionId: string) {
+/** Throws when the server does not delete the session. */
+export async function deleteChatSession(chatSessionId: string): Promise<void> {
   const response = await fetch(
     `/api/chat/delete-chat-session/${chatSessionId}`,
     {
       method: "DELETE",
     }
   );
-  return response;
+  if (!response.ok) {
+    throw new Error(`Failed to delete chat session: ${response.status}`);
+  }
+  forgetChatPlaces(chatSessionId);
 }
 
 export async function deleteAllChatSessions() {
@@ -435,25 +495,8 @@ export async function deleteAllChatSessions() {
       "Content-Type": "application/json",
     },
   });
+  if (response.ok) forgetChatPlaces();
   return response;
-}
-
-export async function getAvailableContextTokens(
-  chatSessionId: string,
-  modelConfigurationId?: number | null
-): Promise<number | null> {
-  const params =
-    modelConfigurationId != null
-      ? `?model_configuration_id=${modelConfigurationId}`
-      : "";
-  const response = await fetch(
-    `/api/chat/available-context-tokens/${chatSessionId}${params}`
-  );
-  if (!response.ok) {
-    return null;
-  }
-  const data: { available_tokens: number } = await response.json();
-  return data?.available_tokens ?? null;
 }
 
 export function processRawChatHistory(
@@ -484,8 +527,6 @@ export function processRawChatHistory(
     }
 
     const message: Message = {
-      // for existing messages, use the message_id as the nodeId
-      // all that matters is that the nodeId is unique for a given chat session
       nodeId: messageInfo.message_id,
       messageId: messageInfo.message_id,
       responseStatus: messageInfo.response_status,
@@ -497,8 +538,9 @@ export function processRawChatHistory(
       type:
         messageInfo.error_info || messageInfo.error
           ? "error"
-          : (messageInfo.message_type as "user" | "assistant"),
+          : (messageInfo.message_type as Message["type"]),
       files: messageInfo.files,
+      mentions: messageInfo.mentions,
       alternateAgentID:
         messageInfo.alternate_assistant_id !== null
           ? Number(messageInfo.alternate_assistant_id)
@@ -509,10 +551,15 @@ export function processRawChatHistory(
       latestChildNodeId: messageInfo.latest_child_message,
       overridden_model: messageInfo.overridden_model,
       packets: packetsForMessage || [],
+      restoredPacketCount:
+        messageInfo.message_type === "assistant"
+          ? packetsForMessage?.length
+          : undefined,
       currentFeedback: messageInfo.current_feedback as FeedbackType | null,
-      // Multi-model answer generation
+      timeSent: messageInfo.time_sent,
       preferredResponseId: messageInfo.preferred_response_id ?? null,
       modelDisplayName: messageInfo.model_display_name ?? null,
+      isMultiModelResponse: messageInfo.is_multi_model_response,
     };
 
     // Only agent messages carry these fields, so that a reloaded message is
@@ -527,6 +574,7 @@ export function processRawChatHistory(
       message.citations = messageInfo?.citations || {};
       message.processingDurationSeconds =
         messageInfo.processing_duration_seconds;
+      message.contextCompacted = messageInfo.context_compacted ?? false;
     }
 
     messages.set(messageInfo.message_id, message);
@@ -541,7 +589,6 @@ export function processRawChatHistory(
     }
   });
 
-  // Populate childrenMessageIds for each message
   parentMessageChildrenMap.forEach((childrenIds, parentId) => {
     childrenIds.sort((a, b) => a - b);
     const parentMesage = messages.get(parentId);
@@ -554,9 +601,7 @@ export function processRawChatHistory(
 }
 
 const PARAMS_TO_SKIP = [
-  SEARCH_PARAM_NAMES.SUBMIT_ON_LOAD,
-  SEARCH_PARAM_NAMES.USER_PROMPT,
-  SEARCH_PARAM_NAMES.TITLE,
+  ...ONE_SHOT_SEARCH_PARAMS,
   // only use these if explicitly passed in
   SEARCH_PARAM_NAMES.CHAT_ID,
   SEARCH_PARAM_NAMES.AGENT_ID,
@@ -566,11 +611,10 @@ const PARAMS_TO_SKIP = [
 ];
 
 export function buildChatUrl(
-  existingSearchParams: ReadonlyURLSearchParams | null,
+  existingSearchParams: URLSearchParams | null,
   chatSessionId: string | null,
   personaId: number | null,
-  search?: boolean,
-  skipReload?: boolean
+  search?: boolean
 ) {
   const finalSearchParams: string[] = [];
   if (chatSessionId) {
@@ -589,10 +633,6 @@ export function buildChatUrl(
       finalSearchParams.push(`${key}=${value}`);
     }
   });
-
-  if (skipReload) {
-    finalSearchParams.push(`${SEARCH_PARAM_NAMES.SKIP_RELOAD}=true`);
-  }
 
   const finalSearchParamsString = finalSearchParams.join("&");
 

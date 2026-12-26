@@ -1,10 +1,10 @@
 "use client";
 
+import { useNavigation } from "@opal/navigation";
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { useTranslations } from "next-intl";
 import { useSettings } from "@/lib/settings/hooks";
 import { ErrorCallout } from "@/components/ErrorCallout";
-import { PageLoader } from "@opal/loaders";
 import { InstantSSRAutoRefresh } from "@/components/SSRAutoRefresh";
 import { SlackBotTable } from "./SlackBotTable";
 import { useSlackBots } from "./[bot-id]/hooks";
@@ -18,16 +18,9 @@ const route = ADMIN_ROUTES.SLACK_BOTS;
 
 function Main() {
   const t = useTranslations("admin.slackBots");
+  const navigation = useNavigation();
   const { appName } = useSettings();
-  const {
-    data: slackBots,
-    isLoading: isSlackBotsLoading,
-    error: slackBotsError,
-  } = useSlackBots();
-
-  if (isSlackBotsLoading) {
-    return <PageLoader />;
-  }
+  const { data: slackBots, error: slackBotsError } = useSlackBots();
 
   if (slackBotsError || !slackBots) {
     const errorMsg =
@@ -75,7 +68,7 @@ function Main() {
       <Button
         icon={SvgPlusCircle}
         prominence="secondary"
-        href="/admin/bots/new"
+        {...navigation.linkTo("/admin/bots/new")}
       >
         {t("newBotButton.label")}
       </Button>
@@ -87,8 +80,9 @@ function Main() {
 
 export default function Page() {
   const adminRouteTitle = useAdminRouteTitle();
+  const { isLoading } = useSlackBots();
   return (
-    <SettingsLayouts.Root>
+    <SettingsLayouts.Root loading={isLoading}>
       <SettingsLayouts.Header
         icon={route.icon}
         title={adminRouteTitle(route)}

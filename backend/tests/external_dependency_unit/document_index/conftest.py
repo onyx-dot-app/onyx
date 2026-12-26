@@ -30,11 +30,6 @@ from shared_configs.contextvars import (
 EMBEDDING_DIM = 128
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def make_chunk(
     doc_id: str,
     chunk_id: int = 0,
@@ -105,11 +100,6 @@ def make_indexing_metadata(
     )
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture(scope="module")
 def tenant_context() -> Generator[None, None, None]:
     """Sets up tenant context for testing."""
@@ -146,7 +136,10 @@ def opensearch_index(
         embedding_dim=EMBEDDING_DIM,
     )
 
-    yield opensearch_idx
+    try:
+        yield opensearch_idx
+    finally:
+        opensearch_idx._client.delete_index()
 
 
 @pytest.fixture

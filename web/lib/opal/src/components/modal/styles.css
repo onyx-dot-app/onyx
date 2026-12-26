@@ -1,21 +1,5 @@
 @reference "#reference.css";
 
-/* ---------------------------------------------------------------------------
-   Modal
-
-   Three layers share the chrome:
-   - .opal-modal-overlay: the scrim behind the card; the only animated layer
-     (fade in/out on open/close).
-   - .opal-modal-positioner: the fixed, centered (or top-pinned) frame that
-     carries width and the viewport clamp. The card appears in place, no
-     entrance animation. When a [data-main-container] center is in effect, the
-     owner supplies left/top inline and omits [data-viewport-centered].
-   - .opal-modal-card: the bordered card that carries background and height.
-
-   Without a bottom slot, one element wears positioner + card. With one, the
-   positioner wraps a .opal-modal-stack column of card + slot.
-   --------------------------------------------------------------------------- */
-
 .opal-modal-overlay {
   @apply fixed inset-0 bg-mask-03 backdrop-blur-03 pointer-events-none;
   z-index: var(--z-modal-overlay);
@@ -30,22 +14,79 @@
 .opal-modal-positioner {
   @apply fixed -translate-x-1/2;
   @apply max-w-[calc(100dvw-2rem)];
-  --opal-modal-available-height: calc(100dvh - 2rem);
+  --opal-modal-gap: max(2rem, 12dvh);
+  --opal-modal-top: var(--opal-modal-gap);
+  --opal-modal-available-height: calc(
+    100dvh - var(--opal-modal-top) - var(--opal-modal-gap)
+  );
+  top: var(--opal-modal-top);
   max-height: var(--opal-modal-available-height);
   z-index: var(--z-modal);
 }
-.opal-modal-positioner[data-position="center"] {
-  @apply -translate-y-1/2;
+.opal-modal-positioner[data-nested] {
+  z-index: calc(var(--z-modal) + var(--opal-modal-depth));
 }
-.opal-modal-positioner[data-position="center"][data-viewport-centered] {
-  @apply left-1/2 top-1/2;
-}
-.opal-modal-positioner[data-position="top"] {
-  @apply top-[72px];
-  --opal-modal-available-height: calc(100dvh - 72px - 1rem);
-}
-.opal-modal-positioner[data-position="top"][data-viewport-centered] {
+.opal-modal-positioner[data-viewport-centered] {
   @apply left-1/2;
+}
+
+.opal-modal-positioner {
+  transform-origin: top center;
+}
+.opal-modal-positioner[data-state="open"] {
+  animation: opal-modal-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.opal-modal-positioner[data-state="closed"] {
+  animation: opal-modal-out 120ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+@keyframes opal-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5rem) scale(0.97);
+  }
+}
+@keyframes opal-modal-out {
+  to {
+    opacity: 0;
+    transform: translateY(-0.25rem) scale(0.98);
+  }
+}
+
+.opal-modal-positioner {
+  transition:
+    transform 200ms ease-in-out,
+    opacity 200ms ease-in-out;
+}
+.opal-modal-positioner[data-covered] {
+  @apply pointer-events-none;
+  opacity: 0;
+  transform: translateX(calc(-100% - 1rem));
+}
+.opal-modal-positioner[data-nested][data-state="open"] {
+  animation: opal-modal-in-forward 200ms ease-in-out;
+}
+.opal-modal-positioner[data-nested][data-state="closed"] {
+  animation: opal-modal-out-back 200ms ease-in-out forwards;
+}
+@keyframes opal-modal-in-forward {
+  from {
+    opacity: 0;
+    transform: translateX(calc(100% + 1rem));
+  }
+}
+@keyframes opal-modal-out-back {
+  to {
+    opacity: 0;
+    transform: translateX(calc(100% + 1rem));
+  }
+}
+
+.opal-modal-positioner[data-state],
+.opal-modal-overlay[data-state] {
+  @variant motion-reduce {
+    animation: none;
+    transition: none;
+  }
 }
 
 .opal-modal-positioner[data-width="sm"] {
@@ -62,6 +103,53 @@
 }
 .opal-modal-positioner[data-width="full"] {
   @apply w-[80dvw];
+}
+
+.opal-modal-positioner[data-width="viewport"] {
+  width: 100%;
+}
+
+/* End placement: a full-height panel against the end edge that slides in
+   from it (the right in left-to-right pages, the left in right-to-left ones),
+   for side flows that leave the page in view. It has no data-width. */
+.opal-modal-positioner[data-placement="end"] {
+  @apply max-w-none;
+  translate: none;
+  inset-block: 0;
+  inset-inline-end: 0;
+  top: 0;
+  width: min(28rem, 100dvw);
+  max-height: none;
+  --opal-modal-available-height: 100dvh;
+  --opal-modal-end-shift: 100%;
+}
+.opal-modal-positioner[data-placement="end"]:dir(rtl) {
+  --opal-modal-end-shift: -100%;
+}
+.opal-modal-positioner[data-placement="end"] > .opal-modal-card {
+  @apply h-full rounded-none border-y-0 border-e-0;
+  max-height: none;
+}
+.opal-modal-positioner[data-placement="end"][data-state="open"] {
+  animation: opal-modal-in-end 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.opal-modal-positioner[data-placement="end"][data-state="closed"] {
+  animation: opal-modal-out-end 160ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+.opal-modal-positioner[data-placement="end"][data-state] {
+  @variant motion-reduce {
+    animation: none;
+  }
+}
+@keyframes opal-modal-in-end {
+  from {
+    transform: translateX(var(--opal-modal-end-shift));
+  }
+}
+@keyframes opal-modal-out-end {
+  to {
+    transform: translateX(var(--opal-modal-end-shift));
+  }
 }
 
 .opal-modal-card {
@@ -95,8 +183,6 @@
   @apply w-full shrink-0;
 }
 
-/* Header: the close button overlaps the content's top-right per the Figma
-   mocks, so the description keeps the full width. */
 .opal-modal-header-content {
   @apply relative w-full;
 }
@@ -111,8 +197,18 @@
 }
 
 .opal-modal-body {
-  @apply flex-auto min-h-0 overflow-y-auto w-full;
+  @apply flex-auto min-h-0 w-full flex flex-col;
+}
+.opal-modal-body-frame {
+  @apply flex-auto;
+}
+.opal-modal-body-scroll {
+  @apply flex-auto min-h-0;
   scrollbar-gutter: stable both-edges;
+}
+/* Let edge-to-edge content use the available width of a viewport card. */
+.opal-modal-positioner[data-width="viewport"] .opal-modal-body-scroll {
+  scrollbar-gutter: auto;
 }
 .opal-modal-body[data-two-tone] {
   @apply bg-background-tint-01;

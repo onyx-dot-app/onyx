@@ -5,7 +5,7 @@
 > a separate process with no database that forwards every call, with the
 > caller's token, to the API server.
 
-**Verified against:** `a4e97fcea1` (2026-10-29)
+**Verified against:** `a287fcfb94` (2026-11-25)
 **Edition:** CE
 
 ---
@@ -16,20 +16,75 @@
   `https://<onyx domain>/mcp` and a Personal Access Token or API key as a
   bearer token. When the deployment has the Onyx OAuth provider (on only when
   `WEB_DOMAIN` is HTTPS, or HTTP on localhost), the client can instead sign the
-  user in through the browser and get a token scoped to `read:search`. `backend/onyx/mcp_server/mcp.json.template` shows the client
+  user in through the browser and get a token scoped to `read:search`, `read:chat` and `write:chat`. `backend/onyx/mcp_server/mcp.json.template` shows the client
   configuration.
 - **The client's model** can then call `search_indexed_documents` for ranked
   results from the knowledge base, and `search_web` and `open_urls` for the
   web. It can read resources that list the indexed sources, the document sets
   and the agents that the user can use, so it can narrow a search before it
-  runs one. Results contain only documents the user can see in Onyx.
-- **When it fails**, a bad or expired token gets a 401. A PAT or API key
-  gets a 401 for every rejection, including an API server outage. An OAuth
-  token that the API server refuses for scope gets a 403 `insufficient_scope`
-  challenge, an inactive subscription gets a 402, and an API server outage
-  gets a 503. A tool call with an unknown source, document set or agent
-  returns an error that names the valid values when the list is short. A deployment with no indexed sources, or with no vector database,
-  returns an error from the search tool. With no active web search provider,
+  runs one. Each search result from an indexed document has a `uri` for the
+  `onyx://documents/{document_id}` resource template (live Slack results have none) (`mcp_server/resources/documents.py`), which reads the
+  whole document through `GET /document/content`
+  (`server/documents/document.py:get_document_content`), with the same ACL
+  filters as search. Results contain only documents the user can see in Onyx. The
+  server's connect-time instructions tell the model to call
+  `search_indexed_documents` before any other retrieval tool for questions
+  about the user's organization.
+- **The client's model can run a skill.** `run_skill`
+  (`backend/onyx/mcp_server/tools/skills.py`) checks the name against
+  `GET /plugins/chat-skills` (also the `skills` resource), then sends one
+  non-streaming `POST /chat/send-chat-message` with a `skill` mention, so the
+  run is a new chat in the user's history. The check fails an unknown name and
+  names the skills when they are few. Chat also refuses a pick that it cannot
+  apply. An OAuth token's
+  chat turn runs with `ApprovalMode.NO_APPROVER`
+  (`server/query_and_chat/chat_backend.py:handle_send_chat_message`): Ask
+  actions are not built and the question tool is off. The same handler refuses
+  an OAuth `chat_session_id` and forces the sandbox browser, so the app starts
+  new chats only and never drives the user's Chrome. The skill authoring tools
+  need `BASIC_ACCESS` from the token too (`chat/process_message.py`), which no
+  scoped token carries. A PAT turn can stop on pending approvals or
+  questions, and the tool fails with the chat URL.
+- **The client's model can follow a custom skill itself.**
+  `mcp_server/resources/skills.py:UserSkills` serves the user's custom skills
+  through the MCP Skills extension (SEP-2640): `skills/list`, `skills/get` and
+  `skill://<name path>/` file resources. The files come from
+  `GET /plugins/chat-skills/files`
+  (`skills/skill_files.py:read_custom_skill_files`), and the frontmatter name
+  of the served skill is the last segment of the skill name. Built-ins are left out and
+  run only through `run_skill`. Manifests are cached in the process by version
+  id, path and name, and the provider lists no task components, because the server lists them
+  at startup with no user token.
+- **A Claude Code or Codex user** installs the plugin in `extensions/agent-plugin/`
+  (one directory with a Claude Code manifest in `.claude-plugin/` and a
+  Codex manifest in `.codex-plugin/`, listed for Codex by the repo
+  marketplace in `.agents/plugins/`). In
+  Claude Code the plugin connects the MCP server with the user's token. In
+  Codex the user adds the server as `onyx` with `codex mcp add`. Through a
+  `UserPromptSubmit` hook the plugin tells
+  the model with every question prompt to call `search_indexed_documents`
+  before answering from company knowledge or any other search tool. With
+  strict retrieval on it denies other servers' search tools until Onyx has
+  been consulted. With prefetch on the hook posts the prompt to
+  `/api/search/raw` and injects the top sections with rules for when the full
+  search tool is still worth a call, and with strict retrieval nudges one when
+  a question turn ends on the prefetch alone.
+  `extensions/agent-plugin/README.md` is the user-facing description.
+- **When it fails**, a bad or expired token gets a 401. An OAuth token that
+  the API server refuses for scope gets a 403 `insufficient_scope`
+  challenge. For any token, an inactive subscription gets a 402 and an API
+  server outage gets a 503, so the client retries instead of asking the user
+  to sign in again. A tool call that reaches its handler and fails returns
+  `isError: true` with a JSON `{"error": ...}` body; auth and transport
+  failures are HTTP errors. A tool call with an unknown source, document set or
+  agent, or a malformed `time_cutoff`, fails with a message that names the
+  valid values when the list is short. A deployment with no indexed sources
+  returns a successful empty result with a note from
+  `search_indexed_documents`; one with no vector database fails the search. The source list comes from
+  `GET /manage/indexed-sources?include_ingestion_api=true`, which adds
+  `ingestion_api` only when an Ingestion API connector holds documents
+  (`backend/onyx/db/connector.py:fetch_unique_document_sources`). The default Ingestion API
+  connector always exists, so its row alone does not count. With no active web search provider,
   `search_web` gets `INVALID_INPUT` from `/web-search/search-lite`, and the
   tool is still listed. `open_urls` falls back to the built-in crawler when no
   content provider is set.
@@ -73,6 +128,7 @@ MCP client --bearer--> /mcp  (nginx or ingress)  --> mcp_server process (port 80
     _resolve_filters -> /manage/indexed-sources, /manage/document-set, /persona
     POST /search  (same bearer)  -> require_permission(READ_SEARCH)
                                  -> SearchTool(user=caller, emitter=NullEmitter())
+    POST /search/raw  (retrieval_only, same bearer and permission)
 ```
 
 **No state of its own.** Nothing in `backend/onyx/mcp_server/` opens a
@@ -86,11 +142,19 @@ applies permissions, ACLs and budgets, and does the work.
 `oauth_provider/config.py:OAUTH_PROVIDER_SETTINGS` is set, it wraps the
 verifier in a `RemoteAuthProvider` that serves protected-resource metadata and
 names the Onyx issuer. `OnyxTokenVerifier.verify_token` is async and runs on
-every request. A PAT or API key goes to `/me`, and any failure returns no
-token, which FastMCP reports as a 401. An `onyx_oat_` token goes to
-`verify_oauth_token`, which raises `OnyxError` for a 402, a 403 or an outage.
-`MCPAuthErrorMiddleware` turns that error into a JSON response, so these cases
-are not reported as a bad token.
+every request. A PAT or API key goes to `/me`: a 401 or 403 returns no
+token, which FastMCP reports as a 401, and a 402 or an outage raises
+`OnyxError`. An `onyx_oat_` token goes to `verify_oauth_token`, which raises
+`OnyxError` for a 402, a 403 or an outage. `MCPAuthErrorMiddleware` turns
+that error into a JSON response, so these cases are not reported as a bad
+token.
+
+**Transport.** `create_mcp_fastapi_app` serves streamable HTTP with
+`stateless_http=True`: no `Mcp-Session-Id`, and any replica answers any
+request. FastMCP's Host/Origin guard is on (`host_origin_protection="auto"`)
+with `WEB_DOMAIN` and `MCP_SERVER_CORS_ORIGINS` as the allowed origins. A
+request with another browser `Origin` gets a 403; a request with no `Origin`,
+which is what host apps send, passes.
 
 **Routing.** The advertised resource is `{WEB_DOMAIN}/mcp/`
 (`oauth_provider/config.py`). Discovery advertises it without the trailing
@@ -114,8 +178,10 @@ process. `/.well-known/oauth-authorization-server` goes to the API server
    `request.state.token_scopes`, so an unscoped PAT or API key carries the
    user's full access. Do not assume the MCP layer gates a PAT by scope. Only
    `onyx_oat_` tokens are checked here, by
-   `mcp_server/auth.py:OnyxTokenVerifier.verify_oauth_token`, for exactly
-   `read:search` and the MCP resource.
+   `mcp_server/auth.py:OnyxTokenVerifier.verify_oauth_token`, for the MCP
+   resource and a grant scope that `auth/oauth_provider.py:is_valid_oauth_provider_grant_scope`
+   accepts: any subset of `read:search`, `read:chat` and `write:chat` that holds
+   `read:search`, because older grants carry fewer scopes.
 2. `acl-from-search-route` **ACLs come from `/search`, not from this process.**
    `server/features/search/api.py:search` builds `SearchTool` with the resolved
    user, which always applies that user's ACL filters ([[access-control]]). A
@@ -123,32 +189,51 @@ process. `/.well-known/oauth-authorization-server` goes to the API server
    index itself.
 3. `oauth-token-route-allowlist` **An OAuth provider token reaches only an
    allowlist of routes.** `oauth_provider/auth.py:_ACCESS_ROUTES` admits
-   `onyx_oat_` tokens only on the routes this server calls, and only with
-   exactly `read:search`. A new API route that a tool calls must be added
+   `onyx_oat_` tokens only on the routes this server calls, and only with a
+   valid grant scope. A new API route that a tool calls must be added
    there. Otherwise the API server rejects OAuth clients on that route while
    PAT clients work. The allowlist is not enough: the token's scopes are set to
-   `READ_SEARCH` only, so a route gated on any permission that `READ_SEARCH`
-   does not imply returns 403 to every OAuth client
-   (`auth/permissions.py:require_permission`). A malformed or refresh-type `onyx_oat_` bearer gets a 401
+   the grant's scopes (`READ_SEARCH`, `READ_CHAT` and `WRITE_CHAT`, or fewer for
+   an older grant), so a route gated on any other permission returns 403 to
+   every OAuth client (`auth/permissions.py:require_permission`). Every new
+   grant carries all three scopes, whatever the client requests; the grant stores
+   the scopes the user approved on the consent page. A malformed or refresh-type `onyx_oat_` bearer gets a 401
    (`oauth_provider/auth.py:oauth_provider_tenant_from_request`), and identity
    resolution never falls back to a browser cookie ([[auth-and-identity]]).
 4. `client-facing-names-stable` **Tool and resource names, arguments and result
    shapes are a client contract.** Clients cache the tool list. A rename, a new
    required argument or a change to `mcp_server/tools/search.py:_to_mcp_dict`
    breaks configured clients with no error until they list tools again.
-5. `errors-as-results` **Errors come back as a result, not as an MCP error.**
-   `mcp_server/tools/search.py:_error_payload` returns `{"error": ...,
-   "results": []}`. A client sees a successful call whose content is the error
-   text.
+   `search_indexed_documents` and `open_urls` return a `ToolResult` with one
+   JSON text block (`mcp_server/tools/search.py:_as_tool_result`), so they have
+   no output schema and no `structuredContent` copy of the document or page
+   text. The main clients read one channel only (Claude Code and Codex
+   `structuredContent`, Cursor and the Responses API the text), but a client
+   that forwards the whole result pays twice. Every other tool returns
+   a Pydantic model from `mcp_server/models.py`, so it declares a typed output
+   schema that code mode clients turn into result types; a `dict` return gives
+   a bare object schema and no types. `_to_mcp_dict` omits empty
+   `metadata` to keep results small.
+5. `errors-are-tool-errors` **A failed call raises `ToolError`; an empty result
+   does not.** `mcp_server/tools/common.py:tool_error` wraps the
+   `{"error": ..., "results": []}` body in a `ToolError`, which the client
+   gets as `isError: true` with the body as text. Catch-all handlers re-raise
+   `ToolError` before they wrap other exceptions. Zero matches, and no indexed
+   sources, are successful results.
 6. `unknown-filter-fails` **An unknown filter value fails; it is never dropped.**
-   `mcp_server/tools/search.py:_resolve_filters` raises `_FilterError` for an
+   `mcp_server/tools/search.py:_resolve_filters` raises `mcp_server/tools/common.py:FilterError` for an
    unknown source, document set or agent, because a dropped filter widens the
    search with no sign. `agent` and `document_set_names` are mutually exclusive: explicit document sets
    replace an agent's knowledge scope instead of narrowing it.
-7. `search-is-metered` **Search spends LLM tokens and is metered.**
+7. `search-is-metered` **Search is metered, and it spends LLM tokens unless it
+   is retrieval-only.**
    `tools/tool_implementations/search/search_tool.py:SearchTool.run` makes LLM
    calls, and `/search` runs the token, API-call and cloud cost checks
-   ([[rate-and-usage-limits]]). Keep a new LLM-calling tool behind the same checks.
+   ([[rate-and-usage-limits]]). A `retrieval_only` search calls `/search/raw`,
+   which makes no LLM calls and runs only the API-call check
+   ([[internal-search#retrieval-only-makes-no-model-calls]]).
+   `MCP_SERVER_SEARCH_RETRIEVAL_ONLY` forces it for every search from this server.
+   Keep a new LLM-calling tool behind the same checks.
 8. `oauth-callback-not-this-server` **`/mcp/oauth/callback` is a web page, not
    this server.** It is the MCP client OAuth callback of
    [[mcp-and-custom-tools]]. Nginx has an exact `location` for it, and Helm has
@@ -176,9 +261,6 @@ process. `/.well-known/oauth-authorization-server` goes to the API server
 
 ## Known issues
 
-- A malformed `time_cutoff` is logged and ignored, so the search runs with no
-  time bound. This breaks the "fail, do not widen" rule of
-  [[#unknown-filter-fails]].
 - A shared code change (`SearchTool`, `Permission`, `/search`) does not start
   this process in most local flows. Run the MCP integration tests to catch a
   regression here.
@@ -208,12 +290,16 @@ process. `/.well-known/oauth-authorization-server` goes to the API server
 ## Recipes
 
 - `mcp-server-tool` **A tool or resource.** Copy `search_web` in `mcp_server/tools/search.py`
-  for a tool, or `mcp_server/resources/document_sets.py` for a resource; list
+  for a tool, or `mcp_server/resources/document_sets.py` for a resource. A URI
+  template read drops the decorator's `mime_type`, so return `ResourceContent`
+  with it, as `mcp_server/resources/documents.py` does. List
   the current set with `git grep -n '@mcp_server\.' backend/onyx/mcp_server`.
   Import a new module in the package `__init__.py`. Call an API route; do not
   query the database ([[#acl-from-search-route]]). Add the route to
   `_ACCESS_ROUTES` if OAuth clients may use it
-  ([[#oauth-token-route-allowlist]]). Add a
+  ([[#oauth-token-route-allowlist]]). Give it a `title` and the read-only
+  annotations, and raise `mcp_server/tools/common.py:tool_error` for a failure
+  ([[#errors-are-tool-errors]]). Add a
   `server/metrics/mcp_server.py:MCPServerToolName` value for a tool, and update
   `backend/onyx/mcp_server/README.md`.
 - `run-mcp-server-locally` **Run and probe the server locally.** Run `python -m onyx.mcp_server_main`
@@ -234,8 +320,10 @@ process. `/.well-known/oauth-authorization-server` goes to the API server
 ## Verification
 
 - Unit: `backend/tests/unit/onyx/mcp_server/`.
-- Integration: `backend/tests/integration/tests/mcp/`. The MCP server tests
-  open a real MCP session, and one checks [[#acl-from-search-route]].
+- Integration: `backend/tests/integration/tests/mcp/`, in the PR integration
+  job. The `onyx_mcp_server` fixture starts this process on top of the test
+  session's API server. The MCP server tests open a real MCP session, and one
+  checks [[#acl-from-search-route]].
 - `.github/workflows/mcp-compatibility.yml` checks real nginx routing and real
   Claude Code and Codex OAuth sign-in on each PR and daily. A weekly job starts
   an isolated Compose stack and checks discovery and the auth challenge.

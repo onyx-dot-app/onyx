@@ -15,6 +15,9 @@ from uuid import uuid4
 import pytest
 
 from onyx.db.models import User
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
+from onyx.llm.exceptions import ClassifiedLLMError
 from onyx.llm.models import ToolResult
 from onyx.server.features.search.api import search
 from onyx.server.features.search.models import SearchRequest
@@ -22,43 +25,17 @@ from onyx.tools.constants import SEARCH_TOOL_ID
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tracing.framework import set_trace_processors
 from onyx.tracing.framework.create import generation_span
-from onyx.tracing.framework.processor_interface import TracingProcessor
 from onyx.tracing.framework.span_data import FunctionSpanData, GenerationSpanData
-from onyx.tracing.framework.spans import Span
-from onyx.tracing.framework.traces import Trace
+from tests.unit.onyx.tracing.capture import CaptureProcessor
 
 _API = "onyx.server.features.search.api"
 _QUERY = "what is the refund policy"
 _LLM_FACING = json.dumps({"results": []})
 
 
-class _CaptureProcessor(TracingProcessor):
-    def __init__(self) -> None:
-        self.started_traces: list[Trace] = []
-        self.ended_spans: list[Span[Any]] = []
-
-    def on_trace_start(self, trace: Trace) -> None:
-        self.started_traces.append(trace)
-
-    def on_trace_end(self, trace: Trace) -> None:
-        pass
-
-    def on_span_start(self, span: Span[Any]) -> None:
-        pass
-
-    def on_span_end(self, span: Span[Any]) -> None:
-        self.ended_spans.append(span)
-
-    def shutdown(self) -> None:
-        pass
-
-    def force_flush(self) -> None:
-        pass
-
-
 @pytest.fixture
-def processor() -> Generator[_CaptureProcessor, None, None]:
-    capture = _CaptureProcessor()
+def processor() -> Generator[CaptureProcessor, None, None]:
+    capture = CaptureProcessor()
     set_trace_processors([capture])
     try:
         yield capture
@@ -84,8 +61,10 @@ def search_dependencies() -> Generator[MagicMock, None, None]:
     search_tool_cls.NAME = SearchTool.NAME
 
     with (
+        patch(f"{_API}.get_session_with_current_tenant"),
         patch(f"{_API}.get_default_llm"),
         patch(f"{_API}.check_llm_cost_limit_for_provider"),
+        patch(f"{_API}.check_model_spend_limits"),
         patch(f"{_API}.get_current_search_settings"),
         patch(f"{_API}.get_default_document_index"),
         patch(f"{_API}.load_settings"),
@@ -99,12 +78,11 @@ def _run_search(user: MagicMock, persona_id: int | None = None) -> Any:
     return search(
         request=SearchRequest(query=_QUERY, persona_id=persona_id),
         user=user,
-        db_session=MagicMock(),
     )
 
 
 def test_search_records_pipeline_spans_under_one_trace(
-    processor: _CaptureProcessor,
+    processor: CaptureProcessor,
     user: MagicMock,
     search_dependencies: MagicMock,
 ) -> None:
@@ -144,7 +122,7 @@ def test_search_records_pipeline_spans_under_one_trace(
 
 
 def test_search_records_persona_id_on_the_trace(
-    processor: _CaptureProcessor,
+    processor: CaptureProcessor,
     user: MagicMock,
     search_dependencies: MagicMock,
 ) -> None:
@@ -158,7 +136,7 @@ def test_search_records_persona_id_on_the_trace(
 
 
 def test_search_failure_is_recorded_on_the_tool_span(
-    processor: _CaptureProcessor,
+    processor: CaptureProcessor,
     user: MagicMock,
     search_dependencies: MagicMock,
 ) -> None:
@@ -171,7 +149,48 @@ def test_search_failure_is_recorded_on_the_tool_span(
     error = tool_span.error
     assert error is not None
     assert error["message"] == "RuntimeError: search failed"
-    # The exception text is deliberately left out: nothing redacts credentials
-    # out of a provider error on this path.
     assert "index unreachable" not in error["message"]
     assert error["data"] is None
+
+
+@pytest.mark.parametrize(
+    ("managed", "expected_code"),
+    [
+        (False, OnyxErrorCode.CREDENTIAL_INVALID),
+        (True, OnyxErrorCode.LLM_PROVIDER_ERROR),
+    ],
+)
+def test_search_provider_auth_error(
+    processor: CaptureProcessor,
+    user: MagicMock,
+    search_dependencies: MagicMock,
+    managed: bool,
+    expected_code: OnyxErrorCode,
+) -> None:
+    search_dependencies.llm.config.api_key = "managed" if managed else "customer"
+    search_dependencies.search.side_effect = ClassifiedLLMError(
+        client_error_msg="sensitive provider response",
+        error_code="AUTH_ERROR",
+        is_retryable=False,
+    )
+
+    with (
+        patch("onyx.server.usage_limits._ONYX_MANAGED_API_KEYS", {"managed"}),
+        patch("onyx.utils.fleet_query_telemetry.emit_telemetry") as emit,
+        pytest.raises(OnyxError) as exc,
+    ):
+        _run_search(user)
+
+    assert exc.value.error_code == expected_code
+    emit.assert_called_once()
+    event, data = emit.call_args.args
+    assert event == "query"
+    assert data["outcome"] == "failure"
+    assert data["error_source"] == "llm"
+    if not managed:
+        assert data["error_code"] == "auth"
+    assert "sensitive provider response" not in exc.value.detail
+    assert ("API key" in exc.value.detail) == (not managed)
+    (tool_span,) = processor.ended_spans
+    assert tool_span.error is not None
+    assert tool_span.error["message"] == "ClassifiedLLMError: search failed"

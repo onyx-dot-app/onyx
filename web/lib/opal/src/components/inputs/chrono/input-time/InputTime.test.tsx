@@ -1,4 +1,4 @@
-import { render, screen, setupUser } from "@tests/setup/test-utils";
+import { act, render, screen, setupUser } from "@tests/setup/test-utils";
 import { InputTime } from "@opal/components";
 
 it("Escape on the clear button returns focus to the first segment", async () => {
@@ -11,7 +11,7 @@ it("Escape on the clear button returns focus to the first segment", async () => 
     />
   );
 
-  screen.getByRole("button", { name: "Clear" }).focus();
+  act(() => screen.getByRole("button", { name: "Clear" }).focus());
   await user.keyboard("{Escape}");
   expect(screen.getByLabelText("Hours")).toHaveFocus();
 });

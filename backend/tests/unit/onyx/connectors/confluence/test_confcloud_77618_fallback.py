@@ -85,11 +85,6 @@ def cloud_client(mock_credentials_provider: mock.Mock) -> _OnyxConfluence:
     return client
 
 
-# ---------------------------------------------------------------------------
-# 404 body signature predicate
-# ---------------------------------------------------------------------------
-
-
 def test_is_confcloud_77618_response_matches_canonical_body() -> None:
     response = _make_response(404, body_text=_CONFCLOUD_77618_BODY)
     assert _is_confcloud_77618_response(response) is True
@@ -108,11 +103,6 @@ def test_is_confcloud_77618_response_rejects_unrelated_404() -> None:
 def test_is_confcloud_77618_response_rejects_non_404() -> None:
     response = _make_response(500, body_text="No content with id <ContentId{id=1}>")
     assert _is_confcloud_77618_response(response) is False
-
-
-# ---------------------------------------------------------------------------
-# _paginate_url: raises Confcloud77618Error on the offending 404
-# ---------------------------------------------------------------------------
 
 
 def test_paginate_url_raises_confcloud_77618_on_signature_match(
@@ -197,11 +187,6 @@ def test_paginate_url_does_not_raise_77618_without_ancestor_expand(
             )
         )
     assert not isinstance(exc_info.value, Confcloud77618Error)
-
-
-# ---------------------------------------------------------------------------
-# _OnyxConfluence.fetch_content_read_restrictions (byOperation endpoint)
-# ---------------------------------------------------------------------------
 
 
 def test_fetch_content_read_restrictions_hits_byoperation_endpoint(
@@ -387,11 +372,6 @@ def test_pruning_expand_skips_restrictions_but_keeps_hierarchy(
         )
 
 
-# ---------------------------------------------------------------------------
-# EE: get_page_restrictions_with_per_ancestor_fetch
-# ---------------------------------------------------------------------------
-
-
 def _restriction_dict(user_emails: list[str]) -> dict[str, Any]:
     return {
         "read": {
@@ -521,11 +501,6 @@ def test_per_ancestor_fetch_caches_none_for_drafts() -> None:
 
     assert client.fetch_content_read_restrictions.call_count == 1
     assert cache == {"draft-anc": None}
-
-
-# ---------------------------------------------------------------------------
-# Shim resolution: `fetch_versioned_implementation` reaches the EE function
-# ---------------------------------------------------------------------------
 
 
 def test_per_ancestor_shim_resolves_to_ee_implementation(

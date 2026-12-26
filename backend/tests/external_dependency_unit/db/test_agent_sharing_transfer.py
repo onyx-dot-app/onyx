@@ -50,9 +50,7 @@ def test_owner_transfers_to_user(db_session: Session) -> None:
 
     assert persona.user_id == new_owner.id
     assert persona.owner_group_id is None
-    # New owner is no longer a sharee
     assert _share_row(db_session, persona.id, new_owner.id) is None
-    # Previous owner was demoted to an EDITOR share row
     prev_row = _share_row(db_session, persona.id, owner.id)
     assert prev_row is not None
     assert prev_row.permission == PersonaSharePermission.EDITOR
@@ -181,8 +179,6 @@ def test_deactivated_owner_makes_persona_admin_transferable(
     assert persona.user_id == target.id
 
 
-# Account type is the whole gate now: anything other than STANDARD is rejected.
-# The old SLACK_USER / EXT_PERM_USER roles are BOT / EXT_PERM_USER account types.
 @pytest.mark.parametrize(
     "account_type",
     [

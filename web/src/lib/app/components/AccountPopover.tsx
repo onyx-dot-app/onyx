@@ -1,11 +1,14 @@
 "use client";
 
+import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import { useRef, useState } from "react";
 import { LOGOUT_DISABLED } from "@/lib/constants";
 import { preload } from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import {
+  buildUserProfileImageUrl,
   checkUserIsNoAuthUser,
+  getUserAddressedName,
   getUserDisplayName,
   getUserEmail,
   logout,
@@ -21,7 +24,6 @@ import {
   type DropdownMenuItem,
   type DropdownView,
 } from "@opal/components";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import NotificationsPopover from "@/lib/app/components/NotificationsPopover";
 import {
   SvgBell,
@@ -35,7 +37,7 @@ import {
   SvgNotificationBubble,
 } from "@opal/icons";
 import { ContentAction, Section, toast, useSidebarFolded } from "@opal/layouts";
-import { useAppPosition } from "@/lib/position/hooks";
+import { useRailLink, useSidebarWindow } from "@/lib/sidebar/hooks";
 import useScreenSize from "@/hooks/useScreenSize";
 import { useSettings } from "@/lib/settings/hooks";
 import UserAvatar from "@/refresh-components/avatars/UserAvatar";
@@ -56,20 +58,19 @@ function useSettingsItems({
   const { user, userResolution } = useUser();
   const settings = useSettings();
   const enterpriseSettings = settings.enterprise;
-  const router = useRouter();
+  const navigation = useNavigation();
+  const railLink = useRailLink();
   const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const query = useSearchParams().toString();
+  const currentUrl = query ? `${pathname}?${query}` : pathname;
   const isAnonymousUser =
     user?.is_anonymous_user || checkUserIsNoAuthUser(user?.id ?? "");
   const showLogout = user && !isAnonymousUser && !LOGOUT_DISABLED;
   const showLogin = isAnonymousUser;
   const userRowRef = useRef<HTMLDivElement>(null);
 
-  const query = searchParams?.toString();
-  const currentUrl = query ? `${pathname}?${query}` : pathname;
-
   const handleLogin = () => {
-    router.push(loginPath({ next: currentUrl }));
+    navigation.go(loginPath({ next: currentUrl }));
   };
 
   const logoutFailedMessage = t("logoutFailed.message");
@@ -84,7 +85,9 @@ function useSettingsItems({
 
         // Held on the login button: with SSO as the only way in, an auto
         // start would sign the user straight back in through the IdP session.
-        router.push(loginPath({ next: currentUrl, autoRedirectToSso: false }));
+        navigation.go(
+          loginPath({ next: currentUrl, autoRedirectToSso: false })
+        );
       })
 
       .catch(() => {
@@ -103,13 +106,12 @@ function useSettingsItems({
       render: ({ props }) => (
         <div {...props} ref={userRowRef}>
           <ContentAction
-            sizePreset="main-ui"
+            font="main-ui-action"
             title={
               userResolution === "unavailable"
                 ? t("profileUnavailable.title")
                 : getUserEmail(user)
             }
-            // 4px around the 28px button: concentric in the 36px row.
             rightChildren={
               <Section width="fit" height="fit" padding={1}>
                 <AboutButton />
@@ -128,7 +130,9 @@ function useSettingsItems({
           id: "user-settings",
           icon: SvgSliders,
           title: t("settings.label"),
-          href: "/app/settings",
+          // The page that the user last had in the settings, as the rail
+          // remembers for its windows.
+          href: railLink("settings").href,
         },
         {
           kind: "custom",
@@ -137,11 +141,10 @@ function useSettingsItems({
           onActivate: (views) => views.push("notifications"),
           render: ({ highlighted, props }) => (
             <LineItemButton
+              font="main-ui-action"
               presentational
               selectVariant="select-heavy"
               interaction={highlighted ? "hover" : "rest"}
-              sizePreset="main-ui"
-              variant="section"
               rounding={2}
               icon={SvgBell}
               title={t("notifications.label")}
@@ -265,32 +268,26 @@ function useAboutView(): DropdownView {
   };
 }
 
-interface NotificationsPageProps {
-  onShowBuildIntro?: () => void;
-}
-
 /** The notifications page, one row holding the panel; back pops, a pick closes. */
-function NotificationsPage({ onShowBuildIntro }: NotificationsPageProps) {
+function NotificationsPage() {
   const views = useDropdownViews();
   return (
     <NotificationsPopover
       onClose={() => views.pop()}
       onNavigate={() => views.close()}
-      onShowBuildIntro={onShowBuildIntro}
     />
   );
 }
 
-export interface SettingsProps {
-  onShowBuildIntro?: () => void;
-}
-
-export default function AccountPopover({ onShowBuildIntro }: SettingsProps) {
+export default function AccountPopover() {
   const t = useTranslations("accountPopover");
+  const tSidebar = useTranslations("sidebar");
   const folded = useSidebarFolded();
   const [menuOpen, setMenuOpen] = useState(false);
   const { user, userResolution } = useUser();
-  const appPosition = useAppPosition();
+  // The rail window of the URL as the click wrote it: one rail button is
+  // selected at a time.
+  const inSettings = useSidebarWindow() === "settings";
   const { isMobile } = useScreenSize();
   const { vectorDbEnabled } = useSettings();
   const notificationsPageRef = useRef<HTMLDivElement>(null);
@@ -303,7 +300,6 @@ export default function AccountPopover({ onShowBuildIntro }: SettingsProps) {
 
   const handlePopoverOpen = (state: boolean) => {
     if (state) {
-      // Prefetch user settings data when popover opens for instant modal display
       preload("/api/user/pats", errorHandlingFetcher);
       preload("/api/federated/oauth-status", errorHandlingFetcher);
       if (vectorDbEnabled) {
@@ -333,7 +329,7 @@ export default function AccountPopover({ onShowBuildIntro }: SettingsProps) {
         onSecondary: focusNotificationsPage,
         render: ({ props }) => (
           <div {...props} ref={notificationsPageRef}>
-            <NotificationsPage onShowBuildIntro={onShowBuildIntro} />
+            <NotificationsPage />
           </div>
         ),
       },
@@ -346,8 +342,6 @@ export default function AccountPopover({ onShowBuildIntro }: SettingsProps) {
   return (
     <Dropdown
       width={60}
-      // On a phone the sidebar is the whole screen: the menu opens above
-      // the tab rather than beside it.
       side={isMobile ? "top" : "right"}
       align={isMobile ? "start" : "end"}
       tabKey="walk"
@@ -358,19 +352,38 @@ export default function AccountPopover({ onShowBuildIntro }: SettingsProps) {
         <div id="onyx-user-dropdown">
           <SidebarTab
             icon={(props) => (
-              <div className="w-[16px] flex flex-col justify-center items-center">
-                <UserAvatar user={user} {...props} size={props.size} />
-              </div>
+              <Section width={1} height="auto" className="relative">
+                <UserAvatar
+                  {...props}
+                  name={getUserAddressedName(user)}
+                  email={getUserEmail(user)}
+                  imageUrl={buildUserProfileImageUrl(user)}
+                  size={props.size}
+                />
+                {folded && undismissedCount > 0 && (
+                  <Section
+                    width="auto"
+                    height="auto"
+                    className="absolute -top-0.5 -end-0.5"
+                    role="img"
+                    aria-label={tSidebar("notifications.unreadCount.label", {
+                      count: undismissedCount,
+                    })}
+                  >
+                    <SvgNotificationBubble size={6} />
+                  </Section>
+                )}
+              </Section>
             )}
             rightChildren={
-              undismissedCount ? (
+              undismissedCount && !folded ? (
                 <Section padding={2}>
                   <SvgNotificationBubble count={undismissedCount} />
                 </Section>
               ) : undefined
             }
             type="button"
-            selected={menuOpen || appPosition.isUserSettings()}
+            selected={menuOpen || inSettings}
           >
             {userDisplayName}
           </SidebarTab>

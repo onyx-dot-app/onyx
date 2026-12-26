@@ -23,7 +23,6 @@ class GoogleCredential(FamilyCredential):
     # The API has always accepted any keys for these sources, so keep them.
     model_config = ConfigDict(extra="allow", hide_input_in_errors=True)
 
-    # JSON strings, as the Google auth helpers read them.
     google_tokens: str | None = None
     google_service_account_key: str | None = None
     # The OAuth app credential, {"web": {...}}, or that dict as a JSON string
@@ -41,5 +40,4 @@ class GoogleCredentialCodec(FamilyCredentialCodec[GoogleCredential]):
         return GoogleCredential.model_validate(source_json)
 
     def from_family(self, family_credential: GoogleCredential) -> dict[str, Any]:
-        # The Google auth helpers branch on which keys are present.
         return family_credential.model_dump(mode="json", exclude_none=True)

@@ -38,8 +38,6 @@ export default function TableCell({
         className={cn(
           "tbl-cell-inner",
           "flex items-center overflow-hidden",
-          // w-0 + min-w-full: content does not widen the column under
-          // `table-layout: auto`.
           truncate && "w-0 min-w-full",
           alignmentJustifyClass[alignment]
         )}

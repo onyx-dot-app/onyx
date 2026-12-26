@@ -31,8 +31,6 @@ from onyx.configs.app_configs import (
 from onyx.db.engine.iam_auth import create_ssl_context_if_iam
 from onyx.utils.tls import build_ssl_context
 
-# Modes that require an encrypted connection and therefore an explicit
-# SSLContext on the asyncpg side.
 _ENFORCED_SSL_MODES = frozenset({"require", "verify-ca", "verify-full"})
 
 
@@ -47,7 +45,6 @@ def pg_ssl_psycopg2_connect_args() -> dict[str, str]:
     args = {"sslmode": POSTGRES_SSLMODE}
     if POSTGRES_SSLROOTCERT:
         args["sslrootcert"] = POSTGRES_SSLROOTCERT
-    # Client certificate for mutual TLS — libpq consumes these natively.
     if POSTGRES_SSLCERT:
         args["sslcert"] = POSTGRES_SSLCERT
     if POSTGRES_SSLKEY:
@@ -78,7 +75,6 @@ def create_pg_ssl_context() -> ssl.SSLContext | str | None:
         return None
 
     if POSTGRES_SSLMODE not in _ENFORCED_SSL_MODES:
-        # allow / prefer — let asyncpg decide, with plaintext fallback.
         return POSTGRES_SSLMODE
 
     if POSTGRES_SSLMODE == "require":
@@ -87,9 +83,6 @@ def create_pg_ssl_context() -> ssl.SSLContext | str | None:
         # verify_mode is CERT_NONE; we pass no custom CA.
         verify_mode, check_hostname, ca_certs = ssl.CERT_NONE, False, None
     else:
-        # verify-ca / verify-full — verify the server cert against the CA bundle.
-        # POSTGRES_SSLROOTCERT is guaranteed set for these modes by the config
-        # validation in app_configs.
         verify_mode = ssl.CERT_REQUIRED
         check_hostname = POSTGRES_SSLMODE == "verify-full"
         ca_certs = POSTGRES_SSLROOTCERT

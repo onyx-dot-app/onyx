@@ -1,12 +1,12 @@
 "use client";
 
+import { Section } from "@opal/layouts";
 import { useField } from "formik";
 import { useTranslations } from "next-intl";
 import { InputTypeIn, type InputTypeInProps } from "@opal/components";
 import { Button } from "@opal/components";
 import { SvgMinusCircle } from "@opal/icons";
 import { useOnChangeEvent, useOnBlurEvent } from "@/hooks/formHooks";
-import { Section } from "@/layouts/general-layouts";
 
 export interface InputTypeInElementFieldProps extends Omit<
   InputTypeInProps,
@@ -16,7 +16,6 @@ export interface InputTypeInElementFieldProps extends Omit<
   onRemove?: () => void;
 }
 
-// This component should be used inside of a list in `formik`'s "Form" context.
 export default function InputTypeInElementField({
   name,
   onRemove,
@@ -35,7 +34,6 @@ export default function InputTypeInElementField({
 
   return (
     <Section flexDirection="row" gap={1}>
-      {/* Input */}
       <InputTypeIn
         {...inputProps}
         id={name}

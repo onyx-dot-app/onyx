@@ -34,9 +34,8 @@ def slab_connector(
 
 
 @pytest.mark.xfail(
-    reason=(
-        "Need a test account with a slab subscription to run this test.Trial only lasts 14 days."
-    )
+    reason="The test account needs a paid Slab subscription. A trial lasts 14 days.",
+    strict=True,
 )
 def test_slab_connector_basic(slab_connector: SlabConnector) -> None:
     all_docs: list[Document] = []
@@ -74,24 +73,20 @@ def test_slab_connector_basic(slab_connector: SlabConnector) -> None:
 
 
 @pytest.mark.xfail(
-    reason=(
-        "Need a test account with a slab subscription to run this test.Trial only lasts 14 days."
-    )
+    reason="The test account needs a paid Slab subscription. A trial lasts 14 days.",
+    strict=True,
 )
 def test_slab_connector_slim(slab_connector: SlabConnector) -> None:
-    # Get all doc IDs from the full connector
     all_full_doc_ids = set()
     for doc_batch in slab_connector.load_from_state():
         all_full_doc_ids.update(
             [doc.id for doc in doc_batch if not isinstance(doc, HierarchyNode)]
         )
 
-    # Get all doc IDs from the slim connector
     all_slim_doc_ids = set()
     for slim_doc_batch in slab_connector.retrieve_all_slim_docs_perm_sync():
         all_slim_doc_ids.update(
             [doc.id for doc in slim_doc_batch if not isinstance(doc, HierarchyNode)]
         )
 
-    # The set of full doc IDs should be always be a subset of the slim doc IDs
     assert all_full_doc_ids.issubset(all_slim_doc_ids)

@@ -1,22 +1,30 @@
 import os
 import time
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from datetime import datetime, timezone
 from numbers import Integral
 from typing import TYPE_CHECKING, Any, Optional
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 import boto3
+import requests
+from botocore.awsrequest import AWSPreparedRequest, AWSResponse
 from botocore.client import Config
+from botocore.compat import HTTPHeaders
 from botocore.credentials import RefreshableCredentials
 from botocore.exceptions import ClientError, NoCredentialsError, PartialCredentialsError
 from botocore.session import get_session
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 from onyx.configs.app_configs import (
     BLOB_STORAGE_SIZE_THRESHOLD,
+    FILE_STORE_BACKEND,
     INDEX_BATCH_SIZE,
+    S3_FILE_STORE_BUCKET_NAME,
 )
-from onyx.configs.constants import BlobType, DocumentSource
+from onyx.configs.constants import BlobType, DocumentSource, FileStoreType
+from onyx.connectors.blob.config import normalize_endpoint_url
 from onyx.connectors.cross_connector_utils.storage_file_document import (
     build_storage_file_document,
 )
@@ -25,22 +33,34 @@ from onyx.connectors.exceptions import (
     CredentialExpiredError,
     InsufficientPermissionsError,
     UnexpectedValidationError,
+    UnreachableValidationError,
 )
 from onyx.connectors.interfaces import (
     GenerateDocumentsOutput,
+    GenerateSlimDocumentOutput,
     LoadConnector,
     PollConnector,
     SecondsSinceUnixEpoch,
+    SlimConnector,
 )
 from onyx.connectors.models import (
     ConnectorMissingCredentialError,
     Document,
     HierarchyNode,
+    SlimDocument,
     TextSection,
+)
+from onyx.connectors.outbound_http import (
+    connector_http_session,
+    connector_outbound_params,
+    validate_connector_url,
 )
 from onyx.file_processing.extract_file_text import get_file_ext
 from onyx.file_processing.file_types import OnyxFileExtensions
+from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.logger import setup_logger
+from onyx.utils.url import SSRFException
+from shared_configs.configs import MULTI_TENANT
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
@@ -50,9 +70,105 @@ logger = setup_logger()
 
 DOWNLOAD_CHUNK_SIZE = 1024 * 1024
 SIZE_THRESHOLD_BUFFER = 64
+# SigV4 needs a region to sign with, and most S3-compatible stores accept any.
+S3_COMPATIBLE_DEFAULT_REGION = "us-east-1"
+S3_COMPATIBLE_CONNECT_TIMEOUT_SECONDS = 10
+S3_COMPATIBLE_READ_TIMEOUT_SECONDS = 60
+# A store sends at least one of these with every listing. A page that is not a
+# listing, such as the HTML of a console or a sign-in page, has none.
+LISTING_RESULT_FIELDS = frozenset({"Name", "IsTruncated", "KeyCount", "Contents"})
 
 
-class BlobStorageConnector(LoadConnector, PollConnector):
+def _validate_endpoint_url(endpoint_url: str) -> None:
+    """The usual store is on a private network, which a multi-tenant deployment
+    must never reach. Elsewhere the SSRF protection level decides."""
+    if MULTI_TENANT:
+        raise ConnectorValidationError(
+            "An endpoint URL is available on self-hosted Onyx only."
+        )
+    try:
+        validate_connector_url(endpoint_url)
+    except (SSRFException, ValueError) as e:
+        raise _endpoint_refusal(endpoint_url, e) from e
+
+
+def _endpoint_refusal(
+    endpoint_url: str | None, error: Exception
+) -> ConnectorValidationError:
+    hint: str = (
+        ""
+        if connector_outbound_params().allow_private_network
+        else " To reach a host on a private network, an operator must lower "
+        "the SSRF protection level in the security settings."
+    )
+    return ConnectorValidationError(
+        f"Onyx may not connect to the endpoint '{endpoint_url}': "
+        f"{str(error).rstrip('.')}.{hint}"
+    )
+
+
+def _file_objects(objects: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """``objects`` without the empty keys that stand for folders."""
+    return [obj for obj in objects if not obj["Key"].endswith("/")]
+
+
+def _send_through_ssrf_guard(client: "S3Client") -> None:
+    """boto3 resolves the host again when it connects and checks nothing, so a
+    name could pass the URL check and then lead to a private address. The
+    guarded session checks the address that each connection uses."""
+    session = requests.Session()
+    # boto3 does not retry the connection errors of a session it does not own.
+    # Status responses stay with boto3, which backs off on throttling itself.
+    adapter = HTTPAdapter(
+        max_retries=Retry(
+            connect=3,
+            read=2,
+            status=0,
+            redirect=0,
+            other=0,
+            backoff_factor=0.5,
+            allowed_methods=("GET", "HEAD"),
+            respect_retry_after_header=False,
+        )
+    )
+    session.mount("http://", adapter)
+    session.mount("https://", adapter)
+    connector_http_session(session)
+
+    def send(request: AWSPreparedRequest, **_: Any) -> AWSResponse:
+        prepared = requests.Request(
+            request.method,
+            request.url,
+            headers=dict(request.headers.items()),
+            data=request.body,
+        ).prepare()
+        # requests quotes the URL again, and the signature covers boto3's spelling.
+        prepared.url = request.url
+        response = session.send(
+            prepared,
+            allow_redirects=False,
+            timeout=(
+                S3_COMPATIBLE_CONNECT_TIMEOUT_SECONDS,
+                S3_COMPATIBLE_READ_TIMEOUT_SECONDS,
+            ),
+            **session.merge_environment_settings(request.url, {}, True, None, None),
+        )
+        return AWSResponse(
+            request.url,
+            response.status_code,
+            HTTPHeaders.from_pairs(response.headers.items()),
+            response.raw,
+        )
+
+    # The stub types every handler as returning None. boto3 uses the response
+    # that a before-send handler returns instead of sending the request.
+    client.meta.events.register(
+        "before-send.s3",
+        send,  # ty: ignore[invalid-argument-type]
+    )
+
+
+class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
     def __init__(
         self,
         bucket_type: str,
@@ -61,6 +177,8 @@ class BlobStorageConnector(LoadConnector, PollConnector):
         batch_size: int = INDEX_BATCH_SIZE,
         european_residency: bool = False,
         region_name: str | None = None,
+        endpoint_url: str | None = None,
+        virtual_hosted_style: bool = False,
     ) -> None:
         self.bucket_type: BlobType = BlobType(bucket_type)
         self.bucket_name = bucket_name.strip()
@@ -77,6 +195,16 @@ class BlobStorageConnector(LoadConnector, PollConnector):
         self.region_name: str | None = (
             region_name.strip() if region_name and region_name.strip() else None
         )
+        self.endpoint_url: str | None = normalize_endpoint_url(endpoint_url)
+        self.virtual_hosted_style: bool = virtual_hosted_style
+        # Two stores can hold the same bucket name, so ids under a custom
+        # endpoint carry its host, port and path.
+        self._bucket_scope: str = self.bucket_name
+        if self.endpoint_url:
+            endpoint = urlparse(self.endpoint_url)
+            self._bucket_scope = (
+                f"{endpoint.netloc.lower()}{endpoint.path}/{self.bucket_name}"
+            )
 
     def set_allow_images(  # ty: ignore[invalid-method-override]
         self, allow_images: bool
@@ -95,7 +223,6 @@ class BlobStorageConnector(LoadConnector, PollConnector):
 
         try:
             response = self.s3_client.head_bucket(Bucket=self.bucket_name)
-            # The region is in the response headers as 'x-amz-bucket-region'
             self.bucket_region = response.get("BucketRegion") or response.get(
                 "ResponseMetadata", {}
             ).get("HTTPHeaders", {}).get("x-amz-bucket-region")
@@ -116,7 +243,8 @@ class BlobStorageConnector(LoadConnector, PollConnector):
 
         For each bucket type, the method initializes the appropriate S3 client:
         - R2: Uses Cloudflare R2 endpoint with S3v4 signature
-        - S3: Creates a standard boto3 S3 client
+        - S3: Creates a standard boto3 S3 client, or one for the endpoint URL
+          in the connector settings (an S3-compatible store)
         - GOOGLE_CLOUD_STORAGE: Uses Google Cloud Storage endpoint
         - OCI_STORAGE: Uses Oracle Cloud Infrastructure Object Storage endpoint
 
@@ -128,6 +256,11 @@ class BlobStorageConnector(LoadConnector, PollConnector):
             "Loading credentials for %s or type %s", self.bucket_name, self.bucket_type
         )
 
+        if self.endpoint_url and self.bucket_type != BlobType.S3:
+            raise ConnectorValidationError(
+                "An endpoint URL can be set on the S3 connector only."
+            )
+
         if self.bucket_type == BlobType.R2:
             if not all(
                 credentials.get(key)
@@ -135,7 +268,6 @@ class BlobStorageConnector(LoadConnector, PollConnector):
             ):
                 raise ConnectorMissingCredentialError("Cloudflare R2")
 
-            # Use EU endpoint if european_residency is enabled
             subdomain = "eu." if self.european_residency else ""
             endpoint_url = f"https://{credentials['account_id']}.{subdomain}r2.cloudflarestorage.com"
 
@@ -148,8 +280,12 @@ class BlobStorageConnector(LoadConnector, PollConnector):
                 config=Config(signature_version="s3v4"),
             )
 
+        elif self.bucket_type == BlobType.S3 and self.endpoint_url:
+            self.s3_client = self._build_s3_compatible_client(
+                self.endpoint_url, credentials
+            )
+
         elif self.bucket_type == BlobType.S3:
-            # For S3, we can use either access keys or IAM roles.
             authentication_method = credentials.get(
                 "authentication_method", "access_key"
             )
@@ -172,7 +308,6 @@ class BlobStorageConnector(LoadConnector, PollConnector):
             elif authentication_method == "iam_role":
                 # If using IAM roles, we assume the role and let boto3 handle the credentials.
                 role_arn = credentials.get("aws_role_arn")
-                # create session name using timestamp
                 if not role_arn:
                     raise ConnectorMissingCredentialError(
                         "Amazon S3 IAM role ARN is required for assuming role."
@@ -251,6 +386,77 @@ class BlobStorageConnector(LoadConnector, PollConnector):
 
         return None
 
+    def _build_s3_compatible_client(
+        self, endpoint_url: str, credentials: dict[str, Any]
+    ) -> "S3Client":
+        # A role would send the session token of Onyx's own AWS identity to
+        # the endpoint.
+        if credentials.get("authentication_method", "access_key") != "access_key":
+            raise ConnectorValidationError(
+                "A connector with an endpoint URL needs an access key and secret. "
+                "The IAM role methods work with Amazon S3 only."
+            )
+        if not all(
+            credentials.get(key)
+            for key in ["aws_access_key_id", "aws_secret_access_key"]
+        ):
+            raise ConnectorMissingCredentialError("S3 Object Storage")
+        # boto3 sends a request for an ARN to the AWS host that the ARN names.
+        if self.bucket_name.startswith("arn:"):
+            raise ConnectorValidationError(
+                "With an endpoint URL, enter the name of the bucket, not an ARN."
+            )
+        # The store behind the endpoint can be the one that holds every
+        # user's uploaded files. The bucket name decides, not the endpoint:
+        # any other name for the same store would pass an address match.
+        if (
+            FILE_STORE_BACKEND == FileStoreType.S3
+            and self.bucket_name == S3_FILE_STORE_BUCKET_NAME
+        ):
+            raise ConnectorValidationError(
+                "Onyx may not index the bucket of its own file store."
+            )
+
+        _validate_endpoint_url(endpoint_url)
+        try:
+            client: "S3Client" = boto3.client(
+                "s3",
+                endpoint_url=endpoint_url,
+                aws_access_key_id=credentials["aws_access_key_id"],
+                aws_secret_access_key=credentials["aws_secret_access_key"],
+                region_name=self.region_name or S3_COMPATIBLE_DEFAULT_REGION,
+                config=Config(
+                    signature_version="s3v4",
+                    # A bucket subdomain needs wildcard DNS, which self-hosted
+                    # stores rarely have. Some hosted stores accept nothing else.
+                    s3={
+                        "addressing_style": "virtual"
+                        if self.virtual_hosted_style
+                        else "path"
+                    },
+                    # Not every S3-compatible store implements the optional
+                    # integrity checksums boto3 asks for by default.
+                    request_checksum_calculation="when_required",
+                    response_checksum_validation="when_required",
+                ),
+            )
+        except ValueError as e:
+            # boto3 refuses some host names a URL allows, such as one with "_".
+            raise ConnectorValidationError(
+                f"'{endpoint_url}' is not an endpoint Onyx can use: {e}"
+            ) from e
+        _send_through_ssrf_guard(client)
+        return client
+
+    def _require_listing_result(self, page: Mapping[str, Any]) -> None:
+        """An answer that is not a listing reads as an empty bucket, and a
+        prune would then delete every document of the connector."""
+        if self.endpoint_url and LISTING_RESULT_FIELDS.isdisjoint(page):
+            raise ConnectorValidationError(
+                f"'{self.endpoint_url}' did not answer with an S3 object "
+                "listing. Check that the endpoint URL is the S3 API of the store."
+            )
+
     def _download_object(self, key: str) -> bytes | None:
         if self.s3_client is None:
             raise ConnectorMissingCredentialError("Blob storage")
@@ -296,13 +502,6 @@ class BlobStorageConnector(LoadConnector, PollConnector):
     #     if self.s3_client is None:
     #         raise ConnectorMissingCredentialError("Blog storage")
 
-    #     url = self.s3_client.generate_presigned_url(
-    #         "get_object",
-    #         Params={"Bucket": self.bucket_name, "Key": key},
-    #         ExpiresIn=self.presign_length,
-    #     )
-    #     return url
-
     def _get_blob_link(self, key: str) -> str:
         # NOTE: We store the object dashboard URL instead of the actual object URL
         # This is because the actual object URL requires S3 client authentication
@@ -322,8 +521,16 @@ class BlobStorageConnector(LoadConnector, PollConnector):
             return f"https://dash.cloudflare.com/{account_id}/r2/{subdomain}buckets/{self.bucket_name}/objects/{encoded_key}/details"
 
         elif self.bucket_type == BlobType.S3:
+            if self.endpoint_url:
+                # The store has no console Onyx knows, so the link is the
+                # object URL. boto3 picks the path or the subdomain form by its
+                # own rules, so the URL comes from boto3, less the signature.
+                signed_url: str = self.s3_client.generate_presigned_url(
+                    "get_object", Params={"Bucket": self.bucket_name, "Key": key}
+                )
+                return signed_url.split("?", 1)[0]
+
             region = self.bucket_region or self.s3_client.meta.region_name
-            # GovCloud has its own console domain
             if region and region.startswith("us-gov-"):
                 return f"https://console.amazonaws-us-gov.com/s3/object/{self.bucket_name}?region={region}&prefix={encoded_key}"
             return f"https://s3.console.aws.amazon.com/s3/object/{self.bucket_name}?region={region}&prefix={encoded_key}"
@@ -385,59 +592,101 @@ class BlobStorageConnector(LoadConnector, PollConnector):
 
         return None
 
+    def _document_id(self, key: str) -> str:
+        return f"{self.bucket_type}:{self._bucket_scope}:{key}"
+
+    def _iter_object_pages(self) -> Iterator[list[Mapping[str, Any]]]:
+        """Each listing page of file objects under the prefix."""
+        if self.s3_client is None:
+            raise ConnectorMissingCredentialError("Blob storage")
+
+        paginator = self.s3_client.get_paginator("list_objects_v2")
+        for page in paginator.paginate(Bucket=self.bucket_name, Prefix=self.prefix):
+            self._require_listing_result(page)
+            objects = page.get("Contents", [])
+            yield _file_objects(objects)
+            if page.get("IsTruncated") and not page.get("NextContinuationToken"):
+                # A store without ListObjectsV2 paging sends a truncated page
+                # with no token, and boto3 then ends the listing with no error.
+                yield from self._iter_object_pages_after(objects)
+                return
+
+    def _iter_object_pages_after(
+        self, listed: Sequence[Mapping[str, Any]]
+    ) -> Iterator[list[Mapping[str, Any]]]:
+        """The listing after ``listed`` through ListObjects, each page from the
+        last key of the page before. The store's own next marker is not used:
+        boto3 decodes the one SeaweedFS sends for a key with "+" to another key."""
+        if self.s3_client is None:
+            raise ConnectorMissingCredentialError("Blob storage")
+
+        while listed:
+            marker: str = listed[-1]["Key"]
+            page = self.s3_client.list_objects(
+                Bucket=self.bucket_name, Prefix=self.prefix, Marker=marker
+            )
+            self._require_listing_result(page)
+            listed = page.get("Contents", [])
+            yield _file_objects(listed)
+            if not page.get("IsTruncated"):
+                return
+            if listed and listed[-1]["Key"] == marker:
+                break
+        # A short listing would read as deleted objects in a prune.
+        raise ConnectorValidationError(
+            "The store cut the object listing short and gave no key to continue from."
+        )
+
+    def _is_indexable_object(self, obj: Mapping[str, Any]) -> bool:
+        """The skips that need only listing metadata, shared by indexing and
+        pruning so both see the same set of objects."""
+        key: str = obj["Key"]
+        file_name = os.path.basename(key)
+
+        size_bytes = self._extract_size_bytes(obj)
+        if (
+            self.size_threshold is not None
+            and isinstance(size_bytes, int)
+            and size_bytes > self.size_threshold
+        ):
+            logger.warning(
+                "%s exceeds size threshold of %s. Skipping.",
+                file_name,
+                self.size_threshold,
+            )
+            return False
+
+        if (
+            get_file_ext(file_name) in OnyxFileExtensions.IMAGE_EXTENSIONS
+            and not self._allow_images
+        ):
+            logger.debug(
+                "Skipping image file: %s (image processing not enabled)",
+                key,
+            )
+            return False
+
+        return True
+
     def _yield_blob_objects(
         self,
         start: datetime,
         end: datetime,
     ) -> GenerateDocumentsOutput:
-        if self.s3_client is None:
-            raise ConnectorMissingCredentialError("Blob storage")
-
-        paginator = self.s3_client.get_paginator("list_objects_v2")
-        pages = paginator.paginate(Bucket=self.bucket_name, Prefix=self.prefix)
-
         batch: list[Document | HierarchyNode] = []
-        for page in pages:
-            if "Contents" not in page:
-                continue
-
-            for obj in page["Contents"]:
-                if obj["Key"].endswith("/"):
-                    continue
-
+        for objects in self._iter_object_pages():
+            for obj in objects:
                 last_modified = obj["LastModified"].replace(tzinfo=timezone.utc)
 
                 if not start <= last_modified <= end:
                     continue
 
-                file_name = os.path.basename(obj["Key"])
-                file_ext = get_file_ext(file_name)
+                if not self._is_indexable_object(obj):
+                    continue
+
                 key = obj["Key"]
+                file_name = os.path.basename(key)
                 link = self._get_blob_link(key)
-
-                size_bytes = self._extract_size_bytes(obj)
-                if (
-                    self.size_threshold is not None
-                    and isinstance(size_bytes, int)
-                    and self.size_threshold is not None
-                    and size_bytes > self.size_threshold
-                ):
-                    logger.warning(
-                        "%s exceeds size threshold of %s. Skipping.",
-                        file_name,
-                        self.size_threshold,
-                    )
-                    continue
-
-                if (
-                    file_ext in OnyxFileExtensions.IMAGE_EXTENSIONS
-                    and not self._allow_images
-                ):
-                    logger.debug(
-                        "Skipping image file: %s (image processing not enabled)",
-                        key,
-                    )
-                    continue
 
                 try:
                     downloaded_file = self._download_object(key)
@@ -446,11 +695,11 @@ class BlobStorageConnector(LoadConnector, PollConnector):
                     document = build_storage_file_document(
                         file_bytes=downloaded_file,
                         file_name=file_name,
-                        document_id=f"{self.bucket_type}:{self.bucket_name}:{key}",
+                        document_id=self._document_id(key),
                         source=DocumentSource(self.bucket_type.value),
                         link=link,
                         last_modified=last_modified,
-                        image_file_id=f"{self.bucket_type}_{self.bucket_name}_{key.replace('/', '_')}",
+                        image_file_id=f"{self.bucket_type}_{self._bucket_scope}_{key.replace('/', '_')}",
                         raw_file_callback=self.raw_file_callback,
                         include_embedded_images=False,
                     )
@@ -488,6 +737,29 @@ class BlobStorageConnector(LoadConnector, PollConnector):
 
         return None
 
+    def retrieve_all_slim_docs(
+        self,
+        start: SecondsSinceUnixEpoch | None = None,  # noqa: ARG002
+        end: SecondsSinceUnixEpoch | None = None,  # noqa: ARG002
+        callback: IndexingHeartbeatInterface | None = None,
+    ) -> GenerateSlimDocumentOutput:
+        """Every indexable object under the prefix, from the key listing only.
+
+        Ignores the window: a prune deletes each indexed document this does not
+        list. Objects that fail to download stay listed, so they are kept.
+        """
+        for objects in self._iter_object_pages():
+            # A partial listing would read as deleted objects, so stopping raises.
+            if callback is not None and callback.should_stop():
+                raise RuntimeError("Blob storage slim listing: stop signal detected")
+            batch: list[SlimDocument | HierarchyNode] = [
+                SlimDocument(id=self._document_id(obj["Key"]))
+                for obj in objects
+                if self._is_indexable_object(obj)
+            ]
+            if batch:
+                yield batch
+
     def validate_connector_settings(self) -> None:
         if self.s3_client is None:
             raise ConnectorMissingCredentialError(
@@ -502,7 +774,7 @@ class BlobStorageConnector(LoadConnector, PollConnector):
         try:
             # We only fetch one object/page as a light-weight validation step.
             # This ensures we trigger typical S3 permission checks (ListObjectsV2, etc.).
-            self.s3_client.list_objects_v2(
+            first_page = self.s3_client.list_objects_v2(
                 Bucket=self.bucket_name, Prefix=self.prefix, MaxKeys=1
             )
 
@@ -523,13 +795,18 @@ class BlobStorageConnector(LoadConnector, PollConnector):
             # commercial endpoint due to a missing/incorrect region) rather than
             # a bucket-policy problem, so don't lump them in with AccessDenied.
             if error_code in ["InvalidAccessKeyId", "InvalidToken"]:
+                advice: str = (
+                    "Verify the access key and the secret key."
+                    if self.endpoint_url
+                    else "Verify the credentials and that the configured AWS region "
+                    "matches the bucket's partition (e.g. us-gov-west-1 for "
+                    "GovCloud buckets)."
+                )
                 raise CredentialExpiredError(
                     f"Blob storage credentials were rejected (code={error_code}). "
-                    "Verify the credentials and that the configured AWS region matches "
-                    "the bucket's partition (e.g. us-gov-west-1 for GovCloud buckets)."
+                    f"{advice}"
                 )
 
-            # Most common S3 error cases
             if error_code in [
                 "AccessDenied",
                 "SignatureDoesNotMatch",
@@ -557,6 +834,14 @@ class BlobStorageConnector(LoadConnector, PollConnector):
                 f"Unexpected S3 client error (code={error_code}, status={status_code}): {e}"
             )
 
+        except SSRFException as e:
+            raise _endpoint_refusal(self.endpoint_url, e) from e
+
+        except requests.exceptions.RequestException as e:
+            raise UnreachableValidationError(
+                f"Onyx cannot reach the endpoint '{self.endpoint_url}': {e}"
+            ) from e
+
         except Exception as e:
             # Catch-all for anything not captured by the above
             # Since we are unsure of the error and it may not disable the connector,
@@ -565,6 +850,8 @@ class BlobStorageConnector(LoadConnector, PollConnector):
                 f"Unexpected error during blob storage settings validation: {e}"
             )
 
+        self._require_listing_result(first_page)
+
 
 if __name__ == "__main__":
     credentials_dict = {
@@ -572,7 +859,6 @@ if __name__ == "__main__":
         "aws_secret_access_key": os.environ.get("AWS_SECRET_ACCESS_KEY"),
     }
 
-    # Initialize the connector
     connector = BlobStorageConnector(
         bucket_type=os.environ.get("BUCKET_TYPE") or "s3",
         bucket_name=os.environ.get("BUCKET_NAME") or "test",

@@ -1,5 +1,6 @@
 "use client";
 
+import { Section } from "@opal/layouts";
 import {
   ArrayHelpers,
   ErrorMessage,
@@ -10,7 +11,6 @@ import {
   useFormikContext,
 } from "formik";
 import * as Yup from "yup";
-import { FormBodyBuilder } from "./admin/connectors/types";
 import { InputSingleSelect, type TooltipSide } from "@opal/components";
 import { FiInfo, FiX } from "react-icons/fi";
 import { useTranslations } from "next-intl";
@@ -18,30 +18,13 @@ import ReactMarkdown from "react-markdown";
 import { FaMarkdown } from "react-icons/fa";
 import { useState, memo, JSX } from "react";
 import remarkGfm from "remark-gfm";
-import {
-  Button,
-  InputCheckbox,
-  InputDatePicker,
-  InputTextArea,
-  type InputTextAreaProps,
-  Text,
-  Tooltip,
-} from "@opal/components";
+import { Button, InputCheckbox, Text, Tooltip } from "@opal/components";
 
-import { Section } from "@/layouts/general-layouts";
 import { transformLinkUri } from "@/lib/utils";
 import { cn } from "@opal/utils";
 import { RichTextSubtext } from "./RichTextSubtext";
 
 import { SvgEye, SvgEyeClosed, SvgPlusCircle } from "@opal/icons";
-
-export function SectionHeader({
-  children,
-}: {
-  children: string | JSX.Element;
-}) {
-  return <div className="mb-4 font-bold text-lg">{children}</div>;
-}
 
 export function Label({
   children,
@@ -66,26 +49,9 @@ export function Label({
   );
 }
 
-export function LabelWithTooltip({
-  children,
-  tooltip,
-}: {
-  children: string | JSX.Element;
-  tooltip: string;
-}) {
-  return (
-    <div className="flex items-center gap-x-2">
-      <Label>{children}</Label>
-      <ToolTipDetails>{tooltip}</ToolTipDetails>
-    </div>
-  );
-}
-
 export function SubLabel({ children }: { children: string | JSX.Element }) {
-  // Add whitespace-pre-wrap for multiline descriptions (when children is a string with newlines)
   const hasNewlines = typeof children === "string" && children.includes("\n");
 
-  // If children is a string, use RichTextSubtext to parse and render links
   if (typeof children === "string") {
     return (
       <span className="block text-sm text-text-03 mb-2">
@@ -563,7 +529,6 @@ export const BooleanFormField = memo(function BooleanFormField({
   onChange,
 }: BooleanFormFieldProps) {
   const t = useTranslations("common.field");
-  // Generate a stable, valid id from the field name for label association
   const checkboxId = `checkbox-${name.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
 
   return (
@@ -750,23 +715,6 @@ export function TextArrayField<T extends Yup.AnyObject>({
   );
 }
 
-interface TextArrayFieldBuilderProps<T extends Yup.AnyObject> {
-  name: string;
-  label: string;
-  subtext?: string | JSX.Element;
-  type?: string;
-  tooltip?: string;
-}
-
-export function TextArrayFieldBuilder<T extends Yup.AnyObject>(
-  props: TextArrayFieldBuilderProps<T>
-): FormBodyBuilder<T> {
-  const _TextArrayField: FormBodyBuilder<T> = (values) => (
-    <TextArrayField {...props} values={values} />
-  );
-  return _TextArrayField;
-}
-
 export interface Option<T> {
   name: string;
   value: T;
@@ -847,7 +795,6 @@ export function SelectorFormField({
         <InputSingleSelect
           value={field.value?.toString() ?? defaultValue ?? ""}
           onValueChange={(selected) => {
-            // A re-pick emits "": the pick stands. Clearing is the reset row.
             if (selected === "") return;
             const value = selected === NONE_VALUE ? null : selected;
             if (onSelect) onSelect(value);
@@ -878,54 +825,5 @@ export function SelectorFormField({
         className="text-action-danger-05 text-sm mt-1"
       />
     </div>
-  );
-}
-
-export interface DatePickerFieldProps {
-  label: string;
-  name: string;
-  subtext?: string;
-  startYear?: number;
-  disabled?: boolean;
-}
-
-export function DatePickerField({
-  label,
-  name,
-  subtext,
-  startYear = 1970,
-  disabled = false,
-}: DatePickerFieldProps) {
-  const [field, _, helper] = useField<Date | null>(name);
-
-  return (
-    <div>
-      <FieldLabel label={label} name={name} subtext={subtext} />
-      <InputDatePicker
-        id={name}
-        value={field.value}
-        onChange={helper.setValue}
-        minDate={new Date(startYear, 0, 1)}
-        disabled={disabled}
-      />
-    </div>
-  );
-}
-
-export interface TextAreaFieldProps extends InputTextAreaProps {
-  name: string;
-}
-
-export function TextAreaField(props: TextAreaFieldProps) {
-  const [field, _, helper] = useField<string>(props.name);
-
-  return (
-    <InputTextArea
-      value={field.value}
-      onChange={(event) => {
-        helper.setValue(event.target.value);
-      }}
-      {...props}
-    />
   );
 }

@@ -3,10 +3,10 @@ import SvgFileText from "@/icons/file-text";
 import SvgFolder from "@/icons/folder";
 import SvgGlobe from "@/icons/globe";
 import SvgMail from "@/icons/mail";
+import SvgServer from "@/icons/server";
 import SvgUploadCloud from "@/icons/upload-cloud";
 import SvgAirtable from "@/logos/airtable";
 import SvgAsana from "@/logos/asana";
-import SvgAws from "@/logos/aws";
 import SvgAxero from "@/logos/axero";
 import SvgBitbucket from "@/logos/bitbucket";
 import SvgBookstack from "@/logos/bookstack";
@@ -55,7 +55,6 @@ import SvgXenforo from "@/logos/xenforo";
 import SvgZendesk from "@/logos/zendesk";
 import SvgZulip from "@/logos/zulip";
 
-// The snake_case wire value, e.g. "web", "google_drive", "confluence".
 export type DocumentSource = string;
 
 // Subset of the backend's BaseFilters; the fields we omit default to null there.
@@ -91,7 +90,7 @@ const SOURCE_META: Record<DocumentSource, SourceMeta> = {
   google_drive: { icon: SvgGoogleDrive, displayName: "Google Drive" },
   box: { icon: SvgFolder, displayName: "Box" },
   dropbox: { icon: SvgDropbox, displayName: "Dropbox" },
-  s3: { icon: SvgAws, displayName: "S3" },
+  s3: { icon: SvgServer, displayName: "S3" },
   google_cloud_storage: { icon: SvgGoogleCloud, displayName: "Google Storage" },
   egnyte: { icon: SvgEgnyte, displayName: "Egnyte" },
   oci_storage: { icon: SvgOracle, displayName: "Oracle Storage" },
@@ -124,6 +123,7 @@ const SOURCE_META: Record<DocumentSource, SourceMeta> = {
   web: { icon: SvgGlobe, displayName: "Web" },
   file: { icon: SvgFileText, displayName: "File" },
   user_file: { icon: SvgUploadCloud, displayName: "Uploaded Files" },
+  chat_artifact: { icon: SvgFileText, displayName: "Published Files" },
   craft_file: { icon: SvgFileText, displayName: "Your Files" },
   braintrust: { icon: SvgBraintrust, displayName: "Braintrust" },
   ingestion_api: { icon: SvgGlobe, displayName: "Ingestion" },
@@ -226,7 +226,6 @@ export function applySourcePreferences(
   return { sourcePreferences };
 }
 
-// null when nothing is selected → the backend applies no source filter.
 export function buildInternalSearchFilters(
   selectedSources: DocumentSource[],
 ): InternalSearchFilters | null {

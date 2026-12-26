@@ -1,8 +1,9 @@
 "use client";
 
+import type { HierarchyBreakdownEntry } from "@onyx-ai/shared/api";
 import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import { Button, Fold, OverflowText, Text } from "@opal/components";
+import { Button, Fold, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { SvgChevronDown, SvgChevronUp, SvgExternalLink } from "@opal/icons";
 import { LineLoader } from "@opal/loaders";
@@ -11,7 +12,6 @@ import type { RichStr } from "@opal/types";
 import { useHierarchyBreakdown } from "@/lib/connectors/hooks";
 import type {
   CCPairHierarchyBreakdown,
-  HierarchyBreakdownEntry,
   HierarchyNodeType,
 } from "@/lib/connectors/types";
 
@@ -98,15 +98,16 @@ function NodeRow({ entry }: NodeRowProps) {
   return (
     <BreakdownRow docCount={entry.doc_count}>
       {/* A SharePoint key is a whole site URL, so the key truncates and the link rides on an icon. */}
-      <OverflowText
-        // A numeric key (a Confluence page ID) reads as an ID.
+      <Text
+        maxLines={1}
+        overflowTooltip
         font={
           /^\d+$/.test(entry.raw_node_id) ? "main-ui-mono" : "main-ui-action"
         }
         color={entry.doc_count === null ? "text-03" : "text-04"}
       >
         {entry.raw_node_id}
-      </OverflowText>
+      </Text>
       {entry.link !== null && (
         <Button
           icon={SvgExternalLink}
@@ -119,9 +120,14 @@ function NodeRow({ entry }: NodeRowProps) {
         />
       )}
       {entry.display_name !== null && (
-        <OverflowText font="secondary-body" color="text-03">
+        <Text
+          maxLines={1}
+          overflowTooltip
+          font="secondary-body"
+          color="text-03"
+        >
           {t("displayName", { name: entry.display_name })}
-        </OverflowText>
+        </Text>
       )}
     </BreakdownRow>
   );
@@ -162,7 +168,12 @@ function BreakdownGroup({ title, children }: BreakdownGroupProps) {
       </Section>
       <Fold open={open}>
         {/* The gap to the title lives inside the fold, so a closed group has none. */}
-        <Section alignItems="stretch" gap={2} height="fit" className="mt-2">
+        <Section
+          alignItems="stretch"
+          gap={2}
+          height="fit"
+          padding={[2, 0, 0, 0]}
+        >
           {children}
         </Section>
       </Fold>

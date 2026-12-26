@@ -1,0 +1,203 @@
+name: Sandbox Host Agent
+concurrency:
+  group: Sandbox-Host-Agent-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Image tag to publish, for example 0.1.0. An existing tag is never replaced."
+        type: string
+        required: true
+  workflow_call:
+    inputs:
+      release-tag:
+        description: "Onyx release tag to publish as the image tag, for example v5.3.0."
+        type: string
+        required: true
+      audited-digest:
+        description: Image digest from the successful release audit.
+        type: string
+        required: true
+      test-run:
+        description: Tag in the ephemeral ECR cache instead of Docker Hub.
+        type: boolean
+        required: false
+        default: false
+    secrets:
+      AWS_OIDC_ROLE_ARN:
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY_IMAGE: onyxdotapp/craft-fc-host-agent
+  AGENT_DIR: microvm
+
+jobs:
+  # Manual runs stage and audit the image here. Releases use the digest from deployment.yml.
+  build-audit:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release-tag == ''
+    uses: ./.github/workflows/build-ods-audit.yml
+    permissions:
+      contents: read
+    with:
+      ref: ${{ github.sha }}
+
+  build:
+    name: Build Sandbox Host Agent
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release-tag == ''
+    runs-on:
+      - runs-on
+      - runner=8cpu-linux-x64
+      - run-id=${{ github.run_id }}-sandbox-host-agent-build
+      - extras=ecr-cache
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check the manual version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ! [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Expected a numeric version such as 0.1.0."
+            exit 1
+          fi
+
+      - uses: ./.github/actions/setup-release-registry
+        with:
+          aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
+
+      - id: build
+        uses: ./.github/actions/build-sandbox-host-agent
+        with:
+          version: ${{ inputs.version }}
+
+  audit-gate:
+    name: Audit Sandbox Host Agent
+    needs: [build, build-audit]
+    runs-on:
+      - runs-on
+      - runner=8cpu-linux-x64
+      - run-id=${{ github.run_id }}-sandbox-host-agent-audit
+      - extras=ecr-cache
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-release-registry
+        with:
+          aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
+        with:
+          go-version-file: microvm/go.mod
+          cache: false
+
+      - uses: ./.github/actions/install-ods-audit
+        with:
+          artifact-id: ${{ needs.build-audit.outputs.artifact-id }}
+
+      - uses: ./.github/actions/audit-sandbox-host-agent
+        with:
+          digest: ${{ needs.build.outputs.digest }}
+
+  publish:
+    name: Publish Sandbox Host Agent
+    needs: [build, audit-gate]
+    if: >-
+      !cancelled() &&
+      ((inputs.release-tag != '' && needs.build.result == 'skipped' && needs.audit-gate.result == 'skipped') ||
+       (inputs.release-tag == '' && needs.build.result == 'success' && needs.audit-gate.result == 'success'))
+    runs-on:
+      - runs-on
+      - runner=8cpu-linux-x64
+      - run-id=${{ github.run_id }}-sandbox-host-agent-publish
+      - extras=ecr-cache
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      IMAGE_TAG: ${{ inputs.test-run && format('craft-fc-host-agent-{0}', inputs.release-tag) || inputs.release-tag || inputs.version }}
+      DIGEST: ${{ inputs.audited-digest || needs.build.outputs.digest }}
+      TEST_RUN: ${{ inputs.test-run }}
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check the release tag and audited digest
+        env:
+          RELEASE_TAG: ${{ inputs.release-tag }}
+        run: |
+          if [ "${TEST_RUN}" = "true" ]; then
+            if ! [[ "${RELEASE_TAG}" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]]; then
+              echo "::error::Expected a sanitized test-run tag."
+              exit 1
+            fi
+            if [ "${#IMAGE_TAG}" -gt 128 ]; then
+              echo "::error::Test-run image tag exceeds the 128-character Docker limit."
+              exit 1
+            fi
+          elif [[ -n "${RELEASE_TAG}" && ! "${RELEASE_TAG}" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?|nightly-latest-[0-9]{8})$ ]]; then
+            echo "::error::Expected an Onyx release or nightly tag."
+            exit 1
+          fi
+          if ! [[ "${DIGEST}" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "::error::Missing or invalid audited digest."
+            exit 1
+          fi
+
+      - uses: ./.github/actions/setup-release-registry
+        with:
+          aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
+
+      - name: Check the host agent and disk tools by digest
+        run: |
+          set -euo pipefail
+          repo="${REGISTRY_IMAGE}"
+          if [ "${TEST_RUN}" = "true" ]; then
+            repo="${RUNS_ON_ECR_CACHE:?Missing test registry}"
+          fi
+          docker pull --platform linux/amd64 "${repo}@${DIGEST}"
+          bash "${AGENT_DIR}/check-image.sh" "${repo}@${DIGEST}"
+
+      - name: Tag the checked image
+        run: |
+          set -euo pipefail
+          repo="${REGISTRY_IMAGE}"
+          if [ "${TEST_RUN}" = "true" ]; then
+            repo="${RUNS_ON_ECR_CACHE:?Missing test registry}"
+          fi
+          source .github/scripts/runtime-tags.sh
+          tag_sandbox_image "${repo}:${IMAGE_TAG}" "${DIGEST:?}"

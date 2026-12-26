@@ -101,7 +101,7 @@ def test_system_one_protocol(
         )
 
     with closing(httpx.Client(transport=httpx.MockTransport(handler))) as transport:
-        with patch("onyx.llm.decisions.client.httpx.Client", return_value=transport):
+        with patch("onyx.llm.decisions.client.SSRFGuardClient", return_value=transport):
             result = DecisionClient(
                 provider, "test-model", "test-key", extra_headers={"X-Onyx": "test"}
             ).decide(decision_request, flow=LLMFlow.MODEL_VALIDATION)
@@ -197,7 +197,7 @@ def test_array_protocol_preserves_refusals(
         )
 
     with closing(httpx.Client(transport=httpx.MockTransport(handler))) as transport:
-        with patch("onyx.llm.decisions.client.httpx.Client", return_value=transport):
+        with patch("onyx.llm.decisions.client.SSRFGuardClient", return_value=transport):
             result = DecisionClient(provider, "test-model", "test-key").decide(
                 decision_request, flow=LLMFlow.MODEL_VALIDATION
             )
@@ -234,7 +234,7 @@ def test_rejects_malformed_results(answers: list[dict[str, object]]) -> None:
     with closing(
         httpx.Client(transport=httpx.MockTransport(lambda _: response))
     ) as transport:
-        with patch("onyx.llm.decisions.client.httpx.Client", return_value=transport):
+        with patch("onyx.llm.decisions.client.SSRFGuardClient", return_value=transport):
             with pytest.raises(ValueError):
                 DecisionClient(DecisionProvider.OPENAI, "test", "test-key").decide(
                     DecisionRequest(
@@ -262,7 +262,7 @@ def test_propagates_http_failure(
     with closing(
         httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(status)))
     ) as transport:
-        with patch("onyx.llm.decisions.client.httpx.Client", return_value=transport):
+        with patch("onyx.llm.decisions.client.SSRFGuardClient", return_value=transport):
             with pytest.raises(httpx.HTTPStatusError):
                 DecisionClient(DecisionProvider.OPENAI, "test", "test-key").decide(
                     decision_request, flow=LLMFlow.MODEL_VALIDATION
@@ -270,7 +270,7 @@ def test_propagates_http_failure(
 
 
 def test_propagates_timeout(decision_request: DecisionRequest) -> None:
-    with patch("onyx.llm.decisions.client.httpx.Client") as client:
+    with patch("onyx.llm.decisions.client.SSRFGuardClient") as client:
         client.return_value.__enter__.return_value.post.side_effect = httpx.ReadTimeout(
             "timed out"
         )
@@ -278,7 +278,7 @@ def test_propagates_timeout(decision_request: DecisionRequest) -> None:
             DecisionClient(
                 DecisionProvider.OPENAI, "test", "test-key", timeout=7
             ).decide(decision_request, flow=LLMFlow.MODEL_VALIDATION)
-        client.assert_called_once_with(timeout=7)
+        assert client.call_args.kwargs == {"timeout": 7}
 
 
 def test_openrouter_custom_base_uses_alpha() -> None:
@@ -311,7 +311,7 @@ def test_gateway_custom_bases_use_versioned_decision_endpoint(api_base: str) -> 
         )
 
     with closing(httpx.Client(transport=httpx.MockTransport(handler))) as transport:
-        with patch("onyx.llm.decisions.client.httpx.Client", return_value=transport):
+        with patch("onyx.llm.decisions.client.SSRFGuardClient", return_value=transport):
             result = DecisionClient(
                 DecisionProvider.VERCEL_AI_GATEWAY,
                 "test-model",
@@ -347,7 +347,7 @@ def test_traces_respect_content_mode(mode: TraceContentMode) -> None:
         )
     ) as transport:
         with (
-            patch("onyx.llm.decisions.client.httpx.Client", return_value=transport),
+            patch("onyx.llm.decisions.client.SSRFGuardClient", return_value=transport),
             patch(
                 "onyx.tracing.llm_utils.generation_span", return_value=span
             ) as create_span,
@@ -414,7 +414,7 @@ def test_array_protocol_returns_distributions(
             )
         )
     ) as transport:
-        with patch("onyx.llm.decisions.client.httpx.Client", return_value=transport):
+        with patch("onyx.llm.decisions.client.SSRFGuardClient", return_value=transport):
             response = DecisionClient(provider, "test", "test-key").decide(
                 decision_request, flow=LLMFlow.MODEL_VALIDATION
             )
@@ -457,7 +457,7 @@ def test_rejects_invalid_distributions(probabilities: list[dict[str, object]]) -
             )
         )
     ) as transport:
-        with patch("onyx.llm.decisions.client.httpx.Client", return_value=transport):
+        with patch("onyx.llm.decisions.client.SSRFGuardClient", return_value=transport):
             with pytest.raises(ValueError):
                 DecisionClient(DecisionProvider.OPENAI, "test", "test-key").decide(
                     DecisionRequest(
@@ -500,7 +500,7 @@ def test_rejects_malformed_score_legend(legend: dict[str, str]) -> None:
             )
         )
     ) as transport:
-        with patch("onyx.llm.decisions.client.httpx.Client", return_value=transport):
+        with patch("onyx.llm.decisions.client.SSRFGuardClient", return_value=transport):
             with pytest.raises(ValueError, match="legend must match"):
                 DecisionClient(DecisionProvider.TYPESAFE, "test", "test-key").decide(
                     DecisionRequest(

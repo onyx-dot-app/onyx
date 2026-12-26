@@ -2,11 +2,12 @@ import { getDomain } from "@/lib/redirectSS";
 import { buildUrl } from "@/lib/utilsSS";
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import {
-  CRAFT_OAUTH_COOKIE_NAME,
-  CRAFT_APPS_PATH,
-} from "@/app/craft/v1/constants";
 import { processCookies } from "@/lib/users/svcSS";
+import { validateInternalRedirect } from "@/lib/auth/utils";
+import {
+  CONNECTOR_RETURN_PARAM,
+  connectorReturnCookieName,
+} from "@/lib/constants";
 
 export const GET = async (
   request: NextRequest,
@@ -28,27 +29,17 @@ export const GET = async (
     },
   });
 
-  if (!response.ok) {
-    return NextResponse.redirect(
-      new URL(
-        `/admin/connectors/${connector}?message=oauth_failed`,
-        getDomain(request)
-      )
-    );
-  }
-
-  // Check for build mode OAuth flag (redirects back into Craft's Apps page)
-  const isBuildMode =
-    requestCookies.get(CRAFT_OAUTH_COOKIE_NAME)?.value === "true";
-  if (isBuildMode) {
-    const redirectResponse = NextResponse.redirect(
-      new URL(CRAFT_APPS_PATH, getDomain(request))
-    );
-    redirectResponse.cookies.delete(CRAFT_OAUTH_COOKIE_NAME);
-    return redirectResponse;
-  }
-
-  return NextResponse.redirect(
-    new URL(`/admin/connectors/${connector}`, getDomain(request))
+  // The add page the sign-in started from goes back to this page once the
+  // connector is added.
+  const back = new URL(`/admin/connectors/${connector}`, getDomain(request));
+  if (!response.ok) back.searchParams.set("message", "oauth_failed");
+  const returnCookie = connectorReturnCookieName(connector);
+  const returnTo = validateInternalRedirect(
+    request.cookies.get(returnCookie)?.value
   );
+  if (returnTo) back.searchParams.set(CONNECTOR_RETURN_PARAM, returnTo);
+
+  const redirect = NextResponse.redirect(back);
+  redirect.cookies.delete(returnCookie);
+  return redirect;
 };

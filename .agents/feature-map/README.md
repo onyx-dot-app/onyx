@@ -39,6 +39,7 @@ This file is the only full statement of the map's rules. Other files link here.
 | [PATHS.md](PATHS.md) | Code path to component. The only record of ownership. |
 | [VERIFYING.md](VERIFYING.md) | How to review a PR with this map, and the shared test commands. |
 | [GLOSSARY.md](GLOSSARY.md) | Domain words and the words Onyx overloads. |
+| [TECH-DEBT.md](TECH-DEBT.md) | The register of temporary shapes and planned removals, each with what ends it. |
 | [components/](components/) | One document per component. A family of small components can share a subdirectory, such as the per-connector documents. Component names are unique across all directories. |
 
 ## Components
@@ -145,8 +146,16 @@ minute by opening one file, leave it to the code.
   example "`token_budget` is stored in thousands".
 - Exact counts and closed lists ("the twelve connectors that…"). They go stale
   with the next addition. Say how to find the current set.
+- A claim about all cases ("every caller", "always", "nothing else does X") with
+  no support. Name the cases you checked, or cite the `path:symbol` that
+  enforces the claim.
+- Limits, sizes and timeouts as numbers. Name the constant, for example
+  `tools/tool_implementations/code_mode/store.py:MAX_COMMITTED_BYTES`, and do
+  not restate its value.
 - UI layout, copy or styling, such as focus order, icons, colours or widths.
-- Step-by-step walkthroughs of one function.
+- Step-by-step walkthroughs of one function, or a paraphrase of its branches,
+  such as packet order or the result shapes that a parser accepts. Cite the
+  function.
 - History: PR numbers, migration history, and words such as "legacy", "now",
   "no longer" and "currently". State what is true at the verified commit, and
   leave history to git. The check fails only on PR numbers.
@@ -207,6 +216,11 @@ Update a document in the same PR when your change alters a contract, a trap, an
 ownership boundary or a flow that crosses components. Most changes alter none of
 these and need no update.
 
+Before you push a PR that changes cited code or the map, run
+`python3 .agents/feature-map/stale_docs.py --pr <base branch>` and recheck each
+section and key that it lists. The Stop hook checks one turn; this command checks
+the whole PR.
+
 ### Editing judgment
 
 Judge an edit by what a future agent needs, not by what the change did. Read
@@ -226,6 +240,9 @@ rewrite untouched parts, and do not add text only because the brief named the
 document. Rewrite a whole document only in a deliberate verify pass, the one that
 updates **Verified against**. **Known issues** holds real gaps, not rules that
 did not fit elsewhere.
+
+A change that leaves a temporary shape or a planned removal adds an entry to
+[TECH-DEBT.md](TECH-DEBT.md). The PR that pays it off deletes the entry.
 
 When you update a document:
 - Edit or delete the text that is wrong. Do not add a paragraph about your
@@ -293,6 +310,14 @@ only its edits), and the questions in "Editing judgment".
 The agent decides while it still knows what it changed; usually the answer is no
 update. `stale_docs.py --cited <files>` prints the contracts, recipes and
 documents that cite the files.
+
+`stale_docs.py --pr [<branch>]` lists the sections and keys that cite code the
+whole PR changed. It measures from the merge base with `<branch>`
+(`origin/main` by default; in a stack, the PR's base branch). It uses the same
+symbol matching as the brief. It also lists the documents that the PR edited,
+first, because they hold the claims that the PR wrote. It names at most
+`.agents/feature-map/stale_docs.py:MAX_PR_DOCUMENTS`
+documents and always exits 0.
 
 The check catches broken references. It cannot tell when a description is wrong
 while every reference still resolves. That is why the Verified-against line and

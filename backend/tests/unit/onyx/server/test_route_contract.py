@@ -17,6 +17,7 @@ import importlib
 import inspect
 import json
 import os
+import re
 import textwrap
 import types
 from collections.abc import Callable, Iterator
@@ -35,8 +36,9 @@ from onyx.auth.permissions import require_permission
 from onyx.auth.scoped_permissions import assert_global
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
-from onyx.db.mcp import update_mcp_server__no_commit
+from onyx.db.integration_connection import delete_connection__no_commit
 from onyx.db.models import User
+from onyx.server.query_and_chat.dev_examples import router as dev_chat_router
 
 _HERE = Path(__file__).parent
 MANIFEST_PATH = _HERE / "route_contract_manifest.json"
@@ -66,12 +68,8 @@ GATE2_HELPERS: frozenset[str] = frozenset(
         "onyx.db.credentials:fetch_editable_credential_ids",
         "onyx.db.persona:can_edit_persona",
         "onyx.db.persona:persona_edit_within_scope",
-        "onyx.db.tools:can_manage_mcp_server",
-        "onyx.db.tools:can_manage_tool",
-        "onyx.db.tools:can_manage_own_tool",
-        "onyx.server.features.mcp.api:_ensure_mcp_server_owner_or_admin",
-        "onyx.server.features.mcp.api:_ensure_mcp_server_viewable",
-        "onyx.server.features.oauth_config.api:_assert_can_manage_oauth_config",
+        "onyx.integrations.service:manages_integration",
+        "onyx.integrations.service:managed_integration_ids",
     }
 )
 
@@ -99,14 +97,17 @@ class RouteInfo:
 _AUTH_DEPENDENCY_NAMES: frozenset[str] = frozenset(
     {
         "bind_craft_session",
+        "control_plane_decommission_dep",
         "control_plane_dep",
         "current_chat_accessible_user",
         "current_cloud_superuser",
         "current_limited_user",
         "current_user",
         "current_user_dependency",
+        "current_user_from_extension_token",
         "current_user_from_websocket",
         "current_user_from_websocket_cookie",
+        "current_user_from_websocket_cookie_or_token",
         "current_user_with_expired_token",
         "get_license_payload",
         "get_license_payload_allow_expired",
@@ -276,6 +277,8 @@ def get_write_violations(app: FastAPI) -> set[str]:
 @pytest.fixture(scope="module")
 def app() -> Iterator[FastAPI]:
     # onyx.main must load before ee.onyx.main, or the import is circular.
+    from onyx.db.seeding import environment
+
     onyx_main = importlib.import_module("onyx.main")
     ee_main = importlib.import_module("ee.onyx.main")
 
@@ -287,6 +290,7 @@ def app() -> Iterator[FastAPI]:
         mp.setattr(onyx_main, "OAUTH_CLIENT_SECRET", "route-contract-value")
         mp.setattr(onyx_main, "OAUTH_PROVIDER_SETTINGS", MagicMock())
         mp.setattr(onyx_main, "ENABLE_PUBLIC_DOCS", False)
+        mp.setattr(environment, "LOCAL_SEEDING", False)
         mp.setattr(onyx_main, "APP_API_PREFIX", "")
         yield ee_main.get_application()
 
@@ -342,6 +346,16 @@ def test_allow_scope_handlers_reach_a_gate2_helper(app: FastAPI) -> None:
     )
 
 
+def test_dev_chat_routes() -> None:
+    app = FastAPI()
+    app.include_router(dev_chat_router, prefix="/chat")
+    manifest = build_manifest(app)
+    assert manifest["GET /chat/dev/workspace"] == "write:chat"
+    assert manifest["POST /chat/dev/workspace"] == "write:chat"
+    assert not any("/dev/chats" in endpoint for endpoint in manifest)
+    assert not get_write_violations(app)
+
+
 def test_get_handlers_do_not_write(app: FastAPI) -> None:
     _assert_matches_baseline(
         get_write_violations(app),
@@ -384,7 +398,7 @@ def _dummy_app() -> FastAPI:
         _user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
         db_session: Session = Depends(get_session),
     ) -> None:
-        update_mcp_server__no_commit(server_id=1, db_session=db_session)
+        delete_connection__no_commit(db_session, 1, None)
 
     app = FastAPI()
     app.include_router(router)
@@ -404,3 +418,13 @@ def test_checks_flag_a_violating_route() -> None:
         "GET /read-that-commits": "basic",
         "GET /read-that-calls-a-writer": "basic",
     }
+
+
+def test_path_templates_differ_by_more_than_parameter_names(app: FastAPI) -> None:
+    """OpenAPI forbids two templates for one URL, such as `/x/{a}` and `/x/{b}`."""
+    templates: dict[str, set[str]] = {}
+    for route in iter_routes(app):
+        templates.setdefault(re.sub(r"\{[^}]*\}", "{}", route.path), set()).add(
+            route.path
+        )
+    assert {shape: paths for shape, paths in templates.items() if len(paths) > 1} == {}

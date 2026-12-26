@@ -183,7 +183,6 @@ function countStates(
 ): Record<DraftCheckStateKind, number> {
   const counts = { ...NO_CHECKS };
   for (const check of checks) counts[check.state] += 1;
-  // A run that broke will not finish its open checks.
   if (broken) {
     counts.pending = 0;
     counts.running = 0;
@@ -194,7 +193,9 @@ function countStates(
 function formAccessType(values: Record<string, unknown>): AccessType {
   const formValue: unknown = values.access_type;
   const accessType: AccessType =
-    formValue === "private" || formValue === "sync" ? formValue : "public";
+    formValue === "private" || formValue === "sync" || formValue === "personal"
+      ? formValue
+      : "public";
   return toWireAccess(accessType, {
     restrict_access_to_groups: values.restrict_access_to_groups === true,
     restriction_group_ids: Array.isArray(values.restriction_group_ids)
@@ -323,7 +324,6 @@ export function useConnectorChecks({
     return JSON.stringify([credentialKey, boundValues]);
   }, [source, configuration, values, credentialKey]);
   const accessType: AccessType = formAccessType(values);
-  // The whole form a run checks: what Create's result is valid for.
   const formKey: string = useMemo(
     () => JSON.stringify([accessType, formState]),
     [accessType, formState]
@@ -359,7 +359,6 @@ export function useConnectorChecks({
       shouldRetryOnError: false,
     }
   );
-  // Polling broke while the run still read as running.
   const runLost: boolean =
     runId !== null &&
     runError !== undefined &&
@@ -487,7 +486,6 @@ export function useConnectorChecks({
 
   // Results count only for the credential and bound fields they ran with.
   const current: boolean = !!session && session.ranWith === bindingKey;
-  // A superseded snapshot belongs to an older run.
   const snapshot: DraftCheckRunSnapshot | null =
     current && run && run.run_id === runId && run.status !== "superseded"
       ? run
@@ -634,7 +632,6 @@ export function useConnectorChecks({
           (check.state === "pending" || check.state === "waiting")
       );
       actionInFlight.current = true;
-      // Either way it starts now, ahead of any check the new run redoes.
       void start(
         "none",
         queued
@@ -860,6 +857,12 @@ export function useConnectorChecksProgress(
   const neutral = ring?.neutral;
   const rest = ring?.rest;
   const showRing: boolean = ring !== null;
+  const suffix =
+    counted === 0
+      ? undefined
+      : complete === counted
+        ? t("titleTotal", { total: counted })
+        : t("titleCount", { complete, total: counted });
   const icon = useMemo<IconFunctionComponent>(
     () =>
       showRing
@@ -878,12 +881,7 @@ export function useConnectorChecksProgress(
   );
   return {
     icon: end === null ? icon : END_ICONS[end],
-    suffix:
-      counted === 0
-        ? undefined
-        : complete === counted
-          ? t("titleTotal", { total: counted })
-          : t("titleCount", { complete, total: counted }),
+    suffix,
   };
 }
 

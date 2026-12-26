@@ -1,6 +1,6 @@
 "use client";
 
-import { OverflowText, Text } from "@opal/components";
+import { Text } from "@opal/components";
 import React from "react";
 import { useTranslations } from "next-intl";
 import type { Components } from "react-markdown";
@@ -102,7 +102,6 @@ function PreviewChat({
 }) {
   return (
     <div className="flex flex-col h-60 relative bg-background-tint-01 rounded-12 shadow-box-00">
-      {/* Header */}
       <div className="flex justify-center w-full">
         <div className="flex w-full max-w-[300px] justify-center">
           <div
@@ -124,27 +123,22 @@ function PreviewChat({
         </div>
       </div>
 
-      {/* Main Content */}
       <div className="flex flex-1 flex-col gap-2 items-center justify-end max-w-[300px] w-full px-3 py-0 mx-auto">
-        {/* User message bubble (right side) */}
         <div className="flex flex-col items-end w-full">
           <div className="bg-background-tint-02 flex flex-col items-start px-2.5 py-2 rounded-es-[10px] rounded-ss-[10px] rounded-se-[10px]">
             <div className="bg-background-neutral-03 h-1.5 rounded-04 w-20" />
           </div>
         </div>
 
-        {/* AI response bubble (left side) */}
         <div className="flex flex-col gap-1.5 items-start ps-2 pe-16 py-2 w-full">
           <div className="bg-background-neutral-03 h-1.5 rounded-04 w-full" />
           <div className="bg-background-neutral-03 h-1.5 rounded-04 w-full" />
           <div className="bg-background-neutral-03 h-1.5 rounded-04 w-12" />
         </div>
 
-        {/* Input field */}
         <InputPreview />
       </div>
 
-      {/* Footer */}
       <div className="flex flex-col items-center justify-end w-full">
         <div className="flex w-full max-w-[300px] justify-center">
           <div
@@ -186,7 +180,6 @@ function PreviewStart({
 }: PreviewProps) {
   return (
     <div className="flex h-60 rounded-12 shadow-box-00 bg-background-tint-01 relative">
-      {/* Sidebar */}
       <div className="flex w-24 h-full bg-background-tint-02 rounded-s-12 p-1 justify-start">
         <div className="flex flex-col h-fit w-full justify-start">
           <div
@@ -200,21 +193,21 @@ function PreviewStart({
             )}
             {(logoDisplayStyle === "logo_and_name" ||
               logoDisplayStyle === "name_only") && (
-              <OverflowText
+              <Text
+                maxLines={1}
+                overflowTooltip
                 as="p"
                 textPosition="text-start"
                 font="main-ui-action"
                 color="text-04"
               >
                 {applicationDisplayName || "Onyx"}
-              </OverflowText>
+              </Text>
             )}
           </div>
         </div>
       </div>
-      {/* Chat */}
       <div className="flex flex-col flex-1 h-full">
-        {/* Chat Body */}
         <div className="flex flex-col flex-1 h-full items-center justify-center px-3">
           <div className="flex w-full max-w-[300px] flex-col items-center justify-center">
             <div
@@ -226,7 +219,7 @@ function PreviewStart({
               <PreviewLogo logoSrc={logoSrc} size={18} />
               <div className="max-w-[260px]">
                 <Text
-                  font="heading-h3"
+                  font="heading-section"
                   color="text-04"
                   wordWrap="wrap-break-word"
                 >
@@ -237,7 +230,6 @@ function PreviewStart({
             <InputPreview />
           </div>
         </div>
-        {/* Chat Footer */}
         <div className="flex flex-col items-center justify-end w-full">
           <div className="flex w-full max-w-[300px] justify-center">
             <div

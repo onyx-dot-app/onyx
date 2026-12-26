@@ -250,7 +250,6 @@ def _no_records_error() -> NothingToCheckError:
     )
 
 
-# A sample record and its type.
 _Sample = tuple[HubSpotObjectType, HubSpotRecord]
 
 
@@ -353,7 +352,6 @@ class _TokenCheck(_HubSpotCheck):
                 description=_SIGN_IN_TIMEOUT_TEXT.description,
             ) from error
         except ValueError as error:
-            # A body that is not HubSpot's portal info, e.g. a proxy page.
             raise UnexpectedValidationError(
                 f"HubSpot's answer to the sign-in is not portal info: {error}",
                 summary=_UNEXPECTED_ROW.summary,

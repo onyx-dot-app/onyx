@@ -13,8 +13,6 @@ from office365.runtime.http.request_options import RequestOptions
 from office365.runtime.queries.client_query import ClientQuery
 
 from onyx.access.models import ExternalAccess
-from onyx.access.utils import build_ext_group_name_for_onyx
-from onyx.configs.constants import DocumentSource
 from onyx.connectors.interfaces import SecondsSinceUnixEpoch
 from onyx.connectors.microsoft_utils.drive_delta import (
     SHAREPOINT_IDS_PROPERTY,
@@ -26,6 +24,7 @@ from onyx.connectors.microsoft_utils.graph_client import (
     backoff_seconds,
     sleep_and_retry,
 )
+from onyx.connectors.microsoft_utils.request_pacer import sdk_client_pacer
 from onyx.connectors.teams.models import (
     ChannelLibrary,
     ChannelMember,
@@ -146,6 +145,11 @@ def request_with_retry(
         # Transient Graph errors (rate limits + 5xx gateway/server hiccups) are
         # retried with backoff; any other status is surfaced immediately.
         if response.status_code in GRAPH_API_RETRYABLE_STATUSES:
+            pacer = sdk_client_pacer(graph_client)
+            if pacer is not None:
+                pacer.report_response(
+                    response.status_code, response.headers.get("Retry-After")
+                )
             cooldown = backoff_seconds(
                 attempt=retry_number,
                 retry_after=response.headers.get("Retry-After"),
@@ -219,7 +223,6 @@ def iter_values(
         url = next_page_url(graph_client, json_response, url)
 
 
-# The most ids Graph names in one getByIds request.
 USER_LOOKUP_BATCH_SIZE = 1000
 USER_LOOKUP_URL = "directoryObjects/getByIds?$select=id,userPrincipalName"
 
@@ -313,28 +316,14 @@ def channel_group_id(channel: ChannelRef) -> str:
     return f"channel-members:{channel.id}"
 
 
-def source_group_ids(group_ids: set[str], for_indexing: bool) -> set[str]:
-    """Group ids as a document carries them. Indexing stores what it is handed,
-    so it needs the source prefix the group sync saves groups under. The
-    permission sync adds that prefix itself, and a second one matches no group."""
-    if not for_indexing:
-        return group_ids
-    return {
-        build_ext_group_name_for_onyx(group_id, DocumentSource.TEAMS)
-        for group_id in group_ids
-    }
-
-
-def channel_access(channel: ChannelRef, for_indexing: bool) -> ExternalAccess:
+def channel_access(channel: ChannelRef) -> ExternalAccess:
     """A channel is readable by its members and no one else, so no channel is
     ever public. The document names the group and the group sync names the
     people: a team of thousands would otherwise put every email on every
     thread, and a join or a leave would rewrite them all."""
     return ExternalAccess(
         external_user_emails=set(),
-        external_user_group_ids=source_group_ids(
-            {channel_group_id(channel)}, for_indexing
-        ),
+        external_user_group_ids={channel_group_id(channel)},
         is_public=False,
     )
 
@@ -368,7 +357,6 @@ def fetch_channel_member_emails(
     return list(dict.fromkeys(emails))
 
 
-# The largest page Graph serves for channel messages.
 MESSAGE_PAGE_SIZE = 50
 
 
@@ -468,8 +456,6 @@ def fetch_messages(
         yield Message(**_sanitize_message_user_display_name(value))
 
 
-# Graph answers a drive's identity under this key, with a capital P, while
-# drive items and lists answer under SHAREPOINT_IDS_PROPERTY.
 DRIVE_SHAREPOINT_IDS_PROPERTY: str = "sharePointIds"
 
 
@@ -516,9 +502,6 @@ def resolve_channel_library(
     )
 
 
-# An image pasted into a message is hosted content, and its img tag points at
-# the Graph route that serves the bytes. Images linked from elsewhere carry no
-# such route and are left out.
 _HOSTED_CONTENT_PATH = re.compile(r"/hostedContents/[^/?#]+/\$value$")
 
 

@@ -102,7 +102,6 @@ class _Harness:
 def harness(monkeypatch: pytest.MonkeyPatch) -> Generator[_Harness, None, None]:
     harness = _Harness(monkeypatch)
     yield harness
-    # Ends the abandoned probe threads.
     for release in harness.slow.values():
         release.set()
 
@@ -143,7 +142,6 @@ def test_named_checks_run_on_the_proposed_config_without_writes(
 
     result = _validate(db_session, slack_pair)
 
-    # A failed required check is returned, not raised.
     assert result.validation_error is None
     assert {r.check_id: r.status for r in result.check_results} == {
         _TOKEN: CapabilityCheckStatus.PASSED,
@@ -241,7 +239,7 @@ def test_a_construction_error_is_returned_before_the_checks(
 def test_sources_without_pairing_validation_pass(
     db_session: Session, harness: _Harness, slack_pair: ConnectorCredentialPair
 ) -> None:
-    result = _validate(db_session, slack_pair, source=DocumentSource.MOCK_CONNECTOR)
+    result = _validate(db_session, slack_pair, source=DocumentSource.INGESTION_API)
 
     assert result == ProposedPairingValidation()
     assert harness.configs == []

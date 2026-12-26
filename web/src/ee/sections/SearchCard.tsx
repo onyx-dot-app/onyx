@@ -1,14 +1,14 @@
 "use client";
 
-import { OverflowText, Text } from "@opal/components";
+import { Section } from "@opal/layouts";
+import { Badge, Text } from "@opal/components";
 import { SearchDocWithContent } from "@/lib/search/types";
 import { SourceIcon } from "@/components/SourceIcon";
-import { WebResultIcon } from "@/components/WebResultIcon";
-import Chip from "@/refresh-components/Chip";
+import { WebResultIcon } from "@/refresh-components/WebResultIcon";
 import { buildDocumentSummaryDisplay } from "@/components/search/DocumentDisplay";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { MinimalOnyxDocument } from "@/lib/search/types";
-import { Section } from "@/layouts/general-layouts";
+import { hasDocumentPreview } from "@/lib/search/utils";
 import { Interactive } from "@opal/core";
 import { richNodes } from "@opal/utils";
 import { timeAgo } from "@opal/time";
@@ -43,9 +43,13 @@ export default function SearchCard({
       window.open(document.link, "_blank", "noopener,noreferrer");
       return;
     }
+    if (!hasDocumentPreview(document)) {
+      return;
+    }
     onDocumentClick({
       document_id: document.document_id,
       semantic_identifier: document.semantic_identifier,
+      file_id: document.file_id,
     });
   }
 
@@ -60,7 +64,6 @@ export default function SearchCard({
     <Interactive.Stateless onClick={handleClick} prominence="secondary">
       <Interactive.Container size="fit" width="full">
         <Section alignItems="start" gap={0} padding={1}>
-          {/* Title Row */}
           <Section
             flexDirection="row"
             justifyContent="start"
@@ -73,29 +76,29 @@ export default function SearchCard({
               <SourceIcon sourceType={document.source_type} iconSize={16} />
             )}
 
-            <OverflowText
+            <Text
+              maxLines={1}
+              overflowTooltip
               as="p"
               textPosition="text-start"
               font="main-ui-action"
               color="text-05"
             >
               {document.semantic_identifier}
-            </OverflowText>
+            </Text>
           </Section>
 
-          {/* Body Row */}
           <div className="px-1 pb-1">
             <Section alignItems="start" gap={1}>
-              {/* Metadata */}
               <Section flexDirection="row" justifyContent="start" gap={1}>
                 {(document.primary_owners ?? []).map((owner, index) => (
-                  <Chip key={index}>{owner}</Chip>
+                  <Badge key={index} title={owner} />
                 ))}
                 {document.metadata?.tags &&
                   (Array.isArray(document.metadata.tags)
                     ? document.metadata.tags
                     : [document.metadata.tags]
-                  ).map((tag, index) => <Chip key={index}>{tag}</Chip>)}
+                  ).map((tag, index) => <Badge key={index} title={tag} />)}
                 {document.updated_at &&
                   !isNaN(new Date(document.updated_at).getTime()) && (
                     <Text font="secondary-body" color="text-02">
@@ -104,7 +107,6 @@ export default function SearchCard({
                   )}
               </Section>
 
-              {/* Blurb */}
               {content && (
                 <Text font="secondary-body" color="text-03">
                   {richNodes(content)}

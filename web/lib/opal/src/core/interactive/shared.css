@@ -1,7 +1,5 @@
 @reference "#reference.css";
 
-/* Interactive — shared base classes for stateless + stateful primitives */
-
 /* Register --interactive-foreground as a <color> so the browser can
    interpolate it directly on the parent. Children just read the variable
    with no independent transitions — guaranteeing perfect sync. */
@@ -17,13 +15,11 @@
   initial-value: transparent;
 }
 
-/* Shared timing tokens — used by .interactive and other surfaces (e.g. table rows) */
 :root {
   --interactive-duration: var(--duration-interactive);
   --interactive-easing: ease-in-out;
 }
 
-/* Base interactive surface — sets color directly so all descendants inherit. */
 .interactive {
   @apply cursor-pointer select-none;
   color: var(--interactive-foreground);
@@ -38,7 +34,6 @@
   @apply cursor-not-allowed;
 }
 
-/* Container — structural box */
 .interactive-container {
   @apply flex shrink-0 items-center justify-center overflow-clip;
 }
@@ -46,8 +41,6 @@
   @apply border;
 }
 
-/* Icon foreground — reads from --interactive-foreground-icon, which may differ
-   from --interactive-foreground (e.g. muted icons beside normal text). */
 .interactive-foreground-icon {
   color: var(--interactive-foreground-icon);
 }

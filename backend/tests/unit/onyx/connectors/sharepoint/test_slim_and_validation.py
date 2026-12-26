@@ -4,17 +4,20 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from onyx.connectors.microsoft_utils.drive_items import DriveItemData
 from onyx.connectors.microsoft_utils.graph_errors import MicrosoftGraphError
+from onyx.connectors.microsoft_utils.sharepoint_access import SharepointPermissionCache
 from onyx.connectors.models import ExternalAccess, SlimDocument
 from onyx.connectors.sharepoint.connector import (
     FetchedDriveItem,
     SharepointConnector,
+    SiteDescriptor,
     SiteDrive,
     _convert_sitepage_to_document,
     _convert_sitepage_to_slim_document,
 )
-from onyx.connectors.sharepoint.connector_utils import SharepointPermissionCache
 from tests.unit.onyx.connectors.sharepoint.sharepoint_gateway_fakes import (
     connector_with_gateway,
     fake_gateway,
@@ -257,9 +260,117 @@ def test_fetch_site_pages_runtime_error_does_not_crash_slim_run(
         if isinstance(doc, SlimDocument)
     ]
 
-    # Good site's page survives; bad site is silently skipped (slim retrieval
-    # can't yield ConnectorFailure).
+    # Good site's page survives; perm sync skips the bad site.
     assert [d.id for d in slim_results] == ["g1"]
+
+
+@patch("onyx.connectors.sharepoint.connector.SharepointConnector._fetch_site_pages")
+@patch("onyx.connectors.sharepoint.connector.SharepointConnector._fetch_driveitems")
+@patch("onyx.connectors.sharepoint.connector.SharepointConnector.fetch_sites")
+def test_prune_listing_raises_when_site_pages_fail(
+    mock_fetch_sites: MagicMock,
+    mock_fetch_driveitems: MagicMock,
+    mock_fetch_site_pages: MagicMock,
+) -> None:
+    """The prune listing must not omit a site's pages when their fetch
+    fails, or the prune deletes every page of that site."""
+    connector = _make_connector()
+    connector.include_site_documents = False
+    connector.include_site_pages = True
+
+    site = MagicMock()
+    site.url = SITE_URL
+    mock_fetch_sites.return_value = [site]
+    mock_fetch_driveitems.return_value = iter([])
+    mock_fetch_site_pages.side_effect = MicrosoftGraphError(503, "unavailable", "x")
+
+    with pytest.raises(MicrosoftGraphError):
+        list(connector.retrieve_all_slim_docs())
+
+
+@patch("onyx.connectors.sharepoint.connector.SharepointConnector._fetch_site_pages")
+@patch("onyx.connectors.sharepoint.connector.SharepointConnector._fetch_driveitems")
+@patch("onyx.connectors.sharepoint.connector.SharepointConnector.fetch_sites")
+def test_prune_listing_skips_site_pages_that_graph_refuses_for_good(
+    mock_fetch_sites: MagicMock,
+    mock_fetch_driveitems: MagicMock,
+    mock_fetch_site_pages: MagicMock,
+) -> None:
+    """A site without a pages library, or with pages refused for good, must
+    not stop the prune of every other site."""
+    connector = _make_connector()
+    connector.include_site_documents = False
+    connector.include_site_pages = True
+
+    site = MagicMock()
+    site.url = SITE_URL
+    mock_fetch_sites.return_value = [site]
+    mock_fetch_driveitems.return_value = iter([])
+    mock_fetch_site_pages.side_effect = MicrosoftGraphError(404, "itemNotFound", "x")
+
+    assert [
+        doc
+        for batch in connector.retrieve_all_slim_docs()
+        for doc in batch
+        if isinstance(doc, SlimDocument)
+    ] == []
+
+
+def _drive_listing_connector(drive_name: str | None) -> SharepointConnector:
+    connector = _make_connector()
+    connector.include_site_documents = True
+    connector.include_site_pages = False
+    connector.site_descriptors = [
+        SiteDescriptor(url=SITE_URL, drive_name=drive_name, folder_path=None)
+    ]
+    return connector
+
+
+@patch("onyx.connectors.sharepoint.connector.SharepointConnector._list_drives_for_site")
+def test_prune_listing_skips_a_site_that_graph_refuses_for_good(
+    mock_list_drives: MagicMock,
+) -> None:
+    """A site that Graph refuses for good was unshared or locked, so the prune
+    listing omits it and the prune deletes its files. Perm sync skips it too."""
+    mock_list_drives.side_effect = MicrosoftGraphError(403, "accessDenied", "x")
+
+    perm_sync_docs = [
+        doc
+        for batch in _drive_listing_connector(None).retrieve_all_slim_docs_perm_sync()
+        for doc in batch
+        if isinstance(doc, SlimDocument)
+    ]
+    assert perm_sync_docs == []
+
+    prune_docs = [
+        doc
+        for batch in _drive_listing_connector(None).retrieve_all_slim_docs()
+        for doc in batch
+        if isinstance(doc, SlimDocument)
+    ]
+    assert prune_docs == []
+
+
+@patch("onyx.connectors.sharepoint.connector.SharepointConnector._list_drives_for_site")
+def test_prune_listing_raises_when_a_site_listing_fails_for_now(
+    mock_list_drives: MagicMock,
+) -> None:
+    """A temporary Graph error leaves the site's files out of the listing
+    while they still exist, so the prune listing raises."""
+    mock_list_drives.side_effect = MicrosoftGraphError(503, "unavailable", "x")
+
+    with pytest.raises(MicrosoftGraphError):
+        list(_drive_listing_connector(None).retrieve_all_slim_docs())
+
+
+@patch("onyx.connectors.sharepoint.connector.SharepointConnector._list_drives_for_site")
+def test_prune_listing_raises_when_the_configured_drive_is_missing(
+    mock_list_drives: MagicMock,
+) -> None:
+    mock_list_drives.return_value = []
+
+    with pytest.raises(RuntimeError, match="not found"):
+        list(_drive_listing_connector("Docs").retrieve_all_slim_docs())
 
 
 # ---------------------------------------------------------------------------

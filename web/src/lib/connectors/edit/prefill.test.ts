@@ -32,7 +32,6 @@ function githubPair(
       refresh_freq: 1800,
       prune_freq: 86400,
       check_freq: null,
-      // The API sends a naive UTC string.
       indexing_start: null,
       access_type: "public",
       credential_ids: [CREDENTIAL_ID],
@@ -76,6 +75,7 @@ function githubPair(
     pending_backfills: [],
     has_named_checks: false,
     indexing_hold: null,
+    queue_position: null,
     ...overrides,
   };
 }

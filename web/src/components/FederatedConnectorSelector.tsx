@@ -143,13 +143,12 @@ export const FederatedConnectorSelector = ({
       <Dropdown open={open} onOpenChange={setOpen}>
         <Dropdown.Trigger asChild typeIn behavior="open">
           <InputTypeIn
-            searchIcon
+            icon="search"
             placeholder={effectivePlaceholder}
             value={searchQuery}
             variant={isInputDisabled ? "disabled" : undefined}
             onChange={(e) => {
               setSearchQuery(e.target.value);
-              // Typing opens the list, as a type-in does.
               setOpen(true);
             }}
           />

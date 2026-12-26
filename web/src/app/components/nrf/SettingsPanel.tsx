@@ -6,11 +6,11 @@ import { SvgX, SvgSettings, SvgSun, SvgMoon, SvgCheck } from "@opal/icons";
 import { Button } from "@opal/components";
 import { cn } from "@opal/utils";
 import { useUser } from "@/providers/UserProvider";
+import { useAppearancePreferences } from "@/lib/appearance/hooks";
 import { useTheme } from "next-themes";
 import {
   CHAT_BACKGROUND_OPTIONS,
   CHAT_BACKGROUND_NONE,
-  ChatBackgroundOption,
 } from "@/lib/constants/chatBackgrounds";
 import { ThemePreference } from "@/lib/types";
 import { useTranslations } from "next-intl";
@@ -86,7 +86,7 @@ const BackgroundThumbnail = ({
       />
       {isSelected && (
         <div className="absolute top-2 end-2 w-5 h-5 rounded-full bg-theme-primary-05 flex items-center justify-center">
-          <SvgCheck className="w-3 h-3 stroke-text-inverted-05" />
+          <SvgCheck className="w-3 h-3 stroke-theme-primary-foreground" />
         </div>
       )}
     </button>
@@ -114,38 +114,12 @@ export const SettingsPanel = ({
   const t = useTranslations("chat");
   const { appName } = useSettings();
   const { useOnyxAsNewTab } = useNRFPreferences();
-  const { theme, setTheme } = useTheme();
-  const { user, updateUserChatBackground, updateUserThemePreference } =
-    useUser();
+  const { theme } = useTheme();
+  const { chooseTheme, chooseChatBackground } = useAppearancePreferences();
+  const { user } = useUser();
 
   const currentBackgroundId = user?.preferences?.chat_background ?? "none";
   const isDark = theme === "dark";
-
-  const toggleTheme = async () => {
-    const nextTheme = isDark ? ThemePreference.LIGHT : ThemePreference.DARK;
-    setTheme(nextTheme);
-    try {
-      await updateUserThemePreference(nextTheme);
-    } catch {
-      // errors are already logged and state is rolled back via refreshUser
-      // inside updateUserThemePreference
-    }
-  };
-
-  const handleBackgroundChange = async (bg: ChatBackgroundOption) => {
-    try {
-      await updateUserChatBackground(
-        bg.id === CHAT_BACKGROUND_NONE ? null : bg.id
-      );
-      if (bg.theme) {
-        setTheme(bg.theme);
-        await updateUserThemePreference(bg.theme);
-      }
-    } catch {
-      // errors are already logged and state is rolled back via refreshUser
-      // inside the update functions
-    }
-  };
 
   return (
     <>
@@ -161,7 +135,6 @@ export const SettingsPanel = ({
         onClick={toggleSettings}
       />
 
-      {/* Settings panel */}
       <div
         className={cn(
           "fixed top-0 end-0 w-100 h-full z-50",
@@ -174,22 +147,24 @@ export const SettingsPanel = ({
             : "translate-x-full rtl:-translate-x-full"
         )}
       >
-        {/* Header */}
         <div className="sticky top-0 z-10 bg-linear-to-b from-background-tint-02 to-transparent pb-4">
           <div className="flex items-center justify-between px-6 pt-6 pb-2">
             <div className="flex items-center gap-3">
               <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-background-tint-02">
                 <SvgSettings className="w-5 h-5 stroke-text-03" />
               </div>
-              <Text font="heading-h3" color="text-04">
+              <Text font="heading-section" color="text-04">
                 {t("nrf.settingsPanel.header.title")}
               </Text>
             </div>
             <div className="flex items-center gap-3">
-              {/* Theme Toggle */}
               <Button
                 icon={isDark ? SvgMoon : SvgSun}
-                onClick={toggleTheme}
+                onClick={() =>
+                  void chooseTheme(
+                    isDark ? ThemePreference.LIGHT : ThemePreference.DARK
+                  )
+                }
                 prominence="tertiary"
                 tooltip={t("nrf.settingsPanel.themeToggle.tooltip", {
                   mode: isDark ? "light" : "dark",
@@ -206,7 +181,6 @@ export const SettingsPanel = ({
         </div>
 
         <div className="px-6 pb-8 flex flex-col gap-8">
-          {/* General Section */}
           <section className="flex flex-col gap-3">
             <div className="uppercase tracking-wider">
               <Text font="secondary-action" color="text-03">
@@ -225,7 +199,6 @@ export const SettingsPanel = ({
             </div>
           </section>
 
-          {/* Background Section */}
           <section className="flex flex-col gap-3">
             <div className="uppercase tracking-wider">
               <Text font="secondary-action" color="text-03">
@@ -240,7 +213,7 @@ export const SettingsPanel = ({
                   label={bgLabels[bg.id] ?? bg.label}
                   isNone={bg.src === CHAT_BACKGROUND_NONE}
                   isSelected={currentBackgroundId === bg.id}
-                  onClick={() => handleBackgroundChange(bg)}
+                  onClick={() => void chooseChatBackground(bg)}
                 />
               ))}
             </div>

@@ -16,8 +16,13 @@ import { BasicModalFooter, Modal } from "@opal/components";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 import { InputSingleSelect } from "@opal/components";
 import PasswordInputTypeInField from "@/refresh-components/form/PasswordInputTypeInField";
-import { Section } from "@/layouts/general-layouts";
-import { Content, ContentAction, InputVertical, toast } from "@opal/layouts";
+import {
+  Content,
+  ContentAction,
+  InputVertical,
+  toast,
+  Section,
+} from "@opal/layouts";
 import {
   createHook,
   updateHook,
@@ -38,10 +43,6 @@ import type {
   HookUpdateRequest,
 } from "@/ee/views/admin/HooksPage/interfaces";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface HookFormModalProps {
   onOpenChange: (open: boolean) => void;
   /** When provided, the modal is in edit mode for this hook. */
@@ -50,10 +51,6 @@ interface HookFormModalProps {
   spec?: HookPointMeta;
   onSuccess: (hook: HookResponse) => void;
 }
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 const MAX_TIMEOUT_SECONDS = 600;
 
@@ -154,10 +151,6 @@ function TimeoutField({ spec }: TimeoutFieldProps) {
     </InputVertical>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 export default function HookFormModal({
   onOpenChange,
@@ -287,21 +280,18 @@ export default function HookFormModal({
                 />
 
                 <Modal.Body>
-                  {/* Hook point section header */}
                   <ContentAction
-                    sizePreset="main-ui"
-                    variant="section"
+                    font="main-ui-action"
                     padding={0}
                     title={hookPointDisplayName}
                     description={pointDescription}
                     rightChildren={
                       <div className="flex flex-col items-end gap-1">
                         <Content
-                          sizePreset="secondary"
-                          variant="body"
+                          font="secondary-body"
                           icon={SvgShareWebhook}
                           title={t("form.hookPoint.label")}
-                          color="muted"
+                          titleColor="text-03"
                           width="fit"
                         />
                         {docsUrl && (

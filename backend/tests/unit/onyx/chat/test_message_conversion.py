@@ -34,49 +34,6 @@ from onyx.llm.well_known_providers.constants import (
 )
 from onyx.prompts.chat_prompts import IMAGE_DROP_REMINDER
 from onyx.prompts.constants import SYSTEM_REMINDER_TAG_CLOSE, SYSTEM_REMINDER_TAG_OPEN
-from onyx.utils.postgres_sanitization import sanitize_string
-
-
-class TestSanitizeLlmOutput:
-    """Tests for the sanitize_string function."""
-
-    def test_removes_null_bytes(self) -> None:
-        """Test that NULL bytes are removed from strings."""
-        assert sanitize_string("hello\x00world") == "helloworld"
-        assert sanitize_string("\x00start") == "start"
-        assert sanitize_string("end\x00") == "end"
-        assert sanitize_string("\x00\x00\x00") == ""
-
-    def test_removes_surrogates(self) -> None:
-        """Test that UTF-16 surrogates are removed from strings."""
-        # Low surrogate
-        assert sanitize_string("hello\ud800world") == "helloworld"
-        # High surrogate
-        assert sanitize_string("hello\udfffworld") == "helloworld"
-        # Middle of surrogate range
-        assert sanitize_string("test\uda00value") == "testvalue"
-
-    def test_removes_mixed_bad_characters(self) -> None:
-        """Test removal of both NULL bytes and surrogates together."""
-        assert sanitize_string("a\x00b\ud800c\udfffd") == "abcd"
-
-    def test_preserves_valid_unicode(self) -> None:
-        """Test that valid Unicode characters are preserved."""
-        # Emojis
-        assert sanitize_string("hello 👋 world") == "hello 👋 world"
-        # Chinese characters
-        assert sanitize_string("你好世界") == "你好世界"
-        # Mixed scripts
-        assert sanitize_string("Hello мир 世界") == "Hello мир 世界"
-
-    def test_empty_string(self) -> None:
-        """Test that empty strings are handled correctly."""
-        assert sanitize_string("") == ""
-
-    def test_normal_ascii(self) -> None:
-        """Test that normal ASCII strings pass through unchanged."""
-        assert sanitize_string("hello world") == "hello world"
-        assert sanitize_string('{"key": "value"}') == '{"key": "value"}'
 
 
 class TestExtractToolCallsFromResponseText:
@@ -708,10 +665,16 @@ def test_resolved_image_capability_avoids_lookup(
 def test_unknown_image_capability_uses_existing_lookup(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    looked_up: list[tuple[str, str, str | None]] = []
+    looked_up: list[tuple[str, str, str | None, str | None, int | None]] = []
 
-    def lookup(name: str, provider: str, deployment: str | None) -> bool:
-        looked_up.append((name, provider, deployment))
+    def lookup(
+        name: str,
+        provider: str,
+        deployment: str | None,
+        base_model: str | None,
+        config_id: int | None,
+    ) -> bool:
+        looked_up.append((name, provider, deployment, base_model, config_id))
         return True
 
     monkeypatch.setattr(conversion_module, "model_supports_image_input", lookup)
@@ -728,5 +691,61 @@ def test_unknown_image_capability_uses_existing_lookup(
     assert isinstance(prepared, UserMessage) and isinstance(prepared.content, list)
     assert any(isinstance(part, ImageContentPart) for part in prepared.content)
     assert looked_up == [
-        (model.model_name, model.model_provider, model.deployment_name)
+        (
+            model.model_name,
+            model.model_provider,
+            model.deployment_name,
+            model.base_model,
+            model.model_configuration_id,
+        )
     ]
+
+
+def test_model_formatting_drops_application_payloads_without_copying_them(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pydantic import BaseModel
+
+    from onyx.context.search.models import SearchDocsResponse
+    from onyx.llm.models import SystemMessage
+
+    metadata = PromptMetadata(token_count=10, should_cache=True)
+    details = SearchDocsResponse(search_docs=[], citation_mapping={1: "source"})
+    assistant = CanonicalAssistantMessage(
+        content=[
+            AgentToolCall(id="call", name="search", arguments={"query": "original"})
+        ],
+        metadata=metadata,
+    )
+    result = ToolResultMessage(
+        tool_call_id="call",
+        tool_name="search",
+        content="Evidence",
+        metadata=metadata,
+        details=details,
+    )
+
+    def unexpected_copy(
+        _self: BaseModel, _memo: dict[int, object] | None = None
+    ) -> BaseModel:
+        raise AssertionError("Application payloads must not be copied into model input")
+
+    monkeypatch.setattr(PromptMetadata, "__deepcopy__", unexpected_copy)
+    monkeypatch.setattr(SearchDocsResponse, "__deepcopy__", unexpected_copy)
+    prepared = prepare_model_messages(
+        [SystemMessage(content="Instructions", metadata=metadata), assistant, result],
+        _make_llm_config(OPENAI_PROVIDER_NAME),
+    )
+    assert all(message.metadata is None for message in prepared)
+    assert all(message.cacheable for message in prepared)
+    assert all(message.estimated_tokens == 10 for message in prepared)
+    prepared_assistant, prepared_result = prepared[1:]
+    assert isinstance(prepared_assistant, CanonicalAssistantMessage)
+    assert isinstance(prepared_result, ToolResultMessage)
+    assert prepared_result.details is None
+    assert prepared_assistant is not assistant
+    assert prepared_assistant.tool_calls[0] is assistant.tool_calls[0]
+    prepared_result.content = "Changed evidence"
+    assert result.content == "Evidence"
+    assert result.details is details
+    assert result.metadata is metadata

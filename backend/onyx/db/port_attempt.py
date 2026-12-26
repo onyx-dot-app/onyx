@@ -84,7 +84,6 @@ def create_port_attempt(
     document_id > resume_from_doc_id` — used when rescheduling a FAILED attempt.
     `up_to_doc_id` is the snapshot upper bound, carried across resumes.
     """
-    # clear ValueError on a bad scope, rather than a CHECK-violation IntegrityError
     _scope_where(cc_pair_id, port_user_id)
     attempt = PortAttempt(
         cc_pair_id=cc_pair_id,
@@ -373,7 +372,6 @@ def get_reindex_error_rows(
 
     if user_ids:
         for user_id, email, status, error_msg in db_session.execute(
-            # User.email is mistyped by ty, breaking the select() overload match.
             select(  # ty: ignore[no-matching-overload]
                 PortAttempt.port_user_id,
                 User.email,
@@ -454,7 +452,6 @@ def port_backfill_has_pending_work(
     )
     if not in_scope_cc_pair_ids:
         return False
-    # Latest attempt per cc_pair in one DISTINCT ON pass (avoids an N+1 over cc_pairs).
     settled_cc_pairs = {
         cc_pair_id
         for cc_pair_id, status in _latest_port_status_by_cc_pair(
@@ -462,7 +459,6 @@ def port_backfill_has_pending_work(
         ).items()
         if status in _SETTLED_STATUSES
     }
-    # Pending if any in-scope cc_pair has no settled latest attempt (incl. none at all).
     return bool(set(in_scope_cc_pair_ids) - settled_cc_pairs)
 
 
@@ -785,9 +781,6 @@ def resume_paused_port_attempt(
         return None
     try:
         locked = _get_locked(db_session, latest.id)
-        # Re-read latest under the lock: a resume that raced in already minted a newer
-        # attempt (the active-unique index alone wouldn't catch it once that sibling was
-        # canceled, e.g. by connector deletion, in the commit->insert window).
         current_latest = get_latest_port_attempt(
             db_session, cc_pair_id, search_settings_id, port_user_id=port_user_id
         )
@@ -798,7 +791,6 @@ def resume_paused_port_attempt(
         ):
             db_session.rollback()
             return None
-        # Refuse if this FUTURE is no longer the port target (superseded/promoted).
         target_id = port_target_settings_id(
             get_current_search_settings(db_session),
             get_secondary_search_settings(db_session),
@@ -818,7 +810,6 @@ def resume_paused_port_attempt(
         db_session.commit()
         return fresh
     except IntegrityError:
-        # concurrent resume already minted the active attempt
         db_session.rollback()
         return None
     except Exception:

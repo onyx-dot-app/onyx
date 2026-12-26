@@ -12,7 +12,11 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
 from onyx.auth.users import current_user, scope_exempt
-from onyx.configs.constants import PUBLIC_API_TAGS
+from onyx.configs.constants import (
+    PUBLIC_API_TAGS,
+    TokenRateLimitAction,
+    TokenRateLimitScope,
+)
 from onyx.db.cost_override import (
     create_cost_override,
     delete_cost_override,
@@ -21,11 +25,15 @@ from onyx.db.cost_override import (
     update_cost_override,
 )
 from onyx.db.engine.sql_engine import get_session
-from onyx.db.enums import LLMModelFlowType, Permission, SystemUsageAttribution
+from onyx.db.enums import (
+    ModelRole,
+    Permission,
+    SystemUsageAttribution,
+)
 from onyx.db.llm import (
     fetch_all_llm_providers_accessible_in_any_context,
-    fetch_default_model,
     fetch_model_configuration_by_id,
+    fetch_role_model,
 )
 from onyx.db.models import TokenRateLimit, User
 from onyx.db.system_usage import (
@@ -34,25 +42,29 @@ from onyx.db.system_usage import (
     get_system_usage_export,
 )
 from onyx.db.token_limit import (
-    fetch_all_global_token_rate_limits,
-    fetch_all_user_token_rate_limits,
-    fetch_user_group_token_rate_limits,
+    fetch_enforced_token_rate_limits,
+    fetch_pool_usage_baselines,
+    fetch_token_rate_limits_applying_to_user,
+    fetch_user_group_enforced_token_rate_limits,
+    usage_baseline,
 )
 from onyx.db.user_usage import (
-    cost_budget_fetch_cutoff,
+    COST_MICROS_PER_CENT,
     cost_budget_limits,
-    get_cost_window_reset,
-    get_cost_window_start,
+    cost_micros,
     get_group_cost_cents_buckets_since,
+    get_model_usage_buckets_since,
+    get_period_window_reset,
     get_total_cost_cents_buckets_since,
     get_usage_export,
     get_usage_reset_window_start,
-    get_user_cost_cents_buckets_since,
     get_user_cost_cents_since,
     get_user_usage_by_day_and_model,
+    period_fetch_cutoff,
     reset_user_usage,
+    sum_limit_cost_micros,
 )
-from onyx.db.users import get_user_by_email
+from onyx.db.users import fetch_user_by_id, get_user_by_email
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.cost import ModelPrice, get_model_price_per_million
@@ -73,10 +85,15 @@ from onyx.server.features.usage.models import (
     UsageExportUser,
     UserUsageResponse,
 )
+from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_playground
+from onyx.server.query_and_chat.token_limit import (
+    BudgetUnit,
+    fetch_member_allowance,
+    is_shared_spend_principal,
+)
 from onyx.utils.datetime import get_window_start
 from shared_configs.configs import USAGE_LIMIT_WINDOW_SECONDS
 
-# Default trailing range when no start is given.
 _DEFAULT_USAGE_RANGE_INCLUSIVE_DAYS = 30
 
 
@@ -107,56 +124,83 @@ def _date_range_to_utc_bounds(
     return start_dt, end_dt
 
 
-def _used_from_buckets(
-    buckets: list[tuple[datetime, float]], cutoff: datetime
-) -> float:
-    return sum(c for ws, c in buckets if ws >= cutoff)
-
-
-def _user_cost_budget(db_session: Session, user_id: str) -> EffectiveCostBudget | None:
-    """Effective cost budget (most binding across user/global/group limits)."""
+def _user_cost_budget(
+    db_session: Session, user_id: str, user: User | None = None
+) -> EffectiveCostBudget | None:
+    """Effective cost budget on all models: the most binding of the per-user
+    allowance, the workspace pool and the most permissive group pool."""
     now = datetime.now(tz=timezone.utc)
     candidates: list[EffectiveCostBudget] = []
+    target = user if user is not None else fetch_user_by_id(db_session, UUID(user_id))
+    shared = target is not None and is_shared_spend_principal(target)
 
     def _add_from_limits(
         limits: Sequence[TokenRateLimit],
         buckets: list[tuple[datetime, float]],
     ) -> None:
+        baselines = fetch_pool_usage_baselines(db_session, limits)
         for rl in limits:
             if rl.cost_budget_cents is None:
                 continue
-            cutoff = get_cost_window_start(now, rl.period_hours)
-            used = _used_from_buckets(buckets, cutoff)
+            used = sum_limit_cost_micros(
+                buckets,
+                now,
+                rl.period,
+                rl.usage_reset_at,
+                usage_baseline(rl, baselines).cost_cents,
+            )
             candidates.append(
                 EffectiveCostBudget(
                     budget_cents=rl.cost_budget_cents,
-                    remaining_cents=rl.cost_budget_cents - used,
-                    period_hours=rl.period_hours,
-                    reset_at=get_cost_window_reset(now, rl.period_hours),
+                    remaining_cents=(cost_micros(rl.cost_budget_cents) - used)
+                    / COST_MICROS_PER_CENT,
+                    period=rl.period,
+                    reset_at=get_period_window_reset(now, rl.period),
                 )
             )
 
-    user_rls = fetch_all_user_token_rate_limits(db_session, enabled_only=True)
-    user_cost_rls = cost_budget_limits(user_rls)
-    if user_cost_rls:
-        fetch_cutoff = cost_budget_fetch_cutoff(now, user_cost_rls)
-        _add_from_limits(
-            user_cost_rls,
-            get_user_cost_cents_buckets_since(db_session, user_id, fetch_cutoff),
-        )
+    # The per-user allowance: the largest group value per period, else the
+    # workspace default, against the user's own usage. Shared principals only
+    # see the workspace pool.
+    if not shared:
+        allowance = [
+            window
+            for window in fetch_member_allowance(db_session, UUID(user_id), None)
+            if window.unit == BudgetUnit.COST
+            and window.action == TokenRateLimitAction.BLOCK
+        ]
+        if allowance:
+            user_buckets = get_model_usage_buckets_since(
+                db_session,
+                min(window.usage_start(now) for window in allowance),
+                None,
+                user_id=user_id,
+            ).get(None, [])
+            candidates.extend(
+                EffectiveCostBudget(
+                    budget_cents=window.budget,
+                    remaining_cents=window.budget - window.used(user_buckets, now),
+                    period=window.period,
+                    reset_at=get_period_window_reset(now, window.period),
+                )
+                for window in allowance
+            )
 
-    global_rls = fetch_all_global_token_rate_limits(db_session, enabled_only=True)
+    global_rls = fetch_enforced_token_rate_limits(
+        db_session, TokenRateLimitScope.GLOBAL
+    )
     global_cost_rls = cost_budget_limits(global_rls)
     if global_cost_rls:
-        fetch_cutoff = cost_budget_fetch_cutoff(now, global_cost_rls)
+        fetch_cutoff = period_fetch_cutoff(now, global_cost_rls)
         _add_from_limits(
             global_cost_rls,
             get_total_cost_cents_buckets_since(db_session, fetch_cutoff),
         )
 
-    group_candidate = _group_cost_budget_candidate(db_session, user_id, now)
-    if group_candidate is not None:
-        candidates.append(group_candidate)
+    if not shared:
+        group_candidate = _group_cost_budget_candidate(db_session, user_id, now)
+        if group_candidate is not None:
+            candidates.append(group_candidate)
 
     if not candidates:
         return None
@@ -164,7 +208,7 @@ def _user_cost_budget(db_session: Session, user_id: str) -> EffectiveCostBudget 
     return EffectiveCostBudget(
         budget_cents=best.budget_cents,
         remaining_cents=max(best.remaining_cents, 0.0),
-        period_hours=best.period_hours,
+        period=best.period,
         reset_at=best.reset_at,
     )
 
@@ -174,7 +218,18 @@ def _group_cost_budget_candidate(
 ) -> EffectiveCostBudget | None:
     """Group cost headroom. Gate requires all groups over budget → pick most
     permissive; cost-exempt group exempts scope."""
-    group_limits = fetch_user_group_token_rate_limits(db_session, UUID(user_id))
+    # Alert limits never block, so a group with only alerts has no budget here.
+    group_limits = {
+        group_id: blocks
+        for group_id, limits in fetch_user_group_enforced_token_rate_limits(
+            db_session, UUID(user_id), TokenRateLimitScope.USER_GROUP
+        ).items()
+        if (
+            blocks := [
+                limit for limit in limits if limit.action == TokenRateLimitAction.BLOCK
+            ]
+        )
+    }
     if not group_limits:
         return None
 
@@ -185,12 +240,12 @@ def _group_cost_budget_candidate(
     if not cost_rls:
         return None
 
-    # One batched query for every group's cost buckets, then window in Python.
-    fetch_cutoff = cost_budget_fetch_cutoff(now, cost_rls)
+    fetch_cutoff = period_fetch_cutoff(now, cost_rls)
     buckets = get_group_cost_cents_buckets_since(
         db_session, list(group_limits.keys()), fetch_cutoff
     )
 
+    baselines = fetch_pool_usage_baselines(db_session, cost_rls)
     most_permissive: EffectiveCostBudget | None = None
     for group_id, limits in cost_limits_by_group.items():
         group_buckets = buckets.get(group_id, [])
@@ -198,15 +253,22 @@ def _group_cost_budget_candidate(
         for rl in limits:
             if rl.cost_budget_cents is None:
                 continue
-            cutoff = get_cost_window_start(now, rl.period_hours)
-            used = _used_from_buckets(group_buckets, cutoff)
-            remaining = rl.cost_budget_cents - used
+            used = sum_limit_cost_micros(
+                group_buckets,
+                now,
+                rl.period,
+                rl.usage_reset_at,
+                usage_baseline(rl, baselines).cost_cents,
+            )
+            remaining = (
+                cost_micros(rl.cost_budget_cents) - used
+            ) / COST_MICROS_PER_CENT
             if group_binding is None or remaining < group_binding.remaining_cents:
                 group_binding = EffectiveCostBudget(
                     budget_cents=rl.cost_budget_cents,
                     remaining_cents=remaining,
-                    period_hours=rl.period_hours,
-                    reset_at=get_cost_window_reset(now, rl.period_hours),
+                    period=rl.period,
+                    reset_at=get_period_window_reset(now, rl.period),
                 )
         if group_binding is None:
             return None  # a cost-exempt group exempts the whole group scope
@@ -219,7 +281,14 @@ def _group_cost_budget_candidate(
     return most_permissive
 
 
-router = APIRouter(prefix="/admin/cost-overrides", tags=PUBLIC_API_TAGS)
+# Cost overrides belong to the AI Providers page, locked on the playground.
+router = APIRouter(
+    prefix="/admin/cost-overrides",
+    tags=PUBLIC_API_TAGS,
+    dependencies=[
+        Depends(restrict_in_playground(PlaygroundRestrictedFeature.LLM_PROVIDERS))
+    ],
+)
 
 user_usage_router = APIRouter(prefix="/user/usage", tags=PUBLIC_API_TAGS)
 
@@ -272,7 +341,7 @@ def get_my_usage(
     seen: set[tuple[str, str, float | None, float | None, float | None]] = set()
     for provider in accessible_providers:
         for model_configuration in provider.model_configurations:
-            if not model_configuration.is_visible:
+            if not model_configuration.is_enabled:
                 continue
             if model_configuration.id is not None:
                 accessible_model_configuration_ids.add(model_configuration.id)
@@ -296,7 +365,7 @@ def get_my_usage(
                 available_model_prices.append(price)
     available_model_prices.sort(key=lambda p: (p.input_per_mtok or 0.0, p.model))
 
-    default_model = fetch_default_model(db_session, LLMModelFlowType.CHAT)
+    default_model = fetch_role_model(db_session, ModelRole.CHAT)
     selected_model_price: ModelPrice | None = None
     if (
         default_model is not None
@@ -312,14 +381,14 @@ def get_my_usage(
         if price.input_per_mtok is not None and price.output_per_mtok is not None:
             selected_model_price = price
 
-    budget = _user_cost_budget(db_session, user_id)
+    budget = _user_cost_budget(db_session, user_id, user=user)
 
     return UserUsageResponse(
         per_day_by_model=per_day,
         window_cost_cents=window_cost_cents,
         budget_cents=budget.budget_cents if budget is not None else None,
         budget_remaining_cents=(budget.remaining_cents if budget is not None else None),
-        budget_period_hours=budget.period_hours if budget is not None else None,
+        budget_period=budget.period if budget is not None else None,
         budget_reset_at=budget.reset_at if budget is not None else None,
         selected_model_price=selected_model_price,
         available_model_prices=available_model_prices,
@@ -420,7 +489,13 @@ def get_system_usage(
     )
 
 
-@admin_usage_router.post("/reset")
+# Clearing usage would also clear what the playground's limits count.
+@admin_usage_router.post(
+    "/reset",
+    dependencies=[
+        Depends(restrict_in_playground(PlaygroundRestrictedFeature.SPENDING_LIMITS))
+    ],
+)
 def reset_usage(
     payload: ResetUsageRequest,
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
@@ -432,13 +507,10 @@ def reset_usage(
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "User not found")
 
     user_id = str(user.id)
-    group_limits = fetch_user_group_token_rate_limits(db_session, user.id)
-    rate_limits = [
-        *fetch_all_user_token_rate_limits(db_session, enabled_only=True),
-        *fetch_all_global_token_rate_limits(db_session, enabled_only=True),
-        *(limit for limits in group_limits.values() for limit in limits),
-    ]
-    window_start = get_usage_reset_window_start(datetime.now(timezone.utc), rate_limits)
+    window_start = get_usage_reset_window_start(
+        datetime.now(timezone.utc),
+        fetch_token_rate_limits_applying_to_user(db_session, user.id),
+    )
     reset_rows = reset_user_usage(db_session, user_id, window_start)
     db_session.commit()
     return ResetUsageResponse(reset_rows=reset_rows)

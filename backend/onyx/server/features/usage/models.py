@@ -2,6 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from onyx.configs.constants import TokenRateLimitPeriod
 from onyx.db.enums import SystemUsageAttribution
 from onyx.db.models import ModelCostOverride
 from onyx.db.user_usage import UserUsageByDay as UsageDayModel
@@ -28,11 +29,9 @@ class CostOverrideUpdateRequest(CostOverrideRatesRequest):
 
 class CostOverride(BaseModel):
     model_configuration_id: int
-    # The model's API name, and the name the admin UI shows.
     model_name: str
     model_display_name: str
     llm_provider_id: int
-    # The provider's own name (null when unnamed) and its type ("openai").
     llm_provider_name: str | None
     provider: str
     input_cost_per_mtok: float
@@ -48,9 +47,7 @@ class CostOverride(BaseModel):
             model_configuration_id=row.model_configuration_id,
             model_name=model_configuration.name,
             model_display_name=(
-                model_configuration.custom_display_name
-                or model_configuration.display_name
-                or model_configuration.name
+                model_configuration.display_name or model_configuration.name
             ),
             llm_provider_id=llm_provider.id,
             llm_provider_name=llm_provider.name,
@@ -135,17 +132,17 @@ class EffectiveCostBudget(BaseModel):
 
     budget_cents: float
     remaining_cents: float
-    period_hours: int
+    period: TokenRateLimitPeriod
     reset_at: datetime
 
 
 class UserUsageResponse(BaseModel):
     per_day_by_model: list[UsageDayModel]
     window_cost_cents: float
-    # Effective cost cap + remainder + period (hours); null if no cost limit.
+    # Effective cost cap + remainder + period; null if no cost limit.
     budget_cents: float | None
     budget_remaining_cents: float | None
-    budget_period_hours: int | None = None
+    budget_period: TokenRateLimitPeriod | None = None
     budget_reset_at: datetime | None = None
     selected_model_price: ModelPrice | None
     available_model_prices: list[ModelPrice] = Field(default_factory=list)

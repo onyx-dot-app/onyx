@@ -1,10 +1,4 @@
-import { InputDateRangePickerValue } from "@opal/components";
-import { Tag } from "@/lib/types";
-import type {
-  SourceMetadata,
-  ValidSources,
-} from "@/lib/connectors/types/source";
-import { Agent } from "@/lib/agents/types";
+import type { ValidSources } from "@/lib/connectors/types/source";
 
 export const FlowType = {
   SEARCH: "search",
@@ -19,15 +13,6 @@ export const SearchType = {
 };
 export type SearchType = (typeof SearchType)[keyof typeof SearchType];
 
-export interface ToolResponse {
-  id?: string | null;
-  response?: any;
-}
-export interface ExtendedToolResponse extends ToolResponse {
-  level: number;
-  level_question_num: number;
-}
-
 export enum StreamStopReason {
   CONTEXT_LENGTH = "CONTEXT_LENGTH",
   CANCELLED = "CANCELLED",
@@ -40,25 +25,10 @@ export interface StreamStopInfo {
   stream_type?: "sub_answer" | "sub_questions" | "main_answer";
 }
 
-export interface ErrorMessagePacket {
-  error: string;
-}
-
-export interface Quote {
-  quote: string;
-  document_id: string;
-  link: string | null;
-  source_type: ValidSources;
-  blurb: string;
-  semantic_identifier: string;
-}
-
-export interface QuotesInfoPacket {
-  quotes: Quote[];
-}
 export interface MinimalOnyxDocument {
   document_id: string;
   semantic_identifier: string | null;
+  file_id?: string | null;
 }
 
 export interface OnyxDocument extends MinimalOnyxDocument {
@@ -78,18 +48,6 @@ export interface OnyxDocument extends MinimalOnyxDocument {
   validationState?: null | "good" | "bad";
 }
 
-export interface LoadedOnyxDocument extends OnyxDocument {
-  icon: React.FC<{ size?: number; className?: string }>;
-}
-
-export interface SearchOnyxDocument extends OnyxDocument {
-  is_relevant: boolean;
-  relevance_explanation: string;
-}
-
-export interface FilteredOnyxDocument extends OnyxDocument {
-  included: boolean;
-}
 export interface DocumentInfoPacket {
   top_documents: OnyxDocument[];
   predicted_flow: FlowType | null;
@@ -97,96 +55,6 @@ export interface DocumentInfoPacket {
   time_cutoff: string | null;
   favor_recent: boolean;
 }
-
-export interface DocumentRelevance {
-  relevant: boolean;
-  content: string;
-}
-
-export interface Relevance {
-  [url: string]: DocumentRelevance;
-}
-
-export interface RelevanceChunk {
-  relevance_summaries: Relevance;
-}
-
-export interface SearchResponse {
-  suggestedSearchType: SearchType | null;
-  suggestedFlowType: FlowType | null;
-  answer: string | null;
-  quotes: Quote[] | null;
-  documents: SearchOnyxDocument[] | null;
-  selectedDocIndices: number[] | null;
-  error: string | null;
-  messageId: number | null;
-  additional_relevance?: Relevance;
-}
-
-export interface SearchDefaultOverrides {
-  forceDisplayQA: boolean;
-  offset: number;
-}
-
-export interface SearchRequestArgs {
-  query: string;
-  agentic?: boolean;
-  sources: SourceMetadata[];
-  documentSets: string[];
-  timeRange: InputDateRangePickerValue | null;
-  tags: Tag[];
-  persona: Agent;
-  updateDocumentRelevance: (relevance: any) => void;
-  updateCurrentAnswer: (val: string) => void;
-  updateQuotes: (quotes: Quote[]) => void;
-  updateDocs: (documents: OnyxDocument[]) => void;
-  updateSelectedDocIndices: (docIndices: number[]) => void;
-  updateSuggestedSearchType: (searchType: SearchType) => void;
-  updateSuggestedFlowType: (flowType: FlowType) => void;
-  updateError: (error: string) => void;
-  updateMessageAndThreadId: (
-    messageId: number,
-    chat_session_id: string
-  ) => void;
-  finishedSearching: () => void;
-  updateComments: (comments: any) => void;
-  selectedSearchType: SearchType | null;
-}
-
-export interface SearchRequestOverrides {
-  searchType?: SearchType;
-  offset?: number;
-  overrideMessage?: string;
-  agentic?: boolean;
-}
-
-export interface ValidQuestionResponse {
-  reasoning: string | null;
-  error: string | null;
-}
-
-// ============================================================================
-// Classification API
-// ============================================================================
-
-/**
- * Request to classify a query as search or chat flow
- * POST /api/search/search-flow-classification
- */
-export interface SearchFlowClassificationRequest {
-  user_query: string;
-}
-
-/**
- * Response from query classification
- */
-export interface SearchFlowClassificationResponse {
-  is_search_flow: boolean;
-}
-
-// ============================================================================
-// Search API (Unified Search + Chat)
-// ============================================================================
 
 /**
  * Base filters for search queries
@@ -237,6 +105,7 @@ export interface SearchDocWithContent {
   primary_owners?: string[] | null;
   secondary_owners?: string[] | null;
   is_internet: boolean;
+  file_id?: string | null;
   content?: string | null;
 }
 
@@ -250,60 +119,3 @@ export interface SearchFullResponse {
   llm_selected_doc_ids?: string[] | null;
   error?: string | null;
 }
-
-// ============================================================================
-// Search History API
-// ============================================================================
-
-/**
- * Single search query in history
- */
-export interface SearchQueryResponse {
-  query: string;
-  query_expansions: string[] | null;
-  created_at: string; // ISO date string
-}
-
-/**
- * Response from search history endpoint
- * GET /api/search/search-history
- */
-export interface SearchHistoryResponse {
-  search_queries: SearchQueryResponse[];
-}
-
-// ============================================================================
-// Streaming Packets (for stream=true)
-// ============================================================================
-
-export interface SearchDocsPacket {
-  type: "search_docs";
-  search_docs: SearchDocWithContent[];
-}
-
-export interface SearchErrorPacket {
-  type: "search_error";
-  error: string;
-}
-
-export interface LLMSelectedDocsPacket {
-  type: "llm_selected_docs";
-  llm_selected_doc_ids: string[] | null;
-}
-
-export interface QueryExpansionsPacket {
-  type: "query_expansions";
-  executed_queries: string[];
-}
-
-export interface DocSelectionReasoningPacket {
-  type: "doc_selection_reasoning";
-  reasoning: string;
-}
-
-export type SearchStreamPacket =
-  | SearchDocsPacket
-  | SearchErrorPacket
-  | LLMSelectedDocsPacket
-  | QueryExpansionsPacket
-  | DocSelectionReasoningPacket;

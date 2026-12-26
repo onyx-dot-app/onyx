@@ -28,6 +28,8 @@ function createStep(
         obj: { type },
       } as Packet,
     ],
+    nestedCalls: [],
+    codeMode: null,
   };
 }
 
@@ -54,6 +56,8 @@ function createDisplayGroup(turnIndex: number): GroupedPacket {
         },
       } as Packet,
     ],
+    nestedCalls: [],
+    codeMode: null,
   };
 }
 
@@ -124,7 +128,6 @@ describe("usePacedTurnGroups", () => {
           createTurnGroup([createStep(2, 0)]),
         ],
       });
-      // Second and third steps queued, not yet revealed.
       expect(result.current.pacedTurnGroups.length).toBe(1);
 
       act(() => {
@@ -241,7 +244,6 @@ describe("usePacedTurnGroups", () => {
         { initialProps: { turnGroups: [createTurnGroup([createStep(0, 0)])] } },
       );
 
-      // Reveal a second step and let pacing complete → answer shown.
       rerender({
         turnGroups: [
           createTurnGroup([createStep(0, 0)]),
@@ -264,7 +266,6 @@ describe("usePacedTurnGroups", () => {
       expect(result.current.pacedDisplayGroups.length).toBe(0);
       expect(result.current.pacedFinalAnswerComing).toBe(false);
 
-      // Once it reveals, pacing completes and the answer returns.
       act(() => {
         jest.advanceTimersByTime(200);
       });
@@ -328,11 +329,9 @@ describe("usePacedTurnGroups", () => {
           },
         },
       );
-      // No tools + answer coming → display shown.
       expect(result.current.pacedDisplayGroups.length).toBe(1);
       expect(result.current.pacedFinalAnswerComing).toBe(true);
 
-      // Answer retracted + a new tool starts → display hidden again.
       rerender({
         turnGroups: [createTurnGroup([createStep(0, 0)])],
         finalAnswerComing: false,
@@ -401,7 +400,7 @@ describe("usePacedTurnGroups", () => {
   });
 
   describe("timer cleanup", () => {
-    it("clears the timer on unmount without throwing", () => {
+    it("clears the timer on unmount", () => {
       const { rerender, unmount } = renderHook(
         ({ turnGroups }: { turnGroups: TurnGroup[] }) =>
           usePacedTurnGroups(turnGroups, [], false, 1, false),
@@ -413,10 +412,11 @@ describe("usePacedTurnGroups", () => {
           createTurnGroup([createStep(1, 0)]),
         ],
       });
+      expect(jest.getTimerCount()).toBe(1);
+
       unmount();
-      act(() => {
-        jest.advanceTimersByTime(200);
-      });
+
+      expect(jest.getTimerCount()).toBe(0);
     });
 
     it("clears a pending timer when nodeId changes", () => {

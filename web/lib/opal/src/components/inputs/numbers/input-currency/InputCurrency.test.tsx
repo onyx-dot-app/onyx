@@ -1,10 +1,6 @@
 import { render, screen, setupUser } from "@tests/setup/test-utils";
 import { Button, InputCurrency, getCurrencyParts } from "@opal/components";
 
-// ---------------------------------------------------------------------------
-// Display
-// ---------------------------------------------------------------------------
-
 describe("display", () => {
   it("pads to the currency's decimals and keeps sub-cent digits", () => {
     const { rerender } = render(
@@ -51,6 +47,64 @@ describe("display", () => {
     );
   });
 
+  it("shows the placeholder only while empty and unfocused, and the suffix beside a value", async () => {
+    const user = setupUser();
+    const { rerender } = render(
+      <InputCurrency
+        value={null}
+        onChange={() => {}}
+        placeholder="No cost limit"
+        suffix="USD"
+      />
+    );
+    const content = screen.getByRole("group", { name: "Amount" });
+    const whole = screen.getByLabelText("Whole amount");
+    expect(content).toHaveAttribute("data-placeholder-shown");
+    expect(whole).toHaveAccessibleDescription("No cost limit USD");
+
+    await user.click(whole);
+    expect(content).not.toHaveAttribute("data-placeholder-shown");
+
+    rerender(
+      <InputCurrency
+        value={5}
+        onChange={() => {}}
+        placeholder="No cost limit"
+        suffix="USD"
+      />
+    );
+    await user.tab();
+    expect(content).not.toHaveAttribute("data-placeholder-shown");
+    expect(screen.getByText("USD")).toBeInTheDocument();
+    expect(whole).toHaveAccessibleDescription("USD");
+    expect(
+      screen.getByLabelText("Fractional amount")
+    ).toHaveAccessibleDescription("USD");
+  });
+
+  it("puts a click on the placeholder into the whole segment", async () => {
+    const user = setupUser();
+    const onChange = jest.fn();
+    render(
+      <InputCurrency
+        value={null}
+        onChange={onChange}
+        placeholder="No cost limit"
+      />
+    );
+    // The visible copy; a hidden copy describes the whole segment.
+    const shown = screen
+      .getAllByText("No cost limit")
+      .find((element) => !element.closest("[hidden]"));
+    if (!shown) throw new Error("placeholder not shown");
+    // Inert, so a link in a rich placeholder never takes focus.
+    expect(shown.closest("[inert]")).not.toBeNull();
+    await user.click(shown);
+    expect(screen.getByLabelText("Whole amount")).toHaveFocus();
+    await user.keyboard("10");
+    expect(onChange).toHaveBeenLastCalledWith(10);
+  });
+
   it("hides the fraction segment for a negative precision", () => {
     render(<InputCurrency value={3} onChange={() => {}} precision={-1} />);
     expect(screen.queryByLabelText("Fractional amount")).toBeNull();
@@ -77,7 +131,6 @@ describe("display", () => {
     expect(screen.getByLabelText("Whole amount")).toHaveValue("1");
     expect(screen.queryByLabelText("Fractional amount")).toBeNull();
 
-    // The hidden ".25" no longer counts toward the amount.
     await user.clear(screen.getByLabelText("Whole amount"));
     await user.type(screen.getByLabelText("Whole amount"), "2");
     expect(onChange).toHaveBeenLastCalledWith(2);
@@ -89,10 +142,6 @@ describe("display", () => {
     expect(screen.queryByLabelText("Fractional amount")).toBeNull();
   });
 });
-
-// ---------------------------------------------------------------------------
-// Typing and committing
-// ---------------------------------------------------------------------------
 
 describe("typing", () => {
   it("jumps to the fraction on '.' and commits on Enter", async () => {
@@ -246,10 +295,6 @@ describe("typing", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Pasting
-// ---------------------------------------------------------------------------
-
 describe("pasting", () => {
   function renderEmpty() {
     const onChange = jest.fn();
@@ -333,10 +378,6 @@ describe("pasting", () => {
     expect(fields.whole).toHaveFocus();
   });
 });
-
-// ---------------------------------------------------------------------------
-// getCurrencyParts
-// ---------------------------------------------------------------------------
 
 describe("getCurrencyParts", () => {
   it("reads symbol side and separator from the locale", () => {

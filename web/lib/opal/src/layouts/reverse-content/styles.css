@@ -1,0 +1,10 @@
+@reference "#reference.css";
+
+.opal-reverse-content {
+  @apply flex flex-row items-start w-fit;
+  gap: 0.25rem;
+}
+
+.opal-reverse-content[data-flush] {
+  gap: 0;
+}

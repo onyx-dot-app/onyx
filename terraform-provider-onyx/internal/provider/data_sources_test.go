@@ -105,7 +105,6 @@ func TestAccUserGroupsDataSource(t *testing.T) {
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				// Onyx seeds the Admin and Basic groups.
 				Config: `data "onyx_user_groups" "all" {}`,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("data.onyx_user_groups.all", "groups.0.id"),

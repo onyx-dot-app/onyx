@@ -81,10 +81,9 @@ separate session keeps the failure log.
   non-blank message, and only when the session's incognito mode allows it
   (`IncognitoRecordMode.fires_hooks`). An empty `query` in the response rejects
   with `QUERY_REJECTED`
-  (`chat/process_message.py:_process_query`). `prepare_chat_turn` saves the
-  rewritten, stripped query as the user message, so the model and later turns
-  see it, not the typed text. Regeneration reuses that message and does not
-  run the hook again.
+  (`chat/process_message.py:process_chat_query`). Both normal turns and pending
+  submissions save the rewritten, stripped query. Queued execution and
+  regeneration reuse that processed text without running the hook again.
 - Document ingestion runs per document, in order, in
   `indexing/indexing_pipeline.py:_apply_document_ingestion_hook`. An empty
   `sections` drops the document. When the first document returns `HookSkipped`,
@@ -111,9 +110,11 @@ separate session keeps the failure log.
 3. `validate-url-at-config` **Validate the URL at configuration time.**
    `ee/onyx/server/features/hooks/api.py:_check_ssrf_safety` always requires
    HTTPS and follows the admin SSRF protection level.
-   `utils/external_endpoint.py:post_json_to_endpoint` does not validate again
-   and only refuses redirects. A new place that stores an endpoint must call
-   `utils/url.py:validate_outbound_http_url`.
+   At delivery, `utils/external_endpoint.py:post_json_to_endpoint` sends
+   through `utils/url.py:SSRFGuardClient` with the same level, so a direct
+   connection goes only to an address the level allows (a proxied https
+   delivery is the exception below), and it refuses redirects. A new place
+   that stores an endpoint must call `utils/url.py:validate_outbound_http_url`.
 4. `query-hook-full-history-only` **The query-processing hook sends the raw
    query and the user's email out.** That is why it runs only for a
    full-history chat (`db/enums.py:IncognitoRecordMode.fires_hooks`). Keep this check if you add a hook point
@@ -153,9 +154,9 @@ separate session keeps the failure log.
 
 ## Known issues
 
-- **No check at delivery time against DNS rebinding.** A hostname that was
-  public at validation can later resolve to a private address. The
-  `_check_ssrf_safety` docstring states this.
+- **An https delivery through a proxy is not pinned.** Behind an environment
+  proxy the guard checks the host's addresses, but the proxy resolves the
+  name again; TLS still verifies the host name.
 - **`DocumentIngestionSpec` names a "Document Ingestion Light" path that has no
   code.** The docstring is stale.
 

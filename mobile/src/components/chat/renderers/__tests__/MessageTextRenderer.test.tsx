@@ -10,6 +10,11 @@ import { RenderType, type RendererOutput } from "../timelineContract";
 // StreamingMarkdown pulls a native markdown module; capture its props instead of rendering. Capturing
 // `isStreaming` lets tests pin the completion signal directly, not just via onComplete.
 let mockMarkdownProps: { content: string; isStreaming: boolean } | null = null;
+jest.mock("@/state/storage");
+jest.mock("@/api/config", () => ({
+  getInstanceUrl: () => "https://chat.example",
+}));
+jest.mock("expo-crypto", () => ({ randomUUID: () => "secret" }));
 jest.mock("@/components/chat/StreamingMarkdown", () => ({
   StreamingMarkdown: (props: { content: string; isStreaming: boolean }) => {
     mockMarkdownProps = props;
@@ -55,7 +60,6 @@ describe("MessageTextRenderer", () => {
         {renderResults}
       </MessageTextRenderer>,
     );
-    // animate=false snaps the typewriter to full immediately.
     expect(mockMarkdownProps?.content).toBe("Hello world");
     expect(mockMarkdownProps?.isStreaming).toBe(false);
   });
@@ -190,4 +194,27 @@ describe("MessageTextRenderer", () => {
     expect(mockMarkdownProps?.isStreaming).toBe(true);
     expect(calls).toBe(0);
   });
+});
+
+it("replaces a completed diagram when the source changes at the same position", () => {
+  const answer = (content: string) => (
+    <MessageTextRenderer
+      packets={[makePacket({ type: "message_start", id: "m", content })]}
+      state={{ agent: null }}
+      onComplete={() => {}}
+      renderType={RenderType.FULL}
+      animate={false}
+      stopPacketSeen
+    >
+      {renderResults}
+    </MessageTextRenderer>
+  );
+  const start = "~~~mermaid\nflowchart LR\nA-->B\n~~~";
+  const view = render(answer(start));
+  const html = () => view.getByLabelText("Mermaid diagram").props.source.html;
+  const initial = html();
+  view.rerender(answer(start));
+  expect(html()).toBe(initial);
+  view.rerender(answer(start.replace("A-->B", "A-->C")));
+  expect(html().includes("A-->C")).toBe(true);
 });

@@ -75,19 +75,17 @@ runs:
         echo "::error::dhi.io login failed after ${attempts} attempts"
         exit 1
 
-    # Single source of truth for the DHI digests. Refresh one with:
-    # docker buildx imagetools inspect <image reference>
     - name: Export DHI build args
       if: steps.login.outputs.logged-in == 'true'
       shell: bash
       run: |
         {
           echo "DHI_NODE_BUILD_ARGS<<EOF"
-          echo "NODE_BUILDER_IMAGE=dhi.io/node:24-debian13-dev@sha256:3f37250cd52d1e6e5cf982a0006266dd4fd6e367ceee266a78757ffdc26197b3"
-          echo "NODE_RUNTIME_IMAGE=dhi.io/node:24-debian13@sha256:2b299a5ced40c602dda81831007702a9c6ec540c9f367d5582891af9d5ff979c"
+          echo "NODE_BUILDER_IMAGE=dhi.io/node:24-debian13-dev@sha256:b9990c7e1497a64a023bd19e879fe7b7756b6677e96519187d391c528223d6e6"
+          echo "NODE_RUNTIME_IMAGE=dhi.io/node:24-debian13@sha256:d2d8b4a8cf9b669d1cdff930d1d3d0eebfbeb611458ec3132be2667bcc9ef274"
           echo "EOF"
           echo "DHI_PYTHON_BUILD_ARGS<<EOF"
-          echo "PYTHON_BUILDER_IMAGE=dhi.io/python:3.13-debian13-dev@sha256:cacda18986eefebc42b0c6c03565ec2d65a4507b6adff559e4daf0f1e2bfe338"
-          echo "PYTHON_RUNTIME_IMAGE=dhi.io/python:3.13-debian13@sha256:f3fb1e576339db20d07b2fd953646ac9df35500baae530ced60604265ae66284"
+          echo "PYTHON_BUILDER_IMAGE=dhi.io/python:3.13-debian13-dev@sha256:18f6171c15cd8c20ee977114a210b65d699485d62f5b63961a96b8f8f44bd647"
+          echo "PYTHON_RUNTIME_IMAGE=dhi.io/python:3.13-debian13@sha256:dd7871e56817ec948b89d0edaaf07baefa25dfa81d234552dc59f8b49dec9151"
           echo "EOF"
         } >> "$GITHUB_ENV"

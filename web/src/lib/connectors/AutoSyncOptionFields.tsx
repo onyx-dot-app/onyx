@@ -34,4 +34,8 @@ export const autoSyncConfigBySource: Record<
   hubspot: {},
   youtrack: {},
   azure_datalake: {},
+  egnyte: {},
+  zendesk: {},
+  smb: {},
+  dealcloud: {},
 };

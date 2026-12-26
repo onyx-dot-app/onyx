@@ -25,7 +25,6 @@ def test_http_403_carries_code_and_prose(code: SandboxProxyError) -> None:
     assert body["error"] == code.value
     message = body["message"]
     assert isinstance(message, str)
-    # Prose, not the bare slug restated.
     assert len(message) > 40
     assert message != code.value
 
@@ -34,3 +33,8 @@ def test_every_code_has_a_message() -> None:
     # A new code without prose makes `.message` raise KeyError here.
     for code in SandboxProxyError:
         assert code.message
+
+
+def test_no_error_names_craft() -> None:
+    for code in SandboxProxyError:
+        assert "Craft" not in code.message

@@ -56,12 +56,10 @@ module.exports = {
         "collapsible-up": "collapsible-up 0.2s ease-out",
       },
       fontFamily: {
-        // Resolve through the shared variable (root.css default; the web app
-        // overrides it with the loaded webfont plus locale-aware CJK
-        // fallbacks). A literal "Hanken Grotesk" stack never matches the
-        // next/font-loaded font, which registers under a hashed family name.
-        sans: ['var(--font-hanken-grotesk, "Hanken Grotesk", sans-serif)'],
-        hanken: ['var(--font-hanken-grotesk, "Hanken Grotesk", sans-serif)'],
+        // Resolve through the interface font variable (tokens.css), so a
+        // host can change the font by setting that one variable.
+        sans: ['var(--font-interface, "Hanken Grotesk", sans-serif)'],
+        interface: ['var(--font-interface, "Hanken Grotesk", sans-serif)'],
       },
       colors: {
         "text-05": "var(--text-05)",
@@ -123,6 +121,7 @@ module.exports = {
         "action-selection-02": "var(--action-selection-02)",
         "action-selection-01": "var(--action-selection-01)",
         "action-selection-00": "var(--action-selection-00)",
+        "action-mask-highlight-02": "var(--action-mask-highlight-02)",
         "action-danger-06": "var(--action-danger-06)",
         "action-danger-05": "var(--action-danger-05)",
         "action-danger-04": "var(--action-danger-04)",
@@ -138,6 +137,7 @@ module.exports = {
         "theme-primary-06": "var(--theme-primary-06)",
         "theme-primary-05": "var(--theme-primary-05)",
         "theme-primary-04": "var(--theme-primary-04)",
+        "theme-primary-foreground": "var(--theme-primary-foreground)",
         "theme-gradient-05": "var(--theme-gradient-05)",
         "theme-gradient-00": "var(--theme-gradient-00)",
         "theme-red-05": "var(--theme-red-05)",
@@ -176,6 +176,23 @@ module.exports = {
         "theme-magenta-05": "var(--theme-magenta-05)",
         "theme-magenta-02": "var(--theme-magenta-02)",
         "theme-magenta-01": "var(--theme-magenta-01)",
+        "chart-category-blue-1": "var(--chart-category-blue-1)",
+        "chart-category-blue-1-20": "var(--chart-category-blue-1-20)",
+        "chart-category-blue-1-05": "var(--chart-category-blue-1-05)",
+        "chart-category-blue-2": "var(--chart-category-blue-2)",
+        "chart-category-cyan-1": "var(--chart-category-cyan-1)",
+        "chart-category-cyan-2": "var(--chart-category-cyan-2)",
+        "chart-category-green-2": "var(--chart-category-green-2)",
+        "chart-category-amber-1": "var(--chart-category-amber-1)",
+        "chart-category-amber-2": "var(--chart-category-amber-2)",
+        "chart-category-orange-2": "var(--chart-category-orange-2)",
+        "chart-category-pink-1": "var(--chart-category-pink-1)",
+        "chart-category-pink-2": "var(--chart-category-pink-2)",
+        "chart-category-purple-1": "var(--chart-category-purple-1)",
+        "chart-category-purple-2": "var(--chart-category-purple-2)",
+        "chart-sequential-mass-02-blue": "var(--chart-sequential-mass-02-blue)",
+        "chart-diverging-neg-10-red": "var(--chart-diverging-neg-10-red)",
+        "chart-diverging-neg-02-red": "var(--chart-diverging-neg-02-red)",
         "onyx-ink-100": "var(--onyx-ink-100)",
         "onyx-ink-95": "var(--onyx-ink-95)",
         "onyx-ink-90": "var(--onyx-ink-90)",
@@ -257,7 +274,6 @@ module.exports = {
         "03": "var(--backdrop-blur-03)",
       },
       zIndex: {
-        "settings-header": "var(--z-settings-header)",
         popover: "var(--z-popover)",
         tooltip: "var(--z-tooltip)",
       },

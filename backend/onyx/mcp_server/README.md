@@ -14,10 +14,11 @@ All access controls are managed within the main Onyx application.
 Provide an Onyx Personal Access Token or API Key in the `Authorization` header as a Bearer token.
 The MCP server quickly validates and passes through the token on every request.
 
-A token scoped to `read:search` covers the document-search tool, including the listings of indexed
-sources and document sets that a search may be filtered by. Add
-`read:chat` or `write:chat` only if the client needs the chat surfaces. An unscoped token carries
-the user's full access, so prefer a scoped one.
+For full functionality, scope the token to `read:search` and `write:chat` (which includes
+`read:chat`). `read:search` covers every tool except `run_skill` and the chat-history tables of
+`query_metadata`, including the listings of indexed sources and document sets that a search may be
+filtered by. `run_skill` needs `write:chat`, and the `skills` resource needs `read:chat`. An unscoped token
+carries the user's full access, so prefer a scoped one.
 
 OAuth-capable MCP clients can connect through the public web URL when `WEB_DOMAIN` is HTTPS (or HTTP on a loopback host). PAT and API-key authentication remain available.
 
@@ -31,7 +32,7 @@ Apply the database migrations first. Cloud deployments need both the catalog and
 
 Onyx supports public clients using authorization codes with S256 PKCE. Clients can register dynamically or use an HTTPS client metadata document. Client-secret and private-key authentication are not supported. Redirect URLs must match the registered URL exactly. HTTPS and loopback HTTP callbacks are accepted. Wildcards are not accepted.
 
-Approval requires `read:search` and `create:user_api_keys` permissions. The granted scope is `read:search`. The app can search documents the user can access, use web search, and open web pages. Existing document permissions and workspace policy still apply. The token cannot create API keys, approve other apps, or call unrelated Onyx APIs.
+Approval requires `read:search` and `create:user_api_keys` permissions. Every grant carries `read:search`, `read:chat` and `write:chat`, whatever scope the client requests. The app can search documents the user can access, query their metadata, use web search, open web pages, read the user's custom skills, and run the user's skills in new chats. Grants made before a scope was added keep their older scopes until the user reconnects. A chat turn of an OAuth token runs with no approver: actions that ask for approval are refused, and the agent cannot ask the user questions. An OAuth token can only start new chats (`chat_session_id` is refused), its turns use the sandbox browser, never the user's Chrome, and they get no skill authoring tools, which need `basic` on the token. Existing document permissions and workspace policy still apply. The token cannot create API keys, approve other apps, or call unrelated Onyx APIs.
 
 Consent requires a signed-in standard user, not a service account, PAT, or API key. Cloud users must remain active members of the approving workspace.
 
@@ -60,7 +61,8 @@ Each refresh deletes the grant's expired access tokens. The primary worker delet
 - In local development, `DEV_MODE=true` forces MCP backend calls to port 8080. To use `API_SERVER_URL_OVERRIDE_FOR_HTTP_REQUESTS` with a different local port, run the MCP process with `DEV_MODE=false`.
 
 ### Default Configuration
-- **Transport**: HTTP POST (MCP over HTTP)
+- **Transport**: stateless streamable HTTP. No `Mcp-Session-Id`; any replica serves any request, so no sticky routing is needed.
+- **Origin check**: a browser `Origin` other than `WEB_DOMAIN` or one in `MCP_SERVER_CORS_ORIGINS` gets a 403. Requests with no `Origin` pass.
 - **Port**: 8090 (shares domain with API server)
 - **Framework**: FastMCP with FastAPI wrapper
 - **Database**: None (all work delegates to the API server)
@@ -124,33 +126,61 @@ Most MCP clients support HTTP transport with custom headers. Refer to your clien
 
 ### Tools
 
-The server provides three tools for searching and retrieving information:
+The server provides four read-only tools and `run_skill`. Each has a title and MCP annotations
+(`readOnlyHint`; `openWorldHint` only on the web tools and `run_skill`). A failed call returns
+`isError: true` with a JSON `{"error": ...}` body as its text. A call that finds
+nothing is a successful, empty result.
 
 1. `search_indexed_documents`
-Search the user's private knowledge base indexed in Onyx. Returns ranked documents with content snippets, scores, and metadata.
+Search the user's private knowledge base indexed in Onyx. Returns ranked documents with content and, when the source supplies it, `metadata` such as a Jira reporter or assignee. A result from an indexed document has a `uri` for the `document` resource, which holds the whole document. A live Slack result has none. The result is one JSON text block, with no `structuredContent` copy.
 
-Pass `agent` with an agent name to run the search as that Onyx agent. The search then applies the agent's knowledge scope (document sets, attached documents, start date) and its configured model. An unresolvable name returns an error listing the agents available to the user, so no lookup call is needed first.
+Pass `tags` (a list of `{"tag_key", "tag_value"}` pairs) to keep documents that match at least one pair.
+
+Pass `agent` with an agent name to run the search as that Onyx agent. The search then applies the agent's knowledge scope (document sets, attached documents, start date) and its configured model. With `retrieval_only`, the search uses the agent's knowledge scope and calls no model. An unresolvable name returns an error listing the agents available to the user, so no lookup call is needed first.
 
 `agent` and `document_set_names` are mutually exclusive. Explicit document sets replace an agent's knowledge scope rather than narrowing it, so passing both is rejected instead of silently returning out-of-scope results.
 
-Filter values resolve on the search call, so clients do not need a lookup call first. `agent`, `source_types` and `document_set_names` are all validated: a value that does not resolve returns an error naming close matches, or the available values when there are few of them, rather than being dropped. A dropped filter would return a wider result set that looks correctly scoped, so these fail instead.
+Pass `retrieval_only` to skip every LLM step (query expansion, filter detection, federated Slack search and document selection). The tool then calls `POST /search/raw` and returns up to 10 sections in retrieval order, each with up to 5 chunks of surrounding context on each side. `MCP_SERVER_SEARCH_RETRIEVAL_ONLY=true` turns it on for every search.
+
+Filter values resolve on the search call, so clients do not need a lookup call first. `agent`, `source_types` and `document_set_names` are all validated: a value that does not resolve returns an error naming close matches, or the available values when there are few of them, rather than being dropped. A non-blank `time_cutoff` that is not an ISO 8601 date or timestamp fails too; a blank one means no time filter. A dropped filter would return a wider result set that looks correctly scoped, so these fail instead.
 
 2. `search_web`
-Search the public internet for current events and general knowledge. Returns web search results with titles, URLs, and snippets.
+Search the public internet for current events and general knowledge. Returns web search results with titles, URLs, and snippets, with an output schema.
 
-3. `open_urls`
-Retrieve the complete text content from specific web URLs. Useful for fetching full page content after finding relevant URLs via `search_web`.
+3. `query_metadata`
+Exact counts and listings over the metadata of the user's accessible documents and over the user's own Onyx chat history (the chat `postgres_query` tool, through `POST /search/postgres-query`). Takes the same filters as that tool, plus `agent` to stay inside an agent's knowledge scope. Returns `{"result": text}`, with an output schema.
+
+4. `open_urls`
+Retrieve the complete text content from specific web URLs. Useful for fetching full page content after finding relevant URLs via `search_web`. Like `search_indexed_documents`, the result is one JSON text block with no `structuredContent` copy, because it holds full page text.
+
+5. `run_skill`
+Run one of the user's chat skills on a message, as one new chat turn through `POST /chat/send-chat-message` with a `skill` mention and `stream=false`. Pass `agent` to run the chat as that agent, resolved as for `search_indexed_documents`. Returns `answer`, `citations` (`number`, `title`, `url`), `chat_session_id` and `chat_url`, with an output schema. Its annotations are not read-only and not idempotent, because the skill can use the agent's actions.
+
+The skill name is checked against `GET /plugins/chat-skills`, the list of the chat `/` picker, so a wrong name gets the list. Chat also refuses a turn whose picked skill it cannot apply. An unknown name fails with the available names when there are 10 or fewer. A turn that stops for an approval or a question (a PAT caller) fails with `chat_url`, where the user continues it. The call to the API waits up to `CHAT_RESPONSE_WAIT_TIMEOUT_S` (1 hour), and the tool sends a progress notification every 15 seconds when the client sent a progress token, so a proxy does not close a silent response.
 
 ### Resources
 
 1. `indexed_sources`
-Lists all document sources currently indexed in the tenant (e.g., `"confluence"`, `"github"`). Use these values to filter results when calling `search_indexed_documents`.
+Lists all document sources currently indexed in the tenant (e.g., `"confluence"`, `"github"`), plus `"ingestion_api"` once documents were sent through the Ingestion API. Use these values to filter results when calling `search_indexed_documents`.
 
 2. `document_sets`
 Lists the Document Sets accessible to the user. Use the returned `name` values with the `document_set_names` filter of `search_indexed_documents`.
 
 3. `agents`
 Lists the Onyx agents accessible to the user (`id`, `name`, `description`). Use a returned `name` with the `agent` filter of `search_indexed_documents`.
+
+4. `skills`
+Lists the chat skills that `run_skill` can run (`name`, `description`), built-ins included, from `GET /plugins/chat-skills`. Use a returned `name` as the `skill` of `run_skill`.
+
+5. `document` (template `onyx://documents/{document_id}`)
+The indexed text of one document, as JSON with `document_id`, `title`, `link`, `source_type`, `updated_at`, `metadata`, `content` and `truncated`. Take the URI from the `uri` field of a search result. The `document_id` is percent-encoded, because ids often hold `/`. Content over 100,000 characters is cut, and `truncated` is set.
+
+A read calls `GET /document/content` with the caller's token. It applies the same document permissions as search. A document the user cannot search, a hidden document and an unknown id all return the MCP error `-32002` (resource not found), so a read does not show that a document exists. The server keeps no cache, and each read gets the current indexed text. The server does not support subscriptions, change notifications or argument completion. The template is not in `resources/list`, because the documents of a user are too many to list.
+
+6. Skill files (`skill://<name path>/<file>`)
+The user's custom skills, through the MCP Skills extension (SEP-2640) and `fastmcp.skills.SkillManifestProvider`. A client on protocol `2026-07-28` that declares the extension calls `skills/list` and `skills/get`. Every client also sees the files in `resources/list`. The name path is the skill name with `:` replaced by `/`, and the served `SKILL.md` has its `name` set to the last segment, as the extension requires. Every other file is served as stored, from `GET /plugins/chat-skills/files`, which OAuth tokens can call. Built-ins are not served: they are written for Onyx's agent, and `pptx` has a proprietary license. A skill whose path is inside another skill's path, or that the extension rejects (over 16 MiB or 512 files, or frontmatter outside the Agent Skills rules), is left out.
+
+The server keeps each skill's manifest by version id, path and name, because a version's files do not change. A request still lists the user's skills through `GET /plugins/chat-skills`, so access changes apply at once. The files route returns the version it read: a skill that moved to another version after the listing is left out of that request and not cached, and a file read whose bytes no longer match the listed digest fails. A read of a resource that is not a `skill://` URI does not load skills.
 
 ## Local Development
 
@@ -223,7 +253,8 @@ Expected response:
 **MCP Server Configuration:**
 - `MCP_SERVER_ENABLED`: Enable MCP server (set to "true" to enable, default: disabled)
 - `MCP_SERVER_PORT`: Port for MCP server (default: 8090)
-- `MCP_SERVER_CORS_ORIGINS`: Comma-separated CORS origins (optional)
+- `MCP_SERVER_CORS_ORIGINS`: Comma-separated browser origins (optional). The Origin check allows them in addition to `WEB_DOMAIN`, and accepts port patterns such as `http://localhost:*`. CORS allows only exact origins or `*`.
+- `MCP_SERVER_SEARCH_RETRIEVAL_ONLY`: Run every document search with no LLM calls (default: false)
 
 **API Server Connection:**
 - `API_SERVER_PROTOCOL`: Protocol for API server connection (default: "http")

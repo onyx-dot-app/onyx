@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { NavLink } from "@opal/navigation/components";
 import type { Route } from "next";
 import "@opal/core/interactive/shared.css";
 import React from "react";
@@ -12,10 +12,6 @@ import {
   type OverridableExtremaSizeVariants,
   widthVariants,
 } from "@opal/shared";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 /**
  * Props for {@link InteractiveContainer}.
@@ -72,11 +68,15 @@ interface InteractiveContainerProps extends WithoutStyles<
    * @default "fit"
    */
   width?: OverridableExtremaSizeVariants;
-}
 
-// ---------------------------------------------------------------------------
-// InteractiveContainer
-// ---------------------------------------------------------------------------
+  /**
+   * Where the content sits along the row, e.g. `"start"` for a full-width
+   * button whose label leads from the start edge.
+   *
+   * @default "center"
+   */
+  justifyContent?: "center" | "start";
+}
 
 /**
  * Structural container for use inside `Interactive.Stateless` or
@@ -94,6 +94,7 @@ function InteractiveContainer({
   rounding = 3,
   size = "lg",
   width = "fit",
+  justifyContent = "center",
   ...props
 }: InteractiveContainerProps) {
   const {
@@ -102,6 +103,7 @@ function InteractiveContainer({
     href,
     target,
     rel,
+    download,
     ...rest
   } = props as typeof props & {
     className?: string;
@@ -109,6 +111,7 @@ function InteractiveContainer({
     href?: string;
     target?: string;
     rel?: string;
+    download?: string | true;
   };
   const { height, minWidth, padding } = containerSizeVariants[size];
   const sharedProps = {
@@ -127,13 +130,34 @@ function InteractiveContainer({
     style: {
       borderRadius: roundingToRem(rounding),
       ...(typeof width === "number" && { width: spacingToRem(width) }),
+      ...(justifyContent === "start" && { justifyContent: "flex-start" }),
       ...slotStyle,
     },
   };
 
+  // A download is a file, not a page: the router must not prefetch or render it.
+  if (href && download !== undefined) {
+    // SAFETY: this branch renders an anchor, so the ref targets one.
+    const anchorRef = ref as React.Ref<HTMLAnchorElement>;
+    // SAFETY: the shared DOM props hold no div-only attribute.
+    const anchorProps = sharedProps as React.HTMLAttributes<HTMLAnchorElement>;
+    return (
+      <a
+        ref={anchorRef}
+        href={href}
+        download={download}
+        target={target}
+        rel={rel}
+        {...anchorProps}
+      >
+        {rest.children}
+      </a>
+    );
+  }
+
   if (href) {
     return (
-      <Link
+      <NavLink
         ref={ref as React.Ref<HTMLAnchorElement>}
         href={href as Route}
         target={target}

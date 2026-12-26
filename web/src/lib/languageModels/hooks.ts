@@ -1,8 +1,12 @@
 "use client";
 
+import type {
+  CatalogModelCapabilities,
+  CustomProviderOption,
+  DefaultModel,
+} from "@onyx-ai/shared/api";
+import { usePathname } from "@opal/navigation";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
-import { useTranslations } from "next-intl";
 import useSWR, { type KeyedMutator } from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -17,48 +21,18 @@ import {
   WellKnownLLMProviderDescriptor,
 } from "@/lib/languageModels/types";
 import type {
-  DefaultModel,
-  CustomProviderOption,
   DefaultLlmReference,
   LlmDefaults,
   ModelConfigurationPage,
   ModelPaging,
 } from "@/lib/languageModels/types";
 
-export function useDecisionModel() {
-  const t = useTranslations("admin.decisionModels.decisionModel");
-  const { data, error, mutate } = useSWR<
-    {
-      model: DefaultModel | null;
-      providers: RawLLMProviderView[];
-      supported_providers: string[];
-    },
-    Error
-  >(SWR_KEYS.decisionModel, errorHandlingFetcher);
-  const openAiDecisionName = t("openAiDecisionsModelName");
-  const providers = useMemo(
-    () =>
-      data
-        ? enrichDecisionViews(data.providers, openAiDecisionName)
-        : undefined,
-    [data, openAiDecisionName]
-  );
-  return {
-    model: data?.model ?? null,
-    providers,
-    supportedProviders: data?.supported_providers ?? [],
-    error,
-    refetch: mutate,
-  };
-}
-
 // ---------------------------------------------------------------------------
-// Raw API shapes — local to this module, never exposed to consumers.
-// The enrichment step below populates `effectiveDisplayName` before anything
-// leaves this file, so consumers always receive the full `ModelConfiguration`.
+// API shapes as fetched. A model's names come from the API as they are shown
+// (`display_name`, else `name`); nothing here resolves them.
 // ---------------------------------------------------------------------------
 
-type RawModelConfiguration = Omit<ModelConfiguration, "effectiveDisplayName">;
+type RawModelConfiguration = ModelConfiguration;
 
 type RawLLMProviderDescriptor = Omit<
   LLMProviderDescriptor,
@@ -95,10 +69,6 @@ type PageableProvider = {
   model_configurations: RawModelConfiguration[];
   next_model_configuration_offset?: number | null;
 };
-
-// ---------------------------------------------------------------------------
-// Model paging helpers
-// ---------------------------------------------------------------------------
 
 /** True while the listing holds only part of the provider's models. */
 function hasUnloadedModels(provider: PageableProvider): boolean {
@@ -261,55 +231,6 @@ function useModelPaging<P extends PageableProvider>(
 }
 
 // ---------------------------------------------------------------------------
-// Enrichment, private helpers
-// ---------------------------------------------------------------------------
-
-function enrichModelConfiguration(
-  mc: RawModelConfiguration
-): ModelConfiguration {
-  return {
-    ...mc,
-    effectiveDisplayName: mc.custom_display_name || mc.display_name || mc.name,
-  };
-}
-
-function enrichDescriptors(
-  providers: RawLLMProviderDescriptor[]
-): LLMProviderDescriptor[] {
-  return providers.map((p) => ({
-    ...p,
-    model_configurations: p.model_configurations.map(enrichModelConfiguration),
-  }));
-}
-
-function enrichViews(providers: RawLLMProviderView[]): LLMProviderView[] {
-  return providers.map((p) => ({
-    ...p,
-    model_configurations: p.model_configurations.map(enrichModelConfiguration),
-  }));
-}
-
-function enrichDecisionViews(
-  providers: RawLLMProviderView[],
-  openAiDecisionName: string
-): LLMProviderView[] {
-  return providers.map((provider) => ({
-    ...provider,
-    model_configurations: provider.model_configurations.map((model) => {
-      const enriched = enrichModelConfiguration(model);
-      return provider.provider === LLMProviderName.OPENAI &&
-        model.name === "gpt-6-luna" &&
-        !model.custom_display_name
-        ? {
-            ...enriched,
-            effectiveDisplayName: openAiDecisionName,
-          }
-        : enriched;
-    }),
-  }));
-}
-
-// ---------------------------------------------------------------------------
 
 /**
  * The user-scoped provider request behind the public list hooks. Private:
@@ -352,10 +273,7 @@ function useLanguageModelsRequest(agentId?: number) {
     }
   );
 
-  const data = useMemo(
-    () => (raw ? { ...raw, providers: enrichDescriptors(raw.providers) } : raw),
-    [raw]
-  );
+  const data = raw;
   const modelPaging = useModelPaging(raw, mutate, agentId, "chat");
 
   return {
@@ -363,13 +281,15 @@ function useLanguageModelsRequest(agentId?: number) {
     defaultText: data?.default_text ?? null,
     defaultVision: data?.default_vision ?? null,
     defaultSearchSelection: data?.default_search_selection ?? null,
+    defaultAutoApproval: data?.default_auto_approval ?? null,
     defaultChatNaming: data?.default_chat_naming ?? null,
-    defaultCraft: data?.default_craft ?? null,
+    defaultStt: data?.default_stt ?? null,
+    defaultTts: data?.default_tts ?? null,
+    defaultMemoryDreaming: data?.default_memory_dreaming ?? null,
     isLoading: !error && !data,
     error,
     modelPaging,
-    // `mutate` resolves to the raw (unenriched) response, so callers must not
-    // read its result. Wrapping it keeps the revalidation without the lie.
+    // Wrapping `mutate` keeps the revalidation; callers never read its result.
     refetch: async (): Promise<void> => {
       await mutate();
     },
@@ -390,7 +310,7 @@ export function useLanguageModelsForAgent(agentId: number | undefined) {
 }
 
 /**
- * The user's providers trimmed to visible models that accept image input,
+ * The user's providers trimmed to enabled models that accept image input,
  * for captioning and other vision-only pickers. Providers left with no
  * such model are dropped.
  */
@@ -402,7 +322,7 @@ export function useVisionLanguageModels() {
         ?.map((provider) => ({
           ...provider,
           model_configurations: provider.model_configurations.filter(
-            (mc) => mc.is_visible && mc.supports_image_input
+            (mc) => mc.is_enabled && mc.supports_image_input
           ),
         }))
         .filter((provider) => provider.model_configurations.length > 0),
@@ -437,8 +357,8 @@ export function useLanguageModelsForCurrentAgent() {
  * or need to display admin-only metadata. **Do not use in user-facing UI**
  * — use `useLanguageModels` instead.
  *
- * Pass `revalidateIfStale` on pages whose providers other pages can delete
- * (Voice removes linked Zoom providers), so a cached list refetches on mount.
+ * Pass `revalidateIfStale` on pages whose providers other pages can delete,
+ * so a cached list refetches on mount.
  *
  * @returns
  * - `llmProviders`: Provider views carrying only each provider's first page
@@ -448,8 +368,6 @@ export function useLanguageModelsForCurrentAgent() {
  *    admin model pickers.
  * - `defaultText` — The global default text model.
  * - `defaultVision` — The global default vision model.
- * - `defaultCraft`: the admin-configured default Craft model, or `null` if
- *    unset. Craft then falls back to `defaultText`.
  * - `isLoading` — `true` until the first successful response or error.
  * - `error` — The SWR error object, if any.
  * - `refetch` — SWR `mutate` function to trigger a revalidation.
@@ -461,7 +379,7 @@ export function useAdminLanguageModels({
     data: raw,
     error,
     mutate,
-  } = useSWR<LLMProviderResponse<RawLLMProviderView>>(
+  } = useSWR<LLMProviderResponse<RawLLMProviderView>, Error>(
     SWR_KEYS.adminLlmProvidersPaged,
     errorHandlingFetcher,
     {
@@ -471,10 +389,7 @@ export function useAdminLanguageModels({
     }
   );
 
-  const data = useMemo(
-    () => (raw ? { ...raw, providers: enrichViews(raw.providers) } : raw),
-    [raw]
-  );
+  const data = raw;
   const modelPaging = useModelPaging(raw, mutate);
 
   return {
@@ -482,11 +397,32 @@ export function useAdminLanguageModels({
     defaultText: data?.default_text ?? null,
     defaultVision: data?.default_vision ?? null,
     defaultSearchSelection: data?.default_search_selection ?? null,
+    defaultAutoApproval: data?.default_auto_approval ?? null,
     defaultChatNaming: data?.default_chat_naming ?? null,
-    defaultCraft: data?.default_craft ?? null,
+    defaultStt: data?.default_stt ?? null,
+    defaultTts: data?.default_tts ?? null,
+    defaultMemoryDreaming: data?.default_memory_dreaming ?? null,
     isLoading: !error && !data,
     error,
     modelPaging,
+    refetch: mutate,
+  };
+}
+
+/** Every provider with every model, image models included, for a setting
+ *  that picks an image model (`capabilities={["image"]}`), and the default
+ *  image model. */
+export function useAdminLanguageModelsWithImageModels() {
+  const { data, error, mutate } = useSWR<
+    LLMProviderResponse<RawLLMProviderView>,
+    Error
+  >(SWR_KEYS.adminLlmProvidersWithImageModels, errorHandlingFetcher, {
+    revalidateOnFocus: false,
+  });
+  return {
+    llmProviders: data?.providers,
+    defaultImageGeneration: data?.default_image_generation ?? null,
+    error,
     refetch: mutate,
   };
 }
@@ -504,12 +440,7 @@ export function useAdminLanguageModel(providerId: number | null) {
     { revalidateOnFocus: false }
   );
 
-  const llmProvider = useMemo(
-    () => (raw ? enrichViews([raw])[0] : undefined),
-    [raw]
-  );
-
-  return { llmProvider, isLoading, error };
+  return { llmProvider: raw, isLoading, error };
 }
 
 /**
@@ -538,23 +469,13 @@ export function useWellKnownLLMProvider(providerName: string) {
     {
       revalidateOnFocus: false,
       revalidateIfStale: false,
+      revalidateOnReconnect: false,
       dedupingInterval: 60000,
     }
   );
 
-  const data = useMemo(
-    () =>
-      raw
-        ? {
-            ...raw,
-            known_models: raw.known_models.map(enrichModelConfiguration),
-          }
-        : raw,
-    [raw]
-  );
-
   return {
-    wellKnownLLMProvider: data ?? null,
+    wellKnownLLMProvider: raw ?? null,
     isLoading,
     error,
   };
@@ -585,6 +506,37 @@ export function useCustomProviderNames() {
 }
 
 /**
+ * For each model name, whether Onyx's model catalog sets its capabilities
+ * under the provider type, keyed by name. Empty until the lookup returns.
+ */
+export function useCatalogModelCapabilities(
+  providerType: string,
+  modelNames: string[]
+): Map<string, CatalogModelCapabilities> {
+  const names = [...new Set(modelNames.filter((name) => name.trim() !== ""))];
+  const { data } = useSWR<{
+    providerType: string;
+    entries: CatalogModelCapabilities[];
+  }>(
+    providerType.trim() !== "" && names.length > 0
+      ? SWR_KEYS.catalogCapabilities(providerType, names)
+      : null,
+    async (url: string) => ({
+      providerType,
+      entries: await errorHandlingFetcher<CatalogModelCapabilities[]>(url),
+    }),
+    // The previous answer keeps known rows locked while new names load.
+    { revalidateOnFocus: false, keepPreviousData: true }
+  );
+  // A previous answer for another provider does not apply to this one.
+  const entries = data?.providerType === providerType ? data.entries : null;
+  return useMemo(
+    () => new Map((entries ?? []).map((entry) => [entry.model_name, entry])),
+    [entries]
+  );
+}
+
+/**
  * Derived view over `useLanguageModels` for forms that need to:
  *   - Disable LLM-dependent controls when no models are configured.
  *   - Default to the global default text model when the user has not yet
@@ -597,7 +549,7 @@ export function useLlmDefaults(): LlmDefaults {
   const hasAnyLlm = useMemo(
     () =>
       (llmProviders ?? []).some((p) =>
-        p.model_configurations.some((m) => m.is_visible)
+        p.model_configurations.some((m) => m.is_enabled)
       ),
     [llmProviders]
   );
@@ -606,7 +558,7 @@ export function useLlmDefaults(): LlmDefaults {
     () =>
       (llmProviders ?? []).some((p) =>
         p.model_configurations.some(
-          (m) => m.is_visible && m.supports_image_input
+          (m) => m.is_enabled && m.supports_image_input
         )
       ),
     [llmProviders]
@@ -617,9 +569,6 @@ export function useLlmDefaults(): LlmDefaults {
       if (!llmProviders || !raw) return null;
       const provider = llmProviders.find((p) => p.id === raw.provider_id);
       if (!provider) return null;
-      // No name check: well-known providers are routinely saved with a null
-      // name, and dropping those defaults left the admin pickers showing
-      // nothing for a model that was in fact configured.
       return {
         providerId: provider.id,
         modelName: raw.model_name,

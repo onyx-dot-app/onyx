@@ -4,13 +4,9 @@ import { Button, Pagination, SelectButton } from "@opal/components";
 import { Text } from "@opal/components";
 import { useTableSize } from "@opal/components/table/TableSizeContext";
 import { SvgEye, SvgXCircle } from "@opal/icons";
-import { textChunks } from "@opal/components/text/chunks";
+import { richNodes } from "@opal/utils";
 import { useOpalStrings, type OpalStrings } from "@opal/strings";
-import type { ReactNode } from "react";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import { Children, type ReactNode } from "react";
 
 type SelectionState = "none" | "partial" | "all";
 
@@ -79,10 +75,6 @@ interface FooterSummaryModeProps {
  */
 export type FooterProps = FooterSelectionModeProps | FooterSummaryModeProps;
 
-// ---------------------------------------------------------------------------
-// Footer
-// ---------------------------------------------------------------------------
-
 function getSelectionMessage(
   state: SelectionState,
   multi: boolean,
@@ -112,7 +104,6 @@ export default function Footer(props: FooterProps) {
       className="table-footer flex w-full items-center justify-between border-t border-border-01"
       data-size={resolvedSize}
     >
-      {/* Left side */}
       <div className="flex items-center gap-1 px-1">
         {props.mode === "selection" ? (
           <SelectionLeft
@@ -138,7 +129,6 @@ export default function Footer(props: FooterProps) {
         )}
       </div>
 
-      {/* Right side */}
       <div className="flex items-center gap-2 px-1 py-2">
         {props.mode === "selection" ? (
           <Pagination
@@ -163,10 +153,6 @@ export default function Footer(props: FooterProps) {
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Footer — left-side content
-// ---------------------------------------------------------------------------
 
 interface SelectionLeftProps {
   selectionState: SelectionState;
@@ -196,7 +182,6 @@ function SelectionLeft({
     strings
   );
   const hasSelection = selectionState !== "none";
-  // Show buttons when items are selected OR when the view filter is active
   const showActions = hasSelection || isViewingSelected;
 
   return (
@@ -260,21 +245,20 @@ function SummaryLeft({
 }: SummaryLeftProps) {
   const strings = useOpalStrings();
   const suffix = units ? ` ${units}` : "";
-  const bodyFont = isSmall ? "secondary-body" : "main-ui-muted";
-  const monoFont = isSmall ? "secondary-mono" : "main-ui-mono";
-  // The range is an LTR isolate so "1~10" keeps its digit order in RTL copy.
-  const range = (
-    <Text font={monoFont} color="text-03" dir="ltr">
-      {`${strings.formatNumber(rangeStart)}~${strings.formatNumber(rangeEnd)}`}
-    </Text>
+  const font = isSmall ? "secondary-body" : "main-ui-body";
+  // One text run, so words keep normal spacing. The range is an LTR isolate
+  // so "1–10" keeps its digit order in RTL copy.
+  const summary = strings.showing(
+    <bdi key="range" dir="ltr">
+      {`${strings.formatNumber(rangeStart)}–${strings.formatNumber(rangeEnd)}`}
+    </bdi>,
+    `${strings.formatNumber(totalItems)}${suffix}`
   );
-  const total = (
-    <Text font={monoFont} color="text-03">
-      {`${strings.formatNumber(totalItems)}${suffix}`}
-    </Text>
-  );
-  const parts = textChunks(strings.showing(range, total), bodyFont, "text-03");
   return (
-    <div className="flex flex-row items-center w-fit h-fit px-1">{parts}</div>
+    <div className="flex flex-row items-center w-fit h-fit px-1">
+      <Text font={font} color="text-03">
+        {richNodes(Children.toArray(summary))}
+      </Text>
+    </div>
   );
 }

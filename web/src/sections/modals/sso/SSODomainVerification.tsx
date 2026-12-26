@@ -1,10 +1,11 @@
 "use client";
 
+import type { SsoLoginDomainStatus } from "@onyx-ai/shared/api";
 import { IconLoader } from "@opal/loaders";
 import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import useSWR from "swr";
-import { Button, Card, CopyButton, Tag, Text } from "@opal/components";
+import { Button, Card, CopyButton, Badge, Text } from "@opal/components";
 import { Hoverable } from "@opal/core";
 import { InputVertical, Section, toast } from "@opal/layouts";
 
@@ -12,7 +13,6 @@ import {
   fetchDomainRecords,
   verifyDomainViaDns,
   type SSOLoginDomains,
-  type SSOLoginDomainStatus,
 } from "@/lib/sso/svc";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
@@ -20,8 +20,6 @@ interface SSODomainVerificationProps {
   domains: string[];
 }
 
-// Both stay plain text: the label is interpolated into a "label: " prefix, and
-// the value is copied verbatim into the reader's DNS record.
 interface RecordRowProps {
   label: string;
   value: string;
@@ -63,7 +61,7 @@ function RecordRow({ label, value, copyable }: RecordRowProps) {
 }
 
 interface DomainCardProps {
-  status: SSOLoginDomainStatus;
+  status: SsoLoginDomainStatus;
   busy: boolean;
   onVerify: () => void;
 }
@@ -84,8 +82,8 @@ function DomainCard({ status, busy, onVerify }: DomainCardProps) {
           <Text font="main-ui-action" color="text-05" as="span">
             {status.domain}
           </Text>
-          <Tag
-            color={status.verified ? "green" : "amber"}
+          <Badge
+            color={status.verified ? "success" : "pending"}
             title={
               status.verified
                 ? t("domainVerification.status.verified")
@@ -172,7 +170,6 @@ export default function SSODomainVerification({
     setBusyDomain(domain);
     try {
       await verifyDomainViaDns(domain);
-      toast.success(t("domainVerification.verifiedToast.message", { domain }));
       // The backend persisted it, so apply the result locally before asking for
       // a refresh. A failed refresh then cannot report success as a failure or
       // leave the row sitting on its old pending state.
@@ -205,13 +202,10 @@ export default function SSODomainVerification({
   return (
     <InputVertical
       title={t("domainVerification.title")}
-      description={t("domainVerification.description")}
+      subDescription={t("domainVerification.description")}
       withLabel
     >
       <Section flexDirection="column" alignItems="stretch" height="fit" gap={3}>
-        {/* Sits above the rows rather than replacing them: a failed refresh
-            keeps the last rows, and showing them as current would hide that
-            their verified state is no longer known. */}
         {error && (
           <Card border="solid" rounding={4}>
             <Section
@@ -234,7 +228,6 @@ export default function SSODomainVerification({
         )}
         {isLoading && rows.length === 0 ? (
           <Section flexDirection="row" alignItems="center" height="fit" gap={2}>
-            {/* The message beside it already announces the loading state. */}
             <IconLoader aria-hidden className="text-text-03" />
             <Text font="main-ui-body" color="text-03">
               {t("domainVerification.loading.message")}

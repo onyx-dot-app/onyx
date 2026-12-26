@@ -21,10 +21,10 @@ from sqlalchemy.orm import Session
 import onyx.server.query_and_chat.token_limit as token_limit
 from ee.onyx.server.query_and_chat.models import SendSearchQueryRequest
 from ee.onyx.server.query_and_chat.search_backend import handle_send_search_message
-from onyx.configs.constants import TokenRateLimitScope
+from onyx.configs.constants import TokenRateLimitPeriod, TokenRateLimitScope
 from onyx.db.llm_usage import LLMUsageRecord
 from onyx.db.models import TokenRateLimit, User, UserUsage
-from onyx.db.user_usage import get_token_window_start, record_user_usage
+from onyx.db.user_usage import get_period_window_start, record_user_usage
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.onyxbot.slack.handlers.handle_regular_answer import handle_regular_answer
@@ -74,11 +74,14 @@ def over_budget_user(
             model="entrypoint-budget-test-model",
             flow=LLMFlow.CHAT_RESPONSE.value,
             provider=None,
+            model_configuration_id=None,
             input_tokens=1_500,
             output_tokens=500,
             cache_read_tokens=0,
             cost_cents=0.0,
-            window_start=get_token_window_start(datetime.now(timezone.utc), 24),
+            window_start=get_period_window_start(
+                datetime.now(timezone.utc), TokenRateLimitPeriod.DAILY
+            ),
         ),
     )
     db_session.commit()
@@ -87,14 +90,16 @@ def over_budget_user(
         enabled=True,
         token_budget=1,
         cost_budget_cents=None,
-        period_hours=24,
+        period=TokenRateLimitPeriod.DAILY,
         scope=TokenRateLimitScope.GLOBAL,
     )
     monkeypatch.setattr(token_limit, "any_rate_limit_exists", lambda: True)
     monkeypatch.setattr(
         token_limit,
-        "fetch_all_global_token_rate_limits",
-        lambda **_: [global_limit],
+        "fetch_enforced_token_rate_limits",
+        lambda _db, scope, *_, **__: (
+            [global_limit] if scope == TokenRateLimitScope.GLOBAL else []
+        ),
     )
 
     yield user
@@ -128,9 +133,7 @@ def test_search_checks_budget_before_counting_api_call(
     assert exc_info.value.extra["scope"] == TokenRateLimitScope.GLOBAL.value
 
 
-def test_search_ui_refuses_over_budget_llm_search(
-    db_session: Session, over_budget_user: User
-) -> None:
+def test_search_ui_refuses_over_budget_llm_search(over_budget_user: User) -> None:
     with (
         patch(f"{_SEARCH_BACKEND}.get_default_llm", side_effect=_fail_llm_resolution),
         patch(
@@ -143,14 +146,13 @@ def test_search_ui_refuses_over_budget_llm_search(
                 search_query="quarterly revenue", run_query_expansion=True
             ),
             user=over_budget_user,
-            db_session=db_session,
         )
 
     assert exc_info.value.error_code is OnyxErrorCode.RATE_LIMITED
 
 
 def test_search_ui_skips_budget_for_keyword_only_search(
-    db_session: Session, over_budget_user: User
+    over_budget_user: User,
 ) -> None:
     with (
         patch(f"{_SEARCH_BACKEND}.get_default_llm", side_effect=_fail_llm_resolution),
@@ -160,7 +162,6 @@ def test_search_ui_skips_budget_for_keyword_only_search(
         response = handle_send_search_message(
             request=SendSearchQueryRequest(search_query="quarterly revenue"),
             user=over_budget_user,
-            db_session=db_session,
         )
 
     mock_stream.assert_called_once()
@@ -169,7 +170,7 @@ def test_search_ui_skips_budget_for_keyword_only_search(
 
 @pytest.mark.parametrize("reply_fails", [False, True])
 def test_slack_bot_replies_with_budget_message_instead_of_answering(
-    db_session: Session, over_budget_user: User, reply_fails: bool
+    over_budget_user: User, reply_fails: bool
 ) -> None:
     persona = MagicMock()
     persona.id = 123
@@ -214,7 +215,7 @@ def test_slack_bot_replies_with_budget_message_instead_of_answering(
             return_value=("dm", True),
         ),
         patch(
-            f"{_HANDLE_REGULAR_ANSWER}.handle_stream_message_objects",
+            f"{_HANDLE_REGULAR_ANSWER}.run_chat_turn",
             side_effect=_fail_llm_resolution,
         ) as mock_stream,
         patch(
@@ -231,7 +232,6 @@ def test_slack_bot_replies_with_budget_message_instead_of_answering(
             client=client,
             channel="C123",
             logger=MagicMock(),
-            db_session=db_session,
             feedback_reminder_id="scheduled-reminder",
         )
 

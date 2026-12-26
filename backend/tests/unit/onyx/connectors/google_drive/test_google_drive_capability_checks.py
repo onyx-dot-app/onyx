@@ -106,7 +106,6 @@ def _run(
         for check in build_google_drive_indexing_checks()
         if check.check_id == check_id
     ]
-    # The form sets the kind of the picked credential in the config.
     context = CapabilityCheckContext(
         source=DocumentSource.GOOGLE_DRIVE,
         credential_json={_CREDENTIAL_KEYS[kind]: "{}"},
@@ -588,6 +587,20 @@ def test_content_read_exports_a_native_file_and_downloads_an_upload() -> None:
     assert ops.download_file.call_args.kwargs["file_id"] == "small"
 
 
+def test_content_read_does_not_download_a_google_form() -> None:
+    ops = _ops()
+    ops.list_files.side_effect = _listing(
+        _file("form", "application/vnd.google-apps.form", size=1), _file("small")
+    )
+
+    result = _run("google_drive_content_read", ops)
+
+    assert result.status == CapabilityCheckStatus.PASSED
+    ops.download_file.assert_called_once()
+    assert ops.download_file.call_args.kwargs["file_id"] == "small"
+    ops.export_file.assert_not_called()
+
+
 def test_content_read_passes_on_a_file_over_the_probe_size() -> None:
     ops = _ops()
     ops.list_files.side_effect = _listing(_file("doc", GDriveMimeType.DOC.value))
@@ -640,9 +653,6 @@ def test_docs_api_is_incomplete_without_a_google_doc() -> None:
     ops.fetch_google_doc.assert_not_called()
 
 
-# google_drive_shared_drive_listing
-
-
 def test_shared_drive_listing_offers_each_drive_url_for_the_field() -> None:
     ops = _ops()
     ops.list_named_drives.side_effect = _listing(
@@ -675,7 +685,6 @@ def test_shared_drive_listing_offers_each_drive_url_for_the_field() -> None:
         ({"shared_drive_urls": _FOLDER_URL.format("d1")}, True),
         ({"include_my_drives": True}, False),
         ({"include_files_shared_with_me": True}, False),
-        # A specific request turns the general toggles off.
         ({"include_shared_drives": True, "my_drive_emails": _ADMIN}, False),
     ],
     ids=[
@@ -750,9 +759,6 @@ def test_shared_drive_listing_403_fails_and_leaves_the_verdict_alone() -> None:
     assert "cannot list the shared drives" in result.message
     assert result.discovery is True
     assert result.required is False
-
-
-# google_drive_user_count
 
 
 def test_user_count_counts_the_listed_users() -> None:

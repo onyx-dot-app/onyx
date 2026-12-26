@@ -2,7 +2,8 @@
 in one request. A draft credential is promoted here, and a failure leaves no
 connector behind and the draft a draft. Also the draft rules of the credential
 queries. Not an integration test: validation is stubbed, as
-INTEGRATION_TESTS_MODE would skip it."""
+INTEGRATION_TESTS_MODE would skip it, and the mock connector is registered as
+test mode registers it."""
 
 from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
@@ -17,7 +18,9 @@ from sqlalchemy.orm import Session
 
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.exceptions import ConnectorValidationError
+from onyx.connectors.mock_connector.config import MockConnectorConfig
 from onyx.connectors.models import InputType
+from onyx.connectors.registry import CONNECTOR_CLASS_MAP, ConnectorMapping
 from onyx.db.credentials import (
     create_draft_credential,
     delete_stale_draft_credentials,
@@ -40,6 +43,19 @@ from onyx.server.documents.models import (
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
 
 _SOURCE = DocumentSource.MOCK_CONNECTOR
+
+
+@pytest.fixture(autouse=True)
+def registered_source(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(
+        CONNECTOR_CLASS_MAP,
+        _SOURCE,
+        ConnectorMapping(
+            module_path="onyx.connectors.mock_connector.connector",
+            class_name="MockConnector",
+            config_class=MockConnectorConfig,
+        ),
+    )
 
 
 @pytest.fixture

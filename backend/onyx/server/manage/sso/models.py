@@ -33,7 +33,6 @@ class SSOLoginDomainStatus(BaseModel):
     # Whether the provider holding this domain is saved. Verification needs a
     # saved claim, so the record shows first and verifying unlocks on save.
     claimed: bool = False
-    # The TXT record to publish to prove control. Unset once verified.
     record_host: str | None = None
     record_value: str | None = None
 
@@ -50,9 +49,34 @@ class SSODomainRecordsRequest(BaseModel):
     domains: list[str]
 
 
+class SSOSignInLocksResponse(BaseModel):
+    """The switches that the backend refuses to turn off, because the admin
+    who asks, or every admin, could not sign in afterwards. The admin UI
+    disables them before a click."""
+
+    # Enabled providers whose turn-off locks out the admin who asks.
+    self_lockout_provider_ids: list[int]
+    # True when turning password login off locks out the admin who asks.
+    self_lockout_password_login: bool
+    # Enabled providers whose turn-off leaves no admin who can sign in.
+    admin_lockout_provider_ids: list[int]
+    # True when turning password login off leaves no admin who can sign in.
+    admin_lockout_password_login: bool
+
+
 class SSOProviderHandoffResponse(BaseModel):
     linked_users: int
     renamed_users: int
+    # Users who cannot sign in when the provider is off or gone: it is their
+    # only enabled provider.
+    stranded_user_emails: list[str]
+
+
+class SSOProviderRedirectUriTemplatesResponse(BaseModel):
+    # The redirect URI of a new provider of each type, with `name_placeholder`
+    # where the provider's name goes. The client fills it in as the admin types.
+    name_placeholder: str
+    templates: dict[SSOProviderType, str]
 
 
 class SSOProviderResponse(BaseModel):

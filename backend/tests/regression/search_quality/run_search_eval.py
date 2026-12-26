@@ -84,7 +84,6 @@ class SearchAnswerAnalyzer:
         self.config = config
         self.tenant_id = tenant_id
 
-        # shared analysis results
         self._lock = Lock()
         self._progress_counter = 0
         self._result_writer: LazyJsonWriter | None = None
@@ -108,7 +107,6 @@ class SearchAnswerAnalyzer:
         )
 
     def run_analysis(self, dataset_path: Path, export_path: Path) -> None:
-        # load and save the dataset
         dataset = self._load_dataset(dataset_path)
         dataset_size = len(dataset)
         dataset_export_path = export_path / "test_queries.json"
@@ -138,7 +136,6 @@ class SearchAnswerAnalyzer:
             finally:
                 available_workers.release()
 
-        # run the analysis
         logger.info("Starting analysis of %d queries", dataset_size)
         logger.info("Using %d parallel workers", self.config.num_workers)
         logger.info("Exporting search results to %s", result_export_path)
@@ -299,7 +296,6 @@ class SearchAnswerAnalyzer:
                 found_count += 1
                 rank_counts[rank] += 1
 
-        # create the data for plotting
         if found_count:
             max_rank = max(rank_counts.keys())
             positions = list(range(1, max_rank + 1))
@@ -308,24 +304,19 @@ class SearchAnswerAnalyzer:
             positions = []
             counts = []
 
-        # add the "not found" bar on the far right
         if not_found_count:
-            # add some spacing between found positions and "not found"
             not_found_position = (max(positions) + 2) if positions else 1
             positions.append(not_found_position)
             counts.append(not_found_count)
 
-            # create labels for x-axis
             x_labels = [str(pos) for pos in positions[:-1]] + [
                 f"not found\n(>{self.config.max_search_results})"
             ]
         else:
             x_labels = [str(pos) for pos in positions]
 
-        # create the figure and bar chart
         plt.figure(figsize=(14, 6))
 
-        # use different colors for found vs not found
         colors = (
             ["#3498db"] * (len(positions) - 1) + ["#e74c3c"]
             if not_found_count > 0
@@ -335,7 +326,6 @@ class SearchAnswerAnalyzer:
             positions, counts, color=colors, alpha=0.7, edgecolor="black", linewidth=0.5
         )
 
-        # customize the chart
         plt.xlabel("Position in Search Results", fontsize=12)
         plt.ylabel("Number of Ground Truth Documents", fontsize=12)
         plt.title(
@@ -345,7 +335,6 @@ class SearchAnswerAnalyzer:
         )
         plt.grid(axis="y", alpha=0.3)
 
-        # add value labels on top of each bar
         for bar, count in zip(bars, counts, strict=True):
             if count > 0:
                 plt.text(
@@ -357,10 +346,8 @@ class SearchAnswerAnalyzer:
                     fontweight="bold",
                 )
 
-        # set x-axis labels
         plt.xticks(positions, x_labels, rotation=45 if not_found_count > 0 else 0)
 
-        # add legend if we have both found and not found
         if not_found_count and found_count:
             legend_elements = [
                 Patch(facecolor="#3498db", alpha=0.7, label="Found in Results"),
@@ -368,7 +355,6 @@ class SearchAnswerAnalyzer:
             ]
             plt.legend(handles=legend_elements, loc="upper right")
 
-        # make layout tight and save
         plt.tight_layout()
         chart_file = export_path / "search_position_chart.png"
         plt.savefig(chart_file, dpi=300, bbox_inches="tight")
@@ -385,7 +371,6 @@ class SearchAnswerAnalyzer:
 
         dataset: list[TestQuery] = []
         for datum in dataset_raw:
-            # validate the raw datum
             try:
                 test_query = TestQuery(**datum)
             except ValidationError as e:
@@ -397,7 +382,6 @@ class SearchAnswerAnalyzer:
                 dataset.append(test_query)
                 continue
 
-            # validate and get the ground truth documents
             with get_session_with_tenant(tenant_id=self.tenant_id) as db_session:
                 for ground_truth in test_query.ground_truth:
                     if (
@@ -421,7 +405,6 @@ class SearchAnswerAnalyzer:
     @retry_builder(tries=3, delay=1, backoff=2)
     def _perform_search(self, query: str) -> OneshotQAResult:
         """Perform a document search query against the Onyx API and time it."""
-        # create the search request
         filters = BaseFilters()
         search_request = SendSearchQueryRequest(
             search_query=query,
@@ -431,12 +414,10 @@ class SearchAnswerAnalyzer:
             stream=False,
         )
 
-        # send the request
         response = None
         try:
             request_data = search_request.model_dump()
             headers = GENERAL_HEADERS.copy()
-            # Add API key if present
             if os.environ.get("ONYX_API_KEY"):
                 headers["Authorization"] = f"Bearer {os.environ.get('ONYX_API_KEY')}"
 
@@ -451,7 +432,6 @@ class SearchAnswerAnalyzer:
             response.raise_for_status()
             result = SearchFullResponse.model_validate(response.json())
 
-            # extract documents from the search response
             if result.search_docs:
                 top_documents = [
                     SavedSearchDoc.from_search_doc(doc)
@@ -473,7 +453,6 @@ class SearchAnswerAnalyzer:
     def _run_and_analyze_one(self, test_case: TestQuery, total: int) -> AnalysisSummary:
         result = self._perform_search(test_case.question)
 
-        # compute rank
         rank = None
         found = False
         ground_truths = set(test_case.ground_truth_docids)
@@ -483,7 +462,6 @@ class SearchAnswerAnalyzer:
                 found = True
                 break
 
-        # print search progress and result
         with self._lock:
             self._progress_counter += 1
             completed = self._progress_counter
@@ -496,10 +474,8 @@ class SearchAnswerAnalyzer:
             )
             print(f"[{completed}/{total}] {status}{rank_info}: {question_snippet}")
 
-        # get the search contents
         retrieved = search_docs_to_doc_contexts(result.top_documents, self.tenant_id)
 
-        # do answer evaluation
         response_relevancy: float | None = None
         faithfulness: float | None = None
         factual_correctness: float | None = None
@@ -530,7 +506,6 @@ class SearchAnswerAnalyzer:
                         e,
                     )
 
-        # save results
         analysis = AnalysisSummary(
             question=test_case.question,
             categories=test_case.categories,
@@ -612,13 +587,11 @@ def run_search_eval(
             "OPENAI_API_KEY is required for answer evaluation. Please add it to the root .vscode/.env file."
         )
 
-    # check onyx api key is set (auth is always required)
     if not os.environ.get("ONYX_API_KEY"):
         raise RuntimeError(
             "ONYX_API_KEY is required. Please create one in the admin panel and add it to the root .vscode/.env file."
         )
 
-    # check onyx is running
     try:
         response = requests.get(
             f"{config.api_url}/health", timeout=config.request_timeout
@@ -627,13 +600,11 @@ def run_search_eval(
     except RequestException as e:
         raise RuntimeError(f"Could not connect to Onyx API: {e}")
 
-    # create the export folder
     export_folder = current_dir / datetime.now().strftime("eval-%Y-%m-%d-%H-%M-%S")
     export_path = Path(export_folder)
     export_path.mkdir(parents=True, exist_ok=True)
     logger.info("Created export folder: %s", export_path)
 
-    # run the search eval
     analyzer = SearchAnswerAnalyzer(config=config, tenant_id=tenant_id)
     analyzer.run_analysis(dataset_path, export_path)
     analyzer.generate_detailed_report(export_path)

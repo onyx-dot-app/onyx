@@ -22,7 +22,6 @@ var privateV4 = mustPrefixes(
 	"255.255.255.255/32",
 )
 
-// privateExceptionsV4 are carved out of 192.0.0.0/24 and stay routable.
 var privateExceptionsV4 = mustPrefixes(
 	"192.0.0.9/32",
 	"192.0.0.10/32",
@@ -75,7 +74,6 @@ func isPublishableCIDR(p netip.Prefix) bool {
 	return true
 }
 
-// lastAddr returns the broadcast address of a masked IPv4 prefix.
 func lastAddr(p netip.Prefix) netip.Addr {
 	octets := p.Addr().As4()
 	for i := p.Bits(); i < 32; i++ {

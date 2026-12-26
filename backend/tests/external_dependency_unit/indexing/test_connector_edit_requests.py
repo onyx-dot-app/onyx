@@ -397,7 +397,6 @@ def test_prune_request_waits_for_a_running_prune_and_clears_on_its_own(
         is None
     )
 
-    # Its success leaves the request for a prune of its own.
     _finish_prune(db_session, redis_connector, tenant_id)
     db_session.refresh(cc_pair)
     assert cc_pair.last_pruned is not None
@@ -470,7 +469,6 @@ def test_prune_success_keeps_a_newer_request(
         is not None
     )
 
-    # An edit while the prune runs asks again.
     request_prune__no_commit(db_session, cc_pair.id)
     db_session.commit()
     db_session.refresh(cc_pair)
@@ -521,11 +519,9 @@ def test_prune_after_reindex_waits_for_a_successful_full_reindex(
     assert cc_pair.prune_requested_at is not None
     assert cc_pair.prune_after_reindex_requested_at is None
 
-    # With the request served, the unscheduled pair is not due.
     _run_beat(db_session, cc_pair, search_settings)
     assert len(_attempts(db_session, cc_pair.id)) == 2
 
-    # A scheduled run is incremental again.
     cc_pair.connector.refresh_freq = 0
     db_session.commit()
     _run_beat(db_session, cc_pair, search_settings)
@@ -614,7 +610,6 @@ def test_prune_after_reindex_backs_off_after_failed_attempts(
     _run_beat(db_session, cc_pair, search_settings)
     (first,) = _attempts(db_session, cc_pair.id)
 
-    # One failure waits 5 minutes.
     _fail(db_session, first)
     _run_beat(db_session, cc_pair, search_settings)
     assert len(_attempts(db_session, cc_pair.id)) == 1
@@ -623,7 +618,6 @@ def test_prune_after_reindex_backs_off_after_failed_attempts(
     _, second = _attempts(db_session, cc_pair.id)
     assert second.from_beginning
 
-    # Two failures wait 10 minutes, from the latest failure.
     _fail(db_session, second, minutes_ago=6)
     _run_beat(db_session, cc_pair, search_settings)
     assert len(_attempts(db_session, cc_pair.id)) == 2
@@ -638,7 +632,6 @@ def test_prune_after_reindex_backs_off_after_failed_attempts(
     assert third.id != second.id
     assert third.from_beginning
 
-    # A manual trigger does not wait for the backoff.
     _fail(db_session, third)
     db_session.refresh(cc_pair)
     cc_pair.indexing_trigger = IndexingMode.UPDATE
@@ -699,7 +692,6 @@ def test_full_reindex_request_backs_off_after_failed_attempts(
     _, second = _attempts(db_session, cc_pair.id)
     assert second.from_beginning
 
-    # A new request starts with no backoff.
     _fail(db_session, second)
     request_full_reindex__no_commit(db_session, cc_pair.id)
     db_session.commit()

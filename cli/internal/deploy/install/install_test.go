@@ -43,8 +43,6 @@ func argv(c dockercmd.Command) string {
 	return strings.Join(append([]string{c.Name}, c.Args...), " ")
 }
 
-// healthyDockerHandler answers like a host with docker + compose plugin, a
-// running daemon, and no Onyx containers.
 func healthyDockerHandler(c dockercmd.Command) (dockercmd.Result, error) {
 	a := argv(c)
 	switch {
@@ -74,7 +72,6 @@ func shimDockerOnPath(t *testing.T) {
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-// rawServer serves deployment files with recognizable fetched content.
 func rawServer(t *testing.T, body string) *httptest.Server {
 	t.Helper()
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -121,8 +118,6 @@ func refServer(t *testing.T, refs ...string) *httptest.Server {
 	return s
 }
 
-// blackholeServer 404s everything, HEAD probes included — the captive-portal
-// / broken-proxy case, where no ref can be confirmed to exist.
 func blackholeServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	s := httptest.NewServer(http.NotFoundHandler())
@@ -202,7 +197,6 @@ func TestRunInstallFreshLiteNoPrompt(t *testing.T) {
 		t.Fatalf("RunInstall: %v\noutput:\n%s", err, outBuf(deps).String())
 	}
 
-	// Files: base set + lite overlay from the embedded copies.
 	for _, rel := range []string{
 		"deployment/docker-compose.yml",
 		"deployment/docker-compose.onyx-lite.yml",
@@ -253,15 +247,13 @@ func TestRunInstallFreshLiteNoPrompt(t *testing.T) {
 	if err != nil || m == nil {
 		t.Fatalf("manifest: %v, %v", m, err)
 	}
-	if m.InstalledTag != "edge" || m.Mode != state.ModeLite || m.IncludeCraft {
+	if m.InstalledTag != "edge" || m.Mode != state.ModeLite {
 		t.Errorf("manifest = %+v", m)
 	}
 	if len(m.Files) < 6 {
 		t.Errorf("manifest files = %v", m.Files)
 	}
 
-	// The up invocation: floating tag forces pull/recreate, lite overlay
-	// stacked, --wait skipped (NoWait), env carried.
 	var up *dockercmd.Command
 	for i := range runner.calls {
 		if strings.Contains(argv(runner.calls[i]), "up -d") {
@@ -360,7 +352,6 @@ func TestRerunRefusesWhileRunning(t *testing.T) {
 	isolateEnv(t)
 	shimDockerOnPath(t)
 	root := t.TempDir()
-	// Seed an existing install.
 	if err := os.MkdirAll(filepath.Join(root, "deployment"), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -382,6 +373,37 @@ func TestRerunRefusesWhileRunning(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "--force") || !strings.Contains(err.Error(), "onyx-cli deploy stop") {
 		t.Errorf("guard error must carry both remedies: %v", err)
+	}
+}
+
+// An overlay that the rerun adds is not on disk yet, so it stays out of the
+// running check: Compose fails on a missing -f, which would skip the guard.
+func TestRerunRefusesWhileRunningWhenAddingTheSandboxOverlay(t *testing.T) {
+	isolateEnv(t)
+	shimDockerOnPath(t)
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "deployment"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "deployment", ".env"), []byte("IMAGE_TAG=v1.0.0\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	runner := &fakeRunner{handler: func(c dockercmd.Command) (dockercmd.Result, error) {
+		a := argv(c)
+		if strings.Contains(a, "ps -q") {
+			if strings.Contains(a, "docker-compose.sandbox.yml") {
+				return dockercmd.Result{}, errors.New("open docker-compose.sandbox.yml: no such file or directory")
+			}
+			return dockercmd.Result{Stdout: "abc123\n"}, nil
+		}
+		return healthyDockerHandler(c)
+	}}
+	deps := testDeps(t, runner, notFoundServer(t))
+
+	err := RunInstall(context.Background(), deps, Options{NoPrompt: true, Dir: root, Tag: "v1.0.0", IncludeSandbox: true})
+	if err == nil || !strings.Contains(err.Error(), "--force") {
+		t.Fatalf("expected refusal while services are running, got %v", err)
 	}
 }
 
@@ -418,7 +440,6 @@ func TestRerunAsksOnceAndCancels(t *testing.T) {
 		return deps
 	}
 
-	// Cancel (option 3) leaves the deployment alone.
 	root, runner := seed(t)
 	deps := interactive(testDeps(t, runner, notFoundServer(t)), "3")
 	err := RunInstall(context.Background(), deps, Options{Dir: root, NoWait: true, Local: true})
@@ -431,7 +452,6 @@ func TestRerunAsksOnceAndCancels(t *testing.T) {
 		}
 	}
 
-	// Restart (option 1) proceeds, having asked nothing else.
 	root, runner = seed(t)
 	deps = interactive(testDeps(t, runner, notFoundServer(t)), "1")
 	if err := RunInstall(context.Background(), deps, Options{Dir: root, NoWait: true, Local: true}); err != nil {
@@ -522,7 +542,6 @@ func TestRerunRestartKeepsEnvUntouched(t *testing.T) {
 	runner := &fakeRunner{handler: healthyDockerHandler}
 	deps := testDeps(t, runner, notFoundServer(t))
 
-	// No --tag: non-interactive rerun takes the restart branch.
 	err := RunInstall(context.Background(), deps, Options{NoPrompt: true, Dir: root, NoWait: true, Local: true})
 	if err != nil {
 		t.Fatalf("RunInstall: %v\noutput:\n%s", err, outBuf(deps).String())
@@ -603,9 +622,9 @@ func TestFreshStandardInstallStartsWithoutMinIO(t *testing.T) {
 	shimDockerOnPath(t)
 	root := t.TempDir()
 	deps := testDeps(t, &fakeRunner{handler: healthyDockerHandler}, notFoundServer(t))
-	// --include-craft implies standard mode without a prompt.
+	// --standard selects standard mode without a prompt.
 	if err := RunInstall(context.Background(), deps, Options{
-		NoPrompt: true, IncludeCraft: true, Tag: "edge", Dir: root, NoWait: true,
+		NoPrompt: true, Standard: true, Tag: "edge", Dir: root, NoWait: true,
 	}); err != nil {
 		t.Fatalf("RunInstall: %v\noutput:\n%s", err, outBuf(deps).String())
 	}
@@ -897,42 +916,15 @@ func TestInstallPullFailureRemovesFreshEnv(t *testing.T) {
 	}
 }
 
-// Craft binds the docker socket, so it is something to opt into rather than
-// something to be shown. --include-craft still installs it; the mode question
-// must not put it in front of someone who didn't ask.
-func TestModeQuestionDoesNotOfferCraft(t *testing.T) {
-	isolateEnv(t)
-	shimDockerOnPath(t)
-	deps := testDeps(t, &fakeRunner{handler: healthyDockerHandler}, notFoundServer(t))
-	deps.IOS.IsStdinTTY, deps.IOS.IsStdoutTTY = true, true
-	deps.IOS.In = bytes.NewBufferString(strings.Repeat("\n", 8)) // accept every default
-
-	if err := RunInstall(context.Background(), deps, Options{
-		Dir: t.TempDir(), NoWait: true, Local: true,
-	}); err != nil {
-		t.Fatalf("RunInstall: %v\noutput:\n%s", err, outBuf(deps).String())
-	}
-	out := outBuf(deps).String()
-	_, asked, found := strings.Cut(out, "Deployment mode")
-	if !found {
-		t.Fatalf("the mode question was never asked:\n%s", out)
-	}
-	options, _, _ := strings.Cut(asked, "Choose an option")
-	if strings.Contains(options, "Craft") {
-		t.Errorf("the mode question still offers Craft:%s", options)
-	}
-}
-
 // Leaving lite mode has to undo lite's .env adjustments, or the "standard"
 // deployment keeps storing files in Postgres and never starts the object store.
 func TestInstallRestoresStandardFileStoreWhenLeavingLite(t *testing.T) {
 	runner := &fakeRunner{handler: healthyDockerHandler}
 	root := installFixture(t, runner, "v4.0.0") // lite
 
-	// --include-craft implies standard mode on a rerun.
 	deps := testDeps(t, &fakeRunner{handler: healthyDockerHandler}, notFoundServer(t))
 	if err := RunInstall(context.Background(), deps, Options{
-		NoPrompt: true, IncludeCraft: true, Dir: root, NoWait: true,
+		NoPrompt: true, Standard: true, Dir: root, NoWait: true,
 	}); err != nil {
 		t.Fatalf("RunInstall: %v\noutput:\n%s", err, outBuf(deps).String())
 	}
@@ -972,7 +964,7 @@ func TestLeavingLiteRestoresTheLegacyStoreAnInstallRanOn(t *testing.T) {
 
 	deps := testDeps(t, &fakeRunner{handler: healthyDockerHandler}, notFoundServer(t))
 	if err := RunInstall(context.Background(), deps, Options{
-		NoPrompt: true, IncludeCraft: true, Dir: root, NoWait: true,
+		NoPrompt: true, Standard: true, Dir: root, NoWait: true,
 	}); err != nil {
 		t.Fatalf("RunInstall: %v\noutput:\n%s", err, outBuf(deps).String())
 	}
@@ -1039,7 +1031,6 @@ func TestInstallModeSwitchKeepsUserProfiles(t *testing.T) {
 	root := installFixture(t, runner, "v4.0.0") // lite
 	envPath := filepath.Join(root, "deployment", ".env")
 
-	// Make it a standard deployment carrying a profile of the user's.
 	env, err := os.ReadFile(envPath)
 	if err != nil {
 		t.Fatal(err)
@@ -1073,10 +1064,9 @@ func TestInstallModeSwitchKeepsUserProfiles(t *testing.T) {
 		t.Errorf("COMPOSE_PROFILES = %q in lite mode, want the user's profile kept", got)
 	}
 
-	// And back out: s3-filestore returns alongside it.
 	deps = testDeps(t, &fakeRunner{handler: healthyDockerHandler}, notFoundServer(t))
 	if err := RunInstall(context.Background(), deps, Options{
-		NoPrompt: true, IncludeCraft: true, Dir: root, NoWait: true,
+		NoPrompt: true, Standard: true, Dir: root, NoWait: true,
 	}); err != nil {
 		t.Fatalf("switch back to standard: %v\noutput:\n%s", err, outBuf(deps).String())
 	}
@@ -1096,9 +1086,9 @@ func TestInstallMissingFileAtRefDoesNotDisableFetching(t *testing.T) {
 		if r.Method == http.MethodHead {
 			return
 		}
-		// The craft overlay is fetched before the nginx files but after the
+		// The README is fetched before the nginx files but after the
 		// compose file; only it is absent at this ref.
-		if strings.HasSuffix(r.URL.Path, "docker-compose.craft.yml") {
+		if strings.HasSuffix(r.URL.Path, "README.md") {
 			http.NotFound(w, r)
 			return
 		}
@@ -1109,12 +1099,12 @@ func TestInstallMissingFileAtRefDoesNotDisableFetching(t *testing.T) {
 	root := t.TempDir()
 	deps := testDeps(t, &fakeRunner{handler: healthyDockerHandler}, raw)
 	if err := RunInstall(context.Background(), deps, Options{
-		NoPrompt: true, IncludeCraft: true, Tag: "v4.2.0", Dir: root, NoWait: true,
+		NoPrompt: true, Standard: true, Tag: "v4.2.0", Dir: root, NoWait: true,
 	}); err != nil {
 		t.Fatalf("RunInstall: %v\noutput:\n%s", err, outBuf(deps).String())
 	}
 
-	// Fetched after the missing overlay: still sourced from the ref.
+	// Fetched after the missing README: still sourced from the ref.
 	nginx, err := os.ReadFile(filepath.Join(root, "data", "nginx", "app.conf.template"))
 	if err != nil {
 		t.Fatal(err)
@@ -1122,11 +1112,55 @@ func TestInstallMissingFileAtRefDoesNotDisableFetching(t *testing.T) {
 	if string(nginx) != upstream {
 		t.Errorf("nginx config fell back to embedded after an unrelated 404:\n%s", nginx)
 	}
-	craft, err := os.ReadFile(filepath.Join(root, "deployment", "docker-compose.craft.yml"))
+	readme, err := os.ReadFile(filepath.Join(root, "README.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(craft) == upstream {
-		t.Error("craft overlay should have come from the embedded copy")
+	if string(readme) == upstream {
+		t.Error("README should have come from the embedded copy")
+	}
+}
+
+// A dry rerun shows the overlays that a real rerun keeps, and probes nothing.
+func TestDryRunShowsTheKeptSandboxOverlay(t *testing.T) {
+	isolateEnv(t)
+	shimDockerOnPath(t)
+	root := t.TempDir()
+	install := testDeps(t, &fakeRunner{handler: healthyDockerHandler}, notFoundServer(t))
+	if err := RunInstall(context.Background(), install, Options{
+		NoPrompt: true, Tag: "v4.2.0", Dir: root, NoWait: true, IncludeSandbox: true,
+	}); err != nil {
+		t.Fatalf("install: %v\noutput:\n%s", err, outBuf(install).String())
+	}
+	dry := &fakeRunner{handler: healthyDockerHandler}
+	deps := testDeps(t, dry, notFoundServer(t))
+	if err := RunInstall(context.Background(), deps, Options{DryRun: true, Tag: "v4.2.0", Dir: root}); err != nil {
+		t.Fatalf("RunInstall: %v", err)
+	}
+	if !strings.Contains(outBuf(deps).String(), "Chat sandbox containers: true") {
+		t.Errorf("plan misses the sandbox overlay:\n%s", outBuf(deps).String())
+	}
+	if len(dry.calls) != 0 {
+		t.Errorf("dry-run executed commands: %v", dry.calls)
+	}
+}
+
+// A lite rerun drops a sandbox overlay, so the dry-run plan does not show it.
+func TestDryRunOnLiteDoesNotShowASandboxOverlay(t *testing.T) {
+	runner := &fakeRunner{handler: healthyDockerHandler}
+	root := installFixture(t, runner, "v4.2.0")
+	m, err := state.Load(root)
+	if err != nil || m == nil || m.Mode != state.ModeLite {
+		t.Skipf("fixture is not a lite install: %+v %v", m, err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "deployment", "docker-compose.sandbox.yml"), []byte("services: {}\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	deps := testDeps(t, &fakeRunner{handler: healthyDockerHandler}, notFoundServer(t))
+	if err := RunInstall(context.Background(), deps, Options{DryRun: true, Tag: "v4.2.0", Dir: root}); err != nil {
+		t.Fatalf("RunInstall: %v", err)
+	}
+	if strings.Contains(outBuf(deps).String(), "Chat sandbox containers: true") {
+		t.Errorf("plan shows a sandbox overlay that a lite rerun removes:\n%s", outBuf(deps).String())
 	}
 }

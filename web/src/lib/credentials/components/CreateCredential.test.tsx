@@ -46,6 +46,63 @@ describe("CreateCredential", () => {
     );
   });
 
+  it("takes a file share account's directory fields, each with its hint", async () => {
+    const user = setupUser();
+    render(
+      <CreateCredential
+        sourceType={ValidSources.Smb}
+        accessType="sync"
+        refresh={jest.fn()}
+        onSwitch={jest.fn().mockResolvedValue(undefined)}
+      />
+    );
+
+    // The select shows the backend's default while the field is empty.
+    expect(screen.getByTestId("ldap_tls")).toHaveValue("LDAPS");
+    expect(
+      screen.getByText(/The DNS name of a domain controller/)
+    ).toBeInTheDocument();
+
+    await user.type(screen.getByTestId("smb_username"), "svc-onyx");
+    await user.type(screen.getByTestId("smb_password"), "secret");
+    await user.type(screen.getByTestId("ldap_host"), "dc01.corp.example.com");
+    await user.type(screen.getByTestId("ldap_ca_cert"), "line one\nline two");
+    await user.click(screen.getByRole("button", { name: /Create/ }));
+
+    await waitFor(() => expect(submitCredential).toHaveBeenCalled());
+    expect(submitCredential.mock.calls[0][0].credential_json).toMatchObject({
+      smb_username: "svc-onyx",
+      smb_password: "secret",
+      ldap_host: "dc01.corp.example.com",
+      ldap_ca_cert: "line one\nline two",
+    });
+  });
+
+  it("says that the Slack Org Admin method is for Enterprise Grid only", async () => {
+    const user = setupUser();
+    render(
+      <CreateCredential
+        sourceType={ValidSources.Slack}
+        accessType="sync"
+        refresh={jest.fn()}
+        onSwitch={jest.fn().mockResolvedValue(undefined)}
+      />
+    );
+
+    expect(
+      screen.queryByText(/Slack Enterprise Grid only/)
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("tab", { name: "Bot and Org Admin Tokens" })
+    );
+
+    expect(screen.getByText(/Slack Enterprise Grid only/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/installed on the whole Enterprise Grid org/)
+    ).toBeInTheDocument();
+  });
+
   it("leaves a blank name out", async () => {
     const user = setupUser();
     renderNotion();

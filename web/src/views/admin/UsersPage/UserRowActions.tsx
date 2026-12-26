@@ -6,6 +6,7 @@ import {
   Button,
   Dropdown,
   Text,
+  useCreateModal,
   type DropdownMenuItem,
   type DropdownMenuRow,
 } from "@opal/components";
@@ -33,10 +34,6 @@ import {
 } from "./UserActionModals";
 import type { UserRow } from "./types";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 enum Modal {
   DEACTIVATE = "deactivate",
   ACTIVATE = "activate",
@@ -51,26 +48,27 @@ interface UserRowActionsProps {
   onMutate: () => void;
 }
 
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
-
 export default function UserRowActions({
   user,
   onMutate,
 }: UserRowActionsProps) {
   const t = useTranslations("admin.users");
   const [modal, setModal] = useState<Modal | null>(null);
+  const actionModal = useCreateModal();
   const [menuOpen, setMenuOpen] = useState(false);
-  // below Business the group editor is empty, so don't offer it
+  // below Enterprise the group editor is empty, so don't offer it
   const canManageGroups = useCanManageGroups();
 
-  const openModal = (type: Modal) => setModal(type);
+  const openModal = (type: Modal) => {
+    setModal(type);
+    actionModal.toggle(true);
+  };
 
-  const closeModal = () => setModal(null);
+  // Keep `modal` set on close so the modal stays mounted while it animates out.
+  const closeModal = () => actionModal.toggle(false);
 
   const closeAndMutate = () => {
-    setModal(null);
+    actionModal.toggle(false);
     onMutate();
   };
 
@@ -127,7 +125,6 @@ export default function UserRowActions({
     onSelect: () => openModal(Modal.RESET_PASSWORD),
   };
 
-  // Status-aware action menus. A line sits between groups.
   const menuItems: DropdownMenuItem[] = (() => {
     // SCIM-managed users get limited actions: most changes would be
     // overwritten on the next IdP sync. Deactivate shows, so a SCIM admin
@@ -286,49 +283,51 @@ export default function UserRowActions({
         />
       </Dropdown>
 
-      {modal === Modal.EDIT_GROUPS && user.id && (
-        <EditUserModal
-          user={user as UserRow & { id: string }}
-          onClose={closeModal}
-          onMutate={onMutate}
-        />
-      )}
+      <actionModal.Provider>
+        {modal === Modal.EDIT_GROUPS && user.id && (
+          <EditUserModal
+            user={user as UserRow & { id: string }}
+            onClose={closeModal}
+            onMutate={onMutate}
+          />
+        )}
 
-      {modal === Modal.CANCEL_INVITE && (
-        <CancelInviteModal
-          email={user.email}
-          onClose={closeModal}
-          onMutate={onMutate}
-        />
-      )}
+        {modal === Modal.CANCEL_INVITE && (
+          <CancelInviteModal
+            email={user.email}
+            onClose={closeModal}
+            onMutate={onMutate}
+          />
+        )}
 
-      {modal === Modal.DEACTIVATE && (
-        <DeactivateUserModal
-          email={user.email}
-          onClose={closeModal}
-          onMutate={onMutate}
-        />
-      )}
+        {modal === Modal.DEACTIVATE && (
+          <DeactivateUserModal
+            email={user.email}
+            onClose={closeModal}
+            onMutate={onMutate}
+          />
+        )}
 
-      {modal === Modal.ACTIVATE && (
-        <ActivateUserModal
-          email={user.email}
-          onClose={closeModal}
-          onMutate={onMutate}
-        />
-      )}
+        {modal === Modal.ACTIVATE && (
+          <ActivateUserModal
+            email={user.email}
+            onClose={closeModal}
+            onMutate={onMutate}
+          />
+        )}
 
-      {modal === Modal.DELETE && (
-        <DeleteUserModal
-          email={user.email}
-          onClose={closeModal}
-          onMutate={onMutate}
-        />
-      )}
+        {modal === Modal.DELETE && (
+          <DeleteUserModal
+            email={user.email}
+            onClose={closeModal}
+            onMutate={onMutate}
+          />
+        )}
 
-      {modal === Modal.RESET_PASSWORD && (
-        <ResetPasswordModal email={user.email} onClose={closeModal} />
-      )}
+        {modal === Modal.RESET_PASSWORD && (
+          <ResetPasswordModal email={user.email} onClose={closeModal} />
+        )}
+      </actionModal.Provider>
     </>
   );
 }

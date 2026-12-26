@@ -1,5 +1,6 @@
 "use client";
 
+import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { useTranslations } from "next-intl";
 import { Button, Text } from "@opal/components";
@@ -10,7 +11,6 @@ import { Hoverable } from "@opal/core";
 import { useHookExecutionLogs } from "@/ee/hooks/useHookExecutionLogs";
 import { formatDateTimeLog } from "@/lib/dateUtils";
 import { downloadFile } from "@/lib/download";
-import { Section } from "@/layouts/general-layouts";
 import { hookPointName } from "@/ee/views/admin/HooksPage/hookPoints";
 import type {
   HookExecutionRecord,
@@ -49,23 +49,20 @@ function LogRow({ log, group }: { log: HookExecutionRecord; group: string }) {
         gap={2}
         height="fit"
       >
-        {/* 1. Timestamp */}
         <span className="shrink-0 text-code-code">
           <Text
-            font="secondary-mono-label"
+            font="secondary-mono"
             color="inherit"
             wordWrap="whitespace-nowrap"
           >
             {formatDateTimeLog(log.created_at)}
           </Text>
         </span>
-        {/* 2. Error message */}
         <span className="flex-1 min-w-0 break-all whitespace-pre-wrap text-code-code">
           <Text font="secondary-mono" color="inherit">
             {log.error_message ?? t("logs.unknownError.label")}
           </Text>
         </span>
-        {/* 3. Copy button */}
         <Section width="fit" height="fit" alignItems="center">
           <Hoverable.Item group={group} variant="appear-on-hover">
             <CopyButton size="xs" getCopyText={() => log.error_message ?? ""} />

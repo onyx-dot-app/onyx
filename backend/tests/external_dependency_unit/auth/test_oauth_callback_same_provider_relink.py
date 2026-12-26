@@ -72,7 +72,9 @@ async def _login(
     settings: SecuritySettings = _build_env_defaults().model_copy(
         update={"allow_same_provider_subject_relink": relink_enabled}
     )
-    monkeypatch.setattr(users_module, "get_security_settings", lambda: settings)
+    monkeypatch.setattr(
+        users_module, "get_security_settings", lambda **_kwargs: settings
+    )
     async with get_async_session_context_manager() as session:
         manager: UserManager = UserManager(
             SQLAlchemyUserDatabase(session, User, OAuthAccount)
@@ -101,7 +103,6 @@ async def test_same_provider_new_subject_rewrites_link(
         )
 
         assert result.id == user.id
-        # Rewritten, not appended.
         assert _links(db_session, user) == [(_PROVIDER, new_subject, _ROTATED_TOKEN)]
     finally:
         _teardown(db_session, user)

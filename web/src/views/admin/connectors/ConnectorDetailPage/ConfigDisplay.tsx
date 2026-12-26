@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, OverflowText, Text } from "@opal/components";
+import { Button, Text } from "@opal/components";
 import { richNodes } from "@opal/utils";
 import { Section } from "@opal/layouts";
 import { SvgChevronDown, SvgChevronUp } from "@opal/icons";
@@ -10,7 +10,6 @@ import { ValidSources } from "@/lib/connectors/types/source";
 import type { RichStr } from "@opal/types";
 import type { ConfigEntries, ConfigValue } from "@/lib/connectors/types";
 
-// Arrays past this length fold behind a "Show all" button.
 const FOLDED_LIST_LENGTH = 5;
 
 function convertObjectToString(value: ConfigValue): string | null {
@@ -109,7 +108,6 @@ function ConfigItem({ label, value, booleanLabels }: ConfigItemProps) {
         </Text>
       );
     }
-    // As the section summary shows a host: the host bold, the rest muted.
     const url = typeof value === "string" ? splitUrl(value) : null;
     if (url !== null) {
       return (
@@ -132,14 +130,16 @@ function ConfigItem({ label, value, booleanLabels }: ConfigItemProps) {
       );
     }
     return (
-      <OverflowText
+      <Text
+        maxLines={1}
+        overflowTooltip
         as="p"
         font="main-ui-body"
         color="text-04"
         textPosition="text-end"
       >
         {convertObjectToString(value) || "-"}
-      </OverflowText>
+      </Text>
     );
   }
 

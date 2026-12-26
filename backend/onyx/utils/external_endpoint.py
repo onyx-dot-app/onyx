@@ -9,8 +9,9 @@ callers just log).
 
 SSRF contract: ``endpoint_url`` must be validated with
 ``onyx.utils.url.validate_outbound_http_url`` at configuration time, before it
-is ever passed here. This client only refuses to follow redirects; it does not
-re-validate the URL.
+is ever passed here. Delivery connects only to an address ``ssrf_policy``
+allows, so a DNS answer that changes after validation cannot move the request,
+and redirects are not followed.
 
 reachability_signal semantics on the outcome
 --------------------------------------------
@@ -34,6 +35,7 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from onyx.utils.logger import setup_logger
+from onyx.utils.url import OutboundSSRFParams, SSRFGuardClient
 
 logger = setup_logger()
 
@@ -48,6 +50,8 @@ class ExternalEndpointConfig(BaseModel):
     endpoint_url: str
     api_key: str | None = None
     timeout_seconds: float
+    # The destinations delivery may reach; the policy the URL was validated with.
+    ssrf_policy: OutboundSSRFParams
 
 
 class ExternalEndpointOutcome(BaseModel):
@@ -118,9 +122,6 @@ def _process_response(
     try:
         response.raise_for_status()
     except httpx.HTTPStatusError as e:
-        # Deliberately omit the response body — endpoints can echo request
-        # data, secrets, or huge diagnostic pages, and this message flows into
-        # logs, hook execution records, and user-facing error details.
         msg = f"External endpoint returned HTTP {e.response.status_code}"
         logger.warning(msg)
         # 401/403 means the api_key has been revoked or is invalid — signal
@@ -212,9 +213,9 @@ def post_json_to_endpoint(
         headers: dict[str, str] = {"Content-Type": "application/json"}
         if config.api_key:
             headers["Authorization"] = f"Bearer {config.api_key}"
-        with httpx.Client(
-            timeout=timeout, follow_redirects=False
-        ) as client:  # SSRF guard: never follow redirects
+        with SSRFGuardClient(
+            config.ssrf_policy, timeout=timeout, follow_redirects=False
+        ) as client:
             response = client.post(config.endpoint_url, json=payload, headers=headers)
     except Exception as e:
         exc = e
@@ -250,8 +251,6 @@ def post_json_to_endpoint(
                 "External endpoint response failed validation against "
                 f"{response_type.__name__}: {error_summary}"
             )
-            # Log here like every other failure branch — fire-and-forget
-            # callers discard the outcome and rely on the client's logging.
             logger.warning(msg)
             outcome = outcome.model_copy(
                 update={

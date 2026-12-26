@@ -1,0 +1,336 @@
+@reference "#reference.css";
+
+/* Never shrinks below its lines: in a column that scrolls, a smaller panel
+   would hide its last lines instead of letting the column scroll. */
+.opal-code-panel {
+  @apply w-full shrink-0 overflow-hidden rounded-08 border-[0.5px] border-border-01;
+  @apply bg-background-tint-00;
+  direction: ltr;
+}
+
+/* muted: a white 12px card with 4px of padding and no border. The title row
+   has no fill and 4px under its buttons, as the card has above them; the code
+   sits on a 8px `background-tint-01` well. The title
+   icon and the code start 10px inside the edge, on the step icon rail, and
+   the buttons end 4px inside it, on the step chevrons' rail. */
+.opal-code-panel[data-variant="muted"] {
+  @apply rounded-12 border-0 p-1 bg-background-neutral-00;
+}
+.opal-code-panel[data-variant="muted"] > :not(:first-child) {
+  @apply border-t-0;
+}
+.opal-code-panel[data-variant="muted"] .opal-code-panel-header {
+  @apply pt-0 pb-1 ps-1 pe-0 bg-transparent;
+}
+.opal-code-panel-title-icon {
+  @apply shrink-0 p-0.5 me-2.5;
+}
+.opal-code-panel-fold-icon {
+  @apply flex shrink-0 me-2.5;
+}
+.opal-code-panel[data-variant="muted"] .opal-code-panel-lines {
+  @apply rounded-08 py-2 bg-background-tint-01;
+}
+.opal-code-panel[data-variant="muted"] .opal-code-panel-code {
+  @apply py-0 px-1.5;
+}
+.opal-code-panel[data-variant="muted"] .opal-code-panel-footer {
+  @apply bg-transparent;
+}
+/* Content and output sit on the same tinted well as the code, with the
+   text, with its 2px padding, on the code's start. */
+.opal-code-panel[data-variant="muted"] .opal-code-panel-content,
+.opal-code-panel[data-variant="muted"] .opal-code-panel-output {
+  @apply rounded-08 py-2 px-1 bg-background-tint-01;
+}
+.opal-code-panel[data-variant="muted"]
+  .opal-code-panel-output[data-error="true"] {
+  @apply bg-status-error-01;
+}
+/* A later title row sits 4px under the well above it. */
+.opal-code-panel[data-variant="muted"]
+  > .opal-code-panel-header:not(:first-child) {
+  @apply pt-1;
+}
+/* In a step's body (or a box marked `data-opal-code-panel-inset="title"`
+   that lays out as one), the card steps back 0.5rem so its text starts on the
+   step title's rail, and runs on past the body's end to the step's edge, so
+   its buttons sit on the step chevrons' rail and its wells fill the
+   chevrons' lane. It has no title row of its own: the step says what the
+   code is, and a copy button sits on each well, its icon on the chevrons'
+   rail. A later block that needs a name has a title row right on its well.
+   The wells end 0.25rem from the step's bottom and end edges. The text
+   stays out of the chevrons' lane: it ends 2rem before the well's
+   end. */
+:is(
+    .opal-line-body[data-opal-line-body-inset="title"],
+    [data-opal-code-panel-inset="title"]
+  )
+  .opal-code-panel[data-variant="muted"] {
+  /* `--opal-code-panel-inset-start` and `--opal-code-panel-inset-end` are
+     how far the card runs past the box's content: a box with less end
+     padding than a step's body sets the end, and a box that clips its
+     content sets both to 0px. */
+  width: calc(
+    100% - var(--opal-code-panel-inset-start, -0.5rem) -
+      var(--opal-code-panel-inset-end, -3rem)
+  );
+  margin-inline: var(--opal-code-panel-inset-start, -0.5rem)
+    var(--opal-code-panel-inset-end, -3rem);
+  margin-block-start: -0.25rem;
+  /* The fill around the card shows through. */
+  @apply bg-transparent;
+}
+:is(
+    .opal-line-body[data-opal-line-body-inset="title"],
+    [data-opal-code-panel-inset="title"]
+  )
+  .opal-code-panel[data-variant="muted"]
+  .opal-code-panel-header {
+  @apply pb-1;
+}
+:is(
+    .opal-line-body[data-opal-line-body-inset="title"],
+    [data-opal-code-panel-inset="title"]
+  )
+  .opal-code-panel[data-variant="muted"]
+  .opal-code-panel-fold-icon {
+  @apply me-1;
+}
+/* A step's body clips its content, so the card cannot run into the body's
+   bottom padding. The body gives the padding up when the card ends it. */
+.opal-line-body[data-opal-line-body-inset="title"]:has(
+  .opal-code-panel[data-variant="muted"]:last-child
+) {
+  padding-block-end: 0;
+}
+/* A title row in a step has no icon: the step's row has one. */
+:is(
+    .opal-line-body[data-opal-line-body-inset="title"],
+    [data-opal-code-panel-inset="title"]
+  )
+  .opal-code-panel[data-variant="muted"]
+  .opal-code-panel-title-icon {
+  @apply hidden;
+}
+:is(
+    .opal-line-body[data-opal-line-body-inset="title"],
+    [data-opal-code-panel-inset="title"]
+  )
+  .opal-code-panel[data-variant="muted"] {
+  @apply pb-0;
+}
+:is(
+    .opal-line-body[data-opal-line-body-inset="title"],
+    [data-opal-code-panel-inset="title"]
+  )
+  .opal-code-panel[data-variant="muted"]
+  .opal-code-panel-code {
+  @apply pe-8;
+}
+:is(
+    .opal-line-body[data-opal-line-body-inset="title"],
+    [data-opal-code-panel-inset="title"]
+  )
+  .opal-code-panel[data-variant="muted"]
+  :is(.opal-code-panel-content, .opal-code-panel-output) {
+  padding-inline-end: calc(2rem - var(--padding-text-2));
+}
+
+/* Title-row buttons rest at text-02 and darken on hover. */
+.opal-code-panel-header
+  .interactive[data-interactive-prominence="internal"]:not(
+    :hover,
+    :active,
+    [data-interaction="hover"],
+    [data-interaction="active"],
+    [data-disabled]
+  ) {
+  --interactive-foreground: var(--text-02);
+  --interactive-foreground-icon: var(--text-02);
+}
+
+.opal-code-panel[data-bare] {
+  @apply rounded-none border-0;
+}
+
+.opal-code-panel > :not(:first-child) {
+  @apply border-t-[0.5px] border-border-01;
+}
+
+.opal-code-panel-header {
+  @apply px-2 py-0.5 bg-background-tint-01;
+}
+
+.opal-code-panel-title {
+  @apply min-w-0;
+}
+
+/* Takes the free space but never shrinks below its content, so the title
+   keeps its width and wide controls must shrink inside this box. */
+.opal-code-panel-controls {
+  @apply flex flex-1 items-center justify-end gap-0.5;
+}
+/* 28px buttons overlap by 2px, so their icons keep the 26px pitch of the
+   24px buttons on a table card and of a step's title row. */
+.opal-code-panel-controls[data-control-size="md"] > * + * {
+  margin-inline-start: -0.25rem;
+}
+/* A panel in markdown must not take the prose paragraph margins. */
+.opal-code-panel-title p {
+  @apply m-0;
+}
+
+.opal-code-panel {
+  --opal-ansi-0: #24292f;
+  --opal-ansi-1: #cf222e;
+  --opal-ansi-2: #116329;
+  --opal-ansi-3: #7d4e00;
+  --opal-ansi-4: #0550ae;
+  --opal-ansi-5: #8250df;
+  --opal-ansi-6: #1b7c83;
+  --opal-ansi-7: #6e7781;
+  --opal-ansi-8: #57606a;
+  --opal-ansi-9: #a40e26;
+  --opal-ansi-10: #1a7f37;
+  --opal-ansi-11: #633c01;
+  --opal-ansi-12: #0969da;
+  --opal-ansi-13: #6639ba;
+  --opal-ansi-14: #3192aa;
+  --opal-ansi-15: #8c959f;
+}
+
+.dark .opal-code-panel {
+  --opal-ansi-0: #3b4048;
+  --opal-ansi-1: #f47067;
+  --opal-ansi-2: #57ab5a;
+  --opal-ansi-3: #c69026;
+  --opal-ansi-4: #539bf5;
+  --opal-ansi-5: #b083f0;
+  --opal-ansi-6: #39c5cf;
+  --opal-ansi-7: #adbac7;
+  --opal-ansi-8: #768390;
+  --opal-ansi-9: #ff938a;
+  --opal-ansi-10: #6bc46d;
+  --opal-ansi-11: #daaa3f;
+  --opal-ansi-12: #6cb6ff;
+  --opal-ansi-13: #dcbdfb;
+  --opal-ansi-14: #56d4dd;
+  --opal-ansi-15: #cdd9e5;
+}
+
+.opal-code-panel-lines {
+  @apply max-h-96 overflow-auto;
+}
+.opal-code-panel-lines[data-grow] {
+  @apply max-h-none overflow-y-visible;
+}
+
+.opal-code-panel-lines table {
+  @apply w-full border-collapse;
+}
+
+.opal-code-panel-lines tr {
+  @apply align-baseline;
+}
+
+.opal-code-panel-number,
+.opal-code-panel-marker,
+.opal-code-panel-code {
+  @apply py-0.75;
+}
+
+.opal-code-panel-lines tr[data-kind="added"] {
+  @apply bg-status-success-01;
+}
+
+.opal-code-panel-lines tr[data-kind="removed"] {
+  @apply bg-status-error-01;
+}
+
+.opal-code-panel-number {
+  @apply w-px select-none whitespace-nowrap ps-2 pe-1 text-end align-baseline;
+  @apply bg-background-tint-01 font-secondary-mono text-text-02;
+}
+
+.opal-code-panel-marker {
+  @apply w-px select-none ps-2 font-secondary-mono text-text-03;
+}
+
+.opal-code-panel-lines tr[data-kind="added"] .opal-code-panel-marker {
+  @apply text-status-success-05;
+}
+
+.opal-code-panel-lines tr[data-kind="removed"] .opal-code-panel-marker {
+  @apply text-status-error-05;
+}
+
+.opal-code-panel-code {
+  @apply px-2 whitespace-pre-wrap wrap-break-word;
+  @apply font-secondary-mono text-text-04;
+}
+
+.opal-code-panel[data-code-font="main-ui-mono"] .opal-code-panel-code,
+.opal-code-panel[data-code-font="main-ui-mono"] .opal-code-panel-number,
+.opal-code-panel[data-code-font="main-ui-mono"] .opal-code-panel-marker {
+  @apply font-main-ui-mono;
+}
+
+/* Unwrapped lines keep their length; the panel scrolls sideways. */
+.opal-code-panel-lines[data-nowrap] .opal-code-panel-code {
+  @apply whitespace-pre wrap-normal;
+}
+
+.opal-code-panel-note {
+  @apply px-2 py-0.5 text-center italic bg-background-tint-02;
+  @apply font-secondary-mono text-text-02;
+}
+
+.opal-code-panel-copyable {
+  @apply relative;
+}
+
+.opal-code-panel-copy {
+  @apply absolute top-1 end-1;
+}
+/* In a muted panel the button's icon sits on the step chevrons' rail. */
+.opal-code-panel[data-variant="muted"] .opal-code-panel-copy {
+  @apply end-0.5;
+}
+.opal-code-panel[data-variant="muted"]
+  .opal-code-panel-copy
+  .interactive[data-interactive-prominence="internal"]:not(
+    :hover,
+    :active,
+    [data-interaction="hover"],
+    [data-interaction="active"],
+    [data-disabled]
+  ) {
+  --interactive-foreground: var(--text-02);
+  --interactive-foreground-icon: var(--text-02);
+}
+
+.opal-code-panel-columns {
+  @apply grid max-h-96 grid-cols-2 divide-x divide-border-01 overflow-auto;
+}
+
+.opal-code-panel-columns .opal-code-panel-lines {
+  @apply max-h-none overflow-visible;
+}
+
+.opal-code-panel-output {
+  @apply max-h-72 overflow-auto px-2 py-1 bg-background-tint-00;
+  @apply whitespace-pre-wrap wrap-break-word;
+}
+
+.opal-code-panel-output[data-error="true"] {
+  @apply bg-status-error-01;
+}
+
+.opal-code-panel-content {
+  @apply px-2 py-1;
+}
+
+.opal-code-panel-footer {
+  @apply px-2 py-0.5 bg-background-tint-00;
+}

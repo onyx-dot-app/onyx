@@ -12,10 +12,8 @@ import {
   Text,
   useCreateModal,
 } from "@opal/components";
-import { noProp } from "@/lib/utils";
 import { formatDateTimeLog } from "@/lib/dateUtils";
-import { Content } from "@opal/layouts";
-import { Section } from "@/layouts/general-layouts";
+import { Content, Section } from "@opal/layouts";
 import {
   SvgAlertTriangle,
   SvgCheckCircle,
@@ -57,7 +55,7 @@ function ErrorLogRow({
           height="fit"
         >
           <span className="text-code-code">
-            <Text font="secondary-mono-label" color="inherit">
+            <Text font="secondary-mono" color="inherit">
               {formatDateTimeLog(log.created_at)}
             </Text>
           </span>
@@ -145,7 +143,6 @@ export default function HookStatusPopover({
   function handleTriggerClick() {
     clearCloseTimer();
     if (open && clickOpened) {
-      // Click while click-opened → close
       setOpen(false);
       setClickOpened(false);
     } else {
@@ -201,7 +198,10 @@ export default function HookStatusPopover({
             }
             onMouseEnter={handleTriggerMouseEnter}
             onMouseLeave={handleTriggerMouseLeave}
-            onClick={noProp(handleTriggerClick)}
+            onClick={(event) => {
+              event.stopPropagation();
+              handleTriggerClick();
+            }}
             disabled={isBusy}
           >
             {hook.is_reachable === false
@@ -245,8 +245,7 @@ export default function HookStatusPopover({
               <>
                 <div className="p-1">
                   <Content
-                    sizePreset="secondary"
-                    variant="section"
+                    font="secondary-action"
                     icon={(props) => (
                       <SvgXOctagon
                         {...props}
@@ -283,14 +282,15 @@ export default function HookStatusPopover({
                 )}
 
                 <LineItemButton
-                  sizePreset="main-ui"
+                  font="main-ui-action"
                   rounding={2}
-                  color="muted"
+                  titleColor="text-03"
                   icon={SvgMaximize2}
-                  onClick={noProp(() => {
+                  onClick={(event) => {
+                    event.stopPropagation();
                     handleOpenChange(false);
                     logsModal.toggle(true);
-                  })}
+                  }}
                   title={t("status.viewMore.label")}
                 />
               </>
@@ -298,8 +298,7 @@ export default function HookStatusPopover({
               <>
                 <div className="p-1">
                   <Content
-                    sizePreset="secondary"
-                    variant="section"
+                    font="secondary-action"
                     icon={(props) => (
                       <SvgXOctagon
                         {...props}
@@ -337,26 +336,24 @@ export default function HookStatusPopover({
                   ))}
                 </Section>
 
-                {/* View More Lines */}
                 <LineItemButton
-                  sizePreset="main-ui"
+                  font="main-ui-action"
                   rounding={2}
-                  color="muted"
+                  titleColor="text-03"
                   icon={SvgMaximize2}
-                  onClick={noProp(() => {
+                  onClick={(event) => {
+                    event.stopPropagation();
                     handleOpenChange(false);
                     logsModal.toggle(true);
-                  })}
+                  }}
                   title={t("status.viewMore.label")}
                 />
               </>
             ) : (
-              // No errors state
               <>
                 <div className="p-1">
                   <Content
-                    sizePreset="secondary"
-                    variant="section"
+                    font="secondary-action"
                     icon={SvgCheckCircle}
                     title={t("status.noError.title")}
                     description={t("status.pastHour.description")}
@@ -365,16 +362,16 @@ export default function HookStatusPopover({
 
                 <Divider paddingPerpendicular={0} />
 
-                {/* View Older Errors */}
                 <LineItemButton
-                  sizePreset="main-ui"
+                  font="main-ui-action"
                   rounding={2}
-                  color="muted"
+                  titleColor="text-03"
                   icon={SvgMaximize2}
-                  onClick={noProp(() => {
+                  onClick={(event) => {
+                    event.stopPropagation();
                     handleOpenChange(false);
                     logsModal.toggle(true);
-                  })}
+                  }}
                   title={t("status.viewOlder.label")}
                 />
               </>

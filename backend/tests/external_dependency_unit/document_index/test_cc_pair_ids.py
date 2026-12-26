@@ -18,7 +18,9 @@ from sqlalchemy.orm import Session
 from onyx.background.celery.tasks.cc_pair_ids_backfill import (
     tasks as backfill_tasks,
 )
-from onyx.background.celery.tasks.shared.tasks import document_by_cc_pair_cleanup_task
+from onyx.background.celery.tasks.shared.tasks import (
+    document_batch_by_cc_pair_cleanup_task,
+)
 from onyx.background.celery.tasks.vespa.tasks import document_index_metadata_sync_task
 from onyx.connectors.models import IndexAttemptMetadata
 from onyx.db.connector_credential_pair import get_non_deleting_cc_pair_ids
@@ -187,7 +189,6 @@ def test_indexing_writes_cc_pair_ids(
         indexing_metadata=make_indexing_metadata([doc_id], [0], [1]),
     )
 
-    # The DELETING pair is left out, as it is from document access.
     assert _read_cc_pair_ids(test_index_name, doc_id) == sorted(
         [pairs.first.id, pairs.second.id]
     )
@@ -207,7 +208,6 @@ def test_metadata_sync_and_cleanup_update_cc_pair_ids(
         "onyx.background.celery.tasks.vespa.tasks.get_default_document_index",
         return_value=opensearch_index,
     ):
-        # Add a cc-pair, then sync.
         upsert_document_by_connector_credential_pair(
             db_session, pairs.second.connector_id, pairs.second.credential_id, [doc_id]
         )
@@ -220,14 +220,13 @@ def test_metadata_sync_and_cleanup_update_cc_pair_ids(
         [pairs.first.id, pairs.second.id]
     )
 
-    # Remove a cc-pair through the prune / deletion cleanup task.
     with patch(
         "onyx.background.celery.tasks.shared.tasks.get_default_document_index",
         return_value=opensearch_index,
     ):
-        result = document_by_cc_pair_cleanup_task.apply(
+        result = document_batch_by_cc_pair_cleanup_task.apply(
             args=(
-                doc_id,
+                [doc_id],
                 pairs.second.connector_id,
                 pairs.second.credential_id,
                 POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
@@ -303,12 +302,6 @@ def test_backfill_fills_missing_field_resumes_and_reports_completion(
                 ).pending_cc_pair_ids
                 == test_snapshot
             )
-            assert (
-                cc_pair_ids_backfill.load_cc_pair_ids_backfill_progress(
-                    search_settings  # ty: ignore[invalid-argument-type]
-                ).snapshot_cc_pair_ids
-                == test_snapshot
-            )
             assert not cc_pair_ids_backfill.is_cc_pair_ids_backfill_complete(db_session)
 
             assert backfill_tasks.run_cc_pair_ids_backfill(lock)
@@ -323,8 +316,6 @@ def test_backfill_fills_missing_field_resumes_and_reports_completion(
             # The deleting cc-pair left the list without a write.
             assert _read_cc_pair_ids(test_index_name, deleting_only_doc) is None
 
-            # A new primary index restarts the backfill, also when the new
-            # generation reuses an old index name.
             for other_generation in (
                 SimpleNamespace(id=2, index_name=f"{test_index_name}_other"),
                 SimpleNamespace(id=2, index_name=test_index_name),
@@ -445,7 +436,6 @@ def test_backfill_batches_are_bounded_by_chunk_count(
             backfill_tasks._bound_by_chunk_count(db_session, doc_ids) == (doc_ids[:1])
         )
 
-    # A document with an unknown chunk count makes a batch of its own.
     db_session.query(DbDocument).filter(DbDocument.id == doc_ids[1]).update(
         {DbDocument.chunk_count: None}
     )

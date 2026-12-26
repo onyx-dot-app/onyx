@@ -7,13 +7,14 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import NamedTuple
 
-from sqlalchemy import func, select, text
-from sqlalchemy.orm import Session
+from sqlalchemy import event, func, select, text
+from sqlalchemy.orm import Session, SessionTransaction
 
 from ee.onyx.server.license.models import LicenseMetadata, LicensePayload
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheLock
 from onyx.configs.constants import ANONYMOUS_USER_EMAIL
+from onyx.db.engine.shard_registry import get_catalog_engine
 from onyx.db.enums import AccountType
 from onyx.db.models import License, User
 from onyx.utils.logger import setup_logger
@@ -35,15 +36,16 @@ _LICENSE_CACHE_LOCK_TIMEOUT_SEC = 30
 _SEAT_LOCK_NAMESPACE = "onyx_seat_lock"
 _LICENSE_STORE_LOCK_NAMESPACE = "onyx_license_store_lock"
 
+_SEAT_LOCK_HOLDER = "seat_lock_holder"
 
-def _advisory_lock_id(namespace: str, tenant_id: str) -> int:
+
+def advisory_lock_id(namespace: str, tenant_id: str) -> int:
     digest = hashlib.sha256(f"{namespace}:{tenant_id}".encode()).digest()
-    # pg_advisory_xact_lock takes a signed 8-byte int.
     return struct.unpack("q", digest[:8])[0]
 
 
 def seat_lock_id_for_tenant(tenant_id: str) -> int:
-    return _advisory_lock_id(_SEAT_LOCK_NAMESPACE, tenant_id)
+    return advisory_lock_id(_SEAT_LOCK_NAMESPACE, tenant_id)
 
 
 def acquire_license_store_lock(db_session: Session) -> None:
@@ -53,9 +55,9 @@ def acquire_license_store_lock(db_session: Session) -> None:
     lock, or a slower response overwrites a newer license. Released on the
     caller's commit or rollback.
     """
-    _acquire_advisory_lock(
+    acquire_advisory_xact_lock(
         db_session,
-        _advisory_lock_id(_LICENSE_STORE_LOCK_NAMESPACE, get_current_tenant_id()),
+        advisory_lock_id(_LICENSE_STORE_LOCK_NAMESPACE, get_current_tenant_id()),
     )
 
 
@@ -65,12 +67,44 @@ def acquire_seat_lock(db_session: Session, tenant_id: str | None = None) -> None
     Caller must run the seat check AND the seat-consuming write in the
     same transaction.
     """
-    _acquire_advisory_lock(
+    acquire_advisory_xact_lock(
         db_session, seat_lock_id_for_tenant(tenant_id or get_current_tenant_id())
     )
 
 
-def _acquire_advisory_lock(db_session: Session, lock_id: int) -> None:
+def hold_seat_lock(db_session: Session, tenant_id: str) -> None:
+    """Take the tenant's seat lock on the catalog database, and hold it until
+    ``db_session``'s transaction ends.
+
+    For a seat write that happens in the tenant's own database. Invites and
+    SCIM take the lock on a catalog session, and an advisory lock on another
+    database would not exclude them.
+    """
+    if _SEAT_LOCK_HOLDER in db_session.info:
+        return
+    # The release runs when a transaction ends, so there has to be one.
+    db_session.connection()
+    holder = Session(get_catalog_engine())
+    try:
+        acquire_seat_lock(holder, tenant_id)
+    except Exception:
+        holder.close()
+        raise
+    db_session.info[_SEAT_LOCK_HOLDER] = holder
+    if not event.contains(db_session, "after_transaction_end", _release_seat_lock):
+        event.listen(db_session, "after_transaction_end", _release_seat_lock)
+
+
+def _release_seat_lock(session: Session, transaction: SessionTransaction) -> None:
+    # A savepoint ends inside the transaction that the write belongs to.
+    if transaction.parent is not None:
+        return
+    holder = session.info.pop(_SEAT_LOCK_HOLDER, None)
+    if holder is not None:
+        holder.close()
+
+
+def acquire_advisory_xact_lock(db_session: Session, lock_id: int) -> None:
     # Bounded wait: a double-acquisition bug or wedged holder should fail
     # fast with lock_not_available, not hang until the idle-in-transaction
     # reaper kills the session (observed as 10-minute invite freezes).
@@ -89,11 +123,6 @@ class SeatAvailabilityResult(NamedTuple):
 
     available: bool
     error_message: str | None = None
-
-
-# -----------------------------------------------------------------------------
-# Database CRUD Operations
-# -----------------------------------------------------------------------------
 
 
 def get_license(db_session: Session) -> License | None:
@@ -175,11 +204,6 @@ def delete_license(db_session: Session) -> bool:
     return False
 
 
-# -----------------------------------------------------------------------------
-# Seat Counting
-# -----------------------------------------------------------------------------
-
-
 def user_counts_toward_seats(user: User) -> bool:
     """Per-user predicate matching ``get_used_seats``'s SQL filter below.
 
@@ -198,7 +222,8 @@ def get_used_seats(tenant_id: str | None = None) -> int:
     """
     Get current seat usage directly from database.
 
-    Multi-tenant: counts active UserTenantMapping rows. Self-hosted:
+    Multi-tenant: the tenant's active users (``get_tenant_count``), which
+    is what it is billed for. Self-hosted:
     counts active users excluding SERVICE_ACCOUNT, EXT_PERM_USER, and
     the anonymous user. BOT is counted (real humans).
 
@@ -366,7 +391,6 @@ def publish_license_metadata(
     contended lock. Without the lock the result is served to the caller but
     never written to the cache.
     """
-    # Deferred import: ee.onyx.utils.license imports this module.
     from ee.onyx.utils.license import verify_license_signature
 
     with _license_cache_lock(tenant_id, wait_for_lock) as lock:
@@ -419,7 +443,6 @@ def _license_cache_lock(
     try:
         yield lock
     finally:
-        # Releasing a lease that already expired raises.
         if lock is not None and lock.owned():
             lock.release()
 
@@ -469,7 +492,6 @@ def get_license_metadata(
     if cached:
         return cached
 
-    # Refresh from database
     return refresh_license_cache(db_session, tenant_id)
 
 
@@ -501,7 +523,6 @@ def check_seat_availability(
     current_used = get_used_seats(tenant_id)
     total_seats = metadata.seats
 
-    # Use > (not >=) to allow filling to exactly 100% capacity
     would_exceed_limit = current_used + seats_needed > total_seats
     if would_exceed_limit:
         return SeatAvailabilityResult(

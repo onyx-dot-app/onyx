@@ -1,4 +1,9 @@
-import type { ESTree } from "@oxlint/plugins";
+import type { ESTree, SourceCode } from "@oxlint/plugins";
+
+import { unwrapExpression } from "../../shared/expressions.ts";
+import { resolveConstantInitializer } from "../../shared/resolve-variable.ts";
+
+const CLASS_FUNCTIONS = new Set(["cn", "clsx", "cx", "classNames", "twMerge"]);
 
 /**
  * Static class names in a `className` value: string literals, template literal
@@ -7,12 +12,23 @@ import type { ESTree } from "@oxlint/plugins";
  * prefixes; use `baseClass` to strip them.
  */
 export function staticClassNames(
-  value: ESTree.JSXAttribute["value"]
+  value: ESTree.JSXAttribute["value"],
+  sourceCode?: SourceCode
 ): string[] {
   const strings: string[] = [];
-  const visit = (node: ESTree.Node | null | undefined): void => {
-    if (!node) return;
+  const visited = new Set<ESTree.Expression>();
+  const visit = (wrapped: ESTree.Node | null | undefined): void => {
+    if (!wrapped) return;
+    const node = unwrapExpression(wrapped);
     switch (node.type) {
+      case "Identifier": {
+        if (!sourceCode) return;
+        const initializer = resolveConstantInitializer(sourceCode, node);
+        if (!initializer || visited.has(initializer)) return;
+        visited.add(initializer);
+        visit(initializer);
+        return;
+      }
       case "Literal":
         if (typeof node.value === "string") strings.push(node.value);
         return;
@@ -24,14 +40,19 @@ export function staticClassNames(
         visit(node.expression);
         return;
       case "CallExpression":
-        node.arguments.forEach(visit);
+        if (
+          node.callee.type === "Identifier" &&
+          CLASS_FUNCTIONS.has(node.callee.name)
+        ) {
+          node.arguments.forEach(visit);
+        }
         return;
       case "ConditionalExpression":
         visit(node.consequent);
         visit(node.alternate);
         return;
       case "LogicalExpression":
-        visit(node.left);
+        if (node.operator !== "&&") visit(node.left);
         visit(node.right);
         return;
       case "ArrayExpression":

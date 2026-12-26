@@ -11,10 +11,13 @@ from pathlib import Path
 from typing import TextIO
 
 import pytest
+from aiosmtpd.controller import Controller
+from aiosmtpd.handlers import Mailbox
+
+from onyx.configs.app_configs import SMTP_PORT, SMTP_SERVER
 
 _LOG_DIR = Path(__file__).resolve().parents[3] / "log"
 _THREAD_DUMP_INTERVAL_S = 120
-# Every onyx module logs through this one logger.
 _ONYX_LOGGER = "onyx.utils.logger"
 
 
@@ -59,3 +62,16 @@ def _dump_threads_while_hung(
     )
     yield
     faulthandler.cancel_dump_traceback_later()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def smtp_inbox(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Generator[Mailbox, None, None]:
+    inbox = Mailbox(tmp_path_factory.mktemp("smtp") / "mail")
+    server = Controller(inbox, hostname=SMTP_SERVER, port=SMTP_PORT)
+    server.start()
+    try:
+        yield inbox
+    finally:
+        server.stop()

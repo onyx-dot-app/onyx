@@ -4,17 +4,13 @@ import "@opal/components/divider/styles.css";
 import { useState, useCallback } from "react";
 import { Fold } from "@opal/components/fold/components";
 import type { OrientationVariants, RichStr } from "@opal/types";
-import { Button, Text } from "@opal/components";
+import { Button, FoldButton, Text } from "@opal/components";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
-import { SvgChevronDown, SvgChevronRight } from "@opal/icons";
+import { SvgChevronDown } from "@opal/icons";
 import { useOpalStrings } from "@opal/strings";
 import { Interactive, type InteractiveStatelessInteraction } from "@opal/core";
-import { cn } from "@opal/utils";
+import { clickOnKeyDown, cn } from "@opal/utils";
 import { spacingToRem } from "@opal/shared";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 interface DividerSharedProps {
   ref?: React.Ref<HTMLDivElement>;
@@ -128,10 +124,6 @@ type DividerProps =
   | DividerDescribedProps
   | DividerFoldableProps;
 
-// ---------------------------------------------------------------------------
-// Divider
-// ---------------------------------------------------------------------------
-
 function Divider(props: DividerProps) {
   if (props.foldable) {
     return <FoldableDivider {...props} />;
@@ -206,10 +198,6 @@ function Divider(props: DividerProps) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// FoldableDivider (internal)
-// ---------------------------------------------------------------------------
-
 function FoldableDivider({
   title,
   open: controlledOpen,
@@ -244,6 +232,12 @@ function FoldableDivider({
           rounding={2}
           size="fit"
           width="full"
+          // The header is the fold's one keyboard stop; its chevrons stay
+          // out of the Tab order.
+          role="button"
+          tabIndex={0}
+          aria-expanded={isOpen}
+          onKeyDown={clickOnKeyDown(toggle)}
           {...headerProps}
         >
           <div className="opal-divider">
@@ -254,12 +248,15 @@ function FoldableDivider({
                   data-position="start"
                   data-open={isOpen}
                   data-folded-chevron={foldedChevron}
+                  // The header is the control; a nested button would be
+                  // flattened inside its role="button".
+                  aria-hidden
                 >
                   <Button
                     icon={SvgChevronDown}
                     size="sm"
                     prominence="internal"
-                    aria-expanded={isOpen}
+                    tabIndex={-1}
                     tooltip={
                       isOpen ? strings.collapsibleFold : strings.dividerViewAll
                     }
@@ -282,20 +279,12 @@ function FoldableDivider({
               </div>
               <div className="opal-divider-line" />
               {chevronPosition === "end" && (
-                <div className="opal-divider-chevron" data-open={isOpen}>
-                  <Button
-                    icon={SvgChevronRight}
-                    size="sm"
-                    prominence="tertiary"
-                  />
-                </div>
+                <FoldButton open={isOpen} tabIndex={-1} aria-hidden />
               )}
             </div>
           </div>
         </Interactive.Container>
       </Interactive.Stateless>
-      {/* The content stays mounted, so the fold closes as smoothly as it
-          opens; closed, it is inert and hidden from assistive tech. */}
       <Fold open={isOpen} keepMounted>
         {children}
       </Fold>

@@ -1,14 +1,16 @@
 "use client";
 
+import type { TenantByDomainResponse } from "@onyx-ai/shared/api";
+import type { Route } from "next";
+import { useNavigation, useSearchParams } from "@opal/navigation";
 import { IconLoader } from "@opal/loaders";
 import { useState, useEffect } from "react";
 import { useTranslations } from "next-intl";
-import { useRouter, useSearchParams } from "next/navigation";
-import type { Route } from "next";
 import { Button, Text } from "@opal/components";
 import { InputErrorText, toast } from "@opal/layouts";
 import { Modal } from "@opal/components";
 import { useUser } from "@/providers/UserProvider";
+import { useSettings } from "@/lib/settings/hooks";
 import { useModalContext } from "@/components/context/ModalContext";
 import {
   SvgArrowRight,
@@ -18,11 +20,6 @@ import {
   SvgPlus,
 } from "@opal/icons";
 import type { ErrorResponseBody } from "@/lib/fetcher";
-export interface TenantByDomainResponse {
-  tenant_id: string;
-  number_of_users: number;
-  creator_email: string;
-}
 
 export default function NewTeamModal() {
   const t = useTranslations("admin.modals.newTeam");
@@ -36,24 +33,15 @@ export default function NewTeamModal() {
 
   const { user } = useUser();
   const appDomain = user?.email.split("@")[1] ?? "";
-  const router = useRouter();
+  const navigation = useNavigation();
   const searchParams = useSearchParams();
-
-  useEffect(() => {
-    const hasNewTeamParam = searchParams?.has("new_team");
-    if (hasNewTeamParam) {
-      setShowNewTeamModal(true);
-      fetchTenantInfo();
-
-      // Remove the new_team parameter from the URL without page reload
-      const newParams = new URLSearchParams(searchParams?.toString() || "");
-      newParams.delete("new_team");
-      const newUrl =
-        window.location.pathname +
-        (newParams.toString() ? `?${newParams.toString()}` : "");
-      window.history.replaceState({}, "", newUrl);
-    }
-  }, [searchParams, setShowNewTeamModal]);
+  // The playground asks "join or start a new team" before the tenant exists
+  // (/auth/error), and its "join" must not request an invite. No modal there.
+  // The server always sends `is_playground`: undefined means the settings have
+  // not arrived (still loading, or the request failed), not "cloud".
+  const { is_playground } = useSettings();
+  const settingsLoaded = is_playground !== undefined;
+  const isPlayground = is_playground === true;
 
   const fetchTenantInfo = async () => {
     setIsLoading(true);
@@ -80,6 +68,32 @@ export default function NewTeamModal() {
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    const hasNewTeamParam = searchParams?.has("new_team");
+    if (hasNewTeamParam && settingsLoaded) {
+      if (!isPlayground) {
+        setShowNewTeamModal(true);
+        fetchTenantInfo();
+      }
+
+      // Remove the new_team parameter from the URL without page reload
+      const newParams = new URLSearchParams(searchParams?.toString() || "");
+      newParams.delete("new_team");
+      const newUrl =
+        window.location.pathname +
+        (newParams.toString() ? `?${newParams.toString()}` : "");
+      // SAFETY: the current pathname with its query trimmed is a page of the
+      // app.
+      navigation.go(newUrl as Route, { replace: true, shallow: true });
+    }
+  }, [
+    searchParams,
+    setShowNewTeamModal,
+    navigation,
+    isPlayground,
+    settingsLoaded,
+  ]);
 
   const handleRequestInvite = async () => {
     if (!existingTenant) return;
@@ -120,19 +134,19 @@ export default function NewTeamModal() {
   };
 
   const handleContinueToNewOrg = () => {
-    const newUrl = window.location.pathname;
-    // SAFETY: the current pathname is a route of this app.
-    router.replace(newUrl as Route);
+    // The `new_team` query is already gone, so only the page's data is stale.
+    navigation.refresh();
     setShowNewTeamModal(false);
   };
 
-  // Update the close handler to use the context
   const handleClose = () => {
     setShowNewTeamModal(false);
   };
 
   // Only render if showNewTeamModal is true
-  if (!showNewTeamModal || isLoading) return null;
+  if (!showNewTeamModal || isLoading || !settingsLoaded || isPlayground) {
+    return null;
+  }
 
   const headerIcon = hasRequestedInvite ? SvgCheckCircle : SvgOrganization;
   const headerTitle = hasRequestedInvite

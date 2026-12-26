@@ -40,29 +40,24 @@ export const agentAvatarIconMap: Record<string, IconConfig> = {
     className: "stroke-theme-primary-05",
   },
 
-  // blue
   TextLines: { Icon: SvgTextLinesSmall, className: "stroke-theme-blue-05" },
   Pen: { Icon: SvgPenSmall, className: "stroke-theme-blue-05" },
   ClockHands: { Icon: SvgClockHandsSmall, className: "stroke-theme-blue-05" },
   Hash: { Icon: SvgHashSmall, className: "stroke-theme-blue-05" },
 
-  // green
   Search: { Icon: SvgSearchSmall, className: "stroke-theme-green-05" },
   Check: { Icon: SvgCheckSmall, className: "stroke-theme-green-05" },
   BarChart: { Icon: SvgBarChartSmall, className: "stroke-theme-green-05" },
   Activity: { Icon: SvgActivitySmall, className: "stroke-theme-green-05" },
 
-  // purple
   File: { Icon: SvgFileSmall, className: "stroke-theme-purple-05" },
   Image: { Icon: SvgImageSmall, className: "stroke-theme-purple-05" },
   BooksStack: { Icon: SvgBooksStackSmall, className: "stroke-theme-purple-05" },
   BooksLine: { Icon: SvgBooksLineSmall, className: "stroke-theme-purple-05" },
 
-  // orange
   Terminal: { Icon: SvgTerminalSmall, className: "stroke-theme-orange-04" },
   Sliders: { Icon: SvgSlidersSmall, className: "stroke-theme-orange-04" },
 
-  // amber
   AudioEq: { Icon: SvgAudioEqSmall, className: "stroke-theme-amber-04" },
   Music: { Icon: SvgMusicSmall, className: "stroke-theme-amber-04" },
 };

@@ -1,5 +1,12 @@
 "use client";
 
+import { useNavigation, useSearchParams } from "@opal/navigation";
+import {
+  useConnectorReturn,
+  withConnectorReturn,
+} from "@/lib/connectors/returnTo";
+import { mutate } from "swr";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import {
   type ReactNode,
   useCallback,
@@ -12,6 +19,7 @@ import {
   getSourceDisplayName,
   getSourceDocLink,
   getSourceMetadata,
+  isSourceAvailable,
   isValidSource,
   connectorConfigFromForm,
   connectorFormControlFieldNames,
@@ -20,9 +28,8 @@ import {
   isLoadState,
   splitCredentialBoundFields,
 } from "@/lib/connectors/utils";
-import { Formik, type FormikErrors } from "formik";
+import { Formik } from "formik";
 import * as Yup from "yup";
-import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { PageLoader, IconLoader } from "@opal/loaders";
 import {
@@ -36,8 +43,15 @@ import {
 } from "@opal/layouts";
 import { SvgPlugBroken } from "@opal/illustrations";
 import { escapeMarkdown, markdown } from "@opal/utils";
-import { Button, Divider, MessageCard } from "@opal/components";
-import { SvgAlertCircle, SvgArrowExchange } from "@opal/icons";
+import { Button, Divider, MessageCard, useCreateModal } from "@opal/components";
+import { capReached as capReachedFor } from "@/lib/playground/caps";
+import {
+  refreshPlaygroundCaps,
+  usePlaygroundCapTooltips,
+  usePlaygroundCaps,
+} from "@/lib/playground/hooks";
+import PlaygroundCapsNotice from "@/lib/playground/PlaygroundCapsNotice";
+import { SvgAlertCircle, SvgArrowExchange, SvgPlay } from "@opal/icons";
 import { Disabled } from "@opal/core";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
@@ -76,7 +90,6 @@ import {
 } from "@/lib/connectors/connectors";
 import type {
   ConnectionConfiguration,
-  Connector,
   ConnectorBase,
 } from "@/lib/connectors/types";
 import { useSettings } from "@/lib/settings/hooks";
@@ -89,13 +102,13 @@ import {
 } from "@/lib/credentials/hooks";
 import {
   NEW_ACCOUNT_FIELD,
+  SAVED_ACCOUNT_FIELD,
   initialNewAccountValues,
   newAccountSchema,
   typedAccountSpec,
   typedDraft,
   type NewAccountSchema,
 } from "@/views/admin/connectors/AddConnectorPage/newAccount";
-import { deleteConnector } from "@/lib/connector";
 import { type FormikErrorTree, firstFormikError } from "@/lib/formikErrors";
 import {
   SYNC_RESTRICTED_ACCESS_TYPE,
@@ -105,7 +118,10 @@ import {
 import { FederatedConnectorForm } from "@/components/admin/federated/FederatedConnectorForm";
 import AuthenticationAccountSection from "@/views/admin/connectors/AddConnectorPage/sections/AuthenticationAccountSection";
 import ConnectorContentSection from "@/views/admin/connectors/AddConnectorPage/sections/ConnectorContentSection";
-import { visibleConnectorFields } from "@/views/admin/connectors/AddConnectorPage/form/ConnectorConfigFields";
+import {
+  isFieldVisible,
+  visibleConnectorFields,
+} from "@/views/admin/connectors/AddConnectorPage/form/ConnectorConfigFields";
 import ConnectorSettingsSection from "@/views/admin/connectors/AddConnectorPage/sections/ConnectorSettingsSection";
 import ScheduleSection from "@/views/admin/connectors/AddConnectorPage/sections/ScheduleSection";
 import EditFileLocations from "@/views/admin/connectors/AddConnectorPage/form/EditFileLocations";
@@ -120,6 +136,7 @@ import {
   useConnectorChecks,
   useResetConnectorChecks,
 } from "@/lib/connectors/checks/hooks";
+import { CHECKS_HEADER_START_ID } from "@/lib/connectors/checks/constants";
 import type {
   ConnectorEditPlanResponse,
   ConnectorEditProposal,
@@ -136,9 +153,15 @@ import {
 } from "@/lib/connectors/edit/svc";
 import EditPlanModal from "@/views/admin/connectors/EditConnectorPage/EditPlanModal";
 import FailedChecksAdvisoryModal from "@/views/admin/connectors/AddConnectorPage/components/FailedChecksAdvisoryModal";
+import { usePlaygroundRefusalToast } from "@/lib/playground-sales/hooks";
+import {
+  FetchError,
+  fetchErrorFrom,
+  fetchErrorWithDetail,
+  type ErrorResponseBody,
+} from "@/lib/fetcher";
 
-const BASE_CONNECTOR_URL = "/api/manage/admin/connector";
-const CONNECTOR_CREATION_TIMEOUT_MS = 10000; // ~10 seconds is reasonable for longer connector validation
+const CONNECTOR_CREATION_TIMEOUT_MS = 10000;
 
 interface ConnectorChecksGates {
   /** Every required check passed for the current form: Create may run. */
@@ -147,6 +170,12 @@ interface ConnectorChecksGates {
   optionalFailedCount: number;
   /** The source has checks of its own, so they can run on a schedule. */
   hasNamedChecks: boolean;
+  /** No run of the checks yet: the Start Checks prompt shows. */
+  notStarted: boolean;
+  /** A run of the checks is starting or in flight. */
+  running: boolean;
+  /** Starts the first run, as the Start Checks prompt does. */
+  begin: () => void;
 }
 
 interface ConnectorChecksGateProps {
@@ -171,11 +200,12 @@ function ConnectorChecksGate({
   onNamedChecksChange,
   children,
 }: ConnectorChecksGateProps) {
-  const { createReady, results, plan, runCheck } = useConnectorChecks({
-    source,
-    credential,
-    ccPairId,
-  });
+  const { createReady, results, plan, runCheck, status, begin } =
+    useConnectorChecks({
+      source,
+      credential,
+      ccPairId,
+    });
   const optionalFailedCount: number = results.filter(
     (result) => result.status === "failed" && !result.required
   ).length;
@@ -184,79 +214,22 @@ function ConnectorChecksGate({
   useEffect(() => {
     onNamedChecksChange(hasNamedChecks);
   }, [hasNamedChecks, onNamedChecksChange]);
-  // A field (e.g. Confluence's CQL query) can run its check from the form.
   const actions: ConnectorCheckActions = useMemo(
     () => ({ runCheck }),
     [runCheck]
   );
   return (
     <ConnectorCheckActionsProvider value={actions}>
-      {children({ createReady, optionalFailedCount, hasNamedChecks })}
+      {children({
+        createReady,
+        optionalFailedCount,
+        hasNamedChecks,
+        notStarted: status === "notStarted",
+        running: status === "running",
+        begin,
+      })}
     </ConnectorCheckActionsProvider>
   );
-}
-
-async function submitConnector<T>(
-  connector: ConnectorBase<T>,
-  connectorId?: number,
-  fakeCredential?: boolean
-): Promise<{
-  errorDetail?: string;
-  isSuccess: boolean;
-  response?: Connector<T>;
-  /** The pair the mock-credential create made, when it reports one. */
-  ccPairId?: number | null;
-}> {
-  const isUpdate = connectorId !== undefined;
-  if (!connector.connector_specific_config) {
-    connector.connector_specific_config = {} as T;
-  }
-
-  try {
-    if (fakeCredential) {
-      const response = await fetch(
-        "/api/manage/admin/connector-with-mock-credential",
-        {
-          method: isUpdate ? "PATCH" : "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ ...connector }),
-        }
-      );
-      if (response.ok) {
-        // The mock-credential create answers with the new pair's id.
-        return {
-          isSuccess: true,
-          ccPairId: await readCreatedCCPairId(response),
-        };
-      } else {
-        const errorData = await response.json();
-        return { errorDetail: String(errorData.detail), isSuccess: false };
-      }
-    } else {
-      const response = await fetch(
-        BASE_CONNECTOR_URL + (isUpdate ? `/${connectorId}` : ""),
-        {
-          method: isUpdate ? "PATCH" : "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(connector),
-        }
-      );
-
-      if (response.ok) {
-        const responseJson = await response.json();
-        return { isSuccess: true, response: responseJson };
-      } else {
-        const errorData = await response.json();
-        return { errorDetail: String(errorData.detail), isSuccess: false };
-      }
-    }
-  } catch (error) {
-    return { errorDetail: String(error), isSuccess: false };
-  }
 }
 
 export interface AddConnectorFormProps {
@@ -271,22 +244,29 @@ export interface AddConnectorFormProps {
  * edit page renders it in edit mode.
  */
 export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
+  const returnTo = useConnectorReturn();
   const t = useTranslations("admin.connectorsList");
+  const capTooltips = usePlaygroundCapTooltips();
+  const showRefusal = usePlaygroundRefusalToast();
+  function showUploadError(error: unknown) {
+    if (showRefusal(error)) return;
+    toast.error(
+      error instanceof FetchError
+        ? error.message
+        : t("add.fileUploadFailed.toast")
+    );
+  }
+  const { caps, isLoading: capsLoading } = usePlaygroundCaps();
+  // The server refuses a connector past the playground's cap; the form says
+  // so before the attempt.
+  const capReached = !edit && capReachedFor(caps.connectors);
   const editT = useTranslations("admin.connectorEdit");
   const indexingT = useTranslations("admin.indexing");
   const oneDriveT = useTranslations("admin.connectorsList.oneDrive");
-  // The string-pair editor (InputKeyValue) shows these same messages.
   const keyValueT = useTranslations("opal.keyValue");
-  const router = useRouter();
+  const navigation = useNavigation();
   const settings = useSettings();
-  // Whether the source's checks can run on a schedule (Run Checks Every).
   const [hasNamedChecks, setHasNamedChecks] = useState(false);
-
-  // The picked saved account. Clicking a saved card picks it; typing into
-  // the new account drops the pick (see AuthenticationAccountSection). Edit
-  // mode starts on the pair's credential.
-  const [currentCredential, setCurrentCredential] =
-    useState<Credential<any> | null>(edit?.ccPair.credential ?? null);
 
   const { isScopedManager } = usePermissionAuthority(
     Permission.MANAGE_CONNECTORS
@@ -302,14 +282,11 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
     connector,
     configuration
   );
-  // Form keys that are not connector config: tab controls, and the typed
-  // account, which Create sends as the credential.
   const formControlFieldNames = connectorFormControlFieldNames(configuration, [
     NEW_ACCOUNT_FIELD,
+    SAVED_ACCOUNT_FIELD,
   ]);
 
-  // In edit mode, the file connector's files are a list of stored and
-  // staged file ids, not files picked for upload.
   const editsFileList = edit !== undefined && connector === "file";
   const contentConfiguration: ConnectionConfiguration = editsFileList
     ? {
@@ -319,7 +296,6 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
         ),
       }
     : credentialBoundFields.rest;
-  // Edit mode fills the form with the pair's state once, at mount.
   const [editValues] = useState(() =>
     edit
       ? editInitialValues(
@@ -334,7 +310,7 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
   const [uploading, setUploading] = useState(false);
   const [creatingConnector, setCreatingConnector] = useState(false);
   // Create warns of failed non-required checks before it runs.
-  const [advisoryOpen, setAdvisoryOpen] = useState(false);
+  const advisoryModal = useCreateModal();
   // Counts View Failed Checks clicks, so the checks card opens and scrolls into view.
   const [expandChecksRequest, setExpandChecksRequest] = useState(0);
   // Edit mode: the plan shown for review, with the proposal it was computed
@@ -344,6 +320,7 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
     proposal: ConnectorEditProposal;
     plan: ConnectorEditPlanResponse;
   } | null>(null);
+  const editPlanModal = useCreateModal();
 
   const planEdit = async (
     target: ConnectorEditTarget,
@@ -357,6 +334,7 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
         return;
       }
       setEditPlan({ proposal, plan: outcome.plan });
+      editPlanModal.toggle(true);
     } finally {
       setPlanning(false);
     }
@@ -388,25 +366,11 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
     );
   };
 
-  // Connector creation timeout management
   const timeoutErrorHappenedRef = useRef<boolean>(false);
-  const connectorIdRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      // Cleanup refs when component unmounts
-      timeoutErrorHappenedRef.current = false;
-      connectorIdRef.current = null;
-    };
-  }, []);
-
-  // Hooks for Google Drive and Gmail credentials
 
   // Sources without a credential spec skip the credential section.
   const noCredentials = credentialSpec == null;
 
-  // The new account is part of this form: its fields live under
-  // NEW_ACCOUNT_FIELD and validate with the rest while it is chosen.
   const tValidation = useTranslations("admin.credentials.validation");
   const fieldCopy = useCredentialFieldCopy(connector);
   const typedSpec = typedAccountSpec(connector);
@@ -435,7 +399,7 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
   const accountFor = (
     values: Record<string, unknown>
   ): Credential<any> | DraftCredential | null =>
-    currentCredential ||
+    savedAccountOf(values) ||
     typedDraft(connector, accountSchemaFor(values), values) ||
     null;
 
@@ -465,8 +429,8 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
   useResetSavedDraftCredential(connector);
   const { savedDraft } = useSavedDraftCredential(connector);
   const checksT = useTranslations("admin.connectorChecks");
+  const checksPromptT = useTranslations("admin.connectorChecks.prompt");
 
-  // The picked day at midnight UTC, as the API stores it.
   const indexingStartIso = (indexingStart: string | null) => {
     return indexingStart ? new Date(indexingStart).toISOString() : null;
   };
@@ -490,13 +454,18 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
   const sourceMetadata = getSourceMetadata(connector);
   const hasFederatedOption = sourceMetadata.federated === true;
   // A new connector opens on its own page, as a saved edit does. Without
-  // the pair's id, the status page lists it.
+  // the pair's id, the status page lists it. A `return` page, such as the
+  // playground's onboarding, takes the creator back there instead.
   const onSuccess = (ccPairId: number | null) => {
     toast.success(indexingT("connectorCreated.toast"));
-    router.push(
-      ccPairId === null
-        ? "/admin/indexing-status"
-        : `/admin/connector/${ccPairId}`
+    void refreshPlaygroundCaps();
+    // The onboarding reads the connector list to move on to indexing.
+    void mutate(SWR_KEYS.connectorStatus);
+    navigation.go(
+      returnTo ??
+        (ccPairId === null
+          ? "/admin/indexing-status"
+          : `/admin/connector/${ccPairId}`)
     );
   };
 
@@ -504,8 +473,6 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
 
   const initialValues: ReturnType<typeof createConnectorInitialValues> =
     createConnectorInitialValues(connector);
-  // A new connector's schedule starts at the backend's defaults (seconds).
-  // Edit mode lays the pair's own values over these.
   if (settings.default_refresh_freq !== undefined) {
     initialValues.refreshFreq = settings.default_refresh_freq / 60;
   }
@@ -515,20 +482,15 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
   if (typedSpec) {
     initialValues[NEW_ACCOUNT_FIELD] = initialNewAccountValues(typedSpec);
   }
+  // The picked saved account. Clicking a saved card picks it; typing into
+  // the new account drops the pick (see AuthenticationAccountSection). Edit
+  // mode starts on the pair's credential.
+  initialValues[SAVED_ACCOUNT_FIELD] = edit?.ccPair.credential ?? null;
 
   /**
    * The form's errors that block Create. A typed account's errors do not
    * while a saved account is picked: the typed one is not used then.
    */
-  const blockingErrors = (errors: FormikErrors<unknown>): FormikErrorTree[] =>
-    Object.entries<FormikErrorTree>(errors)
-      .filter(
-        ([key]) => key !== NEW_ACCOUNT_FIELD || currentCredential === null
-      )
-      .map(([, error]) => error);
-  const blockingErrorsEmpty = (errors: FormikErrors<unknown>): boolean =>
-    blockingErrors(errors).length === 0;
-
   const createConnectorFromForm = async (
     values: typeof initialValues
   ): Promise<void> => {
@@ -566,42 +528,41 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
       formControlFieldNames
     );
 
-    // Apply advanced configuration-specific transforms.
     const advancedConfiguration: any = {
-      // The backend stores whole seconds.
       pruneFreq: pruneFreq === undefined ? null : Math.round(pruneFreq * 3600),
       indexingStart: indexingStartIso(indexingStart),
       refreshFreq:
         refreshFreq === undefined ? null : Math.round(refreshFreq * 60),
     };
 
-    // File-specific handling
     const selectedFiles = Array.isArray(values.file_locations)
       ? values.file_locations
       : values.file_locations
         ? [values.file_locations]
         : [];
 
-    // Google sites-specific handling
     if (connector == "google_sites") {
-      const response = await submitGoogleSite(
-        selectedFiles,
-        values?.base_url,
-        advancedConfiguration.refreshFreq,
-        advancedConfiguration.pruneFreq,
-        advancedConfiguration.indexingStart,
-        values.access_type,
-        groups,
-        name,
-        dataAccess,
-        manageAccess
-      );
-      if (response) {
-        onSuccess(response.ccPairId);
+      try {
+        const response = await submitGoogleSite(
+          selectedFiles,
+          values?.base_url,
+          advancedConfiguration.refreshFreq,
+          advancedConfiguration.pruneFreq,
+          advancedConfiguration.indexingStart,
+          values.access_type,
+          groups,
+          name,
+          dataAccess,
+          manageAccess
+        );
+        if (response) {
+          onSuccess(response.ccPairId);
+        }
+      } catch (error) {
+        showUploadError(error);
       }
       return;
     }
-    // File-specific handling
     if (connector == "file") {
       setUploading(true);
       try {
@@ -617,7 +578,7 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
           onSuccess(response.ccPairId);
         }
       } catch (error) {
-        toast.error(t("add.fileUploadFailed.toast"));
+        showUploadError(error);
       } finally {
         setUploading(false);
       }
@@ -633,7 +594,7 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
 
       const connectorData: ConnectorBase<any> = {
         connector_specific_config: connectorSpecificConfig,
-        input_type: isLoadState(connector) ? "load_state" : "poll", // single case
+        input_type: isLoadState(connector) ? "load_state" : "poll",
         name: name,
         source: connector,
         access_type: access_type,
@@ -651,24 +612,33 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
       const connectorCreationPromise = (async () => {
         const credential = noCredentials ? null : accountFor(values);
         if (!credential) {
-          const { errorDetail, isSuccess, response, ccPairId } =
-            await submitConnector<any>(connectorData, undefined, true);
-
-          // Store the connector id immediately for potential timeout
-          if (response?.id) {
-            connectorIdRef.current = response.id;
-          }
-          if (isSuccess) {
-            onSuccess(ccPairId ?? null);
-          } else {
-            toast.error(t("add.error.toast", { detail: errorDetail ?? "" }));
+          try {
+            const response = await fetch(
+              "/api/manage/admin/connector-with-mock-credential",
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(connectorData),
+              }
+            );
+            if (response.ok) {
+              onSuccess(await readCreatedCCPairId(response));
+            } else {
+              const error = await fetchErrorWithDetail(
+                response,
+                `${response.status}`
+              );
+              if (!showRefusal(error)) {
+                toast.error(t("add.error.toast", { detail: error.message }));
+              }
+            }
+          } catch (error) {
+            toast.error(t("add.error.toast", { detail: String(error) }));
           }
           timeoutErrorHappenedRef.current = false;
           return;
         }
 
-        // With credential: one request creates the connector and pairs
-        // it, saving a typed account on the way.
         const credentialRef = toCredentialRef(credential);
         if (credentialRef) {
           const createResponse = await createConnectorWithCredential({
@@ -693,7 +663,11 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
             onSuccess(await readCreatedCCPairId(createResponse));
           } else if (!timeoutErrorHappenedRef.current) {
             // Only show error if timeout didn't happen
-            const errorData = await createResponse.json();
+            const createError = await fetchErrorFrom(
+              createResponse,
+              `${createResponse.status}`
+            );
+            const errorData: ErrorResponseBody = createError.info ?? {};
             if (
               errorData.error_code === "CREDENTIAL_NOT_FOUND" &&
               !isDraftCredential(credential)
@@ -702,8 +676,10 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
               // account section sees it leave the list, says so and drops
               // the pick.
               await refreshSourceCredentials(connector);
-            } else {
-              toast.error(errorData.detail || errorData.message);
+            } else if (!showRefusal(createError)) {
+              toast.error(
+                errorData.detail || errorData.message || createError.message
+              );
             }
           }
         }
@@ -724,11 +700,6 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
             seconds: CONNECTOR_CREATION_TIMEOUT_MS / 1000,
           })
         );
-
-        if (connectorIdRef.current) {
-          await deleteConnector(connectorIdRef.current);
-          connectorIdRef.current = null;
-        }
       }
       return;
     } finally {
@@ -759,6 +730,9 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
       initialValues={
         editValues ? { ...initialValues, ...editValues } : initialValues
       }
+      // Create is disabled while the form has errors, so they must exist
+      // before the first edit; fields still show theirs only once touched.
+      validateOnMount
       validationSchema={createConnectorValidationSchema(
         connector,
         // Edit mode leaves the manage groups alone, so it needs none.
@@ -766,7 +740,6 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
         {
           required: (field) => tValidation("required", { field }),
           ...(edit === undefined &&
-            // The File connector has no Schedule section to fill in.
             connector !== "file" && {
               // The titles are terse, so a blank field names its range.
               scheduleRequired: {
@@ -789,27 +762,34 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
           confluenceScopeRequired: t(
             "connectors.confluence.fields.space.required"
           ),
-          specificGroupsRequired: t(
-            "settings.documentAccess.specificGroups.required"
+          restrictionGroupsRequired: t(
+            "settings.documentAccess.sync.restrictionRequired"
           ),
           stringPairEmptyKey: keyValueT("emptyKey"),
           stringPairDuplicateKey: keyValueT("duplicateKey"),
         },
         configuration
       ).shape({
-        // Always checked, so its fields can show errors. With a saved pick
-        // the typed account is not used, and Create ignores its errors (see
-        // `blockingErrorsEmpty`).
-        [NEW_ACCOUNT_FIELD]: typedSpec
-          ? Yup.lazy(
-              (_value, { parent }) => accountSchemaFor(parent) ?? Yup.mixed()
-            )
-          : Yup.mixed(),
+        [NEW_ACCOUNT_FIELD]: noCredentials
+          ? Yup.mixed()
+          : Yup.lazy((_value, { parent }) => {
+              if (savedAccountOf(parent) !== null) return Yup.mixed();
+              return (
+                accountSchemaFor(parent) ??
+                Yup.mixed().test(
+                  "account-required",
+                  selectAccountMessage ?? "",
+                  () => false
+                )
+              );
+            }),
       })}
       onSubmit={submitForm}
     >
       {(formikProps) => {
-        const busy = uploading || creatingConnector || planning;
+        // The submit (create, upload, edit plan) runs through Formik; staging
+        // edit-mode files uploads outside it.
+        const busy = formikProps.isSubmitting || uploading;
         const formCredential = accountFor(formikProps.values);
         const formCredentialId: number | null =
           formCredential !== null && !isDraftCredential(formCredential)
@@ -833,7 +813,9 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
           ...(showAdvancedBoundFields
             ? credentialBoundFields.advancedValues
             : []),
-        ].filter((field) => !field.hidden);
+        ].filter((field) =>
+          isFieldVisible(field, formikProps.values, formCredential)
+        );
         const hasVisibleBoundFields = visibleBoundFields.length > 0;
         const checkedCredential = canCreate ? formCredential : null;
         // Another account than the pair's is a credential swap; the plan
@@ -860,15 +842,15 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
               // form mounted across a lock toggle.
               const formLockReason: string | undefined =
                 selectAccountMessage ?? undefined;
-              // Non-required checks never block Create.
+              // The server checks: the credential binding and the required
+              // capability checks. Non-required checks never block Create.
               const createReady: boolean =
                 configUnlocked && (noCredentials || checks.createReady);
               const createLockReason: string | undefined = !configUnlocked
                 ? (gateMessage ?? undefined)
                 : !createReady
                   ? checksT("lockReason")
-                  : (firstFormikError(blockingErrors(formikProps.errors)) ??
-                    undefined);
+                  : (firstFormikError(formikProps.errors) ?? undefined);
               const hasContentFields: boolean =
                 visibleConnectorFields(
                   contentConfiguration,
@@ -877,18 +859,32 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
                 ).length > 0 ||
                 contentConfiguration.subtext !== undefined ||
                 editsFileList;
-              // The file source has no start date.
               const indexesFromStart: boolean = connector !== "file";
-              // Disabled while the credentials load or after they fail, since
-              // nothing can be connected then.
+              // The form decides field validity, the account included (none
+              // can be picked while the accounts load or after they fail).
+              // Only the server checks and a running submit or upload add to it.
               const createDisabled: boolean =
-                credentialsLoading ||
-                credentialsFailed ||
-                !blockingErrorsEmpty(formikProps.errors) ||
-                !createReady ||
-                busy;
+                !formikProps.isValid || !createReady || busy || capReached;
+              // A typed account's binding waits for a run, so the checks
+              // stay open for it.
+              const checksLocked: boolean =
+                !configUnlocked && gate?.reason?.kind !== "runChecks";
+              // The checks never ran and hold back Create, so starting them
+              // is the next step. The header offers it, because the prompt
+              // card can sit far above the field that was changed.
+              const startChecksNext: boolean =
+                !noCredentials &&
+                checkedCredential !== null &&
+                !checksLocked &&
+                checks.notStarted &&
+                !createReady;
+              // A run that holds back Create shows on the header button.
+              const checksBlocking: boolean = checks.running && !createReady;
               return (
-                <SettingsLayouts.Root loading={credentialsLoading} width="sm">
+                <SettingsLayouts.Root
+                  loading={credentialsLoading || capsLoading}
+                  width="sm"
+                >
                   <SettingsLayouts.Header
                     icon={sourceMetadata.icon}
                     moreIcon1={SvgArrowExchange}
@@ -919,48 +915,70 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
                         prominence="secondary"
                         disabled={busy}
                         onClick={() =>
-                          router.push(
+                          navigation.go(
                             edit
                               ? `/admin/connector/${edit.ccPair.id}`
-                              : "/admin/connectors"
+                              : (returnTo ?? "/admin/connectors")
                           )
                         }
                       >
                         {t("header.cancelButton.label")}
                       </Button>,
-                      // Always present.
-                      <Button
-                        key="connect"
-                        disabled={createDisabled}
-                        tooltip={createDisabled ? createLockReason : undefined}
-                        icon={busy ? IconLoader : undefined}
-                        onClick={async () => {
-                          const errors = await formikProps.validateForm();
-                          if (blockingErrorsEmpty(errors)) {
-                            // Edit mode's plan lists failed checks itself.
-                            if (!edit && checks.optionalFailedCount > 0) {
-                              setAdvisoryOpen(true);
-                              return;
-                            }
-                            // Formik's own submit stops at any error.
-                            await submitForm(formikProps.values);
-                          } else {
-                            // The failing field can sit in a folded section, so name it.
-                            const message = firstFormikError(
-                              blockingErrors(errors)
-                            );
-                            if (message !== null) toast.error(message);
-                            // Marks every field touched, so its error shows.
-                            formikProps.handleSubmit();
+                      startChecksNext ? (
+                        <Button
+                          key="startChecks"
+                          data-testid={CHECKS_HEADER_START_ID}
+                          icon={SvgPlay}
+                          disabled={busy}
+                          onClick={() => {
+                            checks.begin();
+                            // Opens the checks card and scrolls it into view.
+                            setExpandChecksRequest((count) => count + 1);
+                          }}
+                        >
+                          {checksPromptT("startButton.label")}
+                        </Button>
+                      ) : (
+                        <Button
+                          key="connect"
+                          disabled={createDisabled}
+                          tooltip={
+                            capReached
+                              ? capTooltips.connectors
+                              : createDisabled
+                                ? createLockReason
+                                : undefined
                           }
-                        }}
-                      >
-                        {edit
-                          ? editT("header.reviewButton.label")
-                          : t("header.connectButton.label")}
-                      </Button>,
+                          icon={busy || checksBlocking ? IconLoader : undefined}
+                          onClick={async () => {
+                            const errors = await formikProps.validateForm();
+                            if (Object.keys(errors).length === 0) {
+                              if (!edit && checks.optionalFailedCount > 0) {
+                                advisoryModal.toggle(true);
+                                return;
+                              }
+                              await formikProps.submitForm();
+                            } else {
+                              // The failing field can sit in a folded section, so name it.
+                              const message = firstFormikError(errors);
+                              if (message !== null) toast.error(message);
+                              // Marks every field touched, so its error shows.
+                              formikProps.handleSubmit();
+                            }
+                          }}
+                        >
+                          {edit
+                            ? editT("header.reviewButton.label")
+                            : t("header.connectButton.label")}
+                        </Button>
+                      ),
                     ]}
                   >
+                    <PlaygroundCapsNotice
+                      // Editing adds no connector, so its count is left out.
+                      caps={edit ? { ...caps, connectors: null } : caps}
+                      source={connector}
+                    />
                     {hasFederatedOption && !edit && (
                       <MessageCard
                         variant="info"
@@ -970,8 +988,12 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
                           <Button
                             prominence="secondary"
                             onClick={() =>
-                              router.push(
-                                `/admin/connectors/${connector}?mode=federated`
+                              navigation.go(
+                                withConnectorReturn(
+                                  `/admin/connectors/${connector}?mode=federated`,
+                                  returnTo
+                                ) ??
+                                  `/admin/connectors/${connector}?mode=federated`
                               )
                             }
                           >
@@ -1046,16 +1068,18 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
                               <AuthenticationAccountSection
                                 connector={connector}
                                 accessType={formikProps.values.access_type}
-                                currentCredential={currentCredential}
-                                onCredentialChange={setCurrentCredential}
+                                currentCredential={savedAccountOf(
+                                  formikProps.values
+                                )}
+                                onCredentialChange={(credential) =>
+                                  void formikProps.setFieldValue(
+                                    SAVED_ACCOUNT_FIELD,
+                                    credential
+                                  )
+                                }
                                 newAccountReady={newAccountReady}
                                 checkedCredential={checkedCredential}
-                                // A typed account's binding waits for a run,
-                                // so the checks stay open for it.
-                                checksLocked={
-                                  !configUnlocked &&
-                                  gate?.reason?.kind !== "runChecks"
-                                }
+                                checksLocked={checksLocked}
                                 editCCPairId={edit?.ccPair.id ?? null}
                                 expandChecksRequest={expandChecksRequest}
                               />
@@ -1078,13 +1102,9 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
                               />
                             )}
 
-                            {/* Locked, under one Disabled that blocks pointer
-                        and keyboard, until an account is selected. */}
                             <Disabled
                               disabled={!formUnlocked}
                               tooltip={formLockReason}
-                              // The locked form is page-tall: the tooltip stays
-                              // level with the pointer, not the form's middle.
                               tooltipAlign="follow"
                               data-testid="connector-form"
                             >
@@ -1093,8 +1113,6 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
                                 alignItems="stretch"
                                 width="full"
                               >
-                                {/* A source with no fields (Gmail) shows only the
-                                start date; the file source shows neither. */}
                                 {(hasContentFields || indexesFromStart) && (
                                   <>
                                     <ConnectorContentSection
@@ -1157,40 +1175,46 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
                         </StickyBox.Root>
                       </>
                     )}
-                    {!edit && advisoryOpen && (
-                      <FailedChecksAdvisoryModal
-                        failedCount={checks.optionalFailedCount}
-                        canCreate={!createDisabled}
-                        onClose={() => setAdvisoryOpen(false)}
-                        onViewChecks={() => {
-                          setAdvisoryOpen(false);
-                          setExpandChecksRequest((count) => count + 1);
-                        }}
-                        onProceed={async () => {
-                          setAdvisoryOpen(false);
-                          await submitForm(formikProps.values);
-                        }}
-                      />
-                    )}
-                    {edit && editPlan && (
-                      <EditPlanModal
-                        key={editPlan.plan.plan_id}
-                        planResponse={editPlan.plan}
-                        onApply={async (request) => {
-                          const outcome = await applyConnectorEdit(
-                            edit.ccPair.id,
-                            request
-                          );
-                          if (outcome.kind === "applied") {
-                            toast.success(editT("applied.toast"));
-                            router.push(`/admin/connector/${edit.ccPair.id}`);
-                          }
-                          return outcome;
-                        }}
-                        onReplan={() => planEdit(edit, editPlan.proposal)}
-                        onClose={() => setEditPlan(null)}
-                      />
-                    )}
+                    <advisoryModal.Provider>
+                      {!edit && (
+                        <FailedChecksAdvisoryModal
+                          failedCount={checks.optionalFailedCount}
+                          canCreate={!createDisabled}
+                          onClose={() => advisoryModal.toggle(false)}
+                          onViewChecks={() => {
+                            advisoryModal.toggle(false);
+                            setExpandChecksRequest((count) => count + 1);
+                          }}
+                          onProceed={async () => {
+                            advisoryModal.toggle(false);
+                            await formikProps.submitForm();
+                          }}
+                        />
+                      )}
+                    </advisoryModal.Provider>
+                    <editPlanModal.Provider>
+                      {edit && editPlan && (
+                        <EditPlanModal
+                          key={editPlan.plan.plan_id}
+                          planResponse={editPlan.plan}
+                          onApply={async (request) => {
+                            const outcome = await applyConnectorEdit(
+                              edit.ccPair.id,
+                              request
+                            );
+                            if (outcome.kind === "applied") {
+                              toast.success(editT("applied.toast"));
+                              navigation.go(
+                                `/admin/connector/${edit.ccPair.id}`
+                              );
+                            }
+                            return outcome;
+                          }}
+                          onReplan={() => planEdit(edit, editPlan.proposal)}
+                          onClose={() => editPlanModal.toggle(false)}
+                        />
+                      )}
+                    </editPlanModal.Provider>
                   </SettingsLayouts.Body>
                 </SettingsLayouts.Root>
               );
@@ -1206,13 +1230,23 @@ export interface AddConnectorWrapperProps {
   connector: ConfigurableSources;
 }
 
+/** The saved account picked in the form, or null. */
+function savedAccountOf(
+  values: Readonly<Record<string, unknown>>
+): Credential<any> | null {
+  const value = values[SAVED_ACCOUNT_FIELD];
+  // SAFETY: only the account picker writes this field, always a saved
+  // Credential or null.
+  return value && typeof value === "object" ? (value as Credential<any>) : null;
+}
+
 export default function AddConnectorWrapper({
   connector,
 }: AddConnectorWrapperProps) {
   const t = useTranslations("admin.connectorsList");
-  const router = useRouter();
+  const navigation = useNavigation();
   const searchParams = useSearchParams();
-  const mode = searchParams?.get("mode"); // 'federated' or 'regular'
+  const mode = searchParams.get("mode");
 
   useToastFromQuery({
     oauth_failed: {
@@ -1221,7 +1255,7 @@ export default function AddConnectorWrapper({
     },
   });
 
-  if (!isValidSource(connector)) {
+  if (!isValidSource(connector) || !isSourceAvailable(connector)) {
     return (
       <SettingsLayouts.Root width="sm">
         <SettingsLayouts.Header
@@ -1230,7 +1264,7 @@ export default function AddConnectorWrapper({
         />
         <SettingsLayouts.Body>
           <div className="me-auto">
-            <Button onClick={() => router.push("/admin/indexing-status")}>
+            <Button onClick={() => navigation.go("/admin/indexing-status")}>
               {t("invalidConnector.homeButton.label")}
             </Button>
           </div>
@@ -1246,13 +1280,7 @@ export default function AddConnectorWrapper({
   const showFederatedForm = mode === "federated" && supportsFederated;
 
   if (showFederatedForm) {
-    return (
-      <div className="flex justify-center w-full h-full">
-        <div className="mt-12 w-full max-w-4xl mx-auto">
-          <FederatedConnectorForm connector={connector} />
-        </div>
-      </div>
-    );
+    return <FederatedConnectorForm connector={connector} />;
   }
 
   return <AddConnectorForm connector={connector} />;

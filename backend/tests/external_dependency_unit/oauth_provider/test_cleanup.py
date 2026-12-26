@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import Engine, Table, event, func, select, text, update
+from sqlalchemy import Engine, Table, func, select, text
 from sqlalchemy.orm import Session
 
 from onyx.background.celery.tasks.oauth_provider import tasks
@@ -14,6 +14,7 @@ from onyx.db.oauth_provider import (
     delete_expired_oauth_provider_grants__no_commit,
     delete_idle_oauth_provider_clients__no_commit,
     get_oauth_provider_client,
+    record_oauth_provider_client_use,
 )
 
 _NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -65,6 +66,7 @@ def _add_grant(
     *,
     expires_at: datetime,
     client_id: str | None = None,
+    created_at: datetime | None = None,
 ) -> OAuthProviderGrant:
     grant = OAuthProviderGrant(
         user_id=_insert_user(session),
@@ -72,7 +74,7 @@ def _add_grant(
         client_name="Cleanup test client",
         resource=_RESOURCE,
         scopes=["read:search"],
-        created_at=expires_at - timedelta(days=1),
+        created_at=created_at or expires_at - timedelta(days=30),
         expires_at=expires_at,
     )
     session.add(grant)
@@ -103,7 +105,11 @@ def _add_token(
 
 
 def _add_client(
-    session: Session, *, last_used_at: datetime, client_id: str | None = None
+    session: Session,
+    *,
+    last_used_at: datetime,
+    client_id: str | None = None,
+    awaiting_grant: bool = False,
 ) -> str:
     stored_client_id = client_id or f"cleanup-client-{uuid4().hex}"
     session.add(
@@ -116,6 +122,7 @@ def _add_client(
             },
             created_at=last_used_at,
             last_used_at=last_used_at,
+            awaiting_grant=awaiting_grant,
         )
     )
     session.flush()
@@ -146,10 +153,22 @@ def test_expired_grant_cleanup_cascades_to_tokens(
         )
         session.commit()
 
+        # A grant without refresh tokens expires after 15 minutes. Cleanup keeps
+        # it for the grant lifetime, so the per-user client limit counts it.
+        short = _add_grant(
+            session,
+            expires_at=_NOW - timedelta(days=1),
+            created_at=_NOW - timedelta(days=1, minutes=15),
+        )
+        session.commit()
+
         assert delete_expired_oauth_provider_grants__no_commit(session, now=_NOW) == 1
         session.commit()
 
-        assert set(session.scalars(select(OAuthProviderGrant.id))) == {live.id}
+        assert set(session.scalars(select(OAuthProviderGrant.id))) == {
+            live.id,
+            short.id,
+        }
         assert set(session.scalars(select(OAuthProviderToken.token_hash))) == {
             live_access,
             consumed_refresh,
@@ -169,6 +188,28 @@ def test_idle_client_cleanup_keeps_recent_clients(
 
         assert session.get(OAuthProviderClient, stale_id) is None
         assert session.get(OAuthProviderClient, recent_id) is not None
+
+
+def test_client_cleanup_deletes_ungranted_clients_after_a_day(
+    oauth_cleanup_engine: Engine,
+) -> None:
+    with Session(oauth_cleanup_engine) as session:
+        stale_id = _add_client(
+            session, last_used_at=_NOW - timedelta(hours=25), awaiting_grant=True
+        )
+        recent_id = _add_client(
+            session, last_used_at=_NOW - timedelta(hours=23), awaiting_grant=True
+        )
+        # Rows registered before awaiting_grant existed can have equal timestamps.
+        granted_id = _add_client(session, last_used_at=_NOW - timedelta(hours=25))
+        session.commit()
+
+        assert delete_idle_oauth_provider_clients__no_commit(session, now=_NOW) == 1
+        session.commit()
+
+        assert session.get(OAuthProviderClient, stale_id) is None
+        assert session.get(OAuthProviderClient, recent_id) is not None
+        assert session.get(OAuthProviderClient, granted_id) is not None
 
 
 def test_tasks_commit_cleanup_and_repeat_safely(
@@ -198,92 +239,46 @@ def test_tasks_commit_cleanup_and_repeat_safely(
 
 
 @pytest.mark.usefixtures("catalog_session")
-def test_client_lookup_rereads_when_activity_update_loses_to_another_lookup(
+def test_client_lookup_does_not_keep_an_idle_client(
     oauth_cleanup_engine: Engine,
 ) -> None:
-    client_id = "activity-race-client"
-    stale_at = datetime.now(timezone.utc) - timedelta(days=1)
+    stale_at = datetime.now(timezone.utc) - timedelta(days=91)
     with Session(oauth_cleanup_engine) as session:
-        _add_client(session, last_used_at=stale_at, client_id=client_id)
+        client_id = _add_client(session, last_used_at=stale_at)
         session.commit()
 
-    did_update = False
+    # Anyone can look up a client through /authorize without a grant.
+    assert get_oauth_provider_client(client_id) is not None
 
-    def update_before_lookup_update(
-        _connection: object,
-        _cursor: object,
-        statement: str,
-        _parameters: object,
-        _context: object,
-        _executemany: bool,
-    ) -> None:
-        nonlocal did_update
-        if did_update or not statement.startswith(
-            "UPDATE public.oauth_provider_client"
-        ):
-            return
-        did_update = True
-        with oauth_cleanup_engine.begin() as connection:
-            connection.execute(
-                update(OAuthProviderClient)
-                .where(OAuthProviderClient.client_id == client_id)
-                .values(last_used_at=datetime.now(timezone.utc))
+    with Session(oauth_cleanup_engine) as session:
+        assert (
+            delete_idle_oauth_provider_clients__no_commit(
+                session, now=datetime.now(timezone.utc)
             )
-
-    event.listen(
-        oauth_cleanup_engine, "before_cursor_execute", update_before_lookup_update
-    )
-    try:
-        client = get_oauth_provider_client(client_id)
-    finally:
-        event.remove(
-            oauth_cleanup_engine, "before_cursor_execute", update_before_lookup_update
+            == 1
         )
-
-    assert client is not None
-    assert client.client_id == client_id
+        session.commit()
 
 
 @pytest.mark.usefixtures("catalog_session")
-def test_client_lookup_returns_none_when_activity_update_loses_to_cleanup(
+def test_recording_client_use_clears_awaiting_grant_and_keeps_the_client(
     oauth_cleanup_engine: Engine,
 ) -> None:
-    client_id = "deleted-race-client"
-    stale_at = datetime.now(timezone.utc) - timedelta(days=1)
+    stale_at = datetime.now(timezone.utc) - timedelta(days=91)
     with Session(oauth_cleanup_engine) as session:
-        _add_client(session, last_used_at=stale_at, client_id=client_id)
+        client_id = _add_client(session, last_used_at=stale_at, awaiting_grant=True)
         session.commit()
 
-    did_delete = False
+    record_oauth_provider_client_use(client_id)
 
-    def delete_before_lookup_update(
-        _connection: object,
-        _cursor: object,
-        statement: str,
-        _parameters: object,
-        _context: object,
-        _executemany: bool,
-    ) -> None:
-        nonlocal did_delete
-        if did_delete or not statement.startswith(
-            "UPDATE public.oauth_provider_client"
-        ):
-            return
-        did_delete = True
-        with oauth_cleanup_engine.begin() as connection:
-            connection.execute(
-                text(
-                    "DELETE FROM public.oauth_provider_client WHERE client_id = :client_id"
-                ),
-                {"client_id": client_id},
+    with Session(oauth_cleanup_engine) as session:
+        stored = session.get(OAuthProviderClient, client_id)
+        assert stored is not None
+        assert not stored.awaiting_grant
+        assert stored.last_used_at > stale_at
+        assert (
+            delete_idle_oauth_provider_clients__no_commit(
+                session, now=datetime.now(timezone.utc)
             )
-
-    event.listen(
-        oauth_cleanup_engine, "before_cursor_execute", delete_before_lookup_update
-    )
-    try:
-        assert get_oauth_provider_client(client_id) is None
-    finally:
-        event.remove(
-            oauth_cleanup_engine, "before_cursor_execute", delete_before_lookup_update
+            == 0
         )

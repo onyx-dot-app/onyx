@@ -1,6 +1,8 @@
 // Priority-ordered renderer dispatch, mirroring web `renderMessageComponent`. First match wins.
 //
-// Only chat and reasoning are wired; the tool slots between them return null on purpose. Reasoning
+// It reads a group's own packets (GroupedPacket.packets); nested calls do not decide the renderer.
+//
+// Only chat, visuals and reasoning are wired; the other tool slots return null on purpose. Reasoning
 // sits last and matches section_end/error, which in web are already claimed by whichever tool group
 // they close — delete the intervening predicates and reasoning inherits every closed tool group,
 // painting a search or image step as a bogus "Thinking" body. Adding a renderer swaps one `null`.
@@ -11,7 +13,6 @@ import {
   ToolCallArgumentDelta,
 } from "@/chat/streamingModels";
 import {
-  isCodingAgentPackets,
   isDeepResearchPlanPackets,
   isMemoryToolPackets,
 } from "@/chat/timeline/packetHelpers";
@@ -58,6 +59,13 @@ function isFileReaderToolPacket(packet: Packet): boolean {
   return packet.obj.type === PacketType.FILE_READER_START;
 }
 
+function isShowWidgetPacket(packet: Packet): boolean {
+  return (
+    packet.obj.type === PacketType.SHOW_WIDGET_START ||
+    packet.obj.type === PacketType.WIDGET_GUIDE_START
+  );
+}
+
 function isCustomToolPacket(packet: Packet): boolean {
   return packet.obj.type === PacketType.CUSTOM_TOOL_START;
 }
@@ -87,9 +95,6 @@ export function findRenderer(packets: Packet[]): DispatchRenderer | null {
   if (packets.some(isResearchAgentPacket)) {
     return null; // PR 9x: research agent
   }
-  if (isCodingAgentPackets(packets)) {
-    return null; // PR 9x: coding agent
-  }
 
   // Web splits this on `is_internet_search`; both slots are unwired, so one predicate covers the pair.
   if (packets.some(isSearchToolPacket)) {
@@ -103,6 +108,9 @@ export function findRenderer(packets: Packet[]): DispatchRenderer | null {
   }
   if (packets.some(isFileReaderToolPacket)) {
     return null; // PR 9x: file reader
+  }
+  if (packets.some(isShowWidgetPacket)) {
+    return null; // Visuals have their own card in the answer.
   }
   if (packets.some(isCustomToolPacket)) {
     return null; // PR 9x: custom tool

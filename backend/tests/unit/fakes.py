@@ -1,9 +1,16 @@
 from __future__ import annotations
 
 import builtins
-from collections.abc import Collection
+from collections.abc import Collection, Iterator
+from contextlib import contextmanager
+
+import pytest
 
 from onyx.cache.interface import CacheBackend, CacheLock
+from onyx.integrations.models import CallCredentials
+from onyx.key_value_store.interface import KeyValueStore, KvKeyNotFoundError
+from onyx.server.features.lifecycle_emails import sent_record
+from onyx.utils.special_types import JSON_ro
 
 
 class FakeLock(CacheLock):
@@ -67,9 +74,41 @@ class FakeCache(CacheBackend):
         self.set(key, value, ex=ex)
         return True
 
+    def replace_if_value(
+        self,
+        key: str,
+        expected: bytes,
+        value: str | bytes | int | float,
+        ex: int | None = None,
+    ) -> bool:
+        if self.store.get(key) != expected:
+            return False
+        self.expiries.pop(key, None)
+        self.set(key, value, ex=ex)
+        return True
+
+    def incr(self, key: str, ex: int | None = None) -> int:
+        count = int(self.store.get(key, b"0")) + 1
+        self.store[key] = str(count).encode()
+        if ex is not None:
+            self.expiries[key] = ex
+        return count
+
+    def decr(self, key: str) -> int:
+        count = int(self.store.get(key, b"0")) - 1
+        self.store[key] = str(count).encode()
+        return count
+
     def delete(self, key: str) -> None:
         self.store.pop(key, None)
+        self.sets.pop(key, None)
         self.expiries.pop(key, None)
+
+    def delete_if_value(self, key: str, expected: bytes) -> bool:
+        if self.store.get(key) != expected:
+            return False
+        self.delete(key)
+        return True
 
     def delete_prefix(self, prefix: str) -> None:
         if not prefix:
@@ -77,6 +116,14 @@ class FakeCache(CacheBackend):
         for key in list(self.store):
             if key.startswith(prefix):
                 self.delete(key)
+
+    def delete_all_keys(self) -> None:
+        self.store.clear()
+        self.sets.clear()
+        self.expiries.clear()
+
+    def count_keys(self) -> int:
+        return len(self.store.keys() | self.sets.keys())
 
     def exists_many(self, keys: Collection[str]) -> builtins.set[str]:
         return {key for key in keys if key in self.store}
@@ -88,6 +135,16 @@ class FakeCache(CacheBackend):
     def set_remove(self, key: str, member: str | bytes) -> None:
         value = member if isinstance(member, bytes) else member.encode()
         self.sets.get(key, set()).discard(value)
+
+    def set_contains(self, key: str, member: str | bytes) -> bool:
+        value = member if isinstance(member, bytes) else member.encode()
+        return value in self.sets.get(key, set())
+
+    def set_replace(self, key: str, members: Collection[str | bytes]) -> None:
+        self.sets[key] = {
+            member if isinstance(member, bytes) else member.encode()
+            for member in members
+        }
 
     def set_members(self, key: str, *, limit: int) -> list[bytes]:
         if limit < 1:
@@ -118,3 +175,47 @@ class FakeCache(CacheBackend):
 
     def blpop(self, keys: list[str], timeout: int = 0) -> tuple[bytes, bytes] | None:
         raise NotImplementedError
+
+
+NO_CREDENTIALS = CallCredentials(
+    integration_id=0,
+    auth_method=None,
+    connection_id=None,
+    connection_user_id=None,
+    headers={},
+)
+
+
+class FakeKvStore(KeyValueStore):
+    """An in-memory key-value store; ``writes`` counts the stores."""
+
+    def __init__(self) -> None:
+        self.data: dict[str, JSON_ro] = {}
+        self.writes = 0
+
+    def store(self, key: str, val: JSON_ro) -> None:
+        self.data[key] = val
+        self.writes += 1
+
+    def load(self, key: str, refresh_cache: bool = False) -> JSON_ro:  # noqa: ARG002
+        if key not in self.data:
+            raise KvKeyNotFoundError()
+        return self.data[key]
+
+    def delete(self, key: str) -> None:
+        self.data.pop(key, None)
+
+
+@contextmanager
+def no_lock(**_kwargs: object) -> Iterator[None]:
+    """Stands in for ``cache_shared_lock``."""
+    yield
+
+
+def fake_sent_records(monkeypatch: pytest.MonkeyPatch) -> FakeKvStore:
+    """Keeps lifecycle email sent records in memory, with no lock."""
+    fake = FakeKvStore()
+    monkeypatch.setattr(sent_record, "get_kv_store", lambda: fake)
+    monkeypatch.setattr(sent_record, "cache_shared_lock", no_lock)
+    monkeypatch.setattr(sent_record, "get_current_tenant_id", lambda: "tenant")
+    return fake

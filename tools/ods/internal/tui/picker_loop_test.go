@@ -8,8 +8,6 @@ import (
 	"github.com/gdamore/tcell/v2"
 )
 
-// runPickerScript runs the picker on pickerGroups, whose rows are:
-// 0 "Group A", 1 "a1", 2 "a2", 3 "Group B", 4 "b1". The cursor starts on a1.
 func runPickerScript(t *testing.T, w, h int, sc script) ([]int, []frame) {
 	t.Helper()
 	return runPickerGroupsScript(t, w, h, pickerGroups, sc)
@@ -42,6 +40,10 @@ func TestRunPicker_returnsTheSelectedItems(t *testing.T) {
 		{name: "g and Home jump to the header", script: script{}.text("g ").key(tcell.KeyEnd).key(tcell.KeyHome).text("j ").key(tcell.KeyEnter), want: []int{1}},
 		{name: "escape cancels a selection", script: script{}.text("a").key(tcell.KeyEscape), want: nil},
 		{name: "q cancels", script: script{}.text(" q"), want: nil},
+		{name: "ctrl-c cancels", script: script{}.text(" ").key(tcell.KeyCtrlC), want: nil},
+		{name: "unbound keys are ignored", script: script{}.text("z").key(tcell.KeyTab).text(" ").key(tcell.KeyEnter), want: []int{0}},
+		{name: "space on a partly selected header selects the whole group", script: script{}.text(" k ").key(tcell.KeyEnter), want: []int{0, 1}},
+		{name: "space on a fully selected header clears the group", script: script{}.text("k  G ").key(tcell.KeyEnter), want: []int{2}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -105,7 +107,6 @@ func TestRunPicker_scrollsToKeepTheCursorVisible(t *testing.T) {
 
 	type view struct{ top, bottom string }
 	rows := func(f frame) view {
-		// The last column holds the scrollbar.
 		return view{strings.TrimRight(f.lines[2][:29], " "), strings.TrimRight(f.lines[3][:29], " ")}
 	}
 	checks := []struct {
@@ -118,7 +119,6 @@ func TestRunPicker_scrollsToKeepTheCursorVisible(t *testing.T) {
 		{frame: 2, want: view{"  Group A (0/2)", "    [ ] a1"}, thumb: 2},
 		{frame: 3, want: view{"    [ ] a1", "  > [ ] a2"}, thumb: 2},
 		{frame: 4, want: view{"    [ ] a2", "  Group B (0/1)"}, thumb: 2},
-		// PgDn from row 3 stops at the last row.
 		{frame: 5, want: view{"  Group B (0/1)", "  > [ ] b1"}, thumb: 3},
 		{frame: 7, want: view{"  > [ ] a2", "  Group B (1/1)"}, thumb: 2},
 		{frame: 8, want: view{"  > [ ] a1", "    [ ] a2"}, thumb: 2},

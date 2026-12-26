@@ -1,5 +1,6 @@
 "use client";
 
+import type { MinimalUserSnapshot } from "@onyx-ai/shared/api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { mutate } from "swr";
@@ -7,7 +8,7 @@ import useShareableGroups, {
   type MinimalUserGroupSnapshot,
 } from "@/hooks/useShareableGroups";
 import useShareableUsers from "@/hooks/useShareableUsers";
-import { Content, InputPadder, Section, toast } from "@opal/layouts";
+import { InputPadder, Section, toast } from "@opal/layouts";
 import { useAgent } from "@/lib/agents/hooks";
 import type { FullAgent, PersonaSharePermission } from "@/lib/agents/types";
 import {
@@ -16,7 +17,7 @@ import {
   updateAgentShares,
 } from "@/lib/agents/svc";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { Permission, type MinimalUserSnapshot } from "@/lib/types";
+import { Permission } from "@/lib/types";
 import { hasPermission } from "@/lib/permissions/utils";
 import { can } from "@/lib/permissions/resource-actions";
 import { useUser } from "@/providers/UserProvider";
@@ -26,17 +27,10 @@ import {
   Button,
   Card,
   CopyButton,
-  IconContainer,
   RowAction,
   Divider,
-  InputMultiComboBox,
-  Table,
   Text,
-  type SelectOption,
-  type TableColumn,
-  type TagItem,
 } from "@opal/components";
-import type { IconFunctionComponent } from "@opal/types";
 import {
   SvgArrowExchange,
   SvgArrowLeft,
@@ -51,10 +45,7 @@ import {
 import { escapeMarkdown, markdown } from "@opal/utils";
 import { useModal } from "@opal/components";
 import { SharePermissionMenu } from "@/lib/permissions/components";
-import {
-  useSharePermissionOptions,
-  useShareScopeOptions,
-} from "@/sections/modals/shareAccessConstants";
+import { useSharePermissionOptions } from "@/sections/modals/shareAccessConstants";
 import {
   applyStagedShares,
   serializeDraftState,
@@ -64,50 +55,15 @@ import {
   TransferOwnershipTarget,
   TransferOwnershipView,
 } from "@/sections/modals/TransferOwnershipView";
+import {
+  ShareAccessTable,
+  ShareLevelField,
+  ShareScopeCards,
+  type ShareAccessTableRow,
+} from "@/sections/modals/ShareAccessTable";
+import { SharePeoplePicker } from "@/sections/modals/SharePeoplePicker";
 
 type ShareModalView = "share" | "transfer";
-
-// Layout of the access column and the general-access row. The row mirrors a
-// people row, so its icon, scope label and access menu line up with them.
-
-/** px per rem, to turn a px width into `Section`'s rem width. */
-const PX_PER_REM = 16;
-
-/** The Opal table cell's horizontal padding, per side (`px-1`). */
-const TABLE_CELL_PADDING_PX = 4;
-
-/**
- * The access column's fixed width, shared by the general-access row and the
- * people table. Wide enough for the longest label ("Ansehen & Chatten") with
- * its icon and chevron.
- */
-const ACCESS_COLUMN_WIDTH_PX = 200;
-
-/** The access menu's width: the column less its cell padding. */
-const ACCESS_MENU_WIDTH_PX = ACCESS_COLUMN_WIDTH_PX - 2 * TABLE_CELL_PADDING_PX;
-
-/** General-access row padding, a spacing step: 4px, the people rows' inset. */
-const SCOPE_ROW_PADDING = 1;
-
-/**
- * Padding around the scope icon, a spacing step: 8px around its 20px box
- * makes a 36px slot, a RowAction's height, so the glyph sits where the
- * people rows' icons do.
- */
-const SCOPE_ICON_PADDING = 2;
-
-/** One row of the people table: the admins, an owner, or a share. */
-interface ShareTableRow {
-  id: string;
-  name: string;
-  description?: string;
-  icon: IconFunctionComponent;
-  trailing: React.ReactNode;
-}
-
-// Picker option values carry the share kind, since user and group ids overlap.
-const USER_OPTION_PREFIX = "user:";
-const GROUP_OPTION_PREFIX = "group:";
 
 export type ShareDraftState = BaseShareDraftState<PersonaSharePermission>;
 
@@ -164,7 +120,6 @@ async function refreshAgentShareCaches(agentId: number) {
   await Promise.all([
     mutate(SWR_KEYS.agents),
     mutate(SWR_KEYS.agent(agentId)),
-    // Paginated admin list keys carry query params — match by prefix
     mutate(
       (key) => typeof key === "string" && key.startsWith(SWR_KEYS.adminAgents)
     ),
@@ -186,7 +141,6 @@ export function ShareAgentModal({
   const tShare = useTranslations("chat.modals.share");
   const shareAgentModal = useModal();
   const permissionOptions = useSharePermissionOptions();
-  const scopeOptions = useShareScopeOptions();
   const { agent, refresh: refreshAgent } = useAgent(agentId ?? null);
   const { data: shareableUsersData } = useShareableUsers({
     includeApiKeys: true,
@@ -246,14 +200,13 @@ export function ShareAgentModal({
   const [stagedGroups, setStagedGroups] = useState<MinimalUserGroupSnapshot[]>(
     []
   );
-  const [query, setQuery] = useState("");
   const [transferTarget, setTransferTarget] =
     useState<TransferOwnershipTarget>(null);
   const [view, setView] = useState<ShareModalView>("share");
   const [isSaving, setIsSaving] = useState(false);
   const [isRemovingSelf, setIsRemovingSelf] = useState(false);
   const wasOpenRef = useRef(false);
-  const hydratedFromAgentRef = useRef(false);
+  const [hydratedFromAgent, setHydratedFromAgent] = useState(false);
   const [isRefreshingAgent, setIsRefreshingAgent] = useState(false);
 
   useEffect(() => {
@@ -262,13 +215,12 @@ export function ShareAgentModal({
       setTransferTarget(null);
       setStagedUsers([]);
       setStagedGroups([]);
-      setQuery("");
-      hydratedFromAgentRef.current = false;
+      setHydratedFromAgent(false);
 
       if (!agentId) {
         setDraftState(initialValues);
         setModalInitialState(initialValues);
-        hydratedFromAgentRef.current = true;
+        setHydratedFromAgent(true);
       } else {
         // useAgent turns off SWR revalidation, so owner and share state changed
         // elsewhere would be stale here. Refetch on open before hydrating. The
@@ -286,21 +238,22 @@ export function ShareAgentModal({
       agentId &&
       agent &&
       !isRefreshingAgent &&
-      !hydratedFromAgentRef.current
+      !hydratedFromAgent
     ) {
       setDraftState(initialValues);
       setModalInitialState(initialValues);
-      hydratedFromAgentRef.current = true;
+      setHydratedFromAgent(true);
     }
 
     if (!shareAgentModal.isOpen) {
-      hydratedFromAgentRef.current = false;
+      setHydratedFromAgent(false);
     }
 
     wasOpenRef.current = shareAgentModal.isOpen;
   }, [
     agent,
     agentId,
+    hydratedFromAgent,
     initialValues,
     isRefreshingAgent,
     refreshAgent,
@@ -308,9 +261,7 @@ export function ShareAgentModal({
   ]);
 
   const effectiveState = useMemo(
-    () =>
-      // New picks join as viewers; each row's menu changes that
-      applyStagedShares(draftState, stagedUsers, stagedGroups, "VIEWER"),
+    () => applyStagedShares(draftState, stagedUsers, stagedGroups, "VIEWER"),
     [draftState, stagedGroups, stagedUsers]
   );
 
@@ -319,6 +270,12 @@ export function ShareAgentModal({
     : isAdmin ||
       agent?.user_permission === "OWNER" ||
       agent?.user_permission === "EDITOR";
+
+  // Adding or removing a group needs MANAGE_AGENTS. The owner may still
+  // change the level of a group the agent keeps; an editor may not.
+  const canEditGroupShares = canEditShares && canGroupShare;
+  const canChangeGroupLevels =
+    canEditGroupShares || agent?.user_permission === "OWNER";
 
   const canTransfer =
     !!agentId &&
@@ -399,7 +356,6 @@ export function ShareAgentModal({
   );
 
   const removeUserShare = useCallback((userId: string) => {
-    // Covers staged entries too — Remove Access on a not-yet-saved row
     setStagedUsers((currentUsers) =>
       currentUsers.filter((user) => user.id !== userId)
     );
@@ -452,36 +408,19 @@ export function ShareAgentModal({
     closeModal();
   }, [agentId, closeModal, currentUser, removeUserShare, t]);
 
-  function pickShareOption(value: string) {
-    if (value.startsWith(USER_OPTION_PREFIX)) {
-      const userId = value.slice(USER_OPTION_PREFIX.length);
-      const user = shareableUsers.find((candidate) => candidate.id === userId);
-      if (user) {
-        setStagedUsers((currentUsers) => [...currentUsers, user]);
-      }
-      return;
-    }
-    const groupId = Number(value.slice(GROUP_OPTION_PREFIX.length));
-    const group = shareableGroups.find((candidate) => candidate.id === groupId);
-    if (group) {
-      setStagedGroups((currentGroups) => [...currentGroups, group]);
-    }
+  function addUser(user: MinimalUserSnapshot) {
+    setStagedUsers((currentUsers) => [...currentUsers, user]);
   }
 
-  // Picking a shared row again in the search removes its access, like the
-  // row's own Remove action
-  function unpickShareOption(value: string) {
-    if (value.startsWith(USER_OPTION_PREFIX)) {
-      const userId = value.slice(USER_OPTION_PREFIX.length);
-      // On a saved agent, self-removal applies at once, so leave it to the
-      // row's Remove action
-      if (agentId && userId === currentUser?.id) {
-        return;
-      }
-      removeUserShare(userId);
-      return;
-    }
-    removeGroupShare(Number(value.slice(GROUP_OPTION_PREFIX.length)));
+  function addGroup(group: MinimalUserGroupSnapshot) {
+    setStagedGroups((currentGroups) => [...currentGroups, group]);
+  }
+
+  function unpickUser(userId: string) {
+    // On a saved agent, self-removal applies at once, so leave it to the
+    // row's Remove action
+    if (agentId && userId === currentUser?.id) return;
+    removeUserShare(userId);
   }
 
   async function handleSave() {
@@ -576,73 +515,6 @@ export function ShareAgentModal({
   }
 
   function renderShareRows() {
-    // Mock's three-state status icon: public → organization, anything shared
-    // (rows or group ownership) → users, otherwise lock
-    const hasAnyShare =
-      effectiveState.userShares.length > 0 ||
-      effectiveState.groupShares.length > 0 ||
-      Boolean(agent?.owner_group);
-    const scopeIcon = effectiveState.isPublic
-      ? SvgOrganization
-      : hasAnyShare
-        ? SvgUsers
-        : SvgLock;
-
-    // The owner (a user or a group) shows as selected and cannot be
-    // unselected: it already has its own row and is not a share.
-    const ownerTooltip = t("shareAgent.ownerOption.disabledTooltip");
-    const shareOptions: SelectOption[] = [
-      ...shareableUsers.map((user) => ({
-        value: `${USER_OPTION_PREFIX}${user.id}`,
-        title: user.email,
-        icon: SvgUser,
-        ...(user.id === agent?.owner?.id && {
-          disabled: true,
-          tooltip: ownerTooltip,
-        }),
-      })),
-      ...(canGroupShare
-        ? shareableGroups.map((group) => ({
-            value: `${GROUP_OPTION_PREFIX}${group.id}`,
-            title: group.name,
-            icon: SvgUsers,
-            ...(group.id === agent?.owner_group?.id && {
-              disabled: true,
-              tooltip: ownerTooltip,
-            }),
-          }))
-        : []),
-    ];
-    // Shared people show as selected options; the table lists them
-    const pickedTags: TagItem[] = [
-      ...(agent?.owner
-        ? [
-            {
-              id: `${USER_OPTION_PREFIX}${agent.owner.id}`,
-              label: agent.owner.email,
-              locked: true,
-            },
-          ]
-        : []),
-      ...(agent?.owner_group
-        ? [
-            {
-              id: `${GROUP_OPTION_PREFIX}${agent.owner_group.id}`,
-              label: agent.owner_group.name,
-              locked: true,
-            },
-          ]
-        : []),
-      ...effectiveState.userShares.map((share) => ({
-        id: `${USER_OPTION_PREFIX}${share.user.id}`,
-        label: share.user.email,
-      })),
-      ...effectiveState.groupShares.map((share) => ({
-        id: `${GROUP_OPTION_PREFIX}${share.group_id}`,
-        label: share.group_name,
-      })),
-    ];
-
     // The owner level opens the transfer view when the viewer may transfer,
     // and is static otherwise. RowAction keeps one box either way, so it
     // lines up with the permission menus below it.
@@ -661,7 +533,10 @@ export function ShareAgentModal({
       </RowAction>
     );
 
-    const tableRows: ShareTableRow[] = [];
+    // A new agent has no saved owner yet: its creator will own it.
+    const owner = agentId ? agent?.owner : currentUser;
+
+    const tableRows: ShareAccessTableRow[] = [];
     // Admins always appear and always hold edit access (ENG-4175); on vacant
     // agents this row carries the transfer affordance
     if (agent) {
@@ -681,13 +556,13 @@ export function ShareAgentModal({
         ),
       });
     }
-    if (agent?.owner) {
+    if (owner) {
       tableRows.push({
         id: "owner",
         name:
-          currentUser && agent.owner.id === currentUser.id
-            ? t("shareAgent.row.you.title", { email: agent.owner.email })
-            : agent.owner.email,
+          currentUser && owner.id === currentUser.id
+            ? t("shareAgent.row.you.title", { email: owner.email })
+            : owner.email,
         icon: SvgUser,
         trailing: ownerLabel,
       });
@@ -703,7 +578,7 @@ export function ShareAgentModal({
     for (const share of effectiveState.userShares) {
       const isCurrentUser = currentUser?.id === share.user.id;
       tableRows.push({
-        id: `${USER_OPTION_PREFIX}${share.user.id}`,
+        id: `user:${share.user.id}`,
         name: isCurrentUser
           ? t("shareAgent.row.you.title", { email: share.user.email })
           : share.user.email,
@@ -736,7 +611,7 @@ export function ShareAgentModal({
     }
     for (const share of effectiveState.groupShares) {
       tableRows.push({
-        id: `${GROUP_OPTION_PREFIX}${share.group_id}`,
+        id: `group:${share.group_id}`,
         name: share.group_name,
         icon: SvgUsers,
         trailing: (
@@ -744,15 +619,14 @@ export function ShareAgentModal({
             ariaLabel={t("shareAgent.row.updateAccess.ariaLabel", {
               name: share.group_name,
             })}
-            disabled={!canEditShares}
-            onChange={
-              canEditShares
-                ? (permission) =>
-                    updateGroupSharePermission(share.group_id, permission)
-                : undefined
+            disabled={!canChangeGroupLevels}
+            onChange={(permission) =>
+              updateGroupSharePermission(share.group_id, permission)
             }
             onRemove={
-              canEditShares ? () => removeGroupShare(share.group_id) : undefined
+              canEditGroupShares
+                ? () => removeGroupShare(share.group_id)
+                : undefined
             }
             options={permissionOptions}
             value={share.permission}
@@ -762,135 +636,84 @@ export function ShareAgentModal({
       });
     }
 
-    const columns: TableColumn<ShareTableRow>[] = [
-      {
-        kind: "qualifier",
-        content: "icon",
-        icon: (row) => row.icon,
-        background: true,
-      },
-      {
-        kind: "data",
-        field: "name",
-        title: t("shareAgent.people.label"),
-        weight: 60,
-        sortable: false,
-        hideable: false,
-        cell: (name, row) => (
-          <Content
-            title={name}
-            description={row.description}
-            sizePreset="main-ui"
-            variant="section"
-          />
-        ),
-      },
-      {
-        kind: "display",
-        id: "access",
-        // Fixed, so every row's access cell starts at the same x.
-        width: { fixed: ACCESS_COLUMN_WIDTH_PX },
-        hideable: false,
-        cell: (row) => row.trailing,
-      },
-    ];
-
-    const scopeMenu = (
-      <SharePermissionMenu
-        ariaLabel={t("shareAgent.scopeMenu.ariaLabel")}
-        // Stays visible so the current scope still reads; only changing it is gated.
-        disabled={!canEditShares || !canPublish}
-        showTriggerIcon={false}
-        onChange={(scope) => {
-          setDraftState((currentDraftState) => ({
-            ...currentDraftState,
-            isPublic: scope === "PUBLIC",
-          }));
-        }}
-        options={scopeOptions}
-        value={effectiveState.isPublic ? "PUBLIC" : "PRIVATE"}
-        layout="row"
-      />
-    );
-    const scopeAccessMenu = (
-      <SharePermissionMenu
-        ariaLabel={t("shareAgent.publicPermissionMenu.ariaLabel")}
-        disabled={!canEditShares || !canPublish}
-        onChange={(permission) => {
-          setDraftState((currentDraftState) => ({
-            ...currentDraftState,
-            publicPermission: permission,
-          }));
-        }}
-        options={permissionOptions}
-        value={effectiveState.publicPermission}
-        layout="row"
-      />
-    );
-
-    // The card adds 0.5rem and each row's own padding the other 0.5rem
     return (
       <Card padding={2}>
         <Section gap={2} height="auto" alignItems="stretch">
           {canEditShares ? (
-            <InputMultiComboBox
+            <SharePeoplePicker
               focusOnMount
-              value={query}
-              onChange={setQuery}
-              onAdd={() => undefined}
-              tags={pickedTags}
-              showTags={false}
-              options={shareOptions}
-              onSelectOption={(option) => pickShareOption(option.value)}
-              onRemoveTag={unpickShareOption}
-              placeholder={tShare("addPeople.searchInput.placeholder")}
+              users={shareableUsers}
+              groups={canGroupShare ? shareableGroups : []}
+              ownerUserId={owner?.id}
+              ownerGroupId={agent?.owner_group?.id}
+              sharedUserIds={effectiveState.userShares.map(
+                (share) => share.user.id
+              )}
+              sharedGroupIds={effectiveState.groupShares.map(
+                (share) => share.group_id
+              )}
+              onAddUser={addUser}
+              onAddGroup={addGroup}
+              onRemoveUser={unpickUser}
+              onRemoveGroup={removeGroupShare}
             />
           ) : null}
-
-          {/* General access: the scope icon, the scope menu, and what that
-            scope may do. Shaped like a people row (12px corners, 4px inset)
-            with the access menu in a column-width slot, so it lines up
-            with the menus below. */}
-          <Card padding={SCOPE_ROW_PADDING} color="background-tint-01">
-            {/* No gap: the 36px icon slot plus the menu's own 8px padding
-              put the scope label at the people rows' text x (50px). */}
-            <Section
-              flexDirection="row"
-              justifyContent="start"
-              gap={0}
-              height="auto"
-            >
-              <Section width="fit" height="auto" padding={SCOPE_ICON_PADDING}>
-                <IconContainer icon={scopeIcon} />
-              </Section>
-              {/* Takes the space left over, and can shrink below its label */}
-              <Section height="auto" className="min-w-0 flex-1">
-                {scopeMenu}
-              </Section>
-              <Section
-                width={ACCESS_MENU_WIDTH_PX / PX_PER_REM}
-                height="auto"
-                // ms-1 keeps the two menus apart; the right edge stays put
-                className="ms-1 shrink-0"
-              >
-                {scopeAccessMenu}
-              </Section>
-            </Section>
-          </Card>
+          <ShareAccessTable
+            label={t("shareAgent.people.label")}
+            rows={tableRows}
+          />
 
           <Divider paddingParallel={0} paddingPerpendicular={0} />
 
-          {tableRows.length > 0 ? (
-            <Table
-              label={t("shareAgent.people.label")}
-              items={tableRows}
-              columns={columns}
-              getRowId={(row) => row.id}
-              pageSize={false}
-              prominence="secondary"
-              header={false}
+          <ShareScopeCards
+            label={t("shareAgent.scopeMenu.ariaLabel")}
+            value={effectiveState.isPublic ? "PUBLIC" : "PRIVATE"}
+            onChange={
+              canEditShares && canPublish
+                ? (scope) =>
+                    setDraftState((currentDraftState) => ({
+                      ...currentDraftState,
+                      isPublic: scope === "PUBLIC",
+                    }))
+                : undefined
+            }
+            options={[
+              {
+                value: "PRIVATE",
+                title: tShare("scope.invitedOnly.label"),
+                description: t("shareAgent.scopeDescription.private"),
+                icon: SvgLock,
+              },
+              {
+                value: "PUBLIC",
+                title: tShare("scope.organization.label"),
+                description: t("shareAgent.scopeDescription.public"),
+                icon: SvgOrganization,
+              },
+            ]}
+          />
+          {effectiveState.isPublic && (
+            <ShareLevelField
+              title={t("shareAgent.organizationAccess.title")}
+              value={effectiveState.publicPermission}
+              options={permissionOptions.map((option) => ({
+                value: option.value,
+                title: option.label,
+                icon: option.icon,
+              }))}
+              disabled={!canEditShares || !canPublish}
+              onChange={(permission) => {
+                const next = permissionOptions.find(
+                  (option) => option.value === permission
+                );
+                if (!next) return;
+                setDraftState((currentDraftState) => ({
+                  ...currentDraftState,
+                  publicPermission: next.value,
+                }));
+              }}
             />
-          ) : null}
+          )}
         </Section>
       </Card>
     );
@@ -930,10 +753,10 @@ export function ShareAgentModal({
                 users={transferableUsers}
               />
             </InputPadder>
-          ) : agentId && !hydratedFromAgentRef.current ? (
+          ) : agentId && shareAgentModal.isOpen && !hydratedFromAgent ? (
             <InputPadder>
               <Section height="auto" padding={6}>
-                <Text color="text-03" font="secondary-body">
+                <Text as="p" color="text-03" font="secondary-body">
                   {t("shareAgent.loading.description")}
                 </Text>
               </Section>
@@ -943,9 +766,6 @@ export function ShareAgentModal({
           )}
         </Modal.Body>
 
-        {/* Mock footer: Copy Link (share) / Back (transfer) pinned left,
-            action group right; transfer's Cancel appears once a target is
-            picked */}
         <Modal.Footer justifyContent="between">
           {view === "transfer" ? (
             <Button
@@ -972,28 +792,16 @@ export function ShareAgentModal({
             <span aria-hidden />
           )}
 
-          <div className="flex items-center gap-2">
-            {view === "transfer" ? (
-              transferTarget ? (
-                <Button
-                  disabled={isSaving}
-                  onClick={closeModal}
-                  prominence="secondary"
-                >
-                  {t("shareAgent.cancel.label")}
-                </Button>
-              ) : null
-            ) : (
-              <Button
-                disabled={isSaving || isRemovingSelf}
-                onClick={closeModal}
-                prominence="secondary"
-              >
-                {canEditShares
-                  ? t("shareAgent.cancel.label")
-                  : t("shareAgent.done.label")}
-              </Button>
-            )}
+          <Section flexDirection="row" gap={2} width="auto" height="auto">
+            <Button
+              disabled={isSaving || isRemovingSelf}
+              onClick={closeModal}
+              prominence="secondary"
+            >
+              {view === "transfer" || canEditShares
+                ? t("shareAgent.cancel.label")
+                : t("shareAgent.done.label")}
+            </Button>
             {view === "transfer" ? (
               <Button
                 disabled={!transferTarget || isSaving}
@@ -1009,7 +817,7 @@ export function ShareAgentModal({
                 {t("shareAgent.save.label")}
               </Button>
             ) : null}
-          </div>
+          </Section>
         </Modal.Footer>
       </Modal.Content>
     </Modal>

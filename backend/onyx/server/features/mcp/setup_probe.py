@@ -4,7 +4,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator
 from contextlib import suppress
 from typing import Literal, TypedDict
 
-import httpx
+import httpx2
 from mcp import ClientSession
 from mcp.client.auth.utils import extract_resource_metadata_from_www_auth
 
@@ -18,7 +18,8 @@ from onyx.server.features.mcp.models import (
     MCPUnreachableProbeResult,
 )
 from onyx.server.features.mcp.oauth_discovery import discover_oauth_capabilities
-from onyx.server.features.mcp.ssrf import mcp_ssrf_httpx_client_factory
+from onyx.server.features.mcp.ssrf import ResponseBudget, mcp_ssrf_httpx_client_factory
+from onyx.utils.fleet_telemetry import MCPFailure, count_failure
 from onyx.utils.url import SSRFException
 
 
@@ -34,6 +35,10 @@ class MCPProbeCompletion(TypedDict):
 
 
 Progress = Callable[[MCPProbeProgress], Awaitable[None]]
+
+# Any user with create:integrations can probe a URL, so the server must not
+# read an unbounded body into memory for them.
+_MAX_PROBE_BYTES = 5 * 1024 * 1024
 
 
 async def stream_mcp_probe(server_url: str) -> AsyncGenerator[str, None]:
@@ -105,6 +110,12 @@ async def probe_mcp_server(
                     break
     except Exception:
         result = MCPUnreachableProbeResult()
+    if isinstance(result, MCPUnreachableProbeResult):
+        count_failure(
+            MCPFailure.PROBE_BLOCKED
+            if result.reason == "blocked"
+            else MCPFailure.PROBE_UNREACHABLE
+        )
     if progress:
         await progress(
             {
@@ -121,10 +132,12 @@ async def _probe_transport(
     transport: Literal[MCPTransport.STREAMABLE_HTTP, MCPTransport.SSE],
     contacted: Callable[[], Awaitable[None]],
 ) -> MCPSetupProbeResult | None:
-    challenges: list[httpx.Response] = []
+    challenges: list[httpx2.Response] = []
     sse_established = False
+    # The responses of one transport attempt share the limit.
+    budget = ResponseBudget(_MAX_PROBE_BYTES)
 
-    async def record_challenge(response: httpx.Response) -> None:
+    async def record_challenge(response: httpx2.Response) -> None:
         # The SSE SDK logs message-POST errors instead of propagating them.
         nonlocal sse_established
         if (
@@ -140,11 +153,11 @@ async def _probe_transport(
 
     def probe_client_factory(
         headers: dict[str, str] | None = None,
-        timeout: httpx.Timeout | None = None,
-        auth: httpx.Auth | None = None,
-    ) -> httpx.AsyncClient:
-        client = mcp_ssrf_httpx_client_factory(
-            headers=headers, timeout=timeout, auth=auth
+        timeout: httpx2.Timeout | None = None,
+        auth: httpx2.Auth | None = None,
+    ) -> httpx2.AsyncClient:
+        client = budget.attach(
+            mcp_ssrf_httpx_client_factory(headers=headers, timeout=timeout, auth=auth)
         )
         client.event_hooks["response"].append(record_challenge)
         return client
@@ -152,10 +165,11 @@ async def _probe_transport(
     try:
 
         async def inspect(session: ClientSession) -> tuple[str, int]:
-            initialized = await session.initialize()
             await contacted()
             tools = await session.list_tools()
-            return initialized.serverInfo.name, len(tools.tools)
+            # A 2026-07-28 server may leave out its name.
+            server_info = session.server_info
+            return server_info.name if server_info else "", len(tools.tools)
 
         async with asyncio.timeout(5):
             name, tool_count = await call_mcp_client_function_async(
@@ -179,7 +193,7 @@ async def _probe_transport(
                 (
                     item.response
                     for item in errors
-                    if isinstance(item, httpx.HTTPStatusError)
+                    if isinstance(item, httpx2.HTTPStatusError)
                     and item.response.status_code in (401, 403)
                 ),
                 None,
@@ -187,7 +201,7 @@ async def _probe_transport(
         )
         if challenge is not None:
             await contacted()
-            discovery = await discover_oauth_capabilities(
+            discovery, resource_name = await discover_oauth_capabilities(
                 server_url,
                 challenge_url=extract_resource_metadata_from_www_auth(challenge),
             )
@@ -195,8 +209,10 @@ async def _probe_transport(
                 return MCPOAuthProbeResult(
                     discovery=discovery,
                     transport=MCPTransport.SSE if sse_established else None,
+                    resource_name=resource_name,
                 )
             return MCPUnknownAuthProbeResult(
-                transport=MCPTransport.SSE if sse_established else None
+                transport=MCPTransport.SSE if sse_established else None,
+                resource_name=resource_name,
             )
     return None

@@ -16,22 +16,24 @@ reindex isn't supported yet for that source.
 """
 
 import datetime
+import time
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 
-from more_itertools import chunked
 from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import INDEX_BATCH_SIZE, SKIP_SPREADSHEET_CONTENT
-from onyx.connectors.factory import instantiate_connector
+from onyx.connectors.factory import instantiate_connector, source_new_parent_backfill
 from onyx.connectors.interfaces import Resolver
 from onyx.connectors.models import (
     ConnectorFailure,
     Document,
+    DocumentFailure,
     HierarchyNode,
     IndexAttemptMetadata,
 )
 from onyx.db.connector_credential_pair import get_connector_credential_pair_from_id
+from onyx.db.document import get_document_ids_claimed_by_other_sources
 from onyx.db.enums import AccessType
 from onyx.db.hierarchy import persist_hierarchy_nodes_for_cc_pair
 from onyx.db.models import (
@@ -61,6 +63,8 @@ from onyx.utils.postgres_sanitization import sanitize_hierarchy_nodes_for_postgr
 
 logger = setup_logger()
 
+_PROGRESS_INTERVAL_S = 30.0
+
 
 class CCPairReindexResult:
     """Per-cc-pair outcome.
@@ -78,6 +82,9 @@ class CCPairReindexResult:
     `unsupported` is True iff the connector class does not implement
     `Resolver`. All targets for that cc_pair are bucketed into
     `failed_doc_ids` in that case so the admin sees a clear signal.
+
+    `failures` holds, by doc_id, the failure this run produced for a failed
+    doc. A pair that ends before fetching has none, and `reason` says why.
     """
 
     def __init__(
@@ -85,10 +92,16 @@ class CCPairReindexResult:
         landed_doc_ids: set[str],
         failed_doc_ids: set[str],
         unsupported: bool,
+        failures: dict[str, ConnectorFailure] | None = None,
+        reason: str | None = None,
     ) -> None:
         self.landed_doc_ids = landed_doc_ids
         self.failed_doc_ids = failed_doc_ids
         self.unsupported = unsupported
+        self.failures: dict[str, ConnectorFailure] = (
+            failures if failures is not None else {}
+        )
+        self.reason = reason
 
 
 def _flush_batch(
@@ -98,7 +111,7 @@ def _flush_batch(
     tenant_id: str,
     db_session: Session,
     batch_num: int,
-) -> tuple[set[str], set[str]]:
+) -> tuple[set[str], dict[str, ConnectorFailure]]:
     """Run a single `Document` batch through the indexing pipeline for
     one synthetic IndexAttempt's search_settings.
 
@@ -107,12 +120,12 @@ def _flush_batch(
     `IndexAttemptMetadata.structured_id` so each batch is
     distinguishable in logs and sentry breadcrumbs.
 
-    Returns `(landed_doc_ids, failed_doc_ids)`. The pipeline's adapter
-    already wraps writes in `prepare_to_modify_documents`, so concurrent
-    full-crawl writes on the same docs are safely serialized.
+    Returns `(landed_doc_ids, failures by doc_id)`. The pipeline's adapter
+    holds a write lock on each document, so concurrent full-crawl writes on
+    the same docs are safely serialized.
     """
     if not documents:
-        return set(), set()
+        return set(), {}
 
     search_settings = attempt.search_settings
     if search_settings is None:
@@ -124,7 +137,13 @@ def _flush_batch(
             "skipping pipeline run",
             attempt.id,
         )
-        return set(), {d.id for d in documents}
+        return set(), {
+            d.id: ConnectorFailure(
+                failed_document=DocumentFailure(document_id=d.id),
+                failure_message="The retry attempt has no search settings.",
+            )
+            for d in documents
+        }
 
     embedder = DefaultIndexingEmbedder.from_db_search_settings(
         search_settings=search_settings,
@@ -146,6 +165,14 @@ def _flush_batch(
         tenant_id=tenant_id,
         index_attempt_metadata=metadata,
     )
+    # Same gate as docprocessing: never rewrite another source's document.
+    claimed_doc_ids = get_document_ids_claimed_by_other_sources(
+        db_session=db_session,
+        document_ids=[d.id for d in documents],
+        connector_id=metadata.connector_id,
+        credential_id=metadata.credential_id,
+        source=attempt.connector_credential_pair.connector.source,
+    )
 
     result = run_indexing_pipeline(
         embedder=embedder,
@@ -155,18 +182,35 @@ def _flush_batch(
         index_to_secondary=search_settings.status.is_future(),
         db_session=db_session,
         tenant_id=tenant_id,
-        document_batch=documents,
-        request_id=metadata.request_id,
+        document_batch=[d for d in documents if d.id not in claimed_doc_ids],
         adapter=adapter,
         skip_spreadsheet_content=SKIP_SPREADSHEET_CONTENT,
+        written_search_settings_id=search_settings.id,
+        # A targeted run never stamps the hash. If a reindex builds, or starts
+        # during this batch, a stamped hash would make the poll after the swap
+        # skip a document the FUTURE twin failed on. The next poll re-indexes the
+        # document once more instead.
+        stamp_content_hash=False,
     )
 
-    failed_ids: set[str] = set()
-    for f in result.failures or []:
-        if f.failed_document is not None:
-            failed_ids.add(f.failed_document.document_id)
-
-    landed_ids = {d.id for d in documents} - failed_ids
+    failures: dict[str, ConnectorFailure] = {
+        f.failed_document.document_id: f
+        for f in result.failures or []
+        if f.failed_document is not None
+    }
+    for d in documents:
+        if d.id in claimed_doc_ids:
+            failures[d.id] = ConnectorFailure(
+                failed_document=DocumentFailure(
+                    document_id=d.id,
+                    document_link=d.sections[0].link if d.sections else None,
+                ),
+                failure_message=(
+                    f"Document id {d.id!r} is already indexed by a "
+                    "connector of another source"
+                ),
+            )
+    landed_ids = {d.id for d in documents} - failures.keys()
 
     attempt.total_docs_indexed = (attempt.total_docs_indexed or 0) + result.total_docs
     attempt.new_docs_indexed = (attempt.new_docs_indexed or 0) + result.new_docs
@@ -175,7 +219,7 @@ def _flush_batch(
     attempt.last_progress_time = datetime.datetime.now(datetime.timezone.utc)
     db_session.commit()
 
-    return landed_ids, failed_ids
+    return landed_ids, failures
 
 
 def _persist_hierarchy_nodes(
@@ -198,6 +242,10 @@ def _persist_hierarchy_nodes(
         source=cc_pair.connector.source,
         connector_id=cc_pair.connector.id,
         credential_id=cc_pair.credential.id,
+        # A retry reads the failed documents, not the history of their parent.
+        new_parent_backfill=source_new_parent_backfill(
+            cc_pair.connector.source, covered_from=None
+        ),
         is_connector_public=cc_pair.access_type == AccessType.PUBLIC,
     )
     cache_hierarchy_nodes_batch(
@@ -205,6 +253,127 @@ def _persist_hierarchy_nodes(
         source=cc_pair.connector.source,
         entries=[HierarchyNodeCacheEntry.from_db_model(n) for n in upserted],
     )
+
+
+class _ReindexStream:
+    """Indexes a connector's reindex output into the index of every attempt as
+    it arrives, after the folders the documents may sit in. A connector that
+    reads for a long time keeps what it already found, and each batch records
+    progress on the attempts."""
+
+    def __init__(
+        self,
+        *,
+        cc_pair: ConnectorCredentialPair,
+        attempts: list[IndexAttempt],
+        tenant_id: str,
+        db_session: Session,
+    ) -> None:
+        self._cc_pair = cc_pair
+        self._attempts = attempts
+        self._tenant_id = tenant_id
+        self._db_session = db_session
+        self.connector_failures: dict[str, ConnectorFailure] = {}
+        self.pipeline_failures: dict[str, ConnectorFailure] = {}
+        self.landed: set[str] = set()
+        self.yielded_doc_ids: set[str] = set()
+        # The connector's error after it yielded documents.
+        self.connector_error: Exception | None = None
+        self._pending_docs: list[Document] = []
+        self._pending_nodes: list[HierarchyNode] = []
+        self._batch_num = 0
+        self._last_report = 0.0
+        self._progress_error: Exception | None = None
+
+    def flush(self) -> None:
+        if self._pending_nodes:
+            _persist_hierarchy_nodes(
+                nodes=self._pending_nodes,
+                cc_pair=self._cc_pair,
+                tenant_id=self._tenant_id,
+                db_session=self._db_session,
+            )
+            self._pending_nodes.clear()
+        if not self._pending_docs:
+            return
+        for attempt in self._attempts:
+            landed, batch_failures = _flush_batch(
+                documents=list(self._pending_docs),
+                attempt=attempt,
+                tenant_id=self._tenant_id,
+                db_session=self._db_session,
+                batch_num=self._batch_num,
+            )
+            self.landed.update(landed)
+            self.pipeline_failures.update(batch_failures)
+        self._batch_num += 1
+        self._pending_docs.clear()
+
+    def on_progress(self) -> None:
+        """Runs inside the connector's reindex while it reads for a long time.
+        At most once per interval, indexes the documents yielded so far, or
+        records progress on the attempts when there are none, so the stale-job
+        validator sees the pair as alive. An error is kept and raised after the
+        connector's step, so it fails the pair as a pipeline error, not as the
+        connector's."""
+        now = time.monotonic()
+        if (
+            self._progress_error is not None
+            or now - self._last_report < _PROGRESS_INTERVAL_S
+        ):
+            return
+        self._last_report = now
+        try:
+            if self._pending_docs:
+                self.flush()
+                return
+            stamp = datetime.datetime.now(datetime.timezone.utc)
+            for attempt in self._attempts:
+                attempt.last_progress_time = stamp
+            self._db_session.commit()
+        except Exception as e:
+            self._progress_error = e
+
+    def consume(
+        self,
+        items: Iterator[Document | ConnectorFailure | HierarchyNode],
+        cc_pair_id: int,
+    ) -> None:
+        """Only the connector's own errors are caught: a pipeline error in a
+        flush propagates. A connector error before any document propagates
+        too, so the pair fails with the full trace."""
+        while True:
+            try:
+                item = next(items)
+            except StopIteration:
+                break
+            except Exception as e:
+                if self._progress_error is not None:
+                    raise self._progress_error from e
+                if not self.yielded_doc_ids:
+                    raise
+                logger.exception(
+                    "Connector reindex raised for cc_pair_id=%s; keeping %s documents",
+                    cc_pair_id,
+                    len(self.yielded_doc_ids),
+                )
+                self.connector_error = e
+                break
+            if self._progress_error is not None:
+                raise self._progress_error
+            if isinstance(item, ConnectorFailure):
+                if item.failed_document is not None:
+                    self.connector_failures[item.failed_document.document_id] = item
+            elif isinstance(item, Document):
+                self.yielded_doc_ids.add(item.id)
+                self._pending_docs.append(item)
+                if len(self._pending_docs) >= INDEX_BATCH_SIZE:
+                    self.flush()
+            elif isinstance(item, HierarchyNode):
+                self._pending_nodes.append(item)
+        if self._progress_error is not None:
+            raise self._progress_error
+        self.flush()
 
 
 def process_targets_for_cc_pair(
@@ -234,7 +403,12 @@ def process_targets_for_cc_pair(
         logger.warning(
             "no synthetic IndexAttempt for cc_pair_id=%s; skipping", cc_pair_id
         )
-        return CCPairReindexResult(set(), target_doc_ids, unsupported=False)
+        return CCPairReindexResult(
+            set(),
+            target_doc_ids,
+            unsupported=False,
+            reason="No retry attempt exists for this connector.",
+        )
 
     cc_pair = get_connector_credential_pair_from_id(
         db_session=db_session, cc_pair_id=cc_pair_id
@@ -244,7 +418,12 @@ def process_targets_for_cc_pair(
             "cc_pair_id=%s no longer exists; marking targets still_failing",
             cc_pair_id,
         )
-        return CCPairReindexResult(set(), target_doc_ids, unsupported=False)
+        return CCPairReindexResult(
+            set(),
+            target_doc_ids,
+            unsupported=False,
+            reason="The connector no longer exists.",
+        )
 
     connector = instantiate_connector(
         db_session=db_session,
@@ -252,6 +431,7 @@ def process_targets_for_cc_pair(
         input_type=cc_pair.connector.input_type,
         connector_specific_config=cc_pair.connector.connector_specific_config,
         credential=cc_pair.credential,
+        cc_pair_id=cc_pair.id,
     )
     if not isinstance(connector, Resolver):
         logger.info(
@@ -259,7 +439,12 @@ def process_targets_for_cc_pair(
             "marked still_failing",
             cc_pair.connector.source,
         )
-        return CCPairReindexResult(set(), target_doc_ids, unsupported=True)
+        return CCPairReindexResult(
+            set(),
+            target_doc_ids,
+            unsupported=True,
+            reason="This connector does not support retrying documents.",
+        )
 
     include_permissions = cc_pair.access_type.is_perm_synced()
     failures = targets_to_connector_failures(targets, db_session)
@@ -271,54 +456,22 @@ def process_targets_for_cc_pair(
     )
     connector.set_raw_file_callback(staging_callback)
 
-    docs: list[Document] = []
-    failed_from_connector: set[str] = set()
-    landed_overall: set[str] = set()
-    failed_pipeline_overall: set[str] = set()
+    stream = _ReindexStream(
+        cc_pair=cc_pair,
+        attempts=cc_pair_attempts,
+        tenant_id=tenant_id,
+        db_session=db_session,
+    )
+    connector.set_reindex_progress_callback(stream.on_progress)
     try:
-        # Materialize the connector output once. MAX_TARGETS_PER_REQUEST caps
-        # the universe at 100 docs total per job, so this is bounded.
-        hierarchy_nodes: list[HierarchyNode] = []
-        for item in connector.reindex(
-            errors=failures, include_permissions=include_permissions
-        ):
-            if isinstance(item, ConnectorFailure):
-                if item.failed_document is not None:
-                    failed_from_connector.add(item.failed_document.document_id)
-                continue
-            if isinstance(item, Document):
-                docs.append(item)
-                continue
-            if isinstance(item, HierarchyNode):
-                hierarchy_nodes.append(item)
-                continue
-
-        if hierarchy_nodes:
-            _persist_hierarchy_nodes(
-                nodes=hierarchy_nodes,
-                cc_pair=cc_pair,
-                tenant_id=tenant_id,
-                db_session=db_session,
-            )
-            logger.debug(
-                "Persisted and cached %s hierarchy nodes for cc_pair_id=%s",
-                len(hierarchy_nodes),
-                cc_pair_id,
-            )
-
-        # Per-attempt pipeline run. Each attempt commits to its own
-        # search_settings.s document index.
-        for attempt in cc_pair_attempts:
-            for batch_num, batch in enumerate(chunked(docs, INDEX_BATCH_SIZE)):
-                landed, failed = _flush_batch(
-                    documents=list(batch),
-                    attempt=attempt,
-                    tenant_id=tenant_id,
-                    db_session=db_session,
-                    batch_num=batch_num,
+        stream.consume(
+            iter(
+                connector.reindex(
+                    errors=failures, include_permissions=include_permissions
                 )
-                landed_overall |= landed
-                failed_pipeline_overall |= failed
+            ),
+            cc_pair_id,
+        )
     finally:
         delete_files_best_effort(
             staged_csv_ids,
@@ -327,7 +480,7 @@ def process_targets_for_cc_pair(
 
     # Conservative landing: a doc is only "landed" if some attempt
     # accepted it AND no attempt or upstream phase failed it. The set
-    # math is (landed_overall - failed_*), which means if PRESENT
+    # math is landed_overall minus every failed doc, which means if PRESENT
     # accepts doc X but FUTURE fails it during a model swap, doc X is
     # NOT counted as landed and its source error stays open. This is
     # the right call for resolution tracking — partial dual-index
@@ -335,16 +488,33 @@ def process_targets_for_cc_pair(
     # ever causes too many false-still-failing on transient infra
     # blips, switch to per-attempt landing tracking and require all
     # attempts to land independently.
-    docs_never_yielded = target_doc_ids - {d.id for d in docs} - failed_from_connector
-    failed_doc_ids = (
-        failed_from_connector | failed_pipeline_overall | docs_never_yielded
+    # A target the connector never returned keeps its link but has no new
+    # failure of its own.
+    yielded = stream.yielded_doc_ids | stream.connector_failures.keys()
+    connector_error = stream.connector_error
+    not_returned = (
+        {
+            "failure_message": f"The connector failed: {connector_error}",
+            "exception": connector_error,
+        }
+        if connector_error is not None
+        else {"failure_message": "The connector did not return this document."}
     )
-    landed_doc_ids = landed_overall - failed_doc_ids
+    doc_failures: dict[str, ConnectorFailure] = {
+        failure.failed_document.document_id: failure.model_copy(update=not_returned)
+        for failure in failures
+        if failure.failed_document is not None
+        and failure.failed_document.document_id not in yielded
+    }
+    doc_failures.update(stream.connector_failures)
+    doc_failures.update(stream.pipeline_failures)
+    landed_doc_ids = stream.landed - doc_failures.keys()
 
     return CCPairReindexResult(
         landed_doc_ids=landed_doc_ids,
-        failed_doc_ids=failed_doc_ids,
+        failed_doc_ids=set(doc_failures),
         unsupported=False,
+        failures=doc_failures,
     )
 
 

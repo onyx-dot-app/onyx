@@ -4,13 +4,11 @@ import "@testing-library/jest-dom";
 import userEvent from "@testing-library/user-event";
 import { InputMultiSelect } from "./components";
 
-// Mock createPortal for dropdown rendering
 jest.mock("react-dom", () => ({
   ...jest.requireActual("react-dom"),
   createPortal: (node: React.ReactNode) => node,
 }));
 
-// Mock scrollIntoView which is not available in jsdom
 Element.prototype.scrollIntoView = jest.fn();
 
 const mockOptions = [
@@ -30,7 +28,7 @@ describe("InputMultiSelect", () => {
         foldable: true,
         options: [
           { value: "gpt-6-sol", title: "GPT-6 Sol" },
-          { value: "gpt-4.1", title: "GPT-4.1" },
+          { value: "gpt-6-luna", title: "GPT-6 Luna" },
         ],
       },
       {
@@ -102,7 +100,7 @@ describe("InputMultiSelect", () => {
         />
       );
       await user.click(screen.getByRole("combobox", { name: "Pick" }));
-      const search = screen.getByRole("textbox", { name: "Search" });
+      const search = screen.getByRole("searchbox", { name: "Search" });
       expect(search).toHaveFocus();
       await user.type(search, "ban");
       expect(screen.getAllByRole("option")).toHaveLength(1);
@@ -162,7 +160,6 @@ describe("InputMultiSelect", () => {
       expect(screen.getByRole("button", { name: /Apple/ })).toHaveFocus();
       await user.keyboard("{ArrowRight}{ArrowRight}");
       expect(field).toHaveFocus();
-      // Chips are not Tab stops.
       await user.keyboard("{Tab}");
       expect(screen.getByRole("button", { name: "After" })).toHaveFocus();
     });

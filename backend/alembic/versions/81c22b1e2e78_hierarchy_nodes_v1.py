@@ -10,8 +10,6 @@ from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
-from onyx.configs.constants import DocumentSource
-
 # revision identifiers, used by Alembic.
 revision = "81c22b1e2e78"
 down_revision = "72aa7de2e5cf"
@@ -19,64 +17,67 @@ branch_labels = None
 depends_on = None
 
 
-# Human-readable display names for each source
-SOURCE_DISPLAY_NAMES: dict[str, str] = {
-    "ingestion_api": "Ingestion API",
-    "slack": "Slack",
-    "web": "Web",
-    "google_drive": "Google Drive",
-    "gmail": "Gmail",
-    "requesttracker": "Request Tracker",
-    "github": "GitHub",
-    "gitbook": "GitBook",
-    "gitlab": "GitLab",
-    "guru": "Guru",
-    "bookstack": "BookStack",
-    "outline": "Outline",
-    "confluence": "Confluence",
-    "jira": "Jira",
-    "slab": "Slab",
-    "productboard": "Productboard",
-    "file": "File",
-    "coda": "Coda",
-    "notion": "Notion",
-    "zulip": "Zulip",
-    "linear": "Linear",
-    "hubspot": "HubSpot",
-    "document360": "Document360",
-    "gong": "Gong",
-    "google_sites": "Google Sites",
-    "zendesk": "Zendesk",
-    "loopio": "Loopio",
-    "dropbox": "Dropbox",
-    "sharepoint": "SharePoint",
-    "teams": "Teams",
-    "salesforce": "Salesforce",
-    "discourse": "Discourse",
-    "axero": "Axero",
-    "clickup": "ClickUp",
-    "mediawiki": "MediaWiki",
-    "wikipedia": "Wikipedia",
-    "asana": "Asana",
-    "s3": "S3",
-    "r2": "R2",
-    "google_cloud_storage": "Google Cloud Storage",
-    "oci_storage": "OCI Storage",
-    "xenforo": "XenForo",
-    "not_applicable": "Not Applicable",
-    "discord": "Discord",
-    "freshdesk": "Freshdesk",
-    "fireflies": "Fireflies",
-    "egnyte": "Egnyte",
-    "airtable": "Airtable",
-    "highspot": "Highspot",
-    "drupal_wiki": "Drupal Wiki",
-    "imap": "IMAP",
-    "bitbucket": "Bitbucket",
-    "testrail": "TestRail",
-    "mock_connector": "Mock Connector",
-    "user_file": "User File",
-}
+# The DocumentSource members when this revision was written, as
+# (stored enum name, raw_node_id value, display name). A literal list keeps the
+# seeded rows the same whatever code runs the revision; the app creates the
+# SOURCE node of a later source on first use. REQUESTTRACKER is left out: it
+# was removed from DocumentSource, and the ORM cannot load a row that has it.
+SOURCE_NODES: tuple[tuple[str, str, str], ...] = (
+    ("INGESTION_API", "ingestion_api", "Ingestion API"),
+    ("SLACK", "slack", "Slack"),
+    ("WEB", "web", "Web"),
+    ("GOOGLE_DRIVE", "google_drive", "Google Drive"),
+    ("GMAIL", "gmail", "Gmail"),
+    ("GITHUB", "github", "GitHub"),
+    ("GITBOOK", "gitbook", "GitBook"),
+    ("GITLAB", "gitlab", "GitLab"),
+    ("GURU", "guru", "Guru"),
+    ("BOOKSTACK", "bookstack", "BookStack"),
+    ("OUTLINE", "outline", "Outline"),
+    ("CONFLUENCE", "confluence", "Confluence"),
+    ("JIRA", "jira", "Jira"),
+    ("SLAB", "slab", "Slab"),
+    ("PRODUCTBOARD", "productboard", "Productboard"),
+    ("FILE", "file", "File"),
+    ("CODA", "coda", "Coda"),
+    ("NOTION", "notion", "Notion"),
+    ("ZULIP", "zulip", "Zulip"),
+    ("LINEAR", "linear", "Linear"),
+    ("HUBSPOT", "hubspot", "HubSpot"),
+    ("DOCUMENT360", "document360", "Document360"),
+    ("GONG", "gong", "Gong"),
+    ("GOOGLE_SITES", "google_sites", "Google Sites"),
+    ("ZENDESK", "zendesk", "Zendesk"),
+    ("LOOPIO", "loopio", "Loopio"),
+    ("DROPBOX", "dropbox", "Dropbox"),
+    ("SHAREPOINT", "sharepoint", "SharePoint"),
+    ("TEAMS", "teams", "Teams"),
+    ("SALESFORCE", "salesforce", "Salesforce"),
+    ("DISCOURSE", "discourse", "Discourse"),
+    ("AXERO", "axero", "Axero"),
+    ("CLICKUP", "clickup", "ClickUp"),
+    ("MEDIAWIKI", "mediawiki", "MediaWiki"),
+    ("WIKIPEDIA", "wikipedia", "Wikipedia"),
+    ("ASANA", "asana", "Asana"),
+    ("S3", "s3", "S3"),
+    ("R2", "r2", "R2"),
+    ("GOOGLE_CLOUD_STORAGE", "google_cloud_storage", "Google Cloud Storage"),
+    ("OCI_STORAGE", "oci_storage", "OCI Storage"),
+    ("XENFORO", "xenforo", "XenForo"),
+    ("NOT_APPLICABLE", "not_applicable", "Not Applicable"),
+    ("DISCORD", "discord", "Discord"),
+    ("FRESHDESK", "freshdesk", "Freshdesk"),
+    ("FIREFLIES", "fireflies", "Fireflies"),
+    ("EGNYTE", "egnyte", "Egnyte"),
+    ("AIRTABLE", "airtable", "Airtable"),
+    ("HIGHSPOT", "highspot", "Highspot"),
+    ("DRUPAL_WIKI", "drupal_wiki", "Drupal Wiki"),
+    ("IMAP", "imap", "IMAP"),
+    ("BITBUCKET", "bitbucket", "Bitbucket"),
+    ("TESTRAIL", "testrail", "TestRail"),
+    ("MOCK_CONNECTOR", "mock_connector", "Mock Connector"),
+    ("USER_FILE", "user_file", "User File"),
+)
 
 
 def upgrade() -> None:
@@ -174,28 +175,21 @@ def upgrade() -> None:
         ["connector_credential_pair_id"],
     )
 
-    # 3. Insert SOURCE-type hierarchy nodes for each DocumentSource
+    # 3. Insert a SOURCE-type hierarchy node for each source in SOURCE_NODES
     # We insert these so every existing document can have a parent hierarchy node
     # NOTE: SQLAlchemy's Enum with native_enum=False stores the enum NAME (e.g., 'GOOGLE_DRIVE'),
-    # not the VALUE (e.g., 'google_drive'). We must use .name for source and node_type columns.
+    # not the VALUE (e.g., 'google_drive'), in the source column.
     # SOURCE nodes are always public since they're just categorical roots.
-    for source in DocumentSource:
-        source_name = (
-            source.name
-        )  # e.g., 'GOOGLE_DRIVE' - what SQLAlchemy stores/expects
-        source_value = source.value  # e.g., 'google_drive' - the raw_node_id
-        display_name = SOURCE_DISPLAY_NAMES.get(
-            source_value, source_value.replace("_", " ").title()
-        )
+    for source_name, raw_node_id, display_name in SOURCE_NODES:
         op.execute(
             sa.text("""
                 INSERT INTO hierarchy_node (raw_node_id, display_name, source, node_type, parent_id, is_public)
                 VALUES (:raw_node_id, :display_name, :source, 'SOURCE', NULL, true)
                 ON CONFLICT (raw_node_id, source) DO NOTHING
                 """).bindparams(
-                raw_node_id=source_value,  # Use .value for raw_node_id (human-readable identifier)
+                raw_node_id=raw_node_id,
                 display_name=display_name,
-                source=source_name,  # Use .name for source column (SQLAlchemy enum storage)
+                source=source_name,
             )
         )
 

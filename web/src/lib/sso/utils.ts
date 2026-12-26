@@ -171,3 +171,23 @@ export const CONFIG_FIELDS_BY_TYPE: Record<SSOProviderType, SSOConfigField[]> =
       },
     ],
   };
+
+/**
+ * The page that ends an admin's sign-in test. Mirrors SIGN_IN_TEST_RESULT_PATH
+ * in backend/onyx/server/oidc_multi.py.
+ */
+export const SSO_SIGN_IN_TEST_PATH = "/auth/sso-test";
+
+// Letters and digits of any script: the API accepts internationalized
+// domains, such as `bücher.de`, and their `xn--` forms.
+const EMAIL_DOMAIN_LABEL =
+  "[\\p{L}\\p{N}]([\\p{L}\\p{N}\\p{M}-]{0,61}[\\p{L}\\p{N}\\p{M}])?";
+const EMAIL_DOMAIN_PATTERN = new RegExp(
+  `^(${EMAIL_DOMAIN_LABEL}\\.)+(\\p{L}[\\p{L}\\p{M}]{1,62}|xn--[a-z0-9-]{1,59})$`,
+  "iu"
+);
+
+/** True for a well-formed mail domain, such as `onyx.app`. */
+export function isValidEmailDomain(domain: string): boolean {
+  return domain.length <= 253 && EMAIL_DOMAIN_PATTERN.test(domain);
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import type { UsageExportTotals } from "@onyx-ai/shared/api";
 import { useEffect, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useSettings } from "@/lib/settings/hooks";
@@ -18,7 +19,7 @@ import { PageLoader } from "@opal/loaders";
 import { formatCalendarDay } from "@/lib/dateUtils";
 import { useSystemUsage } from "@/lib/usage/hooks";
 import type { SystemUsageCategory } from "@/lib/usage/systemUsage";
-import type { UsageExportTotals } from "@/lib/usage/userUsage";
+
 import { formatCost, formatTokens } from "@/lib/utils";
 
 const ALL_FILTER = "__all__";
@@ -211,7 +212,7 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
 
   const header = (
     <Section alignItems="stretch" gap={0.125} height="fit">
-      <Text font="heading-h3">{t("panel.title")}</Text>
+      <Text font="heading-section">{t("panel.title")}</Text>
       <Text font="secondary-body" color="text-03">
         {usage
           ? t("panel.description", {
@@ -261,19 +262,23 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
             <Text font="secondary-body" color="text-03">
               {t("summary.spend.label")}
             </Text>
-            <Text font="heading-h3">{formatCost(totalCostCents, locale)}</Text>
+            <Text font="heading-section">
+              {formatCost(totalCostCents, locale)}
+            </Text>
           </Section>
           <Section alignItems="start" gap={0.125} width="fit" height="fit">
             <Text font="secondary-body" color="text-03">
               {t("summary.tokens.label")}
             </Text>
-            <Text font="heading-h3">{formatTokens(totalTokens, locale)}</Text>
+            <Text font="heading-section">
+              {formatTokens(totalTokens, locale)}
+            </Text>
           </Section>
           <Section alignItems="start" gap={0.125} width="fit" height="fit">
             <Text font="secondary-body" color="text-03">
               {t("summary.unattributed.label")}
             </Text>
-            <Text font="heading-h3">
+            <Text font="heading-section">
               {formatCost(unattributedCostCents, locale)}
             </Text>
           </Section>
@@ -291,6 +296,7 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
         {models.length > 0 && (
           <Section width={12} height="fit">
             <InputSingleComboBox
+              readingAid
               value={model}
               onValueChange={setModel}
               placeholder={t("filters.allModels.label")}
@@ -307,6 +313,7 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
         {providers.length > 0 && (
           <Section width={12} height="fit">
             <InputSingleComboBox
+              readingAid
               value={provider}
               onValueChange={setProvider}
               placeholder={t("filters.allProviders.label")}

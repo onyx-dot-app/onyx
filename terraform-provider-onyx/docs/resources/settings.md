@@ -32,8 +32,8 @@ resource "onyx_settings" "workspace" {
 - `auto_scroll` (Boolean) Auto-scroll chat responses.
 - `company_description` (String) Company description.
 - `company_name` (String) Company name shown in the UI.
-- `craft_default_enabled` (Boolean) Workspace default for Onyx Craft access (per-user overrides win).
-- `craft_instructions` (String) Workspace-wide instructions injected into every Craft agent (max 4000 chars).
+- `craft_default_enabled` (Boolean, Deprecated) Deprecated: Onyx Craft was removed; this attribute has no effect and will be removed in a future release.
+- `craft_instructions` (String, Deprecated) Deprecated: Onyx Craft was removed; this attribute has no effect and will be removed in a future release.
 - `deep_research_enabled` (Boolean) Enable the Deep Research feature.
 - `default_language` (String) UI language for users who did not select a language: `en`, `es`, `pt`, `fr`, `de`, `ja`, `zh`, `ko`, or `ar`. Needs Onyx v5.0.0 or later.
 - `disable_default_assistant` (Boolean) Disable the built-in default assistant.
@@ -44,12 +44,12 @@ resource "onyx_settings" "workspace" {
 - `image_analysis_max_size_mb` (Number, Deprecated) Deprecated: Onyx no longer has this setting, and the value has no effect.
 - `image_extraction_and_analysis_enabled` (Boolean) Extract and analyze images during indexing.
 - `invite_only_enabled` (Boolean) Restrict registration to invited users.
-- `llm_gateway_enabled` (Boolean) Allow direct model API access through the LLM gateway (`/api/gateway`) for external tools. A change needs the Business or Enterprise tier. Needs Onyx v5.0.0 or later.
+- `llm_gateway_enabled` (Boolean) Allow direct model API access through the LLM gateway (`/api/gateway`) for external tools. A change needs the Enterprise tier. Needs Onyx v5.0.0 or later.
 - `maximum_chat_retention_days` (Number) Days to retain chat history (Enterprise tier).
 - `multi_model_chat_enabled` (Boolean) Allow chatting with multiple models side by side.
 - `query_history_type` (String) Query history mode: `disabled`, `anonymized`, or `normal`.
 - `reasoning_override_enabled` (Boolean) Let users change the reasoning effort of reasoning models.
-- `search_ui_enabled` (Boolean) Enable Search Mode in the UI (Business+ tier).
+- `search_ui_enabled` (Boolean) Enable Search Mode in the UI (Enterprise tier).
 - `temperature_override_enabled` (Boolean) Let users override model temperature.
 - `user_file_max_upload_size_mb` (Number) Max user file upload size, in MB. Must be at least 1 — the backend treats 0 as unset and substitutes the deployment default.
 - `user_knowledge_enabled` (Boolean) Enable user-uploaded knowledge files.
@@ -64,7 +64,7 @@ resource "onyx_settings" "workspace" {
 - `opensearch_indexing_enabled` (Boolean) Deprecated: always true, because OpenSearch is the only document index. Read-only.
 - `seat_count` (Number) Licensed seat count (read-only).
 - `show_extra_connectors` (Boolean) Whether the extended connector catalog is shown. Read-only: controlled by the SHOW_EXTRA_CONNECTORS backend env var.
-- `tier` (String) Resolved license tier: `community`, `business`, or `enterprise` (read-only).
+- `tier` (String) Resolved license tier: `community` or `enterprise` (read-only). An older Onyx server can also report `business`.
 - `used_seats` (Number) Seats in use (read-only).
 
 ## Import

@@ -47,10 +47,10 @@
         ]
       },
       "mode": "chat",
-      "name": "DeepSeek V4.1 Flash 1017",
+      "name": "DeepSeek V4.1 Flash 1214",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2026-10-17",
+      "release_date": "2026-12-14",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -151,7 +151,7 @@
       "name": "DeepSeek V4 Flash",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2026-10-17",
+      "release_date": "2026-12-14",
       "status": "deprecated",
       "structured_output": true,
       "temperature": true,
@@ -184,7 +184,7 @@
       "name": "DeepSeek V4 Flash Vision Exp",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2026-10-17",
+      "release_date": "2026-12-14",
       "status": "deprecated",
       "structured_output": true,
       "temperature": true,
@@ -199,7 +199,7 @@
         "output": 1.98,
         "reasoning": 1.98
       },
-      "family": "deepseek-thinking",
+      "family": "deepseek-pro",
       "limit": {
         "context": 1048576,
         "output": 393216

@@ -1,4 +1,5 @@
 import useSWR from "swr";
+import { useNowMinute } from "@opal/hooks";
 import { fetchExecutionLogs } from "@/ee/views/admin/HooksPage/svc";
 import type { HookExecutionRecord } from "@/ee/views/admin/HooksPage/interfaces";
 
@@ -23,7 +24,8 @@ export function useHookExecutionLogs(
     { refreshInterval: 60_000 }
   );
 
-  const now = Date.now();
+  // Ticks each minute, so errors move to "older" without a refetch.
+  const now = useNowMinute();
 
   const recentErrors =
     data?.filter(

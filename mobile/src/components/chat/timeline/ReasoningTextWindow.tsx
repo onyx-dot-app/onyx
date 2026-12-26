@@ -58,7 +58,6 @@ export function ReasoningTextWindow({
         onContentSizeChange={handleContentSizeChange}
         // While streaming the window follows the newest lines, so a user pan would fight it.
         scrollEnabled={canScroll}
-        // Belt and braces with canScroll: stops iOS rubber-banding a window whose content fits.
         alwaysBounceVertical={false}
         // Android needs this for a ScrollView nested in the chat list to receive pans at all.
         nestedScrollEnabled

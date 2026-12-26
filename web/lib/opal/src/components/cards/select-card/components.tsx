@@ -2,15 +2,12 @@ import "@opal/components/cards/shared.css";
 import "@opal/components/cards/select-card/styles.css";
 import type { BorderVariants, Rounding, Spacing } from "@opal/types";
 import { roundingToRem, spacingToRem } from "@opal/shared";
+import { cn } from "@opal/utils";
 import { Interactive, type InteractiveStatefulProps } from "@opal/core";
 import {
   CardFold,
   type CardFoldHeight,
 } from "@opal/components/cards/fold/components";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 /**
  * Props shared by both plain and expandable SelectCard modes.
@@ -51,6 +48,26 @@ type SelectCardBaseProps = Omit<InteractiveStatefulProps, "variant"> & {
    * @default "solid"
    */
   border?: BorderVariants;
+
+  /**
+   * The card answers the pointer only: no tab stop and no key handling. For
+   * a card whose action a nested link or button already gives keyboard and
+   * screen reader users, such as a card whose title is its link. A card
+   * without it that has `onClick` is a keyboard control, whatever its
+   * `tabIndex`; a roving group sets `tabIndex={-1}` on the cards that arrow
+   * keys reach.
+   *
+   * @default false
+   */
+  pointerOnly?: boolean;
+
+  /**
+   * `"full"` fills the parent's height, as when the card sits in a wrapper
+   * inside a grid row that stretches. `"fit"` keeps its content's height.
+   *
+   * @default "fit"
+   */
+  height?: "fit" | "full";
 
   /**
    * Ref forwarded to the root `<div>` — the card itself in plain mode, the
@@ -120,10 +137,6 @@ type SelectCardExpandableProps = SelectCardBaseProps & {
 
 type SelectCardProps = SelectCardPlainProps | SelectCardExpandableProps;
 
-// ---------------------------------------------------------------------------
-// SelectCard
-// ---------------------------------------------------------------------------
-
 /**
  * A stateful interactive card — the card counterpart to `SelectButton`.
  *
@@ -134,8 +147,9 @@ type SelectCardProps = SelectCardPlainProps | SelectCardExpandableProps;
  * The root stays a `<div>` so children can be buttons and links, which HTML
  * forbids inside a `<button>`. A card with `onClick` still joins the tab
  * order, opens on Enter or Space, and paints like hover while
- * keyboard-focused. It takes no ARIA role of its own: a role would fold any
- * nested button into the card's accessible name.
+ * keyboard-focused; `pointerOnly` leaves the keyboard to a nested link or
+ * button. It takes no ARIA role of its own: a role would fold any nested
+ * button into the card's accessible name.
  *
  * Children are fully composable — use `ContentAction`, `Content`, buttons,
  * `Interactive.Foldable`, etc. inside.
@@ -152,7 +166,7 @@ type SelectCardProps = SelectCardPlainProps | SelectCardExpandableProps;
  * @example Plain
  * ```tsx
  * <SelectCard state="selected" onClick={handleClick}>
- *   <ContentAction icon={SvgGlobe} title="Google" description="Search engine" />
+ *   <ContentAction font="heading-headline" orientation="stacked" icon={SvgGlobe} title="Google" description="Search engine" />
  * </SelectCard>
  * ```
  *
@@ -166,7 +180,7 @@ type SelectCardProps = SelectCardPlainProps | SelectCardExpandableProps;
  *   state="empty"
  *   onClick={() => setOpen((value) => !value)}
  * >
- *   <ContentAction icon={SvgPlusCircle} title="New account" />
+ *   <ContentAction font="heading-headline" orientation="stacked" icon={SvgPlusCircle} title="New account" />
  * </SelectCard>
  * ```
  */
@@ -192,10 +206,6 @@ function SelectCard(props: SelectCardProps) {
   return <SelectCardShell {...props} />;
 }
 
-// ---------------------------------------------------------------------------
-// Shell — one place that builds the interactive header, for both modes
-// ---------------------------------------------------------------------------
-
 type SelectCardShellProps = SelectCardBaseProps & {
   /** Present only in expandable mode. */
   expandable?: boolean;
@@ -216,6 +226,8 @@ function SelectCardShell({
   onClick,
   onKeyDown,
   disabled,
+  pointerOnly = false,
+  height = "fit",
   expandable,
   fold,
   foldOpen = false,
@@ -234,14 +246,13 @@ function SelectCardShell({
     : { ...paddingStyle, borderRadius: radius };
 
   // A caller with its own tab index (e.g. a roving radio group) keeps it.
-  const isControl = !!onClick && !disabled;
+  const isControl = !!onClick && !disabled && !pointerOnly;
   const controlProps = isControl
     ? {
         tabIndex: statefulProps.tabIndex ?? 0,
         onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
           onKeyDown?.(event);
           if (event.defaultPrevented) return;
-          // Keys pressed on a nested control belong to that control.
           if (event.target !== event.currentTarget) return;
           if (event.key !== "Enter" && event.key !== " ") return;
           event.preventDefault();
@@ -260,7 +271,7 @@ function SelectCardShell({
     >
       <div
         ref={expandable ? undefined : ref}
-        className="opal-select-card"
+        className={cn("opal-select-card", height === "full" && "h-full")}
         style={headerStyle}
         data-border={border}
         data-opal-status-border="default"
@@ -290,9 +301,5 @@ function SelectCardShell({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 export { SelectCard, type SelectCardProps };

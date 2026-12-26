@@ -56,7 +56,6 @@ class TestCacheInitialization:
         ):
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             await cache.refresh_all()
 
@@ -96,7 +95,6 @@ class TestCacheInitialization:
         ):
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             await cache.refresh_all()
 
@@ -171,7 +169,6 @@ class TestCacheUpdates:
         ):
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             await cache.refresh_guild(111111, "tenant1")
 
@@ -195,20 +192,10 @@ class TestCacheUpdates:
         ):
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             await cache.refresh_guild(111111, "tenant1")
 
         # Should not be added because it's disabled
-        assert cache.get_tenant(111111) is None
-
-    def test_remove_guild(self) -> None:
-        """remove_guild() removes guild from cache."""
-        cache = DiscordCacheManager()
-        cache._guild_tenants[111111] = "tenant1"
-
-        cache.remove_guild(111111)
-
         assert cache.get_tenant(111111) is None
 
     def test_clear_removes_all(self) -> None:
@@ -230,20 +217,20 @@ class TestThreadSafety:
 
     @pytest.mark.asyncio
     async def test_concurrent_refresh_no_race(self) -> None:
-        """Multiple concurrent refresh_all() calls don't corrupt data."""
+        """Concurrent refresh_all() calls run one at a time."""
         cache = DiscordCacheManager()
 
-        mock_config = MagicMock()
-        mock_config.guild_id = 111111
-        mock_config.enabled = True
-
         call_count = 0
+        active = 0
+        max_active = 0
 
         def slow_refresh(tenant_id: str, cached_key: str | None) -> TenantDiscordData:  # noqa: ARG001
-            nonlocal call_count
+            nonlocal call_count, active, max_active
             call_count += 1
-            # Simulate slow operation (sync: runs in the refresh thread pool)
+            active += 1
+            max_active = max(max_active, active)
             time.sleep(0.01)
+            active -= 1
             return TenantDiscordData([111111], "api_key")
 
         with (
@@ -257,34 +244,15 @@ class TestThreadSafety:
             ),
             patch.object(cache, "_load_tenant_data", side_effect=slow_refresh),
         ):
-            # Run multiple concurrent refreshes
             await asyncio.gather(
                 cache.refresh_all(),
                 cache.refresh_all(),
                 cache.refresh_all(),
             )
 
-        # Each refresh should complete without error
-        assert cache.is_initialized is True
-
-    @pytest.mark.asyncio
-    async def test_concurrent_read_write(self) -> None:
-        """Read during refresh doesn't cause exceptions."""
-        cache = DiscordCacheManager()
-        cache._guild_tenants[111111] = "tenant1"
-
-        async def read_loop() -> None:
-            for _ in range(10):
-                cache.get_tenant(111111)
-                await asyncio.sleep(0.001)
-
-        async def write_loop() -> None:
-            for i in range(10):
-                cache._guild_tenants[200000 + i] = f"tenant{i}"
-                await asyncio.sleep(0.001)
-
-        # Should not raise any exceptions
-        await asyncio.gather(read_loop(), write_loop())
+        assert call_count == 3
+        assert max_active == 1
+        assert cache.get_tenant(111111) == "tenant1"
 
 
 class TestAPIKeyProvisioning:
@@ -320,7 +288,6 @@ class TestAPIKeyProvisioning:
         ):
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             await cache.refresh_all()
 
@@ -357,7 +324,6 @@ class TestAPIKeyProvisioning:
         ):
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             await cache.refresh_all()
 
@@ -372,10 +338,9 @@ class TestGatedTenantHandling:
 
     @pytest.mark.asyncio
     async def test_refresh_skips_gated_tenants(self) -> None:
-        """Gated tenant's guilds are not loaded."""
+        """A gated or read-only tenant's guilds are not loaded."""
         cache = DiscordCacheManager()
 
-        # tenant2 is gated
         gated_tenants = {"tenant2"}
 
         mock_config_t1 = MagicMock()
@@ -387,7 +352,6 @@ class TestGatedTenantHandling:
         mock_config_t2.enabled = True
 
         def mock_get_configs(db: MagicMock) -> list[MagicMock]:  # noqa: ARG001
-            # Track which tenant this was called for
             return [mock_config_t1]  # Always return same for simplicity
 
         with (
@@ -398,7 +362,7 @@ class TestGatedTenantHandling:
             patch(
                 "onyx.onyxbot.discord.cache.fetch_ee_implementation_or_noop",
                 return_value=lambda: gated_tenants,
-            ),
+            ) as fetch_ee,
             patch("onyx.onyxbot.discord.cache.get_session_with_tenant") as mock_session,
             patch(
                 "onyx.onyxbot.discord.cache.get_guild_configs",
@@ -411,9 +375,11 @@ class TestGatedTenantHandling:
         ):
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             await cache.refresh_all()
+
+        # Gated tenants and playground tenants in their read-only week.
+        assert fetch_ee.call_args.args[1] == "get_paused_tenants"
 
         # Only tenant1 should be loaded (tenant2 is gated)
         assert "tenant1" in cache._api_keys and 111111 in cache._guild_tenants
@@ -442,7 +408,6 @@ class TestGatedTenantHandling:
         ):
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             await cache.refresh_all()
 
@@ -478,7 +443,6 @@ class TestGatedTenantHandling:
         ):
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             await cache.refresh_all()
 
@@ -515,6 +479,5 @@ class TestCacheErrorHandling:
         ):
             await cache.refresh_all()
 
-        # Should still complete and load tenant2
         assert call_count == 2  # Both tenants attempted
         assert cache.get_tenant(222222) == "tenant2"

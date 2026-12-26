@@ -1,65 +1,61 @@
 "use client";
 
-import { useMemo } from "react";
-import useOpenApiTools from "@/hooks/useOpenApiTools";
+import type { SkillVersionResponse } from "@onyx-ai/shared/api";
 import useSWR from "swr";
+import { useTranslations } from "next-intl";
+import { useSeeds } from "@/lib/dev/hooks";
+import { errorHandlingFetcher } from "@/lib/fetcher";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
+import type { Skill } from "@/lib/skills/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { errorHandlingFetcher } from "@/lib/fetcher";
-import type { ExternalAppAdminResponse } from "@/app/craft/v1/apps/registry";
-import { useAdminMcpServers } from "@/lib/mcp/hooks";
-import type { InstalledPlugin } from "@/lib/plugins/types";
-import { useSettings } from "@/lib/settings/hooks";
+import { pluginUnsupported } from "@/lib/plugins/support";
+import type { PluginDetail } from "@/lib/plugins/types";
 
-export function useInstalledPlugins() {
-  const mcp = useAdminMcpServers();
-  const openapi = useOpenApiTools();
-  const { isGlobalHolder } = usePermissionAuthority(
-    Permission.FULL_ADMIN_PANEL_ACCESS
+/** The user holds create:plugins, also for their groups only. */
+export function useCanCreatePlugins(): boolean {
+  const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
+    Permission.CREATE_PLUGINS
   );
-  const settings = useSettings();
-  const canManageApps =
-    isGlobalHolder && settings.onyx_craft_available === true;
-  const apps = useSWR<ExternalAppAdminResponse[]>(
-    canManageApps ? SWR_KEYS.buildExternalAppsAdmin : null,
+  return isGlobalHolder || isScopedManager;
+}
+
+export function usePluginDetail(pluginId: string | null, fallback?: Skill) {
+  // Marketplace access edits live in the session's copy of each example.
+  const example = useSeeds().plugins?.find((plugin) => plugin.id === pluginId);
+  const { data, error, isLoading, mutate } = useSWR<Skill, Error>(
+    pluginId && !example ? SWR_KEYS.userSkill(pluginId) : null,
+    errorHandlingFetcher,
+    { fallbackData: example ?? fallback }
+  );
+  return { data, error, isLoading, refresh: mutate };
+}
+
+export function useSkillVersions(id: string | null) {
+  return useSWR<SkillVersionResponse[], Error>(
+    id ? SWR_KEYS.pluginVersions(id) : null,
     errorHandlingFetcher
   );
+}
 
-  const plugins = useMemo<InstalledPlugin[]>(
-    () => [
-      ...(mcp.mcpData?.mcp_servers ?? []).map((server) => ({
-        kind: "mcp" as const,
-        server,
-      })),
-      ...(openapi.openApiTools ?? []).map((tool) => ({
-        kind: "openapi" as const,
-        tool,
-      })),
-      ...(canManageApps ? (apps.data ?? []) : []).map((app) => ({
-        kind: "external-app" as const,
-        app,
-      })),
-    ],
-    [mcp.mcpData, openapi.openApiTools, apps.data, canManageApps]
-  );
-
-  return {
-    plugins,
-    externalApps: {
-      isLoading: canManageApps && apps.isLoading,
-      hasError: canManageApps && Boolean(apps.error),
-      refresh: apps.mutate,
-    },
-    mcp: {
-      isLoading: mcp.isLoading,
-      hasError: Boolean(mcp.error),
-      refresh: mcp.mutateMcpServers,
-    },
-    openapi: {
-      isLoading: openapi.isLoading,
-      hasError: Boolean(openapi.error),
-      refresh: openapi.mutateOpenApiTools,
-    },
+/** The parts of a plugin that Onyx does not use, as the plugin's Overview
+ * and its row's Partly supported tooltip list them. */
+export function useUnsupportedParts(): (plugin: PluginDetail) => string[] {
+  const t = useTranslations("plugins.member.detail.overview");
+  const unusedCopy = useTranslations("plugins.upload.unusedParts");
+  return (plugin) => {
+    const unsupported = pluginUnsupported(plugin);
+    return [
+      ...unsupported.parts.map((part) => unusedCopy(part)),
+      ...(unsupported.localServers > 0
+        ? [t("localServers", { count: unsupported.localServers })]
+        : []),
+      ...(unsupported.remoteServers > 0
+        ? [t("remoteServers", { count: unsupported.remoteServers })]
+        : []),
+      ...(unsupported.skippedHooks > 0
+        ? [t("skippedHooks", { count: unsupported.skippedHooks })]
+        : []),
+    ];
   };
 }

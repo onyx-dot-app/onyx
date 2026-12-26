@@ -33,13 +33,11 @@ const ENTERPRISE_SETTINGS_GET = (r: Response) => {
 export class AppearanceThemePage {
   readonly page: Page;
 
-  // Form inputs
   readonly applicationNameInput: Locator;
   readonly customHelpLinkUrlInput: Locator;
   readonly customHelpLinkLabelInput: Locator;
   readonly saveButton: Locator;
 
-  // Sidebar / popover
   readonly userDropdownTrigger: Locator;
 
   constructor(page: Page) {
@@ -69,10 +67,6 @@ export class AppearanceThemePage {
     return this.page.locator(`a[href="${url}"]`);
   }
 
-  // ---------------------------------------------------------------------------
-  // Form interactions
-  // ---------------------------------------------------------------------------
-
   async setApplicationName(name: string) {
     await this.applicationNameInput.fill(name);
   }
@@ -84,8 +78,10 @@ export class AppearanceThemePage {
     }
   }
 
+  /** Fills the label and leaves the field, which shows the pair's error. */
   async fillCustomHelpLinkLabelOnly(label: string) {
     await this.customHelpLinkLabelInput.fill(label);
+    await this.customHelpLinkLabelInput.blur();
   }
 
   async clearCustomHelpLinkLabel() {
@@ -112,10 +108,9 @@ export class AppearanceThemePage {
     return putResponse;
   }
 
-  /** Click Apply Changes without waiting for a PUT — for validation failure paths. */
-  async clickSave() {
-    await expect(this.saveButton).toBeEnabled();
-    await this.saveButton.click();
+  /** The form is not valid, so it cannot be saved. */
+  async expectSaveDisabled() {
+    await expect(this.saveButton).toBeDisabled();
   }
 
   async expectSaveSuccessToast(timeoutMs = 5_000) {
@@ -123,10 +118,6 @@ export class AppearanceThemePage {
       timeout: timeoutMs,
     });
   }
-
-  // ---------------------------------------------------------------------------
-  // Popover / sidebar
-  // ---------------------------------------------------------------------------
 
   async openUserDropdown() {
     await this.userDropdownTrigger.click();
@@ -157,14 +148,13 @@ export class AppearanceThemePage {
   }
 
   async expectPoweredByOnyxVisible() {
+    // The sidebar of each rail window stays mounted, so only one is shown.
     await expect(
-      this.page.getByText("Powered by Onyx", { exact: true })
+      this.page
+        .getByText("Powered by Onyx", { exact: true })
+        .filter({ visible: true })
     ).toBeVisible({ timeout: 5_000 });
   }
-
-  // ---------------------------------------------------------------------------
-  // Validation
-  // ---------------------------------------------------------------------------
 
   async expectValidationMessage(text: string) {
     await expect(this.page.getByText(text)).toBeVisible({ timeout: 5_000 });

@@ -21,8 +21,6 @@ export interface DropdownContextValue {
   /** Prefix for the list's and the rows' element ids. */
   id: string;
   disabled: boolean;
-  /** Where the list portals to; `document.body` when left out. */
-  container: HTMLElement | null | undefined;
   isOpen: boolean;
   setIsOpen: (open: boolean | ((prev: boolean) => boolean)) => void;
   highlightedIndex: number;

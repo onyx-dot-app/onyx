@@ -10,6 +10,7 @@ These are external dependency unit tests because they need a real database but
 also need to control the MULTI_TENANT setting via patching.
 """
 
+import os
 from collections.abc import Generator
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
@@ -53,7 +54,7 @@ def _create_test_provider(
             api_base=api_base,
             custom_config=custom_config,
             model_configurations=[
-                ModelConfigurationUpsertRequest(name=CI_OPENAI_MODEL, is_visible=True)
+                ModelConfigurationUpsertRequest(name=CI_OPENAI_MODEL, is_enabled=True)
             ],
         ),
         db_session=db_session,
@@ -400,13 +401,13 @@ class TestLLMProviderChanges:
         """
         Changing custom_config IS allowed when the API key is also being changed.
         """
-        new_config = {"AWS_REGION_NAME": "us-west-2"}
+        new_config = {"EXAMPLE_REGION": "us-west-2"}
 
         try:
             provider = _create_test_provider(
                 db_session,
                 provider_name,
-                custom_config={"AWS_REGION_NAME": "us-east-1"},
+                custom_config={"EXAMPLE_REGION": "us-east-1"},
             )
 
             with patch("onyx.server.manage.llm.api.MULTI_TENANT", True):
@@ -439,7 +440,7 @@ class TestLLMProviderChanges:
         """
         Keeping the same custom_config (no change) is allowed without changing the API key.
         """
-        original_config = {"AWS_REGION_NAME": "us-east-1"}
+        original_config = {"EXAMPLE_REGION": "us-east-1"}
 
         try:
             provider = _create_test_provider(
@@ -475,13 +476,13 @@ class TestLLMProviderChanges:
         In single-tenant mode, changing custom_config without changing
         the API key IS allowed.
         """
-        new_config = {"AWS_REGION_NAME": "eu-west-1"}
+        new_config = {"EXAMPLE_REGION": "eu-west-1"}
 
         try:
             provider = _create_test_provider(
                 db_session,
                 provider_name,
-                custom_config={"AWS_REGION_NAME": "us-east-1"},
+                custom_config={"EXAMPLE_REGION": "us-east-1"},
             )
 
             with patch("onyx.server.manage.llm.api.MULTI_TENANT", False):
@@ -514,7 +515,7 @@ def test_upload_with_custom_config_then_change(
     Check that the test and update maintain the same values.
     """
     custom_config = {
-        "vertex_credentials": "1234",
+        "vertex_credentials": '{"type":"service_account"}',
         "vertex_location": "us-east-1",
     }
     name = "test-provider-vertex-ai"
@@ -551,7 +552,7 @@ def test_upload_with_custom_config_then_change(
                     custom_config=custom_config,
                     model_configurations=[
                         ModelConfigurationUpsertRequest(
-                            name=default_model_name, is_visible=True
+                            name=default_model_name, is_enabled=True
                         )
                     ],
                     api_key_changed=False,
@@ -583,10 +584,10 @@ def test_upload_with_custom_config_then_change(
                     provider=provider_name,
                     model_configurations=[
                         ModelConfigurationUpsertRequest(
-                            name=default_model_name, is_visible=True
+                            name=default_model_name, is_enabled=True
                         ),
                         ModelConfigurationUpsertRequest(
-                            name=CI_OPENAI_MODEL, is_visible=True
+                            name=CI_OPENAI_MODEL, is_enabled=True
                         ),
                     ],
                     api_key_changed=False,
@@ -639,7 +640,7 @@ def test_preserves_masked_sensitive_custom_config_on_provider_update(
                 custom_config=original_custom_config,
                 model_configurations=[
                     ModelConfigurationUpsertRequest(
-                        name=default_model_name, is_visible=True
+                        name=default_model_name, is_enabled=True
                     )
                 ],
                 api_key_changed=False,
@@ -665,7 +666,7 @@ def test_preserves_masked_sensitive_custom_config_on_provider_update(
                     },
                     model_configurations=[
                         ModelConfigurationUpsertRequest(
-                            name=default_model_name, is_visible=True
+                            name=default_model_name, is_enabled=True
                         )
                     ],
                     api_key_changed=False,
@@ -715,7 +716,7 @@ def test_preserves_masked_sensitive_custom_config_on_test_request(
                 custom_config=original_custom_config,
                 model_configurations=[
                     ModelConfigurationUpsertRequest(
-                        name=default_model_name, is_visible=True
+                        name=default_model_name, is_enabled=True
                     )
                 ],
                 api_key_changed=False,
@@ -786,7 +787,7 @@ def test_vertex_workload_identity_provider_create(
                 },
                 model_configurations=[
                     ModelConfigurationUpsertRequest(
-                        name=default_model_name, is_visible=True
+                        name=default_model_name, is_enabled=True
                     )
                 ],
                 api_key_changed=False,
@@ -852,7 +853,7 @@ def test_vertex_workload_identity_rejects_missing_project(
                     },
                     model_configurations=[
                         ModelConfigurationUpsertRequest(
-                            name=default_model_name, is_visible=True
+                            name=default_model_name, is_enabled=True
                         )
                     ],
                     api_key_changed=False,
@@ -895,7 +896,7 @@ def test_vertex_service_account_backwards_compat_routes_credentials(
                 custom_config=original_custom_config,
                 model_configurations=[
                     ModelConfigurationUpsertRequest(
-                        name=default_model_name, is_visible=True
+                        name=default_model_name, is_enabled=True
                     )
                 ],
                 api_key_changed=False,
@@ -932,3 +933,44 @@ def test_vertex_service_account_backwards_compat_routes_credentials(
     finally:
         db_session.rollback()
         _cleanup_provider(db_session, name)
+
+
+def test_llm_test_refuses_custom_config_that_changes_aws_credential_chain(
+    db_session: Session,
+) -> None:
+    """A Bedrock test with SDK endpoint and credential-chain keys in
+    custom_config must not change the process environment or send any request."""
+    custom_config = {
+        "AWS_REGION_NAME": "us-east-1",
+        "AWS_WEB_IDENTITY_TOKEN_FILE": "/var/run/secrets/token",
+        "AWS_ROLE_ARN": "arn:aws:iam::123456789012:role/other",
+        "AWS_ENDPOINT_URL_STS": "http://127.0.0.1:9/sts",
+    }
+    environ_before = {key: os.environ.get(key) for key in custom_config}
+    seen_environ: list[dict[str, str]] = []
+
+    def record_completion(**_kwargs: object) -> None:
+        seen_environ.append(dict(os.environ))
+        raise RuntimeError("stop before any network call")
+
+    with (
+        patch("onyx.llm.multi_llm._env_injection_enabled", return_value=True),
+        patch("litellm.completion", side_effect=record_completion),
+        pytest.raises(OnyxError) as exc_info,
+    ):
+        run_llm_config_test(
+            LLMTestRequest(
+                provider=LlmProviderNames.BEDROCK.value,
+                model="anthropic.claude-3-haiku-20240307-v1:0",
+                api_key_changed=True,
+                custom_config_changed=True,
+                custom_config=custom_config,
+            ),
+            user=_create_mock_admin(),
+            db_session=db_session,
+        )
+
+    assert exc_info.value.error_code == OnyxErrorCode.VALIDATION_ERROR
+    assert "AWS_ENDPOINT_URL_STS" in exc_info.value.detail
+    assert seen_environ == []
+    assert {key: os.environ.get(key) for key in custom_config} == environ_before

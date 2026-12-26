@@ -1,5 +1,6 @@
 "use client";
 
+import { useNavigation } from "@opal/navigation";
 import { IconLoader } from "@opal/loaders";
 import { getSourceMetadata } from "@/lib/connectors/utils";
 import { useState, useEffect } from "react";
@@ -10,7 +11,6 @@ import {
   Dropdown,
   InputCheckbox,
   Text,
-  Tooltip,
 } from "@opal/components";
 import {
   ConfigurationFieldSpec,
@@ -22,19 +22,15 @@ import {
   CredentialSchemaResponse,
 } from "@/lib/credentials/types";
 import type { ConfigurableSources } from "@/lib/connectors/types/source";
-import { SourceIcon } from "@/components/SourceIcon";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { useRouter } from "next/navigation";
 import { richNodes } from "@opal/utils";
-import { AlertTriangle, Check, Loader2, Info } from "lucide-react";
-import BackButton from "@/refresh-components/buttons/BackButton";
-import Title from "@/components/ui/title";
-import { toast } from "@opal/layouts";
+import { AlertTriangle, Check } from "lucide-react";
+import { SettingsLayouts, toast } from "@opal/layouts";
 
-import { Badge } from "@/components/ui/badge";
 import { InputList } from "@opal/components";
 import { SvgSettings, SvgTrash } from "@opal/icons";
+import { useConnectorReturn } from "@/lib/connectors/returnTo";
 
 export interface FederatedConnectorFormProps {
   connector: ConfigurableSources;
@@ -218,7 +214,8 @@ export function FederatedConnectorForm({
   preloadedCredentialSchema,
 }: FederatedConnectorFormProps) {
   const t = useTranslations("admin.federated.form");
-  const router = useRouter();
+  const navigation = useNavigation();
+  const returnTo = useConnectorReturn();
   const sourceMetadata = getSourceMetadata(connector);
   const isEditMode = connectorId !== undefined;
 
@@ -246,7 +243,6 @@ export function FederatedConnectorForm({
     Record<string, string>
   >({});
 
-  // Fetch credential schema if not preloaded
   useEffect(() => {
     const fetchCredentialSchema = async () => {
       if (!preloadedCredentialSchema) {
@@ -283,7 +279,6 @@ export function FederatedConnectorForm({
     fetchCredentialSchema();
   }, [connector, preloadedCredentialSchema]);
 
-  // Fetch configuration schema for connector configuration
   useEffect(() => {
     const fetchConfigurationSchema = async () => {
       try {
@@ -340,22 +335,20 @@ export function FederatedConnectorForm({
     fetchConfigurationSchema();
   }, [connector, isEditMode]);
 
-  // Show loading state at the top level if schema is loading
+  const title = isEditMode
+    ? t("title.edit", { name: sourceMetadata.displayName })
+    : t("title.setup", { name: sourceMetadata.displayName });
+  const description =
+    sourceMetadata.federatedTooltip || t("federatedTooltip.default");
+
   if (isLoadingSchema) {
     return (
-      <div className="mx-auto w-[800px]">
-        <div className="flex flex-col items-center justify-center py-16">
-          <Loader2 className="h-8 w-8 animate-spin text-blue-500 mb-4" />
-          <div className="text-center">
-            <p className="text-lg font-medium text-gray-700 mb-2">
-              {t("loadingSchema.title")}
-            </p>
-            <p className="text-sm text-gray-500">
-              {t("loadingSchema.description")}
-            </p>
-          </div>
-        </div>
-      </div>
+      <SettingsLayouts.Loading
+        icon={sourceMetadata.icon}
+        title={title}
+        description={description}
+        divider
+      />
     );
   }
 
@@ -424,7 +417,7 @@ export function FederatedConnectorForm({
         toast.success(result.message);
         // Redirect after a short delay
         setTimeout(() => {
-          router.push("/admin/indexing-status");
+          navigation.go("/admin/indexing-status");
         }, 500);
       } else {
         toast.error(result.message);
@@ -445,7 +438,6 @@ export function FederatedConnectorForm({
     try {
       const shouldValidateCredentials = !isEditMode || credentialsModified;
 
-      // Validate required fields (skip for credentials in edit mode when unchanged)
       if (formState.schema && shouldValidateCredentials) {
         const missingRequired = Object.entries(formState.schema)
           .filter(
@@ -463,7 +455,6 @@ export function FederatedConnectorForm({
         }
       }
 
-      // Validate configuration fields (Slack-specific validation)
       const configErrors = getConfigValidationErrors();
       if (Object.keys(configErrors).length > 0) {
         setConfigValidationErrors(configErrors);
@@ -495,7 +486,6 @@ export function FederatedConnectorForm({
         }
       }
 
-      // Create or update the connector
       const result =
         isEditMode && connectorId
           ? await updateFederatedConnector(
@@ -516,9 +506,10 @@ export function FederatedConnectorForm({
       setIsSubmitting(false);
 
       if (result.success) {
-        // Redirect after a short delay
+        // Redirect after a short delay, to a page to go back to when one was
+        // given (such as the playground's onboarding).
         setTimeout(() => {
-          router.push("/admin/indexing-status");
+          navigation.go(returnTo ?? "/admin/indexing-status");
         }, 500);
       }
     } catch (error) {
@@ -604,30 +595,24 @@ export function FederatedConnectorForm({
     );
   };
 
-  // Helper to determine if channels input should be disabled for Slack
   const disableSlackChannelInput = (fieldKey: string): boolean => {
     if (connector !== "slack" || fieldKey !== "channels") {
       return false;
     }
-    // Disable channels field when search_all_channels is true
     return formState.config.search_all_channels === true;
   };
 
-  // Helper to determine if channels field is required for Slack
   const isSlackChannelsRequired = (): boolean => {
     if (connector !== "slack") {
       return false;
     }
-    // Channels are required when search_all_channels is false
     return formState.config.search_all_channels === false;
   };
 
-  // Get validation errors for configuration fields (Slack-specific)
   const getConfigValidationErrors = (): Record<string, string> => {
     const errors: Record<string, string> = {};
 
     if (connector === "slack") {
-      // Check if channels are required but not provided
       if (
         formState.config.search_all_channels === false &&
         (!formState.config.channels ||
@@ -722,7 +707,6 @@ export function FederatedConnectorForm({
                           }
                           onChange={(values) => {
                             handleConfigChange(fieldKey, values);
-                            // Clear validation error when user adds channels
                             if (
                               fieldKey === "channels" &&
                               configValidationErrors.channels
@@ -809,135 +793,112 @@ export function FederatedConnectorForm({
   };
 
   return (
-    <div className="mx-auto w-[800px] pb-8">
-      <BackButton routerOverride="/admin/indexing-status" />
+    <SettingsLayouts.Root>
+      <SettingsLayouts.Header
+        icon={sourceMetadata.icon}
+        title={title}
+        description={description}
+        badge={{ title: t("federatedBadge.label") }}
+        cancel="/admin/indexing-status"
+        actions={
+          isEditMode
+            ? [
+                <Dropdown key="manage">
+                  <Dropdown.Trigger asChild>
+                    <Button prominence="secondary" icon={SvgSettings}>
+                      {t("manageButton.label")}
+                    </Button>
+                  </Dropdown.Trigger>
+                  <Dropdown.Data
+                    label={t("manageButton.label")}
+                    items={[
+                      {
+                        kind: "action",
+                        id: "delete",
+                        icon: SvgTrash,
+                        danger: true,
+                        disabled: isDeleting,
+                        title: isDeleting
+                          ? t("deleteItem.deleting")
+                          : t("deleteItem.label"),
+                        tooltip: isDeleting
+                          ? t("deleteItem.inProgressTooltip")
+                          : undefined,
+                        onSelect: handleDeleteConnector,
+                      },
+                    ]}
+                  />
+                </Dropdown>,
+              ]
+            : undefined
+        }
+        divider
+      />
+      <SettingsLayouts.Body>
+        <Card className="px-8 py-4">
+          <CardContent className="p-0">
+            <form onSubmit={handleSubmit}>
+              <Text as="p" font="heading-section" color="text-05">
+                {t("credentials.heading")}
+              </Text>
+              <Text as="p" font="main-ui-muted" color="text-05">
+                {t("credentials.description")}
+              </Text>
+              <div className="space-y-4">{renderCredentialFields()}</div>
+              <Divider />
+              <Text as="p" font="heading-section" color="text-05">
+                {t("configuration.heading")}
+              </Text>
+              <div className="space-y-4">{renderConfigFields()}</div>
 
-      <div className="flex items-center justify-between h-16 pb-2 border-b border-neutral-200 dark:border-neutral-600">
-        <div className="my-auto">
-          <SourceIcon iconSize={32} sourceType={connector} />
-        </div>
+              <div className="flex gap-2 pt-4 w-full justify-end">
+                {submitMessage && (
+                  <div
+                    className={`flex items-center gap-2 p-2 rounded-md ${
+                      submitSuccess
+                        ? "bg-green-50 text-green-700 border border-green-200"
+                        : "bg-red-50 text-red-700 border border-red-200"
+                    }`}
+                  >
+                    {submitSuccess ? (
+                      <Check size={16} />
+                    ) : (
+                      <AlertTriangle size={16} />
+                    )}
+                    <span className="text-sm">{submitMessage}</span>
+                  </div>
+                )}
 
-        <div className="ms-2 overflow-hidden text-ellipsis whitespace-nowrap flex-1 me-4">
-          <div className="text-2xl font-bold text-text-default flex items-center gap-2">
-            <span>
-              {isEditMode
-                ? t("title.edit", { name: sourceMetadata.displayName })
-                : t("title.setup", { name: sourceMetadata.displayName })}
-            </span>
-            <Badge variant="outline" className="text-xs">
-              {t("federatedBadge.label")}
-            </Badge>
-            <Tooltip
-              tooltip={
-                sourceMetadata.federatedTooltip || t("federatedTooltip.default")
-              }
-              side="bottom"
-            >
-              <Info className="cursor-help" size={16} />
-            </Tooltip>
-          </div>
-        </div>
-
-        {isEditMode && (
-          <div className="ms-auto flex gap-x-2">
-            <Dropdown>
-              <Dropdown.Trigger asChild>
-                <Button prominence="secondary" icon={SvgSettings}>
-                  {t("manageButton.label")}
-                </Button>
-              </Dropdown.Trigger>
-              <Dropdown.Data
-                label={t("manageButton.label")}
-                items={[
-                  {
-                    kind: "action",
-                    id: "delete",
-                    icon: SvgTrash,
-                    danger: true,
-                    disabled: isDeleting,
-                    title: isDeleting
-                      ? t("deleteItem.deleting")
-                      : t("deleteItem.label"),
-                    // The reason a row is disabled is its tooltip.
-                    tooltip: isDeleting
-                      ? t("deleteItem.inProgressTooltip")
-                      : undefined,
-                    onSelect: handleDeleteConnector,
-                  },
-                ]}
-              />
-            </Dropdown>
-          </div>
-        )}
-      </div>
-
-      <Title className="mb-2 mt-6" size="md">
-        {t("configTitle.text")}
-      </Title>
-
-      <Card className="px-8 py-4">
-        <CardContent className="p-0">
-          <form onSubmit={handleSubmit}>
-            <Text as="p" font="heading-h3" color="text-05">
-              {t("credentials.heading")}
-            </Text>
-            <Text as="p" font="main-ui-muted" color="text-05">
-              {t("credentials.description")}
-            </Text>
-            <div className="space-y-4">{renderCredentialFields()}</div>
-            <Divider />
-            <Text as="p" font="heading-h3" color="text-05">
-              {t("configuration.heading")}
-            </Text>
-            <div className="space-y-4">{renderConfigFields()}</div>
-
-            <div className="flex gap-2 pt-4 w-full justify-end">
-              {submitMessage && (
-                <div
-                  className={`flex items-center gap-2 p-2 rounded-md ${
-                    submitSuccess
-                      ? "bg-green-50 text-green-700 border border-green-200"
-                      : "bg-red-50 text-red-700 border border-red-200"
-                  }`}
-                >
-                  {submitSuccess ? (
-                    <Check size={16} />
-                  ) : (
-                    <AlertTriangle size={16} />
-                  )}
-                  <span className="text-sm">{submitMessage}</span>
+                <div className="ms-auto">
+                  <Button
+                    type="button"
+                    prominence="secondary"
+                    onClick={handleValidateCredentials}
+                    disabled={isValidating || !formState.schema}
+                  >
+                    {isValidating
+                      ? t("validateButton.validating")
+                      : t("validateButton.label")}
+                  </Button>
                 </div>
-              )}
-
-              <div className="ms-auto">
                 <Button
-                  type="button"
-                  prominence="secondary"
-                  onClick={handleValidateCredentials}
-                  disabled={isValidating || !formState.schema}
+                  type="submit"
+                  disabled={isSubmitting || !formState.schema}
+                  icon={isSubmitting ? IconLoader : undefined}
                 >
-                  {isValidating
-                    ? t("validateButton.validating")
-                    : t("validateButton.label")}
+                  {isSubmitting
+                    ? isEditMode
+                      ? t("submitButton.updating")
+                      : t("submitButton.creating")
+                    : isEditMode
+                      ? t("submitButton.update")
+                      : t("submitButton.create")}
                 </Button>
               </div>
-              <Button
-                type="submit"
-                disabled={isSubmitting || !formState.schema}
-                icon={isSubmitting ? IconLoader : undefined}
-              >
-                {isSubmitting
-                  ? isEditMode
-                    ? t("submitButton.updating")
-                    : t("submitButton.creating")
-                  : isEditMode
-                    ? t("submitButton.update")
-                    : t("submitButton.create")}
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+            </form>
+          </CardContent>
+        </Card>
+      </SettingsLayouts.Body>
+    </SettingsLayouts.Root>
   );
 }

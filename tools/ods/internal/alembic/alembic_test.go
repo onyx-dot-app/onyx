@@ -65,7 +65,6 @@ func writeScript(t *testing.T, path, body string) {
 	}
 }
 
-// calls returns the recorded argv lines of the script at path.
 func calls(t *testing.T, path string) []string {
 	t.Helper()
 	data, err := os.ReadFile(path + ".calls")
@@ -78,8 +77,6 @@ func calls(t *testing.T, path string) []string {
 	return strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 }
 
-// venvAlembic installs a fake alembic in the repository venv. The script
-// writes its working directory and POSTGRES_* values to path+".env".
 func (f fixture) venvAlembic(t *testing.T, body string) string {
 	t.Helper()
 	path := filepath.Join(f.root, ".venv", "bin", "alembic")
@@ -87,7 +84,6 @@ func (f fixture) venvAlembic(t *testing.T, body string) string {
 	return path
 }
 
-// docker installs a fake docker that runs body.
 func (f fixture) docker(t *testing.T, body string) string {
 	t.Helper()
 	path := filepath.Join(f.binDir, "docker")
@@ -234,6 +230,31 @@ esac`)
 				t.Fatalf("selected project not inspected: %v", got)
 			}
 		})
+	}
+}
+
+func TestRun_ownDataTargetUsesTheServersAndItsDatabase(t *testing.T) {
+	f := newFixture(t)
+	binary := f.venvAlembic(t, "")
+	f.docker(t, `case "$1 $2 $4" in
+"inspect -f ods-servers-relational_db-1") echo true ;;
+"port ods-servers-relational_db-1 "*) echo 0.0.0.0:25432 ;;
+*) exit 1 ;;
+esac`)
+	t.Setenv("POSTGRES_DB", "postgres")
+	target := f.target()
+	target.Project, target.Mode, target.Managed = "data-0123abcd-onyx", devstack.OwnData, true
+	target.Servers = devstack.ServersProject
+	target.Data = map[string]string{"POSTGRES_DB": "data_0123abcd_onyx"}
+	if err := Current(target, SchemaDefault); err != nil {
+		t.Fatal(err)
+	}
+	env, err := os.ReadFile(binary + ".env")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(env), "port=25432\n") || !strings.Contains(string(env), "db=data_0123abcd_onyx\n") {
+		t.Fatalf("Alembic did not use the servers and the stack's database: %s", env)
 	}
 }
 

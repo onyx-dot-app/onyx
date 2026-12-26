@@ -5,11 +5,10 @@ import { useLocale, useTranslations } from "next-intl";
 import { Button, Card, Text } from "@opal/components";
 import { richNodes } from "@opal/utils";
 import { InputSingleUpload } from "@opal/components";
-import { Section } from "@/layouts/general-layouts";
-import { InputVertical } from "@opal/layouts";
+import { InputVertical, Section } from "@opal/layouts";
 import { SvgXCircle, SvgCheckCircle, SvgXOctagon } from "@opal/icons";
 import { uploadLicense } from "@/lib/billing/svc";
-import { LicenseStatus } from "@/lib/billing/types";
+import { LicenseStatus, isLicenseExpired } from "@/lib/billing/types";
 import { formatDateShort } from "@/lib/dateUtils";
 import { useSettings } from "@/lib/settings/hooks";
 
@@ -40,13 +39,7 @@ export default function LicenseActivationCard({
   const [showInput, setShowInput] = useState(!license?.has_license);
 
   const hasLicense = license?.has_license;
-  const isDateExpired = license?.expires_at
-    ? new Date(license.expires_at) < new Date()
-    : false;
-  const isExpired =
-    license?.status === "expired" ||
-    license?.status === "gated_access" ||
-    isDateExpired;
+  const isExpired = isLicenseExpired(license);
   const expirationDate = license?.expires_at
     ? formatDateShort(license.expires_at, locale)
     : null;
@@ -87,7 +80,6 @@ export default function LicenseActivationCard({
 
   if (!isOpen) return null;
 
-  // License status view (when license exists and not editing)
   if (hasLicense && !showInput) {
     return (
       <Card border="solid" padding={4} rounding={4}>
@@ -144,11 +136,9 @@ export default function LicenseActivationCard({
     );
   }
 
-  // License input form
   return (
     <Card border="solid" padding={0} rounding={4}>
       <Section alignItems="stretch" height="fit" gap={0}>
-        {/* Header */}
         <Section
           flexDirection="column"
           alignItems="stretch"
@@ -160,7 +150,7 @@ export default function LicenseActivationCard({
             justifyContent="between"
             alignItems="center"
           >
-            <Text font="heading-h3" color="text-05">
+            <Text font="heading-section" color="text-05">
               {hasLicense
                 ? t("license.updateTitle.title")
                 : t("license.activateTitle.title")}
@@ -178,7 +168,6 @@ export default function LicenseActivationCard({
           </Text>
         </Section>
 
-        {/* Content */}
         <div className="billing-content-area">
           <Section
             flexDirection="column"
@@ -245,7 +234,6 @@ export default function LicenseActivationCard({
           </Section>
         </div>
 
-        {/* Footer */}
         <Section flexDirection="row" justifyContent="end" padding={4}>
           <Button
             disabled={isActivating || !licenseKey.trim() || success}

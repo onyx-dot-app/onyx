@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR from "swr";
-import { Button, Card, Text } from "@opal/components";
+import type { OAuthProviderGrantInfo } from "@onyx-ai/shared/api";
+import { Button, Card, Text, useCreateModal } from "@opal/components";
 import { SvgUnplug } from "@opal/icons";
 import {
   ConfirmationModalLayout,
@@ -15,7 +16,6 @@ import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
 import { useSettings } from "@/lib/settings/hooks";
 import { useUser } from "@/providers/UserProvider";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import type { OAuthProviderGrant } from "@/lib/oauth-provider/types";
 
 export default function OAuthProviderConnections() {
   const t = useTranslations("mcpOAuth");
@@ -23,15 +23,16 @@ export default function OAuthProviderConnections() {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const enabled = useSettings().oauth_provider_enabled;
   const { user } = useUser();
-  const [selected, setSelected] = useState<OAuthProviderGrant | null>(null);
+  const [selected, setSelected] = useState<OAuthProviderGrantInfo | null>(null);
+  const disconnectModal = useCreateModal();
   const [revoking, setRevoking] = useState(false);
   const { data, error, isLoading, mutate } = useSWR<
-    OAuthProviderGrant[],
+    OAuthProviderGrantInfo[],
     FetchError
   >(
     enabled && user ? [SWR_KEYS.oauthProviderGrants, user.id] : null,
     ([url]: [string, string]) =>
-      errorHandlingFetcher<OAuthProviderGrant[]>(url),
+      errorHandlingFetcher<OAuthProviderGrantInfo[]>(url),
     { shouldRetryOnError: false }
   );
 
@@ -44,7 +45,7 @@ export default function OAuthProviderConnections() {
         { method: "DELETE" }
       );
       if (!response.ok) throw new Error("OAuth provider disconnect failed");
-      setSelected(null);
+      disconnectModal.toggle(false);
       await mutate();
     } catch {
       toast.error(t("connections.failed"));
@@ -58,24 +59,23 @@ export default function OAuthProviderConnections() {
   return (
     <Section gap={3} height="fit" alignItems="stretch">
       <Content
+        font="main-content-emphasis"
         title={t("connections.title")}
         description={t("connections.description")}
-        sizePreset="main-content"
-        variant="section"
         width="full"
       />
       <Card border="solid" rounding={4}>
         <Section height="fit" alignItems="stretch">
           {error ? (
-            <Text font="main-ui-body" color="text-04" role="alert">
+            <Text as="p" font="main-ui-body" color="text-04" role="alert">
               {t("connections.loadFailed")}
             </Text>
           ) : isLoading ? (
-            <Text font="main-ui-body" color="text-04" role="status">
+            <Text as="p" font="secondary-body" color="text-03" role="status">
               {t("connections.loading")}
             </Text>
           ) : !data?.length ? (
-            <Text font="main-ui-body" color="text-03">
+            <Text as="p" font="secondary-body" color="text-03">
               {t("connections.empty")}
             </Text>
           ) : (
@@ -90,13 +90,26 @@ export default function OAuthProviderConnections() {
               >
                 <Section width="auto" height="fit" alignItems="start" gap={1}>
                   <Text
+                    as="p"
                     font="main-content-emphasis"
                     color="text-05"
                     wordWrap="wrap-anywhere"
                   >
                     {grant.client_name}
                   </Text>
-                  <Text font="secondary-body" color="text-03">
+                  {grant.redirect_host && (
+                    <Text
+                      as="p"
+                      font="secondary-body"
+                      color="text-04"
+                      wordWrap="wrap-anywhere"
+                    >
+                      {t("connections.sendsAccessTo", {
+                        host: grant.redirect_host,
+                      })}
+                    </Text>
+                  )}
+                  <Text as="p" font="secondary-body" color="text-03">
                     {t("connections.expires", {
                       date: format.dateTime(new Date(grant.expires_at), {
                         dateStyle: "medium",
@@ -112,7 +125,10 @@ export default function OAuthProviderConnections() {
                     clientName: grant.client_name,
                   })}
                   disabled={revoking}
-                  onClick={() => setSelected(grant)}
+                  onClick={() => {
+                    setSelected(grant);
+                    disconnectModal.toggle(true);
+                  }}
                 >
                   {t("connections.disconnect")}
                 </Button>
@@ -121,40 +137,42 @@ export default function OAuthProviderConnections() {
           )}
         </Section>
       </Card>
-      {selected && (
-        <ConfirmationModalLayout
-          icon={SvgUnplug}
-          title={t("connections.confirmTitle", {
-            clientName: selected.client_name,
-          })}
-          hideCancel
-          onClose={() => setSelected(null)}
-          submit={
-            <>
-              <Button
-                prominence="secondary"
-                disabled={revoking}
-                onClick={() => setSelected(null)}
-              >
-                {t("connections.cancel")}
-              </Button>
-              <Button
-                variant="danger"
-                disabled={revoking}
-                onClick={() => void disconnect()}
-              >
-                {revoking
-                  ? t("connections.pending")
-                  : t("connections.disconnect")}
-              </Button>
-            </>
-          }
-        >
-          <Text font="main-ui-body" color="text-04">
-            {t("connections.confirmDescription")}
-          </Text>
-        </ConfirmationModalLayout>
-      )}
+      <disconnectModal.Provider>
+        {selected && (
+          <ConfirmationModalLayout
+            icon={SvgUnplug}
+            title={t("connections.confirmTitle", {
+              clientName: selected.client_name,
+            })}
+            hideCancel
+            onClose={() => disconnectModal.toggle(false)}
+            submit={
+              <>
+                <Button
+                  prominence="secondary"
+                  disabled={revoking}
+                  onClick={() => disconnectModal.toggle(false)}
+                >
+                  {t("connections.cancel")}
+                </Button>
+                <Button
+                  variant="danger"
+                  disabled={revoking}
+                  onClick={() => void disconnect()}
+                >
+                  {revoking
+                    ? t("connections.pending")
+                    : t("connections.disconnect")}
+                </Button>
+              </>
+            }
+          >
+            <Text as="p" font="main-ui-body" color="text-04">
+              {t("connections.confirmDescription")}
+            </Text>
+          </ConfirmationModalLayout>
+        )}
+      </disconnectModal.Provider>
     </Section>
   );
 }

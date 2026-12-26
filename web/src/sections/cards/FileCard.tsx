@@ -2,7 +2,7 @@
 
 import { IconLoader } from "@opal/loaders";
 import { useMemo, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import type { ProjectFile } from "@/lib/projects/types";
 import { UserFileStatus } from "@/lib/projects/types";
 import { isFilePending } from "@/lib/projects/utils";
@@ -10,7 +10,9 @@ import { isImageFile } from "@/lib/utils";
 import { cn } from "@opal/utils";
 import { SvgFileText, SvgX } from "@opal/icons";
 import { Interactive, Hoverable } from "@opal/core";
-import { AttachmentItemButton } from "@opal/components";
+import { AttachmentItemButton, Button, ProgressRing } from "@opal/components";
+import { Section } from "@opal/layouts";
+import { useUploadProgress } from "@/lib/projects/hooks";
 
 interface RemovableProps {
   onRemove?: () => void;
@@ -27,32 +29,18 @@ function Removable({ onRemove, children }: RemovableProps) {
   return (
     <Hoverable.Root group="fileCard" width="fit">
       <div className="relative">
-        <div
-          className={cn(
-            "absolute -start-2 -top-2 z-10",
-            "pointer-events-none focus-within:pointer-events-auto"
-          )}
-        >
+        <div className="absolute -start-1 -top-1 z-10">
           <Hoverable.Item group="fileCard" variant="appear-on-hover">
-            <button
-              type="button"
+            <Button
+              icon={SvgX}
+              size="2xs"
+              tooltip={t("file.remove.label")}
+              aria-label={t("file.remove.label")}
               onClick={(e) => {
                 e.stopPropagation();
                 onRemove();
               }}
-              title={t("file.remove.label")}
-              aria-label={t("file.remove.label")}
-              className={cn(
-                "h-4 w-4",
-                "flex items-center justify-center",
-                "rounded-04 border border-border text-[11px]",
-                "bg-background-neutral-inverted-01 text-text-inverted-05 shadow-xs",
-                "pointer-events-auto",
-                "hover:opacity-90"
-              )}
-            >
-              <SvgX className="h-3 w-3 stroke-text-inverted-03" />
-            </button>
+            />
           </Hoverable.Item>
         </div>
         {children}
@@ -96,6 +84,8 @@ interface ImageFileCardProps {
   onFileClick?: (file: ProjectFile) => void;
   isProcessing?: boolean;
   compact?: boolean;
+  removable: boolean;
+  uploadProgress: number | undefined;
 }
 function ImageFileCard({
   file,
@@ -104,24 +94,27 @@ function ImageFileCard({
   onFileClick,
   isProcessing = false,
   compact = false,
+  removable,
+  uploadProgress,
 }: ImageFileCardProps) {
-  const sizeClass = compact ? "h-11 w-11" : "h-20 w-20";
+  // Compact, it has the height of a file card: 2.875rem with the border.
+  const sizeClass = compact ? "h-11.5 w-11.5" : "h-20 w-20";
   const loaderSize = compact ? "h-5 w-5" : "h-8 w-8";
   const iconSize = compact ? "h-5 w-5" : "h-8 w-8";
   const [imgError, setImgError] = useState(false);
 
-  const doneUploading = String(file.status) !== UserFileStatus.UPLOADING;
-
   return (
     <Removable
-      onRemove={
-        removeFile && doneUploading ? () => removeFile(file.id) : undefined
-      }
+      onRemove={removeFile && removable ? () => removeFile(file.id) : undefined}
     >
       <FileThumbnail
         className={cn(
           sizeClass,
-          "rounded-08 border border-border-01",
+          // The border and the radius of a file card (`AttachmentItemButton`
+          // in a bordered container). The box clips the image, so the image
+          // fills it to the inner edge of the border.
+          // `block`: an inline box adds the line's descender space below it.
+          "block overflow-hidden rounded-12 border border-border-01",
           isProcessing && "bg-background-neutral-02",
           onFileClick && !isProcessing && "cursor-pointer hover:opacity-90"
         )}
@@ -130,7 +123,11 @@ function ImageFileCard({
           onFileClick && !isProcessing ? () => onFileClick(file) : undefined
         }
       >
-        {isProcessing || !imageUrl ? (
+        {uploadProgress !== undefined ? (
+          <Section>
+            <ProgressRing value={uploadProgress} max={1} />
+          </Section>
+        ) : isProcessing || !imageUrl ? (
           <div className="h-full w-full flex items-center justify-center">
             <IconLoader className={loaderSize} />
           </div>
@@ -142,7 +139,7 @@ function ImageFileCard({
           <img
             src={imageUrl}
             alt={file.name}
-            className="h-full w-full object-cover rounded-08"
+            className="h-full w-full object-cover"
             onError={() => setImgError(true)}
           />
         )}
@@ -156,14 +153,18 @@ export interface FileCardProps {
   removeFile?: (fileId: string) => void;
   onFileClick?: (file: ProjectFile) => void;
   compactImages?: boolean;
+  /** Shows the remove control during the upload; `removeFile` must cancel it. */
+  removableWhileUploading?: boolean;
 }
 export function FileCard({
   file,
   removeFile,
   onFileClick,
   compactImages = false,
+  removableWhileUploading = false,
 }: FileCardProps) {
   const t = useTranslations("cards");
+  const format = useFormatter();
   const typeLabel = useMemo(() => {
     const name = String(file.name || "");
     const lastDotIndex = name.lastIndexOf(".");
@@ -186,9 +187,14 @@ export function FileCard({
 
   const isProcessing = isFilePending(file.status);
 
-  const doneUploading = String(file.status) !== UserFileStatus.UPLOADING;
+  const isUploading = String(file.status) === UserFileStatus.UPLOADING;
+  const removable = !isUploading || removableWhileUploading;
+  const progress = useUploadProgress(file.id);
+  const uploadProgress =
+    isUploading && progress !== undefined && progress < 1
+      ? progress
+      : undefined;
 
-  // For images, always show the larger preview layout (even while processing)
   if (isImage) {
     return (
       <ImageFileCard
@@ -198,29 +204,38 @@ export function FileCard({
         onFileClick={onFileClick}
         isProcessing={isProcessing}
         compact={compactImages}
+        removable={removable}
+        uploadProgress={uploadProgress}
       />
     );
   }
 
+  const description =
+    uploadProgress !== undefined
+      ? format.number(Math.floor(uploadProgress * 100) / 100, {
+          style: "percent",
+          maximumFractionDigits: 0,
+        })
+      : isUploading
+        ? t("file.uploading.description")
+        : isProcessing
+          ? t("file.processing.description")
+          : typeLabel;
+
   return (
     <Removable
-      onRemove={
-        removeFile && doneUploading ? () => removeFile(file.id) : undefined
-      }
+      onRemove={removeFile && removable ? () => removeFile(file.id) : undefined}
     >
       <div className="min-w-0 max-w-48">
         <Interactive.Container border size="fit" width="full">
           <AttachmentItemButton
-            presentational
+            // A card that cannot open its file is not a control.
+            onClick={
+              onFileClick && !isProcessing ? () => onFileClick(file) : undefined
+            }
             icon={isProcessing ? IconLoader : SvgFileText}
             title={file.name}
-            description={
-              isProcessing
-                ? file.status === UserFileStatus.UPLOADING
-                  ? t("file.uploading.description")
-                  : t("file.processing.description")
-                : typeLabel
-            }
+            description={description}
           />
         </Interactive.Container>
       </div>

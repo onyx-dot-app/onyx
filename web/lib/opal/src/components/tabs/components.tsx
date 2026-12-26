@@ -27,10 +27,6 @@ import {
 } from "@opal/components/tabs/hooks";
 import { useOpalStrings } from "@opal/strings";
 
-/* =============================================================================
-   TABS ROOT
-   ============================================================================= */
-
 // Tabs are laid out horizontally only, so the Radix `orientation` is omitted.
 interface TabsRootProps extends WithoutStyles<
   Omit<React.ComponentProps<typeof TabsPrimitive.Root>, "orientation">
@@ -49,11 +45,19 @@ interface TabsRootProps extends WithoutStyles<
    * step (`N / 4` rem). Unset, the panel sits flush against the list.
    */
   gap?: Spacing;
+
+  /**
+   * In a column that gives it height, such as a `SettingsLayouts.Root` with
+   * `fill`, take the free height and pass it to the active panel, so content
+   * there can grow to fit. @default false
+   */
+  fill?: boolean;
 }
 
 function TabsRoot({
   variant = "contained",
   gap,
+  fill = false,
   value,
   defaultValue,
   onValueChange,
@@ -65,8 +69,8 @@ function TabsRoot({
   const [uncontrolledValue, setUncontrolledValue] = useState(defaultValue);
   const activeValue = value ?? uncontrolledValue;
   const contextValue = useMemo(
-    () => ({ variant, activeValue }),
-    [variant, activeValue]
+    () => ({ variant, activeValue, fill }),
+    [variant, activeValue, fill]
   );
   return (
     <TabsContext.Provider value={contextValue}>
@@ -80,16 +84,16 @@ function TabsRoot({
           if (value === undefined) setUncontrolledValue(next);
           onValueChange?.(next);
         }}
-        className={cn("w-full", gap !== undefined && "flex flex-col")}
+        className={cn(
+          "w-full",
+          (gap !== undefined || fill) && "flex flex-col",
+          fill && "flex-1"
+        )}
         style={gap !== undefined ? { gap: spacingToRem(gap) } : undefined}
       />
     </TabsContext.Provider>
   );
 }
-
-/* =============================================================================
-   TABS LIST
-   ============================================================================= */
 
 interface TabsListProps extends WithoutStyles<
   React.ComponentProps<typeof TabsPrimitive.List>
@@ -125,15 +129,19 @@ function TabsList({
   // appears on the next tab, not first on this one.
   const keyMovedFocusRef = useRef(false);
   const strings = useOpalStrings();
-  const { variant } = useTabsContext() ?? { variant: "contained" as const };
+  const { variant, activeValue } = useTabsContext() ?? {
+    variant: "contained" as const,
+    activeValue: undefined,
+  };
   const isPill = variant === "pill" || variant === "underline";
 
-  const { style: indicatorStyle, measured } = useTabIndicator(
+  const { style: indicatorStyle, animate } = useTabIndicator(
     listRef,
-    isPill ? rowRef : listRef
+    isPill ? rowRef : listRef,
+    activeValue
   );
-  // The indicators slide between tabs, but not on their first placement.
-  const indicatorState = { "data-measured": measured || undefined };
+  // The indicators slide only when the selection changes.
+  const indicatorState = { "data-animate": animate || undefined };
   const {
     canScrollLeft,
     canScrollRight,
@@ -200,7 +208,7 @@ function TabsList({
       style={
         variant === "contained"
           ? {
-              gridTemplateColumns: `repeat(${React.Children.toArray(children).length}, 1fr)`,
+              gridTemplateColumns: `repeat(${React.Children.toArray(children).length}, minmax(0, 1fr))`,
             }
           : undefined
       }
@@ -321,10 +329,6 @@ function TabsList({
   );
 }
 
-/* =============================================================================
-   TABS TRIGGER
-   ============================================================================= */
-
 interface TabsTriggerProps extends WithoutStyles<
   Omit<React.ComponentProps<typeof TabsPrimitive.Trigger>, "children">
 > {
@@ -340,6 +344,11 @@ interface TabsTriggerProps extends WithoutStyles<
   icon?: IconFunctionComponent;
   /** Show a loading spinner after the label. */
   isLoading?: boolean;
+  /**
+   * Shows a blue dot after the label, e.g. for something that waits on a
+   * person. The text is the dot's accessible name.
+   */
+  marker?: string;
 }
 
 function TabsTrigger({
@@ -347,6 +356,7 @@ function TabsTrigger({
   tooltipSide = "top",
   icon,
   isLoading,
+  marker,
   description,
 
   ref,
@@ -359,7 +369,7 @@ function TabsTrigger({
     activeValue: undefined,
   };
   const isActive = props.value === activeValue;
-  const sizePreset = variant === "contained" ? "main-ui" : "secondary";
+  const contained = variant === "contained";
   // Only contained tabs have room for a description.
   const shownDescription = variant === "contained" ? description : undefined;
 
@@ -386,8 +396,7 @@ function TabsTrigger({
           icon={icon}
           title={children}
           color="interactive"
-          sizePreset={sizePreset}
-          variant="body"
+          font={contained ? "main-ui-body" : "secondary-body"}
           width="fit"
         />
       ) : (
@@ -396,8 +405,7 @@ function TabsTrigger({
           title={children}
           description={shownDescription}
           color="interactive"
-          sizePreset={sizePreset}
-          variant="section"
+          font={contained ? "main-ui-action" : "secondary-action"}
           width="fit"
         />
       )}
@@ -409,6 +417,13 @@ function TabsTrigger({
             "ms-1 interactive-foreground-icon",
             variant === "contained" ? "size-4" : "size-3"
           )}
+        />
+      )}
+      {marker && (
+        <span
+          role="img"
+          aria-label={marker}
+          className="ms-1.5 size-2 shrink-0 rounded-full bg-status-info-05"
         />
       )}
     </>
@@ -474,9 +489,6 @@ function TabsTrigger({
   return trigger;
 }
 
-/* =============================================================================
-   TABS CONTENT
-   ============================================================================= */
 interface TabsContentProps extends WithoutStyles<
   React.ComponentProps<typeof TabsPrimitive.Content>
 > {
@@ -492,24 +504,28 @@ function TabsContent({
   children,
   ...props
 }: TabsContentProps) {
+  const fill = useTabsContext()?.fill ?? false;
+  const grows = fill && "flex-1 flex flex-col";
   return (
     <TabsPrimitive.Content
       {...props}
       forceMount={keepMounted || undefined}
-      className={cn("w-full", keepMounted && "data-[state=inactive]:hidden")}
+      className={cn(
+        "w-full",
+        grows,
+        keepMounted && "data-[state=inactive]:hidden"
+      )}
     >
       {padding ? (
-        <div style={{ padding: spacingToRem(padding) }}>{children}</div>
+        <div className={cn(grows)} style={{ padding: spacingToRem(padding) }}>
+          {children}
+        </div>
       ) : (
         children
       )}
     </TabsPrimitive.Content>
   );
 }
-
-/* =============================================================================
-   EXPORTS
-   ============================================================================= */
 
 const Tabs = Object.assign(TabsRoot, {
   List: TabsList,

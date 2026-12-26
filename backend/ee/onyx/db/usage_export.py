@@ -8,6 +8,7 @@ from sqlalchemy import cast
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Session
 
+from ee.onyx.db.license import acquire_advisory_xact_lock, advisory_lock_id
 from ee.onyx.db.query_history import fetch_chat_sessions_eagerly_by_time
 from ee.onyx.server.reporting.usage_export_models import (
     USAGE_REPORT_MEDIA_TYPE,
@@ -15,12 +16,15 @@ from ee.onyx.server.reporting.usage_export_models import (
     FlowType,
     UsageReportMetadata,
 )
-from onyx.configs.constants import FileOrigin, MessageType
+from onyx.configs.constants import FileOrigin, MessageType, OnyxCeleryTask
 from onyx.db.models import ChatMessage, UsageReport, User
+from onyx.db.tasks import get_task_with_id, register_task
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
+from shared_configs.contextvars import get_current_tenant_id
 
 
-# Gets skeletons of all messages in the given range
 def get_empty_chat_messages_entries__paginated(
     db_session: Session,
     period: tuple[datetime, datetime],
@@ -65,10 +69,8 @@ def get_empty_chat_messages_entries__paginated(
             if message.message_type != MessageType.USER:
                 continue
 
-            # Get user email
             user_email = chat_session.user.email if chat_session.user else None
 
-            # Get assistant name (from session persona, or alternate if specified)
             assistant_name = None
             if chat_session.persona:
                 assistant_name = chat_session.persona.name
@@ -117,7 +119,6 @@ def get_all_empty_chat_message_entries(
     """period is the range of time over which to fetch messages."""
     initial_time: Optional[datetime] = period[0]
     while True:
-        # iterate from oldest to newest
         time_created, message_skeletons = get_empty_chat_messages_entries__paginated(
             db_session,
             period,
@@ -129,7 +130,6 @@ def get_all_empty_chat_message_entries(
 
         yield message_skeletons
 
-        # Update initial_time for the next iteration
         initial_time = time_created
 
 
@@ -148,7 +148,6 @@ def usage_report_id_in_use(db_session: Session, report_id: uuid.UUID) -> bool:
 
 
 def get_all_usage_reports(db_session: Session) -> list[UsageReportMetadata]:
-    # Get the user emails
     usage_reports = db_session.query(UsageReport).all()
     user_ids = {r.requestor_user_id for r in usage_reports if r.requestor_user_id}
     user_emails = {
@@ -215,3 +214,22 @@ def write_usage_report(
     db_session.add(new_report)
     db_session.commit()
     return new_report
+
+
+def register_usage_report_job(db_session: Session, report_id: uuid.UUID) -> None:
+    acquire_advisory_xact_lock(
+        db_session,
+        advisory_lock_id("usage_report", f"{get_current_tenant_id()}:{report_id}"),
+    )
+    if (
+        usage_report_id_in_use(db_session, report_id)
+        or get_task_with_id(db_session, str(report_id)) is not None
+    ):
+        raise OnyxError(
+            OnyxErrorCode.DUPLICATE_RESOURCE, f"report_id {report_id} is already in use"
+        )
+    register_task(
+        task_name=f"{OnyxCeleryTask.GENERATE_USAGE_REPORT_TASK}_{report_id}",
+        db_session=db_session,
+        task_id=str(report_id),
+    )

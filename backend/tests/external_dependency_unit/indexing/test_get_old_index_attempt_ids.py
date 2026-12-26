@@ -27,7 +27,7 @@ from onyx.db.engine.time_utils import get_db_current_time
 from onyx.db.enums import IndexingStatus
 from onyx.db.models import ConnectorCredentialPair, IndexAttempt
 from tests.external_dependency_unit.indexing_helpers import (
-    cleanup_cc_pair,
+    cleanup_cc_pair_and_attempts,
     make_cc_pair,
 )
 
@@ -42,11 +42,7 @@ def cc_pair(
         yield pair
     finally:
         # index_attempt has no ON DELETE CASCADE from cc_pair; drop first.
-        db_session.query(IndexAttempt).filter(
-            IndexAttempt.connector_credential_pair_id == pair.id
-        ).delete(synchronize_session="fetch")
-        db_session.commit()
-        cleanup_cc_pair(db_session, pair)
+        cleanup_cc_pair_and_attempts(db_session, pair)
 
 
 def _make_attempt(

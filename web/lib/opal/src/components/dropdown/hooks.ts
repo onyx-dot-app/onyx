@@ -25,10 +25,6 @@ import type {
   RowGroup,
 } from "@opal/components/dropdown/types";
 
-// =============================================================================
-// HOOK: useFoldedGroups
-// =============================================================================
-
 interface UseFoldedGroupsProps {
   isOpen: boolean;
   /** Post-filter groups in render order. */
@@ -61,16 +57,26 @@ export function useFoldedGroups({
   // The selection as the session found it. Held as state, not derived, so
   // the live selection cannot re-fold groups afterwards.
   const [sessionIsSelected, setSessionIsSelected] = useState(() => isSelected);
-  // Keyed by the view it was made for: a new view's first render sees an
-  // empty map, before the effect below replaces it.
-  const [toggledState, setToggledState] = useState<{
-    viewKey: string;
-    map: ReadonlyMap<string, boolean>;
-  }>({ viewKey, map: new Map() });
+  // Keyed per view so pushing a view and popping back keeps manual folds.
+  // A search starting or stopping in the view on show drops that view's
+  // folds; a push or pop does not.
+  const [toggledByView, setToggledByView] = useState<
+    ReadonlyMap<string, ReadonlyMap<string, boolean>>
+  >(() => new Map());
+  const [shown, setShown] = useState({ viewKey, searching });
+  if (shown.viewKey !== viewKey || shown.searching !== searching) {
+    setShown({ viewKey, searching });
+    if (shown.viewKey === viewKey && toggledByView.has(viewKey)) {
+      const next = new Map(toggledByView);
+      next.delete(viewKey);
+      setToggledByView(next);
+    }
+  }
   const toggled: ReadonlyMap<string, boolean> =
-    toggledState.viewKey === viewKey ? toggledState.map : new Map();
+    toggledByView.get(viewKey) ?? new Map();
   const setToggled = useCallback(
-    (map: ReadonlyMap<string, boolean>) => setToggledState({ viewKey, map }),
+    (map: ReadonlyMap<string, boolean>) =>
+      setToggledByView((prev) => new Map(prev).set(viewKey, map)),
     [viewKey]
   );
 
@@ -81,8 +87,10 @@ export function useFoldedGroups({
   useEffect(() => {
     if (!isOpen) return;
     setSessionIsSelected(() => latestIsSelected.current);
-    setToggled(new Map());
-  }, [isOpen, searching, viewKey]);
+  }, [isOpen, searching]);
+  useEffect(() => {
+    if (isOpen) setToggledByView(new Map());
+  }, [isOpen]);
 
   const isGroupOpen = useCallback(
     (group: RowGroup) => {
@@ -113,10 +121,6 @@ export function useFoldedGroups({
 
   return { foldedGroups, toggleGroup };
 }
-
-// =============================================================================
-// HOOK: useDropdownKeyboard
-// =============================================================================
 
 /**
  * What `Dropdown.Data` registers for the keyboard: the stops in render
@@ -215,12 +219,14 @@ export function useDropdownKeyboard({
   const typeAheadRef = useRef("");
   const typeAheadTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(typeAheadTimer.current), []);
-  // The letters go with the list: a reopen starts a fresh prefix.
   useEffect(() => {
     if (isOpen) return;
     window.clearTimeout(typeAheadTimer.current);
     typeAheadRef.current = "";
-  }, [isOpen]);
+    // A pick or a parent's close can leave focus in the fading list (its
+    // search field); without this it drops to the body.
+    if (floatingRef.current?.contains(document.activeElement)) focusTrigger();
+  }, [isOpen, floatingRef, focusTrigger]);
 
   // Escape belongs to an open list before anything around it: a dialog
   // listens for Escape on the document in the capture phase and would
@@ -236,15 +242,12 @@ export function useDropdownKeyboard({
       if (listRef.current.back()) return;
       setIsOpen(false);
       setIsKeyboardNav(false);
-      // Focus in the list (its search field, a control in a row) has
-      // nowhere to go once the list leaves: back to the trigger.
       if (floatingRef.current?.contains(document.activeElement)) focusTrigger();
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [isOpen, listRef, floatingRef, focusTrigger, setIsOpen, setIsKeyboardNav]);
 
-  // A disabled row is not a stop: the walk passes over it.
   const isStop = useCallback(
     (index: number) => {
       const item = listRef.current.items[index];
@@ -423,10 +426,6 @@ export function useDropdownKeyboard({
   return { handleKeyDown };
 }
 
-// =============================================================================
-// HOOK: useDropdownOverlay
-// =============================================================================
-
 /** A rectangle to position against, like a text caret: no element needed. */
 export interface DropdownVirtualAnchor {
   getBoundingClientRect: () => DOMRect;
@@ -504,8 +503,6 @@ export function useDropdownOverlay({
   const labelRef = useRef<HTMLElement | null>(null);
   const floatingRef = useRef<HTMLDivElement | null>(null);
 
-  // Reset highlight and keyboard nav when the list closes, including when
-  // disabling closes it under a parent that still holds `open`.
   useEffect(() => {
     if (!isOpen || disabled) {
       setHighlightedIndex(-1);
@@ -513,12 +510,35 @@ export function useDropdownOverlay({
     }
   }, [isOpen, disabled]);
 
-  const widthRef = useRef(width);
   const { refs, floatingStyles, isPositioned, placement, update } =
     useFloating<ReferenceType>({
       open: isOpen,
       placement: `${side}-${align}`,
       middleware: [
+        // Clear the previous pass's available-height cap before measuring so
+        // `flip` sees the list's natural height when content grows (e.g.
+        // clearing a filter or pushing a taller view) instead of staying
+        // trapped on a cramped side.
+        {
+          name: "unclampBeforeFlip",
+          fn({ elements, middlewareData }) {
+            if (middlewareData.unclampBeforeFlip?.done) return {};
+            if (
+              !elements.floating.style.getPropertyValue(
+                "--opal-dropdown-available-height"
+              )
+            ) {
+              return {};
+            }
+            elements.floating.style.removeProperty(
+              "--opal-dropdown-available-height"
+            );
+            return {
+              data: { done: true },
+              reset: { rects: true },
+            };
+          },
+        },
         // Below or above the anchor, the list reaches 6px past it on its aligned side:
         // with its 4px inset and 1px border, the rows' bounding boxes then
         // align flush with the anchor's content, inside its own border.
@@ -534,42 +554,42 @@ export function useDropdownOverlay({
                 ? PUNCH_OUT_PX
                 : -PUNCH_OUT_PX,
         }),
-        flip(),
+        flip({ padding: 8, fallbackStrategy: "bestFit" }),
         shift({ padding: 8 }),
-        size({
-          padding: 8,
-          apply({ rects, elements, availableWidth, availableHeight }) {
-            // Read through a ref: floating-ui compares middleware by source
-            // text, so a closure over `width` would never be seen to change.
-            // Inline, so a fixed width also beats the stylesheet's floor.
-            // A fixed width never exceeds the space beside the anchor, so a
-            // wide step still fits a narrow window.
-            const fixed =
-              widthRef.current === undefined
-                ? undefined
-                : `min(${contextualMenuWidthToCss(widthRef.current)}, ${availableWidth}px)`;
-            elements.floating.style.setProperty(
-              "--opal-dropdown-available-height",
-              `${Math.max(0, availableHeight)}px`
-            );
-            Object.assign(
-              elements.floating.style,
-              fixed !== undefined
-                ? { width: fixed, minWidth: fixed }
-                : {
-                    width: `${rects.reference.width + 2 * PUNCH_OUT_PX}px`,
-                    // Back from a fixed width: the stylesheet's floor again.
-                    minWidth: "",
-                  }
-            );
+        size(
+          {
+            padding: 8,
+            apply({ rects, elements, availableWidth, availableHeight }) {
+              // floating-ui compares middleware by source text, so `width` is
+              // in the deps below for a change to be seen.
+              // Inline, so a fixed width also beats the stylesheet's floor.
+              // A fixed width never exceeds the space beside the anchor, so a
+              // wide step still fits a narrow window.
+              const fixed =
+                width === undefined
+                  ? undefined
+                  : `min(${contextualMenuWidthToCss(width)}, ${availableWidth}px)`;
+              elements.floating.style.setProperty(
+                "--opal-dropdown-available-height",
+                `${Math.max(0, availableHeight)}px`
+              );
+              Object.assign(
+                elements.floating.style,
+                fixed !== undefined
+                  ? { width: fixed, minWidth: fixed }
+                  : {
+                      width: `${rects.reference.width + 2 * PUNCH_OUT_PX}px`,
+                      minWidth: "",
+                    }
+              );
+            },
           },
-        }),
+          [width]
+        ),
       ],
       whileElementsMounted: autoUpdate,
     });
-  // A view can change the width while the list is open: measure again.
   useLayoutEffect(() => {
-    widthRef.current = width;
     update();
   }, [width, update]);
 

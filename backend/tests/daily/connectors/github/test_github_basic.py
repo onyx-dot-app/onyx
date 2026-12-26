@@ -40,16 +40,13 @@ def test_github_connector_basic(github_connector: GithubConnector) -> None:
     pr_doc = docs[0]
     issue_doc = docs[-1]
 
-    # Verify basic document properties
     assert pr_doc.source == DocumentSource.GITHUB
     assert pr_doc.secondary_owners is None
     assert pr_doc.from_ingestion_api is False
     assert pr_doc.additional_info is None
 
-    # Verify GitHub-specific properties
     assert "github.com" in pr_doc.id  # Should be a GitHub URL
 
-    # Verify PR-specific properties
     assert pr_doc.metadata is not None
     assert pr_doc.metadata.get("object_type") == "PullRequest"
     assert "id" in pr_doc.metadata
@@ -74,7 +71,6 @@ def test_github_connector_basic(github_connector: GithubConnector) -> None:
     assert "labels" in issue_doc.metadata
     assert "created_at" in issue_doc.metadata
 
-    # Verify sections
     assert len(pr_doc.sections) == 1
     section = pr_doc.sections[0]
     assert section.link == pr_doc.id  # Section link should match document ID

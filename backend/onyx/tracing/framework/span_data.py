@@ -2,6 +2,8 @@ import abc
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from pydantic import JsonValue
+
 
 class SpanData(abc.ABC):
     """
@@ -58,7 +60,7 @@ class FunctionSpanData(SpanData):
     Includes input, output and MCP data (if applicable).
     """
 
-    __slots__ = ("name", "input", "output", "mcp_data")
+    __slots__ = ("name", "input", "output", "mcp_data", "metadata")
 
     def __init__(
         self,
@@ -66,11 +68,14 @@ class FunctionSpanData(SpanData):
         input: str | None,
         output: Any | None,
         mcp_data: dict[str, Any] | None = None,
+        *,
+        metadata: Mapping[str, JsonValue] | None = None,
     ):
         self.name = name
         self.input = input
         self.output = output
         self.mcp_data = mcp_data
+        self.metadata = metadata
 
     @property
     def type(self) -> str:
@@ -83,6 +88,7 @@ class FunctionSpanData(SpanData):
             "input": self.input,
             "output": str(self.output) if self.output else None,
             "mcp_data": self.mcp_data,
+            "metadata": dict(self.metadata) if self.metadata else None,
         }
 
 
@@ -131,7 +137,8 @@ class GenerationSpanData(SpanData):
         self.reasoning = reasoning
         self.model = model
         self.model_config = model_config
-        # Model a router actually served; prices the call when set.
+        # Model that served the call when it differs from `model` (a router's
+        # choice, or an aliased deployment's base model); prices the call.
         self.routed_model = routed_model
         # The saved model configuration; admin cost overrides are keyed on it.
         self.model_configuration_id = model_configuration_id

@@ -20,12 +20,9 @@ import SvgTextLinesSmall from "@/icons/text-lines-small";
 
 interface AgentIconConfig {
   Icon: IconFunctionComponent;
-  // text-* class → Icon color → SVG stroke=currentColor (light/dark via vars()).
   colorClass: string;
 }
 
-// Maps the backend icon_name (exact, case-sensitive) to its icon + color. Unknown/absent →
-// monogram → two-line glyph (see AgentAvatar).
 export const AGENT_AVATAR_ICON_MAP: Record<string, AgentIconConfig> = {
   Info: { Icon: SvgInfoSmall, colorClass: "text-theme-primary-05" },
   QuestionMark: {

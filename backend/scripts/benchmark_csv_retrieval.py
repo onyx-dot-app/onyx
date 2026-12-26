@@ -147,12 +147,10 @@ def build_report(results: list[QueryResult], top_k: int) -> str:
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     n = len(results)
 
-    # Header
     lines.append(f"Retrieval Benchmark — {timestamp}")
     lines.append(f"Queries: {n}, Top-K: {top_k}")
     lines.append("")
 
-    # Aggregate metrics
     k_values = sorted({1, 3, 5, top_k})
     recall: dict[int, float] = {}
     for k in k_values:
@@ -170,7 +168,6 @@ def build_report(results: list[QueryResult], top_k: int) -> str:
     lines.append(f"Misses: {misses}/{n}")
     lines.append("")
 
-    # Per-query detail
     lines.append("Per-query results:")
     lines.append("-" * 70)
     for i, r in enumerate(results, 1):
@@ -231,7 +228,6 @@ def main() -> None:
         )
         sys.exit(1)
 
-    # Load queries
     queries: list[tuple[str, str]] = []
     with open(args.input, newline="") as f:
         reader = csv.reader(f)
@@ -249,20 +245,16 @@ def main() -> None:
 
     print(f"Loaded {len(queries)} queries from {args.input}")
 
-    # Login
     headers = login(args.base_url, args.email, args.password)
 
-    # Run
     print("Running queries...")
     results = run_benchmark(args.base_url, headers, queries, args.top_k, args.num_hits)
 
-    # Report
     report = build_report(results, args.top_k)
 
     with open(args.output, "w") as f:
         f.write(report)
 
-    # Print summary
     n = len(results)
     found = sum(1 for r in results if r.rank is not None and r.rank <= args.top_k)
     mrr = sum(1.0 / r.rank if r.rank else 0.0 for r in results) / n

@@ -35,6 +35,7 @@ const body: SendMessageBody = {
   file_descriptors: [],
   deep_research: false,
   origin: "mobile",
+  timezone: "UTC",
 };
 const requests = [
   {
@@ -47,7 +48,8 @@ const requests = [
   },
   {
     name: "resume",
-    request: (signal: AbortSignal) => resumeChatMessage("s1", 0, signal).next(),
+    request: (signal: AbortSignal) =>
+      resumeChatMessage("s1", 2, 0, signal).next(),
   },
 ];
 

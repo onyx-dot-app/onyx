@@ -1,4 +1,10 @@
-import type { MutableRefObject, ReactNode, Ref, RefCallback } from "react";
+import type {
+  KeyboardEvent,
+  MutableRefObject,
+  ReactNode,
+  Ref,
+  RefCallback,
+} from "react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import copy from "copy-to-clipboard";
@@ -32,6 +38,40 @@ export function toTitleCase(value: string): string {
     .replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
+// Common non-ISO-3166 codes → the ISO alpha-2 code whose regional-indicator
+// pair has a flag glyph ("UK" has none; the United Kingdom is "GB").
+const COUNTRY_CODE_ALIASES = new Map([["UK", "GB"]]);
+
+/**
+ * The flag emoji for a two-letter country code: `"fi"` → 🇫🇮. Returns `""`
+ * for anything that is not two letters, which would otherwise render junk.
+ */
+export function countryCodeToFlag(code: string | null | undefined): string {
+  if (!code || code.length !== 2) return "";
+  const upper = code.toUpperCase();
+  const normalized = COUNTRY_CODE_ALIASES.get(upper) ?? upper;
+  if (!/^[A-Z]{2}$/.test(normalized)) return "";
+  const first = 0x1f1e6 + normalized.charCodeAt(0) - 65;
+  const second = 0x1f1e6 + normalized.charCodeAt(1) - 65;
+  return String.fromCodePoint(first, second);
+}
+
+/**
+ * Inline markdown for a code span holding any text, backticks included: the
+ * fence is one backtick longer than the longest run inside. Line breaks show
+ * as spaces, since a code span cannot cross a line. Use inside `markdown()`,
+ * e.g. `markdown(\`Read ${codeSpan(path)}\`)`.
+ */
+export function codeSpan(text: string): string {
+  const line = text.replace(/[\r\n]+/g, " ");
+  const longestRun = Math.max(
+    0,
+    ...(line.match(/`+/g) ?? []).map((run) => run.length)
+  );
+  const fence = "`".repeat(longestRun + 1);
+  return `${fence} ${line} ${fence}`;
+}
+
 export function escapeMarkdown(value: string): string {
   return value
     .replace(/[!-/:-@[-`{-~]/g, (character) => `&#${character.charCodeAt(0)};`)
@@ -49,6 +89,8 @@ export function escapeMarkdown(value: string): string {
  * </Text>
  * ```
  * Do not use it to pass layout JSX into `Text`; the content must stay inline.
+ * A `Content` description is the exception: it renders rich nodes in a
+ * `div`, so badges may go there.
  */
 export function richNodes(nodes: ReactNode): RichNodes {
   return { __brand: "RichNodes", nodes };
@@ -63,24 +105,46 @@ export function isRichNodes(value: unknown): value is RichNodes {
 }
 
 export function mergeRefs<T>(...refs: (Ref<T> | undefined)[]): RefCallback<T> {
-  return (node: T | null) => {
-    refs.forEach((ref) => {
+  return (node: T) => {
+    // A callback ref's own cleanup replaces its call with null on detach.
+    const cleanups = refs.map((ref) => {
       if (typeof ref === "function") {
-        ref(node);
-      } else if (ref) {
-        (ref as MutableRefObject<T | null>).current = node;
+        const cleanup = ref(node);
+        return typeof cleanup === "function" ? cleanup : () => ref(null);
       }
+      if (ref) {
+        (ref as MutableRefObject<T | null>).current = node;
+        return () => {
+          (ref as MutableRefObject<T | null>).current = null;
+        };
+      }
+      return undefined;
     });
+    return () => cleanups.forEach((cleanup) => cleanup?.());
   };
 }
 
-/**
- * Copies plain text to the clipboard.
- * Prefers the modern `navigator.clipboard` API and falls back to
- * `copy-to-clipboard` for environments where it is unavailable.
- */
-export async function copyText(text: string): Promise<void> {
-  if (navigator.clipboard) {
+/** Writes rich and plain text together when the clipboard accepts HTML. */
+export async function copyText(text: string, html?: string): Promise<void> {
+  if (
+    html !== undefined &&
+    navigator.clipboard?.write &&
+    typeof ClipboardItem !== "undefined"
+  ) {
+    try {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          // WebKit treats the first representation as the highest fidelity.
+          "text/html": new Blob([html], { type: "text/html" }),
+          "text/plain": new Blob([text], { type: "text/plain" }),
+        }),
+      ]);
+      return;
+    } catch {
+      // A clipboard policy may allow plain text only.
+    }
+  }
+  if (navigator.clipboard?.writeText) {
     await navigator.clipboard.writeText(text);
   } else if (!copy(text)) {
     throw new Error("Failed to copy to clipboard");
@@ -102,7 +166,6 @@ export function clickOnKeyDown(
     // this one. Only act when the container itself holds focus.
     if (event.target !== event.currentTarget) return;
     if (event.key !== "Enter" && event.key !== " ") return;
-    // A held key repeats, but a real <button> fires one click per press.
     if (event.repeat) return;
     event.preventDefault();
     onClick();
@@ -137,10 +200,47 @@ export function findScrollParent(element: Element): Element | null {
   return null;
 }
 
+/**
+ * True when the OS asks for reduced motion or the app forces it with
+ * `data-motion="reduced"` on `<html>`, the attribute the `motion-reduce:` and
+ * `motion-safe:` variants (`_reference.css`) also read. False on the server.
+ */
+export function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined") return false;
+  return (
+    document.documentElement.dataset.motion === "reduced" ||
+    (typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)")?.matches === true)
+  );
+}
+
+/**
+ * Calls `onChange` when `prefersReducedMotion()` may have changed: the OS
+ * setting or the `data-motion` attribute. Returns the unsubscribe.
+ */
+export function subscribeReducedMotion(onChange: () => void): () => void {
+  const query =
+    typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)")
+      : null;
+  query?.addEventListener("change", onChange);
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-motion"],
+  });
+  return () => {
+    query?.removeEventListener("change", onChange);
+    observer.disconnect();
+  };
+}
+
 /** Where `smoothScroll` goes: to a scroll offset, or by a distance from here. */
 export type SmoothScrollTarget = { top: number } | { by: number };
 
 export interface SmoothScrollOptions {
+  /** Stop at the current position and resolve when interrupted. */
+  signal?: AbortSignal;
   /** How long the scroll takes, in ms. @default 300 */
   duration?: number;
 }
@@ -158,15 +258,14 @@ function easeOutCubic(progress: number): number {
 export function smoothScroll(
   container: Element | null,
   target: SmoothScrollTarget,
-  { duration = 300 }: SmoothScrollOptions = {}
+  { duration = 300, signal }: SmoothScrollOptions = {}
 ): Promise<void> {
   const scroller: Element =
     container ?? document.scrollingElement ?? document.documentElement;
   const from = scroller.scrollTop;
   const delta = "by" in target ? target.by : target.top - from;
-  if (Math.abs(delta) < 1) return Promise.resolve();
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (reduce || duration <= 0) {
+  if (signal?.aborted || Math.abs(delta) < 1) return Promise.resolve();
+  if (prefersReducedMotion() || duration <= 0) {
     scroller.scrollTop = from + delta;
     return Promise.resolve();
   }
@@ -174,6 +273,7 @@ export function smoothScroll(
   return new Promise((resolve) => {
     const start = performance.now();
     function step(now: number) {
+      if (signal?.aborted) return resolve();
       const progress = Math.min((now - start) / duration, 1);
       scroller.scrollTop = from + delta * easeOutCubic(progress);
       if (progress < 1) requestAnimationFrame(step);
@@ -203,4 +303,60 @@ export function smoothScrollToCenter(
     { by: box.top + box.height / 2 - (view.top + view.height / 2) },
     options
   );
+}
+
+export type NonEmpty<T> = readonly [T, ...T[]];
+
+/**
+ * A pseudo-random generator seeded from a string. Seeded from `useId`, it
+ * gives each instance its own choice (e.g. a loader's shape), the same on the server and the client and
+ * on every render.
+ */
+export function seededRandom(seed: string): () => number {
+  let state = 2166136261;
+  for (let index = 0; index < seed.length; index++) {
+    state = Math.imul(state ^ seed.charCodeAt(index), 16777619);
+  }
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let value = Math.imul(state ^ (state >>> 15), 1 | state);
+    value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function pick<T>(items: NonEmpty<T>, random: () => number): T {
+  return items[Math.floor(random() * items.length)] ?? items[0];
+}
+
+function scrollWithArrowKeys(event: KeyboardEvent<HTMLElement>) {
+  const element = event.currentTarget;
+  if (
+    event.target !== element ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    element.scrollWidth <= element.clientWidth
+  )
+    return;
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    event.preventDefault();
+    element.scrollLeft += event.key === "ArrowRight" ? 40 : -40;
+  }
+}
+
+/**
+ * Props for a box that scrolls sideways: a named keyboard stop that the
+ * arrow keys scroll, only while the reader can pan the content.
+ */
+export function horizontalScrollProps(overflows: boolean, label: string) {
+  return overflows
+    ? {
+        role: "group",
+        "aria-label": label,
+        tabIndex: 0,
+        onKeyDown: scrollWithArrowKeys,
+      }
+    : {};
 }

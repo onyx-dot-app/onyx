@@ -71,6 +71,18 @@ export function resolveChartState({
   return { status: "ready", series };
 }
 
+/** Days the chart shows. A ready chart always has `earliest`, so the clock
+ *  fallback only guards the type. */
+function chartDates(
+  timeRange: DateRange,
+  earliest: string | undefined
+): string[] {
+  return getDatesList(
+    timeRange?.from ?? new Date(earliest ?? Date.now()),
+    timeRange?.to
+  );
+}
+
 interface ChartBodyProps {
   state: ChartState;
   timeRange: DateRange;
@@ -114,10 +126,7 @@ function ChartBody({
     .map((entry) => entry.firstDate)
     .filter((date): date is string => date !== undefined)
     .sort()[0];
-  const dateRange = getDatesList(
-    timeRange?.from ?? new Date(earliest ?? Date.now()),
-    timeRange?.to
-  );
+  const dateRange = chartDates(timeRange, earliest);
 
   return (
     <AreaChart
@@ -187,7 +196,7 @@ export function AnalyticsChart({
             width="full"
             height="fit"
           >
-            <Text font="heading-h3">{title}</Text>
+            <Text font="heading-section">{title}</Text>
             <Text font="secondary-body" color="text-03">
               {description}
             </Text>

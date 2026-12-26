@@ -28,9 +28,8 @@ from tests.integration.common_utils.test_models import (
 from tests.integration.tests.permissions._access_matrix import (
     USER_KINDS,
     Endpoint,
-    assert_response,
+    assert_access_case,
     call_endpoint,
-    resolve_credentials,
 )
 
 pytestmark = pytest.mark.skipif(
@@ -86,9 +85,7 @@ def test_access_matrix(
     request: pytest.FixtureRequest,
     permission_admin_user: DATestUser,  # noqa: ARG001 -- ensures module_reset ran
 ) -> None:
-    headers, cookies = resolve_credentials(user_kind, request)
-    resp = call_endpoint(method, path, body, headers, cookies)
-    assert_response(resp, method, path, user_kind, expected)
+    assert_access_case(method, path, body, user_kind, expected, request)
 
 
 # PUT /manage/admin/user-group/{id}/permissions is admin-only (not
@@ -117,9 +114,7 @@ def test_set_permissions_requires_full_admin(
     method = "PUT"
     path = "/manage/admin/user-group/999999/permissions"
     body: dict[str, Any] = {"permissions": []}
-    headers, cookies = resolve_credentials(user_kind, request)
-    resp = call_endpoint(method, path, body, headers, cookies)
-    assert_response(resp, method, path, user_kind, expected)
+    assert_access_case(method, path, body, user_kind, expected, request)
 
 
 # ---------------------------------------------------------------------------
@@ -136,7 +131,6 @@ def target_group(permission_admin_user: DATestUser) -> DATestUserGroup:
         name=f"share-target-{uuid4()}",
         user_performing_action=permission_admin_user,
     )
-    # create returns mid-sync, and the membership endpoints refuse a syncing group
     UserGroupManager.wait_for_sync(
         user_performing_action=permission_admin_user,
         user_groups_to_check=[group],
@@ -249,11 +243,6 @@ def test_global_holder_shares_document_set(
     assert doc_set.id in {document_set.id for document_set in snapshot.document_sets}
 
 
-# ---------------------------------------------------------------------------
-# Privilege amplification. The seeded "Admin" group grants FULL_ADMIN_PANEL_ACCESS.
-# ---------------------------------------------------------------------------
-
-
 def _effective_permissions(user: DATestUser) -> list[str]:
     """Indexed, not ``.get`` — a renamed field must fail here, not silently
     hand back an empty list that passes every ``not in`` assertion."""
@@ -282,7 +271,6 @@ def test_holder_cannot_add_self_to_admin_group(
     assert Permission.FULL_ADMIN_PANEL_ACCESS.value not in _effective_permissions(
         holder_user
     )
-    # ...and that this probe can see the grant when it really is there
     assert Permission.FULL_ADMIN_PANEL_ACCESS.value in _effective_permissions(
         permission_admin_user
     )

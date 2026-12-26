@@ -17,7 +17,10 @@ import {
   createConnectorInitialValues,
   formOnlyFieldNames,
 } from "@/lib/connectors/utils";
-import { NEW_ACCOUNT_FIELD } from "@/views/admin/connectors/AddConnectorPage/newAccount";
+import {
+  NEW_ACCOUNT_FIELD,
+  SAVED_ACCOUNT_FIELD,
+} from "@/views/admin/connectors/AddConnectorPage/newAccount";
 import type { AccessType } from "@/lib/types";
 import type { ConnectorEditProposal } from "@/lib/connectors/edit/types";
 
@@ -46,8 +49,6 @@ function tabFor(
   config: Record<string, unknown>
 ): string | null {
   const stored = config[field.name];
-  // A stored tab that no longer exists (a renamed tab) falls through to the
-  // tab whose fields hold values.
   if (
     typeof stored === "string" &&
     field.tabs.some((tab) => tab.value === stored)
@@ -179,7 +180,6 @@ export function editInitialValues(
     refreshFreq: refresh_freq === null ? undefined : refresh_freq / 60,
     pruneFreq: prune_freq === null ? undefined : prune_freq / 3600,
     checkFreq: check_freq === null ? undefined : check_freq / 3600,
-    // The date picker holds "YYYY-MM-DD".
     indexingStart: indexing_start === null ? "" : indexing_start.slice(0, 10),
   };
 }
@@ -251,7 +251,10 @@ function formConfig(
     source,
     configuration,
     configValues,
-    connectorFormControlFieldNames(configuration, [NEW_ACCOUNT_FIELD])
+    connectorFormControlFieldNames(configuration, [
+      NEW_ACCOUNT_FIELD,
+      SAVED_ACCOUNT_FIELD,
+    ])
   );
 }
 
@@ -307,7 +310,6 @@ function proposedIndexingStart(
   stored: string | null
 ): string | null {
   if (value === initial) return stored;
-  // As at creation: the picked day at midnight UTC.
   return value ? new Date(value).toISOString() : null;
 }
 

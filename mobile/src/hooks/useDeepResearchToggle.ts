@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 interface UseDeepResearchToggleArgs {
   chatSessionId: string | null;
-  // undefined = unresolved (agents loading, or a new session missing from the sessions list).
   agentId: number | undefined;
 }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { useNavigation } from "@opal/navigation";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { BasicModalFooter, Modal } from "@opal/components";
@@ -8,11 +9,9 @@ import { SvgArrowRight, SvgUsers, SvgX } from "@opal/icons";
 import { logout } from "@/lib/users/svc";
 import { useUser } from "@/providers/UserProvider";
 import { NewTenantInfo } from "@/lib/types";
-import { useRouter } from "next/navigation";
 import { InputErrorText, toast } from "@opal/layouts";
 import type { ErrorResponseBody } from "@/lib/fetcher";
 
-// App domain should not be hardcoded
 const APP_DOMAIN = process.env.NEXT_PUBLIC_APP_DOMAIN || "onyx.app";
 
 export interface NewTenantModalProps {
@@ -27,7 +26,7 @@ export default function NewTenantModal({
   onClose,
 }: NewTenantModalProps) {
   const t = useTranslations("admin.modals.newTenant");
-  const router = useRouter();
+  const navigation = useNavigation();
   const { user } = useUser();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +37,6 @@ export default function NewTenantModal({
 
     try {
       if (isInvite) {
-        // Accept the invitation through the API
         const response = await fetch("/api/tenants/users/invite/accept", {
           method: "POST",
           headers: {
@@ -60,13 +58,13 @@ export default function NewTenantModal({
 
         toast.success(t("acceptedToast.message"));
       } else {
-        // For non-invite flow, just show success message
         toast.success(t("joinRequestToast.message"));
       }
 
-      // Common logout and redirect for both flows
       await logout();
-      router.push(`/auth/join?email=${encodeURIComponent(user?.email || "")}`);
+      navigation.go(
+        `/auth/join?email=${encodeURIComponent(user?.email || "")}`
+      );
       onClose?.();
     } catch (error) {
       const message =
@@ -86,7 +84,6 @@ export default function NewTenantModal({
     setError(null);
 
     try {
-      // Deny the invitation through the API
       const response = await fetch("/api/tenants/users/invite/deny", {
         method: "POST",
         headers: {

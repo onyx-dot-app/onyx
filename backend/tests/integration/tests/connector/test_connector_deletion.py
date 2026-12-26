@@ -53,7 +53,6 @@ def test_connector_deletion(
         group_ids=[admin_group.id],
     )
 
-    # create connectors
     cc_pair_1 = CCPairManager.create_from_scratch(
         source=DocumentSource.INGESTION_API,
         user_performing_action=admin_user,
@@ -63,7 +62,6 @@ def test_connector_deletion(
         user_performing_action=admin_user,
     )
 
-    # seed documents
     cc_pair_1.documents = DocumentManager.seed_dummy_docs(
         cc_pair=cc_pair_1,
         num_docs=NUM_DOCS,
@@ -75,7 +73,6 @@ def test_connector_deletion(
         api_key=api_key,
     )
 
-    # create document sets
     doc_set_1 = DocumentSetManager.create(
         name="Test Document Set 1",
         cc_pair_ids=[cc_pair_1.id],
@@ -87,13 +84,11 @@ def test_connector_deletion(
         user_performing_action=admin_user,
     )
 
-    # wait for document sets to be synced
     DocumentSetManager.wait_for_sync(user_performing_action=admin_user)
 
     print("Document sets created and synced")
 
     if is_ee:
-        # create user groups
         user_group_1 = UserGroupManager.create(
             cc_pair_ids=[cc_pair_1.id],
             user_performing_action=admin_user,
@@ -161,7 +156,6 @@ def test_connector_deletion(
             db_session=db_session,
         )
 
-    # Update local records to match the database for later comparison
     doc_set_1.cc_pair_ids = []
     doc_set_2.cc_pair_ids = [cc_pair_2.id]
     cc_pair_1.groups = []
@@ -176,7 +170,6 @@ def test_connector_deletion(
         cc_pair_id=cc_pair_1.id, user_performing_action=admin_user
     )
 
-    # validate documents in the document index
     DocumentManager.verify(
         document_index_client=document_index_client,
         cc_pair=cc_pair_1,
@@ -207,7 +200,6 @@ def test_connector_deletion(
         user_performing_action=admin_user,
     )
 
-    # validate document sets
     DocumentSetManager.verify(
         document_set=doc_set_1,
         user_performing_action=admin_user,
@@ -223,7 +215,6 @@ def test_connector_deletion(
             cc_pair_2.id
         ]
 
-        # validate user groups
         UserGroupManager.verify(
             user_group=user_group_1,  # ty: ignore[possibly-unresolved-reference]
             user_performing_action=admin_user,
@@ -257,7 +248,6 @@ def test_connector_deletion_for_overlapping_connectors(
         group_ids=[admin_group.id],
     )
 
-    # create connectors
     cc_pair_1 = CCPairManager.create_from_scratch(
         source=DocumentSource.INGESTION_API,
         user_performing_action=admin_user,
@@ -279,8 +269,6 @@ def test_connector_deletion_for_overlapping_connectors(
         api_key=api_key,
     )
 
-    # verify the indexed document exists and that it is not in any document sets
-    # or groups
     DocumentManager.verify(
         document_index_client=document_index_client,
         cc_pair=cc_pair_1,
@@ -296,7 +284,6 @@ def test_connector_deletion_for_overlapping_connectors(
         doc_creating_user=admin_user,
     )
 
-    # create document set
     doc_set_1 = DocumentSetManager.create(
         name="Test Document Set 1",
         cc_pair_ids=[cc_pair_1.id],
@@ -309,7 +296,6 @@ def test_connector_deletion_for_overlapping_connectors(
 
     print("Document set 1 created and synced")
 
-    # verify the indexed document is in the document set
     DocumentManager.verify(
         document_index_client=document_index_client,
         cc_pair=cc_pair_1,
@@ -323,7 +309,6 @@ def test_connector_deletion_for_overlapping_connectors(
     )
 
     if is_ee:
-        # create a user group and attach it to connector 1
         user_group_1 = UserGroupManager.create(
             name="Test User Group 1",
             cc_pair_ids=[cc_pair_1.id],
@@ -337,7 +322,6 @@ def test_connector_deletion_for_overlapping_connectors(
 
         print("User group 1 created and synced")
 
-        # create a user group and attach it to connector 2
         user_group_2 = UserGroupManager.create(
             name="Test User Group 2",
             cc_pair_ids=[cc_pair_2.id],
@@ -351,7 +335,6 @@ def test_connector_deletion_for_overlapping_connectors(
 
         print("User group 2 created and synced")
 
-        # verify the indexed document is in the user group
         DocumentManager.verify(
             document_index_client=document_index_client,
             cc_pair=cc_pair_1,
@@ -375,7 +358,6 @@ def test_connector_deletion_for_overlapping_connectors(
         user_performing_action=admin_user,
     )
 
-    # wait for deletion to finish
     CCPairManager.wait_for_deletion_completion(
         cc_pair_id=cc_pair_1.id, user_performing_action=admin_user
     )

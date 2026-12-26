@@ -15,11 +15,9 @@ from sqlalchemy.orm import Session
 
 from ee.onyx.db.external_perm import (
     ExternalUserGroup,
-    mark_old_external_groups_as_stale,
-    remove_stale_external_groups,
+    remove_unconfirmed_external_groups,
     upsert_external_groups,
 )
-from onyx.background.celery.tasks.shared.lease_heartbeat import LeaseHeartbeat
 from onyx.configs.constants import DocumentSource
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import PermissionSyncStatus
@@ -44,6 +42,7 @@ from onyx.db.permission_sync_attempt import (
     renew_doc_permission_sync_attempt_lease,
     renew_external_group_sync_attempt_lease,
 )
+from onyx.utils.lease_heartbeat import LeaseHeartbeat
 from tests.external_dependency_unit.permission_sync.conftest import (
     create_test_connector_credential_pair,
 )
@@ -176,7 +175,6 @@ def test_doc_reaper_fails_stalled_attempts_but_not_live_ones(
     long_ago = datetime.now(timezone.utc) - timedelta(hours=3)
     now = datetime.now(timezone.utc)
 
-    # Old, still yielding: a large source mid-crawl.
     progressing = _started_attempt(_DOC, db_session)
     _set_times(
         _DOC,
@@ -187,7 +185,6 @@ def test_doc_reaper_fails_stalled_attempts_but_not_live_ones(
         last_progress_at=now,
     )
 
-    # Alive, but its crawl stopped yielding.
     stalled = _started_attempt(_DOC, db_session)
     _set_times(_DOC, db_session, stalled, heartbeat_at=now, last_progress_at=long_ago)
 
@@ -288,7 +285,6 @@ def test_group_writes_are_refused_after_the_attempt_is_lost(
     upsert_external_groups(
         db_session, cc_pair.id, [group], DocumentSource.GOOGLE_DRIVE, attempt_id
     )
-    mark_old_external_groups_as_stale(db_session, cc_pair.id)
 
     mark_external_group_sync_attempt_failed(attempt_id, db_session, "reaped")
 
@@ -298,19 +294,17 @@ def test_group_writes_are_refused_after_the_attempt_is_lost(
         )
     db_session.rollback()
     with pytest.raises(PermissionSyncAttemptLostError):
-        remove_stale_external_groups(
-            db_session, cc_pair.id, owning_attempt_id=attempt_id
-        )
+        remove_unconfirmed_external_groups(db_session, cc_pair.id, attempt_id)
     db_session.rollback()
 
-    # The stale rows a replacement sync would refresh are still there
+    # The row the lost attempt confirmed is still there
     remaining = db_session.scalars(
         select(User__ExternalUserGroupId).where(
             User__ExternalUserGroupId.cc_pair_id == cc_pair.id
         )
     ).all()
     assert len(remaining) == 1
-    assert remaining[0].stale
+    assert remaining[0].last_seen_attempt_id == attempt_id
 
 
 def test_heartbeat_stops_renewing_after_its_maximum_duration() -> None:

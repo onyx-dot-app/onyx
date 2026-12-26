@@ -14,7 +14,6 @@ import {
   useInitialValues,
   buildValidationSchema,
   BaseLLMFormValues,
-  withFetchedModels,
 } from "@/sections/modals/languageModels/utils";
 import { submitProvider } from "@/sections/modals/languageModels/svc";
 import { LLMProviderConfiguredSource } from "@/lib/analytics/utils";
@@ -37,29 +36,28 @@ interface OpenRouterModalValues extends BaseLLMFormValues {
 
 interface OpenRouterModalInternalsProps {
   existingLlmProvider: LLMProviderView | undefined;
-  isOnboarding: boolean;
 }
 
 function OpenRouterModalInternals({
   existingLlmProvider,
-  isOnboarding,
 }: OpenRouterModalInternalsProps) {
   const t = useTranslations("admin.languageModels.modals");
   const formikProps = useFormikContext<OpenRouterModalValues>();
 
-  const isFetchDisabled =
-    !formikProps.values.api_base || !formikProps.values.api_key;
+  const canFetch =
+    !!formikProps.values.api_base && !!formikProps.values.api_key;
 
-  const handleFetchModels = async () => {
-    const { models: fetched, error } = await fetchOpenRouterModels({
+  const handleFetchModels = async (signal: AbortSignal) => {
+    const { models, error } = await fetchOpenRouterModels({
       api_base: formikProps.values.api_base,
       api_key: formikProps.values.api_key,
       provider_id: existingLlmProvider?.id ?? undefined,
+      signal,
     });
     if (error) {
       throw new Error(error);
     }
-    formikProps.setValues(withFetchedModels(fetched));
+    return models;
   };
 
   return (
@@ -71,25 +69,17 @@ function OpenRouterModalInternals({
 
       <APIKeyField providerName="OpenRouter" />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <DisplayNameField />
-        </>
-      )}
+      <InputDivider />
+      <DisplayNameField />
 
       <InputDivider />
       <ModelSelectionField
-        shouldShowAutoUpdateToggle
-        onRefetch={isFetchDisabled ? undefined : handleFetchModels}
+        shouldShowAutoUpdateToggle={false}
+        onRefetch={canFetch ? handleFetchModels : undefined}
       />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <ModelAccessField />
-        </>
-      )}
+      <InputDivider />
+      <ModelAccessField />
     </>
   );
 }
@@ -109,11 +99,7 @@ export default function OpenRouterModal({
   const onClose = () => onOpenChange?.(false);
 
   const initialValues: OpenRouterModalValues = {
-    ...useInitialValues(
-      isOnboarding,
-      LLMProviderName.OPENROUTER,
-      existingLlmProvider
-    ),
+    ...useInitialValues(LLMProviderName.OPENROUTER, existingLlmProvider),
     api_base: existingLlmProvider?.api_base ?? DEFAULT_API_BASE,
   } as OpenRouterModalValues;
 
@@ -150,20 +136,12 @@ export default function OpenRouterModal({
               await onSuccess();
             } else {
               await refreshLlmProviderCaches(mutate);
-              toast.success(
-                existingLlmProvider
-                  ? t("toasts.providerUpdated")
-                  : t("toasts.providerEnabled")
-              );
             }
           },
         });
       }}
     >
-      <OpenRouterModalInternals
-        existingLlmProvider={existingLlmProvider}
-        isOnboarding={isOnboarding}
-      />
+      <OpenRouterModalInternals existingLlmProvider={existingLlmProvider} />
     </ModalWrapper>
   );
 }

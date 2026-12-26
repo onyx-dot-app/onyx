@@ -71,10 +71,10 @@ function FileLineItem({
   return (
     <Hoverable.Root group="FileLineItem">
       <LineItemButton
+        font="main-ui-action"
         presentational
         selectVariant="select-heavy"
         interaction={highlighted ? "hover" : "rest"}
-        sizePreset="main-ui"
         rounding={2}
         icon={
           showLoader
@@ -145,7 +145,6 @@ function useFilePickerItems({
         id: `file-${projectFile.id}`,
         keywords: [projectFile.name],
         onActivate: () => onPickRecent(projectFile),
-        // ArrowRight reaches the row's view control.
         onSecondary: () => onFileClick(projectFile),
         render: ({ highlighted, props }) => (
           <FileLineItem

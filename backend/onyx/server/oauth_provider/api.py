@@ -14,10 +14,9 @@ from onyx.auth.constants import (
     OAUTH_PROVIDER_SECRET_PATTERN,
 )
 from onyx.auth.permissions import has_global_permission, require_permission
-from onyx.auth.schemas import AuthBackend
 from onyx.auth.users import current_limited_user, get_jwt_strategy
 from onyx.configs import app_configs
-from onyx.configs.constants import FASTAPI_USERS_AUTH_COOKIE_NAME
+from onyx.configs.constants import FASTAPI_USERS_AUTH_COOKIE_NAME, AuthBackend
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccountType, Permission
 from onyx.db.models import User
@@ -26,6 +25,7 @@ from onyx.db.oauth_provider import (
     list_oauth_provider_grants,
     oauth_provider_owner_is_member,
     oauth_provider_owner_snapshot,
+    oauth_provider_user_at_client_limit,
     revoke_oauth_provider_grant__no_commit,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -38,8 +38,13 @@ from onyx.oauth_provider.attempts import (
     store_authorization_code,
 )
 from onyx.oauth_provider.auth import get_oauth_provider_token_info
-from onyx.oauth_provider.config import require_oauth_provider_settings
+from onyx.oauth_provider.config import (
+    oauth_client_registration,
+    oauth_url_host,
+    require_oauth_provider_settings,
+)
 from onyx.oauth_provider.models import (
+    OAuthClientRegistration,
     OAuthProviderGrantInfo,
     OAuthProviderIntrospection,
     StoredOAuthProviderCode,
@@ -49,8 +54,17 @@ from onyx.server.oauth_provider.models import (
     OAuthConsentInfo,
     OAuthConsentResult,
 )
-from onyx.server.oauth_provider.provider import OnyxOAuthProvider
+from onyx.server.oauth_provider.provider import (
+    CLIENT_LIMIT_MESSAGE,
+    OnyxOAuthProvider,
+)
 from onyx.server.settings.store import load_settings
+from onyx.utils.audit import (
+    AuditAction,
+    AuditOutcome,
+    actor_from_user,
+    emit_audit_event,
+)
 from shared_configs.configs import MULTI_TENANT
 from shared_configs.contextvars import UsageCredentialIdentity, get_current_tenant_id
 from shared_configs.enums import UsageCredentialType
@@ -170,17 +184,38 @@ async def consent_details(
             "Restart authorization after changing accounts or workspaces",
         )
     settings = await run_in_threadpool(load_settings)
-    destination = urlsplit(str(pending.params.redirect_uri))
+    registration = oauth_client_registration(pending.client_id)
+    try:
+        redirect_host = oauth_url_host(str(pending.params.redirect_uri))
+        client_id_host = (
+            oauth_url_host(pending.client_id)
+            if registration == OAuthClientRegistration.CLIENT_ID_METADATA_DOCUMENT
+            else None
+        )
+    except ValueError as error:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Client redirect changed; restart authorization",
+        ) from error
     response.headers.update(NO_STORE_HEADERS)
     return OAuthConsentInfo(
         client_name=pending.client_name,
-        redirect_origin=f"{destination.scheme}://{destination.netloc}",
+        registration=registration,
+        redirect_host=redirect_host,
+        client_id_host=client_id_host,
         account_email=user.email,
         workspace_name=settings.company_name
         or urlsplit(require_oauth_provider_settings().web_url).netloc,
         scopes=pending.params.scopes or [],
         csrf_token=binding.csrf_token,
     )
+
+
+def _at_client_limit(user_id: UUID, client_id: str) -> bool:
+    with get_session_with_current_tenant() as session:
+        return oauth_provider_user_at_client_limit(
+            session, user_id=user_id, client_id=client_id
+        )
 
 
 @router.post("/consent")
@@ -228,6 +263,10 @@ async def decide_consent(
             OnyxErrorCode.INVALID_INPUT,
             "Client redirect changed; restart authorization",
         ) from error
+    # The token exchange checks again under a lock. This check shows the user
+    # the error before the client gets a code that it cannot redeem.
+    if await run_in_threadpool(_at_client_limit, user.id, pending.client_id):
+        raise OnyxError(OnyxErrorCode.RATE_LIMITED, CLIENT_LIMIT_MESSAGE)
     code = await run_in_threadpool(
         store_authorization_code,
         StoredOAuthProviderCode(
@@ -276,5 +315,13 @@ def disconnect_client(
         session.commit()
     if not revoked:
         raise OnyxError(OnyxErrorCode.NOT_FOUND)
+    emit_audit_event(
+        AuditAction.OAUTH_GRANT_REVOKE,
+        AuditOutcome.SUCCESS,
+        actor=actor_from_user(user),
+        resource_type="oauth_grant",
+        resource_id=str(grant_id),
+        extra={"source": "user_disconnect"},
+    )
     response.headers.update(NO_STORE_HEADERS)
     return {"revoked": True}

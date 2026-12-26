@@ -1,7 +1,11 @@
-import ReactMarkdown, { type Components } from "react-markdown";
+import type { ComponentProps } from "react";
+import ReactMarkdown, {
+  type Components,
+  type ExtraProps,
+} from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
-import Link from "next/link";
+import { NavLink } from "@opal/navigation/components";
 import type { Route } from "next";
 
 import { cn } from "@opal/utils";
@@ -40,6 +44,40 @@ const ALLOWED_ELEMENTS = [
   "th",
   "td",
 ];
+
+/** A link as `CompactMarkdown` shows it: an app path or anchor goes
+ * through the router, and an `http(s)` URL opens in a new tab. */
+export function MarkdownLink({
+  children,
+  href,
+  node: _node,
+  ...props
+}: ComponentProps<"a"> & ExtraProps) {
+  if (!href) return <>{children}</>;
+  const isRelative = href.startsWith("/") || href.startsWith("#");
+  if (isRelative) {
+    return (
+      <NavLink
+        href={href as Route}
+        className="text-link hover:text-link-hover underline underline-offset-2"
+        {...props}
+      >
+        {children}
+      </NavLink>
+    );
+  }
+  const isHttp = /^https?:/i.test(href);
+  return (
+    <a
+      href={href}
+      className="text-link hover:text-link-hover underline underline-offset-2"
+      {...(isHttp ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+      {...props}
+    >
+      {children}
+    </a>
+  );
+}
 
 const DEFAULT_COMPONENTS = {
   h1: ({ node, ...props }) => (
@@ -108,32 +146,7 @@ const DEFAULT_COMPONENTS = {
     <strong className="font-semibold text-text-05" {...props} />
   ),
   em: ({ node, ...props }) => <em className="text-text-04" {...props} />,
-  a: ({ children, href, node: _node, ...props }) => {
-    if (!href) return <>{children}</>;
-    const isRelative = href.startsWith("/") || href.startsWith("#");
-    if (isRelative) {
-      return (
-        <Link
-          href={href as Route}
-          className="text-link hover:text-link-hover underline underline-offset-2"
-          {...props}
-        >
-          {children}
-        </Link>
-      );
-    }
-    const isHttp = /^https?:/i.test(href);
-    return (
-      <a
-        href={href}
-        className="text-link hover:text-link-hover underline underline-offset-2"
-        {...(isHttp ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-        {...props}
-      >
-        {children}
-      </a>
-    );
-  },
+  a: MarkdownLink,
   blockquote: ({ node, ...props }) => (
     <blockquote
       dir="auto"

@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { test } from "@tests/e2e/fixtures/base";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { TEST_ADMIN_CREDENTIALS } from "@tests/e2e/constants";
 import { AdminUsagePage } from "@tests/e2e/pages/AdminUsagePage";
@@ -12,7 +12,6 @@ test.use({ storageState: "admin_auth.json" });
 
 test.describe("admin per-user usage table", () => {
   test("usage shows per user", async ({ page }) => {
-    // 1) Accrue usage by sending a chat as the admin.
     const chat = new ChatPage(page);
     await chat.goto();
     await chat.inputBar.fill("hello there");

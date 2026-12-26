@@ -1,8 +1,9 @@
+import dataclasses
 import datetime
 from typing import Any, Dict, Optional
 
 import braintrust
-from braintrust import NOOP_SPAN
+from braintrust import NOOP_SPAN, SpanComponentsV4
 
 from onyx.llm.cost import compute_cost_cents
 from onyx.tracing.flows import IMAGE_FLOWS
@@ -57,6 +58,19 @@ def _maybe_timestamp_elapsed(
     ).total_seconds()
 
 
+def _root_span_slug(logger: braintrust.Logger, root_trace_id: str) -> str:
+    """The parent slug of a root trace's span, which another process may have
+    logged. A root trace's span and root span IDs are its trace ID."""
+    return dataclasses.replace(
+        SpanComponentsV4.from_str(logger.export()),
+        # The SDK reads the span IDs only from a slug with a row ID, which
+        # can be any value.
+        row_id=root_trace_id,
+        span_id=root_trace_id,
+        root_span_id=root_trace_id,
+    ).to_str()
+
+
 class BraintrustTracingProcessor(TracingProcessor):
     """
     `BraintrustTracingProcessor` is a `tracing.TracingProcessor` that logs traces to Braintrust.
@@ -76,6 +90,9 @@ class BraintrustTracingProcessor(TracingProcessor):
         # Traces suppressed at start. Membership decides every later callback,
         # so an incognito flag change mid-trace cannot mismatch start/end state.
         self._suppressed_traces: set[str] = set()
+        # Ended spans by trace, kept until the trace ends: a background agent's
+        # spans start under the tool call that started it, which ends first.
+        self._ended_spans: Dict[str, Dict[str, Any]] = {}
 
     def on_trace_start(self, trace: Trace) -> None:
         # Incognito turns must leave no content in external tracing, so the
@@ -93,6 +110,13 @@ class BraintrustTracingProcessor(TracingProcessor):
             self._spans[trace.trace_id] = current_context.start_span(
                 name=trace.name,
                 span_attributes={"type": "task", "name": trace.name},
+                metadata=metadata,
+            )
+        elif self._logger is not None and trace.root_trace_id is not None:
+            self._spans[trace.trace_id] = self._logger.start_span(
+                span_attributes={"type": "task", "name": trace.name},
+                span_id=trace.trace_id,
+                parent=_root_span_slug(self._logger, trace.root_trace_id),
                 metadata=metadata,
             )
         elif self._logger is not None:
@@ -115,6 +139,7 @@ class BraintrustTracingProcessor(TracingProcessor):
             self._suppressed_traces.discard(trace.trace_id)
             return
         span: Any = self._spans.pop(trace.trace_id)
+        self._ended_spans.pop(trace.trace_id, None)
         self._trace_metadata.pop(trace.trace_id, None)
         self._span_names.pop(trace.trace_id, None)
         # Get the first input and last output for this specific trace
@@ -133,10 +158,13 @@ class BraintrustTracingProcessor(TracingProcessor):
         }
 
     def _function_log_data(self, span: Span[FunctionSpanData]) -> Dict[str, Any]:
-        return {
+        data: Dict[str, Any] = {
             "input": span.span_data.input,
             "output": span.span_data.output,
         }
+        if span.span_data.metadata:
+            data["metadata"] = dict(span.span_data.metadata)
+        return data
 
     def _generation_log_data(self, span: Span[GenerationSpanData]) -> Dict[str, Any]:
         metrics = {}
@@ -211,17 +239,12 @@ class BraintrustTracingProcessor(TracingProcessor):
         if span.span_data.routed_model:
             metadata["routed_model"] = span.span_data.routed_model
 
-        # Include reasoning in metadata if present
         if span.span_data.reasoning:
             metadata["reasoning"] = span.span_data.reasoning
 
-        # Request-shaping params from record_llm_request_params: requested
-        # reasoning effort plus the kwargs actually sent to the provider.
         if span.span_data.request_params:
             metadata["request_params"] = span.span_data.request_params
 
-        # Include the full tool catalog (name, description, parameters) offered
-        # to the model on this call, if any.
         if span.span_data.tools:
             metadata["tools"] = span.span_data.tools
 
@@ -242,17 +265,26 @@ class BraintrustTracingProcessor(TracingProcessor):
         else:
             return {}
 
+    def _parent_span(self, span: Span[SpanData]) -> Any:
+        if span.parent_id is None:
+            return self._spans[span.trace_id]
+        parent = self._spans.get(span.parent_id)
+        if parent is None:
+            parent = self._ended_spans[span.trace_id][span.parent_id]
+        return parent
+
     def on_span_start(self, span: Span[SpanData]) -> None:
         if span.trace_id in self._suppressed_traces:
             return
-        parent: Any = (
-            self._spans[span.parent_id]
-            if span.parent_id is not None
-            else self._spans[span.trace_id]
-        )
+        parent = self._parent_span(span)
         trace_metadata = self._trace_metadata.get(span.trace_id)
         if isinstance(span.span_data, GenerationSpanData):
-            span_name = _generation_span_name(span)
+            flow = (span.span_data.model_config or {}).get("flow")
+            if isinstance(flow, str) and flow.strip():
+                span_name = flow
+                trace_metadata = {**(trace_metadata or {}), "flow": flow}
+            else:
+                span_name = _span_name(span)
         else:
             span_name = _span_name(span)
         span_kwargs: Dict[str, Any] = {
@@ -273,7 +305,11 @@ class BraintrustTracingProcessor(TracingProcessor):
     def on_span_end(self, span: Span[SpanData]) -> None:
         if span.trace_id in self._suppressed_traces:
             return
-        s: Any = self._spans.pop(span.span_id)
+        s: Any = self._spans[span.span_id]
+        # Kept before the removal, so a child that starts meanwhile finds it.
+        if span.trace_id in self._spans:
+            self._ended_spans.setdefault(span.trace_id, {})[span.span_id] = s
+        del self._spans[span.span_id]
         self._span_names.pop(span.span_id, None)
         event = dict(error=span.error, **self._log_data(span))
         s.log(**event)
@@ -301,14 +337,3 @@ class BraintrustTracingProcessor(TracingProcessor):
             self._logger.flush()
         else:
             braintrust.flush()
-
-
-def _generation_span_name(span: Span[SpanData]) -> str:
-    data = span.span_data
-    if isinstance(data, GenerationSpanData):
-        model_config = data.model_config
-        if isinstance(model_config, dict):
-            flow = model_config.get("flow")
-            if isinstance(flow, str) and flow.strip():
-                return flow
-    return _span_name(span)

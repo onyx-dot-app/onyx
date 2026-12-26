@@ -6,21 +6,52 @@ icon: "user-lock"
 
 ## Pin the Onyx version
 
-The chart default is `global.version: "latest"`. Set it to a release tag:
+From chart 0.16.0, each chart version runs one Onyx release, its `APP VERSION`. `global.version` is empty by default, so the chart uses that release. Pin the chart with `--version` on each `helm install` and `helm upgrade`. Then the Onyx version changes only when you change the chart version:
+
+```bash
+helm search repo onyx/onyx --versions | head  # CHART VERSION and APP VERSION
+helm upgrade onyx onyx/onyx -n onyx -f values.yaml --version <chart version>
+```
+
+To run a different release than the chart, set `global.version` to a release tag:
 
 ```yaml values.yaml
 global:
-  version: "v5.0.0"  # Use the release that you tested
+  version: "v6.0.0"  # Use the release that you tested
 ```
 
-A floating `latest` tag is risky:
+Charts before 0.16.0 use `global.version: "latest"` by default. On those charts, set `global.version` to a release tag, or upgrade to chart 0.16.0 or later. If your values set `latest`, upgrade the chart first, then remove the key, or set a release tag. A floating `latest` tag is risky:
 
 - A new pod can pull a newer image than the pods that already run. This occurs on scale-up, node drain, or reschedule.
 - The API server runs database migrations when it starts. One new pod can change the schema under older pods.
 - A Helm rollback does not revert the database schema.
 
-With a pinned tag, an upgrade occurs only when you change `global.version`. For release notes,
-see the [Changelog](/changelog).
+With a pinned chart or tag, an upgrade occurs only when you change it. For release notes, see the [Changelog](/changelog).
+
+## Replace the bundled ingress controller
+
+Kubernetes [retired Ingress NGINX](https://kubernetes.io/blog/2026/03/30/kubernetes-v1-36-sneak-peek/). The bundled controller no longer receives security updates. Set up a supported ingress controller before you [turn off the bundled controller](/deployment/production/external_services#per-service-notes).
+
+Until you replace the bundled controller, keep HTTP/2 disabled to mitigate CVE-2026-123007 and CVE-2026-123633. Chart version 0.9.54 disables HTTP/2 by default. Set the value explicitly if you upgrade with `--reuse-values`:
+
+```yaml values.yaml
+nginx:
+  controller:
+    config:
+      use-http2: "false"
+```
+
+Disabling HTTP/2 does not update the controller image or fix other NGINX vulnerabilities.
+
+After the upgrade, check that the controller pods restarted. If `nginx.controller.updateStrategy.type` is `OnDelete` for a DaemonSet, delete the old controller pods one at a time. Wait for each replacement pod to be ready before you delete the next one.
+
+In all other cases, run this command if the pods did not restart:
+
+```bash
+kubectl rollout restart "deployment/<controller-name>" -n "<namespace>"
+```
+
+If `nginx.controller.kind` is `DaemonSet`, use `daemonset/<controller-name>` instead. Wait for the new pods to be ready.
 
 ## Credentials
 
@@ -31,14 +62,15 @@ Every section under `auth` accepts `existingSecret`. The chart then reads from y
 | `auth.postgresql` | `username`, `password` | The default password is `postgres`. Replace it. |
 | `auth.redis` | `redis_password` | The default password is `password`. Replace it. |
 | `auth.objectstorage` | `s3_aws_access_key_id`, `s3_aws_secret_access_key` | The object store uses this pair as its admin keys. |
-| `auth.opensearch` | `opensearch_admin_username`, `opensearch_admin_password` | |
+| `auth.opensearch` | `opensearch_admin_username`, `opensearch_admin_password` |  |
 | `auth.userauth` | `user_auth_secret` | Signs password-reset tokens and login state. Onyx does not start without it. |
 | `auth.metricsAuth` | `metrics_auth_token` | Protects `/metrics` on the API and MCP servers. |
 | `auth.smtp` | `smtp_pass` | Off by default. |
 
+From chart 0.17.0, the chart gives these credentials only to the backend pods, not to the web server or the model servers. If a custom image needs one, set it in the `extraEnv` of the component. `extraEnvFromSecret` is different: the web server gets every key of the Secret that you name there.
+
 <Warning>
-  Set the bundled service passwords before the first install.
-  The bundled OpenSearch reads its admin password only when it first starts, so a later change does not rotate it.
+  Set the bundled service passwords before the first install. The bundled OpenSearch reads its admin password only when it first starts, so a later change does not rotate it.
 </Warning>
 
 Create a Secret, then point the chart at it:
@@ -55,10 +87,19 @@ auth:
     existingSecret: "onyx-postgres"
 ```
 
+The bundled Redis, OpenSearch and MinIO do not read `existingSecret`. They look for a Secret with the default name. To use another name, also set it for the service:
+
+| Default name | Setting for another name |
+| --- | --- |
+| `onyx-redis` | `redis.redisStandalone.redisSecret.secretName` |
+| `onyx-objectstorage` | `minio.existingSecret` |
+| `onyx-opensearch` | The Secret name in `opensearch.extraEnvs` |
+
+The bundled MinIO also needs the keys `rootUser` and `rootPassword`, with the same values as `s3_aws_access_key_id` and `s3_aws_secret_access_key`.
+
 ### External Secrets Operator
 
-If you use [External Secrets Operator](https://external-secrets.io/), the chart can create one `ExternalSecret`.
-You must install the operator and a `SecretStore` or `ClusterSecretStore` first.
+If you use [External Secrets Operator](https://external-secrets.io/), the chart can create one `ExternalSecret`. You must install the operator and a `SecretStore` or `ClusterSecretStore` first.
 
 ```yaml values.yaml
 externalSecret:
@@ -69,7 +110,7 @@ externalSecret:
     name: aws-secrets-manager
     kind: ClusterSecretStore
 
-# Also inject every key of the Secret as an environment variable in backend pods.
+# Also inject every key of the Secret as an environment variable in the backend and web server pods.
 # Use this for secrets that you would otherwise put in configMap.
 extraEnvFromSecret: "onyx-app-secrets"
 
@@ -82,6 +123,21 @@ auth:
 ```
 
 The upstream secret must contain every key that the `auth.*.secretKeys` maps expect.
+
+## Service account tokens
+
+From chart 0.18.0, these pods get no Kubernetes service account token, because they do not call the Kubernetes API: web server, model servers, Celery beat, MCP server, webhook server, Discord bot and the bundled object store.
+
+Workload identity on AWS, Google Cloud and Azure continues to work. It does not use this token.
+
+If you set `podAnnotations` on one of these components, the chart leaves the token setting to the service account, because a secret injector such as the Vault agent can need the token. To control the token yourself, set `automountServiceAccountToken` on the component:
+
+```yaml values.yaml
+webserver:
+  automountServiceAccountToken: true  # A sidecar on this pod uses the token
+```
+
+The keys are `webserver`, `inferenceCapability`, `indexCapability`, `celery_beat`, `mcpServer`, `webhookServer`, `discordbot` and `objectStore`.
 
 ## Security contexts
 
@@ -111,8 +167,7 @@ Apply the same settings to the other components in the table.
 
 ### Run as non-root
 
-The backend image (`onyx-backend`) contains an `onyx` user with UID 1001, but the image does not select it.
-Without an override, the API server, Celery workers, bots, and MCP server run as root.
+The backend image (`onyx-backend`) contains an `onyx` user with UID 1001, but the image does not select it. Without an override, the API server, Celery workers, bots, and MCP server run as root.
 
 To run as non-root, set the user in the pod and container security contexts:
 
@@ -143,34 +198,31 @@ celery_shared:
 
 ## Service accounts
 
-Onyx pods use the `default` ServiceAccount of the namespace. To change this, set `serviceAccount.create` to `true`,
-or set `serviceAccount.name`.
+Onyx pods use the `default` ServiceAccount of the namespace. To change this, set `serviceAccount.create` to `true`, or set `serviceAccount.name`.
 
-- With [Craft](/deployment/local/craft_kubernetes), the API server and the Scheduled Task worker use their
-  ServiceAccount token to manage sandbox pods. Keep `serviceAccount.automount: true`.
-- Without Craft, Onyx pods do not call the Kubernetes API. You can create a dedicated ServiceAccount without a token:
+- With [chat sandbox pods](/deployment/local/kubernetes#chat-sandboxes) (on by default in Onyx v6 and later), the API server and the Celery workers use their ServiceAccount token to manage the pods. Keep `serviceAccount.automount: true`.
+- Without chat sandbox pods (`harnessSandbox.enabled: false`, or `craft.sandboxRuntime: off`), the API server and the Celery workers do not call the Kubernetes API, unless `logExport.kubernetes.enabled` is `true`. Then the API server reads pod logs and events for the log export, and it needs its token. If both are off, you can create a dedicated ServiceAccount without a token. The sandbox proxy, which runs with Firecracker or with sandbox pods, uses its own ServiceAccount (`sandboxProxy.serviceAccount`), so this setting does not change it:
 
 ```yaml values.yaml
-# Only when Craft is off
+# Only when chat sandbox pods and Kubernetes log export are off
 serviceAccount:
   create: true
   automount: false
 ```
 
-Code Interpreter has its own ServiceAccount. It needs its token to create executor pods.
-
 ## Other defaults to keep
 
-- `/metrics` returns `401` until you set `auth.metricsAuth`. Do not set `configMap.DISABLE_METRICS_AUTH` on a
-  network that users can reach.
+- `/metrics` returns `401` until you set `auth.metricsAuth`. Do not set `configMap.DISABLE_METRICS_AUTH` on a network that users can reach.
 - The API docs (`/docs`, `/openapi.json`) are off. Do not set `configMap.ENABLE_PUBLIC_DOCS` unless you need them.
 
 ## Network policies
 
 The chart does not create NetworkPolicies for Onyx pods. It creates policies only for sandboxes:
 
-- Code Interpreter executor pods get a policy that denies all egress.
-- Craft sandbox pods can reach only DNS and the sandbox proxy.
+- Chat sandbox pods can reach only DNS and the sandbox proxy.
+- Only the API server and the Celery workers that manage sandboxes can reach the daemon port of chat sandbox pods.
+
+The sandbox proxy blocks the hosts in `WEB_DOMAIN` and `WEBHOOK_PUBLIC_URL` by name and IP address. A site that shares an IP address with either host is also blocked. The proxy caches the addresses for 30 seconds. If a refresh fails, the proxy keeps the last addresses that resolved. If it has never resolved both hosts, it blocks all outbound connections except to the Onyx API server.
 
 The example below applies default deny to the Onyx namespace and then allows the traffic that Onyx needs.
 
@@ -178,13 +230,10 @@ The example below applies default deny to the Onyx namespace and then allows the
   This is an example, not a tested policy. Change it for your cluster before you apply it:
 
   - Your CNI must enforce NetworkPolicies.
-  - Change namespace names, the ingress controller namespace, and the Kubernetes API address.
+  - Change namespace names and the ingress controller namespace.
   - If you use external services, allow their ports (for example, `5432` and `6379`).
-  - The example does not cover Craft. Craft needs more rules.
+  - The example does not cover chat sandbox pods. They need more rules.
 </Warning>
-
-Each allow policy excludes Code Interpreter executor pods with the `component` selector. NetworkPolicies add together,
-so an allow rule that selects executor pods gives user code network access.
 
 ```yaml onyx-network-policies.yaml
 # 1. Deny all traffic by default.
@@ -204,11 +253,7 @@ metadata:
   name: allow-namespace-and-dns
   namespace: onyx
 spec:
-  podSelector:
-    matchExpressions:
-      - key: component
-        operator: NotIn
-        values: [executor, session]
+  podSelector: {}
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
@@ -234,11 +279,7 @@ metadata:
   name: allow-ingress-controller
   namespace: onyx
 spec:
-  podSelector:
-    matchExpressions:
-      - key: component
-        operator: NotIn
-        values: [executor, session]
+  podSelector: {}
   policyTypes: [Ingress]
   ingress:
     - from:
@@ -254,11 +295,7 @@ metadata:
   name: allow-https-egress
   namespace: onyx
 spec:
-  podSelector:
-    matchExpressions:
-      - key: component
-        operator: NotIn
-        values: [executor, session]
+  podSelector: {}
   policyTypes: [Egress]
   egress:
     - to:
@@ -267,32 +304,6 @@ spec:
             except: [169.254.169.254/32]
       ports:
         - { protocol: TCP, port: 443 }
----
-# 5. Allow Code Interpreter to reach the Kubernetes API to create executor pods.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: allow-code-interpreter-kube-api
-  namespace: onyx
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: code-interpreter
-    matchExpressions:
-      - key: component
-        operator: NotIn
-        values: [executor, session]
-  policyTypes: [Egress]
-  egress:
-    - to:
-        - ipBlock:
-            cidr: 10.0.0.1/32  # Your Kubernetes API server address
-      ports:
-        - { protocol: TCP, port: 443 }
 ```
 
-To find the Kubernetes API address, run `kubectl get endpoints kubernetes -n default`. Some clusters use port `6443`.
-
-Policy 3 assumes an ingress controller in the `ingress-nginx` namespace. The bundled NGINX (`nginx.enabled` is `true`)
-runs in the Onyx namespace and receives traffic from the load balancer. In that case,
-change policy 3 to allow the load balancer or node addresses.
+Policy 3 assumes an ingress controller in the `ingress-nginx` namespace. The bundled NGINX (`nginx.enabled` is `true`) runs in the Onyx namespace and receives traffic from the load balancer. In that case, change policy 3 to allow the load balancer or node addresses.

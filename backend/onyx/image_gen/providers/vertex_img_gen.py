@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
-from datetime import datetime
+import time
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
@@ -21,6 +21,7 @@ from onyx.llm.well_known_providers.constants import (
     VERTEX_LOCATION_KWARG,
     VERTEX_PROJECT_KWARG,
 )
+from onyx.natural_language_processing.vertex_auth import validate_vertex_credentials
 from onyx.tracing.flows import LLMFlow
 from onyx.tracing.llm_utils import traced_llm_call
 
@@ -31,7 +32,6 @@ VERTEX_SCOPES = ["https://www.googleapis.com/auth/cloud-platform"]
 
 
 class VertexCredentials(BaseModel):
-    # None when authenticating via Workload Identity (ambient GKE credentials).
     vertex_credentials: str | None
     vertex_location: str
     project_id: str
@@ -76,7 +76,6 @@ class VertexImageGenerationProvider(ImageGenerationProvider):
 
     @property
     def max_reference_images(self) -> int:
-        # Gemini image editing supports up to 14 input images.
         return 14
 
     def generate_image(
@@ -218,7 +217,7 @@ class VertexImageGenerationProvider(ImageGenerationProvider):
             raise RuntimeError("No image data returned from Vertex AI.")
 
         return ImageResponse(
-            created=int(datetime.now().timestamp()),
+            created=int(time.time()),
             data=generated_data,
         )
 
@@ -275,6 +274,10 @@ def _parse_to_vertex_credentials(
         raise ImageProviderCredentialsError(
             "Vertex credentials must be valid JSON"
         ) from e
+    try:
+        validate_vertex_credentials(vertex_credentials)
+    except ValueError as e:
+        raise ImageProviderCredentialsError(str(e)) from e
     vertex_project = vertex_json.get("project_id")
 
     if not vertex_project:

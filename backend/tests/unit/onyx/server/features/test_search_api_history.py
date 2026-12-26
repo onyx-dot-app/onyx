@@ -4,7 +4,6 @@ import json
 from unittest.mock import MagicMock
 
 import pytest
-from sqlalchemy.orm import Session
 
 from onyx.configs.constants import MessageType
 from onyx.db.models import Tool, User
@@ -30,10 +29,12 @@ def test_search_preserves_history_and_explicit_query(
     )
     request = SearchRequest(query="current question", message_history=history)
     for name in (
+        "get_session_with_current_tenant",
         "get_default_llm",
         "get_current_search_settings",
         "get_default_document_index",
         "check_llm_cost_limit_for_provider",
+        "check_model_spend_limits",
         "load_settings",
     ):
         monkeypatch.setattr(api, name, MagicMock())
@@ -59,9 +60,7 @@ def test_search_preserves_history_and_explicit_query(
     factory = MagicMock(return_value=tool)
     monkeypatch.setattr(api, "SearchTool", factory)
 
-    response = api.search(
-        request, user=MagicMock(spec=User), db_session=MagicMock(spec=Session)
-    )
+    response = api.search(request, user=MagicMock(spec=User))
 
     assert factory.call_args.kwargs["include_link"] is True
     assert tool.search.call_args.args == ([request.query],)

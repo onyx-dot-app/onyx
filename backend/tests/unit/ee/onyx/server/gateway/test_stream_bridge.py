@@ -74,7 +74,7 @@ def test_disconnect_records_trailing_usage(
     ):
         worker(
             llm=llm,
-            flow=LLMFlow.CRAFT_LLM_GENERATION,
+            flow=LLMFlow.LLM_GATEWAY,
             messages=[],
             tools=None,
             tool_choice=None,
@@ -147,13 +147,10 @@ def _delta(
 
 def testmerge_tool_call_delta_single_call_across_chunks() -> None:
     buf: dict[int, ChatCompletionDeltaToolCall] = {}
-    # Chunk 1: id + name + arg fragment 1
     merge_tool_call_delta(
         buf, _delta(0, id="call_1", name="search", arguments='{"q":"')
     )
-    # Chunk 2: arg fragment 2
     merge_tool_call_delta(buf, _delta(0, arguments="hello"))
-    # Chunk 3: arg fragment 3
     merge_tool_call_delta(buf, _delta(0, arguments='"}'))
 
     finalized = finalize_tool_calls(buf)
@@ -167,7 +164,6 @@ def testmerge_tool_call_delta_single_call_across_chunks() -> None:
 
 def testmerge_tool_call_delta_multiple_calls_by_index() -> None:
     buf: dict[int, ChatCompletionDeltaToolCall] = {}
-    # Interleaved deltas across two tool calls (indices 0 and 1)
     merge_tool_call_delta(buf, _delta(0, id="call_a", name="fn_a", arguments='{"x":'))
     merge_tool_call_delta(buf, _delta(1, id="call_b", name="fn_b", arguments='{"y":'))
     merge_tool_call_delta(buf, _delta(0, arguments="1}"))
@@ -176,7 +172,6 @@ def testmerge_tool_call_delta_multiple_calls_by_index() -> None:
     finalized = finalize_tool_calls(buf)
     assert finalized is not None
     assert len(finalized) == 2
-    # Sorted by index
     assert finalized[0].id == "call_a"
     assert finalized[0].function.name == "fn_a"
     assert finalized[0].function.arguments == '{"x":1}'
@@ -203,7 +198,6 @@ def testmerge_tool_call_delta_does_not_overwrite_first_id_or_name() -> None:
 
 def testfinalize_tool_calls_skips_entries_missing_required_fields() -> None:
     buf: dict[int, ChatCompletionDeltaToolCall] = {}
-    # Complete entry
     merge_tool_call_delta(buf, _delta(0, id="call_ok", name="fn_ok", arguments="{}"))
     # Incomplete entry — never got an id or name
     merge_tool_call_delta(buf, _delta(1, arguments='{"partial":true}'))
@@ -215,3 +209,42 @@ def testfinalize_tool_calls_skips_entries_missing_required_fields() -> None:
 
 def testfinalize_tool_calls_returns_none_for_empty_buffer() -> None:
     assert finalize_tool_calls({}) is None
+
+
+def test_a_refused_stream_destination_emits_the_blocked_destination_error() -> None:
+    from onyx.utils.url import SSRFException
+
+    emit_error = MagicMock()
+    with stream_bridge._stream_worker_guard(
+        None,
+        "test",
+        stream_bridge._StreamAccumulator(),
+        label="test",
+        emit_error=emit_error,
+        out=queue.Queue(),
+        cancelled=threading.Event(),
+    ):
+        raise SSRFException("refused")
+
+    emit_error.assert_called_once_with(
+        message=stream_bridge._BLOCKED_DESTINATION_ERROR,
+        error_type="invalid_request_error",
+    )
+
+
+def test_a_name_that_does_not_resolve_is_an_upstream_error() -> None:
+    from onyx.utils.url import HostnameResolutionError
+
+    emit_error = MagicMock()
+    with stream_bridge._stream_worker_guard(
+        None,
+        "test",
+        stream_bridge._StreamAccumulator(),
+        label="test",
+        emit_error=emit_error,
+        out=queue.Queue(),
+        cancelled=threading.Event(),
+    ):
+        raise HostnameResolutionError("unknown")
+
+    assert emit_error.call_args.kwargs["error_type"] == "upstream_error"

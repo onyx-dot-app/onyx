@@ -19,8 +19,6 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/random"
 )
 
-// shotFakeAWS puts an aws on PATH that appends its arguments, space-joined,
-// as one line per call, and then runs script. It returns the call log path.
 func shotFakeAWS(t *testing.T, script string) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -36,7 +34,6 @@ func shotFakeAWS(t *testing.T, script string) string {
 	return callLog
 }
 
-// shotAWSCalls returns one entry per aws invocation.
 func shotAWSCalls(t *testing.T, callLog string) []string {
 	t.Helper()
 	data, err := os.ReadFile(callLog)
@@ -49,7 +46,6 @@ func shotAWSCalls(t *testing.T, callLog string) []string {
 	return strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 }
 
-// shotWritePNG writes a solid w x h PNG, creating parent directories.
 func shotWritePNG(t *testing.T, path string, w, h int, c color.Color) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -71,7 +67,6 @@ func shotWritePNG(t *testing.T, path string, w, h int, c color.Color) {
 	}
 }
 
-// shotWriteFiles writes name -> content under root, creating directories.
 func shotWriteFiles(t *testing.T, root string, files map[string]string) {
 	t.Helper()
 	for name, content := range files {
@@ -85,8 +80,6 @@ func shotWriteFiles(t *testing.T, root string, files map[string]string) {
 	}
 }
 
-// shotGitRepo creates a git repository with files staged, and makes it the
-// working directory for the rest of the test.
 func shotGitRepo(t *testing.T, files map[string]string) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -112,8 +105,6 @@ func shotGitRepo(t *testing.T, files map[string]string) string {
 	return root
 }
 
-// shotFakeRegistry serves an in-memory registry with one random image per tag
-// under <host>/app, and returns the host and the digest of each tag's query.
 func shotFakeRegistry(t *testing.T, tags ...string) (string, map[string]string) {
 	t.Helper()
 	// Keep the Docker keychain away from the developer's real credentials.

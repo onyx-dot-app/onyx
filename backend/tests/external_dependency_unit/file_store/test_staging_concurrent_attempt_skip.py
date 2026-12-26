@@ -21,7 +21,7 @@ from onyx.db.models import ConnectorCredentialPair, IndexAttempt
 from onyx.file_store.staging import reap_prior_attempt_staged_files, stage_raw_file
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.indexing_helpers import (
-    cleanup_cc_pair,
+    cleanup_cc_pair_and_attempts,
     make_cc_pair,
 )
 
@@ -35,11 +35,7 @@ def cc_pair(
     try:
         yield pair
     finally:
-        db_session.query(IndexAttempt).filter(
-            IndexAttempt.connector_credential_pair_id == pair.id
-        ).delete(synchronize_session="fetch")
-        db_session.commit()
-        cleanup_cc_pair(db_session, pair)
+        cleanup_cc_pair_and_attempts(db_session, pair)
 
 
 def _make_attempt(
@@ -117,12 +113,10 @@ def test_sweep_skips_files_owned_by_non_terminal_attempt(
     )
     db_session.commit()
 
-    # Run the sweep as if `current` is starting up.
     deleted_count = reap_prior_attempt_staged_files(
         current_attempt_id=current.id,
         cc_pair_id=cc_pair.id,
         tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
-        db_session=db_session,
     )
 
     # Only the terminal attempt's file should have been reaped.
@@ -184,7 +178,6 @@ def test_sweep_skips_files_owned_by_not_started_attempt(
         current_attempt_id=current.id,
         cc_pair_id=cc_pair.id,
         tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
-        db_session=db_session,
     )
 
     assert deleted_count == 0
@@ -197,7 +190,6 @@ def test_sweep_skips_files_owned_by_not_started_attempt(
         get_filerecord_by_file_id_optional(file_for_not_started, db_session) is not None
     ), "NOT_STARTED attempt's staged file must NOT be reaped"
 
-    # Cleanup
     from onyx.file_store.file_store import get_default_file_store
 
     fs = get_default_file_store()
@@ -222,7 +214,6 @@ def test_sweep_reaps_orphan_with_no_owning_attempt(
         db_session, cc_pair.id, settings.id, IndexingStatus.IN_PROGRESS
     )
 
-    # Use an attempt id that doesn't correspond to any IndexAttempt row.
     orphan_attempt_id = 999_999_999
     file_for_orphan = _stage_file(
         cc_pair.id,
@@ -236,7 +227,6 @@ def test_sweep_reaps_orphan_with_no_owning_attempt(
         current_attempt_id=current.id,
         cc_pair_id=cc_pair.id,
         tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
-        db_session=db_session,
     )
 
     assert deleted_count == 1

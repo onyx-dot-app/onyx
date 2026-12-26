@@ -10,12 +10,12 @@ from onyx.evals.models import (
     EvalProvider,
     EvalToolResult,
     MultiTurnEvalResult,
+    evaluation_input,
 )
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Union type for both single and multi-turn results
 EvalResult = Union[EvalToolResult, MultiTurnEvalResult]
 
 
@@ -38,13 +38,11 @@ def tool_assertion_scorer(
     # input and expected are unused but required by Braintrust scorer signature
     _ = input, expected
 
-    # Handle multi-turn results
     if isinstance(output, MultiTurnEvalResult):
         # Calculate score based on pass rate
         if output.total_turns == 0:
             score = 1.0
         else:
-            # Score is the ratio of passed assertions
             assertions_evaluated = output.pass_count + output.fail_count
             if assertions_evaluated == 0:
                 score = 1.0  # No assertions configured
@@ -71,9 +69,7 @@ def tool_assertion_scorer(
             },
         )
 
-    # Handle single-turn results (EvalToolResult)
     if output.assertion_passed is None:
-        # No assertions configured - return passing score
         return Score(
             name="tool_assertion",
             score=1.0,
@@ -113,8 +109,8 @@ class BraintrustEvalProvider(EvalProvider):
         if data is None and remote_dataset_name is None:
             raise ValueError("Must specify either data or remote_dataset_name")
 
-        # Create a wrapper task that dispatches to the appropriate handler
         def dispatch_task(eval_input: dict[str, Any]) -> EvalResult:
+            eval_input = evaluation_input(eval_input)
             if "messages" in eval_input and multi_turn_task is not None:
                 return multi_turn_task(eval_input)
             return task(eval_input)
@@ -129,17 +125,7 @@ class BraintrustEvalProvider(EvalProvider):
             if data:
                 eval_data = [
                     EvalCase(
-                        input={
-                            **item.get("input", {}),
-                            # Pass through per-test tool configuration (for single-turn)
-                            "force_tools": item.get("force_tools", []),
-                            "expected_tools": item.get("expected_tools", []),
-                            "require_all_tools": item.get("require_all_tools", False),
-                            # Pass through per-test model configuration
-                            "model": item.get("model"),
-                            "model_provider": item.get("model_provider"),
-                            "temperature": item.get("temperature"),
-                        },
+                        input=evaluation_input(item.get("input", {}), item),
                         expected=item.get("expected"),
                     )
                     for item in data

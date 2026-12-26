@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "@tests/e2e/fixtures/base";
 import {
   expectScreenshot,
   expectElementScreenshot,
@@ -25,8 +25,6 @@ for (const theme of THEMES) {
       await page.waitForLoadState("networkidle");
     });
 
-    // ── Full-page screenshot ──────────────────────────────────────────
-
     test("full page visual snapshot", async ({ page }) => {
       // Wait for the welcome greeting to ensure the page has fully rendered
       await page
@@ -38,8 +36,6 @@ for (const theme of THEMES) {
       });
     });
 
-    // ── Input bar element screenshot ──────────────────────────────────
-
     test("input bar element snapshot", async ({ page }) => {
       const inputBar = page.locator("#onyx-chat-input");
       await inputBar.waitFor({ state: "visible", timeout: 10000 });
@@ -49,8 +45,6 @@ for (const theme of THEMES) {
       });
     });
 
-    // ── Sidebar element screenshot ────────────────────────────────────
-
     test("sidebar element snapshot", async ({ page }) => {
       const sidebar = page.locator(".opal-sidebar-root__column");
       await sidebar.waitFor({ state: "visible", timeout: 10000 });
@@ -59,8 +53,6 @@ for (const theme of THEMES) {
         name: `welcome-${theme}-sidebar`,
       });
     });
-
-    // ── Content assertions ────────────────────────────────────────────
 
     test("displays greeting from default agent", async ({ page }) => {
       const greetingContainer = page.getByTestId("onyx-logo");
@@ -81,15 +73,6 @@ for (const theme of THEMES) {
     test("new session button is visible in the sidebar", async ({ page }) => {
       const newSessionBtn = page.getByTestId("AppSidebar/new-session");
       await expect(newSessionBtn).toBeVisible({ timeout: 10000 });
-    });
-
-    test.skip("send button is visible in the input bar", async ({ page }) => {
-      const sendButton = page.locator("#onyx-chat-input-send-button");
-      await expect(sendButton).toBeVisible({ timeout: 10000 });
-
-      await expectElementScreenshot(sendButton, {
-        name: `welcome-${theme}-send-button`,
-      });
     });
   });
 }

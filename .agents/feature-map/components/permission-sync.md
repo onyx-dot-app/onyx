@@ -6,7 +6,7 @@
 > in [[document-index]] pushes it into the index.
 
 **Verified against:** `a4e97fcea1` (2026-10-29)
-**Edition:** EE only, on the business tier. A CE deployment has no doc sync and
+**Edition:** EE only, on the Enterprise tier. A CE deployment has no doc sync and
 no group sync, and its documents are never narrowed below the access type that
 an admin sets.
 
@@ -34,9 +34,9 @@ an admin sets.
   wait.
 - **When it fails, access does not widen, but revocation can stall.** A failed
   doc sync leaves each document's last synced ACL. A failed group sync keeps
-  last cycle's memberships, including ones the source removed, until the next
-  group sync starts ([[#failed-group-sync-keeps-memberships]]).
-- **An admin who picks Sync for an unsupported source**, or below the business
+  every membership, including ones the source removed, until a group sync
+  succeeds ([[#failed-group-sync-keeps-memberships]]).
+- **An admin who picks Sync for an unsupported source**, or below the Enterprise
   tier, gets an error when saving the connector.
 - **A person who has never logged in** can already hold access. Doc sync and
   group sync create a `User` row for an unknown email, so access is ready when
@@ -114,16 +114,61 @@ does not overwrite a document that a perm-synced OneDrive pair indexed
 beat: check_for_external_group_sync           external_group_syncing/tasks.py
   one active cc-pair per source when the source is cc-pair agnostic
 connector_external_group_sync_generator_task -> _timed_perform_external_group_sync
-  remove_stale_external_groups                rows a previous cycle left stale
-  mark_old_external_groups_as_stale           commit at once
-  group_sync_func yields ExternalUserGroup -> upsert_external_groups (stale=False)
-  remove_stale_external_groups                rows this cycle did not confirm
+  group_sync_func yields ExternalUserGroup -> upsert_external_groups
+                                              (last_seen_attempt_id = attempt)
+                 or SyncEntityFailure     -> sync_attempt_error row
+  remove_unconfirmed_external_groups          on success only: rows with an
+                                              older or NULL last_seen_attempt_id,
+                                              in batches
 ```
+
+Google Drive group sync lists users' folders, Google groups' members and
+shared drives' members `CRAWL_WORKERS` (16) at a time
+(`ee/onyx/external_permissions/google_drive/group_sync.py`). The source API
+limiter still paces the calls. When the folder phase fails, the other running
+crawls stop at their next folder.
+
+Google Drive (per user and per Google group) and Confluence (per user) skip a
+user or group they cannot read and yield a `SyncEntityFailure` for it. Users
+and groups are skipped whole, never yielded with part of their membership. A
+failed Drive user's remaining folders are skipped, and the folders already read
+stay with the permissions read for them. A folder's list can still be short:
+`get_permissions_by_ids` keeps the pages before a 403 or 404 and yields no
+failure for it. The sweep of unconfirmed rows removes whatever was skipped. When more than
+half of the Drive users, Drive groups or Confluence listed users fail, the sync
+reports the collected failures and then fails whole. Confluence skips that cap
+while `CONFLUENCE_USE_ONYX_USERS_FOR_GROUP_SYNC` is on, since the Onyx-users
+fallback reads users the listing could not. An attempt with a failure
+row ends `COMPLETED_WITH_ERRORS`. The row write takes the attempt lease lock,
+and its message is capped like an indexing error's.
+Admins list the rows with `GET /manage/admin/cc-pair/{id}/sync-errors` and
+resolve them without retry (`ee/onyx/db/sync_attempt_error.py`). The run feed
+counts them on the sync (`failed_users`, `failed_groups`), and a settled sync
+with an open row sits under Errors until it is resolved. A newer sync does not
+supersede it, so the Errors level, the open count and the row list agree.
+`entity_kind` narrows the list to users or groups, and `order=state` lists
+open rows first, as `/errors` does.
+Its activity card shows one chip per kind, which opens that kind's rows with
+Resolve only
+(`web/src/views/admin/connectors/ConnectorDetailPage/FailedDocsPopover.tsx`).
 
 `upsert_external_groups` and `element_update_permissions` create the `User` rows
 for unknown emails (`db/users.py:batch_add_ext_perm_user_if_not_exists`). A
 group change needs no index write: chunks hold group IDs, and a user's groups
 are read at query time.
+
+**SCIM email aliases.** Synced permissions that name another address in a
+SCIM user's `emails` store the user's sign-in email instead.
+`ee/onyx/db/scim.py:fetch_scim_email_aliases` builds the map. Doc sync, group
+sync, indexing (`indexing_pipeline.index_doc_batch_prepare`) and indexed folder
+permissions (`run_docfetching.cache_and_upsert_hierarchy_nodes`) apply it before
+they write. Search needs no lookup. `ee/onyx/external_permissions/email_aliases.py`
+keeps, per pair in the KV store, the fingerprint of the map its permissions were
+last fully synced with. A doc sync whose map differs, or an indexing write with
+a different map, first marks the pair pending, and the doc sync then reads every
+element. Only a doc sync with no failed write that did not resume clears it, so
+an incremental source such as Google Drive or Gmail drops a removed address
+from unchanged documents too. Connector deletion drops the key.
 
 **Namespacing.** A raw group ID from a source becomes
 `build_ext_group_name_for_onyx(raw_id, source)`: the source prefix, lowercased.
@@ -134,7 +179,7 @@ group with the same raw ID and the domain roster.
 
 **The lease.** The open attempt row is the per-pair lock. Partial unique indexes
 allow one `NOT_STARTED` or `IN_PROGRESS` row per cc-pair for each sync kind.
-`background/celery/tasks/shared/lease_heartbeat.py:LeaseHeartbeat` renews
+`utils/lease_heartbeat.py:LeaseHeartbeat` renews
 `heartbeat_at` and the progress counts while the row is `IN_PROGRESS`. The beat
 reaper fails a row whose lease expired, and a doc sync row with no progress for
 `PERMISSION_SYNC_STALL_TIMEOUT`. A worker whose renewal finds no row, or that
@@ -171,36 +216,40 @@ runs.
    prefix, so "Engineering" in Confluence and in Jira stay apart, and it
    lowercases. An ID built by hand differs only in case or prefix. The match
    then fails closed: the user loses access, and the sync looks healthy. The
-   doc sync and group sync writes apply it for you. The indexing write
-   (`onyx/db/document.py:upsert_documents`) stores group IDs as the connector
-   gives them, so a connector that sets `external_access` during indexing must
-   namespace its group IDs itself (see `add_prefix` in
-   `ee/onyx/external_permissions/google_drive/doc_sync.py`). A change to the
+   Connectors yield bare IDs on every path, and storage always applies it: the
+   doc sync and group sync writes, the indexing write
+   (`onyx/db/document.py:upsert_documents`) and the hierarchy node writes
+   (`onyx/access/utils.py:build_ext_group_names_for_storage`). A connector or
+   access builder that applies it too stores the prefix twice. Only code that
+   reads stored IDs builds the namespaced form:
+   `backend/tests/unit/onyx/access/test_group_id_prefix_fence.py` lists that
+   code. A change to the
    namespacing needs a full doc sync and group sync, not a reindex, because the
    Postgres rows hold the old IDs.
 3. `never-widen-first` **Never clear or widen access before the new value is
    confirmed.** `ee/onyx/db/document.py:upsert_document_external_perms` commits
    per document. A doc sync that fails halfway leaves each document either
    updated or as it was. That is safe only because no step clears an ACL first.
-4. `failed-group-sync-keeps-memberships` **A failed group sync keeps revoked
-   memberships for one interval.**
-   `ee/onyx/db/external_perm.py:fetch_external_groups_for_user` does not filter
-   on `stale`. The end-of-cycle
-   `ee/onyx/db/external_perm.py:remove_stale_external_groups` runs only
-   when the cycle succeeds, so a user removed from a source group keeps that
-   group's access after a failure. The next attempt deletes the stale rows when
-   it starts, before it fetches. That delete also drops valid memberships that
-   the failed cycle did not confirm, and the user loses them until the new
-   cycle writes them again. A change to this order can widen the open window or
-   the closed one. Treat a run of `FAILED` group sync attempts as a security
-   alert, because backoff delays the next start.
+4. `failed-group-sync-keeps-memberships` **A failed group sync deletes
+   nothing.** Each row records the attempt that last confirmed it
+   (`last_seen_attempt_id`), and the ACL reads ignore that value.
+   `ee/onyx/db/external_perm.py:remove_unconfirmed_external_groups` runs only
+   after a successful cycle, and deletes the rows that the cycle did not
+   confirm. A failed cycle therefore never removes valid access, but a user
+   removed from a source group keeps that group's access until a cycle
+   succeeds. Treat a run of `FAILED` group sync attempts as a security alert.
+   No statement may touch every row of a cc-pair: a large Google Drive
+   cc-pair holds tens of millions of rows, and a role `statement_timeout`
+   stops such a statement. Mark a pair's documents for metadata sync through
+   `onyx/db/document.py:mark_documents_for_sync__no_commit`, which updates
+   them in batches.
 5. `bump-only-on-change` **Bump `last_modified` only on a real change.**
    `ee/onyx/db/document.py:upsert_document_external_perms` compares before it
    writes. An unconditional bump makes every synced document look stale to the
    metadata sync.
 6. `registry-gates-sync-choice` **A source must be in the registry before an
    admin can pick Sync.** `connectors/pairing_access.py:validate_pairing_access`
-   calls `check_if_valid_sync_source` and requires the business tier for a
+   calls `check_if_valid_sync_source` and requires the Enterprise tier for a
    perm-synced access type. The routes in `server/documents/` and the connector
    edit plan call it. A new path that sets the access type must call it too.
 7. `only-perm-synced-write-acl` **Only perm-synced pairs may write source
@@ -291,7 +340,10 @@ runs.
   widens the run feed to the whole source.
 - **Two clocks.** Doc sync, group sync and the metadata sync run on separate
   schedules. A document's group ID and that group's members can update at
-  different times.
+  different times. A group's public flag is part of each document's index
+  access, so when group sync adds or removes a public group, it marks the
+  pair's indexed documents that carry the group for metadata sync
+  (`ee/onyx/db/external_perm.py`).
 - **Group sync errors go to `BackgroundError`**, which no API reads
   ([[background-jobs]]).
 
@@ -359,7 +411,7 @@ runs.
   document at the source with user A only. After a doc sync and a metadata sync,
   A sees it and B does not. Share it with B, wait again, and B sees it. For
   groups, remove a user from a source group, make one group sync fail, and check
-  that the old access holds until the next group sync starts.
+  that the old access holds until a group sync succeeds.
 
 ## Verification
 

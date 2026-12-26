@@ -22,6 +22,7 @@ import { useChatController } from "@/hooks/useChatController";
 import { useChatSessionController } from "@/hooks/useChatSessionController";
 import { useLiveAgent } from "@/hooks/useLiveAgent";
 import { useComposerDraft } from "@/hooks/useComposerDraft";
+import { WidgetSendContext } from "@/components/chat/widgets/WidgetSendContext";
 import {
   ComposerToolsProvider,
   useComposerToolsState,
@@ -59,7 +60,6 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
     ? sessions.find((chatSession) => chatSession.id === sessionId)
     : undefined;
 
-  // Landing: agent from the route param. Existing session: its creation-time persona wins.
   const parsedAgentId = agentIdParam != null ? Number(agentIdParam) : NaN;
   // Only a non-negative integer id is honored; a bogus deep-link param (Infinity/float/negative)
   // falls back to the default persona.
@@ -81,6 +81,7 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
     chatState,
     submit,
     stop,
+    answersQuestions,
     isHydrating,
     conversationPersonaId,
   } = useChatController(sessionId, personaId, projectId);
@@ -95,7 +96,6 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
   // one a new session would be created with.
   const isDefaultAgent =
     (liveAgent?.id ?? selectedAgentId ?? DEFAULT_AGENT_ID) === DEFAULT_AGENT_ID;
-  // re-attaches to an in-flight run when opened cold
   useChatSessionController(sessionId);
 
   // Per-conversation draft, keyed so navigation restores it and it can't leak across the
@@ -112,8 +112,7 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
     sessionId == null || conversationPersonaKnown ? liveAgent : null;
   // Project chats are always created with the default persona (see `personaId` above), so the tool
   // controls must describe that persona — not whichever agent the sidebar happens to have selected.
-  // Otherwise the menu lists another agent's tools and a forced id from it kills the turn
-  // server-side ("Forced tool N not found in tools").
+  // The selected tool must belong to the same agent used for the request.
   const composerAgent = isProject
     ? (agents.find((candidate) => candidate.id === personaId) ?? null)
     : conversationAgent;
@@ -138,19 +137,18 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
   // Gate on hasBlockingFiles so a still-uploading file can't be sent; a starter keeps the text
   // (consumeAttachments), a send clears both.
   const sendWithAttachments = (message?: string) => {
-    if (draft.hasBlockingFiles) return;
+    if (draft.hasBlockingFiles || !composerTools.toolOptionsReady) return;
     const clearDraft =
       message == null ? draft.consume : draft.consumeAttachments;
     // Captured before the create await: picking a different agent while it is in flight must not
     // change what this session is recorded as running on.
     const sentWithAgent = composerAgent;
-    submit(
-      message ?? draft.text,
-      draft.descriptors,
-      clearDraft,
-      composerTools.resolveToolOptions(),
-      () => composerTools.notePendingSend(sentWithAgent),
-    );
+    void submit(message ?? draft.text, {
+      files: draft.descriptors,
+      onAccepted: clearDraft,
+      toolOptions: composerTools.resolveToolOptions(),
+      onCreated: () => composerTools.notePendingSend(sentWithAgent),
+    });
   };
 
   const composer = (
@@ -162,6 +160,10 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
         onStop={stop}
         chatState={chatState}
         attachments={draft}
+        answersQuestions={answersQuestions}
+        toolsReady={composerTools.toolOptionsReady}
+        toolsFailed={composerTools.toolOptionsFailed}
+        onRetryTools={composerTools.retryToolOptions}
       />
     </Animated.View>
   );
@@ -231,11 +233,26 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
             exiting={FadeOut.duration(TRANSITION_MS)}
             className="flex-1"
           >
-            <MessageList
-              key={sessionId ?? "new"}
-              messages={messages}
-              agent={liveAgent}
-            />
+            <WidgetSendContext.Provider
+              value={async (text) => {
+                if (
+                  chatState !== "input" ||
+                  answersQuestions ||
+                  !composerTools.toolOptionsReady
+                )
+                  return "refused";
+                return submit(text, {
+                  destination: "next-message",
+                  toolOptions: composerTools.resolveToolOptions(),
+                });
+              }}
+            >
+              <MessageList
+                key={sessionId ?? "new"}
+                messages={messages}
+                agent={liveAgent}
+              />
+            </WidgetSendContext.Provider>
           </Animated.View>
         )}
       </ChatScreen>

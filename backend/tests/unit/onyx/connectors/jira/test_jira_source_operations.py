@@ -1,3 +1,4 @@
+import logging
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -215,7 +216,6 @@ def test_sdk_errors_become_jira_api_errors() -> None:
 
 def test_sdk_error_messages_leave_out_the_request_headers() -> None:
     client = _mock_jira_client()
-    # The SDK reads the request's headers like a response's.
     request = requests.Response()
     request.headers["Authorization"] = "Basic dXNlcjpzZWNyZXQtdG9rZW4="
     response = requests.Response()
@@ -291,7 +291,7 @@ def test_credential_selects_the_api_family(
 def test_scoped_api_url_keeps_a_non_json_answer_apart(
     monkeypatch: pytest.MonkeyPatch, error: Exception, expected: type[Exception]
 ) -> None:
-    def fail(_url: str, _product: str) -> str:
+    def fail(_url: str, _product: str, _session: requests.Session) -> str:
         raise error
 
     monkeypatch.setattr(source_operations, "scoped_url", fail)
@@ -309,3 +309,22 @@ def test_scoped_api_url_keeps_a_non_json_answer_apart(
 
     with pytest.raises(expected):
         gateway._api_url()
+
+
+def test_bulk_fetch_logs_the_issues_it_did_not_return(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    client = _mock_jira_client()
+    resp = MagicMock()
+    resp.json.return_value = {
+        "issues": [_make_raw_issue("1")],
+        "issueErrors": [{"id": "3", "errorMessage": "Issue does not exist"}],
+    }
+    client._session.post.return_value = resp
+
+    with caplog.at_level(logging.WARNING):
+        result = _gateway(client).bulk_fetch_issues(issue_ids=["1", "2", "3"])
+
+    assert [issue["id"] for issue in result] == ["1"]
+    assert "Issue does not exist" in caplog.text
+    assert "skipped ids: ['2', '3']" in caplog.text

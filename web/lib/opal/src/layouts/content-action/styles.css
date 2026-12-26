@@ -20,22 +20,59 @@
   @apply flex shrink-0 items-stretch;
 }
 
-/* Form-input rows: the control grows to fill the row, capped at the input
-   column max. The child input keeps its own min-width floor. */
 .opal-content-action-right[data-fill] {
   @apply flex-1 min-w-0;
   max-width: var(--block-width-form-input-column-max);
 }
 
-/* Responsive form-input rows: on desktop, the control column grows to the
-   input column max instead of hugging its content. The responsive branch
-   hands the control to ContentMd's stacked grid, so this widens that grid's
-   control column. 724px is ContentMd's desktop breakpoint. */
+.opal-content-action-responsive {
+  display: grid;
+  gap: 0.25rem;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "title"
+    "control"
+    "description";
+}
+
+.opal-content-action-responsive-title {
+  grid-area: title;
+  min-width: 0;
+}
+
+.opal-content-action-responsive-control {
+  grid-area: control;
+  @apply w-full;
+}
+
+.opal-content-action-responsive-description {
+  grid-area: description;
+  min-width: 0;
+}
+
 @media (min-width: 724px) {
-  /* `> *` skips the wrapper `Content` puts around `ContentMd`. */
-  .opal-content-action-responsive[data-fill]
-    > *
-    > .opal-content-md[data-stacked] {
+  .opal-content-action-responsive {
+    row-gap: 0;
+    column-gap: 1rem;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "title       control"
+      "description control";
+  }
+
+  .opal-content-action-responsive-control {
+    min-width: 12rem;
+  }
+
+  .opal-content-action-responsive-description[data-indent] {
+    padding-inline-start: calc(1lh + 0.25rem);
+  }
+
+  .opal-content-action-responsive-description[data-indent][data-flush] {
+    padding-inline-start: 1lh;
+  }
+
+  .opal-content-action-responsive[data-fill] {
     grid-template-columns:
       minmax(0, 1fr)
       minmax(12rem, var(--block-width-form-input-column-max));

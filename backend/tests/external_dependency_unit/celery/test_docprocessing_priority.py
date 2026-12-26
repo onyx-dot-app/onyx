@@ -16,13 +16,10 @@ from sqlalchemy.orm import Session
 
 from onyx.background.indexing.run_docfetching import connector_document_extraction
 from onyx.configs.constants import (
-    DocumentSource,
     OnyxCeleryPriority,
     OnyxCeleryQueues,
 )
-from onyx.connectors.models import InputType
 from onyx.db.enums import (
-    AccessType,
     ConnectorCredentialPairStatus,
     IndexingStatus,
     IndexModelStatus,
@@ -35,77 +32,12 @@ from onyx.db.models import (
     SearchSettings,
 )
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
-
-
-def _create_test_connector(db_session: Session, name: str) -> Connector:
-    """Create a test connector with all required fields."""
-    connector = Connector(
-        name=name,
-        source=DocumentSource.FILE,
-        input_type=InputType.LOAD_STATE,
-        connector_specific_config={},
-        refresh_freq=3600,
-    )
-    db_session.add(connector)
-    db_session.commit()
-    db_session.refresh(connector)
-    return connector
-
-
-def _create_test_credential(db_session: Session) -> Credential:
-    """Create a test credential with all required fields."""
-    credential = Credential(
-        name=f"test_credential_{uuid4().hex[:8]}",
-        source=DocumentSource.FILE,
-        credential_json={},
-        admin_public=True,
-    )
-    db_session.add(credential)
-    db_session.commit()
-    db_session.refresh(credential)
-    return credential
-
-
-def _create_test_cc_pair(
-    db_session: Session,
-    connector: Connector,
-    credential: Credential,
-    status: ConnectorCredentialPairStatus,
-    name: str,
-    last_successful_index_time: datetime | None = None,
-) -> ConnectorCredentialPair:
-    """Create a connector credential pair with the specified status."""
-    cc_pair = ConnectorCredentialPair(
-        name=name,
-        connector_id=connector.id,
-        credential_id=credential.id,
-        status=status,
-        access_type=AccessType.PUBLIC,
-        last_successful_index_time=last_successful_index_time,
-    )
-    db_session.add(cc_pair)
-    db_session.commit()
-    db_session.refresh(cc_pair)
-    return cc_pair
-
-
-def _create_test_search_settings(
-    db_session: Session, index_name: str
-) -> SearchSettings:
-    """Create test search settings with all required fields."""
-    search_settings = SearchSettings(
-        model_name="test-model",
-        model_dim=768,
-        normalize=True,
-        query_prefix="",
-        passage_prefix="",
-        status=IndexModelStatus.PRESENT,
-        index_name=index_name,
-    )
-    db_session.add(search_settings)
-    db_session.commit()
-    db_session.refresh(search_settings)
-    return search_settings
+from tests.external_dependency_unit.celery.db_helpers import (
+    create_test_cc_pair,
+    create_test_connector,
+    create_test_credential,
+    create_test_search_settings,
+)
 
 
 def _create_test_index_attempt(
@@ -141,7 +73,6 @@ class TestDocprocessingPriorityInDocumentExtraction:
         [
             # First-time indexing (no last_successful_index_time) should get HIGH priority
             (False, OnyxCeleryPriority.HIGH),
-            # Re-indexing (has last_successful_index_time) should get MEDIUM priority
             (True, OnyxCeleryPriority.MEDIUM),
         ],
     )
@@ -163,12 +94,12 @@ class TestDocprocessingPriorityInDocumentExtraction:
     @patch("onyx.background.indexing.run_docfetching.get_redis_client")
     @patch("onyx.background.indexing.run_docfetching.ensure_source_node_exists")
     @patch("onyx.background.indexing.run_docfetching.get_source_node_id_from_cache")
-    @patch("onyx.background.indexing.run_docfetching.get_node_id_from_raw_id")
+    @patch("onyx.background.indexing.run_docfetching.resolve_parent_node_ids")
     @patch("onyx.background.indexing.run_docfetching.cache_hierarchy_nodes_batch")
     def test_docprocessing_priority_based_on_last_successful_index_time(
         self,
         mock_cache_hierarchy_nodes_batch: MagicMock,  # noqa: ARG002
-        mock_get_node_id_from_raw_id: MagicMock,
+        mock_resolve_parent_node_ids: MagicMock,
         mock_get_source_node_id_from_cache: MagicMock,
         mock_ensure_source_node_exists: MagicMock,
         mock_get_redis_client: MagicMock,
@@ -196,17 +127,15 @@ class TestDocprocessingPriorityInDocumentExtraction:
         """
         unique_suffix = uuid4().hex[:8]
 
-        # Determine last_successful_index_time based on the test case
         last_successful_index_time = (
             datetime.now(timezone.utc) if has_successful_index else None
         )
 
-        # Create real database objects
-        connector = _create_test_connector(
+        connector = create_test_connector(
             db_session, f"test_connector_docproc_{has_successful_index}_{unique_suffix}"
         )
-        credential = _create_test_credential(db_session)
-        cc_pair = _create_test_cc_pair(
+        credential = create_test_credential(db_session)
+        cc_pair = create_test_cc_pair(
             db_session,
             connector,
             credential,
@@ -214,7 +143,7 @@ class TestDocprocessingPriorityInDocumentExtraction:
             name=f"test_cc_pair_docproc_{has_successful_index}_{unique_suffix}",
             last_successful_index_time=last_successful_index_time,
         )
-        search_settings = _create_test_search_settings(
+        search_settings = create_test_search_settings(
             db_session, f"test_index_docproc_{unique_suffix}"
         )
         index_attempt = _create_test_index_attempt(
@@ -222,7 +151,6 @@ class TestDocprocessingPriorityInDocumentExtraction:
         )
 
         try:
-            # Setup mocks
             mock_batch_storage = MagicMock()
             mock_get_batch_storage.return_value = mock_batch_storage
 
@@ -240,33 +168,22 @@ class TestDocprocessingPriorityInDocumentExtraction:
             mock_redis_client.expire.return_value = True
             mock_get_redis_client.return_value = mock_redis_client
 
-            # Mock hierarchy/cache functions
-            mock_ensure_source_node_exists.return_value = 1  # Return a valid node ID
-            mock_get_source_node_id_from_cache.return_value = (
-                1  # Return a valid source node ID
-            )
-            mock_get_node_id_from_raw_id.return_value = (
-                None,
-                False,
-            )  # (node_id, found)
+            mock_ensure_source_node_exists.return_value = 1
+            mock_get_source_node_id_from_cache.return_value = 1
+            mock_resolve_parent_node_ids.return_value = {}
             # cache_hierarchy_nodes_batch doesn't need a return value (returns None)
 
-            # Create checkpoint mocks - initial checkpoint has_more=True, final has_more=False
             mock_initial_checkpoint = MagicMock(has_more=True)
             mock_final_checkpoint = MagicMock(has_more=False)
 
-            # get_latest_valid_checkpoint returns (checkpoint, resuming_from_checkpoint)
             mock_get_latest_valid_checkpoint.return_value = (
                 mock_initial_checkpoint,
                 False,
             )
 
-            # Create a mock connector runner that yields one document batch
             mock_connector = MagicMock()
             mock_connector_runner = MagicMock()
             mock_connector_runner.connector = mock_connector
-            # The connector runner yields (document_batch, hierarchy_nodes, failure, next_checkpoint)
-            # We provide one batch of documents to trigger a send_task call
             mock_doc = MagicMock()
             mock_doc.to_short_descriptor.return_value = "test_doc"
             mock_doc.sections = []
@@ -281,11 +198,9 @@ class TestDocprocessingPriorityInDocumentExtraction:
             mock_get_recent_completed_attempts.return_value = iter([])
             mock_get_last_successful_attempt_poll_range_end.return_value = 0
 
-            # Mock celery app to capture task submission
             mock_celery_app = MagicMock()
             mock_celery_app.send_task.return_value = MagicMock()
 
-            # Call the function
             connector_document_extraction(
                 app=mock_celery_app,
                 index_attempt_id=index_attempt.id,
@@ -295,7 +210,6 @@ class TestDocprocessingPriorityInDocumentExtraction:
                 callback=None,
             )
 
-            # Verify send_task was called with the expected priority for docprocessing
             assert mock_celery_app.send_task.called, "send_task should have been called"
             call_kwargs = mock_celery_app.send_task.call_args
             actual_priority = call_kwargs.kwargs["priority"]
@@ -346,11 +260,11 @@ class TestDocprocessingPriorityInDocumentExtraction:
 @patch("onyx.background.indexing.run_docfetching.get_redis_client")
 @patch("onyx.background.indexing.run_docfetching.ensure_source_node_exists")
 @patch("onyx.background.indexing.run_docfetching.get_source_node_id_from_cache")
-@patch("onyx.background.indexing.run_docfetching.get_node_id_from_raw_id")
+@patch("onyx.background.indexing.run_docfetching.resolve_parent_node_ids")
 @patch("onyx.background.indexing.run_docfetching.cache_hierarchy_nodes_batch")
 def test_running_future_attempt_gets_boost_when_reindex_finalizes(
     mock_cache_hierarchy_nodes_batch: MagicMock,  # noqa: ARG001
-    mock_get_node_id_from_raw_id: MagicMock,
+    mock_resolve_parent_node_ids: MagicMock,
     mock_get_source_node_id_from_cache: MagicMock,
     mock_ensure_source_node_exists: MagicMock,
     mock_get_redis_client: MagicMock,
@@ -369,11 +283,9 @@ def test_running_future_attempt_gets_boost_when_reindex_finalizes(
     first batches at MEDIUM. Once the re-check sees the reindex finalizing, every
     later batch goes out HIGH, and the attempt stops re-checking."""
     unique_suffix = uuid4().hex[:8]
-    connector = _create_test_connector(
-        db_session, f"test_connector_fin_{unique_suffix}"
-    )
-    credential = _create_test_credential(db_session)
-    cc_pair = _create_test_cc_pair(
+    connector = create_test_connector(db_session, f"test_connector_fin_{unique_suffix}")
+    credential = create_test_credential(db_session)
+    cc_pair = create_test_cc_pair(
         db_session,
         connector,
         credential,
@@ -381,7 +293,7 @@ def test_running_future_attempt_gets_boost_when_reindex_finalizes(
         name=f"test_cc_pair_fin_{unique_suffix}",
         last_successful_index_time=datetime.now(timezone.utc),
     )
-    search_settings = _create_test_search_settings(
+    search_settings = create_test_search_settings(
         db_session, f"test_index_fin_{unique_suffix}"
     )
     # FUTURE, so the attempt is not the primary one
@@ -398,7 +310,7 @@ def test_running_future_attempt_gets_boost_when_reindex_finalizes(
         mock_get_redis_client.return_value = mock_redis_client
         mock_ensure_source_node_exists.return_value = 1
         mock_get_source_node_id_from_cache.return_value = 1
-        mock_get_node_id_from_raw_id.return_value = (None, False)
+        mock_resolve_parent_node_ids.return_value = {}
         mock_get_latest_valid_checkpoint.return_value = (
             MagicMock(has_more=True),
             False,

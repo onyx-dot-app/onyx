@@ -12,8 +12,6 @@ from sqlalchemy.pool import QueuePool
 
 from onyx.db.engine.sql_engine import SqlEngine
 
-# SQLAlchemy sets this itself when it restores the isolation level of a
-# connection that a caller switched to AUTOCOMMIT.
 _SET_BY_SQLALCHEMY = frozenset({"transaction_isolation"})
 
 _SESSION_SETTINGS = text(
@@ -27,7 +25,6 @@ def _app_engines() -> list[Engine]:
         try:
             engines.append(get_engine())
         except RuntimeError:
-            # Not initialized in this process.
             continue
     return engines
 
@@ -40,7 +37,6 @@ def reset_leaked_session_settings() -> list[str]:
         pool = engine.pool
         if not isinstance(pool, QueuePool):
             continue
-        # Holding them all at once makes the pool hand out each idle one.
         connections: list[Connection] = []
         try:
             connections.extend(engine.connect() for _ in range(pool.checkedin()))

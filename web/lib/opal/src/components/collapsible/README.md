@@ -2,7 +2,7 @@
 
 **Import:** `import { Collapsible, type CollapsibleProps } from "@opal/components";`
 
-A section whose header opens and closes the body under it. The header is a title, description and optional tag (an Opal `ContentAction` at the `main-content` size (`main-content-emphasis` title), not overridable) with a Fold/Expand `Button` on the right; `children` is the body. The body is a `Collapsible.Content` with `paddingTop={3}` (0.75rem) under the header, inside the part that animates, so it closes with the body. The section is a preset of the composable parts below: one state, one toggle, one spacing mechanism. The body animates its height, and while closed it is `inert`, so its fields cannot take focus. No Radix.
+A section whose header opens and closes the body under it. The header is a title, description and optional tag (an Opal `Content` with a `main-content-emphasis` title by default; `font` sets another title font) with a Fold/Expand `Button` on the right; `children` is the body. The body is a `Collapsible.Content` with `paddingTop={3}` (0.75rem) under the header, inside the part that animates, so it closes with the body. The section is a preset of the composable parts below (`Collapsible.Header` and `Collapsible.Content`): one state, one toggle, one spacing mechanism. The body animates its height, and while closed it is `inert`, so its fields cannot take focus. No Radix.
 
 ## Usage
 
@@ -27,6 +27,7 @@ const [open, setOpen] = useState(false);
 | --------------- | ------------------------- | ------- | ------------------------------------------------------------ |
 | `title`         | `string \| RichStr`       | —       | Section title, in the header                                 |
 | `description`   | `string \| RichStr`       | —       | Line under the title, in the header                          |
+| `font`          | `ContentExtrasFont`       | `"main-content-emphasis"` | The title's font                             |
 | `tag`           | `TagProps`                | —       | Tag next to the title                                        |
 | `open`          | `boolean`                 | —       | Controlled open state. Pair with `onOpenChange`              |
 | `onOpenChange`  | `(open: boolean) => void` | —       | Called with the next state when the header is clicked        |
@@ -39,7 +40,18 @@ The whole header row toggles on click and drives the `Button`'s hover state. The
 
 ## Composable parts
 
-For a collapsible whose header you draw yourself (a card, a row, a custom button), use the parts instead of the section:
+For a collapsible with your own header content (an icon, another title font), use `Collapsible.Header`. [`Line`](../lines/line/README.md) builds its steps and its run card this way. It behaves like the section's header: the whole row toggles and shows the pointer, and the fold button lights up while the pointer is on the row.
+
+```tsx
+<Collapsible.Root open={open} onOpenChange={setOpen}>
+  <Collapsible.Header name={title} size="md">
+    <Content icon={SvgTerminal} title={title} font="secondary-body" />
+  </Collapsible.Header>
+  <Collapsible.Content>…body…</Collapsible.Content>
+</Collapsible.Root>
+```
+
+For a header you draw entirely yourself (a card, a custom button), use `Collapsible.Trigger`:
 
 ```tsx
 <Collapsible.Root open={open} onOpenChange={setOpen}>
@@ -54,4 +66,5 @@ For a collapsible whose header you draw yourself (a card, a row, a custom button
 | --------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Collapsible.Root`    | `open`, `onOpenChange`, `defaultOpen` (`false`), `disabled` | Holds the state; renders a `div` with `data-state`.                                                                                                                                       |
 | `Collapsible.Trigger` | `asChild`, plus `<button>` props                            | Toggles the root. Sets `aria-expanded`, `aria-controls` and `data-state` on its element.                                                                                                  |
+| `Collapsible.Header`  | `children`, `name`, `rightChildren`, `size`, `foldButton`, `foldLabel`, `hover`| A ready header row: `children` on the left, then `rightChildren` and the fold `Button` (`size`, default `Button`'s). The row toggles and shows the pointer; the button is the keyboard control, named from `name`. Clicks in `rightChildren` do not toggle. `foldButton`: `icon` (default, `SvgExpand`/`SvgFold`), `chevron` (an `internal` `FoldButton` that turns down while open) or `none` (the caller's control, in `rightChildren`). `foldLabel` gives the `icon` button a label, e.g. "3 steps", with the icon after it, as an `internal` button. `hover`: the fold button always lights up while the row is hovered; `subtle` also sets `data-hover="subtle"`, for content that darkens itself. |
 | `Collapsible.Content` | `paddingTop` (`0`), `keepMounted`                           | Opens and closes with `Fold`'s animation; drops its children once closed unless `keepMounted`. `paddingTop` (a spacing step) sits inside the animation, so it takes no room while closed. |

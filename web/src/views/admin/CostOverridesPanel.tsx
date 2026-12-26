@@ -1,18 +1,21 @@
 "use client";
 
+import type { CostOverride } from "@onyx-ai/shared/api";
+import { useNoModelsTooltip } from "@/lib/common/hooks";
 import { useState } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
 import { Form, Formik } from "formik";
 import * as Yup from "yup";
 import {
+  ContentIndent,
   ConfirmationModalLayout,
   ContentAction,
   InputHorizontal,
   Section,
   toast,
 } from "@opal/layouts";
-import { PageLoader } from "@opal/loaders";
+import { CardLoader } from "@opal/loaders";
 import {
   BasicModalFooter,
   Button,
@@ -24,9 +27,10 @@ import {
   Text,
   useCreateModal,
 } from "@opal/components";
-import { Hoverable } from "@opal/core";
+import { Disabled, Hoverable } from "@opal/core";
 import { SvgPlus, SvgSettings, SvgTrash, SvgWallet, SvgX } from "@opal/icons";
 import { escapeMarkdown, markdown } from "@opal/utils";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import type { CurrencyPrecision } from "@opal/types";
 import { SimpleModelSelector } from "@/lib/languageModels/components";
 import { getModelIcon, getProvider } from "@/lib/languageModels/utils";
@@ -37,7 +41,6 @@ import {
 } from "@/lib/languageModels/options";
 import { useAdminLanguageModels } from "@/lib/languageModels/hooks";
 import { useSettings } from "@/lib/settings/hooks";
-import * as GeneralLayouts from "@/layouts/general-layouts";
 import {
   createCostOverride,
   deleteCostOverride,
@@ -45,7 +48,11 @@ import {
   updateCostOverride,
   useCostOverrides,
 } from "@/lib/languageModels/costOverrides";
-import type { CostOverride } from "@/lib/languageModels/types";
+
+import type { ModelCapability } from "@/lib/languageModels/capabilities";
+
+/** Costs apply to every model that runs requests: chat and decision models. */
+const CHAT_AND_DECISION: readonly ModelCapability[] = ["chat", "decision"];
 
 /**
  * The provider's own name, else its brand name, as the provider cards show it.
@@ -61,7 +68,6 @@ function getOverrideProviderName(
   );
 }
 
-// Negotiated rates often go below a cent per 1M tokens ($0.075, $0.01875).
 const RATE_PRECISION: CurrencyPrecision = "unlimited";
 
 function formatRate(value: number, locale: string): string {
@@ -73,7 +79,6 @@ function formatRate(value: number, locale: string): string {
 
 // Shared add/edit modal. Mount it only while open, so each open starts from
 // fresh form state.
-
 interface OverrideFormValues {
   modelConfigId: number | null;
   inputRate: number | null;
@@ -102,10 +107,6 @@ function OverrideModal({ existing, onClose }: OverrideModalProps) {
   const { costOverrides } = useCostOverrides();
   const { hide_provider_grouping: hideProviderGrouping } = useSettings();
   const isEdit = existing !== undefined;
-  // The model list portals into the modal, inside its focus trap, so its
-  // search field can take focus.
-  const [contentEl, setContentEl] = useState<HTMLDivElement | null>(null);
-
   // A model has at most one override, so the picker offers only the models
   // without one, plus the model of the override being edited.
   const takenIds = new Set(
@@ -115,7 +116,7 @@ function OverrideModal({ existing, onClose }: OverrideModalProps) {
   );
   const providers = filterModelConfigurations(llmProviders ?? [], {
     keep: existing?.model_configuration_id ?? null,
-    includeDecisionOnly: true,
+    capabilities: CHAT_AND_DECISION,
   }).map((provider) => ({
     ...provider,
     model_configurations: provider.model_configurations.filter(
@@ -172,7 +173,7 @@ function OverrideModal({ existing, onClose }: OverrideModalProps) {
         if (!open) onClose();
       }}
     >
-      <Modal.Content width="md" ref={setContentEl}>
+      <Modal.Content width="md">
         <Formik
           initialValues={initialValues}
           validationSchema={overrideValidationSchema}
@@ -201,20 +202,18 @@ function OverrideModal({ existing, onClose }: OverrideModalProps) {
                     llmProviders,
                     existing.model_configuration_id
                   ) === null ? (
-                    // The loaded page of models does not hold this one.
                     <InputTypeIn
                       value={existing.model_display_name}
                       variant="readOnly"
                     />
                   ) : (
                     <SimpleModelSelector
-                      includeDecisionOnly
+                      capabilities={CHAT_AND_DECISION}
                       nullable={!isEdit}
                       providers={providers}
                       value={values.modelConfigId}
                       grouped={!hideProviderGrouping}
                       modelPaging={modelPaging}
-                      container={contentEl}
                       onChange={(modelConfigurationId) =>
                         void setFieldValue(
                           "modelConfigId",
@@ -301,7 +300,6 @@ function OverrideModal({ existing, onClose }: OverrideModalProps) {
 
 // One configured override, styled like the provider cards above it: the card
 // opens the edit modal, and delete asks for confirmation first.
-
 interface OverrideRowProps {
   override: CostOverride;
 }
@@ -312,7 +310,7 @@ function OverrideRow({ override }: OverrideRowProps) {
   const locale = useLocale();
   const format = useFormatter();
   const { mutate } = useSWRConfig();
-  const [editing, setEditing] = useState(false);
+  const editModal = useCreateModal();
   const deleteModal = useCreateModal();
   const providerDisplayName = getOverrideProviderName(override, providerNames);
   const rateParts = [
@@ -361,11 +359,14 @@ function OverrideRow({ override }: OverrideRowProps) {
 
   return (
     <>
-      {editing && (
-        <OverrideModal existing={override} onClose={() => setEditing(false)} />
-      )}
+      <editModal.Provider>
+        <OverrideModal
+          existing={override}
+          onClose={() => editModal.toggle(false)}
+        />
+      </editModal.Provider>
 
-      {deleteModal.isOpen && (
+      <deleteModal.Provider>
         <ConfirmationModalLayout
           icon={SvgTrash}
           title={markdown(
@@ -389,7 +390,7 @@ function OverrideRow({ override }: OverrideRowProps) {
             )}
           </Text>
         </ConfirmationModalLayout>
-      )}
+      </deleteModal.Provider>
 
       <Hoverable.Root
         group="OverrideRow"
@@ -400,17 +401,16 @@ function OverrideRow({ override }: OverrideRowProps) {
           padding={2}
           rounding={4}
           aria-label={override.model_display_name}
-          onClick={() => setEditing(true)}
+          onClick={() => editModal.toggle(true)}
         >
           <Section gap={0} alignItems="stretch" height="fit">
             <ContentAction
+              font="main-ui-action"
               icon={getModelIcon(override.provider, override.model_name)}
               title={override.model_display_name}
               description={description}
               titleMaxLines={1}
               descriptionMaxLines={1}
-              sizePreset="main-ui"
-              variant="section"
               padding={2}
               rightChildren={
                 <Section
@@ -437,29 +437,29 @@ function OverrideRow({ override }: OverrideRowProps) {
                     aria-label={t("row.editButton.ariaLabel", ariaNames)}
                     onClick={(e) => {
                       e.stopPropagation();
-                      setEditing(true);
+                      editModal.toggle(true);
                     }}
                   />
                 </Section>
               }
             />
-            {/* Lines up under the description: ContentAction padding (0.5rem) plus
-                the main-ui description indent (1.375rem). */}
-            <div className="ps-[1.875rem] pb-2">
-              <Section
-                flexDirection="row"
-                justifyContent="start"
-                alignItems="center"
-                width="fit"
-                height="fit"
-                gap={3}
-              >
-                {rateParts.map((part) => (
-                  <Text key={part} font="secondary-mono" color="text-03">
-                    {part}
-                  </Text>
-                ))}
-              </Section>
+            <div className="ps-2 pb-2">
+              <ContentIndent font="main-ui-action">
+                <Section
+                  flexDirection="row"
+                  justifyContent="start"
+                  alignItems="center"
+                  width="fit"
+                  height="fit"
+                  gap={3}
+                >
+                  {rateParts.map((part) => (
+                    <Text key={part} font="secondary-mono" color="text-03">
+                      {part}
+                    </Text>
+                  ))}
+                </Section>
+              </ContentIndent>
             </div>
           </Section>
         </SelectCard>
@@ -468,37 +468,54 @@ function OverrideRow({ override }: OverrideRowProps) {
   );
 }
 
-// Section embedded on the Language Models page.
-
 export default function CostOverridesPanel() {
   const t = useTranslations("admin.costOverrides");
+  const noModels = useNoModelsTooltip();
   const { costOverrides, isLoading, error } = useCostOverrides();
-  const [adding, setAdding] = useState(false);
+  const { llmProviders, modelPaging } = useAdminLanguageModels();
+  const takenIds = new Set(
+    (costOverrides ?? []).map((o) => o.model_configuration_id)
+  );
+  const hasModels =
+    llmProviders === undefined ||
+    modelPaging.hasMore ||
+    filterModelConfigurations(llmProviders, {
+      capabilities: CHAT_AND_DECISION,
+    }).some((provider) =>
+      provider.model_configurations.some(
+        (mc) => mc.id == null || !takenIds.has(mc.id)
+      )
+    );
+  const addModal = useCreateModal();
 
   return (
-    <GeneralLayouts.Section
-      gap={3}
-      height="fit"
-      alignItems="stretch"
-      justifyContent="start"
-    >
+    <Section gap={3} height="fit" alignItems="stretch" justifyContent="start">
       <ContentAction
+        font="main-content-emphasis"
         title={t("panel.title")}
         description={markdown(t("panel.description"))}
-        sizePreset="main-content"
-        variant="section"
+        padding={0}
+        center
         rightChildren={
-          <Button
-            icon={SvgPlus}
-            prominence="secondary"
-            onClick={() => setAdding(true)}
+          <Disabled
+            disabled={!hasModels}
+            tooltip={noModels("language")}
+            tooltipAlign="follow"
           >
-            {t("panel.addButton.label")}
-          </Button>
+            <Button
+              icon={SvgPlus}
+              prominence="secondary"
+              onClick={() => addModal.toggle(true)}
+            >
+              {t("panel.addButton.label")}
+            </Button>
+          </Disabled>
         }
       />
 
-      {adding && <OverrideModal onClose={() => setAdding(false)} />}
+      <addModal.Provider>
+        <OverrideModal onClose={() => addModal.toggle(false)} />
+      </addModal.Provider>
 
       {error ? (
         <MessageCard
@@ -507,7 +524,9 @@ export default function CostOverridesPanel() {
           title={t("panel.error.title")}
         />
       ) : isLoading ? (
-        <PageLoader />
+        // In the shape of an override row: padding 2 on the card and 2 on
+        // its content.
+        <CardLoader />
       ) : costOverrides && costOverrides.length > 0 ? (
         <div className="flex flex-col gap-2">
           {costOverrides.map((override) => (
@@ -524,6 +543,6 @@ export default function CostOverridesPanel() {
           description={t("empty.description")}
         />
       )}
-    </GeneralLayouts.Section>
+    </Section>
   );
 }

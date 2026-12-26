@@ -1,6 +1,6 @@
 name: Database Tests
 concurrency:
-  group: Database-Tests-${{ github.workflow }}-${{ github.head_ref || github.event.workflow_run.head_branch || github.run_id }}
+  group: Database-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.event.workflow_run.head_branch || github.run_id }}
   cancel-in-progress: true
 
 on:
@@ -14,6 +14,14 @@ permissions:
   contents: read
 
 jobs:
+  cancel-superseded:
+    # Keeps only the newest run for a same-repo PR (see the called workflow).
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      actions: write
+      contents: read
+    uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
+
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -36,7 +44,6 @@ jobs:
           filters: |
             db:
               - 'backend/**'
-              - 'tools/ods/**'
               - 'pyproject.toml'
               - 'deployment/docker_compose/docker-compose.yml'
               - 'deployment/docker_compose/docker-compose.dev.yml'
@@ -44,7 +51,7 @@ jobs:
               - '.github/actions/setup-python-and-install-dependencies/**'
               - '.github/actions/login-ecr-pullthrough-cache/**'
 
-  database-tests:
+  migration-tests:
     needs: changes
     if: needs.changes.outputs.db == 'true'
     runs-on:
@@ -59,6 +66,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Setup Python and Install Dependencies
         uses: ./.github/actions/setup-python-and-install-dependencies
@@ -78,17 +87,61 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d \
             relational_db
 
+      - name: Run pytest-alembic tests
+        env:
+          MIGRATION_DROP_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        working-directory: ./backend
+        run: >-
+          pytest --durations=10
+          tests/integration/tests/migrations/test_alembic_main.py
+          tests/integration/tests/migrations/test_alembic_tenants.py
+
       - name: Run Database Tests
         working-directory: ./backend
-        run: pytest tests/integration/tests/migrations/
+        run: >-
+          pytest
+          --ignore=tests/integration/tests/migrations/test_alembic_main.py
+          --ignore=tests/integration/tests/migrations/test_alembic_tenants.py
+          tests/integration/tests/migrations/
 
-  # Keeps the pull request in the merge queue while RunsOn reruns database-tests
-  # after an EC2 Spot interruption. The gate fails when database-tests fails for
+  database-tests:
+    # Branch protection requires this check name. It always runs, and it passes
+    # without tests only when `changes` reports no relevant paths.
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    needs: [changes, migration-tests]
+    if: ${{ always() }}
+    permissions: {}
+    steps:
+      - name: Check job status
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          RUN_TESTS: ${{ needs.changes.outputs.db }}
+          TESTS_RESULT: ${{ needs.migration-tests.result }}
+        run: |
+          # Fail closed if `changes` didn't succeed. Otherwise an empty RUN_TESTS
+          # would be indistinguishable from "no relevant paths changed".
+          if [ "${CHANGES_RESULT}" != "success" ]; then
+            echo "changes job did not succeed (result: ${CHANGES_RESULT})"
+            exit 1
+          fi
+          if [ "${RUN_TESTS}" = "false" ]; then
+            echo "No relevant paths changed — required check passes."
+            exit 0
+          fi
+          if [ "${TESTS_RESULT}" != "success" ]; then
+            echo "migration-tests result: ${TESTS_RESULT}"
+            exit 1
+          fi
+          echo "migration-tests passed."
+
+  # Keeps the pull request in the merge queue while RunsOn reruns migration-tests
+  # after an EC2 Spot interruption. The gate fails when migration-tests fails for
   # any other reason. Require "database-tests-gate / pass" in the main ruleset,
   # not "database-tests".
   database-tests-gate:
     if: ${{ always() && needs.changes.outputs.db == 'true' }}
-    needs: [changes, database-tests]
+    needs: [changes, migration-tests]
     permissions:
       actions: read
       checks: read

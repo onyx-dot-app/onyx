@@ -263,6 +263,64 @@ class RunCodingAgentTest(unittest.TestCase):
                 )
         popen_mock.assert_not_called()
 
+    def test_keeps_unchanged_symlinks_and_rejects_changed_ones(self) -> None:
+        package_dir = self.repo / "pkg"
+        package_dir.mkdir()
+        (package_dir / "AGENTS.md").write_text("guide", encoding="utf-8")
+        (package_dir / "CLAUDE.md").symlink_to("AGENTS.md")
+        code_file = package_dir / "code.txt"
+        code_file.write_text("old", encoding="utf-8")
+
+        def edit_code(
+            _command: Sequence[str], cwd: Path, _env: Mapping[str, str]
+        ) -> None:
+            (cwd / "pkg" / "code.txt").write_text("new", encoding="utf-8")
+
+        with self._patch_popen(on_launch=edit_code):
+            exit_code = run_coding_agent.run_agent(
+                replace(self._base_config(), allowed_files=("pkg",)),
+                env=self.env,
+            )
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(code_file.read_text(encoding="utf-8"), "new")
+        self.assertEqual(os.readlink(package_dir / "CLAUDE.md"), "AGENTS.md")
+
+        def retarget_symlink(
+            _command: Sequence[str], cwd: Path, _env: Mapping[str, str]
+        ) -> None:
+            (cwd / "pkg" / "code.txt").write_text("newer", encoding="utf-8")
+            link = cwd / "pkg" / "CLAUDE.md"
+            link.unlink()
+            link.symlink_to("code.txt")
+
+        def replace_symlink_with_file(
+            _command: Sequence[str], cwd: Path, _env: Mapping[str, str]
+        ) -> None:
+            (cwd / "pkg" / "code.txt").write_text("newer", encoding="utf-8")
+            link = cwd / "pkg" / "CLAUDE.md"
+            link.unlink()
+            link.write_text("replaced", encoding="utf-8")
+
+        def delete_symlink(
+            _command: Sequence[str], cwd: Path, _env: Mapping[str, str]
+        ) -> None:
+            (cwd / "pkg" / "code.txt").write_text("newer", encoding="utf-8")
+            (cwd / "pkg" / "CLAUDE.md").unlink()
+
+        for change_symlink in (
+            retarget_symlink,
+            replace_symlink_with_file,
+            delete_symlink,
+        ):
+            with self._patch_popen(on_launch=change_symlink):
+                with self.assertRaisesRegex(AgentConfigError, "Symlink"):
+                    run_coding_agent.run_agent(
+                        replace(self._base_config(), allowed_files=("pkg",)),
+                        env=self.env,
+                    )
+            self.assertEqual(code_file.read_text(encoding="utf-8"), "new")
+            self.assertEqual(os.readlink(package_dir / "CLAUDE.md"), "AGENTS.md")
+
     def test_rejects_symlink_and_executable_edits_without_partial_transfer(
         self,
     ) -> None:
