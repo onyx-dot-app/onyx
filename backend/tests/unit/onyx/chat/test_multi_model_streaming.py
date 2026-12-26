@@ -671,21 +671,26 @@ class TestRunModels:
                 published.is_retryable,
             ) == (message, "AGENT_EXECUTION_FAILED", False)
 
-    @pytest.mark.parametrize("cause", ["stop", "lost chat"])
+    @pytest.mark.parametrize("cause", ["stop", "stop after a loss", "lost chat"])
     def test_a_resume_that_ends_in_its_wait_keeps_its_cause(self, cause: str) -> None:
         """A turn that resumes a response waits to build its tools. A Stop of
         the user there ends the response as cancelled, which is no failure. A
-        turn that lost the chat writes no end: the response stays suspended,
-        and the turn asks for another start."""
+        turn that lost the chat, also one that is stopped after another turn
+        took the response, writes no end: the response stays suspended, and the
+        turn asks for another start."""
         setup = _make_setup(n_models=1)
         setup.resumed_response_id = setup.responses[0].message_id
-        if cause == "lost chat":
-            cast(MagicMock, setup.admission.refresh).side_effect = CacheLockLostError(
-                "Chat session admission was lost"
-            )
+        waiting = threading.Event()
+
+        def refresh() -> None:
+            if cause == "lost chat" and waiting.is_set():
+                raise CacheLockLostError("Chat session admission was lost")
+
+        cast(MagicMock, setup.admission.refresh).side_effect = refresh
         dispatch = MagicMock()
 
         def wait(**kwargs: Any) -> list[Any]:
+            waiting.set()
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline:
                 kwargs["wait_check"]()
@@ -696,10 +701,16 @@ class TestRunModels:
             patch_execution(),
             patch("onyx.chat.execution.PROCESSING_REFRESH_INTERVAL_S", 0.0),
             patch(
-                "onyx.chat.execution.is_stop_requested", return_value=cause == "stop"
+                "onyx.chat.execution.is_stop_requested",
+                side_effect=lambda *_args, **_kwargs: (
+                    cause != "lost chat" and waiting.is_set()
+                ),
             ),
-            patch("onyx.chat.execution.construct_tools", side_effect=wait),
-            patch("onyx.chat.execution.cancel_parked_response") as cancel,
+            patch("onyx.chat.execution.construct_tools", side_effect=wait) as build,
+            patch(
+                "onyx.chat.execution.cancel_parked_response",
+                return_value=cause == "stop",
+            ) as cancel,
             patch("onyx.chat.execution.fail_suspended_response") as fail,
             patch("onyx.chat.execution.emit_audit_event") as audit,
         ):
@@ -711,6 +722,7 @@ class TestRunModels:
             finally:
                 reader.close()
 
+        build.assert_called_once()
         fail.assert_not_called()
         stops = [
             p.obj.stop_reason
@@ -729,8 +741,9 @@ class TestRunModels:
             assert event.kwargs["extra"]["cancelled"] is True
             assert dispatched.kwargs["retry_resume"] is False
         else:
-            cancel.assert_not_called()
-            assert "user_cancelled" not in stops
+            if cause == "lost chat":
+                cancel.assert_not_called()
+                assert "user_cancelled" not in stops
             assert len(errors) == 1
             # The turn that continues the response writes its event.
             audit.assert_not_called()

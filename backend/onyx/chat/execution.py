@@ -948,9 +948,12 @@ class ChatTurnExecution:
                             Packet(placement=Placement(turn_index=0), obj=ReplayEnd())
                         )
                     stopped = self._stopped_by_user or cancellation.reason == "deadline"
-                    if isinstance(failure, AgentCancelled) and stopped:
-                        # It ends as a Stop of the parked response ends it.
-                        cancel_parked_response(
+                    # It ends as a Stop of the parked response ends it, unless
+                    # another turn has the response.
+                    if (
+                        isinstance(failure, AgentCancelled)
+                        and stopped
+                        and cancel_parked_response(
                             self.setup.cache,
                             get_current_tenant_id(),
                             resumed_id,
@@ -958,6 +961,7 @@ class ChatTurnExecution:
                                 "user" if self._stopped_by_user else "deadline"
                             ),
                         )
+                    ):
                         persistence.report_stopped()
                         return None
                     if isinstance(failure, AgentCancelled):
