@@ -75,6 +75,11 @@ export const SEARCH_PROVIDER_DETAILS: Record<
     apiKeyUrl: "https://platform.parallel.ai",
     logo: SvgParallel,
   },
+  serpapi: {
+    label: "SerpApi",
+    subtitle: "SerpApi Search API",
+    apiKeyUrl: "https://serpapi.com/manage-api-key",
+  },
 };
 
 export const SEARCH_PROVIDER_ORDER = Object.keys(
@@ -136,6 +141,7 @@ const SEARCH_PROVIDER_CAPABILITIES: Record<
     requiredConfigKeys: ["base_url"],
   },
   parallel: { requiresApiKey: true, requiredConfigKeys: [] },
+  serpapi: { requiresApiKey: true, requiredConfigKeys: [] },
 };
 
 const DEFAULT_SEARCH_CAPABILITIES: SearchProviderCapabilities = {
