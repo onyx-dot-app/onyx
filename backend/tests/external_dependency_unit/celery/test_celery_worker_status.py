@@ -6,7 +6,6 @@ import threading
 import time
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlsplit, urlunsplit
 
 import pytest
 from celery import Celery
@@ -19,8 +18,9 @@ from redis import Redis
 from ee.onyx.server.service_status import celery_status
 from ee.onyx.server.service_status.celery_status import collect_celery_status
 from onyx.background.celery.apps.app_base import on_before_task_publish
-from onyx.background.celery.configs.base import broker_transport_options, broker_url
+from onyx.background.celery.configs.base import broker_transport_options
 from onyx.configs.constants import OnyxCeleryPriority, OnyxCeleryQueues
+from tests.external_dependency_unit.celery.broker_helpers import broker_url_for_db
 
 TEST_BROKER_DB = 12
 READ_QUEUE = OnyxCeleryQueues.CONNECTOR_PRUNING
@@ -29,16 +29,9 @@ BLOCKING_TASK = "test_worker_status_blocking"
 WORKER_NAME = "worker_status_test@localhost"
 
 
-def _test_broker_url() -> str:
-    parts = urlsplit(broker_url)
-    if parts.scheme not in ("redis", "rediss"):
-        pytest.skip("The test needs a direct Redis broker URL")
-    return urlunsplit(parts._replace(path=f"/{TEST_BROKER_DB}"))
-
-
 @pytest.fixture
 def broker() -> Iterator[tuple[Celery, Redis]]:
-    url = _test_broker_url()
+    url = broker_url_for_db(TEST_BROKER_DB)
     app = Celery("test_worker_status", broker=url)
     app.conf.broker_transport_options = broker_transport_options
     r = Redis.from_url(url)
