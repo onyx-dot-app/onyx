@@ -180,7 +180,7 @@ def test_empty_config_has_no_unsupported_keys() -> None:
     assert get_unsupported_custom_config_keys("openai", {}) == set()
 
 
-def test_openai_compatible_off_signal_maps_to_extra_body() -> None:
+def test_openai_compatible_off_signal_stays_out_of_shared_kwargs() -> None:
     mapping = map_custom_config_to_model_kwargs(
         model_provider=LlmProviderNames.OPENAI_COMPATIBLE,
         custom_config={
@@ -191,8 +191,9 @@ def test_openai_compatible_off_signal_maps_to_extra_body() -> None:
         api_key=None,
         api_base=None,
     )
-    assert mapping.model_kwargs == {
-        "extra_body": {"chat_template_kwargs": {"enable_thinking": False}}
+    assert mapping.model_kwargs == {}
+    assert mapping.off_signal_extra_body == {
+        "chat_template_kwargs": {"enable_thinking": False}
     }
     assert mapping.consumed_keys == {OPENAI_COMPATIBLE_OFF_SIGNAL_KWARGS}
     assert (
@@ -219,6 +220,7 @@ def test_openai_compatible_malformed_off_signal_dropped_but_consumed() -> None:
         api_base=None,
     )
     assert mapping.model_kwargs == {}
+    assert mapping.off_signal_extra_body is None
     assert mapping.consumed_keys == {OPENAI_COMPATIBLE_OFF_SIGNAL_KWARGS}
     assert (
         get_unsupported_custom_config_keys(
@@ -236,6 +238,7 @@ def test_openai_compatible_non_object_off_signal_dropped() -> None:
         api_base=None,
     )
     assert mapping.model_kwargs == {}
+    assert mapping.off_signal_extra_body is None
     assert mapping.consumed_keys == {OPENAI_COMPATIBLE_OFF_SIGNAL_KWARGS}
 
 

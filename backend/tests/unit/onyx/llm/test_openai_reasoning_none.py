@@ -277,7 +277,7 @@ def test_off_signal_deep_merges_with_existing_extra_body() -> None:
         },
         extra_body={
             "provider_logging": True,
-            "chat_template_kwargs": {"num_threads": 4},
+            "chat_template_kwargs": {"num_threads": 4, "enable_thinking": True},
         },
     )
     kwargs = _sent_kwargs(llm, ReasoningEffort.OFF)
@@ -285,6 +285,32 @@ def test_off_signal_deep_merges_with_existing_extra_body() -> None:
         "provider_logging": True,
         "chat_template_kwargs": {"num_threads": 4, "enable_thinking": False},
     }
+
+
+def test_off_signal_applies_when_provider_demands_none_on_retry() -> None:
+    llm = _off_signal_llm("Qwen/Qwen3-32B", supports_reasoning=True)
+    rejection = BadRequestError(
+        message="Set reasoning_effort to 'none'",
+        model="Qwen/Qwen3-32B",
+        llm_provider="openai_compatible",
+    )
+    with patch(_COMPLETION, side_effect=[rejection, None]) as completion:
+        llm._completion(
+            prompt=[UserMessage(content="hello")],
+            tools=None,
+            tool_choice=None,
+            stream=False,
+            parallel_tool_calls=False,
+            reasoning_effort=ReasoningEffort.HIGH,
+        )
+
+    first, retry = completion.call_args_list
+    assert "extra_body" not in first.kwargs
+    assert retry.kwargs["reasoning_effort"] == "none"
+    assert retry.kwargs["extra_body"] == {
+        "chat_template_kwargs": {"enable_thinking": False}
+    }
+    assert "extra_body" not in _sent_kwargs(llm, ReasoningEffort.HIGH)
 
 
 def test_bifrost_chat_tools_off_sends_only_reasoning_effort_none() -> None:

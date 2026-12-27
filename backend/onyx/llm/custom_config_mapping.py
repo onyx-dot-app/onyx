@@ -193,6 +193,7 @@ class CustomConfigMapping(BaseModel):
 
     model_kwargs: dict[str, Any]
     consumed_keys: frozenset[str]
+    off_signal_extra_body: dict[str, Any] | None = None
 
 
 def _normalize_key(key: str) -> str:
@@ -264,11 +265,8 @@ def map_custom_config_to_model_kwargs(
             consumed.add(key)
             kwargs[kwarg] = value
 
-    # The OFF signal holds a JSON object, not a string kwarg, so it cannot
-    # ride the table above; like Vertex it gets a dedicated branch. Malformed
-    # values are dropped with a warning (never a raise): a typo must not
-    # block the provider from saving, and the key stays consumed so the raw
-    # string never falls through to env injection.
+    # Image generation shares model_kwargs. Keep this chat-only setting separate.
+    off_signal_extra_body: dict[str, Any] | None = None
     if model_provider == LlmProviderNames.OPENAI_COMPATIBLE:
         off_signal = custom_config.get(OPENAI_COMPATIBLE_OFF_SIGNAL_KWARGS)
         if off_signal is not None:
@@ -282,7 +280,7 @@ def map_custom_config_to_model_kwargs(
                 )
             else:
                 if isinstance(parsed, dict):
-                    kwargs["extra_body"] = parsed
+                    off_signal_extra_body = parsed
                 else:
                     logger.warning(
                         "Dropping %s: expected a JSON object, got %s",
@@ -305,7 +303,11 @@ def map_custom_config_to_model_kwargs(
             if value and not api_base and "api_base" not in kwargs:
                 kwargs["api_base"] = value
 
-    return CustomConfigMapping(model_kwargs=kwargs, consumed_keys=frozenset(consumed))
+    return CustomConfigMapping(
+        model_kwargs=kwargs,
+        consumed_keys=frozenset(consumed),
+        off_signal_extra_body=off_signal_extra_body,
+    )
 
 
 def get_unsupported_custom_config_keys(
