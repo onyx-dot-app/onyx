@@ -53,7 +53,11 @@ from onyx.llm.multi_llm import (
     _consume_stream_until_deadline,
     temporary_env_and_lock,
 )
-from onyx.llm.well_known_providers.constants import AZURE_AI_PROVIDER_NAME
+from onyx.llm.well_known_providers.constants import (
+    AZURE_AI_PROVIDER_NAME,
+    PORTKEY_API_MODE_CONFIG_KEY,
+    PORTKEY_API_MODE_MESSAGES,
+)
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tracing.framework.create import generation_span, trace
 
@@ -3363,11 +3367,24 @@ def test_aliased_claude_deployment_keeps_thinking() -> None:
 
 
 @pytest.mark.parametrize(
-    "model_provider", [AZURE_AI_PROVIDER_NAME, LlmProviderNames.OPENROUTER]
+    ("model_provider", "custom_config"),
+    [
+        (AZURE_AI_PROVIDER_NAME, None),
+        (LlmProviderNames.OPENROUTER, None),
+        (
+            LlmProviderNames.PORTKEY,
+            {PORTKEY_API_MODE_CONFIG_KEY: PORTKEY_API_MODE_MESSAGES},
+        ),
+    ],
 )
-def test_aliased_claude_on_a_native_route_sends_thinking(model_provider: str) -> None:
+def test_aliased_claude_on_a_native_route_sends_thinking(
+    model_provider: str, custom_config: dict[str, str] | None
+) -> None:
     request = _sent_claude_request(
-        model_provider, model_name="prod-chat", base_model="claude-sonnet-4-5"
+        model_provider,
+        model_name="prod-chat",
+        base_model="claude-sonnet-4-5",
+        custom_config=custom_config,
     )
 
     assert request["thinking"]["type"] == "enabled"
@@ -3400,10 +3417,14 @@ def test_litellm_proxy_forwards_claude_thinking() -> None:
 
 
 def _sent_claude_request(
-    model_provider: str, model_name: str, base_model: str | None = None
+    model_provider: str,
+    model_name: str,
+    base_model: str | None = None,
+    custom_config: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """The JSON body that reaches the HTTP client, through the real LiteLLM and
-    provider SDK."""
+    provider SDK. The reply holds the OpenAI and the Anthropic fields, because
+    the providers read different ones."""
     bodies: list[dict[str, Any]] = []
 
     def respond(
@@ -3425,10 +3446,14 @@ def _sent_claude_request(
                         "finish_reason": "stop",
                     }
                 ],
+                "content": [{"type": "text", "text": "hi"}],
+                "stop_reason": "end_turn",
                 "usage": {
                     "prompt_tokens": 1,
                     "completion_tokens": 1,
                     "total_tokens": 2,
+                    "input_tokens": 1,
+                    "output_tokens": 1,
                 },
             },
         )
@@ -3441,6 +3466,7 @@ def _sent_claude_request(
         model_name=model_name,
         base_model=base_model,
         max_input_tokens=200000,
+        custom_config=custom_config,
     )
     with patch.object(httpx.Client, "send", autospec=True, side_effect=respond):
         llm.invoke_raw(

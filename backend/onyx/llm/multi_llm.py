@@ -1596,9 +1596,9 @@ class LitellmLLM(LLM):
             allowed_openai_params.append("tool_choice")
             if is_openai_compatible_proxy and "reasoning_effort" in optional_kwargs:
                 allowed_openai_params.append("reasoning_effort")
-        if (
-            "thinking" in optional_kwargs
-            and self._model_provider in _ALLOWED_THINKING_PARAM_PROVIDERS
+        if "thinking" in optional_kwargs and (
+            self._model_provider in _ALLOWED_THINKING_PARAM_PROVIDERS
+            or self._anthropic_messages_route
         ):
             # Thinking support follows the model's identity. LiteLLM checks the
             # routed name, and drops thinking for an aliased deployment.
