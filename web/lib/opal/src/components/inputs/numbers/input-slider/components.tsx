@@ -137,11 +137,20 @@ function InputSlider<T extends string | number = number>(
 ) {
   const disabled = useInputDisabled(props.disabled);
 
-  let range: { min: number; max: number; step: number; value: number };
+  // Initialised, not just declared: the React Compiler's memo cache reads
+  // `range.max`/`range.min` before the branches below assign `range`, so an
+  // uninitialised `let` throws on a re-render with unchanged props (#20493).
+  // Both branches overwrite every value here.
+  let range: { min: number; max: number; step: number; value: number } = {
+    min: 0,
+    max: 0,
+    step: 1,
+    value: 0,
+  };
   let labels: SliderLabel[] | undefined;
   let valueText: string | undefined;
-  let change: (value: number) => void;
-  let commit: (value: number) => void;
+  let change: (value: number) => void = () => {};
+  let commit: (value: number) => void = () => {};
 
   if (props.options) {
     const { options, onValueChange, onValueCommit } = props;
