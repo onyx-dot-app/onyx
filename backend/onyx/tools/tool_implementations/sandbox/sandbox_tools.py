@@ -91,6 +91,9 @@ from onyx.tools.tool_implementations.sandbox.errors import (
     tool_error,
 )
 from onyx.tools.tool_implementations.sandbox.models import (
+    LIBRARY_FIND_TOOL_NAME,
+    LIBRARY_READ_TOOL_NAME,
+    LIBRARY_SEARCH_TOOL_NAME,
     ApplyPatchArguments,
     ApplyPatchFileChange,
     ApplyPatchResult,
@@ -971,7 +974,7 @@ class LibraryPrepareMaterializeTool(_LibraryTool):
 
 
 class LibraryReadTool(_LibraryTool):
-    NAME = "library_read"
+    NAME = LIBRARY_READ_TOOL_NAME
     code_mode_function = "read"
     code_mode_exposure = CodeModeExposure.DIRECT
     DESCRIPTION = LIBRARY_READ_DESCRIPTION
@@ -981,7 +984,7 @@ class LibraryReadTool(_LibraryTool):
 
 
 class LibraryFindTool(_LibraryTool):
-    NAME = "library_find"
+    NAME = LIBRARY_FIND_TOOL_NAME
     code_mode_function = "find"
     DESCRIPTION = LIBRARY_FIND_DESCRIPTION
     arguments = LibraryFindArguments
@@ -1059,7 +1062,7 @@ class LibraryWriteTool(_LibrarySaveTool):
 
 
 class LibrarySearchTool(_LibraryTool):
-    NAME = "library_search"
+    NAME = LIBRARY_SEARCH_TOOL_NAME
     code_mode_function = "search"
     DESCRIPTION = LIBRARY_SEARCH_DESCRIPTION
     arguments = LibrarySearchArguments

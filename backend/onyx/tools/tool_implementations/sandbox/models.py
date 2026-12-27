@@ -1332,6 +1332,19 @@ class LibraryFindArguments(BaseModel):
     )
 
 
+LIBRARY_READ_TOOL_NAME = "library_read"
+LIBRARY_FIND_TOOL_NAME = "library_find"
+LIBRARY_SEARCH_TOOL_NAME = "library_search"
+# The tools whose results hold the text of files. A shared chat shows their
+# steps without it.
+FILE_TEXT_TOOL_NAMES = frozenset(
+    {LIBRARY_READ_TOOL_NAME, LIBRARY_FIND_TOOL_NAME, LIBRARY_SEARCH_TOOL_NAME}
+)
+# The result fields that hold that text: read text, find matches with their
+# context lines, and search snippets.
+FILE_TEXT_RESULT_KEYS = frozenset({"text", "before", "after", "snippets"})
+
+
 class ReadText(BaseModel):
     """The text of one library_read item."""
 

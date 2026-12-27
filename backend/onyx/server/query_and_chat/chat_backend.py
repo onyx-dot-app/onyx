@@ -321,6 +321,7 @@ from onyx.server.query_and_chat.session_loading import (
     translate_assistant_message_to_packets,
 )
 from onyx.server.query_and_chat.streaming_models import (
+    CustomToolDelta,
     OverallStop,
     Packet,
     StreamCursor,
@@ -342,6 +343,8 @@ from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.mcp.elicitation import elicitation_content
 from onyx.tools.tool_implementations.question.models import SWITCH_LABEL
 from onyx.tools.tool_implementations.sandbox.models import (
+    FILE_TEXT_RESULT_KEYS,
+    FILE_TEXT_TOOL_NAMES,
     PUBLISH_FILES_MAX_BYTES,
     BrowserTarget,
     workspace_link_path,
@@ -563,10 +566,46 @@ def update_chat_session_model(
     db_session.commit()
 
 
+SHARED_FILE_TEXT_NOTE = "A shared chat does not show the text of files."
+
+
+def _without_file_text(data: JsonValue) -> JsonValue:
+    """`data` with no file text: a spilled result (a string) becomes a note."""
+    if isinstance(data, str):
+        return SHARED_FILE_TEXT_NOTE
+    return _without_text_keys(data)
+
+
+def _without_text_keys(data: JsonValue) -> JsonValue:
+    if isinstance(data, dict):
+        return {
+            key: _without_text_keys(value)
+            for key, value in data.items()
+            if key not in FILE_TEXT_RESULT_KEYS
+        }
+    if isinstance(data, list):
+        return [_without_text_keys(value) for value in data]
+    return data
+
+
 def _redact_shared_packet(packet: Packet) -> Packet:
     """A shared view shows no skills the owner picked: not on questions and
     not on messages accepted during a response. It also names no integration
-    on an approval card, as the viewer may not have access."""
+    on an approval card, as the viewer may not have access, and shows no text
+    of a file that a step read: the version rule lets a viewer open only the
+    versions that the chat made."""
+    if (
+        isinstance(packet.obj, CustomToolDelta)
+        and packet.obj.tool_name in FILE_TEXT_TOOL_NAMES
+        and packet.obj.data is not None
+    ):
+        return packet.model_copy(
+            update={
+                "obj": packet.obj.model_copy(
+                    update={"data": _without_file_text(packet.obj.data)}
+                )
+            }
+        )
     if isinstance(packet.obj, UserMessagePacket):
         return packet.model_copy(
             update={"obj": packet.obj.model_copy(update={"mentions": []})}
@@ -584,7 +623,11 @@ def _redact_shared_lines(block: str) -> str:
     names the turn's question and responses."""
     lines = block.splitlines(keepends=True)
     for index, line in enumerate(lines):
-        if '"mentions"' not in line and '"tool_approval_request"' not in line:
+        if (
+            '"mentions"' not in line
+            and '"tool_approval_request"' not in line
+            and '"custom_tool_delta"' not in line
+        ):
             continue
         data = json.loads(line)
         if "obj" in data:

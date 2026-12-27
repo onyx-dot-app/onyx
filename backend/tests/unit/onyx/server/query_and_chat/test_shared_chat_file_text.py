@@ -1,0 +1,98 @@
+"""A shared chat shows the steps that read Library files without their text."""
+
+import json
+
+from pydantic import JsonValue
+
+from onyx.server.query_and_chat import chat_backend
+from onyx.server.query_and_chat.streaming_models import (
+    CustomToolDelta,
+    Packet,
+    Placement,
+)
+from onyx.tools.tool_implementations.sandbox.models import (
+    FILE_TEXT_RESULT_KEYS,
+    FILE_TEXT_TOOL_NAMES,
+    LIBRARY_FIND_TOOL_NAME,
+    LIBRARY_READ_TOOL_NAME,
+    LIBRARY_SEARCH_TOOL_NAME,
+    FindMatch,
+    LibrarySearchHit,
+    ReadText,
+)
+from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
+    LibraryFindTool,
+    LibraryReadTool,
+    LibrarySearchTool,
+)
+
+_SECRET = "the private text"
+_FILE = {"library_file_id": "f1", "file_name": "plan.md", "path": "/plan.md"}
+_RESULTS: dict[str, JsonValue] = {
+    LIBRARY_READ_TOOL_NAME: {
+        "items": [{"file": _FILE, "start_line": 1, "end_line": 1, "text": _SECRET}]
+    },
+    LIBRARY_FIND_TOOL_NAME: {
+        "items": [
+            {
+                "file": _FILE,
+                "matches": [
+                    {"line": 2, "text": _SECRET, "before": [_SECRET], "after": []}
+                ],
+            }
+        ]
+    },
+    LIBRARY_SEARCH_TOOL_NAME: {
+        "results": [{"file": _FILE, "snippets": [_SECRET]}],
+        "complete": True,
+    },
+}
+
+
+def _packet(tool_name: str, data: JsonValue) -> Packet:
+    return Packet(
+        placement=Placement(turn_index=0),
+        obj=CustomToolDelta(tool_name=tool_name, response_type="json", data=data),
+    )
+
+
+def test_the_names_and_keys_match_the_tools_and_results() -> None:
+    assert FILE_TEXT_TOOL_NAMES == {
+        LibraryReadTool.NAME,
+        LibraryFindTool.NAME,
+        LibrarySearchTool.NAME,
+    }
+    fields = (
+        set(ReadText.model_fields)
+        | set(FindMatch.model_fields)
+        | set(LibrarySearchHit.model_fields)
+    )
+    assert FILE_TEXT_RESULT_KEYS <= fields
+
+
+def test_a_shared_view_shows_no_text_of_a_read_file() -> None:
+    for tool_name, data in _RESULTS.items():
+        redacted = chat_backend._redact_shared_packet(_packet(tool_name, data))
+        assert isinstance(redacted.obj, CustomToolDelta)
+        shown = json.dumps(redacted.obj.data)
+        assert _SECRET not in shown, tool_name
+        # The step still names the file it read.
+        assert "plan.md" in shown, tool_name
+
+
+def test_a_spilled_result_and_a_live_stream_hide_the_text_too() -> None:
+    spilled = chat_backend._redact_shared_packet(
+        _packet(LIBRARY_READ_TOOL_NAME, f"head {_SECRET} tail")
+    )
+    assert isinstance(spilled.obj, CustomToolDelta)
+    assert spilled.obj.data == chat_backend.SHARED_FILE_TEXT_NOTE
+
+    line = json.dumps(
+        _packet(LIBRARY_READ_TOOL_NAME, _RESULTS[LIBRARY_READ_TOOL_NAME]).model_dump()
+    )
+    assert _SECRET not in chat_backend._redact_shared_lines(line + "\n")
+
+
+def test_other_tools_keep_their_output() -> None:
+    packet = _packet("library_list", {"files": [{"text": "a listed name"}]})
+    assert chat_backend._redact_shared_packet(packet) == packet
