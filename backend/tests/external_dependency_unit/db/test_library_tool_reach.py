@@ -16,10 +16,12 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from onyx.configs import app_configs
 from onyx.configs.app_configs import WEB_DOMAIN
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.chat import save_chat_artifact
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.library_access import library_findable
 from onyx.db.library_folders import create_folder, move_items
 from onyx.db.library_names import effective_file_name
 from onyx.db.library_roots import get_or_create_my_files_root
@@ -301,6 +303,29 @@ def test_tools_on_an_uploaded_file(
                 tools.run(LibrarySearchArguments, search)
             ).results
             assert file_id in [hit.file.library_file_id for hit in hits]
+
+
+def test_with_the_library_off_no_tool_or_search_reaches_a_library_file(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The files stay stored, but chat cannot list, read or find them, and
+    search drops them, until the Library is on again."""
+    with _case(db_session, make_test_user, "own_upload") as (caller, file_id, _o):
+        tools = _Tools(monkeypatch, caller)
+        monkeypatch.setattr(app_configs, "LIBRARY_ENABLED", False)
+        reference = {"library_file_id": str(file_id)}
+
+        listed = ArtifactList.model_validate_json(tools.run(LibraryListArguments, {}))
+        assert file_id not in [file.library_file_id for file in listed.files]
+        assert tools.error(LibraryReadArguments, {"read": [reference]}) == (
+            _missing_text(_READ, file_id)
+        )
+        assert library_findable(db_session, caller, [file_id]) == set()
+
+        monkeypatch.setattr(app_configs, "LIBRARY_ENABLED", True)
+        assert library_findable(db_session, caller, [file_id]) == {file_id}
 
 
 def test_a_delete_reaches_an_uploaded_file(

@@ -570,7 +570,9 @@ changes ([[#change-marks-layout]]).
     `UserSettings.library_enabled` (the rail tab, the pages' layout redirects to
     `/app`, Save to Library, the `@` menu). The data model stays: the
     migration runs, a publish makes a chat file, the beat does not move chat
-    files into the Library, chat files stay out of search, and Library files saved before stay readable by the sandbox tools.
+    files into the Library, chat files stay out of search, and Library files saved before stay
+    stored but out of reach: search, the tools and the views skip them
+    (`db/library_access.py:has_no_library_access`).
     A new Library surface checks the same constant. Do not add a switch to one
     surface only. A stored settings blob with the old `library_enabled` or
     `library_coedit_enabled` key still loads; the key is ignored. The sandbox tools reach a file by ID only when the user
