@@ -291,7 +291,7 @@ def select_sections_for_expansion(
         if chunk.updated_at:
             updated_at_str = chunk.updated_at.isoformat()
 
-        metadata_str = json.dumps(chunk.metadata)
+        metadata_str = json.dumps(chunk.metadata, ensure_ascii=False)
 
         # Select only the most relevant chunks from the section to avoid flooding
         # the LLM with too much content from documents with many matching sections
@@ -340,7 +340,7 @@ def select_sections_for_expansion(
                         max_sections=max_sections,
                         extra_instructions=extra_instructions,
                         formatted_doc_sections=json.dumps(
-                            candidates, separators=(",", ":")
+                            candidates, separators=(",", ":"), ensure_ascii=False
                         ),
                         user_query=user_query,
                     )
