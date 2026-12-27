@@ -13329,9 +13329,9 @@
           "message": "Ein Fehler ist aufgetreten"
         },
         "header": {
-          "description": "Ein privater Chat gehört nur Ihnen. Wenn Sie ihn teilen, kann ihn jede Person in Ihrer Organisation mit dem Link lesen, auch jede spätere Nachricht. Antworten kann sie nicht.",
+          "description": "Ein privater Chat gehört nur Ihnen. Wenn Sie ihn teilen, kann ihn jede Person in Ihrer Organisation mit dem Link lesen, auch jede spätere Nachricht. Antworten kann sie nicht. Antworten können Dateien zitieren, die der Chat gelesen hat.",
           "title": "Chat teilen",
-          "descriptionAnonymous": "Ein privater Chat gehört nur Ihnen. Wenn Sie ihn teilen, kann ihn jede Person mit dem Link lesen, ob angemeldet oder nicht, auch jede spätere Nachricht. Antworten kann sie nicht."
+          "descriptionAnonymous": "Ein privater Chat gehört nur Ihnen. Wenn Sie ihn teilen, kann ihn jede Person mit dem Link lesen, ob angemeldet oder nicht, auch jede spätere Nachricht. Antworten kann sie nicht. Antworten können Dateien zitieren, die der Chat gelesen hat."
         },
         "linkInput": {
           "copyTooltip": "Link kopieren"

@@ -13329,9 +13329,9 @@
           "message": "Ocurrió un error"
         },
         "header": {
-          "description": "Un chat privado es solo tuyo. Si lo compartes, cualquier persona de tu organización con el enlace puede leerlo, con cada mensaje que añadas después. No puede responder.",
+          "description": "Un chat privado es solo tuyo. Si lo compartes, cualquier persona de tu organización con el enlace puede leerlo, con cada mensaje que añadas después. No puede responder. Las respuestas pueden citar los archivos que leyó el chat.",
           "title": "Compartir chat",
-          "descriptionAnonymous": "Un chat privado es solo tuyo. Si lo compartes, cualquier persona con el enlace puede leerlo, con o sin sesión iniciada, con cada mensaje que añadas después. No puede responder."
+          "descriptionAnonymous": "Un chat privado es solo tuyo. Si lo compartes, cualquier persona con el enlace puede leerlo, con o sin sesión iniciada, con cada mensaje que añadas después. No puede responder. Las respuestas pueden citar los archivos que leyó el chat."
         },
         "linkInput": {
           "copyTooltip": "Copiar enlace"

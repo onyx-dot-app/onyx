@@ -545,6 +545,10 @@ changes ([[#change-marks-layout]]).
     (`db/library_placement.py:require_owner_under_lock`, `chat_session_id`).
     The version rule lets a reader of a chat read every version of its chat
     files (`db/library_versions.py:chat_reader_can_read_version`).
+    The rule covers files, not the transcript: a shared view shows a read,
+    find or search step without the file text
+    (`server/query_and_chat/chat_backend.py:_redact_shared_packet`,
+    `FILE_TEXT_TOOL_NAMES`), but an answer can still quote it.
 12. `library-always-on` **The Library and co-editing are always on.** No
     workspace setting gates them: the `/library` router has no gate
     (`server/features/library/api.py:router`), the pages have no guard, and

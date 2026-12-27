@@ -13329,9 +13329,9 @@
           "message": "An error occurred"
         },
         "header": {
-          "description": "A private chat is yours alone. Share it, and anyone in your organization with the link can read it, with every message you add later. They cannot reply.",
+          "description": "A private chat is yours alone. Share it, and anyone in your organization with the link can read it, with every message you add later. They cannot reply. Answers can quote the files that the chat read.",
           "title": "Share Chat",
-          "descriptionAnonymous": "A private chat is yours alone. Share it, and anyone with the link can read it, signed in or not, with every message you add later. They cannot reply."
+          "descriptionAnonymous": "A private chat is yours alone. Share it, and anyone with the link can read it, signed in or not, with every message you add later. They cannot reply. Answers can quote the files that the chat read."
         },
         "linkInput": {
           "copyTooltip": "Copy link"
