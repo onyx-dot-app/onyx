@@ -63,7 +63,7 @@ The value must be a JSON object encoded as a string. Onyx logs a warning and ign
 Onyx merges the object into the chat request body only at `OFF`, including retries that switch to `OFF`.
 The configured values override matching fields and preserve other fields. Image generation is unaffected.
 To verify the change, check that the server receives `chat_template_kwargs.enable_thinking` set to `false` for an `OFF` request.
-On multi-tenant deployments, re-enter the API key and set `api_key_changed` to `true` when you change the configuration.
+If the API asks you to re-enter the API key, include the key in the request and set `api_key_changed` to `true`.
 
 ## Custom Models (LiteLLM)
 
