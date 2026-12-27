@@ -1,0 +1,602 @@
+@keyframes onyx-math-appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) .streaming-katex .katex {
+    animation: onyx-math-appear 120ms ease-out;
+  }
+}
+
+.prose-onyx {
+  --tw-prose-body: var(--text-04);
+  --tw-prose-headings: var(--text-04);
+  --tw-prose-lead: var(--text-04);
+  --tw-prose-links: var(--text-04);
+  --tw-prose-bold: var(--text-05);
+  --tw-prose-counters: var(--text-03);
+  --tw-prose-bullets: var(--text-03);
+  --tw-prose-hr: var(--border-02);
+  --tw-prose-quotes: var(--text-04);
+  --tw-prose-quote-borders: var(--border-02);
+  --tw-prose-captions: var(--text-03);
+  --tw-prose-code: var(--text-05);
+  --tw-prose-pre-code: var(--text-04);
+  --tw-prose-pre-bg: var(--background-code-01);
+  --tw-prose-th-borders: var(--border-02);
+  --tw-prose-td-borders: var(--border-01);
+}
+
+.response-text.prose {
+  --tw-prose-headings: var(--tw-prose-body);
+  --tw-prose-links: var(--tw-prose-body);
+  --tw-prose-quotes: var(--tw-prose-body);
+  font-weight: 400;
+  line-height: var(--height-line-label);
+}
+
+.response-text.prose :where(p.font-main-content-body) {
+  color: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+}
+
+.response-text.prose :where(p img) {
+  margin-block: 0;
+}
+
+.response-text .katex-display {
+  max-width: 100%;
+  overflow: auto hidden;
+  direction: ltr;
+}
+
+.response-text .katex-display > .katex {
+  width: max-content;
+  min-width: 100%;
+  padding-block: 0.125em;
+}
+
+.response-text .opal-code-panel {
+  overflow: clip;
+}
+
+.response-text .opal-code-panel-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--background-neutral-01);
+}
+/* The muted card's header has no fill of its own: while it sticks, it takes
+   the card's, so the code does not show through it. */
+.response-text .opal-code-panel[data-variant="muted"] .opal-code-panel-header {
+  background: var(--background-neutral-00);
+}
+
+/* The surface of code and diagrams in either speaker's message. The panel,
+   a diagram's large view and the diagram theme (`mermaidTheme.ts`) read it. */
+:root {
+  --answer-code-surface: var(--background-tint-00);
+}
+
+.dark {
+  --answer-code-surface: var(--background-neutral-01);
+}
+
+/* The well takes the surface that the diagram is drawn on. */
+.opal-diagram-panel-view {
+  --opal-diagram-panel-surface: var(--answer-code-surface);
+}
+
+.answer-mermaid-svg {
+  display: contents;
+}
+
+/* Nothing in a diagram's SVG can draw outside its box. */
+.answer-mermaid-image,
+.answer-mermaid-canvas {
+  contain: layout paint;
+}
+
+.answer-mermaid-image {
+  position: relative;
+  margin-inline: auto;
+}
+
+.answer-mermaid-image svg,
+.answer-mermaid-canvas svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.answer-mermaid-open {
+  position: absolute;
+  inset: 0;
+  cursor: zoom-in;
+}
+
+/* The large view shares the panel's surface, which the diagram's colours
+   are built on. */
+.opal-modal-card:has(.answer-mermaid-viewer) {
+  background: var(--answer-code-surface);
+}
+
+.answer-mermaid-viewer {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.answer-mermaid-viewer:active {
+  cursor: grabbing;
+}
+
+.answer-mermaid-viewer:focus-visible {
+  outline: 2px solid var(--border-05);
+  outline-offset: -2px;
+}
+
+.answer-mermaid-canvas {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  transform-origin: 0 0;
+}
+
+.answer-mermaid-canvas svg {
+  height: 100%;
+}
+
+.answer-mermaid-zoom {
+  min-width: 3.5rem;
+  text-align: center;
+}
+
+.answer-code-source {
+  margin: 0;
+  padding: 0.5rem;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-04);
+}
+
+/* A copy button over the code: the first line ends before it. */
+.answer-code-source[data-copy] {
+  padding-inline-end: 2rem;
+}
+
+/* The code takes the panel's code font, not the browser's. */
+.answer-code-source code {
+  font: inherit;
+}
+
+.answer-code-source[data-nowrap] {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.response-text.prose > p + p {
+  margin-block-start: 0.5rem;
+}
+
+/* A block that is not text (code, table, quote) has 12px between it and its
+   neighbors: 4px more than paragraphs and lists have between them. */
+.response-text.prose
+  > *
+  + :where(.not-prose, .markdown-table-card, blockquote) {
+  margin-block-start: 0.75rem;
+}
+.response-text.prose
+  > :where(.not-prose, .markdown-table-card, blockquote):not(:last-child) {
+  margin-block-end: 0.75rem;
+}
+
+/* A heading has 16px more space before it than a paragraph has. */
+.response-text.prose > * + :is(h1, h2, h3, h4, h5, h6) {
+  margin-block-start: 1.5rem;
+}
+
+/* Headings keep the 2px text setback, so all text starts on one rail. */
+.response-text.prose :where(h1, h2, h3, h4, h5, h6) {
+  padding-inline: var(--padding-text-2);
+  font-size: var(--height-font-label);
+  font-weight: 600;
+  line-height: var(--height-line-label);
+  margin-block-end: 0.25rem;
+}
+
+/* The block after a heading, a stacked heading too, takes the heading's
+   space after instead of its own top margin. */
+.response-text.prose :where(h1, h2, h3, h4, h5, h6) + *,
+.response-text.prose
+  > :is(h1, h2, h3, h4, h5, h6)
+  + :is(h1, h2, h3, h4, h5, h6) {
+  margin-block-start: 0;
+}
+
+.response-text.prose :where(h4, h5, h6) {
+  color: var(--text-03);
+}
+
+.response-text.prose :where(li:not(:has(> p))) {
+  margin-block: 0.25rem;
+}
+
+.response-text.prose :where(blockquote) {
+  margin-block: 0.75em;
+  font-style: normal;
+  font-weight: inherit;
+}
+
+.response-text.prose :where(blockquote p:first-of-type)::before,
+.response-text.prose :where(blockquote p:last-of-type)::after {
+  content: none;
+}
+
+/* Each level takes the style one step below its own: H1 the second
+   headline, H2 the section heading, H3 the label size in the body color, and
+   H4 to H6 the label size in the quieter color. */
+.response-text.prose :where(h1) {
+  font-size: var(--height-font-h2-sub-headline);
+  line-height: var(--height-line-h2-sub-headline);
+}
+
+.response-text.prose :where(h2) {
+  font-size: var(--height-font-h3-section);
+  line-height: var(--height-line-h3-section);
+}
+
+/* A quote's bar sits on the content rail and its text is indented past it:
+   the 2px bar and 12px of padding, as a callout's. No added quote marks. */
+.prose-onyx
+  :where(blockquote):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
+  /* The 4px bar starts where text does, 2px past the content rail. */
+  margin-inline-start: var(--padding-text-2);
+  border-inline-start-width: 0.25rem;
+  /* Its text starts where list item text does, an indent past the rail. */
+  padding-inline-start: calc(var(--chat-indent) - 0.375rem);
+  quotes: none;
+  font-weight: inherit;
+}
+.prose-onyx
+  :where(blockquote p):not(
+    :where([class~="not-prose"], [class~="not-prose"] *)
+  )::before,
+.prose-onyx
+  :where(blockquote p):not(
+    :where([class~="not-prose"], [class~="not-prose"] *)
+  )::after {
+  content: none;
+}
+
+pre[class*="language-"] {
+  padding: 0px; /* Override padding */
+  margin: 0px;
+  border: none;
+}
+
+.prose :where(pre):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
+  padding: 0px; /* Override padding */
+  margin: 0px;
+
+  ::-webkit-scrollbar {
+    width: 8px; /* Vertical scrollbar width */
+    height: 8px; /* Horizontal scrollbar height */
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #e5e7eb; /* Light track background color */
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #c9cdd1; /* Light handle color - subtle */
+    border-radius: 10px;
+    transition: background 0.2s ease;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #6b7280; /* Light handle color on hover */
+  }
+
+  scrollbar-width: thin;
+  scrollbar-color: #c9cdd1 #e5e7eb; /* thumb and track colors for light mode */
+}
+
+.prose
+  :where(pre):not(:where([class~="not-prose"], [class~="not-prose"] *)):hover {
+  ::-webkit-scrollbar-thumb {
+    background: #9ca3af; /* More visible on code block hover */
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #6b7280;
+  }
+
+  scrollbar-color: #9ca3af #e5e7eb;
+}
+
+.dark
+  .prose
+  :where(pre):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
+  ::-webkit-scrollbar-track {
+    background: #1f2937; /* Dark track background color */
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #374151; /* Dark handle color - subtle */
+    transition: background 0.2s ease;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #6b7280; /* Dark handle color on hover */
+    box-shadow: 0 0 10px #6b7280; /* Light up effect on hover */
+  }
+
+  scrollbar-color: #374151 #1f2937; /* thumb and track colors for dark mode */
+}
+
+.dark
+  .prose
+  :where(pre):not(:where([class~="not-prose"], [class~="not-prose"] *)):hover {
+  ::-webkit-scrollbar-thumb {
+    background: #4b5563; /* More visible on code block hover */
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #6b7280;
+    box-shadow: 0 0 10px #6b7280;
+  }
+
+  scrollbar-color: #4b5563 #1f2937;
+}
+
+.markdown-table-card {
+  position: relative;
+}
+
+.markdown-table-breakout {
+  overflow: auto;
+  /* The row lines reach 0.5rem past the text column on each side; the outer
+     cells pad the text back onto the text column. */
+  margin-inline: -0.5rem;
+  /* A long table scrolls inside itself, so its header row stays pinned. */
+  max-height: 24rem;
+}
+.markdown-table-expanded {
+  margin-inline: 0;
+  max-height: none;
+}
+
+:is(
+  .markdown-table-breakout,
+  .response-text .katex-display,
+  .answer-code-source
+) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-03) transparent;
+
+  &::-webkit-scrollbar {
+    height: 6px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: var(--border-03);
+    border-radius: 3px;
+  }
+}
+
+/* Fade the scroll-end edge with a mask, so it shows the page under it
+   instead of painting a color. */
+.markdown-table-card[data-overflows] .markdown-table-breakout {
+  mask-image: linear-gradient(to left, transparent, black 2rem);
+}
+.markdown-table-card[data-overflows]:dir(rtl) .markdown-table-breakout {
+  mask-image: linear-gradient(to right, transparent, black 2rem);
+}
+
+.markdown-table-breakout thead th,
+.markdown-table-breakout th:first-child,
+.markdown-table-breakout td:first-child {
+  position: sticky;
+}
+.markdown-table-card[data-scrolled-down] thead th,
+.markdown-table-card[data-scrolled] :is(th, td):first-child {
+  background: var(--background-tint-01);
+}
+/* The expanded table is outside the card, which sets the pinned cells' fill,
+   so its first column scrolls with the others. */
+.markdown-table-expanded :is(th, td):first-child {
+  position: static;
+}
+.markdown-table-breakout thead th {
+  top: 0;
+  z-index: 1;
+}
+.markdown-table-breakout th:first-child,
+.markdown-table-breakout td:first-child {
+  inset-inline-start: 0;
+  z-index: 1;
+}
+.markdown-table-breakout thead th:first-child {
+  z-index: 2;
+}
+/* Once scrolled, a line marks where the pinned column ends. */
+.markdown-table-card[data-scrolled] :is(th, td):first-child {
+  box-shadow: inset -1px 0 var(--border-01);
+}
+.markdown-table-card[data-scrolled]:dir(rtl) :is(th, td):first-child {
+  box-shadow: inset 1px 0 var(--border-01);
+}
+
+/* The outer columns line up with the answer's text: their padding takes
+   back the breakout's 0.5rem. */
+.markdown-table-breakout th:first-child,
+.markdown-table-breakout td:first-child {
+  padding-inline-start: 0.5rem;
+}
+.markdown-table-breakout th:last-child,
+.markdown-table-breakout td:last-child {
+  padding-inline-end: 0.5rem;
+}
+/* Room for the copy button, so it never covers the last header. */
+.markdown-table-breakout th:last-child {
+  padding-inline-end: 2.75rem;
+}
+/* The expand button takes one more 24px button and the 2px gap. */
+.markdown-table-card[data-expandable] .markdown-table-breakout th:last-child {
+  padding-inline-end: 4.375rem;
+}
+.markdown-table-breakout table {
+  width: max-content;
+  min-width: 100%;
+}
+.markdown-table-breakout :is(th, td) {
+  max-width: 16rem;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.markdown-table-expanded table {
+  width: 100%;
+}
+.markdown-table-expanded :is(th, td) {
+  min-width: 8ch;
+}
+/* The cell text keeps the text's own 2px padding on every wrapped line. */
+.markdown-table-cell-text {
+  display: block;
+  padding-inline: var(--padding-text-2);
+}
+.markdown-table-breakout :is(th, td):has(.katex) {
+  max-width: none;
+}
+
+.markdown-table-copy {
+  position: absolute;
+  top: 0;
+  inset-inline-end: -0.5rem;
+  z-index: 3;
+  pointer-events: none;
+}
+.markdown-table-copy > * {
+  pointer-events: auto;
+}
+.markdown-table-copy-surface {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  min-height: var(--markdown-table-head-height, auto);
+  /* The last icon ends where a step's fold chevron does. */
+  padding-inline: 1rem 0.375rem;
+  background: linear-gradient(
+    to right,
+    transparent,
+    var(--background-tint-01) 1rem
+  );
+}
+.markdown-table-copy-surface:dir(rtl) {
+  background: linear-gradient(
+    to left,
+    transparent,
+    var(--background-tint-01) 1rem
+  );
+}
+
+/* A visual sits in the answer on the page's background, across the column.
+   Its height follows its content as it draws in; it shows once loaded. */
+.answer-widget-frame {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+  transition:
+    height 160ms ease-out,
+    opacity 200ms ease-out;
+}
+
+.answer-widget-frame[data-ready] {
+  opacity: 1;
+}
+
+/* While the visual shows nothing yet, the frame lies over the 120px drawing
+   placeholder, so it keeps a size and draws, and adds no height. */
+.answer-widget {
+  position: relative;
+}
+.answer-widget-frame[data-drawing] {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  height: 120px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .answer-widget-frame {
+    transition: none;
+  }
+}
+
+/* It takes the focus after each send: a ring only for the keyboard. */
+.answer-widget:focus {
+  outline: none;
+}
+
+.answer-widget:focus-visible {
+  outline: 2px solid var(--action-selection-05);
+  outline-offset: 2px;
+  border-radius: var(--radius-08);
+}
+
+/* A link the visual asks to open, in full, until the user confirms it. */
+.answer-widget-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-01);
+  border-radius: var(--radius-08);
+}
+
+.answer-widget-link-url {
+  flex: 1 1 12rem;
+  overflow-wrap: anywhere;
+  color: var(--text-05);
+  font-size: 0.8125rem;
+}
+
+.answer-widget-link-actions {
+  display: flex;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+
+.answer-widget-notice {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding-top: 0.25rem;
+}
+
+.answer-widget-notice-icon {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+  stroke: var(--text-03);
+}

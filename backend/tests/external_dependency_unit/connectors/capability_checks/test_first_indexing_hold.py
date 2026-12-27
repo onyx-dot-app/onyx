@@ -216,6 +216,7 @@ def _mark_running(db_session: Session, cc_pair: ConnectorCredentialPair) -> None
         connector_id=cc_pair.connector_id,
         source=cc_pair.connector.source,
         trigger=_TRIGGER,
+        lease=timedelta(hours=1),
         active_within=timedelta(0),
     )
     assert row is not None
@@ -236,6 +237,7 @@ def _complete(
         connector_id=cc_pair.connector_id,
         source=cc_pair.connector.source,
         trigger=_TRIGGER,
+        lease=timedelta(hours=1),
         active_within=timedelta(0),
     )
     assert row is not None
@@ -291,7 +293,6 @@ def test_waits_on_a_failed_required_check(
         [
             _result(CapabilityCheckStatus.FAILED),
             _result(CapabilityCheckStatus.PASSED, check_id="slack_channels"),
-            # A failed check that is not required does not hold.
             _result(
                 CapabilityCheckStatus.FAILED, check_id="slack_optional", required=False
             ),
@@ -309,9 +310,15 @@ def test_waits_on_a_failed_required_check(
 
 
 @pytest.mark.parametrize(
-    "status", [CapabilityCheckStatus.INDETERMINATE, CapabilityCheckStatus.SKIPPED]
+    "status",
+    [
+        CapabilityCheckStatus.INCOMPLETE,
+        # A report stored before INCOMPLETE had its own value.
+        CapabilityCheckStatus.INDETERMINATE,
+        CapabilityCheckStatus.SKIPPED,
+    ],
 )
-def test_starts_on_indeterminate_or_skipped(
+def test_starts_on_incomplete_or_skipped(
     db_session: Session,
     slack_pair: ConnectorCredentialPair,
     beat: _Beat,
@@ -326,7 +333,6 @@ def test_starts_on_indeterminate_or_skipped(
 def test_a_report_for_another_config_does_not_hold(
     db_session: Session, slack_pair: ConnectorCredentialPair, beat: _Beat
 ) -> None:
-    # E.g. the report of an edit's proposed config that apply rejected.
     _complete(
         db_session,
         slack_pair,
@@ -403,7 +409,6 @@ def test_a_waiting_attempt_ended_by_a_bulk_cancel_keeps_the_hold(
     beat.run()
     waiting = beat.assert_waiting()
 
-    # Same update as the index swap's cancel_indexing_attempts_for_search_settings.
     db_session.execute(
         update(IndexAttempt)
         .where(IndexAttempt.id == waiting.id)
@@ -438,7 +443,6 @@ def test_starts_after_a_passing_rerun_without_duplicates(
     beat.run()
     assert beat.assert_started().id == waiting.id
 
-    # The task is sent once.
     beat.run()
     assert beat.assert_started().id == waiting.id
 
@@ -453,19 +457,17 @@ def test_a_dead_run_counts_as_failed_to_run(
             CredentialCapabilityReportRow.credential_id == slack_pair.credential_id,
             CredentialCapabilityReportRow.connector_id == slack_pair.connector_id,
         )
-        .values(run_started_at=datetime.now(timezone.utc) - timedelta(days=7))
+        .values(run_deadline_at=datetime.now(timezone.utc) - timedelta(minutes=1))
     )
     db_session.commit()
 
-    # Stale before the sweep, and FAILED_TO_RUN after it: both hold.
+    # Past its deadline before the sweep, and FAILED_TO_RUN after it: both hold.
     beat.run()
     beat.assert_waiting()
     assert (
         _hold_reason(db_session, slack_pair) == IndexingHoldReason.CHECKS_FAILED_TO_RUN
     )
-    mark_stale_capability_runs_failed(
-        db_session, source=DocumentSource.SLACK, stale_after=timedelta(days=1)
-    )
+    mark_stale_capability_runs_failed(db_session, source=DocumentSource.SLACK)
     db_session.commit()
     beat.run()
     beat.assert_waiting()
@@ -473,7 +475,6 @@ def test_a_dead_run_counts_as_failed_to_run(
         _hold_reason(db_session, slack_pair) == IndexingHoldReason.CHECKS_FAILED_TO_RUN
     )
 
-    # A passing re-run from the card releases it.
     _complete(db_session, slack_pair, [_result(CapabilityCheckStatus.PASSED)])
     beat.run()
     beat.assert_started()
@@ -502,7 +503,6 @@ def test_manual_trigger_creates_an_attempt_that_waits(
     waiting = beat.assert_waiting()
     assert waiting.from_beginning is True
     db_session.expire_all()
-    # The beat consumed the trigger into the attempt.
     assert slack_pair.indexing_trigger is None
 
     _complete(db_session, slack_pair, [_result(CapabilityCheckStatus.PASSED)])
@@ -650,7 +650,6 @@ def test_a_beat_after_a_pause_neither_dispatches_nor_creates(
     beat.run()
     assert beat.assert_waiting().id == waiting.id
 
-    # Creation skips a PAUSED pair too, also when its waiting attempt is gone.
     db_session.execute(
         update(IndexAttempt)
         .where(IndexAttempt.id == waiting.id)

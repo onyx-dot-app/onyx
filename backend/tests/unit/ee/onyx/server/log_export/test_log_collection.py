@@ -104,21 +104,17 @@ def test_symlink_within_log_directory_is_included(tmp_path: Path) -> None:
     built = build_log_zip([tmp_path], SCOPE_NOTE)
     with built.zip_buffer as zip_buffer:
         with zipfile.ZipFile(zip_buffer) as zip_file:
-            # The entry is stored under its resolved path, hence ``target.txt``.
             entry = _entry_ending_with(zip_file, "target.txt")
             assert zip_file.read(entry) == b"aliased content\n"
 
 
 def test_known_system_logs_are_excluded(tmp_path: Path) -> None:
-    # Precondition.
     (tmp_path / "dpkg.log").write_text("package line\n")
     (tmp_path / "alternatives.log").write_text("alternatives line\n")
     (tmp_path / "onyx_debug.log").write_text("debug line\n")
 
-    # Under test.
     built = build_log_zip([tmp_path], SCOPE_NOTE)
     with built.zip_buffer as zip_buffer:
-        # Postcondition.
         with zipfile.ZipFile(zip_buffer) as zip_file:
             names = _zip_names(zip_file)
             # README plus ``onyx_debug.log``; the system logs are dropped.
@@ -130,16 +126,13 @@ def test_known_system_logs_are_excluded(tmp_path: Path) -> None:
 
 
 def test_shallow_directory_is_not_recursed(tmp_path: Path) -> None:
-    # Precondition.
     (tmp_path / "top.log").write_text("top line\n")
     nested = tmp_path / "nested"
     nested.mkdir()
     (nested / "deep.log").write_text("deep line\n")
 
-    # Under test.
     built = build_log_zip([], SCOPE_NOTE, shallow_log_directories=[tmp_path])
     with built.zip_buffer as zip_buffer:
-        # Postcondition.
         with zipfile.ZipFile(zip_buffer) as zip_file:
             names = _zip_names(zip_file)
             # README plus ``top.log``; ``nested/deep.log`` is not searched.

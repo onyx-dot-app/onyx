@@ -40,7 +40,7 @@ resource "onyx_llm_provider" "wo" {
   api_key_wo_version = 1
 
   model_configurations = [
-    { name = "gpt-5-mini" },
+    { name = "gpt-6-luna" },
   ]
 }
 `,
@@ -50,8 +50,6 @@ resource "onyx_llm_provider" "wo" {
 					// the stored twin is in state.
 					resource.TestCheckNoResourceAttr("onyx_llm_provider.wo", "api_key"),
 					resource.TestCheckNoResourceAttr("onyx_llm_provider.wo", "api_key_wo"),
-					// The rotation counter is stored, which is what makes a
-					// diff possible at all.
 					resource.TestCheckResourceAttr("onyx_llm_provider.wo", "api_key_wo_version", "1"),
 				),
 			},
@@ -66,14 +64,13 @@ resource "onyx_llm_provider" "wo" {
   api_key_wo_version = 1
 
   model_configurations = [
-    { name = "gpt-5-mini" },
+    { name = "gpt-6-luna" },
   ]
 }
 `,
 				PlanOnly: true,
 			},
 			{
-				// Raising the counter is what sends it.
 				Config: `
 resource "onyx_llm_provider" "wo" {
   name               = "tf-acc-openai-wo"
@@ -82,7 +79,7 @@ resource "onyx_llm_provider" "wo" {
   api_key_wo_version = 2
 
   model_configurations = [
-    { name = "gpt-5-mini" },
+    { name = "gpt-6-luna" },
   ]
 }
 `,
@@ -110,7 +107,7 @@ resource "onyx_llm_provider" "conflict" {
   api_key_wo    = "sk-write-only"
 
   model_configurations = [
-    { name = "gpt-5-mini" },
+    { name = "gpt-6-luna" },
   ]
 }
 `,
@@ -348,7 +345,6 @@ resource "onyx_custom_tool" "wo" {
 				),
 			},
 			{
-				// Rotation, and proof the new value reaches the server.
 				Config: `
 resource "onyx_custom_tool" "wo" {
   name        = "tf-acc-action-write-only"

@@ -13,6 +13,8 @@ from onyx.connectors.microsoft_utils.config import (
 from onyx.connectors.microsoft_utils.drive_delta import (
     DRIVE_DELTA_SELECT_FIELDS,
     DriveDeltaFetchResult,
+    DriveDeltaIdentitySet,
+    DriveDeltaItem,
     build_onedrive_delta_request_headers,
     fetch_drive_delta_checkpoint_page,
 )
@@ -49,12 +51,14 @@ from onyx.connectors.microsoft_utils.graph_gateway import (
     MicrosoftGraphGateway,
     build_graph_user_url,
 )
+from onyx.connectors.microsoft_utils.models import MicrosoftTokenInfo
+from onyx.connectors.microsoft_utils.request_pacer import MicrosoftRequestPacer
 from onyx.connectors.onedrive.models import (
     OneDriveCredentials,
     OneDriveDrive,
     OneDrivePermission,
     OneDrivePermissionPage,
-    OneDriveTokenInfo,
+    OneDrivePersonalDrive,
     OneDriveUser,
     OneDriveUserPage,
 )
@@ -92,6 +96,8 @@ class OneDriveSourceOperations(SourceOperations):
     config_keys = frozenset({CONFIG_AUTHORITY_HOST, CONFIG_GRAPH_API_HOST})
 
     _graph_gateway: MicrosoftGraphGateway | None = None
+    # Paces every Graph call. None: the calls are not limited.
+    request_pacer: MicrosoftRequestPacer | None = None
 
     def _config(self, key: str, default: str) -> str:
         return str((self.connector_specific_config or {}).get(key) or default).rstrip(
@@ -130,11 +136,9 @@ class OneDriveSourceOperations(SourceOperations):
             ),
             graph_api_host=self._graph_host(),
             graph_api_version=GRAPH_API_VERSION,
+            get_pacer=lambda: self.request_pacer,
         )
         return self._graph_gateway
-
-    def _token_response(self) -> dict[str, Any]:
-        return self._gateway().token_response()
 
     def _access_token(self) -> str:
         return self._gateway().access_token()
@@ -149,12 +153,8 @@ class OneDriveSourceOperations(SourceOperations):
         capabilities={CredentialCapability.INDEXING},
         consumes=OperationConsumes.CREDENTIAL,
     )
-    def check_token(self) -> OneDriveTokenInfo:
-        response = self._token_response()
-        expires = response.get("expires_in")
-        return OneDriveTokenInfo(
-            expires_in=int(expires) if expires is not None else None
-        )
+    def check_token(self) -> MicrosoftTokenInfo:
+        return self._gateway().token_info()
 
     @source_operation(
         capabilities={CredentialCapability.INDEXING},
@@ -218,6 +218,58 @@ class OneDriveSourceOperations(SourceOperations):
         capabilities={CredentialCapability.INDEXING},
         consumes=OperationConsumes.CREDENTIAL,
         untested=(
+            "Only targeted reindex reads a personal site's drive, from a "
+            "recorded document link; credential checks have no link."
+        ),
+    )
+    def get_personal_site_drive(
+        self, *, hostname: str, site_path: str
+    ) -> OneDrivePersonalDrive | None:
+        """None when no personal site has this path."""
+        try:
+            raw = self._get(
+                f"{self._base()}/sites/{quote(hostname, safe='')}:/"
+                f"{quote(site_path, safe='/')}:/drive",
+                {"$select": "id,name,webUrl,owner"},
+            )
+        except OneDriveGraphError as error:
+            if error.status == 404:
+                return None
+            raise
+        owner = DriveDeltaIdentitySet.model_validate(raw.get("owner") or {})
+        return OneDrivePersonalDrive(
+            drive=OneDriveDrive(
+                id=raw["id"],
+                name=raw.get("name") or "OneDrive",
+                web_url=raw.get("webUrl"),
+            ),
+            owner_id=owner.user.id if owner.user else None,
+        )
+
+    @source_operation(
+        capabilities={CredentialCapability.INDEXING},
+        consumes=OperationConsumes.CREDENTIAL,
+        untested=(
+            "Item reads need a concrete item id unavailable to credential checks."
+        ),
+    )
+    def get_drive_item(self, *, drive_id: str, item_id: str) -> DriveDeltaItem | None:
+        """None when the item is not in this drive."""
+        try:
+            raw = self._get(
+                f"{self._base()}/drives/{drive_id}/items/{quote(item_id, safe='')}",
+                {"$select": DRIVE_DELTA_SELECT_FIELDS},
+            )
+        except OneDriveGraphError as error:
+            if error.status == 404:
+                return None
+            raise
+        return DriveDeltaItem.model_validate(raw)
+
+    @source_operation(
+        capabilities={CredentialCapability.INDEXING},
+        consumes=OperationConsumes.CREDENTIAL,
+        untested=(
             "The delta probe needs a drive returned by Graph; the coverage spy "
             "has no tenant users."
         ),
@@ -261,8 +313,9 @@ class OneDriveSourceOperations(SourceOperations):
             item,
             SHAREPOINT_CONNECTOR_SIZE_THRESHOLD,
             self._base(),
-            self._access_token(),
+            self._access_token,
             raw_file_callback,
+            self.request_pacer,
         )
 
     @source_operation(

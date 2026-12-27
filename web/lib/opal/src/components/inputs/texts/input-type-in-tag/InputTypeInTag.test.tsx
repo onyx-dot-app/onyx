@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@tests/setup/test-utils";
+import { act, render, screen } from "@tests/setup/test-utils";
 import "@testing-library/jest-dom";
 import userEvent from "@testing-library/user-event";
 import { InputTypeInTag } from "./components";
@@ -30,6 +30,27 @@ describe("InputTypeInTag", () => {
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
+  test("Escape on the clear button returns focus to the field", async () => {
+    const user = setupUser();
+    render(
+      <InputTypeInTag
+        tags={[{ id: "kiwi-1", label: "Kiwi" }]}
+        value=""
+        onChange={jest.fn()}
+        placeholder="Tag"
+        onAdd={jest.fn()}
+        onRemoveTag={jest.fn()}
+        onClear={jest.fn()}
+      />
+    );
+
+    const input = screen.getByPlaceholderText("Tag");
+    const clear = screen.getByRole("button", { name: "Clear" });
+    act(() => clear.focus());
+    await user.keyboard("{Escape}");
+    expect(input).toHaveFocus();
+  });
+
   test("caps the chip rows at maxRows and follows a new chip", () => {
     const tag = (i: number) => ({ id: String(i), label: `Tag ${i}` });
     const { container, rerender } = render(
@@ -57,7 +78,6 @@ describe("InputTypeInTag", () => {
       rows.style.getPropertyValue("--opal-input-type-in-tag-max-rows")
     ).toBe("4");
 
-    // jsdom has no layout: scrollHeight is what the field scrolls to.
     Object.defineProperty(rows, "scrollHeight", { value: 200 });
     rerender(
       <InputTypeInTag

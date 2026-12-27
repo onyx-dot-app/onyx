@@ -3,6 +3,7 @@ import {
   SvgExa,
   SvgFirecrawl,
   SvgGoogle,
+  SvgParallel,
   SvgSearXNG,
   SvgSerper,
   SvgTavily,
@@ -20,8 +21,6 @@ import type {
   ConfigFieldSpec,
   WebSearchTranslate,
 } from "@/lib/webSearch/types";
-
-// ── Search provider registry ──────────────────────────────────────────────────
 
 export const SEARCH_PROVIDER_DETAILS: Record<
   WebSearchProviderType,
@@ -51,6 +50,7 @@ export const SEARCH_PROVIDER_DETAILS: Record<
     subtitle: "Google",
     logo: SvgGoogle,
     apiKeyUrl: "https://programmablesearchengine.google.com/controlpanel/all",
+    retired: true,
   },
   searxng: {
     label: "SearXNG",
@@ -68,6 +68,12 @@ export const SEARCH_PROVIDER_DETAILS: Record<
     subtitle: "Firecrawl Search",
     apiKeyUrl: "https://www.firecrawl.dev/app/api-keys",
     logo: SvgFirecrawl,
+  },
+  parallel: {
+    label: "Parallel",
+    subtitle: "Parallel Search API",
+    apiKeyUrl: "https://platform.parallel.ai",
+    logo: SvgParallel,
   },
 };
 
@@ -95,8 +101,6 @@ export function isBuiltInSearchProviderType(
     providerType
   );
 }
-
-// ── Search provider capabilities (internal) ───────────────────────────────────
 
 type SearchProviderCapabilities = {
   requiresApiKey: boolean;
@@ -131,6 +135,7 @@ const SEARCH_PROVIDER_CAPABILITIES: Record<
     requiresApiKey: true,
     requiredConfigKeys: ["base_url"],
   },
+  parallel: { requiresApiKey: true, requiredConfigKeys: [] },
 };
 
 const DEFAULT_SEARCH_CAPABILITIES: SearchProviderCapabilities = {
@@ -182,21 +187,6 @@ export function isSearchProviderConfigured(
   return true;
 }
 
-export function canConnectSearchProvider(
-  providerType: string,
-  apiKey: string,
-  searchEngineIdOrBaseUrl: string
-): boolean {
-  const caps = getSearchCapabilities(providerType);
-  if (caps.requiresApiKey && apiKey.trim().length === 0) return false;
-  if (
-    caps.requiredConfigKeys.length > 0 &&
-    searchEngineIdOrBaseUrl.trim().length === 0
-  )
-    return false;
-  return true;
-}
-
 export function buildSearchProviderConfig(
   providerType: string,
   searchEngineIdOrBaseUrl: string
@@ -226,8 +216,6 @@ export function getSingleConfigFieldValueForForm(
   );
 }
 
-// ── Content provider registry ─────────────────────────────────────────────────
-
 export const CONTENT_PROVIDER_DETAILS: Record<string, ContentProviderDetail> = {
   onyx_web_crawler: {
     label: "Onyx Web Crawler",
@@ -253,8 +241,6 @@ export const CONTENT_PROVIDER_DETAILS: Record<string, ContentProviderDetail> = {
 export const CONTENT_PROVIDER_ORDER = Object.keys(
   CONTENT_PROVIDER_DETAILS
 ) as WebContentProviderType[];
-
-// ── Content provider capabilities (internal) ──────────────────────────────────
 
 type ContentProviderCapabilities = {
   requiresApiKey: boolean;
@@ -346,18 +332,6 @@ export function buildContentProviderConfig(
   return config;
 }
 
-export function canConnectContentProvider(
-  providerType: WebContentProviderType,
-  apiKey: string,
-  baseUrl: string
-): boolean {
-  const caps = getContentCapabilities(providerType);
-  if (caps.requiresApiKey && apiKey.trim().length === 0) return false;
-  if (caps.requiredConfigKeys.length > 0 && baseUrl.trim().length === 0)
-    return false;
-  return true;
-}
-
 export function getSingleContentConfigFieldValueForForm(
   providerType: WebContentProviderType,
   provider: ContentProviderLike,
@@ -373,8 +347,6 @@ export function getSingleContentConfigFieldValueForForm(
   );
 }
 
-// ── Config field specs ────────────────────────────────────────────────────────
-
 export function getSearchConfigField(
   providerType: string,
   t: WebSearchTranslate
@@ -389,14 +361,14 @@ export function getSearchConfigField(
   if (providerType === "searxng") {
     return {
       title: t("configFields.searxngBaseUrl.label"),
-      placeholder: "https://your-searxng-instance.com",
+      placeholder: t("configFields.searxngBaseUrl.placeholder"),
       subDescription: markdown(t("configFields.searxngBaseUrl.description")),
     };
   }
   if (providerType === "firecrawl") {
     return {
       title: t("configFields.firecrawlBaseUrl.label"),
-      placeholder: "https://api.firecrawl.dev/v2/search",
+      placeholder: t("configFields.firecrawlBaseUrl.searchPlaceholder"),
       defaultValue: "https://api.firecrawl.dev/v2/search",
       subDescription: t("configFields.firecrawlBaseUrl.description"),
     };
@@ -411,7 +383,7 @@ export function getContentConfigField(
   if (providerType === "firecrawl") {
     return {
       title: t("configFields.firecrawlBaseUrl.label"),
-      placeholder: "https://api.firecrawl.dev/v2/scrape",
+      placeholder: t("configFields.firecrawlBaseUrl.scrapePlaceholder"),
       defaultValue: "https://api.firecrawl.dev/v2/scrape",
       subDescription: t("configFields.firecrawlBaseUrl.description"),
     };

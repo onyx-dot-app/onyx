@@ -132,9 +132,7 @@ def test_table_renders_as_vertical_cards() -> None:
 
     assert "*Auth*\n  • Status: Done\n  • Owner: Alice" in formatted
     assert "*Search*\n  • Status: In Progress\n  • Owner: Bob" in formatted
-    # Cards separated by blank line
     assert "Owner: Alice\n\n*Search*" in formatted
-    # No raw pipe-and-dash table syntax
     assert "---|" not in formatted
 
 
@@ -162,7 +160,6 @@ def test_table_with_formatted_cells() -> None:
 
     formatted = format_slack_message(message)
 
-    # Bold cell should not double-wrap: *Alice* not **Alice**
     assert "*Alice*" in formatted
     assert "**Alice**" not in formatted
     assert "<https://example.com|profile>" in formatted

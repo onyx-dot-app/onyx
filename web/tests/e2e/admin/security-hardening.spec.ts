@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { test } from "@tests/e2e/fixtures/base";
 import { loginAs } from "@tests/e2e/utils/auth";
 import { AdminSecurityPage } from "@tests/e2e/pages/AdminSecurityPage";
 
@@ -17,10 +17,8 @@ test.describe("Security Hardening Page @exclusive", () => {
     const toggle = AdminSecurityPage.SESSION_EXPIRY_TOGGLE;
     const initial = await securityPage.isToggleOn(toggle);
 
-    // Flip it and confirm the save.
     await securityPage.clickToggleAndSave(toggle);
 
-    // Reload and confirm the flipped value persisted.
     await securityPage.reload();
     await securityPage.expectToggle(toggle, !initial);
 

@@ -45,16 +45,14 @@ class BuiltLogZip(BaseModel):
 
     # Positioned at offset 0; the caller owns the buffer and must close it.
     zip_buffer: tempfile.SpooledTemporaryFile[bytes]
-    # Number of log files in the archive (the README is not counted).
     log_file_count: int
-    # Total size of the finished archive in bytes.
     size_bytes: int
 
 
 def get_default_log_directories() -> list[Path]:
     """Returns the directories this process writes file logs to.
 
-    Mirrors the path selection in ``onyx.utils.logger._add_file_handlers``:
+    Mirrors the path selection in ``onyx.utils.logger.add_file_handlers``:
     containers log under ``/var/log/onyx``, dev processes under ``./log``.
     """
     if is_running_in_container():

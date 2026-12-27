@@ -1,0 +1,210 @@
+package browser
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/browser/browsertest"
+	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/execs"
+)
+
+func TestMain(m *testing.M) {
+	browsertest.Main()
+	os.Exit(m.Run())
+}
+
+// newFake returns a Browser of fake services, their env and a profile dir.
+func newFake(t *testing.T, mode string) (*Browser, []string, string) {
+	t.Helper()
+	b := New(Config{
+		Binary:        "/opt/chrome/chrome",
+		ServiceScript: browsertest.ServiceScript,
+		Node:          browsertest.Binary(t),
+		SocketDir:     filepath.Join(shortDir(t), "run"),
+		SessionsRoot:  "/sessions",
+		Isolator:      execs.ProcessGroups{},
+		Env:           []string{"HOME=/home/onyx-browser"},
+		StartTimeout:  10 * time.Second,
+	})
+	t.Cleanup(func() { _, _ = b.Stop() })
+	return b, []string{browsertest.EnvMode + "=" + mode, "HOME=/home/sandbox", "HTTPS_PROXY=http://127.0.0.1:3128"},
+		filepath.Join(t.TempDir(), "chrome")
+}
+
+func runningPID(b *Browser) int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.run == nil || b.run.exited() {
+		return 0
+	}
+	return b.run.pid
+}
+
+func TestStop(t *testing.T) {
+	b, env, profile := newFake(t, browsertest.ModeServe)
+	if stopped, err := b.Stop(); err != nil || stopped {
+		t.Fatalf("stop with no browser: %v %v", stopped, err)
+	}
+	if _, err := b.Start(context.Background(), profile, env, nil); err != nil {
+		t.Fatal(err)
+	}
+	pid := runningPID(b)
+	if stopped, err := b.Stop(); err != nil || !stopped {
+		t.Fatalf("stop: %v %v", stopped, err)
+	}
+	if alive(pid) {
+		t.Fatal("the service outlived Stop")
+	}
+	if _, err := os.Stat(filepath.Join(profile, browsertest.FlushedFile)); err != nil {
+		t.Fatalf("Stop did not let the service close Chrome cleanly: %v", err)
+	}
+	if stopped, err := b.Stop(); err != nil || stopped {
+		t.Fatalf("second stop: %v %v", stopped, err)
+	}
+}
+
+func TestStartFailureHasStderr(t *testing.T) {
+	b, env, profile := newFake(t, browsertest.ModeFail)
+	_, err := b.Start(context.Background(), profile, env, nil)
+	if err == nil || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("start of a failing service: %v", err)
+	}
+	if stopped, _ := b.Stop(); stopped {
+		t.Fatal("a failed start left a browser")
+	}
+}
+
+// prepare runs once before each launch, never while a service runs, and its
+// failure launches nothing.
+func TestPrepareRunsBeforeEachLaunch(t *testing.T) {
+	b, env, profile := newFake(t, browsertest.ModeServe)
+	ctx := context.Background()
+	calls := 0
+	prepare := func() error {
+		calls++
+		if b.run != nil { // Start holds b.mu
+
+			return errors.New("prepare ran while the service runs")
+		}
+		return nil
+	}
+	for range 2 {
+		if _, err := b.Start(ctx, profile, env, &Prep{Run: prepare}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("prepare ran %d times for one launch", calls)
+	}
+	other := filepath.Join(t.TempDir(), "chrome")
+	if _, err := b.Start(ctx, other, env, &Prep{Run: func() error { return errors.New("no owner") }}); err == nil || !strings.Contains(err.Error(), "no owner") {
+		t.Fatalf("start with a failed prepare: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(other, browsertest.LaunchedFile)); err == nil {
+		t.Fatal("the service started after a failed prepare")
+	}
+}
+
+// A profile that fails its check keeps the browser of another profile
+// running: the check runs before the stop.
+func TestAProfileThatFailsItsCheckKeepsTheRunningBrowser(t *testing.T) {
+	b, env, profile := newFake(t, browsertest.ModeServe)
+	ctx := context.Background()
+	if _, err := b.Start(ctx, profile, env, nil); err != nil {
+		t.Fatal(err)
+	}
+	pid := runningPID(b)
+	other := filepath.Join(t.TempDir(), "chrome")
+	ran := false
+	prep := &Prep{Check: func() error { return errors.New("not a directory") }, Run: func() error { ran = true; return nil }}
+	if _, err := b.Start(ctx, other, env, prep); err == nil || !strings.Contains(err.Error(), "not a directory") {
+		t.Fatalf("start with a failed check: %v", err)
+	}
+	if ran || runningPID(b) != pid {
+		t.Fatal("a profile that failed its check stopped the running browser")
+	}
+}
+
+// A call that goes away during the preparation launches nothing.
+func TestAStartCanceledDuringThePreparationLaunchesNothing(t *testing.T) {
+	b, env, profile := newFake(t, browsertest.ModeServe)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	prep := &Prep{Run: func() error { cancel(); return nil }}
+	if _, err := b.Start(ctx, profile, env, prep); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled during the preparation: %v", err)
+	}
+	if b.launches != 0 || b.run != nil {
+		t.Fatal("the service started after the call went away")
+	}
+}
+
+func TestCanceledStartKeepsTheBrowser(t *testing.T) {
+	b, env, profile := newFake(t, browsertest.ModeServe)
+	if _, err := b.Start(context.Background(), profile, env, nil); err != nil {
+		t.Fatal(err)
+	}
+	pid := runningPID(b)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := b.Start(ctx, profile, env, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled start: %v", err)
+	}
+	if runningPID(b) != pid {
+		t.Fatal("a canceled start stopped the running browser")
+	}
+}
+
+type stuckIsolator struct{ made map[string]bool }
+
+func (s *stuckIsolator) NewGroup(id string) (execs.Group, error) {
+	if s.made[id] {
+		return nil, fmt.Errorf("group %s exists", id)
+	}
+	s.made[id] = true
+	g, _ := execs.ProcessGroups{}.NewGroup(id)
+	return stuckGroup{g}, nil
+}
+
+type stuckGroup struct{ execs.Group }
+
+func (stuckGroup) Close() error { return errors.New("device or resource busy") }
+
+func TestStartAfterAGroupThatDidNotClose(t *testing.T) {
+	b, env, profile := newFake(t, browsertest.ModeServe)
+	b.cfg.Isolator = &stuckIsolator{made: map[string]bool{}}
+	if _, err := b.Start(context.Background(), profile, env, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Stop(); err == nil {
+		t.Fatal("stop: want the close error")
+	}
+	if started, err := b.Start(context.Background(), profile, env, nil); err != nil || !started {
+		t.Fatalf("start after a group that did not close: started %v err %v", started, err)
+	}
+}
+
+func TestChromeArgsProxy(t *testing.T) {
+	with := chromeArgs([]string{"PATH=/bin", "HTTPS_PROXY=http://127.0.0.1:3128"}, false)
+	if !slices.Contains(with, "--proxy-server=http://127.0.0.1:3128") {
+		t.Fatalf("HTTPS_PROXY set: %v", with)
+	}
+	if args := chromeArgs(nil, true); !slices.Contains(args, "--no-sandbox") {
+		t.Errorf("no sandbox: %v", args)
+	}
+	if fallback := chromeArgs([]string{"HTTP_PROXY=http://127.0.0.1:3128"}, false); !slices.Contains(fallback, "--proxy-server=http://127.0.0.1:3128") {
+		t.Errorf("HTTP_PROXY fallback: %v", fallback)
+	}
+	for _, a := range chromeArgs([]string{"PATH=/bin"}, false) {
+		if strings.HasPrefix(a, "--proxy-server") {
+			t.Fatalf("no proxy env, got %s", a)
+		}
+	}
+}

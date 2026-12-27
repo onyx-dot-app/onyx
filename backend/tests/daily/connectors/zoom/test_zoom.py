@@ -9,7 +9,7 @@ must let exactly the right people find each recording.
 
 import time
 from collections import Counter, defaultdict
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 from contextlib import contextmanager
 from types import SimpleNamespace
 from typing import Any, cast
@@ -22,7 +22,11 @@ from ee.onyx.access.access import _get_acl_for_user
 from ee.onyx.external_permissions.zoom.doc_sync import zoom_doc_sync
 from ee.onyx.external_permissions.zoom.group_sync import zoom_group_sync
 from onyx.access.models import DocExternalAccess, DocumentAccess, ExternalAccess
-from onyx.access.utils import build_domain_group_id, build_ext_group_name_for_onyx
+from onyx.access.utils import (
+    build_domain_group_id,
+    build_ext_group_name_for_onyx,
+    build_ext_group_names_for_storage,
+)
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.models import Document, SlimDocument, TextSection
 from onyx.connectors.zoom.client import MAX_LISTING_PAGES
@@ -56,14 +60,6 @@ VANISHED_ID = "ZOOM_MEETING_vanished"
 STRANGER = "nobody@example.com"
 
 
-def _secret(test_secrets: dict[TestSecret, str], name: TestSecret) -> str:
-    # get_secrets drops whatever it cannot resolve, so an unavailable secret
-    # shows up as a missing key rather than an error.
-    if name not in test_secrets:
-        pytest.skip(f"{name.value} is not available")
-    return test_secrets[name]
-
-
 def _connector(credentials: dict[str, str], **config: Any) -> ZoomConnector:
     connector = ZoomConnector(**config)
     connector.load_credentials(credentials)
@@ -73,15 +69,15 @@ def _connector(credentials: dict[str, str], **config: Any) -> ZoomConnector:
 @pytest.fixture(scope="module")
 def credentials(test_secrets: dict[TestSecret, str]) -> dict[str, str]:
     return {
-        "zoom_account_id": _secret(test_secrets, TestSecret.ZOOM_ACCOUNT_ID),
-        "zoom_client_id": _secret(test_secrets, TestSecret.ZOOM_CLIENT_ID),
-        "zoom_client_secret": _secret(test_secrets, TestSecret.ZOOM_CLIENT_SECRET),
+        "zoom_account_id": test_secrets[TestSecret.ZOOM_ACCOUNT_ID],
+        "zoom_client_id": test_secrets[TestSecret.ZOOM_CLIENT_ID],
+        "zoom_client_secret": test_secrets[TestSecret.ZOOM_CLIENT_SECRET],
     }
 
 
 @pytest.fixture(scope="module")
 def owner_email(test_secrets: dict[TestSecret, str]) -> str:
-    return _secret(test_secrets, TestSecret.ZOOM_TEST_HOST_EMAIL).strip().lower()
+    return test_secrets[TestSecret.ZOOM_TEST_HOST_EMAIL].strip().lower()
 
 
 @pytest.fixture(scope="module")
@@ -95,7 +91,7 @@ def meeting_connector(
 ) -> ZoomConnector:
     return _connector(
         credentials,
-        meeting_ids=[_secret(test_secrets, TestSecret.ZOOM_TEST_MEETING_ID)],
+        meeting_ids=[test_secrets[TestSecret.ZOOM_TEST_MEETING_ID]],
     )
 
 
@@ -107,7 +103,7 @@ def webinar_connector(
     # webinar call fails whatever the scopes are.
     return _connector(
         credentials,
-        webinar_ids=[_secret(test_secrets, TestSecret.ZOOM_TEST_WEBINAR_ID)],
+        webinar_ids=[test_secrets[TestSecret.ZOOM_TEST_WEBINAR_ID]],
     )
 
 
@@ -115,9 +111,7 @@ def webinar_connector(
 def group_connector(
     test_secrets: dict[TestSecret, str], credentials: dict[str, str]
 ) -> ZoomConnector:
-    return _connector(
-        credentials, group_id=_secret(test_secrets, TestSecret.ZOOM_TEST_GROUP_ID)
-    )
+    return _connector(credentials, group_id=test_secrets[TestSecret.ZOOM_TEST_GROUP_ID])
 
 
 @pytest.fixture(scope="module")
@@ -272,43 +266,12 @@ def test_a_zoom_group_indexes_its_members_recordings(
     _assert_transcripts(_walk(group_connector))
 
 
-def test_the_meeting_number_walk_lists_every_indexed_document(
-    meeting_connector: ZoomConnector,
-) -> None:
-    """Pruning deletes every indexed id the slim path leaves out. The id path
-    resolves the number to its host before it can list anything, so it is the
-    half most likely to come back empty."""
-    indexed_ids = {doc.id for doc in _walk(meeting_connector)}
-    assert indexed_ids
-
-    with _no_transcript_downloads(meeting_connector):
-        assert set(_slim(meeting_connector.retrieve_all_slim_docs())) == indexed_ids
-
-
 def _readers(docs: list[Document]) -> dict[str, ExternalAccess]:
     readers: dict[str, ExternalAccess] = {}
     for doc in docs:
         assert doc.external_access is not None, doc.id
         readers[doc.id] = doc.external_access
     return readers
-
-
-def _stored(rows: Mapping[str, ExternalAccess | None]) -> dict[str, ExternalAccess]:
-    """The doc sync's rows as the database holds them: its writer adds the
-    source prefix to each group id, which indexing adds itself, so this is the
-    form the two paths can be compared in."""
-    stored: dict[str, ExternalAccess] = {}
-    for doc_id, access in rows.items():
-        assert access is not None, doc_id
-        stored[doc_id] = ExternalAccess(
-            external_user_emails=access.external_user_emails,
-            external_user_group_ids={
-                build_ext_group_name_for_onyx(group_id, DocumentSource.ZOOM)
-                for group_id in access.external_user_group_ids
-            },
-            is_public=access.is_public,
-        )
-    return stored
 
 
 def _groups(cc_pair: ConnectorCredentialPair) -> dict[str, set[str]]:
@@ -355,7 +318,35 @@ def test_the_perm_sync_walk_names_the_readers_indexing_named(
     with _no_transcript_downloads(host_connector):
         listed = _slim(host_connector.retrieve_all_slim_docs_perm_sync())
 
-    assert _stored(listed) == _readers(indexed)
+    assert listed == _readers(indexed)
+
+
+@pytest.mark.parametrize(
+    "discovery",
+    ["meeting_connector", "webinar_connector"],
+    ids=["meeting-number", "webinar-number"],
+)
+def test_an_id_walk_lists_and_names_readers_as_indexing_did(
+    discovery: str, request: pytest.FixtureRequest
+) -> None:
+    """Pruning deletes every indexed id the slim walk leaves out, and the doc
+    sync makes it private. The id path resolves the number to its host before
+    it can list anything, so it is the half most likely to come back empty."""
+    connector: ZoomConnector = request.getfixturevalue(discovery)
+    indexed: list[Document] = _walk(connector, include_permissions=True)
+    assert indexed
+
+    with _no_transcript_downloads(connector):
+        pruned: dict[str, ExternalAccess | None] = _slim(
+            connector.retrieve_all_slim_docs()
+        )
+        synced: dict[str, ExternalAccess | None] = _slim(
+            connector.retrieve_all_slim_docs_perm_sync()
+        )
+
+    assert set(pruned) == {doc.id for doc in indexed}
+    assert all(access is None for access in pruned.values())
+    assert synced == _readers(indexed)
 
 
 def test_the_doc_sync_rewrites_every_access_and_revokes_a_vanished_document(
@@ -370,7 +361,7 @@ def test_the_doc_sync_rewrites_every_access_and_revokes_a_vanished_document(
         if isinstance(row, DocExternalAccess)
     }
 
-    assert _stored(synced) == {**readers, VANISHED_ID: ExternalAccess.empty()}
+    assert synced == {**readers, VANISHED_ID: ExternalAccess.empty()}
 
 
 def test_the_group_sync_fills_one_group_per_roster_domain(
@@ -411,12 +402,16 @@ def _acl_of(viewer: str, groups: dict[str, set[str]]) -> set[str]:
 
 
 def _document_acl(access: ExternalAccess) -> set[str]:
-    """What the search filter holds for a document, as indexing wrote it."""
+    """What the search filter holds for a document, as indexing stored it."""
     return DocumentAccess.build(
         user_emails=[],
         user_groups=[],
         external_user_emails=list(access.external_user_emails),
-        external_user_group_ids=list(access.external_user_group_ids),
+        external_user_group_ids=list(
+            build_ext_group_names_for_storage(
+                access.external_user_group_ids, DocumentSource.ZOOM
+            )
+        ),
         is_public=access.is_public,
     ).to_acl()
 

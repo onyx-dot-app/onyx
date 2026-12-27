@@ -88,8 +88,6 @@ class LoopioConnector(LoadConnector, PollConnector):
             filter["lastUpdatedDate"] = {"gte": start, "lt": end}
 
         if stack_name is not None:
-            # Right now this is fetching the stacks every time, which is not ideal.
-            # We should update this later to store the ID when we create the Connector
             for stack in self._fetch_data(resource="v2/stacks", params={}):
                 for item in stack["items"]:
                     if item["name"] == stack_name:
@@ -188,7 +186,6 @@ class LoopioConnector(LoadConnector, PollConnector):
                         source=DocumentSource.LOOPIO,
                         semantic_identifier=questions[0],
                         doc_updated_at=latest_time,
-                        # NOTE: doc_created_at population not yet verified against live data
                         doc_created_at=created,
                         primary_owners=primary_owners,
                         secondary_owners=secondary_owners,

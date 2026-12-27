@@ -1,25 +1,11 @@
 import uuid
-from enum import Enum
 from typing import Any
 
 from fastapi_users import schemas
+from pydantic import BaseModel, ConfigDict, Field
 from typing_extensions import override
 
 from onyx.db.enums import AccountType
-
-
-class UserRole(str, Enum):
-    """Legacy tombstone: kept only as the column type for ``User.role``, which is never
-    read or written. Authorization lives in ``Permission``, classification in
-    ``AccountType``."""
-
-    LIMITED = "limited"
-    BASIC = "basic"
-    ADMIN = "admin"
-    CURATOR = "curator"
-    GLOBAL_CURATOR = "global_curator"
-    SLACK_USER = "slack_user"
-    EXT_PERM_USER = "ext_perm_user"
 
 
 class UserRead(schemas.BaseUser[uuid.UUID]):
@@ -65,7 +51,9 @@ class UserUpdate(schemas.BaseUserUpdate):
         return d
 
 
-class AuthBackend(str, Enum):
-    REDIS = "redis"
-    POSTGRES = "postgres"
-    JWT = "jwt"
+class RefreshedLoginToken(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    access_token: str = Field(repr=False)
+    refresh_token: str = Field(repr=False)
+    expires_at: int | None

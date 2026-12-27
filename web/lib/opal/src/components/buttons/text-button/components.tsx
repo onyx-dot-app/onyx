@@ -1,22 +1,19 @@
 import "@opal/components/buttons/text-button/styles.css";
 import type { HTMLAttributes } from "react";
 import type { Route } from "next";
-import Link from "next/link";
+import { NavLink } from "@opal/navigation/components";
 import { Interactive, type InteractiveStatelessProps } from "@opal/core";
-import type { RichStr, WithoutStyles } from "@opal/types";
-import { Text, type TextFont } from "@opal/components";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import type { RichNodes, RichStr, WithoutStyles } from "@opal/types";
+import { Text, type TextFont, type TextProps } from "@opal/components";
 
 type TextButtonProps = Pick<InteractiveStatelessProps, "passive"> &
   WithoutStyles<Omit<HTMLAttributes<HTMLElement>, "color" | "children">> & {
     /** Font preset. Default: `"main-ui-body"`. */
     font?: TextFont;
 
-    /** Prevent text wrapping. Default: `true` (unlike `Text`, which defaults to `false`). */
-    nowrap?: boolean;
+    /** How the label wraps, as `Text`'s `wordWrap`. Default:
+     * `"whitespace-nowrap"` (unlike `Text`, which wraps). */
+    wordWrap?: TextProps["wordWrap"];
 
     /** Destination URL. When provided, the component renders as a link. */
     href?: string;
@@ -24,27 +21,26 @@ type TextButtonProps = Pick<InteractiveStatelessProps, "passive"> &
     /** Anchor `target` attribute (e.g. `"_blank"`). Only meaningful with `href`. */
     target?: string;
 
+    /** `false` keeps the scroll position when the link opens. Only meaningful with `href`. */
+    scroll?: boolean;
+
     /** Applies disabled styling and suppresses clicks/navigation. */
     disabled?: boolean;
 
-    /** Plain string or `markdown()` for inline markdown. */
-    children: string | RichStr;
+    /** Plain string, `markdown()` for inline markdown, or `richNodes()`. */
+    children: string | RichStr | RichNodes;
   };
-
-// ---------------------------------------------------------------------------
-// TextButton
-// ---------------------------------------------------------------------------
 
 /**
  * A clickable `Text` — same hover/active color animation as `Button` (driven
  * by `Interactive.Stateless`, always at `variant="default"` /
  * `prominence="tertiary"`), but with no `Interactive.Container` underneath:
  * no background, no border, no padding, no rounding. Props are intentionally
- * shaped like `Text` (`font`, `nowrap`, required `children`) rather than
+ * shaped like `Text` (`font`, `wordWrap`, required `children`) rather than
  * `Button` (no `icon`/`rightIcon`, `variant`, `prominence`, `tooltip`, or
  * `size`).
  *
- * Renders its `<Link>`/`<button>` directly as `Interactive.Stateless`'s
+ * Renders its `<NavLink>`/`<button>` directly as `Interactive.Stateless`'s
  * single child — Radix `Slot` auto-merges `className`, data-attributes, and
  * `onClick` onto it (`className`/`style` are joined, handlers are chained,
  * everything else falls through), so no separate surface component is
@@ -52,21 +48,17 @@ type TextButtonProps = Pick<InteractiveStatelessProps, "passive"> &
  */
 function TextButton({
   font = "main-ui-body",
-  nowrap = true,
+  wordWrap = "whitespace-nowrap",
   disabled,
   passive,
   href,
   target,
+  scroll,
   children,
   ...rest
 }: TextButtonProps) {
   const label = (
-    <Text
-      font={font}
-      color="inherit"
-      as="p"
-      wordWrap={nowrap ? "whitespace-nowrap" : undefined}
-    >
+    <Text font={font} color="inherit" wordWrap={wordWrap}>
       {children}
     </Text>
   );
@@ -82,17 +74,24 @@ function TextButton({
       target={target}
       {...rest}
     >
-      {href ? (
-        <Link
-          href={(disabled ? undefined : href) as Route}
+      {href && !disabled ? (
+        <NavLink
+          href={href as Route}
           target={target}
+          scroll={scroll}
           rel={target === "_blank" ? "noopener noreferrer" : undefined}
           className="opal-text-label interactive-foreground"
         >
           {label}
-        </Link>
+        </NavLink>
       ) : (
-        <div className="opal-text-label interactive-foreground">{label}</div>
+        <button
+          type="button"
+          disabled={disabled}
+          className="opal-text-label interactive-foreground"
+        >
+          {label}
+        </button>
       )}
     </Interactive.Stateless>
   );

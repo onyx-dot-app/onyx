@@ -1,5 +1,6 @@
 import { memo } from "react";
-import { type Row, flexRender } from "@tanstack/react-table";
+import type { Row } from "@tanstack/react-table";
+import { renderCell } from "@opal/components/table/columns";
 import TableRow, {
   type TableProminence,
 } from "@opal/components/table/TableRow";
@@ -77,14 +78,21 @@ function DragOverlayRowInner<TData>({
             if (colDef?.kind === "actions") {
               return (
                 <ActionsContainer key={cell.id} type="cell">
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  {renderCell(cell)}
                 </ActionsContainer>
               );
             }
 
             return (
-              <TableCell key={cell.id} alignment={colDef?.alignment}>
-                {flexRender(cell.column.columnDef.cell, cell.getContext())}
+              <TableCell
+                key={cell.id}
+                alignment={colDef?.alignment}
+                truncate={
+                  (colDef?.kind === "data" || colDef?.kind === "display") &&
+                  colDef.truncate
+                }
+              >
+                {renderCell(cell)}
               </TableCell>
             );
           })}

@@ -12,6 +12,7 @@ class DocumentSearchManager:
     def search_documents(
         query: str,
         user_performing_action: DATestUser,
+        hybrid_alpha: float | None = None,
     ) -> list[str]:
         """
         Search for documents using the EE search API.
@@ -19,6 +20,7 @@ class DocumentSearchManager:
         Args:
             query: The search query string
             user_performing_action: The user performing the search (for auth)
+            hybrid_alpha: 1.0 for a pure vector search. None keeps the default.
 
         Returns:
             A list of document content strings (blurbs) from the search results
@@ -27,6 +29,7 @@ class DocumentSearchManager:
             search_query=query,
             filters=None,
             stream=False,
+            hybrid_alpha=hybrid_alpha,
         )
         result = client.post(
             url=f"{API_SERVER_URL}/search/send-search-message",
@@ -37,8 +40,6 @@ class DocumentSearchManager:
         result_json = result.json()
         search_response = SearchFullResponse(**result_json)
 
-        # Return the blurbs as the document content
-        # For small documents (like test docs), the blurb should contain the full content
         document_content_list: list[str] = [
             doc.blurb for doc in search_response.search_docs
         ]

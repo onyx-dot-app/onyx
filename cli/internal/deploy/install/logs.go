@@ -26,7 +26,11 @@ func RunLogs(ctx context.Context, deps Deps, opts Options, logOpts LogOptions) e
 }
 
 func (in *installer) runLogs(ctx context.Context, l LogOptions) error {
-	in.root = paths.Resolve(in.opts.Dir)
+	root, err := paths.Resolve(in.opts.Dir)
+	if err != nil {
+		return exitcodes.New(exitcodes.BadRequest, err.Error())
+	}
+	in.root = root
 	if !paths.IsInstall(in.root.Dir) {
 		in.infof("No Onyx install found at %s", in.root.Dir)
 		for _, alt := range in.root.Ambiguous {
@@ -56,7 +60,6 @@ func (in *installer) runLogs(ctx context.Context, l LogOptions) error {
 	cmd := in.compose.Command(in.deploymentDir(), stopFallbackEnv(), in.composeFileNames(true), args...)
 	cmd.Stdout, cmd.Stderr = in.deps.IOS.Out, in.deps.IOS.ErrOut
 	if _, err := in.deps.Runner.Run(ctx, cmd); err != nil {
-		// Ctrl-C is how a --follow ends, not a failure to report.
 		if ctx.Err() != nil {
 			return nil
 		}

@@ -23,8 +23,6 @@ from onyx.server.metrics.perm_sync_metrics import (
     observe_group_sync_upsert_duration,
 )
 
-# --- Doc permission sync: overall duration ---
-
 
 class TestObserveDocPermSyncDuration:
     def test_observes_duration(self) -> None:
@@ -62,9 +60,6 @@ class TestObserveDocPermSyncDuration:
             lambda **_: (_ for _ in ()).throw(RuntimeError("boom")),
         )
         observe_doc_perm_sync_duration(1.0, "google_drive")
-
-
-# --- Doc permission sync: DB update duration ---
 
 
 class TestObserveDocPermSyncDbUpdateDuration:
@@ -109,9 +104,6 @@ class TestObserveDocPermSyncDbUpdateDuration:
         observe_doc_perm_sync_db_update_duration(1.0, "confluence")
 
 
-# --- Doc permission sync: docs processed counter ---
-
-
 class TestIncDocPermSyncDocsProcessed:
     def test_increments_counter(self) -> None:
         before = DOC_PERM_SYNC_DOCS_PROCESSED.labels(
@@ -154,9 +146,6 @@ class TestIncDocPermSyncDocsProcessed:
         inc_doc_perm_sync_docs_processed("google_drive")
 
 
-# --- Doc permission sync: errors counter ---
-
-
 class TestIncDocPermSyncErrors:
     def test_increments_counter(self) -> None:
         before = DOC_PERM_SYNC_ERRORS.labels(connector_type="sharepoint")._value.get()
@@ -173,9 +162,6 @@ class TestIncDocPermSyncErrors:
             lambda **_: (_ for _ in ()).throw(RuntimeError("boom")),
         )
         inc_doc_perm_sync_errors("sharepoint")
-
-
-# --- Group sync: overall duration ---
 
 
 class TestObserveGroupSyncDuration:
@@ -208,9 +194,6 @@ class TestObserveGroupSyncDuration:
         observe_group_sync_duration(1.0, "google_drive")
 
 
-# --- Group sync: upsert duration ---
-
-
 class TestObserveGroupSyncUpsertDuration:
     def test_observes_duration(self) -> None:
         before = GROUP_SYNC_UPSERT_DURATION.labels(
@@ -231,9 +214,6 @@ class TestObserveGroupSyncUpsertDuration:
             lambda **_: (_ for _ in ()).throw(RuntimeError("boom")),
         )
         observe_group_sync_upsert_duration(1.0, "confluence")
-
-
-# --- Group sync: groups processed counter ---
 
 
 class TestIncGroupSyncGroupsProcessed:
@@ -276,9 +256,6 @@ class TestIncGroupSyncGroupsProcessed:
         inc_group_sync_groups_processed("github")
 
 
-# --- Group sync: users processed counter ---
-
-
 class TestIncGroupSyncUsersProcessed:
     def test_increments_counter(self) -> None:
         before = GROUP_SYNC_USERS_PROCESSED.labels(connector_type="github")._value.get()
@@ -295,9 +272,6 @@ class TestIncGroupSyncUsersProcessed:
             lambda **_: (_ for _ in ()).throw(RuntimeError("boom")),
         )
         inc_group_sync_users_processed("github")
-
-
-# --- Group sync: errors counter ---
 
 
 class TestIncGroupSyncErrors:

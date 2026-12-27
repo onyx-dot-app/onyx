@@ -90,7 +90,6 @@ interface ToastFn {
   clearAll: () => void;
 }
 
-// Callable from anywhere — components, hooks, and plain .ts modules (e.g. useUpload).
 export const toast: ToastFn = Object.assign(
   (options: ToastOptions): string => addToast(options),
   {
@@ -107,7 +106,6 @@ export const toast: ToastFn = Object.assign(
   },
 );
 
-// Subscribes a component (the ToastHost) to the live toast list.
 export function useToasts(): readonly Readonly<Toast>[] {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }

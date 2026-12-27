@@ -73,7 +73,6 @@ func clusterFromEnv(name string) *kube.Cluster {
 	return &kube.Cluster{Name: parts[0], Region: parts[1], Namespace: parts[2]}
 }
 
-// queryPod runs a SQL query via pginto on the given pod and returns cleaned output lines.
 func queryPod(c *kube.Cluster, pod, sql string) []string {
 	raw, err := c.ExecOnPod(pod, "pginto", "-A", "-t", "-F", "\t", "-c", sql)
 	if err != nil {

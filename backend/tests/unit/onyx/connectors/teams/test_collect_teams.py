@@ -16,13 +16,11 @@ def test_special_characters_in_team_names() -> None:
     """Test that team names with special characters use client-side filtering."""
     mock_graph_client = MagicMock()
 
-    # Mock team with special characters
     mock_team = MagicMock()
     mock_team.id = "test-id"
     mock_team.display_name = "Research & Development (R&D) Team"
     mock_team.properties = {}
 
-    # Mock successful responses for client-side filtering
     mock_team_collection = MagicMock()
     mock_team_collection.has_next = False
     mock_team_collection.__iter__ = lambda self: iter([mock_team])  # noqa: ARG005
@@ -37,11 +35,9 @@ def test_special_characters_in_team_names() -> None:
     # This should use client-side filtering (get().top()) instead of OData filtering
     result = collect_all_teams(mock_graph_client, ["Research & Development (R&D) Team"])
 
-    # Verify that get().top() was called for client-side filtering
     mock_graph_client.teams.get.assert_called()
     mock_get_query.top.assert_called_with(50)
 
-    # Verify the team was found through client-side filtering
     assert len(result) == 1
     assert result[0].display_name == "Research & Development (R&D) Team"
 
@@ -50,7 +46,6 @@ def test_single_quote_escaping() -> None:
     """Test that team names with single quotes use OData filtering with proper escaping."""
     mock_graph_client = MagicMock()
 
-    # Mock successful responses
     mock_team_collection = MagicMock()
     mock_team_collection.has_next = False
     mock_team_collection.__iter__ = lambda self: iter([])  # noqa: ARG005
@@ -85,18 +80,15 @@ def test_helper_functions() -> None:
     )
     from onyx.connectors.teams.utils import escape_odata_string
 
-    # Test OData string escaping
     assert escape_odata_string("Team's Group") == "Team''s Group"
     assert escape_odata_string("Normal Team") == "Normal Team"
 
-    # Test special character detection
     assert has_odata_incompatible_chars(["R&D Team"])
     assert has_odata_incompatible_chars(["Team (Alpha)"])
     assert not has_odata_incompatible_chars(["Normal Team"])
     assert not has_odata_incompatible_chars([])
     assert not has_odata_incompatible_chars(None)
 
-    # Test filtering strategy determination
     can_use, safe, problematic = _can_use_odata_filter(["Normal Team", "R&D Team"])
     assert can_use
     assert "Normal Team" in safe

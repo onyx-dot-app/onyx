@@ -7,6 +7,8 @@ Tests for:
 
 from unittest.mock import MagicMock
 
+import pytest
+
 from onyx.chat.models import ChatFullResponse
 from onyx.onyxbot.discord.constants import MAX_MESSAGE_LENGTH
 from onyx.onyxbot.discord.handle_message import _append_citations, _split_message
@@ -33,84 +35,40 @@ class TestSplitMessage:
         """Message over 2000 chars splits into multiple chunks."""
         content = "x" * 2001
         chunks = _split_message(content)
-        assert len(chunks) == 2
-        # All chunks should be <= MAX_MESSAGE_LENGTH
-        for chunk in chunks:
-            assert len(chunk) <= MAX_MESSAGE_LENGTH
+        assert chunks == ["x" * MAX_MESSAGE_LENGTH, "x"]
 
-    def test_split_at_double_newline(self) -> None:
-        """Prefers splitting at double newline."""
-        # Create content with double newline near the end but before limit
-        first_part = "x" * 1500
-        second_part = "y" * 1000
-        content = f"{first_part}\n\n{second_part}"
+    @pytest.mark.parametrize(
+        "separator, worse_separators",
+        [
+            ("\n\n", "\n. "),
+            ("\n", ". "),
+            (". ", " "),
+            (" ", ""),
+        ],
+    )
+    def test_split_prefers_the_best_separator(
+        self, separator: str, worse_separators: str
+    ) -> None:
+        """A better separator wins over a worse one that is closer to the limit."""
+        first = "x" * 1500 + separator
+        second = "y" * 200 + worse_separators + "z" * 1000
 
-        chunks = _split_message(content)
-        assert len(chunks) == 2
-        # First chunk should end with or right after the double newline
-        assert chunks[0].endswith("\n\n") or first_part in chunks[0]
-
-    def test_split_at_single_newline(self) -> None:
-        """When no double newline, splits at single newline."""
-        first_part = "x" * 1500
-        second_part = "y" * 1000
-        content = f"{first_part}\n{second_part}"
-
-        chunks = _split_message(content)
-        assert len(chunks) == 2
-
-    def test_split_at_period_space(self) -> None:
-        """When no newlines, splits at '. ' (period + space)."""
-        first_part = "x" * 1500
-        second_part = "y" * 1000
-        content = f"{first_part}. {second_part}"
-
-        chunks = _split_message(content)
-        assert len(chunks) == 2
-        # First chunk should include the period
-        assert chunks[0].endswith(". ") or chunks[0].endswith(".")
-
-    def test_split_at_space(self) -> None:
-        """When no better breakpoints, splits at space."""
-        first_part = "x" * 1500
-        second_part = "y" * 1000
-        content = f"{first_part} {second_part}"
-
-        chunks = _split_message(content)
-        assert len(chunks) == 2
-
-    def test_split_no_breakpoint(self) -> None:
-        """Handles gracefully when no breakpoints available (hard split)."""
-        # 2001 chars with no spaces or newlines
-        content = "x" * 2001
-        chunks = _split_message(content)
-        assert len(chunks) == 2
-        # Content should be preserved
-        assert "".join(chunks) == content
+        assert _split_message(first + second) == [first, second]
 
     def test_split_threshold_50_percent(self) -> None:
-        """Breakpoint at less than 50% of limit is skipped."""
-        # Put a breakpoint early (at 40% = 800 chars)
-        # and another late (at 80% = 1600 chars)
-        early_part = "x" * 800
-        middle_part = "m" * 800  # Total: 1600
-        late_part = "y" * 600  # Total: 2200
-        content = f"{early_part}\n\n{middle_part}\n\n{late_part}"
+        """A breakpoint in the first half of the limit is skipped."""
+        content = "x" * 800 + "\n\n" + "y" * 1500
 
-        chunks = _split_message(content)
-        # Should prefer the later breakpoint over the 40% one
-        assert len(chunks) == 2
-        # First chunk should be longer than 800 chars
-        assert len(chunks[0]) > 800
+        assert _split_message(content) == [
+            content[:MAX_MESSAGE_LENGTH],
+            content[MAX_MESSAGE_LENGTH:],
+        ]
 
     def test_split_multiple_chunks(self) -> None:
         """5000 char message splits into 3 chunks."""
         content = "x" * 5000
         chunks = _split_message(content)
-        assert len(chunks) == 3
-        # Each chunk should be <= MAX_MESSAGE_LENGTH
-        for chunk in chunks:
-            assert len(chunk) <= MAX_MESSAGE_LENGTH
+        assert [len(chunk) for chunk in chunks] == [2000, 2000, 1000]
 
     def test_split_preserves_content(self) -> None:
         """Concatenated chunks equal original content."""
@@ -120,10 +78,9 @@ class TestSplitMessage:
 
     def test_split_with_unicode(self) -> None:
         """Handles unicode characters correctly."""
-        # Mix of ASCII and unicode
         content = "Hello " + "🎉" * 500 + " World " + "x" * 1500
         chunks = _split_message(content)
-        # Should not break in the middle of emoji
+        assert [len(chunk) for chunk in chunks] == [MAX_MESSAGE_LENGTH, 13]
         assert "".join(chunks) == content
 
 
@@ -225,10 +182,8 @@ class TestAppendCitations:
         )
         result = _append_citations("Test answer", response)
 
-        # Should have 5 citations
         assert "1. [Doc 1]" in result
         assert "5. [Doc 5]" in result
-        # Should NOT have 6th citation
         assert "6. [Doc 6]" not in result
 
     def test_format_citation_no_link(self) -> None:
@@ -240,7 +195,6 @@ class TestAppendCitations:
         )
         result = _append_citations("Test answer", response)
         assert "1. No Link Doc" in result
-        # Should not have markdown link syntax
         assert "[No Link Doc](<" not in result
 
     def test_format_citation_empty_name(self) -> None:
@@ -251,8 +205,10 @@ class TestAppendCitations:
             documents=[{"doc_id": "doc1", "name": "", "link": "https://example.com"}],
         )
         result = _append_citations("Test answer", response)
-        # Should use fallback "Source" name
-        assert "[Source]" in result or "Source" in result
+        assert (
+            result
+            == "Test answer\n\n**Sources:**\n1. [Source](<https://example.com>)\n"
+        )
 
     def test_format_citation_link_with_brackets(self) -> None:
         """Link with special characters is wrapped with angle brackets."""
@@ -289,7 +245,6 @@ class TestAppendCitations:
         )
         result = _append_citations("Test answer", response)
 
-        # Find positions
         pos1 = result.find("1. [Doc 1]")
         pos2 = result.find("2. [Doc 2]")
         pos3 = result.find("3. [Doc 3]")
@@ -311,5 +266,4 @@ class TestAppendCitations:
         )
         result = _append_citations("Test answer", response)
         assert "Doc 1" in result
-        # Missing doc should not appear
         assert "doc_missing" not in result.lower()

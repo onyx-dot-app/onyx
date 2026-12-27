@@ -33,7 +33,6 @@ def _build_app() -> FastAPI:
 
     app = FastAPI(lifespan=lifespan)
 
-    # The real dependency list used by the feedback endpoints
     @app.post("/feedback", dependencies=get_feedback_rate_limiters())
     def feedback() -> dict[str, str]:
         return {"status": "ok"}

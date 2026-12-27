@@ -7,10 +7,14 @@ from onyx.utils.special_types import JSON_ro
 
 
 def remove_user_from_invited_users(email: str) -> int:
+    """Removes the address from the invitations, in any letter case: the
+    store keeps an address as it was typed, and admission ignores its case."""
     try:
         store = get_kv_store()
         user_emails = cast(list, store.load(KV_USER_STORE_KEY))
-        remaining_users = [user for user in user_emails if user != email]
+        remaining_users = [
+            user for user in user_emails if user.lower() != email.lower()
+        ]
         store.store(KV_USER_STORE_KEY, cast(JSON_ro, remaining_users))
         return len(remaining_users)
     except KvKeyNotFoundError:

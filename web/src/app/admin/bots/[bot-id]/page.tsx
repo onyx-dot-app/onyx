@@ -1,6 +1,5 @@
 "use client";
 
-import { IconLoader } from "@opal/loaders";
 import { use } from "react";
 import { useTranslations } from "next-intl";
 import { ErrorCallout } from "@/components/ErrorCallout";
@@ -16,21 +15,15 @@ function SlackBotEditContent({ botId }: { botId: string }) {
   const t = useTranslations("admin.slackBots");
   const {
     data: slackBot,
-    isLoading: isSlackBotLoading,
     error: slackBotError,
     refreshSlackBot,
   } = useSlackBot(Number(botId));
 
   const {
     data: slackChannelConfigs,
-    isLoading: isSlackChannelConfigsLoading,
     error: slackChannelConfigsError,
     refreshSlackChannelConfigs,
   } = useSlackChannelConfigsByBot(Number(botId));
-
-  if (isSlackBotLoading || isSlackChannelConfigsLoading) {
-    return <IconLoader />;
-  }
 
   if (slackBotError || !slackBot) {
     return (
@@ -81,9 +74,15 @@ export default function Page({
 }) {
   const t = useTranslations("admin.slackBots");
   const unwrappedParams = use(params);
+  const botId = Number(unwrappedParams["bot-id"]);
+  const { isLoading: isSlackBotLoading } = useSlackBot(botId);
+  const { isLoading: isSlackChannelConfigsLoading } =
+    useSlackChannelConfigsByBot(botId);
 
   return (
-    <SettingsLayouts.Root>
+    <SettingsLayouts.Root
+      loading={isSlackBotLoading || isSlackChannelConfigsLoading}
+    >
       <SettingsLayouts.Header
         icon={SvgSlack}
         title={t("edit.header.title")}

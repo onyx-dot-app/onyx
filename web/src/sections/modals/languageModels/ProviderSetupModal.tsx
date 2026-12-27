@@ -16,8 +16,8 @@ interface ProviderSetupModalProps extends Omit<
 
 /**
  * Hosts the provider-specific setup modal (onboarding variant) for a provider
- * key. Single shared entry point for onboarding surfaces (main app LLM step,
- * craft welcome page) so they don't each re-implement modal resolution.
+ * key. Single shared entry point for onboarding surfaces (the main app LLM
+ * step) so they don't each re-implement modal resolution.
  */
 export default function ProviderSetupModal({
   providerKey,

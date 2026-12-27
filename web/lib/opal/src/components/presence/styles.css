@@ -1,0 +1,134 @@
+@reference "#reference.css";
+
+@keyframes opal-presence-in {
+  from {
+    opacity: 0;
+    transform: translate(
+      var(--opal-presence-from-x),
+      var(--opal-presence-from-y)
+    );
+  }
+  to {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+}
+
+@keyframes opal-presence-out {
+  from {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--opal-presence-to-x), var(--opal-presence-to-y));
+  }
+}
+
+/* Offsets. Keyframes cannot read the text direction, so the inline sides
+   flip through --opal-presence-dir for right-to-left text. */
+.opal-presence-motion {
+  --opal-presence-distance: 8px;
+  --opal-presence-dir: 1;
+  --opal-presence-from-x: 0px;
+  --opal-presence-from-y: 0px;
+  --opal-presence-to-x: 0px;
+  --opal-presence-to-y: 0px;
+}
+.opal-presence-motion:dir(rtl) {
+  --opal-presence-dir: -1;
+}
+.opal-presence-motion[data-presence-from="below"] {
+  --opal-presence-from-y: var(--opal-presence-distance);
+}
+.opal-presence-motion[data-presence-from="end"] {
+  --opal-presence-from-x: calc(
+    var(--opal-presence-distance) * var(--opal-presence-dir)
+  );
+}
+.opal-presence-motion[data-presence-from="start"] {
+  --opal-presence-from-x: calc(
+    -1 * var(--opal-presence-distance) * var(--opal-presence-dir)
+  );
+}
+.opal-presence-motion[data-presence-to="below"] {
+  --opal-presence-to-y: var(--opal-presence-distance);
+}
+.opal-presence-motion[data-presence-to="end"] {
+  --opal-presence-to-x: calc(
+    var(--opal-presence-distance) * var(--opal-presence-dir)
+  );
+}
+.opal-presence-motion[data-presence-to="start"] {
+  --opal-presence-to-x: calc(
+    -1 * var(--opal-presence-distance) * var(--opal-presence-dir)
+  );
+}
+
+.opal-presence-motion[data-presence-phase="entering"] {
+  animation: opal-presence-in 0.25s ease-out;
+  animation-delay: var(--opal-presence-delay, 0s);
+  animation-fill-mode: backwards;
+}
+.opal-presence-motion[data-presence-phase="leaving"],
+.opal-presence-motion[data-presence-phase="collapsing"] {
+  animation: opal-presence-out 0.2s ease-in forwards;
+}
+
+.opal-presence[data-presence-grow] {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.2s ease-out;
+  overflow-y: clip;
+}
+@starting-style {
+  .opal-presence[data-presence-grow]:not([data-presence-skip-open]) {
+    grid-template-rows: 0fr;
+  }
+}
+.opal-presence[data-presence-grow][data-presence-phase="entering"] {
+  transition-delay: var(--opal-presence-delay, 0s);
+}
+.opal-presence[data-presence-grow][data-presence-phase="collapsing"] {
+  grid-template-rows: 0fr;
+}
+.opal-presence[data-presence-grow] > .opal-presence-motion {
+  min-height: 0;
+  min-width: 0;
+}
+.opal-presence[data-presence-grow]
+  > .opal-presence-motion[data-presence-phase="entering"] {
+  animation-delay: calc(0.2s + var(--opal-presence-delay, 0s));
+}
+
+.opal-presence-swap {
+  width: 100%;
+  overflow-y: clip;
+  transition: height 0.2s ease-out;
+}
+.opal-presence-swap[data-swap-axis="inline"] {
+  width: auto;
+  overflow: visible;
+  transition: width 0.2s ease-out;
+}
+.opal-presence-swap[data-swap-axis="inline"] > .opal-presence-swap-content {
+  width: max-content;
+}
+.opal-presence-swap-content[data-swap-phase="resizing"]
+  > .opal-presence-motion {
+  animation-play-state: paused;
+}
+
+.opal-presence-motion[data-presence-phase] {
+  @variant motion-reduce {
+    animation: none;
+  }
+}
+
+.opal-presence[data-presence-grow],
+.opal-presence-swap,
+.opal-presence-swap[data-swap-axis="inline"] {
+  @variant motion-reduce {
+    transition: none;
+  }
+}

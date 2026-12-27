@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 import pytest
 
+from onyx.configs.app_configs import REQUEST_TIMEOUT_SECONDS
 from onyx.connectors.exceptions import ConnectorValidationError
 from onyx.connectors.microsoft_utils.graph_auth import (
     CertificateData,
@@ -67,7 +68,7 @@ def test_missing_auth_method_parses_as_client_secret(value: str | None) -> None:
 def test_client_secret_context_reports_its_method() -> None:
     with patch(
         "onyx.connectors.microsoft_utils.graph_auth.msal.ConfidentialClientApplication"
-    ):
+    ) as msal_app:
         auth = build_msal_app(
             client_id="client-id",
             directory_id="tenant-id",
@@ -77,13 +78,14 @@ def test_client_secret_context_reports_its_method() -> None:
 
     assert auth.method is MicrosoftAuthMethod.CLIENT_SECRET
     assert auth.method.supports_sharepoint_rest is False
+    assert msal_app.call_args.kwargs["timeout"] == REQUEST_TIMEOUT_SECONDS
 
 
 def test_certificate_context_reports_its_method() -> None:
     with (
         patch(
             "onyx.connectors.microsoft_utils.graph_auth.msal.ConfidentialClientApplication"
-        ),
+        ) as msal_app,
         patch(
             "onyx.connectors.microsoft_utils.graph_auth.load_certificate_from_pfx"
         ) as load_cert,
@@ -100,3 +102,4 @@ def test_certificate_context_reports_its_method() -> None:
 
     assert auth.method is MicrosoftAuthMethod.CERTIFICATE
     assert auth.method.supports_sharepoint_rest is True
+    assert msal_app.call_args.kwargs["timeout"] == REQUEST_TIMEOUT_SECONDS

@@ -1,35 +1,11 @@
 @reference "#reference.css";
 
-/* ===========================================================================
-   SidebarTab
-
-   The folded look is CSS, not React state. `SidebarRoot` publishes its
-   effective fold state as `data-folded` on `.opal-sidebar-root__inner`, and
-   the rules below read it from any depth. Tabs therefore render once and stay
-   rendered while the sidebar folds, and the label fades in step with the
-   200ms column width transition instead of popping.
-
-   An explicit `folded` prop sets `data-folded` on the tab itself and wins over
-   the enclosing sidebar. Tabs outside a sidebar have no `data-folded`
-   ancestor, so they stay expanded.
-
-   This assumes sidebar roots are never nested in the DOM: a descendant
-   selector matches every `[data-folded="true"]` ancestor, not the nearest one.
-   `SidebarRoot` renders one column per sidebar, side by side, so the app never
-   builds that shape.
-   =========================================================================== */
-
 .opal-sidebar-tab {
-  @apply relative;
+  @apply relative isolate;
 
   --sidebar-tab-label-opacity: 1;
   --sidebar-tab-label-visibility: visible;
-  /* Applied to visibility, so it flips only after the label has faded out. */
   --sidebar-tab-label-visibility-delay: 0s;
-  /* Clipped while folding, so the label never flashes an ellipsis as the
-     column narrows. */
-  --sidebar-tab-label-overflow: ellipsis;
-  --sidebar-tab-actions-display: flex;
 }
 
 .opal-sidebar-tab[data-folded="true"],
@@ -37,30 +13,79 @@
   .opal-sidebar-tab:not([data-folded="false"]) {
   --sidebar-tab-label-opacity: 0;
   --sidebar-tab-label-visibility: hidden;
-  --sidebar-tab-label-visibility-delay: 200ms;
-  --sidebar-tab-label-overflow: clip;
-  --sidebar-tab-actions-display: none;
+  --sidebar-tab-label-visibility-delay: var(--duration-sidebar-fold);
 }
 
-/* The label is `ContentSm`'s title node — the one child of the content row
-   that is not the icon container.
+.opal-sidebar-tab__row {
+  @apply flex flex-row w-full items-stretch gap-4;
+}
 
-   `visibility` (not `opacity` alone) keeps the folded label out of the
-   accessibility tree and out of the tab order, so a screen reader never
-   announces a label the sidebar is hiding. */
-.opal-sidebar-tab .opal-content-sm > :not(.opal-content-sm-icon-container) {
+.opal-sidebar-tab__content {
+  @apply flex flex-row flex-1 min-w-0 self-start items-start gap-0.5;
+}
+
+.opal-sidebar-tab__icon {
+  @apply flex shrink-0 items-center justify-center p-0.5;
+  min-height: 1.25rem;
+}
+
+.opal-sidebar-tab__icon-svg {
+  @apply size-4;
+  color: var(--interactive-foreground-icon);
+}
+
+.opal-sidebar-tab__spacer {
+  @apply flex shrink-0 items-stretch;
+}
+
+@media (hover: none) {
+  .opal-sidebar-tab:has([data-touch-run-marker]) .opal-sidebar-tab__spacer {
+    padding-inline-end: 1.25rem;
+  }
+}
+
+.opal-sidebar-tab__fold {
+  @apply flex flex-row flex-1 min-w-0 items-start;
+
   opacity: var(--sidebar-tab-label-opacity);
   visibility: var(--sidebar-tab-label-visibility);
-  text-overflow: var(--sidebar-tab-label-overflow);
   transition:
-    opacity 200ms ease-in-out,
+    opacity var(--duration-sidebar-fold) ease-in-out,
     visibility 0s linear var(--sidebar-tab-label-visibility-delay);
 }
 
-/* `rightChildren` — absolutely positioned above the `Link` overlay. Hidden
-   outright when folded: there is no room for them beside the icon. */
-.opal-sidebar-tab__actions {
-  @apply absolute z-100 end-1.5 top-0 bottom-0 flex-col justify-center items-center pointer-events-auto;
+.opal-sidebar-tab__fold[data-label="element"] {
+  @apply items-center gap-2;
+}
 
-  display: var(--sidebar-tab-actions-display);
+.opal-sidebar-tab__actions {
+  @apply absolute z-100 end-1.5 top-0 bottom-0 flex flex-col justify-center items-center pointer-events-none;
+}
+
+.opal-sidebar-tab__actions > * {
+  @apply pointer-events-auto;
+}
+
+.opal-sidebar-tab__actions
+  > .opal-badge:not([data-clickable]):not([data-type="editable"]) {
+  @apply pointer-events-none;
+}
+
+/* A label edited in place: the tab takes the look of a focused input. The
+   ring is inside the border, as on an input, so nothing clips it. The
+   selector outranks the variant's hover fill. */
+.opal-sidebar-tab.opal-sidebar-tab[data-editing]
+  .interactive[data-interactive-variant][data-interactive-state]:not(
+    [data-disabled],
+    [data-passive]
+  ) {
+  background-color: var(--background-neutral-00);
+  box-shadow:
+    inset 0 0 0 1px var(--border-05),
+    inset 0 0 0 3px var(--background-tint-04);
+}
+
+/* The editor takes the pointer: the tab's control lies over the label. */
+.opal-sidebar-tab[data-editing] .opal-sidebar-tab__fold {
+  @apply relative z-100;
 }

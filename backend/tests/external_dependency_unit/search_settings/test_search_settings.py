@@ -11,11 +11,7 @@ from onyx.context.search.models import (
     SearchSettingsCreationRequest,
 )
 from onyx.db.enums import ConnectorCredentialPairStatus
-from onyx.db.llm import (
-    fetch_default_contextual_rag_model,
-    update_default_contextual_model,
-    upsert_llm_provider,
-)
+from onyx.db.llm import upsert_llm_provider
 from onyx.db.models import IndexAttempt, IndexModelStatus, SearchSettings
 from onyx.db.search_settings import (
     create_search_settings,
@@ -68,7 +64,7 @@ def _create_llm_provider_and_model(
             model_configurations=[
                 ModelConfigurationUpsertRequest(
                     name=model_name,
-                    is_visible=True,
+                    is_enabled=True,
                     max_input_tokens=4096,
                 )
             ],
@@ -140,13 +136,13 @@ def _run_indexing_pipeline_with_mocks(
 
     run_indexing_pipeline(
         document_batch=[],
-        request_id=None,
         embedder=MagicMock(),
         document_index=MagicMock(),
         db_session=db_session,
         tenant_id="public",
         adapter=MagicMock(),
         chunker=MagicMock(chunk_token_limit=512),
+        written_search_settings_id=get_current_search_settings(db_session).id,
     )
 
 
@@ -157,8 +153,6 @@ def baseline_search_settings(
 ) -> None:
     """Ensure a baseline PRESENT search settings row exists in the DB,
     which is required before set_new_search_settings can be called."""
-    # A freshly migrated database still holds the bootstrap FUTURE row, and
-    # set_new_search_settings refuses to re-index while any FUTURE row exists.
     while (stale_future := get_secondary_search_settings(db_session)) is not None:
         update_search_settings_status(
             search_settings=stale_future,
@@ -171,12 +165,6 @@ def baseline_search_settings(
         search_settings=baseline,
         db_session=db_session,
         status=IndexModelStatus.PRESENT,
-    )
-    # Sync default contextual model to match PRESENT (clears any leftover state)
-    update_default_contextual_model(
-        db_session=db_session,
-        enable_contextual_rag=baseline.enable_contextual_rag,
-        model_configuration_id=None,
     )
 
 
@@ -263,7 +251,7 @@ def test_contextual_model_update_rejects_other_changes(
         )
 
     assert exc.value.error_code == OnyxErrorCode.INVALID_INPUT
-    assert "Only the Contextual Retrieval model" in exc.value.detail
+    assert "Only Contextual Retrieval and its model" in exc.value.detail
 
 
 def test_contextual_model_update_rejects_unknown_model(
@@ -314,11 +302,6 @@ def _enable_contextual_rag_on_current(db_session: Session) -> int:
     current.enable_contextual_rag = True
     current.contextual_rag_model_configuration_id = mc_id
     db_session.commit()
-    update_default_contextual_model(
-        db_session=db_session,
-        enable_contextual_rag=True,
-        model_configuration_id=mc_id,
-    )
     return mc_id
 
 
@@ -328,7 +311,6 @@ def test_contextual_off_applies_without_a_reindex(
 ) -> None:
     mc_id = _enable_contextual_rag_on_current(db_session)
     current_id = get_current_search_settings(db_session).id
-    assert fetch_default_contextual_rag_model(db_session) is not None
 
     with patch(
         "onyx.server.manage.search_settings.emit_audit_event"
@@ -347,7 +329,6 @@ def test_contextual_off_applies_without_a_reindex(
     assert current.contextual_rag_model_configuration_id == mc_id
     assert response.contextual_rag_model_configuration_id == mc_id
     assert get_secondary_search_settings(db_session) is None
-    assert fetch_default_contextual_rag_model(db_session) is None
     audit_args, audit_kwargs = mock_emit_audit_event.call_args
     assert audit_args == (
         AuditAction.CONTEXTUAL_RAG_MODEL_UPDATE,
@@ -375,6 +356,92 @@ def test_contextual_off_rejects_the_env_override(
 
     assert exc.value.error_code == OnyxErrorCode.INVALID_INPUT
     assert get_current_search_settings(db_session).enable_contextual_rag is True
+
+
+def test_contextual_on_applies_without_a_reindex(
+    baseline_search_settings: None,  # noqa: ARG001
+    db_session: Session,
+) -> None:
+    mc_id = _create_llm_provider_and_model(
+        db_session=db_session,
+        provider_name=TEST_PROVIDER_NAME,
+        model_name=TEST_MODEL_NAME,
+    )
+    current_id = get_current_search_settings(db_session).id
+
+    with patch(
+        "onyx.server.manage.search_settings.emit_audit_event"
+    ) as mock_emit_audit_event:
+        response = update_saved_search_settings(
+            search_settings=SavedSearchSettings.from_db_model(
+                get_current_search_settings(db_session)
+            ).model_copy(
+                update={
+                    "enable_contextual_rag": True,
+                    "contextual_rag_model_configuration_id": mc_id,
+                }
+            ),
+            user=MagicMock(),
+            db_session=db_session,
+        )
+
+    current = get_current_search_settings(db_session)
+    assert current.id == current_id
+    assert current.enable_contextual_rag is True
+    assert current.contextual_rag_model_configuration_id == mc_id
+    assert response.contextual_rag_model_configuration_id == mc_id
+    assert get_secondary_search_settings(db_session) is None
+    assert (
+        db_session.query(IndexAttempt)
+        .filter(IndexAttempt.search_settings_id == current_id)
+        .count()
+        == 0
+    )
+    audit_args, audit_kwargs = mock_emit_audit_event.call_args
+    assert audit_args == (
+        AuditAction.CONTEXTUAL_RAG_MODEL_UPDATE,
+        AuditOutcome.SUCCESS,
+    )
+    assert audit_kwargs["resource_id"] == current_id
+    assert audit_kwargs["extra"] == {
+        "previous_model_configuration_id": None,
+        "model_configuration_id": mc_id,
+        "enable_contextual_rag": True,
+    }
+
+
+def test_contextual_on_rejects_a_missing_model(
+    baseline_search_settings: None,  # noqa: ARG001
+    db_session: Session,
+) -> None:
+    with pytest.raises(OnyxError) as exc:
+        update_saved_search_settings(
+            search_settings=SavedSearchSettings.from_db_model(
+                get_current_search_settings(db_session)
+            ).model_copy(update={"enable_contextual_rag": True}),
+            user=MagicMock(),
+            db_session=db_session,
+        )
+
+    assert exc.value.error_code == OnyxErrorCode.INVALID_INPUT
+    assert get_current_search_settings(db_session).enable_contextual_rag is False
+
+
+def test_contextual_off_rejects_when_already_off(
+    baseline_search_settings: None,  # noqa: ARG001
+    db_session: Session,
+) -> None:
+    with pytest.raises(OnyxError) as exc:
+        update_saved_search_settings(
+            search_settings=SavedSearchSettings.from_db_model(
+                get_current_search_settings(db_session)
+            ),
+            user=MagicMock(),
+            db_session=db_session,
+        )
+
+    assert exc.value.error_code == OnyxErrorCode.INVALID_INPUT
+    assert "already off" in exc.value.detail
 
 
 @patch("onyx.server.manage.search_settings.get_default_document_index")
@@ -449,7 +516,6 @@ def test_indexing_pipeline_uses_contextual_rag_settings_from_create(
     db_session: Session,
 ) -> None:
     """After creating FUTURE settings and swapping to PRESENT,
-    fetch_default_contextual_rag_model should match the PRESENT settings and
     run_indexing_pipeline should resolve the LLM from those PRESENT settings."""
     mc_id = _create_llm_provider_and_model(
         db_session=db_session,
@@ -463,24 +529,14 @@ def test_indexing_pipeline_uses_contextual_rag_settings_from_create(
         db_session=db_session,
     )
 
-    # PRESENT still has contextual RAG disabled, so default should be None
-    default_model = fetch_default_contextual_rag_model(db_session)
-    assert default_model is None
-
     # Swap FUTURE → PRESENT. New settings use the port flow, whose swap gate waits
     # for each portable cc_pair's port; none require porting here (patched empty),
     # so the swap proceeds immediately.
     old_settings = check_and_perform_index_swap(db_session)
     assert old_settings is not None, "Swap should have occurred"
 
-    # Now PRESENT has contextual RAG enabled, default should match
-    default_model = fetch_default_contextual_rag_model(db_session)
-    assert default_model is not None
-    assert default_model.name == TEST_MODEL_NAME
-
     _run_indexing_pipeline_with_mocks(mock_get_llm, mock_index_handler, db_session)
 
-    # now resolved from the SearchSettings object, not a bare model-config id
     mock_get_llm.assert_called_once()
     (called_settings,) = mock_get_llm.call_args.args
     assert called_settings.contextual_rag_model_configuration_id == mc_id
@@ -517,16 +573,11 @@ def test_indexing_pipeline_uses_updated_contextual_rag_settings(
         model_name=UPDATED_MODEL_NAME,
     )
 
-    # Create FUTURE settings with contextual RAG enabled
     set_new_search_settings(
         search_settings_new=_make_creation_request(model_configuration_id=mc_id),
         _=MagicMock(),
         db_session=db_session,
     )
-
-    # PRESENT still has contextual RAG disabled, so default should be None
-    default_model = fetch_default_contextual_rag_model(db_session)
-    assert default_model is None
 
     # Swap FUTURE → PRESENT. New settings use the port flow, whose swap gate waits
     # for each portable cc_pair's port; none require porting here (patched empty),
@@ -534,12 +585,6 @@ def test_indexing_pipeline_uses_updated_contextual_rag_settings(
     old_settings = check_and_perform_index_swap(db_session)
     assert old_settings is not None, "Swap should have occurred"
 
-    # Now PRESENT has contextual RAG enabled, default should match
-    default_model = fetch_default_contextual_rag_model(db_session)
-    assert default_model is not None
-    assert default_model.name == TEST_MODEL_NAME
-
-    # Update the PRESENT model configuration
     current_settings = get_current_search_settings(db_session)
     with patch(
         "onyx.server.manage.search_settings.emit_audit_event"
@@ -570,13 +615,8 @@ def test_indexing_pipeline_uses_updated_contextual_rag_settings(
         "model_configuration_id": updated_mc_id,
     }
 
-    default_model = fetch_default_contextual_rag_model(db_session)
-    assert default_model is not None
-    assert default_model.name == UPDATED_MODEL_NAME
-
     _run_indexing_pipeline_with_mocks(mock_get_llm, mock_index_handler, db_session)
 
-    # resolved from the updated PRESENT SearchSettings
     mock_get_llm.assert_called_once()
     (called_settings,) = mock_get_llm.call_args.args
     assert called_settings.contextual_rag_model_configuration_id == updated_mc_id
@@ -609,10 +649,6 @@ def test_indexing_pipeline_skips_llm_when_contextual_rag_disabled(
         db_session=db_session,
     )
 
-    # PRESENT has contextual RAG disabled, so default should be None
-    default_model = fetch_default_contextual_rag_model(db_session)
-    assert default_model is None
-
     _run_indexing_pipeline_with_mocks(mock_get_llm, mock_index_handler, db_session)
 
     mock_get_llm.assert_not_called()
@@ -627,7 +663,6 @@ def test_create_search_settings_coerces_none_prefixes(
     NULL, so create_search_settings must coerce None -> "" instead of raising
     a NotNullViolation. Regression test for the v4.0.x embedding-switch bug."""
     saved = _make_saved_search_settings(enable_contextual_rag=False)
-    # Explicitly force the None path the failing customer hit.
     saved.query_prefix = None
     saved.passage_prefix = None
 

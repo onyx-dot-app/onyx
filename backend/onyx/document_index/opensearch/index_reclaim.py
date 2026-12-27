@@ -8,7 +8,7 @@ from enum import Enum
 from onyx.configs.app_configs import OLD_INDEX_RECLAIM_DELETE_BATCH_SIZE
 from onyx.document_index.interfaces import TenantState
 from onyx.document_index.opensearch.client import OpenSearchIndexClient
-from onyx.document_index.opensearch.schema import TENANT_ID_FIELD_NAME
+from onyx.document_index.opensearch.tenant_chunks import tenant_chunk_query
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -45,9 +45,7 @@ def reclaim_index_data(index_name: str, tenant_state: TenantState) -> ReclaimOut
             )
             return ReclaimOutcome.COMPLETE
 
-        tenant_query = {
-            "query": {"term": {TENANT_ID_FIELD_NAME: {"value": tenant_state.tenant_id}}}
-        }
+        tenant_query = tenant_chunk_query(tenant_state.tenant_id)
         # Bounded per call (max_docs) so a whale tenant can't run past the client HTTP
         # timeout; the caller re-runs on INCOMPLETE. refresh=True so the count below
         # sees the deletions (else it reads stale and falsely reports INCOMPLETE).

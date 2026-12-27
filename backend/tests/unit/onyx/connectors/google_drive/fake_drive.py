@@ -1,24 +1,26 @@
-"""An in-memory Drive tenant for exercising the phased retrieval engine.
+"""An in-memory Drive tenant for exercising the shard engine.
 
-It replaces the listing functions the connector calls (not the raw Google
-client), so tests control who sees what and how listings paginate without
-emulating the Drive query language. Page tokens are scoped to the listing that
-issued them; reusing one for a different principal or partition fails the test.
+It replaces the listing functions and the gateway operations the connector
+calls (not the raw Google client), so tests control who sees what and how
+listings paginate. For the shard engine it reads only the parts of the query
+that engine writes: the parent term, the folder-only term, the owner terms
+and the modifiedTime range. The tenant lists no folders, so a requested
+folder has no subfolders. Page tokens
+are scoped to the listing that issued them; reusing one for a different
+principal or partition fails the test.
 """
 
+import re
 from collections.abc import Iterator
 from contextlib import ExitStack
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-import httplib2
-from google.auth.exceptions import RefreshError
-from google.oauth2.service_account import Credentials as ServiceAccountCredentials
-from googleapiclient.errors import HttpError
-
 from onyx.connectors.google_drive import connector as connector_mod
 from onyx.connectors.google_drive.connector import GoogleDriveConnector
+from onyx.connectors.google_drive.constants import DRIVE_FOLDER_TYPE
 from onyx.connectors.google_drive.drive_access import (
     DriveMember,
     DriveRole,
@@ -26,14 +28,24 @@ from onyx.connectors.google_drive.drive_access import (
 )
 from onyx.connectors.google_drive.file_retrieval import RESOLVED_FROM_SHORTCUT_KEY
 from onyx.connectors.google_drive.models import (
-    DriveRetrievalStage,
     GoogleDriveCheckpoint,
     RetrievedDriveFile,
+)
+from onyx.connectors.google_drive.source_operations import (
+    DriveCorpus,
+    GoogleDriveHttpError,
+    GoogleDriveRefreshError,
+    GoogleDriveSourceOperations,
 )
 from onyx.connectors.models import ConnectorFailure, Document, HierarchyNode
 
 DOMAIN = "co.com"
 PAGE_SIZE = 2
+
+_OWNER_TERM = re.compile(r"'([^']+)' in owners")
+_PARENT_TERM = re.compile(r"'([^']+)' in parents")
+_TIME_TERM = re.compile(r"modifiedTime (>=|<) '([^']+)'")
+_FOLDERS_TERM = f"mimeType = '{DRIVE_FOLDER_TYPE}'"
 
 
 def drive_file(
@@ -66,7 +78,6 @@ class SharedDrive:
     # File ids every member sees, and file ids only an organizer sees.
     files: list[str]
     restricted_files: list[str] = field(default_factory=list)
-    # Resolved shortcut targets that appear in this drive's listing.
     shortcuts: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -74,7 +85,6 @@ class SharedDrive:
 class Folder:
     owner: str | None
     drive_id: str | None
-    # email -> file ids that email sees when crawling the folder
     visible_files: dict[str, list[str]]
     permission_emails: list[str] | None = None
 
@@ -85,40 +95,36 @@ class FakeTenant:
     shared_drives: dict[str, SharedDrive] = field(default_factory=dict)
     # email -> files the user owns, in listing order (shortcut targets included)
     my_drive: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
-    # email -> extra files visible to the user but owned by someone else
     shared_with: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     folders: dict[str, Folder] = field(default_factory=dict)
     groups: dict[str, list[str]] = field(default_factory=dict)
     broken_users: set[str] = field(default_factory=set)
-    # Drives whose membership read fails with a server error.
     failing_member_reads: set[str] = field(default_factory=set)
 
     @property
     def admin(self) -> str:
         return self.users[0]
 
-    # --- the functions the connector module calls ---------------------------
-
-    def get_drive_service(self, _creds: object, email: str) -> MagicMock:
-        service = MagicMock()
-        service.fake_email = email
-        return service
-
-    def get_root_folder_id(self, service: MagicMock) -> str:
-        if service.fake_email in self.broken_users:
-            raise RefreshError("token_refresh_failed")
-        return f"root-{service.fake_email}"
+    def get_root_folder_id(self, *, user_email: str) -> str:
+        if user_email in self.broken_users:
+            raise GoogleDriveRefreshError("token_refresh_failed")
+        return f"root-{user_email}"
 
     def list_drive_members(
-        self, _admin_service: MagicMock, drive_id: str
+        self, _ops: GoogleDriveSourceOperations, drive_id: str
     ) -> list[DriveMember]:
         if drive_id in self.failing_member_reads:
-            raise HttpError(httplib2.Response({"status": 500}), b"backend error")
+            raise GoogleDriveHttpError(
+                status_code=500,
+                reasons=(),
+                access_denied=False,
+                message="backend error",
+            )
         drive = self.shared_drives.get(drive_id)
         return list(drive.members) if drive else []
 
     def list_group_member_emails(
-        self, _admin_service: MagicMock, group_email: str
+        self, _ops: GoogleDriveSourceOperations, group_email: str
     ) -> list[str]:
         return list(self.groups.get(group_email, []))
 
@@ -136,60 +142,21 @@ class FakeTenant:
                 return member.role
         return None
 
-    def can_list_drive(self, service: MagicMock, drive_id: str) -> bool:
-        email = service.fake_email
-        if email in self.broken_users:
+    def can_list_drive(self, *, user_email: str, drive_id: str) -> bool:
+        if user_email in self.broken_users:
             return False
-        return self._drive_role(email, drive_id) is not None
+        return self._drive_role(user_email, drive_id) is not None
 
-    def get_files_in_shared_drive(
-        self,
-        service: MagicMock,
-        drive_id: str,
-        max_num_pages: int,
-        page_token: str | None = None,
-        **_kwargs: object,
-    ) -> Iterator[dict[str, Any] | str]:
-        email = service.fake_email
-        if email in self.broken_users:
-            raise RefreshError("token_refresh_failed")
-        role = self._drive_role(email, drive_id)
-        if role is None:
-            return
-        drive = self.shared_drives[drive_id]
-        ids = list(drive.files)
-        if role is DriveRole.ORGANIZER:
-            ids += drive.restricted_files
-        files = [drive_file(file_id, drive_id=drive_id) for file_id in ids]
-        files += drive.shortcuts
-        yield from _paged(files, f"drive:{drive_id}:{email}", max_num_pages, page_token)
-
-    def get_all_files_in_my_drive_and_shared(
-        self,
-        service: MagicMock,
-        include_shared_with_me: bool,
-        max_num_pages: int,
-        page_token: str | None = None,
-        **_kwargs: object,
-    ) -> Iterator[dict[str, Any] | str]:
-        email = service.fake_email
-        if email in self.broken_users:
-            raise RefreshError("token_refresh_failed")
-        files = list(self.my_drive.get(email, []))
-        if include_shared_with_me:
-            files += self.shared_with.get(email, [])
-        scope = f"user:{email}:{include_shared_with_me}"
-        yield from _paged(files, scope, max_num_pages, page_token)
-
-    def probe_target(self, service: MagicMock, target_id: str) -> dict[str, Any] | None:
+    def probe_target(self, *, user_email: str, target_id: str) -> dict[str, Any] | None:
         folder = self.folders.get(target_id)
-        if folder is None or service.fake_email not in folder.visible_files:
+        if folder is None or user_email not in folder.visible_files:
             return None
         return drive_file(target_id, owner=folder.owner, drive_id=folder.drive_id)
 
     def internal_principals_of(
         self,
-        _service: MagicMock,
+        _ops: GoogleDriveSourceOperations,
+        _viewer_email: str,
         target_id: str,
         google_domain: str,
         _expand_group: object,
@@ -203,46 +170,96 @@ class FakeTenant:
             if email.endswith(f"@{google_domain}")
         )
 
-    def crawl_folders_for_files(
+    def list_files(
         self,
-        service: MagicMock,
-        parent_id: str,
+        *,
+        variant: DriveCorpus,
         user_email: str,
+        query: str | None = None,
+        drive_id: str | None = None,
+        page_token: str | None = None,
+        page_size: int | None = None,
+        max_num_pages: int | None = None,
         **_kwargs: object,
-    ) -> Iterator[RetrievedDriveFile]:
-        folder = self.folders[parent_id]
-        if service.fake_email in self.broken_users:
-            raise RefreshError("token_refresh_failed")
-        for file_id in folder.visible_files.get(service.fake_email, []):
-            yield RetrievedDriveFile(
-                completion_stage=DriveRetrievalStage.FOLDER_FILES,
-                drive_file=drive_file(file_id, owner=folder.owner),
-                user_email=user_email,
-                parent_id=parent_id,
-            )
+    ) -> Iterator[dict[str, Any] | str]:
+        """files.list as the shard engine calls it."""
+        if user_email in self.broken_users:
+            raise GoogleDriveRefreshError("token_refresh_failed")
+        query = query or ""
+        parent = _PARENT_TERM.search(query)
+        if parent is not None:
+            # A walk of a requested folder. Only a query with a time range
+            # asks for files.
+            folder = self.folders.get(parent.group(1))
+            files: list[dict[str, Any]] = []
+            if folder is not None and "modifiedTime" in query:
+                files = [
+                    drive_file(file_id, owner=folder.owner)
+                    for file_id in folder.visible_files.get(user_email, [])
+                ]
+        elif _FOLDERS_TERM in query:
+            files = []
+        elif variant is DriveCorpus.DRIVE and drive_id is not None:
+            files = self._drive_listing(user_email, drive_id)
+        elif "not 'me' in owners" in query:
+            files = list(self.shared_with.get(user_email, []))
+        else:
+            files = list(self.my_drive.get(user_email, []))
+        owners = [owner for owner in _OWNER_TERM.findall(query) if owner != "me"]
+        if owners:
+            files = [
+                file
+                for file in files
+                if any(
+                    entry.get("emailAddress") in owners
+                    for entry in file.get("owners", [])
+                )
+            ]
+        for operator, stamp in _TIME_TERM.findall(query):
+            bound = datetime.fromisoformat(stamp)
+            files = [
+                file
+                for file in files
+                if (datetime.fromisoformat(file["modifiedTime"]) >= bound)
+                == (operator == ">=")
+            ]
+        scope = f"list:{variant.value}:{drive_id}:{user_email}:{query}"
+        yield from _paged(
+            files, scope, max_num_pages or 10**9, page_token, page_size or PAGE_SIZE
+        )
+
+    def _drive_listing(self, email: str, drive_id: str) -> list[dict[str, Any]]:
+        role = self._drive_role(email, drive_id)
+        if role is None:
+            return []
+        drive = self.shared_drives[drive_id]
+        ids = list(drive.files)
+        if role is DriveRole.ORGANIZER:
+            ids += drive.restricted_files
+        return [drive_file(file_id, drive_id=drive_id) for file_id in ids] + list(
+            drive.shortcuts
+        )
+
+    def ops(self) -> MagicMock:
+        """A gateway whose operations read this tenant."""
+        ops = MagicMock(spec=GoogleDriveSourceOperations)
+        ops.get_root_folder_id.side_effect = self.get_root_folder_id
+        ops.can_list_drive.side_effect = self.can_list_drive
+        ops.probe_target.side_effect = self.probe_target
+        ops.list_files.side_effect = self.list_files
+        return ops
 
     def patch(self, connector: GoogleDriveConnector) -> ExitStack:
-        """Point the connector module at this tenant."""
+        """Point the connector at this tenant."""
         stack = ExitStack()
         fakes: dict[str, object] = {
-            "get_drive_service": self.get_drive_service,
-            "get_root_folder_id": self.get_root_folder_id,
             "list_drive_members": self.list_drive_members,
             "list_group_member_emails": self.list_group_member_emails,
-            "can_list_drive": self.can_list_drive,
-            "get_files_in_shared_drive": self.get_files_in_shared_drive,
-            "get_all_files_in_my_drive_and_shared": (
-                self.get_all_files_in_my_drive_and_shared
-            ),
-            "probe_target": self.probe_target,
             "internal_principals_of": self.internal_principals_of,
-            "crawl_folders_for_files": self.crawl_folders_for_files,
         }
         for name, fake in fakes.items():
             stack.enter_context(patch.object(connector_mod, name, fake))
-        stack.enter_context(
-            patch.object(connector_mod, "get_admin_service", return_value=MagicMock())
-        )
+        stack.enter_context(patch.object(connector, "_ops", self.ops()))
         stack.enter_context(
             patch.object(connector_mod, "retry_builder", return_value=lambda f: f)
         )
@@ -263,7 +280,7 @@ class FakeTenant:
             patch.object(
                 connector,
                 "_convert_retrieved_files_to_documents",
-                side_effect=lambda files, _checkpoint, _perms: iter(files),
+                side_effect=lambda files, _checkpoint, _listing, _perms: iter(files),
             )
         )
         return stack
@@ -274,6 +291,7 @@ def _paged(
     scope: str,
     max_num_pages: int,
     page_token: str | None,
+    page_size: int = PAGE_SIZE,
 ) -> Iterator[dict[str, Any] | str]:
     offset = 0
     if page_token is not None:
@@ -288,14 +306,14 @@ def _paged(
         if pages >= max_num_pages:
             yield f"{scope}@{offset}"
             return
-        yield from files[offset : offset + PAGE_SIZE]
-        offset += PAGE_SIZE
+        yield from files[offset : offset + page_size]
+        offset += page_size
         pages += 1
 
 
 def make_service_account_connector(**config: Any) -> GoogleDriveConnector:
     connector = GoogleDriveConnector(**config)
-    connector._creds = MagicMock(spec=ServiceAccountCredentials)
+    connector._is_service_account = True
     connector._primary_admin_email = f"admin@{DOMAIN}"
     if not connector.specific_requests_made:
         connector.include_files_shared_with_me = True

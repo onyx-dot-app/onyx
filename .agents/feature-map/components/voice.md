@@ -1,316 +1,276 @@
 # Voice
 
-> Speech-to-text (STT) and text-to-speech (TTS) for chat: a pluggable provider
-> abstraction, an admin surface that configures and activates one provider per
-> direction, and REST/WebSocket endpoints the chat frontend calls to record a
-> spoken message or hear a reply read aloud.
+> Speech-to-text (STT) and text-to-speech (TTS) for chat, through STT and TTS
+> models of voice providers (`llm_provider` rows with the voice purpose), with
+> one default model for each direction.
 
-**Verified against:** `268e4d5a3d` (2026-10-05)
-**Domain:** tools
+**Verified against:** `73e0ae3c31` (2026-10-28)
 **Edition:** CE
-**Owns:**
-`backend/onyx/voice/` (`factory.py`, `interface.py`, `providers/`, `audio_utils.py`),
-`backend/onyx/server/manage/voice/` (`api.py`, `user_api.py`, `websocket_api.py`,
-`text_utils.py`, `models.py`), `backend/onyx/db/voice.py`,
-`web/src/app/admin/voice/`, `web/src/views/admin/VoicePage/`,
-`web/src/providers/VoiceModeProvider.tsx`, `web/src/hooks/useVoiceRecorder.ts`,
-`web/src/sections/input/MicrophoneButton.tsx`
 
 ---
 
-## 1. What the user experiences
+## User experience
 
-A user can press a microphone button to speak a chat message instead of
-typing it; the recognized text fills the input box (or is auto-sent, if the
-user enabled that setting) the way a typed message would. A user can also have
-an assistant's reply read aloud, with the visible text advancing in sync with
-the audio.
-
-Both directions require an admin to have configured and activated a provider
-first. Until then, the microphone button and read-aloud control are hidden
-(`GET /voice/status`); nothing errors mid-conversation for a capability that
-was never turned on.
-
----
-
-## 2. Surfaces
-
-### Admin HTTP endpoints (`/admin/voice`, `server/manage/voice/api.py`)
-
-| Method | Path | Handler | Notes |
-|---|---|---|---|
-| GET | `/admin/voice/providers` | `list_voice_providers` | |
-| POST | `/admin/voice/providers` | `upsert_voice_provider_endpoint` | Create/update; validates credentials live via `voice_provider.validate_credentials()` before commit, rolling back on failure. |
-| DELETE | `/admin/voice/providers/{provider_id}` | `delete_voice_provider_endpoint` | |
-| POST | `/admin/voice/providers/{provider_id}/activate-stt` \| `/deactivate-stt` | | Sets/clears `is_default_stt`. |
-| POST | `/admin/voice/providers/{provider_id}/activate-tts` \| `/deactivate-tts` | | Sets/clears `is_default_tts`; gated by `_validate_tts_activation_supported`. |
-| POST | `/admin/voice/providers/test` | `test_voice_provider` | Validates a candidate config without saving it. |
-| GET | `/admin/voice/providers/{provider_id}/voices`, `/admin/voice/voices` | `get_provider_voices`, `get_voices_by_type` | Lists selectable voices for the admin UI. |
-
-### Client-facing HTTP/WS endpoints (`/voice`, `server/manage/voice/user_api.py` and `websocket_api.py`)
-
-| Method | Path | Handler | Notes |
-|---|---|---|---|
-| GET | `/voice/status` | `get_voice_status` | `{stt_enabled, tts_enabled}`, each true only if a default provider exists *and* has an API key. |
-| POST | `/voice/transcribe` | `transcribe_audio` | One-shot upload (multipart), max `MAX_AUDIO_SIZE` (25 MB). |
-| WS | `/voice/transcribe/stream` | `websocket_transcribe` | Streaming STT; requires a short-lived token from `/voice/ws-token`. |
-| POST | `/voice/synthesize` | `synthesize_speech` | Streams synthesized audio (`audio/mpeg`) back as an HTTP chunked response. |
-| WS | `/voice/synthesize/stream` | `websocket_synthesize` | Streaming TTS, used by `VoiceModeProvider` for low-latency read-aloud. |
-| PATCH | `/voice/settings` | `update_voice_settings` | Per-user `auto_send`, `auto_playback`, `playback_speed`. |
-| POST | `/voice/ws-token` | `get_ws_token` | Issues a 60-second, single-use, rate-limited (10/min/user) token for the two WebSocket routes. |
-
-### Config
-
-No environment variables gate this component; everything is admin-configured
-through `VoiceProvider` rows (§3). `interface.py:STREAM_FAILED_ERROR` is the
-one sanitized client-facing string every provider must use for a failed
-streaming session, so provider-specific error detail never reaches the client.
+- **A user** presses the microphone, speaks, and the text appears in the message
+  box. With auto-send on, the message sends when they stop talking. A
+  transcribed message is an ordinary chat message.
+- **A user** can have a reply read aloud while it streams. The text appears in
+  step with the audio. They can set auto-playback and playback speed.
+  With no text-to-speech model set, a reply's toolbar has no read-aloud
+  button. With no speech-to-text model, the composer has no mic. With one, and
+  the site's microphone blocked in the browser (`useMicBlocked` in
+  `web/src/lib/voice/hooks.ts`), the mic is off and its tooltip says to allow
+  it. The voice status (`useVoiceStatus`) is read again after a change
+  to the providers or the defaults (`refreshLlmProviderCaches`).
+- **An admin** connects a voice provider from the Voice group on AI Providers
+  (`/admin/ai-providers`): OpenAI, Azure Speech, ElevenLabs or Zoom. Each card
+  opens the provider's voice modal, which tests the credentials and lists
+  only voice models. A voice provider is its own row: OpenAI voice (Whisper &
+  TTS) is a separate provider from OpenAI chat, with its own name, key and
+  delete. A provider with a ticked TTS model shows a Voice select. A connected
+  provider is an ordinary card under Available Providers, with Default STT and
+  Default TTS tags, and opens its voice modal. The first model saved for a direction becomes its default; the Speech
+  to Text Model and Text to Speech Model rows on Default Models
+  (`/admin/default-models`) change it, or pick No Default. A save or delete
+  that drops a default's model asks for a replacement. Voice providers need
+  `MANAGE_LLMS`, as every other provider. `/admin/voice` redirects to AI
+  Providers.
+- **With no active provider**, the microphone and read-aloud controls do not
+  appear. Nothing fails in the middle of a chat.
+- **When it fails**, the user sees an error for that one action. A provider
+  that limits concurrent sessions (Zoom) returns a rate-limit error when the
+  user or tenant is at its limit. A failed streaming transcription shows one
+  generic message, so provider detail does not reach the client.
+- **An admin who uses Zoom** connects Zoom Scribe from the Voice group (key,
+  secret, the Scribe model and the spoken language) and Zoom Decisions from the
+  Decisions group (key, secret and the decision models). They are two
+  providers; the admin enters the key and secret in each.
+- **An API caller** can send one audio upload to `POST /voice/transcribe` and
+  get text back, or send text to `POST /voice/synthesize` and get audio.
 
 ---
 
-## 3. Data model
+## Scope
 
-- `VoiceProvider` (`db/models.py`, owned via `db/voice.py`): `provider_type`
-  (`"openai"`, `"azure"`, `"elevenlabs"`, or `"zoom"`), encrypted `api_key` and
-  `api_secret` (`SensitiveValue`/`EncryptedString`), `api_base`,
-  `custom_config` (JSONB), `stt_model`, `tts_model`, `default_voice`, and two
-  independent booleans `is_default_stt` / `is_default_tts`.
-- **STT and TTS defaults are independent of each other and independent per
-  row.** One provider row can be the STT default, a different row the TTS
-  default; `fetch_default_stt_provider` and `fetch_default_tts_provider`
-  (`db/voice.py`) query on the two flags separately. A provider that does not
-  support TTS activation is rejected before `is_default_tts` can be set
-  (`server/manage/voice/api.py:_validate_tts_activation_supported`).
-- Per-user settings (`auto_send`, `auto_playback`, `voice_playback_speed`) live
-  on the `User` row, updated by `db/voice.py:update_user_voice_settings` and
-  read back in `synthesize_speech` as the fallback speed when a request omits
-  one. `MIN_VOICE_PLAYBACK_SPEED` / `MAX_VOICE_PLAYBACK_SPEED` (`db/voice.py`)
-  bound the allowed range.
-- No table stores audio or transcripts. See §5 for what that implies.
+This component owns the voice provider interface and its implementations, the
+user and WebSocket voice APIs, voice session admission, the voice settings
+fields of the provider modals, and the chat-side recording and read-aloud code.
+
+Its neighbours own:
+- [[llm-providers]]: the provider and model storage, the admin provider API
+  (save, test, voices, defaults), the provider modals, the decision client and
+  the provider listing cache.
+- [[core-chat-loop]]: what happens to a transcribed message after the user
+  sends it.
+- [[observability]]: the `LLMFlow.STT` and `LLMFlow.TTS` tags that every
+  provider call carries through `traced_llm_call`.
+- [[chat-frontend]]: the message box and the chat page that host the voice
+  controls.
 
 ---
 
-## 4. How it works
+## Architecture
 
-### Provider abstraction
+**Provider interface.** `voice/interface.py:VoiceProviderInterface` requires
+`transcribe`, `synthesize_stream`, credential validation, and the voice and
+model listings. Streaming STT, streaming TTS, a session policy and a target
+URI are optional capabilities. `voice/factory.py:get_voice_provider` takes an
+`llm_provider` and the STT / TTS model names, and maps the provider type to a
+class in `voice/providers/`. It sends each name as its catalog id
+(`llm/model_catalog.py:voice_model_id`), without a `provider/` prefix. `voice/interface.py:VOICE_TO_LLM_PROVIDER_TYPE`
+maps the voice types (`openai`, `azure`, `elevenlabs`, `zoom`) to
+`llm_provider.provider` (`openai`, `azure_speech`, `elevenlabs`, `zoom_ai`).
 
-`VoiceProviderInterface` (`voice/interface.py`) is an ABC with required async
-methods `transcribe(audio_data, audio_format) -> str` and
-`synthesize_stream(text, voice, speed) -> AsyncIterator[bytes]`, plus
-`validate_credentials()`, `get_available_voices()`,
-`get_available_stt_models()`, `get_available_tts_models()`. Optional
-capabilities default to unsupported: `supports_streaming_stt()`,
-`supports_streaming_tts()`, `session_policy()` (returns `None` if
-unconstrained), and `create_streaming_transcriber` /
-`create_streaming_synthesizer` (raise `NotImplementedError` unless overridden).
-`voice/factory.py:get_voice_provider` dispatches on `normalize_provider_type`
-to one of four implementations in `voice/providers/`:
+**Storage.** A voice provider is an `llm_provider` with the `VOICE` purpose
+([[llm-providers]]): `azure_speech`, `elevenlabs`, `openai` or `zoom_ai`. It
+holds only voice models. Voice models are
+`model_configuration` rows with an `STT` or `TTS` `llm_model_flow`, selected
+with `is_enabled`. The defaults are the `STT` and `TTS` rows of `model_role`.
+Voice settings (`language`, `stt_languages`, `speech_region`, `default_voice`)
+are in `llm_provider.voice_config`, not in `custom_config`, which goes to
+LiteLLM. A stored `speech_region` wins over the region in the Azure
+endpoint, so the modal drops it when the endpoint changes
+(`web/src/sections/modals/languageModels/voice.tsx:toVoiceRequestValues`). Zoom's secret is in the encrypted `llm_provider.api_secret`.
 
-| `provider_type` | Class | Notes |
-|---|---|---|
-| `openai` | `providers/openai.py:OpenAIVoiceProvider` | STT + TTS |
-| `azure` | `providers/azure.py:AzureVoiceProvider` | STT + TTS |
-| `elevenlabs` | `providers/elevenlabs.py:ElevenLabsVoiceProvider` | STT + TTS |
-| `zoom` | `providers/zoom.py:ZoomVoiceProvider` | STT only (constructed with no `tts_model`) |
+**Admin API.** Voice providers save, test and list voices through the LLM
+provider API ([[llm-providers]]). `server/manage/llm/api.py:test_llm_configuration`
+validates a voice-only provider, or a voice model, with
+`_test_voice_connection`, which builds the client from
+`voice/factory.py:build_transient_voice_provider`. `GET
+/admin/llm/provider/{id}/voices` and `GET /admin/llm/voices?provider_type=`
+list the voices for the Voice select. The web fields are in
+`web/src/sections/modals/languageModels/voice.tsx`, and
+`web/src/sections/modals/languageModels/VoiceProviderModal.tsx` is the voice modal of every voice type.
 
-Every provider's STT and TTS call is wrapped in `traced_llm_call` with
-`LLMFlow.STT` or `LLMFlow.TTS` (`onyx/tracing/flows.py`); confirmed in all four
-provider files (e.g. `providers/openai.py`,
-`providers/zoom.py` for STT only). See [[observability]].
-
-### Audio format handling
-
-`voice/audio_utils.py` provides PCM16 helpers shared across providers:
-`Pcm16Resampler` (linear-interpolation resampling that preserves phase and the
-last sample across streamed chunks, with a required `flush()` at stream end),
-`resample_pcm16` for a one-shot buffer, and `pcm16_to_wav` to wrap raw PCM16 in
-a WAV container for providers that need a full audio file rather than a raw
-stream. Both `_validate_pcm16` calls reject a buffer with a partial trailing
-sample rather than silently truncating or shifting it.
-
-### Speech to text (recording to text)
-
-1. The frontend's `MicrophoneButton`
-   (`web/src/sections/input/MicrophoneButton.tsx`) uses
-   `useVoiceRecorder` (`web/src/hooks/useVoiceRecorder.ts`), which opens
-   `/voice/transcribe/stream` (WebSocket) or falls back to `/voice/transcribe`
-   (REST) for one-shot uploads.
-2. `websocket_api.py:websocket_transcribe` requires the short-lived token from
-   `/voice/ws-token`, then streams audio chunks to the provider's
-   `create_streaming_transcriber` session (`StreamingTranscriberProtocol`),
-   forwarding `TranscriptResult`s (`voice/interface.py`) back to the client as
-   they arrive, including `is_vad_end` for auto-send.
-3. `user_api.py:_transcribe_with_provider` applies the provider's
-   `session_policy()` (if any) as a per-user, per-tenant concurrency guard via
-   `redis_pool.py:acquire_voice_session` / `release_voice_session`, so a REST
-   upload is capped the same way a WebSocket session is. A provider with no
-   policy (`session_policy() -> None`) skips this admission check entirely.
-4. The final transcript is handed to `onTranscription` in `MicrophoneButton`,
-   which writes it into the same chat input state a typed message would use
-   (`onTranscription: (text: string) => void`). Voice input does not bypass
-   the normal turn path: a transcribed message is sent through
-   `send-chat-message` exactly like typed text. See [[core-chat-loop]].
-
-### Text to speech (reply to audio)
-
-1. `VoiceModeProvider` (`web/src/providers/VoiceModeProvider.tsx`) drives
-   read-aloud. It calls `/voice/synthesize/stream` (WebSocket, dev-direct at
-   `/voice/synthesize/stream` or proxied at `/api/voice/synthesize/stream`) as
-   assistant text streams in, so audio can start before the full reply is
-   generated.
-2. Text is sanitized before synthesis: `text_utils.py:strip_markdown_for_tts`
-   strips Markdown so the TTS voice does not read out formatting characters.
-3. `user_api.py:synthesize_speech` (the REST fallback) resolves the default
-   TTS provider and voice/speed (explicit request values, else
-   `provider_db.default_voice` / `user.voice_playback_speed`), pulls the first
-   audio chunk before returning the `StreamingResponse` (so a provider
-   rejection surfaces as a real HTTP error rather than a broken audio stream),
-   then streams the remainder.
-4. `VoiceModeProvider` paces revealed text to the audio using an estimated
-   characters-per-second rate (`BASE_CHARS_PER_SECOND`, `REVEAL_LEAD_SECONDS`)
-   when the provider gives no exact duration, so the visible transcript and
-   the audio stay roughly in sync.
-
----
-
-## 5. Contracts and invariants
-
-1. **No configured provider means the capability is absent, not an error
-   mid-turn.** `/voice/status` is the single source of truth the frontend uses
-   to show or hide voice controls; `transcribe_audio` and `synthesize_speech`
-   both return a `VALIDATION_ERROR` naming the missing provider if called
-   directly with none configured, rather than a mid-stream failure.
-2. **Credentials never reach the client or the LLM.** Voice provider
-   `api_key`/`api_secret` are `EncryptedString` columns; the admin API only
-   returns view models (`VoiceProviderView`) built by `_provider_to_view`,
-   which does not echo the raw key back. `_reject_custom_config_credentials`
-   (`server/manage/voice/api.py`) actively strips credential-shaped keys out
-   of `custom_config` before it is stored, so a well-meaning admin cannot
-   accidentally leak a secondary key into a JSONB blob that later gets
-   returned in a listing.
-3. **Audio is not persisted, and this is a deliberate privacy property, not an
-   oversight.** `transcribe_audio` reads the upload into memory
-   (`user_api.py`), passes it to the provider, and returns only the
-   resulting text; the audio bytes are never written to the file store or any
-   table. `synthesize_speech` streams provider-generated audio straight to the
-   client (`audio_stream()` generator) and keeps no copy. The only persisted
-   artifact of a voice interaction is the transcript text itself, and only
-   because it becomes an ordinary chat message through the normal turn path
-   (owned by [[chat-persistence]], not this component).
-4. **A provider's session policy is a hard cap, not a soft one.** When
-   `session_policy()` is non-`None`, `acquire_voice_session` /
-   `release_voice_session` (`redis/redis_pool.py`) enforce a per-tenant and
-   per-user concurrency limit for both the REST and WebSocket paths; a
-   `VoiceSessionLimitExceeded` becomes a `RATE_LIMITED` `OnyxError`, not a
-   silent queue.
-5. **TTS activation is conditionally allowed, not universal.** A provider that
-   cannot support the platform's TTS streaming contract fails
-   `_validate_tts_activation_supported` before `is_default_tts` can be set,
-   independent of whether it is a valid STT default.
-
----
-
-## 6. Relationships
-
-**Depends on**
-- [[core-chat-loop]]: a voice-transcribed message enters the turn through the
-  same `send-chat-message` path as typed text; this component does not have
-  its own turn model.
-- [[llm-providers]]: shares the `EncryptedString`/`SensitiveValue` credential
-  pattern used for `LLMProvider`, though `VoiceProvider` is its own table, not
-  reused rows.
-- [[observability]]: every STT/TTS provider call is wrapped in
-  `traced_llm_call` with `LLMFlow.STT` / `LLMFlow.TTS`.
-- [[chat-frontend]]: `MicrophoneButton` and `VoiceModeProvider` are chat-page
-  components that call into this component's endpoints.
-
-**Depended on by**
-- Nothing else in the codebase calls into voice; it is a leaf feature
-  reachable only from the chat input/output UI.
-
----
-
-## 7. Blast radius
-
-| If your change... | Also check |
-|---|---|
-| adds a fifth voice provider | `voice/factory.py:get_voice_provider`'s dispatch, `web/src/views/admin/VoicePage/` provider forms, and whether it needs `session_policy()`/streaming overrides |
-| changes `TranscriptResult` or the WebSocket message shape | `websocket_api.py:_forward_transcripts`/`_receive_transcripts` and the frontend's `useVoiceRecorder` parsing |
-| changes audio resampling (`Pcm16Resampler`) | any provider that streams PCM16 at a non-native sample rate; a phase bug here corrupts audio without raising an error |
-| changes `is_default_stt`/`is_default_tts` semantics | `db/voice.py:fetch_default_stt_provider`/`fetch_default_tts_provider` and `/voice/status`, since the frontend gates the mic/read-aloud UI on that endpoint |
-| adds any audio or transcript persistence | this document's §5 privacy invariant becomes false; update it in the same change, and check whether that needs a retention/consent story |
-| changes voice session admission limits | `redis/redis_pool.py:acquire_voice_session`/`release_voice_session` and `VoiceSessionPolicy.handler_seconds`, which the REST and WebSocket paths both depend on |
-
----
-
-## 8. How to verify a change
-
-### Tests
-
-```bash
-cd backend && uv run pytest tests/unit/onyx/voice
-cd backend && uv run pytest tests/unit/onyx/db/test_voice.py
-cd backend && uv run pytest tests/unit/onyx/redis/test_voice_session_guard.py
-cd backend && uv run pytest tests/unit/onyx/server/manage/voice/test_voice_api_validation.py
-cd backend && uv run pytest tests/unit/onyx/server/manage/voice/test_voice_api_secrets.py
-cd backend && uv run pytest tests/unit/onyx/server/manage/voice/test_voice_provider_api.py
-cd backend && uv run pytest tests/external_dependency_unit/voice/test_openai_streaming.py
+**STT path.**
 ```
-
-```bash
-cd web && bun run playwright tests/e2e/admin/voice/disconnect-provider.spec.ts
-cd web && bun run playwright tests/e2e/admin/voice/stt-only.spec.ts
-cd web && bun run playwright tests/e2e/admin/voice/zoom-provider.spec.ts
+useVoiceRecorder -> POST /voice/ws-token (60 s, single use, 10 per minute)
+  -> WS /voice/transcribe/stream?token=...            websocket_api.py:websocket_transcribe
+       provider streams?  yes -> create_streaming_transcriber, forward TranscriptResult
+                          no  -> ChunkedTranscriber: provider.transcribe per window
+       native stream fails -> chunked fallback over the buffered audio, unless
+                              VOICE_DISABLE_STREAMING_FALLBACK or not allows_streaming_stt_fallback()
+API callers only: POST /voice/transcribe (one upload, size cap)   user_api.py:transcribe_audio
 ```
+`VOICE_DISABLE_STREAMING_STT` forces the chunked path. `is_vad_end` in a
+`TranscriptResult` drives auto-send. `ChunkedTranscriber` never sends a silent
+PCM window, because STT models invent text for silence instead of returning
+nothing.
 
-No integration test targets this component specifically.
+**TTS path.** For auto-playback, `VoiceModeProvider` streams over
+`WS /voice/synthesize/stream` as reply text arrives, so audio starts before the
+reply ends. If native streaming fails, the socket falls back to chunked
+synthesis. The read-aloud button on a finished message (`hooks/useVoicePlayback.ts`)
+uses `POST /voice/synthesize`. Markdown is stripped on the client for the
+WebSocket (`lib/voice/utils.ts:stripMarkdownForTTS`) and on the server for REST
+(`server/manage/voice/text_utils.py:strip_markdown_for_tts`). Change both
+together.
 
-### Manual reproduction
+**Session admission.** A provider with a `session_policy()` (Zoom) runs every
+transcription, REST or WebSocket, under `redis/redis_pool.py:acquire_voice_session`,
+which caps concurrent sessions for each user and tenant. A REST upload opens a
+live provider session too, so it takes a slot.
 
-1. Confirm services are up: `tail -f backend/log/api_server_debug.log`.
-2. At `http://localhost:3000/admin/voice`, add and activate an OpenAI provider
-   for both STT and TTS.
-3. In chat, press the microphone button, speak, and confirm the recognized
-   text appears in the input box.
-4. Send a message and confirm the assistant's reply can be read aloud with
-   text advancing roughly in sync with audio.
-5. Deactivate the provider and confirm `/voice/status` reports both
-   capabilities disabled, and the mic/read-aloud controls disappear.
-
-### What "working" looks like
-
-- `/voice/status` accurately reflects whether a default STT/TTS provider with
-  a real API key exists.
-- A transcribed message reaches the assistant exactly as if typed, with no
-  special-cased turn behavior.
-- No audio bytes appear in logs, the file store, or any database table after
-  a transcribe/synthesize round trip.
-
----
-
-## 9. Footguns
-
-- **STT and TTS defaults are set independently**, so it is easy to configure
-  one direction and forget the other; `/voice/status` is the only place both
-  are checked together.
-- **A provider with a session policy silently rate-limits before the provider
-  is even called.** `VoiceSessionLimitExceeded` looks like a generic failure
-  to a caller that does not know the provider has an account-level
-  concurrency quota.
-- **Reference `zoom.py` supports STT only**; constructing it with a
-  `tts_model` expectation (e.g. activating it as a TTS default) is rejected by
-  `_validate_tts_activation_supported`, not by the factory.
-- **`custom_config` is credential-scrubbed on write, not on read.**
-  `_reject_custom_config_credentials` prevents a credential-shaped key from
-  being stored in the first place; it is not a runtime filter on existing
-  rows, so a config created before this check existed could still carry one.
-- **Audio format assumptions are provider-specific.** `audio_utils.py`'s PCM16
-  helpers only apply to providers that stream raw PCM16; a provider that
-  exchanges compressed formats (e.g. webm/opus) does its own handling and does
-  not use `Pcm16Resampler`.
+**Zoom.** A `zoom_ai` voice row holds a key, a secret and the Scribe model.
+`server/manage/llm/api.py:_validate_zoom_provider` requires a key and a secret
+and refuses an API base or custom config. Zoom Decisions is a separate
+`zoom_ai` decision row with its own key and secret ([[llm-providers]]).
 
 ---
 
-Cross-links: [[tools-framework]], [[core-chat-loop]], [[streaming-protocol]],
-[[file-store-and-user-files]], [[chat-frontend]], [[llm-providers]],
-[[observability]], [[access-control]], [[editions-and-gating]]
+## Contracts and traps
+
+1. `audio-never-stored` **Audio is never stored, on purpose.**
+   `server/manage/voice/user_api.py:transcribe_audio` reads the upload into
+   memory and returns only text. `synthesize_speech` streams provider audio to
+   the client and keeps no copy. The only stored result is the transcript,
+   after the user sends it as a chat message. A change that writes audio to the
+   file store or a log breaks a privacy property. It needs a retention decision.
+2. `rest-synthesize-first-chunk` **The REST synthesize endpoint pulls the first
+   chunk before it responds.** `server/manage/voice/user_api.py:synthesize_speech`
+   awaits the first audio chunk, so a provider rejection becomes an HTTP error,
+   not a broken 200 audio stream. Keep this order. The REST error carries the
+   provider's message, extracted by `_extract_provider_error`.
+3. `stream-failure-sanitized` **Streaming STT failures use one sanitized
+   string.** Providers report a failed streaming transcription with
+   `voice/interface.py:STREAM_FAILED_ERROR`, and the WebSocket sends only that
+   string. A new provider must do the same, so provider detail stays on the
+   server.
+4. `voice-config-no-credentials` **`voice_config` must not hold credentials.**
+   `server/manage/llm/models.py:reject_voice_config_credentials` raises
+   `VALIDATION_ERROR` when any nested key is `api_key` or `api_secret`.
+   `voice_config_to_view` also removes those keys from every response, so an
+   old row cannot leak one. The key and secret live only in encrypted columns.
+   Views mask the key and replace the secret with a placeholder.
+5. `status-gates-controls` **`/voice/status` decides whether the controls
+   appear.** `server/manage/voice/user_api.py:get_voice_status` reports a direction as enabled only when its default provider
+   exists and has a key. STT and TTS defaults are separate `model_role` rows
+   (`STT`, `TTS`), so a check for one says nothing about the other.
+6. `voice-roles-need-flows` **A voice default needs an enabled model of its
+   direction.** `db/llm.py:ROLE_REQUIREMENTS` gives the STT role the STT flow
+   and the TTS role the TTS flow, and STT and TTS are in `_ENABLED_ROLES`. A
+   save that disables or removes the model of a voice default fails unless the
+   save's `default_changes` moves that default. The admin modals ask for it.
+7. `session-limit-fails-fast` **A session limit fails fast.**
+   `redis/redis_pool.py:VoiceSessionLimitExceeded` stops the session before the provider is called.
+   REST returns `RATE_LIMITED`. The WebSocket sends an error frame. It is not a
+   queue.
+8. `zoom-own-credential` **Each Zoom row has its own credential.** The Zoom
+   Scribe row and the Zoom Decisions row each hold a key and secret.
+   `llm/decisions/factory.py:build_decision_client` signs a fresh token from the
+   decision row's pair for each request, and the Zoom voice client signs its
+   own from the voice row's. A save that leaves `api_secret_changed` false keeps
+   the stored secret. Rotating or deleting one row leaves the other alone.
+9. `voice-only-providers-hidden` **Voice stays out of chat surfaces.**
+   `db/llm.py:voice_provider_clause` keeps voice rows out of
+   every listing except the admin one, and
+   `server/manage/llm/utils.py:filter_model_configurations` keeps voice models
+   out of every view except the admin ones. On the web, `hasModelCapability`
+   offers a voice model only to an `stt` or `tts` picker. Auto-mode syncs never
+   remove or hide a voice model.
+10. `first-model-takes-default` **The first voice model takes the default.**
+    When a new provider is saved, `db/llm.py:_assign_unset_voice_roles__no_commit`
+    gives an unset STT or TTS role to the provider's first enabled model of that
+    direction, unless the save's `default_changes` sets the role. Edits of an
+    existing provider never fill a role, so a cleared default stays cleared.
+11. `legacy-voice-model-names` **Voice model names are the clients' ids.**
+    Revision `c4addd9cad37` renamed the old admin UI's card ids
+    (`azure-speech-stt`, `elevenlabs-tts`, `whisper`, ...) to the ids in
+    `llm/model_catalog.py:VOICE_MODEL_CATALOG`. A new model name must match
+    the client's `get_available_*_models`.
+12. `waveform-tap-needs-running-context` **The live read-aloud waveform taps
+    audio only while its context runs.** An `<audio>` element routed through
+    an `AudioContext` plays only while that context runs, and a browser starts
+    one only after a click or a key press. `web/src/lib/voice/levelMeter.ts:meterAudio`
+    therefore taps an element only when the shared context already runs
+    (started by `primeLevelMeter` on the first click or key); an untapped
+    element plays as before and the waveform animates instead. Tapping
+    without that check can make read-aloud silent.
+
+---
+
+---
+
+## Decisions
+
+- **Voice providers are LLM providers.** A provider can offer several models
+  of a direction, and the defaults are ordinary roles.
+- **A voice provider is its own row.** OpenAI voice and OpenAI chat, or Zoom
+  Scribe and Zoom Decisions, are separate rows with separate keys. Revision
+  `a466739e2e2a` split the rows that held both.
+
+---
+
+## Known issues
+
+- **TTS errors are not sanitized.** The REST synthesize error returns the
+  provider's own message. The TTS WebSocket sends the exception text when the
+  provider cannot be built, or when native streaming fails and
+  `VOICE_DISABLE_STREAMING_FALLBACK` is set. Only the STT stream uses
+  [[#stream-failure-sanitized]].
+
+---
+
+## Dependencies
+
+- [[observability]]: `traced_llm_call` with the STT and TTS flows.
+- [[llm-providers]]: the `llm_provider`, `model_configuration` and `model_role`
+  storage, the `zoom_ai` provider and the provider listing cache.
+
+---
+
+## Recipes
+
+- `new-voice-provider` **A voice provider.** Copy `voice/providers/elevenlabs.py`; list the
+  providers with `ls backend/onyx/voice/providers/`. Implement
+  `VoiceProviderInterface`, add the class to `get_voice_provider` and the type
+  to `VOICE_TO_LLM_PROVIDER_TYPE` and its voice purpose to
+  `llm/capabilities.py:_TYPE_PURPOSES`, and add its models to
+  `llm/model_catalog.py:VOICE_MODEL_CATALOG`. On the web, add a `PROVIDERS`
+  entry with `voiceOnly` and `voice` settings in
+  `web/src/lib/languageModels/constants.ts`, a modal on `VoiceProviderModal`,
+  and the type to the Voice group in `web/src/views/admin/AIProvidersPage.tsx`. Wrap each call in
+  `traced_llm_call`. Override `session_policy()` if the vendor caps concurrent
+  sessions, and return `STREAM_FAILED_ERROR` on stream failures.
+- `investigate-no-microphone` **Investigate "the microphone does not appear".** Call
+  `GET /api/voice/status` as that user. A direction is off when no provider is
+  the default for it, or the default has no key ([[#status-gates-controls]]).
+- `investigate-zoom-rate-limit` **Investigate a Zoom rate-limit error.** The user or tenant holds its
+  maximum number of live sessions ([[#session-limit-fails-fast]]). Before you
+  suspect the vendor, count the members of the Redis sorted sets
+  `voice_sessions:<scope>:tenant:<tenant_id>` and its `:user:<user_id>` key.
+  Each member expires on its own, so a lost release frees its slot later.
+
+---
+
+## Verification
+
+- Unit tests: `backend/tests/unit/onyx/voice/`,
+  `backend/tests/unit/onyx/server/manage/voice/`, and the voice tests in
+  `backend/tests/unit/onyx/db/` and `backend/tests/unit/onyx/redis/`.
+- External dependency tests: `backend/tests/external_dependency_unit/voice/`.
+- Playwright: `web/tests/e2e/admin/voice/`.
+- By hand: connect OpenAI from the Voice group, tick Whisper and TTS-1 and save. Dictate a
+  message, then play a reply. Set both rows on Default Models to No Default
+  and confirm that both controls disappear. Connect Zoom Scribe from the Voice
+  group and confirm that the Decisions group's Zoom card is not connected.

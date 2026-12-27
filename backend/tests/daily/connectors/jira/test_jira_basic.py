@@ -103,7 +103,6 @@ def _test_jira_connector_basic(jira_connector: JiraConnector) -> None:
     ).documents
     assert len(docs) == 2
 
-    # Find story and epic
     story: Document | None = None
     epic: Document | None = None
     for doc in docs:
@@ -115,7 +114,6 @@ def _test_jira_connector_basic(jira_connector: JiraConnector) -> None:
     assert story is not None
     assert epic is not None
 
-    # Check task
     assert story.id == "https://danswerai.atlassian.net/browse/AS-3"
     assert story.semantic_identifier == "AS-3: Magic Answers"
     assert story.source == DocumentSource.JIRA
@@ -149,7 +147,6 @@ def _test_jira_connector_basic(jira_connector: JiraConnector) -> None:
     )
     assert section.link == "https://danswerai.atlassian.net/browse/AS-3"
 
-    # Check epic
     assert epic.id == "https://danswerai.atlassian.net/browse/AS-4"
     assert epic.semantic_identifier == "AS-4: EPIC"
     assert epic.source == DocumentSource.JIRA
@@ -200,11 +197,9 @@ def test_jira_connector_with_jql(
     # Should only return Story-type issues
     assert len(docs) == 1
 
-    # All documents should be Story-type
     for doc in docs:
         assert doc.metadata["issuetype"] == "Story"
 
-    # Verify it's the expected Story
     story = docs[0]
     assert story.id == "https://danswerai.atlassian.net/browse/AS-3"
     assert story.semantic_identifier == "AS-3: Magic Answers"

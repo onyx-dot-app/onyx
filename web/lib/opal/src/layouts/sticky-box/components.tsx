@@ -1,14 +1,29 @@
 "use client";
 
 import "@opal/layouts/sticky-box/styles.css";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { cn } from "@opal/utils";
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
+import { cn, findScrollParent, smoothScroll } from "@opal/utils";
 import { spacingToRem } from "@opal/shared";
 import type { Spacing } from "@opal/types";
 
 type StickyEdge = "top" | "bottom";
 
-interface StickyBoxProps {
+interface StickyBoxItemHandle {
+  /**
+   * Smoothly scrolls the container until the box's place in the flow sits
+   * where it is pinned, so turning `active` off then shows no jump. Resolves
+   * when the scroll ends, at once if the box is not pinned.
+   */
+  scrollToPlace: () => Promise<void>;
+}
+
+interface StickyBoxItemProps {
   /** The edge of the scroll container the box pins to. @default "top" */
   stick?: StickyEdge;
   /** Gap kept from that edge while pinned, as a spacing step. @default 0 */
@@ -28,39 +43,30 @@ interface StickyBoxProps {
   children: React.ReactNode;
   /** Ref forwarded to the root `<div>`. */
   ref?: React.Ref<HTMLDivElement>;
-}
-
-/** The nearest ancestor that scrolls, which is what a sticky box pins to. */
-function findScrollParent(element: HTMLElement): Element | null {
-  let node: HTMLElement | null = element.parentElement;
-  while (node) {
-    const { overflowY } = getComputedStyle(node);
-    if (overflowY === "auto" || overflowY === "scroll") return node;
-    node = node.parentElement;
-  }
-  return null;
+  /** Actions on the box, such as `scrollToPlace`. */
+  handleRef?: React.Ref<StickyBoxItemHandle>;
 }
 
 /**
  * A block that pins to the top or bottom of its scroll container as the page
  * scrolls past it, on the `--z-sticky` level.
  *
- * CSS has no "is pinned" state, so `shadow` watches the box with an
- * IntersectionObserver: fully visible inside the scroll container it is in
- * the flow; once its pinned edge sits on the container's edge (plus the
- * inset) it is pinned, and `data-stuck` goes on the root.
+ * CSS has no "is pinned" state, so `shadow` compares each scroll with the
+ * box's place in the flow: once the scroll passes that place the box is
+ * pinned, and `data-stuck` goes on the root.
  *
  * `position: sticky` needs the scroll container to be an ancestor with no
  * `overflow: hidden` between the two; the box cannot fix that for a caller.
  */
-function StickyBox({
+function StickyBoxItem({
   stick = "top",
   inset = 0,
   active = true,
   shadow = false,
   children,
   ref,
-}: StickyBoxProps) {
+  handleRef,
+}: StickyBoxItemProps) {
   const [stuck, setStuck] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
@@ -73,6 +79,34 @@ function StickyBox({
     [ref]
   );
 
+  useImperativeHandle(
+    handleRef,
+    () => ({
+      scrollToPlace: async () => {
+        const element = rootRef.current;
+        if (!element || !active) return;
+        // A pinned box reports its pinned position. Unstuck for one
+        // synchronous measure, it reports its place in the flow; nothing
+        // paints in between.
+        const pinned = element.getBoundingClientRect();
+        element.style.position = "static";
+        const place = element.getBoundingClientRect();
+        element.style.position = "";
+        const delta =
+          stick === "top"
+            ? place.top - pinned.top
+            : place.bottom - pinned.bottom;
+        if (Math.abs(delta) < 1) return;
+        await smoothScroll(findScrollParent(element), { by: delta });
+      },
+    }),
+    [active, stick]
+  );
+
+  // Pinned means the scroll has passed the box's place in the flow. Where the
+  // box is cannot say that: a box that rests on the pin line is in the same
+  // place pinned or not. So its place is measured, and each scroll is
+  // compared with it.
   useEffect(() => {
     const element = rootRef.current;
     if (!element || !active || !shadow) {
@@ -80,33 +114,48 @@ function StickyBox({
       return;
     }
     const root = findScrollParent(element);
-    // The applied offset in px, whatever unit the inset resolved to.
-    const offset = parseFloat(getComputedStyle(element)[stick]) || 0;
-    const margin =
-      stick === "top"
-        ? `-${offset + 1}px 0px 0px 0px`
-        : `0px 0px -${offset + 1}px 0px`;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry) return;
-        const bounds = entry.rootBounds;
-        if (!bounds) {
-          setStuck(false);
-          return;
-        }
-        // Less than fully visible on the pinned side only: a box scrolling
-        // in from the other side is not pinned, just not there yet.
-        const rect = entry.boundingClientRect;
-        const atEdge =
-          stick === "top"
-            ? rect.top <= bounds.top + offset + 1
-            : rect.bottom >= bounds.bottom - offset - 1;
-        setStuck(entry.intersectionRatio < 1 && atEdge);
-      },
-      { root, threshold: [1], rootMargin: margin }
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
+    const scroller = root ?? document.scrollingElement;
+    if (!scroller) return;
+
+    // The box's place in the flow, in the scroller's content coordinates.
+    let placeTop = 0;
+    let placeBottom = 0;
+    const update = () => {
+      const offset = parseFloat(getComputedStyle(element)[stick]) || 0;
+      setStuck(
+        stick === "top"
+          ? scroller.scrollTop + offset > placeTop + 0.5
+          : scroller.scrollTop + scroller.clientHeight - offset <
+              placeBottom - 0.5
+      );
+    };
+    const measure = () => {
+      // Unstuck for one synchronous measure; nothing paints in between.
+      element.style.position = "static";
+      const place = element.getBoundingClientRect();
+      element.style.position = "";
+      const rootTop = root ? root.getBoundingClientRect().top : 0;
+      placeTop = place.top - rootTop + scroller.scrollTop;
+      placeBottom = place.bottom - rootTop + scroller.scrollTop;
+      update();
+    };
+    measure();
+
+    const scrollTarget: EventTarget = root ?? window;
+    scrollTarget.addEventListener("scroll", update, { passive: true });
+    // What is above the box, or the box, can change size and move its place.
+    const resizeObserver = new ResizeObserver(measure);
+    resizeObserver.observe(element);
+    if (element.parentElement) resizeObserver.observe(element.parentElement);
+    if (root) resizeObserver.observe(root);
+    // With no scroll parent the viewport is the scroller, and no observed
+    // element changes size with it.
+    if (!root) window.addEventListener("resize", measure);
+    return () => {
+      scrollTarget.removeEventListener("scroll", update);
+      if (!root) window.removeEventListener("resize", measure);
+      resizeObserver.disconnect();
+    };
   }, [active, shadow, stick, inset]);
 
   return (
@@ -115,11 +164,45 @@ function StickyBox({
       className={cn("opal-sticky-box", active && "opal-sticky-box-active")}
       data-stick={stick}
       data-stuck={stuck || undefined}
-      style={active ? { [stick]: spacingToRem(inset) } : undefined}
+      style={
+        active
+          ? {
+              [stick]: spacingToRem(inset),
+            }
+          : undefined
+      }
     >
       {children}
     </div>
   );
 }
 
-export { StickyBox, type StickyBoxProps, type StickyEdge };
+interface StickyBoxRootProps {
+  children: React.ReactNode;
+  /** Ref forwarded to the root `<div>`. */
+  ref?: React.Ref<HTMLDivElement>;
+}
+
+/**
+ * The region its `StickyBox.Item`s pin inside.
+ *
+ * An item still sticks only within its own parent's box, so the parent must
+ * span the region.
+ */
+function StickyBoxRoot({ children, ref }: StickyBoxRootProps) {
+  return (
+    <div ref={ref} className="opal-sticky-box-root">
+      {children}
+    </div>
+  );
+}
+
+const StickyBox = { Root: StickyBoxRoot, Item: StickyBoxItem };
+
+export {
+  StickyBox,
+  type StickyBoxItemHandle,
+  type StickyBoxItemProps,
+  type StickyBoxRootProps,
+  type StickyEdge,
+};

@@ -43,6 +43,7 @@ from ee.onyx.server.license.models import (
     LicenseUploadResponse,
     SeatUsageResponse,
 )
+from ee.onyx.server.settings.api import is_access_gated
 from ee.onyx.utils.license import (
     LicenseNotStoredError,
     LicenseRejectedError,
@@ -56,6 +57,7 @@ from onyx.auth.permissions import require_permission
 from onyx.auth.users import User
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
+from onyx.db.users import finish_user_delete
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.manage.llm.provider_cache import invalidate_provider_listing_cache
@@ -297,22 +299,29 @@ def downgrade_to_community(
 
     Every connector becomes public, permissions synced from the sources stop
     applying, user groups are removed with what they shared made public, the
-    other paid features are switched off, and the license is removed. Lives
-    under /license so it stays reachable while an expired license gates the
-    rest of the API.
+    other paid features are switched off, and the license is removed. Allowed
+    only while the deployment is gated, as in the UI: a license in its grace
+    period can still be renewed. Lives under /license so it stays reachable
+    while an expired license gates the rest of the API.
     """
     if MULTI_TENANT:
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR,
             "Downgrading is only available for self-hosted deployments",
         )
+    if not is_access_gated(get_license_metadata(db_session)):
+        raise OnyxError(
+            OnyxErrorCode.CONFLICT,
+            "Downgrading is only available while access is restricted",
+        )
 
     # The license goes last: a failure before it leaves a licensed deployment
     # that is part way to Community, which a retry finishes.
     cc_pair_ids: list[int] = make_all_cc_pairs_public__no_commit(db_session)
     user_groups_removed: int = remove_custom_user_groups__no_commit(db_session)
-    disable_paid_features__no_commit(db_session)
+    user_delete_cleanup = disable_paid_features__no_commit(db_session)
     db_session.commit()
+    finish_user_delete(user_delete_cleanup)
     # Listings are cached per group set, so a provider that just became public
     # would stay hidden from users outside its old groups until the TTL.
     invalidate_provider_listing_cache()

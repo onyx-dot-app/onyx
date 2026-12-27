@@ -42,7 +42,9 @@ from onyx.connectors.confluence.source_operations import (
 )
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
+    InconclusiveValidationError,
     InsufficientPermissionsError,
+    NothingToCheckError,
     UnexpectedValidationError,
 )
 from onyx.db.enums import AccessType
@@ -175,9 +177,6 @@ def _variants(gateway: MagicMock) -> list[ConfluenceSpacePermissionsVariant]:
     ]
 
 
-# Applicability
-
-
 @pytest.mark.parametrize("is_cloud", [True, False], ids=["cloud", "dc"])
 def test_full_runs_pass_and_select_the_deployment(is_cloud: bool) -> None:
     gateway = _gateway()
@@ -242,9 +241,6 @@ def test_checks_apply_only_to_perm_synced_access(
     results = run_capability_checks(_DPS_CHECKS + _EGS_CHECKS, context)
 
     assert any(result.applicable for result in results) == applicable
-
-
-# confluence_page_restrictions_read / confluence_restrictions_batch_read
 
 
 def test_restrictions_read_probes_page_attachment_and_per_page_lookup() -> None:
@@ -321,7 +317,8 @@ def test_confcloud_77618_passes_with_the_per_page_fallback() -> None:
     assert expands[-1] == ",".join(PER_PAGE_RESTRICTIONS_EXPANSION_FIELDS)
 
 
-def test_confcloud_77618_is_a_warning_not_a_failure() -> None:
+def test_confcloud_77618_passes_with_a_caveat() -> None:
+    """Sync reads parent pages one at a time: slower, but correct."""
     gateway = _gateway()
     gateway.search_pages_with_restrictions.side_effect = _fail_fast_expand
     context = _context(gateway)
@@ -330,9 +327,9 @@ def test_confcloud_77618_is_a_warning_not_a_failure() -> None:
 
     by_id = {result.check_id: result for result in results}
     batch = by_id["confluence_restrictions_batch_read"]
-    assert batch.status == CapabilityCheckStatus.FAILED
-    assert not batch.required
-    assert "CONFCLOUD-77618" in batch.message
+    assert batch.status == CapabilityCheckStatus.PASSED
+    assert batch.summary == "Reads parent pages one at a time"
+    assert "CONFCLOUD-77618" in batch.advisories[0].message
     assert (
         by_id["confluence_page_restrictions_read"].status
         == CapabilityCheckStatus.PASSED
@@ -341,12 +338,8 @@ def test_confcloud_77618_is_a_warning_not_a_failure() -> None:
         {CredentialCapability.DOC_PERMISSION_SYNC}, results
     )
     assert (
-        verdicts[CredentialCapability.DOC_PERMISSION_SYNC]
-        == CapabilityVerdict.PASSED_WITH_WARNINGS
+        verdicts[CredentialCapability.DOC_PERMISSION_SYNC] == CapabilityVerdict.PASSED
     )
-
-
-# confluence_space_permissions_read (Cloud)
 
 
 def test_cloud_space_permissions_probe_the_configured_space() -> None:
@@ -388,9 +381,6 @@ def test_cloud_space_permissions_hidden_space_fails() -> None:
 
     with pytest.raises(ConnectorValidationError, match="not visible"):
         _run("confluence_space_permissions_read", _context(gateway))
-
-
-# confluence_space_permissions_read_dc_rest / _dc_jsonrpc
 
 
 def test_dc_rest_500_means_not_admin() -> None:
@@ -517,9 +507,6 @@ def test_dc_jsonrpc_empty_result_needs_admin() -> None:
         )
 
 
-# confluence_permission_user_emails / _dc
-
-
 def test_cloud_hidden_permission_emails_fail() -> None:
     gateway = _gateway()
     gateway.get_space_permissions.side_effect = None
@@ -563,6 +550,29 @@ def test_cloud_permission_emails_read_the_first_user_of_each_permission() -> Non
 
     with pytest.raises(InsufficientPermissionsError, match="visible email"):
         _run("confluence_permission_user_emails", _context(gateway))
+
+
+def test_cloud_permission_emails_count_each_user_once() -> None:
+    gateway = _gateway()
+    gateway.get_space_permissions.side_effect = None
+    gateway.get_space_permissions.return_value = [
+        {
+            "operation": {"operation": operation, "targetType": "space"},
+            "subjects": {"user": {"results": [user]}},
+        }
+        for operation in ("read", "create")
+        for user in (
+            {"accountId": "a-1", "accountType": "atlassian", "email": "a@x.io"},
+            {"accountId": "b-1", "accountType": "atlassian"},
+        )
+    ]
+
+    output = _CHECKS_BY_ID["confluence_permission_user_emails"].run(_context(gateway))
+
+    assert output is not None
+    assert output.summary == "1 of 2 users show an email"
+    (advisory,) = output.advisories
+    assert advisory.message.startswith("1 users without")
 
 
 @pytest.mark.parametrize(
@@ -613,9 +623,6 @@ def test_dc_permission_emails_wait_for_readable_permissions() -> None:
         )
 
 
-# confluence_anonymous_space_access
-
-
 def test_anonymous_access_500_means_not_admin() -> None:
     gateway = _gateway()
     gateway.get_anonymous_space_permissions.side_effect = InsufficientPermissionsError(
@@ -629,7 +636,63 @@ def test_anonymous_access_500_means_not_admin() -> None:
         )
 
 
-# Group sync
+@pytest.mark.parametrize(
+    "operations,state",
+    [
+        ([{"operation": {"operationKey": "read", "targetType": "space"}}], "on"),
+        ([{"operations": [{"operationKey": "read", "targetType": "space"}]}], "on"),
+        ([{"operation": {"operationKey": "create", "targetType": "page"}}], "off"),
+        ([], "off"),
+    ],
+    ids=["flat_read", "nested_read", "no_space_read", "empty"],
+)
+def test_anonymous_access_reads_like_permission_sync(
+    operations: list[dict[str, Any]], state: str
+) -> None:
+    gateway = _gateway()
+    gateway.get_anonymous_space_permissions.return_value = operations
+
+    output = _CHECKS_BY_ID["confluence_anonymous_space_access"].run(
+        _context(gateway, _form(is_cloud=False))
+    )
+
+    assert output is not None
+    assert output.summary == f"KB anonymous access: {state}"
+
+
+@pytest.mark.parametrize(
+    "permissions,state",
+    [
+        (
+            [
+                {
+                    "type": "VIEWSPACE",
+                    "spacePermissions": [
+                        {"userName": "alice"},
+                        {"userName": None, "groupName": None},
+                    ],
+                }
+            ],
+            "on",
+        ),
+        (_DC_JSONRPC_PERMISSIONS, "off"),
+    ],
+    ids=["anonymous_entry", "no_anonymous_entry"],
+)
+def test_anonymous_access_before_91_reads_the_jsonrpc_permissions(
+    permissions: list[dict[str, Any]], state: str
+) -> None:
+    gateway = _gateway()
+    gateway.get_server_version.return_value = (8, 5)
+    gateway.get_space_permissions.side_effect = lambda **_: permissions
+
+    output = _CHECKS_BY_ID["confluence_anonymous_space_access"].run(
+        _context(gateway, _form(is_cloud=False))
+    )
+
+    assert output is not None
+    assert output.summary == f"KB anonymous access: {state}"
+    gateway.get_anonymous_space_permissions.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -676,7 +739,7 @@ def test_group_membership_reads_a_person_before_apps() -> None:
     gateway.list_user_groups.assert_called_once_with(user_id="a-1")
 
 
-def test_group_membership_without_groups_is_indeterminate() -> None:
+def test_group_membership_without_groups_is_incomplete() -> None:
     # Group sync reads every user, so ungrouped sampled users prove nothing.
     gateway = _gateway()
     gateway.list_user_groups.side_effect = lambda **_: iter([])
@@ -688,12 +751,38 @@ def test_group_membership_without_groups_is_indeterminate() -> None:
         )
 
 
+def test_group_membership_names_the_users_it_checked() -> None:
+    gateway = _gateway()
+    gateway.list_user_groups.side_effect = lambda **_: iter([])
+
+    with pytest.raises(InconclusiveValidationError) as raised:
+        _run("confluence_group_membership", _context(gateway))
+
+    assert raised.value.summary == "First 2 users are in no group"
+
+
 def test_cloud_group_users_without_emails_fail() -> None:
     gateway = _gateway()
     hidden = _PERSON.model_copy(update={"email": None})
     gateway.list_users.side_effect = lambda **_: iter([_APP, hidden])
 
     with pytest.raises(InsufficientPermissionsError, match="has an email"):
+        _run("confluence_group_user_emails", _context(gateway))
+
+
+def test_group_user_emails_capped_app_sample_is_inconclusive() -> None:
+    gateway = _gateway()
+    gateway.list_users.side_effect = lambda **_: iter([_APP] * 100)
+
+    with pytest.raises(InconclusiveValidationError, match="are apps"):
+        _run("confluence_group_user_emails", _context(gateway))
+
+
+def test_group_user_emails_full_app_listing_has_nothing_to_check() -> None:
+    gateway = _gateway()
+    gateway.list_users.side_effect = lambda **_: iter([_APP] * 3)
+
+    with pytest.raises(NothingToCheckError, match="only apps"):
         _run("confluence_group_user_emails", _context(gateway))
 
 

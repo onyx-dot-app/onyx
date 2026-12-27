@@ -16,13 +16,14 @@ from ee.onyx.db.user_group import (
     assert_group_membership_survives_deletion,
     fetch_user_group,
     fetch_user_group_for_snapshot,
+    fetch_user_group_member_counts,
+    fetch_user_group_member_ids,
     fetch_user_groups,
     fetch_user_groups_for_user,
     insert_user_group,
-    make_group_manager,
     prepare_user_group_for_deletion,
     rename_user_group,
-    revoke_group_manager,
+    set_group_manager__no_commit,
     set_group_permissions_bulk__no_commit,
     set_user_group_data_access_cc_pairs,
     set_user_group_incognito,
@@ -42,6 +43,7 @@ from ee.onyx.server.user_group.models import (
     UserGroupCreate,
     UserGroupDataAccessCCPairs,
     UserGroupIncognitoUpdate,
+    UserGroupMemberCounts,
     UserGroupRename,
     UserGroupUpdate,
 )
@@ -49,6 +51,7 @@ from onyx.auth.permission_projection import user_group_permissions
 from onyx.auth.permissions import (
     NON_TOGGLEABLE_PERMISSIONS,
     PERMISSION_REGISTRY,
+    RESOURCE_GRANTING_PERMISSIONS,
     PermissionRegistryEntry,
     get_effective_permissions,
     has_global_permission,
@@ -75,7 +78,11 @@ from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import ConnectorManageRole, Permission, PermissionAuthority
 from onyx.db.models import User
 from onyx.db.persona import fetch_persona_by_id_for_user, get_personas_by_ids
-from onyx.db.user_group import assert_group_config_is_editable
+from onyx.db.user_group import (
+    assert_group_config_is_editable,
+    assert_group_permissions_editable,
+    group_permission_toggles_allowed,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.security.store import get_security_settings
@@ -102,6 +109,8 @@ _ACCESS_LEVEL_TO_GIVE_ROLE: dict[ConnectorManageRole, CCPairAccessLevel] = {
 @router.get("/admin/user-group")
 def list_user_groups(
     include_default: bool = False,
+    # False sends member counts without member lists, which are large in big orgs.
+    include_users: bool = True,
     user: User = Depends(
         require_permission(Permission.READ_USER_GROUPS, allow_scope=True)
     ),
@@ -125,12 +134,27 @@ def list_user_groups(
         eager_load_for_snapshot=True,
         include_default=include_default,
         restrict_to_group_ids=get_visible_user_group_ids(user, db_session),
+        include_users=include_users,
+    )
+    member_counts = (
+        None
+        if include_users
+        else fetch_user_group_member_counts(
+            db_session, [user_group.id for user_group in user_groups]
+        )
     )
     mask_credential_prefix = get_security_settings().mask_credential_prefix
     return [
         UserGroup.from_model(
             user_group,
             mask_credential_prefix=mask_credential_prefix,
+            member_counts=(
+                None
+                if member_counts is None
+                else member_counts.get(
+                    user_group.id, UserGroupMemberCounts(total=0, active=0)
+                )
+            ),
             permissions=user_group_permissions(
                 can_manage=manages_group(
                     user,
@@ -141,6 +165,7 @@ def list_user_groups(
                 is_user_groups_admin=is_user_groups_admin,
                 is_full_admin=is_full_admin,
                 is_default=user_group.is_default,
+                permission_toggles_allowed=group_permission_toggles_allowed(user_group),
             ),
         )
         for user_group in user_groups
@@ -178,6 +203,7 @@ def get_user_group(
                 user, Permission.FULL_ADMIN_PANEL_ACCESS
             ),
             is_default=user_group.is_default,
+            permission_toggles_allowed=group_permission_toggles_allowed(user_group),
         ),
     )
 
@@ -187,8 +213,41 @@ def list_minimal_user_groups(
     include_default: bool = False,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
+    manageable_for: Permission | None = None,
 ) -> list[MinimalUserGroupSnapshot]:
-    if Permission.FULL_ADMIN_PANEL_ACCESS in get_effective_permissions(user):
+    """``manageable_for``: only the groups whose shares the user can change
+    with that permission. A scoped manager gets the groups they manage, and a
+    user without the permission gets none."""
+    if (
+        manageable_for is not None
+        and manageable_for not in RESOURCE_GRANTING_PERMISSIONS
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "manageable_for must be a permission that gives resources.",
+        )
+    if manageable_for is not None and not (
+        Permission.FULL_ADMIN_PANEL_ACCESS in get_effective_permissions(user)
+        or has_global_permission(user, manageable_for)
+    ):
+        managed = (
+            get_scoped_groups(user, db_session, manageable_for)
+            if has_permission(user, manageable_for) is PermissionAuthority.SCOPED
+            else set()
+        )
+        return [
+            MinimalUserGroupSnapshot.from_model(user_group)
+            for user_group in fetch_user_groups(
+                db_session, only_up_to_date=False, include_default=include_default
+            )
+            if user_group.id in managed
+        ]
+    # An organization-wide skill or action manager sets the access of any
+    # group, so it picks from every group.
+    if Permission.FULL_ADMIN_PANEL_ACCESS in get_effective_permissions(user) or any(
+        has_global_permission(user, permission)
+        for permission in RESOURCE_GRANTING_PERMISSIONS
+    ):
         user_groups = fetch_user_groups(
             db_session,
             only_up_to_date=False,
@@ -242,9 +301,7 @@ def set_user_group_permissions(
     group = fetch_user_group(db_session, user_group_id)
     if group is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "User group not found")
-    assert_group_config_is_editable(
-        db_session, user_group_id, "change the permissions of"
-    )
+    assert_group_permissions_editable(group, request.permissions)
 
     non_toggleable = [p for p in request.permissions if p in NON_TOGGLEABLE_PERMISSIONS]
     if non_toggleable:
@@ -393,17 +450,18 @@ def patch_user_group(
     db_session: Session = Depends(get_session),
 ) -> UserGroup:
     try:
-        return UserGroup.from_model(
-            update_user_group(
-                db_session=db_session,
-                user=user,
-                user_group_id=user_group_id,
-                user_group_update=user_group_update,
-            ),
-            mask_credential_prefix=get_security_settings().mask_credential_prefix,
+        db_user_group = update_user_group(
+            db_session=db_session,
+            user=user,
+            user_group_id=user_group_id,
+            user_group_update=user_group_update,
         )
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, str(e))
+    return UserGroup.from_model(
+        db_user_group,
+        mask_credential_prefix=get_security_settings().mask_credential_prefix,
+    )
 
 
 @router.put("/admin/user-group/{user_group_id}/data-access-cc-pairs")
@@ -520,17 +578,18 @@ def add_users(
     db_session: Session = Depends(get_session),
 ) -> UserGroup:
     try:
-        return UserGroup.from_model(
-            add_users_to_user_group(
-                db_session=db_session,
-                user=user,
-                user_group_id=user_group_id,
-                user_ids=add_users_request.user_ids,
-            ),
-            mask_credential_prefix=get_security_settings().mask_credential_prefix,
+        db_user_group = add_users_to_user_group(
+            db_session=db_session,
+            user=user,
+            user_group_id=user_group_id,
+            user_ids=add_users_request.user_ids,
         )
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, str(e))
+    return UserGroup.from_model(
+        db_user_group,
+        mask_credential_prefix=get_security_settings().mask_credential_prefix,
+    )
 
 
 @router.delete("/admin/user-group/{user_group_id}")
@@ -545,7 +604,10 @@ def delete_user_group(
     # Deletion drops every membership, so capture the roster before it runs.
     existing = fetch_user_group(db_session, user_group_id)
     group_name = existing.name if existing else None
-    member_ids = [str(member.id) for member in existing.users] if existing else []
+    member_ids = [
+        str(member_id)
+        for member_id in fetch_user_group_member_ids(db_session, user_group_id)
+    ]
 
     try:
         prepare_user_group_for_deletion(db_session, user_group_id)
@@ -744,19 +806,15 @@ def set_group_manager(
     assert_group_config_is_editable(db_session, user_group_id, "assign a manager on")
 
     group = fetch_user_group(db_session, user_group_id)
-    target = (
-        next((member for member in group.users if member.id == request.user_id), None)
-        if group
-        else None
-    )
 
     try:
-        if request.is_manager:
-            make_group_manager(db_session, request.user_id, user_group_id)
-        else:
-            revoke_group_manager(db_session, request.user_id, user_group_id)
+        target_email = set_group_manager__no_commit(
+            db_session,
+            user_id=request.user_id,
+            group_id=user_group_id,
+            is_manager=request.is_manager,
+        )
     except ValueError as e:
-        # Target isn't a member of the group (a manager is always a member).
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e))
     db_session.commit()
 
@@ -769,7 +827,7 @@ def set_group_manager(
         extra={
             "group_name": group.name if group else None,
             "target_user_id": str(request.user_id),
-            "target_email": target.email if target else None,
+            "target_email": target_email,
             "is_manager": request.is_manager,
         },
     )

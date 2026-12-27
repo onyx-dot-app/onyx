@@ -7,9 +7,14 @@ from onyx.configs.app_configs import (
     DISABLE_VECTOR_DB,
     DOCUMENT_INDEX_NUM_ATTEMPTS_ON_STARTUP,
     INTEGRATION_TESTS_MODE,
+    LOCAL_EMBEDDING_MODEL_STARTUP_TIMEOUT,
 )
 from onyx.configs.constants import KV_REINDEX_KEY
-from onyx.configs.model_configs import GEN_AI_API_KEY, GEN_AI_MODEL_VERSION
+from onyx.configs.model_configs import (
+    DEFAULT_OPENAI_MODEL,
+    GEN_AI_API_KEY,
+    GEN_AI_MODEL_VERSION,
+)
 from onyx.context.search.models import SavedSearchSettings
 from onyx.db.connector import check_connectors_exist, create_initial_default_connector
 from onyx.db.connector_credential_pair import (
@@ -19,16 +24,18 @@ from onyx.db.connector_credential_pair import (
 )
 from onyx.db.credentials import create_initial_public_credential
 from onyx.db.document import check_docs_exist
+from onyx.db.enums import ModelRole
 from onyx.db.index_attempt import (
     cancel_indexing_attempts_past_model,
     expire_index_attempts,
 )
 from onyx.db.llm import (
-    fetch_default_llm_model,
     fetch_existing_llm_provider,
-    update_default_provider,
+    fetch_role_model,
+    set_role_model,
     upsert_llm_provider,
 )
+from onyx.db.models import SearchSettings
 from onyx.db.search_settings import (
     get_active_search_settings,
     get_current_search_settings,
@@ -42,16 +49,16 @@ from onyx.document_index.opensearch.client import (
     OpenSearchIndexWriteBlockedError,
     wait_for_opensearch_with_timeout,
 )
+from onyx.document_index.opensearch.new_deployment import (
+    set_new_deployment_vector_quantization,
+)
 from onyx.document_index.opensearch.opensearch_document_index import set_cluster_state
 from onyx.indexing.models import IndexingSetting
 from onyx.key_value_store.factory import get_kv_store
 from onyx.key_value_store.interface import KvKeyNotFoundError
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.well_known_providers.llm_provider_options import get_openai_model_names
-from onyx.natural_language_processing.search_nlp_models import (
-    EmbeddingModel,
-    warm_up_bi_encoder,
-)
+from onyx.natural_language_processing.search_nlp_models import EmbeddingModel
 from onyx.server.manage.llm.models import (
     LLMProviderUpsertRequest,
     ModelConfigurationUpsertRequest,
@@ -63,13 +70,19 @@ from onyx.server.settings.store import (
 )
 from onyx.utils.gpu_utils import gpu_status_request
 from onyx.utils.logger import setup_logger
+from onyx.utils.threadpool_concurrency import start_thread_future
 from shared_configs.configs import (
+    DISABLE_MODEL_SERVER,
     MODEL_SERVER_HOST,
     MODEL_SERVER_PORT,
     MULTI_TENANT,
 )
+from shared_configs.enums import EmbedTextType
 
 logger = setup_logger()
+
+_STARTUP_EMBED_TEXT = "Onyx startup check"
+_STARTUP_RETRY_SECONDS = 10
 
 
 def setup_onyx(
@@ -102,7 +115,6 @@ def setup_onyx(
                 db_session=db_session,
             )
 
-    # Expire all old embedding models indexing attempts, technically redundant
     cancel_indexing_attempts_past_model(db_session)
 
     logger.notice('Using Embedding model: "%s"', search_settings.model_name)
@@ -110,7 +122,6 @@ def setup_onyx(
         logger.notice('Query embedding prefix: "%s"', search_settings.query_prefix)
         logger.notice('Passage embedding prefix: "%s"', search_settings.passage_prefix)
 
-    # setup Postgres with default credential, llm providers, etc.
     setup_postgres(db_session)
 
     # Does the user need to trigger a reindexing to bring the document index
@@ -126,6 +137,8 @@ def setup_onyx(
         # Ensure the document index is set up correctly. This step is
         # relatively near the end because the document index can take a bit of
         # time to start up.
+        set_new_deployment_vector_quantization(db_session, search_settings)
+
         logger.notice("Verifying the document index is available.")
         document_index = get_default_document_index(
             search_settings,
@@ -144,19 +157,79 @@ def setup_onyx(
         logger.notice(
             "Model Server: http://%s:%s", MODEL_SERVER_HOST, MODEL_SERVER_PORT
         )
-        if search_settings.provider_type is None:
-            # In integration tests, do not block API startup on warm-up
-            warm_up_bi_encoder(
-                embedding_model=EmbeddingModel.from_db_model(
-                    search_settings=search_settings,
-                    server_host=MODEL_SERVER_HOST,
-                    server_port=MODEL_SERVER_PORT,
-                ),
-                non_blocking=INTEGRATION_TESTS_MODE,
-            )
+        # Multi-tenant tenant creation and integration tests must not block on it.
+        if (
+            search_settings.provider_type is None
+            and LOCAL_EMBEDDING_MODEL_STARTUP_TIMEOUT > 0
+            and not (MULTI_TENANT or INTEGRATION_TESTS_MODE or DISABLE_MODEL_SERVER)
+        ):
+            wait_for_local_embedding_model(search_settings)
 
-        # update multipass indexing setting based on GPU availability
         update_default_multipass_indexing(db_session)
+
+
+def wait_for_local_embedding_model(search_settings: SearchSettings) -> None:
+    """Block until the inference model server embeds with the self-hosted model in
+    use. Its first request loads the model, with a download if it is not cached
+    (e.g. nomic, which the image does not bundle). Raise when the wait runs out,
+    so the API server does not start with search that cannot embed queries."""
+    model_name = search_settings.model_name
+    embedding_model = EmbeddingModel.from_db_model(
+        search_settings=search_settings,
+        server_host=MODEL_SERVER_HOST,
+        server_port=MODEL_SERVER_PORT,
+    )
+    logger.notice(
+        "Waiting up to %ss for the model server to load embedding model %s. "
+        "It downloads the model first if the model is not in its cache.",
+        LOCAL_EMBEDDING_MODEL_STARTUP_TIMEOUT,
+        model_name,
+    )
+    start = time.monotonic()
+    deadline = start + LOCAL_EMBEDDING_MODEL_STARTUP_TIMEOUT
+    last_error: Exception | None = None
+    while (remaining := deadline - time.monotonic()) > 0:
+        try:
+            # A daemon thread: a request that still waits at the deadline does
+            # not keep the failed process from exiting.
+            start_thread_future(
+                lambda: embedding_model.encode(
+                    texts=[_STARTUP_EMBED_TEXT], text_type=EmbedTextType.QUERY
+                ),
+                name="embedding-model-startup-check",
+            ).result(timeout=remaining)
+        except TimeoutError:
+            last_error = None
+            break
+        except Exception as e:
+            last_error = e
+            logger.warning(
+                "Embedding model %s is not ready on the model server after %.0fs: %s",
+                model_name,
+                time.monotonic() - start,
+                e,
+            )
+            time.sleep(min(_STARTUP_RETRY_SECONDS, max(deadline - time.monotonic(), 0)))
+            continue
+        logger.notice(
+            "Embedding model %s is ready on the model server (%.0fs).",
+            model_name,
+            time.monotonic() - start,
+        )
+        return
+
+    reason = (
+        f"Last error: {last_error}"
+        if last_error
+        else "The last request was still waiting for the model server."
+    )
+    raise RuntimeError(
+        f"The model server at {MODEL_SERVER_HOST}:{MODEL_SERVER_PORT} did not load "
+        f"embedding model {model_name} within {LOCAL_EMBEDDING_MODEL_STARTUP_TIMEOUT}s. "
+        f"{reason} If the model server cannot download the model (for example, it "
+        "has no internet access), add the model to its Hugging Face cache. "
+        "LOCAL_EMBEDDING_MODEL_STARTUP_TIMEOUT sets the wait; 0 disables it."
+    ) from last_error
 
 
 def mark_reindex_flag(db_session: Session) -> None:
@@ -246,11 +319,11 @@ def setup_postgres(db_session: Session) -> None:
     create_initial_default_connector(db_session)
     associate_default_cc_pair(db_session)
 
-    if GEN_AI_API_KEY and fetch_default_llm_model(db_session) is None:
+    if GEN_AI_API_KEY and fetch_role_model(db_session, ModelRole.CHAT) is None:
         # Only for dev flows
         logger.notice("Setting up default OpenAI LLM for dev.")
 
-        llm_model = GEN_AI_MODEL_VERSION or "gpt-4o-mini"
+        llm_model = GEN_AI_MODEL_VERSION or DEFAULT_OPENAI_MODEL
         provider_name = "DevEnvPresetOpenAI"
         existing = fetch_existing_llm_provider(
             name=provider_name, db_session=db_session
@@ -266,7 +339,7 @@ def setup_postgres(db_session: Session) -> None:
             is_public=True,
             groups=[],
             model_configurations=[
-                ModelConfigurationUpsertRequest(name=name, is_visible=True)
+                ModelConfigurationUpsertRequest(name=name, is_enabled=True)
                 for name in get_openai_model_names()
             ],
             api_key_changed=True,
@@ -278,8 +351,11 @@ def setup_postgres(db_session: Session) -> None:
         except ValueError as e:
             logger.warning("Failed to upsert LLM provider during setup: %s", e)
             return
-        update_default_provider(
-            provider_id=new_llm_provider.id, model_name=llm_model, db_session=db_session
+        set_role_model(
+            db_session=db_session,
+            role=ModelRole.CHAT,
+            provider_id=new_llm_provider.id,
+            model_name=llm_model,
         )
 
 
@@ -299,7 +375,6 @@ def update_default_multipass_indexing(db_session: Session) -> None:
 
         logger.notice("Updating multipass indexing setting to: %s", gpu_available)
         updated_settings = SavedSearchSettings.from_db_model(current_settings)
-        # Enable multipass indexing if GPU is available or if using a cloud provider
         updated_settings.multipass_indexing = (
             gpu_available or current_settings.cloud_provider is not None
         )
@@ -308,7 +383,7 @@ def update_default_multipass_indexing(db_session: Session) -> None:
         # Shares the settings write lock so a concurrent writer cannot merge
         # onto a stale snapshot.
         with settings_write_lock():
-            settings = load_settings()
+            settings = load_settings(raise_on_error=True)
             settings.gpu_enabled = gpu_available
             store_settings(settings)
         logger.notice("Updated settings with GPU availability: %s", gpu_available)

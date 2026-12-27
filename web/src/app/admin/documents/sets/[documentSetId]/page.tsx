@@ -1,44 +1,30 @@
 "use client";
+import { useNavigation } from "@opal/navigation";
 import { use } from "react";
 import { useTranslations } from "next-intl";
 
 import { ErrorCallout } from "@/components/ErrorCallout";
 import { refreshDocumentSets, useDocumentSets } from "../hooks";
 import { useConnectorStatus } from "@/lib/hooks";
-import { PageLoader } from "@opal/loaders";
 import { SettingsLayouts } from "@opal/layouts";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import CardSection from "@/components/admin/CardSection";
 import { DocumentSetCreationForm } from "../DocumentSetCreationForm";
-import { useRouter } from "next/navigation";
 import { useSettings } from "@/lib/settings/hooks";
 
 const route = ADMIN_ROUTES.DOCUMENT_SETS;
 
 function Main({ documentSetId }: { documentSetId: number }) {
   const t = useTranslations("admin.documents");
-  const router = useRouter();
+  const navigation = useNavigation();
   const { vectorDbEnabled } = useSettings();
 
-  const {
-    data: documentSets,
-    isLoading: isDocumentSetsLoading,
-    error: documentSetsError,
-  } = useDocumentSets();
+  const { data: documentSets, error: documentSetsError } = useDocumentSets();
 
-  const {
-    data: ccPairs,
-    isLoading: isCCPairsLoading,
-    error: ccPairsError,
-  } = useConnectorStatus(30000, vectorDbEnabled);
-
-  if (isDocumentSetsLoading || (vectorDbEnabled && isCCPairsLoading)) {
-    return (
-      <div className="flex justify-center items-center min-h-[400px]">
-        <PageLoader />
-      </div>
-    );
-  }
+  const { data: ccPairs, error: ccPairsError } = useConnectorStatus(
+    30000,
+    vectorDbEnabled
+  );
 
   if (documentSetsError || !documentSets) {
     return (
@@ -76,7 +62,7 @@ function Main({ documentSetId }: { documentSetId: number }) {
         ccPairs={ccPairs ?? []}
         onClose={() => {
           refreshDocumentSets();
-          router.push("/admin/documents/sets");
+          navigation.go("/admin/documents/sets");
         }}
         existingDocumentSet={documentSet}
       />
@@ -91,8 +77,16 @@ export default function Page(props: {
   const params = use(props.params);
   const documentSetId = parseInt(params.documentSetId);
 
+  const { vectorDbEnabled } = useSettings();
+  const { isLoading: isDocumentSetsLoading } = useDocumentSets();
+  const { isLoading: isCCPairsLoading } = useConnectorStatus(
+    30000,
+    vectorDbEnabled
+  );
   return (
-    <SettingsLayouts.Root>
+    <SettingsLayouts.Root
+      loading={isDocumentSetsLoading || (vectorDbEnabled && isCCPairsLoading)}
+    >
       <SettingsLayouts.Header
         icon={route.icon}
         title={t("sets.edit.header.title")}

@@ -1,4 +1,4 @@
-import { Page, test, expect } from "@playwright/test";
+import { Page, test, expect } from "@tests/e2e/fixtures/base";
 import { loginAs } from "@tests/e2e/utils/auth";
 
 // Regression coverage for the self-hosted "anonymous chat enabled but can't chat
@@ -46,7 +46,6 @@ test.describe("Anonymous chat access @exclusive", () => {
 
     await expect(page).toHaveURL(/\/auth\/login/);
 
-    // No anonymous user is synthesized when the setting is off.
     const me = await page.request.get("/api/me");
     expect(me.ok()).toBe(false);
   });
@@ -65,7 +64,6 @@ test.describe("Anonymous chat access @exclusive", () => {
     await expect(page).toHaveURL(/\/app(\/|\?|$)/);
     await expect(page).not.toHaveURL(/\/auth\/login/);
 
-    // The backend serves the synthesized anonymous user.
     const me = await page.request.get("/api/me");
     expect(me.ok()).toBe(true);
     const body = await me.json();
@@ -103,7 +101,7 @@ test.describe("Anonymous chat access @exclusive", () => {
 
     // Regression: /api/settings used to 403 for the anonymous user, so the FE
     // silently fell back to defaults (disable_default_assistant=false) and the
-    // "Disable Default Chat" admin setting never took effect. It must now
+    // "Always Start with an Agent" admin setting never took effect. It must now
     // be readable as the anonymous user and reflect the admin's value.
     const settings = await page.request.get("/api/settings");
     expect(settings.ok()).toBe(true);

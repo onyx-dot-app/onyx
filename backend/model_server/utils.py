@@ -69,6 +69,20 @@ def get_gpu_type() -> str:
     return GPUStatus.NONE
 
 
+def resolve_torch_num_threads(
+    torch_default: int, cpu_limit: int | None
+) -> tuple[int, str]:
+    """Torch intra-op thread count, and the source of that count.
+
+    The torch default is OMP_NUM_THREADS when set, else the host's physical cores.
+    A container CPU limit below the default sets the count, so the count never runs
+    more threads than the CPU quota can run.
+    """
+    if cpu_limit is not None and cpu_limit < torch_default:
+        return cpu_limit, "cgroup CPU limit"
+    return torch_default, "torch default"
+
+
 CGROUP_V2_CPU_MAX = Path("/sys/fs/cgroup/cpu.max")
 CGROUP_V1_CPU_QUOTA = Path("/sys/fs/cgroup/cpu/cpu.cfs_quota_us")
 CGROUP_V1_CPU_PERIOD = Path("/sys/fs/cgroup/cpu/cpu.cfs_period_us")
@@ -89,7 +103,8 @@ def get_cgroup_cpu_limit(
 
     Returns None when no quota is set (unlimited) or the cgroup files are unavailable
     or unreadable. Quotas are floored to whole cores so the cap never exceeds the
-    container's actual CPU budget.
+    container's actual CPU budget: with more threads than the quota, concurrent
+    requests use up the quota early in each CFS period and stall.
     """
     # cgroup v2: single file formatted as "<quota> <period>"; "max" means unlimited.
     # When the v2 file is present it is authoritative: we never fall back to v1, since a

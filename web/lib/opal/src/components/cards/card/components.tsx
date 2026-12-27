@@ -6,17 +6,15 @@ import type {
   Spacing,
   Rounding,
   ShadowVariants,
-  StatusVariants,
+  StatusColor,
 } from "@opal/types";
 import { roundingToRem, spacingToRem } from "@opal/shared";
+import { cn } from "@opal/utils";
 import {
   CardFold,
   type CardFoldHeight,
 } from "@opal/components/cards/fold/components";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import { useAncestorDims } from "@opal/core/disabled/context";
 
 /** What React accepts as the value of a `data-*` attribute. */
 type DataAttributeValue = string | number | boolean | null | undefined;
@@ -24,7 +22,10 @@ type DataAttributeValue = string | number | boolean | null | undefined;
 /**
  * Props shared by both plain and expandable Card modes.
  */
-type CardBaseProps = {
+type CardBaseProps = Omit<
+  React.HTMLAttributes<HTMLDivElement>,
+  "color" | "style"
+> & {
   /**
    * Padding.
    *
@@ -78,7 +79,7 @@ type CardBaseProps = {
    *
    * @default "default"
    */
-  borderColor?: StatusVariants;
+  borderColor?: StatusColor;
 
   /**
    * Drop-shadow depth.
@@ -131,6 +132,16 @@ type CardPlainProps = CardBaseProps & {
    * @default false
    */
   expandable?: false;
+
+  /**
+   * Height mode.
+   * - `"fit"`: the content's height.
+   * - `"full"`: fills the parent and shrinks to a capped one, laying the
+   *   children out as a column so one of them can scroll.
+   *
+   * @default "fit"
+   */
+  height?: "fit" | "full";
 };
 
 type CardExpandableProps = CardBaseProps & {
@@ -165,13 +176,16 @@ type CardExpandableProps = CardBaseProps & {
    * @default 80
    */
   expandableContentHeight?: CardFoldHeight;
+  /**
+   * Keeps the expanded content mounted while folded, e.g. so a form keeps
+   * what was typed. Off, folding drops it once the fold closes.
+   *
+   * @default false
+   */
+  expandableKeepMounted?: boolean;
 };
 
 type CardProps = CardPlainProps | CardExpandableProps;
-
-// ---------------------------------------------------------------------------
-// Card
-// ---------------------------------------------------------------------------
 
 /**
  * A container with configurable background, border, padding, and rounding.
@@ -208,27 +222,8 @@ type CardProps = CardPlainProps | CardExpandableProps;
  * </Card>
  * ```
  */
-/**
- * The `data-*` entries a caller passed in.
- *
- * A card owns how it looks, not what the surrounding app calls it — `data-*` is
- * the app's namespace, used for test hooks and analytics, and silently dropping
- * it is worse than either forwarding or rejecting it. Only `data-*` is picked
- * up: `className` and `style` stay out by design, and behavioural props like
- * `onClick` are a deliberate API decision rather than something to inherit.
- */
-function dataAttributes(props: CardProps): Record<string, DataAttributeValue> {
-  const attributes: Record<string, DataAttributeValue> = {};
-  for (const key of Object.keys(props)) {
-    if (!key.startsWith("data-")) continue;
-    // SAFETY: the prefix check above proves `key` matches the `data-${string}`
-    // index signature, which is the only shape that reads back as a value.
-    attributes[key] = props[key as `data-${string}`];
-  }
-  return attributes;
-}
-
 function Card(props: CardProps) {
+  const ancestorDims = useAncestorDims();
   const {
     padding: paddingProp = 4,
     rounding: roundingProp = 3,
@@ -239,35 +234,40 @@ function Card(props: CardProps) {
     disabled = false,
     ref,
     children,
+    className,
+    ...rest
   } = props;
 
   const paddingStyle = { padding: spacingToRem(paddingProp) };
   const radius = roundingToRem(roundingProp);
-  // Plain mode — unchanged behavior
-  if (!props.expandable) {
+  if (!rest.expandable) {
+    const { expandable: _expandable, height = "fit", ...domProps } = rest;
     return (
       <div
         ref={ref}
-        className="opal-card"
+        {...domProps}
+        className={cn("opal-card", className)}
         style={{ ...paddingStyle, borderRadius: radius }}
-        {...dataAttributes(props)}
+        data-height={height}
         data-color={color}
         data-border={border}
         data-opal-status-border={borderColor}
         data-shadow={shadow}
-        data-disabled={disabled || undefined}
+        data-disabled={(disabled && !ancestorDims) || undefined}
       >
         {children}
       </div>
     );
   }
 
-  // Expandable mode
   const {
+    expandable: _expandable,
     expanded = false,
     expandedContent,
     expandableContentHeight = 80,
-  } = props;
+    expandableKeepMounted = false,
+    ...domProps
+  } = rest;
   const showContent = expanded && expandedContent !== undefined;
   // The stylesheet rounds the header, and squares its bottom corners while
   // the fold has any height, so the two halves stay joined as it closes.
@@ -280,10 +280,10 @@ function Card(props: CardProps) {
   return (
     <div
       ref={ref}
-      className="opal-card-expandable"
-      {...dataAttributes(props)}
+      {...domProps}
+      className={cn("opal-card-expandable", className)}
       data-shadow={shadow}
-      data-disabled={disabled || undefined}
+      data-disabled={(disabled && !ancestorDims) || undefined}
     >
       <div
         className="opal-card-expandable-header"
@@ -301,6 +301,7 @@ function Card(props: CardProps) {
           radius={radius}
           borderColor={borderColor}
           contentHeight={expandableContentHeight}
+          keepMounted={expandableKeepMounted}
         >
           {expandedContent}
         </CardFold>
@@ -308,9 +309,5 @@ function Card(props: CardProps) {
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 export { Card, type CardProps };

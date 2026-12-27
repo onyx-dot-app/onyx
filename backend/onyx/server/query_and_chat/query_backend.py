@@ -72,7 +72,6 @@ def admin_search(
 
     documents = SearchDoc.from_chunks_or_sections(matching_chunks)
 
-    # Deduplicate documents by id
     deduplicated_documents: list[SearchDoc] = []
     seen_documents: set[str] = set()
     for document in documents:
@@ -101,7 +100,6 @@ def get_tags(
     value_prefix = match_pattern
     require_both_to_match = False
 
-    # split on = to allow the user to type in "author=bob"
     EQUAL_PAT = "="
     if match_pattern and EQUAL_PAT in match_pattern:
         split_pattern = match_pattern.split(EQUAL_PAT)

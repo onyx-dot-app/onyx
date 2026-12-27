@@ -84,23 +84,6 @@ func TestEnsureConfigDir_createsTheDirectory(t *testing.T) {
 	}
 }
 
-func TestEnsureSnapshotsDir_createsTheDirectory(t *testing.T) {
-	skipUnlessXDG(t)
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
-
-	if err := EnsureSnapshotsDir(); err != nil {
-		t.Fatalf("EnsureSnapshotsDir failed: %v", err)
-	}
-
-	info, err := os.Stat(SnapshotsDir())
-	if err != nil {
-		t.Fatalf("expected %s to exist: %v", SnapshotsDir(), err)
-	}
-	if !info.IsDir() {
-		t.Fatalf("expected %s to be a directory", SnapshotsDir())
-	}
-}
-
 func TestBackendDir_sitsInTheRepositoryRoot(t *testing.T) {
 	root, err := GitRoot()
 	if err != nil {
@@ -119,7 +102,6 @@ func TestBackendDir_sitsInTheRepositoryRoot(t *testing.T) {
 
 func TestBackendDir_failsOutsideAGitRepository(t *testing.T) {
 	dir := t.TempDir()
-	// Stop git from finding a repository that encloses the temp directory.
 	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(dir))
 	t.Chdir(dir)
 

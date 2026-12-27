@@ -1,5 +1,4 @@
 from slack_sdk import WebClient
-from sqlalchemy.orm import Session
 
 from onyx.db.models import SlackChannelConfig
 from onyx.onyxbot.slack.models import SlackMessageInfo
@@ -15,7 +14,6 @@ def handle_standard_answers(
     slack_channel_config: SlackChannelConfig,
     logger: OnyxLoggingAdapter,
     client: WebClient,
-    db_session: Session,
 ) -> bool:
     """Returns whether one or more Standard Answer message blocks were
     emitted by the Slack bot"""
@@ -29,7 +27,6 @@ def handle_standard_answers(
         slack_channel_config=slack_channel_config,
         logger=logger,
         client=client,
-        db_session=db_session,
     )
 
 
@@ -39,7 +36,6 @@ def _handle_standard_answers(
     slack_channel_config: SlackChannelConfig,  # noqa: ARG001
     logger: OnyxLoggingAdapter,  # noqa: ARG001
     client: WebClient,  # noqa: ARG001
-    db_session: Session,  # noqa: ARG001
 ) -> bool:
     """
     Standard Answers are a paid Enterprise Edition feature. This is the fallback

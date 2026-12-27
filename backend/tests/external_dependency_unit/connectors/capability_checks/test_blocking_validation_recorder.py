@@ -31,6 +31,7 @@ from onyx.connectors.exceptions import (
 )
 from onyx.connectors.factory import validate_ccpair_for_user
 from onyx.connectors.interfaces import BaseConnector
+from onyx.connectors.models import ConnectorStopSignal
 from onyx.db.credential_capability import (
     get_capability_report_row,
     upsert_completed_capability_report,
@@ -39,9 +40,12 @@ from onyx.db.enums import (
     AccessType,
     CapabilityCheckTrigger,
     CapabilityReportRunStatus,
+    ConnectorCredentialPairStatus,
     IndexingStatus,
 )
 from onyx.db.models import ConnectorCredentialPair, IndexAttempt
+from onyx.db.search_settings import get_current_search_settings
+from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair,
     make_cc_pair,
@@ -52,7 +56,7 @@ from tests.external_dependency_unit.indexing_helpers import (
 def blocking_validation(
     db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> Generator[tuple[ConnectorCredentialPair, MagicMock], None, None]:
-    """A Google Drive cc-pair plus a mocked connector behind the blocking
+    """A Box cc-pair plus a mocked connector behind the blocking
     validation. The source has no named checks, so creation keeps the legacy
     validation and its fallback-shaped record.
 
@@ -60,7 +64,7 @@ def blocking_validation(
     which cannot see this session's uncommitted rows. Teardown removes the pair;
     report rows cascade with the credential.
     """
-    cc_pair = make_cc_pair(db_session, source=DocumentSource.GOOGLE_DRIVE)
+    cc_pair = make_cc_pair(db_session, source=DocumentSource.BOX)
     connector_mock = MagicMock(spec=BaseConnector)
     monkeypatch.setattr(
         factory, "instantiate_connector", MagicMock(return_value=connector_mock)
@@ -76,15 +80,16 @@ def test_success_records_a_fallback_shaped_passed_report(
     db_session: Session,
     blocking_validation: tuple[ConnectorCredentialPair, MagicMock],
 ) -> None:
-    # Precondition.
     cc_pair, _ = blocking_validation
 
-    # Under test.
     result = validate_ccpair_for_user(
-        cc_pair.connector_id, cc_pair.credential_id, AccessType.PUBLIC, db_session
+        cc_pair.connector_id,
+        cc_pair.credential_id,
+        AccessType.PUBLIC,
+        db_session,
+        user=None,
     )
 
-    # Postcondition.
     assert result is True
     row = get_capability_report_row(
         db_session, cc_pair.credential_id, cc_pair.connector_id
@@ -96,7 +101,7 @@ def test_success_records_a_fallback_shaped_passed_report(
     assert row.report is not None
     assert row.report["verdicts"]["indexing"] == "passed"
     (check_result,) = row.report["check_results"]
-    assert check_result["check_id"] == "google_drive_connector_settings"
+    assert check_result["check_id"] == "box_connector_settings"
     assert check_result["is_fallback"] is True
     assert check_result["status"] == "passed"
 
@@ -110,19 +115,17 @@ def test_caller_supplied_trigger_lands_on_the_report_row(
     Verifies non-creation callers (the perm-sync task) can relabel their
     recordings.
     """
-    # Precondition.
     cc_pair, _ = blocking_validation
 
-    # Under test.
     validate_ccpair_for_user(
         cc_pair.connector_id,
         cc_pair.credential_id,
         AccessType.PUBLIC,
         db_session,
         trigger=CapabilityCheckTrigger.PERM_SYNC_ATTEMPT,
+        user=None,
     )
 
-    # Postcondition.
     row = get_capability_report_row(
         db_session, cc_pair.credential_id, cc_pair.connector_id
     )
@@ -135,19 +138,20 @@ def test_validation_failure_records_failed_and_still_raises(
     db_session: Session,
     blocking_validation: tuple[ConnectorCredentialPair, MagicMock],
 ) -> None:
-    # Precondition.
     cc_pair, connector_mock = blocking_validation
     connector_mock.validate_connector_settings.side_effect = ConnectorValidationError(
         "missing scope"
     )
 
-    # Under test.
     with pytest.raises(ConnectorValidationError, match="missing scope"):
         validate_ccpair_for_user(
-            cc_pair.connector_id, cc_pair.credential_id, AccessType.PUBLIC, db_session
+            cc_pair.connector_id,
+            cc_pair.credential_id,
+            AccessType.PUBLIC,
+            db_session,
+            user=None,
         )
 
-    # Postcondition.
     row = get_capability_report_row(
         db_session, cc_pair.credential_id, cc_pair.connector_id
     )
@@ -161,7 +165,7 @@ def test_validation_failure_records_failed_and_still_raises(
 
 
 @pytest.mark.usefixtures("tenant_context")
-def test_unexpected_failure_records_indeterminate(
+def test_unexpected_failure_records_incomplete(
     db_session: Session,
     blocking_validation: tuple[ConnectorCredentialPair, MagicMock],
 ) -> None:
@@ -169,19 +173,20 @@ def test_unexpected_failure_records_indeterminate(
     Verifies the exception contract carries over: a transient failure is never
     recorded as proof of a broken credential.
     """
-    # Precondition.
     cc_pair, connector_mock = blocking_validation
     connector_mock.validate_connector_settings.side_effect = UnexpectedValidationError(
         "source hiccup"
     )
 
-    # Under test.
     with pytest.raises(UnexpectedValidationError):
         validate_ccpair_for_user(
-            cc_pair.connector_id, cc_pair.credential_id, AccessType.PUBLIC, db_session
+            cc_pair.connector_id,
+            cc_pair.credential_id,
+            AccessType.PUBLIC,
+            db_session,
+            user=None,
         )
 
-    # Postcondition.
     row = get_capability_report_row(
         db_session, cc_pair.credential_id, cc_pair.connector_id
     )
@@ -197,19 +202,20 @@ def test_wrapped_creation_failure_records_the_original_exception(
 ) -> None:
     """
     Verifies the creation gate raises its wrapper while the report keeps the
-    original exception: an unexpected error is INDETERMINATE, never FAILED.
+    original exception: an unexpected error is INCOMPLETE, never FAILED.
     """
-    # Precondition.
     cc_pair, connector_mock = blocking_validation
     connector_mock.validate_connector_settings.side_effect = RuntimeError("boom")
 
-    # Under test.
     with pytest.raises(ConnectorValidationError, match="boom"):
         validate_ccpair_for_user(
-            cc_pair.connector_id, cc_pair.credential_id, AccessType.PUBLIC, db_session
+            cc_pair.connector_id,
+            cc_pair.credential_id,
+            AccessType.PUBLIC,
+            db_session,
+            user=None,
         )
 
-    # Postcondition.
     row = get_capability_report_row(
         db_session, cc_pair.credential_id, cc_pair.connector_id
     )
@@ -229,15 +235,16 @@ def test_sync_success_mirrors_the_outcome_onto_perm_sync(
     Verifies a SYNC-access success also claims the applicable perm-sync
     capability (EE resolution on: applicability comes from the EE hook).
     """
-    # Precondition.
     cc_pair, _ = blocking_validation
 
-    # Under test.
     validate_ccpair_for_user(
-        cc_pair.connector_id, cc_pair.credential_id, AccessType.SYNC, db_session
+        cc_pair.connector_id,
+        cc_pair.credential_id,
+        AccessType.SYNC,
+        db_session,
+        user=None,
     )
 
-    # Postcondition.
     row = get_capability_report_row(
         db_session, cc_pair.credential_id, cc_pair.connector_id
     )
@@ -248,9 +255,9 @@ def test_sync_success_mirrors_the_outcome_onto_perm_sync(
         for result in row.report["check_results"]
     )
     assert rows == [
-        ("google_drive_connector_settings", "indexing"),
-        ("google_drive_perm_sync", "doc_permission_sync"),
-        ("google_drive_perm_sync", "external_group_sync"),
+        ("box_connector_settings", "indexing"),
+        ("box_perm_sync", "doc_permission_sync"),
+        ("box_perm_sync", "external_group_sync"),
     ]
     assert row.report["verdicts"]["doc_permission_sync"] == "passed"
 
@@ -263,11 +270,10 @@ def test_no_clobber_of_a_granular_report(
     """
     Verifies the coarse recorder never overwrites a named-checks report.
     """
-    # Precondition.
     cc_pair, _ = blocking_validation
     granular = CredentialCapabilityReport(
         credential_id=cc_pair.credential_id,
-        source=DocumentSource.GOOGLE_DRIVE,
+        source=DocumentSource.BOX,
         connector_id=cc_pair.connector_id,
         checked_at=datetime.now(timezone.utc),
         trigger=CapabilityCheckTrigger.MANUAL,
@@ -275,7 +281,7 @@ def test_no_clobber_of_a_granular_report(
         check_results=[
             CapabilityCheckResult(
                 capability=CredentialCapability.INDEXING,
-                check_id="google_drive_named_check",
+                check_id="box_named_check",
                 display_name="Bot token is valid",
                 required=True,
                 status=CapabilityCheckStatus.FAILED,
@@ -287,7 +293,7 @@ def test_no_clobber_of_a_granular_report(
         db_session,
         credential_id=cc_pair.credential_id,
         connector_id=cc_pair.connector_id,
-        source=DocumentSource.GOOGLE_DRIVE,
+        source=DocumentSource.BOX,
         trigger=CapabilityCheckTrigger.MANUAL,
         report=granular,
         # Connector-scoped writes must carry the config hash they ran with.
@@ -297,12 +303,14 @@ def test_no_clobber_of_a_granular_report(
     # its upsert would block on this transaction's index lock.
     db_session.commit()
 
-    # Under test.
     validate_ccpair_for_user(
-        cc_pair.connector_id, cc_pair.credential_id, AccessType.PUBLIC, db_session
+        cc_pair.connector_id,
+        cc_pair.credential_id,
+        AccessType.PUBLIC,
+        db_session,
+        user=None,
     )
 
-    # Postcondition.
     row = get_capability_report_row(
         db_session, cc_pair.credential_id, cc_pair.connector_id
     )
@@ -310,7 +318,7 @@ def test_no_clobber_of_a_granular_report(
     assert row.trigger == CapabilityCheckTrigger.MANUAL
     assert row.report is not None
     (check_result,) = row.report["check_results"]
-    assert check_result["check_id"] == "google_drive_named_check"
+    assert check_result["check_id"] == "box_named_check"
 
 
 @pytest.mark.usefixtures("tenant_context")
@@ -319,7 +327,6 @@ def test_recorder_failure_never_breaks_validation(
     blocking_validation: tuple[ConnectorCredentialPair, MagicMock],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Precondition.
     cc_pair, _ = blocking_validation
     monkeypatch.setattr(
         recorder,
@@ -327,10 +334,13 @@ def test_recorder_failure_never_breaks_validation(
         MagicMock(side_effect=RuntimeError("db down")),
     )
 
-    # Under test and postcondition.
     assert (
         validate_ccpair_for_user(
-            cc_pair.connector_id, cc_pair.credential_id, AccessType.PUBLIC, db_session
+            cc_pair.connector_id,
+            cc_pair.credential_id,
+            AccessType.PUBLIC,
+            db_session,
+            user=None,
         )
         is True
     )
@@ -376,12 +386,10 @@ def test_docfetching_failure_records_through_the_indexing_attempt_hook(
     Verifies the second hook site: a validation failure at docfetching start
     lands as an INDEXING_ATTEMPT-triggered report and still propagates.
     """
-    # Precondition.
     attempt, instantiate_mock = docfetching_validation
     instantiate_mock.side_effect = RuntimeError("source down")
     cc_pair = attempt.connector_credential_pair
 
-    # Under test.
     with pytest.raises(RuntimeError, match="source down"):
         run_docfetching._get_connector_runner(
             db_session=db_session,
@@ -390,11 +398,9 @@ def test_docfetching_failure_records_through_the_indexing_attempt_hook(
             start_time=datetime.now(timezone.utc),
             end_time=datetime.now(timezone.utc),
             include_permissions=False,
-            # True skips the pause-the-pair branch, which is not under test.
             leave_connector_active=True,
         )
 
-    # Postcondition.
     row = get_capability_report_row(
         db_session, cc_pair.credential_id, cc_pair.connector_id
     )
@@ -405,3 +411,125 @@ def test_docfetching_failure_records_through_the_indexing_attempt_hook(
     (check_result,) = row.report["check_results"]
     assert check_result["is_fallback"] is True
     assert check_result["error_type"] == "RuntimeError"
+
+
+@pytest.mark.usefixtures("tenant_context")
+def test_a_stop_during_docfetching_validation_leaves_the_pair_active(
+    db_session: Session,
+    docfetching_validation: tuple[IndexAttempt, MagicMock],
+) -> None:
+    """A canceled attempt can stop while validation waits for the source-API
+    limiter. The stop is no validation outcome: the pair stays active and no
+    report is recorded."""
+    attempt, instantiate_mock = docfetching_validation
+    instantiate_mock.return_value.validate_connector_settings.side_effect = (
+        ConnectorStopSignal("canceled")
+    )
+    cc_pair = attempt.connector_credential_pair
+    assert cc_pair.status == ConnectorCredentialPairStatus.ACTIVE
+
+    with pytest.raises(ConnectorStopSignal):
+        run_docfetching._get_connector_runner(
+            db_session=db_session,
+            attempt=attempt,
+            batch_size=16,
+            start_time=datetime.now(timezone.utc),
+            end_time=datetime.now(timezone.utc),
+            include_permissions=False,
+            leave_connector_active=False,
+        )
+
+    db_session.expire_all()
+    assert cc_pair.status == ConnectorCredentialPairStatus.ACTIVE
+    assert (
+        get_capability_report_row(
+            db_session, cc_pair.credential_id, cc_pair.connector_id
+        )
+        is None
+    )
+
+
+@pytest.mark.usefixtures("tenant_context")
+def test_a_stop_during_docfetching_validation_cancels_the_attempt(
+    db_session: Session,
+    docfetching_validation: tuple[IndexAttempt, MagicMock],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A stop while validation waits for the source-API limiter ends the
+    attempt as canceled, as a stop during extraction does, not as failed."""
+    attempt, instantiate_mock = docfetching_validation
+    instantiate_mock.return_value.validate_connector_settings.side_effect = (
+        ConnectorStopSignal("canceled")
+    )
+    attempt.search_settings_id = get_current_search_settings(db_session).id
+    attempt.status = IndexingStatus.IN_PROGRESS
+    db_session.commit()
+    monkeypatch.setattr(run_docfetching, "get_document_batch_storage", MagicMock())
+
+    run_docfetching.connector_document_extraction(
+        app=MagicMock(),
+        index_attempt_id=attempt.id,
+        cc_pair_id=attempt.connector_credential_pair_id,
+        search_settings_id=attempt.search_settings_id,
+        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+        callback=None,
+    )
+
+    db_session.expire_all()
+    refreshed = db_session.get(IndexAttempt, attempt.id)
+    assert refreshed is not None
+    assert refreshed.status == IndexingStatus.CANCELED
+    assert (
+        refreshed.connector_credential_pair.status
+        == ConnectorCredentialPairStatus.ACTIVE
+    )
+
+
+@pytest.mark.usefixtures("tenant_context")
+def test_pass_without_a_settings_probe_replaces_an_earlier_failure(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Verifies a later pass on a source with no settings probe replaces the
+    failed fallback report that an earlier pass wrote.
+    """
+    cc_pair = make_cc_pair(db_session, source=DocumentSource.GITLAB)
+    instantiate_mock = MagicMock(side_effect=RuntimeError("bad url"))
+    monkeypatch.setattr(factory, "instantiate_connector", instantiate_mock)
+    monkeypatch.setattr(factory, "INTEGRATION_TESTS_MODE", False)
+    try:
+        with pytest.raises(ConnectorValidationError):
+            validate_ccpair_for_user(
+                cc_pair.connector_id,
+                cc_pair.credential_id,
+                AccessType.PUBLIC,
+                db_session,
+                user=None,
+            )
+        failed_row = get_capability_report_row(
+            db_session, cc_pair.credential_id, cc_pair.connector_id
+        )
+        assert failed_row is not None
+        assert failed_row.report is not None
+        assert failed_row.report["check_results"]
+        instantiate_mock.side_effect = None
+        instantiate_mock.return_value = MagicMock(spec=BaseConnector)
+
+        validate_ccpair_for_user(
+            cc_pair.connector_id,
+            cc_pair.credential_id,
+            AccessType.PUBLIC,
+            db_session,
+            user=None,
+        )
+
+        db_session.expire_all()
+        row = get_capability_report_row(
+            db_session, cc_pair.credential_id, cc_pair.connector_id
+        )
+        assert row is not None
+        assert row.report is not None
+        assert row.report["check_results"] == []
+        assert row.report["verdicts"]["indexing"] != "failed"
+    finally:
+        cleanup_cc_pair(db_session, cc_pair)

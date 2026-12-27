@@ -11,8 +11,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// composeDockerScript answers "docker port <container> <port>" with host port
-// 2<port> and records IMAGE_TAG and the working directory of every other call.
 func composeDockerScript(bin string) string {
 	return `if [ "$1" = port ]; then echo "0.0.0.0:2$3"; exit 0; fi
 echo "IMAGE_TAG=${IMAGE_TAG-unset} PWD=$(pwd)" >> "` + filepath.Join(bin, "docker.env") + `"`
@@ -38,7 +36,7 @@ func composeEnvFile(t *testing.T, content string) map[string]string {
 	return env
 }
 
-const composeInfraServices = "relational_db cache opensearch inference_model_server object-store indexing_model_server code-interpreter"
+const composeInfraServices = "relational_db cache opensearch inference_model_server object-store indexing_model_server"
 
 func TestComposeCommand(t *testing.T) {
 	tests := []struct {
@@ -63,14 +61,13 @@ func TestComposeCommand(t *testing.T) {
 			args:     []string{"dev", "--wait=false", "--force-recreate", "--infra", "--tag", "edge"},
 			wantCall: "compose -p ods-proj -f docker-compose.yml -f docker-compose.dev.yml --profile s3-filestore up -d --force-recreate " + composeInfraServices,
 			wantEnv: map[string]string{
-				"MINIO_REPLICAS":             "0",
-				"S3_ENDPOINT_URL":            "http://object-store:8333",
-				"POSTGRES_HOST_PORT":         "25432",
-				"REDIS_HOST_PORT":            "26379",
-				"OPENSEARCH_HOST_PORT":       "29200",
-				"MODEL_SERVER_HOST_PORT":     "29000",
-				"OBJECT_STORE_HOST_PORT":     "28333",
-				"CODE_INTERPRETER_HOST_PORT": "28000",
+				"MINIO_REPLICAS":         "0",
+				"S3_ENDPOINT_URL":        "http://object-store:8333",
+				"POSTGRES_HOST_PORT":     "25432",
+				"REDIS_HOST_PORT":        "26379",
+				"OPENSEARCH_HOST_PORT":   "29200",
+				"MODEL_SERVER_HOST_PORT": "29000",
+				"OBJECT_STORE_HOST_PORT": "28333",
 			},
 			wantTag:   "edge",
 			wantPorts: true,
@@ -219,7 +216,11 @@ func TestRunCompose_errors(t *testing.T) {
 			}
 
 			err := runCompose(tt.profile, &tt.opts)
-			if err == nil || !strings.HasPrefix(err.Error(), tt.wantPrefix) {
+			matches := err != nil && strings.HasPrefix(err.Error(), tt.wantPrefix)
+			if tt.noRepo {
+				matches = err != nil && strings.Contains(err.Error(), "not inside a git worktree")
+			}
+			if !matches {
 				t.Fatalf("expected error starting with %q, got %v", tt.wantPrefix, err)
 			}
 			if calls := composeCalls(t, bin, "docker"); (calls != nil) != tt.wantDocker {

@@ -42,35 +42,16 @@ from onyx.configs.constants import (
     OnyxCeleryQueues,
     OnyxCeleryTask,
 )
-from onyx.db.enums import UserFileStatus
-from onyx.db.models import UserFile
 from onyx.redis.redis_pool import get_redis_client
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
-from tests.external_dependency_unit.conftest import create_test_user
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+from tests.external_dependency_unit.conftest import (
+    create_processing_user_file,
+    create_test_user,
+)
 
 _PATCH_QUEUE_LEN = (
     "onyx.background.celery.tasks.user_file_processing.tasks.celery_get_queue_length"
 )
-
-
-def _create_processing_user_file(db_session: Session, user_id: object) -> UserFile:
-    """Insert a UserFile in PROCESSING status and return it."""
-    uf = UserFile(
-        id=uuid4(),
-        user_id=user_id,
-        file_id=f"test_file_{uuid4().hex[:8]}",
-        name=f"test_{uuid4().hex[:8]}.txt",
-        file_type="text/plain",
-        status=UserFileStatus.PROCESSING,
-    )
-    db_session.add(uf)
-    db_session.commit()
-    db_session.refresh(uf)
-    return uf
 
 
 @contextmanager
@@ -99,11 +80,6 @@ def _patch_task_app(task: Any, mock_app: MagicMock) -> Generator[None, None, Non
         yield
 
 
-# ---------------------------------------------------------------------------
-# Test classes
-# ---------------------------------------------------------------------------
-
-
 class TestQueueDepthBackpressure:
     """Protection 1: skip all enqueuing when the broker queue is too deep."""
 
@@ -114,7 +90,7 @@ class TestQueueDepthBackpressure:
     ) -> None:
         """When the queue depth exceeds the limit the beat cycle is skipped."""
         user = create_test_user(db_session, "bp_user")
-        _create_processing_user_file(db_session, user.id)
+        create_processing_user_file(db_session, user.id)
 
         mock_app = MagicMock()
 
@@ -141,7 +117,7 @@ class TestPerFileGuardKey:
     ) -> None:
         """A file whose guard key is already set in Redis is skipped."""
         user = create_test_user(db_session, "guard_user")
-        uf = _create_processing_user_file(db_session, user.id)
+        uf = create_processing_user_file(db_session, user.id)
 
         redis_client = get_redis_client(
             tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
@@ -176,7 +152,7 @@ class TestPerFileGuardKey:
     ) -> None:
         """After a file is enqueued its guard key is present in Redis with a TTL."""
         user = create_test_user(db_session, "guard_set_user")
-        uf = _create_processing_user_file(db_session, user.id)
+        uf = create_processing_user_file(db_session, user.id)
 
         redis_client = get_redis_client(
             tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
@@ -216,7 +192,7 @@ class TestTaskExpiry:
     ) -> None:
         """send_task is called with the correct queue, task name, and expires."""
         user = create_test_user(db_session, "expires_user")
-        uf = _create_processing_user_file(db_session, user.id)
+        uf = create_processing_user_file(db_session, user.id)
 
         redis_client = get_redis_client(
             tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
@@ -235,7 +211,6 @@ class TestTaskExpiry:
                     tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE  # ty: ignore[invalid-argument-type]
                 )
 
-            # At least one task should have been submitted (for our file)
             assert mock_app.send_task.call_count >= 1, (
                 "Expected at least one task to be submitted"
             )
@@ -273,7 +248,6 @@ class TestWorkerClearsGuardKey:
         )
         guard_key = _user_file_queued_key(user_file_id)
 
-        # Simulate the guard key set when the beat enqueued the task
         redis_client.setex(guard_key, CELERY_USER_FILE_PROCESSING_TASK_EXPIRES, 1)
         assert redis_client.exists(guard_key), "Guard key must exist before pickup"
 

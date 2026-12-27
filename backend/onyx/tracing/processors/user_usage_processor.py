@@ -5,10 +5,10 @@ from __future__ import annotations
 import queue
 import threading
 from collections import defaultdict
-from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import Any
 
+from pydantic import BaseModel, ConfigDict, SkipValidation
 from sqlalchemy.orm import Session
 
 from onyx.db.engine.sql_engine import get_session_with_tenant
@@ -44,21 +44,25 @@ _FLUSH_BATCH_SIZE = 200
 # thread) sheds load instead of growing memory unboundedly. Sized for a large
 # burst; overflow drops the oldest-unqueued sample with a log, never blocks.
 _MAX_QUEUE_SIZE = 100_000
-# Sentinel pushed on shutdown to wake the drain thread immediately.
 _SHUTDOWN = object()
 
 
-@dataclass(frozen=True)
-class _UsageRecord:
+class _UsageRecord(BaseModel):
     """Everything needed to write one ledger row, captured at span-end while the
     request contextvars are still valid (the drain thread has none)."""
+
+    model_config = ConfigDict(strict=True, frozen=True)
 
     tenant_id: str
     user_id: str | None
     system_attribution: SystemUsageAttribution | None
     model: str
-    flow: str
-    provider: str | None
+    routed_model: str | None
+    # Keys admin cost overrides and per-model spend; None when the call ran no
+    # saved configuration.
+    model_configuration_id: int | None
+    flow: SkipValidation[str]
+    provider: SkipValidation[str | None]
     incognito: bool
     input_tokens: int
     output_tokens: int
@@ -166,6 +170,8 @@ class UserUsageTracingProcessor(TracingProcessor):
             user_id=user_id,
             system_attribution=(_system_attribution(flow) if user_id is None else None),
             model=model,
+            routed_model=data.routed_model,
+            model_configuration_id=data.model_configuration_id,
             flow=flow,
             provider=provider,
             incognito=incognito_mode is not None,
@@ -232,6 +238,8 @@ class UserUsageTracingProcessor(TracingProcessor):
                 str | None,
                 SystemUsageAttribution | None,
                 str,
+                str | None,
+                int | None,
                 str,
                 str | None,
                 bool,
@@ -245,6 +253,8 @@ class UserUsageTracingProcessor(TracingProcessor):
                 record.user_id,
                 record.system_attribution,
                 record.model,
+                record.routed_model,
+                record.model_configuration_id,
                 record.flow,
                 record.provider,
                 record.incognito,
@@ -259,18 +269,20 @@ class UserUsageTracingProcessor(TracingProcessor):
             )
             current = aggregated.get(key)
             if current is None:
-                aggregated[key] = replace(record, cost_parts=(part,))
+                aggregated[key] = record.model_copy(update={"cost_parts": (part,)})
                 continue
-            aggregated[key] = replace(
-                current,
-                input_tokens=current.input_tokens + record.input_tokens,
-                output_tokens=current.output_tokens + record.output_tokens,
-                cache_read_tokens=current.cache_read_tokens + record.cache_read_tokens,
-                cache_creation_tokens=(
-                    current.cache_creation_tokens + record.cache_creation_tokens
-                ),
-                image_count=current.image_count + record.image_count,
-                cost_parts=current.cost_parts + (part,),
+            aggregated[key] = current.model_copy(
+                update={
+                    "input_tokens": current.input_tokens + record.input_tokens,
+                    "output_tokens": current.output_tokens + record.output_tokens,
+                    "cache_read_tokens": current.cache_read_tokens
+                    + record.cache_read_tokens,
+                    "cache_creation_tokens": (
+                        current.cache_creation_tokens + record.cache_creation_tokens
+                    ),
+                    "image_count": current.image_count + record.image_count,
+                    "cost_parts": current.cost_parts + (part,),
+                }
             )
         return list(aggregated.values())
 
@@ -299,7 +311,9 @@ class UserUsageTracingProcessor(TracingProcessor):
         for p_in, p_out, p_read, p_write, p_images in parts:
             part_in, part_out = compute_cost_cents(
                 model=record.model,
+                served_model=record.routed_model,
                 provider=record.provider,
+                model_configuration_id=record.model_configuration_id,
                 prompt_tokens=p_in,
                 completion_tokens=p_out,
                 cache_read_tokens=p_read,
@@ -314,6 +328,7 @@ class UserUsageTracingProcessor(TracingProcessor):
             model=record.model,
             flow=record.flow,
             provider=record.provider,
+            model_configuration_id=record.model_configuration_id,
             input_tokens=record.input_tokens,
             output_tokens=record.output_tokens,
             cache_read_tokens=record.cache_read_tokens,
@@ -337,8 +352,6 @@ class UserUsageTracingProcessor(TracingProcessor):
             attribution=record.system_attribution,
             usage=usage,
         )
-
-    # --- TracingProcessor interface (non-generation events are no-ops) ---
 
     def on_trace_start(self, trace: Trace) -> None:
         pass

@@ -1,8 +1,8 @@
 import { useUser } from "@/providers/UserProvider";
-import { hasPermission } from "@/lib/permissions";
+import { hasPermission } from "@/lib/permissions/utils";
 import { Permission } from "@/lib/types";
-import { useTierAtLeast } from "@/hooks/useTierAtLeast";
-import { Tier } from "@/lib/settings/types";
+import { useTierAtLeast } from "@/lib/tiers/hooks";
+import { Tier } from "@/lib/tiers/types";
 
 export interface PermissionAuthority {
   /** Holds the permission outright, or is an admin — unrestricted org-wide. */
@@ -36,10 +36,10 @@ export function usePermissionAuthority(
 }
 
 /**
- * Mirrors the backend BUSINESS gate on `/manage/admin/user-group`. Gate edit
+ * Mirrors the backend ENTERPRISE gate on `/manage/admin/user-group`. Gate edit
  * affordances on this, not `settings.enterprise` — that only means "EE build",
- * and below Business the endpoint 402s.
+ * and below Enterprise the endpoint 402s.
  */
 export function useCanManageGroups(): boolean {
-  return useTierAtLeast(Tier.BUSINESS);
+  return useTierAtLeast(Tier.ENTERPRISE);
 }

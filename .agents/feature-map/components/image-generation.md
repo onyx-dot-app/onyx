@@ -1,339 +1,286 @@
 # Image Generation
 
-> A chat tool that turns a prompt (and optionally reference images) into one image
-> through a pluggable provider, plus the admin surface that configures which provider
-> and model the tool uses.
+> Turns a prompt, and optional reference images, into an image through one
+> admin-chosen provider. It serves the `generate_image` chat tool and a
+> standalone endpoint that the CLI uses.
 
-**Verified against:** `268e4d5a3d` (2026-10-05)
-**Domain:** tools
-**Edition:** CE
-**Owns:**
-`backend/onyx/image_gen/` (`factory.py`, `generation.py`, `interfaces.py`, `providers/`,
-`exceptions.py`), `backend/onyx/tools/tool_implementations/images/`,
-`backend/onyx/server/features/image_generation/`,
-`backend/onyx/server/manage/image_generation/`, `backend/onyx/db/image_generation.py`,
-`web/src/app/admin/image-generation/`, `web/src/views/admin/ImageGenerationPage/`
+**Verified against:** `6bac4e012f` (2026-10-29)
+**Edition:** CE. EE tenant provisioning selects `gpt-image-2.5-flare` on the
+OpenAI provider it makes from the deployment's `OPENAI_DEFAULT_API_KEY` when
+`AUTO_PROVISION_DEFAULT_LLM_PROVIDERS` is on, which makes it the default
+(`ee/onyx/server/tenants/provisioning.py`).
 
 ---
 
-## 1. What the user experiences
+## User experience
 
-In chat, the model can call an image generation tool when the user asks for an
-image. The user sees a "generating image" indicator, then the finished image
-inline in the assistant's reply. The model can also edit or extend an
-existing image (one the user attached, or one it generated earlier in the
-conversation) instead of generating from scratch.
-
-An admin configures the capability at `/admin/image-generation`: pick a
-provider (OpenAI, Azure, or Vertex AI), supply credentials, and choose it as
-default. The model list in the admin form includes the GPT Image 2.5 variants
-(`gpt-image-2.5-flare`, `gpt-image-2.5-sunburst`) next to `gpt-image-2`, `gpt-image-1.5`, and
-`gpt-image-1` (`web/src/views/admin/ImageGenerationPage/constants.ts`).
-Until an admin does this, the tool does not appear at all. Missing or
-incomplete configuration hides the tool. A rejected API key does not, and it
-fails only when the tool runs. The exception is EE tenant provisioning, which creates a default config from the OpenAI key (`ee/onyx/server/tenants/provisioning.py`). The tool does not appear in a deployment without a default config; the model
-never sees an image generation tool it cannot use, and a user is never told
-"image generation failed" for a capability that was simply never turned on.
-
----
-
-## 2. Surfaces
-
-### HTTP endpoints
-
-| Method | Path | Handler | Notes |
-|---|---|---|---|
-| POST | `/admin/image-generation/test` | `test_image_generation` (`server/manage/image_generation/api.py`) | Validates a candidate provider/credentials pair by generating a test image. |
-| POST | `/admin/image-generation/config` | `create_config` | Creates a config; clone mode (reuse an existing LLM provider's credentials) or new-credentials mode. |
-| GET | `/admin/image-generation/config` | `get_all_configs` | Lists configs for the admin table. |
-| GET | `/admin/image-generation/config/{image_provider_id}/credentials` | `get_config_credentials` | Returns credentials with the API key masked (`models.py:_mask_api_key`). |
-| PUT | `/admin/image-generation/config/{image_provider_id}` | `update_config` | |
-| DELETE | `/admin/image-generation/config/{image_provider_id}` | `delete_config` | |
-| POST/DELETE | `/admin/image-generation/config/{image_provider_id}/default` | `set_config_as_default` / `unset_config_as_default` | Only one config can be default at a time (`db/image_generation.py:set_default_image_generation_config`). |
-| POST | `/image-generation/generate` | `generate_image` (`server/features/image_generation/api.py`) | The client-facing generation call used outside the chat tool loop (see §4). |
-
-### Environment / config
-
-| Name | Where | Effect |
-|---|---|---|
-| `IMAGE_MODEL_NAME`, `IMAGE_MODEL_PROVIDER` (`configs/app_configs.py`) | `ImageGenerationTool.__init__` defaults | Fallback model/provider if a call site does not pass its own; in practice the tool is always constructed from the DB default config (`tool_constructor.py:_get_image_generation_config`, `generation.py:_default_provider_and_model`). |
-
-There is no feature flag gating this component. The system-level availability check
-needs a default `ImageGenerationConfig` with complete credentials (§4, §5). The
-tool must also be attached to the persona and enabled, because
-`tool_constructor.py:construct_tools` only visits enabled persona tools. The check
-does not test that the provider accepts the credentials.
+- **An end user** asks for an image in chat. A progress indicator shows, then
+  the image appears in the answer. The user can ask for changes to an image
+  they attached or to one that the assistant made, and the model uses it as a
+  reference. After an image call, the assistant can continue with other tools
+  or generate another image before answering. Each generated image appears
+  once, inline right after the step that made it, in stream order. With code mode on, a program can generate
+  images too, and they show the same way.
+- **An admin** selects image models on the AI Providers page
+  (`/admin/ai-providers`) and picks the default on Default Models (`/admin/default-models`).
+  An image model is a `ModelConfiguration` row of an LLM provider, like a chat
+  model: `is_enabled` is its selection and the IMAGE_GENERATION flow its
+  capability. A provider's modal lists its recommended catalog image models
+  and any saved image models in its Models list, after the chat models, each
+  with an Image tag. A new provider's modal reads them from
+  `/admin/image-generation/catalog/{provider}`. A click stages
+  the change in the form (`image_model_changes`); Update sends the staged
+  models with the provider as `image_models` (`is_enabled` by name), and one
+  transaction saves both (`sections/modals/languageModels/svc.ts:submitProvider`,
+  [[llm-providers]] "One save"). A deselected model keeps its row, disabled.
+  When no default is set, the first model selected becomes the default. A save
+  that deselects the default asks which model takes over
+  (`sections/modals/languageModels/defaults.tsx`); the backend refuses to disable
+  it otherwise, as for every role in `_ENABLED_ROLES`. The page's "Image
+  Model" select lists the selected image models and sets the
+  IMAGE_GENERATION role through `POST /admin/llm/defaults`; **Disable Image Generation**
+  clears it and turns image generation off. Any chat provider can serve image models.
+  The default image model follows its provider's access: the tool and
+  `POST /image-generation/generate` check it with
+  `db/llm.py:can_user_generate_images`, the rule a chat model
+  uses, so a user outside a private provider's groups, or an agent outside its
+  agent list, cannot generate images. Providers that older versions made for
+  one image model with its own key ("Image Gen - …") are ordinary listed
+  providers since migration `a4c7e1f93b20`.
+- **With no default image model**, the model is not offered the tool. The user sees
+  no error. A complete model with a rejected key passes this check and fails
+  when the tool runs, with an error that the user can see.
+- **An API caller**, such as `onyx-cli image` inside a chat sandbox, calls
+  `POST /image-generation/generate`. It gets a 404 when no provider is set up,
+  and a 429 when too many generations wait.
 
 ---
 
-## 3. Data model
+## Scope
 
-- `ImageGenerationConfig` (`db/models.py`, owned here via `db/image_generation.py`):
-  primary key `image_provider_id` (a static string like `openai_gpt_image_1`), a
-  foreign key to `ModelConfiguration`, and `is_default`. The intended invariant is
-  one default row. `create_image_generation_config__no_commit` and
-  `set_default_image_generation_config` both clear every other default in one
-  `UPDATE` before setting the new one. No database uniqueness constraint backs
-  this, so concurrent updates can leave several defaults (see §7).
-- Credentials are not stored on `ImageGenerationConfig` itself. Each config
-  points at a `ModelConfiguration`, which points at an `LLMProvider`
-  (`db/models.py`), whose `api_key` is an `EncryptedString`/`SensitiveValue`. This
-  reuses the same LLM-provider credential storage as chat models; see
-  [[llm-providers]].
-- Generated images are not modeled as their own table row. They are files in the
-  shared file store, tagged `FileOrigin.CHAT_IMAGE_GEN`; see [[file-store-and-user-files]]
-  and §5 below.
+This component owns the provider classes and the default image model
+resolver, `ImageGenerationTool`, the image listing and test endpoints, the
+Default Image Model setting, and the standalone endpoint.
+
+It does not own:
+- Credential storage, model rows and roles. An image model is a
+  `ModelConfiguration` of an `LLMProvider`, and the default is the
+  IMAGE_GENERATION row of `model_role`, which [[llm-providers]] owns.
+- File storage and the session stamp on generated images
+  ([[file-store-and-user-files]]).
+- How the timeline and the answer show the images ([[chat-frontend]]).
+- The chat cycle and its tool-call limit ([[core-chat-loop]]).
 
 ---
 
-## 4. How it works
+## Architecture
 
-### Provider abstraction
-
-`ImageGenerationProvider` (`image_gen/interfaces.py`) is an ABC with one
-required method, `generate_image(prompt, model, size, n, quality,
-reference_images, **kwargs)`, plus `validate_credentials` /
-`build_from_credentials` classmethods and two capability properties,
-`supports_reference_images` and `max_reference_images`. Three providers
-implement it, registered in `image_gen/factory.py:PROVIDERS`:
-
-| `ImageGenerationProviderName` | Class | Reference-image support |
-|---|---|---|
-| `openai` | `providers/openai_img_gen.py:OpenAIImageGenerationProvider` | Yes, up to 16 for `gpt-image-*`. `dall-e-2` rejects more than one reference image with a `ValueError` |
-| `azure` | `providers/azure_img_gen.py:AzureImageGenerationProvider` | Same as OpenAI, via an Azure deployment name |
-| `vertex_ai` | `providers/vertex_img_gen.py:VertexImageGenerationProvider` | Yes, up to 14, via Gemini image editing (`genai.Client`) instead of LiteLLM's `image_edit` |
-
-All three use `litellm.image_generation` for plain generation. OpenAI and Azure
-use `litellm.image_edit` for reference-image edits. Vertex uses `genai.Client`.
-All provider calls are wrapped in
-`tracing.llm_utils.traced_llm_call` with `LLMFlow.IMAGE_GENERATION` or
-`LLMFlow.IMAGE_EDIT` (`onyx/tracing/flows.py`). See [[observability]].
-
-### Admin configuration
-
-`create_config` / `update_config` (`server/manage/image_generation/api.py`)
-accept either a "clone" mode (reuse credentials from an existing
-`LLMProvider` via `source_llm_provider_id`) or a "new credentials" mode (raw
-`api_key`/`api_base`/etc). Either way the backend creates a fresh `LLMProvider`
-row and `ModelConfiguration` row, then an `ImageGenerationConfig` pointing at
-them (`db/image_generation.py:create_image_generation_config__no_commit`).
-In new-credentials mode, `_build_llm_provider_request` calls
-`validate_credentials` (`image_gen/factory.py`) before persisting. Clone mode
-copies the API key from the source provider and skips that check.
-`test_image_generation` is a separate, optional step: it lets an admin
-generate a throwaway test image before saving.
-
-### Resolving the default config
-
-`generation.py:_default_provider_and_model` loads the `ImageGenerationConfig`
-where `is_default=True`
-(`db/image_generation.py:get_default_image_generation_config`), reads its
-`ModelConfiguration.llm_provider` for credentials, and calls
-`validate_credentials`. That check only confirms that the credentials are
-complete enough to build the provider (for example, Azure needs key, base, and
-version). It does not call the provider, so a rejected or expired key still
-passes until generation fails. `is_image_generation_configured(db_session)` wraps this
-in a boolean; `ensure_image_generation_configured()` wraps it in an exception
-for use as a fast pre-check.
-
-### The chat tool
-
-`ImageGenerationTool` (`tools/tool_implementations/images/image_generation_tool.py`):
-
-1. `is_available(db_session)` returns `is_image_generation_configured(db_session)`.
-   A tool that is not available is not registered for the turn at all; the
-   model never sees it. See [[tools-framework]].
-2. `run()` parses `prompt`, optional `shape`, and optional
-   `reference_image_file_ids`. Reference file ids are deduplicated, capped at
-   `self.img_provider.max_reference_images`, and rejected up front
-   (`ToolCallException`) if the active provider does not support reference
-   images at all (`_resolve_reference_image_file_ids`).
-3. Referenced files are loaded via `file_store/utils.py:load_chat_file_by_id`
-   and must be `ChatFileType.IMAGE`; unsupported formats or non-image files
-   raise a `ToolCallException` with a distinct `llm_facing_message`.
-4. Generation runs on a background thread
-   (`ImageGenerationTool.run:generate_all_images`) so the main thread can emit
-   `ImageGenerationToolHeartbeat` packets every `HEARTBEAT_INTERVAL` (5s) while
-   waiting, preventing the SSE connection from going idle. See
-   [[streaming-protocol]].
-5. On completion, images are saved via `file_store/utils.py:save_files`
-   (base64 path, `FileOrigin.CHAT_IMAGE_GEN`) and an
-   `ImageGenerationFinal(images=...)` packet is emitted with each image's
-   `file_id`, a frontend URL (`build_frontend_file_url`), and the
-   provider-revised prompt.
-6. The frontend's `ImageToolRenderer`
-   (`web/src/app/app/message/messageComponents/renderers/ImageToolRenderer.tsx`)
-   assembles the displayed state from the packet stream: it finds the
-   `image_generation_start` packet, collects `image_generation_final` packets
-   (the frontend's `PacketType` enum names the finished-image packet
-   `IMAGE_GENERATION_TOOL_DELTA`, but its wire value is `"image_generation_final"`,
-   matching the backend's `ImageGenerationFinal.type`), and treats a
-   `SECTION_END`/`ERROR` packet as the end of generation.
-
-### Turn-level effect: a stopping tool
-
-`ImageGenerationTool.NAME` is listed in `tools/built_in_tools.py:STOPPING_TOOLS_NAMES`.
-In `chat/llm_loop.py`, once any tool call in a cycle matches a stopping tool
-name, `ran_image_gen` is set `True` for the rest of that turn; the next cycle
-forces `tool_choice = ToolChoiceOptions.NONE` and offers no tools
-(`llm_loop.py:run_llm_loop`, the `elif out_of_cycles or ran_image_gen` branch), and the reminder text injected before that final answer is
-`IMAGE_GEN_REMINDER` instead of the normal citation/file reminder
-(`llm_loop.py:select_reminder_text`). After that cycle, the model must answer
-without another tool-calling cycle. Other tool calls returned in the same cycle
-still run.
-
-### The standalone generation endpoint
-
-`server/features/image_generation/api.py:generate_image` is a separate,
-non-tool HTTP path (`POST /image-generation/generate`) used by callers outside
-the chat turn loop. It streams whitespace keepalive bytes
-(`_KEEPALIVE_INTERVAL_S`) while a bounded thread pool
-(`_generation_executor`, capped by `_admission_semaphore` at
-`_MAX_PENDING_GENERATIONS`) runs `generate_images_with_default_config`, then
-emits one JSON envelope with the base64 images or an error code. It does not
-save files or go through `ImageGenerationTool`; the caller owns what happens to
-the returned base64 data.
-
----
-
-## 5. Contracts and invariants
-
-1. **No configured provider means the capability is absent, not an error
-   mid-turn.** `ImageGenerationTool.is_available` gates registration before the
-   turn starts; `generate_image` (the standalone endpoint) still fails fast
-   with a 404-mapped `ImageGenerationNotConfiguredError` via
-   `ensure_image_generation_configured()` before it commits to a streaming
-   response.
-2. **Credentials never reach the client or the LLM.** The admin API only ever
-   returns a masked API key (`server/manage/image_generation/models.py:_mask_api_key`,
-   first 4 / last 4 characters). The tool receives full credentials
-   server-side only. The chat tool reads them from the default config when
-   `tool_constructor.py` builds the tool for a turn. The standalone endpoint
-   resolves them per generation in `generation.py:_default_provider_and_model`.
-3. **A provider that does not support reference images must reject them
-   explicitly, not silently ignore them.**
-   `ImageGenerationTool._resolve_reference_image_file_ids` raises a
-   `ToolCallException` naming the provider rather than dropping the images and
-   generating from text alone.
-4. **Generated images are scoped to the chat session that produced them.**
-   `ImageGenerationTool` receives `chat_session_id` from `tool_constructor.py` and
-   passes it through `save_files` so every image is stamped. The access rule is in
-   [[file-store-and-user-files]] §5. Dropping the session id anywhere on that path
-   produces an unscoped row.
-5. **`response_format` is model-dependent.** `generation.py:response_format_for_model`
-   omits the param entirely for `gpt-image-*` models (they reject it) and
-   requests `"b64_json"` for every other model, since inline base64 is the only
-   format this component's downstream storage step accepts.
-
----
-
-## 6. Relationships
-
-**Depends on**
-- [[tools-framework]]: `ImageGenerationTool` implements `Tool[None]` and is
-  registered/gated the same way every other tool is; `is_available` is the
-  hook this component uses.
-- [[llm-providers]]: image generation credentials are `LLMProvider` rows,
-  reusing that encrypted-credential storage and the clone-from-existing-provider
-  admin flow.
-- [[file-store-and-user-files]]: generated and reference images are saved and
-  loaded through the shared file store (`save_files`, `load_chat_file_by_id`).
-- [[streaming-protocol]]: `ImageGenerationToolStart`, `ImageGenerationToolHeartbeat`,
-  and `ImageGenerationFinal` are `Packet` payloads on the same SSE stream as
-  every other tool.
-- [[observability]]: every provider call is wrapped in `traced_llm_call` with
-  `LLMFlow.IMAGE_GENERATION` / `LLMFlow.IMAGE_EDIT`.
-
-**Depended on by**
-- [[core-chat-loop]]: `llm_loop.py` special-cases this tool via
-  `STOPPING_TOOLS_NAMES` and `IMAGE_GEN_REMINDER`, so a change to the tool's
-  name or registration affects turn control flow, not just tool behavior.
-- [[chat-frontend]]: `ImageToolRenderer` and the packet processor consume this
-  component's packet types by name.
-
----
-
-## 7. Blast radius
-
-| If your change... | Also check |
-|---|---|
-| adds a fourth image provider | `image_gen/factory.py:PROVIDERS`, `web/src/views/admin/ImageGenerationPage/forms/` (needs a matching form + `getImageGenForm.tsx`), and whether it needs `supports_reference_images`/`max_reference_images` overrides |
-| changes the packet schema (`ImageGenerationToolStart`, `Heartbeat`, `Final`, `GeneratedImage`) | `web/src/app/app/services/streamingModels.ts`'s `PacketType` string values (they must match `StreamingType` in `streaming_models.py` exactly) and `ImageToolRenderer.tsx` |
-| changes what counts as a "stopping tool" or removes `ImageGenerationTool` from `STOPPING_TOOLS_NAMES` | `llm_loop.py`'s cycle-forcing logic and `IMAGE_GEN_REMINDER` text; a tool leaving this list can now chain further tool calls in the same turn |
-| changes how a config becomes "default" | `db/image_generation.py:set_default_image_generation_config`'s atomic clear-then-set; a race here would let two configs claim default simultaneously |
-| touches `FileOrigin.CHAT_IMAGE_GEN` access rules | [[file-store-and-user-files]] and [[access-control]]; `access.py:_user_can_access_chat_image_gen_file` grants the session owner, or anyone when the session is public and not deleted, so any change must preserve that scoping |
-
----
-
-## 8. How to verify a change
-
-### Tests
-
-```bash
-cd backend && uv run pytest tests/unit/onyx/image_gen
-cd backend && uv run pytest tests/unit/onyx/tools/test_image_generation_reference_resolution.py
-cd backend && uv run pytest tests/unit/onyx/server/manage/image_generation/test_image_generation_api.py
-cd backend && uv run pytest tests/unit/onyx/server/features/image_generation/test_image_generation_endpoint.py
-cd backend && uv run pytest tests/external_dependency_unit/tools/test_image_generation_tool.py
-cd backend && uv run pytest tests/integration/tests/image_generation/test_image_generation_config.py
-cd backend && uv run pytest tests/integration/tests/image_generation/test_image_generation_tool_visibility.py
-cd backend && uv run pytest tests/integration/tests/tools/test_image_generation_streaming.py
+```
+admin page -> /admin/image-generation/llm-providers   providers + image models, with is_enabled
+            -> /admin/image-generation/catalog/{p}    catalog image models for a new provider
+            -> PUT /admin/llm/provider (image_models) select or deselect, by is_enabled
+            -> POST /admin/llm/defaults               the IMAGE_GENERATION role
+chat turn
+  ImageGenerationTool.is_available               generation.py:is_image_generation_configured
+  tool_constructor.py                            fetch_default_image_model -> resolve_image_model
+  ImageGenerationTool._run
+    ImageGenerationArguments                     strip and dedupe reference IDs
+    _resolve_reference_image_file_ids            cap, reject if unsupported
+    worker thread: generate_images_with_provider tool thread polls for cancellation,
+                                                 then waits for started provider calls
+    save_files(base64, chat_session_id)          -> FinalImageGenerationResponse details
+  chat/renderer.py:ToolRenderer                  ImageGenerationToolStart, then
+                                                 ImageGenerationFinal from the details
+standalone
+  POST /image-generation/generate                _authorize_image_model: 404 or 403
+    _GenerationRun in a bounded pool             generates with the model it authorized;
+                                                 whitespace keepalives, then one JSON body
 ```
 
-```bash
-cd web && bun run playwright image-generation-content
-```
+**Providers.** `image_gen/factory.py:PROVIDERS` maps OpenAI, Azure and Vertex
+AI to dedicated `ImageGenerationProvider` subclasses. Every other provider uses
+`image_gen/providers/litellm_img_gen.py:LiteLLMImageGenerationProvider`, which
+calls `litellm.image_generation` and `litellm.image_edit` with the LLM
+provider's key, base URL and custom config. Each class checks that its credentials are
+complete (`validate_credentials`) and states whether it accepts reference
+images. OpenAI and Azure use LiteLLM, and Vertex AI uses `genai.Client` for
+edits. Every call is traced with `LLMFlow.IMAGE_GENERATION` or
+`LLMFlow.IMAGE_EDIT` ([[observability]]).
 
-### Manual reproduction
+**Model catalogue.** `llm/model_catalog.py:iter_image_generation_models` gives
+the recommended models: catalog entries with an image mode and no deprecated
+status, without supplement-only entries (upstream pruned them) or dated
+snapshots that have an undated alias.
+`GET /admin/image-generation/llm-providers` adds the dated snapshots and every
+stored model of the provider for the unfiltered view. Each entry carries the
+row's `model_configuration_id`, `is_enabled` and `supports_image_generation`
+(the row has the IMAGE_GENERATION flow); the modal checks a row when both are
+true (`web/src/lib/imageGeneration/utils.ts:isSelectedImageModel`). A saved
+image model has the `IMAGE_GENERATION` flow. Chat model lists
+(`server/manage/llm/utils.py:filter_model_configurations`) and the chat-side
+provider listings skip an image-only row (the IMAGE_GENERATION flow and no
+CHAT flow); a row that is both a chat and an image model stays in them. The default image model
+select is on Default Models (`/admin/default-models`,
+`web/src/lib/imageGeneration/components.tsx`). The provider modals are on AI
+Providers (`/admin/ai-providers`): `web/src/sections/modals/languageModels/shared.tsx:ImageModelRows`
+holds the image rows of each provider modal's Models list (`ModelSelectionField`).
 
-1. Confirm services are up: `tail -f backend/log/api_server_debug.log`.
-2. At `http://localhost:3000/admin/image-generation`, add an OpenAI (or Azure /
-   Vertex) config with a real API key, and mark it default.
-3. Start a new chat and ask for an image. Confirm the "generating" indicator
-   appears, then the image renders inline.
-4. Remove the default config and confirm the model no longer offers to
-   generate images (no tool call, no error message).
+**Deployment.** `image_gen/generation.py:image_deployment_name` sends an image
+model to its provider's `deployment_name` only when the provider's
+`deployment_serves_images` is set. Otherwise the deployment serves the
+provider's chat model, and the image model goes to the deployment named like
+the model. Migration `a4c7e1f93b20` sets the flag on each former
+"Image Gen - …" provider, which keeps a legacy Azure image deployment working.
+The provider save sets it (an update that omits it keeps it), and the Azure
+modal's **Image Deployment** checkbox (`web/src/sections/modals/languageModels/AzureModal.tsx:ImageDeploymentField`)
+sends it; the checkbox shows only for a Target URI that names a deployment.
+With a resource endpoint, each Azure image deployment is its own image row:
+`POST /admin/llm/azure/available-models` lists it, or Add Model classifies a
+typed name with the catalog's mode lookup. The save's `image_models` entry
+carries the deployment's `base_model`, stored on the row, and
+`resolve_image_model` passes it on, so image options and pricing follow the
+model behind the deployment.
 
-### What "working" looks like
+**Standalone endpoint.** `server/features/image_generation/api.py:generate_image`
+checks the default image model before it starts the stream. It then sends whitespace every
+15 s, so that load balancers do not close an idle connection, and ends with one
+JSON body: the images or an `{error_code, detail}` envelope. It returns base64
+and saves no files. The caller needs `Permission.GENERATE_IMAGE`.
 
-- With no default config, `generate_image` is absent from the tools sent to
-  the LLM and the standalone endpoint returns a 404-style
-  `ImageGenerationNotConfiguredError`.
-- With a default config, a chat request for an image produces a heartbeat
-  stream followed by one `ImageGenerationFinal` packet, and the model does not
-  call another tool in the same cycle.
+**Playground image limit.** On the playground, the chat image tool checks the
+user's images for the whole trial before it generates
+(`tools/tool_implementations/images/image_generation_tool.py:ImageGenerationTool._check_image_limit`).
+It counts the image files the tool saved in the user's chat sessions. The
+limit is soft on purpose: calls in one model step still run in parallel and
+reserve nothing, so calls that start together all pass and a user can end a
+few images over the limit. That is accepted so trial users see the tool make
+several images at once. Deleting a chat does not give its images back: the
+playground ignores the delete route's `hard_delete` parameter. A refusal becomes the tool's answer, so the model tells the
+user. The standalone endpoint, which Craft uses through `onyx-cli image`, is
+not limited: Craft has its own limits.
 
 ---
 
-## 9. Footguns
+## Contracts and traps
 
-- **Images generated before session stamping are not session-scoped.** They
-  keep the old behaviour so they still render; see [[file-store-and-user-files]]
-  §9. Only images generated after the stamp was added follow the session's
-  sharing.
-- **The frontend's finished-image packet type is named
-  `ImageGenerationToolDelta` even though it corresponds to the backend's
-  `ImageGenerationFinal` and carries the wire value `"image_generation_final"`,
-  not a delta.** Matching by name across the backend/frontend boundary will
-  mislead; match by the string literal instead.
-- **`image_generation_heartbeat` has no corresponding entry in the frontend's
-  `PacketType`/`ImageGenerationToolObj` union** (verified by its absence from
-  `web/src/app/app/services/streamingModels.ts`). The renderer derives
-  "still generating" from the presence of a start packet with no end packet,
-  not from the heartbeat itself; a change relying on the frontend reading
-  heartbeat content should confirm it is actually wired up.
-- **Image generation always ends the turn's tool-calling.** Because
-  `ImageGenerationTool` is a stopping tool, a persona or prompt expecting the
-  model to generate an image and then immediately call another tool (e.g.
-  search to verify something about it) will not get that behavior within one
-  cycle.
-- **`n` (number of images) is fixed to `1` in the chat tool path**
-  (`image_generation_tool.py:_generate_image`, called with `n=1`); the
-  standalone `/image-generation/generate` endpoint is the only path that
-  accepts `n` up to `_MAX_IMAGES` (4).
+1. `one-default-image-model-reader` **One function resolves the default image
+   model.** `image_gen/generation.py:resolve_image_model` turns the
+   IMAGE_GENERATION role's model (`db/image_generation.py:fetch_default_image_model`)
+   into a provider, model and credentials. It serves the availability check,
+   the standalone endpoint and `tools/tool_constructor.py`. A new credential
+   field or provider rule goes there.
+2. `configured-means-complete` **"Configured" means complete, not working.**
+   `image_gen/generation.py:is_image_generation_configured` calls `validate_credentials`, which checks
+   only that the fields are present. It does not call the provider. A wrong key
+   shows the tool and fails at run time.
+3. `image-ends-tool-phase` **Image generation does not end the tool phase.**
+   `chat/agent.py:ChatFeature._prepare_step` keeps tools available after successful
+   or failed image calls. The final cycle disables tool calls
+   ([[core-chat-loop#stopping-tools]]). When reminders
+   are on, a result with generated images adds `IMAGE_GEN_REMINDER` without
+   replacing the agent's task prompt. The reminder allows continued work and
+   tells the model not to link or embed the generated images.
+4. `response-format-per-model` **`response_format` depends on the model.**
+   `image_gen/generation.py:response_format_for_model` leaves it out for
+   `gpt-image-*` models, which reject it, and asks for `b64_json` for the rest.
+   `generate_images_with_provider` reads only `b64_json`, so a model that
+   returns URLs fails with "No base64 image data".
+5. `reference-image-checks` **Reference-image support is checked at two
+   levels.**
+   `tools/tool_implementations/images/image_generation_tool.py:ImageGenerationTool._resolve_reference_image_file_ids`
+   rejects
+   references when the provider does not support them, with a message that the
+   model can act on. It cuts the list to `max_reference_images` without a
+   message. Model-level limits, such as a model that cannot edit, are checked
+   inside the provider's `generate_image`. They raise `ValueError`, which
+   `ImageGenerationTool._generate_image` turns into a `ToolExecutionException`
+   with an error packet that the user sees.
+6. `image-default-stays-selected` **The default image model stays selected.**
+   IMAGE_GENERATION is in `db/llm.py:_ENABLED_ROLES`: setting it selects the
+   model, and a provider save that disables it fails unless the same save moves
+   or clears the role (`db/llm.py:apply_image_model_changes__no_commit`).
+7. `images-carry-session` **Generated images carry the chat session ID.** The
+   tool passes `chat_session_id` to `save_files`, and
+   `tools/tool_constructor.py:_require_chat_session_id` refuses to build the
+   tool without it. See [[file-store-and-user-files]] for the access rule.
+8. `frontend-packet-names` **Frontend packet names do not match the backend
+   names.** The web enum calls the finished-image packet
+   `IMAGE_GENERATION_TOOL_DELTA`, but its value is `"image_generation_final"`
+   (`web/src/app/app/services/streamingModels.ts`). The model's prompt streams
+   first as `tool_call_argument_delta` with `tool_type` `generate_image`, before
+   the start packet. The renderer treats a call with no end as running. An empty final packet shows "No images
+   generated"; a call that ends with no final packet (Stop, or an interrupted
+   code mode program) shows as stopped. Match packets by their string value.
+9. `one-image-per-chat-call` **The chat tool makes one image per call.**
+   `ImageGenerationTool._generate_image` passes `n=1`. Only the standalone
+   endpoint accepts `n`, up to `server/features/image_generation/api.py:_MAX_IMAGES`.
+10. `standalone-errors-in-body` **The standalone endpoint reports late errors in
+    the body, and early errors as HTTP status.** Older CLIs cannot read the
+    in-body envelope, so "not configured" must stay a real 404 before the 200
+    starts. After the 200 starts, a provider error, a timeout of
+    `_MAX_STREAM_DURATION_S`, or a failed run arrives as an
+    `{error_code, detail}` body with status 200. Clients must check for
+    `error_code`. `X-Accel-Buffering: no` stops nginx from holding back the
+    keepalives.
 
 ---
 
-Cross-links: [[tools-framework]], [[core-chat-loop]], [[streaming-protocol]],
-[[file-store-and-user-files]], [[chat-frontend]], [[llm-providers]],
-[[observability]], [[access-control]], [[editions-and-gating]]
+## Known issues
+
+- **Reference images skip the file access check.**
+  `ImageGenerationTool._load_reference_images` reads each file ID that the model
+  passes with `file_store/utils.py:load_chat_file_by_id`, which does not check
+  that the user can read the file. A file ID that reaches the model, for example
+  through document text, can load another user's image.
+- **The image heartbeat packet is not used.** `ImageGenerationToolHeartbeat`
+  (`image_generation_heartbeat`) is defined in
+  `server/query_and_chat/streaming_models.py`, but nothing emits it.
+
+---
+
+## Dependencies
+
+- [[llm-providers]]: `LLMProvider` rows hold the encrypted credentials.
+- [[tools-framework]]: the tool interface, `is_available` and construction.
+- [[file-store-and-user-files]]: `save_files` and `load_chat_file_by_id`.
+- [[streaming-protocol]]: the start and final packets.
+- [[observability]]: `traced_llm_call` around each provider call.
+
+---
+
+## Recipes
+
+- `model-for-existing-provider` **A model for an existing provider.** The model
+  shows when the model catalog lists it with an image mode. Use the
+  unfiltered view for a model that the catalog does not list yet. If
+  its size or `response_format` rules differ, change
+  `image_gen/generation.py:resolve_image_size` and `response_format_for_model`.
+- `image-provider` **A provider.** Copy `image_gen/providers/azure_img_gen.py`. List the current
+  providers in `PROVIDERS`. Subclass `image_gen/interfaces.py:ImageGenerationProvider`,
+  add it to `ImageGenerationProviderName` and `PROVIDERS`, and set its
+  reference-image properties. Its image models then show in the provider's
+  edit modal. Check the default model reader ([[#one-default-image-model-reader]]).
+- `investigate-image-tool-missing` **Investigate "the image tool is not offered" or a standalone 404.** Check
+  that the IMAGE_GENERATION row of `model_role` names a model with the
+  IMAGE_GENERATION flow and that its `LLMProvider` row exists.
+  Then check that `validate_credentials` passes for that provider
+  ([[#configured-means-complete]]). If the tool shows but every call fails, the
+  key or the model is wrong; the user-visible error text comes from
+  `ImageGenerationTool._generate_image`. The agent and per-message gates are in
+  [[tools-framework#investigate-tool-not-called]].
+
+---
+
+## Verification
+
+- Unit tests: `backend/tests/unit/onyx/image_gen/`, the image generation files
+  in `backend/tests/unit/onyx/tools/`,
+  `backend/tests/unit/onyx/server/features/image_generation/` and
+  `backend/tests/unit/onyx/server/manage/image_generation/`.
+- External dependency unit tests: `backend/tests/external_dependency_unit/tools/`.
+- Integration: `backend/tests/integration/tests/image_generation/` and
+  `backend/tests/integration/tests/tools/`.
+- Playwright: none for the admin settings; `web/tests/e2e/admin/default-agent.spec.ts`
+  covers the Image Generation tool toggle.
+- By hand, set a default image model and ask for an image. Then remove the default:
+  the next message must have no image tool call and no error.

@@ -3,7 +3,6 @@ var path = require("path");
 var fs = require("fs");
 var { createRequire } = require("module");
 
-// Use relative paths for imports
 const baseThemes = require("./tailwind-themes/tailwind.config.js");
 
 let customThemes = null;

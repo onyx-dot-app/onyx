@@ -1,0 +1,12 @@
+@reference "#reference.css";
+
+.opal-input-color-left {
+  @apply flex items-center gap-1;
+}
+
+/* Pulls the field in over the mark's padding, the line's gap and the field's
+   own padding (0.5rem in all), and leaves 0.25rem between `#` and the first
+   digit. */
+.opal-input-color-hash {
+  @apply -me-1;
+}

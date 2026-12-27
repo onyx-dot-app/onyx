@@ -2,113 +2,38 @@
  * Page Object Model for the admin "Chat Preferences" page
  * (/admin/chat-preferences).
  *
- * Covers attaching an MCP server's tools to the default agent, toggling
- * individual tools (with persistence), editing the default system prompt, and
- * the "Keep Chat History" retention control.
+ * Covers the default system prompt, the default agent's tools, and Advanced
+ * Options.
  */
 
-import { type Page, type Locator, expect } from "@playwright/test";
+import {
+  type Page,
+  type Locator,
+  type Response,
+  expect,
+} from "@playwright/test";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 
 export class ChatPreferencesPage {
   readonly page: Page;
   readonly title: Locator;
   readonly modifyPromptButton: Locator;
-  readonly retentionField: Locator;
+  readonly alwaysStartWithAgentSwitch: Locator;
 
   constructor(page: Page) {
     this.page = page;
     this.title = page.locator('[aria-label="admin-page-title"]');
     this.modifyPromptButton = page.getByText("Modify Prompt");
-    this.retentionField = page
-      .locator("label")
-      .filter({ hasText: "Keep Chat History" });
+    this.alwaysStartWithAgentSwitch = page.getByRole("switch", {
+      name: /^Always Start with an Agent /,
+    });
   }
-
-  // ---------------------------------------------------------------------------
-  // Navigation
-  // ---------------------------------------------------------------------------
 
   async goto(): Promise<void> {
     await this.page.goto(ADMIN_ROUTES.CHAT_PREFERENCES.path);
     await this.page.waitForURL(`**${ADMIN_ROUTES.CHAT_PREFERENCES.path}**`);
     await expect(this.title).toBeVisible();
   }
-
-  private async scrollToBottom(): Promise<void> {
-    await this.page
-      .evaluate(() => window.scrollTo(0, document.body.scrollHeight))
-      .catch(() => {});
-  }
-
-  // ---------------------------------------------------------------------------
-  // Server card + tools
-  // ---------------------------------------------------------------------------
-
-  serverCard(serverName: string): Locator {
-    return this.page
-      .locator(".opal-card-expandable")
-      .filter({ hasText: serverName })
-      .first();
-  }
-
-  serverSwitch(serverName: string): Locator {
-    return this.serverCard(serverName).getByRole("switch").first();
-  }
-
-  /** Turn the server-level switch on (enables all its tools) and await the save. */
-  async enableServerTools(serverName: string): Promise<void> {
-    await this.scrollToBottom();
-    const card = this.serverCard(serverName);
-    await expect(card).toBeVisible();
-    await card.scrollIntoViewIfNeeded();
-
-    const toggle = this.serverSwitch(serverName);
-    await expect(toggle).toBeVisible();
-    if ((await toggle.getAttribute("aria-checked")) !== "true") {
-      await toggle.click();
-      await this.expectToast("Tools updated");
-    }
-  }
-
-  async expandServerCard(serverName: string): Promise<void> {
-    await this.scrollToBottom();
-    const card = this.serverCard(serverName);
-    await expect(card).toBeVisible();
-    await card.scrollIntoViewIfNeeded();
-
-    // Scope the Expand control to this server's card so it can't toggle a
-    // different expandable card on the page.
-    const expandButton = card.getByRole("button", { name: "Expand" }).first();
-    if (await expandButton.isVisible().catch(() => false)) {
-      await expandButton.click();
-    }
-  }
-
-  toolSwitch(toolName: string): Locator {
-    return this.page
-      .locator(".opal-card")
-      .filter({ hasText: toolName })
-      .first()
-      .getByRole("switch")
-      .first();
-  }
-
-  /** Toggle an individual tool switch and await the auto-save toast. */
-  async toggleTool(toolName: string): Promise<void> {
-    const toggle = this.toolSwitch(toolName);
-    await expect(toggle).toBeVisible();
-    await toggle.scrollIntoViewIfNeeded();
-    // Force the click: the switch is actionable, but the card's expand
-    // animation (a clipping/height-transition wrapper) can intercept the
-    // hit-test on slower runners, leaving a plain click retrying until timeout.
-    await toggle.click({ force: true });
-    await this.expectToast("Tools updated");
-  }
-
-  // ---------------------------------------------------------------------------
-  // System prompt modal
-  // ---------------------------------------------------------------------------
 
   private get promptDialog(): Locator {
     return this.page.getByRole("dialog");
@@ -129,8 +54,9 @@ export class ChatPreferencesPage {
   }
 
   async saveSystemPrompt(): Promise<void> {
+    const saved = this.waitForPatch("/api/admin/default-assistant");
     await this.promptDialog.getByRole("button", { name: "Save" }).click();
-    await this.expectToast("System prompt updated");
+    expect((await saved).ok()).toBeTruthy();
     await expect(this.promptDialog).not.toBeVisible();
   }
 
@@ -142,138 +68,100 @@ export class ChatPreferencesPage {
     await expect(this.promptTextarea).toHaveValue(text);
   }
 
-  // ---------------------------------------------------------------------------
-  // Chat retention ("Keep Chat History")
-  // ---------------------------------------------------------------------------
-
-  get retentionTrigger(): Locator {
-    return this.retentionField.locator('[role="combobox"]');
+  /** Resolves with the next PATCH to `pathname`; start it before the action. */
+  waitForPatch(pathname: string): Promise<Response> {
+    return this.page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === pathname &&
+        response.request().method() === "PATCH"
+    );
   }
 
-  /** The "In days" input shown once "Custom Retention" is selected. */
-  get retentionCustomInput(): Locator {
-    return this.retentionField.getByPlaceholder("In days");
+  /** The switch is named by its row: the title, then the description. */
+  toolSwitch(toolName: string): Locator {
+    return this.page.getByRole("switch", { name: new RegExp(`^${toolName} `) });
   }
 
-  /** First icon button in the custom input restores the default (Forever). */
-  get retentionRestoreDefaultButton(): Locator {
-    return this.retentionField
-      .locator(".opal-input")
-      .getByRole("button")
-      .first();
+  async expectToolEnabled(toolName: string, enabled: boolean): Promise<void> {
+    await expect(this.toolSwitch(toolName)).toBeChecked({ checked: enabled });
   }
 
-  /** Second icon button in the custom input reopens the preset dropdown. */
-  get retentionMoreButton(): Locator {
-    return this.retentionField
-      .locator(".opal-input")
-      .getByRole("button")
-      .nth(1);
+  /** Flips a tool to `enabled` and waits until the server saved it. */
+  async setTool(toolName: string, enabled: boolean): Promise<void> {
+    await this.expectToolEnabled(toolName, !enabled);
+    const saved = this.waitForPatch("/api/admin/default-assistant/tools");
+    await this.toolSwitch(toolName).click();
+    expect((await saved).ok()).toBeTruthy();
+    await this.expectToolEnabled(toolName, enabled);
   }
 
-  get reduceRetentionModal(): Locator {
-    return this.page.getByText("Reduce chat retention?");
+  async openAdvancedOptions(): Promise<void> {
+    await this.page.getByText("Advanced Options", { exact: true }).click();
+    await expect(this.alwaysStartWithAgentSwitch).toBeVisible();
   }
 
-  retentionOption(label: string): Locator {
-    return this.page.getByRole("option", { name: label, exact: true });
+  /** Flips the setting to `enabled` and waits until the server saved it. */
+  async setAlwaysStartWithAgent(enabled: boolean): Promise<void> {
+    await expect(this.alwaysStartWithAgentSwitch).toBeChecked({
+      checked: !enabled,
+    });
+    const saved = this.waitForPatch("/api/admin/settings");
+    await this.alwaysStartWithAgentSwitch.click();
+    expect((await saved).ok()).toBeTruthy();
+    await expect(this.alwaysStartWithAgentSwitch).toBeChecked({
+      checked: enabled,
+    });
   }
 
-  /** Expand the "Advanced Options" collapsible so the retention control shows. */
-  async expandAdvancedOptions(): Promise<void> {
-    const header = this.page.getByText("Advanced Options", { exact: true });
-    await expect(header).toBeVisible();
-    if (
-      await this.retentionField
-        .first()
-        .isVisible()
-        .catch(() => false)
-    ) {
-      return;
-    }
-    await header.scrollIntoViewIfNeeded();
-    await header.click();
-    await expect(this.retentionField.first()).toBeVisible();
+  private get advancedOptions(): Locator {
+    return this.page.locator(".opal-collapsible", {
+      has: this.page.getByText("Advanced Options", { exact: true }),
+    });
   }
 
-  /** Navigate to the page and reveal the retention control. */
-  async gotoAdvancedOptions(): Promise<void> {
-    await this.goto();
-    await this.page.waitForLoadState("networkidle");
-    await this.expandAdvancedOptions();
+  /** Opens Advanced Options with every animation frozen at its start, so
+   * the fold stays shorter than its content. */
+  async openAdvancedOptionsFrozen(): Promise<void> {
+    // Reduced motion turns the fold's transition off, so it would open at
+    // once.
+    await this.page.emulateMedia({ reducedMotion: "no-preference" });
+    const cdp = await this.page.context().newCDPSession(this.page);
+    await cdp.send("Animation.enable");
+    await cdp.send("Animation.setPlaybackRate", { playbackRate: 0 });
+    await this.page.getByText("Advanced Options", { exact: true }).click();
+    await expect(this.advancedOptions).toHaveAttribute("data-state", "open");
+    const inner = this.advancedOptions.locator(".opal-fold-inner").first();
+    const switchEl = this.page.locator("#disable_default_assistant");
+    await expect(switchEl).toBeAttached();
+    await expect
+      .poll(async () => {
+        const [innerBox, switchBox] = await Promise.all([
+          inner.boundingBox(),
+          switchEl.boundingBox(),
+        ]);
+        return (
+          !!innerBox &&
+          !!switchBox &&
+          switchBox.y + switchBox.height > innerBox.y + innerBox.height
+        );
+      })
+      .toBe(true);
   }
 
-  /** Reload and re-reveal the retention control (Advanced Options recollapses). */
-  async reloadAdvancedOptions(): Promise<void> {
-    await this.page.reload();
-    await this.page.waitForLoadState("networkidle");
-    await this.expandAdvancedOptions();
+  /** Scrolls a setting inside Advanced Options into view, as focus or a
+   * script does. */
+  async scrollToDisableDefaultChatSwitch(): Promise<void> {
+    await this.page
+      .locator("#disable_default_assistant")
+      .evaluate((element) => element.scrollIntoView({ block: "end" }));
   }
 
-  async openRetentionDropdown(): Promise<void> {
-    await this.retentionTrigger.click();
+  /** The fold's content sits at its top, unscrolled. */
+  async expectAdvancedOptionsUnscrolled(): Promise<void> {
+    await expect(
+      this.advancedOptions.locator(".opal-fold-inner").first()
+    ).toHaveJSProperty("scrollTop", 0);
   }
-
-  async selectRetentionPreset(label: string): Promise<void> {
-    await this.openRetentionDropdown();
-    await this.retentionOption(label).click();
-  }
-
-  /** Choose "Custom Retention" and wait for the days input to appear. */
-  async chooseCustomRetention(): Promise<void> {
-    await this.openRetentionDropdown();
-    await this.retentionOption("Custom Retention").click();
-    await expect(this.retentionCustomInput).toBeVisible();
-  }
-
-  async confirmRetentionReduction(): Promise<void> {
-    await expect(this.reduceRetentionModal).toBeVisible();
-    await this.page.getByRole("button", { name: "Reduce retention" }).click();
-    await this.expectToast("Settings updated");
-  }
-
-  async cancelRetentionReduction(): Promise<void> {
-    // No inputs live inside the modal, so Escape dismisses it immediately.
-    await this.page.keyboard.press("Escape");
-    await expect(this.reduceRetentionModal).toHaveCount(0);
-  }
-
-  /**
-   * Enter a custom retention value coming from Forever/a larger value. This
-   * shortens the retention window, so it triggers (and confirms) the reduction
-   * prompt.
-   */
-  async setCustomRetention(days: string): Promise<void> {
-    await this.chooseCustomRetention();
-    await this.retentionCustomInput.fill(days);
-    await this.retentionCustomInput.blur();
-    await this.confirmRetentionReduction();
-  }
-
-  async restoreRetentionDefault(): Promise<void> {
-    await this.retentionRestoreDefaultButton.click();
-    await this.expectToast("Settings updated");
-  }
-
-  /** Best-effort reset so shared state is left at the safe "Forever" default. */
-  async resetRetentionToForever(): Promise<void> {
-    await this.gotoAdvancedOptions();
-    if (await this.retentionCustomInput.isVisible().catch(() => false)) {
-      await this.retentionRestoreDefaultButton.click();
-      await this.expectToast("Settings updated").catch(() => {});
-      return;
-    }
-    // The trigger is a read-only input: its text is its value.
-    if ((await this.retentionTrigger.inputValue()).includes("Forever")) {
-      return;
-    }
-    await this.selectRetentionPreset("Forever");
-    await this.expectToast("Settings updated");
-  }
-
-  // ---------------------------------------------------------------------------
-  // Misc
-  // ---------------------------------------------------------------------------
 
   async expectToast(message: string | RegExp): Promise<void> {
     await expect(this.page.getByText(message).first()).toBeVisible();

@@ -3,11 +3,7 @@
 import "@opal/components/cards/shared.css";
 import "@opal/components/cards/fold/styles.css";
 import { Fold } from "@opal/components/fold/components";
-import type { BorderVariants, StatusVariants } from "@opal/types";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import type { BorderVariants, StatusColor } from "@opal/types";
 
 /**
  * How tall the fold's body may grow, on Tailwind's spacing scale: `N` is
@@ -26,7 +22,7 @@ interface CardFoldProps {
   radius: string;
 
   /** Status border colour, for hosts that have one. */
-  borderColor?: StatusVariants;
+  borderColor?: StatusColor;
 
   /**
    * Max-height constraint on the body.
@@ -37,12 +33,14 @@ interface CardFoldProps {
    */
   contentHeight?: CardFoldHeight;
 
+  /**
+   * Keeps the children while closed, e.g. so a form keeps what was typed.
+   * Off, a closed fold drops them once it finishes closing.
+   */
+  keepMounted?: boolean;
+
   children?: React.ReactNode;
 }
-
-// ---------------------------------------------------------------------------
-// CardFold
-// ---------------------------------------------------------------------------
 
 /**
  * The animating body of an expandable card, shared by `Card` and
@@ -69,6 +67,7 @@ function CardFold({
   radius,
   borderColor,
   contentHeight = 80,
+  keepMounted = false,
   children,
 }: CardFoldProps) {
   const frameStyle: React.CSSProperties & Record<"--opal-card-radius", string> =
@@ -79,6 +78,7 @@ function CardFold({
     // stays visible, and only the content inside it fades.
     <Fold
       open={expanded}
+      keepMounted={keepMounted}
       frame={(content) => (
         <div
           className="opal-card-fold-body"
@@ -99,9 +99,5 @@ function CardFold({
     </Fold>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 export { CardFold, type CardFoldProps, type CardFoldHeight };

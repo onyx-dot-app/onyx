@@ -14,6 +14,7 @@ in test_index_reclaim_task.py; here we cover the guards + query logic):
 - fetch_reclaimable_past_settings: actionable PAST rows only, excludes BLOCKED, honors limit
 - name-reuse guard: refuses a reindex whose new index_name still belongs to a not-yet-
   reclaimed PAST; find_unreclaimed_past_by_index_name decides which rows count
+- RECLAIMED storage: both stored forms count as reclaimed
 - consent: set_reclaim_intent stamps the PRESENT; drift enforcement rejects deleting a
   cc_pair the admin never acknowledged
 """
@@ -23,6 +24,7 @@ from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 import onyx.server.manage.search_settings as search_settings_api
@@ -58,8 +60,8 @@ from onyx.db.search_settings import (
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.natural_language_processing.search_nlp_models import clean_model_name
 from shared_configs.configs import ALT_INDEX_SUFFIX
+from shared_configs.utils import clean_model_name
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
 from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair,
@@ -125,9 +127,6 @@ def _make_cc_pair_with_status(
     db_session.commit()
     db_session.refresh(pair)
     return pair
-
-
-# --- compute_wont_port_cc_pair_ids ---------------------------------------------
 
 
 def test_invalid_cc_pair_wont_port_under_every_switchover(
@@ -269,9 +268,6 @@ def test_mark_deleting_clears_the_invalid_alert_for_transitioned_pairs(
         db_session.commit()
 
 
-# --- transitions ----------------------------------------------------------------
-
-
 def test_advance_to_soaking_is_noop_off_source_state(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
@@ -321,9 +317,6 @@ def test_clear_reclaim_intent_resets_fields(
         db_session.commit()
 
 
-# --- fetch_reclaimable_past_settings --------------------------------------------
-
-
 def test_fetch_reclaimable_includes_actionable_excludes_blocked(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
@@ -362,9 +355,6 @@ def test_fetch_reclaimable_respects_limit(
         db_session.commit()
 
 
-# --- name-reuse guard (server/manage/search_settings.py) ------------------------
-
-
 def test_case_variant_model_gets_the_alt_index_not_the_live_one(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
@@ -381,8 +371,6 @@ def test_case_variant_model_gets_the_alt_index_not_the_live_one(
         status=IndexModelStatus.PRESENT,
     )
     live.model_name = model
-    # A secondary is refused earlier by the one-reindex-at-a-time check, and the database
-    # ships with a seeded FUTURE row.
     futures = list(
         db_session.query(SearchSettings).filter(
             SearchSettings.status == IndexModelStatus.FUTURE
@@ -585,7 +573,30 @@ def test_find_unreclaimed_includes_blocked_and_legacy_excludes_reclaimed(
         db_session.commit()
 
 
-# --- consent resolution + capture -----------------------------------------------
+def test_find_unreclaimed_excludes_both_stored_forms_of_reclaimed(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+) -> None:
+    """Releases without the widening migration write RECLAIMED as "RECLAIMD". Both
+    forms mean the index is gone."""
+    name = f"test_find_reclaimed_forms_{uuid4().hex[:8]}"
+    reclaimed = _make_settings(
+        db_session, IndexReclaimStatus.RECLAIMED, index_name=name
+    )
+    short_reclaimed = _make_settings(db_session, None, index_name=name)
+    db_session.execute(
+        text("UPDATE search_settings SET reclaim_status = 'RECLAIMD' WHERE id = :id"),
+        {"id": short_reclaimed.id},
+    )
+    db_session.commit()
+    db_session.refresh(short_reclaimed)
+    try:
+        assert short_reclaimed.reclaim_status == IndexReclaimStatus.RECLAIMED
+        assert find_unreclaimed_past_by_index_name(db_session, name) == []
+    finally:
+        for row in (reclaimed, short_reclaimed):
+            db_session.delete(row)
+        db_session.commit()
 
 
 def test_resolve_consent_nothing_wont_port_reclaims_only() -> None:

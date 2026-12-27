@@ -25,7 +25,6 @@ def group_sync_channels(team: Team) -> list[Channel]:
     from every team listed after it."""
     try:
         return listing.collect_all_channels_from_team(team=team)
-    # The SDK lists channels and raises its own subclass of RequestException.
     except ClientRequestException as e:
         if not is_permanent(e):
             raise
@@ -46,8 +45,6 @@ def channel_member_groups(
     listed: set[str] = set()
     for channel in channels:
         group_id = channel_group_id(channel)
-        # A team's standard channels share their members, read once. A refused
-        # one leaves the team's group to the next of them.
         if group_id in listed:
             continue
         try:

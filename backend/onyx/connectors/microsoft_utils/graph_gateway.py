@@ -6,13 +6,16 @@ from pydantic import BaseModel, ConfigDict
 
 from onyx.connectors.microsoft_utils.graph_auth import (
     MicrosoftAuthContext,
-    acquire_graph_token_response,
+    acquire_token_response,
     build_graph_auth_context,
+    token_info,
 )
 from onyx.connectors.microsoft_utils.graph_client import GraphApiClient
 from onyx.connectors.microsoft_utils.graph_errors import (
     microsoft_error_from_exception,
 )
+from onyx.connectors.microsoft_utils.models import MicrosoftTokenInfo
+from onyx.connectors.microsoft_utils.request_pacer import PacerSource
 
 
 class MicrosoftGraphAuthConfig(BaseModel):
@@ -41,8 +44,10 @@ class MicrosoftGraphGateway:
         auth_config: MicrosoftGraphAuthConfig,
         graph_api_host: str,
         graph_api_version: str,
+        get_pacer: PacerSource | None = None,
     ) -> None:
         self.auth_config = auth_config
+        self._get_pacer = get_pacer
         self.graph_api_host = graph_api_host.rstrip("/")
         self.graph_api_base = f"{self.graph_api_host}/{graph_api_version}"
         self._auth_context: MicrosoftAuthContext | None = None
@@ -64,7 +69,11 @@ class MicrosoftGraphGateway:
         return self._auth_context
 
     def token_response(self) -> dict[str, Any]:
-        return acquire_graph_token_response(self.auth_context, self.graph_api_host)
+        return acquire_token_response(self.auth_context, self.graph_api_host)
+
+    def token_info(self) -> MicrosoftTokenInfo:
+        """Signs in, and reads what the token tells about the app."""
+        return token_info(self.auth_context, self.token_response())
 
     def access_token(self) -> str:
         return str(self.token_response()["access_token"])
@@ -72,7 +81,9 @@ class MicrosoftGraphGateway:
     @property
     def client(self) -> GraphApiClient:
         if self._client is None:
-            self._client = GraphApiClient(self.access_token, self.graph_api_base)
+            self._client = GraphApiClient(
+                self.access_token, self.graph_api_base, self._get_pacer
+            )
         return self._client
 
     def get_json(

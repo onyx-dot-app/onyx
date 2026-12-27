@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+reviews:
+  auto_review:
+    labels:
+      - "!skip-coderabbit"
+  path_instructions:
+    - path: "backend/onyx/tools/**"
+      instructions: &tool_exposure >-
+        Apply "Tool exposure and the prompt cache" in backend/AGENTS.md. Flag a
+        change that adds a DIRECT tool, makes the DIRECT tools or the IMMEDIATE
+        set depend on runtime state, or puts per-turn data in a tool description
+        or schema; ask for an IMMEDIATE or DEFERRED function and an appended
+        message.
+    - path: "backend/onyx/chat/**"
+      instructions: *tool_exposure
+    - path: "backend/onyx/integrations/**"
+      instructions: *tool_exposure

@@ -23,17 +23,14 @@ def test_grant_permission_via_bulk(reset: None) -> None:  # noqa: ARG001
         user_performing_action=admin_user,
     )
 
-    # Set desired permissions to [manage:llms]
     resp = UserGroupManager.set_permissions(group, ["manage:llms"], admin_user)
     resp.raise_for_status()
     result = resp.json()
     assert "manage:llms" in result, f"Expected manage:llms in {result}"
 
-    # Verify group permissions
     group_perms = UserGroupManager.get_permissions(group, admin_user)
     assert "manage:llms" in group_perms, f"Expected manage:llms in {group_perms}"
 
-    # Verify propagated to user
     user_perms = UserManager.get_permissions(basic_user)
     assert "manage:llms" in user_perms, f"Expected manage:llms in {user_perms}"
 
@@ -55,13 +52,11 @@ def test_revoke_permission_via_bulk(reset: None) -> None:  # noqa: ARG001
     ).raise_for_status()
     UserGroupManager.set_permissions(group, [], admin_user).raise_for_status()
 
-    # Verify removed from group
     group_perms = UserGroupManager.get_permissions(group, admin_user)
     assert "manage:llms" not in group_perms, (
         f"manage:llms should be gone: {group_perms}"
     )
 
-    # Verify removed from user
     user_perms = UserManager.get_permissions(basic_user)
     assert "manage:llms" not in user_perms, f"manage:llms should be gone: {user_perms}"
 
@@ -165,7 +160,6 @@ def test_implied_permissions_expand(reset: None) -> None:  # noqa: ARG001
         user_performing_action=admin_user,
     )
 
-    # Grant manage:agents — should imply add:agents and read:agents
     UserGroupManager.set_permissions(
         group, ["manage:agents"], admin_user
     ).raise_for_status()
@@ -187,12 +181,10 @@ def test_bulk_replaces_previous_state(reset: None) -> None:  # noqa: ARG001
         user_performing_action=admin_user,
     )
 
-    # Set initial permissions
     UserGroupManager.set_permissions(
         group, ["manage:llms", "manage:actions"], admin_user
     ).raise_for_status()
 
-    # Replace with a different set
     UserGroupManager.set_permissions(
         group, ["manage:actions", "manage:user_groups"], admin_user
     ).raise_for_status()

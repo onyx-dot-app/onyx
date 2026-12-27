@@ -93,7 +93,6 @@ class TestResolveTargets:
         assert doc.semantic_identifier == "Launch Webinar"
         client.get_webinar_details.assert_called_with("uuid-xyz")
         client.get_past_meeting_details.assert_not_called()
-        # Access comes from the recording, which is the same call for both.
         client.get_recording_settings.assert_called_once_with("uuid-xyz")
 
     def test_nothing_but_the_named_occurrence_is_touched(self) -> None:

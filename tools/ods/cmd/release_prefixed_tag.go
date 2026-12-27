@@ -13,11 +13,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/release"
 )
 
-// Some packages are released by pushing a prefixed vX.Y.Z tag that a workflow
-// watches, rather than from a release branch. The tag is the version: nothing
-// in the tree records it. This is the shared flow for those.
-
-// prefixedTagOptions holds the flags every such release takes.
 type prefixedTagOptions struct {
 	Bump    string
 	Version string
@@ -26,19 +21,15 @@ type prefixedTagOptions struct {
 	Verify  bool
 }
 
-// prefixedTagRelease describes one release target.
 type prefixedTagRelease struct {
 	// tagPrefix is everything before the version, e.g. "opal/v".
 	tagPrefix string
-	// tagGlob matches this target's tags for fetching, e.g. "opal/*".
-	tagGlob string
-	// subject is what the tag publishes, for the confirmation prompt.
-	subject string
+	tagGlob   string
+	subject   string
 	// publishes says what happens after the push, for the closing log line.
 	publishes string
 }
 
-// addFlags registers the shared flags on a release subcommand.
 func (r prefixedTagRelease) addFlags(cmd *cobra.Command, opts *prefixedTagOptions) {
 	cmd.Flags().StringVar(&opts.Bump, "bump", "patch", "Semver part to bump when --version is unset: patch|minor|major")
 	cmd.Flags().StringVar(&opts.Version, "version", "", "Exact version to release (X.Y.Z, no leading v); overrides --bump")
@@ -47,7 +38,6 @@ func (r prefixedTagRelease) addFlags(cmd *cobra.Command, opts *prefixedTagOption
 	cmd.Flags().BoolVar(&opts.Verify, "verify", false, "Run pre-push hooks when pushing the tag; they are skipped by default")
 }
 
-// run computes the next version, then tags and pushes it.
 func (r prefixedTagRelease) run(opts *prefixedTagOptions) error {
 	if opts.Version != "" {
 		if !release.IsBareVersion(opts.Version) {
@@ -112,7 +102,6 @@ func (r prefixedTagRelease) run(opts *prefixedTagOptions) error {
 	return nil
 }
 
-// latestVersion returns the highest X.Y.Z among this target's tags.
 func (r prefixedTagRelease) latestVersion() (string, error) {
 	out, err := exec.Command("git", "tag", "--list", r.tagPrefix+"*", "--sort=-v:refname").Output()
 	if err != nil {
@@ -127,7 +116,6 @@ func (r prefixedTagRelease) latestVersion() (string, error) {
 	return "", fmt.Errorf("no %s* tags found", r.tagPrefix)
 }
 
-// bumpSemver increments one segment of an X.Y.Z version, zeroing lower segments.
 func bumpSemver(version, part string) (string, error) {
 	var major, minor, patch int
 	if _, err := fmt.Sscanf(version, "%d.%d.%d", &major, &minor, &patch); err != nil {

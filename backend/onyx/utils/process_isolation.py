@@ -66,7 +66,6 @@ def run_in_isolated_process(
             timeout=timeout,
         )
     except subprocess.TimeoutExpired:
-        # run() has already killed and reaped the child by the time this raises.
         raise IsolatedProcessTimeout(timeout)
     except OSError as e:
         raise IsolatedProcessError(f"could not start isolated process: {e}") from e

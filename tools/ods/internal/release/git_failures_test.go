@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// gitFailureCalls runs each exported entry point once and returns its error.
 var gitFailureCalls = []struct {
 	name string
 	call func() error

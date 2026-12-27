@@ -20,6 +20,9 @@ from onyx.tools.tool_implementations.web_search.clients.firecrawl_client import 
 from onyx.tools.tool_implementations.web_search.clients.google_pse_client import (
     GooglePSEClient,
 )
+from onyx.tools.tool_implementations.web_search.clients.parallel_client import (
+    ParallelSearchClient,
+)
 from onyx.tools.tool_implementations.web_search.clients.searxng_client import (
     SearXNGClient,
 )
@@ -78,7 +81,6 @@ def build_search_provider_from_config(
     config = config or {}
     num_results = int(config.get("num_results") or DEFAULT_MAX_RESULTS)
 
-    # SearXNG does not require an API key
     if provider_type == WebSearchProviderType.SEARXNG:
         searxng_base_url = config.get("searxng_base_url")
         if not searxng_base_url:
@@ -88,7 +90,6 @@ def build_search_provider_from_config(
             num_results=num_results,
         )
 
-    # All other providers require an API key
     if not api_key:
         raise ValueError(f"API key is required for {provider_type.value} provider.")
 
@@ -134,6 +135,19 @@ def build_search_provider_from_config(
             tbs=config.get("tbs"),
             location=config.get("location"),
             country=config.get("country"),
+        )
+    if provider_type == WebSearchProviderType.PARALLEL:
+        return ParallelSearchClient(
+            api_key=api_key,
+            num_results=num_results,
+            timeout_seconds=_parse_positive_int_config(
+                raw_value=config.get("timeout_seconds"),
+                default=30,
+                provider_name="Parallel",
+                config_key="timeout_seconds",
+            ),
+            mode=config.get("mode"),
+            location=config.get("location"),
         )
     if provider_type == WebSearchProviderType.GOOGLE_PSE:
         search_engine_id = (

@@ -2,7 +2,6 @@ import pytest
 
 from onyx.file_processing.webvtt import parse_vtt_transcript
 
-# A real Zoom audio_transcript.vtt shape, not an invented one.
 _ZOOM_VTT = """WEBVTT
 
 1

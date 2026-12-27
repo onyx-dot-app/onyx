@@ -11,7 +11,7 @@ header. The cloud data plane validates the license signature and forwards the
 request to the control plane using JWT authentication.
 
 Auth levels by endpoint:
-- /create-checkout-session: No auth (new customer) or expired license OK (renewal)
+- /create-checkout-session: Expired license OK (renewal). No license: control plane refuses
 - /claim-license: Session ID based (one-time after Stripe payment)
 - /create-customer-portal-session: Expired license OK (need portal to fix payment)
 - /billing-information: Valid signature required, expired OK
@@ -19,24 +19,31 @@ Auth levels by endpoint:
 - /seats/update: Valid license required
 """
 
+import asyncio
 from typing import Literal
 
 import httpx
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel, ValidationError
-from redis.exceptions import RedisError
 
-from ee.onyx.server.billing.models import SeatUpdateRequest, SeatUpdateResponse
+from ee.onyx.server.billing.models import (
+    SELF_SERVE_CLOSED_DETAIL,
+    SeatUpdateRequest,
+    SeatUpdateResponse,
+)
 from ee.onyx.server.license.models import LicensePayload
 from ee.onyx.server.tenants.access import generate_data_plane_token
 from ee.onyx.utils.license import is_license_valid, verify_license_signature
+from onyx.cache.factory import get_cache_backend
+from onyx.cache.interface import CACHE_TRANSIENT_ERRORS, CacheBackend
 from onyx.configs.app_configs import CONTROL_PLANE_API_BASE_URL
-from onyx.redis.redis_pool import get_redis_client
-from onyx.redis.tenant_redis_client import TenantRedisClient
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.utils.logger import setup_logger
 
 BILLING_INFO_CACHE_KEY = "proxy:billing-information:v1"
 BILLING_INFO_CACHE_TTL_SEC = 300
+_SNAPSHOT_DROP_TIMEOUT_SEC = 2.0
 
 logger = setup_logger()
 
@@ -50,8 +57,8 @@ def _drop_billing_snapshot(tenant_id: str) -> None:
     proxy never sees, so callers that know the subscription moved must say so.
     """
     try:
-        get_redis_client(tenant_id=tenant_id).delete(BILLING_INFO_CACHE_KEY)
-    except RedisError as exc:
+        get_cache_backend(tenant_id=tenant_id).delete(BILLING_INFO_CACHE_KEY)
+    except CACHE_TRANSIENT_ERRORS as exc:
         logger.warning(
             "Billing info cache invalidation failed for tenant %s: %s",
             tenant_id,
@@ -88,8 +95,8 @@ def _extract_license_from_header(
     """
     if not authorization or not authorization.startswith("Bearer "):
         if required:
-            raise HTTPException(
-                status_code=401, detail="Missing or invalid authorization header"
+            raise OnyxError(
+                OnyxErrorCode.UNAUTHENTICATED, "Missing or invalid authorization header"
             )
         return None
 
@@ -113,10 +120,10 @@ def verify_license_auth(
     try:
         payload = verify_license_signature(license_data)
     except ValueError as e:
-        raise HTTPException(status_code=401, detail=f"Invalid license: {e}")
+        raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, f"Invalid license: {e}")
 
     if not allow_expired and not is_license_valid(payload):
-        raise HTTPException(status_code=401, detail="License has expired")
+        raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, "License has expired")
 
     return payload
 
@@ -129,8 +136,8 @@ async def get_license_payload(
     Used for endpoints that require an active subscription.
     """
     license_data = _extract_license_from_header(authorization, required=True)
-    # license_data is guaranteed non-None when required=True
-    assert license_data is not None
+    if license_data is None:
+        raise RuntimeError("License data is missing after a required header check.")
     return verify_license_auth(license_data, allow_expired=False)
 
 
@@ -142,15 +149,15 @@ async def get_license_payload_allow_expired(
     A lapsed instance still has to reach the endpoints that get it un-lapsed.
     """
     license_data = _extract_license_from_header(authorization, required=True)
-    # license_data is guaranteed non-None when required=True
-    assert license_data is not None
+    if license_data is None:
+        raise RuntimeError("License data is missing after a required header check.")
     return verify_license_auth(license_data, allow_expired=True)
 
 
 async def get_optional_license_payload(
     authorization: str | None = Header(None, alias="Authorization"),
 ) -> LicensePayload | None:
-    """Dependency: Optional license auth (for checkout - new customers have none).
+    """Dependency: Optional license auth for checkout.
 
     Returns None if no license provided, otherwise validates and returns payload.
     Expired licenses are allowed for renewal flows.
@@ -198,17 +205,14 @@ async def forward_to_control_plane(
         except Exception:
             pass
         logger.error("Control plane returned %s: %s", status_code, detail)
-        raise HTTPException(status_code=status_code, detail=detail)
+        raise OnyxError(
+            OnyxErrorCode.for_status(status_code),
+            detail,
+            status_code_override=status_code,
+        )
     except httpx.RequestError:
         logger.exception("Failed to connect to control plane")
-        raise HTTPException(
-            status_code=502, detail="Failed to connect to control plane"
-        )
-
-
-# -----------------------------------------------------------------------------
-# Endpoints
-# -----------------------------------------------------------------------------
+        raise OnyxError(OnyxErrorCode.BAD_GATEWAY, "Failed to connect to control plane")
 
 
 class CreateCheckoutSessionRequest(BaseModel):
@@ -217,7 +221,6 @@ class CreateCheckoutSessionRequest(BaseModel):
     email: str | None = None
     # Redirect URL after successful checkout - self-hosted passes their instance URL
     redirect_url: str | None = None
-    # Cancel URL when user exits checkout - returns to upgrade page
     cancel_url: str | None = None
 
 
@@ -232,19 +235,16 @@ async def proxy_create_checkout_session(
 ) -> CreateCheckoutSessionResponse:
     """Proxy checkout session creation to control plane.
 
-    Auth: Optional license (new customers don't have one yet).
-    If license provided, expired is OK (for renewals).
+    Auth: A signed license that names a tenant. An expired one is OK (for
+    renewals). The control plane decides if that tenant may still buy.
     """
-    # license_payload is None for new customers who don't have a license yet.
-    # In that case, tenant_id is omitted from the request body and the control
-    # plane will create a new tenant during checkout completion.
-    tenant_id = license_payload.tenant_id if license_payload else None
+    if license_payload is None or not license_payload.tenant_id.strip():
+        raise OnyxError(OnyxErrorCode.UNAUTHORIZED, SELF_SERVE_CLOSED_DETAIL)
 
     body: dict = {
         "billing_period": request_body.billing_period,
+        "tenant_id": license_payload.tenant_id,
     }
-    if tenant_id:
-        body["tenant_id"] = tenant_id
     if request_body.seats is not None:
         body["seats"] = request_body.seats
     if request_body.email:
@@ -292,10 +292,27 @@ async def proxy_claim_license(
     license_data = result.get("license")
 
     if not tenant_id or not license_data:
-        logger.error("Control plane returned incomplete claim response: %s", result)
-        raise HTTPException(
-            status_code=502,
-            detail="Control plane returned incomplete license data",
+        # The response can hold a signed license, which is a credential here.
+        logger.error(
+            "Control plane claim response is incomplete: tenant_id present=%s, "
+            "license present=%s",
+            bool(tenant_id),
+            bool(license_data),
+        )
+        raise OnyxError(
+            OnyxErrorCode.BAD_GATEWAY, "Control plane returned incomplete license data"
+        )
+
+    # The claimed license can carry a new subscription. The claim is used up,
+    # so a slow cache must not keep the license from the caller.
+    try:
+        await asyncio.wait_for(
+            asyncio.to_thread(_drop_billing_snapshot, tenant_id),
+            timeout=_SNAPSHOT_DROP_TIMEOUT_SEC,
+        )
+    except TimeoutError:
+        logger.warning(
+            "Billing info cache invalidation timed out for tenant %s", tenant_id
         )
 
     return ClaimLicenseResponse(
@@ -322,10 +339,8 @@ async def proxy_create_customer_portal_session(
 
     Auth: License required, expired OK (need portal to fix payment issues).
     """
-    # tenant_id is a required field in LicensePayload (Pydantic validates this),
-    # but we check explicitly for defense in depth
     if not license_payload.tenant_id:
-        raise HTTPException(status_code=401, detail="License missing tenant_id")
+        raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, "License missing tenant_id")
 
     tenant_id = license_payload.tenant_id
 
@@ -364,23 +379,21 @@ async def proxy_billing_information(
     Auth: Valid signature required, expired OK. A lapsed instance still needs
     subscription state to know whether a renewal already happened.
 
-    Caches the response in Redis per tenant for BILLING_INFO_CACHE_TTL_SEC.
+    Caches the response per tenant for BILLING_INFO_CACHE_TTL_SEC.
     The frontend polls this endpoint on a tight loop, but Stripe-backed
     billing state doesn't change second-to-second, so a short shared cache
     eliminates almost all control-plane round trips.
     """
-    # tenant_id is a required field in LicensePayload (Pydantic validates this),
-    # but we check explicitly for defense in depth
     if not license_payload.tenant_id:
-        raise HTTPException(status_code=401, detail="License missing tenant_id")
+        raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, "License missing tenant_id")
 
     tenant_id = license_payload.tenant_id
-    redis_client: TenantRedisClient | None = None
+    cache: CacheBackend | None = None
     cached: bytes | None = None
     try:
-        redis_client = get_redis_client(tenant_id=tenant_id)
-        cached = redis_client.get(BILLING_INFO_CACHE_KEY)
-    except RedisError as exc:
+        cache = get_cache_backend(tenant_id=tenant_id)
+        cached = cache.get(BILLING_INFO_CACHE_KEY)
+    except CACHE_TRANSIENT_ERRORS as exc:
         logger.warning(
             "Billing info cache read failed for tenant %s: %s",
             tenant_id,
@@ -405,14 +418,14 @@ async def proxy_billing_information(
     if "tenant_id" not in result:
         result["tenant_id"] = tenant_id
     billing_info = BillingInformationResponse(**result)
-    if redis_client is not None:
+    if cache is not None:
         try:
-            redis_client.setex(
+            cache.set(
                 BILLING_INFO_CACHE_KEY,
-                BILLING_INFO_CACHE_TTL_SEC,
                 billing_info.model_dump_json(),
+                ex=BILLING_INFO_CACHE_TTL_SEC,
             )
-        except RedisError as exc:
+        except CACHE_TRANSIENT_ERRORS as exc:
             logger.warning(
                 "Billing info cache write failed for tenant %s: %s",
                 tenant_id,
@@ -432,32 +445,29 @@ async def proxy_license_fetch(
     license_payload: LicensePayload = Depends(get_license_payload_allow_expired),
 ) -> LicenseFetchResponse:
     """Proxy license fetch to control plane."""
-    # tenant_id is a required field in LicensePayload (Pydantic validates this),
-    # but we check explicitly for defense in depth
     if not license_payload.tenant_id:
-        raise HTTPException(status_code=401, detail="License missing tenant_id")
+        raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, "License missing tenant_id")
 
     if tenant_id != license_payload.tenant_id:
-        raise HTTPException(
-            status_code=403,
-            detail="Cannot fetch license for a different tenant",
+        raise OnyxError(
+            OnyxErrorCode.UNAUTHORIZED, "Cannot fetch license for a different tenant"
         )
 
     result = await forward_to_control_plane("GET", f"/license/{tenant_id}")
 
     license_data = result.get("license")
     if not license_data:
-        logger.error("Control plane returned incomplete license response: %s", result)
-        raise HTTPException(
-            status_code=502,
-            detail="Control plane returned incomplete license data",
+        logger.error(
+            "Control plane license response for tenant %s has no license", tenant_id
+        )
+        raise OnyxError(
+            OnyxErrorCode.BAD_GATEWAY, "Control plane returned incomplete license data"
         )
 
     # This proxy never sees the Stripe webhook, so a fetch that may carry a new
     # plan invalidates rather than leaving a snapshot beside it.
     _drop_billing_snapshot(tenant_id)
 
-    # Return license to caller - self-hosted instance stores it via /api/license/claim
     return LicenseFetchResponse(license=license_data, tenant_id=tenant_id)
 
 
@@ -473,7 +483,7 @@ async def proxy_seat_update(
     Returns the regenerated license in the response for the caller to store.
     """
     if not license_payload.tenant_id:
-        raise HTTPException(status_code=401, detail="License missing tenant_id")
+        raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, "License missing tenant_id")
 
     tenant_id = license_payload.tenant_id
 
@@ -487,7 +497,6 @@ async def proxy_seat_update(
     )
     _drop_billing_snapshot(tenant_id)
 
-    # Return license in response - self-hosted instance stores it via /api/license/claim
     return SeatUpdateResponse(
         success=result.get("success", False),
         current_seats=result.get("current_seats", 0),

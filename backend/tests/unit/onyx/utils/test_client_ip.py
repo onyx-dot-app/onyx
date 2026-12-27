@@ -2,10 +2,17 @@
 
 from unittest.mock import MagicMock
 
+import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
+from starlette.types import Message, Receive, Scope, Send
 
-from onyx.utils.client_ip import ClientIPMiddleware, current_client_ip, get_client_ip
+from onyx.utils.client_ip import (
+    _CLIENT_IP_CONTEXTVAR,
+    ClientIPMiddleware,
+    current_client_ip,
+    get_client_ip,
+)
 
 
 def _fake_request(
@@ -72,7 +79,6 @@ def test_loopback_is_not_treated_as_global() -> None:
 
 def test_ipv6_global_is_accepted() -> None:
     req = _fake_request(xff="2001:db8::1", client_host=None)
-    # 2001:db8::/32 is documentation-reserved (not global). Real global IPv6 works:
     req2 = _fake_request(xff="2606:4700:4700::1111", client_host=None)
     assert get_client_ip(req) is None
     assert get_client_ip(req2) == "2606:4700:4700::1111"
@@ -110,7 +116,6 @@ def test_middleware_resets_contextvar_after_request() -> None:
     second = client.get("/echo-ip", headers={"X-Forwarded-For": "10.0.0.1"})
 
     assert first.json() == {"ip": "8.8.8.8"}
-    # Private XFF + TestClient-internal client — nothing globally routable:
     assert second.json() == {"ip": None}
     assert current_client_ip() is None
 
@@ -120,3 +125,34 @@ def test_middleware_with_no_routable_ip_sets_none() -> None:
     res = client.get("/echo-ip", headers={"X-Forwarded-For": "10.0.0.5"})
     assert res.status_code == 200
     assert res.json() == {"ip": None}
+
+
+@pytest.mark.asyncio
+async def test_context_covers_body_and_resets_after_failure() -> None:
+    scope: Scope = {
+        "type": "http",
+        "headers": [(b"x-forwarded-for", b"8.8.8.8")],
+    }
+    messages: list[Message] = []
+
+    async def receive() -> Message:
+        raise AssertionError("The middleware must not read the request body")
+
+    async def send(message: Message) -> None:
+        assert current_client_ip() == "8.8.8.8"
+        messages.append(message)
+
+    async def app(_scope: Scope, _receive: Receive, send: Send) -> None:
+        assert current_client_ip() == "8.8.8.8"
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"first", "more_body": True})
+        raise ValueError("stream failed")
+
+    token = _CLIENT_IP_CONTEXTVAR.set("1.1.1.1")
+    try:
+        with pytest.raises(ValueError, match="stream failed"):
+            await ClientIPMiddleware(app)(scope, receive, send)
+        assert current_client_ip() == "1.1.1.1"
+        assert len(messages) == 2
+    finally:
+        _CLIENT_IP_CONTEXTVAR.reset(token)

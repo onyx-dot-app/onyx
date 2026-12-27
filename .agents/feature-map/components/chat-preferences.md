@@ -1,416 +1,523 @@
 # Chat Preferences
 
-> The configuration surface that feeds the prompt without touching an agent: the
-> admin chat-preferences panel, per-user settings, input prompts, and memories.
-> [[context-assembly]] owns how this content is assembled into the final prompt;
-> this document owns where each piece is set, stored, and how it reaches that
-> assembly step.
+> Per-user preferences that reach the prompt (profile, language, memories),
+> plus the workspace `Settings` store that the admin Chat
+> Preferences page and other admin pages edit.
 
-**Verified against:** `268e4d5a3d` (2026-10-05)
-**Domain:** core-loop
-**Edition:** CE, with tier gates (Business/Enterprise) on a few admin toggles
-**Owns:**
-`backend/onyx/db/user_preferences.py`, `backend/onyx/db/input_prompt.py`,
-`backend/onyx/db/memory.py`, `backend/onyx/server/features/input_prompt/`,
-`backend/onyx/server/features/default_assistant/`, `backend/onyx/server/settings/`,
-`web/src/views/admin/ChatPreferencesPage.tsx`, `web/src/views/SettingsPage.tsx`,
-`web/src/hooks/useUserPersonalization.ts`
-
-**Read first:** [[context-assembly]] §4.1, which names
-`_build_user_information_section` and the order it assembles: Basic Information,
-Organization Profile, Team Information, Language, User Preferences, Memories.
-This document works backwards from that function to the surfaces that set each
-piece.
+**Verified against:** `6bac4e012f` (2026-10-29)
+**Edition:** CE. Search Mode, the LLM gateway switch and chat retention need
+Enterprise. The settings API enforces these tiers.
 
 ---
 
-## 1. What the user experiences
+## User experience
 
-**An admin**, at `/admin/chat-preferences`, sets workspace-wide defaults: which
-tools the default agent may use, its system prompt, a team name and description
-that gets folded into every prompt, whether search auto-detects filters,
-whether multi-model chat and deep research are on, retention and query-history
-policy, and file-size limits. Nothing here is per-user; every toggle applies to
-every chat that uses the default agent (a persona picked by the user still
-carries its own prompt and tools, see [[agents-personas]]).
-
-**A user**, at `/app/settings/chat-preferences` and the neighboring "General"
-tab, sets things that describe themselves to the model: their preferred name
-and role, free-text preferences ("I prefer concise answers"), whether the
-assistant should reference or update memories about them, saved prompt
-snippets ("shortcuts") they can insert into the message box, their default
-model, temperature, reasoning effort, UI language, and app mode. None of this
-is visible to other users. It changes what the model is told about *this*
-person, not what the workspace's agent is allowed to do.
-
-The user cannot loosen anything the admin locked down (for example, a disabled
-built-in tool stays disabled regardless of a user's own preference), but they
-can add information (memories, preferences, name) that an admin never sees or
-controls.
-
----
-
-## 2. Surfaces
-
-### HTTP endpoints
-
-| Method | Path | Handler | Scope |
-|---|---|---|---|
-| PATCH | `/admin/settings` | `backend/onyx/server/settings/api.py` | Admin. Workspace `Settings` blob (company name/description, `auto_detect_search_filters`, `multi_model_chat_enabled`, `deep_research_enabled`, `search_ui_enabled`, retention, query-history policy, file limits, `anonymous_user_enabled`, `disable_default_assistant`). |
-| GET | `/settings` | `backend/onyx/server/settings/api.py` | Public read of the same blob, consumed by both admin and app UI. |
-| GET `/admin/default-assistant/configuration`, PATCH `/admin/default-assistant` | `backend/onyx/server/features/default_assistant/api.py:get_default_assistant_configuration`, `update_default_assistant` | Admin. Default persona's `tool_ids` and `system_prompt`. |
-| POST/DELETE | `/admin/llm/default-chat-naming` | `backend/onyx/server/manage/llm/api.py` | Admin. Sets or clears the model used to auto-name new chats; unrelated to prompt content but lives on this page. |
-| PATCH | `/user/personalization` | `backend/onyx/server/manage/users.py:update_user_personalization_api` | User. `personal_name`, `personal_role`, `use_memories`, `enable_memory_tool`, `memories`, `user_preferences` in one call. |
-| PATCH | `/user/language` | `backend/onyx/server/manage/users.py:update_user_language_api` | User. Also sets the `NEXT_LOCALE` cookie via `set_locale_cookie`. |
-| PATCH | `/shortcut-enabled`, `/temperature-override-enabled`, `/temperature-default`, `/reasoning-effort-default`, `/auto-scroll`, `/paste-as-tile`, `/user/theme-preference`, `/user/chat-background`, `/user/default-app-mode`, `/user/default-model` | `backend/onyx/server/manage/users.py` | User. One column each, all in `backend/onyx/db/user_preferences.py`. |
-| GET/POST/PATCH/DELETE | `/input_prompt`, `/input_prompt/{id}`, `/input_prompt/{id}/hide` | `backend/onyx/server/features/input_prompt/api.py` (`basic_router`) | User. Create, edit, delete their own shortcuts; `hide` disables a public one for themselves without deleting it. |
-| DELETE | `/admin/input_prompt/{id}` | `backend/onyx/server/features/input_prompt/api.py` (`admin_router`) | Admin. Delete a public shortcut. There is no admin *create* endpoint (see §9). |
-| GET | `/chat/incognito-availability` | `backend/onyx/server/query_and_chat/chat_backend.py:get_incognito_availability` | Reads `incognito_allowed_for_user`, which composes a **security** setting (`IncognitoAvailability`), not a chat-preferences one. See §9. |
-
-### Environment / tier gates
-
-| Gate | Effect |
-|---|---|
-| `useTierAtLeast(Tier.BUSINESS)` | Gates the admin "search mode" toggle (`ChatPreferencesPage.tsx`). |
-| `useTierAtLeast(Tier.ENTERPRISE)` | Gates the retention-days field. |
-| Business/Enterprise checks live in [[editions-and-gating]]; this document does not re-derive them. |
-
-Admin-configured settings can change prompt content. For example, the default
-assistant's `system_prompt` is the base prompt (`get_default_base_system_prompt`).
-They do not change the assembly template (see [[context-assembly]] §4.1).
-
----
-
-## 3. Data model
-
-### `User` preference columns (`backend/onyx/db/models.py:User`)
-
-| Column | Type | Read by |
-|---|---|---|
-| `personal_name`, `personal_role` | `str \| None` | `db/memory.py:get_memories` → `UserInfo.name/role` |
-| `use_memories` | `bool`, default `True` | `process_message.py` (strips memories from prompt context if `False`, see §4.3) |
-| `enable_memory_tool` | `bool`, default `True` | `tool_constructor.py` (gates injecting `MemoryTool`, see §4.4) |
-| `user_preferences` | `Text \| None` | `db/memory.py:get_memories` → `UserMemoryContext.user_preferences` |
-| `language` | `str`, default `"en"` | `db/memory.py:supported_language_or_none` → `UserInfo.language` |
-| `temperature_default`, `temperature_override_enabled` | `float \| None`, `bool \| None` | LLM call params, not the prompt text |
-| `reasoning_effort_default` | `ReasoningEffort \| None` | LLM call params |
-| `default_model`, `default_app_mode`, `theme_preference`, `chat_background`, `auto_scroll`, `shortcut_enabled`, `paste_as_tile` | various | UI/session behavior, not the prompt |
-| `craft_enabled` | `bool \| None` | Craft gate, [[editions-and-gating]] |
-| `hidden_assistants`, `visible_assistants`, `chosen_assistants` | `list[int]` | [[agents-personas]] |
-
-### `Memory` (`backend/onyx/db/models.py:Memory`)
-
-| Column | Notes |
-|---|---|
-| `id`, `user_id` | FK `user.id`, `ondelete="CASCADE"` |
-| `memory_text` | The stored fact |
-| `conversation_id`, `message_id` | Nullable provenance fields |
-| `created_at`, `updated_at` | |
-
-Capped at `MAX_MEMORIES_PER_USER = 10` (`db/memory.py`); `add_memory` deletes the
-oldest row (lowest `id`) before inserting past the cap.
-
-### `InputPrompt` and `InputPrompt__User` (`backend/onyx/db/models.py:InputPrompt`)
-
-| Column | Notes |
-|---|---|
-| `id`, `prompt`, `content`, `active` | `prompt` is the shortcut name/trigger, `content` the inserted text |
-| `is_public` | `True` = visible to every user; `False` = owned by one user |
-| `user_id` | Nullable; null for public prompts |
-| Unique constraints | `(prompt, user_id)` for user-owned; a partial unique index on `prompt` where `user_id IS NULL` for public prompts |
-
-`InputPrompt__User(input_prompt_id, user_id, disabled)`: per-user override that
-hides a prompt (typically a public/seeded one) without deleting the shared row.
-
-### Workspace settings (`backend/onyx/server/settings/models.py:Settings`)
-
-Not a table. A single JSON blob in the key-value store, key `KV_SETTINGS_KEY`
-(`backend/onyx/server/settings/store.py:load_settings`, `store_settings`).
-Relevant fields: `company_name`, `company_description`,
-`auto_detect_search_filters`, `multi_model_chat_enabled`,
-`deep_research_enabled`, `search_ui_enabled`, `maximum_chat_retention_days`,
-`query_history_type`, `anonymous_user_enabled`, `disable_default_assistant`.
-A schema change here is a KV-blob field addition, not a migration; see root
-`CLAUDE.md` on avoiding migrations.
+- **A user** sets a full name, a preferred name (the name Onyx calls the
+  user) and a work role in Settings > Account, and free-text instructions ("I
+  prefer short answers") in Settings > Chat Preferences. The next message in any chat,
+  including the open one, uses them. Onboarding also sets the full name, the
+  preferred name (labeled Nickname) and the role (`lib/users/components.tsx:ProfileFields`).
+  The prompt and `{{user.name}}` use `User.addressed_name`: the preferred name,
+  else the full name. The prompt also gives a different full name on its own
+  line. The work role select offers `web/src/lib/users/workRoles.ts`; any other
+  stored text shows as "Other" with its text.
+- **A user** uploads a profile photo in Settings > Account, crops it in a
+  dialog, and can later edit, replace or remove it from the avatar's menu (the
+  Opal `InputImage`, which the workspace logo also uses). Every
+  avatar of that user shows it, else the initials. Anonymous visitors cannot set one, and deleting
+  the user deletes it. The tab also shows the user's organization role and, on
+  multi-tenant deployments, the tenant ID.
+- **A user** lets the assistant remember facts. With the memory tool on, the
+  assistant edits the user's memory files (`MEMORY.md` plus topic files) during
+  a chat when it decides to. The step says only "Updating memory" or
+  "Checking memory", with no file name or diff, and a button that opens the
+  memory window at the file it touched. Adds, updates and removals all run
+  without an approval.
+  Settings > Chat Preferences shows the files read-only, each with its last
+  update time; the memory window lists them in the Opal `FileTree` that the
+  skill Contents tab also uses (`MEMORY.md` first, then folders, then files by
+  name), and links each line whose sources are known to the chats
+  that taught it; memories that the migration carried over have none
+  (`memory_line_source`, written by `db/memory.py:MemoryEdit`: a new line
+  takes the edit's chat, a rewritten line keeps the sources and the earliest
+  added date of the lines it replaced). Lines carry no dates; the daily
+  dream reads each line's added date from its sources. There is no change
+  history or undo. To change memory, the user asks the assistant; the input
+  below the memory window (`sections/settings/MemoryEditInput.tsx`) opens a
+  new chat that sends the request.
+- **A user** asks about an earlier chat. Every signed-in user's turn has the
+  past-chat tools
+  (`backend/onyx/tools/tool_implementations/memory/past_chat_tools.py`): ranked,
+  dated excerpts of the user's other chats, a list of recent chats, and a read
+  of the turns of one chat (Claude models), or one search over memories and
+  chats (other models). They are the only tools that read past chats:
+  `postgres_query` has no chat tables. Each read
+  runs in `postgres_query`'s read guard (`backend/onyx/db/postgres_tool.py:tool_transaction`:
+  one snapshot under the statement timeout). The user's own
+  "Search Past Chats" switch (`user_preferences.search_past_chats`) turns them
+  off; there is no admin control, and the memory switches do not affect them,
+  except that memory lines in a personal context search need reading
+  memories on. Each call shows as a memory step.
+- **A user** can turn off "reference memories". Saved memories then stay out
+  of the prompt, but the memory tool can still write them. To stop new
+  memories, the user turns off the memory tool.
+- **A user** picks a UI and answer language, or follows the workspace default.
+- **A user** chooses, in Settings > Chat Preferences, whether Enter and the send arrow wait
+  for the current step or interrupt current work. Ctrl/Cmd+Enter always queues
+  a follow-up.
+- **A user** sets the theme, language, interface and response fonts, chat
+  background, transcript width, auto-scroll and smooth streaming in
+  Settings > Appearance. The response font applies only inside chat answers.
+  Transcript width is stored per browser, not on the server. Wide widens only
+  an open conversation, not the new-session view. Mobile widths hide its control,
+  because chat is always full width there.
+- **A user** sets accessibility options in Settings > Appearance >
+  Accessibility: motion (follow the OS, or always reduce), notifications
+  (close by themselves, or stay until closed; **Close all** under the toast
+  pile clears them) and dynamic conversations (unload off-screen chat
+  messages; off keeps every message reachable by screen readers).
+- **An admin**, at Admin > Chat Preferences, sets workspace chat options. These
+  include the team name and context that every prompt includes, the default
+  language, the default assistant's system prompt and built-in tools, and the
+  chat naming and search models. A change applies to every user on their next
+  request. The Search Decision Model row, in the Decisions section of Default
+  Models, sets the SEARCH_SELECTION model, a chat or decision model, which
+  internal search uses to select and expand sections; Chat Default uses the
+  chat's own model.
+- **An admin who sets a paid option below its tier** gets a 402 and the stored
+  value does not change.
+- **In an incognito chat**, a memory request fails openly. The model is told
+  that nothing was saved, and it tells the user.
 
 ---
 
-## 4. How it works
+## Scope
 
-### 4.1 Setting-to-prompt map
+This component owns:
+- the `user_preferences` table, its readers and writers, and how its values
+  reach the prompt context each turn;
+- memory files and the memory tool;
+- the workspace `Settings` store: the stored record, its read path with env
+  overrides, the partial admin PATCH under the write lock, and the public read.
+  A feature that adds a field owns what the field means; this component owns
+  how the field is stored, read and written.
 
-Every row is one setting, traced from its UI control through storage to where
-[[context-assembly]]'s `_build_user_information_section`
-(`backend/onyx/chat/prompt_utils.py`) or `build_system_prompt` places it.
-
-| Setting | Set at | Stored in | Reaches the prompt via |
-|---|---|---|---|
-| Personal name / role | `web/src/views/SettingsPage.tsx:GeneralSettings` | `User.personal_name`, `User.personal_role` | `db/memory.py:get_memories` → `UserInfo.name/role` → `BASIC_INFORMATION_PROMPT` (§4.2) |
-| Organization profile (department, title, city, ...) | Not set by a user; captured from the IdP login snapshot | Directory snapshot read by `auth/login_claims_capture.py:get_idp_profile` | `UserInfo.organization_profile` → `ORGANIZATION_PROFILE_PROMPT` |
-| Team name / team context | Admin, `/admin/chat-preferences` ("Team Context" section) | `Settings.company_name`, `Settings.company_description` (KV store) | `prompts/prompt_utils.py:get_company_context` → `TEAM_INFORMATION_PROMPT` |
-| Language | User, `GeneralSettings` language selector; `PATCH /user/language` | `User.language` | `db/memory.py:supported_language_or_none` → `UserInfo.language` → `prompt_utils.py:build_language_section` |
-| User preferences (free text) | User, `ChatPreferencesSettings` "Personal Preferences" field | `User.user_preferences` | `UserMemoryContext.user_preferences` → `USER_PREFERENCES_PROMPT` |
-| Memories | Written automatically by `MemoryTool`; read toggle is user-controlled | `Memory` table | `UserMemoryContext.memories` → `USER_MEMORIES_PROMPT` (only if `user.use_memories`, §4.3) |
-| Default agent system prompt | Admin, `/admin/chat-preferences` "System Prompt" modal | `Persona.system_prompt` for the default persona | `prompt_utils.py:get_default_base_system_prompt` → base of `build_system_prompt` |
-| Default agent tool set | Admin, `/admin/chat-preferences` tool toggles | `Persona.tools` (default persona) | Gates which per-tool guidance sections `build_system_prompt` appends |
-| `auto_detect_search_filters` | Admin, "Auto-detect filters" toggle | `Settings.auto_detect_search_filters` (KV) | Not a prompt section: read directly in `process_message.py` and `server/features/search/api.py` to decide whether a turn runs filter auto-detection at all |
-| Reminder text (persona task prompt) | **Not settable on this page.** Owned by [[agents-personas]] (`Persona.task_prompt`), edited per-agent | `Persona.task_prompt` | `prompt_utils.py:build_reminder_message`, placed last by [[context-assembly]] §4.5 |
-
-The last row is a deliberate non-finding: the admin default-assistant modal only
-exposes `system_prompt` and `tool_ids` (`DefaultAssistantUpdateRequest`,
-`default_assistant/api.py:update_default_assistant`); it does not expose
-`task_prompt`. A user or admin who wants to change the trailing reminder must
-do it on the agent itself, not from chat-preferences.
-
-### 4.2 Basic information and organization profile
-
-`db/memory.py:get_memories(user, db_session)` builds one `UserMemoryContext`
-per turn (called from `process_message.py:build_chat_turn`, owned by
-[[core-chat-loop]]). It reads `user.personal_name`, `user.personal_role`,
-`user.email` for basic info, and calls
-`auth/login_claims_capture.py:get_idp_profile(user.email)` for the
-organization profile: a best-effort read of the IdP directory snapshot
-captured at login, returned as ordered `{label: value}` pairs plus a
-`{{user.<key>}}` placeholder map (`IdpProfileViews`). Neither the admin panel
-nor the user settings page can edit the organization profile directly; it
-follows the identity provider.
-
-### 4.3 `use_memories`: read-gate, not write-gate
-
-`process_message.py:build_chat_turn` strips memories from the assembled prompt
-when `user.use_memories` is `False`, via `user_memory_context.without_memories()`
-(`db/memory.py:UserMemoryContext.without_memories`), while keeping name, role,
-and preferences intact. The **full** context (including memories) is still
-passed into `run_llm_loop` so the `MemoryTool` can still read and update
-existing memories mid-turn (`inject_memories_in_prompt=user.use_memories`,
-`process_message.py`); disabling the toggle stops memories from being *shown*
-to the model, not from being written or read internally.
-
-### 4.4 Memories: write path and the tool bypass
-
-`user.enable_memory_tool` gates whether `tool_constructor.py` injects
-`MemoryTool` at all: `if user.enable_memory_tool: ... tool_dict[memory_tool_db_model.id] = [memory_tool]`
-(`backend/onyx/tools/tool_constructor.py`). [[tools-framework]] §5 and §9
-establish that this injection **bypasses `allowed_tool_ids`**: a user who
-disables every other tool for a specific message still gets `MemoryTool` if
-`enable_memory_tool` is on. This document does not restate that mechanism; the
-consequence that matters here is privacy: **memories are written
-automatically, mid-turn, without a per-message confirmation**. They surface in
-later prompts via `USER_MEMORIES_PROMPT` while `use_memories` is on. When
-`use_memories` is off, `process_message.py` strips them from the prompt context
-(`without_memories()`), but the memory tool can still write them.
-
-The actual write happens after the tool call resolves, in
-`chat/llm_loop.py` (around the `MemoryToolResponse` handling): a new memory
-calls `db/memory.py:add_memory`, an update to an existing one calls
-`update_memory_at_index`. Both require `user_memory_context.user_id` to be
-set; an incognito turn (see §4.6) skips the write entirely and returns an
-explicit refusal string instead
-(`"Error: memories cannot be saved from an incognito chat..."`), so the model
-tells the user the memory was not saved rather than silently dropping it.
-
-The `MemoryTool` itself only decides **whether** to add or update
-(`process_memory_update` in `secondary_llm_flows/memory_update.py`, called
-from `memory_tool.py:MemoryTool.run`) and emits a streaming delta; it does not
-touch the database directly (`memory_tool.py`'s docstring: "memories are
-passed in via override_kwargs").
-
-### 4.5 Input prompts (shortcuts)
-
-Any user can create their own input prompt (`POST /input_prompt`, always
-`is_public=False`, `db/input_prompt.py:insert_input_prompt`). There is **no**
-route that lets a user or an admin create a public prompt through this API;
-`insert_input_prompt(is_public=True, ...)` exists as a function but nothing in
-`backend/onyx/server` calls it with `is_public=True`. Public prompts, if any
-exist, come from seed data outside this component. An admin's only lever over
-existing input prompts is deletion of public ones
-(`DELETE /admin/input_prompt/{id}` →
-`db/input_prompt.py:remove_public_input_prompt`).
-
-Any user, including one who did not create a public prompt, can hide it for
-themselves: `POST /input_prompt/{id}/hide` →
-`db/input_prompt.py:disable_input_prompt_for_user`, which upserts an
-`InputPrompt__User` row with `disabled=True`. `fetch_input_prompts_by_user`
-left-joins that table and excludes rows the caller has disabled
-(`db/input_prompt.py`).
-
-Input prompts are inserted into the message compose box by the user; they are
-not part of the assembled LLM context. They reach the model only as ordinary
-user-message text once sent, so this component has no direct dependency on
-[[context-assembly]] for this sub-flow.
-
-### 4.6 Incognito
-
-Incognito is **not** configured on the chat-preferences surfaces. Its
-admin-facing on/off switch (`IncognitoAvailability`: `OFF`, `EVERYONE`, `GROUPS`; default `OFF`)
-and its record mode (`IncognitoRecordMode`) live in the workspace's security
-settings, read by `chat/incognito.py:incognito_allowed_for_user` via
-`get_security_settings()`, distinct from `server/settings/models.py:Settings`.
-The only surface this component shares with incognito is the availability
-check the frontend calls before offering the option:
-`GET /chat/incognito-availability` →
-`chat_backend.py:get_incognito_availability` →
-`incognito.py:incognito_allowed_for_user(user, db_session)`. Once a session is
-pinned incognito, `_build_user_information_section` still runs normally; what
-changes is persistence, not prompt assembly (see [[context-assembly]] §4.10).
-The one incognito interaction this component owns is the memory-write refusal
-in §4.4.
+It does not own:
+- [[context-assembly]]: the order and wording of the prompt sections.
+- [[agents-personas]]: the default assistant row and the
+  `/admin/default-assistant` API.
+- [[editions-and-gating]]: the tier rules for paid `Settings` fields, and the
+  `tier` and `ee_features_enabled` values on the settings read.
+- [[billing]]: the license status that the EE settings read applies.
+- [[llm-providers]]: how the chat naming and search selection models resolve,
+  and the personal default model string.
+- [[tools-framework]]: why the memory tool skips the tool options.
+- [[auth-and-identity]]: the user routes, the IdP profile snapshot, and the
+  meaning of `invite_only_enabled` and `anonymous_user_enabled`.
+- [[plugins]]: Default Chat selection of MCP and OpenAPI tools.
 
 ---
 
-## 5. Contracts and invariants
+## Architecture
 
-1. **A user preference does not override an admin restriction, except for
-   `MemoryTool`.** A disabled built-in tool on the default agent (admin,
-   `ChatPreferencesPage.tsx` tool toggles) stays disabled for every user. There is
-   no per-user "re-enable this tool" path for those tools. `tool_constructor.py`
-   injects `MemoryTool` whenever `user.enable_memory_tool` is true, even if the
-   default persona's tool configuration omits it (§4.4).
-2. **Every setting that reaches the prompt must render deterministically.**
-   [[context-assembly]] explains why prompt text position is load-bearing (a
-   measured swing from ~30% to ~90% instruction-follow by moving one
-   sentence); a new setting added to `_build_user_information_section` must
-   pick an explicit position in that ordered list, not append arbitrarily.
-3. **Memories are per user and must respect incognito.** `Memory.user_id` is
-   never null; `add_memory`/`update_memory_at_index` are never called when
-   `get_current_incognito_record_mode() is not None` (§4.4).
-4. **Turn-scoped settings take effect on the next turn, not only for new
-   sessions.** `use_memories`, `enable_memory_tool`, and the `Settings` values
-   that the turn path consumes are read fresh per turn (`get_memories`,
-   `load_settings`), not cached on the `ChatSession`. Other settings, such as
-   `maximum_chat_retention_days`, follow their own consumers. A change mid-conversation must be visible on
-   the very next message in that same session.
-5. **`use_memories=False` hides memories from the prompt, it does not stop
-   the write path.** Do not conflate the two; see §4.3.
-6. **Public input prompts have no create endpoint in this API surface.** If
-   one is added, it needs its own authorization decision (who can publish to
-   everyone), not a silent flip of the existing `is_public` field.
+**Storage.** `User` keeps identity, access and profile fields, including
+`personal_name` and `personal_role`. Every setting that a user picks for
+themselves is a typed column of the `UserPreferences` model, one
+`user_preferences` row per user. The free-text preferences are its
+`instructions` column; the API still calls them `user_preferences`. Pinned
+assistants have their own table, `user__pinned_persona`.
 
----
+A user has no row until their first save. `db/user_preferences.py`:
 
-## 6. Relationships
+- `fetch_user_preferences` returns the saved row, or an unsaved row of the
+  column `default` values. Each column's `server_default` gives the same
+  value. The shared anonymous account always gets the defaults, with both
+  memory switches off.
+- `upsert_user_preferences__no_commit` is the one write path. It saves only
+  the values given, with `INSERT ... ON CONFLICT (user_id) DO UPDATE`. The
+  first save creates the row; columns not given get their defaults. The
+  caller commits. It rejects the anonymous account with `INSUFFICIENT_PERMISSIONS`.
 
-**Depends on**
-- [[context-assembly]]: the assembly order and rules this component's settings
-  feed into; `_build_user_information_section`, `build_system_prompt`,
-  `select_reminder_text` all live there.
-- [[agents-personas]]: the default persona's `system_prompt`, `tool_ids`, and
-  `task_prompt`; a non-default persona's own prompt fully supersedes anything
-  set here (see [[context-assembly]] §4.2).
-- [[tools-framework]]: `MemoryTool` construction and its `allowed_tool_ids`
-  bypass; `enable_memory_tool` is this component's half of that story.
-- [[auth-and-identity]]: `get_idp_profile` reads the login-time directory
-  snapshot that becomes the organization profile.
-- [[editions-and-gating]]: tier gates on the admin panel's Business/Enterprise
-  toggles.
+The auth layer loads `User` on every request without the preferences. Code
+that needs them reads them with one `fetch_user_preferences` call: `GET /me`,
+the settings routes, the TTS route, and a chat turn.
 
-**Depended on by**
-- [[core-chat-loop]]: `build_chat_turn` calls `get_memories` and reads
-  `user.use_memories` every turn; `process_message.py` reads
-  `auto_detect_search_filters` every turn.
-- [[chat-frontend]]: renders both settings surfaces and the shortcut picker in
-  the compose box.
-- [[chat-persistence]]: memories are written alongside a turn but live in
-  their own `Memory` table, not on `ChatMessage`.
+**UI preferences.** Boolean columns store small interface choices, such as
+`paste_as_tile` and `interrupt_on_send`. Each has its own `PATCH` endpoint in
+`server/manage/users.py` and a flat field in the API model
+`server/manage/models.py:UserPreferences`.
 
----
+**Accessibility preferences.** `motion`, `popup_dismissal` and
+`dynamic_conversations` are `user_preferences` columns, saved through
+`PATCH /user/appearance`. Motion rides the appearance cookie (below) as
+`data-motion` on `<html>`. The Opal `motion-reduce:` and `motion-safe:`
+variants, `@variant motion-reduce` rules and `prefersReducedMotion()` from
+`@opal/utils` read it together with the OS setting. Use them in new animation
+code, not a raw `prefers-reduced-motion` query.
+`web/src/providers/AppearancePreferencesProvider.tsx` applies the rest once
+`/me` loads: `MotionConfig` for motion/react, `toast.setPersistentByDefault`
+for stay-on-screen notifications (toasts already on screen with the default
+time become persistent too), and `DynamicConversationsContext`. When dynamic
+conversations are off, `WindowedRow` keeps every chat row mounted and
+`OlderMessagesLoader` loads all older pages without waiting for a scroll.
 
-## 7. Blast radius
+**From setting to prompt.** `chat/process_message.py:prepare_chat_turn`
+([[core-chat-loop]]) reads the preferences once per turn. It passes their chat
+defaults to `llm/factory.py:get_llm_for_persona`, and the row to
+`db/memory.py:get_memories`, which builds one `UserMemoryContext`. It copies
+both memory switches into `ChatTurnSetup`. Nothing is cached on the chat
+session, so a change applies on the next message. A memory
+that the tool saves during a turn reaches the prompt on the next turn.
 
-| If your change… | Also check |
-|---|---|
-| adds a new setting that reaches the prompt | Storage (`User` column, KV blob field, or new table), the API endpoint, both UIs (admin and/or `/app/settings/chat-preferences`), `prompt_utils.py:_build_user_information_section` or `build_system_prompt`'s explicit position for it, and an eval per [[context-assembly]] §8 |
-| changes memory behavior (`enable_memory_tool`, `use_memories`, `MAX_MEMORIES_PER_USER`, incognito refusal) | `tool_constructor.py`'s injection, `llm_loop.py`'s `MemoryToolResponse` handling, [[tools-framework]]'s bypass documentation, and the incognito refusal path |
-| changes a workspace setting (`Settings` fields) | Every reader of `load_settings()` (`process_message.py`, `server/features/search/api.py`, `prompt_utils.py:get_company_context`); a stale cached read after `store_settings` is a common failure mode |
-| adds or edits an input prompt field | `InputPrompt`'s unique constraints (user-owned vs. public partial index); `InputPrompt__User` per-user disable state |
-| changes the default assistant's tool set or system prompt | [[agents-personas]] (the row this modifies is a `Persona`); every user whose chats use the default agent |
+Language falls back from `UserPreferences.language` to `Settings.default_language` through
+`server/settings/store.py:resolve_user_language`.
+`server/manage/users.py:set_preference_cookie` copies the resolved language into
+the `NEXT_LOCALE` cookie, so the UI and the answers use the same language.
 
----
+**Appearance cookie.** `PATCH /user/appearance` saves the fonts and the
+accessibility preferences, and `PATCH /user/theme-colors` saves the user's
+theme colors. They and `GET /me` call
+`server/manage/users.py:set_appearance_cookie`, which keeps the
+`onyx_appearance` cookie (a form-encoded query string) equal to the saved
+first-paint values: the fonts, motion and theme colors (only on the
+Enterprise tier). `set_preference_cookie` writes both
+preference cookies with the same attributes. `web/src/app/layout.tsx` parses
+it with `web/src/lib/appearance/preferences.ts:parseAppearanceCookie` and
+renders the `data-interface-font` / `data-response-font` / `data-motion`
+attributes on `<html>`, so the first paint has the saved fonts and motion.
+`parseThemeColorsCookie` reads the theme colors for the same first paint
+(see [[whitelabelling-and-theme]]).
+`web/src/providers/AppearancePreferencesProvider.tsx` is the one client owner
+of the appearance preferences. It applies the saved values to `<html>` after a
+save or a newer `/me`, wraps the app in `MotionConfig`, sets the toast
+default and provides the dynamic-conversations flag.
+`web/src/app/globals.css` maps each attribute to the font variables that the
+typography presets read.
 
-## 8. How to verify a change
+`chat/prompt_utils.py:build_chat_prompt` substitutes `{{user.<key>}}`
+placeholders into the agent, project and task prompts on each step, and
+`prepare_chat_turn` substitutes them before it reserves tokens. Name, role and email never overwrite an
+IdP field with the same key. [[context-assembly]] owns the prompt section
+where each value lands.
 
-### Tests
+**Memory files.** Each `memory` row is one file of a user, keyed by
+`(user_id, path)`. `MEMORY.md` is the index: `db/memory.py:get_memories` puts
+its text in `UserMemoryContext.memory_index`, and the other paths in
+`memory_files`. `build_user_information_prompt` shows both; the model reads
+other files with the tool. Limits are in `db/memory.py` (`MEMORY.md` 4,000
+characters, other files 20,000, 50 files). `build_chat_prompt` gives this
+section as a system message right after the system prompt, for every model.
+Do not make it a user message: Anthropic joins consecutive user messages into
+one turn, so the user's first message joined the end of `MEMORY.md`, and
+Claude read the request as a memory line and did not answer it. LiteLLM moves
+every system message of an Anthropic request into its system block. The head
+cache breakpoint ends after the base prompt, so the base prompt caches across
+users and a memory change does not invalidate it.
 
-```bash
-# Prompt assembly unit tests directly relevant to this component
-cd backend && uv run pytest tests/unit/onyx/chat/test_organization_profile_prompt.py -v
-cd backend && uv run pytest tests/unit/onyx/chat/test_user_language_prompt.py -v
+The memory functions differ by model family
+(`tools/tool_implementations/memory/`). Claude models get one function per
+operation, with the names and arguments they are trained on
+(`tools/tool_implementations/memory/memory_tool.py:CLAUDE_MEMORY_TOOLS`): `memory_list`, `memory_read`,
+`memory_write`, `memory_str_replace` and `memory_append` are immediate code
+mode functions, and `memory_delete` is deferred in the `memory` namespace.
+Paths may start with `/`, and results show them with one. MEMORY.md is in
+the prompt; the other files are listed there only for a family with a read
+function (`chat/prompt_utils.py:build_user_information_prompt`), by the name
+the model calls it. The chat context snapshot records that name with the
+files (`chat/models.py:MemorySection.reader`), so the cached prefix keeps
+the list it showed, and a reader that appears or goes is told in a reminder.
+OpenAI models get `bio(new_information)`
+(`tools/tool_implementations/memory/bio_tool.py:BioTool`): one call of the chat's model
+(`secondary_llm_flows/memory_remember.py`, `LLMFlow.MEMORY_REMEMBER`) plans
+the changes in the daily dream's plan shape
+(`secondary_llm_flows/models.py:MemoryPlanCommand`) when the call runs,
+outside the memory write lock. In a program, the calls of the memory
+functions run one at a time in program order
+(`tools/tool_implementations/code_mode/cells.py:SequentialCalls`). Every change runs through `tools/tool_implementations/memory/memory_tool.py:apply_memory_command`.
 
-# Memory tool
-cd backend && uv run pytest tests/unit/tools/test_memory_tool_packets.py -v
-uv run --env-file .vscode/.env pytest backend/tests/external_dependency_unit/tools/test_memory_tool_integration.py -v
-
-# Broader prompt/context unit coverage
-cd backend && uv run pytest tests/unit -k "prompt or memory or personalization"
 ```
+tool_constructor.py: enable_memory_tool, use_memories (ChatTurnSetup) -> memory functions of the family
+MemoryChangeTool._run                        tools/tool_implementations/memory/memory_tool.py
+  change in incognito?  -> error result to the model, nothing saved
+  change_memory         -> under edit_memory's lock: check_memory_change, apply_memory_command
+    stale version, "new" on an existing file, failed match -> MemoryConflict: current text + version
+    bad path, over a limit -> MemoryToolError, nothing saved
+  result: path + new version; MemoryResult details (with `changed`) -> live packet
+    (MemoryToolDelta: command, path, changed); the web titles a step "Updated memory"
+    only when `changed` is true (saved calls without it count by their command)
+BioTool._run               -> incognito refused; plan from the files that fit the model;
+                              a plan that changes (not adds to) a file the
+                              planner could not read saves nothing; each change
+                              carries the version the planner read, through
+                              check_memory_change; the whole plan, or nothing
+```
+Each function class owns its step command (`MemoryTool.STEP_COMMAND`,
+`MemoryTool.step`), and `chat/renderer.py` reads it from the class of the
+call's name. Saved chats with the single `memory` tool, in either of its
+shapes, replay through `tools/tool_implementations/memory/memory_tool.py:memory_step`, so their `view`,
+`insert` and `rename` steps still render
+(`server/query_and_chat/session_loading.py:_saved_memory_delta`).
 
-There is no functional integration test for `auto_detect_search_filters` or
-for `input_prompt` API behavior.
-`backend/tests/integration/tests/permissions_access/test_basic_access.py` only
-covers the `/input_prompt` `BASIC_ACCESS` gate. A change to either behavior needs new integration coverage,
-not just the existing unit tests.
+**Two memory switches.** `use_memories` is a read switch.
+`chat/process_message.py:prepare_chat_turn` passes the full context to the
+run, so the memory tool can still change memories, and uses
+`without_memories()` only for the token reservation.
+`chat/execution.py:create_chat_agent` passes `ChatTurnSetup.use_memories` as
+`inject_memories_in_prompt`; `chat/prompt_utils.py:build_chat_prompt` and
+`tools/tool_implementations/search/search_tool.py:SearchTool._run` strip
+memories when it is false. `construct_tools` passes it to the memory
+functions as `read_memories`: `memory_list` and `memory_read` are refused,
+and `bio`'s planner sees no file and only adds.
+`enable_memory_tool` is the write switch.
 
-### Manual reproduction
+**Prompt shortcuts are gone.** Skills ([[skills]]) replace them. No code
+reads or writes them. The `inputprompt` tables and
+`user_preferences.shortcut_enabled` stay for one release; see
+[TECH-DEBT](../TECH-DEBT.md#prompt-shortcut-tables-are-kept-for-one-release).
 
-1. `tail -f backend/log/api_server_debug.log`.
-2. As admin, set a team name and team context at `/admin/chat-preferences`,
-   then ask a question in a chat as a normal user; the answer or a debug trace
-   should reflect the team context (the `## Team Information` section of the
-   system prompt is not shown in the UI, so use tracing/logging, not the chat
-   window, to confirm placement).
-3. As a user, set personal name, role, and a preference at
-   `/app/settings/chat-preferences`; ask "what do you know about me" and
-   confirm the reply reflects the name/role/preference.
-4. Toggle `use_memories` off with existing memories present; confirm a
-   follow-up turn no longer references them, then toggle it back on and
-   confirm they return without asking again.
-5. Ask the assistant to remember something with the memory tool enabled;
-   confirm a new `Memory` row appears
-   (`psql -c "select * from memory where user_id = '<uuid>'"`) and that the
-   next turn's prompt includes it.
-6. Disable `enable_memory_tool`; confirm the assistant can no longer save a
-   new memory even mid-conversation, on the very next turn.
-7. Change the UI language; confirm the next turn's reply is in that language
-   and the `NEXT_LOCALE` cookie was set.
-
-### What "working" looks like
-
-- Admin settings that the turn path reads apply workspace-wide on the next turn, not just new sessions.
-- A user's memory and preference changes are private to them and never appear
-  in another user's prompt.
-- Disabling memory read or write takes effect immediately, not after a
-  session reload.
+**The workspace `Settings` store.** One `Settings` record per tenant lives in
+the key-value store, so a new field needs no migration.
+`server/settings/store.py:load_settings` validates the stored record, then
+applies env overrides and clamps, and reads `anonymous_user_enabled` from the
+cache, not from the record.
+`backend/onyx/server/settings/api.py:admin_patch_settings` holds `settings_write_lock`, loads with `raise_on_error=True`, merges only the
+fields the request sent, applies the tier checks, stores, and returns a fresh
+read. `backend/onyx/server/settings/api.py:fetch_settings` returns the record
+plus computed values to every user and to anonymous visitors. Several admin
+pages write the record; find them with
+`git grep -ln "updateAdminSettings\|/api/admin/settings" web/src`. Many backend
+paths read it; find them with `git grep -n load_settings backend`.
 
 ---
 
-## 9. Footguns
+## Contracts and traps
 
-- **`MemoryTool` bypasses the per-message tool whitelist.** [[tools-framework]]
-  §9 documents the mechanism; the consequence here is that a user cannot
-  "turn off tools for this message" and expect memory writes to stop too.
-  Only `enable_memory_tool` stops it.
-- **`use_memories=False` does not stop memory writes.** It only hides
-  memories from the assembled prompt. A user who wants "stop remembering
-  things about me" must disable `enable_memory_tool`, not `use_memories`.
-- **The admin default-assistant modal cannot set `task_prompt`.** Only
-  `system_prompt` and `tool_ids` are exposed
-  (`default_assistant/api.py:update_default_assistant`). Anyone looking for
-  where the trailing reminder is configured will not find it on this page;
-  it lives on the persona in [[agents-personas]].
-- **There is no admin endpoint to publish an input prompt to everyone.**
-  `insert_input_prompt(is_public=True, ...)` exists in
-  `db/input_prompt.py` but nothing in `backend/onyx/server` calls it with
-  `is_public=True`. Any public prompts in a deployment came from seed data,
-  not this API.
-- **Workspace settings are a single KV blob, not a table.** A `PATCH
-  /admin/settings` call replaces the whole `Settings` object client-side
-  (`saveSettings` in `ChatPreferencesPage.tsx` spreads `toSettings(currentSettings)`
-  before merging updates); a client that reads a stale copy and PATCHes it back
-  can silently revert a concurrent admin's change.
-- **Organization profile is not editable from either UI.** It follows the IdP
-  login snapshot (`get_idp_profile`); changing a user's job title in the
-  identity provider only takes effect on their next login capture, not
-  immediately.
-- **Incognito's toggle lives outside this component entirely**, in security
-  settings, not workspace `Settings`. Do not look for it on
-  `/admin/chat-preferences`.
+1. `use-memories-read-only` **`use_memories=False` does not stop memory
+   writes.** Only `enable_memory_tool` does. A user who asks Onyx to stop
+   remembering must turn off the tool. Keep the two flags separate in the UI
+   and in the turn code (`inject_memories_in_prompt`). The admin setting
+   `memory_enabled` turns both off for every user;
+   `chat/process_message.py` applies it once, where it reads the preferences,
+   through `server/settings/store.py:load_memory_enabled`, which fails closed.
+   Past-chat search has only the user's `search_past_chats` preference.
+2. `memory-tool-ignores-tool-choice` **The memory tool ignores per-message tool
+   choices.** A user who turns off every tool for one message still has the
+   memory tool while `enable_memory_tool` is on
+   (`tools/tool_constructor.py:construct_tools`, [[tools-framework]]).
+3. `memory-edit-by-text` **Memory edits match text, and name the version
+   they were made against.** `str_replace` needs `old_str` exactly once in
+   the file's current text. A change that modifies existing text passes
+   `if_version`: the first 12 hex characters of `db/memory.py:memory_hash`
+   (`memory_version`) from the model's last read or write, or `new` for a
+   file that must not exist. An addition (an append, or a file that does not
+   exist) overwrites nothing and needs none, so `if_version` is optional for
+   `memory_append` and `memory_write`.
+   `tools/tool_implementations/memory/memory_tool.py:check_memory_change` owns this rule; it refuses any other version, and the
+   result shows the current version and text (past 9,000 characters, only the
+   version and an instruction to read again), so one retry succeeds. Writers
+   for one user also take an advisory lock in `edit_memory`, so two racing
+   writers with the same version land one change and refuse the other. With
+   reading off the model has no versions, so only additions pass, and a
+   refusal shows no text. `bio` passes the version that its planner read (no
+   version with reading off); the dream applies its changes directly. The MEMORY.md in the prompt can be older than the file: each turn reads
+   the current memory, and while a chat's prompt cache lives the chat
+   context snapshot keeps the prompt's MEMORY.md and tells of the new text
+   in a reminder (`chat/context_snapshot.py`, [[context-assembly]]). Do not
+   put memory into the prompt prefix around it.
+4. `no-memory-write-in-incognito` **Never write a memory in incognito.** The
+   checks in `tools/tool_implementations/memory/memory_tool.py:MemoryChangeTool._run`
+   and `tools/tool_implementations/memory/bio_tool.py:BioTool._run` must run before a change. It reads the
+   record mode from a context variable that `chat/execution.py:start_chat_turn`
+   sets, so it works only in threads that copy the turn's context. A new memory
+   writer needs the same check and the explicit error result, so the model
+   does not claim it saved something.
+5. `memory-read-only-outside-chat` **Every memory write goes through
+   `db/memory.py:edit_memory`.** It holds the user's advisory lock, so
+   concurrent writers lose no change. The memory tool and dreams are the only writers;
+   `PATCH /user/personalization` takes no memories. A new writer must apply
+   changes with `tools/tool_implementations/memory/memory_tool.py:apply_memory_command`, so limits and path
+   rules hold.
+6. `prompt-section-explicit-position` **A new prompt section needs an explicit
+   position.** Add it in `chat/prompt_utils.py:build_user_information_prompt` at
+   a chosen place, not at the end, and run a prompt eval ([[context-assembly]]).
+7. `settings-fields-public` **Every `Settings` field is public.**
+   `backend/onyx/server/settings/api.py:fetch_settings` returns the whole
+   `UserSettings` to every user and to anonymous visitors. It hides nothing. Put
+   an admin-only or secret value in its own store, or strip it in
+   `fetch_settings`.
+8. `settings-write-under-lock` **Every read-modify-write of `Settings` holds the
+   lock and fails closed.** A writer outside the admin PATCH must wrap the load
+   and the store in `server/settings/store.py:settings_write_lock` and load with
+   `raise_on_error=True`, as `server/settings/store.py:clear_chat_retention`
+   does. Without the lock, two writers drop each other's field. Without
+   `raise_on_error`, a read error stores defaults over every field, including
+   access-control fields such as `invite_only_enabled`.
+9. `settings-record-validates-whole` **One invalid field resets the whole
+   record on read.** `load_settings` validates the stored record as one
+   `Settings` model. If a field's type or constraint changes so that an old
+   stored value fails validation, readers without `raise_on_error` get every field
+   at its default, and the admin PATCH fails. Keep a changed field able to
+   read its old stored values. Some defaults turn a feature on. A reader that
+   gates a costly or unsafe path must load with `raise_on_error=True` and fall
+   back to off on error, as
+   `configs/llm_configs.py:get_image_extraction_and_analysis_enabled` does.
+   The default for image extraction is on. A failed read in a test without a
+   database would otherwise start image extraction and its storage writes.
+10. `settings-field-removal-breaks-clients` **Do not remove a `Settings` field
+    that external clients still send or read.** Older Terraform provider
+    releases send `image_analysis_max_size_mb` and read
+    `opensearch_indexing_enabled`. The model keeps both, unused, so that those
+    clients keep working. Remove such a field only after a provider release
+    without it.
+11. `search-model-one-default` **Search reads only SEARCH_SELECTION.**
+    `web/src/views/admin/ChatTaskModelSettings.tsx:SearchSelectionModelSetting`
+    sets or clears the SEARCH_SELECTION default, a chat or decision model
+    (`ROLE_REQUIREMENTS` in `db/llm.py`); search reads no other role
+    ([[internal-search]]).
+
+---
+
+## Decisions
+
+- **Dreaming tidies memory.** Once a day
+  `background/celery/tasks/memory_dreaming/tasks.py:check_for_memory_dreaming` queues a
+  `dream_user_memory` for each user who chatted in the last 25 hours with the
+  memory tool on, while the admin's `memory_enabled` setting is on. Dreaming
+  has no switch of its own: without it, memory shrinks only when a chat's
+  memory functions remove entries. Both tasks check
+  the setting with `load_memory_enabled`, which fails closed; the dream also
+  checks the user's memory tool again. Beat runs
+  the checker hourly and a cache key (`_LAST_RUN_KEY`, 23 hours) lets one run
+  a day queue dreams: cloud multiplies each beat interval, so a daily entry
+  would dream only every few days and miss the chats between. Onyx Lite has
+  no Celery, so `background/periodic_poller.py` starts
+  `run_memory_dreaming_inline` hourly on its own thread, off the recovery
+  loop. It claims the same key, so Lite with the optional Celery
+  profile still dreams once a day. One model call reads the day's
+  chats next to the memory files
+  (`secondary_llm_flows/memory_dreaming.py:dream_user_memory`) over the 25
+  hours before the time the day's users were picked, so a dream that waits
+  in the queue reads the same chats. The prompt holds MEMORY.md, the newest
+  topic files up to 40,000 characters (the rest by path only), and the
+  newest chats that fit 60,000 characters and the model's input tokens; a
+  model too small for any chat is not called. It returns
+  memory tool commands (`append`, and `str_replace` with an empty `new_str`
+  to remove) on whole bullet lines. A merge is one `str_replace` whose
+  `old_str` lists entries anywhere in the file; it applies all or nothing,
+  and the merged entry keeps every entry's sources. Commands apply in one
+  locked edit through
+  `apply_memory_command`, so every write check applies. Each entry it reads
+  ends with `⟨added YYYY-MM-DD⟩` from its line sources; the note is stripped
+  from the commands. It drops repeats of an exact bullet line, which
+  `str_replace` cannot remove, before and after its commands, within each
+  list (a heading or a label line starts a new one). It skips each
+  command on a file whose text hash changed after it read the files, and
+  adds at most 3 entries to MEMORY.md, counted by entry. A selection that fails releases the
+  day's key, so the next hourly check retries. As in
+  Devin, it catches facts the chat missed, rewrites entries that time or a
+  newer chat made wrong, merges duplicates and removes stale or transient
+  entries, so memory does not only grow. The user sees the result in Settings.
+  The call runs inside a trace with the user's id in
+  `CURRENT_USER_ID_CONTEXTVAR`: without both, `user_usage` records nothing.
+  The task skips a user over a rate, spend or provider limit.
+  The model is the admin's MEMORY_DREAMING designation, else the chat model.
+  The admin row recommends a small model: a frontier model costs 40 to 80
+  times more per dream (real dreams: median 2,993 input tokens).
+- **No memory history or undo**, as in Devin and the other memory products
+  (decided 2026-12-07).
+- **The latest-version check compares a hash of the text, not a stored
+  revision**, as Claude Managed Agents' `content_sha256` precondition does. A
+  file changed and changed back passes, which is safe because the model's
+  view is accurate again ([[#memory-edit-by-text]]).
+- **Memories are written without a confirmation**, as in Devin. The step
+  shows no diff (users need not know how memory is stored); its button opens
+  the memory window. The `MEMORY.md` limit keeps the prompt section small; detail
+  goes in topic files that load only when read.
+- **Users change memory only by chatting**, as in Devin. Settings shows the
+  files read-only.
+- **The organization profile follows the IdP.** Users cannot edit it. A change
+  in the IdP applies at the next login capture.
+- **Workspace settings are one key-value record, not a table.** A new option
+  needs no migration. The cost is that the whole record is read and written
+  together, which is why [[#settings-write-under-lock]] and
+  [[#settings-record-validates-whole]] exist.
+
+---
+
+## Known issues
+
+- **`anonymous_user_enabled` can turn itself off.** `load_settings` reads it
+  from a cache key with a 30-day TTL, not from the stored record. Only
+  `store_settings` refreshes the key. When it expires, the read writes `0` and
+  anonymous access is off until the next settings save.
+- **The page cannot set the default assistant's task prompt.** The
+  default-assistant API takes only the system prompt and tool ids. The trailing
+  reminder is a persona field ([[agents-personas]]).
+- **Incognito availability is not on this page.** It is a security setting
+  (`chat/incognito.py:incognito_allowed_for_user`), which surprises people who
+  look for it here. Incognito is also unavailable, whatever the setting, when
+  the cache backend is not Redis
+  (`chat/incognito_context.py:incognito_context_available`), and anonymous users
+  can never start it ([[chat-persistence]]).
+
+---
+
+## Dependencies
+
+- [[context-assembly]]: section order and wording.
+- [[agents-personas]]: the default assistant's prompt and tools.
+- [[editions-and-gating]]: tier checks on paid `Settings` fields.
+- [[auth-and-identity]]: user routes and the IdP profile.
+- [[tools-framework]]: memory tool construction.
+
+---
+
+## Recipes
+
+- `new-user-setting` **A user setting that reaches the prompt.** Copy `personal_role`: list its
+  path with `git grep -n personal_role backend/onyx`. A profile field is a
+  `User` column; a setting the user picks is a `UserPreferences` column, with
+  its key in `db/user_preferences.py:UserPreferenceValues`. Expose it in
+  `server/manage/users.py`,
+  carry it in `UserMemoryContext`, and place it in
+  `build_user_information_prompt` ([[#prompt-section-explicit-position]]).
+- `new-workspace-option` **A workspace option.** Copy `auto_detect_search_filters`: list its readers
+  and writers with `git grep -n auto_detect_search_filters`. Add the field to
+  `server/settings/models.py:Settings` with a default, and read it with
+  `load_settings()` at the point of use. Add the same field to
+  `web/src/lib/settings/types.ts:Settings`, the web copy of the model. Every
+  user can read it ([[#settings-fields-public]]). For an admin-only value,
+  clear it for non-admins in
+  `backend/onyx/server/settings/api.py:fetch_settings`, or keep it out of `Settings` in a store behind an
+  admin route, such as `server/security/store.py:get_security_settings`
+  ([[auth-and-identity]]).
+- `setup-memories` **Set up memories for a test.** Turn on the memory tool for the user, then
+  ask the assistant to remember something, or write files with
+  `db/memory.py:write_memory_file`. Check the `memory` table for the result.
+
+---
+
+## Verification
+
+- Unit tests: the prompt tests in `backend/tests/unit/onyx/chat/`, the memory
+  tool tests in `backend/tests/unit/tools/`, and the settings tests in
+  `backend/tests/unit/onyx/server/settings/` and `backend/tests/unit/onyx/server/`.
+- External dependency tests: the memory tool tests in
+  `backend/tests/external_dependency_unit/tools/`, and
+  `backend/tests/external_dependency_unit/chat/test_chat_user_preferences.py`
+  for how a chat turn reads the saved preferences.
+- Integration tests: `backend/tests/integration/tests/personalization/` and
+  `backend/tests/integration/tests/users/test_user_preferences.py` (defaults
+  without a row, then every settings route), and
+  `backend/tests/integration/tests/users/test_appearance_cookie.py` (the
+  appearance cookie).
+- Playwright: `web/tests/e2e/settings/font_preferences.spec.ts` (a font
+  applies at once and renders from the server after a reload; the response
+  font applies to answers in a chat) and
+  `web/tests/e2e/settings/accessibility_preferences.spec.ts` (server-rendered
+  reduced motion, a stay-on-screen toast, every row of a long chat mounted).
+- No integration test covers `auto_detect_search_filters`.
+- By hand: set a name and a preference, then ask "what do you know about me".
+  Turn off reference memories and confirm that the next answer ignores them.
+  Repeat a memory request in an incognito chat and confirm that nothing is
+  saved.

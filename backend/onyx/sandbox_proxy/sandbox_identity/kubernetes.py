@@ -3,42 +3,58 @@
 Background thread watches sandbox pods and maintains a `{pod_ip:
 SandboxIdentity}` cache. On any error or EOF the watch loop reconnects with
 exponential backoff capped at `_RECONNECT_MAX_SECONDS`; on 410 Gone we relist.
+Every reconnect relists. `is_synced()` reports false when the last relist is
+too old to trust, so a stuck watch fails `/healthz` instead of serving a frozen
+cache.
 """
 
 import threading
+import time
 from uuid import UUID
 
 from kubernetes import client, watch
 from kubernetes.client.rest import ApiException
 from urllib3.exceptions import ProtocolError, ReadTimeoutError
 
+from onyx.configs.sandbox_configs import SANDBOX_NAMESPACE
 from onyx.sandbox_proxy.sandbox_identity.models import SandboxIdentity
 from onyx.sandbox_proxy.sandbox_identity.resolution import SandboxIPLookup
-from onyx.server.features.build.configs import SANDBOX_NAMESPACE
-from onyx.server.features.build.sandbox.kubernetes.k8s_client import build_core_v1_api
-from onyx.server.features.build.sandbox.labels import (
+from onyx.server.features.sandbox.kubernetes.k8s_client import build_core_v1_api
+from onyx.server.features.sandbox.labels import (
     LABEL_K8S_COMPONENT,
     LABEL_K8S_COMPONENT_SANDBOX,
     LABEL_K8S_MANAGED_BY,
     LABEL_K8S_MANAGED_BY_ONYX,
     LABEL_SANDBOX_ID,
+    LABEL_SANDBOX_KIND,
     LABEL_TENANT_ID,
+    SANDBOX_KIND_HARNESS,
+    is_harness_resource,
 )
 from onyx.utils.logger import setup_logger
 
 _RECONNECT_INITIAL_SECONDS = 1.0
 _RECONNECT_MAX_SECONDS = 30.0
 _WATCH_TIMEOUT_SECONDS = 300
-# Connect deadline for the long-lived watch. It must opt out of the boot client's
-# short read deadline (an idle watch reads nothing for up to
-# `_WATCH_TIMEOUT_SECONDS`), but a connect deadline still lets a half-open
-# reconnect fail fast into the backoff loop.
 _WATCH_CONNECT_TIMEOUT_S = 15.0
+# Read deadline for the long-lived watch. An idle watch can read nothing until
+# the server ends it after `_WATCH_TIMEOUT_SECONDS`, so the deadline must be
+# longer than that. A connection that stays silent past it is half-open: the
+# read raises `ReadTimeoutError` and the loop reconnects and relists, instead of
+# blocking forever on a frozen cache.
+_WATCH_READ_TIMEOUT_S = _WATCH_TIMEOUT_SECONDS + 60.0
+# A healthy informer relists at least once per watch. A relist older than one
+# bounded watch plus a reconnect means the cache may be missing pods.
+_SYNC_STALE_AFTER_S = (
+    _WATCH_READ_TIMEOUT_S + _WATCH_CONNECT_TIMEOUT_S + _RECONNECT_MAX_SECONDS
+)
 
 _SANDBOX_POD_SELECTOR = ",".join(
     [
         f"{LABEL_K8S_COMPONENT}={LABEL_K8S_COMPONENT_SANDBOX}",
         f"{LABEL_K8S_MANAGED_BY}={LABEL_K8S_MANAGED_BY_ONYX}",
+        # Pods without it are leftover Craft sandboxes: no egress identity.
+        f"{LABEL_SANDBOX_KIND}={SANDBOX_KIND_HARNESS}",
     ]
 )
 
@@ -58,6 +74,8 @@ def _identity_from_pod(pod: client.V1Pod) -> SandboxIdentity | None:
     # Re-check managed-by even though the selector filters it, so loosening the
     # selector later can't enable label spoofing.
     if labels.get(LABEL_K8S_MANAGED_BY) != LABEL_K8S_MANAGED_BY_ONYX:
+        return None
+    if not is_harness_resource(labels):
         return None
     sandbox_id_raw = labels.get(LABEL_SANDBOX_ID)
     tenant_id = labels.get(LABEL_TENANT_ID)
@@ -98,6 +116,8 @@ class K8sInformerLookup(SandboxIPLookup):
         self._initial_sync_done = threading.Event()
         self._stop_event = threading.Event()
         self._synced = threading.Event()
+        # Monotonic time of the last successful list, which replaces the cache.
+        self._last_list_at = 0.0
 
         self._thread = threading.Thread(
             target=self._run, name="sandbox-proxy-informer", daemon=True
@@ -115,7 +135,10 @@ class K8sInformerLookup(SandboxIPLookup):
         return self._initial_sync_done.wait(timeout=timeout_seconds)
 
     def is_synced(self) -> bool:
-        return self._synced.is_set()
+        return (
+            self._synced.is_set()
+            and time.monotonic() - self._last_list_at <= _SYNC_STALE_AFTER_S
+        )
 
     def lookup(self, src_ip: str) -> SandboxIdentity | None:
         with self._cache_lock:
@@ -154,10 +177,6 @@ class K8sInformerLookup(SandboxIPLookup):
                     backoff,
                 )
             finally:
-                # The K8s API server closes the watch every
-                # _WATCH_TIMEOUT_SECONDS, returning the iterator cleanly. Clear
-                # here so /healthz reports not-ready during the reconnect
-                # window.
                 self._synced.clear()
 
             # Wait on the stop event so shutdown is prompt.
@@ -187,10 +206,10 @@ class K8sInformerLookup(SandboxIPLookup):
 
         with self._cache_lock:
             self._cache = new_cache
+        self._last_list_at = time.monotonic()
 
         logger.info("Informer initial sync: %d sandbox pods cached.", len(new_cache))
 
-        # Typed Optional by the client though K8s always sets it on a list.
         list_metadata = listing.metadata
         if list_metadata is None or not list_metadata.resource_version:
             raise RuntimeError(
@@ -208,7 +227,7 @@ class K8sInformerLookup(SandboxIPLookup):
                 label_selector=_SANDBOX_POD_SELECTOR,
                 resource_version=resource_version,
                 timeout_seconds=_WATCH_TIMEOUT_SECONDS,
-                _request_timeout=(_WATCH_CONNECT_TIMEOUT_S, None),
+                _request_timeout=(_WATCH_CONNECT_TIMEOUT_S, _WATCH_READ_TIMEOUT_S),
             )
             for event in stream:
                 if self._stop_event.is_set():
@@ -237,7 +256,6 @@ class K8sInformerLookup(SandboxIPLookup):
             return
 
         with self._cache_lock:
-            # Evict any prior IP for this pod (CNI reassigns on restart).
             stale_ips = [
                 cached_ip
                 for cached_ip, cached_identity in self._cache.items()

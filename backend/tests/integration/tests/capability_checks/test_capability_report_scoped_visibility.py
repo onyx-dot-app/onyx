@@ -146,8 +146,6 @@ def test_scoped_manager_sees_only_their_groups_pairings(
         groups=[],
         user_performing_action=manager,
     )
-    # POLL: the Slack connector is checkpoint-based and pairing rejects the
-    # manager's LOAD_STATE default at connector instantiation.
     in_group_connector = ConnectorManager.create(
         source=DocumentSource.SLACK,
         input_type=InputType.POLL,
@@ -172,12 +170,14 @@ def test_scoped_manager_sees_only_their_groups_pairings(
         connector_specific_config=_CONNECTOR_CONFIG,
         user_performing_action=admin_user,
     )
+    # The owner pairs first: another user may reuse a credential only with the
+    # bound settings of a pair that already uses it.
     CCPairManager.create(
         connector_id=in_group_connector.id,
         credential_id=credential.id,
         access_type=AccessType.PRIVATE,
         groups=[managed_group.id],
-        user_performing_action=admin_user,
+        user_performing_action=manager,
     )
     CCPairManager.create(
         connector_id=foreign_connector.id,
@@ -208,7 +208,6 @@ def test_scoped_manager_sees_only_their_groups_pairings(
     for connector_id in hidden_connector_ids:
         assert _get_report(credential.id, connector_id, manager) is None
 
-    # The per-source listing applies the same gate.
     response = client.get(
         _REPORTS_FOR_SOURCE_URL,
         params={"source": DocumentSource.SLACK.value},
@@ -292,7 +291,6 @@ def test_managed_pairing_is_readable_without_credential_visibility(
     error_code = credential_scope_response.json()["error_code"]
     assert error_code == "CREDENTIAL_NOT_FOUND"
 
-    # The per-source listing admits the managed pairing's row the same way.
     listing_response = client.get(
         _REPORTS_FOR_SOURCE_URL,
         params={"source": DocumentSource.SLACK.value},
@@ -350,12 +348,14 @@ def test_scoped_manager_cannot_trigger_foreign_pairings(
         connector_specific_config=_MOCK_CONFIG,
         user_performing_action=admin_user,
     )
+    # The owner pairs first: another user may reuse a credential only with the
+    # bound settings of a pair that already uses it.
     CCPairManager.create(
         connector_id=in_group_connector.id,
         credential_id=credential.id,
         access_type=AccessType.PRIVATE,
         groups=[managed_group.id],
-        user_performing_action=admin_user,
+        user_performing_action=manager,
     )
     CCPairManager.create(
         connector_id=foreign_connector.id,
@@ -365,9 +365,6 @@ def test_scoped_manager_cannot_trigger_foreign_pairings(
         user_performing_action=admin_user,
     )
 
-    # Under test and postcondition.
-    # Hidden pairings reject with the same shape as a nonexistent connector, and
-    # nothing gets marked RUNNING.
     for connector_id in (foreign_connector.id, orphan_connector.id):
         response = client.post(
             _check_url(credential.id),
@@ -378,7 +375,6 @@ def test_scoped_manager_cannot_trigger_foreign_pairings(
         assert response.json()["error_code"] == "CONNECTOR_NOT_FOUND"
         assert _get_report(credential.id, connector_id, admin_user) is None
 
-    # The manager's own group's pairing triggers normally.
     response = client.post(
         _check_url(credential.id),
         json={"connector_id": in_group_connector.id},

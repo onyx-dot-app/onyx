@@ -84,7 +84,6 @@ def create_port_attempt(
     document_id > resume_from_doc_id` — used when rescheduling a FAILED attempt.
     `up_to_doc_id` is the snapshot upper bound, carried across resumes.
     """
-    # clear ValueError on a bad scope, rather than a CHECK-violation IntegrityError
     _scope_where(cc_pair_id, port_user_id)
     attempt = PortAttempt(
         cc_pair_id=cc_pair_id,
@@ -243,6 +242,36 @@ def _reindex_port_scope(
     return cc_pair_ids, user_ids
 
 
+def connector_ports_complete(
+    db_session: Session, search_settings_id: int, cc_pair_ids: Collection[int]
+) -> bool:
+    """True once the latest port attempt of every cc_pair is SUCCESS. A cc_pair with
+    no attempt, or with an active, FAILED or PAUSED latest attempt, is not complete."""
+    if not cc_pair_ids:
+        return True
+    latest = _latest_port_status_by_cc_pair(db_session, search_settings_id, cc_pair_ids)
+    return all(
+        latest.get(cc_pair_id) == PortAttemptStatus.SUCCESS
+        for cc_pair_id in cc_pair_ids
+    )
+
+
+def reindex_finalizing(db_session: Session, future: SearchSettings | None) -> bool:
+    """The finalizing phase of a port-flow reindex: every connector's port is SUCCESS
+    and only the FUTURE index attempts still have to catch up on documents indexed
+    during the port. The indexing scheduler puts them first in this phase. INSTANT
+    swaps before the port, so it has no such phase."""
+    if (
+        future is None
+        or future.status != IndexModelStatus.FUTURE
+        or not future.use_port_flow
+        or future.switchover_type == SwitchoverType.INSTANT
+    ):
+        return False
+    cc_pair_ids, _ = _reindex_port_scope(db_session, future.id)
+    return connector_ports_complete(db_session, future.id, cc_pair_ids)
+
+
 class ReindexProgressCounts(BaseModel):
     """Combined connector + user-file port progress; buckets partition `total`."""
 
@@ -343,7 +372,6 @@ def get_reindex_error_rows(
 
     if user_ids:
         for user_id, email, status, error_msg in db_session.execute(
-            # User.email is mistyped by ty, breaking the select() overload match.
             select(  # ty: ignore[no-matching-overload]
                 PortAttempt.port_user_id,
                 User.email,
@@ -424,7 +452,6 @@ def port_backfill_has_pending_work(
     )
     if not in_scope_cc_pair_ids:
         return False
-    # Latest attempt per cc_pair in one DISTINCT ON pass (avoids an N+1 over cc_pairs).
     settled_cc_pairs = {
         cc_pair_id
         for cc_pair_id, status in _latest_port_status_by_cc_pair(
@@ -432,7 +459,6 @@ def port_backfill_has_pending_work(
         ).items()
         if status in _SETTLED_STATUSES
     }
-    # Pending if any in-scope cc_pair has no settled latest attempt (incl. none at all).
     return bool(set(in_scope_cc_pair_ids) - settled_cc_pairs)
 
 
@@ -640,6 +666,26 @@ def mark_port_in_progress(
         raise
 
 
+def fail_unstarted_port_attempt(
+    db_session: Session, port_attempt_id: int, error_msg: str
+) -> bool:
+    """Flip NOT_STARTED -> FAILED, returning True. Any other status is left alone, so
+    a duplicate task cannot fail an attempt that another worker already claimed."""
+    try:
+        attempt = _get_locked(db_session, port_attempt_id)
+        if attempt.status != PortAttemptStatus.NOT_STARTED:
+            db_session.rollback()
+            return False
+        attempt.status = PortAttemptStatus.FAILED
+        attempt.time_completed = func.now()
+        attempt.error_msg = error_msg
+        db_session.commit()
+        return True
+    except Exception:
+        db_session.rollback()
+        raise
+
+
 def commit_port_cursor(
     db_session: Session,
     port_attempt_id: int,
@@ -681,26 +727,12 @@ def touch_port_progress(db_session: Session, port_attempt_id: int) -> None:
         raise
 
 
-def mark_port_succeeded(db_session: Session, port_attempt_id: int) -> None:
-    _mark_terminal(db_session, port_attempt_id, PortAttemptStatus.SUCCESS)
-
-
-def mark_port_failed(
-    db_session: Session, port_attempt_id: int, error_msg: str | None = None
-) -> None:
-    _mark_terminal(db_session, port_attempt_id, PortAttemptStatus.FAILED, error_msg)
-
-
-def mark_port_canceled(db_session: Session, port_attempt_id: int) -> None:
-    _mark_terminal(db_session, port_attempt_id, PortAttemptStatus.CANCELED)
-
-
 def pause_port_attempt(db_session: Session, port_attempt_id: int) -> bool:
     """Flip a FAILED attempt to PAUSED (auto-pause); returns True if it flipped.
 
     Acts only while the status is still FAILED, so a resume or cancel that already moved
-    the row wins (no-op). Can't reuse mark_port_* here: those go through _mark_terminal,
-    which refuses to change an already-terminal row -- and FAILED is terminal, so it would
+    the row wins (no-op). Can't reuse mark_port_terminal here:
+    it refuses to change an already-terminal row -- and FAILED is terminal, so it would
     silently do nothing. Leaves last_processed_doc_id (resume cursor) and error_msg (shown
     to the operator) untouched."""
     try:
@@ -749,9 +781,6 @@ def resume_paused_port_attempt(
         return None
     try:
         locked = _get_locked(db_session, latest.id)
-        # Re-read latest under the lock: a resume that raced in already minted a newer
-        # attempt (the active-unique index alone wouldn't catch it once that sibling was
-        # canceled, e.g. by connector deletion, in the commit->insert window).
         current_latest = get_latest_port_attempt(
             db_session, cc_pair_id, search_settings_id, port_user_id=port_user_id
         )
@@ -762,7 +791,6 @@ def resume_paused_port_attempt(
         ):
             db_session.rollback()
             return None
-        # Refuse if this FUTURE is no longer the port target (superseded/promoted).
         target_id = port_target_settings_id(
             get_current_search_settings(db_session),
             get_secondary_search_settings(db_session),
@@ -782,7 +810,6 @@ def resume_paused_port_attempt(
         db_session.commit()
         return fresh
     except IntegrityError:
-        # concurrent resume already minted the active attempt
         db_session.rollback()
         return None
     except Exception:
@@ -815,12 +842,15 @@ def request_port_cancel(db_session: Session, port_attempt_id: int) -> None:
         raise
 
 
-def _mark_terminal(
+def mark_port_terminal(
     db_session: Session,
     port_attempt_id: int,
     status: PortAttemptStatus,
     error_msg: str | None = None,
 ) -> None:
+    if not status.is_terminal():
+        raise ValueError(f"Expected a terminal port status, got {status.value}")
+
     try:
         attempt = _get_locked(db_session, port_attempt_id)
         if attempt.status.is_resting():

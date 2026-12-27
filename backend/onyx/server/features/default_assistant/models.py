@@ -27,5 +27,15 @@ class DefaultAssistantUpdateRequest(BaseModel):
     )
     system_prompt: str | None = Field(
         default=None,
-        description="New system prompt (instructions). None resets to default, empty string is allowed.",
+        description=(
+            "Omit to keep the saved prompt. Null or the current built-in prompt "
+            "restores the default. An empty string is a valid override."
+        ),
     )
+
+
+class DefaultAssistantToolsUpdateRequest(BaseModel):
+    """Add or remove only the given tools, keeping the rest of the selection."""
+
+    tool_ids: list[int]
+    enabled: bool

@@ -1,10 +1,15 @@
+import type { FileUploadResponse } from "@onyx-ai/shared/api";
 import type { ManageAccessEntry } from "@/lib/connectors/accessType";
 import { mutate } from "swr";
 import { toast } from "@opal/layouts";
 import { createConnector, runConnector } from "@/lib/connector";
 import { createCredential, linkCredential } from "@/lib/credentials/svc";
-import { parseErrorDetail, type ErrorResponseBody } from "@/lib/fetcher";
-import type { FileUploadResponse } from "@/lib/fileConnector";
+import {
+  FetchError,
+  parseErrorDetail,
+  type ErrorResponseBody,
+} from "@/lib/fetcher";
+
 import { buildCCPairInfoUrl } from "@/lib/connectors/utils";
 import type { FileConfig, GoogleSitesConfig } from "@/lib/connectors/types";
 import { AccessType } from "@/lib/types";
@@ -14,9 +19,40 @@ import type {
   CredentialBindingCheckResponse,
 } from "@/lib/connectors/bindingGate";
 
-// ---------------------------------------------------------------------------
-// Indexing
-// ---------------------------------------------------------------------------
+/** POSTs `url`. Resolves to `null` once the server takes it, else to its error detail or `fallback`. */
+async function postForError(
+  url: string,
+  fallback: string
+): Promise<string | null> {
+  try {
+    const response = await fetch(url, { method: "POST" });
+    return response.ok ? null : await parseErrorDetail(response, fallback);
+  } catch {
+    return fallback;
+  }
+}
+
+/** Cancels one running or queued index attempt. Resolves to `null` or the error message. */
+export function cancelIndexAttempt(
+  indexAttemptId: number,
+  fallback: string
+): Promise<string | null> {
+  return postForError(
+    `/api/manage/admin/index-attempt/${indexAttemptId}/cancel`,
+    fallback
+  );
+}
+
+/** Starts a pair's first index attempt despite its failed checks. Resolves to `null` or the error message. */
+export function releaseIndexingHold(
+  ccPairId: number,
+  fallback: string
+): Promise<string | null> {
+  return postForError(
+    `/api/manage/admin/cc-pair/${ccPairId}/release-indexing-hold`,
+    fallback
+  );
+}
 
 export async function triggerIndexing(
   fromBeginning: boolean,
@@ -45,10 +81,54 @@ export async function triggerIndexing(
   }
 }
 
-// ---------------------------------------------------------------------------
-// File and Google Sites connectors: upload, create, link, run
-// ---------------------------------------------------------------------------
+/** Starts a permission sync on a perm-synced pair. Resolves to `null` or the error message. */
+export function triggerPermissionSync(
+  ccPairId: number,
+  fallback: string
+): Promise<string | null> {
+  return postForError(
+    `/api/manage/admin/cc-pair/${ccPairId}/sync-permissions`,
+    fallback
+  );
+}
 
+/** Asks for a prune of the pair, which removes indexed docs that the source no longer has. Resolves to `null` or the error message. */
+export function triggerPrune(
+  ccPairId: number,
+  fallback: string
+): Promise<string | null> {
+  return postForError(`/api/manage/admin/cc-pair/${ccPairId}/prune`, fallback);
+}
+
+/** A created connector's pair, `null` on a failed create. */
+export type CreatedConnector = { ccPairId: number | null } | null;
+
+/** A refused request, thrown for the caller to show. */
+function requestError(
+  action: string,
+  response: Response,
+  body: ErrorResponseBody
+): FetchError {
+  return new FetchError(`${action} - ${body.detail}`, response.status, body);
+}
+
+/**
+ * The id of the cc-pair a pairing or create call made: the backend answers
+ * with a `StatusResponse` whose `data` is that id. `null` when it is missing.
+ */
+export async function readCreatedCCPairId(
+  response: Response
+): Promise<number | null> {
+  const body: unknown = await response.json();
+  if (typeof body !== "object" || body === null || !("data" in body)) {
+    return null;
+  }
+  return typeof body.data === "number" ? body.data : null;
+}
+
+/** Uploads the files and creates a File connector for them. A refused upload,
+ * create or link throws a `FetchError` for the caller to show; a later
+ * failure is shown here and returns `null`. */
 export const submitFiles = async (
   selectedFiles: File[],
   name: string,
@@ -58,7 +138,7 @@ export const submitFiles = async (
   dataAccess?: number[],
   /** The manage groups with their roles; given, it replaces `groups`. */
   manageAccess?: ManageAccessEntry[]
-) => {
+): Promise<CreatedConnector> => {
   const formData = new FormData();
 
   selectedFiles.forEach((file) => {
@@ -72,15 +152,14 @@ export const submitFiles = async (
   const responseJson: Partial<FileUploadResponse> & ErrorResponseBody =
     await response.json();
   if (!response.ok) {
-    toast.error(`Unable to upload files - ${responseJson.detail}`);
-    return;
+    throw requestError("Unable to upload files", response, responseJson);
   }
 
   const filePaths = responseJson.file_paths as string[];
   const fileNames = responseJson.file_names as string[];
   const zipMetadataFileId = responseJson.zip_metadata_file_id as string | null;
 
-  const [connectorErrorMsg, connector] = await createConnector<FileConfig>({
+  const connector = await createConnector<FileConfig>({
     name: "FileConnector-" + Date.now(),
     source: ValidSources.File,
     input_type: "load_state",
@@ -95,10 +174,6 @@ export const submitFiles = async (
     access_type: access_type,
     groups: groups,
   });
-  if (connectorErrorMsg || !connector) {
-    toast.error(`Unable to create connector - ${connectorErrorMsg}`);
-    return;
-  }
 
   // Since there is no "real" credential associated with a file connector
   // we create a dummy one here so that we can associate the CC Pair with a
@@ -115,7 +190,7 @@ export const submitFiles = async (
   if (!createCredentialResponse.ok) {
     const errorMsg = await createCredentialResponse.text();
     toast.error(`Error creating credential for CC Pair - ${errorMsg}`);
-    return false;
+    return null;
   }
   const credentialId = (await createCredentialResponse.json()).id;
 
@@ -131,30 +206,33 @@ export const submitFiles = async (
     manageAccess
   );
   if (!credentialResponse.ok) {
-    const credentialResponseJson: ErrorResponseBody =
-      await credentialResponse.json();
-    toast.error(
-      `Unable to link connector to credential - ${credentialResponseJson.detail}`
+    throw requestError(
+      "Unable to link connector to credential",
+      credentialResponse,
+      await credentialResponse.json()
     );
-    return false;
   }
+  const ccPairId = await readCreatedCCPairId(credentialResponse);
 
   const runConnectorErrorMsg = await runConnector(connector.id, [0]);
   if (runConnectorErrorMsg) {
     toast.error(`Unable to run connector - ${runConnectorErrorMsg}`);
-    return false;
+    return null;
   }
 
   toast.success("Successfully uploaded files!");
-  return true;
+  return { ccPairId };
 };
 
+/** Uploads the site's zip and creates a Google Sites connector. A refused
+ * upload, create or link throws a `FetchError` for the caller to show; a later
+ * failure is shown here and returns `null`. */
 export const submitGoogleSite = async (
   selectedFiles: File[],
   base_url: string,
   refreshFreq: number,
   pruneFreq: number,
-  indexingStart: Date,
+  indexingStart: string | null,
   access_type: AccessType,
   groups: number[],
   name?: string,
@@ -162,7 +240,7 @@ export const submitGoogleSite = async (
   dataAccess?: number[],
   /** The manage groups with their roles; given, it replaces `groups`. */
   manageAccess?: ManageAccessEntry[]
-) => {
+): Promise<CreatedConnector> => {
   const uploadCreateAndTriggerConnector = async () => {
     const formData = new FormData();
 
@@ -180,8 +258,7 @@ export const submitGoogleSite = async (
     const responseJson: Partial<FileUploadResponse> & ErrorResponseBody =
       await response.json();
     if (!response.ok) {
-      toast.error(`Unable to upload files - ${responseJson.detail}`);
-      return false;
+      throw requestError("Unable to upload files", response, responseJson);
     }
 
     const filePaths = responseJson.file_paths;
@@ -189,7 +266,7 @@ export const submitGoogleSite = async (
       toast.error(
         "File upload was successful, but no file path was returned. Cannot create connector."
       );
-      return false;
+      return null;
     }
 
     const filePath = filePaths[0];
@@ -197,27 +274,22 @@ export const submitGoogleSite = async (
       toast.error(
         "File upload was successful, but file path is undefined. Cannot create connector."
       );
-      return false;
+      return null;
     }
 
-    const [connectorErrorMsg, connector] =
-      await createConnector<GoogleSitesConfig>({
-        name: name ? name : `GoogleSitesConnector-${base_url}`,
-        source: ValidSources.GoogleSites,
-        input_type: "load_state",
-        connector_specific_config: {
-          base_url: base_url,
-          zip_path: filePath,
-        },
-        access_type: access_type,
-        refresh_freq: refreshFreq,
-        prune_freq: pruneFreq,
-        indexing_start: indexingStart,
-      });
-    if (connectorErrorMsg || !connector) {
-      toast.error(`Unable to create connector - ${connectorErrorMsg}`);
-      return false;
-    }
+    const connector = await createConnector<GoogleSitesConfig>({
+      name: name ? name : `GoogleSitesConnector-${base_url}`,
+      source: ValidSources.GoogleSites,
+      input_type: "load_state",
+      connector_specific_config: {
+        base_url: base_url,
+        zip_path: filePath,
+      },
+      access_type: access_type,
+      refresh_freq: refreshFreq,
+      prune_freq: pruneFreq,
+      indexing_start: indexingStart,
+    });
 
     const credentialResponse = await linkCredential(
       connector.id,
@@ -231,34 +303,31 @@ export const submitGoogleSite = async (
       manageAccess
     );
     if (!credentialResponse.ok) {
-      const credentialResponseJson: ErrorResponseBody =
-        await credentialResponse.json();
-      toast.error(
-        `Unable to link connector to credential - ${credentialResponseJson.detail}`
+      throw requestError(
+        "Unable to link connector to credential",
+        credentialResponse,
+        await credentialResponse.json()
       );
-      return false;
     }
+    const ccPairId = await readCreatedCCPairId(credentialResponse);
 
     const runConnectorErrorMsg = await runConnector(connector.id, [0]);
     if (runConnectorErrorMsg) {
       toast.error(`Unable to run connector - ${runConnectorErrorMsg}`);
-      return false;
+      return null;
     }
     toast.success("Successfully created Google Site connector!");
-    return true;
+    return { ccPairId };
   };
 
   try {
     const response = await uploadCreateAndTriggerConnector();
     return response;
   } catch (e) {
-    return false;
+    if (e instanceof FetchError) throw e;
+    return null;
   }
 };
-
-// ---------------------------------------------------------------------------
-// OAuth
-// ---------------------------------------------------------------------------
 
 const OAUTH_REDIRECT_ERROR = "Unable to start OAuth";
 const OAUTH_REDIRECT_LOG_ERROR = "Failed to fetch OAuth redirect URL";
@@ -292,13 +361,12 @@ export async function getConnectorOauthRedirectUrl(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Credential binding
-// ---------------------------------------------------------------------------
-
 const BINDING_CHECK_ERROR = "Unable to check the credential";
 
-/** Checks the credential-bound fields of an unsaved form against a credential. */
+/**
+ * Checks the credential-bound fields of an unsaved form against a saved
+ * credential or the user's draft. Sends no credential values.
+ */
 export async function checkCredentialBinding(
   credentialId: number,
   request: CredentialBindingCheckRequest

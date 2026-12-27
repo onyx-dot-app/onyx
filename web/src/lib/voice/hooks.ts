@@ -1,26 +1,35 @@
-import useSWR from "swr";
-import { errorHandlingFetcher } from "@/lib/fetcher";
-import { SWR_KEYS } from "@/lib/swr-keys";
-import type { VoiceProviderView } from "@/lib/voice/types";
+"use client";
 
-export type { VoiceProviderView };
+import { useEffect, useState } from "react";
 
-/** Fetches and caches the list of configured voice providers. */
-export function useVoiceProviders() {
-  const { data, error, isLoading, mutate } = useSWR<VoiceProviderView[]>(
-    SWR_KEYS.voiceProviders,
-    errorHandlingFetcher,
-    {
-      revalidateOnFocus: false,
-      revalidateIfStale: false,
-      dedupingInterval: 60000,
-    }
-  );
+/**
+ * Whether the user has blocked this site's microphone in the browser. False
+ * while the browser has not asked yet: the first recording asks. False too
+ * when the browser cannot tell.
+ */
+export function useMicBlocked(): boolean {
+  const [blocked, setBlocked] = useState(false);
 
-  return {
-    providers: data ?? [],
-    isLoading,
-    error,
-    refresh: mutate,
-  };
+  useEffect(() => {
+    let status: PermissionStatus | null = null;
+    let stale = false;
+
+    // Some browsers do not know the "microphone" name and reject.
+    navigator.permissions
+      ?.query({ name: "microphone" as PermissionName })
+      .then((result) => {
+        if (stale) return;
+        status = result;
+        setBlocked(result.state === "denied");
+        result.onchange = () => setBlocked(result.state === "denied");
+      })
+      .catch(() => {});
+
+    return () => {
+      stale = true;
+      if (status) status.onchange = null;
+    };
+  }, []);
+
+  return blocked;
 }

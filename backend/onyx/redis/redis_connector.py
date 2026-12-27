@@ -1,13 +1,10 @@
 from onyx.redis.redis_connector_delete import RedisConnectorDelete
-from onyx.redis.redis_connector_doc_perm_sync import RedisConnectorPermissionSync
-from onyx.redis.redis_connector_ext_group_sync import RedisConnectorExternalGroupSync
 from onyx.redis.redis_connector_prune import RedisConnectorPrune
 from onyx.redis.redis_connector_stop import RedisConnectorStop
 from onyx.redis.redis_pool import get_redis_client
 from onyx.redis.tenant_redis_client import TenantRedisClient
 
 
-# TODO: reduce dependence on redis
 class RedisConnector:
     """Composes several classes to simplify interacting with a connector and its
     associated background tasks / associated redis interactions."""
@@ -22,12 +19,6 @@ class RedisConnector:
         self.stop = RedisConnectorStop(tenant_id, cc_pair_id, self.redis)
         self.prune = RedisConnectorPrune(tenant_id, cc_pair_id, self.redis)
         self.delete = RedisConnectorDelete(tenant_id, cc_pair_id, self.redis)
-        self.permissions = RedisConnectorPermissionSync(
-            tenant_id, cc_pair_id, self.redis
-        )
-        self.external_group_sync = RedisConnectorExternalGroupSync(
-            tenant_id, cc_pair_id, self.redis
-        )
 
     @staticmethod
     def get_id_from_fence_key(key: str) -> str | None:
@@ -67,18 +58,9 @@ class RedisConnector:
         Returns:
             str | None: The extracted object ID if the task ID is in the correct format, otherwise None.
         """
-        # example: task_id=documentset_1_cbfdc96a-80ca-4312-a242-0bb68da3c1dc
         parts = task_id.split("_")
         if len(parts) != 3:
             return None
 
         object_id = parts[1]
         return object_id
-
-    def db_lock_key(self, search_settings_id: int) -> str:
-        """
-        Key for the db lock for an indexing attempt.
-        Prevents multiple modifications to the current indexing attempt row
-        from multiple docfetching/docprocessing tasks.
-        """
-        return f"da_lock:indexing:db_{self.cc_pair_id}/{search_settings_id}"

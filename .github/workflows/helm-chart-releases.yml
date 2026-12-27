@@ -13,19 +13,32 @@ name: Release Onyx Helm Charts
 # cannot delta them and stored each republish in full, which every clone of this
 # repo pays for. Release assets have no such cost and every step below skips
 # versions that are already published, so a re-run is a no-op.
+#
+# Two sources:
+#   - main: the chart on main, with its Chart.yaml version and the newest stable
+#     Onyx tag as appVersion.
+#   - an Onyx release tag vX.Y.Z (v6.0.0 and later): after the tag's images are
+#     built, chart X.Y.Z with appVersion vX.Y.Z, from the chart at that tag. Its
+#     default install runs exactly that release.
 on:
   push:
     branches:
       - main
     paths:
       - "deployment/helm/charts/**"
+  # Runs the workflow file on main, so release branches need no copy of it.
+  # Only tag pushes of this repository publish (see the source job).
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: ["Build and Push Docker Images on Tag"]
+    types: [completed]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Onyx release tag (vX.Y.Z, v6.0.0 or later) to publish a chart for. Empty publishes the chart on main."
+        required: false
+        type: string
 
-permissions: read-all
-
-concurrency:
-  group: helm-chart-releases
-  cancel-in-progress: false
+permissions: {}
 
 env:
   # `onyx-cnpg-crds` is intentionally not published. The parent chart consumes
@@ -37,7 +50,78 @@ env:
   OCI_REPOSITORY: oci://ghcr.io/onyx-dot-app/charts
 
 jobs:
+  source:
+    if: >-
+      github.event_name != 'workflow_run'
+      || (github.event.workflow_run.event == 'push'
+          && github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.head_repository.full_name == github.repository)
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      publish: ${{ steps.select.outputs.publish }}
+      ref: ${{ steps.select.outputs.ref }}
+      release_version: ${{ steps.select.outputs.release_version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Select the chart source
+        id: select
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_TAG: ${{ github.event.workflow_run.head_branch }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+          MAIN_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          case "${EVENT_NAME}" in
+            workflow_run) tag="${RUN_TAG}" ;;
+            workflow_dispatch) tag="${INPUT_TAG}" ;;
+            *) tag="" ;;
+          esac
+          if [ -z "${tag}" ]; then
+            {
+              echo "publish=true"
+              echo "ref=${MAIN_SHA}"
+              echo "release_version="
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          version="$(.github/scripts/chart-release-version.sh "${tag}")"
+          if [ -z "${version}" ]; then
+            if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+              echo "::error::${tag} publishes no chart: it must be a stable tag v6.0.0 or later"
+              exit 1
+            fi
+            echo "${tag} publishes no chart"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! .github/scripts/onyx-images-published.sh "${tag}"; then
+            echo "::error::${tag} has no published backend, web-server or model-server image. A chart for it would not start."
+            exit 1
+          fi
+          {
+            echo "publish=true"
+            echo "ref=refs/tags/${tag}"
+            echo "release_version=${version}"
+          } >> "$GITHUB_OUTPUT"
+
   release:
+    needs: source
+    if: needs.source.outputs.publish == 'true'
+    # Job-level, so tag builds that publish no chart never wait here. Without
+    # queue, a newer pending run replaces an older one and its chart is lost.
+    concurrency:
+      group: helm-chart-releases
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: write # create the release/tag and push index.yaml to gh-pages
       packages: write # push the chart to ghcr.io
@@ -49,8 +133,23 @@ jobs:
         with:
           # chart-releaser needs full history to resolve the release commit.
           fetch-depth: 0
+          # chart-app-version.sh reads the Onyx release tags.
+          fetch-tags: true
           # cr authenticates with CR_TOKEN, not the git credential helper.
           persist-credentials: false
+          ref: ${{ needs.source.outputs.ref }}
+
+      # A release chart has no appVersion fallback for a moving image tag: its
+      # default install must run its own release.
+      - name: Check the release chart pins its Onyx version
+        if: needs.source.outputs.release_version != ''
+        run: |
+          set -euo pipefail
+          default="$(yq '.global.version // ""' "${CHART_DIR}/values.yaml")"
+          if [ -n "${default}" ]; then
+            echo "::error::${CHART_DIR}/values.yaml sets global.version to \"${default}\". A release chart needs it empty, so that it uses the chart appVersion."
+            exit 1
+          fi
 
       # `cr index` commits index.yaml in a gh-pages worktree. The worktree
       # shares this repository config, and chart-releaser-action has no input
@@ -73,18 +172,33 @@ jobs:
           helm repo add cloudnative-pg https://cloudnative-pg.github.io/charts
           helm repo add ot-container-kit https://ot-container-kit.github.io/helm-charts
           helm repo add minio https://charts.min.io/
-          helm repo add code-interpreter https://onyx-dot-app.github.io/python-sandbox/
           helm repo update
 
       # Packaged here rather than by chart-releaser so the release, the
       # index.yaml entry and the OCI artifact all ship the same bytes.
       - name: Package chart
         id: package
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: ${{ needs.source.outputs.release_version }}
         run: |
           set -euo pipefail
           helm dependency build "${CHART_DIR}"
           mkdir -p "${PACKAGE_DIR}"
-          helm package "${CHART_DIR}" --destination "${PACKAGE_DIR}"
+          # appVersion is the Onyx release that a default install runs (the
+          # default global.version is empty): the release tag, or for main the
+          # newest stable tag. The Firecracker image tags follow it.
+          if [ -n "${RELEASE_VERSION}" ]; then
+            app_version="v${RELEASE_VERSION}"
+            echo "appVersion ${app_version}, chart ${RELEASE_VERSION}"
+            helm package "${CHART_DIR}" --app-version "${app_version}" \
+              --version "${RELEASE_VERSION}" --destination "${PACKAGE_DIR}"
+          else
+            app_version="$(.github/scripts/chart-app-version.sh --require-images)"
+            echo "appVersion ${app_version}"
+            helm package "${CHART_DIR}" --app-version "${app_version}" \
+              --destination "${PACKAGE_DIR}"
+          fi
 
           # Derive the version from the artifact helm just wrote rather than by
           # parsing Chart.yaml, so the release, the index entry and the OCI tag
@@ -93,6 +207,18 @@ jobs:
           [ -n "$package" ] || { echo "helm package produced no tarball" >&2; exit 1; }
           version="$(basename "$package" .tgz)"
           version="${version#onyx-}"
+
+          # A re-run after a newer Onyx tag would stamp another appVersion
+          # under the same chart version. Reuse the released tarball so the
+          # remaining publish steps (index, GHCR) ship the same bytes.
+          release="helm/onyx-${version}"
+          if gh release view "${release}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            rm -f "${package}"
+            gh release download "${release}" --repo "${GITHUB_REPOSITORY}" \
+              --pattern "onyx-${version}.tgz" --dir "${PACKAGE_DIR}"
+            [ -f "${package}" ] || { echo "${release} has no onyx-${version}.tgz asset" >&2; exit 1; }
+            echo "Reusing the ${release} tarball"
+          fi
 
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "package=${package}" >> "$GITHUB_OUTPUT"

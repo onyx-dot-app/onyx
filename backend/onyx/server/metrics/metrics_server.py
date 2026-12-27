@@ -15,6 +15,7 @@ Usage:
 
 import os
 import socket
+import socketserver
 import threading
 from socketserver import ThreadingMixIn
 from typing import Any, cast
@@ -38,6 +39,7 @@ _DEFAULT_PORTS: dict[str, int] = {
     "light": 9095,
     "primary": 9097,
     "scheduled_tasks": 9098,
+    "docconversion": 9099,
 }
 
 # Tried in order. The IPv6 wildcard is dual-stack (see _DualStackWSGIServer) and
@@ -86,7 +88,14 @@ class _DualStackWSGIServer(ThreadingMixIn, WSGIServer):
                     "listener will serve IPv6 scrapes only.",
                     e,
                 )
-        super().server_bind()
+        # HTTPServer.server_bind names the server with socket.getfqdn, a
+        # reverse DNS lookup that can block worker startup for the resolver
+        # timeout. The name only fills SERVER_NAME, which /metrics ignores.
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = str(host)
+        self.server_port = port
+        self.setup_environ()
 
 
 def _format_endpoint(addr: str, port: int) -> str:
@@ -102,8 +111,6 @@ def _start_wsgi_server(addr: str, port: int) -> WSGIServer:
         addr, port, type=socket.SOCK_STREAM, flags=socket.AI_PASSIVE
     )
     if not infos:
-        # Every failure in here has to surface as OSError, or the caller skips
-        # its fallback to the next candidate.
         raise OSError(f"getaddrinfo returned no results for {addr!r}")
     family, _, _, _, sockaddr = infos[0]
 

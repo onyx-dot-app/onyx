@@ -1,0 +1,34 @@
+@reference "#reference.css";
+
+.opal-input-currency .opal-input-segment {
+  text-align: start;
+}
+
+.opal-input-currency-amount {
+  @apply flex items-center;
+  direction: ltr;
+}
+
+.opal-input-currency-mark {
+  @apply font-main-ui-mono text-text-02;
+}
+
+.opal-input[data-variant="disabled"] .opal-input-currency-mark {
+  @apply text-text-01;
+}
+
+.opal-input-currency-amount .opal-input-segment:not(:last-child) {
+  margin-inline-end: -4px;
+}
+
+.opal-input-currency-suffix {
+  @apply flex flex-1 justify-end;
+}
+
+/* Clicks on the placeholder reach the chrome, which focuses the whole
+   segment; the hidden fraction segment under it must not take them. */
+.opal-input-currency
+  .opal-input-segmented-content[data-placeholder-shown]
+  .opal-input-segment {
+  pointer-events: none;
+}

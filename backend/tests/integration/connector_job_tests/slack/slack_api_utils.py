@@ -17,6 +17,7 @@ from slack_sdk.errors import SlackApiError
 from slack_sdk.http_retry import RateLimitErrorRetryHandler
 from slack_sdk.web import SlackResponse
 
+from onyx.connectors.slack.connector import build_slack_doc_id
 from onyx.connectors.slack.models import ChannelType, MessageType
 
 _SLACK_LIMIT = 900
@@ -27,7 +28,6 @@ _RATE_LIMIT_MAX_RETRIES = 7
 _LEGACY_TEST_CHANNEL_PREFIXES = ("public_channel-", "private_channel-")
 # Older than any test run can last, so a sweep never archives a channel in use.
 _SWEEP_MIN_CHANNEL_AGE_SECONDS = 60 * 60
-# conversations.archive allows about 20 calls per minute.
 _SWEEP_MAX_CHANNELS = 100
 
 
@@ -259,11 +259,15 @@ class SlackManager:
     @staticmethod
     def add_message_to_channel(
         slack_client: WebClient, channel: ChannelType, message: str
-    ) -> None:
+    ) -> str:
+        """Returns the id of the Onyx document that indexing makes from the message."""
         channel_id = _get_slack_channel_id(channel)
-        slack_client.chat_postMessage(
+        response = slack_client.chat_postMessage(
             channel=channel_id,
             text=message,
+        )
+        return build_slack_doc_id(
+            channel_id=channel_id, thread_ts=cast(str, response["ts"])
         )
 
     @staticmethod

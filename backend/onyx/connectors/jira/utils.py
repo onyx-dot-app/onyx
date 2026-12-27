@@ -12,13 +12,17 @@ PROJECT_URL_PAT = "projects"
 JIRA_SERVER_API_VERSION = os.environ.get("JIRA_SERVER_API_VERSION") or "2"
 JIRA_CLOUD_API_VERSION = os.environ.get("JIRA_CLOUD_API_VERSION") or "3"
 
-# Permission sync reads who holds this permission in each project.
 BROWSE_PROJECTS_PERMISSION = "BROWSE_PROJECTS"
 HOLDER_TYPE_ANYONE = "anyone"
 HOLDER_TYPE_APPLICATION_ROLE = "applicationRole"
 HOLDER_TYPE_USER = "user"
 HOLDER_TYPE_PROJECT_ROLE = "projectRole"
 HOLDER_TYPE_GROUP = "group"
+
+HOLDER_TYPE_REPORTER = "reporter"
+HOLDER_TYPE_ASSIGNEE = "assignee"
+HOLDER_TYPE_USER_CUSTOM_FIELD = "userCustomField"
+HOLDER_TYPE_GROUP_CUSTOM_FIELD = "groupCustomField"
 
 SUPPORTED_STATIC_HOLDER_TYPES = {
     HOLDER_TYPE_ANYONE,
@@ -27,6 +31,17 @@ SUPPORTED_STATIC_HOLDER_TYPES = {
     HOLDER_TYPE_PROJECT_ROLE,
     HOLDER_TYPE_GROUP,
 }
+
+# Grants that Jira evaluates per issue: the users or groups in a field of each
+# issue can browse that issue.
+ISSUE_FIELD_HOLDER_TYPES = {
+    HOLDER_TYPE_REPORTER,
+    HOLDER_TYPE_ASSIGNEE,
+    HOLDER_TYPE_USER_CUSTOM_FIELD,
+    HOLDER_TYPE_GROUP_CUSTOM_FIELD,
+}
+
+MAPPABLE_HOLDER_TYPES = SUPPORTED_STATIC_HOLDER_TYPES | ISSUE_FIELD_HOLDER_TYPES
 
 # Jira DC/Server returns project-role actors flat with this `type` discriminator;
 # Jira Cloud v3 instead wraps them in nested `actorGroup` / `actorUser` objects.
@@ -113,7 +128,6 @@ def extract_jira_project(url: str) -> tuple[str, str]:
     parsed_url = urlparse(url)
     jira_base = parsed_url.scheme + "://" + parsed_url.netloc
 
-    # Split the path by '/' and find the position of 'projects' to get the project name
     split_path = parsed_url.path.split("/")
     if PROJECT_URL_PAT in split_path:
         project_pos = split_path.index(PROJECT_URL_PAT)

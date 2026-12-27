@@ -77,23 +77,17 @@ class MockConnector(CheckpointedConnectorWithPermSync[MockConnectorCheckpoint]):
         if self.connector_yields is None:
             raise ValueError("No connector yields configured")
 
-        # Save the checkpoint to the mock server
         self._save_checkpoint(checkpoint)
 
         yield_index = self.current_yield_index
         self.current_yield_index += 1
         current_yield = self.connector_yields[yield_index]
 
-        # If the current yield has an unhandled exception, raise it
-        # This is used to simulate an unhandled failure in the connector.
         if current_yield.unhandled_exception:
             raise RuntimeError(current_yield.unhandled_exception)
 
-        # yield all documents
         for document in current_yield.documents:
-            # If permissions are requested and not already set, add mock permissions
             if include_permissions and document.external_access is None:
-                # Add mock permissions - make documents accessible to specific users/groups
                 document.external_access = ExternalAccess(
                     external_user_emails=EXTERNAL_USER_EMAILS,
                     external_user_group_ids=EXTERNAL_USER_GROUP_IDS,

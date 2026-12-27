@@ -4,7 +4,6 @@ import { resolve } from "path";
 export default defineConfig(({ mode }) => {
   const isSelfHosted = mode === "self-hosted";
 
-  // Load env file based on mode
   const env = loadEnv(mode, process.cwd(), "");
 
   return {

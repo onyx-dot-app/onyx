@@ -1,5 +1,5 @@
 """The Microsoft credential family: one Entra app registration shared by
-SharePoint, OneDrive, Outlook, and Teams.
+SharePoint, OneDrive, Outlook, Teams, and Azure Data Lake Storage.
 
 Each source prefixes the same credential keys (``sp_client_id``,
 ``teams_client_id``, ...), so a codec maps its prefix to the family fields. The
@@ -31,14 +31,12 @@ class MicrosoftCredential(FamilyCredential):
     client_id: str
     directory_id: str
     client_secret: str | None = None
-    # Base64 PFX data and its password, for certificate authentication.
     private_key: str | None = None
     certificate_password: str | None = None
     # "client_secret" or "certificate"; the connectors parse and validate it.
     authentication_method: str | None = None
 
 
-# The fields every source stores under its own prefix.
 _PREFIXED_FIELDS = (
     "client_id",
     "directory_id",
@@ -50,11 +48,20 @@ SHAREPOINT_KEY_PREFIX = "sp"
 ONEDRIVE_KEY_PREFIX = "onedrive"
 OUTLOOK_KEY_PREFIX = "outlook"
 TEAMS_KEY_PREFIX = "teams"
+AZURE_DATALAKE_KEY_PREFIX = "adls"
 _KEY_PREFIXES = (
     SHAREPOINT_KEY_PREFIX,
     ONEDRIVE_KEY_PREFIX,
     OUTLOOK_KEY_PREFIX,
     TEAMS_KEY_PREFIX,
+    AZURE_DATALAKE_KEY_PREFIX,
+)
+# Azure Data Lake's storage-account key: not an app registration, so a
+# credential that uses it stays in the Azure Data Lake shape.
+ACCOUNT_KEY_AUTHENTICATION_METHOD = "account_key"
+_ACCOUNT_KEY_FIELDS = (
+    f"{AZURE_DATALAKE_KEY_PREFIX}_account_name",
+    f"{AZURE_DATALAKE_KEY_PREFIX}_account_key",
 )
 
 
@@ -66,6 +73,12 @@ class MicrosoftCredentialCodec(FamilyCredentialCodec[MicrosoftCredential]):
         self._key_prefix = key_prefix
 
     def to_family(self, source_json: dict[str, Any]) -> MicrosoftCredential:
+        # The family keeps unknown keys and hands them to every Microsoft
+        # source, so a storage account key must not ride along.
+        if account_keys := [key for key in _ACCOUNT_KEY_FIELDS if source_json.get(key)]:
+            raise ValueError(
+                f"An app registration credential cannot hold {', '.join(account_keys)}."
+            )
         # Another source's key would override the mapped value when the
         # credential is used by that source.
         foreign_keys = sorted(
@@ -80,7 +93,6 @@ class MicrosoftCredentialCodec(FamilyCredentialCodec[MicrosoftCredential]):
                 f"Keys of another Microsoft source: {', '.join(foreign_keys)}."
             )
         prefixed_keys = {f"{self._key_prefix}_{field}" for field in _PREFIXED_FIELDS}
-        # OneDrive also reads a prefixed authentication method.
         authentication_method = source_json.get(
             _AUTHENTICATION_METHOD_KEY,
             source_json.get(_ONEDRIVE_AUTHENTICATION_METHOD_KEY),
@@ -103,7 +115,6 @@ class MicrosoftCredentialCodec(FamilyCredentialCodec[MicrosoftCredential]):
         )
 
     def from_family(self, family_credential: MicrosoftCredential) -> dict[str, Any]:
-        # Absent stays absent: the connectors read these keys with .get().
         values = family_credential.model_dump(exclude_none=True)
         authentication_method = values.pop("authentication_method", None)
         source_json = {
@@ -117,3 +128,11 @@ class MicrosoftCredentialCodec(FamilyCredentialCodec[MicrosoftCredential]):
             if self._key_prefix == ONEDRIVE_KEY_PREFIX:
                 source_json[_ONEDRIVE_AUTHENTICATION_METHOD_KEY] = authentication_method
         return source_json
+
+
+class AzureDataLakeCredentialCodec(MicrosoftCredentialCodec):
+    def stores_in_family(self, source_json: dict[str, Any]) -> bool:
+        return (
+            source_json.get(_AUTHENTICATION_METHOD_KEY)
+            != ACCOUNT_KEY_AUTHENTICATION_METHOD
+        )

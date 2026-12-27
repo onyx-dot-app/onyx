@@ -6,7 +6,7 @@ from typing import Any
 import requests
 
 from onyx.configs.constants import DocumentSource
-from onyx.connectors.capability_checks.draft_runs import DraftCheckStateKind
+from onyx.connectors.capability_checks.models import DraftCheckStateKind
 from onyx.db.enums import AccessType
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
@@ -29,15 +29,13 @@ def _plan(user: DATestUser, body: dict[str, Any]) -> requests.Response:
 def test_source_without_named_checks_plans_the_fallback_check(
     admin_user: DATestUser,
 ) -> None:
-    # Under test: no credential, no form values.
-    response = _plan(admin_user, {"source": DocumentSource.GITHUB.value})
+    response = _plan(admin_user, {"source": DocumentSource.BITBUCKET.value})
 
-    # Postcondition: the one fallback check, waiting for a complete config.
     response.raise_for_status()
     plan = response.json()
-    assert plan["source"] == DocumentSource.GITHUB.value
+    assert plan["source"] == DocumentSource.BITBUCKET.value
     assert [check["check_id"] for check in plan["checks"]] == [
-        "github_connector_settings"
+        "bitbucket_connector_settings"
     ]
     fallback = plan["checks"][0]
     assert fallback["required"] is True
@@ -48,7 +46,6 @@ def test_source_without_named_checks_plans_the_fallback_check(
 def test_named_checks_plan_with_their_required_flags(
     admin_user: DATestUser,
 ) -> None:
-    # Under test.
     response = _plan(
         admin_user,
         {
@@ -58,8 +55,6 @@ def test_named_checks_plan_with_their_required_flags(
         },
     )
 
-    # Postcondition: named checks replace the fallback, some of them optional,
-    # and none has run.
     response.raise_for_status()
     checks = response.json()["checks"]
     check_ids = [check["check_id"] for check in checks]
@@ -73,7 +68,6 @@ def test_named_checks_plan_with_their_required_flags(
 def test_form_errors_come_back_without_starting_a_run(
     admin_user: DATestUser,
 ) -> None:
-    # Under test: a value of the wrong type and a field the config lacks.
     response = _plan(
         admin_user,
         {
@@ -82,7 +76,6 @@ def test_form_errors_come_back_without_starting_a_run(
         },
     )
 
-    # Postcondition.
     response.raise_for_status()
     plan = response.json()
     assert "is_cloud" in plan["form_errors"]
@@ -90,8 +83,6 @@ def test_form_errors_come_back_without_starting_a_run(
 
 
 def test_basic_user_cannot_plan(basic_user: DATestUser) -> None:
-    # Under test.
     response = _plan(basic_user, {"source": DocumentSource.GITHUB.value})
 
-    # Postcondition.
     assert response.status_code == 403

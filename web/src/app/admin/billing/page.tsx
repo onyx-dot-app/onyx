@@ -1,29 +1,25 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
+import { useNavigation, useSearchParams } from "@opal/navigation";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { mutate } from "swr";
-import { SettingsLayouts, toast } from "@opal/layouts";
-import { Section } from "@/layouts/general-layouts";
-import Text from "@/refresh-components/texts/Text";
+import { SettingsLayouts, toast, Section } from "@opal/layouts";
 import { SvgArrowUpCircle, SvgWallet } from "@opal/icons";
 import type { IconProps } from "@opal/types";
 import {
   useBillingInformation,
   useLicense,
-  BillingInformation,
   hasActiveSubscription,
+  canRenewSubscription,
   claimLicense,
-  endTrial,
-  PaymentMethodRequiredError,
-  createCustomerPortalSession,
-  StripePortalFlowType,
+  createCheckoutSession,
+  mayResubscribe,
 } from "@/lib/billing";
 import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { useUser } from "@/providers/UserProvider";
-import { LinkButton, MessageCard } from "@opal/components";
+import { Presence, LinkButton, MessageCard, Text } from "@opal/components";
 
 import PlansView from "./PlansView";
 import CheckoutView from "./CheckoutView";
@@ -32,12 +28,7 @@ import DowngradeToCommunityLink from "@/app/admin/billing/DowngradeToCommunityLi
 import LicenseActivationCard from "./LicenseActivationCard";
 import "./billing.css";
 
-// sessionStorage key: value is a unix-ms expiry timestamp
 const BILLING_ACTIVATING_KEY = "billing_license_activating_until";
-
-// ----------------------------------------------------------------------------
-// Types
-// ----------------------------------------------------------------------------
 
 type BillingView = "plans" | "details" | "checkout" | null;
 
@@ -46,10 +37,6 @@ interface ViewConfig {
   title: string;
   showBackButton: boolean;
 }
-
-// ----------------------------------------------------------------------------
-// FooterLinks (inlined)
-// ----------------------------------------------------------------------------
 
 const SUPPORT_EMAIL = "support@onyx.app";
 
@@ -75,7 +62,7 @@ function FooterLinks({
     <Section flexDirection="row" justifyContent="center" gap={4} height="auto">
       {onActivateLicense && !hideLicenseLink && (
         <>
-          <Text secondaryBody text03>
+          <Text font="secondary-body" color="text-03">
             {t("footer.licenseKeyPrompt.label")}
           </Text>
           <LinkButton onClick={onActivateLicense} external={false}>
@@ -91,24 +78,17 @@ function FooterLinks({
   );
 }
 
-// ----------------------------------------------------------------------------
-// BillingPage
-// ----------------------------------------------------------------------------
-
 export default function BillingPage() {
   const t = useTranslations("admin.billing");
-  const router = useRouter();
+  const navigation = useNavigation();
   const searchParams = useSearchParams();
   // Start with null view to prevent flash - will be set once data loads
   const [view, setView] = useState<BillingView | null>(null);
   const [showLicenseActivationInput, setShowLicenseActivationInput] =
     useState(false);
   const [licenseCardAutoOpened, setLicenseCardAutoOpened] = useState(false);
-  const [viewChangeId, setViewChangeId] = useState(0);
-  const [transitionType, setTransitionType] = useState<
-    "expand" | "collapse" | "fade"
-  >("fade");
   const [isActivating, setIsActivating] = useState<boolean>(false);
+  const [isClaimingLicense, setIsClaimingLicense] = useState<boolean>(false);
 
   const {
     data: billingData,
@@ -123,16 +103,15 @@ export default function BillingPage() {
   } = useLicense();
 
   const isLoading = billingLoading || licenseLoading;
-  const hasSubscription = billingData && hasActiveSubscription(billingData);
-  const billing = hasSubscription ? (billingData as BillingInformation) : null;
+  const billing =
+    billingData && hasActiveSubscription(billingData) ? billingData : null;
+  const hasSubscription = billing !== null;
   const isSelfHosted = !NEXT_PUBLIC_CLOUD_ENABLED;
 
   const hasManualLicense = licenseData?.source === "manual_upload";
 
-  // Air-gapped: billing endpoint is unreachable (manual license + connectivity error)
   const isAirGapped = !!(hasManualLicense && billingError);
 
-  // Stripe error: auto-fetched license but billing endpoint is unreachable
   const hasStripeError = !!(
     isSelfHosted &&
     licenseData?.has_license &&
@@ -143,6 +122,23 @@ export default function BillingPage() {
   // Manual license without active Stripe subscription
   // Stripe-dependent actions (manage plan, update seats) won't work
   const isManualLicenseOnly = !!(hasManualLicense && !hasSubscription);
+
+  const canRenew = canRenewSubscription(licenseData, billing);
+  const canResubscribe =
+    !isSelfHosted &&
+    !hasSubscription &&
+    billingData !== undefined &&
+    mayResubscribe(billingData);
+
+  // A renewed license can arrive while the checkout form is open.
+  useEffect(() => {
+    if (view === "checkout" && !canRenew) setView("details");
+  }, [view, canRenew]);
+
+  const changeView = (newView: "plans" | "details" | "checkout") => {
+    if (newView === view) return;
+    setView(newView);
+  };
 
   // Set initial view based on subscription status (only once when data first loads)
   useEffect(() => {
@@ -170,7 +166,6 @@ export default function BillingPage() {
     }
   }, []);
 
-  // Show license activation card when there's a Stripe error
   useEffect(() => {
     if (hasStripeError && !showLicenseActivationInput) {
       setLicenseCardAutoOpened(true);
@@ -178,17 +173,25 @@ export default function BillingPage() {
     }
   }, [hasStripeError, showLicenseActivationInput]);
 
-  // Handle return from checkout or customer portal
+  // The return flow removes its own parameters from the URL, which runs its
+  // effect again. Only a page that is gone stops the flow.
+  const unmountedRef = useRef(false);
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+    };
+  }, []);
+
   useEffect(() => {
     const sessionId = searchParams.get("session_id");
     const portalReturn = searchParams.get("portal_return");
-    const retryUpgrade = searchParams.get("retry_upgrade") === "1";
 
     if (!sessionId && !portalReturn) return;
 
-    router.replace("/admin/billing", { scroll: false });
+    navigation.go("/admin/billing", { replace: true, scroll: false });
 
-    let cancelled = false;
+    const isCancelled = () => unmountedRef.current;
 
     const handleBillingReturn = async () => {
       if (!NEXT_PUBLIC_CLOUD_ENABLED) {
@@ -197,17 +200,17 @@ export default function BillingPage() {
         // (redirect and webhook fire nearly simultaneously).
         let lastError: Error | null = null;
         for (let attempt = 0; attempt < 3; attempt++) {
-          if (cancelled) return;
+          if (isCancelled()) return;
           try {
             // After checkout, exchange session_id for license; after portal, re-sync license
             await claimLicense(sessionId ?? undefined);
-            if (cancelled) return;
-            refreshLicense();
+            if (isCancelled()) return;
+            // A refresh that fails is not a claim that failed.
+            await refreshLicense().catch(() => undefined);
             // Refresh settings so EE-gated UI (e.g. sidebar) updates immediately.
-            router.refresh();
+            navigation.refresh();
             mutate(SWR_KEYS.settings);
             mutate(SWR_KEYS.enterpriseSettings);
-            // Navigate to billing details now that the license is active
             changeView("details");
             lastError = null;
             break;
@@ -218,66 +221,30 @@ export default function BillingPage() {
             }
           }
         }
-        if (cancelled) return;
+        if (isCancelled()) return;
         if (lastError) {
           console.error(
             "Failed to sync license after billing return:",
             lastError
           );
-          // Show an activating banner on the plans view and keep retrying in the background.
+          // Show an activating banner and keep retrying in the background.
           sessionStorage.setItem(
             BILLING_ACTIVATING_KEY,
             String(Date.now() + 120_000)
           );
           setIsActivating(true);
-          changeView("plans");
         }
       }
-      if (!cancelled) refreshBilling();
-
-      // Auto-retry the trial upgrade if the user just came back from the
-      // add-payment-method portal flow. This avoids making them click
-      // "Upgrade now" a second time once their card is on file.
-      if (!cancelled && retryUpgrade && NEXT_PUBLIC_CLOUD_ENABLED) {
-        try {
-          await endTrial();
-          if (!cancelled) {
-            refreshBilling();
-            router.refresh();
-            mutate(SWR_KEYS.settings);
-            mutate(SWR_KEYS.enterpriseSettings);
-          }
-        } catch (err) {
-          if (err instanceof PaymentMethodRequiredError) {
-            // Card add was abandoned or failed verification — bounce them
-            // back to the same flow so they can complete it.
-            try {
-              const response = await createCustomerPortalSession({
-                return_url: `${window.location.origin}/admin/billing?portal_return=true&retry_upgrade=1`,
-                flow_type: StripePortalFlowType.PAYMENT_METHOD_UPDATE,
-              });
-              if (response.stripe_customer_portal_url) {
-                window.location.href = response.stripe_customer_portal_url;
-              }
-            } catch (portalErr) {
-              console.error("Failed to reopen portal after retry:", portalErr);
-            }
-          } else {
-            console.error("Auto-retry of trial upgrade failed:", err);
-          }
-        }
-      }
+      if (!isCancelled()) await refreshBilling().catch(() => undefined);
     };
-    handleBillingReturn();
-
-    return () => {
-      cancelled = true;
-    };
+    setIsClaimingLicense(true);
+    handleBillingReturn().finally(() => {
+      if (!isCancelled()) setIsClaimingLicense(false);
+    });
     // changeView intentionally omitted: it only calls stable state setters and the
     // effect runs at most once (when session_id/portal_return params are present).
-  }, [searchParams, router, refreshBilling, refreshLicense]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [searchParams, navigation, refreshBilling, refreshLicense]);
 
-  // Poll every 15s while activating, up to 2 minutes, to detect when the license arrives.
   useEffect(() => {
     if (!isActivating) return;
 
@@ -296,12 +263,12 @@ export default function BillingPage() {
       requestInFlight = true;
       try {
         await claimLicense(undefined);
+        // The renewed state has to be on the page before renewal is offered again.
+        await Promise.all([refreshLicense(), refreshBilling()]);
         sessionStorage.removeItem(BILLING_ACTIVATING_KEY);
         setIsActivating(false);
-        refreshLicense();
-        refreshBilling();
         // Refresh settings so EE-gated UI (e.g. sidebar) updates immediately.
-        router.refresh();
+        navigation.refresh();
         mutate(SWR_KEYS.settings);
         mutate(SWR_KEYS.enterpriseSettings);
         changeView("details");
@@ -315,7 +282,7 @@ export default function BillingPage() {
     }, 15_000);
 
     return () => clearInterval(intervalId);
-  }, [isActivating]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isActivating]);
 
   const handleRefresh = async () => {
     await Promise.all([
@@ -348,7 +315,7 @@ export default function BillingPage() {
         )
       )
       .finally(() => setIsGraceSyncing(false));
-  }, [isSelfHosted, graceSyncAttempted, licenseData?.expiry_warning_stage, t]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isSelfHosted, graceSyncAttempted, licenseData?.expiry_warning_stage, t]);
 
   // Hide license activation card when Stripe connection is restored (only if auto-opened)
   useEffect(() => {
@@ -377,14 +344,26 @@ export default function BillingPage() {
     refreshLicense();
     refreshBilling();
     // Refresh settings so EE-gated UI (e.g. sidebar) updates immediately.
-    router.refresh();
+    navigation.refresh();
     mutate(SWR_KEYS.settings);
     mutate(SWR_KEYS.enterpriseSettings);
-    // Navigate to billing details now that the license is active
     changeView("details");
   };
 
-  // View configuration
+  // The control plane answers with a checkout, or with the page that settles
+  // an overdue invoice.
+  const handleResubscribe = async () => {
+    try {
+      const { stripe_checkout_url } = await createCheckoutSession();
+      navigation.load(stripe_checkout_url);
+    } catch (error) {
+      console.error("Failed to start resubscription:", error);
+      toast.error(
+        error instanceof Error ? error.message : t("toasts.portalFailed")
+      );
+    }
+  };
+
   const getViewConfig = (): ViewConfig => {
     if (isLoading || view === null) {
       return {
@@ -396,8 +375,8 @@ export default function BillingPage() {
     switch (view) {
       case "checkout":
         return {
-          icon: SvgArrowUpCircle,
-          title: t("header.upgradePlan.title"),
+          icon: SvgWallet,
+          title: t("header.renewPlan.title"),
           showBackButton: false,
         };
       case "plans":
@@ -422,26 +401,10 @@ export default function BillingPage() {
 
   const viewConfig = getViewConfig();
 
-  // Handle view changes with transition
-  const changeView = (newView: "plans" | "details" | "checkout") => {
-    if (newView === view) return;
-    if (newView === "checkout" && view === "plans") {
-      setTransitionType("expand");
-    } else if (newView === "plans" && view === "checkout") {
-      setTransitionType("collapse");
-    } else {
-      setTransitionType("fade");
-    }
-    setViewChangeId((id) => id + 1);
-    setView(newView);
-  };
-
   const handleBack = () => {
     const hasEntitlement =
       hasSubscription || (isSelfHosted && licenseData?.has_license);
-    if (view === "checkout") {
-      changeView(hasEntitlement ? "details" : "plans");
-    } else if (view === "plans" && hasEntitlement) {
+    if (view === "plans" && hasEntitlement) {
       changeView("details");
     }
   };
@@ -449,20 +412,17 @@ export default function BillingPage() {
   const renderContent = () => {
     if (isLoading || view === null) return null;
 
-    const animationClass =
-      transitionType === "expand"
-        ? "billing-view-expand"
-        : transitionType === "collapse"
-          ? "billing-view-collapse"
-          : "billing-view-enter";
-
     const views: Record<typeof view, React.ReactNode> = {
-      checkout: <CheckoutView onAdjustPlan={() => changeView("plans")} />,
+      checkout: licenseData && (
+        <CheckoutView
+          license={licenseData}
+          onCancel={() => changeView("details")}
+        />
+      ),
       plans: (
         <PlansView
-          hasSubscription={!!hasSubscription}
-          hasLicense={!!licenseData?.has_license}
-          onCheckout={() => changeView("checkout")}
+          isCurrentPlan={hasSubscription || !!licenseData?.has_license}
+          onRenew={canResubscribe ? handleResubscribe : undefined}
           hideFeatures={showLicenseActivationInput}
         />
       ),
@@ -472,6 +432,11 @@ export default function BillingPage() {
           license={licenseData ?? undefined}
           onViewPlans={() => changeView("plans")}
           onRefresh={handleRefresh}
+          onRenew={
+            canRenew && !isGraceSyncing && !isActivating && !isClaimingLicense
+              ? () => changeView("checkout")
+              : undefined
+          }
           isAirGapped={isAirGapped}
           isManualLicenseOnly={isManualLicenseOnly}
           hasStripeError={hasStripeError}
@@ -491,20 +456,15 @@ export default function BillingPage() {
       ),
     };
 
-    return (
-      <div key={viewChangeId} className={`w-full ${animationClass}`}>
-        {views[view]}
-      </div>
-    );
+    return <div className="w-full">{views[view]}</div>;
   };
 
-  // Render footer
   const renderFooter = () => {
     if (isLoading || view === null) return null;
     return (
       <>
         {showLicenseActivationInput && !isManualLicenseOnly && (
-          <div className="w-full billing-card-enter">
+          <Presence>
             <LicenseActivationCard
               isOpen={showLicenseActivationInput}
               onSuccess={handleLicenseActivated}
@@ -514,10 +474,10 @@ export default function BillingPage() {
                 setShowLicenseActivationInput(false);
               }}
             />
-          </div>
+          </Presence>
         )}
         <FooterLinks
-          hasSubscription={!!hasSubscription || !!licenseData?.has_license}
+          hasSubscription={hasSubscription || !!licenseData?.has_license}
           onActivateLicense={
             isSelfHosted ? () => setShowLicenseActivationInput(true) : undefined
           }
@@ -525,7 +485,7 @@ export default function BillingPage() {
             isManualLicenseOnly ||
             showLicenseActivationInput ||
             (view === "plans" &&
-              (!!hasSubscription || !!licenseData?.has_license))
+              (hasSubscription || !!licenseData?.has_license))
           }
         />
       </>
@@ -533,7 +493,7 @@ export default function BillingPage() {
   };
 
   return (
-    <SettingsLayouts.Root>
+    <SettingsLayouts.Root loading={isLoading || view === null}>
       <SettingsLayouts.Header
         icon={viewConfig.icon}
         title={viewConfig.title}

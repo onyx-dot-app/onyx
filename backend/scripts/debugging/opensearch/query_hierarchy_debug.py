@@ -107,11 +107,12 @@ def list_indices(
     client: OpenSearch,  # ty: ignore[possibly-unresolved-reference]
 ) -> None:
     """List available indices."""
-    indices = client.indices.get_alias(index="*")
+    prefix = os.environ.get("OPENSEARCH_INDEX_PREFIX", "")
+    indices = client.indices.get_alias(index=prefix + "*")
     print("Available indices:")
     for index_name in sorted(indices.keys()):
         if not index_name.startswith("."):  # Skip system indices
-            print(f"  - {index_name}")
+            print(f"  - {index_name.removeprefix(prefix)}")
 
 
 def main() -> None:
@@ -129,13 +130,14 @@ def main() -> None:
     args = parser.parse_args()
 
     client = get_client()
+    index = os.environ.get("OPENSEARCH_INDEX_PREFIX", "") + args.index
 
     if args.list_indices:
         list_indices(client)
     elif args.document_id:
-        query_document(client, args.index, args.document_id)
+        query_document(client, index, args.document_id)
     elif args.list_with_hierarchy:
-        list_with_hierarchy(client, args.index, args.limit)
+        list_with_hierarchy(client, index, args.limit)
     else:
         parser.print_help()
 

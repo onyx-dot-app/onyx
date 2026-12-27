@@ -9,16 +9,15 @@
  * settings like feature flags or UI preferences.
  */
 
+import type { ReindexErrorRow, ReindexProgress } from "@onyx-ai/shared/api";
 import useSWR from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import {
   ConfiguredEmbeddingProvider,
   EmbeddingModelResponse,
-  LLMContextualCost,
-  ReindexErrorRow,
-  ReindexProgress,
   SavedSearchSettings,
+  VectorQuantizationSupport,
 } from "@/lib/searchSettings/types";
 
 /**
@@ -78,17 +77,6 @@ export function useCurrentEmbeddingModel({
   );
 }
 
-/**
- * Fetch LLM models available for contextual RAG, including per-model token
- * cost.
- */
-export function useLLMContextualCosts() {
-  return useSWR<LLMContextualCost[]>(
-    SWR_KEYS.llmContextualCost,
-    errorHandlingFetcher
-  );
-}
-
 /** Combined connector + user-file re-index progress; polls when pollIntervalMs > 0. */
 export function useReindexProgress({
   pollIntervalMs = 0,
@@ -126,6 +114,19 @@ export function useReindexErrors(enabled: boolean) {
 export function useConfiguredEmbeddingProviders() {
   return useSWR<ConfiguredEmbeddingProvider[]>(
     SWR_KEYS.embeddingProviders,
+    errorHandlingFetcher
+  );
+}
+
+/**
+ * Fetch which vector quantization levels the OpenSearch cluster can index.
+ * Pass `enabled: false` to skip the request.
+ */
+export function useVectorQuantizationSupport({
+  enabled = true,
+}: { enabled?: boolean } = {}) {
+  return useSWR<VectorQuantizationSupport>(
+    enabled ? SWR_KEYS.vectorQuantizationSupport : null,
     errorHandlingFetcher
   );
 }

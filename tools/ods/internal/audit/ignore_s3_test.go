@@ -9,7 +9,6 @@ import (
 	"testing"
 )
 
-// assertNoTempAllowlists fails when an ods-audit-ignores temp file is left in dir.
 func assertNoTempAllowlists(t *testing.T, dir string) {
 	t.Helper()
 	leftovers, err := filepath.Glob(filepath.Join(dir, "ods-audit-ignores-*.json"))
@@ -18,13 +17,6 @@ func assertNoTempAllowlists(t *testing.T, dir string) {
 	}
 	if len(leftovers) != 0 {
 		t.Fatalf("expected the temp allowlist to be removed, found %v", leftovers)
-	}
-}
-
-func TestFetchIgnores_emptyURLHasNoSuppressions(t *testing.T) {
-	entries, err := FetchIgnores("")
-	if err != nil || entries != nil {
-		t.Fatalf("expected no entries and no error, got %v, %v", entries, err)
 	}
 }
 

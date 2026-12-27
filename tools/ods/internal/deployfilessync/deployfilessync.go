@@ -10,13 +10,17 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/onyx-dot-app/onyx/tools/ods/internal/safefs"
 )
 
 // RelPaths lists the synced files relative to <repo>/deployment. They are the
 // exact set the guided installer ships (base + prod compose files, the
-// lite/craft/dev overlays, env templates, nginx config, install-root README)
+// lite/sandbox/dev overlays, env templates, nginx config, install-root README)
 // and are mirrored at the same relative paths under
-// cli/internal/deploy/deployfiles/embedded/.
+// cli/internal/deploy/deployfiles/embedded/. A listed file that is missing
+// under deployment/ is skipped, so a released ods keeps working after the
+// repo deletes one of these files.
 //
 // docker-compose.yml and docker-compose.prod.yml are themselves generated
 // from docker-compose.template.yml, which is why the sync runs as the second
@@ -24,7 +28,7 @@ import (
 var RelPaths = []string{
 	"docker_compose/docker-compose.yml",
 	"docker_compose/docker-compose.onyx-lite.yml",
-	"docker_compose/docker-compose.craft.yml",
+	"docker_compose/docker-compose.sandbox.yml",
 	"docker_compose/docker-compose.dev.yml",
 	"docker_compose/docker-compose.prod.yml",
 	"docker_compose/env.template",
@@ -34,6 +38,9 @@ var RelPaths = []string{
 	"data/nginx/app.conf.template",
 	"data/nginx/app.conf.template.prod",
 	"data/nginx/run-nginx.sh",
+	"data/nginx/mcp.conf.inc.template",
+	"data/nginx/mcp_upstream.conf.inc.template",
+	"data/nginx/webhook.conf.inc",
 }
 
 // SourceDir returns the directory the files are copied from.
@@ -56,9 +63,15 @@ type Result struct {
 
 // Check compares every embedded copy against its source file.
 func Check(repoRoot string) ([]Result, error) {
+	if _, err := os.Stat(SourceDir(repoRoot)); err != nil {
+		return nil, fmt.Errorf("failed to find deployment directory: %w", err)
+	}
 	results := make([]Result, 0, len(RelPaths))
 	for _, rel := range RelPaths {
 		source, err := os.ReadFile(filepath.Join(SourceDir(repoRoot), filepath.FromSlash(rel)))
+		if os.IsNotExist(err) {
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("failed to read source %s: %w", rel, err)
 		}
@@ -88,10 +101,7 @@ func Write(repoRoot string) ([]Result, error) {
 			continue
 		}
 		dest := filepath.Join(DestDir(repoRoot), filepath.FromSlash(r.RelPath))
-		if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
-			return nil, fmt.Errorf("failed to create directory for %s: %w", r.RelPath, err)
-		}
-		if err := os.WriteFile(dest, []byte(r.Source), 0644); err != nil {
+		if err := safefs.WriteFileNoFollow(repoRoot, dest, []byte(r.Source), 0o644); err != nil {
 			return nil, fmt.Errorf("failed to write %s: %w", r.RelPath, err)
 		}
 	}

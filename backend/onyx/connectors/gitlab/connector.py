@@ -4,9 +4,11 @@ from collections import deque
 from collections.abc import Iterable, Iterator
 from datetime import datetime, timezone
 from typing import Any, TypeVar
+from urllib.parse import urlsplit
 
 import gitlab
 import pytz
+import requests
 from gitlab.v4.objects import Project
 
 from onyx.configs.app_configs import (
@@ -15,6 +17,7 @@ from onyx.configs.app_configs import (
 )
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.cross_connector_utils.miscellaneous_utils import time_str_to_utc
+from onyx.connectors.exceptions import ConnectorValidationError
 from onyx.connectors.interfaces import (
     GenerateDocumentsOutput,
     LoadConnector,
@@ -28,15 +31,19 @@ from onyx.connectors.models import (
     HierarchyNode,
     TextSection,
 )
+from onyx.connectors.outbound_http import (
+    connector_http_session,
+    validate_connector_url,
+)
 from onyx.utils.datetime import datetime_to_utc
 from onyx.utils.logger import setup_logger
+from onyx.utils.url import SSRFException
 
 T = TypeVar("T")
 
 
 logger = setup_logger()
 
-# List of directories/Files to exclude
 exclude_patterns = [
     "logs",
     ".github/",
@@ -88,7 +95,6 @@ def _convert_merge_request_to_document(mr: Any) -> Document:
         source=DocumentSource.GITLAB,
         semantic_identifier=mr.title,
         doc_updated_at=_gitlab_datetime_to_utc(mr.updated_at),
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at=_gitlab_datetime_to_utc(mr.created_at),
         primary_owners=[get_author(mr.author)],
         metadata={"state": mr.state, "type": "MergeRequest"},
@@ -103,7 +109,6 @@ def _convert_issue_to_document(issue: Any) -> Document:
         source=DocumentSource.GITLAB,
         semantic_identifier=issue.title,
         doc_updated_at=_gitlab_datetime_to_utc(issue.updated_at),
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at=_gitlab_datetime_to_utc(issue.created_at),
         primary_owners=[get_author(issue.author)],
         metadata={"state": issue.state, "type": issue.type or "Issue"},
@@ -114,10 +119,8 @@ def _convert_issue_to_document(issue: Any) -> Document:
 def _convert_code_to_document(
     project: Project, file: Any, url: str, projectName: str, projectOwner: str
 ) -> Document:
-    # Dynamically get the default branch from the project object
     default_branch = project.default_branch
 
-    # Fetch the file content using the correct branch
     file_content_obj = project.files.get(
         file_path=file["path"],
         ref=default_branch,  # Use the default branch
@@ -127,18 +130,16 @@ def _convert_code_to_document(
     except UnicodeDecodeError:
         file_content = file_content_obj.decode().decode("latin-1")
 
-    # Construct the file URL dynamically using the default branch
     file_url = (
         f"{url}/{projectOwner}/{projectName}/-/blob/{default_branch}/{file['path']}"
     )
 
-    # Create and return a Document object
     doc = Document(
         id=file["id"],
         sections=[TextSection(link=file_url, text=file_content)],
         source=DocumentSource.GITLAB,
         semantic_identifier=file["name"],
-        doc_updated_at=datetime.now().replace(tzinfo=timezone.utc),
+        doc_updated_at=datetime.now(timezone.utc),
         primary_owners=[],  # Add owners if needed
         metadata={"type": "CodeFile"},
     )
@@ -148,6 +149,40 @@ def _convert_code_to_document(
 def _should_exclude(path: str) -> bool:
     """Check if a path matches any of the exclude patterns."""
     return any(fnmatch.fnmatch(path, pattern) for pattern in exclude_patterns)
+
+
+def _validate_credential_url(gitlab_url: str) -> None:
+    try:
+        _ = urlsplit(gitlab_url).port
+        validate_connector_url(gitlab_url, https_only=True)
+    except (SSRFException, ValueError) as e:
+        raise ConnectorValidationError(f"Invalid GitLab URL '{gitlab_url}': {e}") from e
+
+
+class _GitlabSession(requests.Session):
+    """Sends only to the credential's origin, so the token cannot follow a
+    redirect to another host. The SSRF guard is mounted by the caller."""
+
+    def __init__(self, base_url: str) -> None:
+        super().__init__()
+        parsed = urlsplit(base_url)
+        self._host: str | None = parsed.hostname
+        self._port: int = parsed.port if parsed.port is not None else 443
+
+    def send(
+        self, request: requests.PreparedRequest, **kwargs: Any
+    ) -> requests.Response:
+        if request.url is None:
+            raise ConnectorValidationError("GitLab request has no destination")
+        parsed = urlsplit(request.url)
+        port = parsed.port if parsed.port is not None else 443
+        if (
+            parsed.scheme != "https"
+            or parsed.hostname != self._host
+            or port != self._port
+        ):
+            raise ConnectorValidationError("GitLab request changed credential origin")
+        return super().send(request, **kwargs)
 
 
 class GitlabConnector(LoadConnector, PollConnector):
@@ -171,8 +206,12 @@ class GitlabConnector(LoadConnector, PollConnector):
         self.gitlab_client: gitlab.Gitlab | None = None
 
     def load_credentials(self, credentials: dict[str, Any]) -> dict[str, Any] | None:
+        gitlab_url: str = credentials["gitlab_url"].strip()
+        _validate_credential_url(gitlab_url)
         self.gitlab_client = gitlab.Gitlab(
-            credentials["gitlab_url"], private_token=credentials["gitlab_access_token"]
+            gitlab_url,
+            private_token=credentials["gitlab_access_token"],
+            session=connector_http_session(_GitlabSession(gitlab_url)),
         )
         return None
 
@@ -185,9 +224,7 @@ class GitlabConnector(LoadConnector, PollConnector):
             f"{self.project_owner}/{self.project_name}"
         )
 
-        # Fetch code files
         if self.include_code_files:
-            # Fetching using BFS as project.report_tree with recursion causing slow load
             queue = deque([""])  # Start with the root directory
             while queue:
                 current_path = queue.popleft()

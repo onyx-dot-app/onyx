@@ -15,7 +15,6 @@ import {
   Packet,
 } from "@/chat/streamingModels";
 
-// silence + capture recovery-path logs
 let errorSpy: ReturnType<typeof jest.spyOn>;
 beforeEach(() => {
   errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
@@ -89,7 +88,6 @@ describe("createNdjsonBuffer", () => {
 
   it("returns both wrapped packets and root control objects", () => {
     const buf = createNdjsonBuffer<Packet | MessageResponseIDInfo>();
-    // Real wire shape: the message-id-info root carries no `type` field.
     const root: MessageResponseIDInfo = {
       user_message_id: 5,
       reserved_assistant_message_id: 6,
@@ -98,7 +96,6 @@ describe("createNdjsonBuffer", () => {
       JSON.stringify(root) + "\n" + JSON.stringify(wrapped("after")) + "\n";
     const out = buf.pushChunk(text);
     expect(out).toHaveLength(2);
-    // discriminate root vs wrapped by field presence, not by `.type`
     expect("obj" in out[0]!).toBe(false);
     expect((out[0] as MessageResponseIDInfo).user_message_id).toBe(5);
     expect("obj" in out[1]!).toBe(true);
@@ -107,7 +104,6 @@ describe("createNdjsonBuffer", () => {
   describe("brace-recovery fallback", () => {
     it("salvages flat JSON objects from a malformed line and logs", () => {
       const buf = createNdjsonBuffer<{ a?: number; b?: number }>();
-      // two flat objects glued together = invalid as one line
       const out = buf.pushChunk(`{"a":1}garbage{"b":2}\n`);
       expect(out).toEqual([{ a: 1 }, { b: 2 }]);
       expect(errorSpy).toHaveBeenCalled();
@@ -115,7 +111,6 @@ describe("createNdjsonBuffer", () => {
 
     it("cannot recover a malformed line whose objects are nested", () => {
       const buf = createNdjsonBuffer<unknown>();
-      // nested braces defeat the flat recovery regex
       const out = buf.pushChunk(`{"placement":{"turn_index":0` + "\n");
       expect(out).toEqual([]);
       expect(errorSpy).toHaveBeenCalled();

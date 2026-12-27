@@ -1,16 +1,25 @@
-import { render, screen, waitFor } from "@tests/setup/test-utils";
+import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import { Formik } from "formik";
+import type { SelectOption } from "@opal/components";
+import { useTierAtLeast, useTierLockedOptions } from "@/lib/tiers/hooks";
 import DocumentAccessField from "@/views/admin/connectors/AddConnectorPage/components/DocumentAccessField";
 import {
   ConfigurableSources,
   ValidSources,
 } from "@/lib/connectors/types/source";
 
+jest.mock("@/lib/connectors/hooks", () => ({
+  ...jest.requireActual("@/lib/connectors/hooks"),
+  useConnectorGroupRestrictionsEnabled: () => false,
+}));
+
 jest.mock("@/lib/permissions/hooks", () => ({
   usePermissionAuthority: jest.fn(),
 }));
-jest.mock("@/hooks/useTierAtLeast", () => ({
+jest.mock("@/lib/tiers/hooks", () => ({
+  ...jest.requireActual("@/lib/tiers/hooks"),
   useTierAtLeast: jest.fn(),
+  useTierLockedOptions: jest.fn(),
 }));
 jest.mock(
   "@/views/admin/connectors/AddConnectorPage/components/AutoSyncOptions",
@@ -25,7 +34,10 @@ jest.mock("@/lib/connectors/components/GroupShareList", () => ({
 }));
 
 const { usePermissionAuthority } = jest.requireMock("@/lib/permissions/hooks");
-const { useTierAtLeast } = jest.requireMock("@/hooks/useTierAtLeast");
+const mockedUseTierAtLeast = jest.mocked(useTierAtLeast);
+const mockedUseTierLockedOptions = jest.mocked(useTierLockedOptions);
+const { useTierLockedOptions: actualUseTierLockedOptions } =
+  jest.requireActual<typeof import("@/lib/tiers/hooks")>("@/lib/tiers/hooks");
 
 function renderForm(connector: ConfigurableSources) {
   return render(
@@ -47,9 +59,36 @@ function renderForm(connector: ConfigurableSources) {
   );
 }
 
+function AccessFormWithMountKey({
+  connector,
+  mountKey,
+}: {
+  connector: ConfigurableSources;
+  mountKey: number;
+}) {
+  return (
+    <Formik
+      initialValues={{
+        access_type: "public",
+        groups: [],
+        data_access_group_ids: [],
+      }}
+      onSubmit={() => {}}
+    >
+      {({ values }) => (
+        <>
+          <DocumentAccessField key={mountKey} connector={connector} />
+          <output data-testid="access-type">{values.access_type}</output>
+        </>
+      )}
+    </Formik>
+  );
+}
+
 describe("DocumentAccessField", () => {
   beforeEach(() => {
-    useTierAtLeast.mockReturnValue(true);
+    mockedUseTierAtLeast.mockReturnValue(true);
+    mockedUseTierLockedOptions.mockImplementation(actualUseTierLockedOptions);
     usePermissionAuthority.mockReturnValue({
       isGlobalHolder: true,
       isScopedManager: false,
@@ -94,5 +133,59 @@ describe("DocumentAccessField", () => {
     await waitFor(() =>
       expect(screen.getByTestId("access-type")).toHaveTextContent("sync")
     );
+  });
+
+  it("keeps a picked access type when the field remounts", async () => {
+    mockedUseTierLockedOptions.mockReturnValue(
+      (options: SelectOption[]): SelectOption[] => options
+    );
+    const user = setupUser();
+    const { rerender } = render(
+      <AccessFormWithMountKey
+        connector={ValidSources.Confluence as ConfigurableSources}
+        mountKey={1}
+      />
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("access-type")).toHaveTextContent("sync")
+    );
+
+    await user.click(screen.getByRole("combobox"));
+    await user.click(screen.getByRole("option", { name: /Specific Groups/ }));
+    expect(screen.getByTestId("access-type")).toHaveTextContent("private");
+
+    rerender(
+      <AccessFormWithMountKey
+        connector={ValidSources.Confluence as ConfigurableSources}
+        mountKey={2}
+      />
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("access-type")).toHaveTextContent("private")
+    );
+  });
+
+  it("lists the Enterprise options locked under an upgrade link below Enterprise", async () => {
+    mockedUseTierAtLeast.mockReturnValue(false);
+    const user = setupUser();
+    renderForm(ValidSources.Confluence as ConfigurableSources);
+
+    expect(screen.getByText("Enterprise Plan")).toBeInTheDocument();
+    await user.click(screen.getByRole("combobox"));
+
+    const everyone = screen.getByRole("option", { name: /Everyone/ });
+    expect(everyone).toHaveAttribute("aria-disabled", "true");
+    expect(everyone).toHaveAttribute("aria-selected", "true");
+    expect(
+      screen.getByRole("option", { name: /Specific Groups/ })
+    ).toHaveAttribute("aria-disabled", "true");
+    expect(
+      screen.getByRole("option", { name: /Upgrade Plan/ })
+    ).toHaveAttribute("href", "/admin/billing");
+    expect(
+      screen.getByText("Available for Enterprise Plan")
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("access-type")).toHaveTextContent("public");
   });
 });

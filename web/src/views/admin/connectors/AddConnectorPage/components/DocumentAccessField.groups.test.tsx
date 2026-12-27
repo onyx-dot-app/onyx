@@ -7,13 +7,19 @@ import {
   ValidSources,
 } from "@/lib/connectors/types/source";
 
+jest.mock("@/lib/connectors/hooks", () => ({
+  ...jest.requireActual("@/lib/connectors/hooks"),
+  useConnectorGroupRestrictionsEnabled: () => false,
+}));
+
 jest.mock("@/lib/permissions/hooks", () => ({
   usePermissionAuthority: () => ({
     isGlobalHolder: true,
     isScopedManager: false,
   }),
 }));
-jest.mock("@/hooks/useTierAtLeast", () => ({
+jest.mock("@/lib/tiers/hooks", () => ({
+  ...jest.requireActual("@/lib/tiers/hooks"),
   useTierAtLeast: () => true,
 }));
 jest.mock("@/lib/hooks", () => ({
@@ -27,7 +33,6 @@ const groupPicker = () =>
     "Add groups to restrict access to this connector"
   );
 
-// Mock scrollIntoView which is not available in jsdom
 Element.prototype.scrollIntoView = jest.fn();
 
 const GROUPS = [

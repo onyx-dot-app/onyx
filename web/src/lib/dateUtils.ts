@@ -76,18 +76,12 @@ export function isDateInFuture(date: Date): boolean {
   return isAfterDate(date, new Date());
 }
 
-export const timestampToDateString = (timestamp: string) => {
-  return formatDateForApiParam(new Date(timestamp));
-};
-
-// Options for formatting the date
 const dateOptions: Intl.DateTimeFormatOptions = {
   year: "numeric",
   month: "2-digit",
   day: "2-digit",
 };
 
-// Options for formatting the time
 const timeOptions: Intl.DateTimeFormatOptions = {
   hour: "numeric",
   minute: "2-digit",
@@ -101,70 +95,6 @@ export const timestampToReadableDate = (timestamp: string) => {
     ", " +
     date.toLocaleTimeString(undefined, timeOptions)
   );
-};
-
-export const buildDateString = (date: Date | null) => {
-  return date
-    ? `${Math.round(
-        (new Date().getTime() - date.getTime()) / (1000 * 60 * 60 * 24)
-      )} days ago`
-    : "Select a time range";
-};
-
-export const getFormattedDateRangeString = (
-  from: Date | null,
-  to: Date | null,
-  locale: string
-) => {
-  if (!from || !to) return null;
-
-  const options: Intl.DateTimeFormatOptions = {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  };
-  const fromString = from.toLocaleDateString(locale, options);
-  const toString = to.toLocaleDateString(locale, options);
-
-  return `${fromString} - ${toString}`;
-};
-
-export const getDateRangeString = (from: Date | null, to: Date | null) => {
-  if (!from || !to) return null;
-
-  const now = new Date();
-  const fromDiffMs = now.getTime() - from.getTime();
-  const toDiffMs = now.getTime() - to.getTime();
-
-  const fromDiffDays = Math.floor(fromDiffMs / (1000 * 60 * 60 * 24));
-  const toDiffDays = Math.floor(toDiffMs / (1000 * 60 * 60 * 24));
-
-  const fromString = getTimeAgoString(from);
-  const toString = getTimeAgoString(to);
-
-  if (fromString === toString) return fromString;
-
-  if (toDiffDays === 0) {
-    return `${fromString} - Today`;
-  }
-
-  return `${fromString} - ${toString}`;
-};
-
-export const getTimeAgoString = (date: Date | null) => {
-  if (!date) return null;
-
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-  const diffWeeks = Math.floor(diffDays / 7);
-  const diffMonths = Math.floor(diffDays / 30);
-
-  if (now.toDateString() === date.toDateString()) return "Today";
-  if (diffDays === 1) return "Yesterday";
-  if (diffDays < 7) return `${diffDays}d ago`;
-  if (diffDays < 30) return `${diffWeeks}w ago`;
-  return `${diffMonths}mo ago`;
 };
 
 /** Short date like "Jan 27, 2026", or an em dash when there is no date. */
@@ -185,29 +115,28 @@ export const formatCalendarDay = (
     ...(withYear && { year: "numeric" }),
   });
 
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+const formatDatePart = (d: Date) =>
+  `${d.getFullYear()}/${pad2(d.getMonth() + 1)}/${pad2(d.getDate())}`;
+
+/**
+ * Format an ISO timestamp as "YYYY/MM/DD" (local time), the date half of
+ * `formatDateTimeLog`, for "Added on" style labels beside it.
+ */
+export function formatDateLog(iso: string): string {
+  return formatDatePart(new Date(iso));
+}
+
 /**
  * Format an ISO timestamp as "YYYY/MM/DD HH:MM:SS" (24-hour, local time).
  * Intended for log displays where full precision is needed.
  */
 export function formatDateTimeLog(iso: string): string {
   const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(
-    d.getHours()
-  )}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-}
-
-/**
- * Format an ISO timestamp as "HH:MM:SS" (24-hour, local time).
- * Intended for compact time-only displays.
- */
-export function formatTimeOnly(iso: string): string {
-  return new Date(iso).toLocaleTimeString(undefined, {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  });
+  return `${formatDatePart(d)} ${pad2(d.getHours())}:${pad2(
+    d.getMinutes()
+  )}:${pad2(d.getSeconds())}`;
 }
 
 export function formatMmDdYyyy(d: string): string {
@@ -233,7 +162,6 @@ export const getFormattedDateTime = (date: Date | null, locale: string) => {
   const isToday = now.toDateString() === date.toDateString();
 
   if (isToday) {
-    // If it's today, return the time in format like "3:45 PM"
     return date.toLocaleTimeString(locale, {
       hour: "numeric",
       minute: "2-digit",

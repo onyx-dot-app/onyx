@@ -11,32 +11,18 @@
   background-color: var(--background-tint-03);
   border: 1px solid transparent;
 }
-.switch-normal:hover {
+.switch-normal:hover,
+.switch-normal:focus-visible {
   background-color: var(--background-tint-04);
-}
-.switch-normal:focus,
-.switch-normal:focus-within {
-  border-color: var(--background-tint-04);
-}
-.switch-normal:focus:hover,
-.switch-normal:focus-within:hover {
-  border-color: var(--border-01);
 }
 
 .switch-normal-checked {
   background-color: var(--action-selection-05);
   border: 1px solid transparent;
 }
-.switch-normal-checked:hover {
+.switch-normal-checked:hover,
+.switch-normal-checked:focus-visible {
   background-color: var(--action-selection-04);
-}
-.switch-normal-checked:focus,
-.switch-normal-checked:focus-within {
-  border-color: var(--action-selection-04);
-}
-.switch-normal-checked:focus:hover,
-.switch-normal-checked:focus-within:hover {
-  border-color: var(--border-01);
 }
 
 .switch-disabled {
@@ -49,9 +35,25 @@
   border: 1px solid transparent;
   cursor: not-allowed !important;
 }
+.switch-disabled:focus-visible {
+  background-color: var(--background-tint-04);
+}
+.switch-disabled-checked:focus-visible {
+  background-color: var(--action-selection-04);
+}
+
+/* Loading has the disabled track, but the switch still takes a click, so
+   it keeps the pointer cursor that the disabled classes replace. */
+.switch-loading {
+  cursor: pointer !important;
+}
 
 .switch-thumb {
   background-color: var(--background-neutral-light-00);
+}
+/* The thumb is light in both themes, so the spinner is dark in both. */
+.switch-thumb-loader {
+  color: var(--text-dark-03);
 }
 .switch-thumb-disabled {
   background-color: var(--background-neutral-03);

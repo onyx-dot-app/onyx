@@ -1,5 +1,6 @@
 import React, { FC, useEffect, useMemo } from "react";
 import { useTranslations } from "next-intl";
+import { getSourceDisplayName } from "@/lib/connectors/utils";
 import type {
   BooleanOption,
   TabOption,
@@ -7,36 +8,61 @@ import type {
 } from "@/lib/connectors/types";
 import { MultiSelectField } from "@/components/Field";
 import type { ConfigurableSources } from "@/lib/connectors/types/source";
-import type { Credential } from "@/lib/credentials/types";
+import type { CredentialValues } from "@/lib/credentials/types";
 import CollapsibleSection from "@/app/admin/agents/CollapsibleSection";
 import {
-  InputKeyValue,
+  Button,
+  InputKeyValueList,
   InputNumber,
+  MessageCard,
   Tabs,
   Text as OpalText,
 } from "@opal/components";
-import { useField, useFormikContext } from "formik";
-import * as GeneralLayouts from "@/layouts/general-layouts";
-import { Content, InputHorizontal, InputVertical, Label } from "@opal/layouts";
-import { InputCheckboxField, InputSingleSelectField } from "@opal/form";
+import { getIn, useField, useFormikContext } from "formik";
+import {
+  Content,
+  InputHorizontal,
+  InputErrorText,
+  InputVertical,
+  Label,
+  Section,
+} from "@opal/layouts";
+import { SvgRefreshCw } from "@opal/icons";
+import { useConnectorCheckActions } from "@/views/admin/connectors/AddConnectorPage/form/checkActions";
+import {
+  InputCheckboxField,
+  InputMultiUploadField,
+  InputSingleSelectField,
+  InputSingleUploadField,
+  InputSwitchField,
+} from "@opal/form";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
-import SwitchField from "@/refresh-components/form/SwitchField";
 import TextListField from "@/refresh-components/form/TextListField";
-import FileDropzoneField from "@/refresh-components/form/FileDropzoneField";
 import { FormikField } from "@/refresh-components/form/FormikField";
 import InputTextAreaField from "@/refresh-components/form/InputTextAreaField";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
-import { getSourceDisplayName } from "@/lib/sources";
-import { markdown } from "@opal/utils";
+import FindingListField from "@/views/admin/connectors/AddConnectorPage/form/FindingListField";
+import type { StoredReportScope } from "@/lib/connectors/checks/findings";
+import {
+  useFieldCheckError,
+  useOptionsFinding,
+} from "@/lib/connectors/checks/hooks";
+import type {
+  ListOption,
+  StringWithDescription,
+} from "@/lib/connectors/types/form";
+import { escapeMarkdown, markdown } from "@opal/utils";
+import { MICROSOFT_RU_PER_MINUTE_FIELD_NAME } from "@/lib/connectors/connectors";
+import MicrosoftRateBudgetNote from "@/views/admin/connectors/AddConnectorPage/form/MicrosoftRateBudgetNote";
 
-// Define a general type for form values
 type FormValues = Record<string, any>;
 
 interface TabsFieldProps {
   tabField: TabOption;
   values: any;
   connector: ConfigurableSources;
-  currentCredential: Credential<any> | null;
+  currentCredential: CredentialValues | null;
+  reportScope: StoredReportScope | null;
 }
 
 const TabsField: FC<TabsFieldProps> = ({
@@ -44,9 +70,10 @@ const TabsField: FC<TabsFieldProps> = ({
   values,
   connector,
   currentCredential,
+  reportScope,
 }) => {
   const t = useTranslations("admin.connectorsList");
-  const { setFieldTouched, setFieldValue } = useFormikContext<FormValues>();
+  const { setFieldValue } = useFormikContext<FormValues>();
 
   const resolvedLabel =
     typeof tabField.label === "function"
@@ -58,13 +85,12 @@ const TabsField: FC<TabsFieldProps> = ({
       : tabField.description;
 
   return (
-    <GeneralLayouts.Section gap={2} alignItems="start">
+    <Section gap={2} alignItems="start">
       {tabField.label && (
         <Content
+          font="main-content-emphasis"
           title={resolvedLabel ?? ""}
           description={resolvedDescription}
-          sizePreset="main-content"
-          variant="section"
         />
       )}
 
@@ -75,7 +101,6 @@ const TabsField: FC<TabsFieldProps> = ({
         </OpalText>
       ) : (
         <Tabs
-          // Space between the tab strip and the fields of the open tab.
           gap={4}
           value={
             values[tabField.name] ??
@@ -84,10 +109,6 @@ const TabsField: FC<TabsFieldProps> = ({
           }
           onValueChange={(newTab) => {
             setFieldValue(tabField.name, newTab);
-            tabField.tabs
-              .find((tab) => tab.value === newTab)
-              ?.fields.forEach((field) => setFieldTouched(field.name, true));
-            // Clear values from other tabs but preserve defaults
             tabField.tabs.forEach((tab) => {
               if (tab.value !== newTab) {
                 tab.fields.forEach((field) => {
@@ -109,7 +130,7 @@ const TabsField: FC<TabsFieldProps> = ({
           </Tabs.List>
           {tabField.tabs.map((tab) => (
             <Tabs.Content key={tab.value} value={tab.value}>
-              <GeneralLayouts.Section gap={3} alignItems="start">
+              <Section gap={3} alignItems="start">
                 {tab.fields.map((subField) => {
                   // Check visibility condition first
                   if (
@@ -126,15 +147,16 @@ const TabsField: FC<TabsFieldProps> = ({
                       values={values}
                       connector={connector}
                       currentCredential={currentCredential}
+                      reportScope={reportScope}
                     />
                   );
                 })}
-              </GeneralLayouts.Section>
+              </Section>
             </Tabs.Content>
           ))}
         </Tabs>
       )}
-    </GeneralLayouts.Section>
+    </Section>
   );
 };
 
@@ -148,6 +170,60 @@ interface CheckboxTabsFieldProps {
  * A checkbox option shown as two tabs. The tab labels name both choices, so
  * the label only names the tab strip for assistive technology.
  */
+interface ListAvailabilityProps {
+  connector: ConfigurableSources;
+  availability: NonNullable<ListOption["availableCount"]>;
+  reportScope: StoredReportScope | null;
+}
+
+/**
+ * How many options a discovery check found for a list, once it has run, and
+ * a button that runs the listing again without opening the checks.
+ */
+function ListAvailability({
+  connector,
+  availability,
+  reportScope,
+}: ListAvailabilityProps) {
+  const t = useTranslations("admin.connectorsList");
+  const checkActions = useConnectorCheckActions();
+  const finding = useOptionsFinding(
+    connector,
+    availability.finding,
+    reportScope,
+    true
+  );
+  if (finding === null && checkActions === null) return null;
+  return (
+    <Section flexDirection="row" width="fit" height="fit" gap={0.5}>
+      {finding && (
+        <OpalText font="secondary-body" color="text-03">
+          {t(
+            // SAFETY: a config label is a key of `admin.connectorsList`;
+            // `connectorCopy.test.ts` checks each one against en.json.
+            availability.label as Parameters<typeof t>[0],
+            {
+              count: finding.options.length,
+              more: finding.truncated ? "true" : "false",
+            }
+          )}
+        </OpalText>
+      )}
+      {checkActions && (
+        <Button
+          icon={SvgRefreshCw}
+          prominence="internal"
+          size="sm"
+          type="button"
+          tooltip={t("field.availableRefresh.tooltip")}
+          aria-label={t("field.availableRefresh.tooltip")}
+          onClick={() => checkActions.runCheck(availability.checkId)}
+        />
+      )}
+    </Section>
+  );
+}
+
 function CheckboxTabsField({
   option,
   label,
@@ -159,7 +235,7 @@ function CheckboxTabsField({
   >(option.name);
   // The tab strip carries strings; the form value stays a boolean.
   return (
-    <GeneralLayouts.Section gap={1} alignItems="start">
+    <Section gap={1} alignItems="start">
       <Tabs
         value={String(value ?? option.default ?? false)}
         onValueChange={(next) => {
@@ -181,7 +257,7 @@ function CheckboxTabsField({
           {error}
         </OpalText>
       )}
-    </GeneralLayouts.Section>
+    </Section>
   );
 }
 
@@ -221,11 +297,10 @@ function CheckboxField({
   return (
     <Label disabled={disabled}>
       <Content
+        font="main-ui-action"
         icon={checkboxIcon}
         title={label}
         description={description}
-        sizePreset="main-ui"
-        variant="section"
       />
     </Label>
   );
@@ -247,7 +322,7 @@ function ToggleField({ name, label, description, disabled }: ToggleFieldProps) {
       title={label}
       description={description}
     >
-      <SwitchField name={name} disabled={disabled} />
+      <InputSwitchField name={name} disabled={disabled} />
     </InputHorizontal>
   );
 }
@@ -256,7 +331,9 @@ interface RenderFieldProps {
   field: any;
   values: any;
   connector: ConfigurableSources;
-  currentCredential: Credential<any> | null;
+  currentCredential: CredentialValues | null;
+  /** The stored check reports that can list a field's options. */
+  reportScope: StoredReportScope | null;
 }
 
 export const RenderField: FC<RenderFieldProps> = ({
@@ -264,9 +341,25 @@ export const RenderField: FC<RenderFieldProps> = ({
   values,
   connector,
   currentCredential,
+  reportScope,
 }) => {
   const t = useTranslations("admin.connectorsList");
-  const { setFieldValue } = useFormikContext<FormValues>(); // Get Formik's context functions
+  const { setFieldValue, setFieldTouched, errors, touched } =
+    useFormikContext<FormValues>();
+  const checkError: string | null = useFieldCheckError(
+    connector,
+    field.name,
+    reportScope
+  );
+  const fieldError: string | undefined =
+    getIn(errors, field.name) === undefined
+      ? (checkError ?? undefined)
+      : undefined;
+  const formikError: unknown = getIn(errors, field.name);
+  const shownError: string | undefined =
+    getIn(touched, field.name) && typeof formikError === "string"
+      ? formikError
+      : fieldError;
 
   const label =
     typeof field.label === "function"
@@ -286,10 +379,41 @@ export const RenderField: FC<RenderFieldProps> = ({
       : (field.initial ?? "");
   const subDescriptionKey: TextSubDescriptionKey | undefined =
     field.type === "text" ? field.subDescription : undefined;
-  // Config descriptions carry inline markdown, such as links and `code`.
   const richDescription: RichStr | undefined =
     typeof description === "string" && description
       ? markdown(description)
+      : undefined;
+  // A description with form arguments (e.g. the GitHub owner) is formatted
+  // here; without its arguments it is hidden.
+  const descriptionArgs: Record<string, string> | null | undefined =
+    field.type === "string_tab" ? field.descriptionValues?.(values) : undefined;
+  const stringTabDescription: RichStr | undefined =
+    descriptionArgs === undefined
+      ? richDescription
+      : descriptionArgs === null
+        ? undefined
+        : markdown(
+            t(
+              // SAFETY: a config description is a key of
+              // `admin.connectorsList`; `connectorCopy.test.ts` checks each
+              // one against en.json.
+              field.description as Parameters<typeof t>[0],
+              Object.fromEntries(
+                Object.entries(descriptionArgs).map(([name, value]) => [
+                  name,
+                  escapeMarkdown(value),
+                ])
+              )
+            )
+          );
+  const checkActions = useConnectorCheckActions();
+  const testCheck: { checkId: string; label: string } | undefined =
+    field.type === "text" ? field.testCheck : undefined;
+  const textPlaceholder: string | undefined =
+    field.type === "text"
+      ? typeof field.placeholder === "function"
+        ? field.placeholder(values)
+        : field.placeholder
       : undefined;
   const optionalSuffix: string | undefined = field.optional
     ? t("field.optionalSuffix.label")
@@ -315,15 +439,16 @@ export const RenderField: FC<RenderFieldProps> = ({
         values={values}
         connector={connector}
         currentCredential={currentCredential}
+        reportScope={reportScope}
       />
     );
   }
 
   const fieldContent = (
     <>
-      {field.type === "zip" || field.type === "file" ? (
-        // The field name ties the label to the file input's id and shows the
-        // field's Formik error under it.
+      {field.type === "file" ? (
+        // The field name ties the label to the upload and shows the field's
+        // Formik error under it.
         <InputVertical
           withLabel={field.name}
           disabled={disabled}
@@ -331,27 +456,62 @@ export const RenderField: FC<RenderFieldProps> = ({
           subDescription={richDescription}
           suffix={optionalSuffix}
         >
-          <FileDropzoneField
-            name={field.name}
-            isZip={field.type === "zip"}
-            aria-label={label}
-            disabled={disabled}
-          />
+          {field.multiple === false ? (
+            <InputSingleUploadField
+              name={field.name}
+              mode="file"
+              accept={field.accept}
+              variant={disabled ? "disabled" : undefined}
+            />
+          ) : (
+            <InputMultiUploadField
+              name={field.name}
+              accept={field.accept}
+              variant={disabled ? "disabled" : undefined}
+            />
+          )}
         </InputVertical>
       ) : field.type === "list" ? (
         <InputVertical
           disabled={disabled}
           title={label}
-          subDescription={richDescription}
+          description={richDescription}
+          rightChildren={
+            field.availableCount && (
+              <ListAvailability
+                connector={connector}
+                availability={field.availableCount}
+                reportScope={reportScope}
+              />
+            )
+          }
           suffix={optionalSuffix}
         >
-          <TextListField
-            name={field.name}
-            placeholder={t("listInput.placeholder", {
-              label: label.toLowerCase(),
-            })}
-            disabled={disabled}
-          />
+          {field.optionsFinding !== undefined ? (
+            <FindingListField
+              name={field.name}
+              connector={connector}
+              findingKey={field.optionsFinding}
+              reportScope={reportScope}
+              plain={field.plainListCondition?.(values) === true}
+              placeholder={t("optionsListInput.placeholder", {
+                label: label.toLowerCase(),
+              })}
+              plainPlaceholder={t("listInput.placeholder", {
+                label: label.toLowerCase(),
+              })}
+              disabled={disabled}
+            />
+          ) : (
+            <TextListField
+              name={field.name}
+              placeholder={
+                field.placeholder ??
+                t("listInput.placeholder", { label: label.toLowerCase() })
+              }
+              disabled={disabled}
+            />
+          )}
         </InputVertical>
       ) : field.type === "string_pair_list" ? (
         <InputVertical
@@ -360,12 +520,10 @@ export const RenderField: FC<RenderFieldProps> = ({
           subDescription={richDescription}
           suffix={optionalSuffix}
         >
-          {/* InputKeyValue edits { key, value } rows; the config names the
-            keys each row saves under, such as { source, target }. */}
           <FormikField<Record<string, string>[] | undefined>
             name={field.name}
             render={(formikField, helper) => (
-              <InputKeyValue
+              <InputKeyValueList
                 keyTitle={field.leftLabel}
                 valueTitle={field.rightLabel}
                 keyPlaceholder={field.leftPlaceholder}
@@ -401,12 +559,17 @@ export const RenderField: FC<RenderFieldProps> = ({
             id={field.name}
             placeholder={t("selectInput.emptyOption.label")}
             disabled={disabled}
+            // With a default, the select never reads as empty.
+            defaultOption={field.default}
             options={[
               {
                 options: (field.options ?? []).map(
-                  (option: { name: string }) => ({
-                    value: option.name,
+                  (option: StringWithDescription) => ({
+                    // The name is translated; the config stores the value.
+                    value: option.value,
                     title: option.name,
+                    disabled: option.disabled,
+                    tooltip: option.tooltip,
                   })
                 ),
               },
@@ -428,34 +591,39 @@ export const RenderField: FC<RenderFieldProps> = ({
           onChange={(selected) => setFieldValue(field.name, selected)}
         />
       ) : field.type === "number" ? (
-        <InputVertical
-          withLabel={field.name}
-          disabled={disabled}
-          title={label}
-          subDescription={richDescription}
-          suffix={optionalSuffix}
-        >
-          <FormikField<number | undefined>
-            name={field.name}
-            render={(formikField, helper, _meta, status) => (
-              <InputNumber
-                id={field.name}
-                value={formikField.value ?? null}
-                onChange={(value) => {
-                  // InputNumber has no blur callback, so touch on change to
-                  // show the field's validation error.
-                  void helper.setTouched(true, false);
-                  void helper.setValue(value ?? undefined);
-                }}
-                // Some sources take -1 for "no limit", such as a recursion
-                // depth.
-                min={-1}
-                variant={status === "error" ? "error" : "primary"}
-                disabled={disabled}
-              />
-            )}
-          />
-        </InputVertical>
+        <>
+          <InputVertical
+            withLabel={field.name}
+            disabled={disabled}
+            title={label}
+            subDescription={richDescription}
+            suffix={optionalSuffix}
+          >
+            <FormikField<number | undefined>
+              name={field.name}
+              render={(formikField, helper, _meta, status) => (
+                <InputNumber
+                  id={field.name}
+                  value={formikField.value ?? null}
+                  onChange={(value) => {
+                    // InputNumber has no blur callback, so touch on change to
+                    // show the field's validation error.
+                    void helper.setTouched(true, false);
+                    void helper.setValue(value ?? undefined);
+                  }}
+                  // Some sources take -1 for "no limit", such as a recursion
+                  // depth.
+                  min={-1}
+                  variant={status === "error" ? "error" : "primary"}
+                  disabled={disabled}
+                />
+              )}
+            />
+          </InputVertical>
+          {field.name === MICROSOFT_RU_PER_MINUTE_FIELD_NAME && (
+            <MicrosoftRateBudgetNote scope={reportScope} />
+          )}
+        </>
       ) : field.type === "checkbox" && field.tabLabels ? (
         <CheckboxTabsField option={field} label={label} disabled={disabled} />
       ) : field.type === "checkbox" && field.asCheckbox ? (
@@ -474,41 +642,103 @@ export const RenderField: FC<RenderFieldProps> = ({
         />
       ) : field.type === "text" ? (
         // The field name ties the label to the input's id and shows the
-        // field's Formik error under it.
+        // field's Formik error under it. A field with a test check shows its
+        // error itself, between the input and its help row.
         <InputVertical
-          withLabel={field.name}
+          withLabel={testCheck ? false : field.name}
           title={label}
+          error={testCheck ? undefined : fieldError}
           subDescription={
-            subDescriptionKey
-              ? t(`subDescriptions.${subDescriptionKey}`, {
-                  connectorName: getSourceDisplayName(connector) ?? connector,
-                })
-              : richDescription
+            testCheck
+              ? undefined
+              : subDescriptionKey
+                ? t(`subDescriptions.${subDescriptionKey}`, {
+                    connectorName: getSourceDisplayName(connector) ?? connector,
+                  })
+                : richDescription
           }
           suffix={optionalSuffix}
         >
-          {field.isTextArea ? (
-            <InputTextAreaField
-              name={field.name}
-              // Tests find a config text field by its config name.
-              data-testid={field.name}
-              placeholder={field.placeholder}
-              variant={disabled ? "disabled" : undefined}
-              rows={1}
-            />
-          ) : (
-            <InputTypeInField
-              name={field.name}
-              data-testid={field.name}
-              placeholder={field.placeholder}
-              variant={disabled ? "disabled" : undefined}
-            />
-          )}
+          <Section gap={1} alignItems="stretch" width="full">
+            {field.isTextArea ? (
+              <InputTextAreaField
+                name={field.name}
+                data-testid={field.name}
+                placeholder={textPlaceholder}
+                variant={
+                  disabled ? "disabled" : fieldError ? "error" : undefined
+                }
+                rows={1}
+                mono={field.mono}
+              />
+            ) : (
+              <InputTypeInField
+                name={field.name}
+                data-testid={field.name}
+                placeholder={textPlaceholder}
+                variant={
+                  disabled ? "disabled" : fieldError ? "error" : undefined
+                }
+              />
+            )}
+            {testCheck && shownError && (
+              <InputErrorText type="error">{shownError}</InputErrorText>
+            )}
+            {testCheck && (
+              <Section
+                flexDirection="row"
+                justifyContent="between"
+                alignItems="center"
+                gap={4}
+                width="full"
+              >
+                <Section
+                  gap={0}
+                  alignItems="start"
+                  width="fit"
+                  // Shrinks and wraps, so the button keeps its width.
+                  className="min-w-0 flex-1"
+                >
+                  {typeof description === "string" &&
+                    description.split("\n").map((line) => (
+                      <OpalText
+                        key={line}
+                        font="secondary-body"
+                        color="text-03"
+                      >
+                        {markdown(line)}
+                      </OpalText>
+                    ))}
+                </Section>
+                <Section width="fit" height="fit" className="shrink-0">
+                  <Button
+                    icon={SvgRefreshCw}
+                    prominence="secondary"
+                    disabled={disabled || checkActions === null}
+                    onClick={() => {
+                      // A blank query has nothing to test: the field shows
+                      // its error instead.
+                      const query: unknown = values[field.name];
+                      if (typeof query !== "string" || query.trim() === "") {
+                        void setFieldTouched(field.name, true, true);
+                        return;
+                      }
+                      checkActions?.runCheck(testCheck.checkId);
+                    }}
+                  >
+                    {testCheck.label}
+                  </Button>
+                </Section>
+              </Section>
+            )}
+          </Section>
         </InputVertical>
       ) : field.type === "string_tab" ? (
-        <OpalText font="secondary-body" color="text-03">
-          {richDescription ?? ""}
-        </OpalText>
+        <MessageCard
+          innerPadding={1}
+          title={label}
+          description={stringTabDescription}
+        />
       ) : (
         <>
           {/* oxlint-disable-next-line i18n/no-raw-jsx-text -- developer diagnostic, not copy */}
@@ -526,9 +756,5 @@ export const RenderField: FC<RenderFieldProps> = ({
     );
   }
 
-  return (
-    <GeneralLayouts.Section alignItems="start">
-      {fieldContent}
-    </GeneralLayouts.Section>
-  );
+  return <Section alignItems="start">{fieldContent}</Section>;
 };

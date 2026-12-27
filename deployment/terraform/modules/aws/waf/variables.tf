@@ -15,9 +15,20 @@ variable "allowed_ip_cidrs" {
   default     = []
 }
 
+variable "blocked_ip_cidrs" {
+  type        = list(string)
+  description = "Optional IPv4 CIDR ranges blocked before any other rule, including addresses on the allowlist. Leave empty to disable IP blocklisting."
+  default     = []
+
+  validation {
+    condition     = alltrue([for c in var.blocked_ip_cidrs : can(cidrnetmask(c))])
+    error_message = "Each blocked_ip_cidrs entry must be an IPv4 CIDR range, for example 203.0.113.0/24."
+  }
+}
+
 variable "common_rule_set_count_rules" {
   type        = list(string)
-  description = "Subrules within AWSManagedRulesCommonRuleSet to override to COUNT instead of BLOCK."
+  description = "Subrules within AWSManagedRulesCommonRuleSet to override to COUNT instead of BLOCK. SizeRestrictions_QUERYSTRING here counts long query strings on every path."
   default     = []
 }
 

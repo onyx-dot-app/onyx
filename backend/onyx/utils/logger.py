@@ -74,7 +74,6 @@ THIRD_PARTY_CAPPED_LOGGER_NAMES: tuple[str, ...] = (
     "unstructured",
 )
 
-# Loggers LiteLLM attaches its own stream handler to at import time.
 LITELLM_NATIVE_LOGGER_NAMES: tuple[str, ...] = (
     "LiteLLM",
     "LiteLLM Proxy",
@@ -162,7 +161,6 @@ class OnyxRequestIDFilter(logging.Filter):
 
 
 UVICORN_ACCESS_LOGGER_NAME = "uvicorn.access"
-# uvicorn logs WebSocket handshake lines here, not on the access logger.
 UVICORN_ERROR_LOGGER_NAME = "uvicorn.error"
 
 
@@ -197,8 +195,6 @@ class OnyxLoggingAdapter(logging.LoggerAdapter):
         if JSON_LOGGING:
             return self._inject_context_fields(msg, kwargs)
 
-        # If this is an indexing job, add the attempt ID to the log message
-        # This helps filter the logs for this specific indexing
         while True:
             pruning_ctx_dict = pruning_ctx.get()
             if len(pruning_ctx_dict) > 0:
@@ -224,22 +220,16 @@ class OnyxLoggingAdapter(logging.LoggerAdapter):
 
             break
 
-        # Add tenant information if it differs from default
-        # This will always be the case for authenticated API requests
         if MULTI_TENANT:
             tenant_id = CURRENT_TENANT_ID_CONTEXTVAR.get()
             if tenant_id != POSTGRES_DEFAULT_SCHEMA and tenant_id is not None:
-                # Get a short string representation of the tenant id for cleaner
-                # logs.
                 short_tenant = get_tenant_id_short_string(tenant_id)
                 msg = f"[t:{short_tenant}] {msg}"
 
-        # request id within a fastapi route
         fastapi_request_id = ONYX_REQUEST_ID_CONTEXTVAR.get()
         if fastapi_request_id:
             msg = f"[{fastapi_request_id}] {msg}"
 
-        # For Slack Bot, logs the channel relevant to the request
         channel_id = self.extra.get(SLACK_CHANNEL_ID) if self.extra else None
         if channel_id:
             msg = f"[Channel ID: {channel_id}] {msg}"
@@ -254,7 +244,6 @@ class OnyxLoggingAdapter(logging.LoggerAdapter):
         (via ``extra``) so the JSON formatter promotes them to top-level keys."""
         fields: dict[str, Any] = {}
 
-        # Mutually exclusive context groups, mirroring the text-prefix branches.
         pruning_ctx_dict = pruning_ctx.get()
         doc_permission_sync_ctx_dict = doc_permission_sync_ctx.get()
         if pruning_ctx_dict:
@@ -385,7 +374,31 @@ def get_standard_formatter() -> logging.Formatter:
     )
 
 
-def _add_file_handlers(logger: logging.Logger, formatter: logging.Formatter) -> None:
+# Set on a record once a setup_logger file handler wrote it, so the root logger's
+# file handlers skip it when the record propagates up.
+_FILE_LOGGED_RECORD_ATTR = "onyx_file_logged"
+
+_truncated_log_files: set[str] = set()
+
+
+class _MarkFileLoggedFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.__dict__[_FILE_LOGGED_RECORD_ATTR] = True
+        return True
+
+
+class SkipFileLoggedFilter(logging.Filter):
+    """Drops records an onyx logger already wrote to the log files."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return not record.__dict__.get(_FILE_LOGGED_RECORD_ATTR, False)
+
+
+def add_file_handlers(
+    logger: logging.Logger,
+    formatter: logging.Formatter,
+    log_filter: logging.Filter | None = None,
+) -> None:
     # Opt-out via LOG_TO_FILE: pods that can't write log files (e.g. read-only-root
     # containers) set it false and rely on the stdout handler.
     if not LOG_TO_FILE:
@@ -407,12 +420,18 @@ def _add_file_handlers(logger: logging.Logger, formatter: logging.Formatter) -> 
             if not os.path.exists(log_dir):
                 os.makedirs(log_dir, exist_ok=True)
 
-            # Truncate log file if DEV_LOGGING_ENABLED (for clean dev experience)
-            if DEV_LOGGING_ENABLED and os.path.exists(file_name):
+            # Truncate log file if DEV_LOGGING_ENABLED (for clean dev experience).
+            # Once per process: later calls must keep lines already written.
+            if (
+                DEV_LOGGING_ENABLED
+                and file_name not in _truncated_log_files
+                and os.path.exists(file_name)
+            ):
                 try:
                     open(file_name, "w").close()  # Truncate the file
                 except Exception:
                     pass  # Ignore errors, just proceed with normal logging
+            _truncated_log_files.add(file_name)
 
             file_handler = RotatingFileHandler(
                 file_name,
@@ -431,6 +450,8 @@ def _add_file_handlers(logger: logging.Logger, formatter: logging.Formatter) -> 
 
         file_handler.setLevel(get_log_level_from_str(level))
         file_handler.setFormatter(formatter)
+        if log_filter is not None:
+            file_handler.addFilter(log_filter)
         logger.addHandler(file_handler)
 
 
@@ -459,7 +480,7 @@ def setup_logger(
 
     logger.addHandler(handler)
 
-    _add_file_handlers(logger, formatter)
+    add_file_handlers(logger, formatter, log_filter=_MarkFileLoggedFilter())
 
     logger.notice = (  # ty: ignore[unresolved-attribute]
         lambda msg, *args, **kwargs: logger.log(
@@ -474,6 +495,13 @@ def setup_logger(
     logger.propagate = propagate
 
     return OnyxLoggingAdapter(logger, extra=extra)
+
+
+def _prepend_filter(logger: logging.Logger, log_filter: logging.Filter) -> None:
+    # Filters run in list order. litellm attaches a filter to uvicorn.error at
+    # import that substitutes the args into the message and clears them, so the
+    # query string has to be stripped from the args before that filter runs.
+    logger.filters.insert(0, log_filter)
 
 
 def setup_uvicorn_logger(
@@ -494,9 +522,10 @@ def setup_uvicorn_logger(
     uvicorn_logger.addHandler(handler)
     uvicorn_logger.setLevel(log_level)
     uvicorn_logger.addFilter(OnyxRequestIDFilter())
-    uvicorn_logger.addFilter(UvicornQueryStringRedactionFilter())
-    logging.getLogger(UVICORN_ERROR_LOGGER_NAME).addFilter(
-        UvicornQueryStringRedactionFilter()
+    _prepend_filter(uvicorn_logger, UvicornQueryStringRedactionFilter())
+    _prepend_filter(
+        logging.getLogger(UVICORN_ERROR_LOGGER_NAME),
+        UvicornQueryStringRedactionFilter(),
     )
 
     if shared_file_handlers:
@@ -514,7 +543,6 @@ def print_loggers() -> None:
 
     for logger in loggers:
         if isinstance(logger, logging.PlaceHolder):
-            # Skip placeholders that aren't actual loggers
             continue
 
         print(f"Logger: '{logger.name}' (Level: {logging.getLevelName(logger.level)})")

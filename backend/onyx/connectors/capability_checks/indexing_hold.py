@@ -6,20 +6,21 @@ no hold applies. The hold reads the pair's connector-scoped report (credential
 + connector):
 
 - A run in flight holds.
-- A dead run holds: FAILED_TO_RUN, or a RUNNING mark past the stale cutoff
-  (the sweep retires it to FAILED_TO_RUN). The admin re-runs the checks. A
+- A dead run holds: FAILED_TO_RUN, or a RUNNING mark past its deadline (the
+  sweep retires it to FAILED_TO_RUN). The admin re-runs the checks. A
   stored report that cannot be read holds the same way.
-- A required, applicable check that FAILED holds. INDETERMINATE and SKIPPED
-  do not.
+- A required, applicable check that FAILED holds. INCOMPLETE (or the legacy
+  INDETERMINATE) and SKIPPED do not.
 - A finished report that ran with another config (e.g. an edit's proposed
   config that apply rejected) counts as no report.
 
 A pair with a dispatched index attempt, a pair without a report, and a source
-without named checks are never held. Nothing is held while
-CONNECTOR_CHECKS_ENABLED is off.
+without named checks are never held. An admin can release the hold; the
+release outranks any run started before it, and a later run holds again.
+Nothing is held while CONNECTOR_CHECKS_ENABLED is off.
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
@@ -35,12 +36,19 @@ from onyx.connectors.capability_checks.models import (
     CredentialCapabilityReport,
 )
 from onyx.connectors.capability_checks.registry import has_named_capability_checks
-from onyx.connectors.capability_checks.runner import capability_check_run_stale_after
 from onyx.connectors.config_hash import compute_connector_config_hash
-from onyx.db.credential_capability import get_capability_report_row
+from onyx.db.credential_capability import (
+    effective_run_status,
+    get_capability_report_row,
+    get_capability_report_rows_by_pair_keys,
+    get_connector_configs_by_ids,
+)
 from onyx.db.engine.time_utils import get_db_current_time
 from onyx.db.enums import CapabilityReportRunStatus
-from onyx.db.index_attempt import cc_pair_has_dispatched_index_attempts
+from onyx.db.index_attempt import (
+    cc_pair_has_dispatched_index_attempts,
+    cc_pair_ids_with_dispatched_index_attempts,
+)
 from onyx.db.models import ConnectorCredentialPair, CredentialCapabilityReportRow
 from onyx.utils.logger import setup_logger
 
@@ -52,15 +60,13 @@ def decide_indexing_hold(
     *,
     live_config_hash: str | None,
     now: datetime,
-    stale_after: timedelta,
 ) -> IndexingHold | None:
     """The hold that the report row puts on a pair's first index attempt.
     ``live_config_hash`` is the hash of the pair's saved config."""
-    if row.run_status == CapabilityReportRunStatus.RUNNING:
-        if row.run_started_at is not None and row.run_started_at >= now - stale_after:
-            return IndexingHold(reason=IndexingHoldReason.CHECKS_RUNNING)
-        return IndexingHold(reason=IndexingHoldReason.CHECKS_FAILED_TO_RUN)
-    if row.run_status == CapabilityReportRunStatus.FAILED_TO_RUN:
+    run_status = effective_run_status(row, now)
+    if run_status == CapabilityReportRunStatus.RUNNING:
+        return IndexingHold(reason=IndexingHoldReason.CHECKS_RUNNING)
+    if run_status == CapabilityReportRunStatus.FAILED_TO_RUN:
         return IndexingHold(reason=IndexingHoldReason.CHECKS_FAILED_TO_RUN)
     if row.report is None or row.connector_config_hash != live_config_hash:
         return None
@@ -111,11 +117,79 @@ def get_first_indexing_hold(
     )
     if row is None:
         return None
+    released_at = cc_pair.indexing_hold_released_at
+    if released_at is not None and (
+        row.run_started_at is None or row.run_started_at <= released_at
+    ):
+        return None
     return decide_indexing_hold(
         row,
         live_config_hash=compute_connector_config_hash(
             cc_pair.connector.connector_specific_config
         ),
         now=get_db_current_time(db_session),
-        stale_after=capability_check_run_stale_after(source),
     )
+
+
+def get_first_indexing_hold_reasons_by_pair(
+    db_session: Session, cc_pairs: list[ConnectorCredentialPair]
+) -> dict[int, IndexingHoldReason]:
+    """Per pair, the hold reason blocking its first index attempt, loaded in bulk."""
+    if not CONNECTOR_CHECKS_ENABLED or not cc_pairs:
+        return {}
+    candidates = [
+        cc_pair
+        for cc_pair in cc_pairs
+        if has_named_capability_checks(cc_pair.connector.source)
+    ]
+    if not candidates:
+        return {}
+
+    dispatched = cc_pair_ids_with_dispatched_index_attempts(
+        db_session, [cc_pair.id for cc_pair in candidates]
+    )
+    undispatched = [cc_pair for cc_pair in candidates if cc_pair.id not in dispatched]
+    if not undispatched:
+        return {}
+
+    reports = get_capability_report_rows_by_pair_keys(
+        db_session,
+        [(cc_pair.credential_id, cc_pair.connector_id) for cc_pair in undispatched],
+    )
+    if not reports:
+        return {}
+
+    active_pairs = [
+        (cc_pair, row)
+        for cc_pair in undispatched
+        if (row := reports.get((cc_pair.credential_id, cc_pair.connector_id)))
+        is not None
+        and not (
+            cc_pair.indexing_hold_released_at is not None
+            and (
+                row.run_started_at is None
+                or row.run_started_at <= cc_pair.indexing_hold_released_at
+            )
+        )
+    ]
+    if not active_pairs:
+        return {}
+
+    configs = get_connector_configs_by_ids(
+        db_session,
+        list({cc_pair.connector_id for cc_pair, _ in active_pairs}),
+    )
+    now = get_db_current_time(db_session)
+    reasons: dict[int, IndexingHoldReason] = {}
+    for cc_pair, row in active_pairs:
+        config = configs.get(cc_pair.connector_id)
+        if config is None:
+            continue
+        hold = decide_indexing_hold(
+            row,
+            live_config_hash=compute_connector_config_hash(config),
+            now=now,
+        )
+        if hold is not None:
+            reasons[cc_pair.id] = hold.reason
+    return reasons

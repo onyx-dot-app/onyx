@@ -9,53 +9,20 @@ import (
 	"strings"
 )
 
-// legacyPostgresContainerNames are fallback names tried after the
-// project-specific name.
-var legacyPostgresContainerNames = []string{
-	"onyx_postgres",                  // From restart_containers.sh
-	"onyx-relational_db-1",           // Docker compose default project name
-	"onyx-stack-relational_db-1",     // Docker compose with stack project name
-	"docker_compose-relational_db-1", // Legacy docker compose naming
-	"relational_db",                  // Service name only
-}
-
-// FindPostgresContainer finds a running PostgreSQL container. It tries the
-// project-specific name first, then legacy names, then falls back to searching
-// by image.
+// FindPostgresContainer finds only the selected project's PostgreSQL container.
 func FindPostgresContainer(projectName string) (string, error) {
-	projectContainer := fmt.Sprintf("%s-relational_db-1", projectName)
+	if strings.TrimSpace(projectName) == "" {
+		return "", fmt.Errorf("a PostgreSQL project must be selected")
+	}
+	projectName = NormalizeProjectName(projectName)
+	projectContainer := ContainerName(projectName, "relational_db")
 	if isContainerRunning(projectContainer) {
 		return projectContainer, nil
-	}
-
-	for _, name := range legacyPostgresContainerNames {
-		if isContainerRunning(name) {
-			return name, nil
-		}
-	}
-
-	// Fall back to searching for any postgres container by image name. Try
-	// multiple filters since the image name may vary (postgres,
-	// postgres:15.2-alpine, etc.)
-	cmd := exec.Command("docker", "ps", "--format", "{{.Names}}\t{{.Image}}")
-	output, err := cmd.Output()
-	if err == nil {
-		lines := strings.Split(strings.TrimSpace(string(output)), "\n")
-		for _, line := range lines {
-			parts := strings.Split(line, "\t")
-			if len(parts) >= 2 {
-				name, image := parts[0], parts[1]
-				if strings.Contains(image, "postgres") {
-					return name, nil
-				}
-			}
-		}
 	}
 
 	return "", fmt.Errorf("no running PostgreSQL container found for project %q; try: ods compose dev", projectName)
 }
 
-// isContainerRunning checks if a container with the given name is running.
 func isContainerRunning(name string) bool {
 	cmd := exec.Command("docker", "inspect", "-f", "{{.State.Running}}", name)
 	output, err := cmd.Output()
@@ -122,27 +89,6 @@ func CopyToContainer(container, src, dst string) error {
 	return cmd.Run()
 }
 
-// GetContainerIP returns the IP address of a container. It returns the first
-// available network IP if the container has multiple networks.
-func GetContainerIP(container string) (string, error) {
-	// Get IPs from the container's network settings (space-separated if
-	// multiple).
-	cmd := exec.Command("docker", "inspect", "-f",
-		"{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}", container)
-	output, err := cmd.Output()
-	if err != nil {
-		return "", fmt.Errorf("failed to get container IP: %w", err)
-	}
-
-	// Take the first IP if there are multiple
-	ips := strings.Fields(string(output))
-	if len(ips) == 0 {
-		return "", fmt.Errorf("container %s has no IP address", container)
-	}
-
-	return ips[0], nil
-}
-
 // GetHostPort runs "docker port <container> <containerPort>" and returns the
 // host-side port number. Returns an error if the container is not running or the
 // port is not mapped.
@@ -165,11 +111,4 @@ func GetHostPort(container string, containerPort int) (int, error) {
 		return 0, fmt.Errorf("invalid port number in docker port output: %s", line)
 	}
 	return port, nil
-}
-
-// IsPortExposed checks if a container port is exposed to the host.
-func IsPortExposed(container string, containerPort string) bool {
-	port, _ := strconv.Atoi(containerPort)
-	_, err := GetHostPort(container, port)
-	return err == nil
 }

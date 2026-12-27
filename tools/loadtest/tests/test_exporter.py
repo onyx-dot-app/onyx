@@ -59,7 +59,6 @@ def test_collector_emits_locust_metrics() -> None:
     }
     families = _collect(LocustCollector(_Env(_Runner(_Stats(entries), user_count=42))))
 
-    # prometheus_client strips the _total suffix from the family name.
     assert families["locust_users"].samples[0].value == 42
 
     reqs = {s.labels["name"]: s.value for s in families["locust_requests"].samples}

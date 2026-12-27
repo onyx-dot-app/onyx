@@ -334,7 +334,7 @@ def test_malformed_address_is_rejected(client: TestClient) -> None:
 
 @patch("onyx.server.sso_discovery.MULTI_TENANT", True)
 @patch(
-    "onyx.server.sso_discovery.get_async_redis_connection",
+    "onyx.server.sso_discovery.get_shared_cache_backend",
     side_effect=ConnectionError("redis is down"),
 )
 def test_lookup_refuses_when_the_limiter_is_unavailable(
@@ -398,6 +398,7 @@ def test_resolved_workspace_authorize_urls_carry_a_workspace_pin(
     [provider] = response.json()["providers"]
     assert provider["authorize_url"].startswith("/api/auth/oidc/okta/authorize?")
     assert "workspace_token=" in provider["authorize_url"]
+    assert provider["native_app_sso"] is True
 
 
 @patch("ee.onyx.db.tenant_sso_domain.MULTI_TENANT", True)
@@ -417,8 +418,6 @@ def test_is_email_domain_verified_only_after_verification(
         mark_domain_verified(tenant_id, domain)
         assert is_email_domain_verified(tenant_id, f"user@{domain}") is True
 
-        # Verification belongs to the workspace that proved control, not to any
-        # workspace that merely lists the domain.
         assert is_email_domain_verified(other_tenant, f"user@{domain}") is False
         # An unknown domain and a malformed address are both unverified.
         assert is_email_domain_verified(tenant_id, "user@unclaimed.example") is False
@@ -457,16 +456,16 @@ def test_is_active_member_only_for_a_current_active_membership(
     tenant_id = f"tenant_{uuid4().hex[:12]}"
     oauth_name, account_id = "oidc", uuid4().hex
     try:
-        assert is_active_member(tenant_id, email, oauth_name, account_id) is False
+        assert is_active_member(tenant_id, email, (oauth_name, account_id)) is False
 
         _add_mapping(catalog_with_oauth, email, tenant_id, active=False)
-        assert is_active_member(tenant_id, email, oauth_name, account_id) is False
+        assert is_active_member(tenant_id, email, (oauth_name, account_id)) is False
 
         catalog_with_oauth.execute(
             delete(UserTenantMapping).where(UserTenantMapping.email == email)
         )
         _add_mapping(catalog_with_oauth, email, tenant_id, active=True)
-        assert is_active_member(tenant_id, email, oauth_name, account_id) is True
+        assert is_active_member(tenant_id, email, (oauth_name, account_id)) is True
 
         # A subject linked to the active membership also identifies the member,
         # even after the provider renames their address.
@@ -479,9 +478,20 @@ def test_is_active_member_only_for_a_current_active_membership(
             )
         )
         catalog_with_oauth.commit()
-        assert (
-            is_active_member(tenant_id, "renamed@example.com", oauth_name, account_id)
-            is True
-        )
+        renamed = _new_email()
+        other = f"tenant_{uuid4()}"
+        _add_mapping(catalog_with_oauth, renamed, other, active=True)
+        try:
+            subject = (oauth_name, account_id)
+            assert is_active_member(tenant_id, renamed, subject)
+            assert not is_active_member(tenant_id, renamed)
+            assert not is_active_member(tenant_id, renamed, (oauth_name, "other"))
+            mapping = catalog_with_oauth.get(UserTenantMapping, (email, tenant_id))
+            assert mapping is not None
+            mapping.active = False
+            catalog_with_oauth.commit()
+            assert not is_active_member(tenant_id, renamed, subject)
+        finally:
+            _cleanup(catalog_with_oauth, renamed)
     finally:
         _cleanup(catalog_with_oauth, email)

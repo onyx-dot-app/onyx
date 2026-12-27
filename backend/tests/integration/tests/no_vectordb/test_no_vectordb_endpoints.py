@@ -9,18 +9,9 @@ from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.test_models import DATestUser
 
-# ------------------------------------------------------------------
-# Helper
-# ------------------------------------------------------------------
-
 
 def _headers(user: DATestUser) -> dict[str, str]:
     return user.headers if user else {"Content-Type": "application/json"}
-
-
-# ------------------------------------------------------------------
-# Gated endpoints — should return 501
-# ------------------------------------------------------------------
 
 
 def test_admin_search_returns_501(
@@ -109,11 +100,6 @@ def test_ingestion_delete_returns_501(
     assert resp.status_code == 501
 
 
-# ------------------------------------------------------------------
-# Non-gated endpoints — should work (2xx)
-# ------------------------------------------------------------------
-
-
 def test_settings_endpoint_works(
     admin_user: DATestUser,
 ) -> None:
@@ -124,6 +110,7 @@ def test_settings_endpoint_works(
     assert resp.status_code == 200
     data = resp.json()
     assert data["vector_db_enabled"] is False
+    assert data["is_playground"] is False
 
 
 def test_document_set_list_works(

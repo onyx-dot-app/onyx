@@ -1,0 +1,30 @@
+name: Validate sandbox host agent
+description: Check the kernel and Firecracker pins against the host agent Dockerfile.
+outputs:
+  artifacts-tag:
+    description: Published or candidate artifacts tag from the host agent Dockerfile.
+    value: ${{ steps.versions.outputs.artifacts-tag }}
+runs:
+  using: composite
+  steps:
+    - name: Read pinned versions
+      id: versions
+      shell: bash
+      run: |
+        set -euo pipefail
+        tag="$(sed -n 's/^ARG ARTIFACTS_TAG=//p' "microvm/Dockerfile")"
+        if [ -z "${tag}" ]; then
+          echo "::error::No ARTIFACTS_TAG in microvm/Dockerfile."
+          exit 1
+        fi
+        # The same tag that sandbox-artifacts.yml derives (no revision suffix).
+        kernel_tag="$(sed -n 's/^ARG KERNEL_TAG=//p' "deployment/craft-fc/Dockerfile.artifacts")"
+        fc_version="$(sed -n 's/^ARG FC_VERSION=//p' "deployment/craft-fc/Dockerfile.artifacts")"
+        kernel="$(sed -E 's/^(microvm-)?kernel[0-9.]*-//' <<<"${kernel_tag}")"
+        derived="${kernel%.amzn2023}-fc${fc_version#v}"
+        if [ "${tag%-r[0-9]*}" != "${derived}" ]; then
+          echo "::error::ARTIFACTS_TAG ${tag} does not match Dockerfile.artifacts (${derived})."
+          exit 1
+        fi
+        echo "artifacts-tag=${tag}" >> "$GITHUB_OUTPUT"
+        echo "Artifacts tag: ${tag}"

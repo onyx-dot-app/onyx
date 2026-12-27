@@ -48,6 +48,13 @@ interface ShadowDivProps extends React.HTMLAttributes<HTMLDivElement> {
    * Class for the outer wrapper (e.g. flex sizing within a parent column).
    */
   containerClassName?: string;
+
+  /**
+   * An element inside the scroll area whose size changes re-check the
+   * shadows. For content that overflows a child of fixed height: that child
+   * keeps its size while the scroll area gets longer.
+   */
+  contentRef?: React.RefObject<HTMLElement | null>;
 }
 
 // A translucent black in both themes, so the gradients read as a shadow on
@@ -81,6 +88,7 @@ function ShadowDiv({
   shadowDirection = "top-and-bottom",
   variant = "shadow",
   containerClassName,
+  contentRef,
   className,
   children,
   style,
@@ -88,6 +96,7 @@ function ShadowDiv({
 }: ShadowDivProps) {
   const [showTopShadow, setShowTopShadow] = useState(false);
   const [showBottomShadow, setShowBottomShadow] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
   const internalRef = React.useRef<HTMLDivElement>(null);
   const containerRef = scrollContainerRef || internalRef;
 
@@ -97,40 +106,54 @@ function ShadowDiv({
   const bottomVariant = typeof variant === "string" ? variant : variant.bottom;
 
   const checkScroll = useCallback(() => {
-    const container = containerRef.current;
+    const container = (scrollContainerRef || internalRef).current;
     if (!container) return;
 
-    // Show top shadow if scrolled down
+    setOverflowing(container.scrollHeight - container.clientHeight > 1);
+
     if (showTop) {
       setShowTopShadow(container.scrollTop > 1);
     }
 
-    // Show bottom shadow if there's more content to scroll down
     if (showBottom) {
       const hasMoreBelow =
         container.scrollHeight - container.scrollTop - container.clientHeight >
         1;
       setShowBottomShadow(hasMoreBelow);
     }
-  }, [containerRef, showTop, showBottom]);
+  }, [scrollContainerRef, showTop, showBottom]);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
-    // Check initial state
     checkScroll();
 
     container.addEventListener("scroll", checkScroll);
-    // Also check on resize in case content changes
+    // A capped container keeps its size while its content grows, so watch
+    // the children too, and the children added later.
     const resizeObserver = new ResizeObserver(checkScroll);
     resizeObserver.observe(container);
+    Array.from(container.children).forEach((child) =>
+      resizeObserver.observe(child)
+    );
+    if (contentRef?.current) resizeObserver.observe(contentRef.current);
+    const mutationObserver = new MutationObserver((records) => {
+      records.forEach((record) =>
+        record.addedNodes.forEach((node) => {
+          if (node instanceof Element) resizeObserver.observe(node);
+        })
+      );
+      checkScroll();
+    });
+    mutationObserver.observe(container, { childList: true });
 
     return () => {
       container.removeEventListener("scroll", checkScroll);
       resizeObserver.disconnect();
+      mutationObserver.disconnect();
     };
-  }, [containerRef, checkScroll]);
+  }, [containerRef, contentRef, checkScroll]);
 
   const fadeHeight = spacingToRem(shadowHeight);
   // The mask fades only the edges that use it; a painted edge stays opaque.
@@ -145,6 +168,9 @@ function ShadowDiv({
       <div
         ref={containerRef}
         className={cn("overflow-y-auto", className)}
+        // Lets a caller style the container only while it has content to
+        // scroll, e.g. `data-[overflowing]:overscroll-contain`.
+        data-overflowing={overflowing || undefined}
         style={
           masksTop || masksBottom
             ? { ...style, maskImage, WebkitMaskImage: maskImage }
@@ -155,7 +181,6 @@ function ShadowDiv({
         {children}
       </div>
 
-      {/* Top scroll shadow indicator */}
       {topVariant === "shadow" && showTop && (
         <div
           className={cn(
@@ -169,7 +194,6 @@ function ShadowDiv({
         />
       )}
 
-      {/* Bottom scroll shadow indicator */}
       {bottomVariant === "shadow" && showBottom && (
         <div
           className={cn(

@@ -4,9 +4,12 @@ import logging
 import re
 from collections.abc import Iterator
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
-from onyx.connectors.cross_connector_utils.rate_limit_wrapper import rl_requests
+from onyx.connectors.cross_connector_utils.rate_limit_wrapper import (
+    wrap_request_to_handle_ratelimiting,
+)
+from onyx.connectors.outbound_http import connector_http_session
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 
@@ -35,13 +38,22 @@ def _error_code_for_status(status_code: int) -> OnyxErrorCode:
     mapped to specific error codes; all other codes (unrecognised 4xx
     and 5xx) map to BAD_GATEWAY as unexpected upstream errors.
 
-    Note: 429 is intentionally omitted — the rl_requests wrapper
+    Note: 429 is intentionally omitted — the rate limit wrapper
     handles rate limits transparently at the HTTP layer, so 429
     responses never reach this function.
     """
     if status_code in _STATUS_TO_ERROR_CODE:
         return _STATUS_TO_ERROR_CODE[status_code]
     return OnyxErrorCode.BAD_GATEWAY
+
+
+class CanvasUnsafeUrlError(OnyxError):
+    """A URL Canvas returned points off the configured host or scheme.
+
+    Callers must stop the run: following it could leak the bearer token."""
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(OnyxErrorCode.BAD_GATEWAY, detail)
 
 
 class CanvasApiClient:
@@ -62,8 +74,12 @@ class CanvasApiClient:
             + _CANVAS_API_VERSION
         )
         # Hostname is already validated above; reuse parsed_base instead
-        # of re-parsing.  Used by _parse_next_link to validate pagination URLs.
+        # of re-parsing.  Used by _validate_same_host to check pagination URLs.
         self._expected_host: str = parsed_base.hostname
+        self._expected_port: int = (
+            parsed_base.port if parsed_base.port is not None else 443
+        )
+        self._session = connector_http_session()
 
     def get(
         self,
@@ -77,73 +93,76 @@ class CanvasApiClient:
         next_url is parsed from the Link header and is None if there are no more pages.
         If full_url is provided, it is used directly (for following pagination links).
 
-        Security note: full_url must only be set to values returned by
-        ``_parse_next_link``, which validates the host against the configured
-        Canvas base URL.  Passing an arbitrary URL would leak the bearer token.
         """
         # full_url is used when following pagination (Canvas returns the
         # next-page URL in the Link header).  For the first request we build
         # the URL from the endpoint name instead.
+        if full_url:
+            self._validate_same_host(full_url)
         url = full_url or self._build_url(endpoint)
         headers = self._build_headers()
 
-        response = rl_requests.get(
-            url,
-            headers=headers,
-            params=params if not full_url else None,
-            timeout=_CANVAS_CALL_TIMEOUT,
-        )
+        request_params = params if not full_url else None
+        for redirect_count in range(6):
+            response = wrap_request_to_handle_ratelimiting(self._session.get)(
+                url,
+                headers=headers,
+                params=request_params,
+                timeout=_CANVAS_CALL_TIMEOUT,
+                allow_redirects=False,
+            )
+            if response.status_code not in (301, 302, 303, 307, 308):
+                break
+            location = response.headers.get("Location")
+            response.close()
+            if not location or redirect_count == 5:
+                raise OnyxError(OnyxErrorCode.BAD_GATEWAY, "Invalid Canvas redirect")
+            url = urljoin(response.url, location)
+            self._validate_same_host(url)
+            request_params = None
+
+        if response.status_code >= 400:
+            logger.warning(
+                "Canvas answered %d: %s", response.status_code, response.text[:500]
+            )
+            raise OnyxError(
+                _error_code_for_status(response.status_code),
+                detail=f"Canvas answered HTTP {response.status_code}",
+                status_code_override=response.status_code,
+            )
 
         try:
             response_json = response.json()
         except ValueError as e:
-            if response.status_code < 300:
-                raise OnyxError(
-                    OnyxErrorCode.BAD_GATEWAY,
-                    detail=f"Invalid JSON in Canvas response: {e}",
-                )
-            logger.warning(
-                "Failed to parse JSON from Canvas error response (status=%d): %s",
-                response.status_code,
-                e,
-            )
-            response_json = {}
-
-        if response.status_code >= 400:
-            # Try to extract the most specific error message from the
-            # Canvas response body.  Canvas uses three different shapes
-            # depending on the endpoint and error type:
-            default_error: str = response.reason or f"HTTP {response.status_code}"
-            error = default_error
-            if isinstance(response_json, dict):
-                # Shape 1: {"error": {"message": "Not authorized"}}
-                error_field = response_json.get("error")
-                if isinstance(error_field, dict):
-                    response_error = error_field.get("message", "")
-                    if response_error:
-                        error = response_error
-                # Shape 2: {"error": "Invalid access token"}
-                elif isinstance(error_field, str):
-                    error = error_field
-                # Shape 3: {"errors": [{"message": "..."}]}
-                # Used for validation errors.  Only use as fallback if
-                # we didn't already find a more specific message above.
-                if error == default_error:
-                    errors_list = response_json.get("errors")
-                    if isinstance(errors_list, list) and errors_list:
-                        first_error = errors_list[0]
-                        if isinstance(first_error, dict):
-                            msg = first_error.get("message", "")
-                            if msg:
-                                error = msg
             raise OnyxError(
-                _error_code_for_status(response.status_code),
-                detail=error,
-                status_code_override=response.status_code,
+                OnyxErrorCode.BAD_GATEWAY,
+                detail=f"Invalid JSON in Canvas response: {e}",
             )
 
         next_url = self._parse_next_link(response.headers.get("Link", ""))
         return response_json, next_url
+
+    def _validate_same_host(self, url: str) -> None:
+        expected_host = self._expected_host
+        try:
+            parsed_url = urlparse(url)
+            port = parsed_url.port if parsed_url.port is not None else 443
+        except ValueError as exc:
+            raise CanvasUnsafeUrlError("Invalid Canvas pagination URL") from exc
+        if (
+            parsed_url.hostname != expected_host
+            or port != self._expected_port
+            or parsed_url.username is not None
+            or parsed_url.password is not None
+        ):
+            raise CanvasUnsafeUrlError(
+                "Canvas pagination returned an unexpected host "
+                f"({parsed_url.hostname}); expected {expected_host}"
+            )
+        if parsed_url.scheme != "https":
+            raise CanvasUnsafeUrlError(
+                f"Canvas pagination link must use https, got {parsed_url.scheme!r}"
+            )
 
     def _parse_next_link(self, link_header: str) -> str | None:
         """Extract the 'next' URL from a Canvas Link header.
@@ -151,26 +170,9 @@ class CanvasApiClient:
         Only returns URLs whose host matches the configured Canvas base URL
         to prevent leaking the bearer token to arbitrary hosts.
         """
-        expected_host = self._expected_host
         for match in _NEXT_LINK_PATTERN.finditer(link_header):
             url = match.group(1)
-            parsed_url = urlparse(url)
-            if parsed_url.hostname != expected_host:
-                raise OnyxError(
-                    OnyxErrorCode.BAD_GATEWAY,
-                    detail=(
-                        "Canvas pagination returned an unexpected host "
-                        f"({parsed_url.hostname}); expected {expected_host}"
-                    ),
-                )
-            if parsed_url.scheme != "https":
-                raise OnyxError(
-                    OnyxErrorCode.BAD_GATEWAY,
-                    detail=(
-                        "Canvas pagination link must use https, "
-                        f"got {parsed_url.scheme!r}"
-                    ),
-                )
+            self._validate_same_host(url)
             return url
         return None
 

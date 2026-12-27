@@ -1,11 +1,5 @@
 @reference "#reference.css";
 
-/* ---------------------------------------------------------------------------
-   AuthLayouts
-
-   Full-screen centering shell and branded card for authentication pages.
-   --------------------------------------------------------------------------- */
-
 .opal-auth-root {
   @apply flex min-h-screen items-center justify-center;
 }

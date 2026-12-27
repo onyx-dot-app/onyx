@@ -47,13 +47,10 @@ import (
 )
 
 const (
-	// actionsEcosystem is the OSV ecosystem name for GitHub Actions advisories.
 	actionsEcosystem = "GitHub Actions"
-	// osvQueryURL is the OSV.dev single-package query endpoint.
-	osvQueryURL = "https://api.osv.dev/v1/query"
+	osvQueryURL      = "https://api.osv.dev/v1/query"
 )
 
-// actionRef is a single `uses:` reference discovered in a workflow file.
 type actionRef struct {
 	Name     string // owner/repo
 	Ref      string // git tag or 40-char commit SHA
@@ -82,7 +79,6 @@ func scanActions(queryURL string, strict bool) ([]Finding, error) {
 
 	client := &http.Client{Timeout: 30 * time.Second}
 
-	// Query advisories once per unique action name.
 	advisories := make(map[string][]osvVuln)
 	names := uniqueActionNames(refs)
 	failed := 0
@@ -169,8 +165,6 @@ func extractActions(root string, strict bool) ([]actionRef, error) {
 	return append(workflowRefs, compositeRefs...), nil
 }
 
-// extractWorkflowActions runs the github/actions extractor over each
-// .github/workflows/*.{yml,yaml} file.
 func extractWorkflowActions(ext filesystem.Extractor, root string, strict bool) ([]actionRef, error) {
 	dir := filepath.Join(root, ".github", "workflows")
 	entries, err := os.ReadDir(dir)
@@ -307,8 +301,6 @@ func compositeSteps(data []byte) ([]any, error) {
 	return steps, nil
 }
 
-// usesFromReader runs the extractor over a workflow document and maps the
-// referenced GitHub actions into actionRefs tagged with the given manifest path.
 func usesFromReader(ext filesystem.Extractor, path string, r io.Reader, manifest string) ([]actionRef, error) {
 	inv, err := ext.Extract(context.Background(), &filesystem.ScanInput{Path: path, Reader: r})
 	if err != nil {
@@ -345,7 +337,6 @@ func dedupeRefs(refs []actionRef) []actionRef {
 	return out
 }
 
-// uniqueActionNames returns the distinct owner/repo names across refs.
 func uniqueActionNames(refs []actionRef) []string {
 	seen := make(map[string]bool, len(refs))
 	var names []string
@@ -381,9 +372,6 @@ func actionVersion(ref actionRef, cache map[string][]ghTag) (string, bool) {
 	return versionForSHA(tags, ref.Ref)
 }
 
-// --- OSV.dev query ---
-
-// osvVuln is the subset of an OSV.dev vulnerability record we consume.
 type osvVuln struct {
 	ID               string         `json:"id"`
 	Aliases          []string       `json:"aliases"`
@@ -443,9 +431,6 @@ func queryActionAdvisories(client *http.Client, queryURL, name string) ([]osvVul
 	return out.Vulns, nil
 }
 
-// --- GitHub tag resolution ---
-
-// ghTag is a single entry from the GitHub list-tags API.
 type ghTag struct {
 	Name   string `json:"name"`
 	Commit struct {
@@ -517,10 +502,6 @@ func versionForSHA(tags []ghTag, sha string) (string, bool) {
 	return best, best != ""
 }
 
-// --- Advisory range evaluation ---
-
-// affectedByAdvisory reports whether a resolved version falls within any of the
-// advisory's GitHub Actions affected ranges.
 func affectedByAdvisory(ver string, v osvVuln) bool {
 	for _, aff := range v.Affected {
 		if !strings.EqualFold(aff.Package.Ecosystem, actionsEcosystem) {
@@ -545,7 +526,6 @@ func affectedByAdvisory(ver string, v osvVuln) bool {
 	return false
 }
 
-// rangeEvent is a flattened OSV range event.
 type rangeEvent struct {
 	kind string // introduced | fixed | last_affected
 	ver  string
@@ -596,8 +576,6 @@ func inRange(target string, events []map[string]string) bool {
 	return affected
 }
 
-// firstFixed returns the earliest "fixed" version across the advisory's GitHub
-// Actions ranges, for display as the remediation target.
 func firstFixed(v osvVuln) string {
 	fixed := ""
 	for _, aff := range v.Affected {
@@ -616,8 +594,6 @@ func firstFixed(v osvVuln) string {
 	}
 	return fixed
 }
-
-// --- Finding construction ---
 
 // actionFinding builds a Finding for an advisory affecting an action. When
 // confirmed is false the pin could not be resolved to a comparable version, so the
@@ -656,7 +632,6 @@ func actionSeverity(v osvVuln) Severity {
 	return SeverityUnknown
 }
 
-// actionTitle returns a one-line advisory title, preferring the summary.
 func actionTitle(v osvVuln) string {
 	if s := strings.TrimSpace(v.Summary); s != "" {
 		return s

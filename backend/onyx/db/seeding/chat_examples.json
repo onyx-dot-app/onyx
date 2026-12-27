@@ -1,0 +1,1039 @@
+[
+  {
+    "name": "Launch checklist",
+    "question": "What’s left before Friday’s launch?",
+    "answer": "## Launch readiness\n\nTwo tasks remain before **Friday’s release**.\n\n| Task | Owner | Status |\n| --- | --- | --- |\n| Run browser checks | Design | Complete |\n| Update examples | Docs | In review |\n| Publish build | Engineering | Pending |\n\nAfter approval, share the release notes with the team."
+  },
+  {
+    "name": "Search with citations",
+    "question": "Which release checks are mandatory?",
+    "steps": [
+      [
+        {
+          "type": "search_tool_start"
+        },
+        {
+          "type": "search_tool_queries_delta",
+          "queries": [
+            "release readiness checklist",
+            "support coverage"
+          ]
+        },
+        {
+          "type": "search_tool_filter_delta",
+          "sources": [
+            "google_drive"
+          ]
+        },
+        {
+          "type": "search_tool_documents_delta",
+          "documents": [
+            {
+              "document_id": "dev-handbook",
+              "semantic_identifier": "Release handbook",
+              "link": "https://example.com/handbook",
+              "source_type": "google_drive",
+              "blurb": "A release needs a successful smoke test and a named support contact.",
+              "boost": 0,
+              "hidden": false,
+              "score": 0.98,
+              "chunk_ind": 0,
+              "match_highlights": [],
+              "metadata": {},
+              "updated_at": null,
+              "is_internet": false
+            }
+          ]
+        },
+        {
+          "type": "section_end"
+        }
+      ]
+    ],
+    "answer": "The release handbook requires a **passing smoke test** and a **named support contact**. [1]\n\nRecord both in the release notes before handing off to support."
+  },
+  {
+    "name": "Revenue analysis",
+    "question": "How did signups change week over week?",
+    "steps": [
+      [
+        {
+          "type": "reasoning_start"
+        },
+        {
+          "type": "reasoning_delta",
+          "reasoning": "Compare this week’s totals with the previous week. Separate the change in volume from the change in conversion rate."
+        },
+        {
+          "type": "reasoning_done"
+        },
+        {
+          "type": "section_end"
+        }
+      ],
+      [
+        {
+          "type": "code_mode_start",
+          "code": "print((156 - 120) / 120)",
+          "cell_id": 1
+        },
+        {
+          "type": "code_mode_delta",
+          "stdout": "0.3",
+          "status": "completed",
+          "cell_id": 1,
+          "duration_seconds": 0.4
+        },
+        {
+          "type": "section_end"
+        }
+      ]
+    ],
+    "answer": "Signups grew **30%**, from 120 to 156.\n\n$$\\frac{156-120}{120}\\times 100 = 30\\%$$\n\nThat is 36 additional signups."
+  },
+  {
+    "name": "Debug a failing test",
+    "question": "Find the failing assertion and fix the rounding.",
+    "steps": [
+      [
+        {
+          "type": "exec_command_start",
+          "cmd": "pytest -q",
+          "workdir": "/workspace"
+        },
+        {
+          "type": "exec_output_delta",
+          "text": "Expected 19.96, got 19.959999999"
+        },
+        {
+          "type": "exec_end",
+          "exit_code": 1,
+          "completion": "exited",
+          "session_id": null,
+          "wall_time_seconds": 1.4,
+          "truncated": false,
+          "output": "1 failed, 42 passed",
+          "error": null
+        },
+        {
+          "type": "section_end"
+        }
+      ],
+      [
+        {
+          "type": "apply_patch_start",
+          "tool_name": "apply_patch",
+          "patch": "*** Begin Patch\n*** Update File: price.py\n@@\n-return total\n+return round(total, 2)\n*** End Patch"
+        },
+        {
+          "type": "file_tool_progress",
+          "tool_name": "apply_patch",
+          "paths": [
+            "price.py"
+          ]
+        },
+        {
+          "type": "apply_patch_end",
+          "files": [
+            {
+              "path": "price.py",
+              "change": "update",
+              "move_path": null
+            }
+          ],
+          "error": null
+        },
+        {
+          "type": "section_end"
+        }
+      ]
+    ],
+    "answer": "Rounded the final amount to cents.\n\n```python\ndef subtotal(items):\n    total = sum(item.price for item in items)\n    return round(total, 2)\n```\n\nThe failing case now returns `19.96`."
+  },
+  {
+    "name": "Issue tracker lookup",
+    "question": "When is the keyboard navigation fix due?",
+    "steps": [
+      [
+        {
+          "type": "custom_tool_start",
+          "tool_name": "get_issue",
+          "display_name": "Get issue",
+          "tool_id": 7
+        },
+        {
+          "type": "tool_call_argument_delta",
+          "tool_type": "custom_tool",
+          "argument_deltas": {
+            "id": "UI-204"
+          }
+        },
+        {
+          "type": "tool_call_debug",
+          "tool_call_id": "dev-issue",
+          "tool_name": "get_issue",
+          "tool_args": {
+            "id": "UI-204"
+          }
+        },
+        {
+          "type": "custom_tool_args",
+          "tool_name": "get_issue",
+          "tool_args": {
+            "id": "UI-204"
+          }
+        },
+        {
+          "type": "custom_tool_delta",
+          "tool_name": "get_issue",
+          "tool_id": 7,
+          "response_type": "text",
+          "data": "UI-204 · In review · Thursday"
+        },
+        {
+          "type": "section_end"
+        }
+      ]
+    ],
+    "answer": "**UI-204** is in review. The team expects to merge it on Thursday, ahead of the Friday release."
+  },
+  {
+    "name": "Compare two models",
+    "question": "Write a one-line launch announcement.",
+    "answer": "Meet the new workspace. Find your team’s answers without leaving chat.",
+    "compare": true,
+    "alternative": "Your files, tools, and conversations now share one searchable home."
+  },
+  {
+    "name": "Regenerated answer",
+    "question": "Suggest a headline for the release notes.",
+    "answer": "A faster way to work across your tools",
+    "alternative": "Find the answer. Take the next step."
+  },
+  {
+    "name": "Approval requested",
+    "question": "Send a launch update to the team.",
+    "steps": [
+      [
+        {
+          "type": "tool_approval_request",
+          "approval_id": "dev-review",
+          "tool_call_id": "dev-draft",
+          "tool_name": "send_message",
+          "display_name": "Send message",
+          "arguments": {
+            "channel": "launch",
+            "message": "Ready to ship"
+          },
+          "agent_name": null
+        }
+      ]
+    ],
+    "answer": "",
+    "stop": "awaiting_user"
+  },
+  {
+    "name": "Rejected action",
+    "question": "Did the message go out?",
+    "steps": [
+      [
+        {
+          "type": "tool_approval_request",
+          "approval_id": "dev-review",
+          "tool_call_id": "dev-draft",
+          "tool_name": "send_message",
+          "display_name": "Send message",
+          "arguments": {
+            "channel": "launch",
+            "message": "Ready to ship"
+          },
+          "agent_name": null
+        },
+        {
+          "type": "tool_approval_resolved",
+          "approval_id": "dev-review",
+          "outcome": "rejected"
+        },
+        {
+          "type": "section_end"
+        }
+      ]
+    ],
+    "answer": "No. The request was declined and the message is still a draft."
+  },
+  {
+    "name": "Clarifying question",
+    "question": "Plan the next usability study.",
+    "steps": [
+      [
+        {
+          "type": "tool_question_request",
+          "question_request_id": "dev-study",
+          "tool_call_id": "dev-ask",
+          "agent_name": null,
+          "questions": [
+            {
+              "id": "audience",
+              "header": "Audience",
+              "question": "Who should participate?",
+              "multi_select": false,
+              "options": [
+                {
+                  "label": "New users",
+                  "description": "Measure first impressions."
+                },
+                {
+                  "label": "Power users",
+                  "description": "Test advanced workflows."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    ],
+    "answer": "",
+    "stop": "awaiting_user"
+  },
+  {
+    "name": "Release dashboard",
+    "question": "Show weekly onboarding progress.",
+    "steps": [
+      [
+        {
+          "type": "widget_guide_start",
+          "modules": [
+            "charts"
+          ]
+        },
+        {
+          "type": "section_end"
+        }
+      ],
+      [
+        {
+          "type": "show_widget_start",
+          "title": "onboarding_progress",
+          "widget_code": "<h3>Onboarding completion</h3><progress max='100' value='84'></progress> 84%<p>Up 12 points this week</p>",
+          "complete": true
+        },
+        {
+          "type": "section_end"
+        }
+      ]
+    ],
+    "answer": "Completion reached **84%**, up from 72% last week."
+  },
+  {
+    "name": "Research plan",
+    "question": "Investigate why trial users don’t return.",
+    "steps": [
+      [
+        {
+          "type": "deep_research_plan_start"
+        },
+        {
+          "type": "deep_research_plan_delta",
+          "content": "1. Segment trials by activation.\n2. Review interviews.\n3. Compare week-one retention."
+        },
+        {
+          "type": "section_end"
+        }
+      ],
+      [
+        {
+          "type": "search_tool_start"
+        },
+        {
+          "type": "search_tool_queries_delta",
+          "queries": [
+            "release readiness checklist",
+            "support coverage"
+          ]
+        },
+        {
+          "type": "search_tool_documents_delta",
+          "documents": [
+            {
+              "document_id": "dev-handbook",
+              "semantic_identifier": "Release handbook",
+              "link": "https://example.com/handbook",
+              "source_type": "google_drive",
+              "blurb": "A release needs a successful smoke test and a named support contact.",
+              "boost": 0,
+              "hidden": false,
+              "score": 0.98,
+              "chunk_ind": 0,
+              "match_highlights": [],
+              "metadata": {},
+              "updated_at": null,
+              "is_internet": false
+            }
+          ]
+        },
+        {
+          "type": "section_end"
+        }
+      ]
+    ],
+    "answer": "## Findings\n\nMost drop-off occurs **before the first successful search**.\n\n- Add a guided example.\n- Show indexing progress.\n- Measure return visits after 7 days."
+  },
+  {
+    "name": "Saved preferences",
+    "question": "Remember that I prefer short release notes.",
+    "steps": [
+      [
+        {
+          "type": "memory_tool_start",
+          "command": "view",
+          "path": "/memories"
+        },
+        {
+          "type": "memory_tool_delta",
+          "command": "view",
+          "path": "/memories",
+          "changed": false
+        },
+        {
+          "type": "section_end"
+        }
+      ]
+    ],
+    "answer": "Your notes already specify short summaries. I’ll put the user-visible changes first."
+  },
+  {
+    "name": "Stopped generation",
+    "question": "Draft a long-form incident review.",
+    "answer": "## Incident review\n\nAt 09:15, the first alerts showed elevated latency. The team began investigating the connection pool and",
+    "stop": "user_cancelled"
+  },
+  {
+    "name": "Provider error",
+    "question": "Summarize this week’s support queue.",
+    "answer": "I grouped the tickets by product area.",
+    "error": "The provider reached its request limit. Try again in a minute."
+  },
+  {
+    "name": "Tool failure",
+    "question": "Read the incident timeline.",
+    "steps": [
+      [
+        {
+          "type": "custom_tool_start",
+          "tool_name": "timeline",
+          "display_name": "Read incident",
+          "tool_id": 8
+        },
+        {
+          "type": "custom_tool_delta",
+          "tool_name": "timeline",
+          "tool_id": 8,
+          "response_type": "error",
+          "error": {
+            "is_auth_error": false,
+            "is_unreachable": true,
+            "message": "Service unavailable",
+            "status_code": 503
+          }
+        },
+        {
+          "type": "section_end"
+        }
+      ]
+    ],
+    "answer": "The incident tracker is unavailable. I can summarize the timeline if you paste the incident notes here."
+  },
+  {
+    "name": "Long conversation",
+    "question": "Review our onboarding study.",
+    "answer": "I’ll summarize the observations by participant.",
+    "followups": [
+      {
+        "question": "What happened in session 1?",
+        "answer": "**Participant 1** completed 3 of 5 steps.\n\n> I expected to find search in the sidebar.\n\nNext, compare the time to first answer with the previous cohort."
+      },
+      {
+        "question": "What happened in session 2?",
+        "answer": "**Participant 2** completed 4 of 5 steps.\n\n> I wanted an example before connecting my accounts.\n\nNext, compare the time to first answer with the previous cohort."
+      },
+      {
+        "question": "What happened in session 3?",
+        "answer": "**Participant 3** completed 5 of 5 steps.\n\n> The keyboard shortcuts saved me time.\n\nNext, compare the time to first answer with the previous cohort."
+      },
+      {
+        "question": "What happened in session 4?",
+        "answer": "**Participant 4** completed 3 of 5 steps.\n\n> I expected to find search in the sidebar.\n\nNext, compare the time to first answer with the previous cohort."
+      },
+      {
+        "question": "What happened in session 5?",
+        "answer": "**Participant 5** completed 4 of 5 steps.\n\n> I wanted an example before connecting my accounts.\n\nNext, compare the time to first answer with the previous cohort."
+      },
+      {
+        "question": "What happened in session 6?",
+        "answer": "**Participant 6** completed 5 of 5 steps.\n\n> The keyboard shortcuts saved me time.\n\nNext, compare the time to first answer with the previous cohort."
+      },
+      {
+        "question": "What happened in session 7?",
+        "answer": "**Participant 7** completed 3 of 5 steps.\n\n> I expected to find search in the sidebar.\n\nNext, compare the time to first answer with the previous cohort."
+      },
+      {
+        "question": "What happened in session 8?",
+        "answer": "**Participant 8** completed 4 of 5 steps.\n\n> I wanted an example before connecting my accounts.\n\nNext, compare the time to first answer with the previous cohort."
+      },
+      {
+        "question": "What happened in session 9?",
+        "answer": "**Participant 9** completed 5 of 5 steps.\n\n> The keyboard shortcuts saved me time.\n\nNext, compare the time to first answer with the previous cohort."
+      },
+      {
+        "question": "What happened in session 10?",
+        "answer": "**Participant 10** completed 3 of 5 steps.\n\n> I expected to find search in the sidebar.\n\nNext, compare the time to first answer with the previous cohort."
+      },
+      {
+        "question": "What happened in session 11?",
+        "answer": "**Participant 11** completed 4 of 5 steps.\n\n> I wanted an example before connecting my accounts.\n\nNext, compare the time to first answer with the previous cohort."
+      },
+      {
+        "question": "What happened in session 12?",
+        "answer": "**Participant 12** completed 5 of 5 steps.\n\n> The keyboard shortcuts saved me time.\n\nNext, compare the time to first answer with the previous cohort."
+      },
+      {
+        "question": "What happened in session 13?",
+        "answer": "**Participant 13** completed 3 of 5 steps.\n\n> I expected to find search in the sidebar.\n\nNext, compare the time to first answer with the previous cohort."
+      },
+      {
+        "question": "What happened in session 14?",
+        "answer": "**Participant 14** completed 4 of 5 steps.\n\n> I wanted an example before connecting my accounts.\n\nNext, compare the time to first answer with the previous cohort."
+      },
+      {
+        "question": "What happened in session 15?",
+        "answer": "**Participant 15** completed 5 of 5 steps.\n\n> The keyboard shortcuts saved me time.\n\nNext, compare the time to first answer with the previous cohort."
+      },
+      {
+        "question": "What happened in session 16?",
+        "answer": "**Participant 16** completed 3 of 5 steps.\n\n> I expected to find search in the sidebar.\n\nNext, compare the time to first answer with the previous cohort."
+      },
+      {
+        "question": "What happened in session 17?",
+        "answer": "**Participant 17** completed 4 of 5 steps.\n\n> I wanted an example before connecting my accounts.\n\nNext, compare the time to first answer with the previous cohort."
+      },
+      {
+        "question": "What happened in session 18?",
+        "answer": "**Participant 18** completed 5 of 5 steps.\n\n> The keyboard shortcuts saved me time.\n\nNext, compare the time to first answer with the previous cohort."
+      }
+    ]
+  },
+  {
+    "name": "Multilingual layout",
+    "question": "Translate our welcome message into Arabic, Japanese and German.",
+    "answer": "### العربية\nمرحبًا بك في مساحة العمل. اطرح سؤالك الأول للبدء.\n\n### 日本語\nワークスペースへようこそ。最初の質問を入力してください。\n\n### Deutsch\nWillkommen im Arbeitsbereich. Stelle deine erste Frage."
+  },
+  {
+    "name": "Published spreadsheet",
+    "question": "Export the weekly metrics as a CSV.",
+    "steps": [
+      [
+        {
+          "type": "publish_files_start",
+          "files": [
+            {
+              "path": "metrics.csv",
+              "title": "Weekly metrics"
+            }
+          ],
+          "description": "Export onboarding metrics"
+        },
+        {
+          "type": "publish_files_end",
+          "files": [
+            {
+              "file_id": "dev-file-0",
+              "name": "metrics.csv",
+              "title": "Weekly metrics",
+              "path": "/workspace/metrics.csv",
+              "display_path": "metrics.csv",
+              "size": 52,
+              "mime_type": "text/csv",
+              "artifact_id": null,
+              "version": null,
+              "thumbnail_file_id": null
+            }
+          ],
+          "error": null
+        },
+        {
+          "type": "section_end"
+        }
+      ]
+    ],
+    "answer": "The file includes signups and activations for the past three weeks. Activation rose from **72% to 84%**."
+  },
+  {
+    "name": "Image generation",
+    "question": "Show me a dark logo option for the Onyx presentation.",
+    "steps": [
+      [
+        {
+          "type": "image_generation_start"
+        },
+        {
+          "type": "image_generation_heartbeat"
+        },
+        {
+          "type": "image_generation_final",
+          "images": [
+            {
+              "file_id": "dev-file-4",
+              "url": "/logo-dark.png",
+              "revised_prompt": "Onyx logo on a dark background"
+            }
+          ]
+        },
+        {
+          "type": "section_end"
+        }
+      ]
+    ],
+    "answer": "Here is the dark version for your slide deck."
+  },
+  {
+    "name": "Formulas and code",
+    "question": "Explain cosine similarity and show a Python implementation.",
+    "steps": [
+      [
+        {
+          "type": "reasoning_start"
+        },
+        {
+          "type": "reasoning_delta",
+          "reasoning": "Compare this week’s totals with the previous week. Separate the change in volume from the change in conversion rate."
+        },
+        {
+          "type": "reasoning_done"
+        },
+        {
+          "type": "section_end"
+        }
+      ]
+    ],
+    "answer": "For nonzero vectors, divide the dot product by both lengths.\n\n$$\\cos(\\theta) = \\frac{a \\cdot b}{\\|a\\| \\, \\|b\\|}$$\n\n```python\nimport numpy as np\n\ndef cosine(a, b):\n    return np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b))\n```\n\nIdentical vectors score **1** and orthogonal vectors score **0**."
+  },
+  {
+    "name": "Multi-step investigation",
+    "question": "Check the launch policy and draft a status update.",
+    "steps": [
+      [
+        {
+          "type": "reasoning_start"
+        },
+        {
+          "type": "reasoning_delta",
+          "reasoning": "Compare this week’s totals with the previous week. Separate the change in volume from the change in conversion rate."
+        },
+        {
+          "type": "reasoning_done"
+        },
+        {
+          "type": "section_end"
+        }
+      ],
+      [
+        {
+          "type": "search_tool_start"
+        },
+        {
+          "type": "search_tool_queries_delta",
+          "queries": [
+            "release readiness checklist",
+            "support coverage"
+          ]
+        },
+        {
+          "type": "search_tool_documents_delta",
+          "documents": [
+            {
+              "document_id": "dev-handbook",
+              "semantic_identifier": "Release handbook",
+              "link": "https://example.com/handbook",
+              "source_type": "google_drive",
+              "blurb": "A release needs a successful smoke test and a named support contact.",
+              "boost": 0,
+              "hidden": false,
+              "score": 0.98,
+              "chunk_ind": 0,
+              "match_highlights": [],
+              "metadata": {},
+              "updated_at": null,
+              "is_internet": false
+            }
+          ]
+        },
+        {
+          "type": "section_end"
+        }
+      ]
+    ],
+    "answer": "Support coverage is confirmed. The smoke test is still pending. [1]",
+    "followups": [
+      {
+        "question": "Send the team a reminder.",
+        "steps": [
+          [
+            {
+              "type": "tool_approval_request",
+              "approval_id": "dev-review",
+              "tool_call_id": "dev-draft",
+              "tool_name": "send_message",
+              "display_name": "Send message",
+              "arguments": {
+                "channel": "launch",
+                "message": "Ready to ship"
+              },
+              "agent_name": null
+            }
+          ]
+        ],
+        "answer": "I’ll wait for approval before sending the reminder."
+      }
+    ]
+  },
+  {
+    "name": "Read an attachment",
+    "question": "Which week in this file had the highest activation?",
+    "files": [
+      {
+        "id": "dev-file-0",
+        "type": "tabular",
+        "name": "metrics.csv"
+      }
+    ],
+    "steps": [
+      [
+        {
+          "type": "file_reader_start"
+        },
+        {
+          "type": "file_reader_result",
+          "file_id": "dev-file-0",
+          "file_name": "metrics.csv",
+          "start_char": 0,
+          "end_char": 52,
+          "total_chars": 52,
+          "preview_start": "week,signups,activations\n1,100,72\n2,100,78\n3,100,84\n",
+          "preview_end": ""
+        },
+        {
+          "type": "section_end"
+        }
+      ]
+    ],
+    "answer": "Week 3 had the highest activation rate. **84 of 100** people activated, up 12 percentage points from week 1."
+  },
+  {
+    "name": "Read a web page",
+    "question": "Check https://example.com/handbook for the release policy.",
+    "steps": [
+      [
+        {
+          "type": "open_url_start"
+        },
+        {
+          "type": "open_url_urls",
+          "urls": [
+            "https://example.com/handbook"
+          ]
+        },
+        {
+          "type": "open_url_documents",
+          "documents": [
+            {
+              "document_id": "dev-handbook",
+              "semantic_identifier": "Release handbook",
+              "link": "https://example.com/handbook",
+              "source_type": "google_drive",
+              "blurb": "A release needs a successful smoke test and a named support contact.",
+              "boost": 0,
+              "hidden": false,
+              "score": 0.98,
+              "chunk_ind": 0,
+              "match_highlights": [],
+              "metadata": {},
+              "updated_at": null,
+              "is_internet": false
+            }
+          ]
+        },
+        {
+          "type": "section_end"
+        }
+      ]
+    ],
+    "answer": "The handbook requires a smoke test and a named support contact."
+  },
+  {
+    "name": "Database query",
+    "question": "Find the support requirements in our indexed documents.",
+    "steps": [
+      [
+        {
+          "type": "postgres_tool_start",
+          "query": {
+            "table": "documents",
+            "limit": 5
+          }
+        },
+        {
+          "type": "postgres_tool_documents",
+          "documents": [
+            {
+              "document_id": "dev-handbook",
+              "semantic_identifier": "Release handbook",
+              "link": "https://example.com/handbook",
+              "source_type": "google_drive",
+              "blurb": "A release needs a successful smoke test and a named support contact.",
+              "boost": 0,
+              "hidden": false,
+              "score": 0.98,
+              "chunk_ind": 0,
+              "match_highlights": [],
+              "metadata": {},
+              "updated_at": null,
+              "is_internet": false
+            }
+          ]
+        },
+        {
+          "type": "section_end"
+        }
+      ]
+    ],
+    "answer": "The release handbook asks the team to name a support contact before shipping."
+  },
+  {
+    "name": "Python execution",
+    "question": "What is the median time to resolve these tickets in hours? 2, 3, 4, 5, 70",
+    "steps": [
+      [
+        {
+          "type": "python_tool_start",
+          "code": "from statistics import median\nprint(median([2, 3, 4, 5, 70]))"
+        },
+        {
+          "type": "python_tool_delta",
+          "stdout": "4",
+          "stderr": "",
+          "file_ids": [],
+          "exit_code": 0
+        },
+        {
+          "type": "section_end"
+        }
+      ]
+    ],
+    "answer": "The median is **4 hours**. One long ticket brings the mean to 16.8 hours."
+  },
+  {
+    "name": "Research with an agent",
+    "question": "Investigate how support coverage affects our release.",
+    "steps": [
+      [
+        {
+          "type": "research_agent_start",
+          "research_task": "Check the release handbook for the support policy."
+        },
+        {
+          "type": "section_end"
+        }
+      ],
+      [
+        {
+          "type": "search_tool_start"
+        },
+        {
+          "type": "search_tool_queries_delta",
+          "queries": [
+            "release readiness checklist",
+            "support coverage"
+          ]
+        },
+        {
+          "type": "search_tool_documents_delta",
+          "documents": [
+            {
+              "document_id": "dev-handbook",
+              "semantic_identifier": "Release handbook",
+              "link": "https://example.com/handbook",
+              "source_type": "google_drive",
+              "blurb": "A release needs a successful smoke test and a named support contact.",
+              "boost": 0,
+              "hidden": false,
+              "score": 0.98,
+              "chunk_ind": 0,
+              "match_highlights": [],
+              "metadata": {},
+              "updated_at": null,
+              "is_internet": false
+            }
+          ]
+        },
+        {
+          "type": "section_end"
+        }
+      ],
+      [
+        {
+          "type": "intermediate_report_start"
+        },
+        {
+          "type": "intermediate_report_delta",
+          "content": "The team must name a support contact. The policy does not set a minimum shift length."
+        },
+        {
+          "type": "intermediate_report_cited_docs"
+        },
+        {
+          "type": "section_end"
+        }
+      ]
+    ],
+    "answer": "## Support coverage\n\nA named support contact is mandatory. [1] Ask the launch lead to confirm who will cover each time zone."
+  },
+  {
+    "name": "Approved action",
+    "question": "Tell the launch channel we are ready.",
+    "steps": [
+      [
+        {
+          "type": "tool_approval_request",
+          "approval_id": "dev-review",
+          "tool_call_id": "dev-draft",
+          "tool_name": "send_message",
+          "display_name": "Send message",
+          "arguments": {
+            "channel": "launch",
+            "message": "Ready to ship"
+          },
+          "agent_name": null
+        },
+        {
+          "type": "tool_approval_resolved",
+          "approval_id": "dev-review",
+          "outcome": "approved"
+        },
+        {
+          "type": "section_end"
+        }
+      ]
+    ],
+    "answer": "The launch channel received your update."
+  },
+  {
+    "name": "Follow a running process",
+    "question": "Read the latest output from the test runner.",
+    "steps": [
+      [
+        {
+          "type": "write_stdin_start",
+          "session_id": "1",
+          "chars": ""
+        },
+        {
+          "type": "exec_output_delta",
+          "text": "12 passed"
+        },
+        {
+          "type": "exec_end",
+          "exit_code": 0,
+          "completion": "exited",
+          "session_id": null,
+          "wall_time_seconds": 2.3,
+          "truncated": false,
+          "output": "12 passed",
+          "error": null
+        },
+        {
+          "type": "section_end"
+        }
+      ]
+    ],
+    "answer": "All 12 tests passed."
+  },
+  {
+    "name": "Memory unavailable",
+    "question": "What do you remember about me?",
+    "steps": [
+      [
+        {
+          "type": "memory_tool_no_access"
+        },
+        {
+          "type": "section_end"
+        }
+      ]
+    ],
+    "answer": "I don’t have access to saved memories in this workspace."
+  },
+  {
+    "name": "Connected integration",
+    "question": "Which integration did I just connect?",
+    "steps": [
+      [
+        {
+          "type": "integration_connected",
+          "id": "dev-issues",
+          "name": "Atlas issues"
+        },
+        {
+          "type": "section_end"
+        }
+      ]
+    ],
+    "answer": "Atlas issues is connected."
+  },
+  {
+    "name": "Empty search results",
+    "question": "Find the 2035 incident report.",
+    "steps": [
+      [
+        {
+          "type": "search_tool_start"
+        },
+        {
+          "type": "search_tool_queries_delta",
+          "queries": [
+            "2035 incident"
+          ]
+        },
+        {
+          "type": "search_tool_documents_delta",
+          "documents": []
+        },
+        {
+          "type": "section_end"
+        }
+      ]
+    ],
+    "answer": "No matching reports. Try a different year."
+  },
+  {
+    "name": "Empty failed response",
+    "question": "How many requests are left?",
+    "answer": "",
+    "error": "The provider did not return a response."
+  },
+  {
+    "name": "Mixed text direction",
+    "question": "Compare the release IDs in Arabic and English.",
+    "answer": "الإصدار **v2.4** جاهز. Release **v2.5** is pending.\n\n| الإصدار | Status |\n|---|---|\n| v2.4 | جاهز |\n| v2.5 | Pending |"
+  },
+  {
+    "name": "Code and layout stress",
+    "question": "Render a long line and nested Markdown.",
+    "answer": "1. **First step**\n   - [x] Basic layout\n   - [ ] Nested list\n\n> Note\n>\n> > A nested quote.\n\n```json\n{\"build_ids\": [\"release-0\", \"release-1\", \"release-2\", \"release-3\", \"release-4\", \"release-5\", \"release-6\", \"release-7\", \"release-8\", \"release-9\", \"release-10\", \"release-11\", \"release-12\", \"release-13\", \"release-14\", \"release-15\", \"release-16\", \"release-17\", \"release-18\", \"release-19\", \"release-20\", \"release-21\", \"release-22\", \"release-23\", \"release-24\", \"release-25\", \"release-26\", \"release-27\", \"release-28\", \"release-29\", \"release-30\", \"release-31\", \"release-32\", \"release-33\", \"release-34\"]}\n```\n\n---\n\n[View details](https://example.com)"
+  },
+  {
+    "name": "Stopped before first token",
+    "question": "Write a draft.",
+    "answer": "",
+    "stop": "user_cancelled"
+  }
+]

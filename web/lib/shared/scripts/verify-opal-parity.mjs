@@ -25,12 +25,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 const sharedRoot = join(here, "..");
 const repoRoot = join(sharedRoot, "..", "..", ".."); // web/lib/shared -> repo root
 const OPAL_STYLES = "web/lib/opal/src/styles";
-// The git ref holding the pre-migration baseline (the PR's base branch).
 const BASELINE_REF = process.env.PARITY_BASELINE_REF || "origin/main";
 
 const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "");
 
-// Parse a CSS string into { root: Map<name,rawValue>, dark: Map<name,rawValue> }.
 function parse(css) {
   const text = stripComments(css);
   const root = new Map();
@@ -50,7 +48,6 @@ function parse(css) {
 
 const norm = (v) => String(v).toLowerCase().replace(/\s+/g, " ").trim();
 
-// Resolve var() chains to a concrete value. `mode` is "light" or "dark".
 function makeResolver(root, dark, mode) {
   const cache = new Map();
   const stack = new Set();
@@ -110,7 +107,7 @@ function refExists(ref) {
 }
 if (!refExists(BASELINE_REF)) {
   console.error(
-    `FAIL: baseline ref '${BASELINE_REF}' not found — fetch it (e.g. git fetch origin main) or set PARITY_BASELINE_REF.`
+    `FAIL: baseline ref '${BASELINE_REF}' not found. Fetch it (e.g. git fetch origin main) or set PARITY_BASELINE_REF.`
   );
   process.exit(2);
 }
@@ -126,7 +123,7 @@ try {
   // the base branch. Any other failure is unexpected and must fail loudly.
   if (err.status === 128) {
     console.log(
-      `ℹ️  Opal token baseline not present on ${BASELINE_REF} (post-migration) — parity check skipped.`
+      `ℹ️  Opal token baseline not present on ${BASELINE_REF} (post-migration): parity check skipped.`
     );
     process.exit(0);
   }
@@ -138,7 +135,6 @@ try {
 }
 const base = parse(baseCss);
 
-// ---- new ----
 const sharedTokens = join(sharedRoot, "dist", "tokens.css");
 if (!existsSync(sharedTokens)) {
   console.error(
@@ -148,7 +144,6 @@ if (!existsSync(sharedTokens)) {
 }
 const sharedParsed = parse(readFileSync(sharedTokens, "utf8"));
 
-// Opal's remaining token-bearing styles (post-trim). Read whatever still exists.
 const opalRemainingFiles = ["sizes.css", "z-index.css", "typography.css"];
 let opalRoot = new Map();
 let opalDark = new Map();
@@ -163,11 +158,9 @@ for (const f of opalRemainingFiles) {
 // Duplicate detection: a name must not be defined by BOTH shared and opal.
 const duplicates = [...sharedParsed.root.keys()].filter((k) => opalRoot.has(k));
 
-// Merge into the "new" universe.
 const newRoot = new Map([...opalRoot, ...sharedParsed.root]);
 const newDark = new Map([...opalDark, ...sharedParsed.dark]);
 
-// ---- compare ----
 const errors = [];
 
 const baseRootNames = new Set(base.root.keys());
@@ -189,7 +182,6 @@ for (const d of duplicates)
     `DUPLICATE: --${d} defined in BOTH shared/dist/tokens.css and opal src/styles`
   );
 
-// Resolved-value comparison (light + dark) over the union of all root names.
 const baseLight = makeResolver(base.root, base.dark, "light");
 const baseDark = makeResolver(base.root, base.dark, "dark");
 const newLight = makeResolver(newRoot, newDark, "light");
@@ -229,9 +221,7 @@ function parseUtilities(css) {
 const baseUtils = parseUtilities(baseCss);
 const genTypoPath = join(sharedRoot, "dist", "typography.css");
 if (!existsSync(genTypoPath)) {
-  errors.push(
-    "MISSING dist/typography.css — run `bun run build:tokens` first."
-  );
+  errors.push("MISSING dist/typography.css. Run `bun run build:tokens` first.");
 } else {
   const genUtils = parseUtilities(readFileSync(genTypoPath, "utf8"));
   const baseNames = new Set(Object.keys(baseUtils));
@@ -256,16 +246,15 @@ if (!existsSync(genTypoPath)) {
   }
 }
 
-// ---- report ----
 if (errors.length) {
-  console.error(`\n❌ Token parity FAILED — ${errors.length} issue(s):\n`);
+  console.error(`\n❌ Token parity FAILED: ${errors.length} issue(s):\n`);
   for (const e of errors.slice(0, 100)) console.error("  - " + e);
   if (errors.length > 100)
     console.error(`  ... and ${errors.length - 100} more`);
   process.exit(1);
 }
 console.log(
-  `✅ Token parity OK — ${baseRootNames.size} :root vars and ${baseDarkNames.size} .dark vars ` +
+  `✅ Token parity OK: ${baseRootNames.size} :root vars and ${baseDarkNames.size} .dark vars ` +
     `resolve identically (light + dark), ${Object.keys(baseUtils).length} typography ` +
     `@utility presets match, no duplicates.`
 );

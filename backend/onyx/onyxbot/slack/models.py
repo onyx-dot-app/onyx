@@ -44,7 +44,6 @@ class SlackMessageInfo(BaseModel):
     slack_context: SlackContext | None = None
 
 
-# Models used to encode the relevant data for the ephemeral message actions
 class ActionValuesEphemeralMessageMessageInfo(BaseModel):
     bypass_filters: bool | None
     channel_to_respond: str | None

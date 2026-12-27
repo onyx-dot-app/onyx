@@ -1,9 +1,5 @@
 @reference "#reference.css";
 
-/* ============================================================================
-   Collapsible — a header that opens and closes the body under it
-   ============================================================================ */
-
 .opal-collapsible {
   @apply flex flex-col w-full;
 }
@@ -12,17 +8,16 @@
   @apply w-full cursor-pointer select-none;
 }
 
-.opal-collapsible[data-disabled] .opal-collapsible-header {
+.opal-collapsible-header[data-disabled] {
   @apply cursor-not-allowed;
 }
 
-/* Keyboard focus shows as the Button's hover state, not the browser ring. */
-.opal-collapsible-header .interactive:focus-visible {
-  outline: none;
+.opal-collapsible-header-content {
+  @apply flex-1 min-w-0;
 }
 
-/* The gap under the header lives inside the fold, so it closes with the
-   body. */
-.opal-collapsible-body-content {
-  @apply pt-3;
+/* Keyboard focus on the fold button shows as its hover state, not the
+   browser ring. Other header controls keep their ring. */
+.opal-collapsible-fold .interactive:focus-visible {
+  outline: none;
 }

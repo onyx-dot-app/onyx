@@ -39,12 +39,9 @@ if TYPE_CHECKING:
 
 logger = setup_logger()
 
-# Salesforce returns HTTP 431 once URI plus headers pass 16,384 bytes, and SOQL
-# travels in the GET query string. Room is left for the base URL and headers.
 SOQL_MAX_URL_ENCODED_LENGTH = 12_000
 SOQL_SELECT_PREFIX = "SELECT "
 SOQL_FIELD_SEPARATOR = ", "
-# parent-to-child subqueries Salesforce accepts in one query
 SOQL_MAX_SUBQUERIES = 20
 # child rows per relationship, kept small to bound the parent document
 SOQL_SUBQUERY_ROW_LIMIT = 10
@@ -107,7 +104,6 @@ def _make_time_filtered_query(
 
 
 def _url_encoded_length(text: str) -> int:
-    # requests encodes the q= parameter with quote_plus
     return len(quote_plus(text))
 
 
@@ -175,16 +171,21 @@ def get_object_by_id_queries(
 
 
 def _child_window_selection(sortable_fields: set[str]) -> str:
-    # newest children first so a recently changed child makes the window, with
-    # Id as tiebreaker so the order is total. SOQL sorts nulls first by default
-    # and some entities reject DESC NULLS FIRST (UNSUPPORTED_QUERY).
-    order_fields = [ID_FIELD]
+    # newest children first, Id as tiebreaker, sortable fields only: some objects
+    # sort by nothing, not even Id (MALFORMED_QUERY otherwise). SOQL sorts nulls
+    # first by default and some entities reject DESC NULLS FIRST.
+    order_fields: list[str] = []
     for field in (MODIFIED_FIELD, CREATED_FIELD):
         if field in sortable_fields:
-            order_fields.insert(0, field)
+            order_fields.append(field)
             break
+    if ID_FIELD in sortable_fields:
+        order_fields.append(ID_FIELD)
+    limit = f"LIMIT {SOQL_SUBQUERY_ROW_LIMIT}"
+    if not order_fields:
+        return limit
     order_by = SOQL_FIELD_SEPARATOR.join(f"{f} DESC NULLS LAST" for f in order_fields)
-    return f"ORDER BY {order_by} LIMIT {SOQL_SUBQUERY_ROW_LIMIT}"
+    return f"ORDER BY {order_by} {limit}"
 
 
 def _child_ids_selection(ids: list[str]) -> str:
@@ -285,7 +286,6 @@ def pinned_child_queries(
             for chunk in chunks
         ]
 
-    # round k holds chunk k of every relationship
     queries: list[str] = []
     for round_chunks in zip_longest(*subqueries_by_relationship.values()):
         subqueries = [subquery for subquery in round_chunks if subquery is not None]
@@ -411,7 +411,6 @@ def fetch_all_csvs_in_parallel(
 
     type_to_query = {}
 
-    # query the available fields for each object type and determine how to filter
     for sf_type, apply_filter in all_types_to_filter.items():
         queryable_fields = queryable_fields_by_type[sf_type]
 

@@ -12,8 +12,6 @@ export interface ScrollMetrics {
   viewportHeight: number;
 }
 
-// Distance from the bottom of the content to the bottom of the viewport. Negative when the content
-// is shorter than the viewport (short chat) — treated as "at bottom".
 export function distanceFromBottom(metrics: ScrollMetrics): number {
   return metrics.contentHeight - (metrics.offsetY + metrics.viewportHeight);
 }

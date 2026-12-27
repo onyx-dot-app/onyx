@@ -1,5 +1,6 @@
 "use client";
 
+import { useProviderNames } from "@/lib/languageModels/useProviderNames";
 import { useState, useCallback, useMemo } from "react";
 import {
   MAX_MODELS,
@@ -44,19 +45,22 @@ export default function useMultiModelChat(
 ): UseMultiModelChatReturn {
   const [selectedModels, setSelectedModels] = useState<SelectedModel[]>([]);
 
-  // Keep the current model in the option list even if `is_visible` is off
+  // Keep the current model in the option list even if `is_enabled` is off
   // (e.g. a stale admin/personal default pointing at a hidden model), so
   // `currentLlmModel` below can still match it — mirrors ModelSelector's
   // `currentModelName` param.
+  const providerNames = useProviderNames();
   const llmOptions = useMemo(
     () =>
       llmManager.llmProviders
         ? buildLlmOptions(
             llmManager.llmProviders,
-            llmManager.currentLlm.modelName
+            llmManager.currentLlm.modelName,
+            false,
+            providerNames
           )
         : [],
-    [llmManager.llmProviders, llmManager.currentLlm.modelName]
+    [llmManager.llmProviders, llmManager.currentLlm.modelName, providerNames]
   );
 
   // In single-model mode, derive the displayed model directly from
@@ -184,8 +188,6 @@ export default function useMultiModelChat(
       if (modelNames.length < 2 || llmOptions.length === 0) return;
       const restored: SelectedModel[] = [];
       for (const name of modelNames) {
-        // Try matching by modelName (raw version string like "claude-opus-4-6")
-        // or by displayName (friendly name like "Claude Opus 4.6")
         const match = llmOptions.find(
           (opt) =>
             opt.modelName === name ||

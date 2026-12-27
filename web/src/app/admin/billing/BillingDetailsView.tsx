@@ -1,17 +1,22 @@
 "use client";
 
+import { useNavigation } from "@opal/navigation";
+import { useNowMinute } from "@opal/hooks";
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { markdown } from "@opal/utils";
-import { Section } from "@/layouts/general-layouts";
-import { Content, InputErrorText, InputVertical, toast } from "@opal/layouts";
+import { markdown, richNodes } from "@opal/utils";
+import {
+  Content,
+  InputErrorText,
+  InputVertical,
+  toast,
+  Section,
+} from "@opal/layouts";
 import Card from "@/refresh-components/cards/Card";
-import { Button, MessageCard } from "@opal/components";
-import Text from "@/refresh-components/texts/Text";
+import { Button, Presence, MessageCard, Text } from "@opal/components";
 import InfoBlock from "@/refresh-components/messages/InfoBlock";
 import { InputNumber } from "@opal/components";
 import {
-  SvgUsers,
   SvgExternalLink,
   SvgArrowRight,
   SvgPlus,
@@ -21,41 +26,29 @@ import {
 } from "@opal/icons";
 import {
   BillingInformation,
-  BillingStatus,
   LicenseStatus,
-  PaymentMethodRequiredError,
-  StripePortalFlowType,
+  hadPaidSubscription,
+  isLicenseExpired,
 } from "@/lib/billing/types";
 import {
   createCustomerPortalSession,
-  endTrial,
   resetStripeConnection,
   updateSeatCount,
   claimLicense,
 } from "@/lib/billing/svc";
 import { formatDateShort } from "@/lib/dateUtils";
 import { humanReadableFormatShort } from "@opal/time";
-import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
-import { useSettings } from "@/lib/settings/hooks";
-import { Tier } from "@/lib/settings/types";
+import { CONTACT_SALES_URL, NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
 import useUsers from "@/hooks/useUsers";
-
-// ----------------------------------------------------------------------------
-// Constants
-// ----------------------------------------------------------------------------
 
 const GRACE_PERIOD_DAYS = 30;
 const MS_PER_DAY = 86_400_000;
 
 /** How many days of a trial are left. Rounds up so a partial day still counts
  *  as a whole day; the caller reads a non-positive result as "today". */
-function trialDaysRemaining(trialEnd: Date, now: number = Date.now()): number {
+function trialDaysRemaining(trialEnd: Date, now: number): number {
   return Math.ceil((trialEnd.getTime() - now) / MS_PER_DAY);
 }
-
-// ----------------------------------------------------------------------------
-// Helpers
-// ----------------------------------------------------------------------------
 
 function getExpirationState(
   billing: BillingInformation,
@@ -64,7 +57,6 @@ function getExpirationState(
 ) {
   const isAnnualBilling = billing.billing_period === "annual";
 
-  // Check license expiration for self-hosted
   if (license?.expires_at) {
     const expiresAt = new Date(license.expires_at);
     const now = new Date();
@@ -72,7 +64,7 @@ function getExpirationState(
       (expiresAt.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
     );
 
-    if (daysRemaining <= 0 || license.status === "expired") {
+    if (isLicenseExpired(license)) {
       const gracePeriodEnd = license.grace_period_end
         ? new Date(license.grace_period_end)
         : new Date(
@@ -151,10 +143,6 @@ function getExpirationState(
   return null;
 }
 
-// ----------------------------------------------------------------------------
-// SubscriptionCard
-// ----------------------------------------------------------------------------
-
 function SubscriptionCard({
   billing,
   license,
@@ -163,10 +151,16 @@ function SubscriptionCard({
   isManualLicenseOnly,
   onReconnect,
   onRefresh,
+  onRenew,
+  neverPaid,
 }: {
   billing?: BillingInformation;
   license?: LicenseStatus;
   onViewPlans: () => void;
+  /** Set only when the lapsed subscription can be bought again. */
+  onRenew?: () => void;
+  /** A cloud tenant that has never paid. Sales is its one way to a subscription. */
+  neverPaid: boolean;
   disabled?: boolean;
   isManualLicenseOnly?: boolean;
   onReconnect?: () => Promise<void>;
@@ -174,42 +168,41 @@ function SubscriptionCard({
 }) {
   const t = useTranslations("admin.billing");
   const locale = useLocale();
+  const navigation = useNavigation();
+  const now = useNowMinute();
   const [isReconnecting, setIsReconnecting] = useState(false);
-  const [isEndingTrial, setIsEndingTrial] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
 
-  const settings = useSettings();
-  const tier = settings.tier;
-  const isEnterprise = tier === Tier.ENTERPRISE || tier == null;
-  const planName = isEnterprise
-    ? t("subscription.enterprisePlan.name")
-    : t("subscription.businessPlan.name");
-  const PlanIcon = isEnterprise ? SvgOrganization : SvgUsers;
   const expirationDate = billing?.current_period_end ?? license?.expires_at;
   const formattedDate = formatDateShort(expirationDate, locale);
 
   const isExpiredFromBilling =
     billing?.status === "expired" || billing?.status === "cancelled";
-  const isExpiredFromLicense =
-    license?.status === "expired" ||
-    license?.status === "gated_access" ||
-    (license?.expires_at && new Date(license.expires_at) < new Date());
-  const isExpired = isExpiredFromBilling || isExpiredFromLicense;
+  const isExpired = isExpiredFromBilling || isLicenseExpired(license);
   const isCanceling = billing?.cancel_at_period_end;
-  // The license is the entitlement, so a Stripe snapshot that disagrees with it
-  // would describe a trial this instance is not actually on.
-  const trialEnd = license?.trial_end ? new Date(license.trial_end) : null;
-  const isOnTrial = trialEnd !== null && trialEnd.getTime() > Date.now();
+  // A self-hosted license is the entitlement, so a Stripe snapshot that disagrees
+  // with it would describe a trial this instance is not on. Cloud has no license.
+  const trialEndIso = NEXT_PUBLIC_CLOUD_ENABLED
+    ? billing?.trial_end
+    : license?.trial_end;
+  const trialEnd = trialEndIso ? new Date(trialEndIso) : null;
+  const isOnTrial = trialEnd !== null && trialEnd.getTime() > now;
   let subtitle: string;
   if (isExpired) {
     subtitle = t("subscription.expired.subtitle", { date: formattedDate });
   } else if (isCanceling) {
     subtitle = t("subscription.validUntil.subtitle", { date: formattedDate });
+  } else if (neverPaid) {
+    subtitle = isOnTrial
+      ? t("subscription.trialEnds.subtitle", {
+          date: formatDateShort(trialEndIso, locale),
+        })
+      : t("subscription.trial.subtitle");
   } else if (isOnTrial) {
     // The trial ending and the first charge are one event, so both halves of
     // this line have to come from the same date.
-    const trialDate = formatDateShort(license?.trial_end, locale);
-    const daysLeft = trialDaysRemaining(trialEnd);
+    const trialDate = formatDateShort(trialEndIso, locale);
+    const daysLeft = trialDaysRemaining(trialEnd, now);
     subtitle =
       daysLeft <= 0
         ? t("subscription.trialToday.subtitle", { date: trialDate })
@@ -231,10 +224,13 @@ function SubscriptionCard({
         return_url: `${window.location.origin}/admin/billing?portal_return=true`,
       });
       if (response.stripe_customer_portal_url) {
-        window.location.href = response.stripe_customer_portal_url;
+        navigation.load(response.stripe_customer_portal_url);
       }
     } catch (error) {
       console.error("Failed to open customer portal:", error);
+      toast.error(
+        error instanceof Error ? error.message : t("toasts.portalFailed")
+      );
     }
   };
 
@@ -264,43 +260,6 @@ function SubscriptionCard({
     }
   };
 
-  const handleEndTrial = async () => {
-    setIsEndingTrial(true);
-    try {
-      await endTrial();
-      await onRefresh?.();
-    } catch (error) {
-      if (error instanceof PaymentMethodRequiredError) {
-        // Deep-link the user to the Stripe add-payment-method screen, then
-        // return to /admin/billing with a marker that auto-retries the
-        // upgrade so they don't have to click the button again.
-        try {
-          const response = await createCustomerPortalSession({
-            return_url: `${window.location.origin}/admin/billing?portal_return=true&retry_upgrade=1`,
-            flow_type: StripePortalFlowType.PAYMENT_METHOD_UPDATE,
-          });
-          if (response.stripe_customer_portal_url) {
-            window.location.href = response.stripe_customer_portal_url;
-            return;
-          }
-        } catch (portalError) {
-          console.error("Failed to open customer portal:", portalError);
-          toast.error(t("toasts.paymentMethodRequired"));
-        }
-      } else {
-        toast.error(
-          error instanceof Error ? error.message : t("toasts.endTrialFailed")
-        );
-      }
-    } finally {
-      setIsEndingTrial(false);
-    }
-  };
-
-  // Only cloud exposes ending a trial early. Self-hosted has no such control.
-  const canEndTrialEarly =
-    NEXT_PUBLIC_CLOUD_ENABLED && billing?.status === BillingStatus.TRIALING;
-
   return (
     <Card>
       <Section
@@ -310,11 +269,11 @@ function SubscriptionCard({
         height="auto"
       >
         <Section gap={1} alignItems="start" height="auto" width="auto">
-          <PlanIcon className="w-5 h-5" />
-          <Text headingH3Muted text04>
-            {planName}
+          <SvgOrganization className="w-5 h-5" />
+          <Text font="heading-section-muted" color="text-04">
+            {t("subscription.enterprisePlan.name")}
           </Text>
-          <Text secondaryBody text03>
+          <Text font="secondary-body" color="text-03">
             {subtitle}
           </Text>
         </Section>
@@ -326,18 +285,25 @@ function SubscriptionCard({
           width="fit"
         >
           {isManualLicenseOnly ? (
-            <Text secondaryBody text03 className="text-end">
-              {t.rich("subscription.managedBySales.text", {
-                br: () => <br />,
-                link: (chunks) => (
-                  <a
-                    href="mailto:support@onyx.app?subject=Billing%20change%20request"
-                    className="underline"
-                  >
-                    {chunks}
-                  </a>
-                ),
-              })}
+            <Text
+              as="p"
+              font="secondary-body"
+              color="text-03"
+              textPosition="text-end"
+            >
+              {richNodes(
+                t.rich("subscription.managedBySales.text", {
+                  br: () => <br />,
+                  link: (chunks) => (
+                    <a
+                      href="mailto:support@onyx.app?subject=Billing%20change%20request"
+                      className="underline"
+                    >
+                      {chunks}
+                    </a>
+                  ),
+                })
+              )}
             </Text>
           ) : disabled ? (
             <Button
@@ -350,6 +316,33 @@ function SubscriptionCard({
                 ? t("subscription.connecting.label")
                 : t("subscription.connectToStripe.label")}
             </Button>
+          ) : neverPaid ? (
+            <Section
+              flexDirection="row"
+              gap={2}
+              alignItems="end"
+              height="auto"
+              width="auto"
+            >
+              {/* Stripe charges a saved card when the trial ends, so the
+                  admin must be able to remove it or cancel. */}
+              {billing?.payment_method_enabled && (
+                <Button
+                  prominence="secondary"
+                  onClick={handleManagePlan}
+                  rightIcon={SvgExternalLink}
+                >
+                  {t("subscription.managePlan.label")}
+                </Button>
+              )}
+              <Button
+                href={CONTACT_SALES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {t("plans.enterprise.button.label")}
+              </Button>
+            </Section>
           ) : (
             <Section
               flexDirection="row"
@@ -358,20 +351,11 @@ function SubscriptionCard({
               height="auto"
               width="auto"
             >
-              {canEndTrialEarly && (
-                <Button
-                  disabled={isEndingTrial}
-                  onClick={handleEndTrial}
-                  rightIcon={SvgArrowRight}
-                >
-                  {isEndingTrial
-                    ? t("subscription.upgrading.label")
-                    : t("subscription.upgradeNow.label")}
+              {onRenew && (
+                <Button onClick={onRenew} rightIcon={SvgArrowRight}>
+                  {t("subscription.renewPlan.label")}
                 </Button>
               )}
-              {/* Cloud has no local license to pull. Self-hosted refreshes
-                  itself only inside LICENSE_RECLAIM_WINDOW, so a change made
-                  earlier in the period needs a manual pull. */}
               {!NEXT_PUBLIC_CLOUD_ENABLED && (
                 <Button
                   disabled={isSyncing}
@@ -384,7 +368,7 @@ function SubscriptionCard({
                 </Button>
               )}
               <Button
-                prominence={canEndTrialEarly ? "secondary" : "primary"}
+                prominence={onRenew ? "secondary" : "primary"}
                 onClick={handleManagePlan}
                 rightIcon={SvgExternalLink}
               >
@@ -401,10 +385,6 @@ function SubscriptionCard({
   );
 }
 
-// ----------------------------------------------------------------------------
-// SeatsCard
-// ----------------------------------------------------------------------------
-
 function SeatsCard({
   billing,
   license,
@@ -420,6 +400,7 @@ function SeatsCard({
 }) {
   const t = useTranslations("admin.billing");
   const locale = useLocale();
+  const navigation = useNavigation();
   const [isEditing, setIsEditing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -457,6 +438,7 @@ function SeatsCard({
   };
 
   const handleConfirm = async () => {
+    if (disabled) return;
     if (newSeatCount === totalSeats) {
       setIsEditing(false);
       return;
@@ -490,124 +472,125 @@ function SeatsCard({
   const nextBillingDate = formatDateShort(billing?.current_period_end, locale);
   const seatCount = Math.abs(seatDifference);
 
-  if (isEditing) {
+  // A license can expire while the editor is open.
+  if (isEditing && !disabled) {
     return (
-      <Card
-        padding={0}
-        gap={0}
-        alignItems="stretch"
-        className="billing-card-enter"
-      >
-        <Section
-          flexDirection="row"
-          justifyContent="between"
-          alignItems="start"
-          padding={4}
-          height="auto"
-        >
-          <Content
-            title={t("seats.updateSeats.title")}
-            description={t("seats.updateSeats.description")}
-            sizePreset="main-content"
-            variant="section"
-          />
-          <Button
-            disabled={isSubmitting}
-            prominence="secondary"
-            onClick={handleCancel}
-          >
-            {t("seats.cancel.label")}
-          </Button>
-        </Section>
-
-        <div className="billing-content-area">
+      <Presence>
+        <Card padding={0} gap={0} alignItems="stretch">
           <Section
-            flexDirection="column"
-            alignItems="stretch"
-            gap={1}
+            flexDirection="row"
+            justifyContent="between"
+            alignItems="start"
             padding={4}
             height="auto"
           >
-            <InputVertical title={t("seats.seatsField.title")} withLabel>
-              <InputNumber
-                value={newSeatCount}
-                onChange={(v) => setNewSeatCount(v ?? 1)}
-                min={1}
-                defaultValue={totalSeats}
-                showReset
-                variant={isBelowMinimum ? "error" : "primary"}
-              />
-            </InputVertical>
+            <Content
+              font="main-content-emphasis"
+              title={t("seats.updateSeats.title")}
+              description={t("seats.updateSeats.description")}
+            />
+            <Button
+              disabled={isSubmitting}
+              prominence="secondary"
+              onClick={handleCancel}
+            >
+              {t("seats.cancel.label")}
+            </Button>
+          </Section>
 
-            {isBelowMinimum ? (
-              <InputErrorText type="error">
-                {markdown(
-                  t("seats.belowMinimum.error", { minimum: minRequiredSeats })
+          <div className="billing-content-area">
+            <Section
+              flexDirection="column"
+              alignItems="stretch"
+              gap={1}
+              padding={4}
+              height="auto"
+            >
+              <InputVertical title={t("seats.seatsField.title")} withLabel>
+                <InputNumber
+                  value={newSeatCount}
+                  onChange={(v) => setNewSeatCount(v ?? 1)}
+                  min={1}
+                  defaultValue={totalSeats}
+                  showReset
+                  variant={isBelowMinimum ? "error" : "primary"}
+                />
+              </InputVertical>
+
+              {isBelowMinimum ? (
+                <InputErrorText type="error">
+                  {markdown(
+                    t("seats.belowMinimum.error", { minimum: minRequiredSeats })
+                  )}
+                </InputErrorText>
+              ) : seatDifference !== 0 ? (
+                <Text font="secondary-body" color="text-03">
+                  {isAdding
+                    ? t("seats.delta.added", { count: seatCount })
+                    : t("seats.delta.removed", { count: seatCount })}
+                </Text>
+              ) : null}
+
+              {error && (
+                <Text font="secondary-body" color="status-error-05">
+                  {error}
+                </Text>
+              )}
+            </Section>
+          </div>
+
+          <Section
+            flexDirection="row"
+            alignItems="center"
+            justifyContent="between"
+            padding={4}
+            height="auto"
+          >
+            {isAdding ? (
+              <Text font="secondary-body" color="text-03">
+                {richNodes(
+                  t.rich("seats.billing.added", {
+                    count: seatCount,
+                    value: (chunks) => (
+                      <Text font="secondary-body" color="text-04">
+                        {richNodes(chunks)}
+                      </Text>
+                    ),
+                  })
                 )}
-              </InputErrorText>
-            ) : seatDifference !== 0 ? (
-              <Text secondaryBody text03>
-                {isAdding
-                  ? t("seats.delta.added", { count: seatCount })
-                  : t("seats.delta.removed", { count: seatCount })}
               </Text>
-            ) : null}
-
-            {error && (
-              <Text secondaryBody className="billing-error-text">
-                {error}
+            ) : isRemoving ? (
+              <Text font="secondary-body" color="text-03">
+                {richNodes(
+                  t.rich("seats.billing.removed", {
+                    count: seatCount,
+                    date: nextBillingDate,
+                    value: (chunks) => (
+                      <Text font="secondary-body" color="text-04">
+                        {richNodes(chunks)}
+                      </Text>
+                    ),
+                  })
+                )}
+              </Text>
+            ) : (
+              <Text font="secondary-body" color="text-03">
+                {t("seats.billing.unchanged")}
               </Text>
             )}
+            <Button
+              disabled={
+                isSubmitting || newSeatCount === totalSeats || isBelowMinimum
+              }
+              onClick={handleConfirm}
+            >
+              {isSubmitting
+                ? t("seats.saving.label")
+                : t("seats.confirmChange.label")}
+            </Button>
           </Section>
-        </div>
-
-        <Section
-          flexDirection="row"
-          alignItems="center"
-          justifyContent="between"
-          padding={4}
-          height="auto"
-        >
-          {isAdding ? (
-            <Text secondaryBody text03>
-              {t.rich("seats.billing.added", {
-                count: seatCount,
-                value: (chunks) => (
-                  <Text secondaryBody text04>
-                    {chunks}
-                  </Text>
-                ),
-              })}
-            </Text>
-          ) : isRemoving ? (
-            <Text secondaryBody text03>
-              {t.rich("seats.billing.removed", {
-                count: seatCount,
-                date: nextBillingDate,
-                value: (chunks) => (
-                  <Text secondaryBody text04>
-                    {chunks}
-                  </Text>
-                ),
-              })}
-            </Text>
-          ) : (
-            <Text secondaryBody text03>
-              {t("seats.billing.unchanged")}
-            </Text>
-          )}
-          <Button
-            disabled={
-              isSubmitting || newSeatCount === totalSeats || isBelowMinimum
-            }
-            onClick={handleConfirm}
-          >
-            {isSubmitting
-              ? t("seats.saving.label")
-              : t("seats.confirmChange.label")}
-          </Button>
-        </Section>
-      </Card>
+        </Card>
+      </Presence>
     );
   }
 
@@ -620,10 +603,10 @@ function SeatsCard({
         height="auto"
       >
         <Section gap={1} alignItems="start" height="auto" width="auto">
-          <Text mainContentMuted text04>
+          <Text font="main-content-muted" color="text-04">
             {t("seats.total.label", { count: totalSeats })}
           </Text>
-          <Text secondaryBody text03>
+          <Text font="secondary-body" color="text-03">
             {t("seats.breakdown.label", {
               used: usedSeats,
               pending: pendingSeats,
@@ -640,7 +623,7 @@ function SeatsCard({
         >
           <Button
             prominence="tertiary"
-            href="/admin/users"
+            {...navigation.linkTo("/admin/users")}
             icon={SvgExternalLink}
           >
             {t("seats.viewUsers.label")}
@@ -661,23 +644,23 @@ function SeatsCard({
   );
 }
 
-// ----------------------------------------------------------------------------
-// PaymentSection
-// ----------------------------------------------------------------------------
-
 function PaymentSection({ billing }: { billing: BillingInformation }) {
   const t = useTranslations("admin.billing");
   const locale = useLocale();
+  const navigation = useNavigation();
   const handleOpenPortal = async () => {
     try {
       const response = await createCustomerPortalSession({
         return_url: `${window.location.origin}/admin/billing?portal_return=true`,
       });
       if (response.stripe_customer_portal_url) {
-        window.location.href = response.stripe_customer_portal_url;
+        navigation.load(response.stripe_customer_portal_url);
       }
     } catch (error) {
       console.error("Failed to open customer portal:", error);
+      toast.error(
+        error instanceof Error ? error.message : t("toasts.portalFailed")
+      );
     }
   };
 
@@ -688,7 +671,9 @@ function PaymentSection({ billing }: { billing: BillingInformation }) {
   return (
     <div className="billing-payment-section">
       <Section alignItems="start" height="auto" width="full">
-        <Text mainContentEmphasis>{t("payment.section.title")}</Text>
+        <Text font="main-content-emphasis" color="text-05">
+          {t("payment.section.title")}
+        </Text>
         <Section flexDirection="row" gap={2} alignItems="stretch" height="auto">
           <Card className="billing-payment-card">
             <Section
@@ -740,15 +725,12 @@ function PaymentSection({ billing }: { billing: BillingInformation }) {
   );
 }
 
-// ----------------------------------------------------------------------------
-// BillingDetailsView
-// ----------------------------------------------------------------------------
-
 interface BillingDetailsViewProps {
   billing?: BillingInformation;
   license?: LicenseStatus;
   onViewPlans: () => void;
   onRefresh?: () => Promise<void>;
+  onRenew?: () => void;
   isAirGapped?: boolean;
   isManualLicenseOnly?: boolean;
   hasStripeError?: boolean;
@@ -761,6 +743,7 @@ export default function BillingDetailsView({
   license,
   onViewPlans,
   onRefresh,
+  onRenew,
   isAirGapped,
   isManualLicenseOnly,
   hasStripeError,
@@ -774,6 +757,13 @@ export default function BillingDetailsView({
     : null;
   const disableBillingActions =
     isAirGapped || hasStripeError || isManualLicenseOnly;
+  const neverPaid =
+    NEXT_PUBLIC_CLOUD_ENABLED &&
+    billing !== undefined &&
+    !hadPaidSubscription(billing);
+  // The control plane refuses a seat change on an expired license.
+  const licenseExpired =
+    !NEXT_PUBLIC_CLOUD_ENABLED && isLicenseExpired(license);
 
   return (
     <Section gap={4} height="auto" width="full">
@@ -782,7 +772,6 @@ export default function BillingDetailsView({
       {isGraceSyncing && (
         <MessageCard variant="info" title={t("banners.graceSync.title")} />
       )}
-      {/* Stripe connection error banner */}
       {hasStripeError && (
         <MessageCard
           variant="warning"
@@ -791,7 +780,6 @@ export default function BillingDetailsView({
         />
       )}
 
-      {/* Air-gapped mode info banner */}
       {isAirGapped && !hasStripeError && !isManualLicenseOnly && (
         <MessageCard
           variant="info"
@@ -800,7 +788,6 @@ export default function BillingDetailsView({
         />
       )}
 
-      {/* Expiration banner */}
       {expirationState && (
         <MessageCard
           variant={expirationState.variant}
@@ -829,7 +816,6 @@ export default function BillingDetailsView({
         />
       )}
 
-      {/* Subscription card */}
       {(billing || license?.has_license) && (
         <SubscriptionCard
           billing={billing}
@@ -839,24 +825,20 @@ export default function BillingDetailsView({
           isManualLicenseOnly={isManualLicenseOnly}
           onReconnect={onRefresh}
           onRefresh={onRefresh}
+          onRenew={onRenew}
+          neverPaid={neverPaid}
         />
       )}
 
-      {/* License card (inline for manual license users) */}
       {licenseCard}
 
-      {/* Seats card */}
       <SeatsCard
         billing={billing}
         license={license}
         onRefresh={onRefresh}
-        disabled={disableBillingActions}
-        hideUpdateSeats={isManualLicenseOnly}
+        disabled={disableBillingActions || licenseExpired}
+        hideUpdateSeats={isManualLicenseOnly || neverPaid}
       />
-
-      {/* Payment section */}
-      {/* TODO: Re-enable payment section when APIs for fetching payment details are implemented */}
-      {/* {billing?.payment_method_enabled && !isAirGapped && <PaymentSection billing={billing} />} */}
     </Section>
   );
 }

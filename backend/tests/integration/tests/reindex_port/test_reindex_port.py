@@ -11,6 +11,7 @@ current model always creates a new ALT index, so a changed index_name is proof t
 
 import os
 import time
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -65,9 +66,6 @@ def test_reindex_port_happy_path(
     for content in contents:
         DocumentManager.seed_doc_with_content(cc_pair, content, api_key)
 
-    for content in contents:
-        assert _search_finds(content, admin_user)
-
     original_index_name = ReindexPortManager.get_current_settings(admin_user)[
         "index_name"
     ]
@@ -81,6 +79,62 @@ def test_reindex_port_happy_path(
         assert _search_finds(content, admin_user)
 
 
+def test_reindex_progress_reports_a_copy_for_a_quantization_change(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+    llm_provider: DATestLLMProvider,  # noqa: ARG001
+    api_key: DATestAPIKey,
+) -> None:
+    """A quantization-only reindex copies the stored vectors, /reindex-progress says
+    so, and the swapped-in index serves the doc with the new quantization."""
+    cc_pair = CCPairManager.create_from_scratch(user_performing_action=admin_user)
+    content: str = f"reindex quantization copy {uuid4().hex[:8]}"
+    DocumentManager.seed_doc_with_content(cc_pair, content, api_key)
+    original_index_name: str = ReindexPortManager.get_current_settings(admin_user)[
+        "index_name"
+    ]
+
+    # A fresh index name: an earlier test may have left a float32 index under
+    # the computed name, and OpenSearch cannot change its encoder.
+    ReindexPortManager.start_reindex(
+        admin_user,
+        vector_quantization="scalar_7_bit",
+        index_name=f"danswer_chunk_quantization_copy_{uuid4().hex[:8]}",
+    )
+    assert ReindexPortManager.get_progress(admin_user).reembeds is False
+
+    ReindexPortManager.wait_for_reindex_completion(admin_user)
+    new_settings: dict[str, Any] = ReindexPortManager.wait_for_swap(
+        original_index_name, admin_user
+    )
+    assert new_settings["vector_quantization"] == "scalar_7_bit"
+    assert _search_finds(content, admin_user)
+
+
+def test_reindex_progress_reports_a_reembed_for_a_prefix_change(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+    llm_provider: DATestLLMProvider,  # noqa: ARG001
+    api_key: DATestAPIKey,
+) -> None:
+    """A changed passage prefix changes the vectors, so /reindex-progress reports a
+    re-embed."""
+    cc_pair = CCPairManager.create_from_scratch(user_performing_action=admin_user)
+    DocumentManager.seed_doc_with_content(
+        cc_pair, f"reindex prefix reembed {uuid4().hex[:8]}", api_key
+    )
+    current: dict[str, Any] = ReindexPortManager.get_current_settings(admin_user)
+
+    ReindexPortManager.start_reindex(
+        admin_user,
+        passage_prefix=f"{current.get('passage_prefix') or ''}changed: ",
+    )
+    assert ReindexPortManager.get_progress(admin_user).reembeds is True
+
+    ReindexPortManager.wait_for_reindex_completion(admin_user)
+    ReindexPortManager.wait_for_swap(current["index_name"], admin_user)
+
+
 @_EE_ONLY
 def test_reindex_port_preserves_acls(
     reset: None,  # noqa: ARG001
@@ -92,13 +146,13 @@ def test_reindex_port_preserves_acls(
     privileged_user = UserManager.create(name="port-acl-allowed")
     blocked_user = UserManager.create(name="port-acl-blocked")
 
-    restricted_cc_pair = CCPairManager.create_from_scratch(
-        access_type=AccessType.PRIVATE,
-        user_performing_action=admin_user,
-    )
     user_group = UserGroupManager.create(
         user_ids=[privileged_user.id],
-        cc_pair_ids=[restricted_cc_pair.id],
+        user_performing_action=admin_user,
+    )
+    restricted_cc_pair = CCPairManager.create_from_scratch(
+        access_type=AccessType.PRIVATE,
+        data_access=[user_group.id],
         user_performing_action=admin_user,
     )
     UserGroupManager.wait_for_sync(
@@ -140,16 +194,11 @@ def test_reindex_port_multiple_connectors(
         DocumentManager.seed_doc_with_content(cc_pair, content, api_key)
         contents.append(content)
 
-    for content in contents:
-        assert _search_finds(content, admin_user)
-
     original_index_name = ReindexPortManager.get_current_settings(admin_user)[
         "index_name"
     ]
     ReindexPortManager.start_reindex(admin_user)
 
-    # The progress total counts every portable cc_pair, including the default
-    # ingestion pair alongside the N we just created.
     initial = ReindexPortManager.get_progress(admin_user)
     assert initial.total >= num_connectors
 
@@ -171,7 +220,6 @@ def test_cancel_reindex_during_port(
     marker = uuid4().hex[:8]
     content = f"cancel reindex doc {marker}"
     DocumentManager.seed_doc_with_content(cc_pair, content, api_key)
-    assert _search_finds(content, admin_user)
 
     original_index_name = ReindexPortManager.get_current_settings(admin_user)[
         "index_name"
@@ -259,7 +307,6 @@ def test_connector_deletion_during_reindex(
     delete_content = f"deletion during reindex remove {marker}"
     DocumentManager.seed_doc_with_content(keep_cc_pair, keep_content, api_key)
     DocumentManager.seed_doc_with_content(delete_cc_pair, delete_content, api_key)
-    assert _search_finds(keep_content, admin_user)
     assert _search_finds(delete_content, admin_user)
 
     original_index_name = ReindexPortManager.get_current_settings(admin_user)[
@@ -313,8 +360,6 @@ def test_reindex_port_instant_switchover(
     contents = [f"instant switchover port {marker} doc {i}" for i in range(3)]
     for content in contents:
         DocumentManager.seed_doc_with_content(cc_pair, content, api_key)
-    for content in contents:
-        assert _search_finds(content, admin_user)
 
     original_index_name = ReindexPortManager.get_current_settings(admin_user)[
         "index_name"

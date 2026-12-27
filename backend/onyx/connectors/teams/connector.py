@@ -1,13 +1,13 @@
 import copy
 import os
-from collections.abc import Iterator, Sequence
+from collections.abc import Generator, Iterator, Sequence
 from datetime import datetime, timezone
 from itertools import chain
 from typing import Any, cast
 
 import requests
 from office365.runtime.client_request_exception import ClientRequestException
-from office365.sharepoint.client_context import ClientContext
+from typing_extensions import override
 
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
@@ -19,19 +19,25 @@ from onyx.connectors.interfaces import (
     CheckpointedConnectorWithPermSync,
     CheckpointOutput,
     GenerateSlimDocumentOutput,
+    Resolver,
     SecondsSinceUnixEpoch,
     SlimConnector,
     SlimConnectorWithPermSync,
+    SourceApiLimiter,
 )
 from onyx.connectors.microsoft_utils.config import (
     DEFAULT_AUTHORITY_HOST,
     DEFAULT_GRAPH_API_HOST,
 )
+from onyx.connectors.microsoft_utils.request_pacer import MicrosoftRequestPacer
+from onyx.connectors.microsoft_utils.sharepoint_rest import SharepointRestReads
 from onyx.connectors.models import (
     ConnectorCheckpoint,
     ConnectorFailure,
     ConnectorMissingCredentialError,
     Document,
+    DocumentFailure,
+    HierarchyNode,
     SlimDocument,
 )
 from onyx.connectors.teams import groups, listing, threads
@@ -57,6 +63,7 @@ from onyx.connectors.teams.organizers import (
     OrganizerStage,
 )
 from onyx.connectors.teams.refusals import (
+    REFUSALS,
     ExportProbe,
     channel_failure,
     is_permanent,
@@ -82,13 +89,11 @@ logger = setup_logger()
 
 _SLIM_DOC_BATCH_SIZE = 5000
 
-# Every content type Graph lists per meeting organizer.
 ORGANIZER_SOURCE_TYPES: tuple[type[OrganizerSource], ...] = (
     TranscriptSource,
     ChatSource,
 )
 
-# What the ids of every content type but threads start with.
 PREFIXED_DOCUMENT_ID_PREFIXES = (
     FileSource.document_id_prefix,
     *(source.document_id_prefix for source in ORGANIZER_SOURCE_TYPES),
@@ -127,13 +132,13 @@ class TeamsConnector(
     CheckpointedConnectorWithPermSync[TeamsCheckpoint],
     SlimConnector,
     SlimConnectorWithPermSync,
+    Resolver,
 ):
     """Walks the teams, then each team's channels a page at a time. What a
     channel holds is read by one source per content type: its threads, and its
     files when attachments are on. What a scheduled meeting leaves behind is
     listed per organizer, so those sources follow the channels."""
 
-    # The slim listings of files, transcripts and chats ignore `start`.
     slim_listing_honors_indexing_start = False
 
     def __init__(
@@ -147,7 +152,6 @@ class TeamsConnector(
         # Off by default: a channel file's readers come from SharePoint REST,
         # which needs a certificate credential and a sites grant.
         include_attachments: bool = False,
-        # Off by default: every pasted image is a download and a vision call.
         include_inline_images: bool = False,
         # Off by default: transcripts need three more grants, a tenant setting
         # and an application access policy. Empty organizers means every
@@ -159,6 +163,8 @@ class TeamsConnector(
         # Off by default: a meeting's chat needs Chat.Read.All. Walked through
         # the same organizers as the transcripts.
         include_meeting_chats: bool = False,
+        # Read by the limiter factory from the stored config, not here.
+        ru_per_minute: int | None = None,  # noqa: ARG002
     ) -> None:
         TeamsSession.__init__(self, graph_api_host, authority_host)
         if max_workers <= 0:
@@ -182,11 +188,14 @@ class TeamsConnector(
             if include_attachments
             else None
         )
+        self._transcripts: TranscriptSource | None = (
+            TranscriptSource(self, covers_every_user=not self.meeting_organizers)
+            if include_meeting_transcripts
+            else None
+        )
         organizer_sources: list[OrganizerSource] = []
-        if include_meeting_transcripts:
-            organizer_sources.append(
-                TranscriptSource(self, covers_every_user=not self.meeting_organizers)
-            )
+        if self._transcripts is not None:
+            organizer_sources.append(self._transcripts)
         if include_meeting_chats:
             organizer_sources.append(ChatSource(self, include_inline_images))
         self._organizers: OrganizerStage | None = (
@@ -197,10 +206,7 @@ class TeamsConnector(
         # The permission sync turns this off once every indexed thread names its
         # group: the group a thread names never changes, so it is not read again.
         self._perm_sync_lists_threads = True
-        # The group sync lists members and sites over the same channels.
         self._group_sync_channel_refs: list[ChannelRef] | None = None
-
-    # impls for BaseConnector
 
     def set_allow_images(self, value: bool) -> None:
         self.allow_images = value
@@ -208,6 +214,34 @@ class TeamsConnector(
     def load_credentials(self, credentials: dict[str, Any]) -> dict[str, Any] | None:
         self.open(credentials)
         return None
+
+    @override
+    def set_source_api_limiter(self, limiter: SourceApiLimiter) -> None:
+        super().set_source_api_limiter(limiter)
+        self.request_pacer = MicrosoftRequestPacer(limiter)
+
+    def reindex(
+        self,
+        errors: list[ConnectorFailure],
+        include_permissions: bool = False,  # noqa: ARG002
+    ) -> Generator[Document | ConnectorFailure | HierarchyNode, None, None]:
+        """Reads failed transcripts again from the errors list. A transcript
+        always carries its readers, so the permissions flag changes nothing.
+        Other Teams documents are read again by a full re-index."""
+        failed: list[DocumentFailure] = [
+            error.failed_document for error in errors if error.failed_document
+        ]
+        if self._transcripts is None:
+            for failure in failed:
+                yield ConnectorFailure(
+                    failed_document=failure,
+                    failure_message=(
+                        "Include Meeting Transcripts is off, so this transcript is "
+                        "not read again."
+                    ),
+                )
+            return
+        yield from self._transcripts.reindex(failed)
 
     def validate_connector_settings(self) -> None:
         if self.graph_client is None:
@@ -223,7 +257,6 @@ class TeamsConnector(
                 "client-side filtering during data retrieval."
             )
 
-        # Minimal validation: just check if we can access the teams endpoint
         timeout = 10  # Short timeout for basic validation
 
         try:
@@ -234,7 +267,6 @@ class TeamsConnector(
                 has_special_chars,
             )
 
-            # The attachments probe picks a channel from this listing.
             validation_query = self.graph_client.teams.get().top(
                 50 if self.include_attachments else 1
             )
@@ -291,8 +323,6 @@ class TeamsConnector(
         if self._organizers is not None:
             self._organizers.validate()
 
-    # impls for CheckpointedConnector
-
     def build_dummy_checkpoint(self) -> TeamsCheckpoint:
         return TeamsCheckpoint(
             has_more=True,
@@ -331,8 +361,6 @@ class TeamsConnector(
         elif checkpoint.todo_team_ids:
             if checkpoint.export is None:
                 probe = self._export.available(checkpoint.todo_team_ids[-1])
-                # A probe team that is gone or locked says nothing about the
-                # app: it walks its channels and the next team probes again.
                 if probe is not ExportProbe.REFUSED_FOR_ITEM:
                     checkpoint.export = probe is ExportProbe.ANSWERS
             if checkpoint.export:
@@ -551,13 +579,13 @@ class TeamsConnector(
         self, channel: ChannelRef, start: SecondsSinceUnixEpoch
     ) -> Iterator[Document | ConnectorFailure]:
         """A channel's files once its library is open. A refused folder listing
-        on Graph or a refused site on SharePoint REST (the SDK's own exception)
-        is one recorded failure for the channel, anything else fails the attempt."""
+        on Graph or a refused site on SharePoint REST is one recorded failure
+        for the channel, anything else fails the attempt."""
         if self._files is None:
             raise RuntimeError("Channel files are read only when attachments are on")
         try:
             yield from self._files.index(channel, start)
-        except (requests.HTTPError, ClientRequestException) as e:
+        except REFUSALS as e:
             if not is_permanent(e):
                 raise
             yield channel_failure(channel, "files", e)
@@ -614,10 +642,10 @@ class TeamsConnector(
             yield channel
         self._group_sync_channel_refs = refs
 
-    def rest_context(self, site_url: str) -> ClientContext:
+    def permission_reader(self) -> SharepointRestReads:
         if self._files is None:
             raise RuntimeError("Channel files are not part of this connector")
-        return self._files.rest_context(site_url)
+        return self._files.permission_reader()
 
     def load_from_checkpoint_with_perm_sync(
         self,
@@ -628,8 +656,6 @@ class TeamsConnector(
         # Every document already carries its readers, so the plain walk is the
         # permission walk.
         return self.load_from_checkpoint(start, end, checkpoint)
-
-    # impls for SlimConnectorWithPermSync
 
     def retrieve_all_slim_docs(
         self,
@@ -720,7 +746,7 @@ def _rejects_saved_cursor(
 
 
 if __name__ == "__main__":
-    from tests.daily.connectors.utils import load_all_from_connector
+    from onyx.connectors.load_all import load_all_from_connector
 
     app_id = os.environ["TEAMS_APPLICATION_ID"]
     dir_id = os.environ["TEAMS_DIRECTORY_ID"]

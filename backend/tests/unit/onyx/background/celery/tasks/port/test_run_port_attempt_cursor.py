@@ -51,7 +51,6 @@ def _patched(copy_result: tuple[int, bool], attempt: MagicMock) -> Any:
         ),
         "get_current_search_settings": MagicMock(return_value=MagicMock()),
         "get_secondary_search_settings": MagicMock(return_value=None),
-        # Startup target-validation guard: the attempt's settings is still the port target.
         "port_target_settings_id": MagicMock(return_value=attempt.search_settings_id),
         "mark_port_in_progress": MagicMock(return_value=True),
         "request_port_cancel": MagicMock(),
@@ -61,9 +60,7 @@ def _patched(copy_result: tuple[int, bool], attempt: MagicMock) -> Any:
             side_effect=[["d1", "d2", "d3"], []]  # one batch, then exhausted
         ),
         "commit_port_cursor": MagicMock(),
-        "mark_port_succeeded": MagicMock(),
-        "mark_port_failed": MagicMock(),
-        "mark_port_canceled": MagicMock(),
+        "mark_port_terminal": MagicMock(),
     }
     return patches
 
@@ -84,11 +81,10 @@ def test_cursor_not_advanced_when_batch_aborts() -> None:
         port_tasks.run_port_attempt(port_attempt_id=1)
 
     patches["commit_port_cursor"].assert_not_called()
-    patches["mark_port_succeeded"].assert_not_called()
+    patches["mark_port_terminal"].assert_not_called()
 
 
 def test_cursor_advanced_when_batch_completes() -> None:
-    # Positive control: a fully-ported batch advances the cursor to its last id.
     attempt = _make_attempt()
     patches = _patched((5, False), attempt)
 
@@ -99,7 +95,8 @@ def test_cursor_advanced_when_batch_completes() -> None:
     _, kwargs = patches["commit_port_cursor"].call_args
     assert kwargs["last_processed_doc_id"] == "d3"
     assert kwargs["docs_ported"] == 3
-    patches["mark_port_succeeded"].assert_called_once()
+    patches["mark_port_terminal"].assert_called_once()
+    assert patches["mark_port_terminal"].call_args.args[2] == PortAttemptStatus.SUCCESS
 
 
 def test_copy_batch_bails_between_retries_on_abort() -> None:
@@ -136,7 +133,6 @@ def test_cancels_when_no_longer_port_target() -> None:
         port_tasks.run_port_attempt(port_attempt_id=1)
 
     patches["request_port_cancel"].assert_called_once()
-    patches["mark_port_canceled"].assert_not_called()
     patches["mark_port_in_progress"].assert_not_called()
     patches["commit_port_cursor"].assert_not_called()
-    patches["mark_port_succeeded"].assert_not_called()
+    patches["mark_port_terminal"].assert_not_called()

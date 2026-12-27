@@ -1,29 +1,26 @@
-"""Tests for ModelConfigurationView.from_model and ModelConfigurationUpsertRequest.from_model.
+"""Tests for ModelConfigurationView.from_model.
 
 These tests verify the flow plumbing:
 - Stored flow takes precedence over the heuristic on the read path.
 - Heuristic fires correctly when no flow is stored (legacy / static providers).
-- ModelConfigurationUpsertRequest.from_model correctly derives supports_reasoning
-  from the stored flow.
 """
 
 from unittest.mock import MagicMock, patch
 
 from onyx.db.enums import LLMModelFlowType
+from onyx.db.llm import _stored_max_input_tokens
+from onyx.llm.constants import LlmProviderNames
+from onyx.llm.model_capabilities import get_max_input_tokens
 from onyx.llm.models import ReasoningEffort
 from onyx.server.manage.llm.models import (
     LLMProviderDescriptor,
-    ModelConfigurationUpsertRequest,
     ModelConfigurationView,
 )
-
-# ModelConfigurationView.from_model — dynamic provider branch
 
 
 class TestModelConfigurationViewFromModelDynamic:
     """Tests for the dynamic/custom-config branch of ModelConfigurationView.from_model."""
 
-    # In DYNAMIC_LLM_PROVIDERS
     DYNAMIC_PROVIDER = "lm_studio"
 
     def test_supports_reasoning_from_stored_flow(self) -> None:
@@ -81,15 +78,10 @@ class TestModelConfigurationViewFromModelDynamic:
         assert view.supports_reasoning is True
 
 
-# ModelConfigurationView.from_model — vision fallback (custom-config providers)
-
-
 class TestModelConfigurationViewVisionFallback:
     """supports_image_input resolution in the dynamic/custom-config branch."""
 
-    # In DYNAMIC_LLM_PROVIDERS
     STRICT_DYNAMIC_PROVIDER = "lm_studio"
-    # NOT in DYNAMIC_LLM_PROVIDERS — reached via use_stored_display_name
     CUSTOM_CONFIG_PROVIDER = "litellm_proxy"
 
     def _view(
@@ -110,8 +102,8 @@ class TestModelConfigurationViewVisionFallback:
     def test_stored_vision_flow_wins(self) -> None:
         """Stored VISION flow → True without consulting the cost map."""
         mc = _make_model_config(
-            name="gpt-4o",
-            display_name="GPT-4o",
+            name="gpt-6-sol",
+            display_name="GPT-6 Sol",
             flow_types=[LLMModelFlowType.CHAT, LLMModelFlowType.VISION],
         )
 
@@ -122,8 +114,8 @@ class TestModelConfigurationViewVisionFallback:
     def test_custom_config_falls_back_to_cost_map(self) -> None:
         """No VISION flow but cost map knows the model → True (the fix)."""
         mc = _make_model_config(
-            name="gpt-4o",
-            display_name="GPT-4o",
+            name="gpt-6-sol",
+            display_name="GPT-6 Sol",
             flow_types=[LLMModelFlowType.CHAT],
         )
 
@@ -183,20 +175,16 @@ class TestModelConfigurationViewVisionFallback:
             mc,
             self.CUSTOM_CONFIG_PROVIDER,
             use_stored_display_name=True,
-            deployment_name="gpt-5.1",
+            deployment_name="gpt-6.1-sol",
         )
 
         assert view.supports_image_input is True
-
-
-# ModelConfigurationView.from_model — reasoning fallback (dynamic providers)
 
 
 class TestModelConfigurationViewReasoningFallback:
     """supports_reasoning resolution in the dynamic/custom-config branch:
     stored flow → LiteLLM cost map → name-substring heuristic."""
 
-    # In DYNAMIC_LLM_PROVIDERS
     DYNAMIC_PROVIDER = "bifrost"
 
     def _view(self, mc: MagicMock, litellm_reasoning: bool) -> ModelConfigurationView:
@@ -246,8 +234,8 @@ class TestModelConfigurationViewReasoningFallback:
     def test_false_when_no_flow_and_both_fallbacks_miss(self) -> None:
         """No REASONING flow, cost map unaware, generic name → False."""
         mc = _make_model_config(
-            name="openai/gpt-4o",
-            display_name="GPT-4o",
+            name="openai/gpt-6-sol",
+            display_name="GPT-6 Sol",
             flow_types=[LLMModelFlowType.CHAT],
         )
 
@@ -265,7 +253,7 @@ class TestModelConfigurationViewReasoningFallback:
         )
 
         view = ModelConfigurationView.from_model(
-            mc, self.DYNAMIC_PROVIDER, deployment_name="gpt-5.1"
+            mc, self.DYNAMIC_PROVIDER, deployment_name="gpt-6.1-sol"
         )
 
         assert view.supports_reasoning is True
@@ -289,26 +277,22 @@ class TestModelConfigurationViewReasoningFallback:
         assert view.supports_reasoning is True
 
 
-# ModelConfigurationView.from_model — static provider branch
-
-
 class TestModelConfigurationViewFromModelStatic:
     """Tests for the static provider branch of ModelConfigurationView.from_model."""
 
-    # NOT in DYNAMIC_LLM_PROVIDERS
     STATIC_PROVIDER = "openai"
 
     def test_distinguishes_persisted_limit_from_capability_enrichment(self) -> None:
         persisted = self._patched_static_view(
             _make_model_config(
-                name="gpt-4o",
+                name="gpt-6-sol",
                 display_name=None,
                 max_input_tokens=90_000,
             )
         )
         inferred = self._patched_static_view(
             _make_model_config(
-                name="gpt-4o",
+                name="gpt-6-sol",
                 display_name=None,
                 max_input_tokens=None,
             )
@@ -324,7 +308,6 @@ class TestModelConfigurationViewFromModelStatic:
         """Stored REASONING flow → True even when model_is_reasoning_model returns False."""
         mc = _make_model_config(
             name="o3",
-            # No display_name forces static branch
             display_name=None,
             flow_types=[
                 LLMModelFlowType.CHAT,
@@ -353,7 +336,7 @@ class TestModelConfigurationViewFromModelStatic:
     ) -> None:
         """No stored flow and model_is_reasoning_model returns False → False."""
         mc = _make_model_config(
-            name="gpt-4o",
+            name="gpt-6-sol",
             display_name=None,
             flow_types=[LLMModelFlowType.CHAT],
         )
@@ -373,7 +356,7 @@ class TestModelConfigurationViewFromModelStatic:
 
         with (
             patch(
-                "onyx.server.manage.llm.models.get_max_input_tokens",
+                "onyx.server.manage.llm.models.configured_model_max_input_tokens",
                 return_value=128000,
             ),
             patch(
@@ -393,7 +376,7 @@ class TestModelConfigurationViewFromModelStatic:
             mock_parse.return_value = mock_parsed
 
             view = ModelConfigurationView.from_model(
-                mc, self.STATIC_PROVIDER, deployment_name="gpt-5.1"
+                mc, self.STATIC_PROVIDER, deployment_name="gpt-6.1-sol"
             )
 
         assert view.supports_reasoning is True
@@ -410,7 +393,7 @@ class TestModelConfigurationViewFromModelStatic:
 
         with (
             patch(
-                "onyx.server.manage.llm.models.get_max_input_tokens",
+                "onyx.server.manage.llm.models.configured_model_max_input_tokens",
                 return_value=128000,
             ),
             patch(
@@ -430,7 +413,7 @@ class TestModelConfigurationViewFromModelStatic:
             mock_parse.return_value = mock_parsed
 
             view = ModelConfigurationView.from_model(
-                mc, self.STATIC_PROVIDER, deployment_name="gpt-5.1"
+                mc, self.STATIC_PROVIDER, deployment_name="gpt-6.1-sol"
             )
 
         assert view.supports_image_input is True
@@ -447,7 +430,7 @@ class TestModelConfigurationViewFromModelStatic:
 
         with (
             patch(
-                "onyx.server.manage.llm.models.get_max_input_tokens",
+                "onyx.server.manage.llm.models.configured_model_max_input_tokens",
                 return_value=128000,
             ),
             patch(
@@ -486,7 +469,7 @@ class TestModelConfigurationViewFromModelStatic:
                 return_value=model_is_reasoning,
             ),
             patch(
-                "onyx.server.manage.llm.models.get_max_input_tokens",
+                "onyx.server.manage.llm.models.configured_model_max_input_tokens",
                 return_value=128000,
             ),
             patch(
@@ -506,36 +489,6 @@ class TestModelConfigurationViewFromModelStatic:
             mock_parse.return_value = mock_parsed
 
             return ModelConfigurationView.from_model(mc, self.STATIC_PROVIDER)
-
-
-# ModelConfigurationUpsertRequest.from_model
-
-
-class TestModelConfigurationUpsertRequestFromModel:
-    """Tests for ModelConfigurationUpsertRequest.from_model."""
-
-    def test_supports_reasoning_true_when_reasoning_flow_present(self) -> None:
-        """REASONING flow row present → supports_reasoning=True in upsert request."""
-        mc = _make_model_config(
-            flow_types=[
-                LLMModelFlowType.CHAT,
-                LLMModelFlowType.REASONING,
-            ],
-        )
-
-        req = ModelConfigurationUpsertRequest.from_model(mc)
-
-        assert req.supports_reasoning is True
-
-    def test_supports_reasoning_false_when_reasoning_flow_absent(self) -> None:
-        """No REASONING flow row → supports_reasoning=False in upsert request."""
-        mc = _make_model_config(
-            flow_types=[LLMModelFlowType.CHAT],
-        )
-
-        req = ModelConfigurationUpsertRequest.from_model(mc)
-
-        assert req.supports_reasoning is False
 
 
 # LLMProviderDescriptor.from_model — is_recommended_default marking
@@ -558,7 +511,7 @@ class TestLLMProviderDescriptorRecommendedDefault:
     @staticmethod
     def _view(name: str) -> ModelConfigurationView:
         return ModelConfigurationView(
-            name=name, is_visible=True, supports_image_input=False
+            name=name, is_enabled=True, supports_image_input=False
         )
 
     def _from_model(
@@ -610,7 +563,7 @@ class TestLLMProviderDescriptorRecommendedDefault:
         # filter_model_configurations, or a model whose identity lives only
         # in that alias would silently lose its resolved reasoning efforts.
         provider_model = self._provider_model("azure")
-        provider_model.deployment_name = "gpt-5.1"
+        provider_model.deployment_name = "gpt-6.1-sol"
         provider_model.model_configurations = []
 
         with (
@@ -628,7 +581,7 @@ class TestLLMProviderDescriptorRecommendedDefault:
                 provider_model, provider_model.model_configurations, None
             )
 
-        assert mock_filter.call_args.kwargs["deployment_name"] == "gpt-5.1"
+        assert mock_filter.call_args.kwargs["deployment_name"] == "gpt-6.1-sol"
 
 
 class TestSupportedReasoningEfforts:
@@ -639,7 +592,7 @@ class TestSupportedReasoningEfforts:
         """Bifrost addresses models as "vendor/model". Reading the vendor off
         the name is what keeps xhigh available here."""
         view = ModelConfigurationView.from_model(
-            _make_model_config(name="openai/gpt-5.1", display_name="GPT-5.1"),
+            _make_model_config(name="openai/gpt-6.1-sol", display_name="GPT-6.1 Sol"),
             "bifrost",
             custom_config={"bifrost_api_mode": "chat_completions"},
         )
@@ -659,7 +612,7 @@ class TestSupportedReasoningEfforts:
     def test_static_provider_branch_populates_efforts(self) -> None:
         """The LiteLLM-enriched branch answers too, not just the dynamic one."""
         view = ModelConfigurationView.from_model(
-            _make_model_config(name="gpt-5.1", display_name=None), "openai"
+            _make_model_config(name="gpt-6.1-sol", display_name=None), "openai"
         )
 
         assert ReasoningEffort.XHIGH in view.supported_reasoning_efforts
@@ -672,7 +625,7 @@ class TestSupportedReasoningEfforts:
         view = ModelConfigurationView.from_model(
             _make_model_config(name="foundry-deploy-1", display_name="Deploy 1"),
             "azure",
-            deployment_name="gpt-5.1",
+            deployment_name="gpt-6.1-sol",
         )
 
         assert ReasoningEffort.XHIGH in view.supported_reasoning_efforts
@@ -683,20 +636,22 @@ def _make_model_config(
     display_name: str | None = "Some Model",
     flow_types: list[LLMModelFlowType] | None = None,
     max_input_tokens: int | None = None,
-    is_visible: bool = True,
+    is_enabled: bool = True,
     supports_image_input: bool | None = None,
     reasoning_effort_max: ReasoningEffort | None = None,
     reasoning_effort_default: ReasoningEffort | None = None,
     temperature_default: float | None = None,
+    base_model: str | None = None,
 ) -> MagicMock:
     """Build a minimal mock ModelConfiguration DB row."""
     mc = MagicMock()
     mc.name = name
+    mc.base_model = base_model
     mc.display_name = display_name
-    mc.max_input_tokens = max_input_tokens
-    mc.is_visible = is_visible
-    mc.supports_image_input = supports_image_input
     mc.custom_display_name = None
+    mc.max_input_tokens = max_input_tokens
+    mc.is_enabled = is_enabled
+    mc.supports_image_input = supports_image_input
     mc.reasoning_effort_max = reasoning_effort_max
     mc.reasoning_effort_default = reasoning_effort_default
     mc.temperature_default = temperature_default
@@ -704,3 +659,90 @@ def _make_model_config(
         flow_types if flow_types is not None else [LLMModelFlowType.CHAT]
     )
     return mc
+
+
+# ModelConfigurationView.from_model: TrueFoundry labels and limits
+
+
+class TestModelConfigurationViewTrueFoundry:
+    """A fabricated limit would be echoed back by the edit form and frozen, so
+    a missing one must stay unset."""
+
+    def test_stored_label_kept_and_missing_limit_stays_unset(self) -> None:
+        mc = _make_model_config(
+            name="openai-backup/gpt-6-luna",
+            display_name="openai-backup/gpt-6-luna",
+            max_input_tokens=None,
+        )
+        with patch(
+            "onyx.server.manage.llm.models.configured_model_max_input_tokens",
+            return_value=128_000,
+        ) as catalog_lookup:
+            view = ModelConfigurationView.from_model(mc, "truefoundry")
+
+        assert view.display_name == "openai-backup/gpt-6-luna"
+        assert view.max_input_tokens is None
+        assert view.configured_max_input_tokens is None
+        catalog_lookup.assert_not_called()
+
+
+def test_round_tripped_context_window_of_an_aliased_deployment_is_not_pinned() -> None:
+    """The edit form echoes the view's resolved limit back; the save must see
+    it as the same default, not pin it."""
+    echoed = ModelConfigurationView.from_model(
+        _make_model_config(
+            name="my-opus", max_input_tokens=None, base_model="claude-opus-4-1"
+        ),
+        LlmProviderNames.AZURE,
+    ).max_input_tokens
+
+    assert (
+        _stored_max_input_tokens(
+            provider=LlmProviderNames.AZURE,
+            deployment_name=None,
+            model_name="my-opus",
+            base_model="claude-opus-4-1",
+            max_input_tokens=echoed,
+            existing_max_input_tokens=None,
+        )
+        is None
+    )
+
+
+def test_aliased_claude_deployment_takes_its_base_model_identity() -> None:
+    mc = _make_model_config(
+        name="my-sonnet",
+        display_name=None,
+        max_input_tokens=None,
+        base_model="claude-sonnet-4-5",
+    )
+
+    view = ModelConfigurationView.from_model(mc, LlmProviderNames.AZURE)
+
+    assert view.base_model == "claude-sonnet-4-5"
+    assert view.max_input_tokens == get_max_input_tokens(
+        model_name="claude-sonnet-4-5", model_provider=LlmProviderNames.ANTHROPIC
+    )
+    assert view.supports_reasoning is True
+    assert view.supports_image_input is True
+
+
+# ModelConfigurationView.from_model: catalog-owned capabilities
+
+
+def test_view_marks_a_catalog_model_on_a_custom_provider() -> None:
+    """A custom provider row whose type and name the catalog knows takes its
+    capabilities from the catalog, so the view says so."""
+    mc = _make_model_config(name="claude-sonnet-4-5", display_name=None)
+
+    view = ModelConfigurationView.from_model(mc, LlmProviderNames.ANTHROPIC)
+
+    assert view.capabilities_from_catalog is True
+
+
+def test_view_does_not_mark_a_model_the_catalog_does_not_know() -> None:
+    mc = _make_model_config(name="my-private-finetune", display_name=None)
+
+    view = ModelConfigurationView.from_model(mc, LlmProviderNames.ANTHROPIC)
+
+    assert view.capabilities_from_catalog is False

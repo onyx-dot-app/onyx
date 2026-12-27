@@ -79,7 +79,6 @@ def two_shards(
     )
     monkeypatch.setattr(shard_registry, "ONYX_DB_DEFAULT_SHARD", DEFAULT_SHARD)
     monkeypatch.setattr(shard_registry, "ONYX_DB_CATALOG_SHARD", DEFAULT_SHARD)
-    # Enumeration short-circuits to the default schema outside multi-tenant mode.
     monkeypatch.setattr(tenant_utils, "MULTI_TENANT", True)
     shard_registry.reset_shard_specs()
 
@@ -164,7 +163,6 @@ def test_non_tenant_schemas_are_excluded(two_shards: dict[str, Any]) -> None:
         all_tenants = get_all_tenant_ids()
         assert "definitely_not_a_tenant" not in all_tenants
         assert "public" not in all_tenants
-        # The real tenant on that same shard is still found.
         assert two_shards["tenant_b"] in all_tenants
         assert "definitely_not_a_tenant" not in get_tenant_ids_by_shard()[SECOND_SHARD]
     finally:

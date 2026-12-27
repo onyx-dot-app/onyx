@@ -11,8 +11,13 @@ export async function refreshLlmProviderCaches(
 ): Promise<void> {
   await Promise.all([
     mutate(SWR_KEYS.adminLlmProvidersPaged),
+    mutate(SWR_KEYS.adminLlmProvidersWithImageModels),
+    mutate(SWR_KEYS.imageGenLlmProviders),
     mutate(SWR_KEYS.llmProviders),
     mutate(SWR_KEYS.llmRouterModels),
+    // The voice defaults are models of these providers: the chat's mic and
+    // read-aloud buttons follow whether one is set.
+    mutate(SWR_KEYS.voiceStatus),
     mutate(
       (key) =>
         typeof key === "string" &&
@@ -30,7 +35,6 @@ export async function setDefaultLlmModelAndRefresh(
   try {
     await setDefaultLlmModel(providerId, modelName);
     await refreshLlmProviderCaches(mutate);
-    toast.success("Default model updated successfully!");
   } catch (e) {
     const message = e instanceof Error ? e.message : "Unknown error";
     toast.error(`Failed to set default model: ${message}`);

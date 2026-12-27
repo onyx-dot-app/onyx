@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
-from datetime import datetime
+import time
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
@@ -21,6 +21,7 @@ from onyx.llm.well_known_providers.constants import (
     VERTEX_LOCATION_KWARG,
     VERTEX_PROJECT_KWARG,
 )
+from onyx.natural_language_processing.vertex_auth import validate_vertex_credentials
 from onyx.tracing.flows import LLMFlow
 from onyx.tracing.llm_utils import traced_llm_call
 
@@ -31,7 +32,6 @@ VERTEX_SCOPES = ["https://www.googleapis.com/auth/cloud-platform"]
 
 
 class VertexCredentials(BaseModel):
-    # None when authenticating via Workload Identity (ambient GKE credentials).
     vertex_credentials: str | None
     vertex_location: str
     project_id: str
@@ -76,7 +76,6 @@ class VertexImageGenerationProvider(ImageGenerationProvider):
 
     @property
     def max_reference_images(self) -> int:
-        # Gemini image editing supports up to 14 input images.
         return 14
 
     def generate_image(
@@ -114,7 +113,7 @@ class VertexImageGenerationProvider(ImageGenerationProvider):
         ):
             return image_generation(
                 prompt=prompt,
-                model=model,
+                model=model if model.startswith("vertex_ai/") else f"vertex_ai/{model}",
                 size=size,
                 n=n,
                 quality=quality,
@@ -218,7 +217,7 @@ class VertexImageGenerationProvider(ImageGenerationProvider):
             raise RuntimeError("No image data returned from Vertex AI.")
 
         return ImageResponse(
-            created=int(datetime.now().timestamp()),
+            created=int(time.time()),
             data=generated_data,
         )
 
@@ -241,9 +240,8 @@ def _parse_to_vertex_credentials(
     if not custom_config:
         raise ImageProviderCredentialsError("Custom config is required")
 
-    vertex_location = custom_config.get(VERTEX_LOCATION_KWARG)
-    if not vertex_location:
-        raise ImageProviderCredentialsError("Vertex location is required")
+    # Same default as Vertex chat: the latest Gemini models only serve "global".
+    vertex_location = custom_config.get(VERTEX_LOCATION_KWARG) or "global"
 
     # Missing auth method is treated as service_account_json for backwards
     # compatibility with configs created before this field existed.
@@ -276,6 +274,10 @@ def _parse_to_vertex_credentials(
         raise ImageProviderCredentialsError(
             "Vertex credentials must be valid JSON"
         ) from e
+    try:
+        validate_vertex_credentials(vertex_credentials)
+    except ValueError as e:
+        raise ImageProviderCredentialsError(str(e)) from e
     vertex_project = vertex_json.get("project_id")
 
     if not vertex_project:

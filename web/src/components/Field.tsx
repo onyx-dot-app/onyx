@@ -1,5 +1,6 @@
 "use client";
 
+import { Section } from "@opal/layouts";
 import {
   ArrayHelpers,
   ErrorMessage,
@@ -9,44 +10,21 @@ import {
   useField,
   useFormikContext,
 } from "formik";
-import { FileUpload } from "@/components/admin/connectors/FileUpload";
 import * as Yup from "yup";
-import { FormBodyBuilder } from "./admin/connectors/types";
-import { InputSingleSelect } from "@opal/components";
+import { InputSingleSelect, type TooltipSide } from "@opal/components";
 import { FiInfo, FiX } from "react-icons/fi";
 import { useTranslations } from "next-intl";
 import ReactMarkdown from "react-markdown";
 import { FaMarkdown } from "react-icons/fa";
-import { useState, useEffect, memo, JSX } from "react";
+import { useState, memo, JSX } from "react";
 import remarkGfm from "remark-gfm";
-import {
-  Button,
-  InputCheckbox,
-  InputDatePicker,
-  InputTextArea,
-  type InputTextAreaProps,
-  Tooltip,
-} from "@opal/components";
+import { Button, InputCheckbox, Text, Tooltip } from "@opal/components";
 
-import { Section } from "@/layouts/general-layouts";
 import { transformLinkUri } from "@/lib/utils";
 import { cn } from "@opal/utils";
-import FileDropzoneField from "@/refresh-components/form/FileDropzoneField";
 import { RichTextSubtext } from "./RichTextSubtext";
-import { TypedFile, FILE_TYPE_DEFINITIONS } from "@/lib/connectors/fileTypes";
-import { createTypedFile } from "@/lib/connectors/utils";
-import { getCredentialFileType } from "@/lib/credentials/utils";
-import Text from "@/refresh-components/texts/Text";
 
 import { SvgEye, SvgEyeClosed, SvgPlusCircle } from "@opal/icons";
-
-export function SectionHeader({
-  children,
-}: {
-  children: string | JSX.Element;
-}) {
-  return <div className="mb-4 font-bold text-lg">{children}</div>;
-}
 
 export function Label({
   children,
@@ -71,26 +49,9 @@ export function Label({
   );
 }
 
-export function LabelWithTooltip({
-  children,
-  tooltip,
-}: {
-  children: string | JSX.Element;
-  tooltip: string;
-}) {
-  return (
-    <div className="flex items-center gap-x-2">
-      <Label>{children}</Label>
-      <ToolTipDetails>{tooltip}</ToolTipDetails>
-    </div>
-  );
-}
-
 export function SubLabel({ children }: { children: string | JSX.Element }) {
-  // Add whitespace-pre-wrap for multiline descriptions (when children is a string with newlines)
   const hasNewlines = typeof children === "string" && children.includes("\n");
 
-  // If children is a string, use RichTextSubtext to parse and render links
   if (typeof children === "string") {
     return (
       <span className="block text-sm text-text-03 mb-2">
@@ -133,7 +94,7 @@ export function ExplanationText({
       {text}
     </a>
   ) : (
-    <Text as="p" text03 secondaryBody>
+    <Text as="p" font="secondary-body" color="text-03">
       {text}
     </Text>
   );
@@ -393,164 +354,6 @@ export function TextFormField({
   );
 }
 
-export function FileUploadFormField({
-  name,
-  label,
-  subtext,
-}: {
-  name: string;
-  label: string;
-  subtext?: string | JSX.Element;
-}) {
-  // We create a *temporary* field inside of `Formik` to throw the `File` object into.
-  // The actual *contents* of the file will be thrown into the field called `name`.
-  const fileName = `temporary.filename-${name}`;
-  const [fileField] = useField<File>(fileName);
-  const [, , contentsHelper] = useField<string>(name);
-
-  useEffect(() => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      contentsHelper.setValue(e.target?.result as string);
-    };
-    if (fileField.value instanceof File) {
-      reader.readAsText(fileField.value);
-    }
-  }, [contentsHelper, fileField.value]);
-
-  return (
-    <div className="w-full">
-      <FieldLabel name={name} label={label} subtext={subtext} />
-      <FileDropzoneField name={fileName} multiple={false} />
-    </div>
-  );
-}
-
-export function TypedFileUploadFormField({
-  name,
-  label,
-  subtext,
-}: {
-  name: string;
-  label: string;
-  subtext?: string | JSX.Element;
-}) {
-  const t = useTranslations("common.field");
-  const [field, , helpers] = useField<TypedFile | null>(name);
-  const [customError, setCustomError] = useState<string>("");
-  const [isValidating, setIsValidating] = useState(false);
-  const [description, setDescription] = useState<string>("");
-
-  useEffect(() => {
-    const typeDefinitionKey = getCredentialFileType(name);
-    if (typeDefinitionKey) {
-      setDescription(
-        FILE_TYPE_DEFINITIONS[typeDefinitionKey].description || ""
-      );
-    }
-  }, [name]);
-
-  useEffect(() => {
-    const validateFile = async () => {
-      if (!field.value) {
-        setIsValidating(false);
-        return;
-      }
-
-      setIsValidating(true);
-
-      try {
-        const validation = await field.value.validate();
-        if (validation?.isValid) {
-          setCustomError("");
-        } else {
-          setCustomError(
-            validation?.errors.join(", ") || t("fileValidation.unknownError")
-          );
-          helpers.setValue(null);
-        }
-      } catch (error) {
-        setCustomError(
-          error instanceof Error
-            ? error.message
-            : t("fileValidation.validationError")
-        );
-        helpers.setValue(null);
-      } finally {
-        setIsValidating(false);
-      }
-    };
-
-    validateFile();
-  }, [field.value, helpers, t]);
-
-  const handleFileSelection = async (files: File[]) => {
-    if (files.length === 0) {
-      helpers.setValue(null);
-      setCustomError("");
-      return;
-    }
-
-    const file = files[0];
-    if (!file) {
-      setCustomError(t("fileValidation.selectionError"));
-      return;
-    }
-
-    const typeDefinitionKey = getCredentialFileType(name);
-
-    if (!typeDefinitionKey) {
-      setCustomError(t("fileValidation.noTypeDefinition", { name }));
-      return;
-    }
-
-    try {
-      const typedFile = createTypedFile(file, name, typeDefinitionKey);
-      helpers.setValue(typedFile);
-      setCustomError("");
-    } catch (error) {
-      setCustomError(
-        error instanceof Error
-          ? error.message
-          : t("fileValidation.unknownError")
-      );
-      helpers.setValue(null);
-    } finally {
-      setIsValidating(false);
-    }
-  };
-
-  return (
-    <div className="w-full">
-      <FieldLabel name={name} label={label} subtext={subtext} />
-      {description && (
-        <div className="text-sm text-text-03 mb-2">{description}</div>
-      )}
-      <FileUpload
-        selectedFiles={field.value ? [field.value.file] : []}
-        setSelectedFiles={handleFileSelection}
-        multiple={false}
-      />
-      {/* Validation feedback */}
-      {isValidating && (
-        <div className="text-status-info-05 text-sm mt-1">
-          {t("fileValidation.validating")}
-        </div>
-      )}
-
-      {customError ? (
-        <div className="text-action-danger-05 text-sm mt-1">{customError}</div>
-      ) : (
-        <ErrorMessage
-          name={name}
-          component="div"
-          className="text-action-danger-05 text-sm mt-1"
-        />
-      )}
-    </div>
-  );
-}
-
 export function MultiSelectField({
   name,
   label,
@@ -707,7 +510,7 @@ interface BooleanFormFieldProps {
   optional?: boolean;
   tooltip?: string;
   disabledTooltip?: string;
-  disabledTooltipSide?: "top" | "bottom" | "left" | "right";
+  disabledTooltipSide?: TooltipSide;
   onChange?: (checked: boolean) => void;
 }
 
@@ -726,7 +529,6 @@ export const BooleanFormField = memo(function BooleanFormField({
   onChange,
 }: BooleanFormFieldProps) {
   const t = useTranslations("common.field");
-  // Generate a stable, valid id from the field name for label association
   const checkboxId = `checkbox-${name.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
 
   return (
@@ -913,23 +715,6 @@ export function TextArrayField<T extends Yup.AnyObject>({
   );
 }
 
-interface TextArrayFieldBuilderProps<T extends Yup.AnyObject> {
-  name: string;
-  label: string;
-  subtext?: string | JSX.Element;
-  type?: string;
-  tooltip?: string;
-}
-
-export function TextArrayFieldBuilder<T extends Yup.AnyObject>(
-  props: TextArrayFieldBuilderProps<T>
-): FormBodyBuilder<T> {
-  const _TextArrayField: FormBodyBuilder<T> = (values) => (
-    <TextArrayField {...props} values={values} />
-  );
-  return _TextArrayField;
-}
-
 export interface Option<T> {
   name: string;
   value: T;
@@ -1010,7 +795,6 @@ export function SelectorFormField({
         <InputSingleSelect
           value={field.value?.toString() ?? defaultValue ?? ""}
           onValueChange={(selected) => {
-            // A re-pick emits "": the pick stands. Clearing is the reset row.
             if (selected === "") return;
             const value = selected === NONE_VALUE ? null : selected;
             if (onSelect) onSelect(value);
@@ -1041,54 +825,5 @@ export function SelectorFormField({
         className="text-action-danger-05 text-sm mt-1"
       />
     </div>
-  );
-}
-
-export interface DatePickerFieldProps {
-  label: string;
-  name: string;
-  subtext?: string;
-  startYear?: number;
-  disabled?: boolean;
-}
-
-export function DatePickerField({
-  label,
-  name,
-  subtext,
-  startYear = 1970,
-  disabled = false,
-}: DatePickerFieldProps) {
-  const [field, _, helper] = useField<Date | null>(name);
-
-  return (
-    <div>
-      <FieldLabel label={label} name={name} subtext={subtext} />
-      <InputDatePicker
-        id={name}
-        value={field.value}
-        onChange={helper.setValue}
-        minDate={new Date(startYear, 0, 1)}
-        disabled={disabled}
-      />
-    </div>
-  );
-}
-
-export interface TextAreaFieldProps extends InputTextAreaProps {
-  name: string;
-}
-
-export function TextAreaField(props: TextAreaFieldProps) {
-  const [field, _, helper] = useField<string>(props.name);
-
-  return (
-    <InputTextArea
-      value={field.value}
-      onChange={(event) => {
-        helper.setValue(event.target.value);
-      }}
-      {...props}
-    />
   );
 }

@@ -8,10 +8,12 @@ backlog drains) plus the expires= on every enqueue. The Celery send_task is mock
 — we assert the producer's decision, not real dispatch.
 """
 
-from collections.abc import Generator
+from collections.abc import Generator, Mapping
 from unittest.mock import MagicMock
 
 import pytest
+from sqlalchemy import event, text
+from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
 from onyx.background.celery.tasks.vespa.document_sync import (
@@ -25,13 +27,14 @@ from onyx.db.document import (
     mark_document_as_modified,
     mark_document_synced_secondary_pending,
 )
+from onyx.db.enums import PortAttemptStatus
 from onyx.db.models import ConnectorCredentialPair
 from onyx.db.models import Document as DbDocument
 from onyx.db.port_attempt import (
     any_future_port_in_progress,
     create_port_attempt,
     mark_port_in_progress,
-    mark_port_succeeded,
+    mark_port_terminal,
 )
 from onyx.kg.models import KGStage
 from tests.external_dependency_unit.indexing_helpers import (
@@ -139,6 +142,52 @@ def test_count_or_includes_deferred_only(
     assert count_documents_by_needs_sync(db_session) == before_needs_sync
 
 
+def test_count_reads_only_partial_indexes(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+) -> None:
+    """The sync beat runs this count for every tenant. A plan that reads the
+    document heap scans whole multi-GB tables on each beat."""
+    captured: list[tuple[str, Mapping[str, object]]] = []
+
+    def _capture(
+        _conn: Connection,
+        _cursor: object,
+        statement: str,
+        parameters: Mapping[str, object],
+        _context: object,
+        _executemany: bool,
+    ) -> None:
+        captured.append((statement, parameters))
+
+    engine = db_session.get_bind()
+    event.listen(engine, "before_cursor_execute", _capture)
+    try:
+        count_documents_by_needs_sync_or_secondary_pending(db_session)
+    finally:
+        event.remove(engine, "before_cursor_execute", _capture)
+    statement, parameters = captured[-1]
+
+    # With seq and bitmap scans off, only a plan that each partial index can
+    # answer avoids a seq scan; a single OR over all three flags cannot.
+    db_session.execute(text("SET LOCAL enable_seqscan = off"))
+    db_session.execute(text("SET LOCAL enable_bitmapscan = off"))
+    try:
+        plan = "\n".join(
+            row[0]
+            for row in db_session.connection().exec_driver_sql(
+                "EXPLAIN " + statement, parameters
+            )
+        )
+    finally:
+        db_session.execute(text("RESET enable_seqscan"))
+        db_session.execute(text("RESET enable_bitmapscan"))
+
+    assert "Seq Scan on document" not in plan, plan
+    assert "ix_document_needs_sync" in plan, plan
+    assert "ix_document_secondary_only_sync_pending" in plan, plan
+
+
 def test_any_future_port_in_progress(
     db_session: Session, cc_pair_and_future: tuple[ConnectorCredentialPair, int]
 ) -> None:
@@ -149,7 +198,7 @@ def test_any_future_port_in_progress(
     mark_port_in_progress(db_session, attempt.id)
     assert any_future_port_in_progress(db_session) is True
 
-    mark_port_succeeded(db_session, attempt.id)
+    mark_port_terminal(db_session, attempt.id, PortAttemptStatus.SUCCESS)
     assert any_future_port_in_progress(db_session) is False
 
 
@@ -172,7 +221,7 @@ def test_sync_priority_across_three_states(
 
     # port stopped with a deferred backlog still pending: that drain is the swap
     # gate, so the deferred doc goes HIGH and needs_sync yields to LOW
-    mark_port_succeeded(db_session, attempt.id)
+    mark_port_terminal(db_session, attempt.id, PortAttemptStatus.SUCCESS)
     captured = _run_generate(db_session)
     assert captured[f"{_DOC_PREFIX}B"]["priority"] == OnyxCeleryPriority.HIGH
     assert captured[f"{_DOC_PREFIX}A"]["priority"] == OnyxCeleryPriority.LOW

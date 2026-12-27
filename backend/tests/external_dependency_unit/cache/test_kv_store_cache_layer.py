@@ -21,7 +21,9 @@ from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.models import CacheStore, KVStore
 from onyx.key_value_store.interface import KvKeyNotFoundError
 from onyx.key_value_store.store import REDIS_KEY_PREFIX, PgRedisKVStore
+from onyx.utils.threadpool_concurrency import run_in_background, wait_on_background
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+from tests.external_dependency_unit.conftest import wait_for_lock_waiter
 
 
 @pytest.fixture(autouse=True)
@@ -127,3 +129,22 @@ class TestCacheFailureGracefulDegradation:
         kv.store("survive", 42)
         loaded = kv.load("survive")
         assert loaded == 42
+
+
+def test_first_writes_of_a_key_from_two_sessions_both_succeed(
+    kv_store: PgRedisKVStore,
+) -> None:
+    """A first writer holds its insert open while a second writer stores the same
+    new key. The second write waits for the first and then overwrites it."""
+    with get_session_with_tenant(
+        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+    ) as first_writer:
+        first_writer.add(KVStore(key="race", value="first"))
+        first_writer.flush()
+
+        second_write = run_in_background(kv_store.store, "race", "second")
+        wait_for_lock_waiter(first_writer)
+        first_writer.commit()
+        wait_on_background(second_write)
+
+    assert kv_store.load("race", refresh_cache=True) == "second"

@@ -4,11 +4,11 @@ Tracks doc permission sync and external group sync phases:
 
 Doc permission sync (connector_permission_sync_generator_task):
   1. Overall sync duration (source enumeration + DB updates)
-  2. Cumulative per-element DB update duration within update_db
+  2. Cumulative per-element DB update duration within update_element_permissions_batch
   3. Documents successfully synced
   4. Documents with permission errors
 
-External group sync (_perform_external_group_sync):
+External group sync (connector_external_group_sync_generator_task):
   1. Overall sync duration
   2. Cumulative batch upsert duration
   3. Groups processed
@@ -39,7 +39,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# --- Doc permission sync metrics ---
 
 DOC_PERM_SYNC_DURATION = Histogram(
     "onyx_doc_perm_sync_duration_seconds",
@@ -67,7 +66,6 @@ DOC_PERM_SYNC_ERRORS = Counter(
     ["connector_type"],
 )
 
-# --- External group sync metrics ---
 
 GROUP_SYNC_DURATION = Histogram(
     "onyx_group_sync_duration_seconds",
@@ -100,9 +98,6 @@ GROUP_SYNC_ERRORS = Counter(
     "Total errors during external group sync",
     ["connector_type"],
 )
-
-
-# --- Doc permission sync helpers ---
 
 
 def observe_doc_perm_sync_duration(
@@ -139,9 +134,6 @@ def inc_doc_perm_sync_errors(connector_type: str, amount: int = 1) -> None:
         DOC_PERM_SYNC_ERRORS.labels(connector_type=connector_type).inc(amount)
     except Exception:
         logger.debug("Failed to record doc perm sync errors", exc_info=True)
-
-
-# --- External group sync helpers ---
 
 
 def observe_group_sync_duration(duration_seconds: float, connector_type: str) -> None:

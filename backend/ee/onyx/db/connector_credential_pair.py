@@ -7,7 +7,7 @@ from sqlalchemy.sql.elements import ColumnElement
 from onyx.configs.constants import DocumentSource
 from onyx.db.connector_credential_pair import get_connector_credential_pair
 from onyx.db.document import build_cc_pair_has_unsynced_documents_clause
-from onyx.db.enums import AccessType, ConnectorCredentialPairStatus
+from onyx.db.enums import AccessType
 from onyx.db.models import (
     Connector,
     ConnectorCredentialPair,
@@ -63,33 +63,6 @@ def _delete_connector_credential_pair_user_groups_relationship__no_commit(
     db_session.execute(stmt)
 
 
-def get_cc_pairs_by_source(
-    db_session: Session,
-    source_type: DocumentSource,
-    access_types: list[AccessType] | None = None,
-    status: ConnectorCredentialPairStatus | None = None,
-) -> list[ConnectorCredentialPair]:
-    """
-    Get all cc_pairs for a given source type with optional filtering by access_types and status
-    result is sorted by cc_pair id
-    """
-    query = (
-        db_session.query(ConnectorCredentialPair)
-        .join(ConnectorCredentialPair.connector)
-        .filter(Connector.source == source_type)
-        .order_by(ConnectorCredentialPair.id)
-    )
-
-    if access_types is not None:
-        query = query.filter(ConnectorCredentialPair.access_type.in_(access_types))
-
-    if status is not None:
-        query = query.filter(ConnectorCredentialPair.status == status)
-
-    cc_pairs = query.all()
-    return cc_pairs
-
-
 def get_all_auto_sync_cc_pairs(
     db_session: Session,
 ) -> list[ConnectorCredentialPair]:
@@ -134,7 +107,6 @@ def clear_perm_sync_pending__no_commit(
     conditions = [ConnectorCredentialPair.id == cc_pair_id, pending_since.is_not(None)]
     if needs_doc_sync:
         conditions += [
-            # Set to the start time of the last successful doc permission sync.
             ConnectorCredentialPair.last_time_perm_sync >= pending_since,
             ~build_cc_pair_has_unsynced_documents_clause(),
         ]

@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -32,16 +32,13 @@ from onyx.db.connector_credential_pair import (
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import (
     IndexReclaimStatus,
+    LLMModelFlowType,
     Permission,
     SwitchoverType,
     VectorQuantization,
 )
 from onyx.db.index_attempt import create_synthetic_seed_attempt, expire_index_attempts
-from onyx.db.llm import (
-    fetch_default_contextual_rag_model,
-    update_default_contextual_model,
-    update_no_default_contextual_rag_provider,
-)
+from onyx.db.llm import fetch_model_configuration_by_id
 from onyx.db.models import CloudEmbeddingProvider as CloudEmbeddingProviderModel
 from onyx.db.models import IndexModelStatus, SearchSettings, User
 from onyx.db.port_attempt import (
@@ -54,18 +51,21 @@ from onyx.db.port_attempt import (
     port_backfill_has_pending_work,
 )
 from onyx.db.search_settings import (
+    cc_pairs_with_full_run_in_progress,
     clear_reclaim_intent__no_commit,
     create_search_settings,
     delete_search_settings,
     find_unreclaimed_past_by_index_name,
     get_current_search_settings,
     get_embedding_provider_from_provider_type,
+    get_search_settings_by_id,
     get_secondary_search_settings,
     mark_abandoned_future_for_reclaim__no_commit,
     set_reclaim_intent_on_current__no_commit,
     update_current_search_settings,
     update_search_settings_status,
 )
+from onyx.db.swap_index import lock_index_swap
 from onyx.document_index.factory import get_default_document_index
 from onyx.document_index.interfaces import TenantState
 from onyx.document_index.opensearch.client import OpenSearchClient
@@ -81,15 +81,19 @@ from onyx.file_processing.unstructured import (
     get_unstructured_api_key,
     update_unstructured_api_key,
 )
+from onyx.indexing.port_reembed import ReembedStrategy, select_reembed_strategy
 from onyx.natural_language_processing.embedding_auth import build_embedding_auth
-from onyx.natural_language_processing.search_nlp_models import clean_model_name
 from onyx.server.manage.embedding.models import SearchSettingsDeleteRequest
 from onyx.server.manage.embedding.probe import probe_embedding_dimension
 from onyx.server.manage.models import (
     FullModelVersionResponse,
+    ReindexProgress,
     UnstructuredApiKeyRequest,
+    VectorQuantizationLevelSupport,
+    VectorQuantizationSupport,
 )
 from onyx.server.models import IdReturn
+from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_playground
 from onyx.server.utils_vector_db import require_vector_db
 from onyx.utils.audit import (
     AuditAction,
@@ -104,10 +108,45 @@ from shared_configs.configs import (
     PRESERVED_SEARCH_FIELDS,
 )
 from shared_configs.contextvars import get_current_tenant_id
+from shared_configs.embedding_models import (
+    EmbeddingModelSpec,
+    EmbeddingModelStatus,
+    embedding_model_match_key,
+    find_embedding_model_spec,
+    selectable_embedding_model_specs,
+)
 from shared_configs.enums import EmbeddingProvider
+from shared_configs.utils import clean_model_name
 
-router = APIRouter(prefix="/search-settings")
+router = APIRouter(
+    prefix="/search-settings",
+    dependencies=[
+        Depends(restrict_in_playground(PlaygroundRestrictedFeature.EMBEDDING))
+    ],
+)
 logger = setup_logger()
+
+
+def _inherit_contextual_rag_model(
+    search_settings_new: SearchSettingsCreationRequest, current: SearchSettings
+) -> SearchSettingsCreationRequest:
+    """A new index that names no Contextual Retrieval model keeps the current
+    one; after the swap, the current index is the new one."""
+    if (
+        not search_settings_new.enable_contextual_rag
+        or search_settings_new.contextual_rag_model_configuration_id is not None
+    ):
+        return search_settings_new
+    inherited = current.contextual_rag_model_configuration_id
+    if inherited is None:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Contextual Retrieval is enabled but no Contextual Retrieval "
+            "model is configured, and the current index has none.",
+        )
+    return search_settings_new.model_copy(
+        update={"contextual_rag_model_configuration_id": inherited}
+    )
 
 
 @router.post("/set-new-search-settings", dependencies=[Depends(require_vector_db)])
@@ -121,18 +160,33 @@ def set_new_search_settings(
     Only one re-index runs at a time. This raises CONFLICT instead of superseding an
     existing one: either a secondary FUTURE is already in flight, or an INSTANT
     switchover is still backfilling the live index. Cancel the running re-index first.
+    It also raises CONFLICT while a connector runs a full re-index or a backfill on
+    PRESENT (see cc_pairs_with_full_run_in_progress).
+
+    Embedding models only move forward: legacy models are refused as a new target,
+    except for a re-index with the PRESENT model (see _check_embedding_model_target).
     """
     if search_settings_new.index_name:
         logger.warning("Index name was specified by request, this is not suggested")
 
-    # Disallow contextual RAG for cloud deployments.
     if MULTI_TENANT and search_settings_new.enable_contextual_rag:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Contextual RAG disabled in Onyx Cloud",
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, "Contextual RAG disabled in Onyx Cloud"
         )
 
-    # Validate cloud provider exists or create new LiteLLM provider.
+    spec = find_embedding_model_spec(
+        search_settings_new.provider_type, search_settings_new.model_name
+    )
+    selectable_spec = (
+        spec
+        if spec is not None and spec.status == EmbeddingModelStatus.SELECTABLE
+        else None
+    )
+    if selectable_spec is not None:
+        search_settings_new = search_settings_new.model_copy(
+            update={"model_name": selectable_spec.model_name}
+        )
+
     if search_settings_new.provider_type is not None:
         cloud_provider = get_embedding_provider_from_provider_type(
             db_session, provider_type=search_settings_new.provider_type
@@ -144,8 +198,15 @@ def set_new_search_settings(
                 f"No embedding provider exists for cloud embedding type {search_settings_new.provider_type}",
             )
 
-        if search_settings_new.provider_type == EmbeddingProvider.BIFROST:
-            _validate_gateway_embedding_model(search_settings_new, cloud_provider)
+        # Before the PRESENT row lock below: the probe is a network call. Nothing
+        # is written yet, so end the read transaction instead of idling in it.
+        if (
+            search_settings_new.provider_type
+            in (EmbeddingProvider.BIFROST, EmbeddingProvider.OPENAI_COMPATIBLE)
+            or selectable_spec is not None
+        ):
+            db_session.commit()
+            _validate_cloud_embedding_model(search_settings_new, cloud_provider)
 
     validate_contextual_rag_model(
         model_configuration_id=search_settings_new.contextual_rag_model_configuration_id,
@@ -157,6 +218,10 @@ def set_new_search_settings(
     # Lock PRESENT so concurrent reindex submissions serialize: without it two racers both
     # pass the no-FUTURE guard below and the loser trips the FUTURE unique index (raw 500).
     search_settings = get_current_search_settings(db_session, for_update=True)
+
+    search_settings_new = _inherit_contextual_rag_model(
+        search_settings_new, search_settings
+    )
 
     # An INSTANT backfill targets the PRESENT (not a secondary), so a new reindex would
     # abandon it — live index left short its un-ported docs, PAST source stuck
@@ -173,13 +238,31 @@ def set_new_search_settings(
             "finish before starting another reindex.",
         )
 
-    # One re-index at a time: refuse a new one while a secondary FUTURE is still in flight
-    # (no supersede). Reuse of a retired index's name is handled by _guard_index_name_reuse.
     if get_secondary_search_settings(db_session) is not None:
         raise OnyxError(
             OnyxErrorCode.CONFLICT,
             "A re-index is already in progress. Cancel it before starting a new one.",
         )
+
+    # A connector that crawls from the beginning or backfills during the port adds
+    # documents FUTURE's incremental catch-up never fetches. The connector
+    # endpoints refuse such runs once the reindex exists and the beat holds queued
+    # ones until the swap; refuse the reindex while one is already running.
+    if search_settings_new.switchover_type != SwitchoverType.INSTANT:
+        running_full_runs = cc_pairs_with_full_run_in_progress(
+            db_session, search_settings.id
+        )
+        if running_full_runs:
+            names = ", ".join(f"'{name}'" for _, name in running_full_runs[:5])
+            raise OnyxError(
+                OnyxErrorCode.CONFLICT,
+                f"A full re-index or backfill is running or queued for {names}. "
+                "Wait for it to finish before starting a re-index.",
+            )
+
+    # Upgrade-only: a new target must be the PRESENT model or a selectable model.
+    # Runs before anything below writes or commits.
+    _check_embedding_model_target(search_settings_new, search_settings)
 
     if search_settings_new.index_name is None:
         search_values = search_settings_new.model_dump()
@@ -238,7 +321,6 @@ def set_new_search_settings(
         embedding_dim=search_settings.final_embedding_dim,
     )
 
-    # Pause index attempts for the currently in-use index to preserve resources.
     if DISABLE_INDEX_UPDATE_ON_SWAP:
         expire_index_attempts(
             search_settings_id=search_settings.id,
@@ -282,19 +364,17 @@ def set_new_search_settings(
                 poll_range_end=poll_range_end,
             )
 
-    # Atomic: FUTURE row, its seeds, and the reclaim intent become visible together.
     db_session.commit()
     return IdReturn(id=new_search_settings.id)
 
 
-def _validate_gateway_embedding_model(
+def _validate_cloud_embedding_model(
     search_settings_new: SearchSettingsCreationRequest,
     cloud_provider: CloudEmbeddingProviderModel,
 ) -> None:
-    """A gateway accepts any model ID, so prove the model embeds at the set dimension.
-
-    Rejects a chat model or a wrong dimension before indexing starts.
-    """
+    """Prove the model embeds at the set dimension with the stored credentials, so
+    a bad key, region or model ID (a gateway accepts any) fails before indexing
+    starts."""
     api_key: str | None = (
         cloud_provider.api_key.get_value(apply_mask=False)
         if cloud_provider.api_key is not None
@@ -305,7 +385,11 @@ def _validate_gateway_embedding_model(
         api_key=api_key,
         api_url=cloud_provider.api_url,
         model_name=search_settings_new.model_name,
-        auth=build_embedding_auth(cloud_provider.provider_type, api_key),
+        auth=build_embedding_auth(
+            cloud_provider.provider_type, api_key, cloud_provider.vertex_config
+        ),
+        api_version=cloud_provider.api_version,
+        deployment_name=cloud_provider.deployment_name,
         reduced_dimension=search_settings_new.reduced_dimension,
     )
     if dimension != search_settings_new.final_embedding_dim:
@@ -317,6 +401,178 @@ def _validate_gateway_embedding_model(
         )
 
 
+# Providers whose model list Onyx owns. Only SELECTABLE registry models are valid
+# new targets for them. LiteLLM, Azure, Bifrost and OpenAI-compatible take
+# free-form names, so they stay open.
+_REGISTRY_ONLY_CLOUD_PROVIDERS = frozenset(
+    {
+        EmbeddingProvider.OPENAI,
+        EmbeddingProvider.COHERE,
+        EmbeddingProvider.GOOGLE,
+        EmbeddingProvider.VOYAGE,
+    }
+)
+
+
+def _embedding_provider_label(provider_type: EmbeddingProvider | None) -> str:
+    return provider_type.value if provider_type is not None else "self-hosted"
+
+
+def _selectable_embedding_models_hint() -> str:
+    names_by_provider: dict[str, list[str]] = {}
+    for spec in selectable_embedding_model_specs():
+        names_by_provider.setdefault(
+            _embedding_provider_label(spec.provider_type), []
+        ).append(spec.model_name)
+    return "; ".join(
+        f"{provider_label}: {', '.join(names)}"
+        for provider_label, names in names_by_provider.items()
+    )
+
+
+def _not_selectable_error(
+    request: SearchSettingsCreationRequest, spec: EmbeddingModelSpec | None
+) -> OnyxError:
+    model = (
+        f"'{request.model_name}' ({_embedding_provider_label(request.provider_type)})"
+    )
+    if spec is not None:
+        reason = (
+            f"{model} is a legacy embedding model. Existing indexes on it keep "
+            "working, but it can't be chosen for a new index."
+        )
+    else:
+        reason = f"{model} is not an embedding model that Onyx supports."
+    return OnyxError(
+        OnyxErrorCode.INVALID_INPUT,
+        f"{reason} Choose one of these models: {_selectable_embedding_models_hint()}. "
+        "A re-index with the current model is still allowed.",
+    )
+
+
+def _validate_selectable_embedding_request(
+    request: SearchSettingsCreationRequest, spec: EmbeddingModelSpec
+) -> None:
+    """A selectable model must use the registry's settings: the index and the
+    embedding code depend on them."""
+    problems: list[str] = []
+    if request.model_dim != spec.model_dim:
+        problems.append(f"model_dim must be {spec.model_dim}, not {request.model_dim}")
+    if request.normalize != spec.normalize:
+        problems.append(f"normalize must be {spec.normalize}")
+    if (request.query_prefix or "") != spec.query_prefix:
+        problems.append(f"query_prefix must be {spec.query_prefix!r}")
+    if (request.passage_prefix or "") != spec.passage_prefix:
+        problems.append(f"passage_prefix must be {spec.passage_prefix!r}")
+    if request.reduced_dimension is not None:
+        if MULTI_TENANT:
+            problems.append("reduced_dimension is not supported in Onyx Cloud")
+        elif not spec.supports_reduced_dimension:
+            problems.append("this model does not support reduced_dimension")
+        elif not 0 < request.reduced_dimension < spec.model_dim:
+            problems.append(
+                f"reduced_dimension must be between 1 and {spec.model_dim - 1}"
+            )
+    if problems:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            f"Invalid settings for embedding model '{spec.model_name}': "
+            f"{'; '.join(problems)}.",
+        )
+
+
+def _check_embedding_model_target(
+    request: SearchSettingsCreationRequest, present: SearchSettings
+) -> None:
+    """Upgrade-only rules for a new embedding target. Allowed: the PRESENT model
+    (legacy included), a selectable model with the registry settings, and any
+    model of a provider whose list Onyx does not own (custom HF models, LiteLLM,
+    Azure, Bifrost). Other OpenAI, Cohere, Google and Voyage models and legacy
+    self-hosted models raise OnyxError(INVALID_INPUT)."""
+    spec = find_embedding_model_spec(request.provider_type, request.model_name)
+    selectable_spec = (
+        spec
+        if spec is not None and spec.status == EmbeddingModelStatus.SELECTABLE
+        else None
+    )
+    is_present_model = embedding_model_match_key(
+        request.provider_type, request.model_name
+    ) == embedding_model_match_key(present.provider_type, present.model_name)
+
+    # The model server ignores reduced_dimension, so a self-hosted index with it
+    # gets vectors of the wrong size. A re-index keeps a stored value.
+    if (
+        request.provider_type is None
+        and request.reduced_dimension is not None
+        and not (
+            is_present_model and request.reduced_dimension == present.reduced_dimension
+        )
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Self-hosted embedding models do not support reduced_dimension: the "
+            "model server returns vectors of the full dimension.",
+        )
+
+    # A re-index with the PRESENT model (quantization, contextual RAG, switchover).
+    # Stored rows often differ from the registry (e.g. empty prefixes), so only
+    # the dimension is checked. Tenants share the index of a model, so
+    # MULTI_TENANT also keeps reduced_dimension.
+    if is_present_model:
+        allowed_dims = {present.model_dim}
+        if selectable_spec is not None:
+            allowed_dims.add(selectable_spec.model_dim)
+        if request.model_dim not in allowed_dims:
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                f"A re-index with the current model must keep its dimension: "
+                f"model_dim must be {' or '.join(str(d) for d in sorted(allowed_dims))}, "
+                f"not {request.model_dim}.",
+            )
+        if MULTI_TENANT and request.reduced_dimension != present.reduced_dimension:
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                "reduced_dimension can't be changed in Onyx Cloud: "
+                "all tenants on a model share its index.",
+            )
+        return
+
+    if selectable_spec is not None:
+        _validate_selectable_embedding_request(request, selectable_spec)
+        return
+
+    # Any spec left here is LEGACY.
+    if request.provider_type in _REGISTRY_ONLY_CLOUD_PROVIDERS or (
+        request.provider_type is None and spec is not None
+    ):
+        raise _not_selectable_error(request, spec)
+
+
+def _format_version(version: tuple[int, int]) -> str:
+    return f"{version[0]}.{version[1]}"
+
+
+def _min_opensearch_version(
+    vector_quantization: VectorQuantization,
+) -> tuple[int, int] | None:
+    """The oldest OpenSearch that can index this level, or None if any can."""
+    lucene_scalar_quantization = LUCENE_SCALAR_QUANTIZATION.get(vector_quantization)
+    if lucene_scalar_quantization is None:
+        return None
+    return lucene_scalar_quantization.min_opensearch_version
+
+
+def _is_supported(
+    vector_quantization: VectorQuantization,
+    cluster_version: tuple[int, int] | None,
+) -> bool:
+    """A cluster that does not report its version is not restricted."""
+    min_version: tuple[int, int] | None = _min_opensearch_version(vector_quantization)
+    return (
+        min_version is None or cluster_version is None or cluster_version >= min_version
+    )
+
+
 def _validate_vector_quantization_supported(
     vector_quantization: VectorQuantization,
 ) -> None:
@@ -326,13 +582,14 @@ def _validate_vector_quantization_supported(
     error instead of a failed index creation. A cluster that does not report
     its OpenSearch version is not checked.
     """
-    lucene_scalar_quantization = LUCENE_SCALAR_QUANTIZATION.get(vector_quantization)
-    if lucene_scalar_quantization is None or DISABLE_VECTOR_DB:
+    min_version: tuple[int, int] | None = _min_opensearch_version(vector_quantization)
+    if min_version is None or DISABLE_VECTOR_DB:
         return
     with OpenSearchClient() as opensearch_client:
         cluster_version = opensearch_client.get_opensearch_version()
-    min_version = lucene_scalar_quantization.min_opensearch_version
-    if cluster_version is not None and cluster_version < min_version:
+    if cluster_version is not None and not _is_supported(
+        vector_quantization, cluster_version
+    ):
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             f"The {vector_quantization.value} vector quantization needs OpenSearch "
@@ -482,6 +739,8 @@ def cancel_new_embedding(
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> None:
+    # Until the status commit below, so a swap cannot promote the row meanwhile.
+    lock_index_swap(db_session)
     secondary_search_settings = get_secondary_search_settings(db_session)
 
     if secondary_search_settings is None:
@@ -497,7 +756,9 @@ def cancel_new_embedding(
         return
 
     expire_index_attempts(
-        search_settings_id=secondary_search_settings.id, db_session=db_session
+        search_settings_id=secondary_search_settings.id,
+        db_session=db_session,
+        commit=False,
     )
 
     update_search_settings_status(
@@ -554,7 +815,39 @@ def delete_search_settings_endpoint(
             search_settings_id=deletion_request.search_settings_id,
         )
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
+
+
+@router.get("/vector-quantization-support", dependencies=[Depends(require_vector_db)])
+def get_vector_quantization_support(
+    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+) -> VectorQuantizationSupport:
+    """Which vector quantization levels the OpenSearch cluster can index, so the
+    admin UI can disable a level before a reindex request is rejected."""
+    with OpenSearchClient() as opensearch_client:
+        cluster_version: tuple[int, int] | None = (
+            opensearch_client.get_opensearch_version()
+        )
+    levels: list[VectorQuantizationLevelSupport] = []
+    for vector_quantization in VectorQuantization:
+        min_version: tuple[int, int] | None = _min_opensearch_version(
+            vector_quantization
+        )
+        levels.append(
+            VectorQuantizationLevelSupport(
+                vector_quantization=vector_quantization,
+                supported=_is_supported(vector_quantization, cluster_version),
+                min_opensearch_version=(
+                    _format_version(min_version) if min_version else None
+                ),
+            )
+        )
+    return VectorQuantizationSupport(
+        opensearch_version=(
+            _format_version(cluster_version) if cluster_version else None
+        ),
+        levels=levels,
+    )
 
 
 @router.get("/get-current-search-settings")
@@ -592,17 +885,40 @@ def _active_port_settings(db_session: Session) -> SearchSettings | None:
     return None
 
 
+def _port_reembeds(db_session: Session, target: SearchSettings) -> bool:
+    """Whether the port into `target` re-embeds, by the rule the port itself uses.
+    The source is the recorded backfill source after an INSTANT swap, otherwise
+    the live PRESENT, as in run_port_attempt."""
+    source: SearchSettings | None = (
+        get_search_settings_by_id(db_session, target.port_backfill_source_id)
+        if target.port_backfill_source_id is not None
+        else get_current_search_settings(db_session)
+    )
+    if source is None:
+        return True
+    return select_reembed_strategy(source, target) is not ReembedStrategy.COPY_VECTORS
+
+
 @router.get("/reindex-progress")
 def get_reindex_progress(
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
-) -> ReindexProgressCounts:
+) -> ReindexProgress:
     target = _active_port_settings(db_session)
     if target is None:
-        return ReindexProgressCounts(
-            total=0, waiting=0, in_progress=0, completed=0, failed=0, paused=0
+        return ReindexProgress(
+            total=0,
+            waiting=0,
+            in_progress=0,
+            completed=0,
+            failed=0,
+            paused=0,
+            reembeds=True,
         )
-    return get_reindex_progress_counts(db_session, target.id)
+    counts: ReindexProgressCounts = get_reindex_progress_counts(db_session, target.id)
+    return ReindexProgress(
+        **counts.model_dump(), reembeds=_port_reembeds(db_session, target)
+    )
 
 
 @router.get("/reindex-errors")
@@ -687,9 +1003,9 @@ def _validate_forward_only_update(
     current: SearchSettings,
     requested: SavedSearchSettings,
 ) -> None:
-    """Rejects anything but the one change PRESENT takes without a re-index: a
-    new Contextual Retrieval model, or Contextual Retrieval turned off with
-    its model left as it is."""
+    """Rejects anything but a Contextual Retrieval change, the only change
+    PRESENT takes without a re-index: on with a model, a new model while on,
+    or off with the model left as it is."""
     if requested.enable_contextual_rag:
         if requested.contextual_rag_model_configuration_id is None:
             raise OnyxError(
@@ -697,6 +1013,11 @@ def _validate_forward_only_update(
                 "Select a Contextual Retrieval model.",
             )
         model_configuration_id = requested.contextual_rag_model_configuration_id
+    elif not current.enable_contextual_rag:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Contextual Retrieval is already off.",
+        )
     else:
         model_configuration_id = current.contextual_rag_model_configuration_id
 
@@ -709,8 +1030,8 @@ def _validate_forward_only_update(
     if requested != expected:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
-            "Only the Contextual Retrieval model can be changed, or Contextual "
-            "Retrieval turned off, without re-indexing.",
+            "Only Contextual Retrieval and its model can be changed without "
+            "re-indexing.",
         )
 
 
@@ -720,10 +1041,10 @@ def update_saved_search_settings(
     user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> ContextualRagModelUpdateResponse:
-    """Applies a Contextual Retrieval change to PRESENT without a re-index: a
-    new model, or off. Documents already indexed keep their generated context
-    until they are updated or re-indexed."""
-    # Disallow contextual RAG for cloud deployments
+    """Applies a Contextual Retrieval change to PRESENT without a re-index: on
+    with a model, a new model, or off. Only documents indexed from now on take
+    the change; the rest keep the context they have until they are updated or
+    re-indexed."""
     if MULTI_TENANT and search_settings.enable_contextual_rag:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
@@ -743,13 +1064,6 @@ def update_saved_search_settings(
             "Contextual Retrieval.",
         )
 
-    if not current.enable_contextual_rag:
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT,
-            "Contextual Retrieval must be enabled before it can be changed "
-            "without re-indexing.",
-        )
-
     _validate_forward_only_update(current, search_settings)
     if search_settings.enable_contextual_rag:
         validate_contextual_rag_model(
@@ -764,19 +1078,18 @@ def update_saved_search_settings(
             "Retrieval on. Unset it and restart to turn Contextual Retrieval off.",
         )
 
+    # Read before the commit expires the row.
+    previous_enable_contextual_rag = current.enable_contextual_rag
     previous_model_configuration_id = current.contextual_rag_model_configuration_id
     update_current_search_settings(
         search_settings=search_settings,
         db_session=db_session,
-        # The flag is normally fixed for the life of an index. Turning it off
-        # is the one change this endpoint applies to it.
         preserved_fields=[
             field
             for field in PRESERVED_SEARCH_FIELDS
             if field != "enable_contextual_rag"
         ],
     )
-    _sync_default_contextual_model(db_session)
 
     logger.info(
         "Updated current contextual retrieval: enabled=%s model %s -> %s",
@@ -794,9 +1107,10 @@ def update_saved_search_settings(
             "previous_model_configuration_id": previous_model_configuration_id,
             "model_configuration_id": search_settings.contextual_rag_model_configuration_id,
             **(
-                {}
+                {"enable_contextual_rag": search_settings.enable_contextual_rag}
                 if search_settings.enable_contextual_rag
-                else {"enable_contextual_rag": False}
+                != previous_enable_contextual_rag
+                else {}
             ),
         },
     )
@@ -834,40 +1148,27 @@ def validate_contextual_rag_model(
     enable_contextual_rag: bool = False,
 ) -> None:
     if model_configuration_id is None:
+        # The current index keeps its model while the feature is off, and a
+        # request that names none inherits it.
+        current = get_current_search_settings(db_session)
         if (
             enable_contextual_rag
-            and fetch_default_contextual_rag_model(db_session) is None
+            and current.contextual_rag_model_configuration_id is None
         ):
             raise OnyxError(
                 OnyxErrorCode.INVALID_INPUT,
                 "Contextual Retrieval is enabled but no Contextual Retrieval "
-                "model is configured, and no tenant default exists.",
+                "model is configured, and the current index has none.",
             )
         return
-    from onyx.db.models import ModelConfiguration
-
-    if not db_session.get(ModelConfiguration, model_configuration_id):
+    model = fetch_model_configuration_by_id(db_session, model_configuration_id)
+    if model is None:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             f"model_configuration id={model_configuration_id} not found",
         )
-
-
-def _sync_default_contextual_model(db_session: Session) -> None:
-    """Syncs the default CONTEXTUAL_RAG flow to match the PRESENT search settings."""
-    primary = get_current_search_settings(db_session)
-
-    try:
-        update_default_contextual_model(
-            db_session=db_session,
-            enable_contextual_rag=primary.enable_contextual_rag,
-            model_configuration_id=primary.contextual_rag_model_configuration_id,
-        )
-    except ValueError as e:
-        logger.error(
-            "Error syncing default contextual model, defaulting to no contextual model: %s",
-            e,
-        )
-        update_no_default_contextual_rag_provider(
-            db_session=db_session,
+    if LLMModelFlowType.CHAT not in model.llm_model_flow_types:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Contextual Retrieval requires a chat model",
         )

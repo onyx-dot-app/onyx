@@ -61,7 +61,6 @@ exit %[3]d
 `, record, source, exitCode))
 }
 
-// gateSaveFloors writes a baseline holding pkg at floor into the module.
 func gateSaveFloors(t *testing.T, root string, floor float64) {
 	t.Helper()
 	baseline := &coverage.Baseline{Total: floor, Packages: map[string]float64{"pkg": floor}}
@@ -174,11 +173,18 @@ func TestRunCoverage_measureErrorExitsOne(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The error must not reach stdout, where go test would read the logged
+	// "coverage: ..." line as the package's coverage.
+	logs := dbCaptureLog(t)
+
 	if code := runCoverage("ods", &CoverageOptions{}); code != 1 {
 		t.Fatalf("expected exit code 1, got %d", code)
 	}
 	if _, err := os.Stat(record); !os.IsNotExist(err) {
 		t.Fatalf("expected go not to run without a go.mod, got %v", err)
+	}
+	if !strings.Contains(logs.String(), "go.mod") {
+		t.Fatalf("expected the missing go.mod in the error, got:\n%s", logs)
 	}
 }
 
@@ -369,7 +375,6 @@ func TestCoverageOptionConflict(t *testing.T) {
 	}
 }
 
-// gateStore is a SnapshotStore holding the snapshots of a few commits.
 type gateStore struct {
 	snapshots map[string]*coverage.Snapshot
 	err       error

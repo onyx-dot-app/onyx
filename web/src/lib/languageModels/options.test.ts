@@ -3,6 +3,7 @@ import {
   buildModelSelectOptions,
   filterModelConfigurations,
   findDefaultModelDisplayName,
+  findLlmOptionById,
   fromSelectValue,
   llmOptionKey,
   toSelectValue,
@@ -18,11 +19,11 @@ function makeModelConfiguration(id: number, name: string): ModelConfiguration {
   return {
     id,
     name,
-    is_visible: true,
+    is_enabled: true,
     max_input_tokens: null,
     supports_image_input: false,
     supports_reasoning: false,
-    effectiveDisplayName: name,
+    display_name: name,
   };
 }
 
@@ -45,10 +46,10 @@ describe("llmOptionKey", () => {
   it("gives distinct keys to same-named models from different providers", () => {
     const providers = [
       makeProvider(1, "OpenAI Main", "openai", [
-        makeModelConfiguration(11, "gpt-4o"),
+        makeModelConfiguration(11, "gpt-6-sol"),
       ]),
       makeProvider(2, "OpenAI Backup", "openai", [
-        makeModelConfiguration(22, "gpt-4o"),
+        makeModelConfiguration(22, "gpt-6-sol"),
       ]),
     ];
 
@@ -62,7 +63,7 @@ describe("llmOptionKey", () => {
     expect(
       llmOptionKey({
         provider: "openai",
-        modelName: "gpt-4o",
+        modelName: "gpt-6-sol",
         modelConfigurationId: 11,
       })
     ).toBe("mc:11");
@@ -72,12 +73,12 @@ describe("llmOptionKey", () => {
     expect(
       llmOptionKey({
         provider: "openai",
-        modelName: "gpt-4o",
+        modelName: "gpt-6-sol",
         modelConfigurationId: null,
       })
-    ).toBe("openai:gpt-4o");
-    expect(llmOptionKey({ provider: "openai", modelName: "gpt-4o" })).toBe(
-      "openai:gpt-4o"
+    ).toBe("openai:gpt-6-sol");
+    expect(llmOptionKey({ provider: "openai", modelName: "gpt-6-sol" })).toBe(
+      "openai:gpt-6-sol"
     );
   });
 });
@@ -86,7 +87,7 @@ describe("buildLlmOptions", () => {
   it("includes hidden models when requested by an admin picker", () => {
     const hiddenModel = {
       ...makeModelConfiguration(11, "hidden-model"),
-      is_visible: false,
+      is_enabled: false,
     };
     const providers = [makeProvider(1, "OpenAI", "openai", [hiddenModel])];
 
@@ -98,6 +99,50 @@ describe("buildLlmOptions", () => {
 });
 
 describe("filterModelConfigurations", () => {
+  it("excludes decision-only models from chat while retaining dual-capability models", () => {
+    const providers = [
+      makeProvider(1, "OpenAI", "openai", [
+        {
+          ...makeModelConfiguration(1, "decisions"),
+          supports_chat: false,
+          supports_decisions: true,
+        },
+        {
+          ...makeModelConfiguration(2, "dual"),
+          supports_chat: true,
+          supports_decisions: true,
+        },
+        makeModelConfiguration(3, "chat"),
+      ]),
+    ];
+    expect(
+      filterModelConfigurations(providers, {
+        keep: 1,
+      })[0]?.model_configurations.map((model) => model.id)
+    ).toEqual([2, 3]);
+    expect(
+      buildLlmOptions(providers, "decisions", true).map(
+        (model) => model.modelConfigurationId
+      )
+    ).toEqual([2, 3]);
+    expect(
+      filterModelConfigurations(providers, {
+        capabilities: ["chat", "decision"],
+      })[0]?.model_configurations.map((model) => model.id)
+    ).toEqual([1, 2, 3]);
+    expect(findLlmOptionById(providers, 1)?.modelName).toBe("decisions");
+    expect(
+      buildModelSelectOptions(providers, { grouped: false }).map((option) =>
+        "value" in option ? option.value : null
+      )
+    ).toEqual(["2", "3"]);
+    expect(
+      buildModelSelectOptions(providers, {
+        grouped: false,
+        capabilities: ["chat", "decision"],
+      }).map((option) => ("value" in option ? option.value : null))
+    ).toEqual(["1", "2", "3"]);
+  });
   const providers: ModelOptionProvider[] = [
     {
       id: 1,
@@ -106,21 +151,21 @@ describe("filterModelConfigurations", () => {
       model_configurations: [
         {
           id: 11,
-          name: "gpt-4o",
-          is_visible: true,
+          name: "gpt-6-sol",
+          is_enabled: true,
           max_input_tokens: null,
           supports_image_input: true,
           supports_reasoning: false,
-          effectiveDisplayName: "GPT-4o",
+          display_name: "GPT-6 Sol",
         },
         {
           id: 12,
           name: "o3-mini",
-          is_visible: false,
+          is_enabled: false,
           max_input_tokens: null,
           supports_image_input: false,
           supports_reasoning: true,
-          effectiveDisplayName: "o3-mini",
+          display_name: "o3-mini",
         },
       ],
     },
@@ -132,11 +177,11 @@ describe("filterModelConfigurations", () => {
         {
           id: 21,
           name: "claude-sonnet-4",
-          is_visible: true,
+          is_enabled: true,
           max_input_tokens: null,
           supports_image_input: false,
           supports_reasoning: false,
-          effectiveDisplayName: "Claude Sonnet 4",
+          display_name: "Claude Sonnet 4",
         },
       ],
     },
@@ -144,22 +189,26 @@ describe("filterModelConfigurations", () => {
   const ids = (list: ModelOptionProvider[]) =>
     list.flatMap((p) => p.model_configurations.map((mc) => mc.id));
 
-  test("drops hidden models by default and keeps them on request", () => {
+  test("drops hidden models", () => {
     expect(ids(filterModelConfigurations(providers))).toEqual([11, 21]);
-    expect(
-      ids(filterModelConfigurations(providers, { visibleOnly: false }))
-    ).toEqual([11, 12, 21]);
   });
 
   test("keeps only image-input models and drops providers left empty", () => {
-    const filtered = filterModelConfigurations(providers, { imageInput: true });
+    const filtered = filterModelConfigurations(providers, {
+      capabilities: ["vision"],
+    });
     expect(filtered.map((p) => p.id)).toEqual([1]);
     expect(ids(filtered)).toEqual([11]);
   });
 
   test("keeps the current value regardless of the other rules", () => {
     expect(
-      ids(filterModelConfigurations(providers, { imageInput: true, keep: 12 }))
+      ids(
+        filterModelConfigurations(providers, {
+          capabilities: ["vision"],
+          keep: 12,
+        })
+      )
     ).toEqual([11, 12]);
   });
 });
@@ -173,29 +222,29 @@ describe("model select options", () => {
       model_configurations: [
         {
           id: 11,
-          name: "gpt-4o",
-          is_visible: true,
+          name: "gpt-6-sol",
+          is_enabled: true,
           max_input_tokens: null,
           supports_image_input: true,
           supports_reasoning: false,
-          effectiveDisplayName: "GPT-4o",
+          display_name: "GPT-6 Sol",
         },
         {
           id: 12,
           name: "o3-mini",
-          is_visible: false,
+          is_enabled: false,
           max_input_tokens: null,
           supports_image_input: false,
           supports_reasoning: true,
-          effectiveDisplayName: "o3-mini",
+          display_name: "o3-mini",
         },
         {
           name: "unsaved",
-          is_visible: true,
+          is_enabled: true,
           max_input_tokens: null,
           supports_image_input: false,
           supports_reasoning: false,
-          effectiveDisplayName: "Unsaved",
+          display_name: "Unsaved",
         },
       ],
     },
@@ -207,11 +256,11 @@ describe("model select options", () => {
         {
           id: 21,
           name: "claude-sonnet-4",
-          is_visible: true,
+          is_enabled: true,
           max_input_tokens: null,
           supports_image_input: false,
           supports_reasoning: false,
-          effectiveDisplayName: "Claude Sonnet 4",
+          display_name: "Claude Sonnet 4",
         },
       ],
     },
@@ -232,29 +281,27 @@ describe("model select options", () => {
       expect(
         findDefaultModelDisplayName(providers, {
           provider_id: 9,
-          model_name: "gpt-4o",
+          model_name: "gpt-6-sol",
         })
       ).toBeNull();
       expect(
         findDefaultModelDisplayName(undefined, {
           provider_id: 1,
-          model_name: "gpt-4o",
+          model_name: "gpt-6-sol",
         })
       ).toBeNull();
     });
   });
 
   describe("buildModelSelectOptions", () => {
-    // Rows of a divider, or the entry itself when it is a loose row.
     const rowsOf = (entry: SelectOption | SelectDivider) =>
       "options" in entry ? entry.options : [entry];
 
     test("renders every model given, hidden ones included, under a divider per provider", () => {
       const dividers = buildModelSelectOptions(providers);
-      // A nameless provider groups under its product name.
       expect(dividers.map((d) => d.title)).toEqual(["Claude", "OpenAI"]);
       expect(rowsOf(dividers[1]!).map((o) => [o.value, o.title])).toEqual([
-        ["11", "GPT-4o"],
+        ["11", "GPT-6 Sol"],
         ["12", "o3-mini"],
       ]);
     });
@@ -284,6 +331,16 @@ describe("model select options", () => {
       const rows = buildModelSelectOptions(only);
       expect(rows.every((entry) => !("options" in entry))).toBe(true);
       expect(rows).toHaveLength(2);
+    });
+
+    test("a provider with no passing model is left out, and does not count for grouping", () => {
+      const rows = buildModelSelectOptions(providers, {
+        capabilities: ["vision"],
+      });
+      expect(rows.every((entry) => !("options" in entry))).toBe(true);
+      expect(
+        rows.map((entry) => ("value" in entry ? entry.value : ""))
+      ).toEqual(["11"]);
     });
 
     test("an empty list yields no options", () => {

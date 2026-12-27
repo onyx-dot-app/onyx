@@ -2,14 +2,10 @@ import type { ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
-import Link from "next/link";
+import { NavLink } from "@opal/navigation/components";
 import type { Route } from "next";
 
 import type { RichStr } from "@opal/types";
-
-// ---------------------------------------------------------------------------
-// InlineMarkdown
-// ---------------------------------------------------------------------------
 
 const sanitizeSchema = {
   ...defaultSchema,
@@ -59,9 +55,9 @@ const INLINE_COMPONENTS = {
     const isRelative = href.startsWith("/") || href.startsWith("#");
     if (isRelative) {
       return (
-        <Link href={href as Route} className="underline underline-offset-2">
+        <NavLink href={href as Route} className="underline underline-offset-2">
           {children}
-        </Link>
+        </NavLink>
       );
     }
     const isHttp = /^https?:/i.test(href);
@@ -76,7 +72,10 @@ const INLINE_COMPONENTS = {
     );
   },
   code: ({ children }: { children?: ReactNode }) => (
-    <code className="[font-family:var(--font-dm-mono)] bg-background-tint-02 rounded-sm px-1 py-0.5">
+    <code
+      dir="ltr"
+      className="[font-family:var(--font-dm-mono)] bg-background-tint-02 rounded-sm px-1 py-0.5"
+    >
       {children}
     </code>
   ),
@@ -105,10 +104,6 @@ export default function InlineMarkdown({ content }: InlineMarkdownProps) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// RichStr helpers
-// ---------------------------------------------------------------------------
-
 export function isRichStr(value: unknown): value is RichStr {
   return (
     typeof value === "object" &&
@@ -125,20 +120,28 @@ export function resolveStr(value: string | RichStr): ReactNode {
 /** Extracts the plain string from `string | RichStr`, stripping markdown syntax. */
 export function toPlainString(value: string | RichStr): string {
   if (!isRichStr(value)) return value;
-  return value.raw
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\*\*([^*]+)\*\*/g, "$1")
-    .replace(/(?<!\w)__([^_]+)__(?!\w)/g, "$1")
-    .replace(/~~([^~]+)~~/g, "$1")
-    .replace(/\*([^*]+)\*/g, "$1")
-    .replace(/(?<!\w)_([^_]+)_(?!\w)/g, "$1")
-    .replace(/`([^`]+)`/g, "$1")
-    .replace(/\s*\n\s*/g, " ")
-    .replace(/&#(\d+);/g, (entity: string, code: string) => {
-      const point = Number(code);
-      return point >= 0x21 && point <= 0x7e
-        ? String.fromCodePoint(point)
-        : entity;
-    })
-    .trim();
+  return (
+    value.raw
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/\*\*([^*]+)\*\*/g, "$1")
+      .replace(/(?<!\w)__([^_]+)__(?!\w)/g, "$1")
+      .replace(/~~([^~]+)~~/g, "$1")
+      .replace(/\*([^*]+)\*/g, "$1")
+      .replace(/(?<!\w)_([^_]+)_(?!\w)/g, "$1")
+      // A code span's fence can hold backticks; one space inside each end of
+      // the fence is padding (`codeSpan`), not text.
+      .replace(
+        /(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g,
+        (_span, _fence, code: string) =>
+          /^ [\s\S]*\S[\s\S]* $/.test(code) ? code.slice(1, -1) : code
+      )
+      .replace(/\s*\n\s*/g, " ")
+      .replace(/&#(\d+);/g, (entity: string, code: string) => {
+        const point = Number(code);
+        return point >= 0x21 && point <= 0x7e
+          ? String.fromCodePoint(point)
+          : entity;
+      })
+      .trim()
+  );
 }

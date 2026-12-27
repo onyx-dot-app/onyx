@@ -1,20 +1,31 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import type { CredentialRef } from "@/lib/credentials/types";
+import {
+  CHECKS_CARD_ID,
+  CHECKS_PROMPT_ID,
+} from "@/lib/connectors/checks/constants";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TextColor, TextFont } from "@onyx-ai/shared/contracts";
-import { ContentAction, Section } from "@opal/layouts";
+import {
+  ContentAction,
+  Section,
+  StickyBox,
+  type StickyBoxItemHandle,
+  toast,
+} from "@opal/layouts";
 import { useFormatter, useTranslations } from "next-intl";
 import {
   Button,
   Card,
   Divider,
   Fold,
-  IconTooltip,
-  Log,
-  type LogVariant,
-  OverflowText,
+  FoldButton,
+  LinkButton,
+  LogLine,
+  type LineVariant,
   SelectCard,
-  Tag,
+  Badge,
   Text,
 } from "@opal/components";
 import {
@@ -24,13 +35,19 @@ import {
   SvgExpand,
   SvgFold,
   SvgHourglass,
-  SvgMinusCircle,
   SvgPlay,
-  SvgRefreshCw,
   SvgXCircle,
+  SvgXOctagon,
+  SvgRefreshCw,
 } from "@opal/icons";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
-import { escapeMarkdown, markdown } from "@opal/utils";
+import {
+  escapeMarkdown,
+  markdown,
+  noProp,
+  smoothScrollToCenter,
+} from "@opal/utils";
+import { Hoverable } from "@opal/core";
 import type {
   CapabilityCheckResult,
   CapabilityCheckStatus,
@@ -41,66 +58,75 @@ import type {
 import { IconLoader } from "@opal/loaders";
 import type { ConfigurableSources } from "@/lib/connectors/types/source";
 import {
+  ChecksFailedIcon,
   useConnectorChecks,
   useConnectorChecksAutoRun,
+  useResetChecksOnCredentialChange,
   useConnectorChecksProgress,
 } from "@/lib/connectors/checks/hooks";
 import { useSettings } from "@/lib/settings/hooks";
 
-// ---------------------------------------------------------------------------
-// Check lines
-// ---------------------------------------------------------------------------
-
 type CheckLineState = Exclude<DraftCheckStateKind, "not_applicable">;
 
 /** One check as a line of the card, finished or not. */
-type CheckLine = Pick<
+export type CheckLine = Pick<
   DraftCheckState,
   | "capability"
   | "check_id"
   | "display_name"
   | "required"
   | "message"
+  | "summary"
+  | "description"
   | "remediation"
   | "docs_link"
 > & { state: CheckLineState };
 
-// Outcomes that need reading (passed, failed, unverified) show their details
-// in a heavier font and their status colour; the rest stay muted.
-const OUTCOME_FONT: TextFont = "main-ui-action";
+// Outcomes that need reading (passed, failed, incomplete) show their details
+// in the primary text colour; the rest stay muted. Only a required failure is
+// red and heavy, in `CheckLog`.
+const OUTCOME = { font: "main-ui-body", color: "text-04" } as const;
 const MUTED = { font: "secondary-body", color: "text-03" } as const;
+
+const INCOMPLETE_LOG = {
+  variant: "warning-light",
+  icon: SvgAlertCircle,
+  detail: "status.indeterminate",
+  ...OUTCOME,
+  font: "main-ui-action",
+  color: "status-warning-05",
+} as const;
 
 const CHECK_LOGS = {
   passed: {
     variant: "success-light",
     icon: SvgCheckCircle,
     detail: "status.passed",
-    font: OUTCOME_FONT,
-    color: "text-04",
+    ...OUTCOME,
   },
-  // A failed required check blocks, so `CheckLog` makes it heavy.
   failed: {
     variant: "error-light",
-    icon: SvgXCircle,
+    icon: SvgXOctagon,
     detail: "status.failed",
-    font: OUTCOME_FONT,
-    color: "status-error-05",
+    ...OUTCOME,
   },
-  indeterminate: {
-    variant: "warning-light",
-    icon: SvgAlertCircle,
-    detail: "status.indeterminate",
-    font: OUTCOME_FONT,
-    color: "theme-amber-05",
-  },
+  incomplete: INCOMPLETE_LOG,
+  // Legacy: an incomplete check in an older stored result.
+  indeterminate: INCOMPLETE_LOG,
   skipped: {
     variant: "default",
-    icon: SvgMinusCircle,
+    icon: SvgXCircle,
     detail: "status.skipped",
     ...MUTED,
   },
-  running: {
+  stopped: {
     variant: "default",
+    icon: SvgXCircle,
+    detail: "status.stopped",
+    ...MUTED,
+  },
+  running: {
+    variant: "info-light",
     icon: IconLoader,
     detail: "status.running",
     ...MUTED,
@@ -120,7 +146,7 @@ const CHECK_LOGS = {
 } as const satisfies Record<
   CheckLineState,
   {
-    variant: LogVariant;
+    variant: LineVariant;
     icon: IconFunctionComponent;
     detail: string;
     font: TextFont;
@@ -131,9 +157,9 @@ const CHECK_LOGS = {
 /** Group order: what blocks first, what is unknown next, then the rest. */
 const GROUPS = [
   { label: "groups.failed", states: ["failed"] },
-  { label: "groups.indeterminate", states: ["indeterminate"] },
+  { label: "groups.indeterminate", states: ["incomplete", "indeterminate"] },
   { label: "groups.passed", states: ["passed"] },
-  { label: "groups.skipped", states: ["skipped"] },
+  { label: "groups.skipped", states: ["skipped", "stopped"] },
   { label: "groups.running", states: ["running"] },
   { label: "groups.expected", states: ["pending", "waiting"] },
 ] as const satisfies ReadonlyArray<{
@@ -141,79 +167,283 @@ const GROUPS = [
   states: readonly CheckLineState[];
 }>;
 
-interface CheckLogProps {
-  check: CheckLine;
+/** What the live checks card lets an admin do to one check. */
+interface CheckActions {
+  /** Skips a running check, or an optional expected one. */
+  onSkipCheck?: (checkId: string) => void;
+  /** Runs a skipped check again, or an expected one next. */
+  onRunCheck?: (checkId: string) => void;
 }
-function CheckLog({ check }: CheckLogProps) {
+
+// Each row is its own hover group: hover is CSS `:hover`, so rows do not
+// reveal each other's buttons.
+const ROW_HOVER_GROUP = "check-log";
+
+interface CheckLogProps extends CheckActions {
+  check: CheckLine;
+  /** A finished check with details or docs folds open to show them. */
+  withDetails: boolean;
+}
+function CheckLog({
+  check,
+  withDetails,
+  onSkipCheck,
+  onRunCheck,
+}: CheckLogProps) {
   const t = useTranslations("admin.connectorChecks");
+  const [expanded, setExpanded] = useState(false);
   const { variant, icon, detail, font, color } = CHECK_LOGS[check.state];
   // A failed required check blocks the form or Create, so its line is heavy.
-  const blocking = check.state === "failed" && check.required;
-  // How to fix a failed or unverified check, with a link to the docs.
-  const guidance: RichStr | undefined =
-    (check.state === "failed" || check.state === "indeterminate") &&
-    (check.remediation !== null || check.docs_link !== null)
-      ? markdown(
-          ...(check.remediation !== null
-            ? [escapeMarkdown(check.remediation)]
-            : []),
-          ...(check.docs_link !== null
-            ? [`[${escapeMarkdown(t("docsLink.label"))}](${check.docs_link})`]
-            : [])
-        )
-      : undefined;
+  const blocking =
+    (check.state === "failed" || check.state === "stopped") && check.required;
+  const finished: boolean =
+    check.state === "passed" ||
+    check.state === "failed" ||
+    check.state === "incomplete" ||
+    check.state === "indeterminate";
+  // What happened and how to repair it: separate texts, unless they match.
+  const detailTexts: string[] = [
+    ...new Set(
+      [check.description, check.remediation].filter(
+        (text): text is string => text !== null
+      )
+    ),
+  ];
+  const expandable: boolean =
+    withDetails &&
+    finished &&
+    (detailTexts.length > 0 || check.docs_link !== null);
+  const expected: boolean =
+    check.state === "pending" || check.state === "waiting";
 
-  const logVariant: LogVariant = blocking ? "error-heavy" : variant;
+  const logVariant: LineVariant = blocking ? "error-heavy" : variant;
+  const messageFont: TextFont = blocking ? "main-ui-action" : font;
+  const messageColor: TextColor = blocking ? "status-error-05" : color;
 
-  return (
-    <Log
-      variant={logVariant}
-      icon={icon}
-      title={check.display_name}
-      centerChildren={
-        <OverflowText
+  const required = check.required ? (
+    <Badge title={t("required.label")} color="default" titleColor="text-04" />
+  ) : undefined;
+
+  // A required expected check cannot be skipped.
+  const skippable: boolean =
+    (check.state === "running" || (expected && !check.required)) &&
+    onSkipCheck !== undefined;
+  const runnable: boolean =
+    // A waiting check runs once its field is set, so it offers no Run.
+    (check.state === "skipped" ||
+      check.state === "stopped" ||
+      check.state === "pending") &&
+    onRunCheck !== undefined;
+  const rerunnable: boolean = finished && onRunCheck !== undefined;
+  const skipButton = (
+    <Button
+      icon={SvgXCircle}
+      prominence="tertiary"
+      size="md"
+      tooltip={t("actions.skip.label")}
+      aria-label={t("actions.skip.label")}
+      onClick={noProp(() => onSkipCheck?.(check.check_id))}
+    />
+  );
+  const runButton = (label: "actions.run.label" | "actions.rerun.label") => (
+    <Button
+      icon={label === "actions.run.label" ? SvgPlay : SvgRefreshCw}
+      prominence="tertiary"
+      size="md"
+      tooltip={t(label)}
+      aria-label={t(label)}
+      onClick={noProp(() => onRunCheck?.(check.check_id))}
+    />
+  );
+  const chevron = (
+    <FoldButton
+      open={expanded}
+      size="md"
+      tooltip={t(expanded ? "details.collapse" : "details.expand")}
+      aria-label={t(expanded ? "details.collapse" : "details.expand")}
+    />
+  );
+  const onHover = (button: React.ReactNode) => (
+    <Hoverable.Item group={ROW_HOVER_GROUP} variant="appear-on-hover">
+      {button}
+    </Hoverable.Item>
+  );
+
+  const endButtonNode: React.ReactNode = expandable
+    ? chevron
+    : runnable
+      ? onHover(runButton("actions.run.label"))
+      : rerunnable
+        ? onHover(runButton("actions.rerun.label"))
+        : skippable
+          ? onHover(skipButton)
+          : undefined;
+  const secondButton: React.ReactNode =
+    expandable && rerunnable
+      ? runButton("actions.rerun.label")
+      : runnable && skippable
+        ? skipButton
+        : undefined;
+  const actions = (
+    <Section
+      flexDirection="row"
+      justifyContent="end"
+      width="fit"
+      height="fit"
+      gap={0}
+      className="shrink-0 min-w-[2.5rem]"
+    >
+      {secondButton !== undefined && onHover(secondButton)}
+      {endButtonNode}
+    </Section>
+  );
+
+  const details = (
+    <Section
+      flexDirection="row"
+      justifyContent="start"
+      alignItems="start"
+      height="fit"
+      gap={4}
+    >
+      <Section width={10} height="fit" alignItems="start" className="shrink-0">
+        {check.docs_link !== null && (
+          <LinkButton href={check.docs_link} target="_blank">
+            {t("docsButton.label")}
+          </LinkButton>
+        )}
+      </Section>
+      {detailTexts.length > 0 && (
+        <Section alignItems="start" height="fit" gap={0.5}>
+          {detailTexts.map((text) => (
+            <Text key={text} font="secondary-body" color="text-03">
+              {text}
+            </Text>
+          ))}
+        </Section>
+      )}
+    </Section>
+  );
+
+  const line = {
+    variant: logVariant,
+    icon,
+    title: check.display_name,
+    centerChildren: (
+      <Section
+        flexDirection="row"
+        justifyContent="between"
+        height="fit"
+        gap={2}
+        className="min-w-0"
+      >
+        <Text
+          maxLines={1}
+          overflowTooltip
           as="p"
-          font={font}
-          color={color}
+          font={messageFont}
+          color={messageColor}
           textPosition="text-start"
         >
-          {check.message || t(detail)}
-        </OverflowText>
-      }
-      rightChildren={
-        <Section flexDirection="row" width="fit" height="fit" gap={1}>
-          {guidance !== undefined && (
-            <IconTooltip
-              status={check.state === "failed" ? "error" : "warning"}
-              tooltip={guidance}
-            />
-          )}
-          {check.required && <Tag title={t("required.label")} color="gray" />}
-        </Section>
-      }
-    />
+          {check.summary ?? (check.message || t(detail))}
+        </Text>
+        {required}
+      </Section>
+    ),
+    rightChildren: actions,
+  };
+
+  return (
+    <Hoverable.Root group={ROW_HOVER_GROUP}>
+      {expandable ? (
+        <LogLine
+          {...line}
+          onClick={() => setExpanded((value) => !value)}
+          expandable
+          expanded={expanded}
+          expandedContent={details}
+        />
+      ) : (runnable || rerunnable) && onRunCheck ? (
+        <LogLine {...line} onClick={() => onRunCheck(check.check_id)} />
+      ) : skippable && onSkipCheck ? (
+        <LogLine {...line} onClick={() => onSkipCheck(check.check_id)} />
+      ) : (
+        <LogLine {...line} />
+      )}
+    </Hoverable.Root>
   );
 }
 
-interface CheckGroupProps {
+interface CheckGroupProps extends CheckActions {
   label: (typeof GROUPS)[number]["label"];
   checks: CheckLine[];
+  withDetails: boolean;
 }
-function CheckGroup({ label, checks }: CheckGroupProps) {
+function CheckGroup({
+  label,
+  checks,
+  withDetails,
+  ...actions
+}: CheckGroupProps) {
   const t = useTranslations("admin.connectorChecks");
   return (
     <Divider title={t(label, { count: checks.length })} foldable defaultOpen>
-      <Section justifyContent="start" alignItems="stretch" height="fit" gap={0}>
+      {/* Inside the fold, so a folded group adds no space. */}
+      <Section
+        justifyContent="start"
+        alignItems="stretch"
+        height="fit"
+        gap={1}
+        padding={[1, 0, 0, 0]}
+      >
         {checks.map((check) => (
           // The backend repeats some checks across capabilities under the
           // same ID, so the capability keeps the key unique.
           <CheckLog
             key={`${check.capability}:${check.check_id}`}
             check={check}
+            withDetails={withDetails}
+            {...actions}
           />
         ))}
       </Section>
     </Divider>
+  );
+}
+
+export interface CheckLineGroupsProps extends CheckActions {
+  lines: CheckLine[];
+  /** Finished checks fold open to their details and docs. @default true */
+  withDetails?: boolean;
+}
+/** The lines grouped by outcome, blocking failures first. Empty groups are left out. */
+export function CheckLineGroups({
+  lines,
+  withDetails = true,
+  ...actions
+}: CheckLineGroupsProps) {
+  const groups = useMemo(
+    () =>
+      GROUPS.map((group) => ({
+        label: group.label,
+        checks: lines.filter((line) =>
+          (group.states as readonly CheckLineState[]).includes(line.state)
+        ),
+      })).filter((group) => group.checks.length > 0),
+    [lines]
+  );
+  return (
+    <Section justifyContent="start" alignItems="stretch" height="fit" gap={1}>
+      {groups.map((group) => (
+        <CheckGroup
+          key={group.label}
+          label={group.label}
+          checks={group.checks}
+          withDetails={withDetails}
+          {...actions}
+        />
+      ))}
+    </Section>
   );
 }
 
@@ -232,11 +462,26 @@ interface CheckCardViewProps {
   inProgressCount: number;
   /** Checks waiting on a form field before they can run. */
   expectedCount: number;
+  /** Starts folded, showing only the summary line. */
+  defaultCollapsed?: boolean;
   /** The run's checks, counted per state. */
   stateCounts: Record<DraftCheckStateKind, number>;
-  onRerun: () => void;
+  /** Starts the draft run again after it failed to run. A stored report has no rerun here. */
+  onRerun?: () => void;
+  /** Skips a running check, or an optional expected one. A stored report has none. */
+  onSkipCheck?: (checkId: string) => void;
+  /** Runs a skipped check again, or an expected one next. */
+  onRunCheck?: (checkId: string) => void;
+  /** Stops the running run; shown only while the checks run. */
+  onCancel?: () => void;
+  /** Why the run failed to run, in place of the generic notice. */
+  failureReason?: string;
+  /** Each increment opens the card and scrolls it into view. */
+  expandRequest?: number;
+  /** Folded, pins under the page header while the page scrolls. */
+  stickyWhenFolded?: boolean;
 }
-function CheckCardView({
+export function CheckCardView({
   status,
   results,
   openChecks,
@@ -244,10 +489,45 @@ function CheckCardView({
   expectedCount,
   stateCounts,
   onRerun,
+  onSkipCheck,
+  onRunCheck,
+  onCancel,
+  failureReason,
+  defaultCollapsed = false,
+  expandRequest = 0,
+  stickyWhenFolded = false,
 }: CheckCardViewProps) {
   const t = useTranslations("admin.connectorChecks");
+  const tAccount = useTranslations("admin.connectorsList.add.account");
   const format = useFormatter();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(defaultCollapsed);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const stickyRef = useRef<StickyBoxItemHandle>(null);
+  // Pinned, the card first scrolls back to its place in the form, so it
+  // opens there instead of jumping out of the pin.
+  // The fold button's click also reaches the card; one scroll runs at a time,
+  // and a second caller waits for it.
+  const expanding = useRef<Promise<void> | null>(null);
+  const expand = useCallback((): Promise<void> => {
+    expanding.current ??= (async () => {
+      try {
+        await stickyRef.current?.scrollToPlace();
+        setCollapsed(false);
+      } finally {
+        expanding.current = null;
+      }
+    })();
+    return expanding.current;
+  }, []);
+  const [centerRequest, setCenterRequest] = useState(0);
+  useEffect(() => {
+    if (expandRequest === 0) return;
+    void expand().then(() => setCenterRequest((request) => request + 1));
+  }, [expandRequest, expand]);
+  useEffect(() => {
+    if (centerRequest === 0 || !cardRef.current) return;
+    void smoothScrollToCenter(cardRef.current);
+  }, [centerRequest]);
 
   const lines: CheckLine[] = useMemo(
     () => [
@@ -260,16 +540,6 @@ function CheckCardView({
     ],
     [results, openChecks]
   );
-  const groups = useMemo(
-    () =>
-      GROUPS.map((group) => ({
-        label: group.label,
-        checks: lines.filter((line) =>
-          (group.states as readonly CheckLineState[]).includes(line.state)
-        ),
-      })).filter((group) => group.checks.length > 0),
-    [lines]
-  );
   // Failed required checks block the form or Create.
   const requiredFailed: number = lines.filter(
     (line) => line.state === "failed" && line.required
@@ -279,29 +549,38 @@ function CheckCardView({
       results.filter((result) => result.status === status).length,
     [results]
   );
+  const incompleteCount: number = count("incomplete") + count("indeterminate");
   const isRunning: boolean = status === "running";
-  // A broken run outranks the counts.
   const notice: string | undefined =
-    status === "failedToRun" ? t("failedToRun") : undefined;
+    status === "failedToRun" ? (failureReason ?? t("failedToRun")) : undefined;
   const hasResults: boolean = results.length > 0;
-  const total: number = results.length + inProgressCount + expectedCount;
+  // A run that broke can still list checks: some finished first, or an
+  // earlier run's results stay after a failed re-run.
+  const hasRows: boolean = hasResults || openChecks.length > 0;
+  // A stopped check is still open and holds Create, so it counts.
+  const total: number =
+    results.length + inProgressCount + expectedCount + stateCounts.stopped;
   const hasChecks: boolean = total > 0;
 
   // What the fold hides, as one comma-separated line in a fixed order, e.g.
   // "2 failed, 1 skipped, 5 successful". Zero counts are left out.
   const summary = useMemo(() => {
     if (notice) return notice;
-    if (!hasChecks) return isRunning ? t("running.label") : t("empty.label");
+    if (!hasChecks) return isRunning ? t("state.inProgress") : t("empty.label");
+    // The groups' order.
     const parts: Array<[string, number]> = [
       [t("summary.failed", { count: count("failed") }), count("failed")],
+      [t("summary.unverified", { count: incompleteCount }), incompleteCount],
+      [t("summary.successful", { count: count("passed") }), count("passed")],
+      // A stopped check is still open, so it is counted from the run's states.
       [
-        t("summary.unverified", { count: count("indeterminate") }),
-        count("indeterminate"),
+        t("summary.skipped", {
+          count: count("skipped") + stateCounts.stopped,
+        }),
+        count("skipped") + stateCounts.stopped,
       ],
       [t("summary.inProgress", { count: inProgressCount }), inProgressCount],
       [t("summary.expected", { count: expectedCount }), expectedCount],
-      [t("summary.skipped", { count: count("skipped") }), count("skipped")],
-      [t("summary.successful", { count: count("passed") }), count("passed")],
     ];
     return format.list(
       parts.filter(([, n]) => n > 0).map(([label]) => label),
@@ -314,61 +593,82 @@ function CheckCardView({
     count,
     inProgressCount,
     expectedCount,
+    stateCounts.stopped,
     t,
     format,
   ]);
 
-  const progress = useConnectorChecksProgress(stateCounts, status);
+  const progress = useConnectorChecksProgress(
+    stateCounts,
+    status,
+    requiredFailed > 0
+  );
 
   const header = (
     <ContentAction
-      icon={progress.icon}
+      font="main-content-emphasis"
+      // A run that broke has no counts, so the ring would read as complete;
+      // a red X stands in, without dimming the title.
+      icon={notice ? ChecksFailedIcon : progress.icon}
       title={t("title")}
       suffix={progress.suffix}
-      // Expanded, a short state line keeps the header's height steady while
-      // the rows fold.
-      description={
-        collapsed
-          ? summary
-          : isRunning || inProgressCount > 0
-            ? t("state.inProgress")
-            : t("state.completed")
-      }
-      sizePreset="main-content"
-      variant="section"
+      description={summary}
       padding={1.5}
       rightChildren={
         <Section flexDirection="row" width="fit" height="fit" gap={0}>
-          {!collapsed && (
-            <Button
-              icon={SvgRefreshCw}
-              prominence="internal"
-              tooltip={t("rerunButton.label")}
-              aria-label={t("rerunButton.label")}
-              disabled={isRunning}
-              onClick={onRerun}
-            />
+          {isRunning && onCancel !== undefined && (
+            <Button prominence="tertiary" onClick={onCancel}>
+              {t("cancelButton.label")}
+            </Button>
           )}
+          {onRerun !== undefined &&
+            (notice ? (
+              // The way to try again, so it says what it does.
+              <Button
+                rightIcon={SvgRefreshCw}
+                prominence="internal"
+                disabled={isRunning}
+                onClick={onRerun}
+              >
+                {tAccount("rerunButton.label")}
+              </Button>
+            ) : (
+              !collapsed && (
+                <Button
+                  icon={SvgRefreshCw}
+                  prominence="internal"
+                  tooltip={tAccount("rerunButton.label")}
+                  aria-label={tAccount("rerunButton.label")}
+                  disabled={isRunning}
+                  onClick={onRerun}
+                />
+              )
+            ))}
           {collapsed && requiredFailed > 0 && (
-            <Tag
+            <Badge
+              icon={SvgXOctagon}
               title={t("requiredFailed", { count: requiredFailed })}
-              color="red"
+              color="error"
             />
           )}
-          <Button
-            icon={collapsed ? SvgExpand : SvgFold}
-            // Folded, the card hovers grey itself; tertiary matches that
-            // grey, where internal would paint a white square on it.
-            prominence={collapsed ? "tertiary" : "internal"}
-            tooltip={collapsed ? t("foldButton.expand") : t("foldButton.fold")}
-            aria-label={
-              collapsed ? t("foldButton.expand") : t("foldButton.fold")
-            }
-            aria-expanded={!collapsed}
-            // Folded, it repeats the card's own action.
-            tabIndex={collapsed ? -1 : undefined}
-            onClick={() => setCollapsed((value) => !value)}
-          />
+          {/* Shown unless a run that broke left no rows to fold. */}
+          {(!notice || hasRows) && (
+            <Button
+              icon={collapsed ? SvgExpand : SvgFold}
+              // Folded, the card hovers grey itself; tertiary matches that
+              // grey, where internal would paint a white square on it.
+              prominence={collapsed ? "tertiary" : "internal"}
+              tooltip={
+                collapsed ? t("foldButton.expand") : t("foldButton.fold")
+              }
+              aria-label={
+                collapsed ? t("foldButton.expand") : t("foldButton.fold")
+              }
+              aria-expanded={!collapsed}
+              tabIndex={collapsed ? -1 : undefined}
+              onClick={() => (collapsed ? void expand() : setCollapsed(true))}
+            />
+          )}
         </Section>
       }
     />
@@ -378,66 +678,66 @@ function CheckCardView({
   // elements. Folded, the whole card is a target that opens it; open, it is
   // passive: no hover, and only its buttons act.
   return (
-    <SelectCard
-      // Filled rests on white.
-      state="filled"
-      border="solid"
-      rounding={4}
-      padding={2}
-      passive={!collapsed}
-      onClick={collapsed ? () => setCollapsed(false) : undefined}
+    // Folded, the live card pins 1rem under the page header while the form
+    // scrolls, so the checks' state stays in view.
+    <StickyBox.Item
+      stick="top"
+      inset={4}
+      active={stickyWhenFolded && collapsed}
+      shadow
+      handleRef={stickyRef}
     >
-      <Section justifyContent="start" alignItems="stretch" height="fit" gap={0}>
-        {header}
+      <SelectCard
+        state="filled"
+        border="solid"
+        rounding={4}
+        padding={2}
+        passive={!collapsed}
+        onClick={collapsed ? () => void expand() : undefined}
+        ref={cardRef}
+        data-testid={CHECKS_CARD_ID}
+      >
+        <Section
+          justifyContent="start"
+          alignItems="stretch"
+          height="fit"
+          gap={0}
+        >
+          {header}
+          {/* The header shows the failure; this announces it. */}
+          {notice && (
+            <span role="alert" className="sr-only">
+              {notice}
+            </span>
+          )}
 
-        <Fold open={!collapsed}>
-          {/* The space below the header lives inside the fold, so a closed
-              fold takes none. */}
-          <Section
-            justifyContent="start"
-            alignItems="stretch"
-            height="fit"
-            gap={1}
-            className="pt-1"
-          >
-            {notice && (
-              <Text font="main-ui-body" color="status-error-05" role="alert">
-                {notice}
-              </Text>
-            )}
-
-            {hasResults || openChecks.length > 0 ? (
-              <Section
-                justifyContent="start"
-                alignItems="stretch"
-                height="fit"
-                gap={0}
-              >
-                {groups.map((group) => (
-                  <CheckGroup
-                    key={group.label}
-                    label={group.label}
-                    checks={group.checks}
-                  />
-                ))}
-              </Section>
-            ) : (
-              !notice && (
-                <Text font="main-ui-body" color="text-03">
-                  {isRunning ? t("running.label") : t("empty.label")}
-                </Text>
-              )
-            )}
-          </Section>
-        </Fold>
-      </Section>
-    </SelectCard>
+          <Fold open={!collapsed}>
+            <Section
+              justifyContent="start"
+              alignItems="stretch"
+              height="fit"
+              gap={1}
+            >
+              {hasRows ? (
+                <CheckLineGroups
+                  lines={lines}
+                  onSkipCheck={onSkipCheck}
+                  onRunCheck={onRunCheck}
+                />
+              ) : (
+                !notice && (
+                  <Text font="main-ui-body" color="text-03">
+                    {isRunning ? t("state.inProgress") : t("empty.label")}
+                  </Text>
+                )
+              )}
+            </Section>
+          </Fold>
+        </Section>
+      </SelectCard>
+    </StickyBox.Item>
   );
 }
-
-// ---------------------------------------------------------------------------
-// CredentialChecksCard
-// ---------------------------------------------------------------------------
 
 /**
  * The capability checks for the connector being set up. Reads the shared
@@ -447,36 +747,74 @@ function CheckCardView({
  */
 export interface CredentialChecksCardProps {
   source: ConfigurableSources;
-  /** The credential the checks run with; `null` until one is usable. */
-  credentialId: number | null;
+  /** The saved credential or draft the checks run with; `null` until one is usable. */
+  credential: CredentialRef | null;
   /** Locks the Start Checks prompt until the credential section is valid. */
   locked: boolean;
+  /** Called when the first run starts, from this prompt or the page header. */
+  onStart?: () => void;
+  /** Set when the form edits this pair: the checks are dry runs of it. */
+  ccPairId?: number | null;
+  /** Each increment opens the results card and scrolls it into view. */
+  expandRequest?: number;
 }
 export default function CredentialChecksCard({
   source,
-  credentialId,
+  credential,
   locked,
+  onStart,
+  ccPairId = null,
+  expandRequest = 0,
 }: CredentialChecksCardProps) {
+  const t = useTranslations("admin.connectorChecks");
   const promptT = useTranslations("admin.connectorChecks.prompt");
   const { appName } = useSettings();
-  const checks = useConnectorChecks({ source, credentialId });
+  useResetChecksOnCredentialChange({ source, credential });
+  const checks = useConnectorChecks({ source, credential, ccPairId });
   useConnectorChecksAutoRun(checks);
-  // No check applies to this source and access type: nothing to start.
+  // The page header can also start the first run, so the start is seen here
+  // and not in the prompt's click handler.
+  const previousStatus = useRef(checks.status);
+  useEffect(() => {
+    const started: boolean =
+      previousStatus.current === "notStarted" && checks.status === "running";
+    previousStatus.current = checks.status;
+    if (started) onStart?.();
+  }, [checks.status, onStart]);
+  const cancel = checks.cancel;
+  const failureReason: string | undefined =
+    checks.failure === null
+      ? undefined
+      : checks.failure.kind === "refused"
+        ? checks.failure.detail
+        : t("runLost");
   if (checks.plan?.checks.every((check) => check.state === "not_applicable")) {
     return null;
   }
   if (checks.status === "notStarted") {
     return (
-      <Card border="solid" rounding={4} padding={4}>
+      <Card
+        border="solid"
+        rounding={4}
+        padding={4}
+        data-testid={CHECKS_PROMPT_ID}
+      >
         <ContentAction
+          font="main-content-emphasis"
           title={promptT("title")}
           description={promptT("description", { appName })}
-          sizePreset="main-content"
-          variant="section"
           center
           padding={0}
           rightChildren={
-            <Button icon={SvgPlay} disabled={locked} onClick={checks.begin}>
+            <Button
+              icon={SvgPlay}
+              disabled={locked}
+              // Locked until the form has a usable account to check.
+              tooltip={
+                locked ? promptT("startButton.disabledTooltip") : undefined
+              }
+              onClick={checks.begin}
+            >
               {promptT("startButton.label")}
             </Button>
           }
@@ -493,6 +831,17 @@ export default function CredentialChecksCard({
       expectedCount={checks.expectedCount}
       stateCounts={checks.stateCounts}
       onRerun={checks.rerun}
+      onSkipCheck={checks.skipCheck}
+      onRunCheck={checks.runCheck}
+      onCancel={
+        cancel === null
+          ? undefined
+          : () =>
+              void cancel().catch(() => toast.error(t("cancelFailed.toast")))
+      }
+      failureReason={failureReason}
+      expandRequest={expandRequest}
+      stickyWhenFolded
     />
   );
 }

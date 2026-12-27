@@ -22,7 +22,6 @@ from onyx.configs.constants import DocumentSource, OnyxCeleryQueues
 from onyx.connectors.capability_checks import draft_runs, runner
 from onyx.connectors.capability_checks.draft_runs import (
     DraftCheckRunSnapshot,
-    DraftCheckStateKind,
     DraftRerunMode,
     DraftRunStatus,
 )
@@ -30,6 +29,7 @@ from onyx.connectors.capability_checks.models import (
     CapabilityCheck,
     CapabilityCheckContext,
     CredentialCapability,
+    DraftCheckStateKind,
 )
 from onyx.connectors.exceptions import ConnectorValidationError
 from onyx.connectors.slack.config import SlackConnectorConfig
@@ -61,6 +61,7 @@ class _FakeCheck(CapabilityCheck[SlackConnectorConfig]):
         capability: CredentialCapability = CredentialCapability.INDEXING,
         requires_fields: frozenset[str] = frozenset(),
         on_run: Callable[[], None] | None = None,
+        depends_on: tuple[str, ...] = (),
     ) -> None:
         super().__init__(
             capability=capability,
@@ -68,6 +69,7 @@ class _FakeCheck(CapabilityCheck[SlackConnectorConfig]):
             display_name=check_id,
             requires_connector_instance=False,
             requires_fields=requires_fields,
+            depends_on=depends_on,
         )
         self._runs = runs
         self._on_run = on_run
@@ -98,15 +100,20 @@ class _Harness:
 
     def checks(self, source: DocumentSource) -> list[CapabilityCheck[Any]]:
         assert source == DocumentSource.SLACK
+        # Like a real source, every check runs after sign-in.
         return [
             _FakeCheck(_TOKEN, self.runs, on_run=lambda: self._token_hook()),
             _FakeConfigCheck(
-                _CHANNELS, self.runs, requires_fields=frozenset({"channels"})
+                _CHANNELS,
+                self.runs,
+                requires_fields=frozenset({"channels"}),
+                depends_on=(_TOKEN,),
             ),
             _FakeCheck(
                 _PERM_SYNC,
                 self.runs,
                 capability=CredentialCapability.DOC_PERMISSION_SYNC,
+                depends_on=(_TOKEN,),
             ),
         ]
 
@@ -461,7 +468,6 @@ def test_unchanged_values_keep_the_drafts_cached_results(
     harness.run_last_task()
     updated_at = _draft(db_session, started.credential_id).time_updated
 
-    # The same values, by id and again with values: one row, results reused.
     again = _start_values(
         db_session, admin, {"slack_bot_token": "xoxb-1"}, started.credential_id
     )
@@ -473,7 +479,6 @@ def test_unchanged_values_keep_the_drafts_cached_results(
     assert _states(again)[_TOKEN] == DraftCheckStateKind.PASSED
     assert harness.runs == [_TOKEN]
 
-    # Changed values update the same draft, and its checks run again.
     changed = _start_values(
         db_session, admin, {"slack_bot_token": "xoxb-2"}, started.credential_id
     )
@@ -495,7 +500,6 @@ def test_another_users_draft_is_out_of_reach(
         _start(db_session, other, draft, {}, uuid4().hex)
     assert error.value.error_code == OnyxErrorCode.CREDENTIAL_NOT_FOUND
 
-    # With values, the other user gets a draft of their own.
     theirs = _start_values(
         db_session, other, {"slack_bot_token": "xoxb-theirs"}, draft.id
     )
@@ -615,6 +619,30 @@ def test_run_without_a_live_task_reads_as_failed_to_run(
 
 
 @pytest.mark.usefixtures("tenant_context")
+def test_task_setup_failure_reads_as_failed_to_run(
+    db_session: Session,
+    harness: _Harness,
+    users: tuple[User, User],
+    slack_credential: Credential,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    admin, _ = users
+    started = _start(db_session, admin, slack_credential, {}, uuid4().hex)
+
+    def broken_checks(source: DocumentSource) -> list[CapabilityCheck[Any]]:
+        raise ImportError(f"cannot load the checks for {source.value}")
+
+    monkeypatch.setattr(capability_check_tasks, "get_capability_checks", broken_checks)
+    with pytest.raises(ImportError):
+        harness.run_last_task()
+
+    # The run fails at once instead of reading RUNNING until its lease ends.
+    snapshot = get_draft_check_run(started.run_id, user=admin, db_session=db_session)
+    assert snapshot.status == DraftRunStatus.FAILED_TO_RUN
+    assert harness.runs == []
+
+
+@pytest.mark.usefixtures("tenant_context")
 def test_latest_run_marker_lives_as_long_as_the_run(
     db_session: Session,
     harness: _Harness,
@@ -641,7 +669,7 @@ def test_latest_run_marker_lives_as_long_as_the_run(
 
 
 @pytest.mark.usefixtures("tenant_context")
-def test_draft_check_slower_than_the_cap_is_indeterminate(
+def test_draft_check_slower_than_the_cap_is_incomplete(
     db_session: Session,
     harness: _Harness,
     users: tuple[User, User],
@@ -661,4 +689,4 @@ def test_draft_check_slower_than_the_cap_is_indeterminate(
 
     done = get_draft_check_run(started.run_id, user=admin, db_session=db_session)
     assert done.status == DraftRunStatus.COMPLETED
-    assert _states(done)[_TOKEN] == DraftCheckStateKind.INDETERMINATE
+    assert _states(done)[_TOKEN] == DraftCheckStateKind.INCOMPLETE

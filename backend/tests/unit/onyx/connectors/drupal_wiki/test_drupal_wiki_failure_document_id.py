@@ -107,7 +107,6 @@ def test_load_from_checkpoint_failure_id_matches_build_helper() -> None:
     failure = failures[0]
     assert failure.failed_document is not None
     assert failure.failed_document.document_id == expected_id
-    # Guard against a regression back to the raw page id (no scheme, no base_url).
     assert failure.failed_document.document_id != str(page_id)
 
 

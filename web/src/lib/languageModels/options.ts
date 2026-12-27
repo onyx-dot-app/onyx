@@ -1,4 +1,6 @@
+import type { DefaultModel } from "@onyx-ai/shared/api";
 import type { FunctionComponent } from "react";
+import { modelTitle } from "@/lib/languageModels/names";
 import type {
   SelectDivider,
   SelectOption,
@@ -6,20 +8,18 @@ import type {
 } from "@opal/components";
 import type { IconProps } from "@opal/types";
 import { getModelIcon, getProvider } from "@/lib/languageModels/utils";
+import type { ProviderNames } from "@/lib/languageModels/useProviderNames";
 import { AGGREGATOR_PROVIDERS } from "@/lib/languageModels/svc";
 import type {
-  DefaultModel,
   FilterModelConfigurationsOptions,
   LLMOption,
   LLMOptionGroup,
   LLMProviderDescriptor,
   ModelOptionProvider,
   ReasoningEffortOverride,
+  ProviderEntry,
 } from "@/lib/languageModels/types";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import type { ModelCapability } from "@/lib/languageModels/capabilities";
 
 /**
  * Sentinel option representing "no explicit model — use the global default."
@@ -37,10 +37,6 @@ export const GLOBAL_DEFAULT_LLM_OPTION: LLMOption = {
   vendor: null,
 };
 
-// ---------------------------------------------------------------------------
-// llmOptionKey
-// ---------------------------------------------------------------------------
-
 /**
  * Stable identity key for a selectable model. Prefers the unique model
  * configuration id; the provider + model name fallback can collide when two
@@ -57,30 +53,71 @@ export function llmOptionKey(option: {
     : `${option.provider}:${option.modelName}`;
 }
 
-// ---------------------------------------------------------------------------
-// buildLlmOptions
-// ---------------------------------------------------------------------------
-
 /**
  * Flattens an array of provider descriptors into a deduplicated list of
- * selectable model options. Hidden models require an existing selection or
+ * selectable model options. Disabled models require an existing selection or
  * an explicit admin opt-in.
+ */
+/** Whether a model has any of `capabilities`. */
+export function hasModelCapability(
+  mc: ModelOptionProvider["model_configurations"][number],
+  capabilities: readonly ModelCapability[]
+): boolean {
+  const canChat = mc.supports_chat !== false;
+  return capabilities.some((capability) => {
+    switch (capability) {
+      case "chat":
+        return canChat;
+      case "vision":
+        return canChat && mc.supports_image_input === true;
+      case "decision":
+        return mc.supports_decisions === true;
+      case "image":
+        return mc.supports_image_generation === true;
+      case "stt":
+        return mc.supports_stt === true;
+      case "tts":
+        return mc.supports_tts === true;
+    }
+  });
+}
+
+/** `useProviderNames()`: a provider entry's names as the UI shows them. */
+export type ProviderNamesResolver = (entry: ProviderEntry) => ProviderNames;
+
+/**
+ * Pass `providerNames` wherever the options are shown, so a provider whose
+ * names are copy (custom, OpenAI-compatible) is labelled in the user's
+ * language.
  */
 export function buildLlmOptions(
   llmProviders: ModelOptionProvider[] | undefined,
   currentModelName?: string,
-  includeHiddenModels = false
+  includeDisabledModels = false,
+  providerNames?: ProviderNamesResolver,
+  capabilities: readonly ModelCapability[] = ["chat"]
 ): LLMOption[] {
   if (!llmProviders) return [];
 
   const seenKeys = new Set<string>();
   const options: LLMOption[] = [];
 
+  // The custom provider types share a product name, so an unnamed one is
+  // labelled by its description to keep its model group apart.
+  function unnamedProviderLabel(providerKey: string): string {
+    const entry = getProvider(providerKey);
+    const names = providerNames ? providerNames(entry) : entry;
+    return entry.copyKey ? names.companyName : names.productName;
+  }
+
   llmProviders.forEach((llmProvider) => {
     llmProvider.model_configurations
       .filter(
         (mc) =>
-          includeHiddenModels || mc.is_visible || mc.name === currentModelName
+          hasModelCapability(mc, capabilities) &&
+          (includeDisabledModels ||
+            mc.is_enabled ||
+            mc.name === currentModelName)
       )
       .forEach((mc) => {
         const key =
@@ -93,10 +130,10 @@ export function buildLlmOptions(
           provider: llmProvider.provider,
           providerId: llmProvider.id,
           providerDisplayName:
-            llmProvider.name || getProvider(llmProvider.provider).productName,
+            llmProvider.name || unnamedProviderLabel(llmProvider.provider),
           modelName: mc.name,
           modelConfigurationId: mc.id ?? null,
-          displayName: mc.effectiveDisplayName,
+          displayName: modelTitle(mc),
           vendor: mc.vendor || null,
           maxInputTokens: mc.max_input_tokens,
           region: mc.region || null,
@@ -115,13 +152,9 @@ export function buildLlmOptions(
   return options;
 }
 
-// ---------------------------------------------------------------------------
-// buildModelProviderLookup
-// ---------------------------------------------------------------------------
-
 /**
  * Model identifier → provider slug map for icon resolution. Indexes by both
- * raw model name ("gpt-4.1") and display name ("GPT-4.1") so it resolves for
+ * raw model name ("gpt-6-luna") and display name ("GPT-6 Luna") so it resolves for
  * both live streaming and history reload, where only one of the two is known.
  */
 export function buildModelProviderLookup(
@@ -134,10 +167,6 @@ export function buildModelProviderLookup(
   }
   return map;
 }
-
-// ---------------------------------------------------------------------------
-// groupLlmOptions
-// ---------------------------------------------------------------------------
 
 /**
  * Groups a flat list of model options by provider, treating aggregator
@@ -193,17 +222,13 @@ export function groupLlmOptions(
   });
 }
 
-// ---------------------------------------------------------------------------
-// findModelConfigId
-// ---------------------------------------------------------------------------
-
 /**
  * Resolves a `{ provider, modelName }` pair to its `model_configuration_id`,
  * or `null` if not found. Used at callsites where the current selection is
  * tracked as a descriptor rather than a stable ID.
  */
 export function findModelConfigId(
-  llmProviders: LLMProviderDescriptor[] | undefined,
+  llmProviders: ModelOptionProvider[] | undefined,
   provider: string,
   modelName: string
 ): number | null {
@@ -216,20 +241,19 @@ export function findModelConfigId(
   return null;
 }
 
-// ---------------------------------------------------------------------------
-// findLlmOptionById
-// ---------------------------------------------------------------------------
-
-/** The option behind a `model_configuration_id`, hidden models included. */
+/** The option behind a `model_configuration_id`, disabled models included. */
 export function findLlmOptionById(
   llmProviders: ModelOptionProvider[] | undefined,
   modelConfigurationId: number | null
 ): LLMOption | null {
   if (modelConfigurationId === null) return null;
   return (
-    buildLlmOptions(llmProviders, undefined, true).find(
-      (option) => option.modelConfigurationId === modelConfigurationId
-    ) ?? null
+    buildLlmOptions(llmProviders, undefined, true, undefined, [
+      "chat",
+      "decision",
+      "image",
+    ]).find((option) => option.modelConfigurationId === modelConfigurationId) ??
+    null
   );
 }
 
@@ -244,46 +268,41 @@ export function findDefaultModelDisplayName(
 ): string | null {
   if (!defaultModel) return null;
   const provider = llmProviders?.find((p) => p.id === defaultModel.provider_id);
-  return (
-    provider?.model_configurations.find(
-      (mc) => mc.name === defaultModel.model_name
-    )?.effectiveDisplayName ?? null
+  const model = provider?.model_configurations.find(
+    (mc) => mc.name === defaultModel.model_name
   );
+  return model ? modelTitle(model) : null;
 }
-
-// ---------------------------------------------------------------------------
-// filterModelConfigurations
-// ---------------------------------------------------------------------------
 
 /**
  * Trims each provider's model list for a picker, dropping providers left
- * empty. The pure counterpart of the chat picker's own filtering, for a
+ * empty. Models an admin disabled never show, except the current value (`keep`). The pure counterpart of the chat picker's own filtering, for a
  * dumb select that renders whatever it is given.
  */
 export function filterModelConfigurations<T extends ModelOptionProvider>(
   providers: T[],
   {
-    visibleOnly = true,
-    imageInput = false,
     keep = null,
+    capabilities = ["chat"],
   }: FilterModelConfigurationsOptions = {}
 ): T[] {
+  // The current value stays listed even when hidden or when it no longer
+  // reads images; it must still be the right kind of model.
+  const keptCapabilities = capabilities.map(
+    (capability): ModelCapability =>
+      capability === "vision" ? "chat" : capability
+  );
   return providers
     .map((provider) => ({
       ...provider,
-      model_configurations: provider.model_configurations.filter(
-        (mc) =>
-          (keep !== null && mc.id === keep) ||
-          ((!visibleOnly || mc.is_visible) &&
-            (!imageInput || mc.supports_image_input))
+      model_configurations: provider.model_configurations.filter((mc) =>
+        keep !== null && mc.id === keep
+          ? hasModelCapability(mc, keptCapabilities)
+          : mc.is_enabled && hasModelCapability(mc, capabilities)
       ),
     }))
     .filter((provider) => provider.model_configurations.length > 0);
 }
-
-// ---------------------------------------------------------------------------
-// Model select options (SimpleModelSelector)
-// ---------------------------------------------------------------------------
 
 /** A model configuration id as an `InputSingleSelect` value; null is empty. */
 export function toSelectValue(modelConfigurationId: number | null): string {
@@ -298,27 +317,47 @@ export function fromSelectValue(value: string): number | null {
 }
 
 export interface BuildModelSelectOptionsOptions {
+  /** Label each model with its provider, including in search results. */
+  showProviderName?: boolean;
+  /** Offer models with any of these capabilities. Defaults to chat models. */
+  capabilities?: readonly ModelCapability[];
   /**
    * Group models under a foldable divider per provider (aggregators split
-   * per vendor, as the chat picker does). Off, or with a single group,
-   * the rows come flat: a lone header says nothing, and an admin can hide
-   * grouping workspace-wide. Defaults to true.
+   * per vendor, as the chat picker does). Grouping applies only when the
+   * models left after the capability filter come from two or more providers:
+   * a single provider's models come flat. An admin can hide grouping
+   * workspace-wide. Defaults to true.
    */
   grouped?: boolean;
+  /** `useProviderNames()`, for the provider group titles. */
+  providerNames?: ProviderNamesResolver;
 }
 
 /**
- * Every model configuration given, as Opal options, each model a row with
- * its icon. Nothing is filtered here; callers trim the list first. A model
+ * The given providers' models with any of `capabilities`, as Opal options,
+ * each model a row with its icon. A provider with no such model is left out.
+ * Visibility is not filtered here; callers trim the list first. A model
  * without a configuration id cannot be chosen by id, so it is left out.
  */
 export function buildModelSelectOptions(
   providers: ModelOptionProvider[],
-  { grouped = true }: BuildModelSelectOptionsOptions = {}
+  {
+    grouped = true,
+    showProviderName = false,
+    providerNames,
+    capabilities = ["chat"],
+  }: BuildModelSelectOptionsOptions = {}
 ): SelectOptions {
-  const dividers: SelectDivider[] = groupLlmOptions(
-    buildLlmOptions(providers, undefined, true)
-  )
+  const llmOptions = buildLlmOptions(
+    providers,
+    undefined,
+    true,
+    providerNames,
+    capabilities
+  ).filter((option) => option.modelConfigurationId != null);
+  const providerCount = new Set(llmOptions.map((option) => option.providerId))
+    .size;
+  const dividers: SelectDivider[] = groupLlmOptions(llmOptions)
     .map((group) => ({
       title: group.displayName,
       foldable: true,
@@ -329,15 +368,20 @@ export function buildModelSelectOptions(
               {
                 value: String(option.modelConfigurationId),
                 title: option.displayName,
+                suffix: showProviderName
+                  ? option.providerDisplayName
+                  : undefined,
                 // The raw model name is what admins type, and what a server
                 // name search matched, so it must also match here.
-                keywords: [option.modelName],
+                keywords: showProviderName
+                  ? [option.modelName, option.providerDisplayName]
+                  : [option.modelName],
                 icon: getModelIcon(option.provider, option.modelName),
               },
             ]
       ),
     }))
     .filter((divider) => divider.options.length > 0);
-  if (grouped && dividers.length > 1) return dividers;
+  if (grouped && providerCount > 1) return dividers;
   return dividers.flatMap((divider) => divider.options);
 }

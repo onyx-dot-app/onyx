@@ -4,47 +4,16 @@ from ee.onyx.external_permissions.confluence.constants import (
     REQUEST_PAGINATION_LIMIT,
 )
 from onyx.access.models import ExternalAccess
-from onyx.access.utils import build_ext_group_name_for_onyx
-from onyx.configs.constants import DocumentSource
 from onyx.connectors.confluence.source_operations import (
-    SPACE_PERMISSION_OPERATION_READ,
-    SPACE_PERMISSION_TARGET_TYPE_SPACE,
     ConfluenceSourceOperations,
     ConfluenceSpacePermissionsVariant,
+    has_anonymous_space_read,
     read_dc_space_subjects,
 )
 from onyx.connectors.exceptions import InsufficientPermissionsError
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
-
-_OPERATION = "operation"
-_OPERATIONS = "operations"
-
-
-def _has_anonymous_read_permission(anonymous_permissions: list[dict]) -> bool:
-    """Whether the anonymous role has 'read' on a given space.
-
-    The DC 9.1+ anonymous-permissions endpoint can return either a flat
-    list of {operation: {operationKey, targetType}} entries OR a nested
-    {operations: [...]} envelope, depending on patch version. Accept both
-    so a transient endpoint shape change doesn't silently disable
-    anonymous-access detection.
-    """
-    candidates: list[dict] = []
-    for entry in anonymous_permissions:
-        if not isinstance(entry, dict):
-            continue
-        if _OPERATIONS in entry and isinstance(entry[_OPERATIONS], list):
-            candidates.extend(op for op in entry[_OPERATIONS] if isinstance(op, dict))
-        if _OPERATION in entry and isinstance(entry[_OPERATION], dict):
-            candidates.append(entry[_OPERATION])
-
-    return any(
-        op.get("operationKey") == SPACE_PERMISSION_OPERATION_READ
-        and op.get("targetType") == SPACE_PERMISSION_TARGET_TYPE_SPACE
-        for op in candidates
-    )
 
 
 def _resolve_anonymous_access(
@@ -82,7 +51,7 @@ def _resolve_anonymous_access(
         )
         return False, set()
 
-    if not _has_anonymous_read_permission(anonymous_permissions):
+    if not has_anonymous_space_read(anonymous_permissions):
         return False, set()
 
     if CONFLUENCE_ANONYMOUS_ACCESS_IS_PUBLIC:
@@ -167,18 +136,14 @@ def _get_cloud_space_permissions(
     for permission in space_permissions:
         subs = permission.get("subjects")
         if subs:
-            # If there are subjects, then there are explicit users or groups with access
             if email := subs.get("user", {}).get("results", [{}])[0].get("email"):
                 user_emails.add(email)
             if group_name := subs.get("group", {}).get("results", [{}])[0].get("name"):
                 group_names.add(group_name)
         else:
-            # If there are no subjects, then the permission is for everyone
             if permission.get("operation", {}).get(
                 "operation"
             ) == "read" and permission.get("anonymousAccess", False):
-                # If the permission specifies read access for anonymous users, then
-                # the space is publicly accessible
                 is_externally_public = True
 
     return ExternalAccess(
@@ -192,7 +157,6 @@ def get_space_permission(
     source_operations: ConfluenceSourceOperations,
     space_key: str,
     is_cloud: bool,
-    add_prefix: bool = False,
 ) -> ExternalAccess:
     if is_cloud:
         space_permissions = _get_cloud_space_permissions(source_operations, space_key)
@@ -213,49 +177,26 @@ def get_space_permission(
             space_key,
         )
 
-    # Prefix group IDs with source type if requested (for indexing path)
-    if add_prefix and space_permissions.external_user_group_ids:
-        prefixed_groups = {
-            build_ext_group_name_for_onyx(g, DocumentSource.CONFLUENCE)
-            for g in space_permissions.external_user_group_ids
-        }
-        return ExternalAccess(
-            external_user_emails=space_permissions.external_user_emails,
-            external_user_group_ids=prefixed_groups,
-            is_public=space_permissions.is_public,
-        )
-
     return space_permissions
 
 
 def get_all_space_permissions(
     source_operations: ConfluenceSourceOperations,
     is_cloud: bool,
-    add_prefix: bool = False,
 ) -> dict[str, ExternalAccess]:
-    """
-    Get access permissions for all spaces in Confluence.
-
-    add_prefix: When True, prefix group IDs with source type (for indexing path).
-               When False (default), leave unprefixed (for permission sync path).
-    """
+    """Get access permissions for all spaces in Confluence."""
     logger.debug("Getting space permissions")
-    # Gets all the spaces in the Confluence instance
     all_space_keys = [
         key
         for space in source_operations.list_spaces(limit=REQUEST_PAGINATION_LIMIT)
         if (key := space.get("key"))
     ]
 
-    # Gets the permissions for each space
     logger.debug("Got %s spaces from confluence", len(all_space_keys))
     space_permissions_by_space_key: dict[str, ExternalAccess] = {}
     for space_key in all_space_keys:
-        space_permissions = get_space_permission(
-            source_operations, space_key, is_cloud, add_prefix
-        )
+        space_permissions = get_space_permission(source_operations, space_key, is_cloud)
 
-        # Stores the permissions for each space
         space_permissions_by_space_key[space_key] = space_permissions
 
     return space_permissions_by_space_key

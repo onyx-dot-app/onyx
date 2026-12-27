@@ -1,14 +1,16 @@
 "use client";
 
-import { useState, useMemo, useRef } from "react";
+import { useIsPresent } from "motion/react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { getModelIcon } from "@/lib/languageModels/utils";
 import {
   Button,
+  Dropdown,
   SelectButton,
-  Popover,
   Divider,
   Tooltip,
+  type DropdownVirtualAnchor,
 } from "@opal/components";
 import { SvgPlusCircle, SvgSparkle, SvgX } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
@@ -42,6 +44,10 @@ export interface MultiModelSelectorProps {
   /** See ModelSelectorProps. Powers the per-model detail pane. */
   temperatureManager?: TemperatureManager;
   reasoningManager?: ReasoningManager;
+  /** Shows the models, but no button opens a list or removes a model. */
+  disabled?: boolean;
+  /** Why the row is disabled, shown on hover. */
+  disabledTooltip?: string;
 }
 
 export default function MultiModelSelector({
@@ -51,11 +57,41 @@ export default function MultiModelSelector({
   onReplace,
   temperatureManager,
   reasoningManager,
+  disabled = false,
+  disabledTooltip,
 }: MultiModelSelectorProps) {
   const t = useTranslations("chat.modelSelector");
   const [open, setOpen] = useState(false);
+  // The pill whose switch list is open; null for the add list.
   const [replacingIndex, setReplacingIndex] = useState<number | null>(null);
-  const anchorRef = useRef<HTMLElement | null>(null);
+  // Remounts the content per open, so a menu opened over another starts on its list.
+  const [menuKey, setMenuKey] = useState(0);
+  // A removal unmounts the content with no exit animation; the next open resets it.
+  const [closedByRemoval, setClosedByRemoval] = useState<boolean>(false);
+  const isPresent = useIsPresent();
+  const rowRef = useRef<HTMLDivElement>(null);
+  // The opener's rect frozen at open: a pick can move or unmount the opener
+  // (pills prepend, + hides at max, a replaced pill remounts) while the menu fades.
+  // Only a window resize while open re-measures it, since that reflows the row.
+  const openerRef = useRef<HTMLElement | null>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const openerRectRef = useRef<DOMRect>(new DOMRect());
+  const [virtualAnchor, setVirtualAnchor] = useState<DropdownVirtualAnchor>(
+    () => ({
+      getBoundingClientRect: () => openerRectRef.current,
+    })
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    const remeasure = () => {
+      const opener = openerRef.current;
+      if (opener?.isConnected)
+        openerRectRef.current = opener.getBoundingClientRect();
+    };
+    window.addEventListener("resize", remeasure);
+    return () => window.removeEventListener("resize", remeasure);
+  }, [open]);
 
   const settings = useSettings();
   const multiModelAllowed = settings.multi_model_chat_enabled ?? true;
@@ -71,7 +107,7 @@ export default function MultiModelSelector({
   );
 
   // Mirror the data source used by `ModelSelectorContent` so the selector is
-  // disabled precisely when the popover would render "No models found".
+  // disabled precisely when the dropdown would render "No models found".
   const { llmProviders, isLoading } = useLanguageModelsForCurrentAgent();
   const noModelsToSelect = useMemo(
     () => !isLoading && buildLlmOptions(llmProviders).length === 0,
@@ -79,33 +115,27 @@ export default function MultiModelSelector({
   );
 
   const isMultiModel = selectedModels.length > 1;
-  const atMax = selectedModels.length >= MAX_MODELS || !multiModelAllowed;
+  const canAdd: boolean =
+    multiModelAllowed && selectedModels.length < MAX_MODELS;
 
   // Container-level tooltip carries only the disabled reason. The add button
   // labels itself, so an enabled row shows no tooltip outside the button.
   const selectorTooltip = noModelsToSelect
     ? t("multiModel.noModels.tooltip")
-    : undefined;
+    : disabled
+      ? disabledTooltip
+      : undefined;
 
   const selectedKeys = useMemo(
     () => new Set(selectedModels.map(llmOptionKey)),
     [selectedModels]
   );
 
-  const otherSelectedKeys = useMemo(() => {
-    if (replacingIndex === null) return new Set<string>();
-    return new Set(
-      selectedModels.filter((_, i) => i !== replacingIndex).map(llmOptionKey)
-    );
-  }, [selectedModels, replacingIndex]);
-
-  const replacingKey =
-    replacingIndex !== null
-      ? (() => {
-          const m = selectedModels[replacingIndex];
-          return m ? llmOptionKey(m) : null;
-        })()
-      : null;
+  const replacingModel: SelectedModel | undefined =
+    replacingIndex === null ? undefined : selectedModels[replacingIndex];
+  const replacingKey: string | null = replacingModel
+    ? llmOptionKey(replacingModel)
+    : null;
 
   const isSelected = (option: LLMOption) => {
     const key = llmOptionKey(option);
@@ -113,10 +143,12 @@ export default function MultiModelSelector({
     return selectedKeys.has(key);
   };
 
+  // The switch list cannot pick a model another pill already shows.
   const isDisabled = (option: LLMOption) => {
     const key = llmOptionKey(option);
-    if (replacingIndex !== null) return otherSelectedKeys.has(key);
-    return !selectedKeys.has(key) && atMax;
+    const selected: boolean = selectedKeys.has(key);
+    if (replacingIndex !== null) return selected && key !== replacingKey;
+    return !selected && !canAdd;
   };
 
   const toSelectedModel = (option: LLMOption): SelectedModel => ({
@@ -127,172 +159,211 @@ export default function MultiModelSelector({
     displayName: option.displayName,
   });
 
-  const handleSelect = (option: LLMOption) => {
-    const model = toSelectedModel(option);
-
-    if (replacingIndex !== null) {
-      onReplace(replacingIndex, model);
-      setOpen(false);
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (nextOpen && noModelsToSelect) return;
+    setOpen(nextOpen);
+    if (!nextOpen) {
       setReplacingIndex(null);
-      return;
-    }
-
-    const key = llmOptionKey(option);
-    const existingIndex = selectedModels.findIndex(
-      (m) => llmOptionKey(m) === key
-    );
-    if (existingIndex >= 0) {
-      onRemove(existingIndex);
-    } else if (!atMax) {
-      onAdd(model);
-      if (selectedModels.length + 1 >= MAX_MODELS) {
-        setOpen(false);
+      // With no Dropdown.Trigger, closing leaves focus on body or inside the
+      // closing list. Return focus to whatever held it before open unless the
+      // user already moved focus elsewhere.
+      const target = returnFocusRef.current;
+      returnFocusRef.current = null;
+      const active = document.activeElement;
+      if (
+        target?.isConnected &&
+        (active === document.body || active?.closest(".opal-dropdown"))
+      ) {
+        target.focus();
       }
     }
   };
 
-  // The settings button selects its model but keeps the popover open for the
-  // pane, and it never deselects: opening settings must not remove a model.
-  const handleDetailSelect = (option: LLMOption) => {
+  const handleSelect = (option: LLMOption) => {
+    // The content still takes clicks while it fades out after a pick.
+    if (!open) return;
+    const key = llmOptionKey(option);
+
     if (replacingIndex !== null) {
-      onReplace(replacingIndex, toSelectedModel(option));
-      setReplacingIndex(null);
+      if (key !== replacingKey)
+        onReplace(replacingIndex, toSelectedModel(option));
+      handleOpenChange(false);
       return;
     }
-    const key = llmOptionKey(option);
-    if (!selectedModels.some((m) => llmOptionKey(m) === key) && !atMax) {
+
+    const existingIndex = selectedModels.findIndex(
+      (m) => llmOptionKey(m) === key
+    );
+    if (existingIndex >= 0) {
+      // The sole model stays: single-model chat always needs one.
+      if (!isMultiModel) return;
+      onRemove(existingIndex);
+    } else {
+      if (!canAdd) return;
       onAdd(toSelectedModel(option));
     }
+    handleOpenChange(false);
   };
 
-  const handleOpenChange = (nextOpen: boolean) => {
-    if (nextOpen && noModelsToSelect) return;
-    setOpen(nextOpen);
-    if (!nextOpen) setReplacingIndex(null);
-  };
-
-  const handlePillClick = (index: number, element: HTMLElement) => {
+  const openPicker = (element: HTMLElement, index: number | null) => {
     // `pointer-events-none` only blocks the mouse; guard the keyboard path too.
     if (noModelsToSelect) return;
-    anchorRef.current = element;
+    if (open && replacingIndex === index) {
+      handleOpenChange(false);
+      return;
+    }
+    openerRef.current = element;
+    const focused = document.activeElement;
+    returnFocusRef.current =
+      focused instanceof HTMLElement &&
+      focused !== document.body &&
+      !rowRef.current?.contains(focused)
+        ? focused
+        : null;
+    openerRectRef.current = element.getBoundingClientRect();
+    setVirtualAnchor({
+      getBoundingClientRect: () => openerRectRef.current,
+      contextElement: rowRef.current ?? undefined,
+    });
     setReplacingIndex(index);
+    setMenuKey((key) => key + 1);
+    setClosedByRemoval(false);
     setOpen(true);
   };
 
-  return (
-    <Popover open={open} onOpenChange={handleOpenChange}>
-      {/* Disabled state blocks pointer events on children only, so the
-          container stays hoverable and this Tooltip can surface the reason. */}
-      <Tooltip tooltip={selectorTooltip} side="top">
-        <div
-          data-testid="model-selector"
-          aria-disabled={noModelsToSelect || undefined}
-          className={cn(
-            "flex items-center justify-end gap-1 p-1",
-            noModelsToSelect &&
-              "cursor-not-allowed select-none opacity-50 [&>*]:pointer-events-none"
-          )}
-        >
-          {!atMax && (
-            <Button
-              prominence="tertiary"
-              icon={SvgPlusCircle}
-              size="sm"
-              tooltip={t("multiModel.addModelButton.label")}
-              aria-label={t("multiModel.addModelButton.label")}
-              onClick={(e: React.MouseEvent) => {
-                if (noModelsToSelect) return;
-                anchorRef.current = e.currentTarget as HTMLElement;
-                setReplacingIndex(null);
-                setOpen(true);
-              }}
-            />
-          )}
+  const removeModel = (index: number) => {
+    setClosedByRemoval(true);
+    handleOpenChange(false);
+    onRemove(index);
+  };
 
-          <Popover.Anchor
-            virtualRef={anchorRef as React.RefObject<HTMLElement>}
-          />
-          {selectedModels.length > 0 && (
-            <>
-              {!atMax && (
-                <Divider
-                  orientation="vertical"
-                  paddingParallel={2}
-                  paddingPerpendicular={2}
+  const isRemoveIcon = (pill: Element, target: EventTarget | null): boolean => {
+    if (!isMultiModel) return false;
+    const icons = pill.querySelectorAll(".interactive-foreground-icon");
+    const lastIcon = icons[icons.length - 1];
+    return !!lastIcon && target instanceof Node && lastIcon.contains(target);
+  };
+
+  return (
+    <Dropdown
+      open={open}
+      onOpenChange={handleOpenChange}
+      virtualAnchor={virtualAnchor}
+      side="top"
+      align="end"
+      width={70}
+    >
+      <Dropdown.Anchor asChild>
+        <div className="flex items-center">
+          <Tooltip tooltip={selectorTooltip} side="top">
+            <div
+              ref={rowRef}
+              data-testid="model-selector"
+              aria-disabled={noModelsToSelect || disabled || undefined}
+              className={cn(
+                "flex items-center justify-end gap-1 p-1",
+                (noModelsToSelect || disabled) &&
+                  "cursor-not-allowed select-none [&>*]:pointer-events-none",
+                noModelsToSelect && "opacity-50"
+              )}
+            >
+              {canAdd && (
+                <Button
+                  disabled={disabled}
+                  data-model-picker-open={
+                    isPresent && open && replacingIndex === null
+                      ? ""
+                      : undefined
+                  }
+                  prominence="tertiary"
+                  icon={SvgPlusCircle}
+                  interaction={
+                    isPresent && open && replacingIndex === null
+                      ? "hover"
+                      : undefined
+                  }
+                  tooltip={t("multiModel.addModelButton.label")}
+                  aria-label={t("multiModel.addModelButton.label")}
+                  onClick={(e: React.MouseEvent<HTMLElement>) =>
+                    openPicker(e.currentTarget, null)
+                  }
                 />
               )}
-              <div className="flex items-center shrink-0">
-                {selectedModels.map((model, index) => {
-                  const isAutoModel: boolean =
-                    routingEnabled &&
-                    model.modelConfigurationId === routingModelId;
-                  const ProviderIcon: IconFunctionComponent = isAutoModel
-                    ? SvgSparkle
-                    : getModelIcon(model.provider, model.modelName);
 
-                  return (
-                    <div
-                      key={
-                        isMultiModel ? llmOptionKey(model) : "single-model-pill"
-                      }
-                      className="flex items-center"
-                    >
-                      {index > 0 && (
-                        <Divider
-                          orientation="vertical"
-                          paddingParallel={2}
-                          paddingPerpendicular={2}
-                        />
-                      )}
-                      <SelectButton
-                        icon={ProviderIcon}
-                        rightIcon={isMultiModel ? SvgX : undefined}
-                        state="empty"
-                        variant="select-input"
-                        size="lg"
-                        onClick={(e: React.MouseEvent) => {
-                          if (isMultiModel) {
-                            const target = e.target as HTMLElement;
-                            const btn = e.currentTarget as HTMLElement;
-                            const icons = btn.querySelectorAll(
-                              ".interactive-foreground-icon"
-                            );
-                            const lastIcon = icons[icons.length - 1];
-                            if (lastIcon && lastIcon.contains(target)) {
-                              onRemove(index);
-                              return;
-                            }
+              {selectedModels.length > 0 && (
+                <>
+                  {canAdd && (
+                    <Divider
+                      orientation="vertical"
+                      paddingParallel={2}
+                      paddingPerpendicular={0}
+                    />
+                  )}
+                  <div className="flex items-center gap-1 shrink-0">
+                    {selectedModels.map((model, index) => {
+                      const isAutoModel: boolean =
+                        routingEnabled &&
+                        model.modelConfigurationId === routingModelId;
+                      const ProviderIcon: IconFunctionComponent = isAutoModel
+                        ? SvgSparkle
+                        : getModelIcon(model.provider, model.modelName);
+
+                      return (
+                        <div
+                          key={llmOptionKey(model)}
+                          data-model-picker-open={
+                            isPresent && open && replacingIndex === index
+                              ? ""
+                              : undefined
                           }
-                          handlePillClick(
-                            index,
-                            e.currentTarget as HTMLElement
-                          );
-                        }}
-                      >
-                        {isAutoModel ? t("autoItem.label") : model.displayName}
-                      </SelectButton>
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          )}
+                          data-model-picker-pill={
+                            isPresent && index === 0 ? "" : undefined
+                          }
+                          className="flex items-center gap-1"
+                        >
+                          <SelectButton
+                            disabled={disabled}
+                            state="empty"
+                            variant="select-light"
+                            icon={ProviderIcon}
+                            rightIcon={isMultiModel ? SvgX : undefined}
+                            interaction={
+                              isPresent && open && replacingIndex === index
+                                ? "hover"
+                                : undefined
+                            }
+                            onClick={(e: React.MouseEvent<HTMLElement>) => {
+                              if (isRemoveIcon(e.currentTarget, e.target)) {
+                                removeModel(index);
+                                return;
+                              }
+                              openPicker(e.currentTarget, index);
+                            }}
+                          >
+                            {isAutoModel
+                              ? t("autoItem.label")
+                              : model.displayName}
+                          </SelectButton>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          </Tooltip>
         </div>
-      </Tooltip>
+      </Dropdown.Anchor>
 
-      {/* Always mounted while open: a settings click that adds the third
-          model (or completes a replacement at max) must not unmount the pane
-          it just opened. Opening at max is still blocked at the entry points:
-          the add button hides and pill clicks set replacingIndex. */}
-      <Popover.Content side="top" align="end" width="xl">
+      {!closedByRemoval && (
         <ModelSelectorContent
+          key={menuKey}
           onSelect={handleSelect}
           isSelected={isSelected}
           isDisabled={isDisabled}
           modelDetail={modelDetail}
-          onDetailSelect={handleDetailSelect}
         />
-      </Popover.Content>
-    </Popover>
+      )}
+    </Dropdown>
   );
 }

@@ -26,6 +26,7 @@ from onyx.connectors.microsoft_utils.drive_items import (
     DriveItemData,
 )
 from onyx.connectors.microsoft_utils.graph_auth import MicrosoftAuthMethod
+from onyx.connectors.microsoft_utils.graph_errors import MicrosoftGraphError
 from onyx.connectors.models import ConnectorFailure, Document, SlimDocument, TextSection
 from onyx.connectors.teams import files as files_module
 from onyx.connectors.teams import listing as listing_module
@@ -69,30 +70,22 @@ LIBRARY_ROUTES: dict[str, dict[str, Any]] = {
         "id": FOLDER_ID,
         "parentReference": {"driveId": DRIVE, "siteId": None},
     },
-    # Literal on purpose: the drive resource answers with a capital P.
     DRIVE_URL: {
         "sharePointIds": {"listId": LIST_ID, "siteUrl": SITE_URL},
     },
 }
 MEMBERS = {MEMBERS_URL: {"value": [member("Ada", "ada@example.com", "u1")]}}
-# A thread names the group of its channel's members, without the source prefix
-# on the permission sync walk, which adds it. The SDK channel double carries
-# no membership type, so the channel has a group of its own.
+# A thread names the group of its channel's members. The SDK channel double
+# carries no membership type, so the channel has a group of its own.
 CHANNEL_READERS = channel_access(
-    ChannelRef(team_id=TEAM_ID, id=CHANNEL_ID, display_name="General"),
-    for_indexing=False,
+    ChannelRef(team_id=TEAM_ID, id=CHANNEL_ID, display_name="General")
 )
-# What the SharePoint permission code answers for a file, and what the file's
-# document carries: the same groups under this connector's source prefix.
+# What the SharePoint permission code answers for a file. The file's document
+# carries it as given; storage adds the source prefix.
 SITE_GROUP = f"{SITE_URL.lower()}::members"
 SHAREPOINT_READERS = ExternalAccess(
     external_user_emails={"ada@example.com"},
     external_user_group_ids={SITE_GROUP},
-    is_public=False,
-)
-FILE_READERS = ExternalAccess(
-    external_user_emails={"ada@example.com"},
-    external_user_group_ids={f"teams_{SITE_GROUP}"},
     is_public=False,
 )
 
@@ -116,14 +109,20 @@ def _item(item_id: str, name: str) -> DriveItemData:
 def library(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """The channel folder holds the files in ``files``. Listing, extraction and
     the SharePoint readers are stubbed and their calls recorded."""
-    seen: dict[str, Any] = {"files": [], "listed": [], "extracted": [], "access": []}
+    seen: dict[str, Any] = {
+        "files": [],
+        "listed": [],
+        "extracted": [],
+        "access": [],
+        "sites": [],
+    }
 
     def iter_items(_client: Any, drive_id: str, **kwargs: Any) -> Any:
         seen["listed"].append((drive_id, kwargs.get("folder_id"), kwargs.get("start")))
         yield from seen["files"]
 
     def extract(item: DriveItemData, **kwargs: Any) -> DriveItemContent | None:
-        seen["extracted"].append((item.id, kwargs["access_token"]))
+        seen["extracted"].append((item.id, kwargs["get_access_token"]()))
         if item.name.endswith(".skip"):
             return None
         if item.name.endswith(".bad"):
@@ -135,12 +134,12 @@ def library(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
     def access(**kwargs: Any) -> ExternalAccess:
         seen["access"].append((kwargs["drive_item"].id, kwargs["list_id"]))
+        seen["sites"].append(kwargs["site_url"])
         return SHAREPOINT_READERS
 
     monkeypatch.setattr(files_module, "iter_drive_items_paged", iter_items)
     monkeypatch.setattr(files_module, "extract_drive_item_content", extract)
     monkeypatch.setattr(files_module, "get_sharepoint_external_access", access)
-    # A ClientContext double that builds a distinct context per call.
     monkeypatch.setattr(
         files_module, "ClientContext", MagicMock(side_effect=lambda _: MagicMock())
     )
@@ -151,12 +150,10 @@ def library(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
 def _rest_refusing(status: int) -> Callable[..., ExternalAccess]:
     """SharePoint REST answering the readers lookup with ``status``, the way
-    the office365 SDK raises it."""
+    the permission reader raises it."""
 
     def refuse(**_: Any) -> ExternalAccess:
-        response = MagicMock(status_code=status, text="refused")
-        response.headers = {"Content-Type": "text/plain"}
-        raise ClientRequestException(response=response)
+        raise MicrosoftGraphError(status, "accessDenied", "refused")
 
     return refuse
 
@@ -226,7 +223,7 @@ def test_channel_files_become_documents_with_sharepoints_readers(
     ]
     plan = [item for item in items if isinstance(item, Document)][1]
     assert plan.semantic_identifier == "Plan.pdf"
-    assert plan.external_access == FILE_READERS
+    assert plan.external_access == SHAREPOINT_READERS
     assert plan.doc_updated_at == datetime(2026, 9, 2, 10, tzinfo=timezone.utc)
     assert plan.metadata == {"channel": "General"}
     assert [owner.email for owner in plan.primary_owners or []] == ["ada@example.com"]
@@ -360,7 +357,7 @@ def test_an_unreadable_file_keeps_its_name_and_a_failed_one_is_a_document_failur
     documents = [item for item in items if isinstance(item, Document)]
     assert [document.id for document in documents] == ["m1", file_document_id("item-1")]
     assert [section.text for section in documents[1].sections] == ["empty.skip"]
-    assert documents[1].external_access == FILE_READERS
+    assert documents[1].external_access == SHAREPOINT_READERS
     failures = [item for item in items if isinstance(item, ConnectorFailure)]
     assert len(failures) == 1
     assert failures[0].failed_document is not None
@@ -496,7 +493,6 @@ def test_the_group_sync_lists_the_channels_once_for_members_and_sites(
 
     assert len(list(teams_connector.channel_member_groups())) == 1
     assert list(teams_connector.channel_site_urls()) == [SITE_URL]
-    # Both listings walk the same channels, and a tenant can hold thousands.
     assert list_teams.call_count == 1
     assert list_channels.call_count == 1
 
@@ -561,12 +557,12 @@ def test_the_rest_context_is_reused_per_site_until_its_token_ages(
 ) -> None:
     clock = MagicMock(monotonic=MagicMock(side_effect=[0.0, 10.0, 2000.0, 2001.0]))
     monkeypatch.setattr(files_module, "time", clock)
-    teams_connector = connector(graph_client({}), include_attachments=True)
+    files = _files(connector(graph_client({}), include_attachments=True))
 
-    first = teams_connector.rest_context(SITE_URL)
+    first = files.rest_context(SITE_URL)
 
-    assert teams_connector.rest_context(SITE_URL) is first
-    assert teams_connector.rest_context(SITE_URL) is not first
+    assert files.rest_context(SITE_URL) is first
+    assert files.rest_context(SITE_URL) is not first
     assert _rest_context_calls() == [(SITE_URL,), (SITE_URL,)]
 
 
@@ -593,17 +589,21 @@ def test_each_thread_gets_its_own_graph_client_for_queries() -> None:
 def test_a_file_without_a_list_item_id_is_looked_up_on_the_threads_client(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The readers lookup fetches a list item Graph did not name through the
-    drive item's own client, so a worker's drive item must carry the worker's
-    client, not the shared one the direct requests use."""
+    """The readers lookup fetches a list item Graph did not name with an SDK
+    query, so a worker's reader must carry the worker's client, not the shared
+    one the direct requests use."""
     teams_connector = connector(graph_client({}), include_attachments=True)
     teams_connector._acquire_token = lambda: {"access_token": "token"}
-    monkeypatch.setattr(DriveItemData, "to_sdk_driveitem", lambda _, client: client)
-    seen: list[dict[str, Any]] = []
+    built: list[Any] = []
+    monkeypatch.setattr(
+        files_module,
+        "SharepointRestReads",
+        lambda _rest_context, graph_client, _graph_api: built.append(graph_client),
+    )
     monkeypatch.setattr(
         files_module,
         "get_sharepoint_external_access",
-        lambda **kwargs: seen.append(kwargs) or SHAREPOINT_READERS,
+        lambda **_kwargs: SHAREPOINT_READERS,
     )
     channel_library = ChannelLibrary(
         drive_id=DRIVE, list_id="list-1", site_url=SITE_URL, folder_id="folder-1"
@@ -611,32 +611,30 @@ def test_a_file_without_a_list_item_id_is_looked_up_on_the_threads_client(
 
     worker = threading.Thread(
         target=lambda: _files(teams_connector)._file_access(
-            channel_library, _item("f1", "a.pdf"), for_indexing=True
+            channel_library, _item("f1", "a.pdf")
         )
     )
     worker.start()
     worker.join()
 
-    assert seen[0]["drive_item"] is seen[0]["graph_client"]
-    assert seen[0]["graph_client"] is not teams_connector.graph()
+    assert built[0] is not teams_connector.graph()
+    assert built[0] is not teams_connector.graph_for_thread()
 
 
 @pytest.mark.usefixtures("library")
 def test_each_thread_gets_its_own_rest_context_for_a_site() -> None:
     """The SDK's context queues requests on the instance, so the walk that
     reads file readers side by side cannot share one across workers."""
-    teams_connector = connector(graph_client({}), include_attachments=True)
-    first = teams_connector.rest_context(SITE_URL)
+    files = _files(connector(graph_client({}), include_attachments=True))
+    first = files.rest_context(SITE_URL)
     seen: list[Any] = []
 
-    worker = threading.Thread(
-        target=lambda: seen.append(teams_connector.rest_context(SITE_URL))
-    )
+    worker = threading.Thread(target=lambda: seen.append(files.rest_context(SITE_URL)))
     worker.start()
     worker.join()
 
     assert seen[0] is not first
-    assert teams_connector.rest_context(SITE_URL) is first
+    assert files.rest_context(SITE_URL) is first
 
 
 def test_channel_site_urls_are_distinct_and_a_refused_channel_is_left_out(
@@ -689,7 +687,6 @@ def test_a_team_that_refuses_its_channel_listing_is_left_out_of_the_sites(
         if team.id == "team-gone":
             resp = response(404, {})
             resp.content = b""
-            # The SDK lists channels and raises its own error type.
             raise ClientRequestException(response=resp)
         return [general]
 
@@ -729,7 +726,7 @@ def test_a_site_outage_during_the_readers_fails_the_attempt(
     )
     client = graph_client(_channel_routes(message("m1", "Plan")))
 
-    with pytest.raises(ClientRequestException):
+    with pytest.raises(MicrosoftGraphError):
         walk_channel(connector(client, include_attachments=True))
 
 
@@ -856,10 +853,8 @@ def test_the_site_comes_from_the_drive_not_the_files_folder(
 
     items = walk_channel(connector(client, include_attachments=True))
 
-    # The files folder of LIBRARY_ROUTES carries no site id, as a live tenant's
-    # does, and the file still indexes with SharePoint REST on the drive's site.
     assert file_document_id("item-1") in _document_ids(items)
-    assert _rest_context_calls() == [(SITE_URL,)]
+    assert library["sites"] == [SITE_URL]
 
 
 def test_a_library_that_names_no_site_keeps_the_pair_active(

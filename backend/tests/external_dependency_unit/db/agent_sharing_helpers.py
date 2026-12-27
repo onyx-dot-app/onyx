@@ -58,18 +58,15 @@ def share_persona_with_user(
 def create_test_user_group(
     db_session: Session,
     members: list[User],
-    curators: list[User] | None = None,
 ) -> UserGroup:
     group = UserGroup(name=f"agent-sharing-group-{uuid4().hex[:8]}")
     db_session.add(group)
     db_session.flush()
-    curator_ids = {user.id for user in (curators or [])}
     for member in members:
         db_session.add(
             User__UserGroup(
                 user_group_id=group.id,
                 user_id=member.id,
-                is_curator=member.id in curator_ids,
             )
         )
     db_session.commit()

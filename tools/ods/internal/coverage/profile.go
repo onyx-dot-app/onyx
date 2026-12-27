@@ -156,8 +156,6 @@ func parseProfileLine(line, modulePath string) (block, int, int, error) {
 	}, numStmts, count, nil
 }
 
-// relativePackage converts a full import path into a path relative to the
-// module root. Paths outside the module are returned unchanged.
 func relativePackage(importPath, modulePath string) string {
 	if modulePath == "" || importPath == modulePath {
 		if importPath == modulePath {

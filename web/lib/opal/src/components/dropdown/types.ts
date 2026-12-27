@@ -1,9 +1,12 @@
-import type { IconFunctionComponent, RichStr } from "@opal/types";
+import type {
+  ContextualMenuWidth,
+  IconFunctionComponent,
+  RichNodes,
+  RichStr,
+} from "@opal/types";
+import type { BadgeProps } from "@opal/components/badge/components";
+import type { TooltipAlign } from "@opal/components/tooltip/components";
 import type { InputTypeInProps } from "@opal/components/inputs/texts/input-type-in/components";
-
-// ---------------------------------------------------------------------------
-// Rows
-// ---------------------------------------------------------------------------
 
 interface DropdownRowBase {
   /** Further text a search matches, such as an identifier the title prettifies. */
@@ -19,12 +22,27 @@ export interface DropdownOption extends DropdownRowBase {
   kind: "option";
   value: string;
   title: string;
-  description?: string | RichStr;
+  /** Below the title. `richNodes()` puts elements here, such as badges. */
+  description?: string | RichStr | RichNodes;
   /** Muted text beside the title in the list, like "(Default)". */
   suffix?: string;
+  /**
+   * Muted note at the end of the row, like what is already set for it. On a
+   * linked option (`href`), markdown links show as plain text; `RichNodes`
+   * there must not hold a link.
+   */
+  info?: string | RichStr | RichNodes;
   icon?: IconFunctionComponent;
   /** Lines the description may take before it clamps, for text a user wrote. */
   descriptionMaxLines?: number;
+  /** Badges beside the title, like a plan badge, in order. */
+  tag?: BadgeProps | BadgeProps[];
+  /** Hover text on the row, for the reason it is disabled. Accepts markdown. */
+  tooltip?: string | RichStr;
+  /** `"follow"` makes the tooltip track the pointer, for one that holds a link. */
+  tooltipAlign?: TooltipAlign;
+  /** Makes the row a link: activating it follows `href` instead of selecting it. */
+  href?: string;
 }
 
 /**
@@ -40,8 +58,8 @@ export type DropdownAction = DropdownRowBase & {
   icon?: IconFunctionComponent;
   /** A destructive command: the row reads in the danger colour. */
   danger?: boolean;
-  /** Hover text on the row, for the reason it is disabled. */
-  tooltip?: string;
+  /** Hover text on the row, for the reason it is disabled. Accepts markdown. */
+  tooltip?: string | RichStr;
   keepOpen?: boolean;
 } & (
     | {
@@ -84,7 +102,6 @@ export interface DropdownRowProps {
   "data-index": number;
   tabIndex: -1;
   onClick: (event: React.MouseEvent) => void;
-  onMouseDown: (event: React.MouseEvent) => void;
 }
 
 /**
@@ -95,6 +112,8 @@ export interface DropdownRowProps {
 export interface DropdownCustom extends DropdownRowBase {
   kind: "custom";
   id: string;
+  /** Marks the row as selected (for foldable group defaults and `aria-selected`). */
+  selected?: boolean;
   onActivate?: (views: DropdownViews) => void;
   onSecondary?: (views: DropdownViews) => void;
   /** Stay open after `onActivate`. */
@@ -107,10 +126,6 @@ export type DropdownMenuRow = DropdownAction | DropdownToggle | DropdownCustom;
 
 /** Every row kind; `option` is a picker's. */
 export type DropdownRow = DropdownOption | DropdownMenuRow;
-
-// ---------------------------------------------------------------------------
-// Groups and items
-// ---------------------------------------------------------------------------
 
 /**
  * A divider with the rows under it, like an `<optgroup>`. A separator line
@@ -136,20 +151,12 @@ export type DropdownMenuItem = DropdownMenuRow | DropdownGroup<DropdownMenuRow>;
 /** Picker (`listbox`, something is selected) or menu (`menu`, commands). */
 export type DropdownMode = "picker" | "menu";
 
-/**
- * A fixed list width on the Tailwind scale (units of 0.25rem), one of the
- * `--block-width-contextual-menu-*` steps in sizes.css: 30 is 7.5rem, 90 is
- * 22.5rem. `DROPDOWN_WIDTH_TOKENS` in model.ts maps each to its token.
- */
-export type DropdownWidth = 30 | 40 | 50 | 60 | 70 | 80 | 90;
+/** A fixed list width: a contextual-menu step, shared with Popover. */
+export type DropdownWidth = ContextualMenuWidth;
 /** Which edge of the anchor the list lines up with. */
 export type DropdownAlign = "start" | "end";
 /** Below the anchor, above it, or a flyout beside it. */
 export type DropdownSide = "bottom" | "top" | "right";
-
-// ---------------------------------------------------------------------------
-// Views
-// ---------------------------------------------------------------------------
 
 /**
  * A search field pinned above the rows: `InputTypeIn`'s props, less the
@@ -164,13 +171,18 @@ export type DropdownSearch = Omit<
   | "onKeyDown"
   | "ref"
   | "variant"
-  | "searchIcon"
+  | "icon"
   | "aria-label"
   | "placeholder"
 > &
   Record<`data-${string}`, string | undefined> & {
     placeholder: string;
     onChange?: (query: string) => void;
+    /**
+     * For a view's search: a Back button in the place of the search icon,
+     * with this accessible name. It goes back one view, so the view needs no Back row.
+     */
+    back?: string;
   };
 
 /**
@@ -185,6 +197,8 @@ export interface DropdownView {
   search?: DropdownSearch;
   /** The list's width while this view is on top; else the list's own. */
   width?: DropdownWidth;
+  /** Max height of this view's scroll region; else the list's own. */
+  maxHeight?: string;
 }
 
 /**
@@ -203,10 +217,6 @@ export interface DropdownViews {
   pop: () => void;
   close: () => void;
 }
-
-// ---------------------------------------------------------------------------
-// Internal list model
-// ---------------------------------------------------------------------------
 
 /**
  * The list's render unit: a run of rows. Each group is one, and each run of

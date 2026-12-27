@@ -42,7 +42,7 @@ def _row(
 ) -> UsageExportRow:
     return UsageExportRow(
         email=email,
-        model="gpt-5",
+        model="gpt-6-sol",
         flow=flow,
         provider="openai",
         incognito=incognito,
@@ -168,7 +168,7 @@ def test_pdf_includes_system_spend_section() -> None:
 def test_api_key_usage_is_not_an_active_user() -> None:
     """Seats exclude API-key users, so activity must exclude them too, or
     active_users can exceed licensed_users."""
-    rows = [_row("a@x.com"), _row("somekey@onyxapikey.ai")]
+    rows = [_row("a@x.com"), _row("api_key__somekey@2f3c8a10-uuid.onyxapikey.ai")]
 
     data = _build(rows, [_user("a@x.com")])
 
@@ -260,7 +260,7 @@ def test_api_key_spend_is_labeled_by_key_name() -> None:
         == "sync@corp (API key)"
     )
     assert _display_name("human@corp.com") == "human@corp.com"
-    assert _display_name("gpt-5") == "gpt-5"
+    assert _display_name("gpt-6-sol") == "gpt-6-sol"
     assert _display_name(DELETED_USER_EXPORT_EMAIL) == DELETED_USER_EXPORT_EMAIL
 
 

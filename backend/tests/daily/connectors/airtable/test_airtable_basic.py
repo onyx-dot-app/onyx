@@ -44,8 +44,6 @@ def create_test_document(
     description: str,
     priority: str,
     status: str,
-    # Link to another record is skipped for now
-    # category: str,
     ticket_id: str,
     created_time: str,
     status_last_changed: str,
@@ -103,7 +101,6 @@ def create_test_document(
             )
 
     metadata: dict[str, str | list[str]] = {
-        # "Category": category,
         "Assignee": assignee,
         "Submitted by": submitted_by,
         "Priority": priority,
@@ -180,7 +177,6 @@ def compare_documents(
             f"Additional info mismatch for document {doc_id}"
         )
 
-        # Compare sections
         assert len(actual.sections) == len(expected.sections), (
             f"Number of sections mismatch for document {doc_id}"
         )
@@ -258,7 +254,6 @@ def test_airtable_connector_basic(
         ),
     ]
 
-    # Compare documents using the utility function
     compare_documents(doc_batch, expected_docs)
 
 
@@ -347,27 +342,21 @@ def test_airtable_connector_index_all(
     for batch in connector.load_from_state():
         all_docs.extend(item for item in batch if isinstance(item, Document))
 
-    # 2 from Tickets + 4 from Support Categories + 1 from Table 3 = 7
     assert len(all_docs) == 7
 
     docs_by_id = {d.id: d for d in all_docs}
 
-    # Verify all expected document IDs are present
     expected_ids = {
-        # Tickets
         "airtable__rec8BnxDLyWeegOuO",
         "airtable__reccSlIA4pZEFxPBg",
-        # Support Categories
         "airtable__rec5SgUDcHXcBc8kS",
         "airtable__recD3DQHc0BQkDaqX",
         "airtable__recPHdnWu1Q9ZxyTg",
         "airtable__recWbIElUDz9HjgMd",
-        # Table 3
         "airtable__recNalBz02QU1LhbM",
     }
     assert docs_by_id.keys() == expected_ids
 
-    # In index_all mode, semantic identifiers include "Base Name > Table Name: Primary Field"
     assert (
         docs_by_id["airtable__rec8BnxDLyWeegOuO"].semantic_identifier
         == "Onyx > Tickets: Slow Internet"
@@ -381,7 +370,6 @@ def test_airtable_connector_index_all(
         == "Onyx > Table 3: A"
     )
 
-    # Verify hierarchy metadata on a Tickets doc
     tickets_doc = docs_by_id["airtable__rec8BnxDLyWeegOuO"]
     assert tickets_doc.doc_metadata is not None
     hierarchy = tickets_doc.doc_metadata["hierarchy"]
@@ -390,7 +378,6 @@ def test_airtable_connector_index_all(
     assert hierarchy["base_name"] == "Onyx"
     assert hierarchy["table_name"] == "Tickets"
 
-    # Verify hierarchy on a Support Categories doc
     cat_doc = docs_by_id["airtable__rec5SgUDcHXcBc8kS"]
     assert cat_doc.doc_metadata is not None
     assert cat_doc.doc_metadata["hierarchy"]["source_path"] == [
@@ -420,7 +407,6 @@ def test_airtable_connector_all_metadata(
     with pytest.raises(StopIteration):
         next(doc_batch_generator)
 
-    # NOTE: one of the rows has no attachments -> no content -> no document
     assert len(doc_batch) == 1
 
     expected_docs = [
@@ -430,8 +416,6 @@ def test_airtable_connector_all_metadata(
             description="The office printer is not working.",
             priority="High",
             status="Open",
-            # Link to another record is skipped for now
-            # category="Software Development",
             ticket_id="1",
             created_time="2024-12-24T21:02:49.000Z",
             status_last_changed="2024-12-24T21:02:49.000Z",
@@ -441,7 +425,6 @@ def test_airtable_connector_all_metadata(
             attachments=[
                 (
                     "Test.pdf:\ntesting!!!",
-                    # hard code link for now
                     "https://airtable.com/appCXJqDFS4gea8tn/tblRxFQsTlBBZdRY1/viwVUEJjWPd8XYjh8/reccSlIA4pZEFxPBg/fld1u21zkJACIvAEF/attlj2UBWNEDZngCc?blocks=hide",
                 )
             ],
@@ -450,7 +433,6 @@ def test_airtable_connector_all_metadata(
         ),
     ]
 
-    # Compare documents using the utility function
     compare_documents(doc_batch, expected_docs)
 
 
@@ -527,5 +509,4 @@ def test_airtable_connector_with_share_and_view(
         ),
     ]
 
-    # Compare documents using the utility function
     compare_documents(doc_batch, expected_docs)

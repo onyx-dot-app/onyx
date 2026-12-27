@@ -8,7 +8,6 @@ import (
 	"strings"
 )
 
-// render writes the result to w in a single format.
 func render(w io.Writer, format string, res *Result) error {
 	switch strings.ToLower(strings.TrimSpace(format)) {
 	case "", "text":
@@ -83,18 +82,21 @@ func parseFormats(format string) []string {
 	return out
 }
 
-// knownFormat reports whether f is a format render understands.
 func knownFormat(f string) bool {
 	return f == "text" || f == "json" || f == "sarif"
 }
 
-// isDataFormat reports whether f is a machine-readable format written to stdout,
-// as opposed to the human-readable text report.
 func isDataFormat(f string) bool {
 	return f == "json" || f == "sarif"
 }
 
 func renderText(w io.Writer, res *Result) error {
+	for _, status := range res.Updates {
+		if status.Message != "" {
+			_, _ = fmt.Fprintf(w, "Update policy: %s@%s: %s (blocking=%t)\n", status.Package, status.Version, status.Message, status.Blocking)
+		}
+	}
+
 	if len(res.Findings) == 0 {
 		_, _ = fmt.Fprintln(w, "No dependency vulnerabilities found.")
 		if len(res.Ignored) > 0 {
@@ -161,7 +163,6 @@ func runbook(res *Result) string {
 	return b.String()
 }
 
-// summaryLine builds a one-line tally of findings by severity.
 func summaryLine(res *Result) string {
 	counts := map[Severity]int{}
 	for _, f := range res.Findings {
@@ -202,8 +203,6 @@ func truncate(s string, n int) string {
 	return s[:n-1] + "…"
 }
 
-// --- SARIF 2.1.0 ---
-
 const (
 	sarifSchema  = "https://json.schemastore.org/sarif-2.1.0.json"
 	sarifVersion = "2.1.0"
@@ -217,8 +216,9 @@ type sarifLog struct {
 }
 
 type sarifRun struct {
-	Tool    sarifTool     `json:"tool"`
-	Results []sarifResult `json:"results"`
+	Properties map[string]any `json:"properties,omitempty"`
+	Tool       sarifTool      `json:"tool"`
+	Results    []sarifResult  `json:"results"`
 }
 
 type sarifTool struct {
@@ -263,7 +263,6 @@ type sarifArtifactLocation struct {
 	URI string `json:"uri"`
 }
 
-// sarifLevel maps a Severity to a SARIF result level.
 func sarifLevel(s Severity) string {
 	switch s {
 	case SeverityCritical, SeverityHigh:
@@ -332,7 +331,8 @@ func renderSARIF(w io.Writer, res *Result) error {
 				InformationURI: sarifToolURI,
 				Rules:          rules,
 			}},
-			Results: results,
+			Results:    results,
+			Properties: map[string]any{"updates": res.Updates},
 		}},
 	}
 
@@ -355,8 +355,6 @@ func packageVersion(f Finding) string {
 	return f.Package
 }
 
-// securitySeverityScore maps a Severity to the numeric "security-severity"
-// string GitHub code scanning uses to bucket SARIF results.
 func securitySeverityScore(s Severity) string {
 	switch s {
 	case SeverityCritical:

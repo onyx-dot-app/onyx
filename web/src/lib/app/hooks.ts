@@ -1,10 +1,10 @@
 "use client";
 
-import { useLayoutEffect } from "react";
-import { usePathname } from "next/navigation";
-import { useAppPosition } from "@/lib/position/hooks";
+import { usePathname } from "@opal/navigation";
+import { useLayoutEffect, useSyncExternalStore } from "react";
+import { useTranslations } from "next-intl";
+import { useAppPosition } from "@/lib/navigation/hooks";
 import { useSettings } from "@/lib/settings/hooks";
-import { APP_SLOGAN } from "@/lib/constants";
 import useChatSessions from "@/hooks/useChatSessions";
 import { useCurrentSessionPersonaId } from "@/app/app/stores/useChatSessionStore";
 import { useActiveAgent, useAgents } from "@/lib/agents/hooks";
@@ -12,9 +12,10 @@ import { SEARCH_TOOL_ID, WEB_SEARCH_TOOL_ID } from "@/lib/tools/constants";
 
 export function useCustomFooterContent(): string {
   const settings = useSettings();
+  const t = useTranslations("common.appFooter");
   return (
     settings.enterprise?.custom_lower_disclaimer_content ||
-    `[Onyx ${settings.version ?? "dev"}](https://www.onyx.app/) - ${APP_SLOGAN}`
+    `[Onyx ${settings.version ?? "dev"}](https://www.onyx.app/) - ${t("slogan")}`
   );
 }
 
@@ -22,20 +23,38 @@ export function useAppDocumentTitle(): void {
   const appPosition = useAppPosition();
   const { appName } = useSettings();
   const { currentChatSession } = useChatSessions();
+  const sharedChat = appPosition.isSharedChat();
   useLayoutEffect(() => {
+    // A shared chat names its own tab (`useSharedChatDocumentTitle`)
+    if (sharedChat) return;
     const appendChatNameToDocumentTitle =
       appPosition.isChattable() && currentChatSession?.name;
     document.title = appendChatNameToDocumentTitle
-      ? `${currentChatSession.name} — ${appName}`
+      ? `${currentChatSession.name} | ${appName}`
       : appName;
-  }, [currentChatSession?.name, appName, appPosition]);
+  }, [currentChatSession?.name, appName, appPosition, sharedChat]);
+}
+
+/**
+ * The tab's title on a shared chat: the chat's name marked as shared, then
+ * the app's name, as a chat's own tab reads. `label` is the marked name.
+ */
+export function useSharedChatDocumentTitle(label: string | null): void {
+  const { appName } = useSettings();
+  // The page can stay mounted while another position shows and names the
+  // tab: on the way back the title is set again.
+  const shown = useAppPosition().isSharedChat();
+  useLayoutEffect(() => {
+    if (!shown) return;
+    document.title = label ? `${label} | ${appName}` : appName;
+  }, [label, appName, shown]);
 }
 
 export function useAdminDocumentTitle(): void {
   const pathname = usePathname();
   const { appName } = useSettings();
   useLayoutEffect(() => {
-    document.title = `Admin — ${appName}`;
+    document.title = `Admin | ${appName}`;
   }, [pathname, appName]);
 }
 
@@ -77,5 +96,18 @@ export function useChatSessionSupportsRetrieval(): boolean | null {
     (tool) =>
       tool.in_code_tool_id &&
       [SEARCH_TOOL_ID, WEB_SEARCH_TOOL_ID].includes(tool.in_code_tool_id)
+  );
+}
+
+export function subscribeToNothing(): () => void {
+  return () => {};
+}
+
+/** This instance's URL (the page's origin); null while rendering on the server. */
+export function useInstanceUrl(): string | null {
+  return useSyncExternalStore(
+    subscribeToNothing,
+    () => window.location.origin,
+    () => null
   );
 }

@@ -25,10 +25,6 @@ from tests.unit.onyx.connectors.confluence.confluence_gateway_fakes import (
     gateway_with_client,
 )
 
-# ---------------------------------------------------------------------------
-# Test helpers
-# ---------------------------------------------------------------------------
-
 
 def _read_permission_for_group(group_name: str, space_key: str = "ENG") -> dict:
     return {
@@ -97,11 +93,6 @@ def patched_userkey_resolver() -> Generator[dict[str, str | None], None, None]:
         side_effect=fake_resolver,
     ):
         yield fake_db
-
-
-# ---------------------------------------------------------------------------
-# Dispatcher: REST vs JSON-RPC
-# ---------------------------------------------------------------------------
 
 
 def test_dispatcher_uses_rest_for_dc_91_plus(
@@ -184,11 +175,6 @@ def test_dispatcher_falls_back_to_jsonrpc_when_rest_signals_unavailable() -> Non
     client.get_all_space_permissions_server.assert_called_once_with(space_key="ENG")
 
 
-# ---------------------------------------------------------------------------
-# REST response shape: anonymous endpoint
-# ---------------------------------------------------------------------------
-
-
 def test_rest_anonymous_endpoint_marks_public_when_env_var_set() -> None:
     """When the anonymous endpoint reports a 'read' grant AND
     CONFLUENCE_ANONYMOUS_ACCESS_IS_PUBLIC is set, the space surfaces as
@@ -268,11 +254,6 @@ def test_rest_anonymous_endpoint_failure_does_not_break_explicit_grants(
     assert access.external_user_group_ids == {"confluence-users"}
 
 
-# ---------------------------------------------------------------------------
-# REST response shape: ignored entries
-# ---------------------------------------------------------------------------
-
-
 def test_rest_path_ignores_non_read_and_non_space_permissions(
     patched_userkey_resolver: dict[str, str | None],
 ) -> None:
@@ -284,10 +265,8 @@ def test_rest_path_ignores_non_read_and_non_space_permissions(
     client = _make_client(
         supports_rest=True,
         rest_permissions=[
-            # Should be picked up:
             _read_permission_for_group("confluence-users"),
             _read_permission_for_user("userkey-alice"),
-            # Should be ignored: write permission
             {
                 "operation": {
                     "targetType": "space",
@@ -297,7 +276,6 @@ def test_rest_path_ignores_non_read_and_non_space_permissions(
                 "spaceKey": "ENG",
                 "spaceId": 131083,
             },
-            # Should be ignored: not a space-level operation
             {
                 "operation": {"targetType": "page", "operationKey": "read"},
                 "subject": {"type": "group", "name": "page-readers"},

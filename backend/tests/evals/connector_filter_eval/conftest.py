@@ -4,11 +4,11 @@ from pathlib import Path
 import pytest
 from sqlalchemy.orm import Session
 
-from onyx.db.enums import LLMModelFlowType
+from onyx.db.enums import LLMModelFlowType, ModelRole
 from onyx.db.llm import (
     fetch_existing_llm_providers,
     fetch_llm_provider_view,
-    update_default_provider,
+    set_role_model,
     upsert_llm_provider,
 )
 from onyx.llm.constants import LlmProviderNames
@@ -18,11 +18,13 @@ from onyx.server.manage.llm.models import (
     LLMProviderUpsertRequest,
     ModelConfigurationUpsertRequest,
 )
+from tests.common.models import CI_OPENAI_MODEL
 
 # This suite lives outside tests/external_dependency_unit (so the EDU CI
 # matrix doesn't discover it) but runs against the same live dependencies,
 # so it reuses that tree's fixtures via explicit imports.
 from tests.external_dependency_unit.answer.conftest import (  # noqa: F401  # noqa: F401  # noqa: F401
+    mock_document_index,
     mock_external_deps,
     mock_file_store,  # noqa: F401
     mock_gpu_status,  # noqa: F401
@@ -30,6 +32,7 @@ from tests.external_dependency_unit.answer.conftest import (  # noqa: F401  # no
 )
 from tests.external_dependency_unit.conftest import (
     db_session,  # noqa: F401
+    default_cc_pair,  # noqa: F401
     full_deployment_setup,  # noqa: F401
 )
 
@@ -41,7 +44,7 @@ _PACKAGE_DIR = Path(__file__).parent
 # Provider auto-provisioned (from OPENAI_API_KEY) when the database has none,
 # so the eval can run against a fresh CI database. Cheap tier per repo policy.
 _FALLBACK_PROVIDER_NAME = "connector-filter-eval"
-_FALLBACK_MODEL = "gpt-5-mini"
+_FALLBACK_MODEL = CI_OPENAI_MODEL
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -67,13 +70,18 @@ def _ensure_llm_provider(db_session: Session) -> None:  # noqa: F811
             api_key=api_key,
             is_public=True,
             model_configurations=[
-                ModelConfigurationUpsertRequest(name=_FALLBACK_MODEL, is_visible=True)
+                ModelConfigurationUpsertRequest(name=_FALLBACK_MODEL, is_enabled=True)
             ],
             groups=[],
         ),
         db_session=db_session,
     )
-    update_default_provider(provider.id, _FALLBACK_MODEL, db_session)
+    set_role_model(
+        db_session=db_session,
+        role=ModelRole.CHAT,
+        provider_id=provider.id,
+        model_name=_FALLBACK_MODEL,
+    )
     db_session.commit()
 
 

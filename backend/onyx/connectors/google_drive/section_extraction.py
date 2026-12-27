@@ -1,7 +1,5 @@
-import json
 from typing import Any
 
-from google.auth.transport.requests import AuthorizedSession
 from pydantic import BaseModel
 
 from onyx.connectors.models import TextSection
@@ -34,7 +32,6 @@ def _extract_text_from_paragraph(paragraph: dict[str, Any]) -> str:
         if "textRun" in element:
             text_elements.append(element["textRun"].get("content", ""))
 
-        # Handle links
         if "textStyle" in element and "link" in element["textStyle"]:
             text_elements.append(f"({element['textStyle']['link'].get('url', '')})")
 
@@ -80,36 +77,8 @@ def _extract_text_from_table(table: dict[str, Any]) -> str:
     return "\n".join(row_strs)
 
 
-DOCS_API_DOCUMENT_URL = "https://docs.googleapis.com/v1/documents/{doc_id}"
-_DOCS_FETCH_TIMEOUT_SECONDS = 60
-_DOCS_FETCH_CHUNK_SIZE = 1024 * 1024
-
-
-def get_document_sections(
-    authorized_session: AuthorizedSession,
-    doc_id: str,
-    max_response_bytes: int,
-) -> list[TextSection] | None:
-    """Extract heading-aware sections from a Google Doc.
-
-    Streams the Docs-API response; returns None if it exceeds `max_response_bytes`.
-    """
-    with authorized_session.get(
-        DOCS_API_DOCUMENT_URL.format(doc_id=doc_id),
-        params={"includeTabsContent": "true"},
-        stream=True,
-        timeout=_DOCS_FETCH_TIMEOUT_SECONDS,
-    ) as response:
-        response.raise_for_status()
-        buffer = bytearray()
-        for chunk in response.iter_content(chunk_size=_DOCS_FETCH_CHUNK_SIZE):
-            if not chunk:
-                continue
-            if len(buffer) + len(chunk) > max_response_bytes:
-                return None
-            buffer.extend(chunk)
-
-    doc = json.loads(buffer)
+def get_document_sections(doc: dict[str, Any], doc_id: str) -> list[TextSection]:
+    """Extract heading-aware sections from a Docs API document."""
     tabs = doc.get("tabs", {})
     sections: list[TextSection] = []
     for tab in tabs:
@@ -144,9 +113,7 @@ def _add_finished_section(
     """
     if not (current_section or current_heading.text):
         return
-    # If we were building a previous section, add it to sections list
 
-    # this is unlikely to ever matter, but helps if the doc contains weird headings
     header_text = current_heading.text.replace(HEADING_DELIMITER, "")
     section_text = f"{header_text}{HEADING_DELIMITER}" + "\n".join(current_section)
     sections.append(
@@ -169,7 +136,6 @@ def get_tab_sections(tab: dict[str, Any], doc_id: str) -> list[TextSection]:
         if "paragraph" in element:
             paragraph = element["paragraph"]
 
-            # If this is not a heading, add content to current section
             if not _is_heading(paragraph):
                 text = _extract_text_from_paragraph(paragraph)
                 if text.strip():
@@ -182,7 +148,6 @@ def get_tab_sections(tab: dict[str, Any], doc_id: str) -> list[TextSection]:
 
             current_section = []
 
-            # Start new heading
             heading_id = _extract_id_from_heading(paragraph)
             heading_text = _extract_text_from_paragraph(paragraph)
             current_heading = CurrentHeading(

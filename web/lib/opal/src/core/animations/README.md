@@ -25,6 +25,13 @@ Provides coordinated hover-state animations across a group of elements. A `Hover
 | --------- | ---------------------- | ----------- | ------------------------ |
 | `group`   | `string`               | `"default"` | Which group to listen to |
 | `variant` | `HoverableItemVariant` | `"fade"`    | Animation variant        |
+| `revealed` | `boolean`             | `false`     | Shows the item whatever the hover state, e.g. a toggle that stays visible while on. Keeps the tree's shape, so children keep their state and transitions |
+
+## Behavior
+
+- A group reveals only its own items: an item inside a nested `Hoverable.Root` that is not hovered, focused or forced stays hidden while an outer group is.
+- An item whose control has an open menu (`aria-expanded="true"`) stays shown while the pointer is in the menu.
+- Devices that cannot hover always show `appear-on-hover` items. Keyboard focus in the group shows them too.
 
 ## Usage
 

@@ -686,7 +686,7 @@ def test_token_endpoint_5xx_keeps_its_status() -> None:
     with (
         patch(f"{MODULE}.build_msal_app"),
         patch(
-            f"{MODULE}.acquire_graph_token",
+            f"{MODULE}.acquire_app_token",
             side_effect=MsalServiceError(
                 "HTTP Error: 502", error="", error_description=""
             ),
@@ -728,7 +728,7 @@ def test_token_endpoint_failures_are_graph_errors_without_status(
 
     with (
         patch(f"{MODULE}.build_msal_app"),
-        patch(f"{MODULE}.acquire_graph_token", side_effect=failure),
+        patch(f"{MODULE}.acquire_app_token", side_effect=failure),
         pytest.raises(OutlookGraphError) as exc_info,
     ):
         gateway.check_token()
@@ -751,7 +751,7 @@ def test_certificate_credentials_reach_msal_as_a_pfx() -> None:
     with (
         patch(f"{MODULE}.build_msal_app") as build,
         patch(
-            f"{MODULE}.acquire_graph_token",
+            f"{MODULE}.acquire_app_token",
             return_value={"access_token": "tok", "expires_in": "3599"},
         ),
     ):
@@ -878,7 +878,7 @@ def test_attachment_download_streams_the_value_endpoint_with_a_cap() -> None:
     with (
         patch(f"{MODULE}.build_msal_app"),
         patch(
-            f"{MODULE}.acquire_graph_token",
+            f"{MODULE}.acquire_app_token",
             return_value={"access_token": "tok"},
         ),
         patch(
@@ -890,7 +890,6 @@ def test_attachment_download_streams_the_value_endpoint_with_a_cap() -> None:
         )
         download.assert_called_once()
         called = download.call_args.kwargs
-        # The getter is the gateway's own token fetch, called per attempt.
         assert called["get_access_token"]() == "tok"
 
     assert data == b"pdf"
@@ -907,7 +906,7 @@ def test_attachment_download_failure_is_a_graph_error() -> None:
 
     with (
         patch(f"{MODULE}.build_msal_app"),
-        patch(f"{MODULE}.acquire_graph_token", return_value={"access_token": "tok"}),
+        patch(f"{MODULE}.acquire_app_token", return_value={"access_token": "tok"}),
         patch(
             f"{SOURCE_MODULE}.download_graph_url_with_cap",
             side_effect=http_error(404, "ErrorItemNotFound"),
@@ -927,7 +926,7 @@ def test_check_token_maps_msal_refusal() -> None:
     with (
         patch(f"{MODULE}.build_msal_app"),
         patch(
-            f"{MODULE}.acquire_graph_token",
+            f"{MODULE}.acquire_app_token",
             return_value={"error": "invalid_client", "error_description": "bad secret"},
         ),
         pytest.raises(OutlookAuthError) as exc_info,
@@ -943,7 +942,7 @@ def test_check_token_reports_expiry() -> None:
     with (
         patch(f"{MODULE}.build_msal_app"),
         patch(
-            f"{MODULE}.acquire_graph_token",
+            f"{MODULE}.acquire_app_token",
             return_value={"access_token": "tok", "expires_in": "3599"},
         ),
     ):
@@ -951,10 +950,6 @@ def test_check_token_reports_expiry() -> None:
 
     assert info.expires_in == 3599
 
-
-# ---------------------------------------------------------------------------
-# calendar
-# ---------------------------------------------------------------------------
 
 WINDOW_START = datetime(2026, 1, 1, tzinfo=timezone.utc)
 WINDOW_END = datetime(2026, 12, 31, tzinfo=timezone.utc)
@@ -1030,7 +1025,6 @@ def test_calendar_delta_next_page_resends_only_the_preferences() -> None:
         None,
         {"Prefer": f"odata.maxpagesize={EVENTS_PAGE_SIZE}, {EVENT_PREFERENCES}"},
     )
-    # A delta link in place of a next link ends the round.
     assert result.events == []
     assert result.next_link is None
 
@@ -1111,7 +1105,6 @@ def test_read_any_event_asks_for_one_body_and_reads_an_empty_calendar_as_none() 
     client.get_json.return_value = page_json([])
     assert gateway.read_any_event(mailbox_id=MAILBOX_ID) is None
 
-    # Calendars.ReadBasic.All leaves the body property out altogether.
     bodyless = {k: v for k, v in event_json().items() if k != "body"}
     client.get_json.return_value = page_json([bodyless])
     withheld = gateway.read_any_event(mailbox_id=MAILBOX_ID)

@@ -1,13 +1,14 @@
 """Slack answer handling: references, access checks, and usage attribution."""
 
 from collections.abc import Callable, Generator
+from contextlib import nullcontext
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
 from slack_sdk.errors import SlackApiError
 
-from onyx.chat.models import ChatBasicResponse
+from onyx.chat.models import ChatFullResponse, ToolCallResponse
 from onyx.context.search.models import Tag
 from onyx.onyxbot.slack.constants import SLACK_CHANNEL_REF_PATTERN
 from onyx.onyxbot.slack.handlers.handle_regular_answer import (
@@ -21,6 +22,7 @@ from onyx.onyxbot.slack.models import (
     SlackMessageInfo,
     ThreadMessage,
 )
+from onyx.tools.models import CapabilityEntry
 from shared_configs.contextvars import get_current_user_id
 
 _HANDLE_REGULAR_ANSWER = "onyx.onyxbot.slack.handlers.handle_regular_answer"
@@ -32,11 +34,6 @@ def _no_token_budgets() -> Generator[None, None, None]:
     tests/external_dependency_unit/server/test_llm_entrypoint_budgets.py."""
     with patch(f"{_HANDLE_REGULAR_ANSWER}.check_token_rate_limits"):
         yield
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _mock_client_with_channels(
@@ -132,6 +129,10 @@ def _assert_access_denied_response(
     logger = _mock_logger()
 
     with (
+        patch(
+            f"{_HANDLE_REGULAR_ANSWER}.get_session_with_current_tenant",
+            return_value=nullcontext(db_session),
+        ),
         patch(f"{_HANDLE_REGULAR_ANSWER}.get_user_by_email", return_value=user),
         patch(
             f"{_HANDLE_REGULAR_ANSWER}.get_persona_by_id",
@@ -139,9 +140,7 @@ def _assert_access_denied_response(
         ) as mock_get_persona_by_id,
         patch(f"{_HANDLE_REGULAR_ANSWER}.respond_in_thread_or_channel") as mock_respond,
         patch(f"{_HANDLE_REGULAR_ANSWER}.update_emote_react") as mock_update_react,
-        patch(
-            f"{_HANDLE_REGULAR_ANSWER}.handle_stream_message_objects"
-        ) as mock_handle_stream_message_objects,
+        patch(f"{_HANDLE_REGULAR_ANSWER}.run_chat_turn") as mock_run_chat_turn,
     ):
         result = handle_regular_answer(
             message_info=message_info,
@@ -150,7 +149,6 @@ def _assert_access_denied_response(
             client=client,
             channel="C123",
             logger=logger,
-            db_session=db_session,
             feedback_reminder_id=None,
             should_respond_with_error_msgs=False,
         )
@@ -174,12 +172,7 @@ def _assert_access_denied_response(
         assert mock_update_react.call_args.kwargs["remove"] is True
     else:
         mock_update_react.assert_not_called()
-    mock_handle_stream_message_objects.assert_not_called()
-
-
-# ---------------------------------------------------------------------------
-# SLACK_CHANNEL_REF_PATTERN regex tests
-# ---------------------------------------------------------------------------
+    mock_run_chat_turn.assert_not_called()
 
 
 class TestSlackChannelRefPattern:
@@ -205,11 +198,6 @@ class TestSlackChannelRefPattern:
     def test_no_match_on_user_mention(self) -> None:
         matches = SLACK_CHANNEL_REF_PATTERN.findall("<@U12345>")
         assert matches == []
-
-
-# ---------------------------------------------------------------------------
-# resolve_channel_references tests
-# ---------------------------------------------------------------------------
 
 
 class TestResolveChannelReferences:
@@ -278,7 +266,6 @@ class TestResolveChannelReferences:
         assert tags == []
 
     def test_api_failure_skips_channel_gracefully(self) -> None:
-        # Client that fails for all channel lookups
         client = _mock_client_with_channels({})
         logger = _mock_logger()
 
@@ -288,7 +275,6 @@ class TestResolveChannelReferences:
             logger=logger,
         )
 
-        # Message should remain unchanged for the failed channel
         assert "<#CBADID123>" in message
         assert tags == []
         logger.warning.assert_called_once()
@@ -465,6 +451,10 @@ def test_persona_access_denied_cancels_feedback_reminder() -> None:
     db_session = MagicMock()
 
     with (
+        patch(
+            f"{_HANDLE_REGULAR_ANSWER}.get_session_with_current_tenant",
+            return_value=nullcontext(db_session),
+        ),
         patch(f"{_HANDLE_REGULAR_ANSWER}.get_user_by_email", return_value=MagicMock()),
         patch(
             f"{_HANDLE_REGULAR_ANSWER}.get_persona_by_id",
@@ -472,7 +462,7 @@ def test_persona_access_denied_cancels_feedback_reminder() -> None:
         ),
         patch(f"{_HANDLE_REGULAR_ANSWER}.respond_in_thread_or_channel"),
         patch(f"{_HANDLE_REGULAR_ANSWER}.update_emote_react"),
-        patch(f"{_HANDLE_REGULAR_ANSWER}.handle_stream_message_objects"),
+        patch(f"{_HANDLE_REGULAR_ANSWER}.run_chat_turn"),
     ):
         result = handle_regular_answer(
             message_info=_make_slack_message_info(ChannelType.PUBLIC_CHANNEL),
@@ -481,7 +471,6 @@ def test_persona_access_denied_cancels_feedback_reminder() -> None:
             client=client,
             channel="C123",
             logger=_mock_logger(),
-            db_session=db_session,
             feedback_reminder_id="scheduled-reminder",
             should_respond_with_error_msgs=False,
         )
@@ -509,9 +498,9 @@ def test_private_channel_non_ephemeral_attributes_usage(
     logger = _mock_logger()
     observed_user_ids: list[str | None] = []
 
-    def _gather_stream(_: object) -> ChatBasicResponse:
+    def _run_chat_turn(**_kwargs: object) -> ChatFullResponse:
         observed_user_ids.append(get_current_user_id())
-        return ChatBasicResponse(
+        return ChatFullResponse(
             answer="answer",
             answer_citationless="answer",
             top_documents=[],
@@ -521,6 +510,10 @@ def test_private_channel_non_ephemeral_attributes_usage(
         )
 
     with (
+        patch(
+            f"{_HANDLE_REGULAR_ANSWER}.get_session_with_current_tenant",
+            return_value=nullcontext(db_session),
+        ),
         patch(f"{_HANDLE_REGULAR_ANSWER}.get_user_by_email", return_value=user),
         patch(
             f"{_HANDLE_REGULAR_ANSWER}.get_or_create_slack_service_account",
@@ -542,17 +535,12 @@ def test_private_channel_non_ephemeral_attributes_usage(
             return_value=("private-channel", False),
         ),
         patch(
-            f"{_HANDLE_REGULAR_ANSWER}.gather_stream",
-            side_effect=_gather_stream,
-        ),
-        patch(
             f"{_HANDLE_REGULAR_ANSWER}.build_slack_response_blocks",
             return_value=[],
         ),
         patch(
-            f"{_HANDLE_REGULAR_ANSWER}.handle_stream_message_objects",
-            return_value=iter(()),
-        ) as mock_handle_stream_message_objects,
+            f"{_HANDLE_REGULAR_ANSWER}.run_chat_turn", side_effect=_run_chat_turn
+        ) as mock_run_chat_turn,
         patch(f"{_HANDLE_REGULAR_ANSWER}.respond_in_thread_or_channel") as mock_respond,
         patch(f"{_HANDLE_REGULAR_ANSWER}.update_emote_react") as mock_update_react,
     ):
@@ -563,7 +551,6 @@ def test_private_channel_non_ephemeral_attributes_usage(
             client=client,
             channel="C123",
             logger=logger,
-            db_session=db_session,
             feedback_reminder_id=None,
         )
 
@@ -579,7 +566,7 @@ def test_private_channel_non_ephemeral_attributes_usage(
     else:
         mock_get_service_account.assert_called_once_with(db_session)
 
-    stream_call_kwargs = mock_handle_stream_message_objects.call_args.kwargs
+    stream_call_kwargs = mock_run_chat_turn.call_args.kwargs
     assert stream_call_kwargs["user"] is anonymous_user
     assert stream_call_kwargs["new_msg_req"].chat_session_info.persona_id == 123
     assert observed_user_ids == [str(usage_user.id)]
@@ -592,21 +579,37 @@ def test_private_channel_non_ephemeral_attributes_usage(
 
 
 @pytest.mark.parametrize(
-    "has_search_tool,search_available,search_enabled,expected_forced_id",
+    "has_search_tool,search_available,search_enabled,expected_preferred_id",
     [
-        (True, True, True, 77),  # persona has SearchTool and it is usable -> forced
-        (True, False, True, None),  # SearchTool attached but unavailable -> not forced
-        (True, True, False, None),  # SearchTool attached but disabled -> not forced
-        (False, True, True, None),  # persona without SearchTool -> not forced
+        (True, True, True, 77),  # persona has SearchTool and it is usable -> preferred
+        (
+            True,
+            False,
+            True,
+            None,
+        ),  # SearchTool attached but unavailable -> not preferred
+        (True, True, False, None),  # SearchTool attached but disabled -> not preferred
+        (False, True, True, None),  # persona without SearchTool -> not preferred
     ],
 )
-def test_search_tool_forced_only_when_usable(
+@pytest.mark.parametrize(
+    "called_tool,search_completed",
+    [
+        (None, False),
+        ("internal_search", True),
+        ("internal_search", False),
+        ("web_search", True),
+    ],
+)
+def test_search_tool_preferred_only_when_usable(
     has_search_tool: bool,
     search_available: bool,
     search_enabled: bool,
-    expected_forced_id: int | None,
+    expected_preferred_id: int | None,
+    called_tool: str | None,
+    search_completed: bool,
 ) -> None:
-    """Slack answers force the persona's search tool on the first LLM cycle
+    """Slack answers prefer the persona's usable search tool for the request
     (regression for the #7399 refactor dropping guaranteed retrieval), but
     never for personas without a usable search tool."""
     slack_channel_config = _make_slack_channel_config()
@@ -621,17 +624,31 @@ def test_search_tool_forced_only_when_usable(
     user = MagicMock()
     user.id = uuid4()
 
-    def _gather_stream(_: object) -> ChatBasicResponse:
-        return ChatBasicResponse(
+    def _run_chat_turn(**_kwargs: object) -> ChatFullResponse:
+        return ChatFullResponse(
             answer="answer",
             answer_citationless="answer",
             top_documents=[],
             error_msg=None,
             message_id=1,
             citation_info=[],
+            tool_calls=[
+                ToolCallResponse(
+                    tool_name=called_tool,
+                    tool_arguments={},
+                    tool_result="No results",
+                    search_docs=[] if search_completed else None,
+                )
+            ]
+            if called_tool
+            else [],
         )
 
     with (
+        patch(
+            f"{_HANDLE_REGULAR_ANSWER}.get_session_with_current_tenant",
+            return_value=nullcontext(MagicMock()),
+        ),
         patch(f"{_HANDLE_REGULAR_ANSWER}.get_user_by_email", return_value=user),
         patch(f"{_HANDLE_REGULAR_ANSWER}.get_anonymous_user", return_value=MagicMock()),
         patch(f"{_HANDLE_REGULAR_ANSWER}.get_persona_by_id", return_value=persona),
@@ -643,17 +660,22 @@ def test_search_tool_forced_only_when_usable(
             f"{_HANDLE_REGULAR_ANSWER}.get_channel_name_from_id",
             return_value=("channel", False),
         ),
-        patch(f"{_HANDLE_REGULAR_ANSWER}.gather_stream", side_effect=_gather_stream),
-        patch(f"{_HANDLE_REGULAR_ANSWER}.build_slack_response_blocks", return_value=[]),
         patch(
-            f"{_HANDLE_REGULAR_ANSWER}.handle_stream_message_objects",
-            return_value=iter(()),
-        ) as mock_handle_stream_message_objects,
+            f"{_HANDLE_REGULAR_ANSWER}.build_slack_response_blocks", return_value=[]
+        ) as build_blocks,
+        patch(
+            f"{_HANDLE_REGULAR_ANSWER}.resolve_channel_references",
+            return_value=("Question", [Tag(tag_key="Channel", tag_value="eng")]),
+        ),
+        patch(
+            f"{_HANDLE_REGULAR_ANSWER}.run_chat_turn", side_effect=_run_chat_turn
+        ) as mock_run_chat_turn,
         patch(f"{_HANDLE_REGULAR_ANSWER}.SearchTool") as mock_search_tool_cls,
         patch(f"{_HANDLE_REGULAR_ANSWER}.respond_in_thread_or_channel"),
         patch(f"{_HANDLE_REGULAR_ANSWER}.update_emote_react"),
     ):
         mock_search_tool_cls.is_available.return_value = search_available
+        mock_search_tool_cls.NAME = "internal_search"
         handle_regular_answer(
             message_info=_make_slack_message_info(ChannelType.IM),
             slack_channel_config=slack_channel_config,
@@ -661,9 +683,70 @@ def test_search_tool_forced_only_when_usable(
             client=MagicMock(),
             channel="C123",
             logger=_mock_logger(),
-            db_session=MagicMock(),
             feedback_reminder_id=None,
         )
 
-    stream_call_kwargs = mock_handle_stream_message_objects.call_args.kwargs
-    assert stream_call_kwargs["new_msg_req"].forced_tool_id == expected_forced_id
+    stream_call_kwargs = mock_run_chat_turn.call_args.kwargs
+    tool_options = stream_call_kwargs["new_msg_req"].tool_options
+    assert tool_options.preferred == (
+        CapabilityEntry(tool_id=expected_preferred_id)
+        if expected_preferred_id is not None
+        else None
+    )
+
+    answer = build_blocks.call_args.kwargs["answer"]
+    if called_tool == "internal_search" and search_completed:
+        assert answer.answer.startswith("No indexed data found for #eng.")
+    else:
+        assert answer.answer == "answer"
+
+
+def test_search_availability_error_takes_the_answer_error_path() -> None:
+    """A failed availability check replies with the error and clears the reaction,
+    so the caller can cancel the feedback reminder."""
+    slack_channel_config = _make_slack_channel_config()
+    search_tool = MagicMock()
+    search_tool.id = 77
+    search_tool.in_code_tool_id = "SearchTool"
+    search_tool.enabled = True
+    slack_channel_config.persona.tools = [search_tool]
+    user = MagicMock()
+    user.id = uuid4()
+
+    with (
+        patch(
+            f"{_HANDLE_REGULAR_ANSWER}.get_session_with_current_tenant",
+            return_value=nullcontext(MagicMock()),
+        ),
+        patch(f"{_HANDLE_REGULAR_ANSWER}.get_user_by_email", return_value=user),
+        patch(
+            f"{_HANDLE_REGULAR_ANSWER}.get_persona_by_id",
+            return_value=slack_channel_config.persona,
+        ),
+        patch(
+            f"{_HANDLE_REGULAR_ANSWER}.get_channel_name_from_id",
+            return_value=("channel", False),
+        ),
+        patch(f"{_HANDLE_REGULAR_ANSWER}.SearchTool") as mock_search_tool_cls,
+        patch(f"{_HANDLE_REGULAR_ANSWER}.run_chat_turn") as mock_run_chat_turn,
+        patch(f"{_HANDLE_REGULAR_ANSWER}.respond_in_thread_or_channel") as mock_respond,
+        patch(f"{_HANDLE_REGULAR_ANSWER}.update_emote_react") as mock_update_react,
+    ):
+        mock_search_tool_cls.is_available.side_effect = RuntimeError("db down")
+        result = handle_regular_answer(
+            message_info=_make_slack_message_info(ChannelType.IM),
+            slack_channel_config=slack_channel_config,
+            receiver_ids=None,
+            client=MagicMock(),
+            channel="C123",
+            logger=_mock_logger(),
+            feedback_reminder_id=None,
+            should_respond_with_error_msgs=True,
+        )
+
+    assert result is True
+    mock_run_chat_turn.assert_not_called()
+    mock_respond.assert_called_once()
+    assert "db down" in mock_respond.call_args.kwargs["text"]
+    mock_update_react.assert_called_once()
+    assert mock_update_react.call_args.kwargs["remove"] is True

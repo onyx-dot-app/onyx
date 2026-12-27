@@ -8,6 +8,7 @@ import requests
 from tenacity import (
     before_sleep_log,
     before_sleep_nothing,
+    retry_if_exception,
     retry_if_exception_type,
     stop_after_attempt,
     stop_never,
@@ -20,6 +21,7 @@ from tenacity.wait import wait_base
 
 from onyx.configs.app_configs import REQUEST_TIMEOUT_SECONDS
 from onyx.utils.logger import setup_logger
+from onyx.utils.url import HostnameResolutionError, SSRFException
 
 logger = setup_logger()
 
@@ -37,10 +39,12 @@ def retry_builder(
     jitter: tuple[float, float] | float = 1,
     exceptions: type[Exception] | tuple[type[Exception], ...] = (Exception,),
     log_errors: bool = True,
+    retry_if: Callable[[BaseException], bool] | None = None,
 ) -> Callable[[F], F]:
     """Builds a generic wrapper/decorator for calls to external APIs that
     may fail due to rate limiting, flakes, or other reasons. Applies exponential
-    backoff with jitter to retry the call."""
+    backoff with jitter to retry the call. ``retry_if`` narrows the retried
+    ``exceptions`` further, e.g. to the transient HTTP statuses."""
 
     # mirror the semantics of the legacy `retry` package: the n-th wait is
     # `delay * backoff**n` capped at `max_delay`, plus a random jitter
@@ -63,8 +67,21 @@ def retry_builder(
         # `before_sleep_log` warnings name the real call site instead of
         # `wrapped_func`. Final metadata is correct either way (tenacity
         # applies `functools.wraps` to whatever it wraps).
+        # A refused destination stays refused, so it is never retried. A
+        # name that does not resolve may resolve on a later try.
+        retryable = retry_if_exception_type(exceptions) & retry_if_exception(
+            lambda error: (
+                not isinstance(error, SSRFException)
+                or isinstance(error, HostnameResolutionError)
+            )
+        )
+
         @tenacity_retry(
-            retry=retry_if_exception_type(exceptions),
+            retry=(
+                retryable & retry_if_exception(retry_if)
+                if retry_if is not None
+                else retryable
+            ),
             wait=wait,
             stop=stop,
             before_sleep=before_sleep_log(cast(Logger, logger), logging.WARNING)
@@ -94,6 +111,7 @@ def request_with_retries(
     delay: float = 1,
     backoff: float = 2,
     log_request_data: bool = False,
+    retry_if: Callable[[BaseException], bool] | None = None,
 ) -> requests.Response:
     # jitter=0 + max_delay=None preserves the exact wait curve this function
     # had on the legacy `retry` package: delay * backoff**n, uncapped
@@ -104,6 +122,7 @@ def request_with_retries(
         backoff=backoff,
         jitter=0,
         log_errors=False,
+        retry_if=retry_if,
     )
     def _make_request() -> requests.Response:
         try:

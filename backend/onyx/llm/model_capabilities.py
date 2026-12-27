@@ -16,7 +16,7 @@ import re
 import threading
 import time
 from collections.abc import Sequence
-from enum import Enum
+from enum import Enum, StrEnum
 from functools import lru_cache
 from typing import Any
 
@@ -25,8 +25,16 @@ from onyx.configs.model_configs import (
     GEN_AI_MODEL_FALLBACK_MAX_TOKENS,
     GEN_AI_NUM_RESERVED_OUTPUT_TOKENS,
 )
-from onyx.llm.api_surfaces import OPENAI_COMPATIBLE_SURFACES, LlmApiSurface
+from onyx.llm.api_surfaces import (
+    OPENAI_COMPATIBLE_SURFACES,
+    LlmApiSurface,
+    is_claude_name,
+    resolve_api_surface,
+    resolve_serving_provider,
+    uses_anthropic_messages_route,
+)
 from onyx.llm.constants import BEDROCK_MODEL_TOKEN_LIMITS, LlmProviderNames
+from onyx.llm.model_catalog import CHAT_MODES
 from onyx.llm.models import ReasoningEffort
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import get_current_tenant_id
@@ -74,6 +82,50 @@ def get_model_map() -> dict:
     return starting_map
 
 
+def model_requires_auto_tool_choice(model_names: Sequence[str]) -> bool:
+    """Qwen and GLM deployments can reject explicit tool-choice constraints."""
+    return any(
+        family in name.lower() for name in model_names for family in ("qwen", "glm")
+    )
+
+
+PROVIDERS_WITHOUT_NONE_TOOL_CHOICE = frozenset(
+    {
+        LlmProviderNames.BEDROCK,
+        LlmProviderNames.BEDROCK_CONVERSE,
+        LlmProviderNames.OLLAMA,
+        LlmProviderNames.OLLAMA_CHAT,
+    }
+)
+
+
+def model_supports_none_tool_choice(provider: str, model_names: Sequence[str]) -> bool:
+    """Whether a request can keep its tools and forbid calls with tool choice NONE."""
+    return provider not in PROVIDERS_WITHOUT_NONE_TOOL_CHOICE and not (
+        model_requires_auto_tool_choice(model_names)
+    )
+
+
+class ToolFamily(StrEnum):
+    """The tool shapes that a model gets: Claude models get the names and
+    arguments they are trained on, all other models the OpenAI ones. Each
+    shape names the same operations (LLMConfig.tool_family)."""
+
+    CLAUDE = "claude"
+    OPENAI = "openai"
+
+
+def is_claude_model(model_names: Sequence[str]) -> bool:
+    """True when any name of the model (model_identity_names) names Claude,
+    whatever the provider or gateway (Bedrock, Vertex, a custom alias)."""
+    return any(is_claude_name(name) for name in model_names)
+
+
+def model_prefers_auto_tool_choice(model_names: Sequence[str]) -> bool:
+    """Keep reasoning enabled on Claude and avoid unsupported forced choices."""
+    return model_requires_auto_tool_choice(model_names) or is_claude_model(model_names)
+
+
 def _strip_extra_provider_from_model_name(model_name: str) -> str:
     return model_name.split("/")[1] if "/" in model_name else model_name
 
@@ -94,14 +146,10 @@ def find_model_obj(
     model_names = [
         model_name,
         _strip_extra_provider_from_model_name(model_name),
-        # Remove leading extra provider. Usually for cases where user has a
-        # customer model proxy which appends another prefix
-        # remove :XXXX from the end, if present. Needed for ollama.
         _strip_colon_from_model_name(model_name),
         _strip_colon_from_model_name(stripped_model_name),
     ]
 
-    # Filter out None values and deduplicate model names
     filtered_model_names = [name for name in model_names if name]
 
     # Remote first: the provider's catalog file on main is fresher than the
@@ -137,13 +185,10 @@ def find_model_obj(
 
 # litellm modes that are chat-shaped for token-budget purposes; mirrors the
 # sync script's classification (image/embedding/audio modes stay excluded).
-_CHAT_MODES = {"chat", "responses", "completion"}
-
-
 def _is_chat_entry(model_obj: dict) -> bool:
     """Budget lookups must not land on non-chat entries — a bare-name scan can
     resolve e.g. a custom deployment named like an image/embedding model."""
-    return (model_obj.get("mode") or "chat") in _CHAT_MODES
+    return (model_obj.get("mode") or "chat") in CHAT_MODES
 
 
 def llm_max_input_tokens(
@@ -209,7 +254,6 @@ def get_llm_max_output_tokens(
     if max_output_tokens is not None:
         return max_output_tokens
 
-    # Fallback to a fraction of max_tokens if max_output_tokens is not specified
     max_tokens = model_obj.get("max_tokens")
     if max_tokens is not None:
         return int(max_tokens * 0.1)
@@ -244,6 +288,23 @@ def get_max_input_tokens(
     return input_toks
 
 
+def configured_model_max_input_tokens(
+    model_provider: str,
+    model_name: str,
+    deployment_name: str | None,
+    base_model: str | None,
+) -> int:
+    """The catalog context window of a provider row's model, for the model
+    that serves its requests (model_identity_names) under the provider that
+    serves it (resolve_serving_provider)."""
+    return get_max_input_tokens(
+        model_name=model_identity_names(model_name, deployment_name, base_model)[0],
+        model_provider=resolve_serving_provider(
+            model_provider, model_name, deployment_name, base_model
+        ),
+    )
+
+
 def get_bedrock_token_limit(model_id: str) -> int:
     """Look up token limit for a Bedrock model.
 
@@ -258,14 +319,10 @@ def get_bedrock_token_limit(model_id: str) -> int:
     """
     model_id_lower = model_id.lower()
 
-    # 1. Try to parse context length from model ID suffix
-    # Format: "model-name:version:NNNk" where NNN is the context length in thousands
-    # Examples: ":200k", ":128k", ":1000k", ":8k", ":4k"
     context_match = re.search(r":(\d+)k\b", model_id_lower)
     if context_match:
         return int(context_match.group(1)) * 1000
 
-    # 2. Check the model catalog
     try:
         model_map = get_model_map()
         # Try with bedrock/ prefix first, then without
@@ -288,7 +345,6 @@ def get_bedrock_token_limit(model_id: str) -> int:
         if pattern in model_id_lower:
             return limit
 
-    # 4. Default fallback
     return GEN_AI_MODEL_FALLBACK_MAX_TOKENS
 
 
@@ -396,7 +452,6 @@ def model_is_reasoning_model(model_name: str, model_provider: str) -> bool:
                 model_provider,
             )
 
-        # Fallback for newer models missing from the local model map
         full_model_name = (
             f"{model_provider}/{model_name}"
             if model_provider not in model_name
@@ -434,8 +489,7 @@ def openai_model_rejects_reasoning_effort(model_name: str) -> bool:
 # must reach them as an explicit "none".
 def openai_model_supports_reasoning_none(model_name: str) -> bool:
     """Name-only, like `openai_model_rejects_reasoning_effort`: the names are
-    OpenAI's wherever they're hosted. Reads LiteLLM's per-model flag, which
-    is false for gpt-5, gpt-5-mini, the pro and chat variants and GPT-6."""
+    OpenAI's wherever they're hosted. Reads LiteLLM's per-model flag."""
     base_model_name = model_name.lower().split("/")[-1].removeprefix("openai.")
     try:
         model_map = get_model_map()
@@ -448,8 +502,6 @@ def openai_model_supports_reasoning_none(model_name: str) -> bool:
         return False
 
 
-# Providers that reach OpenAI models over OpenAI's own API shapes: a registry
-# model takes the responses bridge there, anything else chat completions.
 OPENAI_API_PROVIDERS = frozenset(
     {LlmProviderNames.OPENAI, LlmProviderNames.LITELLM_PROXY, LlmProviderNames.AZURE}
 )
@@ -479,8 +531,6 @@ def is_true_openai_model(model_provider: str, model_name: str) -> bool:
         return model_map[model_name].get("litellm_provider") == LlmProviderNames.OPENAI
 
     try:
-        # Check if any model exists in the catalog under the openai provider.
-        # If it's registered as "openai/model-name", it's a real OpenAI model
         if f"{LlmProviderNames.OPENAI}/{model_name}" in model_map:
             return True
 
@@ -501,6 +551,47 @@ def is_true_openai_model(model_provider: str, model_name: str) -> bool:
             model_name,
         )
         return False
+
+
+# Gemini reads the images inside a function response from this version on.
+# Gemini 2.x takes the request but does not see them.
+_GEMINI_TOOL_RESULT_IMAGES_MIN_VERSION = (3, 0)
+
+
+def tool_results_take_images(
+    model_provider: str,
+    model_name: str,
+    deployment_name: str | None,
+    custom_config: dict[str, str] | None,
+) -> bool:
+    """True when the request route and the model take images inside a tool
+    result. Follows the routing of `LitellmLLM._completion`: the responses
+    bridge serves a true OpenAI model on OpenAI, Azure or a LiteLLM proxy, and
+    a gateway set to the Responses surface. OpenAI Chat Completions takes only
+    text in a tool message. On Bedrock Converse, Claude and Nova take an image
+    in a tool result; Mistral Pixtral rejects it ("doesn't support the image
+    field for user messages"). On Vertex AI, Claude takes the Anthropic
+    Messages format, and Gemini sees images in a function response only from
+    Gemini 3."""
+    names = model_identity_names(model_name, deployment_name)
+    surface = resolve_api_surface(model_provider, custom_config)
+    if surface is LlmApiSurface.OPENAI_RESPONSES or uses_anthropic_messages_route(
+        model_provider, custom_config, deployment_name or model_name
+    ):
+        return True
+    if surface is not None:
+        return False
+    if model_provider == LlmProviderNames.ANTHROPIC:
+        return True
+    if model_provider in (LlmProviderNames.BEDROCK, LlmProviderNames.BEDROCK_CONVERSE):
+        return is_claude_model(names) or any("nova-" in n.lower() for n in names)
+    if model_provider == LlmProviderNames.VERTEX_AI:
+        return is_claude_model(names) or any(
+            (version := parse_gemini_version(n.lower().split("/")[-1])) is not None
+            and version >= _GEMINI_TOOL_RESULT_IMAGES_MIN_VERSION
+            for n in names
+        )
+    return any(is_true_openai_model(model_provider, name) for name in names)
 
 
 def is_openai_registry_model_name(model_name: str) -> bool:
@@ -540,7 +631,7 @@ _OPENAI_CHAT_TOOLS_REQUIRE_REASONING_NONE_MIN_VERSION = (5, 4)
 
 # Tolerates vendor prefixes ("openai.gpt-5.6-sol") and alias suffixes
 # ("gpt-5.6-sol-01-ptu") so gateway and Azure deployment names match, while the
-# boundary keeps "chatgpt-4o-latest" out.
+# boundary keeps "chatgpt-6-luna" out.
 _OPENAI_GPT_VERSION_PATTERN = re.compile(r"(?:^|[^a-z0-9])gpt-(\d+)(?:\.(\d+))?")
 
 
@@ -567,13 +658,22 @@ def openai_chat_tools_require_reasoning_none(model_name: str) -> bool:
     )
 
 
-# ---------------------------------------------------------------------------
-# Reasoning effort
-# ---------------------------------------------------------------------------
+# Bedrock's Converse rejects temperature at any value for GPT-5+
+# ("us.openai.gpt-6-sol") and takes their effort as reasoning.effort.
+_BEDROCK_OPENAI_GPT_MIN_VERSION = (5, 0)
 
-# Named tiers spanning Claude's naming schemes, including the Claude 5 line whose
-# version digit can precede or follow the tier ("claude-sonnet-5" vs
-# "claude-5-sonnet").
+
+def bedrock_hosts_openai_gpt(model_provider: str, model_name: str) -> bool:
+    """GPT-5 and later served by Bedrock. gpt-oss has no version and is excluded."""
+    version = parse_openai_gpt_version(model_name)
+    return (
+        model_provider in (LlmProviderNames.BEDROCK, LlmProviderNames.BEDROCK_CONVERSE)
+        and "openai.gpt-" in model_name.lower()
+        and version is not None
+        and version >= _BEDROCK_OPENAI_GPT_MIN_VERSION
+    )
+
+
 _ANTHROPIC_MODEL_TIERS = ("opus", "sonnet", "haiku", "fable", "mythos")
 _ANTHROPIC_VERSION_PATTERN = r"\d+(?:[.-]\d+)?"
 
@@ -587,9 +687,23 @@ _ANTHROPIC_ADAPTIVE_THINKING_MIN_VERSION = (4, 7)
 # the litellm registry doesn't recognize the string.
 _ANTHROPIC_THINKING_MIN_VERSION = (3, 7)
 
-# Tiers that always think. They answer thinking.type=disabled with a 400, so
-# "off" is not a level they can be asked for.
 _ANTHROPIC_ALWAYS_THINKING_TIERS = ("fable", "mythos")
+
+# Fine-grained tool streaming (`eager_input_streaming`) lists Claude 4.6 and
+# later; older deployments can reject the field.
+_ANTHROPIC_EAGER_INPUT_STREAMING_MIN_VERSION = (4, 6)
+
+_ANTHROPIC_OPUS_ALWAYS_THINKING_MIN_VERSION = (5, 5)
+
+_ANTHROPIC_SONNET_BETWEEN_TOOLS_MIN_VERSION = (5, 5)
+
+_ANTHROPIC_THINKING_BINDING_MIN_VERSION = {
+    "fable": (5, 1),
+    "mythos": (5, 1),
+    "opus": (5, 5),
+    "sonnet": (5, 5),
+    "haiku": (5, 5),
+}
 
 
 def _normalize_anthropic_name(model_name: str) -> str | None:
@@ -633,7 +747,6 @@ def parse_anthropic_model_version(model_name: str) -> tuple[int, int] | None:
 
     tier = _anthropic_tier(model_name)
     if tier is not None:
-        # The version can sit on either side of the tier depending on scheme.
         match = re.search(
             rf"{tier}[.-]?({_ANTHROPIC_VERSION_PATTERN})", name
         ) or re.search(rf"({_ANTHROPIC_VERSION_PATTERN})[.-]?{tier}", name)
@@ -665,22 +778,70 @@ def anthropic_supports_thinking(model_name: str) -> bool:
     return _anthropic_meets_version(model_name, _ANTHROPIC_THINKING_MIN_VERSION)
 
 
-def anthropic_identity_is_always_thinking(model_names: Sequence[str]) -> bool:
-    """The deployment alias, listed last by model_identity_names, is what
-    reaches the provider, so it decides whenever it names a Claude version."""
+def _deciding_claude_name(model_names: Sequence[str]) -> str | None:
+    """The Claude name whose capabilities apply. The deployment alias, listed
+    last by model_identity_names, is what reaches the provider, so it wins
+    when it parses as Claude. None when nothing does."""
     claude_names = [
         name for name in model_names if parse_anthropic_model_version(name) is not None
     ]
-    return bool(claude_names) and anthropic_thinking_is_always_on(claude_names[-1])
+    return claude_names[-1] if claude_names else None
+
+
+def anthropic_identity_is_always_thinking(model_names: Sequence[str]) -> bool:
+    name = _deciding_claude_name(model_names)
+    return name is not None and anthropic_thinking_is_always_on(name)
+
+
+def anthropic_identity_streams_tool_input_eagerly(model_names: Sequence[str]) -> bool:
+    name = _deciding_claude_name(model_names)
+    return name is not None and _anthropic_meets_version(
+        name, _ANTHROPIC_EAGER_INPUT_STREAMING_MIN_VERSION
+    )
+
+
+def anthropic_identity_turns_thinking_off_between_tools(
+    model_names: Sequence[str],
+) -> bool:
+    name = _deciding_claude_name(model_names)
+    return name is not None and anthropic_turns_thinking_off_between_tools(name)
 
 
 def anthropic_thinking_is_always_on(model_name: str) -> bool:
-    """True for the tiers that reason no matter what. Adaptive thinking is
+    """True for the models that reason no matter what. Adaptive thinking is
     checked first so a tier word elsewhere ("fable-writer-v2") can't match."""
-    return (
-        anthropic_uses_adaptive_thinking(model_name)
-        and _anthropic_tier(model_name) in _ANTHROPIC_ALWAYS_THINKING_TIERS
+    if not anthropic_uses_adaptive_thinking(model_name):
+        return False
+    tier: str | None = _anthropic_tier(model_name)
+    return tier in _ANTHROPIC_ALWAYS_THINKING_TIERS or (
+        tier == "opus"
+        and _anthropic_meets_version(
+            model_name, _ANTHROPIC_OPUS_ALWAYS_THINKING_MIN_VERSION
+        )
     )
+
+
+def anthropic_turns_thinking_off_between_tools(model_name: str) -> bool:
+    """True where off is spelled thinking.type=between_tools: the model rejects
+    disabled, and between_tools is the lowest setting it accepts."""
+    return _anthropic_tier(model_name) == "sonnet" and _anthropic_meets_version(
+        model_name, _ANTHROPIC_SONNET_BETWEEN_TOOLS_MIN_VERSION
+    )
+
+
+def anthropic_binds_thinking_to_conversation(model_name: str) -> bool:
+    """True for the models whose thinking block is valid only while the system
+    prompt, the tools and every message before it are unchanged."""
+    tier = _anthropic_tier(model_name)
+    min_version = _ANTHROPIC_THINKING_BINDING_MIN_VERSION.get(tier or "")
+    return min_version is not None and _anthropic_meets_version(model_name, min_version)
+
+
+def anthropic_identity_binds_thinking_to_conversation(
+    model_names: Sequence[str],
+) -> bool:
+    name = _deciding_claude_name(model_names)
+    return name is not None and anthropic_binds_thinking_to_conversation(name)
 
 
 def anthropic_omits_sampling_params(model_name: str) -> bool:
@@ -709,24 +870,45 @@ def gemini_lowest_thinking_level_is_low(model_name: str) -> bool:
     return version is not None and version >= _GEMINI_FLASH_NO_MINIMAL_MIN_VERSION
 
 
-def model_identity_names(model_name: str, deployment_name: str | None) -> list[str]:
-    """Every string that could carry a model's identity: model_name, plus a
+# OpenRouter lists reasoning as mandatory from GLM 5.3, with "low" as the lowest
+# effort, and rejects effort "none".
+_GLM_ALWAYS_REASONING_MIN_VERSION = (5, 3)
+
+_GLM_VERSION_PATTERN = re.compile(r"(?:^|[^a-z0-9])glm-(\d+)(?:[.-](\d{1,2})(?!\d))?")
+
+
+def parse_glm_version(model_name: str) -> tuple[int, int] | None:
+    match = _GLM_VERSION_PATTERN.search(model_name.lower())
+    if match is None:
+        return None
+    return (int(match.group(1)), int(match.group(2) or 0))
+
+
+def glm_lowest_reasoning_level_is_low(model_name: str) -> bool:
+    version = parse_glm_version(model_name)
+    return version is not None and version >= _GLM_ALWAYS_REASONING_MIN_VERSION
+
+
+def model_identity_names(
+    model_name: str, deployment_name: str | None, base_model: str | None = None
+) -> list[str]:
+    """Every string that could carry a model's identity: the model behind an
+    aliased deployment (`base_model`) alone when set; else model_name, plus a
     custom provider's deployment alias when set (e.g. Azure AI Foundry, where
-    the alias is the string actually sent to LiteLLM)."""
-    return [name for name in (model_name, deployment_name) if name]
+    the alias is the string actually sent to LiteLLM). A provider-level
+    deployment receives every request, so it overrides a model's base_model.
+    Never empty: an unnamed model yields its model_name."""
+    if base_model and not deployment_name:
+        return [base_model]
+    return [name for name in (model_name, deployment_name) if name] or [model_name]
 
 
 class ReasoningParamStyle(str, Enum):
     """The shape of the reasoning parameters a model accepts."""
 
-    # reasoning={"effort": ..., "summary": "auto"} — OpenAI's own wire format,
-    # and the one OpenAI-shaped gateways translate from.
     OPENAI = "openai"
-    # thinking={"type": "adaptive"} + output_config={"effort": ...}
     ANTHROPIC_ADAPTIVE = "anthropic_adaptive"
-    # thinking={"type": "enabled", "budget_tokens": ...}
     ANTHROPIC_BUDGET = "anthropic_budget"
-    # reasoning_effort=..., mapped per provider by LiteLLM.
     LITELLM_EFFORT = "litellm_effort"
 
 
@@ -742,7 +924,7 @@ def resolve_reasoning_param_style(
     model.
     """
     openai_compatible_surface = api_surface in OPENAI_COMPATIBLE_SURFACES
-    is_claude_model = any("claude" in name.lower() for name in model_names)
+    is_claude = is_claude_model(model_names)
 
     # An OpenAI model reached over OpenAI's own API, and one reached through a
     # gateway that speaks OpenAI, take the same parameters. So does Claude
@@ -752,15 +934,17 @@ def resolve_reasoning_param_style(
     if any(is_true_openai_model(model_provider, name) for name in model_names):
         return ReasoningParamStyle.OPENAI
     if openai_compatible_surface and (
-        is_claude_model
-        or any(is_openai_registry_model_name(name) for name in model_names)
+        is_claude or any(is_openai_registry_model_name(name) for name in model_names)
     ):
         return ReasoningParamStyle.OPENAI
 
-    if is_claude_model:
+    if is_claude:
         if any(anthropic_uses_adaptive_thinking(name) for name in model_names):
             return ReasoningParamStyle.ANTHROPIC_ADAPTIVE
         return ReasoningParamStyle.ANTHROPIC_BUDGET
+
+    if any(bedrock_hosts_openai_gpt(model_provider, name) for name in model_names):
+        return ReasoningParamStyle.OPENAI
 
     return ReasoningParamStyle.LITELLM_EFFORT
 
@@ -803,7 +987,9 @@ def supported_reasoning_efforts(
     # A model that always thinks honors no off on any route, gateway included,
     # so offering the level would promise a saving that never arrives.
     always_thinking = anthropic_identity_is_always_thinking(model_names) or any(
-        gemini_lowest_thinking_level_is_low(name) for name in model_names
+        gemini_lowest_thinking_level_is_low(name)
+        or glm_lowest_reasoning_level_is_low(name)
+        for name in model_names
     )
     efforts = [] if always_thinking else [ReasoningEffort.OFF]
     efforts += [ReasoningEffort.LOW, ReasoningEffort.MEDIUM, ReasoningEffort.HIGH]
@@ -813,7 +999,7 @@ def supported_reasoning_efforts(
 
 
 def model_needs_formatting_reenabled(
-    model_name: str, deployment_name: str | None = None
+    model_name: str, deployment_name: str | None = None, base_model: str | None = None
 ) -> bool:
     # See https://simonwillison.net/tags/markdown/ for context on why this is needed
     # for OpenAI reasoning models to have correct markdown generation
@@ -831,5 +1017,5 @@ def model_needs_formatting_reenabled(
 
     return any(
         re.search(pattern, name)
-        for name in model_identity_names(model_name, deployment_name)
+        for name in model_identity_names(model_name, deployment_name, base_model)
     )

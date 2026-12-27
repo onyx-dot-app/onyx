@@ -34,7 +34,6 @@ is below the minimum required.`,
 			}
 			fmt.Fprintf(ios.Out, "Server:  %s\n", cfg.ServerURL)
 
-			// Test connection
 			client := api.NewClient(cfg)
 			if err := client.TestConnection(cmd.Context()); err != nil {
 				return apiErrorToExit(err, "connection check failed")

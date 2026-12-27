@@ -11,7 +11,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/onyx-dot-app/onyx/tools/ods/internal/docker"
+	"github.com/onyx-dot-app/onyx/tools/ods/internal/devstack"
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/gittest"
 )
 
@@ -28,8 +28,6 @@ func composeFakeBin(t *testing.T) string {
 	return bin
 }
 
-// composeFakeTool writes an executable script called name into bin. The script
-// appends its argv as one line to <bin>/<name>.calls and then runs body.
 func composeFakeTool(t *testing.T, bin, name, body string) {
 	t.Helper()
 	script := "#!/bin/sh\necho \"$*\" >> \"" + filepath.Join(bin, name+".calls") + "\"\n" + body + "\n"
@@ -57,8 +55,9 @@ func composeCalls(t *testing.T, bin, name string) []string {
 // it the working directory, and returns its root as git reports it.
 func composeRepo(t *testing.T) string {
 	t.Helper()
-	docker.SetProjectFlags("")
-	t.Cleanup(func() { docker.SetProjectFlags("") })
+	project, isolated := rootProject, rootIsolated
+	rootProject, rootIsolated = "", false
+	t.Cleanup(func() { rootProject, rootIsolated = project, isolated })
 
 	// Keep git away from the developer's config (for example commit signing).
 	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(t.TempDir(), "gitconfig"))
@@ -81,11 +80,16 @@ func composeRepo(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	stack, err := devstack.Open(resolved, "ods-proj", devstack.Shared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := stack.WriteState(&devstack.State{Phase: devstack.PhaseStopped}); err != nil {
+		t.Fatal(err)
+	}
 	return resolved
 }
 
-// composeNoRepo makes a directory outside any git repository the working
-// directory.
 func composeNoRepo(t *testing.T) {
 	t.Helper()
 	dir := t.TempDir()
@@ -115,9 +119,6 @@ func composeCaptureLog(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
-// composeCapture replaces *stream (os.Stdout or os.Stderr) with a pipe while fn
-// runs and returns what fn wrote to it. The stream is restored even when fn
-// fails the test.
 func composeCapture(t *testing.T, stream **os.File, fn func()) string {
 	t.Helper()
 	r, w, err := os.Pipe()

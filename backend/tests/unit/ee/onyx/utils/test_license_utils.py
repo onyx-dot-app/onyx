@@ -112,7 +112,6 @@ class TestVerifyLicenseSignature:
             plan_type=PlanType.MONTHLY,
         )
 
-        # Create valid signature
         payload_json = json.dumps(payload.model_dump(mode="json"), sort_keys=True)
         signature = private_key.sign(
             payload_json.encode(),
@@ -123,7 +122,6 @@ class TestVerifyLicenseSignature:
             hashes.SHA256(),
         )
 
-        # Tamper with the payload (change seats)
         tampered_payload = payload.model_dump(mode="json")
         tampered_payload["seats"] = 1000  # Changed!
 

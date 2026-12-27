@@ -1,0 +1,32 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noFallthroughCasesInSwitch": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowJs": true,
+    "checkJs": false,
+    "resolveJsonModule": true,
+    "types": ["vite/client", "chrome"],
+    "baseUrl": ".",
+    "paths": {
+      "@opal/*": ["../../web/lib/opal/src/*"],
+      "@/*": ["./src/ui/*"],
+      "react": ["../../web/node_modules/@types/react"],
+      "react/*": ["../../web/node_modules/@types/react/*"],
+      "react-dom": ["../../web/node_modules/@types/react-dom"],
+      "react-dom/*": ["../../web/node_modules/@types/react-dom/*"],
+      "@radix-ui/react-tooltip": [
+        "../../web/node_modules/@radix-ui/react-tooltip"
+      ]
+    }
+  },
+  "include": ["src/ui", "vite.config.ts"]
+}

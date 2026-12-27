@@ -217,6 +217,7 @@ def test_persisted_nodes_survive_source_wide_orphan_cleanup(
         credential_id=cc_pair.credential_id,
         is_connector_public=False,
         commit=True,
+        new_parent_backfill=None,
     )
 
     deleted_raw_ids, _reparented = cleanup_unowned_hierarchy_nodes(

@@ -177,10 +177,14 @@ def test_state_builder_reads_the_pair(
     enable_ee: None,  # noqa: ARG001
 ) -> None:
     slack_pair.access_type = AccessType.PRIVATE
+    # The rows' foreign key needs the pair's new access type stored first.
+    db_session.flush()
     for group in reversed(groups):
         db_session.add(
             UserGroup__CCPairDataAccess(
-                cc_pair_id=slack_pair.id, user_group_id=group.id
+                cc_pair_id=slack_pair.id,
+                user_group_id=group.id,
+                access_type=slack_pair.access_type,
             )
         )
     db_session.commit()
@@ -279,9 +283,13 @@ def test_group_only_edit_skips_validation(
     enable_ee: None,  # noqa: ARG001
 ) -> None:
     slack_pair.access_type = AccessType.PRIVATE
+    # The row's foreign key needs the pair's new access type stored first.
+    db_session.flush()
     db_session.add(
         UserGroup__CCPairDataAccess(
-            cc_pair_id=slack_pair.id, user_group_id=groups[0].id
+            cc_pair_id=slack_pair.id,
+            user_group_id=groups[0].id,
+            access_type=slack_pair.access_type,
         )
     )
     db_session.commit()
@@ -494,7 +502,6 @@ def test_stored_plan_is_scoped_to_its_pair_and_base_state(
     assert load_edit_plan(stored.plan_id, slack_pair.id + 1) is None
     assert load_edit_plan(uuid4(), slack_pair.id) is None
 
-    # A rename is not part of the base state.
     slack_pair.name = "renamed"
     db_session.commit()
     ensure_base_state_matches(

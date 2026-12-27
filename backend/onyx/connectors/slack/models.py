@@ -1,6 +1,9 @@
 from typing import NotRequired
 
+from pydantic import BaseModel
 from typing_extensions import TypedDict
+
+from onyx.connectors.models import CheckRowText
 
 
 class ChannelTopicPurposeType(TypedDict):
@@ -84,15 +87,34 @@ class MessageType(TypedDict):
     text: str
     ts: str
     attachments: NotRequired[list[AttachmentType]]
-    # Bot-related fields
     bot_id: NotRequired[str]
     app_id: NotRequired[str]
     bot_profile: NotRequired[BotProfileType]
-    # Message threading
     thread_ts: NotRequired[str]
-    # Message subtype (for filtering certain message types)
     subtype: NotRequired[str]
 
 
-# list of messages in a thread
 ThreadType = list[MessageType]
+
+
+class Rejection(BaseModel):
+    message: str
+    row: CheckRowText
+
+
+class GridTeam(BaseModel):
+    id: str
+    name: str | None
+
+
+class HistoryRows(BaseModel):
+    history_denied: str
+    history_denied_row: CheckRowText
+    replies_denied: str
+    replies_denied_row: CheckRowText
+
+
+class ChannelPattern(BaseModel):
+    pattern: str
+    label: str
+    line: str

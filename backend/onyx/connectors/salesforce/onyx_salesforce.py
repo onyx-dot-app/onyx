@@ -32,7 +32,6 @@ from onyx.utils.retry_wrapper import retry_builder
 
 logger = setup_logger()
 
-# Reopen pooled GET connections closed during long local CSV processing.
 _SF_RETRY_TOTAL = 5
 _SF_RETRY_BACKOFF_FACTOR = 1.0
 _SF_RETRY_STATUS_FORCELIST = (500, 502, 503, 504)
@@ -69,7 +68,6 @@ def _queryable_fields(fields: list[dict[str, Any]]) -> set[str]:
     field_names_to_remove: set[str] = set()
     for field in fields:
         if compound_field_name := field.get("compoundFieldName"):
-            # We do want to get name fields even if they are compound
             if not field.get("nameField"):
                 field_names_to_remove.add(compound_field_name)
 
@@ -273,7 +271,6 @@ class OnyxSalesforce(Salesforce):
         for query in get_object_by_id_queries(object_id, object_type, queryable_fields):
             result = self.safe_query(query)
             if not result["records"]:
-                # no rows means the record was deleted or is not visible to this user
                 return None
 
             record.update(
@@ -293,7 +290,6 @@ class OnyxSalesforce(Salesforce):
         chunks_seen: dict[str, int] = {}
         ids_by_relationship: dict[str, list[str]] = {}
 
-        # Attachments hold binary content, skip them
         relationships = [r for r in child_relationships if r != "Attachments"]
         plan = plan_child_queries(
             object_id, sf_type, relationships, relationships_to_fields
@@ -344,7 +340,6 @@ class OnyxSalesforce(Salesforce):
                     continue
 
                 key = f"{child_record_key}:{child_record_id}"
-                # field chunks of one relationship merge into one record
                 child_records.setdefault(key, {}).update(child_record)
                 chunks_seen[key] = chunks_seen.get(key, 0) + 1
                 merged.append((child_record_key, child_record_id))

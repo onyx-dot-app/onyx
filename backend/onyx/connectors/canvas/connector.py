@@ -1,4 +1,6 @@
+import re
 import time
+from collections.abc import Generator
 from datetime import datetime, timezone
 from enum import StrEnum
 from typing import Any, NoReturn, cast
@@ -15,7 +17,7 @@ from onyx.connectors.canvas.access import (
     get_assignment_permissions,
     get_page_permissions,
 )
-from onyx.connectors.canvas.client import CanvasApiClient
+from onyx.connectors.canvas.client import CanvasApiClient, CanvasUnsafeUrlError
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
     CredentialExpiredError,
@@ -26,6 +28,7 @@ from onyx.connectors.interfaces import (
     CheckpointedConnectorWithPermSync,
     CheckpointOutput,
     GenerateSlimDocumentOutput,
+    Resolver,
     SecondsSinceUnixEpoch,
     SlimConnectorWithPermSync,
 )
@@ -51,6 +54,8 @@ logger = setup_logger()
 
 _SLIM_DOC_SYNC_LABEL = "canvas_retrieve_all_slim_docs_perm_sync"
 _ACTIVE_ENROLLMENT_STATES = {"active", "invited"}
+# Matches the ids the crawl writes: canvas-<page|assignment|announcement>-<course id>-<object id>
+_DOC_ID_PATTERN = re.compile(r"^canvas-(page|assignment|announcement)-(\d+)-(\d+)$")
 
 
 CANVAS_COURSE_GROUP_ID_PREFIX = "canvas-course"
@@ -168,6 +173,35 @@ def _format_stage_params(
             value.format(course_id=course_id) if isinstance(value, str) else value
         )
     return formatted_params
+
+
+_EXCLUDED_WORKFLOW_STATES = {"unpublished", "deleted", "post_delayed"}
+
+
+def _listing_exclusion_reason(
+    stage: CanvasStage, payload: dict[str, Any]
+) -> str | None:
+    """Return why the crawl listing (`_STAGE_CONFIG` filters plus the
+    `_process_items` checks) would leave this single-item payload out, or None
+    if it would include it. Time-window checks are not applied."""
+    if not payload.get("published"):
+        return "not published"
+    if payload.get("workflow_state") in _EXCLUDED_WORKFLOW_STATES:
+        return f"workflow_state is {payload.get('workflow_state')}"
+    if stage != CanvasStage.ANNOUNCEMENTS:
+        return None
+
+    # Mirrors `active_only=true`: published and not scheduled for later.
+    if not payload.get("is_announcement"):
+        return "discussion topic is not an announcement"
+    delayed_post_at = payload.get("delayed_post_at")
+    if delayed_post_at and _parse_canvas_dt(delayed_post_at) > datetime.now(
+        timezone.utc
+    ):
+        return "post is delayed"
+    if not payload.get("posted_at"):
+        return "not posted"
+    return None
 
 
 class CanvasCourse(BaseModel):
@@ -342,11 +376,14 @@ class CanvasConnectorCheckpoint(ConnectorCheckpoint):
             self.advance_course()
 
 
+CanvasItem = CanvasPage | CanvasAssignment | CanvasAnnouncement
+
+
 class CanvasConnector(
     CheckpointedConnectorWithPermSync[CanvasConnectorCheckpoint],
     SlimConnectorWithPermSync,
+    Resolver,
 ):
-    # The slim listings of pages and assignments ignore `start`.
     slim_listing_honors_indexing_start = False
 
     def __init__(
@@ -478,7 +515,6 @@ class CanvasConnector(
             text_parts.append(body_text)
 
         doc_updated_at = _parse_canvas_dt(page.updated_at) if page.updated_at else None
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at = _parse_canvas_dt(page.created_at) if page.created_at else None
 
         document = self._build_document(
@@ -510,7 +546,6 @@ class CanvasConnector(
         doc_updated_at = (
             _parse_canvas_dt(assignment.updated_at) if assignment.updated_at else None
         )
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at = (
             _parse_canvas_dt(assignment.created_at) if assignment.created_at else None
         )
@@ -541,7 +576,6 @@ class CanvasConnector(
         doc_updated_at = (
             _parse_canvas_dt(announcement.posted_at) if announcement.posted_at else None
         )
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at = (
             _parse_canvas_dt(announcement.created_at)
             if announcement.created_at
@@ -593,8 +627,6 @@ class CanvasConnector(
         caller (_load_from_checkpoint).
         """
         if next_url:
-            # Resuming mid-pagination: the next_url from Canvas's
-            # Link header already contains endpoint + query params.
             response, result_next_url = self.canvas_client.get(full_url=next_url)
         else:
             # First request for this stage: build from endpoint + params.
@@ -634,17 +666,8 @@ class CanvasConnector(
                         if _parse_canvas_dt(page.updated_at).timestamp() <= start:
                             early_exit = True
                             break
-                        # ts > end: page is newer than our window, skip it
                         continue
-                    doc = self._convert_page_to_document(page)
-                    results.append(
-                        self._maybe_attach_permissions(
-                            doc=doc,
-                            course_id=course_id,
-                            include_permissions=include_permissions,
-                            item=page,
-                        )
-                    )
+                    results.append(self._item_to_document(page, include_permissions))
 
                 elif stage == CanvasStage.ASSIGNMENTS:
                     assignment = CanvasAssignment.from_api(item, course_id=course_id)
@@ -652,14 +675,8 @@ class CanvasConnector(
                         assignment.updated_at, start, end
                     ):
                         continue
-                    doc = self._convert_assignment_to_document(assignment)
                     results.append(
-                        self._maybe_attach_permissions(
-                            doc=doc,
-                            course_id=course_id,
-                            include_permissions=include_permissions,
-                            item=assignment,
-                        )
+                        self._item_to_document(assignment, include_permissions)
                     )
 
                 elif stage == CanvasStage.ANNOUNCEMENTS:
@@ -675,14 +692,8 @@ class CanvasConnector(
                         continue
                     if not _in_time_window(announcement.posted_at, start, end):
                         continue
-                    doc = self._convert_announcement_to_document(announcement)
                     results.append(
-                        self._maybe_attach_permissions(
-                            doc=doc,
-                            course_id=course_id,
-                            include_permissions=include_permissions,
-                            item=announcement,
-                        )
+                        self._item_to_document(announcement, include_permissions)
                     )
 
             except Exception as e:
@@ -710,7 +721,7 @@ class CanvasConnector(
     def _get_item_permissions(
         self,
         course_id: int,
-        item: CanvasPage | CanvasAssignment | CanvasAnnouncement,
+        item: CanvasItem,
     ) -> ExternalAccess | None:
         course_context = self._get_course_permission_context(course_id)
         if course_context is None:
@@ -726,13 +737,29 @@ class CanvasConnector(
         doc: Document,
         course_id: int,
         include_permissions: bool,
-        item: CanvasPage | CanvasAssignment | CanvasAnnouncement,
+        item: CanvasItem,
     ) -> Document:
         if not include_permissions:
             return doc
 
         doc.external_access = self._get_item_permissions(course_id, item)
         return doc
+
+    def _item_to_document(
+        self, item: CanvasItem, include_permissions: bool
+    ) -> Document:
+        if isinstance(item, CanvasPage):
+            doc = self._convert_page_to_document(item)
+        elif isinstance(item, CanvasAssignment):
+            doc = self._convert_assignment_to_document(item)
+        else:
+            doc = self._convert_announcement_to_document(item)
+        return self._maybe_attach_permissions(
+            doc=doc,
+            course_id=item.course_id,
+            include_permissions=include_permissions,
+            item=item,
+        )
 
     def _load_from_checkpoint(
         self,
@@ -760,7 +787,6 @@ class CanvasConnector(
             new_checkpoint.has_more = len(new_checkpoint.course_ids) > 0
             return new_checkpoint
 
-        # All courses done.
         if new_checkpoint.current_course_index >= len(new_checkpoint.course_ids):
             new_checkpoint.has_more = False
             return new_checkpoint
@@ -774,7 +800,6 @@ class CanvasConnector(
                 f"Valid stages: {[s.value for s in CanvasStage]}"
             ) from e
 
-        # Build endpoint + params from the static template.
         config = _STAGE_CONFIG[stage]
         endpoint = config["endpoint"].format(course_id=course_id)
         params = _format_stage_params(config["params"], course_id)
@@ -842,7 +867,6 @@ class CanvasConnector(
             )
             return new_checkpoint
         except Exception as e:
-            # Unknown error — skip the stage and try to continue.
             logger.warning(
                 "Failed to fetch %s for course %s: %s. Skipping remainder of this stage.",
                 stage,
@@ -864,23 +888,18 @@ class CanvasConnector(
             )
             return new_checkpoint
 
-        # Process fetched items
         results, early_exit = self._process_items(
             response, stage, course_id, start, end, include_permissions
         )
         for result in results:
             yield result
 
-        # If we hit an item older than our window (pages sorted desc),
-        # skip remaining pagination and advance to the next stage.
         if early_exit:
             result_next_url = None
 
-        # If there are more pages, save the cursor and return
         if result_next_url:
             new_checkpoint.next_url = result_next_url
         else:
-            # Stage complete — advance to next stage (or next course if last).
             new_checkpoint.advance_stage()
 
         new_checkpoint.has_more = new_checkpoint.current_course_index < len(
@@ -920,6 +939,120 @@ class CanvasConnector(
         self, checkpoint_json: str
     ) -> CanvasConnectorCheckpoint:
         return CanvasConnectorCheckpoint.model_validate_json(checkpoint_json)
+
+    def _fetch_item(
+        self, stage: CanvasStage, course_id: int, item_id: int
+    ) -> CanvasItem:
+        """Fetch one item by id. Raises ValueError if the crawl listing would
+        not return it."""
+        if stage == CanvasStage.PAGES:
+            payload, _ = self.canvas_client.get(f"courses/{course_id}/pages/{item_id}")
+        elif stage == CanvasStage.ASSIGNMENTS:
+            config = _STAGE_CONFIG[CanvasStage.ASSIGNMENTS]
+            payload, _ = self.canvas_client.get(
+                f"courses/{course_id}/assignments/{item_id}",
+                params={"include[]": config["params"]["include[]"]},
+            )
+        else:
+            payload, _ = self.canvas_client.get(
+                f"courses/{course_id}/discussion_topics/{item_id}",
+                params={"include[]": "sections"},
+            )
+
+        reason = _listing_exclusion_reason(stage, payload)
+        if reason is not None:
+            raise ValueError(
+                f"Canvas {stage.removesuffix('s')} {item_id} is not indexed: {reason}"
+            )
+
+        if stage == CanvasStage.PAGES:
+            return CanvasPage.from_api(payload, course_id=course_id)
+        if stage == CanvasStage.ASSIGNMENTS:
+            return CanvasAssignment.from_api(payload, course_id=course_id)
+        return CanvasAnnouncement.from_api(payload, course_id=course_id)
+
+    def _raise_if_token_rejected(self) -> None:
+        """Raise CredentialExpiredError if Canvas rejects the token itself.
+        Every valid token can read its own user."""
+        try:
+            self.canvas_client.get("users/self")
+        except CanvasUnsafeUrlError:
+            raise
+        except OnyxError as e:
+            if e.status_code == 401:
+                _handle_canvas_api_error(e)  # NoReturn — always raises
+
+    @override
+    def reindex(
+        self,
+        errors: list[ConnectorFailure],
+        include_permissions: bool = False,
+    ) -> Generator[Document | ConnectorFailure | HierarchyNode, None, None]:
+        targets: list[tuple[str, CanvasStage, int, int]] = []
+        for failure in errors:
+            if failure.failed_document is None:
+                continue
+            doc_id = failure.failed_document.document_id
+            match = _DOC_ID_PATTERN.match(doc_id)
+            if match is None:
+                yield ConnectorFailure(
+                    failed_document=DocumentFailure(document_id=doc_id),
+                    failure_message=(
+                        f"'{doc_id}' is not a Canvas document id; expected "
+                        "canvas-<page|assignment|announcement>-<course id>-<item id>"
+                    ),
+                )
+                continue
+            targets.append(
+                (
+                    doc_id,
+                    CanvasStage(f"{match.group(1)}s"),
+                    int(match.group(2)),
+                    int(match.group(3)),
+                )
+            )
+
+        if not targets:
+            return
+
+        try:
+            course_ids = {course.id for course in self._list_courses()}
+        except OnyxError as e:
+            if e.status_code in (401, 403):
+                _handle_canvas_api_error(e)  # NoReturn — always raises
+            raise
+
+        for doc_id, stage, course_id, item_id in targets:
+            if course_id not in course_ids:
+                yield ConnectorFailure(
+                    failed_document=DocumentFailure(document_id=doc_id),
+                    failure_message=(
+                        f"Canvas course {course_id} is not available to this connector"
+                    ),
+                )
+                continue
+            try:
+                item = self._fetch_item(stage, course_id, item_id)
+                yield self._item_to_document(item, include_permissions)
+            except CanvasUnsafeUrlError:
+                raise
+            except OnyxError as e:
+                # Canvas also answers 401/403 for one item the user may not
+                # read, so only a rejected token stops the whole run.
+                if e.status_code in (401, 403):
+                    self._raise_if_token_rejected()
+                yield ConnectorFailure(
+                    failed_document=DocumentFailure(document_id=doc_id),
+                    failure_message=f"Failed to reindex Canvas document {doc_id}: {e}",
+                    exception=e,
+                )
+            except Exception as e:
+                logger.exception("Failed to reindex Canvas document %s", doc_id)
+                yield ConnectorFailure(
+                    failed_document=DocumentFailure(document_id=doc_id),
+                    failure_message=f"Failed to reindex Canvas document {doc_id}: {e}",
+                    exception=e,
+                )
 
     @override
     def validate_connector_settings(self) -> None:

@@ -11,7 +11,6 @@ import { Message, MessageType } from "@/chat/interfaces";
 import {
   buildEmptyMessage,
   buildImmediateMessages,
-  getLastSuccessfulMessageId,
   getLatestMessageChain,
   getMessageByMessageId,
   setMessageAsLatest,
@@ -107,7 +106,6 @@ describe("upsertMessages", () => {
     tree = upsertMessages(tree, [node(102, "assistant", 100)]); // 102 now latest
     tree = setMessageAsLatest(tree, 101); // switch away to 101
 
-    // re-upserting the existing 102 with makeLatest forces it active again
     tree = upsertMessages(tree, [node(102, "assistant", 100)], true);
     expect(tree.get(100)!.latestChildNodeId).toBe(102);
     expect(getLatestMessageChain(tree).map((m) => m.nodeId)).toEqual([
@@ -133,7 +131,6 @@ describe("setMessageAsLatest", () => {
   it("switches the active branch between sibling children", () => {
     let tree = upsertMessages(new Map(), [node(100, "user", null)]);
     tree = upsertMessages(tree, [node(101, "assistant", 100)]);
-    // new sibling auto-becomes latest
     tree = upsertMessages(tree, [node(102, "assistant", 100)]);
     expect(getLatestMessageChain(tree).map((m) => m.nodeId)).toEqual([
       100, 102,
@@ -153,19 +150,5 @@ describe("getMessageByMessageId", () => {
     ]);
     expect(getMessageByMessageId(tree, 42)!.nodeId).toBe(100);
     expect(getMessageByMessageId(tree, 999)).toBeUndefined();
-  });
-});
-
-describe("getLastSuccessfulMessageId", () => {
-  it("returns the last non-error messageId in the chain", () => {
-    let tree = upsertMessages(new Map(), [
-      node(100, "user", null, { messageId: 1 }),
-    ]);
-    tree = upsertMessages(tree, [
-      node(101, "assistant", 100, { messageId: 2 }),
-    ]);
-    tree = upsertMessages(tree, [node(102, "error", 101, { messageId: 3 })]);
-
-    expect(getLastSuccessfulMessageId(tree)).toBe(2);
   });
 });

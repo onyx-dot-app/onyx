@@ -7,17 +7,18 @@ resource "onyx_llm_provider" "openai" {
   #   api_key_wo_version = 1
   api_key = var.openai_api_key
 
-  # The complete set of enabled models: anything omitted here is
-  # removed from the provider on apply.
+  # The complete set of the provider's models: anything omitted here is
+  # removed from the provider on apply. A model with is_enabled = false stays
+  # on the provider, but model pickers do not show it.
   model_configurations = [
-    { name = "gpt-5" },
+    { name = "gpt-6-sol" },
     {
-      name                = "gpt-5-mini"
-      custom_display_name = "GPT-5 Mini (cheap tier)"
+      name         = "gpt-6-luna"
+      display_name = "GPT-6 Luna (cheap tier)"
     },
     {
-      name       = "gpt-5-nano"
-      is_visible = false
+      name       = "gpt-6-astra"
+      is_enabled = false
     },
   ]
 }

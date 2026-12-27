@@ -18,6 +18,7 @@ from tests.integration.common_utils.reset import reset_all
 from tests.integration.common_utils.test_models import DATestCCPair, DATestUser
 from tests.utils.onedrive_fixture import (
     FixtureState,
+    FolderPath,
     OneDriveFixtureReader,
     build_fixture_reader,
     load_fixture_config,
@@ -115,6 +116,9 @@ def _wait_for_initial_jobs(
         after=started_at,
         user_performing_action=admin_user,
         timeout=JOB_TIMEOUT_SECONDS,
+        # Graph throttling can fail the first attempt; fail fast so the CI
+        # retry gets a fresh attempt inside the job timeout.
+        fail_on_repeated_error=True,
     )
     CCPairManager.wait_for_sync(
         cc_pair=cc_pair,
@@ -165,8 +169,6 @@ def _integration_environment(
                 "treat_organization_link_as_public": True,
             },
         )
-        _wait_for_initial_jobs(onedrive_cc_pair, admin_user, started_at)
-
         sharepoint_started_at = datetime.now(timezone.utc)
         sharepoint_cc_pair = _create_cc_pair(
             admin_user=admin_user,
@@ -174,12 +176,14 @@ def _integration_environment(
             name="OneDrive personal site overlap",
             credential_json=_sharepoint_credentials(test_secrets),
             connector_specific_config={
-                "sites": [state.root_item.web_url],
+                # Only the identity document is shared across both sources.
+                "sites": [state.folders[FolderPath.IDENTITY].web_url],
                 "include_site_pages": False,
                 "include_site_documents": True,
                 "treat_sharing_link_as_public": True,
             },
         )
+        _wait_for_initial_jobs(onedrive_cc_pair, admin_user, started_at)
         _wait_for_initial_jobs(sharepoint_cc_pair, admin_user, sharepoint_started_at)
 
         yield OneDriveIntegrationEnvironment(

@@ -198,7 +198,11 @@ def test_entering_perm_sync_makes_syncs_due_and_sets_the_mark(
     pair = make_pair(from_type)
     if from_type == AccessType.PRIVATE:
         db_session.add(
-            UserGroup__CCPairDataAccess(user_group_id=groups[0].id, cc_pair_id=pair.id)
+            UserGroup__CCPairDataAccess(
+                user_group_id=groups[0].id,
+                cc_pair_id=pair.id,
+                access_type=pair.access_type,
+            )
         )
         db_session.commit()
     doc_id = _add_synced_document(db_session, pair)
@@ -281,7 +285,6 @@ def test_public_and_private_switch_without_the_mark(
     assert _data_access_group_ids(db_session, pair.id) == {groups[0].id}
     assert _needs_metadata_sync(db_session, doc_id)
 
-    # Same type and groups: no document is marked again.
     mark_document_as_synced(doc_id, db_session)
     _change(db_session, pair, AccessType.PRIVATE, {groups[0].id})
     assert not _needs_metadata_sync(db_session, doc_id)
@@ -328,7 +331,6 @@ def test_mark_clears_after_a_later_perm_sync_and_metadata_sync(
     pending_since = pair.perm_sync_pending_since
     assert pending_since is not None
 
-    # No perm sync yet, or a failed one: last_time_perm_sync stays NULL.
     assert not _clear(db_session, pair)
 
     # A sync that started before the mark does not count.
@@ -337,7 +339,6 @@ def test_mark_clears_after_a_later_perm_sync_and_metadata_sync(
     )
     assert not _clear(db_session, pair)
 
-    # A later sync, but the chunks still carry the old access.
     mark_cc_pair_as_permissions_synced(
         db_session, pair.id, pending_since + timedelta(seconds=1)
     )
@@ -431,8 +432,6 @@ def test_beat_clears_a_stale_mark_on_a_source_without_doc_sync(
 ) -> None:
     pair = make_pair(AccessType.SYNC, DocumentSource.SALESFORCE)
     doc_id = _add_synced_document(db_session, pair)
-    # A mark that older code set, with no perm sync and a document that waits
-    # for metadata sync.
     pair.perm_sync_pending_since = datetime.now(tz=timezone.utc)
     pair.last_time_perm_sync = None
     db_session.commit()

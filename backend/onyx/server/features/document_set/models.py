@@ -55,10 +55,8 @@ class DocumentSetCreationRequest(BaseModel):
     description: str
     cc_pair_ids: list[int]
     is_public: bool
-    # For Private Document Sets, who should be able to access these
     users: list[UUID] = Field(default_factory=list)
     groups: list[int] = Field(default_factory=list)
-    # Federated connectors to include in the document set
     federated_connectors: list[FederatedConnectorConfig] = Field(default_factory=list)
 
 
@@ -68,10 +66,8 @@ class DocumentSetUpdateRequest(BaseModel):
     description: str
     cc_pair_ids: list[int]
     is_public: bool
-    # For Private Document Sets, who should be able to access these
     users: list[UUID]
     groups: list[int]
-    # Federated connectors to include in the document set
     federated_connectors: list[FederatedConnectorConfig] = Field(default_factory=list)
 
 
@@ -94,10 +90,8 @@ class DocumentSet(BaseModel):
     cc_pair_descriptors: list[ConnectorCredentialPairDescriptor]
     is_up_to_date: bool
     is_public: bool
-    # For Private Document Sets, who should be able to access these
     users: list[UUID]
     groups: list[int]
-    # Federated connectors in the document set
     federated_connectors: list[FederatedConnectorDescriptor] = Field(
         default_factory=list
     )

@@ -38,26 +38,21 @@ def gitlab_connector(
 def test_gitlab_connector_basic(gitlab_connector: GitlabConnector) -> None:
     doc_batches = gitlab_connector.load_from_state()
     docs = list(itertools.chain(*doc_batches))
-    # Assert right number of docs - Adjust if necessary based on test repo state
     assert len(docs) == 82
 
-    # Find one of each type to validate
     validated_mr = False
     validated_issue = False
     validated_code_file = False
     gitlab_base_url = os.environ.get("GITLAB_URL", "https://gitlab.com").split("//")[-1]
     project_path = f"{gitlab_connector.project_owner}/{gitlab_connector.project_name}"
 
-    # --- Specific Document Details to Validate ---
     target_mr_id = f"https://{gitlab_base_url}/{project_path}/-/merge_requests/1"
     target_issue_id = f"https://{gitlab_base_url}/{project_path}/-/work_items/2"
     target_code_file_semantic_id = "README.md"
-    # ---
 
     for doc in docs:
         if isinstance(doc, HierarchyNode):
             continue
-        # Verify basic document properties (common to all types)
         assert doc.source == DocumentSource.GITLAB
         assert doc.secondary_owners is None
         assert doc.from_ingestion_api is False
@@ -67,14 +62,12 @@ def test_gitlab_connector_basic(gitlab_connector: GitlabConnector) -> None:
         assert "type" in doc.metadata
         doc_type = doc.metadata["type"]
 
-        # Verify sections (common structure)
         assert len(doc.sections) >= 1
         section = doc.sections[0]
         assert isinstance(section.link, str)
         assert gitlab_base_url in section.link
         assert isinstance(section.text, str)
 
-        # --- Type-specific and Content Validation ---
         if doc.id == target_mr_id and doc_type == "MergeRequest":
             assert doc.metadata["state"] == "opened"
             assert doc.semantic_identifier == "Add awesome feature"
@@ -104,15 +97,11 @@ def test_gitlab_connector_basic(gitlab_connector: GitlabConnector) -> None:
             doc.semantic_identifier == target_code_file_semantic_id
             and doc_type == "CodeFile"
         ):
-            # ID is a git hash (e.g., 'd177...'), Link is the blob URL
             assert doc.id != section.link
             assert section.link.endswith("/README.md")
             assert "# onyx" in section.text  # Check for a known part of the content
-            # Code files might not have primary owners assigned this way
-            # assert len(doc.primary_owners) == 0
             validated_code_file = True
 
-        # Generic validation for *any* document of the type if specific one not found yet
         elif doc_type == "MergeRequest" and not validated_mr:
             assert "state" in doc.metadata
             assert gitlab_base_url in doc.id  # MR ID should be a URL
@@ -128,7 +117,6 @@ def test_gitlab_connector_basic(gitlab_connector: GitlabConnector) -> None:
         # if validated_mr and validated_issue and validated_code_file:
         #     break
 
-    # Assert that we found and validated the specific documents
     assert validated_mr, (
         f"Failed to find and validate the specific MergeRequest ({target_mr_id})."
     )

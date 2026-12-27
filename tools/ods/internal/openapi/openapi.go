@@ -21,7 +21,6 @@ var embeddedScript string
 // If userPath is provided, resolves it relative to cwd.
 func ResolvePath(userPath string, defaultPath string) (string, error) {
 	if userPath == "" {
-		// Use default path relative to git root
 		root, err := paths.GitRoot()
 		if err != nil {
 			return "", fmt.Errorf("failed to find git root: %w", err)
@@ -29,7 +28,6 @@ func ResolvePath(userPath string, defaultPath string) (string, error) {
 		return filepath.Join(root, defaultPath), nil
 	}
 
-	// User provided a path - resolve relative to cwd
 	if filepath.IsAbs(userPath) {
 		return userPath, nil
 	}
@@ -59,7 +57,6 @@ func FindPythonBinary() (string, error) {
 		}
 	}
 
-	// Fall back to system python
 	for _, name := range []string{"python3", "python"} {
 		python, err := exec.LookPath(name)
 		if err == nil {
@@ -78,7 +75,6 @@ func RunScript(args []string) error {
 		return err
 	}
 
-	// Get the backend directory to run from
 	backendDir, err := paths.BackendDir()
 	if err != nil {
 		return fmt.Errorf("failed to find backend directory: %w", err)
@@ -93,7 +89,6 @@ func RunScript(args []string) error {
 	cmd.Stderr = os.Stderr
 	cmd.Env = os.Environ()
 
-	// Pass the embedded script via stdin
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return fmt.Errorf("failed to create stdin pipe: %w", err)
@@ -106,7 +101,6 @@ func RunScript(args []string) error {
 		return fmt.Errorf("failed to start python: %w", err)
 	}
 
-	// Write the script to stdin
 	_, writeErr := stdin.Write([]byte(embeddedScript))
 	closeErr := stdin.Close()
 

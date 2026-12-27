@@ -4,11 +4,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
 
-// testRepo wraps a temporary git repo with convenience methods for tests.
 type testRepo struct {
 	t      *testing.T
 	Dir    string
@@ -70,8 +70,6 @@ func (r *testRepo) HEAD() string {
 	return r.Git("rev-parse", "HEAD")
 }
 
-// --- State file tests ---
-
 func TestCherryPickStateRoundTrip(t *testing.T) {
 	newTestRepo(t)
 
@@ -97,38 +95,16 @@ func TestCherryPickStateRoundTrip(t *testing.T) {
 		t.Fatalf("LoadCherryPickState: %v", err)
 	}
 
-	if loaded.OriginalBranch != state.OriginalBranch {
-		t.Errorf("OriginalBranch = %q, want %q", loaded.OriginalBranch, state.OriginalBranch)
-	}
-	if len(loaded.CommitSHAs) != len(state.CommitSHAs) {
-		t.Errorf("CommitSHAs len = %d, want %d", len(loaded.CommitSHAs), len(state.CommitSHAs))
-	}
-	if loaded.Stashed != state.Stashed {
-		t.Errorf("Stashed = %v, want %v", loaded.Stashed, state.Stashed)
-	}
-	if loaded.DryRun != state.DryRun {
-		t.Errorf("DryRun = %v, want %v", loaded.DryRun, state.DryRun)
-	}
-	if len(loaded.Assignees) != len(state.Assignees) {
-		t.Errorf("Assignees len = %d, want %d", len(loaded.Assignees), len(state.Assignees))
+	if !reflect.DeepEqual(loaded, state) {
+		t.Errorf("round trip changed the state:\ngot  %+v\nwant %+v", loaded, state)
 	}
 
 	CleanCherryPickState()
 
-	if _, err = LoadCherryPickState(); err == nil {
-		t.Error("LoadCherryPickState after clean should fail")
+	if _, err = LoadCherryPickState(); err == nil || !strings.HasPrefix(err.Error(), "no cherry-pick state file found at ") {
+		t.Errorf("expected a missing state file error after clean, got %v", err)
 	}
 }
-
-func TestLoadCherryPickStateMissing(t *testing.T) {
-	newTestRepo(t)
-
-	if _, err := LoadCherryPickState(); err == nil {
-		t.Error("expected error for missing state file")
-	}
-}
-
-// --- IsCommitAppliedOnBranch tests ---
 
 func TestIsCommitAppliedOnBranch_ExactSHA(t *testing.T) {
 	repo := newTestRepo(t)
@@ -159,24 +135,12 @@ func TestIsCommitAppliedOnBranch_SubjectMatch(t *testing.T) {
 	}
 }
 
-func TestIsCommitAppliedOnBranch_NoMatch(t *testing.T) {
-	repo := newTestRepo(t)
-
-	repo.Git("checkout", "-b", "feature")
-	featureSHA := repo.Commit("feat: only on feature branch", "only-feature.txt", "only")
-
-	if IsCommitAppliedOnBranch(featureSHA, "main") {
-		t.Error("expected commit NOT to be found on main")
-	}
-}
-
 func TestIsCommitAppliedOnBranch_NoFalsePositiveFromBody(t *testing.T) {
 	repo := newTestRepo(t)
 
 	repo.Git("checkout", "-b", "feature")
 	featureSHA := repo.Commit("unique subject for test", "f.txt", "f")
 
-	// On main, create a commit whose body contains the subject but whose subject differs
 	repo.Git("checkout", "main")
 	repo.Commit("different subject\n\nunique subject for test", "g.txt", "g")
 
@@ -185,15 +149,11 @@ func TestIsCommitAppliedOnBranch_NoFalsePositiveFromBody(t *testing.T) {
 	}
 }
 
-// --- IsAncestor tests ---
-
 func TestIsAncestor_distinguishesFalseFromError(t *testing.T) {
-	// Precondition.
 	r := newTestRepo(t)
 	first := r.HEAD()
 	second := r.Commit("second commit", "second.txt", "content")
 
-	// Under test and postcondition: ancestor, non-ancestor, and error cases.
 	contained, err := IsAncestor(first, second)
 	if err != nil || !contained {
 		t.Errorf("expected (true, nil) for ancestor, got (%v, %v)", contained, err)

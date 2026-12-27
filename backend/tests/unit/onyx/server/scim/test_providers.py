@@ -122,7 +122,6 @@ class TestOktaProvider:
         user = _make_mock_user(personal_name=None)
         result = provider.build_user_resource(user, None)
 
-        # Falls back to deriving name from email local part
         assert result.name == ScimName(
             givenName="test", familyName="", formatted="test"
         )
@@ -185,7 +184,6 @@ class TestEntraProvider:
     def test_ignored_patch_paths(self) -> None:
         paths = EntraProvider().ignored_patch_paths
         assert paths == _ENTRA_IGNORED_PATCH_PATHS
-        # Enterprise extension URN is now handled (not ignored)
         assert paths >= COMMON_IGNORED_PATCH_PATHS
 
     def test_build_user_resource_includes_enterprise_schema(self) -> None:

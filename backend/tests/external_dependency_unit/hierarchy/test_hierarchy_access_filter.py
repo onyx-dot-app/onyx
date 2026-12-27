@@ -119,7 +119,6 @@ def seeded_nodes(db_session: Session) -> Generator[list[HierarchyNode], None, No
 
     yield nodes
 
-    # Cleanup
     for node in nodes:
         db_session.delete(node)
     db_session.commit()
@@ -203,6 +202,7 @@ def connector_access_seed(
             UserGroup__CCPairDataAccess(
                 user_group_id=group.id,
                 cc_pair_id=cc_pair.id,
+                access_type=cc_pair.access_type,
             ),
         ]
     )

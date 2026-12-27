@@ -27,6 +27,18 @@ def mcp_oauth_client_metadata_url() -> str:
     return f"{WEB_DOMAIN.rstrip('/')}{MCP_OAUTH_CLIENT_METADATA_PUBLIC_PATH}"
 
 
+def is_mcp_oauth_cimd_client_id(client_id: str | None) -> bool:
+    """A CIMD registration's client_id is the metadata document URL itself.
+
+    Matched by shape rather than the current WEB_DOMAIN so a registration made
+    under an earlier domain is still recognized."""
+    return bool(
+        client_id
+        and client_id.startswith("https://")
+        and client_id.endswith(MCP_OAUTH_CLIENT_METADATA_PUBLIC_PATH)
+    )
+
+
 def validated_mcp_oauth_client_metadata_url() -> str | None:
     metadata_url = mcp_oauth_client_metadata_url()
     return metadata_url if is_valid_client_metadata_url(metadata_url) else None
@@ -40,6 +52,7 @@ def build_mcp_oauth_client_metadata() -> MCPOAuthClientMetadataDocument:
         grant_types=[AUTHORIZATION_CODE_GRANT, REFRESH_TOKEN_GRANT],
         response_types=[CODE_RESPONSE_TYPE],
         token_endpoint_auth_method=PUBLIC_CLIENT_AUTH_METHOD,
+        application_type="web",
     )
 
 

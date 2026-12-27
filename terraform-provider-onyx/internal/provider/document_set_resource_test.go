@@ -101,10 +101,9 @@ resource "onyx_document_set" "test" {
 				),
 			},
 			{
-				ResourceName:      "onyx_document_set.test",
-				ImportState:       true,
-				ImportStateVerify: true,
-				// The background sync flips this on its own.
+				ResourceName:            "onyx_document_set.test",
+				ImportState:             true,
+				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"is_up_to_date"},
 			},
 		},

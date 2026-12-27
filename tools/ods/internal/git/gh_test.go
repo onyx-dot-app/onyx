@@ -50,13 +50,10 @@ func TestResolvePRToMergeCommit(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			// Precondition.
 			args := gitrelFakeGH(t, c.body)
 
-			// Under test.
 			got, err := ResolvePRToMergeCommit("42")
 
-			// Postcondition.
 			if c.wantErr != "" {
 				if err == nil || err.Error() != c.wantErr {
 					t.Fatalf("expected %q, got %v", c.wantErr, err)
@@ -85,13 +82,10 @@ func TestResolveCommitToPR(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			// Precondition.
 			args := gitrelFakeGH(t, c.body)
 
-			// Under test.
 			got, err := ResolveCommitToPR("abc123")
 
-			// Postcondition.
 			if c.wantErr != "" {
 				if err == nil || err.Error() != c.wantErr {
 					t.Fatalf("expected %q, got %v", c.wantErr, err)
@@ -108,10 +102,8 @@ func TestResolveCommitToPR(t *testing.T) {
 }
 
 func TestGHLookups_withoutGH(t *testing.T) {
-	// Precondition: PATH holds no gh.
 	t.Setenv("PATH", t.TempDir())
 
-	// Under test and postcondition.
 	if _, err := ResolvePRToMergeCommit("42"); err == nil || !strings.HasPrefix(err.Error(), "gh pr view failed: exec: ") {
 		t.Errorf("expected a missing gh error, got %v", err)
 	}

@@ -4,6 +4,9 @@ Covers the personal-access-token creation endpoint in
 ``backend/onyx/server/pat/api.py`` (router prefix ``/user/pats``).
 The basic-access GET endpoints on the same router are covered by
 ``test_basic_access.py`` — this file only exercises the CREATE token.
+
+The seeded Basic group grants this permission, so every standard user is a
+holder. The matrix below replaces the shared USER_KINDS to expect that.
 """
 
 import os
@@ -14,11 +17,8 @@ import pytest
 from onyx.db.enums import Permission
 from tests.integration.common_utils.test_models import DATestAPIKey, DATestUser
 from tests.integration.tests.permissions._access_matrix import (
-    USER_KINDS,
     Endpoint,
-    assert_response,
-    call_endpoint,
-    resolve_credentials,
+    assert_access_case,
 )
 
 pytestmark = pytest.mark.skipif(
@@ -27,6 +27,17 @@ pytestmark = pytest.mark.skipif(
 )
 
 PERMISSION = Permission.CREATE_USER_API_KEYS.value
+
+USER_KINDS: list[tuple[str, str]] = [
+    ("admin", "allowed"),
+    ("holder", "allowed"),
+    ("service_account_holder", "allowed"),
+    ("basic", "allowed"),
+    ("service_account", "denied"),
+    ("bot", "denied"),
+    ("ext_perm", "denied"),
+    ("anonymous", "anon_denied"),
+]
 
 _CREATE_PAT_BODY: dict[str, Any] = {
     "name": "perm-test-pat",
@@ -61,6 +72,4 @@ def test_access_matrix(
     request: pytest.FixtureRequest,
     permission_admin_user: DATestUser,  # noqa: ARG001 -- ensures module_reset ran
 ) -> None:
-    headers, cookies = resolve_credentials(user_kind, request)
-    resp = call_endpoint(method, path, body, headers, cookies)
-    assert_response(resp, method, path, user_kind, expected)
+    assert_access_case(method, path, body, user_kind, expected, request)

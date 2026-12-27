@@ -18,9 +18,22 @@ from onyx.configs.constants import DocumentSource
 from onyx.connectors.cross_connector_utils.download import download_file
 from onyx.connectors.cross_connector_utils.miscellaneous_utils import time_str_to_utc
 from onyx.connectors.exceptions import ConnectorValidationError
-from onyx.connectors.interfaces import GenerateDocumentsOutput, LoadConnector
-from onyx.connectors.models import Document, HierarchyNode, ImageSection, TextSection
+from onyx.connectors.interfaces import (
+    GenerateDocumentsOutput,
+    GenerateSlimDocumentOutput,
+    LoadConnector,
+    SecondsSinceUnixEpoch,
+    SlimConnector,
+)
+from onyx.connectors.models import (
+    Document,
+    HierarchyNode,
+    ImageSection,
+    SlimDocument,
+    TextSection,
+)
 from onyx.file_processing.extract_file_text import extract_file_text, get_file_ext
+from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
 
@@ -92,7 +105,7 @@ def parse_airtable_url(
     return match.group(1), match.group(2), match.group(3)
 
 
-class AirtableConnector(LoadConnector):
+class AirtableConnector(LoadConnector, SlimConnector):
     def __init__(
         self,
         base_id: str = "",
@@ -120,7 +133,6 @@ class AirtableConnector(LoadConnector):
         base_id + table_name_or_id), the connector indexes that single table.
         Otherwise, it discovers and indexes all accessible bases and tables.
         """
-        # If a URL is provided, parse it to extract base_id, table_id, and view_id
         if airtable_url:
             parsed_base_id, parsed_table_id, parsed_view_id = parse_airtable_url(
                 airtable_url
@@ -193,7 +205,6 @@ class AirtableConnector(LoadConnector):
 
         https://airtable.com/BASE_ID/SHARE_ID/TABLE_ID/VIEW_ID/RECORD_ID/FIELD_ID/ATTACHMENT_ID
         """
-        # If we have a shared link, use that view for better UX
         if share_id:
             base_url = f"https://airtable.com/{base_id}/{share_id}/{table_id}"
         else:
@@ -234,7 +245,6 @@ class AirtableConnector(LoadConnector):
         if field_type == "multipleRecordLinks":
             return []
 
-        # Get the base URL for this record
         default_link = self._get_record_url(
             base_id, table_id, record_id, self.share_id, self.view_id or view_id
         )
@@ -275,7 +285,6 @@ class AirtableConnector(LoadConnector):
                     except requests.exceptions.HTTPError as e:
                         if e.response.status_code == 410:
                             logger.info("Refreshing attachment for %s", filename)
-                            # Re-fetch the record to get a fresh URL
                             refreshed_record = self.airtable_client.table(
                                 base_id, table_id
                             ).get(record_id)
@@ -308,7 +317,6 @@ class AirtableConnector(LoadConnector):
                             extension=file_ext,
                         )
                         if attachment_text:
-                            # Use the helper method to construct attachment URLs
                             attachment_link = self._get_record_url(
                                 base_id,
                                 table_id,
@@ -377,7 +385,6 @@ class AirtableConnector(LoadConnector):
         if field_info is None:
             return [], {}
 
-        # Get the value(s) for the field
         field_value_and_links = self._extract_field_values(
             field_id=field_id,
             field_name=field_name,
@@ -391,7 +398,6 @@ class AirtableConnector(LoadConnector):
         if len(field_value_and_links) == 0:
             return [], {}
 
-        # Determine if it should be metadata or a section
         if self._should_be_metadata(field_type):
             field_values = [value for value, _ in field_value_and_links]
             if len(field_values) > 1:
@@ -438,7 +444,6 @@ class AirtableConnector(LoadConnector):
         metadata: dict[str, str | list[str]] = {}
         created_time = record["createdTime"]
 
-        # Get primary field value if it exists
         primary_field_value = (
             fields.get(primary_field_name) if primary_field_name else None
         )
@@ -488,8 +493,6 @@ class AirtableConnector(LoadConnector):
                 else table_name
             )
 
-        # Build hierarchy source_path for Craft file system subdirectory structure.
-        # This creates: airtable/{base_name}/{table_name}/record.json
         source_path: list[str] = []
         if base_name:
             source_path.append(base_name)
@@ -530,7 +533,6 @@ class AirtableConnector(LoadConnector):
         base_name: str | None = None,
     ) -> GenerateDocumentsOutput:
         """Index all records from a single table. Yields batches of Documents."""
-        # Resolve base name for hierarchy if not provided
         if base_name is None:
             base_name = self._resolve_base_name(base_id)
 
@@ -540,7 +542,6 @@ class AirtableConnector(LoadConnector):
         table_schema = table.schema()
         primary_field_name = None
 
-        # Find a primary field from the schema
         for field in table_schema.fields:
             if field.id == table_schema.primary_field_id:
                 primary_field_name = field.name
@@ -556,7 +557,6 @@ class AirtableConnector(LoadConnector):
         if not records:
             return
 
-        # Process records in parallel batches using ThreadPoolExecutor
         PARALLEL_BATCH_SIZE = 8
         max_workers = min(PARALLEL_BATCH_SIZE, len(records))
 
@@ -565,7 +565,6 @@ class AirtableConnector(LoadConnector):
             record_documents: list[Document | HierarchyNode] = []
 
             with ThreadPoolExecutor(max_workers=max_workers) as executor:
-                # Submit batch tasks
                 future_to_record: dict[Future[Document | None], RecordDict] = {}
                 for record in batch_records:
                     # Capture the current context so that the thread gets the current tenant ID
@@ -582,7 +581,6 @@ class AirtableConnector(LoadConnector):
                         )
                     ] = record
 
-                # Wait for all tasks in this batch to complete
                 for future in as_completed(future_to_record):
                     record = future_to_record[future]
                     try:
@@ -614,7 +612,32 @@ class AirtableConnector(LoadConnector):
                 table_name_or_id=self.table_name_or_id,
             )
 
-    def _load_all(self) -> GenerateDocumentsOutput:
+    def retrieve_all_slim_docs(
+        self,
+        start: SecondsSinceUnixEpoch | None = None,  # noqa: ARG002
+        end: SecondsSinceUnixEpoch | None = None,  # noqa: ARG002
+        callback: IndexingHeartbeatInterface | None = None,  # noqa: ARG002
+    ) -> GenerateSlimDocumentOutput:
+        """Use strict enumeration for pruning, with the same document selection as indexing."""
+        batches = (
+            self._load_all(fail_on_error=True)
+            if self.index_all
+            else self.load_from_state()
+        )
+        for batch in batches:
+            yield [
+                SlimDocument(
+                    id=item.id,
+                    external_access=item.external_access,
+                    parent_hierarchy_raw_node_id=item.parent_hierarchy_raw_node_id,
+                    doc_created_at=item.doc_created_at,
+                )
+                if isinstance(item, Document)
+                else item
+                for item in batch
+            ]
+
+    def _load_all(self, *, fail_on_error: bool = False) -> GenerateDocumentsOutput:
         """Discover all bases and tables, then index everything."""
         bases = self.airtable_client.bases()
         logger.info("Discovered %s Airtable base(s).", len(bases))
@@ -628,6 +651,8 @@ class AirtableConnector(LoadConnector):
                 base = self.airtable_client.base(base_id)
                 tables = base.tables()
             except Exception:
+                if fail_on_error:
+                    raise
                 logger.exception(
                     "Failed to list tables for base '%s' (%s), skipping.",
                     base_name,
@@ -645,6 +670,8 @@ class AirtableConnector(LoadConnector):
                         base_name=base_name,
                     )
                 except Exception:
+                    if fail_on_error:
+                        raise
                     logger.exception(
                         "Failed to index table '%s' (%s) in base '%s' (%s), skipping.",
                         table.name,

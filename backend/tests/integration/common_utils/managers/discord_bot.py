@@ -23,8 +23,6 @@ DISCORD_BOT_API_URL = f"{API_SERVER_URL}/manage/admin/discord-bot"
 class DiscordBotManager:
     """Manager for Discord bot API operations."""
 
-    # === Bot Config ===
-
     @staticmethod
     def get_bot_config(
         user_performing_action: DATestUser,
@@ -65,8 +63,6 @@ class DiscordBotManager:
         )
         response.raise_for_status()
         return response.json()
-
-    # === Guild Config ===
 
     @staticmethod
     def list_guilds(
@@ -120,10 +116,8 @@ class DiscordBotManager:
         default_persona_id: int | None = None,
     ) -> dict:
         """Update a guild config."""
-        # Fetch current guild config to get existing values
         current_guild = DiscordBotManager.get_guild(config_id, user_performing_action)
 
-        # Build request body with required fields
         body: dict = {
             "enabled": enabled if enabled is not None else current_guild["enabled"],
             "default_persona_id": (
@@ -155,8 +149,6 @@ class DiscordBotManager:
         )
         response.raise_for_status()
         return response.json()
-
-    # === Channel Config ===
 
     @staticmethod
     def list_channels(
@@ -202,8 +194,6 @@ class DiscordBotManager:
         )
         response.raise_for_status()
         return DATestDiscordChannelConfig(**response.json())
-
-    # === Utility methods for testing ===
 
     @staticmethod
     def create_registered_guild_in_db(

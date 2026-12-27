@@ -82,7 +82,6 @@ class Message(BaseModel):
     last_edited_date_time: datetime | None
     deleted_date_time: datetime | None
     web_url: str
-    # Graph also lists system events (member added, channel renamed) as messages.
     message_type: str | None = None
     channel_identity: ChannelIdentity | None = None
 
@@ -138,7 +137,6 @@ class TeamExport(BaseModel):
     # The stream was refused or too large to hold, so the channels go to the
     # channel walk.
     fell_back: bool = False
-    # The refusal was a 402, which applies to the whole tenant.
     refused_to_app: bool = False
 
 

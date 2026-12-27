@@ -3,6 +3,7 @@
 import { useMemo, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { OpalStringsProvider, type OpalStrings } from "@opal/strings";
+import { getCurrencyParts } from "@opal/components";
 import { createLocaleIntegerParser } from "@/i18n/numbers";
 
 interface OpalStringsBridgeProps {
@@ -22,13 +23,25 @@ export default function OpalStringsBridge({
       close: t("common.close"),
       loading: t("common.loading"),
       settingsHeaderCancel: t("settingsHeader.cancel"),
+      confirmationModalCancel: t("confirmationModal.cancel"),
+      settingsBodyErrorTitle: (page) => t("settingsBody.error.title", { page }),
+      errorStateDescription: t("settingsBody.error.description"),
       loadingPage: t("common.loadingPage"),
       copy: t("common.copy"),
       copied: t("common.copied"),
       copyCode: t("common.copyCode"),
       clear: t("common.clear"),
-      attachFile: t("inputFile.attachFile"),
       clearFile: t("inputFile.clearFile"),
+      inputUploadPlaceholder: t("inputUpload.placeholder"),
+      inputMultiUploadPlaceholder: t("inputMultiUpload.placeholder"),
+      inputMultiUploadDropToAdd: t("inputMultiUpload.dropToAdd"),
+      inputMultiUploadDropToAddMore: t("inputMultiUpload.dropToAddMore"),
+      inputUploadPasted: t("inputUpload.pasted"),
+      inputUploadAttached: t("inputUpload.attached"),
+      inputUploadDropToAdd: t("inputUpload.dropToAdd"),
+      inputUploadDropToReplace: t("inputUpload.dropToReplace"),
+      inputUploadSelect: t("inputUpload.select"),
+      inputMultiUploadSelect: t("inputMultiUpload.select"),
       clearFilter: t("common.clearFilter"),
       date: t("common.date"),
       dateRange: t("dateRange.label"),
@@ -42,11 +55,15 @@ export default function OpalStringsBridge({
         t("dateRange.customRange", { from, to }),
       time: t("common.time"),
       edit: t("common.edit"),
+      contentEditSave: t("content.save"),
+      contentEditCancel: t("content.cancel"),
       search: t("common.search"),
       progress: t("common.progress"),
       remove: t("common.remove"),
       removeItem: (title) => t("common.removeItem", { title }),
       showFullMessage: t("common.showFullMessage"),
+      toastMoreCount: (count) => t("toast.moreCount", { count }),
+      toastCloseAll: t("toast.closeAll"),
       selectAnOption: t("common.selectAnOption"),
       openCalendar: t("common.openCalendar"),
       month: t("input.month"),
@@ -66,11 +83,15 @@ export default function OpalStringsBridge({
         t("collapsible.foldSection", { title }),
       collapsibleExpandSection: (title) =>
         t("collapsible.expandSection", { title }),
+      sidebarOpen: t("sidebar.open"),
+      sidebarClose: t("sidebar.close"),
+      dividerViewAll: t("divider.viewAll"),
       contentOptional: t("common.optional"),
       previousPage: t("pagination.previousPage"),
       nextPage: t("pagination.nextPage"),
       goToPage: t("pagination.goToPage"),
       sort: t("table.sort"),
+      sortColumn: (title) => t("table.sortColumn", { title }),
       sortBy: t("table.sortBy"),
       manualOrdering: t("table.manualOrdering"),
       sortingOrder: t("table.sortingOrder"),
@@ -82,15 +103,37 @@ export default function OpalStringsBridge({
       dragToReorder: t("table.dragToReorder"),
       viewSelected: t("table.viewSelected"),
       deselectAll: t("table.deselectAll"),
+      selectAll: t("table.selectAll"),
+      selectRow: t("table.selectRow"),
       selectItemsToContinue: t("table.selectItemsToContinue"),
       selectAnItemToContinue: t("table.selectAnItemToContinue"),
       singleItemSelected: t("table.singleItemSelected"),
       selectedItemCount: (count) => t("table.selectedItemCount", { count }),
-      image: t("inputImage.alt"),
+      characterCount: (count, limit) =>
+        t("characterCount.count", { count, limit }),
+      characterCountLimitReached: (limit) =>
+        t("characterCount.limitReached", { limit }),
+      characterCountOver: (limit) => t("characterCount.over", { limit }),
       imageUpload: t("inputImage.upload"),
       imageEdit: t("inputImage.edit"),
+      imageEditButton: t("inputImage.editButton"),
+      imageReplace: t("inputImage.replace"),
       imageRemove: t("inputImage.remove"),
-      imageDropRejected: t("inputImage.dropRejected"),
+      imageOptions: t("inputImage.options"),
+      imageInvalidType: t("inputImage.invalidType"),
+      imageTooLarge: t("inputImage.tooLarge"),
+      imageLoadFailed: t("inputImage.loadFailed"),
+      imageSaveFailed: t("inputImage.saveFailed"),
+      imageCropTitle: t("inputImage.cropTitle"),
+      imageCropDescription: t("inputImage.cropDescription"),
+      imageCropArea: t("inputImage.cropArea"),
+      imageZoom: t("inputImage.zoom"),
+      imageZoomIn: t("inputImage.zoomIn"),
+      imageZoomOut: t("inputImage.zoomOut"),
+      imageCropReset: t("inputImage.reset"),
+      imageCropCancel: t("inputImage.cancel"),
+      imageCropSave: t("inputImage.save"),
+      colorPick: t("inputColor.pick"),
       comboBoxOpen: t("comboBox.open"),
       comboBoxClose: t("comboBox.close"),
       comboBoxNoOptions: t("comboBox.noOptions"),
@@ -118,11 +161,21 @@ export default function OpalStringsBridge({
       keyValueGroup: (keyTitle, valueTitle) =>
         t("keyValue.group", { keyTitle, valueTitle }),
       keyValueInput: (label, index) => t("keyValue.input", { label, index }),
+      inputNumberOutOfRange: (min, max) =>
+        min !== undefined && max !== undefined
+          ? t("inputNumber.outOfRange", { min, max })
+          : min !== undefined
+            ? t("inputNumber.belowMin", { min })
+            : t("inputNumber.aboveMax", { max: max ?? 0 }),
       keyValuePairFallback: t("keyValue.pairFallback"),
       keyValueRemovePair: (label, index) =>
         t("keyValue.removePair", { label, index }),
       formatNumber: (value) => digits.format(value),
       parseNumber: createLocaleIntegerParser(digits),
+      inputCurrencyAmount: t("inputCurrency.amount"),
+      inputCurrencyWhole: t("inputCurrency.whole"),
+      inputCurrencyFraction: t("inputCurrency.fraction"),
+      inputCurrencyParts: (currency) => getCurrencyParts(locale, currency),
       showing: (range, total) =>
         t.rich("table.showing", { range: () => range, total: () => total }),
       rangeOfTotal: (range, total) =>

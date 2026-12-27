@@ -1,6 +1,5 @@
 "use client";
 
-import { IconLoader } from "@opal/loaders";
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
@@ -8,21 +7,21 @@ import { useSettings } from "@/lib/settings/hooks";
 import useSWR, { mutate } from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { SettingsLayouts, toast } from "@opal/layouts";
+import { SettingsLayouts, toast, Section } from "@opal/layouts";
 import {
   BasicModalFooter,
   Button,
   Code,
+  CopyButton,
   Dropdown,
-  MessageCard,
   Modal,
   Table,
-  Tag,
+  Badge,
   Text,
+  useCreateModal,
   type TableColumn,
 } from "@opal/components";
-import { Content, IllustrationContent } from "@opal/layouts";
-import SvgNoResult from "@opal/illustrations/no-result";
+import { Content } from "@opal/layouts";
 import {
   SvgDownload,
   SvgKey,
@@ -38,25 +37,18 @@ import AdminListHeader from "@/sections/admin/AdminListHeader";
 import { ConfirmationModalLayout } from "@opal/layouts";
 import { escapeMarkdown, markdown } from "@opal/utils";
 
-import { useBillingInformation } from "@/hooks/useBillingInformation";
-import { BillingStatus, hasActiveSubscription } from "@/lib/billing/types";
 import {
   deleteApiKey,
   regenerateApiKey,
   updateApiKey,
 } from "@/views/admin/ServiceAccountsPage/svc";
-import type { APIKey } from "@/views/admin/ServiceAccountsPage/interfaces";
-import { DISCORD_SERVICE_API_KEY_NAME } from "@/views/admin/ServiceAccountsPage/interfaces";
+import type { ApiKeyDescriptor } from "@onyx-ai/shared/api";
 import ApiKeyFormModal from "@/views/admin/ServiceAccountsPage/ApiKeyFormModal";
 import EditServiceAccountModal from "@/views/admin/ServiceAccountsPage/EditServiceAccountModal";
-import { Section } from "@/layouts/general-layouts";
 
 const API_KEY_SWR_KEY = SWR_KEYS.adminApiKeys;
+const DISCORD_SERVICE_API_KEY_NAME = "discord-bot-service";
 const route = ADMIN_ROUTES.API_KEYS;
-
-// ---------------------------------------------------------------------------
-// Page
-// ---------------------------------------------------------------------------
 
 export default function ServiceAccountsPage() {
   const t = useTranslations("admin.serviceAccounts");
@@ -66,23 +58,25 @@ export default function ServiceAccountsPage() {
     data: apiKeys,
     isLoading,
     error,
-  } = useSWR<APIKey[]>(API_KEY_SWR_KEY, errorHandlingFetcher);
-
-  const { data: billingData } = useBillingInformation();
-  const isTrialing =
-    billingData !== undefined &&
-    hasActiveSubscription(billingData) &&
-    billingData.status === BillingStatus.TRIALING;
+  } = useSWR<ApiKeyDescriptor[]>(API_KEY_SWR_KEY, errorHandlingFetcher);
 
   const [fullApiKey, setFullApiKey] = useState<string | null>(null);
-  const [showCreateUpdateForm, setShowCreateUpdateForm] = useState(false);
-  const [selectedApiKey, setSelectedApiKey] = useState<APIKey | undefined>();
+  const formModal = useCreateModal();
+  const [selectedApiKey, setSelectedApiKey] = useState<
+    ApiKeyDescriptor | undefined
+  >();
   const [search, setSearch] = useState("");
-  const [regenerateTarget, setRegenerateTarget] = useState<APIKey | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<APIKey | null>(null);
-  const [groupsRolesTarget, setGroupsRolesTarget] = useState<APIKey | null>(
+  const [regenerateTarget, setRegenerateTarget] =
+    useState<ApiKeyDescriptor | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ApiKeyDescriptor | null>(
     null
   );
+  const [groupsRolesTarget, setGroupsRolesTarget] =
+    useState<ApiKeyDescriptor | null>(null);
+  // Targets stay set on close so each modal stays mounted while it animates out.
+  const regenerateModal = useCreateModal();
+  const deleteModal = useCreateModal();
+  const groupsRolesModal = useCreateModal();
 
   const visibleApiKeys = (apiKeys ?? []).filter(
     (key) => key.api_key_name !== DISCORD_SERVICE_API_KEY_NAME
@@ -95,7 +89,7 @@ export default function ServiceAccountsPage() {
       key.api_key_display.toLowerCase().includes(search.toLowerCase())
   );
 
-  const handleRegenerate = async (apiKey: APIKey) => {
+  const handleRegenerate = async (apiKey: ApiKeyDescriptor) => {
     try {
       const response = await regenerateApiKey(apiKey);
       if (!response.ok) {
@@ -105,8 +99,8 @@ export default function ServiceAccountsPage() {
         );
         return;
       }
-      const newKey: APIKey = await response.json();
-      setFullApiKey(newKey.api_key);
+      const newKey: ApiKeyDescriptor = await response.json();
+      setFullApiKey(newKey.api_key ?? null);
       mutate(API_KEY_SWR_KEY);
     } catch (e) {
       toast.error(
@@ -115,7 +109,7 @@ export default function ServiceAccountsPage() {
     }
   };
 
-  const handleDelete = async (apiKey: APIKey) => {
+  const handleDelete = async (apiKey: ApiKeyDescriptor) => {
     try {
       const response = await deleteApiKey(apiKey.api_key_id);
       if (!response.ok) {
@@ -130,7 +124,7 @@ export default function ServiceAccountsPage() {
   };
 
   const columns = useMemo(
-    (): TableColumn<APIKey>[] => [
+    (): TableColumn<ApiKeyDescriptor>[] => [
       {
         kind: "qualifier",
         content: "icon",
@@ -141,11 +135,18 @@ export default function ServiceAccountsPage() {
         field: "api_key_name",
         title: t("table.columns.name.header"),
         weight: 25,
-        cell: (value) => (
+        cell: (value, row) => (
           <Content
+            font="main-ui-body"
             title={value || t("table.name.unnamed")}
-            sizePreset="main-ui"
-            variant="body"
+            badge={
+              row.restrict_personas
+                ? {
+                    title: t("table.name.restrictedBadge.label"),
+                    tooltip: t("table.name.restrictedBadge.tooltip"),
+                  }
+                : undefined
+            }
           />
         ),
       },
@@ -180,12 +181,12 @@ export default function ServiceAccountsPage() {
           return (
             <div className="flex items-center gap-1 overflow-hidden flex-nowrap min-w-0">
               {visible.map((g) => (
-                <Tag key={g.id} title={g.name} size="md" />
+                <Badge key={g.id} title={g.name} size={6} />
               ))}
               {overflow > 0 && (
-                <Tag
+                <Badge
                   title={t("table.groups.overflow.label", { count: overflow })}
-                  size="md"
+                  size={6}
                 />
               )}
             </div>
@@ -200,7 +201,10 @@ export default function ServiceAccountsPage() {
               icon={SvgRefreshCw}
               prominence="tertiary"
               tooltip={t("table.regenerateButton.tooltip")}
-              onClick={() => setRegenerateTarget(row)}
+              onClick={() => {
+                setRegenerateTarget(row);
+                regenerateModal.toggle(true);
+              }}
             />
             <Dropdown>
               <Dropdown.Trigger asChild>
@@ -219,7 +223,10 @@ export default function ServiceAccountsPage() {
                     id: "groups",
                     icon: SvgUsers,
                     title: t("table.actions.groups.label"),
-                    onSelect: () => setGroupsRolesTarget(row),
+                    onSelect: () => {
+                      setGroupsRolesTarget(row);
+                      groupsRolesModal.toggle(true);
+                    },
                   },
                   {
                     kind: "action",
@@ -228,7 +235,7 @@ export default function ServiceAccountsPage() {
                     title: t("table.actions.edit.label"),
                     onSelect: () => {
                       setSelectedApiKey(row);
-                      setShowCreateUpdateForm(true);
+                      formModal.toggle(true);
                     },
                   },
                   {
@@ -237,7 +244,10 @@ export default function ServiceAccountsPage() {
                     icon: SvgTrash,
                     danger: true,
                     title: t("table.actions.delete.label"),
-                    onSelect: () => setDeleteTarget(row),
+                    onSelect: () => {
+                      setDeleteTarget(row);
+                      deleteModal.toggle(true);
+                    },
                   },
                 ]}
               />
@@ -246,49 +256,16 @@ export default function ServiceAccountsPage() {
         ),
       },
     ],
-    [t] // eslint-disable-line react-hooks/exhaustive-deps
+    [t]
   );
-
-  if (error) {
-    return (
-      <SettingsLayouts.Root>
-        <SettingsLayouts.Header
-          title={adminRouteTitle(route)}
-          icon={route.icon}
-          description={t("page.description", { appName })}
-          divider
-        />
-        <SettingsLayouts.Body>
-          <IllustrationContent
-            illustration={SvgNoResult}
-            title={t("page.error.title")}
-            description={t("page.error.description")}
-          />
-        </SettingsLayouts.Body>
-      </SettingsLayouts.Root>
-    );
-  }
-
-  if (isLoading) {
-    return (
-      <SettingsLayouts.Root>
-        <SettingsLayouts.Header
-          title={adminRouteTitle(route)}
-          icon={route.icon}
-          description={t("page.description", { appName })}
-          divider
-        />
-        <SettingsLayouts.Body>
-          <IconLoader />
-        </SettingsLayouts.Body>
-      </SettingsLayouts.Root>
-    );
-  }
 
   const hasKeys = visibleApiKeys.length > 0;
 
   return (
-    <SettingsLayouts.Root>
+    <SettingsLayouts.Root
+      loading={isLoading}
+      error={error ? t("page.error.description") : false}
+    >
       <SettingsLayouts.Header
         title={adminRouteTitle(route)}
         icon={route.icon}
@@ -297,14 +274,6 @@ export default function ServiceAccountsPage() {
       />
 
       <SettingsLayouts.Body>
-        {isTrialing && (
-          <MessageCard
-            variant="warning"
-            title={t("trialNotice.title")}
-            description={t("trialNotice.description")}
-          />
-        )}
-
         <div className="flex flex-col">
           <AdminListHeader
             hasItems={hasKeys}
@@ -314,7 +283,7 @@ export default function ServiceAccountsPage() {
             emptyStateText={t("list.empty.description")}
             onAction={() => {
               setSelectedApiKey(undefined);
-              setShowCreateUpdateForm(true);
+              formModal.toggle(true);
             }}
             actionLabel={t("list.createButton.label")}
           />
@@ -364,109 +333,111 @@ export default function ServiceAccountsPage() {
                 </Button>
               }
               submit={
-                // TODO(@raunakab): Create an opalified copy-button and replace it here
-                <Button
-                  onClick={() => {
-                    if (fullApiKey) {
-                      navigator.clipboard.writeText(fullApiKey);
-                      toast.success(t("toasts.keyCopied"));
-                    }
-                  }}
+                <CopyButton
+                  prominence="primary"
+                  getCopyText={() => fullApiKey ?? ""}
                 >
                   {t("keyModal.copyButton.label")}
-                </Button>
+                </CopyButton>
               }
             />
           </Modal.Footer>
         </Modal.Content>
       </Modal>
 
-      {showCreateUpdateForm && (
+      <formModal.Provider>
         <ApiKeyFormModal
           onCreateApiKey={(apiKey) => {
-            setFullApiKey(apiKey.api_key);
+            setFullApiKey(apiKey.api_key ?? null);
           }}
           onClose={() => {
-            setShowCreateUpdateForm(false);
-            setSelectedApiKey(undefined);
+            // `selectedApiKey` stays set until the next open, so the modal
+            // keeps its edit/create mode while it animates out.
+            formModal.toggle(false);
             mutate(API_KEY_SWR_KEY);
           }}
           apiKey={selectedApiKey}
         />
-      )}
+      </formModal.Provider>
 
-      {groupsRolesTarget && (
-        <EditServiceAccountModal
-          apiKey={groupsRolesTarget}
-          onClose={() => setGroupsRolesTarget(null)}
-          onMutate={() => mutate(API_KEY_SWR_KEY)}
-        />
-      )}
+      <groupsRolesModal.Provider>
+        {groupsRolesTarget && (
+          <EditServiceAccountModal
+            apiKey={groupsRolesTarget}
+            onClose={() => groupsRolesModal.toggle(false)}
+            onMutate={() => mutate(API_KEY_SWR_KEY)}
+          />
+        )}
+      </groupsRolesModal.Provider>
 
-      {regenerateTarget && (
-        <ConfirmationModalLayout
-          icon={SvgRefreshCw}
-          title={t("regenerateModal.title")}
-          onClose={() => setRegenerateTarget(null)}
-          submit={
-            <Button
-              variant="danger"
-              onClick={async () => {
-                const target = regenerateTarget;
-                setRegenerateTarget(null);
-                await handleRegenerate(target);
-              }}
-            >
-              {t("regenerateModal.submit.label")}
-            </Button>
-          }
-        >
-          <Text as="p" color="text-03">
-            {markdown(
-              t("regenerateModal.description", {
-                name: regenerateTarget.api_key_name || t("table.name.unnamed"),
-                keyDisplay: regenerateTarget.api_key_display,
-              })
-            )}
-          </Text>
-        </ConfirmationModalLayout>
-      )}
-
-      {deleteTarget && (
-        <ConfirmationModalLayout
-          icon={SvgTrash}
-          title={t("deleteModal.title")}
-          onClose={() => setDeleteTarget(null)}
-          submit={
-            <Button
-              variant="danger"
-              onClick={async () => {
-                await handleDelete(deleteTarget);
-                setDeleteTarget(null);
-              }}
-            >
-              {t("deleteModal.submit.label")}
-            </Button>
-          }
-        >
-          <Section alignItems="start" gap={2}>
+      <regenerateModal.Provider>
+        {regenerateTarget && (
+          <ConfirmationModalLayout
+            icon={SvgRefreshCw}
+            title={t("regenerateModal.title")}
+            onClose={() => regenerateModal.toggle(false)}
+            submit={
+              <Button
+                variant="danger"
+                onClick={async () => {
+                  regenerateModal.toggle(false);
+                  await handleRegenerate(regenerateTarget);
+                }}
+              >
+                {t("regenerateModal.submit.label")}
+              </Button>
+            }
+          >
             <Text as="p" color="text-03">
               {markdown(
-                t("deleteModal.description", {
-                  name: escapeMarkdown(
-                    deleteTarget.api_key_name || t("table.name.unnamed")
-                  ),
-                  keyDisplay: deleteTarget.api_key_display,
-                  appName: escapeMarkdown(appName),
+                t("regenerateModal.description", {
+                  name:
+                    regenerateTarget.api_key_name || t("table.name.unnamed"),
+                  keyDisplay: regenerateTarget.api_key_display,
                 })
               )}
             </Text>
-            <Text as="p" color="text-03">
-              {t("deleteModal.warning")}
-            </Text>
-          </Section>
-        </ConfirmationModalLayout>
-      )}
+          </ConfirmationModalLayout>
+        )}
+      </regenerateModal.Provider>
+
+      <deleteModal.Provider>
+        {deleteTarget && (
+          <ConfirmationModalLayout
+            icon={SvgTrash}
+            title={t("deleteModal.title")}
+            onClose={() => deleteModal.toggle(false)}
+            submit={
+              <Button
+                variant="danger"
+                onClick={async () => {
+                  await handleDelete(deleteTarget);
+                  deleteModal.toggle(false);
+                }}
+              >
+                {t("deleteModal.submit.label")}
+              </Button>
+            }
+          >
+            <Section alignItems="start" gap={2}>
+              <Text as="p" color="text-03">
+                {markdown(
+                  t("deleteModal.description", {
+                    name: escapeMarkdown(
+                      deleteTarget.api_key_name || t("table.name.unnamed")
+                    ),
+                    keyDisplay: deleteTarget.api_key_display,
+                    appName: escapeMarkdown(appName),
+                  })
+                )}
+              </Text>
+              <Text as="p" color="text-03">
+                {t("deleteModal.warning")}
+              </Text>
+            </Section>
+          </ConfirmationModalLayout>
+        )}
+      </deleteModal.Provider>
     </SettingsLayouts.Root>
   );
 }

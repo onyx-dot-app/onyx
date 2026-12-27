@@ -107,7 +107,6 @@ describe("comparing one selection to another", () => {
   );
 
   it("treats a rebuilt but identical selection as unchanged", () => {
-    // The settings query revalidates and the memo hands back a fresh object.
     const rebuilt = savedModelSelection(
       deployment("my-deployment"),
       EmbeddingProviderName.AZURE
@@ -124,6 +123,15 @@ describe("comparing one selection to another", () => {
     };
 
     expect(isSameModelSelection(saved, respecced)).toBe(false);
+  });
+
+  it("spots a reduced dimension change that keeps the rest of the spec", () => {
+    const reduced = {
+      ...saved,
+      model_spec: { ...deployment("my-deployment"), reducedDimension: 512 },
+    };
+
+    expect(isSameModelSelection(saved, reduced)).toBe(false);
   });
 
   it("spots a prefix change that keeps the same name and dimension", () => {

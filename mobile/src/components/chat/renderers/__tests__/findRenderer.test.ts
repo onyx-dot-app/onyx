@@ -9,6 +9,7 @@ import { ReasoningRenderer } from "../ReasoningRenderer";
 
 // findRenderer transitively imports StreamingMarkdown, whose react-native-streamdown (worklets) crashes
 // under jest. Stub the leaf; dispatch still returns the real renderers.
+jest.mock("@/state/storage");
 jest.mock("@/components/chat/StreamingMarkdown", () => ({
   StreamingMarkdown: () => null,
 }));
@@ -65,17 +66,12 @@ describe("findRenderer", () => {
         "custom tool",
         makePacket({ type: "custom_tool_start", tool_name: "t" }),
       ],
-      // The fetch tool's wire type is "open_url_start", not "fetch_tool_start".
       ["fetch", makePacket({ type: "open_url_start" })],
       ["memory", makePacket({ type: "memory_tool_start" })],
       ["deep research plan", makePacket({ type: "deep_research_plan_start" })],
       [
         "research agent",
         makePacket({ type: "research_agent_start", research_task: "dig" }),
-      ],
-      [
-        "coding agent",
-        makePacket({ type: "coding_agent_start", query: "fix", repo: null }),
       ],
     ];
 
@@ -100,6 +96,18 @@ describe("findRenderer", () => {
         ]),
       ).toBeNull();
     });
+  });
+
+  it("keeps a closed visual group out of reasoning", () => {
+    const start = makePacket({
+      type: "show_widget_start",
+      title: "sales_by_region",
+      widget_code: "<svg></svg>",
+      complete: true,
+    });
+    expect(
+      findRenderer([start, makePacket({ type: "section_end" })]),
+    ).toBeNull();
   });
 
   // With no tool slot claiming it, a bare section_end/error falls through to reasoning, which

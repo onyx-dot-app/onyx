@@ -1,23 +1,32 @@
-import contextvars
+import asyncio
 import hashlib
 import os
-import random
 import secrets
 import string
 import uuid
-from collections.abc import AsyncGenerator, Sequence
-from contextlib import asynccontextmanager
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator, Sequence
+from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timedelta, timezone
 from functools import partial
-from typing import Any, Dict, List, Literal, Optional, Protocol, Tuple, TypeVar, cast
-from urllib.parse import urlparse
+from typing import (
+    Any,
+    Dict,
+    List,
+    Literal,
+    NamedTuple,
+    Optional,
+    Protocol,
+    Tuple,
+    TypeVar,
+    cast,
+)
+from urllib.parse import unquote, urlparse
 
 import jwt
 from email_validator import EmailNotValidError, EmailUndeliverableError, validate_email
 from fastapi import (
     APIRouter,
     Depends,
-    HTTPException,
     Query,
     Request,
     Response,
@@ -39,7 +48,6 @@ from fastapi_users import (
 from fastapi_users.authentication import (
     AuthenticationBackend,
     BearerTransport,
-    CookieTransport,
     JWTStrategy,
     RedisStrategy,  # ty: ignore[possibly-missing-import]
     Strategy,
@@ -54,10 +62,17 @@ from fastapi_users.manager import UserManagerDependency
 from fastapi_users.openapi import OpenAPIResponseType
 from fastapi_users.router.common import ErrorCode, ErrorModel
 from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
+from fastapi_users_db_sqlalchemy.access_token import SQLAlchemyAccessTokenDatabase
 from httpx_oauth.exceptions import GetIdEmailError
-from httpx_oauth.integrations.fastapi import OAuth2AuthorizeCallback
+from httpx_oauth.integrations.fastapi import (
+    OAuth2AuthorizeCallback,
+    OAuth2AuthorizeCallbackError,
+)
 from httpx_oauth.oauth2 import BaseOAuth2, GetAccessTokenError, OAuth2Token
 from pydantic import BaseModel
+
+# no-direct-redis: allow session store for AUTH_BACKEND=redis
+from redis.exceptions import WatchError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
@@ -72,16 +87,20 @@ from onyx.auth.email_utils import (
 from onyx.auth.invited_users import get_invited_users, remove_user_from_invited_users
 from onyx.auth.jwt import verify_jwt_token
 from onyx.auth.login_claims_capture import capture_oauth_login_claims
+from onyx.auth.magic_link import MAGIC_LINK_USE_SSO_CODE
 from onyx.auth.mobile_sso.sso_completion import (
     apply_mobile_state,
     complete_mobile_sso,
     is_mobile_sso,
 )
-from onyx.auth.oidc_client import log_token_exchange_failure
+from onyx.auth.oidc_client import (
+    is_authorization_code_rejected,
+    log_token_exchange_failure,
+)
 from onyx.auth.pat import get_hashed_pat_from_request
 from onyx.auth.permissions import get_effective_permissions, has_global_permission
 from onyx.auth.pkce import generate_pkce_pair
-from onyx.auth.schemas import AuthBackend, UserCreate
+from onyx.auth.schemas import UserCreate
 from onyx.auth.session_tokens import (
     SESSION_TOKEN_GRACE_PERIOD_SECONDS,
     SessionRejection,
@@ -89,12 +108,15 @@ from onyx.auth.session_tokens import (
     build_session_token_value,
     build_session_tombstone_value,
     classify_session_token_value,
+    clear_unrecognized_session_cookie,
     compute_session_expires_at,
+    cookie_transport,
     may_be_session_token,
     physical_session_ttl_seconds,
     record_session_rejection,
 )
 from onyx.auth.signup_rate_limit import enforce_signup_rate_limit
+from onyx.browser_extension.tokens import redeem_extension_token
 from onyx.configs.app_configs import (
     AUTH_BACKEND,
     AUTH_COOKIE_EXPIRE_TIME_SECONDS,
@@ -102,6 +124,7 @@ from onyx.configs.app_configs import (
     EMAIL_CONFIGURED,
     INTEGRATION_TESTS_MODE,
     REDIS_AUTH_KEY_PREFIX,
+    REDIS_USER_SESSIONS_KEY_PREFIX,
     REQUIRE_EMAIL_VERIFICATION,
     SESSION_EXPIRE_TIME_SECONDS,
     USER_AUTH_SECRET,
@@ -111,42 +134,61 @@ from onyx.configs.constants import (
     ANONYMOUS_USER_COOKIE_NAME,
     ANONYMOUS_USER_EMAIL,
     ANONYMOUS_USER_UUID,
-    DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN,
     DANSWER_API_KEY_PREFIX,
     FASTAPI_USERS_AUTH_COOKIE_NAME,
     PASSWORD_SPECIAL_CHARS,
+    SIGNUP_CODE_COOKIE_NAME,
     UNNAMED_KEY_PLACEHOLDER,
+    AuthBackend,
     MilestoneRecordType,
     OnyxRedisLocks,
 )
-from onyx.db.api_key import fetch_api_key_auth_result, is_api_key_email_address
+from onyx.db.api_key import fetch_api_key_auth_result
+from onyx.db.api_key_email import is_api_key_email_address
 from onyx.db.auth import (
+    delete_access_tokens_for_user,
     get_access_token_db,
+    get_auth_session,
     get_default_admin_user_emails,
     get_user_count,
     get_user_db,
+    lock_user_for_password_change,
 )
-from onyx.db.engine.async_sql_engine import (
-    get_async_session,
-    get_async_session_context_manager,
-)
+from onyx.db.engine.async_sql_engine import get_async_session_context_manager
 from onyx.db.engine.sql_engine import (
     get_session_with_current_tenant,
     get_session_with_tenant,
-    is_valid_schema_name,
 )
-from onyx.db.enums import AccountType, PatType, Permission
+from onyx.db.engine.tenant_utils import is_workspace_id, tenant_schema_exists
+from onyx.db.enums import AccountType, Permission, SignInMethodKind
 from onyx.db.models import AccessToken, OAuthAccount, User
-from onyx.db.pat import resolve_pat
+from onyx.db.pat import resolve_pat, revoke_all_pats_for_user__no_commit
 from onyx.db.pinned_personas import seed_pinned_personas_from_featured
+from onyx.db.sandbox import (
+    get_sandbox_purge_targets,
+    get_user_sandbox_blob_prefixes,
+)
+from onyx.db.sign_in_methods import (
+    record_password_sign_in,
+    record_sign_in_method,
+    record_sign_in_method__no_commit,
+    set_password_sign_in__no_commit,
+)
+from onyx.db.sso_provider import email_domain_is_allowed, lock_sso_provider_for_share
 from onyx.db.users import (
+    admin_exists,
     assign_user_to_default_groups__no_commit,
+    delete_user_from_db__no_commit,
     fetch_user_by_id,
+    finish_user_delete,
     get_user_by_email,
     get_user_by_oauth_account,
+    get_user_from_async_session,
+    grant_admin_to_verified_user__no_commit,
     is_limited_user,
     promote_placeholder_to_web_login__no_commit,
     reconcile_user_email__no_commit,
+    user_is_admin,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import (
@@ -159,14 +201,40 @@ from onyx.oauth_provider.auth import (
     extract_oauth_provider_bearer,
 )
 from onyx.redis.redis_pool import (
+    # no-direct-redis: allow session store for AUTH_BACKEND=redis
     get_async_redis_connection,
     retrieve_auth_token_data,
     retrieve_ws_token_data,
 )
-from onyx.server.security.store import get_security_settings
+from onyx.server.features.playground_onboarding.store import seed_onboarding
+from onyx.server.features.sandbox.firecracker.purge import (
+    purge_harness_sandboxes,
+)
+from onyx.server.features.sandbox.snapshot_manager import (
+    delete_sandbox_blobs_best_effort,
+)
+from onyx.server.playground import (
+    PlaygroundRestrictedFeature,
+    is_restricted_in_playground,
+)
+from onyx.server.security.store import (
+    apply_default_password_lockdown,
+    get_security_settings,
+)
 from onyx.server.settings.store import load_settings
 from onyx.server.utils import BasicAuthenticationError
-from onyx.utils.audit import AuditAction, AuditActor, AuditOutcome, emit_audit_event
+from onyx.utils.audit import (
+    AuditAction,
+    AuditActor,
+    AuditOutcome,
+    actor_from_user,
+    emit_audit_event,
+)
+from onyx.utils.fleet_telemetry import (
+    LoginFailure,
+    count_failure,
+    count_login_failures,
+)
 from onyx.utils.logger import setup_logger
 from onyx.utils.telemetry import (
     mt_cloud_identify_user,
@@ -176,6 +244,7 @@ from onyx.utils.timing import log_function_time
 from onyx.utils.url import add_url_params, sanitize_next_url
 from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 from shared_configs.configs import (
+    IS_PLAYGROUND,
     MULTI_TENANT,
     POSTGRES_DEFAULT_SCHEMA,
     async_return_default_schema,
@@ -187,6 +256,7 @@ from shared_configs.contextvars import (
     SESSION_TENANT_OVERRIDE_CONTEXTVAR,
     UsageCredentialIdentity,
     get_current_tenant_id,
+    get_optional_tenant_id,
 )
 from shared_configs.enums import UsageCredentialType
 
@@ -250,7 +320,7 @@ def verify_user_auth_secret() -> None:
 
 
 def get_display_email(email: str | None, space_less: bool = False) -> str:
-    if email and email.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN):
+    if email and is_api_key_email_address(email):
         name = email.split("@")[0]
         if name == DANSWER_API_KEY_PREFIX + UNNAMED_KEY_PLACEHOLDER:
             return "Unnamed API Key"
@@ -263,28 +333,167 @@ def get_display_email(email: str | None, space_less: bool = False) -> str:
     return email or ""
 
 
+_GENERATED_PASSWORD_DEFAULT_LENGTH = 12
+
+
 def generate_password() -> str:
-    lowercase_letters = string.ascii_lowercase
-    uppercase_letters = string.ascii_uppercase
-    digits = string.digits
-    special_characters = string.punctuation
-
-    # Ensure at least one of each required character type
-    password = [
-        secrets.choice(uppercase_letters),
-        secrets.choice(digits),
-        secrets.choice(special_characters),
-    ]
-
-    # Fill the rest with a mix of characters
-    remaining_length = 12 - len(password)
-    all_characters = lowercase_letters + uppercase_letters + digits + special_characters
-    password.extend(secrets.choice(all_characters) for _ in range(remaining_length))
-
-    # Shuffle the password to randomize the position of the required characters
-    random.shuffle(password)
-
+    """Random password that satisfies the configured password policy, so
+    `validate_password` accepts it (admin reset, JWT user provisioning)."""
+    settings = get_security_settings()
+    length = min(
+        max(_GENERATED_PASSWORD_DEFAULT_LENGTH, settings.password_min_length),
+        settings.password_max_length,
+    )
+    # One of each class satisfies every require_* flag. The policy floors
+    # password_max_length at 4, so all four always fit. Specials come only from
+    # PASSWORD_SPECIAL_CHARS, the set validate_password accepts.
+    character_classes = (
+        string.ascii_lowercase,
+        string.ascii_uppercase,
+        string.digits,
+        PASSWORD_SPECIAL_CHARS,
+    )
+    password = [secrets.choice(chars) for chars in character_classes]
+    all_characters = "".join(character_classes)
+    password.extend(
+        secrets.choice(all_characters) for _ in range(length - len(password))
+    )
+    secrets.SystemRandom().shuffle(password)
     return "".join(password)
+
+
+# Single-tenant with REQUIRE_EMAIL_VERIFICATION: an account becomes an admin
+# only after it proves its email address (see on_after_verify), so a
+# registrant cannot claim the first admin with an address they do not own.
+ADMIN_WAITS_FOR_VERIFICATION = not MULTI_TENANT and REQUIRE_EMAIL_VERIFICATION
+
+VERIFY_WRONG_PASSWORD_CODE = "VERIFY_USER_WRONG_PASSWORD"
+
+
+def _assign_default_groups__no_commit(
+    db_session: Session, user: User, *, is_first_user: bool
+) -> bool:
+    """Put a new web-login user in the Admin or Basic default group. Returns
+    whether they got admin."""
+    is_default_admin = user.email in get_default_admin_user_emails()
+    if user.is_verified and ADMIN_WAITS_FOR_VERIFICATION:
+        # The user count also holds unverified registrants, so it cannot tell
+        # whether a verified admin exists.
+        if grant_admin_to_verified_user__no_commit(
+            db_session, user, is_default_admin=is_default_admin
+        ):
+            return True
+        assign_user_to_default_groups__no_commit(db_session, user, is_admin=False)
+        return False
+    is_admin = (is_first_user and not ADMIN_WAITS_FOR_VERIFICATION) or (
+        user.is_verified and is_default_admin
+    )
+    assign_user_to_default_groups__no_commit(db_session, user, is_admin=is_admin)
+    return is_admin
+
+
+def _grant_verified_admin(
+    user_id: uuid.UUID,
+    *,
+    is_default_admin: bool,
+    source: str,
+    first_admin_only: bool = False,
+) -> bool:
+    """Add a verified web-login user to the Admin group if
+    grant_admin_to_verified_user__no_commit allows it, and record the grant."""
+    with get_session_with_current_tenant() as db_session:
+        db_user = fetch_user_by_id(db_session, user_id)
+        if (
+            db_user is None
+            or not db_user.is_verified
+            or db_user.account_type != AccountType.STANDARD
+            or user_is_admin(db_user)
+        ):
+            return False
+        # Grant only: the account already has its groups, and an admin may
+        # have changed them.
+        granted = grant_admin_to_verified_user__no_commit(
+            db_session,
+            db_user,
+            is_default_admin=is_default_admin,
+            first_admin_only=first_admin_only,
+        )
+        db_session.commit()
+        email = db_user.email
+    if not granted:
+        return False
+    logger.notice("Granted admin access to user %s (%s)", user_id, source)
+    # This grant skips the admin-access route, so record it here.
+    emit_audit_event(
+        AuditAction.USER_ROLE_CHANGE,
+        AuditOutcome.SUCCESS,
+        actor=AuditActor(user_id=str(user_id), email=email),
+        resource_type="user",
+        resource_id=str(user_id),
+        extra={"target_email": email, "is_admin": True, "source": source},
+    )
+    return True
+
+
+def grant_first_admin_if_missing(user: User) -> bool:
+    """Retry a first-admin grant that verification did not commit, for
+    example after a lock timeout. With verification required, a verified user
+    gets admin at login only while no account holds admin access. A
+    deactivated or unverified admin still counts, so this cannot pick a new
+    admin after setup is complete."""
+    if (
+        not ADMIN_WAITS_FOR_VERIFICATION
+        or not user.is_verified
+        or user.account_type != AccountType.STANDARD
+        or user_is_admin(user)
+    ):
+        return False
+    try:
+        with get_session_with_current_tenant() as db_session:
+            if admin_exists(db_session, other_than=user.id):
+                return False
+        return _grant_verified_admin(
+            user.id,
+            is_default_admin=False,
+            source="no_admin",
+            first_admin_only=True,
+        )
+    except Exception:
+        # The next login tries again.
+        logger.exception("Could not grant the first admin to user %s", user.id)
+        return False
+
+
+def _verify_email_domain_strict(email: str) -> None:
+    """Check the allowed email domains before an address counts as verified.
+    The setting can change after registration. Reads the settings strictly:
+    the fallback defaults usually allow every domain."""
+    try:
+        security_settings = get_security_settings(allow_fallback=False)
+    except Exception as e:
+        logger.exception("Could not read the security settings")
+        raise OnyxError(
+            OnyxErrorCode.SERVICE_UNAVAILABLE,
+            "Could not check the sign-in settings. Try again in a moment.",
+        ) from e
+    verify_email_domain(
+        email, valid_email_domains=security_settings.valid_email_domains
+    )
+
+
+def email_passes_workspace_domains(email: str) -> bool:
+    """True when the workspace email domain list allows ``email``, or when the
+    list is empty. Reads the settings strictly: the fallback defaults usually
+    allow every domain."""
+    try:
+        security_settings = get_security_settings(allow_fallback=False)
+    except Exception as e:
+        logger.exception("Could not read the security settings")
+        raise OnyxError(
+            OnyxErrorCode.SERVICE_UNAVAILABLE,
+            "Could not check the sign-in settings. Try again in a moment.",
+        ) from e
+    return email_domain_is_allowed(email, security_settings.valid_email_domains)
 
 
 def user_needs_to_be_verified() -> bool:
@@ -293,9 +502,15 @@ def user_needs_to_be_verified() -> bool:
     return REQUIRE_EMAIL_VERIFICATION
 
 
-def anonymous_user_enabled(*, tenant_id: str | None = None) -> bool:
+def anonymous_user_enabled(*, tenant_id: str | None) -> bool:
     from onyx.cache.factory import get_cache_backend
 
+    # Restricted on the playground, whatever the cache says.
+    if is_restricted_in_playground(PlaygroundRestrictedFeature.ANONYMOUS_ACCESS):
+        return False
+
+    if tenant_id is None:
+        return False
     cache = get_cache_backend(tenant_id=tenant_id)
     value = cache.get(OnyxRedisLocks.ANONYMOUS_USER_ENABLED)
 
@@ -461,50 +676,82 @@ def verify_email_domain(
 def enforce_seat_limit(
     db_session: Session,
     seats_needed: int = 1,
-    lock_session: Session | None = None,
+    reactivated_email: str | None = None,
 ) -> None:
     """Raise ``OnyxError(SEAT_LIMIT_EXCEEDED)`` if seats would be exceeded.
 
-    Self-hosted runs ``check_seat_availability``; cloud delegates to
-    ``enforce_cloud_seat_limit`` which auto-bills via Stripe. Use
+    Self-hosted runs ``check_seat_availability``. Use
     ``enforce_seat_limit_locked`` when followed by a write in the same
     transaction.
+
+    Cloud bills the seat through Stripe, and takes the seat lock itself. The
+    write either adds a user, or makes a deactivated one active: name that
+    one with ``reactivated_email``. An invitation holds no seat, so the new
+    user of an invited person is billed here.
     """
     if MULTI_TENANT:
+        tenant_id = get_current_tenant_id()
+        if reactivated_email is None:
+            fetch_ee_implementation_or_noop(
+                "onyx.server.tenants.billing",
+                "bill_new_user_seat",
+                lambda **_kw: None,
+            )(db_session=db_session, tenant_id=tenant_id)
+            return
         fetch_ee_implementation_or_noop(
             "onyx.server.tenants.billing",
-            "enforce_cloud_seat_limit",
+            "bill_reactivated_seat",
             lambda **_kw: None,
-        )(
-            seats_needed=seats_needed,
-            tenant_id=get_current_tenant_id(),
-            db_session=lock_session,
-        )
+        )(db_session=db_session, tenant_id=tenant_id, email=reactivated_email)
         return
 
     result = fetch_ee_implementation_or_noop(
         "onyx.db.license", "check_seat_availability", None
     )(db_session, seats_needed=seats_needed)
-
     if result is not None and not result.available:
         raise OnyxError(OnyxErrorCode.SEAT_LIMIT_EXCEEDED, result.error_message)
 
 
-def enforce_seat_limit_locked(db_session: Session, seats_needed: int = 1) -> None:
-    """Acquire the tenant advisory lock on ``db_session``, then enforce.
+def enforce_seat_limit_locked(
+    db_session: Session,
+    seats_needed: int = 1,
+    reactivated_email: str | None = None,
+) -> None:
+    """Take the tenant's seat lock, then enforce. The lock is held until
+    ``db_session``'s transaction ends, so the seat-consuming write that
+    follows (e.g. ``activate_user``) is covered.
 
-    Self-hosted: lock + ``check_seat_availability`` on the caller's
-    session — held until caller commits.
+    Self-hosted: the lock is on ``db_session``.
 
-    Cloud: lock + ``get_tenant_count`` + Stripe modify also held on the
-    caller's session — released on caller commit so the seat-consuming
-    write (e.g. ``activate_user``) is covered.
+    Cloud: the billing takes it on the catalog database, where invites and
+    SCIM take it. The tenant's own database can be another one, and a lock
+    there would not exclude them.
     """
-    fetch_ee_implementation_or_noop("onyx.db.license", "acquire_seat_lock", None)(
-        db_session, get_current_tenant_id()
+    if not MULTI_TENANT:
+        fetch_ee_implementation_or_noop("onyx.db.license", "acquire_seat_lock", None)(
+            db_session, get_current_tenant_id()
+        )
+
+    enforce_seat_limit(
+        db_session, seats_needed=seats_needed, reactivated_email=reactivated_email
     )
 
-    enforce_seat_limit(db_session, seats_needed=seats_needed, lock_session=db_session)
+
+async def _take_new_user_seat(session: AsyncSession) -> None:
+    """Take the seat of the user that ``session`` is about to add, and hold
+    the seat lock until its transaction ends.
+
+    Cloud waits for the seat lock and for Stripe on blocking connections, so
+    it runs in a thread. On the event loop, a second sign-up that waits for
+    the lock would stall the first one, which holds it until its commit.
+    """
+    if not MULTI_TENANT:
+        await session.run_sync(lambda s: enforce_seat_limit_locked(s, seats_needed=1))
+        return
+    # The lock is released when this transaction ends. Begin it here, so the
+    # thread finds it open and does no I/O on the session.
+    await session.connection()
+    await asyncio.to_thread(enforce_seat_limit_locked, session.sync_session)
 
 
 def _user_currently_counts_toward_seats(user: User) -> bool:
@@ -519,9 +766,9 @@ def _user_currently_counts_toward_seats(user: User) -> bool:
 def _upgrade_will_add_seat(user_before: User, will_become_active: bool) -> bool:
     """Whether promoting to STANDARD will consume a seat.
 
-    Cloud counts ``UserTenantMapping`` rows, not user attributes — an
-    upgrade leaves the mapping count unchanged, so always seat-neutral
-    in MT. Self-hosted compares the per-user predicate before vs after.
+    Cloud counts active users with a membership row, not user attributes, so
+    a promotion is seat-neutral here. Self-hosted compares the per-user
+    predicate before vs after.
     """
     if MULTI_TENANT:
         return False
@@ -577,6 +824,15 @@ def _upgrade_placeholder_to_web_login__no_commit(
     return seat_added
 
 
+def signup_code_from_request(request: Request | None) -> str | None:
+    """The code from a Cloud sign-up link, which the web keeps in a cookie.
+
+    Next percent-encodes a cookie value and Starlette does not decode it.
+    """
+    code = request.cookies.get(SIGNUP_CODE_COOKIE_NAME) if request else None
+    return unquote(code) if code else None
+
+
 async def resolve_tenant_for_user(email: str, request: Request | None = None) -> str:
     """Workspace to bind a user to. An explicit override wins, since an SSO login
     knows its workspace before the user row exists."""
@@ -591,33 +847,111 @@ async def resolve_tenant_for_user(email: str, request: Request | None = None) ->
     )(email=email, request=request)
 
 
+def _tenant_for_email(email: str) -> str:
+    return fetch_ee_implementation_or_noop(
+        "onyx.db.user_tenant_mapping",
+        "get_tenant_id_for_email",
+        POSTGRES_DEFAULT_SCHEMA,
+    )(email)
+
+
+@contextmanager
+def _user_workspace(tenant_id: str | None) -> Iterator[None]:
+    token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
+    try:
+        yield
+    finally:
+        CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
+
+
+class _AuthenticatedLogin(NamedTuple):
+    user: User
+    tenant_id: str
+    oauth_subject: tuple[str, str] | None = None
+
+
 class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
     reset_password_token_secret = USER_AUTH_SECRET
     verification_token_secret = USER_AUTH_SECRET
     verification_token_lifetime_seconds = AUTH_COOKIE_EXPIRE_TIME_SECONDS
     user_db: SQLAlchemyUserDatabase[User, uuid.UUID]
 
+    # FastAPI shares this manager across the login route and its session strategy.
+    # The active email mapping can change while the request is in progress.
+    _login: _AuthenticatedLogin | None = None
+
+    async def _login_for_user(self, user: User) -> _AuthenticatedLogin:
+        if self._login is None or self._login.user is not user:
+            self._login = _AuthenticatedLogin(
+                user, await resolve_tenant_for_user(user.email)
+            )
+        return self._login
+
+    async def session_tenant(self, user: User) -> str:
+        login = await self._login_for_user(user)
+        if MULTI_TENANT:
+            check = fetch_ee_implementation_or_noop(
+                "onyx.db.user_tenant_mapping", "is_active_member", False
+            )
+            is_member = await asyncio.to_thread(
+                check, login.tenant_id, user.email, login.oauth_subject
+            )
+            if not is_member:
+                # The sign-in is the acceptance of a sole pending invitation.
+                # It can bill a seat, so it waits for the credential check
+                # that every caller has passed by now.
+                is_member = await asyncio.to_thread(
+                    fetch_ee_implementation_or_noop(
+                        "onyx.db.user_tenant_mapping", "accept_sole_invitation", False
+                    ),
+                    user.email,
+                    login.tenant_id,
+                )
+            if not is_member:
+                raise OnyxError(
+                    OnyxErrorCode.UNAUTHENTICATED, "Workspace membership changed."
+                )
+        return login.tenant_id
+
+    async def delete(
+        self,
+        user: User,
+        request: Request | None = None,
+    ) -> None:
+        await self.on_before_delete(user, request)
+        sandbox_blob_prefixes = await self.user_db.session.run_sync(
+            partial(get_user_sandbox_blob_prefixes, user_id=user.id)
+        )
+        purge_targets = await self.user_db.session.run_sync(
+            partial(get_sandbox_purge_targets, user_id=user.id)
+        )
+        cleanup = await self.user_db.session.run_sync(
+            partial(delete_user_from_db__no_commit, user)
+        )
+        await self.user_db.session.commit()
+        await asyncio.to_thread(finish_user_delete, cleanup)
+        await asyncio.to_thread(delete_sandbox_blobs_best_effort, sandbox_blob_prefixes)
+        await asyncio.to_thread(purge_harness_sandboxes, purge_targets)
+        await self.on_after_delete(user, request)
+
     @asynccontextmanager
     async def _tenant_session_with_bound_user_db(
         self, tenant_id: str
     ) -> AsyncGenerator[AsyncSession, None]:
         """Run tenant work on one AsyncSession; user_db writes use that connection."""
-        token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
-        previous_user_db = self.user_db
-        try:
+        with _user_workspace(tenant_id):
             async with get_async_session_context_manager(tenant_id) as db_session:
+                previous_user_db = self.user_db
                 self.user_db = SQLAlchemyUserDatabase[User, uuid.UUID](
                     db_session, User, OAuthAccount
                 )
-                yield db_session
-        finally:
-            self.user_db = previous_user_db
-            CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
+                try:
+                    yield db_session
+                finally:
+                    self.user_db = previous_user_db
 
     async def get_by_email(self, user_email: str) -> User:
-        tenant_id = fetch_ee_implementation_or_noop(
-            "onyx.db.user_tenant_mapping", "get_tenant_id_for_email", None
-        )(user_email)
+        tenant_id = _tenant_for_email(user_email)
         async with get_async_session_context_manager(tenant_id) as db_session:
             if MULTI_TENANT:
                 tenant_user_db = SQLAlchemyUserDatabase[User, uuid.UUID](
@@ -632,16 +966,13 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
 
         return user
 
-    async def verify(self, token: str, request: Optional[Request] = None) -> User:
-        # Single-tenant: inherit fastapi-users default; the injected
-        # self.user_db is already bound to the correct schema.
-        if not MULTI_TENANT:
-            return await super().verify(token, request)
-
-        # Multi-tenant: the verify request has no auth cookie yet, so the
-        # tenant middleware fell back to the default schema. Re-resolve the
-        # tenant from the JWT email and run the update against a tenant-bound
-        # session, mirroring oauth_callback / get_by_email.
+    async def verify(  # ty: ignore[invalid-method-override]
+        self, token: str, password: str, request: Optional[Request] = None
+    ) -> User:
+        """The link proves the inbox and the password proves the registrant.
+        With the link alone, the owner of an address, or a mail scanner that
+        opens links, would activate an account that somebody else registered
+        and holds the password of."""
         try:
             data = decode_jwt(
                 token,
@@ -657,43 +988,88 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         except KeyError:
             raise exceptions.InvalidVerifyToken()
 
+        # Single-tenant: the injected self.user_db is already bound to the
+        # correct schema.
+        if not MULTI_TENANT:
+            return await self._verify_in_workspace(user_id, email, password, request)
+
+        # Verification can precede login. Resolve the workspace from the
+        # signed email address even if the browser has another user's cookie.
         try:
-            tenant_id = fetch_ee_implementation_or_noop(
-                "onyx.db.user_tenant_mapping",
-                "get_tenant_id_for_email",
-                None,
-            )(email)
+            tenant_id = _tenant_for_email(email)
         except exceptions.UserNotExists:
             raise exceptions.InvalidVerifyToken()
 
-        contextvar_token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
+        async with self._tenant_session_with_bound_user_db(tenant_id):
+            return await self._verify_in_workspace(user_id, email, password, request)
+
+    async def _verify_in_workspace(
+        self, user_id: str, email: str, password: str, request: Optional[Request]
+    ) -> User:
+        user = await self.user_db.get_by_email(email)
+        if user is None or not user.is_active:
+            raise exceptions.InvalidVerifyToken()
+
         try:
-            async with get_async_session_context_manager(tenant_id) as db_session:
-                tenant_user_db = SQLAlchemyUserDatabase[User, uuid.UUID](
-                    db_session, User, OAuthAccount
-                )
+            parsed_id = self.parse_id(user_id)
+        except exceptions.InvalidID:
+            raise exceptions.InvalidVerifyToken()
 
-                user = await tenant_user_db.get_by_email(email)
-                if user is None:
-                    raise exceptions.InvalidVerifyToken()
+        if parsed_id != user.id:
+            raise exceptions.InvalidVerifyToken()
 
-                try:
-                    parsed_id = self.parse_id(user_id)
-                except exceptions.InvalidID:
-                    raise exceptions.InvalidVerifyToken()
+        if user.is_verified:
+            raise exceptions.UserAlreadyVerified()
 
-                if parsed_id != user.id:
-                    raise exceptions.InvalidVerifyToken()
+        _verify_email_domain_strict(email)
 
-                if user.is_verified:
-                    raise exceptions.UserAlreadyVerified()
+        password_matches, _ = self.password_helper.verify_and_update(
+            password, user.hashed_password
+        )
+        if not password_matches:
+            raise OnyxError(OnyxErrorCode.INVALID_INPUT, VERIFY_WRONG_PASSWORD_CODE)
 
-                verified_user = await tenant_user_db.update(user, {"is_verified": True})
+        verified_user = await self.user_db.update(user, {"is_verified": True})
+        await self.on_after_verify(verified_user, request)
+        return verified_user
 
-                await self.on_after_verify(verified_user, request)
-                return verified_user
-        finally:
-            CURRENT_TENANT_ID_CONTEXTVAR.reset(contextvar_token)
+    async def claim_unverified_account(self, user: User) -> User:
+        """Verify an account for a person who proved the address without its
+        password, through SSO or an email link. Somebody else may have
+        registered it, so where verification matters their password and
+        sessions stop working first."""
+        if user.is_verified or not user.is_active:
+            return user
+        # Without required verification, an unverified account is a normal one
+        # and its owner keeps the password.
+        if user_needs_to_be_verified() or (
+            user.email in get_default_admin_user_emails()
+        ):
+            await self._update(
+                user, {"password": generate_password()}, password_is_known=False
+            )
+            await self.revoke_sessions(user)
+        user = await self.user_db.update(user, {"is_verified": True})
+        await self.on_after_verify(user)
+        return user
+
+    async def on_after_verify(
+        self,
+        user: User,
+        request: Optional[Request] = None,  # noqa: ARG002
+    ) -> None:
+        # Verification proves the address: a seeded admin email gets admin
+        # now, and with verification required so does the first verified user.
+        is_default_admin = user.email in get_default_admin_user_emails()
+        if not is_default_admin and not ADMIN_WAITS_FOR_VERIFICATION:
+            return
+        # The grant can wait on the membership lock.
+        await asyncio.to_thread(
+            _grant_verified_admin,
+            user.id,
+            is_default_admin=is_default_admin,
+            source="email_verified",
+        )
 
     async def create(
         self,
@@ -780,6 +1156,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             email=user_create.email,
             referral_source=referral_source,
             request=request,
+            signup_code=signup_code_from_request(request),
         )
         user: User
 
@@ -803,25 +1180,26 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     )
                     self.user_db = tenant_user_db
 
-                user_count = await get_user_count()
-                is_admin = (
-                    user_count == 0
-                    or user_create.email in get_default_admin_user_emails()
-                )
+                is_first_user = await get_user_count() == 0
 
                 # Lock + check on the same session that does the insert.
                 existing = await self.user_db.session.run_sync(
                     lambda s: get_user_by_email(user_create.email, s)
                 )
                 if existing is None:
-                    await self.user_db.session.run_sync(
-                        lambda s: enforce_seat_limit_locked(s, seats_needed=1)
-                    )
+                    await _take_new_user_seat(self.user_db.session)
 
                 user_created = False
                 try:
                     user = await super().create(user_create, safe=safe, request=request)
                     user_created = True
+                    if safe:
+                        # The registrant chose this password. Every other
+                        # caller passes a random one that nobody holds. Not
+                        # recorded when a concurrent claim replaced it.
+                        await record_password_sign_in(
+                            self.user_db.session, user.id, user.hashed_password, None
+                        )
                 except IntegrityError as error:
                     # Race condition: another request created the same user after the
                     # pre-insert existence check but before our commit.
@@ -838,7 +1216,9 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                         raise error
 
                     if MULTI_TENANT:
-                        user_by_session = await db_session.get(User, user.id)
+                        user_by_session = await get_user_from_async_session(
+                            db_session, user.id
+                        )
                         if user_by_session:
                             user = user_by_session
 
@@ -854,7 +1234,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     # in this async context.
                     user_id = user.id
                     self._upgrade_user_to_standard__sync(
-                        user_id, user_create, is_admin, safe=safe
+                        user_id, user_create, is_first_user, safe=safe
                     )
                     # Expire so the async session re-fetches the row updated by
                     # the sync session above.
@@ -869,7 +1249,9 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     # the user we just got by email. Note that this only applies
                     # to multi-tenant, due to the overwriting of the user_db
                     if MULTI_TENANT:
-                        user_by_session = await db_session.get(User, user.id)
+                        user_by_session = await get_user_from_async_session(
+                            db_session, user.id
+                        )
                         if user_by_session:
                             user = user_by_session
 
@@ -886,7 +1268,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     # in this async context.
                     user_id = user.id
                     self._upgrade_user_to_standard__sync(
-                        user_id, user_create, is_admin, safe=safe
+                        user_id, user_create, is_first_user, safe=safe
                     )
                     # Expire so the async session re-fetches the row updated by
                     # the sync session above.
@@ -907,7 +1289,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         self,
         user_id: uuid.UUID,
         user_create: UserCreate,
-        is_admin: bool,
+        is_first_user: bool,
         safe: bool,
     ) -> None:
         """Upgrade a non-web user to STANDARD + assign groups in one tx.
@@ -921,11 +1303,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         """
         seat_added = False
         with get_session_with_current_tenant() as sync_db:
-            sync_user = (
-                sync_db.query(User)
-                .filter(User.id == user_id)  # ty: ignore[invalid-argument-type]
-                .first()
-            )
+            sync_user = fetch_user_by_id(sync_db, user_id)
             if sync_user:
                 if _upgrade_will_add_seat(
                     sync_user, will_become_active=bool(sync_user.is_active)
@@ -935,15 +1313,18 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 sync_user.hashed_password = self.password_helper.hash(
                     user_create.password
                 )
+                if safe:
+                    # The registrant chose this password.
+                    record_sign_in_method__no_commit(
+                        sync_db, sync_user.id, SignInMethodKind.PASSWORD
+                    )
                 # A registrant must not self-verify an address they do not own.
                 sync_user.is_verified = (
                     False if safe else (user_create.is_verified or False)
                 )
                 sync_user.account_type = AccountType.STANDARD
-                assign_user_to_default_groups__no_commit(
-                    sync_db,
-                    sync_user,
-                    is_admin=is_admin,
+                _assign_default_groups__no_commit(
+                    sync_db, sync_user, is_first_user=is_first_user
                 )
                 sync_db.commit()
             else:
@@ -992,6 +1373,16 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             )
         return
 
+    async def _hold_sso_provider(self, sso_provider_id: int | None) -> None:
+        """Share-lock the login's provider row in the current write transaction.
+        A provider delete then waits for this write and removes its link too,
+        and a row that is already gone fails the login before the write.
+        Legacy env-configured logins have no row and pass None."""
+        if sso_provider_id is None:
+            return
+        if not await lock_sso_provider_for_share(self.user_db.session, sso_provider_id):
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, "unknown OIDC provider")
+
     async def _rewrite_oauth_link(
         self, user: User, link: OAuthAccount, oauth_account_dict: dict[str, Any]
     ) -> User:
@@ -1004,6 +1395,46 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         )
 
     @log_function_time()
+    async def _insert_web_user(self, email: str, *, is_verified: bool) -> User:
+        """Insert a standard web-login user with a random password nobody holds.
+
+        Takes the seat-limit lock on the session that does the insert. Stops
+        there: the caller links its identity first, then seeds the pinned
+        agents and calls ``on_after_register``.
+        """
+        await _take_new_user_seat(self.user_db.session)
+        password = self.password_helper.generate()
+        return await self.user_db.create(
+            {
+                "email": email,
+                "hashed_password": self.password_helper.hash(password),
+                "is_verified": is_verified,
+                "account_type": AccountType.STANDARD,
+            }
+        )
+
+    async def _promote_placeholder_to_web_login(
+        self, db_session: AsyncSession, user: User, *, is_verified: bool
+    ) -> User:
+        """Turn a placeholder row (EXT_PERM_USER, BOT) into the real account,
+        commit, and return the reloaded row."""
+        # Cache the id before the commit below expires `user`. Reading an
+        # attribute off an expired object triggers a sync lazy load, which
+        # raises MissingGreenlet in this async context.
+        user_id = user.id
+        seat_added = await db_session.run_sync(
+            partial(_upgrade_placeholder_to_web_login__no_commit, user_id, is_verified)
+        )
+        await db_session.commit()
+        if seat_added:
+            _invalidate_license_cache_after_seat_change()
+
+        self.user_db.session.expire(user)
+        reloaded = await self.user_db.get(user_id)
+        if reloaded is None:
+            raise RuntimeError("Could not reload the user after promoting it.")
+        return reloaded
+
     async def oauth_callback(  # ty: ignore[invalid-method-override]
         self,
         oauth_name: str,
@@ -1018,6 +1449,8 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         is_verified_by_default: bool = False,
         allowed_email_domains_override: Sequence[str] | None = None,
         enforce_verified_domain: bool = False,
+        sso_provider_id: int | None = None,
+        start_new_team: bool = False,
     ) -> User:
         referral_source = (
             getattr(request.state, "referral_source", None)  # ods: ignore[getattr]
@@ -1039,14 +1472,28 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             request=request,
             oauth_name=oauth_name,
             account_id=account_id,
+            start_new_team=start_new_team,
+            # The cookie is SameSite=Lax, so it comes back with the IdP redirect.
+            signup_code=signup_code_from_request(request),
         )
 
         if not tenant_id:
-            raise HTTPException(status_code=401, detail="User not found")
+            raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, "User not found")
 
         async with self._tenant_session_with_bound_user_db(tenant_id) as db_session:
             verify_email_in_whitelist(account_email, tenant_id, oauth_name, account_id)
-            oauth_security_settings = get_security_settings()
+            try:
+                # Strict: with no provider list, the workspace list is the
+                # only one. The fallback defaults usually allow every domain.
+                oauth_security_settings = get_security_settings(allow_fallback=False)
+            except Exception as e:
+                logger.exception(
+                    "Could not read the security settings for %s", tenant_id
+                )
+                raise OnyxError(
+                    OnyxErrorCode.SERVICE_UNAVAILABLE,
+                    "Could not check the sign-in settings. Try again in a moment.",
+                ) from e
             effective_valid_email_domains = (
                 allowed_email_domains_override
                 if allowed_email_domains_override is not None
@@ -1061,7 +1508,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 # Current active members are exempt from the domain gate.
                 already_member = fetch_ee_implementation_or_noop(
                     "onyx.db.user_tenant_mapping", "is_active_member", False
-                )(tenant_id, account_email, oauth_name, account_id)
+                )(tenant_id, account_email, (oauth_name, account_id))
                 if not already_member and not fetch_ee_implementation_or_noop(
                     "onyx.db.tenant_sso_domain", "is_email_domain_verified", False
                 )(tenant_id, account_email):
@@ -1114,20 +1561,23 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                             return user
 
                         # An owned row must not take a second provider, and a
-                        # rename stops the address identifying the row. All else
-                        # is claimable, password signups included. The same provider
-                        # with a new subject is admin-gated: the subject alone does
-                        # not prove who holds the address now.
+                        # rename stops the address identifying the row. Each has
+                        # an admin-gated window, since neither proves the holder.
                         relink_allowed: bool = (
                             stale_link is not None
                             and oauth_security_settings.allow_same_provider_subject_relink
                         )
+                        renamed_claim_allowed: bool = (
+                            not user.oauth_accounts
+                            and oauth_security_settings.allow_renamed_account_claim
+                        )
                         if not associate_by_email and (
-                            user.prior_emails
+                            (user.prior_emails and not renamed_claim_allowed)
                             or (user.oauth_accounts and not relink_allowed)
                         ):
                             raise exceptions.UserAlreadyExists()
 
+                    await self._hold_sso_provider(sso_provider_id)
                     # Rewrite rather than append: an appended link would leave the
                     # dead subject and its refresh token on the row.
                     if stale_link is None:
@@ -1155,20 +1605,10 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                         valid_email_domains=effective_valid_email_domains,
                     )
 
-                    # Lock + check on the same session that does the insert.
-                    await self.user_db.session.run_sync(
-                        lambda s: enforce_seat_limit_locked(s, seats_needed=1)
+                    user = await self._insert_web_user(
+                        account_email, is_verified=is_verified_by_default
                     )
-
-                    password = self.password_helper.generate()
-                    user_dict = {
-                        "email": account_email,
-                        "hashed_password": self.password_helper.hash(password),
-                        "is_verified": is_verified_by_default,
-                        "account_type": AccountType.STANDARD,
-                    }
-
-                    user = await self.user_db.create(user_dict)
+                    await self._hold_sso_provider(sso_provider_id)
                     await self.user_db.add_oauth_account(user, oauth_account_dict)
                     await seed_pinned_personas_from_featured(
                         db_session=db_session, user=user
@@ -1183,18 +1623,32 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                             existing_oauth_account.account_id == account_id
                             and existing_oauth_account.oauth_name == oauth_name
                         ):
+                            await self._hold_sso_provider(sso_provider_id)
                             user = await self._rewrite_oauth_link(
                                 user, existing_oauth_account, oauth_account_dict
                             )
 
-            assert user is not None
+            if user is None:
+                raise RuntimeError("OAuth callback has no user after account lookup.")
 
+            # The OAuth account write committed and released its provider lock.
+            # Reacquire it before either catalog write can create a subject link.
+            await self._hold_sso_provider(sso_provider_id)
             if override is not None:
                 # A pinned login skipped the provisioning that records
                 # membership. Record it here, before the link below needs the row.
-                fetch_ee_implementation_or_noop(
-                    "onyx.db.user_tenant_mapping", "ensure_tenant_membership", None
-                )(user.email, tenant_id, oauth_name, account_id)
+                # In a thread: a first login waits for the seat lock and Stripe.
+                await asyncio.to_thread(
+                    fetch_ee_implementation_or_noop(
+                        "onyx.db.user_tenant_mapping",
+                        "ensure_tenant_membership",
+                        None,
+                    ),
+                    user.email,
+                    tenant_id,
+                    oauth_name,
+                    account_id,
+                )
 
             # Keyed on the stored email rather than the one the IdP just sent.
             # The membership row moves onto the new address at the rekey below.
@@ -1241,30 +1695,16 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
 
             # Handle case where user has used product outside of web and is now creating an account through web
             if not user.account_type.is_web_login():
-                # Cache the id before the commit below expires `user`. Reading
-                # an attribute off an expired object here triggers a sync lazy
-                # load, which raises MissingGreenlet in this async context.
-                refreshed_user_id = user.id
-
                 # Runs on this session, which already holds the `"user"` row
                 # lock taken by reconcile_user_email__no_commit above. A second
                 # connection would wait on that lock for the whole callback.
-                seat_added = await db_session.run_sync(
-                    partial(
-                        _upgrade_placeholder_to_web_login__no_commit,
-                        refreshed_user_id,
-                        is_verified_by_default,
-                    )
+                # The reload lets downstream code (e.g. the oidc_expiry check)
+                # see the upgraded fields.
+                user = await self._promote_placeholder_to_web_login(
+                    db_session, user, is_verified=is_verified_by_default
                 )
-                await db_session.commit()
-                if seat_added:
-                    _invalidate_license_cache_after_seat_change()
-
-                # Reload so downstream code (e.g. the oidc_expiry check) sees
-                # the upgraded fields.
-                self.user_db.session.expire(user)
-                user = await self.user_db.get(refreshed_user_id)
-                assert user is not None
+            elif is_verified_by_default:
+                user = await self.claim_unverified_account(user)
 
             # this is needed if an organization toggles track_external_idp_expiry from
             # true to false; otherwise the oidc expiry will always be old and the user
@@ -1273,7 +1713,123 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 await self.user_db.update(user, {"oidc_expiry": None})
                 user.oidc_expiry = None  # ty: ignore[invalid-assignment]
             remove_user_from_invited_users_after_login(user.email, user.id, tenant_id)
+            # The share lock keeps a provider delete from leaving this row.
+            await self._hold_sso_provider(sso_provider_id)
+            await record_sign_in_method(
+                self.user_db.session,
+                user.id,
+                SignInMethodKind.SSO,
+                sso_provider_id=sso_provider_id,
+                # A login from environment credentials has no provider row.
+                legacy_oauth_name=oauth_name if sso_provider_id is None else None,
+                oauth_name=oauth_name,
+            )
 
+            self._login = _AuthenticatedLogin(user, tenant_id, (oauth_name, account_id))
+            return user
+
+    async def magic_link_login(
+        self,
+        email: str,
+        request: Optional[Request] = None,
+        *,
+        start_new_team: bool = False,
+        referral_source: str | None = None,
+        signup_code: str | None = None,
+    ) -> User:
+        """Sign in the holder of ``email`` after they clicked the link we mailed.
+
+        The click proves the inbox, so a new user is created verified, with a
+        random password nobody holds. The tenant is resolved or created only
+        here, never when the link is requested, so a made-up address leaves
+        nothing behind. On the playground the provisioning step runs the
+        sign-up rules and refuses with a ``PLAYGROUND_*`` code that the web
+        turns into a page.
+
+        Shares the user creation and the placeholder promotion with
+        ``oauth_callback``. There is no OAuth account to link: the address is
+        the identity.
+        """
+        tenant_id = await fetch_ee_implementation_or_noop(
+            "onyx.server.tenants.provisioning",
+            "get_or_provision_tenant",
+            async_return_default_schema,
+        )(
+            email=email,
+            referral_source=referral_source,
+            request=request,
+            start_new_team=start_new_team,
+            signup_code=signup_code,
+        )
+        if not tenant_id:
+            raise RuntimeError("Tenant provisioning returned no tenant.")
+
+        async with self._tenant_session_with_bound_user_db(tenant_id) as db_session:
+            verify_email_in_whitelist(email, tenant_id)
+            try:
+                # Strict: the fallback defaults usually allow every domain,
+                # which would let a blocked domain in while the read fails.
+                security_settings = get_security_settings(allow_fallback=False)
+            except Exception as e:
+                logger.exception(
+                    "Could not read the security settings for %s", tenant_id
+                )
+                # The token is already used up, so the same link cannot work.
+                raise OnyxError(
+                    OnyxErrorCode.SERVICE_UNAVAILABLE,
+                    "Could not check the sign-in settings. "
+                    "Request a new link in a moment.",
+                ) from e
+            valid_email_domains = security_settings.valid_email_domains
+            verify_email_domain(email, valid_email_domains=valid_email_domains)
+
+            user = await self.user_db.get_by_email(email)
+            if user is None:
+                verify_email_domain(
+                    email,
+                    valid_email_domains=valid_email_domains,
+                    is_registration=True,
+                )
+                try:
+                    user = await self._insert_web_user(email, is_verified=True)
+                except IntegrityError as error:
+                    # Another request inserted a row for this address after the
+                    # lookup above, as in ``create``: a second link, a password
+                    # sign-up or a permission sync. It is an existing account
+                    # now, so it takes the checks below.
+                    await db_session.rollback()
+                    logger.warning(
+                        "IntegrityError on magic link sign-up, assuming duplicate: %s",
+                        error,
+                    )
+                    user = await self.user_db.get_by_email(email)
+                    if user is None:
+                        raise error
+                else:
+                    await seed_pinned_personas_from_featured(
+                        db_session=db_session, user=user
+                    )
+                    await self.on_after_register(user, request)
+
+            if user.oidc_expiry and user.oidc_expiry < datetime.now(timezone.utc):
+                # The account's session follows its SSO provider, and that
+                # session has ended. A session from the link would be refused
+                # on the next request, so send the person to SSO now.
+                raise OnyxError(OnyxErrorCode.UNAUTHORIZED, MAGIC_LINK_USE_SSO_CODE)
+            if not user.account_type.is_web_login():
+                # A permission-sync placeholder for this address becomes the
+                # real account, the same way a first OAuth login claims it.
+                user = await self._promote_placeholder_to_web_login(
+                    db_session, user, is_verified=True
+                )
+            else:
+                user = await self.claim_unverified_account(user)
+
+            remove_user_from_invited_users_after_login(user.email, user.id, tenant_id)
+            await record_sign_in_method(
+                self.user_db.session, user.id, SignInMethodKind.EMAIL_LINK
+            )
+            self._login = _AuthenticatedLogin(user, tenant_id)
             return user
 
     async def on_after_login(
@@ -1295,17 +1851,22 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         except Exception:
             logger.exception("Error deleting anonymous user cookie")
 
-        mt_cloud_identify_user(
-            distinct_id=str(user.id),
-            email=user.email,
-            request=request,
-        )
+        tenant_id = (await self._login_for_user(user)).tenant_id
+        with _user_workspace(tenant_id):
+            mt_cloud_identify_user(
+                distinct_id=str(user.id),
+                email=user.email,
+                request=request,
+            )
 
-        emit_audit_event(
-            AuditAction.LOGIN,
-            AuditOutcome.SUCCESS,
-            actor=AuditActor(user_id=str(user.id), email=user.email),
-        )
+            # The grant can wait on the membership lock.
+            await asyncio.to_thread(grant_first_admin_if_missing, user)
+
+            emit_audit_event(
+                AuditAction.LOGIN,
+                AuditOutcome.SUCCESS,
+                actor=AuditActor(user_id=str(user.id), email=user.email),
+            )
 
     async def on_after_register(
         self, user: User, request: Optional[Request] = None
@@ -1342,12 +1903,19 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             # Assign user to the appropriate default group (Admin or Basic).
             # Must happen inside the try block while tenant context is active,
             # otherwise get_session_with_current_tenant() targets the wrong schema.
-            is_admin = user_count == 1 or user.email in get_default_admin_user_emails()
             with get_session_with_current_tenant() as db_session:
-                assign_user_to_default_groups__no_commit(
-                    db_session, user, is_admin=is_admin
+                is_admin = _assign_default_groups__no_commit(
+                    db_session, user, is_first_user=user_count == 1
                 )
                 db_session.commit()
+
+            # The workspace creator answers the playground's onboarding. A
+            # failure costs the onboarding, not the sign-up.
+            if IS_PLAYGROUND and user_count == 1:
+                try:
+                    seed_onboarding(user.id)
+                except Exception:
+                    logger.exception("Could not start the playground onboarding")
 
         finally:
             CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
@@ -1438,32 +2006,78 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 OnyxErrorCode.SERVICE_UNAVAILABLE,
                 "Email sending has not been configured for this deployment.",
             )
-        tenant_id = await fetch_ee_implementation_or_noop(
-            "onyx.server.tenants.provisioning",
-            "get_or_provision_tenant",
-            async_return_default_schema,
-        )(email=user.email)
+        tenant_id = _tenant_for_email(user.email)
+        if MULTI_TENANT:
+            # FastAPI Users signs the user ID and password fingerprint. Include
+            # their workspace in that token without extending its expiration.
+            claims = self._reset_claims(token)
+            claims["tenant_id"] = tenant_id
+            token = generate_jwt(claims, self.reset_password_token_secret)
+
+        with _user_workspace(tenant_id):
+            try:
+                send_forgot_password_email(user.email, token=token)
+            except Exception as e:
+                logger.error(
+                    "Failed to send password reset email to %s: %s", user.email, e
+                )
+                raise OnyxError(
+                    OnyxErrorCode.SERVICE_UNAVAILABLE,
+                    "Failed to send the password reset email.",
+                ) from e
+
+            emit_audit_event(
+                AuditAction.PASSWORD_FORGOT,
+                AuditOutcome.SUCCESS,
+                actor=AuditActor(user_id=str(user.id), email=user.email),
+            )
+
+    def _reset_claims(self, token: str) -> dict[str, Any]:
+        try:
+            return decode_jwt(
+                token,
+                self.reset_password_token_secret,
+                [self.reset_password_token_audience],
+            )
+        except jwt.PyJWTError as exc:
+            raise exceptions.InvalidResetPasswordToken() from exc
+
+    async def reset_password(
+        self, token: str, password: str, request: Request | None = None
+    ) -> User:
+        if not MULTI_TENANT:
+            return await super().reset_password(token, password, request)
+
+        claims = self._reset_claims(token)
+        tenant_id = claims.get("tenant_id")
+        if (
+            not isinstance(tenant_id, str)
+            or not is_workspace_id(tenant_id)
+            or not await asyncio.to_thread(tenant_schema_exists, tenant_id)
+        ):
+            raise exceptions.InvalidResetPasswordToken()
 
         try:
-            send_forgot_password_email(user.email, tenant_id=tenant_id, token=token)
-        except Exception as e:
-            logger.error("Failed to send password reset email to %s: %s", user.email, e)
-            raise OnyxError(
-                OnyxErrorCode.SERVICE_UNAVAILABLE,
-                "Failed to send the password reset email.",
-            ) from e
+            user_id = self.parse_id(claims["sub"])
+        except (KeyError, exceptions.InvalidID) as exc:
+            raise exceptions.InvalidResetPasswordToken() from exc
 
-        emit_audit_event(
-            AuditAction.PASSWORD_FORGOT,
-            AuditOutcome.SUCCESS,
-            actor=AuditActor(user_id=str(user.id), email=user.email),
-        )
+        async with self._tenant_session_with_bound_user_db(tenant_id) as session:
+            # Serialize redemptions before FastAPI Users reads the password fingerprint.
+            email = await lock_user_for_password_change(session, user_id)
+            check = fetch_ee_implementation_or_noop(
+                "onyx.db.user_tenant_mapping", "is_active_member", False
+            )
+            if email is None or not await asyncio.to_thread(check, tenant_id, email):
+                raise exceptions.InvalidResetPasswordToken()
+            return await super().reset_password(token, password, request)
 
     async def on_after_reset_password(
         self,
         user: User,
         request: Optional[Request] = None,  # noqa: ARG002
     ) -> None:
+        await self.revoke_sessions(user)
         emit_audit_event(
             AuditAction.PASSWORD_RESET,
             AuditOutcome.SUCCESS,
@@ -1495,38 +2109,28 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         # than the intended email channel.
         logger.notice("Verification requested for user %s", user.id)
 
-        # This endpoint is unauthenticated, so the request resolves to the
-        # default schema. On multi-tenant that schema owns neither the user rows
-        # nor the branding the email is built from, and the audit event reads
-        # the tenant off the contextvar, so bind the address's own workspace.
-        tenant_id: str = fetch_ee_implementation_or_noop(
-            "onyx.db.user_tenant_mapping",
-            "get_tenant_id_for_email",
-            POSTGRES_DEFAULT_SCHEMA,
-        )(user.email)
-        contextvar_token: contextvars.Token[str | None] = (
-            CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
-        )
-        try:
-            user_count = await get_user_count()
-            send_user_verification_email(
-                user.email, token, new_organization=user_count == 1
-            )
-            emit_audit_event(
-                AuditAction.EMAIL_VERIFY,
-                AuditOutcome.SUCCESS,
-                actor=AuditActor(user_id=str(user.id), email=user.email),
-            )
-        except Exception as e:
-            # The count, the branding lookup and the SMTP call all land here,
-            # so on-call needs the traceback to tell which one broke.
-            logger.exception("Failed to send verification email to %s", user.email)
-            raise OnyxError(
-                OnyxErrorCode.SERVICE_UNAVAILABLE,
-                "Failed to send the verification email.",
-            ) from e
-        finally:
-            CURRENT_TENANT_ID_CONTEXTVAR.reset(contextvar_token)
+        # Branding and audit attribution belong to the address owner even
+        # when the browser carries a different workspace's cookie.
+        tenant_id = _tenant_for_email(user.email)
+        with _user_workspace(tenant_id):
+            try:
+                user_count = await get_user_count()
+                send_user_verification_email(
+                    user.email, token, new_organization=user_count == 1
+                )
+                emit_audit_event(
+                    AuditAction.EMAIL_VERIFY,
+                    AuditOutcome.SUCCESS,
+                    actor=AuditActor(user_id=str(user.id), email=user.email),
+                )
+            except Exception as e:
+                # The count, the branding lookup and the SMTP call all land here,
+                # so on-call needs the traceback to tell which one broke.
+                logger.exception("Failed to send verification email to %s", user.email)
+                raise OnyxError(
+                    OnyxErrorCode.SERVICE_UNAVAILABLE,
+                    "Failed to send the verification email.",
+                ) from e
 
     @log_function_time()
     async def authenticate(
@@ -1537,6 +2141,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         def _audit_login_failure(
             outcome: AuditOutcome = AuditOutcome.FAILURE,
         ) -> None:
+            count_failure(LoginFailure.PASSWORD)
             emit_audit_event(
                 AuditAction.LOGIN_FAILURE,
                 outcome,
@@ -1549,13 +2154,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
 
         tenant_id: str | None = None
         try:
-            tenant_id = fetch_ee_implementation_or_noop(
-                "onyx.db.user_tenant_mapping",
-                "get_tenant_id_for_email",
-                POSTGRES_DEFAULT_SCHEMA,
-            )(
-                email=email,
-            )
+            tenant_id = _tenant_for_email(email)
         except OnyxError:
             # Ambiguous membership is actionable, so it has to reach the caller
             # rather than be flattened into a generic credential failure.
@@ -1566,23 +2165,15 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             )
 
         if not tenant_id:
-            # User not found in mapping
             self.password_helper.hash(credentials.password)
-            _audit_login_failure()
+            # An unknown address must not be attributed to a browser cookie.
+            with _user_workspace(None):
+                _audit_login_failure()
             return None
 
-        # Create a tenant-specific session
-        async with get_async_session_context_manager(tenant_id) as tenant_session:
-            tenant_user_db: SQLAlchemyUserDatabase = SQLAlchemyUserDatabase(
-                tenant_session, User
-            )
-            self.user_db = tenant_user_db
-
-            # Proceed with authentication
-            try:
-                user = await self.get_by_email(email)
-
-            except exceptions.UserNotExists:
+        async with self._tenant_session_with_bound_user_db(tenant_id):
+            user = await self.user_db.get_by_email(email)
+            if user is None:
                 self.password_helper.hash(credentials.password)
                 _audit_login_failure()
                 return None
@@ -1600,38 +2191,66 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 _audit_login_failure()
                 return None
 
-            if updated_password_hash is not None:
-                await self.user_db.update(
-                    user, {"hashed_password": updated_password_hash}
-                )
+            # After the password check, so the answer does not show which
+            # addresses have an account. The list is operator-locked on
+            # multi-tenant, as password login is.
+            if not MULTI_TENANT and not email_passes_workspace_domains(user.email):
+                _audit_login_failure(AuditOutcome.DENIED)
+                raise BasicAuthenticationError(detail="EMAIL_DOMAIN_NOT_ALLOWED")
 
+            # The user proved that they know the password. A concurrent
+            # request can replace it (an SSO claim, a reset): then this
+            # sign-in fails, so no session comes from the old password.
+            if not await record_password_sign_in(
+                self.user_db.session,
+                user.id,
+                user.hashed_password,
+                updated_password_hash,
+            ):
+                _audit_login_failure()
+                return None
+
+            self._login = _AuthenticatedLogin(user, tenant_id)
             return user
 
     async def reset_password_as_admin(self, user_id: uuid.UUID) -> str:
-        """Admin-only. Generate a random password for a user and return it."""
+        """Admin-only. Generate a random password for a user, sign out all of
+        their sessions, revoke their PATs, and return the password."""
         user = await self.get(user_id)
         new_password = generate_password()
         await self._update(user, {"password": new_password})
+        await self.revoke_sessions(user)
         return new_password
 
+    async def remove_password(self, user_id: uuid.UUID) -> None:
+        """Take the password from a user: replace it with a random
+        one that nobody holds, sign out all of their sessions and revoke
+        their PATs."""
+        user = await self.get(user_id)
+        await self._update(
+            user, {"password": generate_password()}, password_is_known=False
+        )
+        # Sessions, then PATs again: a live session can make a new PAT.
+        await self.revoke_access(user_id)
+
     async def change_password_if_old_matches(
-        self, user: User, old_password: str, new_password: str
+        self,
+        user: User,
+        old_password: str,
+        new_password: str,
+        keep_token: str | None = None,
     ) -> None:
         """
-        For normal users to change password if they know the old one.
+        For normal users to change password if they know the old one. Signs
+        out the user's other sessions and revokes their PATs; ``keep_token`` is
+        the caller's session.
         Raises 400 if old password doesn't match.
         """
         verified, updated_password_hash = self.password_helper.verify_and_update(
             old_password, user.hashed_password
         )
         if not verified:
-            # Raise some HTTPException (or your custom exception) if old password is invalid:
-            from fastapi import HTTPException, status
-
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid current password",
-            )
+            raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Invalid current password")
 
         # If the hash was upgraded behind the scenes, we can keep it before setting the new password:
         if updated_password_hash:
@@ -1639,6 +2258,90 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
 
         # Now apply and validate the new password
         await self._update(user, {"password": new_password})
+        await self.revoke_sessions(user, keep_token=keep_token)
+
+    async def _update(
+        self,
+        user: User,
+        update_dict: dict[str, Any],
+        *,
+        password_is_known: bool = True,
+    ) -> User:
+        """
+        Every password write also revokes all of ``user``'s PATs, in the same
+        commit as the new hash. API keys belong to service accounts and are
+        not affected.
+
+        The same commit sets the user's PASSWORD sign-in method. The person
+        who set, changed or reset a password knows it, and an admin reset
+        hands the new password to the user. A caller that writes a random
+        password that nobody holds passes ``password_is_known=False``.
+        """
+        new_password = update_dict.get("password")
+        if new_password is None:
+            return await super()._update(user, update_dict)
+
+        # Validate before staging, so a rejected password leaves nothing pending.
+        await self.validate_password(new_password, user)
+        # Reset links already hold this lock during fingerprint validation.
+        # All password writers must take it before locking any PAT rows.
+        if await lock_user_for_password_change(self.user_db.session, user.id) is None:
+            raise exceptions.UserNotExists()
+        revoked_pat_count = await revoke_all_pats_for_user__no_commit(
+            self.user_db.session, user.id
+        )
+        await set_password_sign_in__no_commit(
+            self.user_db.session, user.id, password_is_known
+        )
+        updated_user = await super()._update(user, update_dict)
+        logger.info(
+            "Revoked %d personal access token(s) for user %s after a password change",
+            revoked_pat_count,
+            user.id,
+        )
+        return updated_user
+
+    async def record_sso_sign_in(self, user: User, provider_id: int) -> None:
+        """Record a sign-in through a provider that the user manager did not
+        run (SAML). The share lock keeps a provider delete from leaving this
+        row, and a provider that is already gone fails the login."""
+        await self._hold_sso_provider(provider_id)
+        await record_sign_in_method(
+            self.user_db.session,
+            user.id,
+            SignInMethodKind.SSO,
+            sso_provider_id=provider_id,
+        )
+
+    async def revoke_access(self, user_id: uuid.UUID) -> None:
+        """Admin-only. Sign out all of a user's sessions and revoke their
+        PATs, after one of their sign-in methods is taken away."""
+        user = await self.get(user_id)
+        # Sessions first: a live session can make a new PAT.
+        await self.revoke_sessions(user)
+        if await lock_user_for_password_change(self.user_db.session, user.id) is None:
+            raise exceptions.UserNotExists()
+        await revoke_all_pats_for_user__no_commit(self.user_db.session, user.id)
+        await self.user_db.session.commit()
+
+    async def revoke_sessions(self, user: User, keep_token: str | None = None) -> None:
+        """
+        Signs out every session of ``user`` (cookie and mobile bearer) except
+        ``keep_token``. JWT sessions are stateless and stay valid until expiry.
+        """
+        if AUTH_BACKEND == AuthBackend.REDIS:
+            await TenantAwareRedisStrategy().revoke_user_sessions(
+                str(user.id), keep_token=keep_token
+            )
+        elif AUTH_BACKEND == AuthBackend.POSTGRES:
+            await delete_access_tokens_for_user(
+                self.user_db.session, user.id, keep_token=keep_token
+            )
+        else:
+            logger.warning(
+                "Cannot revoke sessions for user %s: JWT sessions are stateless",
+                user.id,
+            )
 
 
 async def get_user_manager(
@@ -1646,15 +2349,6 @@ async def get_user_manager(
 ) -> AsyncGenerator[UserManager, None]:
     yield UserManager(user_db)
 
-
-# The cookie outlives the logical expiry by the grace window so a dead token is
-# still presented and can be classified (expired/terminated) instead of the
-# browser silently dropping it.
-cookie_transport = CookieTransport(
-    cookie_max_age=SESSION_EXPIRE_TIME_SECONDS + SESSION_TOKEN_GRACE_PERIOD_SECONDS,
-    cookie_secure=WEB_DOMAIN.startswith("https"),
-    cookie_name=FASTAPI_USERS_AUTH_COOKIE_NAME,
-)
 
 # Native mobile clients can't use the HttpOnly auth cookie above, so they
 # authenticate with the SAME stateful session token returned/refreshed as a
@@ -1666,6 +2360,13 @@ cookie_transport = CookieTransport(
 # strategy's read_token simply finds nothing and the request falls through to
 # Onyx's own API-key/PAT handlers (see `optional_user`).
 bearer_transport = BearerTransport(tokenUrl="auth/mobile/login")
+
+
+def get_session_token_from_request(request: Request) -> str | None:
+    """The session token ``optional_user`` accepted for this request, if any.
+    None for API key / PAT requests."""
+    token = request.scope.get("state", {}).get("authenticated_session_token")
+    return token if isinstance(token, str) and token else None
 
 
 T = TypeVar("T", covariant=True)
@@ -1684,6 +2385,9 @@ class RefreshableStrategy(Protocol):
         ...
 
 
+_REFRESH_WATCH_ATTEMPTS = 3
+
+
 class TenantAwareRedisStrategy(RedisStrategy[User, uuid.UUID]):
     """
     A custom strategy that fetches the actual async Redis connection inside each method.
@@ -1697,16 +2401,22 @@ class TenantAwareRedisStrategy(RedisStrategy[User, uuid.UUID]):
         self,
         lifetime_seconds: Optional[int] = SESSION_EXPIRE_TIME_SECONDS,
         key_prefix: str = REDIS_AUTH_KEY_PREFIX,
+        login_tenant: Callable[[User], Awaitable[str]] | None = None,
     ):
+        self._login_tenant = login_tenant
         self.lifetime_seconds = lifetime_seconds
         self.key_prefix = key_prefix
 
     async def write_token(self, user: User) -> str:
+        # no-direct-redis: allow session store for AUTH_BACKEND=redis
         redis = await get_async_redis_connection()
 
         # The token names the workspace every later request runs against, so it
         # has to agree with the one the login actually entered.
-        tenant_id = await resolve_tenant_for_user(user.email)
+        if self._login_tenant is None:
+            tenant_id = await resolve_tenant_for_user(user.email)
+        else:
+            tenant_id = await self._login_tenant(user)
 
         now = datetime.now(timezone.utc)
         token = secrets.token_urlsafe()
@@ -1720,7 +2430,59 @@ class TenantAwareRedisStrategy(RedisStrategy[User, uuid.UUID]):
             ),
             ex=physical_session_ttl_seconds(self.lifetime_seconds),
         )
+        await self._index_session(str(user.id), token)
         return token
+
+    async def _index_session(self, user_id: str, token: str) -> None:
+        # Per-user set of session tokens, so revoke_user_sessions needs no scan.
+        # It lives as long as the user's newest session; members whose token
+        # key has expired are pruned here.
+        # no-direct-redis: allow session store for AUTH_BACKEND=redis
+        redis = await get_async_redis_connection()
+        index_key = f"{REDIS_USER_SESSIONS_KEY_PREFIX}{user_id}"
+        members = list(
+            await cast(Awaitable[set[bytes | str]], redis.smembers(index_key))
+        )
+        if members:
+            pipe = redis.pipeline(transaction=False)
+            for member in members:
+                member_token = member.decode() if isinstance(member, bytes) else member
+                pipe.exists(f"{self.key_prefix}{member_token}")
+            exists = await pipe.execute()
+            expired = [m for m, found in zip(members, exists, strict=True) if not found]
+            if expired:
+                await cast(Awaitable[int], redis.srem(index_key, *expired))
+        await cast(Awaitable[int], redis.sadd(index_key, token))
+        ttl = physical_session_ttl_seconds(self.lifetime_seconds)
+        if ttl is not None:
+            await redis.expire(index_key, ttl)
+
+    async def revoke_user_sessions(
+        self, user_id: str, keep_token: str | None = None
+    ) -> None:
+        """
+        Tombstones every indexed session of the user except ``keep_token``.
+        Sessions written before the index existed are not covered until they
+        are refreshed.
+        """
+        # no-direct-redis: allow session store for AUTH_BACKEND=redis
+        redis = await get_async_redis_connection()
+        index_key = f"{REDIS_USER_SESSIONS_KEY_PREFIX}{user_id}"
+        members = await cast(Awaitable[set[bytes | str]], redis.smembers(index_key))
+        for member in members:
+            token = member.decode() if isinstance(member, bytes) else member
+            if token == keep_token:
+                continue
+            token_key = f"{self.key_prefix}{token}"
+            raw_value = await redis.get(token_key)
+            result = classify_session_token_value(raw_value)
+            if not isinstance(result, SessionRejection) and result.sub == user_id:
+                await redis.set(
+                    token_key,
+                    build_session_tombstone_value(raw_value, fallback_user_id=user_id),
+                    ex=SESSION_TOKEN_GRACE_PERIOD_SECONDS,
+                )
+            await cast(Awaitable[int], redis.srem(index_key, member))
 
     async def read_token(
         self, token: Optional[str], user_manager: BaseUserManager[User, uuid.UUID]
@@ -1728,6 +2490,7 @@ class TenantAwareRedisStrategy(RedisStrategy[User, uuid.UUID]):
         if token is None:
             return None
 
+        # no-direct-redis: allow session store for AUTH_BACKEND=redis
         redis = await get_async_redis_connection()
         raw_value = await redis.get(f"{self.key_prefix}{token}")
         if raw_value is None and not may_be_session_token(token):
@@ -1739,6 +2502,12 @@ class TenantAwareRedisStrategy(RedisStrategy[User, uuid.UUID]):
             record_session_rejection(result)
             return None
         if result.sub is None:
+            return None
+        # A workspace credential or signed anonymous cookie can select a
+        # different workspace from the session cookie on the same request.
+        if MULTI_TENANT and (
+            result.tenant_id is None or result.tenant_id != get_optional_tenant_id()
+        ):
             return None
 
         try:
@@ -1752,6 +2521,7 @@ class TenantAwareRedisStrategy(RedisStrategy[User, uuid.UUID]):
         Overwrites the token with a tombstone so other tabs' rejections classify
         as a sign-out rather than an anomalous drop.
         """
+        # no-direct-redis: allow session store for AUTH_BACKEND=redis
         redis = await get_async_redis_connection()
         token_key = f"{self.key_prefix}{token}"
         previous_raw_value = await redis.get(token_key)
@@ -1762,6 +2532,10 @@ class TenantAwareRedisStrategy(RedisStrategy[User, uuid.UUID]):
             ),
             ex=SESSION_TOKEN_GRACE_PERIOD_SECONDS,
         )
+        await cast(
+            Awaitable[int],
+            redis.srem(f"{REDIS_USER_SESSIONS_KEY_PREFIX}{user.id}", token),
+        )
 
     async def refresh_token(self, token: Optional[str], user: User) -> str:
         """Refreshes a token by extending its expiration time in Redis."""
@@ -1769,28 +2543,49 @@ class TenantAwareRedisStrategy(RedisStrategy[User, uuid.UUID]):
             # If no token provided, create a new one
             return await self.write_token(user)
 
+        # no-direct-redis: allow session store for AUTH_BACKEND=redis
         redis = await get_async_redis_connection()
         token_key = f"{self.key_prefix}{token}"
 
-        raw_value = await redis.get(token_key)
-        result = classify_session_token_value(raw_value)
-        if isinstance(result, SessionRejection) or result.sub is None:
-            # Only a live session is extendable; mint a fresh one otherwise.
-            return await self.write_token(user)
+        # WATCH makes the extend fail if a revoke/logout tombstone lands
+        # between the read and the write, so a revoked session is never revived.
+        for _ in range(_REFRESH_WATCH_ATTEMPTS):
+            async with redis.pipeline(transaction=True) as pipe:
+                await pipe.watch(token_key)
+                raw_value = await pipe.get(token_key)
+                result = classify_session_token_value(raw_value)
+                if isinstance(result, SessionRejection) or result.sub is None:
+                    # Never extend or replace a revoked, expired or unknown
+                    # session.
+                    if isinstance(result, SessionRejection):
+                        record_session_rejection(result)
+                    raise build_session_rejection_error() or OnyxError(
+                        OnyxErrorCode.UNAUTHENTICATED
+                    )
 
-        # Extend the logical expiry; keep the original issue time.
-        now = datetime.now(timezone.utc)
-        await redis.set(
-            token_key,
-            build_session_token_value(
-                user_id=result.sub,
-                tenant_id=result.tenant_id,
-                issued_at=result.issued_at or now,
-                expires_at=compute_session_expires_at(now, self.lifetime_seconds),
-            ),
-            ex=physical_session_ttl_seconds(self.lifetime_seconds),
-        )
+                # Extend the logical expiry; keep the original issue time.
+                now = datetime.now(timezone.utc)
+                pipe.multi()
+                pipe.set(
+                    token_key,
+                    build_session_token_value(
+                        user_id=result.sub,
+                        tenant_id=result.tenant_id,
+                        issued_at=result.issued_at or now,
+                        expires_at=compute_session_expires_at(
+                            now, self.lifetime_seconds
+                        ),
+                    ),
+                    ex=physical_session_ttl_seconds(self.lifetime_seconds),
+                )
+                try:
+                    await pipe.execute()
+                except WatchError:
+                    continue
+            await self._index_session(result.sub, token)
+            return token
 
+        # Persistent contention: leave the session as it is.
         return token
 
 
@@ -1814,8 +2609,8 @@ class RefreshableDatabaseStrategy(DatabaseStrategy[User, uuid.UUID, AccessToken]
         access_token = await self._access_token_db.get_by_token(token)
 
         if access_token is None:
-            # Token not found, create new one
-            return await self.write_token(user)
+            # Deleted by logout or revocation; never mint a replacement.
+            raise OnyxError(OnyxErrorCode.SESSION_TERMINATED)
 
         # Update expiration time
         new_expires = datetime.now(timezone.utc) + timedelta(
@@ -1907,6 +2702,12 @@ def get_redis_strategy() -> TenantAwareRedisStrategy:
     return TenantAwareRedisStrategy()
 
 
+def _get_request_redis_strategy(
+    user_manager: UserManager = Depends(get_user_manager),
+) -> TenantAwareRedisStrategy:
+    return TenantAwareRedisStrategy(login_tenant=user_manager.session_tenant)
+
+
 def get_database_strategy(
     access_token_db: AccessTokenDatabase[AccessToken] = Depends(get_access_token_db),
 ) -> RefreshableDatabaseStrategy:
@@ -1932,7 +2733,9 @@ if AUTH_BACKEND == AuthBackend.JWT:
 
 if AUTH_BACKEND == AuthBackend.REDIS:
     auth_backend = AuthenticationBackend(
-        name="redis", transport=cookie_transport, get_strategy=get_redis_strategy
+        name="redis",
+        transport=cookie_transport,
+        get_strategy=_get_request_redis_strategy,
     )
 elif AUTH_BACKEND == AuthBackend.POSTGRES:
     auth_backend = AuthenticationBackend(
@@ -1981,6 +2784,7 @@ class FastAPIUserWithRefreshRouter(FastAPIUsers[models.UP, models.ID]):
         )
 
         refresh_responses: OpenAPIResponseType = {
+            # http-exception: allow OpenAPI response key, not a raised error
             status.HTTP_401_UNAUTHORIZED: {
                 "description": "Missing token or inactive user."
             },
@@ -1996,7 +2800,7 @@ class FastAPIUserWithRefreshRouter(FastAPIUsers[models.UP, models.ID]):
             user_manager: BaseUserManager[models.UP, models.ID] = Depends(
                 get_user_manager
             ),
-            db_session: AsyncSession = Depends(get_async_session),
+            db_session: AsyncSession = Depends(get_auth_session),
         ) -> Response:
             try:
                 user, token = user_token
@@ -2023,11 +2827,13 @@ class FastAPIUserWithRefreshRouter(FastAPIUsers[models.UP, models.ID]):
                             user.email,
                         )
                         return await backend.transport.get_login_response(new_token)
+                    except OnyxError:
+                        raise
                     except Exception as e:
+                        # No logout/login fallback: it could mint a session
+                        # after a concurrent revoke. The client logs in again.
                         logger.error("Error refreshing session token: %s", str(e))
-                        # Fallback to logout and login if refresh fails
-                        await backend.logout(strategy, user, token)
-                        return await backend.login(strategy, user)
+                        raise OnyxError(OnyxErrorCode.SESSION_TERMINATED)
 
                 # Fallback: logout and login again
                 logger.info(
@@ -2035,11 +2841,12 @@ class FastAPIUserWithRefreshRouter(FastAPIUsers[models.UP, models.ID]):
                 )
                 await backend.logout(strategy, user, token)
                 return await backend.login(strategy, user)
+            except OnyxError:
+                raise
             except Exception as e:
                 logger.error("Unexpected error in refresh endpoint: %s", str(e))
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Token refresh failed: {str(e)}",
+                raise OnyxError(
+                    OnyxErrorCode.BAD_REQUEST, f"Token refresh failed: {str(e)}"
                 )
 
         return router
@@ -2159,8 +2966,25 @@ async def _get_or_create_user_from_jwt(
                 )
                 return None
 
+    user = await user_manager.claim_unverified_account(user)
     await _sync_jwt_oidc_expiry(user_manager, user, payload)
+    await _record_jwt_sign_in(async_db_session, user)
     return user
+
+
+# A JWT authenticates each request. The row shows the day of last use, so
+# each API process writes it one time a day for a user.
+_JWT_SIGN_IN_RECORD_INTERVAL = timedelta(days=1)
+_jwt_sign_in_recorded_at: dict[uuid.UUID, datetime] = {}
+
+
+async def _record_jwt_sign_in(async_db_session: AsyncSession, user: User) -> None:
+    now = datetime.now(timezone.utc)
+    recorded_at = _jwt_sign_in_recorded_at.get(user.id)
+    if recorded_at is not None and now - recorded_at < _JWT_SIGN_IN_RECORD_INTERVAL:
+        return
+    await record_sign_in_method(async_db_session, user.id, SignInMethodKind.JWT)
+    _jwt_sign_in_recorded_at[user.id] = now
 
 
 async def _check_for_saml_and_jwt(
@@ -2280,16 +3104,12 @@ async def _resolve_optional_user(
                 # request to them.
                 request.state.token_scopes = pat.scopes
                 request.state.usage_credential = UsageCredentialIdentity(
-                    (
-                        UsageCredentialType.CRAFT_PAT
-                        if pat.pat_type == PatType.CRAFT
-                        else UsageCredentialType.PAT
-                    ),
+                    UsageCredentialType.PAT,
                     str(pat.pat_id),
                     pat.pat_name,
                     pat.pat_display,
                 )
-        elif hashed_api_key := get_hashed_api_key_from_request(request):
+        elif hashed_api_key := await get_hashed_api_key_from_request(request):
             api_key = await fetch_api_key_auth_result(hashed_api_key, async_db_session)
             # Deactivating a service account revokes its key, as for PATs.
             if api_key is not None and api_key.user.is_active:
@@ -2300,6 +3120,11 @@ async def _resolve_optional_user(
                     api_key.api_key_name,
                     api_key.api_key_display,
                 )
+                request.state.discord_bot_api_key = api_key.is_discord_bot
+                # A key restricted to agents is a chat key: like a PAT scoped
+                # to chat, it reaches only the routes that chat permits.
+                if api_key.restrict_personas:
+                    request.state.token_scopes = [Permission.WRITE_CHAT]
     except ValueError:
         logger.warning("Issue with validating authentication token")
         return None
@@ -2322,10 +3147,13 @@ async def _resolve_optional_user(
 
 async def optional_user(
     request: Request,
-    async_db_session: AsyncSession = Depends(get_async_session),
+    async_db_session: AsyncSession = Depends(get_auth_session),
     user_token: tuple[User | None, str | None] = Depends(optional_fastapi_current_user),
     user_manager: BaseUserManager[User, uuid.UUID] = Depends(get_user_manager),
 ) -> AsyncGenerator[User | None, None]:
+    if get_optional_tenant_id() is None:
+        yield None
+        return
     user, token = user_token
     if user is not None and token is not None:
         request.state.authenticated_session_token = token
@@ -2378,9 +3206,10 @@ def get_anonymous_user() -> User:
         is_verified=True,
         is_superuser=False,
         account_type=AccountType.ANONYMOUS,
+        # permission-assignment: allow the anonymous user is never saved
         effective_permissions=[Permission.BASIC_ACCESS.value],
-        use_memories=False,
-        enable_memory_tool=False,
+        # permission-assignment: allow the anonymous user is never saved
+        is_group_manager=False,
     )
     return user
 
@@ -2434,11 +3263,20 @@ async def current_limited_user(
 
 
 async def current_chat_accessible_user(
+    response: Response,
     user: User | None = Depends(optional_user),
 ) -> AsyncGenerator[User, None]:
-    tenant_id = get_current_tenant_id()
+    """
+    Endpoints that return their own ``Response`` (streaming) do not carry the
+    unrecognized-cookie clear; ``/me`` on the next page load clears it.
+    """
+    if user is None:
+        clear_unrecognized_session_cookie(response)
     user = await double_check_user(
-        user, allow_anonymous_access=anonymous_user_enabled(tenant_id=tenant_id)
+        user,
+        allow_anonymous_access=anonymous_user_enabled(
+            tenant_id=get_optional_tenant_id()
+        ),
     )
     token = CURRENT_USER_ID_CONTEXTVAR.set(str(user.id))
     try:
@@ -2478,7 +3316,7 @@ async def _get_user_from_token_data(token_data: dict) -> User | None:
         return None
 
     async with get_async_session_context_manager() as async_db_session:
-        user = await async_db_session.get(User, user_uuid)
+        user = await get_user_from_async_session(async_db_session, user_uuid)
         if user is None or not user.is_active:
             return None
         return user
@@ -2545,7 +3383,7 @@ def _websocket_tenant_id(token_data: dict | None) -> str | None:
     if token_data is None:
         return None
     tenant_id = token_data.get("tenant_id")
-    if not isinstance(tenant_id, str) or not is_valid_schema_name(tenant_id):
+    if not isinstance(tenant_id, str) or not is_workspace_id(tenant_id):
         return None
     return tenant_id
 
@@ -2612,14 +3450,77 @@ async def current_user_from_websocket(
         CURRENT_TENANT_ID_CONTEXTVAR.reset(tenant_context_token)
 
 
+def _cookie_strategy(db_session: AsyncSession) -> Strategy[User, uuid.UUID]:
+    """The cookie backend's strategy, with Postgres auth's token store on
+    `db_session`."""
+    if AUTH_BACKEND == AuthBackend.POSTGRES:
+        return get_database_strategy(
+            SQLAlchemyAccessTokenDatabase(db_session, AccessToken)
+        )
+    if AUTH_BACKEND == AuthBackend.REDIS:
+        return get_redis_strategy()
+    if AUTH_BACKEND == AuthBackend.JWT:
+        return get_jwt_strategy()
+    raise ValueError(f"Invalid auth backend: {AUTH_BACKEND}")
+
+
+async def read_websocket_cookie_user(websocket: WebSocket) -> User | None:
+    """The active user with basic access whose session the websocket's
+    cookie holds, read again from the session store and the database; None
+    when the session or the user no longer qualifies. Call it in the
+    tenant's scope. A long-lived websocket calls it again to notice a
+    logout, a deactivation or a lost permission."""
+    token = websocket.cookies.get(FASTAPI_USERS_AUTH_COOKIE_NAME)
+    if not token:
+        return None
+    # Build the user manager and the strategy inside the tenant scope, in a
+    # session that closes after the read. As route-level Depends they would
+    # open a DB session before the tenant is set and hold it for the
+    # websocket's life.
+    get_user_db_context = asynccontextmanager(get_user_db)
+    get_user_manager_context = asynccontextmanager(get_user_manager)
+    async with get_async_session_context_manager() as db_session:
+        async with get_user_db_context(db_session) as user_db:
+            async with get_user_manager_context(user_db) as user_manager:
+                user = await _cookie_strategy(db_session).read_token(
+                    token, user_manager
+                )
+
+    return await _websocket_user_with_access(user)
+
+
+async def read_websocket_user_by_id(user_id: uuid.UUID) -> User | None:
+    """The active user with basic access, read again from the database; None
+    when the user no longer qualifies. Call it in the tenant's scope. For a
+    websocket opened with a token and no cookie, where no session can be
+    read again."""
+    async with get_async_session_context_manager() as db_session:
+        user = await get_user_from_async_session(db_session, user_id)
+    return await _websocket_user_with_access(user)
+
+
+async def _websocket_user_with_access(user: User | None) -> User | None:
+    if user is None or not user.is_active:
+        return None
+
+    try:
+        user = await double_check_user(user)
+    except BasicAuthenticationError:
+        return None
+
+    if Permission.BASIC_ACCESS not in get_effective_permissions(user):
+        logger.warning("WS auth: user %s lacks basic access", user.email)
+        return None
+    return user
+
+
 async def current_user_from_websocket_cookie(
     websocket: WebSocket,
-    strategy: Strategy[User, uuid.UUID] = Depends(auth_backend.get_strategy),
 ) -> AsyncGenerator[User, None]:
     """WebSocket authentication dependency using the session cookie.
 
     For same-origin browser flows where the page's session carries over to a
-    websocket (e.g. the craft webapp HMR proxy). Validates the session cookie
+    websocket (e.g. the chat browser live view). Validates the session cookie
     and yields the User. Raises WebSocketException if authentication fails.
     """
     _check_websocket_origin(websocket)
@@ -2647,25 +3548,8 @@ async def current_user_from_websocket_cookie(
 
     tenant_context_token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
     try:
-        # Build the user manager inside the tenant scope. As a route-level
-        # Depends it would open its DB session before the tenant is set.
-        get_user_db_context = asynccontextmanager(get_user_db)
-        get_user_manager_context = asynccontextmanager(get_user_manager)
-        async with get_async_session_context_manager() as db_session:
-            async with get_user_db_context(db_session) as user_db:
-                async with get_user_manager_context(user_db) as user_manager:
-                    user = await strategy.read_token(token, user_manager)
-
-        if user is None or not user.is_active:
-            raise WebSocketException(code=1008)
-
-        try:
-            user = await double_check_user(user)
-        except BasicAuthenticationError as e:
-            raise WebSocketException(code=1008) from e
-
-        if Permission.BASIC_ACCESS not in get_effective_permissions(user):
-            logger.warning("WS auth: user %s lacks basic access", user.email)
+        user = await read_websocket_cookie_user(websocket)
+        if user is None:
             raise WebSocketException(code=1008)
 
         logger.debug("WS auth: authenticated %s", user.email)
@@ -2679,6 +3563,65 @@ async def current_user_from_websocket_cookie(
 
 
 current_user_from_websocket_cookie._is_websocket_auth_dependency = True  # ty: ignore[unresolved-attribute]
+
+
+async def current_user_from_websocket_cookie_or_token(
+    websocket: WebSocket,
+    token: str | None = Query(None, description="WebSocket authentication token"),
+) -> AsyncGenerator[User, None]:
+    """WebSocket authentication by a one-use `token` from POST /voice/ws-token
+    when given, else by the session cookie. A page in a frame that sends no
+    cookie on a websocket, such as the Chrome extension's side panel, sends a
+    token."""
+    users = (
+        current_user_from_websocket_cookie(websocket)
+        if token is None
+        else current_user_from_websocket(websocket, token)
+    )
+    try:
+        yield await anext(users)
+    finally:
+        # Runs the chosen dependency's cleanup, which resets the contextvars
+        await users.aclose()
+
+
+current_user_from_websocket_cookie_or_token._is_websocket_auth_dependency = True  # ty: ignore[unresolved-attribute]
+
+
+async def current_user_from_extension_token(
+    token: str = Query(..., description="Single-use extension websocket token"),
+) -> AsyncGenerator[User, None]:
+    """The user of the Onyx Chrome extension's websocket. The extension's
+    origin is chrome-extension://, so there is no origin check: the
+    single-use token from POST /chat/browser/extension/token, which takes the
+    session cookie, is the proof."""
+    token_data = await asyncio.to_thread(redeem_extension_token, token)
+    if token_data is None:
+        raise WebSocketException(code=1008)
+    tenant_id = _websocket_tenant_id({"tenant_id": token_data.tenant_id})
+    if tenant_id is None:
+        raise WebSocketException(code=1008)
+    tenant_context_token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
+    try:
+        user = await _get_user_from_token_data({"sub": str(token_data.user_id)})
+        if user is None:
+            raise WebSocketException(code=1008)
+        try:
+            user = await double_check_user(user)
+        except BasicAuthenticationError as e:
+            raise WebSocketException(code=1008) from e
+        if is_limited_user(user) or user.is_anonymous:
+            raise WebSocketException(code=1008)
+        user_context_token = CURRENT_USER_ID_CONTEXTVAR.set(str(user.id))
+        try:
+            yield user
+        finally:
+            CURRENT_USER_ID_CONTEXTVAR.reset(user_context_token)
+    finally:
+        CURRENT_TENANT_ID_CONTEXTVAR.reset(tenant_context_token)
+
+
+current_user_from_extension_token._is_websocket_auth_dependency = True  # ty: ignore[unresolved-attribute]
 
 
 def get_default_admin_user_emails_() -> list[str]:
@@ -2695,6 +3638,10 @@ PKCE_COOKIE_NAME_PREFIX = "fastapiusersoauthpkce"
 
 class OAuth2AuthorizeResponse(BaseModel):
     authorization_url: str
+
+
+# Signed-state key the web callback route reads to show the progress page.
+PROGRESS_PAGE_STATE_KEY = "progress_page"
 
 
 def generate_state_token(
@@ -2760,6 +3707,17 @@ def decode_and_validate_oauth_state(
     return state_data
 
 
+async def apply_default_password_lockdown_on_sso_login(user: User) -> None:
+    """Run after a successful sign-in through an SSO provider. Never raises:
+    a failure leaves password login on and must not fail the sign-in."""
+    if not has_global_permission(user, Permission.FULL_ADMIN_PANEL_ACCESS):
+        return
+    try:
+        await asyncio.to_thread(apply_default_password_lockdown, actor_from_user(user))
+    except Exception:
+        logger.exception("Default password lockdown failed, password login stays on")
+
+
 async def complete_login_flow(
     *,
     oauth_client: BaseOAuth2[Any],
@@ -2773,6 +3731,7 @@ async def complete_login_flow(
     is_verified_by_default: bool,
     allowed_email_domains_override: Sequence[str] | None = None,
     enforce_verified_domain: bool = False,
+    sso_provider_id: int | None = None,
 ) -> RedirectResponse:
     """Shared post-token OAuth/OIDC login: read the verified identity, create or
     authenticate the user, and return a web or mobile redirect.
@@ -2834,6 +3793,9 @@ async def complete_login_flow(
             is_verified_by_default=is_verified_by_default,
             allowed_email_domains_override=allowed_email_domains_override,  # ty: ignore[unknown-argument]
             enforce_verified_domain=enforce_verified_domain,  # ty: ignore[unknown-argument]
+            sso_provider_id=sso_provider_id,  # ty: ignore[unknown-argument]
+            # Playground: the sign-up page put the choice into the signed state.
+            start_new_team=state_data.get("start_new_team") == "true",  # ty: ignore[unknown-argument]
         )
     except UserAlreadyExists:
         raise OnyxError(
@@ -2846,6 +3808,9 @@ async def complete_login_flow(
             OnyxErrorCode.VALIDATION_ERROR,
             ErrorCode.LOGIN_BAD_CREDENTIALS,
         )
+
+    if sso_provider_id is not None:
+        await apply_default_password_lockdown_on_sso_login(user)
 
     # Mobile SSO returns a one-time PKCE code over a deep link instead of a web
     # session cookie. Gated on the signed-state marker so only mobile clients
@@ -2937,8 +3902,32 @@ def get_oauth_router(
     async def null_access_token_state() -> tuple[OAuth2Token, Optional[str]] | None:
         return None
 
+    async def exchanged_access_token_state(
+        request: Request,
+        code: Optional[str] = None,
+        code_verifier: Optional[str] = None,
+        state: Optional[str] = None,
+        error: Optional[str] = None,
+    ) -> tuple[OAuth2Token, Optional[str]]:
+        try:
+            return await oauth2_authorize_callback(
+                request, code, code_verifier, state, error
+            )
+        except OAuth2AuthorizeCallbackError as e:
+            exchange_error = e.__cause__
+            if not isinstance(exchange_error, GetAccessTokenError):
+                raise
+            count_failure(LoginFailure.OAUTH)
+            log_token_exchange_failure(exchange_error)
+            raise OnyxError(
+                OnyxErrorCode.VALIDATION_ERROR
+                if is_authorization_code_rejected(exchange_error)
+                else OnyxErrorCode.BAD_GATEWAY,
+                "Authorization code exchange failed",
+            ) from e
+
     access_token_state_dependency = (
-        oauth2_authorize_callback if not enable_pkce else null_access_token_state
+        exchanged_access_token_state if not enable_pkce else null_access_token_state
     )
 
     if csrf_token_cookie_secure is None:
@@ -2947,7 +3936,7 @@ def get_oauth_router(
     @router.get(
         "/authorize",
         name=f"oauth:{oauth_client.name}.{backend.name}.authorize",
-        response_model=OAuth2AuthorizeResponse,
+        response_model=OAuth2AuthorizeResponse,  # no-response-model: allow the handler also returns a Response, so the annotation is a union
     )
     async def authorize(
         request: Request,
@@ -2978,6 +3967,13 @@ def get_oauth_router(
             "referral_source": referral_source or "default_referral",
             CSRF_TOKEN_KEY: csrf_token,
         }
+        # Playground: "start a new team" rides the signed state through the IdP.
+        if request.query_params.get("start_new_team") == "true":
+            state_data["start_new_team"] = "true"
+        # Playground: the web callback first shows a progress page, because the
+        # callback may build a new workspace. A native app needs a plain redirect.
+        if IS_PLAYGROUND and mobile_redirect_uri is None:
+            state_data[PROGRESS_PAGE_STATE_KEY] = "true"
         # No-op for web; for mobile, marks the signed state for complete_mobile_sso.
         apply_mobile_state(
             state_data, mobile_redirect_uri, app_state, app_code_challenge
@@ -3057,6 +4053,7 @@ def get_oauth_router(
         name=callback_route_name,
         description="The response varies based on the authentication backend used.",
         responses={
+            # http-exception: allow OpenAPI response key, not a raised error
             status.HTTP_400_BAD_REQUEST: {
                 "model": ErrorModel,
                 "content": {
@@ -3076,6 +4073,7 @@ def get_oauth_router(
             },
         },
     )
+    @count_login_failures(LoginFailure.OAUTH)
     async def callback(
         request: Request,
         access_token_state: Tuple[OAuth2Token, Optional[str]] | None = Depends(
@@ -3101,6 +4099,7 @@ def get_oauth_router(
                 )
 
         def build_error_response(exc: OnyxError) -> JSONResponse:
+            count_failure(LoginFailure.OAUTH)
             log_onyx_error(exc)
             error_response = onyx_error_to_json_response(exc)
             delete_pkce_cookie(error_response)

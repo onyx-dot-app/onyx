@@ -5,7 +5,7 @@ This tests the deletion of a user group with the following foreign key constrain
 - credential
 - llm_provider
 - document_set
-- token_rate_limit (Not Implemented)
+- token_rate_limit
 - persona
 """
 
@@ -19,6 +19,9 @@ from tests.integration.common_utils.managers.credential import CredentialManager
 from tests.integration.common_utils.managers.document_set import DocumentSetManager
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
 from tests.integration.common_utils.managers.persona import PersonaManager
+from tests.integration.common_utils.managers.spending_limits import (
+    SpendingLimitsManager,
+)
 from tests.integration.common_utils.managers.user import UserManager
 from tests.integration.common_utils.managers.user_group import UserGroupManager
 from tests.integration.common_utils.test_models import (
@@ -41,13 +44,11 @@ def test_user_group_deletion(
     # Creating an admin user (first user created is automatically an admin)
     admin_user: DATestUser = UserManager.create(name="admin_user")
 
-    # create connectors
     cc_pair = CCPairManager.create_from_scratch(
         source=DocumentSource.INGESTION_API,
         user_performing_action=admin_user,
     )
 
-    # Create user group with a cc_pair and a user
     user_group: DATestUserGroup = UserGroupManager.create(
         user_ids=[admin_user.id],
         cc_pair_ids=[cc_pair.id],
@@ -67,7 +68,6 @@ def test_user_group_deletion(
         user_performing_action=admin_user,
     )
 
-    # Create other objects that are related to the user group
     credential: DATestCredential = CredentialManager.create(
         groups=[user_group.id],
         user_performing_action=admin_user,
@@ -85,6 +85,13 @@ def test_user_group_deletion(
         groups=[user_group.id],
         user_performing_action=admin_user,
     )
+    # Disabled: only the rows' lifetime matters here, not enforcement.
+    for card in ("pool", "per-member"):
+        path = f"groups/{user_group.id}/{card}"
+        SpendingLimitsManager.add_limit(
+            path, {"period": "DAILY", "cost_budget_cents": 100}, admin_user
+        )
+        SpendingLimitsManager.set_card_enabled(path, False, admin_user)
 
     UserGroupManager.wait_for_sync(
         user_groups_to_check=[user_group], user_performing_action=admin_user
@@ -110,7 +117,6 @@ def test_user_group_deletion(
     llm_provider.groups = []
     persona.groups = []
 
-    # Verify that the local representations were updated
     CredentialManager.verify(
         credential=credential,
         user_performing_action=admin_user,
@@ -130,3 +136,8 @@ def test_user_group_deletion(
         persona=persona,
         user_performing_action=admin_user,
     )
+
+    assert user_group.id not in {
+        group.user_group_id
+        for group in SpendingLimitsManager.get_all(admin_user).groups
+    }

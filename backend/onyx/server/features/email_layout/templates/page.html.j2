@@ -1,0 +1,41 @@
+{# A web page in the look of the emails. The browser reads the stylesheet, so
+   nothing is inlined. #}
+{% set logo_width, logo_height = logo_size %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>{{ heading }}</title>
+<style>
+  body { margin: 0; padding: 32px 16px; background: {{ c.page }}; font-family: {{ font }}; }
+  .card { max-width: 496px; margin: 0 auto; background: {{ c.card }}; border: 1px solid {{ c.border }}; border-radius: 16px; padding: 32px; }
+  .logo { display: block; margin: 0 0 24px; }
+  h1 { margin: 0 0 12px; font-size: {{ t["heading-headline"].size }}px; line-height: {{ t["heading-headline"].line }}px; font-weight: {{ t["heading-headline"].weight }}; color: {{ c.heading }}; }
+  p { margin: 0 0 20px; font-size: {{ t["main-content-body"].size }}px; line-height: {{ t["main-content-body"].line }}px; color: {{ c.body }}; }
+  button { font: inherit; font-size: {{ t["main-ui-body"].size }}px; font-weight: {{ t["main-ui-body"].weight }}; padding: 10px 20px; border: 0; border-radius: 12px; background: {{ c.button }}; color: {{ c.button_text }}; cursor: pointer; }
+  @media (prefers-color-scheme: dark) {
+    body { background: {{ d.page }}; }
+    .card { background: {{ d.card }}; border-color: {{ d.border }}; }
+    h1 { color: {{ d.heading }}; }
+    p { color: {{ d.body }}; }
+    button { background: {{ d.button }}; color: {{ d.button_text }}; }
+  }
+</style>
+</head>
+<body>
+<main class="card">
+  <picture>
+    <source srcset="{{ logo_dark }}" media="(prefers-color-scheme: dark)">
+    <img class="logo" src="{{ logo_light }}" width="{{ logo_width }}" height="{{ logo_height }}" alt="Onyx">
+  </picture>
+  <h1>{{ heading }}</h1>
+  <p>{{ message }}</p>
+{% if button %}
+  <form method="post"><button type="submit">{{ button }}</button></form>
+{% endif %}
+</main>
+</body>
+</html>

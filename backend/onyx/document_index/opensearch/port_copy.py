@@ -80,8 +80,6 @@ def _build_augmentation_ctx(
         future_embedding_tokenizer=future_embedding_tokenizer,
         llm=llm,
         tokenizer=tokenizer,
-        # The same *2 fudge factor over the chunk size that the indexing
-        # pipeline applies to absorb embedder-vs-LLM tokenizer drift.
         chunk_token_limit=DOC_EMBEDDING_CONTEXT_SIZE * 2,
         contextual_rag_reserved_tokens=DEFAULT_CONTEXTUAL_RAG_RESERVED_TOKENS,
     )
@@ -221,7 +219,6 @@ def _write_port_chunks(
     marked: list[DocumentChunk] = [
         chunk.model_copy(update={"written_by_port": True}) for chunk in chunks
     ]
-    # Stop writing the instant the attempt is cancelled (e.g. by a deletion).
     if should_abort is not None and should_abort():
         return 0, True
     written: int = 0

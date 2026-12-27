@@ -11,6 +11,7 @@ import {
   CitationInfo,
   CODE_INTERPRETER_TOOL_TYPES,
   FetchToolDocuments,
+  GeneratedImage,
   ImageGenerationToolDelta,
   MessageStart,
   Packet,
@@ -18,18 +19,36 @@ import {
   SearchToolDocumentsDelta,
   Stop,
   StopReason,
-  ToolCallArgumentDelta,
+  SHOW_WIDGET_TOOL_TYPE,
 } from "@/chat/streamingModels";
 import {
   isActualToolCallPacket,
   isDisplayPacket,
   isToolPacket,
 } from "@/chat/timeline/packetUtils";
+import {
+  CodeModeProgram,
+  isCodeModePacket,
+  isGroupEndPacket,
+  isNestedPacket,
+  NestedCall,
+  nestedCallSnapshot,
+  nextCodeModeProgram,
+} from "@/chat/timeline/packetHelpers";
 import { parseToolKey } from "@/chat/timeline/toolDisplay";
+
+export interface WidgetContent {
+  title: string;
+  code: string;
+  status: "streaming" | "complete" | "stopped" | "failed";
+}
 
 export interface ProcessedMessageState {
   nodeId: number;
   nextPacketIndex: number; // cursor — process only packets past this index
+  // The packet at nextPacketIndex - 1. Streams append the same objects; a replay or a reload
+  // brings new ones, which restarts processing.
+  lastPacket: Packet | null;
 
   citationMap: CitationMap;
   citations: StreamingCitation[];
@@ -38,13 +57,17 @@ export interface ProcessedMessageState {
   documentMap: Map<string, SearchDoc>;
 
   groupedPacketsMap: Map<string, Packet[]>;
+  nestedCallsMap: Map<string, Map<number, Packet[]>>;
   seenGroupKeys: Set<string>;
   groupKeysWithSectionEnd: Set<string>;
+  startedToolGroupKeys: Set<string>;
+  codeModePrograms: Map<string, CodeModeProgram>;
   toolGroupKeys: Set<string>;
   displayGroupKeys: Set<string>;
 
-  isGeneratingImage: boolean;
-  generatedImageCount: number;
+  generatedImages: GeneratedImage[];
+  widgets: Map<string, WidgetContent & { turnIndex: number }>;
+  steplessGroupKeys: Set<string>;
 
   finalAnswerComing: boolean;
   stopPacketSeen: boolean;
@@ -59,24 +82,34 @@ export interface ProcessedMessageState {
 export interface GroupedPacket {
   turn_index: number;
   tab_index: number;
+  // The group's own packets, without the packets of nested calls. Step kind, renderer, header,
+  // and end read only these.
   packets: Packet[];
+  nestedCalls: NestedCall[];
+  // The program of a code mode group; null for other groups.
+  codeMode: CodeModeProgram | null;
 }
 
 export function createInitialState(nodeId: number): ProcessedMessageState {
   return {
     nodeId,
     nextPacketIndex: 0,
+    lastPacket: null,
     citationMap: {},
     citations: [],
     seenCitationDocIds: new Set(),
     documentMap: new Map(),
     groupedPacketsMap: new Map(),
+    nestedCallsMap: new Map(),
     seenGroupKeys: new Set(),
     groupKeysWithSectionEnd: new Set(),
+    startedToolGroupKeys: new Set(),
+    codeModePrograms: new Map(),
     toolGroupKeys: new Set(),
     displayGroupKeys: new Set(),
-    isGeneratingImage: false,
-    generatedImageCount: 0,
+    generatedImages: [],
+    widgets: new Map(),
+    steplessGroupKeys: new Set(),
     finalAnswerComing: false,
     stopPacketSeen: false,
     isComplete: false,
@@ -124,22 +157,24 @@ const CONTENT_PACKET_TYPES_SET = new Set<PacketType>([
   PacketType.TOOL_CALL_ARGUMENT_DELTA,
   PacketType.CUSTOM_TOOL_START,
   PacketType.FILE_READER_START,
+  PacketType.WIDGET_GUIDE_START,
+  PacketType.SHOW_WIDGET_START,
   PacketType.FETCH_TOOL_START,
   PacketType.MEMORY_TOOL_START,
   PacketType.MEMORY_TOOL_NO_ACCESS,
   PacketType.REASONING_START,
   PacketType.DEEP_RESEARCH_PLAN_START,
   PacketType.RESEARCH_AGENT_START,
-  PacketType.CODING_AGENT_START,
 ]);
 
 function hasContentPackets(packets: Packet[]): boolean {
   return packets.some((packet) => {
+    if (isCodeModePacket(packet)) return true;
     const type = packet.obj.type as PacketType;
-    if (type === PacketType.TOOL_CALL_ARGUMENT_DELTA) {
+    if (packet.obj.type === PacketType.TOOL_CALL_ARGUMENT_DELTA) {
       return (
-        (packet.obj as ToolCallArgumentDelta).tool_type ===
-        CODE_INTERPRETER_TOOL_TYPES.PYTHON
+        packet.obj.tool_type === CODE_INTERPRETER_TOOL_TYPES.PYTHON ||
+        packet.obj.tool_type === SHOW_WIDGET_TOOL_TYPE
       );
     }
     return CONTENT_PACKET_TYPES_SET.has(type);
@@ -149,11 +184,8 @@ function hasContentPackets(packets: Packet[]): boolean {
 const FINAL_ANSWER_PACKET_TYPES_SET = new Set<PacketType>([
   PacketType.MESSAGE_START,
   PacketType.MESSAGE_DELTA,
-  PacketType.IMAGE_GENERATION_TOOL_START,
-  PacketType.IMAGE_GENERATION_TOOL_DELTA,
 ]);
 
-// A new turn_index closes every prior open group (a new tab_index within a seen turn does not).
 function handleTurnTransition(
   state: ProcessedMessageState,
   packet: Packet,
@@ -220,10 +252,87 @@ function handleDocumentPacket(
   }
 }
 
+function handleImagePacket(state: ProcessedMessageState, packet: Packet): void {
+  if (packet.obj.type !== PacketType.IMAGE_GENERATION_TOOL_DELTA) return;
+  const seenFileIds = new Set(state.generatedImages.map((i) => i.file_id));
+  const newImages: GeneratedImage[] = [];
+  for (const image of (packet.obj as ImageGenerationToolDelta).images) {
+    if (seenFileIds.has(image.file_id)) continue;
+    seenFileIds.add(image.file_id);
+    newImages.push(image);
+  }
+  if (newImages.length > 0) {
+    // A new array, so memoized consumers see the change
+    state.generatedImages = [...state.generatedImages, ...newImages];
+  }
+}
+
+function handleWidgetPacket(
+  state: ProcessedMessageState,
+  packet: Packet,
+  groupKey: string,
+): void {
+  const { obj, placement } = packet;
+  const direct = !isNestedPacket(packet);
+  if (obj.type === PacketType.WIDGET_GUIDE_START) {
+    if (direct) state.steplessGroupKeys.add(groupKey);
+    return;
+  }
+  const delta =
+    obj.type === PacketType.TOOL_CALL_ARGUMENT_DELTA &&
+    obj.tool_type === SHOW_WIDGET_TOOL_TYPE;
+  const start = obj.type === PacketType.SHOW_WIDGET_START;
+  if (
+    !start &&
+    !delta &&
+    obj.type !== PacketType.SECTION_END &&
+    obj.type !== PacketType.ERROR &&
+    obj.type !== PacketType.CUSTOM_TOOL_START
+  )
+    return;
+
+  const key = direct ? groupKey : `${groupKey}-${placement.sub_turn_index}`;
+  const current = state.widgets.get(key);
+  if (start || delta) {
+    if (direct) state.steplessGroupKeys.add(groupKey);
+    state.widgets.set(
+      key,
+      start
+        ? {
+            turnIndex: placement.turn_index,
+            title: obj.title,
+            code: obj.widget_code,
+            status: obj.complete ? "complete" : "stopped",
+          }
+        : {
+            turnIndex: placement.turn_index,
+            title:
+              (current?.title ?? "") + String(obj.argument_deltas.title ?? ""),
+            code:
+              (current?.code ?? "") +
+              String(obj.argument_deltas.widget_code ?? ""),
+            status: "streaming",
+          },
+    );
+  } else if (current) {
+    if (obj.type === PacketType.CUSTOM_TOOL_START) {
+      // A refused call belongs back on the timeline.
+      state.widgets.delete(key);
+      if (direct) state.steplessGroupKeys.delete(groupKey);
+    } else if (obj.type === PacketType.ERROR) {
+      current.status = "failed";
+    } else if (current.status === "streaming") {
+      current.status = "stopped";
+    }
+  }
+}
+
 function handleStreamingStatusPacket(
   state: ProcessedMessageState,
   packet: Packet,
 ): void {
+  if (isNestedPacket(packet)) return;
+
   if (FINAL_ANSWER_PACKET_TYPES_SET.has(packet.obj.type as PacketType)) {
     state.finalAnswerComing = true;
   }
@@ -236,14 +345,26 @@ function handleStreamingStatusPacket(
   }
 }
 
+// A stop that waits for approval pauses the response; it does not end it.
 function handleStopPacket(state: ProcessedMessageState, packet: Packet): void {
-  if (packet.obj.type !== PacketType.STOP || state.stopPacketSeen) {
+  if (
+    packet.obj.type !== PacketType.STOP ||
+    packet.obj.stop_reason === StopReason.AWAITING_USER ||
+    state.stopPacketSeen
+  ) {
     return;
   }
 
+  for (const widget of state.widgets.values()) {
+    if (widget.status === "streaming") widget.status = "stopped";
+  }
   state.stopPacketSeen = true;
   state.isComplete = true;
   state.stopReason = (packet.obj as Stop).stop_reason;
+  // Nothing follows Stop, so the latest text is the answer, even when its step also called a tool.
+  if (state.displayGroupKeys.size > 0) {
+    state.finalAnswerComing = true;
+  }
 
   // Close every still-open group — this is why the final-answer group gets its SECTION_END (the
   // backend never sends one).
@@ -252,20 +373,39 @@ function handleStopPacket(state: ProcessedMessageState, packet: Packet): void {
       injectSectionEnd(state, groupKey);
     }
   });
+
+  // Nothing follows Stop, so each open nested call ends with the response.
+  state.nestedCallsMap.forEach((calls) =>
+    calls.forEach((call) => {
+      if (!call.some(isGroupEndPacket)) {
+        call.push({
+          placement: call[0]!.placement,
+          obj: { type: PacketType.SECTION_END },
+        });
+      }
+    }),
+  );
 }
 
-// Claude may emit a message then start a real tool — the answer isn't actually coming yet.
-// Reasoning is excluded (just thinking, not a real tool call).
+// The model can write a message and then call a tool, so the answer is not final yet. Every tool
+// packet up to the tool's start is part of a new call, even when the call's arguments streamed
+// before the message. Packets after the start (such as a code mode cell's closing record) are not.
+// Reasoning is not a tool call.
 function handleToolAfterMessagePacket(
   state: ProcessedMessageState,
   packet: Packet,
+  groupKey: string,
 ): void {
+  if (!isActualToolCallPacket(packet)) return;
   if (
     state.finalAnswerComing &&
     !state.stopPacketSeen &&
-    isActualToolCallPacket(packet)
+    !state.startedToolGroupKeys.has(groupKey)
   ) {
     state.finalAnswerComing = false;
+  }
+  if (packet.obj.type !== PacketType.TOOL_CALL_ARGUMENT_DELTA) {
+    state.startedToolGroupKeys.add(groupKey);
   }
 }
 
@@ -280,6 +420,19 @@ function addPacketToGroup(
   } else {
     state.groupedPacketsMap.set(groupKey, [packet]);
   }
+
+  const subTurnIndex = packet.placement.sub_turn_index;
+  if (subTurnIndex === undefined || subTurnIndex === null) return;
+  const calls =
+    state.nestedCallsMap.get(groupKey) ?? new Map<number, Packet[]>();
+  state.nestedCallsMap.set(groupKey, calls);
+  const call = calls.get(subTurnIndex) ?? [];
+  // Placed at parent level, so the tool's own renderer reads it as a direct call.
+  call.push({
+    ...packet,
+    placement: { ...packet.placement, sub_turn_index: null },
+  });
+  calls.set(subTurnIndex, call);
 }
 
 function processPacket(state: ProcessedMessageState, packet: Packet): void {
@@ -293,17 +446,25 @@ function processPacket(state: ProcessedMessageState, packet: Packet): void {
   const groupKey = getGroupKey(packet);
   state.seenGroupKeys.add(groupKey);
 
-  if (
-    packet.obj.type === PacketType.SECTION_END ||
-    packet.obj.type === PacketType.ERROR
-  ) {
+  if (isGroupEndPacket(packet)) {
     state.groupKeysWithSectionEnd.add(groupKey);
   }
 
-  const isFirstPacket = !state.groupedPacketsMap.get(groupKey);
   addPacketToGroup(state, packet, groupKey);
 
-  if (isFirstPacket) {
+  if (isCodeModePacket(packet)) {
+    const program = state.codeModePrograms.get(groupKey) ?? {
+      cellId: null,
+      running: false,
+    };
+    state.codeModePrograms.set(groupKey, nextCodeModeProgram(program, packet));
+  }
+
+  // Debug and control packets can precede the first rendered packet.
+  if (
+    !state.toolGroupKeys.has(groupKey) &&
+    !state.displayGroupKeys.has(groupKey)
+  ) {
     if (isToolPacket(packet, false)) {
       state.toolGroupKeys.add(groupKey);
     }
@@ -312,13 +473,8 @@ function processPacket(state: ProcessedMessageState, packet: Packet): void {
     }
   }
 
-  if (packet.obj.type === PacketType.IMAGE_GENERATION_TOOL_START) {
-    state.isGeneratingImage = true;
-  }
-  if (packet.obj.type === PacketType.IMAGE_GENERATION_TOOL_DELTA) {
-    const delta = packet.obj as ImageGenerationToolDelta;
-    state.generatedImageCount += delta.images?.length ?? 0;
-  }
+  handleImagePacket(state, packet);
+  handleWidgetPacket(state, packet, groupKey);
 
   if (packet.obj.type === PacketType.MESSAGE_END) {
     state.isComplete = true;
@@ -328,15 +484,20 @@ function processPacket(state: ProcessedMessageState, packet: Packet): void {
   handleDocumentPacket(state, packet);
   handleStreamingStatusPacket(state, packet);
   handleStopPacket(state, packet);
-  handleToolAfterMessagePacket(state, packet);
+  handleToolAfterMessagePacket(state, packet, groupKey);
 }
 
 export function processPackets(
   state: ProcessedMessageState,
   rawPackets: Packet[],
 ): ProcessedMessageState {
-  // Array shrank (regenerate / history reload) -> rebuild so we never double-count a re-streamed turn.
-  if (state.nextPacketIndex > rawPackets.length) {
+  // A shorter or replaced list (regenerate, replay, history reload) rebuilds, so a re-streamed
+  // turn is never double-counted and a dropped packet never lingers.
+  if (
+    state.nextPacketIndex > rawPackets.length ||
+    (state.nextPacketIndex > 0 &&
+      rawPackets[state.nextPacketIndex - 1] !== state.lastPacket)
+  ) {
     state = createInitialState(state.nodeId);
   }
 
@@ -350,6 +511,7 @@ export function processPackets(
   }
 
   state.nextPacketIndex = rawPackets.length;
+  state.lastPacket = rawPackets.at(-1) ?? null;
 
   // Rebuild only when new packets arrived, to preserve array identity for memoized consumers.
   if (prevProcessedIndex !== rawPackets.length) {
@@ -363,17 +525,28 @@ export function processPackets(
   return state;
 }
 
-// Spread packets to force a new array ref (change detection); keep only content groups; sort by
-// turn then tab.
+// Keep each group's own packets in a new array ref (change detection); keep only content groups;
+// sort by turn then tab.
 function buildGroupsFromKeys(
   state: ProcessedMessageState,
   keys: Set<string>,
 ): GroupedPacket[] {
   return Array.from(keys)
+    .filter((key) => !state.steplessGroupKeys.has(key))
     .map((key) => {
       const { turn_index, tab_index } = parseToolKey(key);
       const packets = state.groupedPacketsMap.get(key);
-      return packets ? { turn_index, tab_index, packets: [...packets] } : null;
+      if (!packets) return null;
+      const nestedCalls = nestedCallSnapshot(
+        state.nestedCallsMap.get(key) ?? new Map<number, Packet[]>(),
+      );
+      return {
+        turn_index,
+        tab_index,
+        packets: packets.filter((packet) => !isNestedPacket(packet)),
+        nestedCalls,
+        codeMode: state.codeModePrograms.get(key) ?? null,
+      };
     })
     .filter(
       (g): g is GroupedPacket => g !== null && hasContentPackets(g.packets),

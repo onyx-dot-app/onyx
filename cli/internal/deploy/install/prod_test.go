@@ -254,10 +254,11 @@ func TestManagedFilesProdSet(t *testing.T) {
 		return false
 	}
 
-	prod := managedFiles(true, false, false, false)
+	prod := managedFiles(true, false, false)
 	for _, want := range []deployfiles.File{
 		deployfiles.ProdCompose, deployfiles.EnvProdTemplate,
 		deployfiles.EnvNginxTemplate, deployfiles.NginxAppConfProd, deployfiles.NginxRunScript,
+		deployfiles.NginxMcpConf, deployfiles.NginxMcpUpstreamConf,
 	} {
 		if !has(prod, want) {
 			t.Errorf("prod set missing %s", want.DestRel)
@@ -272,18 +273,20 @@ func TestManagedFilesProdSet(t *testing.T) {
 		}
 	}
 
-	standard := managedFiles(false, false, false, false)
+	standard := managedFiles(false, false, false)
 	if !has(standard, deployfiles.Readme) || !has(standard, deployfiles.Compose) || has(standard, deployfiles.ProdCompose) {
 		t.Error("standard set changed")
+	}
+	if !has(standard, deployfiles.NginxMcpConf) || !has(standard, deployfiles.NginxMcpUpstreamConf) {
+		t.Error("standard set missing the nginx MCP templates")
 	}
 	if has(standard, deployfiles.DevOverlay) {
 		t.Error("standard set must not carry the dev overlay unless asked for")
 	}
 
-	// The dev overlay stacks on either non-prod mode.
 	for _, set := range [][]deployfiles.File{
-		managedFiles(false, false, false, true),
-		managedFiles(false, true, false, true),
+		managedFiles(false, false, true),
+		managedFiles(false, true, true),
 	} {
 		if !has(set, deployfiles.DevOverlay) || !has(set, deployfiles.Compose) {
 			t.Error("dev set missing the base compose file or the dev overlay")

@@ -6,19 +6,12 @@
 
 import { type Page, type Locator, expect } from "@playwright/test";
 
-/** URL pattern that matches the groups data fetch. */
-const GROUPS_API = /\/api\/manage\/admin\/user-group/;
-
 export class GroupsAdminPage {
   readonly page: Page;
 
   constructor(page: Page) {
     this.page = page;
   }
-
-  // ---------------------------------------------------------------------------
-  // Navigation
-  // ---------------------------------------------------------------------------
 
   async goto() {
     await this.page.goto("/admin/groups");
@@ -34,13 +27,8 @@ export class GroupsAdminPage {
 
   async gotoEdit(groupId: number) {
     await this.page.goto(`/admin/groups/${groupId}`);
-    // Wait for the form to be ready — avoids networkidle hanging due to SWR polling.
     await expect(this.groupNameInput).toBeVisible({ timeout: 15000 });
   }
-
-  // ---------------------------------------------------------------------------
-  // List page
-  // ---------------------------------------------------------------------------
 
   /** The Groups page heading container (unique to the list page). */
   get pageHeading(): Locator {
@@ -49,17 +37,12 @@ export class GroupsAdminPage {
 
   /** The search input on the list page. */
   get listSearchInput(): Locator {
-    return this.page.getByPlaceholder("Search groups...");
+    return this.page.getByPlaceholder('Search groups or press "/" to focus...');
   }
 
   /** The "New Group" button on the list page header. */
   get newGroupButton(): Locator {
     return this.page.getByRole("button", { name: "New Group" });
-  }
-
-  /** Returns all group cards on the list page. */
-  get groupCards(): Locator {
-    return this.page.locator("[data-card]");
   }
 
   /**
@@ -73,7 +56,7 @@ export class GroupsAdminPage {
   /** Click into a group's edit page from the list. */
   async openGroup(name: string) {
     const card = this.getGroupCard(name);
-    await card.getByRole("button", { name: "View group" }).click();
+    await card.getByRole("button", { name: /^\d+ Members?$/ }).click();
     await expect(this.groupNameInput).toBeVisible({ timeout: 15000 });
   }
 
@@ -90,18 +73,9 @@ export class GroupsAdminPage {
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // Create page
-  // ---------------------------------------------------------------------------
-
   /** The group name input on create/edit pages. */
   get groupNameInput(): Locator {
     return this.page.getByPlaceholder("Name your group");
-  }
-
-  /** The member search input on create/edit pages. */
-  get memberSearchInput(): Locator {
-    return this.page.getByPlaceholder("Search users and accounts...");
   }
 
   /** The "Create" button on the create page. */
@@ -119,26 +93,10 @@ export class GroupsAdminPage {
     await this.groupNameInput.fill(name);
   }
 
-  /** Search for members in the members table. */
-  async searchMembers(term: string) {
-    await this.memberSearchInput.fill(term);
-  }
-
-  /** Select a member row by checking their checkbox (create page / add mode). */
-  async selectMember(emailOrName: string) {
-    const row = this.page.getByRole("row").filter({ hasText: emailOrName });
-    const checkbox = row.getByRole("checkbox");
-    await checkbox.click();
-  }
-
   /** Submit the create form. */
   async submitCreate() {
     await this.createButton.click();
   }
-
-  // ---------------------------------------------------------------------------
-  // Edit page
-  // ---------------------------------------------------------------------------
 
   /** The "Save Changes" button on the edit page. */
   get saveButton(): Locator {
@@ -165,9 +123,24 @@ export class GroupsAdminPage {
     return this.page.getByText("System group", { exact: true });
   }
 
-  /** Header of the group-permissions section (full admin, custom groups only). */
+  /** Header of the group-permissions section (full admin, custom groups and Basic). */
   get permissionsSectionHeader(): Locator {
     return this.page.getByText("Group Permissions", { exact: true });
+  }
+
+  /** One permission row in that section, matched by its display name. */
+  permissionRow(displayName: string): Locator {
+    return this.page.getByText(displayName, { exact: true });
+  }
+
+  /** The switch of one permission row, matched by its display name. */
+  permissionSwitch(displayName: string): Locator {
+    return this.page.getByRole("switch", { name: displayName, exact: true });
+  }
+
+  /** Every permission switch on the edit page. */
+  get permissionSwitches(): Locator {
+    return this.page.getByRole("switch");
   }
 
   /** Header of the shared-resources section (custom groups only). */
@@ -187,14 +160,9 @@ export class GroupsAdminPage {
     await expect(this.addMembersButton).toBeVisible();
   }
 
-  /**
-   * Remove a member from the member view via the minus button.
-   * Only works in member view (not add mode).
-   */
-  async removeMember(emailOrName: string) {
-    const row = this.page.getByRole("row").filter({ hasText: emailOrName });
-    // The remove button is an IconButton with SvgMinusCircle in the actions column
-    await row.getByRole("button").last().click();
+  /** Flip one permission switch, matched by its row's display name. */
+  async togglePermission(displayName: string) {
+    await this.permissionSwitch(displayName).click();
   }
 
   /** Save the edit form. */
@@ -221,20 +189,6 @@ export class GroupsAdminPage {
     await this.deleteModal.getByRole("button", { name: "Delete" }).click();
   }
 
-  /** Cancel deletion in the modal. */
-  async cancelDelete() {
-    // The modal close button (X icon) or clicking outside
-    await this.deleteModal
-      .getByRole("button")
-      .filter({ hasText: /close|cancel/i })
-      .first()
-      .click();
-  }
-
-  // ---------------------------------------------------------------------------
-  // Assertions
-  // ---------------------------------------------------------------------------
-
   async expectToast(message: string | RegExp) {
     await expect(this.page.getByText(message)).toBeVisible({ timeout: 10000 });
   }
@@ -258,10 +212,5 @@ export class GroupsAdminPage {
   /** Assert we are on the edit page for a specific group. */
   async expectOnEditPage(groupId: number) {
     await expect(this.page).toHaveURL(`/admin/groups/${groupId}`);
-  }
-
-  /** Wait for the groups API response after a mutation. */
-  async waitForGroupsRefresh() {
-    await this.page.waitForResponse(GROUPS_API);
   }
 }

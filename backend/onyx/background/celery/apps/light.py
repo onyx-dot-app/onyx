@@ -7,6 +7,7 @@ from celery.signals import celeryd_init, worker_init, worker_ready, worker_shutd
 import onyx.background.celery.apps.app_base as app_base
 from onyx.configs.constants import POSTGRES_CELERY_WORKER_LIGHT_APP_NAME
 from onyx.db.engine.sql_engine import SqlEngine
+from onyx.llm.litellm_preload import preload_litellm
 from onyx.server.metrics.celery_task_metrics import (
     on_celery_task_postrun,
     on_celery_task_prerun,
@@ -92,6 +93,7 @@ def on_worker_init(sender: Worker, **kwargs: Any) -> None:
     EXTRA_CONCURRENCY = 8  # small extra fudge factor for connection limits
 
     logger.info("worker_init signal received.")
+    preload_litellm()
 
     logger.info(
         "Concurrency: %s",
@@ -148,6 +150,9 @@ celery_app.autodiscover_tasks(
             "onyx.background.celery.tasks.docprocessing",
             "onyx.background.celery.tasks.cc_pair_ids_backfill",
             "onyx.background.celery.tasks.capability_checks",
+            "onyx.background.celery.tasks.suggested_questions",
+            "onyx.background.celery.tasks.chat_compaction",
+            "onyx.background.celery.tasks.memory_dreaming",
         ]
     )
 )

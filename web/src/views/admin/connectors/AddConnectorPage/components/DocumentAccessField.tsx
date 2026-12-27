@@ -1,11 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo } from "react";
+import { getSourceDisplayName } from "@/lib/connectors/utils";
 import { useField } from "formik";
 import { useTranslations } from "next-intl";
 import { InputSingleSelect, type SelectOption } from "@opal/components";
+import {
+  usePlans,
+  useTierAtLeast,
+  useTierLockedOptions,
+} from "@/lib/tiers/hooks";
 import { InputHorizontal, Section } from "@opal/layouts";
-import { SvgOrganization, SvgUserSync, SvgUsers } from "@opal/icons";
+import { SvgOrganization, SvgUser, SvgUserSync, SvgUsers } from "@opal/icons";
 import { AccessType, Permission } from "@/lib/types";
 import {
   ValidAutoSyncSource,
@@ -16,13 +22,11 @@ import AutoSyncOptions from "@/views/admin/connectors/AddConnectorPage/component
 import ConnectorGroupRestrictionPicker from "@/lib/connectors/components/ConnectorGroupRestrictionPicker";
 import { useConnectorGroupRestrictionsEnabled } from "@/lib/connectors/hooks";
 import GroupShareList from "@/lib/connectors/components/GroupShareList";
-import { useTierAtLeast } from "@/hooks/useTierAtLeast";
-import { Tier } from "@/lib/settings/types";
-import type { Credential } from "@/lib/credentials/types";
+import { Tier } from "@/lib/tiers/types";
+import type { CredentialValues } from "@/lib/credentials/types";
 import { getCredentialSpec } from "@/lib/credentials/utils";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { useSettings } from "@/lib/settings/hooks";
-import { getSourceDisplayName } from "@/lib/sources";
 
 function isValidAutoSyncSource(
   value: ConfigurableSources
@@ -32,32 +36,38 @@ function isValidAutoSyncSource(
 
 interface DocumentAccessFieldProps {
   connector: ConfigurableSources;
-  currentCredential?: Credential<any> | null;
+  currentCredential?: CredentialValues | null;
   disabled?: boolean;
+  /** Keep the loaded access type: do not move it to the sync default. */
+  keepInitialAccess?: boolean;
 }
 
 /**
  * Who can read the connector's documents: synced from the source, specific
- * groups (private, with a group picker), or everyone (public). Renders nothing
- * below the Business tier, where every connector is public.
+ * groups (private, with a group picker), or everyone (public). Below the
+ * Enterprise tier every connector is public: the field still shows, locked on
+ * Everyone, with the Enterprise plan tag.
  */
 export default function DocumentAccessField({
   connector,
   currentCredential,
   disabled,
+  keepInitialAccess = false,
 }: DocumentAccessFieldProps) {
   const t = useTranslations("admin.connectorsList.settings.documentAccess");
   const tRestriction = useTranslations("admin.connector.groupRestriction");
   const { appName } = useSettings();
-  const [accessType, , accessTypeHelpers] = useField<AccessType>("access_type");
+  const plans = usePlans();
+  const [accessType, accessTypeMeta, accessTypeHelpers] =
+    useField<AccessType>("access_type");
   const { isScopedManager } = usePermissionAuthority(
     Permission.MANAGE_CONNECTORS
   );
 
   // Private requires User Groups, Auto Sync requires permission-sync —
-  // both are Business+ features.
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
-  const showAutoSync = businessTier && isValidAutoSyncSource(connector);
+  // both are Enterprise features.
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
+  const showAutoSync = enterpriseTier && isValidAutoSyncSource(connector);
   const groupRestrictionsEnabled = useConnectorGroupRestrictionsEnabled();
 
   const selectedAuthMethod = currentCredential?.credential_json?.[
@@ -75,13 +85,15 @@ export default function DocumentAccessField({
   // Public. Mirrors the option-availability rules below.
   const defaultAccess: AccessType = showAutoSync
     ? "sync"
-    : businessTier || isScopedManager
+    : enterpriseTier || isScopedManager
       ? "private"
       : "public";
 
-  const options = useMemo(() => {
+  // Auto Sync, Specific Groups and Only Me need Enterprise. Everyone is on
+  // every tier.
+  const enterpriseOptions = useMemo(() => {
     const built: SelectOption[] = [];
-    if (showAutoSync) {
+    if (isValidAutoSyncSource(connector)) {
       built.push({
         value: "sync",
         title: t("sync.title", {
@@ -94,48 +106,66 @@ export default function DocumentAccessField({
         disabled: isSyncDisabledByAuth,
       });
     }
-    if (businessTier) {
-      built.push({
-        value: "private",
-        title: t("specificGroups.title"),
-        description: t("specificGroups.description"),
-        icon: SvgUsers,
-      });
-    }
-    // A scoped manager's authority stops at the groups they manage, so the
-    // backend rejects a public connector from them. Offering it would only
-    // produce a 403 on submit.
-    if (!isScopedManager) {
-      built.push({
-        value: "public",
-        title: t("everyone.title"),
-        description: t("everyone.description"),
-        icon: SvgOrganization,
-      });
-    }
+    built.push({
+      value: "private",
+      title: t("specificGroups.title"),
+      description: t("specificGroups.description"),
+      icon: SvgUsers,
+    });
+    built.push({
+      value: "personal",
+      title: t("onlyMe.title"),
+      description: t("onlyMe.description"),
+      icon: SvgUser,
+    });
     return built;
-  }, [
-    businessTier,
-    isScopedManager,
-    showAutoSync,
-    isSyncDisabledByAuth,
-    connector,
-    t,
-    appName,
-  ]);
+  }, [isSyncDisabledByAuth, connector, t, appName]);
+  // A scoped manager's authority stops at the groups they manage, so the
+  // backend rejects a public connector from them. Offering it would only
+  // produce a 403 on submit.
+  const everyTierOptions = useMemo(
+    (): SelectOption[] =>
+      isScopedManager
+        ? []
+        : [
+            {
+              value: "public",
+              title: t("everyone.title"),
+              description: t("everyone.description"),
+              icon: SvgOrganization,
+            },
+          ],
+    [isScopedManager, t]
+  );
+  // What can be picked: below Enterprise, only Everyone, which is the value.
+  const options = useMemo(
+    () =>
+      enterpriseTier
+        ? [...everyTierOptions, ...enterpriseOptions]
+        : everyTierOptions,
+    [enterpriseTier, enterpriseOptions, everyTierOptions]
+  );
+  // What the list shows: every option in one order, Sync first as in the
+  // mock. Below Enterprise they all sit locked under an upgrade link, Everyone
+  // selected.
+  const lockForEnterprise = useTierLockedOptions(Tier.ENTERPRISE);
+  const listedOptions = useMemo(
+    () => lockForEnterprise([...enterpriseOptions, ...everyTierOptions]),
+    [everyTierOptions, enterpriseOptions, lockForEnterprise]
+  );
 
   // Sync is the default wherever it is offered and enabled, until the user
-  // picks an option themselves.
-  const userChoseRef = useRef(false);
+  // picks an option themselves. The pick is kept as the field's Formik
+  // `touched` flag, so it survives a remount of this component.
+  const userChose: boolean = keepInitialAccess || accessTypeMeta.touched;
   const syncAvailable = showAutoSync && !isSyncDisabledByAuth;
   useEffect(() => {
-    if (userChoseRef.current || !syncAvailable) return;
+    if (userChose || !syncAvailable) return;
     if (accessType.value !== "sync") accessTypeHelpers.setValue("sync");
-  }, [syncAvailable, accessType.value, accessTypeHelpers]);
+  }, [userChose, syncAvailable, accessType.value, accessTypeHelpers]);
 
-  // Move off an access type the user is not offered, or that is disabled.
   useEffect(() => {
-    if (!businessTier || !options.length) return;
+    if (!enterpriseTier || !options.length) return;
     if (
       options.some(
         (option) => option.value === accessType.value && !option.disabled
@@ -148,14 +178,12 @@ export default function DocumentAccessField({
       ) ?? options.find((option) => !option.disabled);
     if (fallback) accessTypeHelpers.setValue(fallback.value as AccessType);
   }, [
-    businessTier,
+    enterpriseTier,
     options,
     defaultAccess,
     accessType.value,
     accessTypeHelpers,
   ]);
-
-  if (!businessTier) return null;
 
   return (
     <Section gap={3} alignItems="stretch" height="fit">
@@ -163,6 +191,7 @@ export default function DocumentAccessField({
         withLabel="access_type"
         title={t("title")}
         description={t("description")}
+        tag={enterpriseTier ? undefined : plans[Tier.ENTERPRISE].tag}
         disabled={disabled}
         fillInput
         center
@@ -171,13 +200,12 @@ export default function DocumentAccessField({
           id="access_type"
           value={accessType.value}
           onValueChange={(value) => {
-            // A re-pick emits "": the pick stands.
             const option = options.find((o) => o.value === value);
             if (!option) return;
-            userChoseRef.current = true;
-            accessTypeHelpers.setValue(option.value as AccessType);
+            void accessTypeHelpers.setTouched(true, false);
+            void accessTypeHelpers.setValue(option.value as AccessType);
           }}
-          options={options}
+          options={listedOptions}
           placeholder={t("title")}
           disabled={disabled}
         />

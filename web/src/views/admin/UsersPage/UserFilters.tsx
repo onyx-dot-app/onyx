@@ -3,14 +3,10 @@
 import { useTranslations } from "next-intl";
 import { SvgSlack, SvgUser, SvgGlobe, SvgKey, SvgUsers } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
-import { Dropdown, FilterButton, type DropdownItem } from "@opal/components";
+import { Dropdown, SelectButton, type DropdownItem } from "@opal/components";
 import { AccountType, UserStatus } from "@/lib/types";
 import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
 import type { GroupOption, StatusFilter, StatusCountMap } from "./types";
-
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
 
 const FILTERABLE_ACCOUNT_TYPES: AccountType[] = [
   AccountType.STANDARD,
@@ -42,14 +38,6 @@ const STATUS_COUNT_KEY: Record<UserStatus, keyof StatusCountMap> = {
   [UserStatus.INVITED]: "invited",
   [UserStatus.REQUESTED]: "requested",
 };
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 interface UserFiltersProps {
   selectedAccountTypes: AccountType[];
@@ -153,9 +141,6 @@ export default function UserFilters({
       )
     : t("filters.status.allOption.label");
 
-  // Each list leads with an "All" row that reads as selected while nothing
-  // is picked, and clears the filter when picked. The member counts ride as
-  // the rows' suffixes.
   const ALL = "";
   const withAll = (title: string, rows: DropdownItem[]): DropdownItem[] => [
     { kind: "option", value: ALL, icon: SvgUsers, title, pinned: true },
@@ -199,17 +184,19 @@ export default function UserFilters({
 
   return (
     <div className="flex gap-2">
-      {/* Account type filter */}
       <Dropdown>
         <Dropdown.Trigger asChild>
-          <FilterButton
+          <SelectButton
+            variant="select-filter"
+            chevron
+            labelFont="main-ui-action"
             aria-label={t("filters.accountType.button.ariaLabel")}
             icon={SvgUsers}
-            active={hasTypeFilter}
+            state={hasTypeFilter ? "selected" : "empty"}
             onClear={() => onAccountTypesChange([])}
           >
             {typeLabel}
-          </FilterButton>
+          </SelectButton>
         </Dropdown.Trigger>
         <Dropdown.Data
           label={t("filters.accountType.button.ariaLabel")}
@@ -227,17 +214,19 @@ export default function UserFilters({
         />
       </Dropdown>
 
-      {/* Groups filter */}
       <Dropdown>
         <Dropdown.Trigger asChild>
-          <FilterButton
+          <SelectButton
+            variant="select-filter"
+            chevron
+            labelFont="main-ui-action"
             aria-label={t("filters.group.button.ariaLabel")}
             icon={SvgUsers}
-            active={hasGroupFilter}
+            state={hasGroupFilter ? "selected" : "empty"}
             onClear={() => onGroupsChange([])}
           >
             {groupLabel}
-          </FilterButton>
+          </SelectButton>
         </Dropdown.Trigger>
         <Dropdown.Data
           label={t("filters.group.button.ariaLabel")}
@@ -252,17 +241,19 @@ export default function UserFilters({
         />
       </Dropdown>
 
-      {/* Status filter */}
       <Dropdown>
         <Dropdown.Trigger asChild>
-          <FilterButton
+          <SelectButton
+            variant="select-filter"
+            chevron
+            labelFont="main-ui-action"
             aria-label={t("filters.status.button.ariaLabel")}
             icon={SvgUsers}
-            active={hasStatusFilter}
+            state={hasStatusFilter ? "selected" : "empty"}
             onClear={() => onStatusesChange([])}
           >
             {statusLabel}
-          </FilterButton>
+          </SelectButton>
         </Dropdown.Trigger>
         <Dropdown.Data
           label={t("filters.status.button.ariaLabel")}

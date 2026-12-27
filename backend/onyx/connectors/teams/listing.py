@@ -79,7 +79,6 @@ def _add_prefer_header(request: RequestOptions) -> None:
     """
     if not hasattr(request, "headers") or request.headers is None:
         request.headers = {}
-    # Add header to handle properly encoded ampersands in filters
     request.headers["Prefer"] = "legacySearch=false"
 
 
@@ -119,8 +118,6 @@ def collect_all_teams(
     teams: list[Team] = []
     next_url: str | None = None
 
-    # No names means every team, which is what the connector form promises, so
-    # the plain listing is paged to its end with no name to stop on.
     every_team = not requested
     _, safe_names, problematic_names = _can_use_odata_filter(requested)
 
@@ -169,7 +166,6 @@ def collect_all_teams(
                 method_name="collect_all_teams",
             )
         except (ClientRequestException, ValueError) as e:
-            # If OData filter fails, fall back to client-side filtering
             if not use_client_side_filtering and odata_filter:
                 logger.warning(
                     "OData filter failed: %s. Falling back to client-side filtering.", e
@@ -180,7 +176,6 @@ def collect_all_teams(
                 next_url = None
                 page_count = 0
                 continue
-            # If client-side approach also fails, re-raise
             logger.error("Teams query failed: %s", e)
             raise
 
@@ -241,7 +236,6 @@ def _normalize_team_name(name: str) -> str:
     """Normalize team name for flexible matching."""
     if not name:
         return ""
-    # Convert to lowercase and strip whitespace for case-insensitive matching
     return name.lower().strip()
 
 
@@ -253,9 +247,7 @@ def _matches_requested_team(
     Uses flexible matching to handle slight variations in team names.
     """
     if not requested or not team_display_name:
-        return (
-            not requested
-        )  # If no teams requested, match all; if no name, don't match
+        return not requested
 
     normalized_team_name = _normalize_team_name(team_display_name)
 
@@ -266,24 +258,18 @@ def _matches_requested_team(
         if normalized_team_name == normalized_requested:
             return True
 
-        # Flexible matching - check if team name contains all significant words
-        # This helps with slight variations in formatting
         team_words = set(normalized_team_name.split())
         requested_words = set(normalized_requested.split())
 
-        # If the requested name has special characters, split on those too
         for char in ["&", "(", ")"]:
             if char in normalized_requested:
-                # Split on special characters and add words
                 parts = normalized_requested.replace(char, " ").split()
                 requested_words.update(parts)
 
-        # Remove very short words that aren't meaningful
         meaningful_requested_words = {
             word for word in requested_words if len(word) >= 3
         }
 
-        # Check if team name contains most of the meaningful words
         if (
             meaningful_requested_words
             and len(meaningful_requested_words & team_words)

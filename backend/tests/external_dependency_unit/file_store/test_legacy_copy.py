@@ -293,8 +293,9 @@ def test_copy_keeps_a_file_saved_again_after_a_delete_during_the_copy(
 
     def save_again_then_delete(**kwargs: Any) -> Any:
         # The app saves the same bytes again between the copy's record check
-        # and its cleanup delete.
-        if kwargs["Key"] == key:
+        # and its cleanup delete. Only the copy's cleanup passes IfMatch; the
+        # app's delete_file holds the record lock, so a save there would wait.
+        if kwargs["Key"] == key and "IfMatch" in kwargs:
             save(new_release, b"same bytes", file_id)
         return real_delete(**kwargs)
 
@@ -512,7 +513,6 @@ def test_a_key_that_stays_out_of_sync_counts_as_failed(
     source, target = old_release._get_s3_client(), new_release._get_s3_client()
     outage = ClientError({"Error": {"Code": "503"}}, "PutObject")
 
-    # MinIO still refuses the write when the copy replays it.
     with patch.object(source, "put_object", side_effect=outage):
         stats = run_pass(source, target, [BUCKET], workers=4)
 
@@ -600,7 +600,7 @@ def test_retire_refuses_while_an_older_release_still_writes(
     def older_release_writes(_seconds: float) -> None:
         written.append(save(old_release, b"written by a pod on the older release"))
 
-    with patch.object(legacy_copy.time, "sleep", side_effect=older_release_writes):
+    with patch.object(legacy_copy, "sleep", side_effect=older_release_writes):
         with pytest.raises(RuntimeError, match="MinIO stays in use"):
             legacy_copy.retire_legacy_store()
 
@@ -633,9 +633,7 @@ def test_replay_covers_a_bucket_created_while_minio_was_down(
             )
 
     try:
-        with patch.object(
-            legacy_copy.time, "sleep", side_effect=retire_on_the_second_pass
-        ):
+        with patch.object(legacy_copy, "sleep", side_effect=retire_on_the_second_pass):
             legacy_copy.replay_legacy_writes()
 
         mirrored = source.get_object(Bucket=bucket, Key=key)["Body"].read()
@@ -665,7 +663,7 @@ def test_replay_mirrors_a_write_that_failed_after_the_copy(
         elif sleeps > 2:
             raise AssertionError("the replay kept running after MinIO was retired")
 
-    with patch.object(legacy_copy.time, "sleep", side_effect=retire_on_the_second_pass):
+    with patch.object(legacy_copy, "sleep", side_effect=retire_on_the_second_pass):
         legacy_copy.replay_legacy_writes()
 
     assert sleeps == 2
@@ -708,7 +706,6 @@ def test_the_copy_completes_once_a_pass_finds_nothing_new(
         legacy_copy.copy_legacy_objects()
 
     assert object_exists(new_release._get_s3_client(), key)
-    # The pass that copied the file is followed by one that finds nothing new.
     assert [stats.copied for stats in passes] == [1, 0]
 
 

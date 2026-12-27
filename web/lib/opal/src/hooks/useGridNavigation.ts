@@ -47,9 +47,14 @@ const DIRECTIONS: Record<string, GridDirection> = {
   ArrowRight: "right",
 };
 
-/** Rows are compared with a pixel of slack for sub-pixel layout. */
+/**
+ * Two items are in one row when their boxes overlap vertically, with a pixel
+ * of slack for sub-pixel layout. Items of one row need not start at the same
+ * height, e.g. a title link in each card, centered beside content of
+ * different heights.
+ */
 function sameRow(a: DOMRect, b: DOMRect): boolean {
-  return Math.abs(a.top - b.top) < 1;
+  return a.top < b.bottom - 1 && b.top < a.bottom - 1;
 }
 
 /**
@@ -89,19 +94,29 @@ function itemInDirection(
   const below = direction === "down";
   const candidates = items
     .map((item) => ({ item, rect: item.getBoundingClientRect() }))
-    .filter(({ rect }) =>
-      below ? rect.top > origin.top + 1 : rect.top < origin.top - 1
+    .filter(
+      ({ rect }) =>
+        !sameRow(rect, origin) &&
+        (below ? rect.top > origin.top : rect.top < origin.top)
     );
   if (candidates.length === 0) return null;
 
-  const tops = candidates.map(({ rect }) => rect.top);
-  const rowTop = below ? Math.min(...tops) : Math.max(...tops);
+  // The nearest row is the row of the nearest item.
+  const nearest = candidates.reduce((best, candidate) =>
+    (
+      below
+        ? candidate.rect.top < best.rect.top
+        : candidate.rect.top > best.rect.top
+    )
+      ? candidate
+      : best
+  ).rect;
   const centerX = origin.left + origin.width / 2;
   const distance = (rect: DOMRect) =>
     Math.abs(rect.left + rect.width / 2 - centerX);
 
   return candidates
-    .filter(({ rect }) => Math.abs(rect.top - rowTop) < 1)
+    .filter(({ rect }) => rect === nearest || sameRow(rect, nearest))
     .reduce((best, candidate) =>
       distance(candidate.rect) < distance(best.rect) ? candidate : best
     ).item;
@@ -198,14 +213,11 @@ export default function useGridNavigation(
 
     // `:focus-visible` is the browser's own test for focus the keyboard
     // brought, so Tab and the arrows enter keyboard mode and a click does
-    // not.
+    // not. Any element counts, not only items: Tab to a control inside an
+    // item must show its focus too.
     function handleFocusIn(event: FocusEvent) {
-      const item = event.target;
-      if (
-        item instanceof HTMLElement &&
-        item.matches(itemSelector) &&
-        item.matches(":focus-visible")
-      ) {
+      const target = event.target;
+      if (target instanceof HTMLElement && target.matches(":focus-visible")) {
         setMode("keyboard");
       }
     }

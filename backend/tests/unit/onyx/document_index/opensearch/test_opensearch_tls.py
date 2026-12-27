@@ -17,9 +17,6 @@ _OS_TLS_ENV = (
 )
 
 
-# --- client wiring --------------------------------------------------------
-
-
 def test_client_forwards_tls_kwargs() -> None:
     """The TLS settings must reach the underlying opensearch-py client — today
     verify_certs/ca_certs/client_cert/client_key aren't plumbed through at all."""
@@ -47,9 +44,6 @@ def test_client_defaults_to_no_verification() -> None:
     with patch("onyx.document_index.opensearch.client.OpenSearch") as mock_os:
         OpenSearchClient()
         assert mock_os.call_args.kwargs["verify_certs"] is False
-
-
-# --- config validation ----------------------------------------------------
 
 
 def _clear_os_tls_env() -> None:
@@ -101,9 +95,6 @@ def test_ca_certs_falls_back_to_ssl_cert_file(tmp_path: Path) -> None:
         importlib.reload(app_configs)
         assert app_configs.OPENSEARCH_CA_CERTS is None
     importlib.reload(app_configs)
-
-
-# --- readiness ping -------------------------------------------------------
 
 
 def test_ping_logs_tls_failure() -> None:

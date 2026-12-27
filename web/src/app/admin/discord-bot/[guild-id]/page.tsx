@@ -4,15 +4,11 @@ import { IconLoader } from "@opal/loaders";
 import { use, useState, useEffect, useCallback, useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { cn } from "@opal/utils";
-import { PageLoader } from "@opal/loaders";
 import { ErrorCallout } from "@/components/ErrorCallout";
-import { Section } from "@/layouts/general-layouts";
-import { ContentAction, toast } from "@opal/layouts";
+import { ContentAction, toast, Section } from "@opal/layouts";
 import { SettingsLayouts } from "@opal/layouts";
-import Text from "@/refresh-components/texts/Text";
-import Card from "@/refresh-components/cards/Card";
 import { Callout } from "@/components/ui/callout";
-import { Button, MessageCard } from "@opal/components";
+import { Button, MessageCard, Card, Text } from "@opal/components";
 import { SvgServer } from "@opal/icons";
 import { InputSingleSelect } from "@opal/components";
 import {
@@ -58,17 +54,9 @@ function GuildDetailContent({
   disabled: boolean;
 }) {
   const t = useTranslations("admin.discordBot");
-  const {
-    data: guild,
-    isLoading: guildLoading,
-    error: guildError,
-  } = useDiscordGuild(guildId);
+  const { data: guild, error: guildError } = useDiscordGuild(guildId);
   const { isLoading: channelsLoading, error: channelsError } =
     useDiscordChannels(guildId);
-
-  if (guildLoading) {
-    return <PageLoader />;
-  }
 
   if (guildError || !guild) {
     return (
@@ -89,63 +77,64 @@ function GuildDetailContent({
         </Callout>
       )}
 
-      <Card variant={disabled ? "disabled" : "primary"}>
-        <ContentAction
-          title={t("channels.section.title")}
-          description={t("channels.section.description")}
-          sizePreset="main-content"
-          variant="section"
-          rightChildren={
-            isRegistered && !channelsLoading && !channelsError ? (
-              <Section
-                flexDirection="row"
-                justifyContent="end"
-                alignItems="center"
-                width="fit"
-                gap={2}
-              >
-                <Button
-                  disabled={disabled}
-                  prominence="secondary"
-                  onClick={handleEnableAll}
+      <Card border="solid" rounding={4} disabled={disabled}>
+        <Section alignItems="start" height="fit">
+          <ContentAction
+            font="main-content-emphasis"
+            title={t("channels.section.title")}
+            description={t("channels.section.description")}
+            rightChildren={
+              isRegistered && !channelsLoading && !channelsError ? (
+                <Section
+                  flexDirection="row"
+                  justifyContent="end"
+                  alignItems="center"
+                  width="fit"
+                  gap={2}
                 >
-                  {t("channels.enableAllButton.label")}
-                </Button>
-                <Button
-                  disabled={disabled}
-                  prominence="secondary"
-                  onClick={handleDisableAll}
-                >
-                  {t("channels.disableAllButton.label")}
-                </Button>
-              </Section>
-            ) : undefined
-          }
-        />
-
-        {!isRegistered ? (
-          <Text text03 secondaryBody>
-            {t("channels.awaitingRegistration.text")}
-          </Text>
-        ) : channelsLoading ? (
-          <div className="flex justify-center py-12">
-            <IconLoader className="h-6 w-6" />
-          </div>
-        ) : channelsError ? (
-          <ErrorCallout
-            errorTitle={t("error.loadChannels.title")}
-            errorMsg={
-              channelsError?.info?.detail || t("error.loadChannels.message")
+                  <Button
+                    disabled={disabled}
+                    prominence="secondary"
+                    onClick={handleEnableAll}
+                  >
+                    {t("channels.enableAllButton.label")}
+                  </Button>
+                  <Button
+                    disabled={disabled}
+                    prominence="secondary"
+                    onClick={handleDisableAll}
+                  >
+                    {t("channels.disableAllButton.label")}
+                  </Button>
+                </Section>
+              ) : undefined
             }
           />
-        ) : (
-          <DiscordChannelsTable
-            channels={localChannels}
-            personas={personas}
-            onChannelUpdate={onChannelUpdate}
-            disabled={disabled}
-          />
-        )}
+
+          {!isRegistered ? (
+            <Text font="secondary-body" color="text-03">
+              {t("channels.awaitingRegistration.text")}
+            </Text>
+          ) : channelsLoading ? (
+            <div className="flex justify-center py-12">
+              <IconLoader className="h-6 w-6" />
+            </div>
+          ) : channelsError ? (
+            <ErrorCallout
+              errorTitle={t("error.loadChannels.title")}
+              errorMsg={
+                channelsError?.info?.detail || t("error.loadChannels.message")
+              }
+            />
+          ) : (
+            <DiscordChannelsTable
+              channels={localChannels}
+              personas={personas}
+              onChannelUpdate={onChannelUpdate}
+              disabled={disabled}
+            />
+          )}
+        </Section>
       </Card>
     </>
   );
@@ -156,7 +145,11 @@ export default function Page({ params }: Props) {
   const locale = useLocale();
   const unwrappedParams = use(params);
   const guildId = Number(unwrappedParams["guild-id"]);
-  const { data: guild, refreshGuild } = useDiscordGuild(guildId);
+  const {
+    data: guild,
+    isLoading: guildLoading,
+    refreshGuild,
+  } = useDiscordGuild(guildId);
   const {
     data: channels,
     isLoading: channelsLoading,
@@ -170,17 +163,14 @@ export default function Page({ params }: Props) {
   );
   const [isUpdating, setIsUpdating] = useState(false);
 
-  // Local state for channel configurations
   const [localChannels, setLocalChannels] = useState<DiscordChannelConfig[]>(
     []
   );
 
-  // Track the original server state to detect changes
   const [originalChannels, setOriginalChannels] = useState<
     DiscordChannelConfig[]
   >([]);
 
-  // Sync local state with fetched channels
   useEffect(() => {
     if (channels) {
       setLocalChannels(channels);
@@ -188,7 +178,6 @@ export default function Page({ params }: Props) {
     }
   }, [channels]);
 
-  // Check if there are unsaved changes
   const hasUnsavedChanges = useMemo(() => {
     for (const local of localChannels) {
       const original = originalChannels.find((c) => c.id === local.id);
@@ -205,7 +194,6 @@ export default function Page({ params }: Props) {
     return false;
   }, [localChannels, originalChannels]);
 
-  // Get list of changed channels for bulk update
   const getChangedChannels = useCallback(() => {
     const changes: {
       channelConfigId: number;
@@ -285,11 +273,9 @@ export default function Page({ params }: Props) {
 
       if (failed > 0) {
         toast.error(t("channels.partialUpdate.toast", { succeeded, failed }));
-        // Refresh to get actual server state when some updates failed
         refreshChannels();
       } else {
         toast.success(t("channels.updated.toast", { count: succeeded }));
-        // Update original to match local (avoids flash from refresh)
         setOriginalChannels(localChannels);
       }
     } catch (err) {
@@ -310,11 +296,6 @@ export default function Page({ params }: Props) {
         default_persona_id: personaId,
       });
       refreshGuild();
-      toast.success(
-        personaId
-          ? t("defaultAgent.updated.toast")
-          : t("defaultAgent.cleared.toast")
-      );
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : t("defaultAgent.updateError.toast")
@@ -340,7 +321,7 @@ export default function Page({ params }: Props) {
     isUpdating;
 
   return (
-    <SettingsLayouts.Root>
+    <SettingsLayouts.Root loading={guildLoading}>
       <SettingsLayouts.Header
         icon={SvgServer}
         title={guild?.guild_name || t("guilds.fallbackName", { id: guildId })}
@@ -357,37 +338,37 @@ export default function Page({ params }: Props) {
         ]}
       />
       <SettingsLayouts.Body>
-        {/* Default Agent Selector */}
-        <Card variant={!guild?.enabled ? "disabled" : "primary"}>
-          <ContentAction
-            title={t("defaultAgent.section.title")}
-            description={t("defaultAgent.section.description")}
-            sizePreset="main-content"
-            variant="section"
-            rightChildren={
-              <InputSingleSelect
-                value={guild?.default_persona_id?.toString() ?? "default"}
-                onValueChange={(value: string) =>
-                  handleDefaultPersonaChange(
-                    value === "default" ? null : parseInt(value)
-                  )
-                }
-                disabled={isUpdating || !guild?.enabled || personasLoading}
-                defaultOption="default"
-                placeholder={t("defaultAgent.select.placeholder")}
-                options={[
-                  {
-                    value: "default",
-                    title: t("defaultAgent.select.default.label"),
-                  },
-                  ...agents.map((persona) => ({
-                    value: persona.id.toString(),
-                    title: persona.name,
-                  })),
-                ]}
-              />
-            }
-          />
+        <Card border="solid" rounding={4} disabled={!guild?.enabled}>
+          <Section alignItems="start" height="fit">
+            <ContentAction
+              font="main-content-emphasis"
+              title={t("defaultAgent.section.title")}
+              description={t("defaultAgent.section.description")}
+              rightChildren={
+                <InputSingleSelect
+                  value={guild?.default_persona_id?.toString() ?? "default"}
+                  onValueChange={(value: string) =>
+                    handleDefaultPersonaChange(
+                      value === "default" ? null : parseInt(value)
+                    )
+                  }
+                  disabled={isUpdating || !guild?.enabled || personasLoading}
+                  defaultOption="default"
+                  placeholder={t("defaultAgent.select.placeholder")}
+                  options={[
+                    {
+                      value: "default",
+                      title: t("defaultAgent.select.default.label"),
+                    },
+                    ...agents.map((persona) => ({
+                      value: persona.id.toString(),
+                      title: persona.name,
+                    })),
+                  ]}
+                />
+              }
+            />
+          </Section>
         </Card>
 
         <GuildDetailContent
@@ -400,7 +381,6 @@ export default function Page({ params }: Props) {
           disabled={!guild?.enabled}
         />
 
-        {/* Unsaved changes indicator - sticky at bottom, centered in content area */}
         <div
           className={cn(
             "sticky z-toast bottom-4 w-fit mx-auto transition-all duration-300 ease-in-out",

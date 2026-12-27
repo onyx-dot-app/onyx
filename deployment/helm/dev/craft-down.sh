@@ -6,7 +6,7 @@
 # optionally removes locally-built images. Never touches .vscode/.env.k8s —
 # it contains user-edited secrets.
 #
-# See docs/craft/dev/local-kubernetes.md for the full workflow.
+# See deployment/helm/dev/README.md for the full workflow.
 #
 # Usage:
 #   deployment/helm/dev/craft-down.sh
@@ -17,9 +17,9 @@
 #   --cluster-name <name>   kind cluster name (default: onyx-dev)
 #   --keep-cluster          uninstall helm but preserve the kind cluster
 #                           and its PVCs (passthrough to k8s-down.sh)
-#   --remove-images         also `docker rmi` the locally-built sandbox and
-#                           backend dev images (off by default — rebuilding
-#                           from cache is fast)
+#   --remove-images         also `docker rmi` the locally-built backend dev
+#                           image (off by default — rebuilding from cache is
+#                           fast)
 #   -h | --help             show this help
 
 set -euo pipefail
@@ -76,7 +76,7 @@ echo "==> tearing down kind cluster + helm release (k8s-down.sh) ..."
 
 if [[ "$REMOVE_IMAGES" -eq 1 ]]; then
   echo "==> removing locally-built dev images ..."
-  docker rmi onyxdotapp/sandbox:dev onyxdotapp/onyx-backend:dev 2>/dev/null || true
+  docker rmi onyxdotapp/onyx-backend:dev 2>/dev/null || true
 fi
 
 # ---- 4. next steps ----

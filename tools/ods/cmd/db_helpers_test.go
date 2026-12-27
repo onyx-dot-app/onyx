@@ -15,7 +15,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/gittest"
 )
 
-// dbCallSeparator ends the argv of one recorded fake-binary invocation.
 const dbCallSeparator = "--end-of-call--"
 
 // dbPostgresEnv lists every POSTGRES_* variable the db commands read. The dev
@@ -30,6 +29,10 @@ func dbSetup(t *testing.T) string {
 	if runtime.GOOS == "windows" {
 		t.Skip("the fake binaries are shell scripts")
 	}
+	gitPath := dbGitPath(t)
+	previousProject, previousIsolated := rootProject, rootIsolated
+	rootProject, rootIsolated = "", true
+	t.Cleanup(func() { rootProject, rootIsolated = previousProject, previousIsolated })
 	for _, key := range dbPostgresEnv {
 		t.Setenv(key, "")
 	}
@@ -39,12 +42,10 @@ func dbSetup(t *testing.T) string {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	binDir := t.TempDir()
 	t.Setenv("PATH", binDir)
+	dbFakeRepo(t, binDir, gitPath)
 	return binDir
 }
 
-// dbFakeBinary writes a shell script called name to binDir. The script records
-// its argv, one argument per line, then runs behaviour. It returns a function
-// that reads the recorded invocations.
 func dbFakeBinary(t *testing.T, binDir, name, behaviour string) func() [][]string {
 	t.Helper()
 	record := filepath.Join(binDir, name+".calls")
@@ -85,7 +86,11 @@ func dbFakeDocker(t *testing.T, binDir, behaviour string) (string, func() [][]st
 	t.Helper()
 	calls := dbFakeBinary(t, binDir, "docker", behaviour+"\n"+
 		`if [ "$1" = inspect ]; then echo true; fi`)
-	return docker.ProjectName() + "-relational_db-1", calls
+	target, err := resolveRuntimeTarget()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return docker.ContainerName(target.Project, "relational_db"), calls
 }
 
 // dbDockerExecs keeps only the `docker exec` and `docker cp` invocations,
@@ -100,7 +105,6 @@ func dbDockerExecs(calls [][]string) [][]string {
 	return kept
 }
 
-// dbCaptureLog sends logrus output to a buffer for the rest of the test.
 func dbCaptureLog(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var buf bytes.Buffer

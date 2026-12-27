@@ -1,4 +1,3 @@
-// Spacing uses explicit margins, not `gap` (unreliable in NativeWind on RN).
 import type { ReactNode } from "react";
 import { View } from "react-native";
 

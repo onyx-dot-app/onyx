@@ -223,7 +223,6 @@ resource "google_monitoring_alert_policy" "evicted_keys" {
       threshold_value = var.evicted_keys_threshold
       duration        = "0s"
 
-      # A count over the window, not an average.
       aggregations {
         alignment_period   = "300s"
         per_series_aligner = "ALIGN_SUM"

@@ -1,12 +1,12 @@
 import "@opal/core/disabled/styles.css";
 import React from "react";
-import { Tooltip, type TooltipSide } from "@opal/components";
+import { Tooltip, type TooltipAlign, type TooltipSide } from "@opal/components";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import type { RichStr, WithoutStyles } from "@opal/types";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import {
+  AncestorDimsContext,
+  useAncestorDims,
+} from "@opal/core/disabled/context";
 
 interface DisabledProps extends WithoutStyles<
   React.HTMLAttributes<HTMLDivElement>
@@ -30,19 +30,27 @@ interface DisabledProps extends WithoutStyles<
    * Tooltip content shown on hover when disabled. Implies `allowClick` so that
    * the tooltip trigger can receive pointer events. Supports inline markdown
    * via `markdown()`. Screen readers read it as plain text from a hidden live
-   * region.
+   * region. Pass it whether or not `disabled` is set: the tooltip then stays
+   * mounted (suppressed while enabled), so toggling `disabled` never remounts
+   * the children.
    */
   tooltip?: string | RichStr;
 
   /** Which side the tooltip appears on. @default "right" */
   tooltipSide?: TooltipSide;
 
+  /** Where the tooltip sits along its side. See `Tooltip`'s `align`. @default "center" */
+  tooltipAlign?: TooltipAlign;
+
+  /**
+   * Hides the tooltip while it stays mounted, for a region whose reason holds
+   * only in some of its disabled states. Prefer it to dropping `tooltip`,
+   * which would remount the children.
+   */
+  tooltipHidden?: boolean;
+
   children?: React.ReactNode;
 }
-
-// ---------------------------------------------------------------------------
-// Disabled
-// ---------------------------------------------------------------------------
 
 /**
  * Wrapper component that applies baseline disabled CSS (opacity, cursor,
@@ -69,16 +77,19 @@ function Disabled({
   disabled,
   allowClick,
   tooltip,
-  tooltipSide = "right",
+  tooltipSide = "end",
+  tooltipAlign = "center",
+  tooltipHidden = false,
   ref,
   children,
   ...rest
 }: DisabledProps) {
-  const showTooltip = disabled && tooltip;
+  const ancestorDims = useAncestorDims();
+  const showTooltip = disabled && tooltip && !tooltipHidden;
   const enableClick = allowClick || showTooltip;
   // The CSS only blocks the pointer. A disabled fieldset also takes the form
   // controls inside out of the tab order and stops keyboard input. It is
-  // always rendered, so toggling `disabled` never remounts the children.
+  // always rendered, so toggling `disabled` does not remount the children.
   // `allowClick` keeps the children interactive, so it keeps the keyboard.
   const blockKeyboard: boolean = Boolean(disabled) && !allowClick;
 
@@ -101,21 +112,32 @@ function Disabled({
         aria-live="polite"
         aria-atomic="true"
       >
-        {disabled && tooltip ? toPlainString(tooltip) : ""}
+        {showTooltip ? toPlainString(tooltip) : ""}
       </span>
       <fieldset disabled={blockKeyboard} className="contents">
-        {children}
+        {/* Always rendered, so toggling `disabled` does not remount. */}
+        <AncestorDimsContext.Provider value={ancestorDims || Boolean(disabled)}>
+          {children}
+        </AncestorDimsContext.Provider>
       </fieldset>
     </div>
   );
 
-  if (!showTooltip) return wrapper;
+  // The tooltip wraps the region whenever one is given, and is suppressed
+  // while enabled. Adding the wrapper only while disabled would change the
+  // element tree on each toggle and remount the children.
+  if (!tooltip) return wrapper;
 
   return (
-    <Tooltip tooltip={tooltip} side={tooltipSide}>
+    <Tooltip
+      tooltip={tooltip}
+      side={tooltipSide}
+      align={tooltipAlign}
+      suppressed={!showTooltip}
+    >
       {wrapper}
     </Tooltip>
   );
 }
 
-export { Disabled, type DisabledProps };
+export { Disabled, useAncestorDims, type DisabledProps };

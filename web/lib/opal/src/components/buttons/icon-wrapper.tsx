@@ -14,9 +14,13 @@ const iconVariants = {
 function iconWrapper(
   Icon: IconFunctionComponent | undefined,
   size: ContainerSizeVariants,
-  includeSpacer: boolean
+  includeSpacer: boolean,
+  /** The icon fills a bordered icon-only button: it gives 1px a side to the
+   *  border, so the button stays square. */
+  bordered = false
 ) {
-  const { padding: p, size: s } = iconVariants[size];
+  const { padding, size: s } = iconVariants[size];
+  const p = bordered && padding === "p-0.5" ? "p-px" : padding;
 
   return Icon ? (
     <div className={cn("interactive-foreground-icon", p)}>

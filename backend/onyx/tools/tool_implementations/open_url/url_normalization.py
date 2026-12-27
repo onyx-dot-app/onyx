@@ -12,6 +12,7 @@ Usage:
 from urllib.parse import urlparse, urlunparse
 
 from onyx.configs.constants import DocumentSource
+from onyx.configs.slack_configs import is_slack_host
 from onyx.connectors.factory import identify_connector_class
 from onyx.utils.logger import setup_logger
 
@@ -23,7 +24,6 @@ def _default_url_normalizer(url: str) -> str | None:
     if not parsed.netloc:
         return None
 
-    # Strip query params and fragment, normalize trailing slash
     scheme = parsed.scheme or "https"
     netloc = parsed.netloc.lower()
     path = parsed.path.rstrip("/")
@@ -40,7 +40,6 @@ def normalize_url(url: str, source_type: DocumentSource | None = None) -> str | 
 
     Dispatches to the connector's normalize_url() method or falls back to default normalizer.
     """
-    # If source_type not provided, try to detect it
     if source_type is None:
         source_type = _detect_source_type(url)
 
@@ -59,7 +58,6 @@ def normalize_url(url: str, source_type: DocumentSource | None = None) -> str | 
                 exc,
             )
 
-    # No source_type or connector not found - fall back to default
     return _default_url_normalizer(url)
 
 
@@ -114,7 +112,6 @@ def _detect_source_type(url: str) -> DocumentSource | None:
     if "notion.so" in netloc or "notion.site" in netloc or "app.notion.com" in netloc:
         return DocumentSource.NOTION
     if "atlassian.net" in netloc:
-        # Check path for Jira indicators (more specific than netloc)
         if "/jira/" in path or "/browse/" in path or "jira" in netloc:
             return DocumentSource.JIRA
         return DocumentSource.CONFLUENCE
@@ -124,7 +121,7 @@ def _detect_source_type(url: str) -> DocumentSource | None:
         return DocumentSource.GITLAB
     if "sharepoint.com" in netloc:
         return DocumentSource.SHAREPOINT
-    if "slack.com" in netloc:
+    if is_slack_host(netloc):
         return DocumentSource.SLACK
     if "linear.app" in netloc:
         return DocumentSource.LINEAR

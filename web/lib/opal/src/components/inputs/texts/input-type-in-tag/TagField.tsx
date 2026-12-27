@@ -1,18 +1,22 @@
 "use client";
 
 import "@opal/components/inputs/shared.css";
-// The inner field reuses InputTypeIn's .opal-input-field styling.
 import "@opal/components/inputs/texts/input-type-in/styles.css";
 import "@opal/components/inputs/texts/input-type-in-tag/styles.css";
 import { useCallback, useEffect, useRef } from "react";
-import type { IconFunctionComponent } from "@opal/types";
-import { Button, Tag, TAG_REMOVE_CLASS, Text } from "@opal/components";
+import type { IconFunctionComponent, RichStr } from "@opal/types";
+import { Button, Tag, TAG_REMOVE_ATTR, Text } from "@opal/components";
 import { SvgX } from "@opal/icons";
 import { useOpalStrings } from "@opal/strings";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import {
+  InputContainer,
+  InputTitleLine,
+} from "@opal/components/inputs/container";
+import {
+  InputTooltip,
+  useInputDisabled,
+} from "@opal/components/inputs/disabled";
+import { InputLoader } from "@opal/components/inputs/loading";
 
 interface TagItem {
   id: string;
@@ -54,6 +58,17 @@ interface TagFieldBaseProps {
   /** Dims the field, disables the input, hides the remove and clear buttons. */
   disabled?: boolean;
 
+  /** Keeps the field on in a readable read-only region. */
+  readingAid?: boolean;
+
+  /** Shown on hover, in any state. A disabled row's reason replaces it. */
+  tooltip?: string | RichStr;
+  /**
+   * Work behind the field is running, such as saving its value. A spinner
+   * shows; the field stays fully usable and keeps its normal look.
+   */
+  loading?: boolean;
+
   /** Leading icon. */
   icon?: IconFunctionComponent;
 
@@ -79,6 +94,9 @@ interface TagFieldProps extends TagFieldBaseProps {
   /** Receives the wrapper element (a select's floating reference). */
   rootRef?: (node: HTMLDivElement | null) => void;
 
+  /** The list this field opens is open: it keeps its focused border. */
+  open?: boolean;
+
   /** The text input, when the caller must focus or read it. */
   inputRef?: React.RefObject<HTMLInputElement | null>;
 
@@ -96,11 +114,18 @@ interface TagFieldProps extends TagFieldBaseProps {
 
   onInputClick?: () => void;
 
+  /** A double click anywhere on the field but its buttons. */
+  onInputDoubleClick?: () => void;
+
   /** Extra attributes on the text input (a select's combobox aria). */
   inputAriaProps?: React.AriaAttributes & { role?: React.AriaRole };
 
-  /** Trailing controls after the clear button (a select's chevron and dropdown). */
+  /** Trailing controls before the clear button (a select's chevron and dropdown). */
   children?: React.ReactNode;
+
+  /** A control after the clear button, so it keeps its place as the clear
+   * button comes and goes (an upload's select button). */
+  trailingAction?: React.ReactNode;
 
   /**
    * No text input: the chips are the whole field (a select's button
@@ -114,15 +139,14 @@ interface TagFieldProps extends TagFieldBaseProps {
   triggerRef?: React.RefObject<HTMLDivElement | null>;
 }
 
-// ---------------------------------------------------------------------------
-// TagField
-// ---------------------------------------------------------------------------
-
 /**
  * The chips-in-input chrome (Figma `Input/Tags`) that `InputTypeInTag` and
- * `InputMultiSelect` share: editable `Tag`s inline with a text input on the
+ * `InputMultiSelect` share: `Tag`s inline with a text input on the
  * `.opal-input` chrome. Backspace on an empty input arms the last tag, and
  * Backspace or Delete on an armed tag removes it. Internal to Opal.
+ *
+ * Inside `InputHorizontal` or `InputVertical`, the row's `disabled` and
+ * `disabledTooltip` apply to it too, so every field built on it gets them.
  */
 function TagField({
   tags,
@@ -131,23 +155,30 @@ function TagField({
   onChange,
   placeholder,
   variant = "primary",
-  disabled = false,
+  disabled: disabledProp,
+  tooltip,
+  loading = false,
   icon: Icon,
   onClear,
   minRows = 1,
   maxRows = 2,
   focusOnMount = false,
   rootRef,
+  open = false,
   inputRef: inputRefProp,
   onInputKeyDown,
   onEnter,
   onInputFocus,
   onInputClick,
+  onInputDoubleClick,
   inputAriaProps,
   children,
+  trailingAction,
   readOnly = false,
+  readingAid,
   triggerRef: triggerRefProp,
 }: TagFieldProps) {
+  const disabled = useInputDisabled(disabledProp, readingAid);
   const strings = useOpalStrings();
   const ownRootRef = useRef<HTMLDivElement>(null);
   const ownInputRef = useRef<HTMLInputElement>(null);
@@ -174,7 +205,6 @@ function TagField({
   useEffect(() => {
     if (focusOnMount) focusField();
     // Mount only: later prop changes must not steal focus back.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // A new chip lands on the last row, next to the input or the trigger.
@@ -193,7 +223,7 @@ function TagField({
   function removeButtons(): HTMLButtonElement[] {
     return Array.from(
       ownRootRef.current?.querySelectorAll<HTMLButtonElement>(
-        `.${TAG_REMOVE_CLASS}`
+        `[${TAG_REMOVE_ATTR}]`
       ) ?? []
     );
   }
@@ -206,8 +236,6 @@ function TagField({
     removeButtons().at(-1)?.focus();
   }
 
-  // The button trigger has no text: Backspace or ArrowLeft arms the last
-  // chip directly.
   function handleTriggerKeyDown(event: React.KeyboardEvent<HTMLElement>) {
     onInputKeyDown?.(event);
     if (event.defaultPrevented) return;
@@ -236,7 +264,6 @@ function TagField({
       return;
     }
     if (value === "") armLastTag(event);
-    // ArrowLeft with the caret at the start walks back onto the chips.
     if (
       event.key === "ArrowLeft" &&
       tags.length > 0 &&
@@ -255,7 +282,18 @@ function TagField({
   // returns to the field.
   function handleRootKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
     const target = event.target as HTMLElement;
-    if (!target.classList.contains(TAG_REMOVE_CLASS)) return;
+    // Escape on a control in the field (a chip, the clear button, a
+    // chevron) returns focus to the field, even when a tooltip or popover
+    // consumed the key to close itself.
+    if (
+      event.key === "Escape" &&
+      target !== inputRef.current &&
+      target !== triggerRef.current
+    ) {
+      focusField();
+      return;
+    }
+    if (!target.hasAttribute(TAG_REMOVE_ATTR)) return;
     const buttons = removeButtons();
     const index = buttons.indexOf(target as HTMLButtonElement);
     // The arrows walk the chips; Right off the last one returns to the
@@ -283,106 +321,113 @@ function TagField({
   }
 
   return (
-    <div
-      ref={setRootRef}
-      role="presentation"
-      className="opal-input opal-input-type-in-tag"
-      data-variant={disabled ? "disabled" : variant}
-      data-read-only={readOnly || undefined}
-      onKeyDown={handleRootKeyDown}
-      onClick={focusField}
-    >
-      {Icon && (
-        <div className="opal-input-type-in-tag-icon-container">
-          <Icon className="opal-input-type-in-tag-icon" />
-        </div>
-      )}
-      <div
-        ref={tagsRef}
-        className="opal-input-type-in-tag-tags"
-        style={
-          {
-            "--opal-input-type-in-tag-rows": minRows,
-            "--opal-input-type-in-tag-max-rows": Math.max(maxRows, minRows),
-          } as React.CSSProperties
-        }
+    <InputTooltip tooltip={tooltip}>
+      <InputContainer
+        aria-busy={loading || undefined}
+        ref={setRootRef}
+        className="opal-input-type-in-tag"
+        variant={disabled ? "disabled" : variant}
+        open={open}
+        grows
+        data-read-only={readOnly || undefined}
+        onKeyDown={handleRootKeyDown}
+        onClick={focusField}
+        onDoubleClick={(event) => {
+          if (disabled || !onInputDoubleClick) return;
+          if ((event.target as Element).closest("button")) return;
+          onInputDoubleClick();
+        }}
       >
-        {tags.map((tag) => (
-          <Tag
-            key={tag.id}
-            size="md"
-            title={tag.label}
-            icon={tag.icon}
-            error={tag.error}
-            disabled={disabled}
-            removeInTabOrder={false}
-            onRemove={
-              tag.locked
-                ? undefined
-                : () => {
-                    onRemoveTag(tag.id);
-                    focusField();
-                  }
-            }
-          />
-        ))}
-        {readOnly ? (
+        <InputTitleLine icon={Icon} grows>
           <div
-            ref={triggerRef}
-            role="combobox"
-            tabIndex={disabled ? -1 : 0}
-            className="opal-input-type-in-tag-trigger"
-            aria-label={placeholder}
-            {...inputAriaProps}
-            // Named here as well as in the spread: the combobox role
-            // requires them, and the caller's spread is opaque to lint.
-            aria-expanded={inputAriaProps?.["aria-expanded"] ?? false}
-            aria-controls={inputAriaProps?.["aria-controls"]}
-            aria-disabled={disabled || undefined}
-            onFocus={disabled ? undefined : onInputFocus}
-            onClick={disabled ? undefined : onInputClick}
-            onKeyDown={disabled ? undefined : handleTriggerKeyDown}
+            ref={tagsRef}
+            className="opal-input-type-in-tag-tags"
+            style={
+              {
+                "--opal-input-type-in-tag-rows": minRows,
+                "--opal-input-type-in-tag-max-rows": Math.max(maxRows, minRows),
+              } as React.CSSProperties
+            }
           >
-            {tags.length === 0 && placeholder && (
-              <Text font="main-ui-muted" color="text-02">
-                {placeholder}
-              </Text>
+            {tags.map((tag) => (
+              <Tag
+                key={tag.id}
+                title={tag.label}
+                icon={tag.icon}
+                error={tag.error}
+                disabled={disabled}
+                removeInTabOrder={false}
+                onRemove={
+                  tag.locked
+                    ? undefined
+                    : () => {
+                        onRemoveTag(tag.id);
+                        focusField();
+                      }
+                }
+              />
+            ))}
+            {readOnly ? (
+              <div
+                ref={triggerRef}
+                role="combobox"
+                tabIndex={disabled ? -1 : 0}
+                className="opal-input-type-in-tag-trigger"
+                aria-label={placeholder}
+                {...inputAriaProps}
+                // Named here as well as in the spread: the combobox role
+                // requires them, and the caller's spread is opaque to lint.
+                aria-expanded={inputAriaProps?.["aria-expanded"] ?? false}
+                aria-controls={inputAriaProps?.["aria-controls"]}
+                aria-disabled={disabled || undefined}
+                onFocus={disabled ? undefined : onInputFocus}
+                onClick={disabled ? undefined : onInputClick}
+                onKeyDown={disabled ? undefined : handleTriggerKeyDown}
+              >
+                {tags.length === 0 && placeholder && (
+                  <Text font="main-ui-muted" color="text-02">
+                    {placeholder}
+                  </Text>
+                )}
+              </div>
+            ) : (
+              <input
+                ref={inputRef}
+                type="text"
+                dir="auto"
+                className="opal-input-field opal-input-type-in-tag-field"
+                disabled={disabled}
+                value={value}
+                onChange={(event) => onChange(event.target.value)}
+                onFocus={onInputFocus}
+                onClick={onInputClick}
+                onKeyDown={handleInputKeyDown}
+                placeholder={placeholder}
+                aria-label={placeholder}
+                {...inputAriaProps}
+              />
             )}
           </div>
-        ) : (
-          /* raw-ok: nesting InputTypeIn double-pads the composite chrome, so the inner field reuses InputTypeIn's .opal-input-field styling directly */
-          <input
-            ref={inputRef}
-            type="text"
-            // dir="auto": typed text decides the direction, as in InputTypeIn.
-            dir="auto"
-            className="opal-input-field opal-input-type-in-tag-field"
-            disabled={disabled}
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-            onFocus={onInputFocus}
-            onClick={onInputClick}
-            onKeyDown={handleInputKeyDown}
-            placeholder={placeholder}
-            aria-label={placeholder}
-            {...inputAriaProps}
+        </InputTitleLine>
+        {/* Before the field's own controls; the field stays usable. */}
+        {loading && <InputLoader />}
+        {children}
+        {onClear !== undefined && !disabled && (
+          <Button
+            prominence="tertiary"
+            icon={SvgX}
+            size="sm"
+            tooltip={strings.clear}
+            aria-label={strings.clear}
+            onClick={(event) => {
+              event.stopPropagation();
+              onClear();
+            }}
           />
         )}
-      </div>
-      {onClear !== undefined && !disabled && (
-        <Button
-          prominence="internal"
-          icon={SvgX}
-          size="xs"
-          tooltip={strings.clear}
-          onClick={(event) => {
-            event.stopPropagation();
-            onClear();
-          }}
-        />
-      )}
-      {children}
-    </div>
+        {trailingAction}
+      </InputContainer>
+    </InputTooltip>
   );
 }
 

@@ -3,7 +3,6 @@ package tui
 import "charm.land/lipgloss/v2"
 
 var (
-	// Colors
 	accentColor    = lipgloss.Color("#6c8ebf")
 	dimColor       = lipgloss.Color("#555577")
 	errorColor     = lipgloss.Color("#ff5555")
@@ -11,7 +10,6 @@ var (
 	separatorColor = lipgloss.Color("#333355")
 	citationColor  = lipgloss.Color("#666688")
 
-	// Styles
 	userPrefixStyle = lipgloss.NewStyle().Foreground(dimColor)
 	agentDot        = lipgloss.NewStyle().Foreground(accentColor).Bold(true).Render("◉")
 	infoStyle       = lipgloss.NewStyle().Foreground(lipgloss.Color("#b0b0cc"))

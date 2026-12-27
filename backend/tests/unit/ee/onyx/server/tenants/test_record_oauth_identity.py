@@ -7,19 +7,30 @@ anywhere else would raise on every OAuth login, so the `MULTI_TENANT` guard is
 load-bearing rather than an optimization.
 """
 
+from collections.abc import Iterator
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import pytest
 from sqlalchemy.dialects import postgresql
 
 from ee.onyx.db.user_tenant_mapping import (
     accept_user_invite,
     approve_user_invite,
+    forget_oauth_identities,
     record_oauth_identity,
     rekey_user_mapping_email,
 )
 
 _MAPPING_MODULE = "ee.onyx.db.user_tenant_mapping"
+
+
+@pytest.fixture(autouse=True)
+def _seat_billing() -> Iterator[MagicMock]:
+    """Accepting and approving bill the seat from real sessions. These tests
+    mock the catalog session and assert on the rows only."""
+    with patch("ee.onyx.server.scim.tenant_membership.bill_accepted_seat") as bill:
+        yield bill
 
 
 def _run(
@@ -365,8 +376,6 @@ def test_rekey_declines_when_a_row_carries_another_identitys_subject() -> None:
         locked.all.return_value = [source]
         locked.one_or_none.return_value = None
         db_session.query.side_effect = [mapping_query, mapping_query]
-        # Address is free, but a subject outside this login's identities is
-        # attached to one of the candidate rows.
         db_session.scalar.side_effect = [None, "someone-elses-sub"]
 
         rekey_user_mapping_email(
@@ -634,3 +643,32 @@ def test_approve_invite_consumes_a_mixed_case_pending_request() -> None:
         approve_user_invite("user@example.com", "tenant_new")
 
     write_pending_users.assert_called_once_with(["other@example.com"])
+
+
+def _run_forget(*, multi_tenant: bool) -> MagicMock:
+    with (
+        patch(f"{_MAPPING_MODULE}.MULTI_TENANT", multi_tenant),
+        patch(f"{_MAPPING_MODULE}.get_catalog_session") as session_ctx,
+    ):
+        forget_oauth_identities(tenant_id="tenant_abc", oauth_name="okta")
+    return session_ctx
+
+
+def test_forget_single_tenant_opens_no_session() -> None:
+    assert _run_forget(multi_tenant=False).call_count == 0
+
+
+def test_forget_deletes_only_this_workspace_provider_links() -> None:
+    session_ctx = _run_forget(multi_tenant=True)
+
+    db_session = session_ctx.return_value.__enter__.return_value
+    db_session.commit.assert_called_once()
+    statement = db_session.execute.call_args.args[0]
+    sql = str(
+        statement.compile(
+            dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
+        )
+    )
+    assert sql.startswith("DELETE FROM public.user_tenant_mapping_oauth_account")
+    assert "user_tenant_mapping_oauth_account.tenant_id = 'tenant_abc'" in sql
+    assert "user_tenant_mapping_oauth_account.oauth_name = 'okta'" in sql

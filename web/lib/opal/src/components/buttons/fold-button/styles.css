@@ -1,0 +1,13 @@
+@reference "#reference.css";
+
+.opal-fold-button {
+  @apply inline-flex;
+}
+
+.opal-fold-chevron {
+  @apply transition-transform duration-200 ease-in-out;
+}
+
+.opal-fold-button[data-open="true"] .opal-fold-chevron {
+  transform: rotate(90deg);
+}

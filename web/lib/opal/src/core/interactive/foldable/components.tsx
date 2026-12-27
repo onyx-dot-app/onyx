@@ -2,19 +2,11 @@ import "@opal/core/interactive/foldable/styles.css";
 import React from "react";
 import type { WithoutStyles } from "@opal/types";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface FoldableProps extends WithoutStyles<
   React.HTMLAttributes<HTMLDivElement>
 > {
   children: React.ReactNode;
 }
-
-// ---------------------------------------------------------------------------
-// Foldable
-// ---------------------------------------------------------------------------
 
 /**
  * A zero-width collapsible wrapper that expands when its ancestor

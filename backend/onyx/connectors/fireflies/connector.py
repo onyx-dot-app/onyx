@@ -102,7 +102,6 @@ def _create_doc_from_transcript(transcript: dict) -> Document | None:
     meeting_date_unix = transcript["date"]
     meeting_date = datetime.fromtimestamp(meeting_date_unix / 1000, tz=timezone.utc)
 
-    # Build hierarchy based on meeting date (year-month)
     year_month = meeting_date.strftime("%Y-%m")
 
     meeting_organizer_email = transcript["organizer_email"]
@@ -142,8 +141,6 @@ def _create_doc_from_transcript(transcript: dict) -> Document | None:
     )
 
 
-# If not all transcripts are being indexed, try using a more-recently-generated
-# API key.
 class FirefliesConnector(PollConnector, LoadConnector):
     def __init__(self, batch_size: int = INDEX_BATCH_SIZE) -> None:
         self.batch_size = batch_size
@@ -207,7 +204,8 @@ class FirefliesConnector(PollConnector, LoadConnector):
                 )
                 time.sleep(_FIREFLIES_RETRY_BASE_DELAY_SECONDS * (2**attempt))
 
-            assert response is not None  # loop always runs at least once
+            if response is None:
+                raise RuntimeError("Fireflies retry loop made no request.")
             response.raise_for_status()
 
             if response.status_code == 204:

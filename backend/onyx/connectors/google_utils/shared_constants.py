@@ -1,4 +1,5 @@
 from enum import Enum as PyEnum
+from typing import Any
 
 from onyx.configs.constants import DocumentSource
 
@@ -25,13 +26,12 @@ GOOGLE_FAMILY_SCOPES = sorted(
     {scope for source_scopes in GOOGLE_SCOPES.values() for scope in source_scopes}
 )
 
-# This is the Oauth token
+GOOGLE_AUTH_URI = "https://accounts.google.com/o/oauth2/auth"
+GOOGLE_TOKEN_URI = "https://oauth2.googleapis.com/token"
+
 DB_CREDENTIALS_DICT_TOKEN_KEY = "google_tokens"
-# This is the service account key
 DB_CREDENTIALS_DICT_SERVICE_ACCOUNT_KEY = "google_service_account_key"
-# This is the OAuth app credential ({"web": {...}}), pre-filled from the instance default
 DB_CREDENTIALS_DICT_APP_CREDENTIAL_KEY = "google_app_credential"
-# The email saved for both auth types
 DB_CREDENTIALS_PRIMARY_ADMIN_KEY = "google_primary_admin"
 
 # https://developers.google.com/workspace/guides/create-credentials
@@ -47,12 +47,27 @@ class GoogleOAuthAuthenticationMethod(str, PyEnum):
     UPLOADED = "uploaded"
 
 
+class GoogleCredentialKind(str, PyEnum):
+    SERVICE_ACCOUNT = "service_account"
+    OAUTH = "oauth"
+
+
+def google_credential_kind(
+    credential_json: dict[str, Any],
+) -> GoogleCredentialKind | None:
+    """The kind of a Google credential, read from its keys only. None when it
+    holds neither a token nor a service account key."""
+    if DB_CREDENTIALS_DICT_SERVICE_ACCOUNT_KEY in credential_json:
+        return GoogleCredentialKind.SERVICE_ACCOUNT
+    if DB_CREDENTIALS_DICT_TOKEN_KEY in credential_json:
+        return GoogleCredentialKind.OAUTH
+    return None
+
+
 USER_FIELDS = "nextPageToken, users(primaryEmail)"
 
-# Error message substrings
 MISSING_SCOPES_ERROR_STR = "client not authorized for any of the scopes requested"
 
-# Documentation and error messages
 SCOPE_DOC_URL = "https://docs.onyx.app/admins/connectors/official/google_drive/overview"
 ONYX_SCOPE_INSTRUCTIONS = (
     "You have upgraded Onyx without updating the Google Auth scopes. "
@@ -60,5 +75,6 @@ ONYX_SCOPE_INSTRUCTIONS = (
 )
 
 
-# This is the maximum number of threads that can be retrieved at once
 SLIM_BATCH_SIZE = 500
+
+GoogleDriveFileType = dict[str, Any]

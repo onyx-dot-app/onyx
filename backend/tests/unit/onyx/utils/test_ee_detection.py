@@ -40,7 +40,6 @@ def test_ee_is_unavailable_with_no_ee_package() -> None:
     [
         # The MIT-only mirror: a bare `ee` package with no `onyx` inside.
         None,
-        # A leftover `ee/onyx` directory with no `__init__.py`.
         ModuleSpec("ee.onyx", loader=None, origin=None),
     ],
 )

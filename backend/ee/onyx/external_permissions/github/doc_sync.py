@@ -1,8 +1,6 @@
 import json
 from collections.abc import Generator
 
-from github.Repository import Repository
-
 from ee.onyx.external_permissions.github.utils import (
     GitHubVisibility,
     form_collaborators_group_id,
@@ -20,6 +18,7 @@ from onyx.access.utils import build_ext_group_name_for_onyx
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.factory import build_connector_kwargs
 from onyx.connectors.github.connector import DocMetadata, GithubConnector
+from onyx.connectors.github.models import GitHubRepository
 from onyx.db.models import ConnectorCredentialPair
 from onyx.db.utils import DocumentRow, SortOrder
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
@@ -39,7 +38,6 @@ def github_doc_sync(
     """Update document permissions when repository visibility changes."""
     logger.info("Starting GitHub document sync for CC pair ID: %s", cc_pair.id)
 
-    # Initialize GitHub connector with credentials
     github_connector: GithubConnector = GithubConnector(
         **build_connector_kwargs(
             cc_pair.connector.source, cc_pair.connector.connector_specific_config
@@ -49,11 +47,6 @@ def github_doc_sync(
     github_connector.load_credentials(credential_json(cc_pair))
     logger.info("GitHub connector credentials loaded successfully")
 
-    if not github_connector.github_client:
-        logger.error("GitHub client initialization failed")
-        raise ValueError("github_client is required")
-
-    # Get all repositories from GitHub API
     logger.info("Fetching all repositories from GitHub API")
     try:
         repos = github_connector.fetch_configured_repos()
@@ -79,7 +72,6 @@ def github_doc_sync(
             logger.error("Failed to parse doc metadata: %s for doc %s", e, doc.id)
             continue
     logger.info("Found %s documents to check", len(repo_to_doc_list_map))
-    # Process each repository individually
     for repo in repos:
         try:
             logger.info("Processing repository: %s (name: %s)", repo.id, repo.name)
@@ -105,10 +97,7 @@ def github_doc_sync(
                     repo.name,
                 )
 
-                # Get new external access permissions for this repository
-                new_external_access = get_external_access_permission(
-                    repo, github_connector.github_client
-                )
+                new_external_access = get_external_access_permission(repo)
 
                 logger.info(
                     "Found %s documents for repository %s",
@@ -116,7 +105,6 @@ def github_doc_sync(
                     repo.full_name,
                 )
 
-                # Yield updated external access for each document
                 for doc in repo_doc_list:
                     if callback:
                         callback.progress(GITHUB_DOC_SYNC_LABEL, 1)
@@ -138,7 +126,7 @@ def github_doc_sync(
 
 
 def _is_repo_visibility_changed_from_groups(
-    repo: Repository,
+    repo: GitHubRepository,
     current_external_group_ids: list[str],
 ) -> bool:
     """
@@ -154,7 +142,6 @@ def _is_repo_visibility_changed_from_groups(
     current_repo_visibility = get_repository_visibility(repo)
     logger.info("Current repository visibility: %s", current_repo_visibility.value)
 
-    # Build expected group IDs for current visibility
     collaborators_group_id = build_ext_group_name_for_onyx(
         source=DocumentSource.GITHUB,
         ext_group_name=form_collaborators_group_id(repo.id),
@@ -167,7 +154,6 @@ def _is_repo_visibility_changed_from_groups(
             ext_group_name=form_organization_group_id(repo.organization.id),
         )
 
-    # Determine existing visibility from group IDs
     has_collaborators_group = collaborators_group_id in current_external_group_ids
     has_org_group = org_group_id and org_group_id in current_external_group_ids
 

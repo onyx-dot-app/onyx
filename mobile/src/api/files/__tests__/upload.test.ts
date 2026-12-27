@@ -9,7 +9,6 @@ import {
   type NormalizedAsset,
 } from "@/api/files/upload";
 
-// `jest.mock` is hoisted above the imports by babel-jest.
 jest.mock("expo-file-system", () => ({
   UploadType: { BINARY_CONTENT: 0, MULTIPART: 1 },
   File: jest.fn(),
@@ -26,7 +25,6 @@ interface UploadResultLike {
   headers: Record<string, string>;
 }
 
-// Wires `new File(uri).upload(url, options)` and returns the captured upload mock.
 function mockUpload(
   result: UploadResultLike,
 ): Mock<(...args: unknown[]) => unknown> {

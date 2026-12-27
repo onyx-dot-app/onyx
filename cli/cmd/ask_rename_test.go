@@ -35,7 +35,6 @@ func (b *lockedBuffer) String() string {
 	return b.buf.String()
 }
 
-// renameRecord is what the fake rename endpoint saw, captured under lock.
 type renameRecord struct {
 	mu            sync.Mutex
 	calls         int
@@ -57,10 +56,10 @@ func streamLine(objType string, extra map[string]any) string {
 	return string(line)
 }
 
-// newAskServer serves one streamed answer and records the rename request.
 func newAskServer(t *testing.T, rec *renameRecord, out *lockedBuffer) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
+	mux.HandleFunc("/api/chat/chat-session/"+testSessionID+"/status", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, `{"is_processing":false}`) })
 	mux.HandleFunc("/api/chat/send-chat-message", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/x-ndjson")
 		fmt.Fprintf(w, "{\"chat_session_id\":%q}\n", testSessionID)

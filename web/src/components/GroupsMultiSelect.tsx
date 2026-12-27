@@ -2,8 +2,8 @@ import { FormikProps } from "formik";
 import { useTranslations } from "next-intl";
 import { Label } from "@/components/Field";
 import { useUserGroups } from "@/lib/hooks";
-import { useTierAtLeast } from "@/hooks/useTierAtLeast";
-import { Tier } from "@/lib/settings/types";
+import { useTierAtLeast } from "@/lib/tiers/hooks";
+import { Tier } from "@/lib/tiers/types";
 import { GenericMultiSelect } from "@/components/GenericMultiSelect";
 
 export type GroupsMultiSelectFormType = {
@@ -33,10 +33,9 @@ export function GroupsMultiSelect<T extends GroupsMultiSelectFormType>({
     isLoading: userGroupsIsLoading,
     error,
   } = useUserGroups();
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
 
-  // Show loading state while checking enterprise features or loading groups
-  if (userGroupsIsLoading || businessTier === undefined) {
+  if (userGroupsIsLoading || enterpriseTier === undefined) {
     return (
       <div className="mb-4">
         <Label>{effectiveLabel}</Label>
@@ -45,7 +44,7 @@ export function GroupsMultiSelect<T extends GroupsMultiSelectFormType>({
     );
   }
 
-  if (!businessTier) {
+  if (!enterpriseTier) {
     return null;
   }
 

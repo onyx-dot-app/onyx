@@ -13,9 +13,9 @@ interface SelectedModelProps {
 const model: ModelOption = {
   modelConfigurationId: 1,
   modelProvider: "OpenAI Prod",
-  modelVersion: "gpt-5",
+  modelVersion: "gpt-6-sol",
   providerDisplayName: "OpenAI Prod",
-  displayName: "GPT-5",
+  displayName: "GPT-6 Sol",
 };
 
 function renderSelected(
@@ -45,7 +45,6 @@ describe("useSelectedModel", () => {
     expect(result.current.selectedModel).toBeNull();
   });
 
-  // That transition is the send that created the conversation, not a move to another one.
   it("keeps the pick when a new session id arrives for the send that made it", () => {
     const { result, rerender } = renderSelected(null, 0);
     act(() => result.current.selectModel(model));

@@ -14,8 +14,6 @@ from onyx.voice.providers.elevenlabs import (
     _http_to_ws_url,
 )
 
-# --- _http_to_ws_url ---
-
 
 def test_http_to_ws_url_converts_https_to_wss() -> None:
     assert _http_to_ws_url("https://api.elevenlabs.io") == "wss://api.elevenlabs.io"
@@ -36,16 +34,10 @@ def test_http_to_ws_url_preserves_path() -> None:
     )
 
 
-# --- StrEnum comparison ---
-
-
 def test_stt_message_type_compares_as_string() -> None:
     """StrEnum members should work in string comparisons (e.g. from JSON)."""
     assert str(ElevenLabsSTTMessageType.COMMITTED_TRANSCRIPT) == "committed_transcript"
     assert isinstance(ElevenLabsSTTMessageType.ERROR, str)
-
-
-# --- Provider Model Defaulting ---
 
 
 def test_provider_defaults_invalid_stt_model() -> None:
@@ -76,9 +68,6 @@ def test_provider_get_available_voices_returns_copy() -> None:
     voices = provider.get_available_voices()
     voices.clear()
     assert len(provider.get_available_voices()) > 0
-
-
-# --- Streaming error propagation ---
 
 
 class FakeTextMessage:

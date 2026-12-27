@@ -14,27 +14,22 @@ from onyx.connectors.slack.models import MessageType
 @pytest.mark.parametrize(
     "message,expected_reason",
     [
-        # Regular user message: not filtered
         (
             {"text": "hello", "user": "U123", "ts": "1.0"},
             None,
         ),
-        # Bot message with bot_id: filtered as BOT
         (
             {"text": "automated update", "bot_id": "B123", "ts": "1.0"},
             SlackMessageFilterReason.BOT,
         ),
-        # App message with app_id: filtered as BOT
         (
             {"text": "app notification", "app_id": "A123", "ts": "1.0"},
             SlackMessageFilterReason.BOT,
         ),
-        # Bot message with both bot_id and app_id: filtered as BOT
         (
             {"text": "bot+app", "bot_id": "B1", "app_id": "A1", "ts": "1.0"},
             SlackMessageFilterReason.BOT,
         ),
-        # DanswerBot Testing is explicitly allowed through
         (
             {
                 "text": "danswer test",
@@ -44,17 +39,14 @@ from onyx.connectors.slack.models import MessageType
             },
             None,
         ),
-        # channel_join subtype: filtered as DISALLOWED
         (
             {"text": "joined", "subtype": "channel_join", "ts": "1.0"},
             SlackMessageFilterReason.DISALLOWED,
         ),
-        # channel_leave subtype: filtered as DISALLOWED
         (
             {"text": "left", "subtype": "channel_leave", "ts": "1.0"},
             SlackMessageFilterReason.DISALLOWED,
         ),
-        # pinned_item subtype: filtered as DISALLOWED
         (
             {"text": "pinned", "subtype": "pinned_item", "ts": "1.0"},
             SlackMessageFilterReason.DISALLOWED,
@@ -90,27 +82,22 @@ def test_default_msg_filter(
 @pytest.mark.parametrize(
     "message,expected_reason",
     [
-        # Regular user message: not filtered
         (
             {"text": "hello", "user": "U123", "ts": "1.0"},
             None,
         ),
-        # Bot message: NOT filtered (this is the whole point)
         (
             {"text": "automated update", "bot_id": "B123", "ts": "1.0"},
             None,
         ),
-        # App message: NOT filtered
         (
             {"text": "app notification", "app_id": "A123", "ts": "1.0"},
             None,
         ),
-        # channel_join subtype: still filtered as DISALLOWED
         (
             {"text": "joined", "subtype": "channel_join", "ts": "1.0"},
             SlackMessageFilterReason.DISALLOWED,
         ),
-        # channel_leave subtype: still filtered as DISALLOWED
         (
             {"text": "left", "subtype": "channel_leave", "ts": "1.0"},
             SlackMessageFilterReason.DISALLOWED,
