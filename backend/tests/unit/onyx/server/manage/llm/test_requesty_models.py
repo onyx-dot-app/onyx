@@ -124,6 +124,12 @@ def test_one_failing_list_still_returns_the_other() -> None:
     assert [m.name for m in models] == ["openai/gpt-4o-mini"]
 
 
+@pytest.mark.parametrize("payload", [None, [], "text"])
+def test_non_object_response_still_returns_the_other_list(payload: Any) -> None:
+    models, _ = _fetch({"/models/managed": payload, "/v1/models": _CATALOG})
+    assert [m.name for m in models] == ["openai/gpt-4o-mini"]
+
+
 def test_both_lists_failing_raises() -> None:
     error = OnyxError(OnyxErrorCode.BAD_GATEWAY, "boom")
     with pytest.raises(OnyxError):

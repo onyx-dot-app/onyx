@@ -3774,6 +3774,11 @@ def _get_requesty_models(api_base: str, api_key: str | None) -> list[dict]:
                 source_name=source_name,
                 api_key=api_key,
             )
+            if not isinstance(response_json, dict):
+                raise OnyxError(
+                    OnyxErrorCode.BAD_GATEWAY,
+                    f"{source_name} returned an unexpected response",
+                )
         except OnyxError as e:
             logger.warning(
                 "Failed to fetch a Requesty model list",

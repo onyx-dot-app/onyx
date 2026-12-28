@@ -8,6 +8,7 @@ base URL ending in /v1, and the model id as the router expects it.
 from unittest.mock import patch
 
 import litellm
+import pytest
 
 from onyx.llm.api_surfaces import LlmApiSurface, resolve_api_surface
 from onyx.llm.constants import LlmProviderNames
@@ -15,7 +16,7 @@ from onyx.llm.model_request import ChatCompletionMessage, UserMessage
 from onyx.llm.multi_llm import LitellmLLM
 
 
-def _make_llm(model_name: str, api_base: str) -> LitellmLLM:
+def _make_llm(model_name: str, api_base: str | None) -> LitellmLLM:
     return LitellmLLM(
         api_key="test-key",
         model_provider=LlmProviderNames.REQUESTY,
@@ -71,3 +72,10 @@ def test_managed_model_id_is_sent_unchanged() -> None:
 def test_bare_regional_base_is_coerced_to_v1() -> None:
     llm = _make_llm("openai/gpt-4o-mini", "https://router.eu.requesty.ai")
     assert llm._api_base == "https://router.eu.requesty.ai/v1"
+
+
+@pytest.mark.parametrize("api_base", [None, ""])
+def test_missing_base_uses_the_requesty_router(api_base: str | None) -> None:
+    """Without a base, LiteLLM would send the Requesty key to OpenAI."""
+    kwargs = _completion_kwargs(_make_llm("openai/gpt-4o-mini", api_base))
+    assert kwargs["base_url"] == "https://router.requesty.ai/v1"
