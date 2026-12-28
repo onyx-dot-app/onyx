@@ -1,6 +1,7 @@
-import { writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { accessSync, constants, existsSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
-import { relative, resolve, sep } from "node:path";
+import { dirname, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 
 import {
@@ -16,11 +17,14 @@ import type { Node } from "typescript/unstable/ast";
 import { API, DiagnosticCategory, TypeFlags } from "typescript/unstable/async";
 import type { Checker, Diagnostic, Program } from "typescript/unstable/async";
 
-// Type-checks web/ with TypeScript 7 and, from the same program, measures type
-// coverage: the share of identifiers whose type is not `any`, with each type
-// cast and non-null assertion counted as one more uncovered item.
-// `ods type-coverage typescript` groups the per-file counts into directories
-// and gates them against .type-coverage-baseline.yaml.
+// Type-checks web/ with TypeScript 7. The plain check is incremental: it checks
+// only the files that a change reaches since the last run in this checkout.
+//
+// With `--coverage` or `--output`, it checks the full program and, from the same
+// program, measures type coverage: the share of identifiers whose type is not
+// `any`, with each type cast and non-null assertion counted as one more
+// uncovered item. `ods type-coverage typescript` groups the per-file counts into
+// directories and gates them against .type-coverage-baseline.yaml.
 
 interface FileCount {
   file: string;
@@ -29,8 +33,29 @@ interface FileCount {
 }
 
 const { values } = parseArgs({
-  options: { output: { type: "string" } },
+  options: { coverage: { type: "boolean" }, output: { type: "string" } },
 });
+
+const buildInfo = "node_modules/.cache/types-check.tsbuildinfo";
+
+if (!values.coverage && values.output === undefined) {
+  const { status, error } = spawnSync(
+    process.execPath,
+    [
+      "node_modules/typescript/bin/tsc",
+      "--noEmit",
+      ...(isWritable(buildInfo)
+        ? ["--incremental", "--tsBuildInfoFile", buildInfo]
+        : ["--incremental", "false"]),
+      "--project",
+      "tsconfig.types.json",
+    ],
+    { stdio: "inherit" }
+  );
+  if (error !== undefined) throw error;
+  if (status === 0) console.log("No type errors.");
+  process.exit(status ?? 1);
+}
 
 const root = process.cwd();
 const configFile = resolve(root, "tsconfig.types.json");
@@ -76,6 +101,19 @@ try {
   }
 } finally {
   await api.close();
+}
+
+// Another user, such as root in the devcontainer, can own the cache. tsc fails
+// when it cannot write the file.
+function isWritable(file: string): boolean {
+  let path = file;
+  while (!existsSync(path)) path = dirname(path);
+  try {
+    accessSync(path, constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function collectErrors(program: Program): Promise<Diagnostic[]> {
