@@ -165,7 +165,8 @@ def onyx_redis(
         if not user_email:
             logger.error("You must specify --user-email with add_invited_user")
             return 1
-        if user_email not in get_invited_users():
+        invited = {email.lower() for email in get_invited_users()}
+        if user_email.lower() not in invited:
             if dry_run:
                 logger.info("(DRY-RUN) Would add %s to invited users", user_email)
             else:
