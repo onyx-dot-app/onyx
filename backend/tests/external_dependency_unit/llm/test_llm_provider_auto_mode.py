@@ -210,22 +210,29 @@ def test_sync_removes_a_retired_default_after_the_default_moves(
 def test_sync_keeps_retired_models_of_a_custom_endpoint(
     db_session: Session, provider_name: str
 ) -> None:
-    """The lab shut the model down, but the gateway can still serve it."""
-    _create_provider(
+    """The lab shut the models down, but the gateway can still serve them. Once
+    the provider uses the lab's own endpoint, the sync removes them."""
+    provider = _create_provider(
         db_session,
         provider_name,
         LlmProviderNames.OPENAI,
         is_auto_mode=True,
-        models={"gpt-a": True, "gpt-old": True},
+        models={"gpt-a": True, "gpt-old": True, "gpt-off": False},
         api_base="https://example.com/v1",
     )
-    _sync_with_catalog(["gpt-a", "gpt-old"])
+    _sync_with_catalog(["gpt-a", "gpt-old", "gpt-off"])
     _sync_with_catalog(["gpt-a", "gpt-new"])
     assert _visibility(db_session, provider_name) == {
         "gpt-a": True,
         "gpt-old": True,
+        "gpt-off": False,
         "gpt-new": True,
     }
+
+    provider.api_base = None
+    db_session.commit()
+    _sync_with_catalog(["gpt-a", "gpt-new"])
+    assert _visibility(db_session, provider_name) == {"gpt-a": True, "gpt-new": True}
 
 
 def test_sync_keeps_a_model_that_only_changed_mode(

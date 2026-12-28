@@ -212,20 +212,25 @@ def _sync_catalog(
     # still available.
     available = listed | set(catalog)
     retired = seen - available
+    # A custom endpoint can serve a model after its lab shuts it down.
+    keeps_retired = _has_custom_endpoint(provider)
     changes = sync_auto_mode_models(
         db_session=db_session,
         provider=provider,
         released_model_names=[name for name in catalog if name not in seen],
-        # A custom endpoint can serve a model after its lab shuts it down.
-        retired_model_names=set() if _has_custom_endpoint(provider) else retired,
+        retired_model_names=set() if keeps_retired else retired,
     )
     # Keep a model that only changed mode, so it is retired when the lab
-    # later removes it. Also keep a retired model that is still in use, such as
-    # the chat default, so a later sync removes it once nothing protects it.
-    still_in_use = retired & fetch_model_names_in_use(db_session, provider.id)
+    # later removes it. Also keep a retired model that the endpoint or a use,
+    # such as the chat default, protects, so a later sync can remove it.
+    protected = (
+        retired
+        if keeps_retired
+        else retired & fetch_model_names_in_use(db_session, provider.id)
+    )
     kv_store.store(
         _seen_catalog_key(provider.id),
-        sorted((seen & available) | set(catalog) | still_in_use),
+        sorted((seen & available) | set(catalog) | protected),
     )
     return changes
 
