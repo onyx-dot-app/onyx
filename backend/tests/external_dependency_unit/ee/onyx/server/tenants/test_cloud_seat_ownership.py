@@ -339,8 +339,8 @@ def test_approving_a_join_request_bills_the_seat(
     seats_before = get_tenant_count(TENANT_ID)
 
     with (
-        patch(f"{_CATALOG}.get_pending_users", return_value=[]),
-        patch(f"{_CATALOG}.get_invited_users", return_value=[email]),
+        patch(f"{_CATALOG}.remove_pending_user"),
+        patch(f"{_CATALOG}.add_invited_users"),
     ):
         approve_user_invite(email, TENANT_ID)
 
