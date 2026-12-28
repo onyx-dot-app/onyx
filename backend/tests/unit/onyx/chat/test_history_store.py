@@ -96,6 +96,7 @@ def test_research_request_restores_a_chat_child_without_a_live_chat_root(
     )
     setup.persona = None
     setup.base_system_prompt = "Current request settings"
+    setup.files_section = None
     setup.user_memory_context = None
     setup.user_identity = LLMUserIdentity()
     setup.chat_files_for_tools = []

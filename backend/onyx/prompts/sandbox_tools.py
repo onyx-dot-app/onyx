@@ -48,15 +48,15 @@ ENVIRONMENT_SECTION = f"""
 
 # The system prompt's last section when the turn offers no sandbox tools, so
 # that the model names the real cause when the user asks for a file.
-# FILES_NEED_ADMIN_SECTION: the deployment runs no sandboxes.
-# FILES_NEED_REGULAR_CHAT_SECTION: it does, but this turn gets none.
+# FILES_NEED_ADMIN_SECTION: the workspace cannot use sandboxes now.
+# FILES_NEED_REGULAR_CHAT_SECTION: it can, but this turn gets none.
 FILES_NEED_ADMIN_SECTION = """
 # Files
-You cannot create files such as PDF, Word, Excel or PowerPoint documents, because chat sandboxes are not enabled in this Onyx deployment. When the user asks for a file that none of your tools can create, say this first and tell them that an Onyx admin can enable chat sandboxes. Then offer the content as text in the chat.
+You cannot create files such as PDF, Word, Excel or PowerPoint documents, because chat sandboxes are not available in this Onyx workspace. When the user asks for a file that none of your tools can create, say this first and tell them to ask an Onyx admin to enable chat sandboxes or check that they run. Then offer the content as text in the chat.
 """.strip()
 FILES_NEED_REGULAR_CHAT_SECTION = """
 # Files
-You cannot create files such as PDF, Word, Excel or PowerPoint documents here, because this chat has no sandbox. When the user asks for a file that none of your tools can create, say this first and tell them to ask in their own regular chat in the Onyx web app, with one model selected and not incognito. If it does not work there either, an Onyx admin must check that chat sandboxes run. Then offer the content as text in the chat.
+You cannot create files such as PDF, Word, Excel or PowerPoint documents here, because this chat has no sandbox. When the user asks for a file that none of your tools can create, say this first and tell them to ask in their own regular chat in the Onyx web app, not incognito, with one model selected that supports tools. Then offer the content as text in the chat.
 """.strip()
 
 # The tools section's lines for the sandbox tools that the turn offers.

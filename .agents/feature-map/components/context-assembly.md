@@ -257,10 +257,11 @@ turn gets rich answers, see the note above, and in token estimates), adds the sh
 a `# Tools` section with the guidance that spans tools: the search guidance,
 open a URL after a web search, the sandbox tools and code mode. With sandbox
 tools, a `# Environment` section with the VM's facts ends the prompt; it is the
-only text that names one chat. Without sandbox tools, a `# Files` section takes
-its place: it tells the model that it cannot create files, and whether an admin
-must enable sandboxes or the user must use a regular chat
-(`microvm/configs.py:HARNESS_SANDBOX_CONFIGURED` decides). Each built-in tool's
+only text that names one chat. In a turn without a sandbox, a `# Files` section
+takes its place: it tells the model that it cannot create files, and whether an
+admin must make sandboxes available or the user must use a regular chat
+(`chat/process_message.py` chooses it as `ChatTurnSetup.files_section`, from
+`sandbox_tools_available` and the turn). Each built-in tool's
 own guidance is in its description (`prompts/tool_prompts.py`, for example
 `POSTGRES_QUERY_DESCRIPTION`), so it reaches code mode stubs too. Stubs clip a
 description at 2,000 characters
