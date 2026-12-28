@@ -207,6 +207,19 @@ also lists it in `ChatMessage.files` ([[chat-persistence]]). The version rows
 cascade from the file record and the artifact, and the artifact from the chat
 session, so a chat delete must delete the files before the session.
 
+**Hosted pages.** The owner of a chat can host an HTML published file as a
+page: `PUT` and `DELETE /chat/artifacts/{artifact_id}/page`
+(`server/query_and_chat/chat_backend.py:host_chat_artifact_as_page`,
+`stop_hosting_chat_artifact`)
+add and remove its `hosted_page` row (`db/hosted_page.py`), which cascades
+from the artifact. The file must have the extension `html` or `htm` and at
+most `HOSTED_PAGE_MAX_BYTES`. `GET /chat/pages/{artifact_id}`
+(`get_hosted_page`) gives the newest version's HTML to the owner with
+`Cache-Control: private, no-store`. All three answer `FEATURE_DISABLED` while
+the admin setting `hosted_pages_enabled` is off, which is the default
+(`server/settings/store.py:load_hosted_pages_enabled` fails closed), and 404
+for an artifact of another user.
+
 **Published file text and search.** Each artifact is one search document,
 `str(chat_artifact.id)`, with source `DocumentSource.CHAT_ARTIFACT`, the
 owner's current email as its only ACL entry, no projects, personas or document

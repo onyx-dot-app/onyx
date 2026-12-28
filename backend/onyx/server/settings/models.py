@@ -183,6 +183,10 @@ class Settings(BaseModel):
     # update memory, and no daily dream tidies it. Default on.
     memory_enabled: bool = True
 
+    # Whether a user can host an HTML chat file as a page that runs its
+    # scripts. Off until an admin turns it on.
+    hosted_pages_enabled: bool = False
+
     # Who can publish skills to the organization. Organization-wide skill
     # managers always publish at once.
     plugin_publishing: PluginPublishingPolicy = PluginPublishingPolicy.OPEN

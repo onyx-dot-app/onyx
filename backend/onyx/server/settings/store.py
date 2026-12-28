@@ -166,6 +166,16 @@ def load_memory_enabled() -> bool:
         return False
 
 
+def load_hosted_pages_enabled() -> bool:
+    """The `hosted_pages_enabled` setting. False when the settings cannot be
+    read, so a read error never runs a page that an admin turned off."""
+    try:
+        return load_settings(raise_on_error=True).hosted_pages_enabled
+    except Exception:
+        logger.exception("Could not load the hosted pages setting; pages are off")
+        return False
+
+
 def clear_chat_retention() -> None:
     """Stops the retention task from deleting chats. Raises if the stored
     settings cannot be read, so a failed read never passes for cleared."""

@@ -695,6 +695,16 @@ class ChatArtifactFile(PublishedFileView):
     access: ChatArtifactAccess
 
 
+class HostedPageView(BaseModel):
+    """The newest version of a hosted page (GET /chat/pages/{artifact_id})."""
+
+    artifact_id: UUID
+    name: str
+    title: str | None
+    version: int
+    html: str
+
+
 # The Onyx extension's socket and the chat's Chrome state (chrome_browser.py).
 
 

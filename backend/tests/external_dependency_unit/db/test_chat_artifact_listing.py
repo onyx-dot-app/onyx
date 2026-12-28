@@ -9,9 +9,10 @@ import threading
 from datetime import datetime, timedelta, timezone
 from itertools import count, product
 from unittest.mock import MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
+from fastapi import Response
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
@@ -48,8 +49,13 @@ from onyx.server.features.sandbox.models import (
     session_workspace,
 )
 from onyx.server.query_and_chat import chat_backend
-from onyx.server.query_and_chat.chat_backend import get_chat_artifact
-from onyx.server.query_and_chat.models import ChatArtifactFile
+from onyx.server.query_and_chat.chat_backend import (
+    get_chat_artifact,
+    get_hosted_page,
+    host_chat_artifact_as_page,
+    stop_hosting_chat_artifact,
+)
+from onyx.server.query_and_chat.models import ChatArtifactFile, HostedPageView
 from onyx.tools.models import ToolCallException
 from onyx.tools.tool_implementations.sandbox import artifact_operations
 from onyx.tools.tool_implementations.sandbox.artifact_operations import replace_file
@@ -750,6 +756,62 @@ def test_the_artifact_route_says_how_each_user_may_open_a_version(
     db_session.commit()
     assert opened(owner) is None
     assert opened(other, 1) is None
+
+
+def test_only_the_owner_hosts_an_html_artifact_as_a_page(
+    db_session: Session,
+    owner: User,
+    other: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    chat = _chat(db_session, owner, "Mine")
+    page_id = _publish(db_session, chat, "/w/report.html", "Report").artifact_id
+    note_id = _publish(db_session, chat, "/w/note.md").artifact_id
+    assert page_id is not None and note_id is not None
+
+    def host(artifact_id: UUID, user: User) -> OnyxErrorCode | None:
+        try:
+            host_chat_artifact_as_page(artifact_id, user=user, db_session=db_session)
+        except OnyxError as error:
+            return error.error_code
+        return None
+
+    def page(user: User) -> HostedPageView | OnyxErrorCode:
+        try:
+            return get_hosted_page(
+                page_id, Response(), user=user, db_session=db_session
+            )
+        except OnyxError as error:
+            return error.error_code
+
+    monkeypatch.setattr(chat_backend, "load_hosted_pages_enabled", lambda: False)
+    assert host(page_id, owner) is OnyxErrorCode.FEATURE_DISABLED
+    monkeypatch.setattr(chat_backend, "load_hosted_pages_enabled", lambda: True)
+
+    assert page(owner) is OnyxErrorCode.NOT_FOUND
+    assert host(note_id, owner) is OnyxErrorCode.INVALID_INPUT
+    assert host(page_id, other) is OnyxErrorCode.NOT_FOUND
+    assert host(page_id, owner) is None
+    assert host(page_id, owner) is None
+
+    response = Response()
+    hosted = get_hosted_page(page_id, response, user=owner, db_session=db_session)
+    # `_publish` saves the file's name as its content.
+    assert (hosted.name, hosted.title, hosted.version, hosted.html) == (
+        "report.html",
+        "Report",
+        1,
+        "report.html",
+    )
+    assert response.headers["Cache-Control"] == "private, no-store"
+    assert page(other) is OnyxErrorCode.NOT_FOUND
+
+    _publish(db_session, chat, "/w/report.html", "Second")
+    newest = page(owner)
+    assert isinstance(newest, HostedPageView) and newest.version == 2
+
+    stop_hosting_chat_artifact(page_id, user=owner, db_session=db_session)
+    assert page(owner) is OnyxErrorCode.NOT_FOUND
 
 
 def test_concurrent_replaces_take_turns_and_a_stale_one_keeps_nothing(

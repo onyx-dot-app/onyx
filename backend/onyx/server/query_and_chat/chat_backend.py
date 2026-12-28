@@ -182,6 +182,11 @@ from onyx.db.enums import (
 )
 from onyx.db.feedback import create_chat_message_feedback, remove_chat_message_feedback
 from onyx.db.file_record import FileRecordNotFoundError
+from onyx.db.hosted_page import (
+    host_chat_artifact__no_commit,
+    is_hosted_page,
+    stop_hosting_chat_artifact__no_commit,
+)
 from onyx.db.incognito import (
     is_incognito_teardown_target,
     mark_incognito_user_files_deleting,
@@ -270,6 +275,7 @@ from onyx.server.query_and_chat.models import (
     ChatSubagent,
     ChatSubagentHistory,
     CurrentStreamInfo,
+    HostedPageView,
     MessageOrigin,
     PendingChatMessageRequest,
     QuestionAnswersResponse,
@@ -300,7 +306,7 @@ from onyx.server.query_and_chat.streaming_models import (
 from onyx.server.query_and_chat.token_limit import (
     check_token_rate_limits,
 )
-from onyx.server.settings.store import load_browser_enabled
+from onyx.server.settings.store import load_browser_enabled, load_hosted_pages_enabled
 from onyx.server.usage_limits import (
     check_usage_and_raise,
     is_usage_limits_enabled,
@@ -310,7 +316,11 @@ from onyx.server.utils import get_json_line
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.mcp.elicitation import elicitation_content
 from onyx.tools.tool_implementations.question.models import SWITCH_LABEL
-from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
+from onyx.tools.tool_implementations.sandbox.models import (
+    BrowserTarget,
+    PublishedFileView,
+    artifact_extension,
+)
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.utils.audit import (
     AuditAction,
@@ -1475,6 +1485,87 @@ def get_chat_artifact(
         # The same 404, so callers cannot probe for artifacts of others.
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
     return ChatArtifactFile(**file.model_dump(exclude={"display_path"}), access=access)
+
+
+# The page frame loads a page's HTML whole.
+HOSTED_PAGE_MAX_BYTES = 5 * 1024 * 1024
+_HTML_EXTENSIONS = frozenset({"html", "htm"})
+
+
+def _own_artifact_for_page(
+    artifact_id: UUID, user: User, db_session: Session
+) -> PublishedFileView:
+    """The newest version of the user's own artifact `artifact_id`.
+    FEATURE_DISABLED while hosted pages are off. NOT_FOUND for any other
+    artifact, so callers cannot probe for artifacts of others."""
+    if not load_hosted_pages_enabled():
+        raise OnyxError(OnyxErrorCode.FEATURE_DISABLED, "Hosted pages are turned off.")
+    found = get_chat_artifact_file(db_session, artifact_id, None)
+    if found is None or found[0].user_id != user.id:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Page not found")
+    return found[1]
+
+
+def _check_page_size(file: PublishedFileView) -> None:
+    if file.size > HOSTED_PAGE_MAX_BYTES:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, "A hosted page can have at most 5 MB."
+        )
+
+
+@router.put("/artifacts/{artifact_id}/page")
+def host_chat_artifact_as_page(
+    artifact_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """Hosts the user's own HTML artifact as a page. A second call changes
+    nothing."""
+    file = _own_artifact_for_page(artifact_id, user, db_session)
+    if artifact_extension(file.name) not in _HTML_EXTENSIONS:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, "Only an HTML file can be a hosted page."
+        )
+    _check_page_size(file)
+    host_chat_artifact__no_commit(db_session, artifact_id)
+    db_session.commit()
+
+
+@router.delete("/artifacts/{artifact_id}/page")
+def stop_hosting_chat_artifact(
+    artifact_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    _own_artifact_for_page(artifact_id, user, db_session)
+    stop_hosting_chat_artifact__no_commit(db_session, artifact_id)
+    db_session.commit()
+
+
+@router.get("/pages/{artifact_id}")
+def get_hosted_page(
+    artifact_id: UUID,
+    response: Response,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> HostedPageView:
+    """The newest version of the user's own hosted page. No cache keeps it, so
+    a page that stops being hosted stops being served."""
+    file = _own_artifact_for_page(artifact_id, user, db_session)
+    if file.version is None or not is_hosted_page(db_session, artifact_id):
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Page not found")
+    # A newer version can be larger than the one that was hosted.
+    _check_page_size(file)
+    html = get_default_file_store().read_file(file.file_id, mode="b").read()
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Vary"] = "Cookie"
+    return HostedPageView(
+        artifact_id=artifact_id,
+        name=file.name,
+        title=file.title,
+        version=file.version,
+        html=html.decode("utf-8", errors="replace"),
+    )
 
 
 def _readable_chat_file_record(
