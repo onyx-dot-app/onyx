@@ -166,7 +166,8 @@ no access filter.
 the agent's audience in its index ACL. Each write that changes the audience
 (share, publish, transfer, leave, delete, restore, file attach) sets
 `UserFile.needs_persona_sync`, with one gap (see Known issues). A background task then rewrites the chunk
-metadata ([[file-store-and-user-files]]).
+metadata ([[file-store-and-user-files]]). The agent routes send the check that
+finds these files, so an agent does not wait for the beat to find its own files.
 
 **Pins.** `db/pinned_personas.py:set_pinned_personas` replaces the whole pin
 set and drops, without an error, the default assistant and ids the user cannot

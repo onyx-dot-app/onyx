@@ -1,0 +1,174 @@
+"""A change of an agent sends the check that syncs its files, and does not wait for beat."""
+
+from collections.abc import Callable, Generator
+from unittest.mock import MagicMock
+from uuid import uuid4
+
+import pytest
+from celery import Celery
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from onyx.configs.constants import OnyxCeleryTask
+from onyx.db.enums import UserFileStatus
+from onyx.db.models import Persona__UserFile, User, UserFile
+from onyx.server.features.persona import api as persona_api
+from onyx.server.features.persona.models import PersonaUpsertRequest
+from shared_configs.contextvars import get_current_tenant_id
+from tests.external_dependency_unit.conftest import MakeTestUser
+
+pytestmark = pytest.mark.usefixtures("tenant_context")
+
+
+@pytest.fixture
+def send_task(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    sender = MagicMock()
+    monkeypatch.setattr(Celery, "send_task", sender)
+    return sender
+
+
+@pytest.fixture
+def owner(
+    db_session: Session, make_test_user: MakeTestUser
+) -> Generator[User, None, None]:
+    """An admin. Teardown unlinks the files, so that the agents can be deleted."""
+    user = make_test_user("agent-sync-owner", is_admin=True)
+    yield user
+    db_session.rollback()
+    db_session.execute(
+        delete(Persona__UserFile).where(
+            Persona__UserFile.user_file_id.in_(
+                select(UserFile.id).where(UserFile.user_id == user.id)
+            )
+        )
+    )
+    db_session.execute(delete(UserFile).where(UserFile.user_id == user.id))
+    db_session.commit()
+
+
+def _make_file(db_session: Session, owner: User) -> UserFile:
+    user_file = UserFile(
+        id=uuid4(),
+        user_id=owner.id,
+        file_id=f"agent_sync_{uuid4().hex[:8]}",
+        name="file.txt",
+        file_type="text/plain",
+        status=UserFileStatus.COMPLETED,
+    )
+    db_session.add(user_file)
+    db_session.commit()
+    return user_file
+
+
+def _request(user_file_ids: list[str]) -> PersonaUpsertRequest:
+    return PersonaUpsertRequest(
+        name=f"agent-sync-{uuid4().hex[:8]}",
+        description="",
+        document_set_ids=[],
+        tool_ids=[],
+        user_file_ids=user_file_ids,
+        system_prompt="",
+        task_prompt="",
+        datetime_aware=True,
+    )
+
+
+def test_each_agent_route_sends_one_check_for_its_files(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    owner: User,
+    send_task: MagicMock,
+) -> None:
+    reader = make_test_user("agent-sync-reader")
+    user_file = _make_file(db_session, owner)
+
+    def _assert_one_check(action: Callable[[], object]) -> None:
+        user_file.needs_persona_sync = False
+        db_session.commit()
+        send_task.reset_mock()
+        action()
+        send_task.assert_called_once()
+        assert send_task.call_args.args == (
+            OnyxCeleryTask.CHECK_FOR_USER_FILE_PROJECT_SYNC,
+        )
+        assert send_task.call_args.kwargs["kwargs"] == {
+            "tenant_id": get_current_tenant_id()
+        }
+        # The check reads this flag, so it must be committed when the check runs.
+        db_session.rollback()
+        db_session.refresh(user_file)
+        assert user_file.needs_persona_sync
+
+    persona_id = persona_api.create_persona(
+        _request([str(user_file.id)]), user=owner, db_session=db_session
+    ).id
+
+    _assert_one_check(
+        lambda: persona_api.patch_user_persona_public_status(
+            persona_id,
+            persona_api.IsPublicRequest(is_public=False),
+            user=owner,
+            db_session=db_session,
+        )
+    )
+    _assert_one_check(
+        lambda: persona_api.share_persona(
+            persona_id,
+            persona_api.PersonaShareRequest(user_ids=[reader.id]),
+            user=owner,
+            db_session=db_session,
+        )
+    )
+    _assert_one_check(
+        lambda: persona_api.leave_persona_shares(
+            persona_id, user=reader, db_session=db_session
+        )
+    )
+    _assert_one_check(
+        lambda: persona_api.delete_persona(
+            persona_id, user=owner, db_session=db_session
+        )
+    )
+    _assert_one_check(
+        lambda: persona_api.undelete_persona(
+            persona_id, user=owner, db_session=db_session
+        )
+    )
+    # The agent no longer has the file, but the index still links them.
+    _assert_one_check(
+        lambda: persona_api.update_persona(
+            persona_id, _request([]), user=owner, db_session=db_session
+        )
+    )
+    _assert_one_check(
+        lambda: persona_api.update_persona(
+            persona_id,
+            _request([str(user_file.id)]),
+            user=owner,
+            db_session=db_session,
+        )
+    )
+    _assert_one_check(
+        lambda: persona_api.transfer_persona_ownership_endpoint(
+            persona_id,
+            persona_api.TransferPersonaOwnershipRequest(new_owner_user_id=reader.id),
+            user=owner,
+            db_session=db_session,
+        )
+    )
+
+
+def test_create_sends_the_check_and_survives_a_broker_error(
+    db_session: Session, owner: User, send_task: MagicMock
+) -> None:
+    user_file = _make_file(db_session, owner)
+    send_task.side_effect = ConnectionError("broker down")
+
+    snapshot = persona_api.create_persona(
+        _request([str(user_file.id)]), user=owner, db_session=db_session
+    )
+
+    send_task.assert_called_once()
+    db_session.refresh(user_file)
+    assert user_file.needs_persona_sync
+    assert [str(file_id) for file_id in snapshot.user_file_ids] == [str(user_file.id)]
