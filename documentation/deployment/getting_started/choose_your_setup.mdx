@@ -28,7 +28,7 @@ All three runtimes send sandbox egress through the sandbox proxy, which applies 
 
 ## Check for KVM
 
-Firecracker needs Intel x86_64 nodes with `/dev/kvm`. AMD and Arm nodes are not supported; sandboxes on those nodes run as containers. Run these commands on a node:
+Firecracker needs Intel x86_64 nodes with `/dev/kvm`. AMD and Arm nodes are not supported. A cluster with only AMD or Arm nodes runs sandboxes as pods. Run these commands on a node:
 
 ```bash
 ls -l /dev/kvm                  # must show a character device

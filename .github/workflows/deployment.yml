@@ -322,7 +322,8 @@ jobs:
             echo "$target=$digest" >> "$GITHUB_OUTPUT"
           done
 
-  # Firecracker supports only x86, so the runtime image has no arm64 build.
+  # The runtime image only feeds the Firecracker root drive, which Onyx builds
+  # for amd64, so it has no arm64 release build.
   build-sandbox-container-arm64:
     needs: [determine-builds]
     if: needs.determine-builds.outputs.build-sandbox == 'true'
@@ -382,20 +383,50 @@ jobs:
             exit 1
           fi
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
-          echo "image=$repo@$digest" >> "$GITHUB_OUTPUT"
+
+  # The publish job checks the amd64 image. This check needs an arm64 host. Like
+  # the amd64 check, it blocks only the sandbox images, not the audit gate.
+  check-sandbox-container-arm64:
+    needs: [determine-builds, build-sandbox-container-arm64]
+    if: needs.determine-builds.outputs.build-sandbox == 'true'
+    runs-on:
+      - runs-on
+      - runner=4cpu-linux-arm64
+      - volume=80gb
+      - run-id=${{ github.run_id }}-check-sandbox-container-arm64
+      - extras=ecr-cache
+    environment: release
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-release-registry
+        with:
+          aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
         with:
           go-version-file: microvm/go.mod
           cache: false
-      # The publish job checks the amd64 image. This check needs an arm64 host.
       - name: Check sandbox container isolation
         env:
-          IMAGE: ${{ steps.sandbox-build.outputs.image }}
+          TEST_RUN: ${{ needs.determine-builds.outputs.is-test-run }}
+          CONTAINER_ARM64_DIGEST: ${{ needs.build-sandbox-container-arm64.outputs.digest }}
         run: |
           set -euo pipefail
-          docker pull --platform linux/arm64 "$IMAGE"
-          bash deployment/craft-runtime/check-container.sh "$IMAGE"
+          source .github/scripts/runtime-tags.sh
+          repo="$(runtime_repository "$TEST_RUN")"
+          image="$repo@${CONTAINER_ARM64_DIGEST:?}"
+          docker pull --platform linux/arm64 "$image"
+          bash deployment/craft-runtime/check-container.sh "$image"
 
   build-sandbox-host-agent:
     needs: [determine-builds]
@@ -2516,13 +2547,14 @@ jobs:
           echo "edge is now ${COMMIT} (${TAG})."
 
   publish-sandbox-runtime:
-    needs: [determine-builds, audit-gate, build-sandbox-runtime, build-sandbox-container-arm64]
+    needs: [determine-builds, audit-gate, build-sandbox-runtime, build-sandbox-container-arm64, check-sandbox-container-arm64]
     if: >-
       !cancelled() &&
       needs.determine-builds.result == 'success' &&
       needs.audit-gate.result == 'success' &&
       needs.build-sandbox-runtime.result == 'success' &&
-      needs.build-sandbox-container-arm64.result == 'success'
+      needs.build-sandbox-container-arm64.result == 'success' &&
+      needs.check-sandbox-container-arm64.result == 'success'
     runs-on:
       - runs-on
       - runner=8cpu-linux-x64
@@ -2757,6 +2789,7 @@ jobs:
       - build-audit
       - build-sandbox-runtime
       - build-sandbox-container-arm64
+      - check-sandbox-container-arm64
       - build-sandbox-host-agent
       - build-sandbox-rootfs
       - audit-dependencies

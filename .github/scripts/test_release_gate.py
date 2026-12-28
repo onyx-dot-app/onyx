@@ -149,6 +149,10 @@ class ReleaseGateTests(unittest.TestCase):
         for name in ("audit-sandbox-runtime", "publish-sandbox-runtime"):
             self.assertIn(arm64, needs(name))
             self.assertIn(f"needs.{arm64}.outputs.digest", job(name))
+        check = "check-sandbox-container-arm64"
+        self.assertIn("check-container.sh", job(check))
+        self.assertIn(check, needs("publish-sandbox-runtime"))
+        self.assertNotIn(check, needs("audit-gate"))
         verify_rootfs = job("verify-sandbox-rootfs")
         self.assertNotIn("audit-gate", verify_rootfs)
         self.assertIn("build-sandbox-rootfs", verify_rootfs)

@@ -125,7 +125,8 @@ jobs:
             bash deployment/craft-runtime/check-kvm.sh onyxdotapp/craft-runtime:ci \
               "${RUNNER_TEMP}/sandbox-runtime-artifacts/craft-fc"
 
-  # Pods and Docker also run the container image on arm64. Firecracker does not.
+  # Pods and Docker also run the container image on arm64. The Firecracker
+  # sandboxes are amd64 only, so this job has no KVM check.
   sandbox-runtime-arm64-tests:
     name: Sandbox Runtime Tests (arm64)
     runs-on:

@@ -2,7 +2,7 @@
 
 Firecracker uses `onyxdotapp/craft-runtime:<tag>` as the source for its root drive.
 Kubernetes pods and Docker use `onyxdotapp/craft-runtime:<tag>-container`, published for amd64 and arm64.
-The root drive source is amd64 only, because Firecracker sandboxes need x86.
+The root drive source is amd64 only, because Onyx builds its Firecracker sandboxes for x86.
 Both targets share tools, browser installation and presentation templates.
 The container target adds the Go guest daemon and the firewall bootstrap.
 The Helm preflight DaemonSet defaults to the published container image. It ignores sandbox pod image overrides because it can run privileged.
