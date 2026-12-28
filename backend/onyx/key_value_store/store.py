@@ -76,19 +76,21 @@ class PgRedisKVStore(KeyValueStore):
                 raise KvKeyNotFoundError
 
             value = _row_value(obj)
-            self._cache_value(key, value)
-            return cast(JSON_ro, value)
+        self._cache_value(key, value)
+        return cast(JSON_ro, value)
 
     def update(self, key: str, change: Callable[[JSON_ro | None], JSON_ro]) -> JSON_ro:
         with get_session_with_current_tenant() as db_session:
             value = change(_row_value(lock_kv_store_row__no_commit(db_session, key)))
             upsert_kv_store_row__no_commit(db_session, key, value)
-            # Under the row lock, so the cache gets the updates in the same order.
-            self._cache_value(key, value)
             db_session.commit()
-            return value
+        # After the session gives its connection back: the Postgres cache takes one
+        # of its own. A delete, because two updates could set their values in the
+        # wrong order here.
+        self._uncache(key)
+        return value
 
-    def delete(self, key: str) -> None:
+    def _uncache(self, key: str) -> None:
         try:
             self._get_cache().delete(REDIS_KEY_PREFIX + key)
         except Exception as e:
@@ -96,6 +98,8 @@ class PgRedisKVStore(KeyValueStore):
                 "Failed to delete value from cache for key '%s': %s", key, str(e)
             )
 
+    def delete(self, key: str) -> None:
+        self._uncache(key)
         with get_session_with_current_tenant() as db_session:
             result = delete_kv_store_row__no_commit(db_session, key)
             if result == 0:

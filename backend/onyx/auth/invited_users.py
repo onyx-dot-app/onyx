@@ -9,7 +9,8 @@ from onyx.utils.special_types import JSON_ro
 
 def _load(key: str) -> list[str]:
     try:
-        return cast(list[str], get_kv_store().load(key))
+        # These lists decide who can join, so a cached copy is not good enough.
+        return cast(list[str], get_kv_store().load(key, refresh_cache=True))
     except KvKeyNotFoundError:
         return []
 
