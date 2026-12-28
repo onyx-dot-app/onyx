@@ -68,6 +68,17 @@ def _redact_api_key(query: str) -> str:
     return _API_KEY_QUERY_PARAM.sub(r"\1\2=[Filtered]", query)
 
 
+def _redact_url_api_key(url: str) -> str:
+    target, fragment_sep, fragment = url.partition("#")
+    path, query_sep, query = target.partition("?")
+    if not query_sep:
+        return url
+    redacted_query = _redact_api_key(query)
+    if redacted_query == query:
+        return url
+    return f"{path}?{redacted_query}{fragment_sep}{fragment}"
+
+
 def _redact_sensitive_query_params(
     event: Event,
     hint: dict[str, Any],  # noqa: ARG001
@@ -81,12 +92,7 @@ def _redact_sensitive_query_params(
             data["http.query"] = _redact_api_key(query)
         url = data.get("http.url")
         if isinstance(url, str):
-            target, fragment_sep, fragment = url.partition("#")
-            path, query_sep, query = target.partition("?")
-            if query_sep:
-                redacted_query = _redact_api_key(query)
-                if redacted_query != query:
-                    data["http.url"] = f"{path}?{redacted_query}{fragment_sep}{fragment}"
+            data["http.url"] = _redact_url_api_key(url)
 
     request = event.get("request")
     if request is not None:
@@ -95,6 +101,22 @@ def _redact_sensitive_query_params(
             request["query_string"] = _redact_api_key(query)
 
     return event
+
+
+def _redact_sensitive_breadcrumb(
+    crumb: dict[str, Any],
+    hint: dict[str, Any],  # noqa: ARG001
+) -> dict[str, Any]:
+    data = crumb.get("data")
+    if isinstance(data, dict):
+        query = data.get("http.query")
+        if isinstance(query, str):
+            data["http.query"] = _redact_api_key(query)
+        for key in ("url", "http.url"):
+            url = data.get(key)
+            if isinstance(url, str):
+                data[key] = _redact_url_api_key(url)
+    return crumb
 
 
 # Provider API keys ride in litellm's outbound request `headers` dict, which
@@ -150,6 +172,7 @@ def init_sentry(
         release=__version__,
         before_send=_add_instance_tags,
         before_send_transaction=_redact_sensitive_query_params,
+        before_breadcrumb=_redact_sensitive_breadcrumb,
         # Never capture stack-frame locals: litellm holds the provider key in
         # the outbound request `headers` dict Sentry would otherwise store.
         # Also scrub nested credential keys (incl. the hyphenated x-api-key).

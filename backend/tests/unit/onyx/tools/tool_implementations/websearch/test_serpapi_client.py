@@ -8,7 +8,10 @@ import pytest
 import requests
 
 import onyx.tools.tool_implementations.web_search.clients.serpapi_client as serpapi_module
-from onyx.configs.sentry import _redact_sensitive_query_params
+from onyx.configs.sentry import (
+    _redact_sensitive_breadcrumb,
+    _redact_sensitive_query_params,
+)
 from onyx.error_handling.exceptions import OnyxError
 from onyx.tools.tool_implementations.web_search.clients.serpapi_client import (
     SerpApiSearchClient,
@@ -208,6 +211,26 @@ def test_sentry_transaction_redacts_serpapi_query_credentials() -> None:
     assert request["query_string"] == redacted
 
 
+def test_sentry_breadcrumb_redacts_serpapi_query_credentials() -> None:
+    query = f"engine=google_light&{_KEY_QUERY}&q=onyx"
+    crumb = {
+        "type": "http",
+        "category": "httplib",
+        "data": {
+            "http.query": query,
+            "url": f"{_SEARCH_URL}?{query}#results",
+            "http.url": f"{_SEARCH_URL}?{query}",
+        },
+    }
+
+    _redact_sensitive_breadcrumb(crumb, {})
+
+    redacted = query.replace(_API_KEY, "[Filtered]")
+    assert crumb["data"]["http.query"] == redacted
+    assert crumb["data"]["url"] == f"{_SEARCH_URL}?{redacted}#results"
+    assert crumb["data"]["http.url"] == f"{_SEARCH_URL}?{redacted}"
+
+
 def test_search_does_not_treat_other_api_errors_as_empty(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -215,7 +238,9 @@ def test_search_does_not_treat_other_api_errors_as_empty(
     monkeypatch.setattr(serpapi_module.requests, "get", lambda *_a, **_kw: response)
     client = SerpApiSearchClient(api_key=_API_KEY)
 
-    with pytest.raises(ValueError, match="SerpApi search returned an error") as exc_info:
+    with pytest.raises(
+        ValueError, match="SerpApi search returned an error"
+    ) as exc_info:
         client.search("onyx")
 
     assert _API_KEY not in str(exc_info.value)
