@@ -14,9 +14,9 @@ from onyx.tracing.llm_utils import llm_generation_span
 @pytest.mark.parametrize(
     ("deployment_name", "base_model", "priced_as"),
     [
-        (None, "claude-sonnet-4-5", "claude-sonnet-4-5"),
+        (None, "claude-sonnet-4-6", "claude-sonnet-4-6"),
         # A provider-level deployment serves every model, so it decides.
-        ("gpt-6-sol", "claude-sonnet-4-5", None),
+        ("gpt-6-sol", "claude-sonnet-4-6", None),
         (None, None, None),
     ],
 )

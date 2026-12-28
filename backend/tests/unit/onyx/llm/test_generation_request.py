@@ -101,7 +101,7 @@ class RecordingProvider(LitellmLLM):
     "model_name,deployment_name,allowed,choice,expected_names,expected_choice",
     [
         ("ordinary", None, None, "auto", ["lookup", "other"], "auto"),
-        ("claude-sonnet-4-5", None, None, "lookup", ["lookup"], "auto"),
+        ("claude-sonnet-4-6", None, None, "lookup", ["lookup"], "auto"),
         ("qwen3", None, None, "lookup", ["lookup"], "auto"),
         ("alias", "glm-5", None, "lookup", ["lookup"], "auto"),
         (
@@ -113,7 +113,7 @@ class RecordingProvider(LitellmLLM):
             "lookup",
         ),
         (
-            "claude-sonnet-4-5",
+            "claude-sonnet-4-6",
             None,
             frozenset({"lookup"}),
             "required",
@@ -132,7 +132,7 @@ class RecordingProvider(LitellmLLM):
         ),
         ("ordinary", None, None, "required", ["lookup", "other"], "required"),
         ("ordinary", None, frozenset(), "none", ["lookup", "other"], "none"),
-        ("claude-sonnet-4-5", None, frozenset(), "none", ["lookup", "other"], "none"),
+        ("claude-sonnet-4-6", None, frozenset(), "none", ["lookup", "other"], "none"),
         ("ordinary", None, frozenset({"other"}), "auto", ["lookup", "other"], "auto"),
     ],
 )
@@ -328,7 +328,7 @@ def test_invoke_skips_prompt_cache_without_a_cacheable_prefix() -> None:
     [
         ("hosted_vllm", "Pro", ["shared head\n\nuser info"]),
         ("openai", "gpt-6-luna", ["shared head\n\nuser info"]),
-        ("anthropic", "claude-sonnet-4-5", ["shared head", "user info"]),
+        ("anthropic", "claude-sonnet-4-6", ["shared head", "user info"]),
     ],
 )
 def test_invoke_merges_leading_system_messages_unless_cached_separately(
@@ -637,7 +637,7 @@ def test_bare_argument_recovery_uses_allowed_tools_without_changing_semantic_cho
 ):
     provider = RecordingProvider(
         _response(Message(content='{"query":"Onyx"}')),
-        config=_config(model_name="claude-sonnet-4-5"),
+        config=_config(model_name="claude-sonnet-4-6"),
     )
     request = GenerationRequest(
         tools=[

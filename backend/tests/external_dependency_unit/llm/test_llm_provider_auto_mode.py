@@ -17,6 +17,7 @@ from onyx.background.celery.tasks.llm_model_update import tasks as llm_update_ta
 from onyx.db.engine.sql_engine import SqlEngine
 from onyx.db.enums import ModelRole
 from onyx.db.llm import (
+    clear_role,
     fetch_existing_llm_provider,
     fetch_role_model,
     remove_llm_provider,
@@ -75,6 +76,7 @@ def _create_provider(
     provider: str,
     is_auto_mode: bool,
     models: dict[str, bool],
+    api_base: str | None = None,
 ) -> LLMProviderModel:
     _created_provider_names.add(name)
     put_llm_provider(
@@ -83,6 +85,7 @@ def _create_provider(
             provider=provider,
             api_key="sk-test-key-00000000000000000000000000000000000",
             api_key_changed=True,
+            api_base=api_base,
             is_auto_mode=is_auto_mode,
             model_configurations=[
                 ModelConfigurationUpsertRequest(name=model, is_enabled=visible)
@@ -167,6 +170,69 @@ def test_sync_applies_releases_and_retirements_after_setup(
         "my-finetune": True,
     }
     assert str(provider.id) not in _sync_with_catalog(catalog)
+
+
+@pytest.mark.parametrize(
+    "role, is_enabled", [(ModelRole.CHAT, True), (ModelRole.CHAT_NAMING, False)]
+)
+def test_sync_removes_a_retired_default_after_the_default_moves(
+    db_session: Session, provider_name: str, role: ModelRole, is_enabled: bool
+) -> None:
+    provider = _create_provider(
+        db_session,
+        provider_name,
+        LlmProviderNames.OPENAI,
+        is_auto_mode=True,
+        models={"gpt-a": True, "gpt-old": is_enabled},
+    )
+    previous = fetch_role_model(db_session, role)
+    previous_default = (previous.llm_provider_id, previous.name) if previous else None
+    try:
+        set_role_model(db_session, role, provider.id, "gpt-old")
+        _sync_with_catalog(["gpt-a", "gpt-old"])
+
+        _sync_with_catalog(["gpt-a"])
+        assert _visibility(db_session, provider_name) == {
+            "gpt-a": True,
+            "gpt-old": is_enabled,
+        }
+
+        set_role_model(db_session, role, provider.id, "gpt-a")
+        _sync_with_catalog(["gpt-a"])
+        assert _visibility(db_session, provider_name) == {"gpt-a": True}
+    finally:
+        if previous_default:
+            set_role_model(db_session, role, *previous_default)
+        else:
+            clear_role(db_session, role)
+
+
+def test_sync_keeps_retired_models_of_a_custom_endpoint(
+    db_session: Session, provider_name: str
+) -> None:
+    """The lab shut the models down, but the gateway can still serve them. Once
+    the provider uses the lab's own endpoint, the sync removes them."""
+    provider = _create_provider(
+        db_session,
+        provider_name,
+        LlmProviderNames.OPENAI,
+        is_auto_mode=True,
+        models={"gpt-a": True, "gpt-old": True, "gpt-off": False},
+        api_base="https://example.com/v1",
+    )
+    _sync_with_catalog(["gpt-a", "gpt-old", "gpt-off"])
+    _sync_with_catalog(["gpt-a", "gpt-new"])
+    assert _visibility(db_session, provider_name) == {
+        "gpt-a": True,
+        "gpt-old": True,
+        "gpt-off": False,
+        "gpt-new": True,
+    }
+
+    provider.api_base = None
+    db_session.commit()
+    _sync_with_catalog(["gpt-a", "gpt-new"])
+    assert _visibility(db_session, provider_name) == {"gpt-a": True, "gpt-new": True}
 
 
 def test_sync_keeps_a_model_that_only_changed_mode(

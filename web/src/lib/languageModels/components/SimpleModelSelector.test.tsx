@@ -150,7 +150,7 @@ describe("SimpleModelSelector", () => {
         model_configurations: [
           {
             id: 21,
-            name: "claude-sonnet-4",
+            name: "claude-sonnet-4-6",
             is_enabled: true,
             max_input_tokens: null,
             supports_image_input: false,

@@ -288,7 +288,7 @@ class TestSyncModelConfigurations:
         ):
             models = [
                 SyncModelEntry(
-                    name="gpt-4",
+                    name="gpt-6.2-sol",
                     display_name="GPT-4",
                     max_input_tokens=128000,
                     supports_image_input=True,
@@ -302,7 +302,7 @@ class TestSyncModelConfigurations:
             ]
 
             mock_session.execute.return_value.all.return_value = [
-                (1, "gpt-4"),
+                (1, "gpt-6.2-sol"),
                 (2, "gpt-6-sol"),
             ]
 
@@ -319,7 +319,7 @@ class TestSyncModelConfigurations:
     def test_skips_existing_models(self) -> None:
         """Existing models with up-to-date flows are left untouched."""
         mock_existing_model = _make_existing_model(
-            "gpt-4", [LLMModelFlowType.CHAT, LLMModelFlowType.VISION]
+            "gpt-6.2-sol", [LLMModelFlowType.CHAT, LLMModelFlowType.VISION]
         )
 
         mock_provider = MagicMock()
@@ -334,7 +334,7 @@ class TestSyncModelConfigurations:
         ):
             models = [
                 SyncModelEntry(
-                    name="gpt-4",  # Existing - should be skipped
+                    name="gpt-6.2-sol",  # Existing - should be skipped
                     display_name="GPT-4",
                     max_input_tokens=128000,
                     supports_image_input=True,
@@ -361,7 +361,7 @@ class TestSyncModelConfigurations:
     def test_no_commit_when_no_new_models(self) -> None:
         """Test that commit is not called when nothing new or upgraded."""
         mock_existing_model = _make_existing_model(
-            "gpt-4", [LLMModelFlowType.CHAT, LLMModelFlowType.VISION]
+            "gpt-6.2-sol", [LLMModelFlowType.CHAT, LLMModelFlowType.VISION]
         )
 
         mock_provider = MagicMock()
@@ -376,7 +376,7 @@ class TestSyncModelConfigurations:
         ):
             models = [
                 SyncModelEntry(
-                    name="gpt-4",  # Already exists
+                    name="gpt-6.2-sol",  # Already exists
                     display_name="GPT-4",
                     max_input_tokens=128000,
                     supports_image_input=True,
