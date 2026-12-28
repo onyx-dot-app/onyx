@@ -17,6 +17,7 @@ import {
   Text,
   Button,
   Divider,
+  EmptyMessageCard,
   ShadowDiv,
   SidebarTab,
   Spacer,
@@ -1246,6 +1247,30 @@ function SidebarSection({
   );
 }
 
+interface SidebarEmptyProps {
+  /** The icon of what the section lists. */
+  icon: IconFunctionComponent;
+  /** How to add the first row, and what shows here then. It can wrap. */
+  message: string | RichStr;
+  /** Optional control below the message, e.g. a retry button. */
+  children?: React.ReactNode;
+}
+
+/** The body of a section that has no rows: a dashed card with the message. */
+function SidebarEmpty({ icon, message, children }: SidebarEmptyProps) {
+  return (
+    <div className="opal-sidebar-empty">
+      <EmptyMessageCard
+        icon={icon}
+        title={message}
+        titleColor="text-01"
+        padding={2}
+      />
+      {children}
+    </div>
+  );
+}
+
 function SidebarDivider() {
   return <Divider paddingParallel={2} paddingPerpendicular={2} />;
 }
@@ -1258,6 +1283,7 @@ export {
   SidebarBody as Body,
   SidebarFooter as Footer,
   SidebarSection as Section,
+  SidebarEmpty as Empty,
   SidebarDivider as Divider,
 };
 export type { SidebarRootProps, SidebarRailProps, SidebarRailPeekProps };

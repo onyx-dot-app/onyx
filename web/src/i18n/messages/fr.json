@@ -7144,7 +7144,8 @@
           "usageOnly": {
             "description": "Aucun contenu de message n'est stocké. La consommation de jetons reste suivie, et ces discussions n'apparaissent pas dans l'historique des requêtes.",
             "label": "Utilisation uniquement"
-          }
+          },
+          "offTooltip": "Les conversations incognito sont désactivées, ce réglage n'a donc aucun effet. Activez les conversations incognito pour le modifier."
         },
         "maskCredentials": {
           "description": "Format d'affichage des clés d'API et des identifiants enregistrés pour les administrateurs.",
@@ -7219,16 +7220,19 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "Ajoutez un domaine (ex. onyx.app)",
-          "subDescription": "Les nouveaux utilisateurs peuvent seulement créer un compte avec une adresse e-mail de cette liste de domaines.",
-          "title": "Domaines de messagerie autorisés"
+          "subDescription": "Seules les adresses e-mail de ces domaines peuvent s'inscrire ou se connecter avec un mot de passe. Chaque fournisseur SSO a sa propre liste dans ses paramètres.",
+          "title": "Domaines de messagerie autorisés",
+          "invalid": "Saisissez un domaine e-mail valide, par exemple onyx.app",
+          "emptyWarning": "Aucun domaine pour l'instant, donc tout le monde peut s'inscrire. Ajoutez un domaine pour restreindre l'inscription."
         },
         "anonymousUsers": {
           "description": "Permettre à tous de démarrer des chats **sans se connecter**. Ils ne voient aucun autre chat et ne peuvent ni créer d'agents ni modifier les paramètres.",
           "title": "Autoriser les utilisateurs anonymes"
         },
         "emailDomains": {
-          "description": "Limitez les inscriptions de nouveaux utilisateurs à certains domaines de messagerie.",
-          "title": "Restreindre les domaines de messagerie"
+          "description": "Limitez l'inscription et la connexion par mot de passe à des domaines e-mail précis.",
+          "title": "Restreindre les domaines de messagerie",
+          "selfLockoutTooltip": "Votre propre domaine e-mail ne figure pas dans la liste. Ajoutez-le d'abord, sinon cette restriction vous bloque l'accès."
         },
         "idpExpiry": {
           "description": "Déconnectez les utilisateurs quand la session du fournisseur OAuth/OIDC en amont expire.",
@@ -7240,7 +7244,10 @@
         },
         "passwordLockdown": {
           "description": "Tout le monde se connecte et s'inscrit uniquement via SSO. Nécessite au moins un fournisseur SSO activé.",
-          "title": "Désactiver la connexion et l'inscription par mot de passe"
+          "title": "Désactiver la connexion et l'inscription par mot de passe",
+          "noProviderTooltip": "Activez d'abord un fournisseur SSO. Sans lui, personne ne peut se connecter lorsque la connexion par mot de passe est désactivée. Voir [Fournisseurs SSO](/admin/sso-providers).",
+          "noAdminTooltip": "Aucun administrateur ne se connecte encore via SSO. Connectez-vous d'abord en tant qu'administrateur via un [fournisseur SSO](/admin/sso-providers), sinon aucun administrateur ne pourra se connecter une fois la connexion par mot de passe désactivée.",
+          "selfLockoutTooltip": "Vous vous connectez avec un mot de passe. Connectez-vous d'abord via un [fournisseur SSO](/admin/sso-providers), sinon la désactivation de la connexion par mot de passe vous bloquera."
         },
         "renamedClaim": {
           "description": "Permet aux utilisateurs dont l'adresse e-mail a été renommée de se connecter via un autre fournisseur au compte qui porte leur adresse actuelle, lorsque ce compte n'a plus de lien avec un fournisseur. Activez uniquement pendant la migration depuis un fournisseur SSO supprimé.",
@@ -7278,7 +7285,6 @@
       "networkSafety": {
         "envInjection": {
           "description": "Autorisez les configurations de fournisseurs LLM personnalisés à définir temporairement des variables d'environnement du processus pendant les appels. Désactivez cette option pour exiger que chaque paramètre de fournisseur ait un équivalent LiteLLM.",
-          "multiTenantDescription": "Les configurations de fournisseurs LLM personnalisés ne peuvent jamais définir de variables d'environnement du processus sur les déploiements multi-locataires.",
           "title": "Injection de variables d'environnement LLM"
         },
         "section": {
@@ -7337,11 +7343,14 @@
         "section": {
           "description": "Exigences pour tous les nouveaux mots de passe. S'applique uniquement à l'authentification de base.",
           "title": "Politique de mots de passe"
-        }
+        },
+        "offTooltip": "La connexion par mot de passe est désactivée, la politique de mot de passe n'a donc aucun effet. Activez-la pour la modifier.",
+        "pinnedOffTooltip": "La connexion par mot de passe est désactivée par une variable d'environnement, la politique de mot de passe n'a donc aucun effet."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "Échec de la mise à jour des paramètres de sécurité",
-        "settingsUpdateFailed": "Échec de la mise à jour des paramètres"
+        "settingsUpdateFailed": "Échec de la mise à jour des paramètres",
+        "strandedCheckFailed": "Impossible de vérifier quels utilisateurs ce changement bloque. Réessayez."
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7365,8 +7374,8 @@
             "description": "Le flux d'audit nécessite une licence Enterprise."
           },
           "logFormat": {
-            "title": "Utiliser des journaux JSON",
-            "description": "Le format des journaux est {logFormat}. Définissez LOG_FORMAT=json pour que votre collecteur de journaux puisse analyser chaque enregistrement."
+            "title": "Les journaux ne sont pas au format JSON",
+            "description": "Le format des journaux est `{logFormat}`. Définissez `LOG_FORMAT=json` pour que votre collecteur de journaux puisse analyser chaque enregistrement."
           },
           "noEvents": "Aucun événement pour l'instant",
           "eventSummary": "{count, plural, one {# événement} other {# événements}} au cours des dernières 24 heures. Dernier événement {lastEvent}.",
@@ -7428,7 +7437,20 @@
         },
         "queryText": {
           "title": "Inclure le texte de la requête",
-          "description": "Ajoute ce que l'utilisateur a saisi aux événements de chat et de recherche. Onyx l'ajoute uniquement lorsque l'historique des requêtes est normal."
+          "description": "Ajoute ce que l'utilisateur a saisi aux événements de chat et de recherche. Onyx l'ajoute uniquement lorsque l'historique des requêtes est normal.",
+          "offTooltip": "Les catégories Messages de chat et Recherches sont désactivées, donc aucun événement ne contient le texte de la requête. Activez-en une pour modifier ce réglage."
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "Désactiver la connexion par mot de passe",
+          "submit": {
+            "label": "Désactiver"
+          },
+          "stranded": {
+            "title": "{count, plural, one {# utilisateur se connecte avec un mot de passe} other {# utilisateurs se connectent avec un mot de passe}}",
+            "description": "Chacun peut toujours se connecter via SSO avec la même adresse e-mail. Un utilisateur que votre fournisseur d'identité ne connaît pas ne pourra pas se connecter tant que vous n'aurez pas réactivé la connexion par mot de passe."
+          }
         }
       }
     },
@@ -8056,27 +8078,23 @@
         "tooltip": "Copier l'URI de redirection"
       },
       "deleteProvider": {
-        "tooltip": "Supprimer"
+        "tooltip": "Supprimer",
+        "enabledTooltip": "Désactivez ce fournisseur avant de le supprimer."
       },
       "editProvider": {
         "tooltip": "Modifier"
       },
       "empty": {
-        "description": "Ajoutez un fournisseur pour permettre aux utilisateurs de se connecter avec Google, OIDC ou SAML.",
-        "title": "Aucun fournisseur SSO pour l'instant"
+        "description": "Ajoutez un fournisseur pour permettre aux utilisateurs de se connecter avec Google, OIDC ou SAML."
       },
       "loadError": {
-        "description": "Impossible de charger les fournisseurs SSO.",
-        "title": "Échec du chargement des fournisseurs SSO"
+        "description": "Impossible de charger les fournisseurs SSO."
       },
       "modals": {
         "deleteProvider": {
-          "title": "Supprimer {name}",
-          "description": "Les utilisateurs qui se sont connectés avec {name} conservent leur compte. Leur prochaine connexion via un autre fournisseur avec la même adresse e-mail ouvre le même compte. Ajoutez le fournisseur de remplacement avant de supprimer celui-ci.",
-          "countsError": "Impossible de charger les utilisateurs connectés avec ce fournisseur. Fermez et réessayez.",
-          "countsLoading": "Chargement des utilisateurs connectés avec ce fournisseur…",
-          "linkedUsers": "{count, plural, =0 {Aucun utilisateur ne s'est connecté avec {name}.} one {# utilisateur s'est connecté avec {name}.} other {# utilisateurs se sont connectés avec {name}.}}",
-          "renamedUsers": "{count, plural, one {# d'entre eux a été renommé et a besoin de la fenêtre de réclamation des comptes renommés dans le Renforcement de la sécurité pour se connecter via un autre fournisseur.} other {# d'entre eux ont été renommés et ont besoin de la fenêtre de réclamation des comptes renommés dans le Renforcement de la sécurité pour se connecter via un autre fournisseur.}}",
+          "title": "Supprimer *{name}*",
+          "description": "Voulez-vous vraiment supprimer ce fournisseur ? Cette action est irréversible.",
+          "renamedUsers": "{count, plural, one {# d'entre eux a été renommé.} other {# d'entre eux ont été renommés.}} Pour que les utilisateurs renommés se connectent via un autre fournisseur, activez **Réclamer les comptes renommés après la suppression d'un fournisseur** dans [Sécurité et renforcement](/admin/security-and-hardening). Désactivez-le une fois qu'ils ont terminé.",
           "submit": {
             "label": "Supprimer"
           }
@@ -8108,9 +8126,6 @@
           },
           "title": "Vérification du domaine",
           "verifiedDescription": "Ce domaine connecte automatiquement ses utilisateurs.",
-          "verifiedToast": {
-            "message": "{domain} vérifié"
-          },
           "verifyButton": {
             "label": "Vérifier le domaine",
             "unclaimedTooltip": "Enregistrez d'abord le fournisseur avec ce domaine."
@@ -8119,9 +8134,6 @@
         "provider": {
           "cancelButton": {
             "label": "Annuler"
-          },
-          "configField": {
-            "optionalTitle": "{label} (facultatif)"
           },
           "displayNameField": {
             "description": "Libellé affiché sur le bouton de connexion.",
@@ -8132,24 +8144,27 @@
             "description": "Seules les adresses e-mail de ces domaines peuvent se connecter via ce fournisseur.",
             "optionalDescription": "Seules les adresses e-mail de ces domaines peuvent se connecter via ce fournisseur. Recommandé, mais vous pouvez laisser vide pour tout autoriser.",
             "placeholder": "Ajoutez un domaine (par ex. onyx.app)",
-            "recommendedTitle": "Domaines de messagerie autorisés (recommandé)",
-            "title": "Domaines de messagerie autorisés"
+            "title": "Domaines de messagerie autorisés",
+            "recommendedSuffix": "(Recommandé)",
+            "invalid": "Saisissez un domaine e-mail valide, par exemple onyx.app"
           },
           "header": {
             "createDescription": "Ajoutez un fournisseur SSO pour la connexion.",
             "createTitle": "Ajouter un fournisseur SSO",
             "editDescription": "Mettez à jour la façon dont ce fournisseur connecte les utilisateurs.",
-            "editTitle": "Modifier {name}"
+            "editTitle": "Modifier *{name}*"
           },
           "nameField": {
             "description": "Identifiant unique en minuscules utilisé dans l'URL de connexion. Il ne peut pas être modifié plus tard.",
             "title": "Nom",
-            "placeholder": "entreprise-a"
+            "placeholder": "entreprise-a",
+            "lockedTooltip": "Vous ne pouvez pas modifier le nom d'un fournisseur enregistré."
           },
           "providerTypeField": {
             "description": "Le protocole utilisé par ce fournisseur pour authentifier.",
             "placeholder": "Sélectionnez un type de fournisseur",
-            "title": "Type de fournisseur"
+            "title": "Type de fournisseur",
+            "lockedTooltip": "Vous ne pouvez pas modifier le type d'un fournisseur enregistré."
           },
           "redirectField": {
             "acsLabel": "URL ACS (de réponse)",
@@ -8159,11 +8174,9 @@
           },
           "submitButton": {
             "createLabel": "Créer",
-            "updateLabel": "Mettre à jour"
-          },
-          "toasts": {
-            "created": "Fournisseur SSO créé",
-            "updated": "Fournisseur SSO mis à jour"
+            "updateLabel": "Mettre à jour",
+            "noChangesTooltip": "Aucune modification à enregistrer.",
+            "invalidTooltip": "Remplissez d'abord les champs obligatoires."
           },
           "validation": {
             "displayNameRequired": "Le nom d'affichage est obligatoire",
@@ -8173,24 +8186,38 @@
             "nameRequired": "Le nom est obligatoire",
             "providerTypeRequired": "Le type de fournisseur est obligatoire"
           }
+        },
+        "disableProvider": {
+          "title": "Désactiver *{name}*",
+          "submit": {
+            "label": "Désactiver"
+          },
+          "noneStranded": "Aucun utilisateur ne sera bloqué. Chaque utilisateur de ce fournisseur a un autre moyen de se connecter.",
+          "stranded": {
+            "title": "{count, plural, one {# utilisateur sera bloqué} other {# utilisateurs seront bloqués}}",
+            "description": "Ce fournisseur est leur seul moyen de se connecter. Ils ne pourront plus se connecter tant que vous ne l'aurez pas réactivé.",
+            "show": "Afficher les utilisateurs",
+            "hide": "Masquer les utilisateurs"
+          }
         }
       },
       "page": {
         "description": "Permettez aux utilisateurs de se connecter via votre fournisseur d'identité."
       },
       "toasts": {
-        "providerDeleted": "{name} supprimé",
-        "unexpectedError": "Une erreur inattendue est survenue."
+        "unexpectedError": "Une erreur inattendue est survenue.",
+        "strandedCheckFailed": "Impossible de vérifier quels utilisateurs ce changement bloque. Réessayez.",
+        "popupBlocked": "Le navigateur a bloqué la fenêtre de connexion. Autorisez les fenêtres contextuelles pour ce site et réessayez."
       },
       "providerTypes": {
         "googleOauth": {
-          "description": "Utiliser Google comme fournisseur d'identité."
+          "description": "Utiliser Google comme fournisseur d'identité"
         },
         "oidc": {
-          "description": "Connecter un fournisseur OpenID Connect générique."
+          "description": "Connecter un fournisseur OpenID Connect générique"
         },
         "saml": {
-          "description": "Connecter un fournisseur d'identité SAML."
+          "description": "Connecter un fournisseur d'identité SAML"
         }
       },
       "configFields": {
@@ -8257,7 +8284,17 @@
           "description": "Attribut SAML contenant l'e-mail de l'utilisateur. Utilise les clés courantes par défaut.",
           "placeholder": "email"
         }
-      }
+      },
+      "search": {
+        "item": "fournisseurs"
+      },
+      "lastSignInTooltip": "La connexion par mot de passe est désactivée et ce fournisseur est le seul activé. Activez d'abord la connexion par mot de passe dans [Sécurité et renforcement](/admin/security-and-hardening).",
+      "testProvider": {
+        "tooltip": "Tester la connexion",
+        "disabledTooltip": "Activez ce fournisseur pour tester sa connexion."
+      },
+      "adminLockoutTooltip": "Aucun administrateur ne se connecte via un autre fournisseur activé ni avec un mot de passe. Désactiver ce fournisseur bloquerait tous les administrateurs.",
+      "selfLockoutTooltip": "Vous vous connectez via ce fournisseur et n'avez aucun autre moyen de vous connecter. Le désactiver vous bloquerait."
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -11219,6 +11256,9 @@
       },
       "tooManyRequests": {
         "error": "Trop de requêtes. Veuillez réessayer plus tard."
+      },
+      "emailDomainNotAllowed": {
+        "error": "Votre domaine e-mail n'est pas autorisé dans cet espace de travail. Contactez votre administrateur."
       }
     },
     "error": {
@@ -11699,6 +11739,24 @@
       },
       "sendFailed": {
         "toast": "Impossible d'envoyer un nouvel e-mail de vérification : {errorDetail}"
+      }
+    },
+    "ssoTest": {
+      "success": {
+        "title": "La connexion via {provider} fonctionne",
+        "description": "Le fournisseur a renvoyé {email}. Le test n'a créé ni modifié aucun compte."
+      },
+      "failure": {
+        "title": "La connexion via {provider} a échoué",
+        "denied": "Le fournisseur a refusé la connexion, ou la connexion a été annulée.",
+        "invalid": "Le test ne s'est pas terminé. Fermez cette fenêtre et relancez le test.",
+        "provider": "Le fournisseur est désactivé ou n'existe plus. Activez-le et relancez le test.",
+        "exchange": "Le fournisseur a refusé l'échange du code. Vérifiez le secret client et l'URI de redirection.",
+        "identity": "La connexion a fonctionné, mais le fournisseur n'a pas renvoyé d'adresse e-mail vérifiée.",
+        "providerAnswer": "Réponse du fournisseur : {answer}"
+      },
+      "closeButton": {
+        "label": "Fermer"
       }
     }
   },
@@ -15517,6 +15575,9 @@
       "invalidOption": "Veuillez sélectionner une option valide dans la liste",
       "searchPlaceholder": "Rechercher"
     },
+    "confirmationModal": {
+      "cancel": "Annuler"
+    },
     "settingsHeader": {
       "cancel": "Annuler"
     },
@@ -15567,14 +15628,17 @@
     },
     "inputColor": {
       "pick": "Choisir une couleur"
+    },
+    "characterCount": {
+      "count": "({count}/{limit} caractères)",
+      "limitReached": "La limite de {limit} caractères est atteinte.",
+      "over": "Le texte dépasse la limite de {limit} caractères."
     }
   },
   "settings": {
     "accounts": {
       "password": {
-        "changeButton": "Modifier le mot de passe",
-        "description": "Mettez à jour le mot de passe de votre compte.",
-        "title": "Mot de passe"
+        "changeTooltip": "Modifier le mot de passe"
       },
       "passwordModal": {
         "confirmPassword": {
@@ -16004,7 +16068,7 @@
     "usage": {
       "budget": {
         "limit": "Limite de {amount}",
-        "none": "Aucun budget défini",
+        "none": "Aucun budget défini.",
         "remaining": "{amount} restant",
         "resetsOn": "Réinitialisation le {date}",
         "title": "Budget"
@@ -16097,6 +16161,47 @@
         "title": "ID du locataire"
       },
       "title": "Organisation"
+    },
+    "signInMethods": {
+      "title": "Méthodes de connexion",
+      "description": "Les moyens qui permettent de se connecter à votre compte.",
+      "loading": "Chargement des méthodes de connexion...",
+      "loadFailed": "Impossible de charger vos méthodes de connexion.",
+      "empty": "Aucune méthode de connexion n'est encore enregistrée. Une méthode apparaît ici après que vous l'avez utilisée pour vous connecter.",
+      "kinds": {
+        "password": "Mot de passe",
+        "emailLink": "Lien par e-mail",
+        "jwt": "JWT de l'espace de travail",
+        "sso": "SSO"
+      },
+      "row": {
+        "lastUsed": "Dernière utilisation le {lastUsed}",
+        "added": "Ajoutée le {added}"
+      },
+      "remove": {
+        "ariaLabel": "Supprimer {name}",
+        "blocked": {
+          "lastWayIn": "C'est votre seul moyen de connexion. Il ne peut pas être supprimé.",
+          "workspaceSetting": "Votre espace de travail l'active pour tous les utilisateurs. Un administrateur le contrôle."
+        },
+        "confirm": {
+          "title": "Supprimer la méthode de connexion",
+          "description": "{name} ne permettra plus de se connecter à votre compte.",
+          "consequence": "Vous serez déconnecté de tous les appareils, y compris celui-ci, et vos jetons d'accès personnels seront révoqués.",
+          "ssoNote": "Si vous vous connectez de nouveau avec {name}, la méthode sera ajoutée de nouveau.",
+          "submit": "Supprimer",
+          "submitting": "Suppression..."
+        },
+        "toasts": {
+          "failed": "Impossible de supprimer la méthode de connexion"
+        }
+      },
+      "badges": {
+        "turnedOff": {
+          "title": "Désactivée par un administrateur",
+          "tooltip": "Un administrateur a désactivé cette méthode. Vous ne pouvez pas vous connecter avec elle tant qu'un administrateur ne l'a pas activée."
+        }
+      }
     }
   },
   "sidebar": {
@@ -16264,7 +16369,10 @@
         "label": "Panneau d'administration"
       },
       "agents": {
-        "title": "Agents"
+        "title": "Agents",
+        "empty": {
+          "text": "Aucun agent épinglé"
+        }
       },
       "exploreAgents": {
         "label": "Explorer les agents"
@@ -16284,7 +16392,7 @@
       },
       "recents": {
         "empty": {
-          "text": "Essayez d'envoyer un message ! Votre historique de discussions apparaîtra ici."
+          "text": "Démarrez votre première session, l'historique récent s'affichera ici"
         },
         "title": "Récents"
       },

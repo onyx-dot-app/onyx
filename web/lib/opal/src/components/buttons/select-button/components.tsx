@@ -167,6 +167,8 @@ function SelectButton({
 
   const button = (
     <Interactive.Stateful
+      // The type tells the surface that it has an action with no handler.
+      type={type}
       disabled={disabled}
       interaction={resolvedInteraction}
       {...statefulProps}

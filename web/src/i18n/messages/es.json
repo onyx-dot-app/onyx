@@ -7144,7 +7144,8 @@
           "usageOnly": {
             "description": "No se guarda el contenido de los mensajes. El uso de tokens se sigue registrando y estos chats no aparecen en el historial de consultas.",
             "label": "Solo el uso"
-          }
+          },
+          "offTooltip": "Los chats de incógnito están desactivados, por lo que este ajuste no tiene efecto. Active los chats de incógnito para cambiarlo."
         },
         "maskCredentials": {
           "description": "Formato con el que los administradores ven las claves de API y las credenciales guardadas.",
@@ -7219,16 +7220,19 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "Añade un dominio (p. ej., onyx.app)",
-          "subDescription": "Los usuarios nuevos solo pueden registrar cuentas con correos de esta lista de dominios.",
-          "title": "Dominios de correo permitidos"
+          "subDescription": "Solo los correos de estos dominios pueden registrarse o iniciar sesión con contraseña. Cada proveedor de SSO tiene su propia lista en su configuración.",
+          "title": "Dominios de correo permitidos",
+          "invalid": "Introduzca un dominio de correo válido, como onyx.app",
+          "emptyWarning": "Aún no hay dominios, así que cualquiera puede registrarse. Añada un dominio para restringir el registro."
         },
         "anonymousUsers": {
           "description": "Permite que cualquiera inicie chats **sin iniciar sesión**. No ven otros chats y no pueden crear agentes ni cambiar la configuración.",
           "title": "Permitir usuarios anónimos"
         },
         "emailDomains": {
-          "description": "Limita el registro de usuarios nuevos a dominios de correo concretos.",
-          "title": "Restringir los dominios de correo"
+          "description": "Limite el registro y el inicio de sesión con contraseña a dominios de correo específicos.",
+          "title": "Restringir los dominios de correo",
+          "selfLockoutTooltip": "Su propio dominio de correo no está en la lista. Añádalo primero, o esta restricción le dejará sin acceso."
         },
         "idpExpiry": {
           "description": "Cierra la sesión de los usuarios cuando caduca la sesión del proveedor OAuth/OIDC de origen.",
@@ -7240,7 +7244,10 @@
         },
         "passwordLockdown": {
           "description": "Todos inician sesión y se registran solo mediante SSO. Requiere al menos un proveedor de SSO activado.",
-          "title": "Desactivar el inicio de sesión y el registro con contraseña"
+          "title": "Desactivar el inicio de sesión y el registro con contraseña",
+          "noProviderTooltip": "Activa primero un proveedor de SSO. Sin él, nadie puede iniciar sesión cuando el inicio de sesión con contraseña está desactivado. Consulta [Proveedores de SSO](/admin/sso-providers).",
+          "noAdminTooltip": "Ningún administrador inicia sesión con SSO todavía. Inicie sesión primero como administrador con un [proveedor de SSO](/admin/sso-providers); de lo contrario, ningún administrador podrá iniciar sesión con el inicio de sesión con contraseña desactivado.",
+          "selfLockoutTooltip": "Usted inicia sesión con contraseña. Inicie sesión primero con un [proveedor de SSO](/admin/sso-providers); de lo contrario, desactivar el inicio de sesión con contraseña le dejará fuera."
         },
         "renamedClaim": {
           "description": "Permite que los usuarios cuyo correo electrónico fue renombrado inicien sesión con otro proveedor en la cuenta que tiene su correo actual, cuando esa cuenta ya no tiene ningún vínculo con un proveedor. Active esto solo mientras migra usuarios desde un proveedor SSO eliminado.",
@@ -7278,7 +7285,6 @@
       "networkSafety": {
         "envInjection": {
           "description": "Permite que las configuraciones de proveedores de LLM personalizados definan temporalmente variables de entorno del proceso durante las llamadas. Desactívalo para exigir que todas las opciones del proveedor tengan un parámetro equivalente en LiteLLM.",
-          "multiTenantDescription": "Las configuraciones de proveedores de LLM personalizados nunca pueden definir variables de entorno del proceso en instalaciones multiinquilino.",
           "title": "Inyección de variables de entorno para LLM"
         },
         "section": {
@@ -7337,11 +7343,14 @@
         "section": {
           "description": "Requisitos para todas las contraseñas nuevas. Solo se aplica a la autenticación básica.",
           "title": "Política de contraseñas"
-        }
+        },
+        "offTooltip": "El inicio de sesión con contraseña está desactivado, así que la política de contraseñas no tiene efecto. Actívalo para cambiarla.",
+        "pinnedOffTooltip": "Una variable de entorno desactiva el inicio de sesión con contraseña, por lo que la política de contraseñas no tiene efecto."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "No se pudo actualizar la configuración de seguridad",
-        "settingsUpdateFailed": "No se pudo actualizar la configuración"
+        "settingsUpdateFailed": "No se pudo actualizar la configuración",
+        "strandedCheckFailed": "No se pudo comprobar qué usuarios quedan bloqueados con este cambio. Inténtalo de nuevo."
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7365,8 +7374,8 @@
             "description": "El flujo de auditoría requiere una licencia Enterprise."
           },
           "logFormat": {
-            "title": "Use registros JSON",
-            "description": "El formato de registro es {logFormat}. Establezca LOG_FORMAT=json para que su recopilador de registros pueda analizar cada registro."
+            "title": "Los registros no están en formato JSON",
+            "description": "El formato de registro es `{logFormat}`. Establezca `LOG_FORMAT=json` para que su recopilador de registros pueda analizar cada registro."
           },
           "noEvents": "Aún no hay eventos",
           "eventSummary": "{count, plural, one {# evento} other {# eventos}} en las últimas 24 horas. Último evento {lastEvent}.",
@@ -7428,7 +7437,20 @@
         },
         "queryText": {
           "title": "Incluir el texto de la consulta",
-          "description": "Agrega lo que escribió el usuario a los eventos de chat y búsqueda. Onyx lo agrega solo cuando el historial de consultas es normal."
+          "description": "Agrega lo que escribió el usuario a los eventos de chat y búsqueda. Onyx lo agrega solo cuando el historial de consultas es normal.",
+          "offTooltip": "Las categorías Mensajes de chat y Búsquedas están desactivadas, por lo que ningún evento incluye el texto de la consulta. Active una para cambiar esto."
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "Desactivar el inicio de sesión con contraseña",
+          "submit": {
+            "label": "Desactivar"
+          },
+          "stranded": {
+            "title": "{count, plural, one {# usuario inicia sesión con contraseña} other {# usuarios inician sesión con contraseña}}",
+            "description": "Cada uno puede seguir iniciando sesión con SSO con el mismo correo. Un usuario que su proveedor de identidad no conoce no podrá iniciar sesión hasta que vuelva a activar el inicio de sesión con contraseña."
+          }
         }
       }
     },
@@ -8056,27 +8078,23 @@
         "tooltip": "Copiar el URI de redirección"
       },
       "deleteProvider": {
-        "tooltip": "Eliminar"
+        "tooltip": "Eliminar",
+        "enabledTooltip": "Desactiva este proveedor antes de eliminarlo."
       },
       "editProvider": {
         "tooltip": "Editar"
       },
       "empty": {
-        "description": "Añade un proveedor para que los usuarios inicien sesión con Google, OIDC o SAML.",
-        "title": "Todavía no hay proveedores de SSO"
+        "description": "Añade un proveedor para que los usuarios inicien sesión con Google, OIDC o SAML."
       },
       "loadError": {
-        "description": "No se pudieron cargar los proveedores de SSO.",
-        "title": "No se pudieron cargar los proveedores de SSO"
+        "description": "No se pudieron cargar los proveedores de SSO."
       },
       "modals": {
         "deleteProvider": {
-          "title": "Eliminar {name}",
-          "description": "Los usuarios que iniciaron sesión con {name} conservan sus cuentas. Su próximo inicio de sesión con otro proveedor y el mismo correo electrónico abre la misma cuenta. Añada el proveedor de reemplazo antes de eliminar este.",
-          "countsError": "No pudimos cargar quién inició sesión con este proveedor. Cierre e inténtelo de nuevo.",
-          "countsLoading": "Cargando quién inició sesión con este proveedor…",
-          "linkedUsers": "{count, plural, =0 {Ningún usuario ha iniciado sesión con {name}.} one {# usuario inició sesión con {name}.} other {# usuarios iniciaron sesión con {name}.}}",
-          "renamedUsers": "{count, plural, one {# de ellos fue renombrado y necesita la ventana de reclamación de cuentas renombradas en Refuerzo de seguridad para iniciar sesión con otro proveedor.} other {# de ellos fueron renombrados y necesitan la ventana de reclamación de cuentas renombradas en Refuerzo de seguridad para iniciar sesión con otro proveedor.}}",
+          "title": "Eliminar *{name}*",
+          "description": "¿Seguro que quieres eliminar este proveedor? Esta acción no se puede deshacer.",
+          "renamedUsers": "{count, plural, one {# de ellos fue renombrado.} other {# de ellos fueron renombrados.}} Para que los usuarios renombrados inicien sesión con otro proveedor, activa **Reclamar cuentas renombradas tras eliminar un proveedor** en [Seguridad y protección](/admin/security-and-hardening). Desactívalo cuando hayan terminado.",
           "submit": {
             "label": "Eliminar"
           }
@@ -8108,9 +8126,6 @@
           },
           "title": "Verificación del dominio",
           "verifiedDescription": "Este dominio inicia la sesión de sus usuarios automáticamente.",
-          "verifiedToast": {
-            "message": "{domain} verificado"
-          },
           "verifyButton": {
             "label": "Verificar el dominio",
             "unclaimedTooltip": "Guarda primero el proveedor con este dominio."
@@ -8119,9 +8134,6 @@
         "provider": {
           "cancelButton": {
             "label": "Cancelar"
-          },
-          "configField": {
-            "optionalTitle": "{label} (opcional)"
           },
           "displayNameField": {
             "description": "Etiqueta que se muestra en el botón de inicio de sesión.",
@@ -8132,24 +8144,27 @@
             "description": "Solo los correos de estos dominios pueden iniciar sesión con este proveedor.",
             "optionalDescription": "Solo los correos de estos dominios pueden iniciar sesión con este proveedor. Se recomienda, pero puedes dejarlo vacío para permitir cualquiera.",
             "placeholder": "Añade un dominio (p. ej., onyx.app)",
-            "recommendedTitle": "Dominios de correo permitidos (recomendado)",
-            "title": "Dominios de correo permitidos"
+            "title": "Dominios de correo permitidos",
+            "recommendedSuffix": "(Recomendado)",
+            "invalid": "Introduzca un dominio de correo válido, como onyx.app"
           },
           "header": {
             "createDescription": "Añade un proveedor de SSO para el inicio de sesión.",
             "createTitle": "Añadir un proveedor de SSO",
             "editDescription": "Actualiza la forma en que este proveedor inicia la sesión de los usuarios.",
-            "editTitle": "Editar {name}"
+            "editTitle": "Editar *{name}*"
           },
           "nameField": {
             "description": "Identificador único en minúsculas que se usa en la URL de inicio de sesión. No se puede cambiar después.",
             "title": "Nombre",
-            "placeholder": "empresa-a"
+            "placeholder": "empresa-a",
+            "lockedTooltip": "No puedes cambiar el nombre de un proveedor guardado."
           },
           "providerTypeField": {
             "description": "El protocolo con el que autentica este proveedor.",
             "placeholder": "Selecciona un tipo de proveedor",
-            "title": "Tipo de proveedor"
+            "title": "Tipo de proveedor",
+            "lockedTooltip": "No puedes cambiar el tipo de un proveedor guardado."
           },
           "redirectField": {
             "acsLabel": "URL de ACS (respuesta)",
@@ -8159,11 +8174,9 @@
           },
           "submitButton": {
             "createLabel": "Crear",
-            "updateLabel": "Actualizar"
-          },
-          "toasts": {
-            "created": "Proveedor de SSO creado",
-            "updated": "Proveedor de SSO actualizado"
+            "updateLabel": "Actualizar",
+            "noChangesTooltip": "No hay cambios que guardar.",
+            "invalidTooltip": "Completa primero los campos obligatorios."
           },
           "validation": {
             "displayNameRequired": "El nombre visible es obligatorio",
@@ -8173,24 +8186,38 @@
             "nameRequired": "El nombre es obligatorio",
             "providerTypeRequired": "El tipo de proveedor es obligatorio"
           }
+        },
+        "disableProvider": {
+          "title": "Desactivar *{name}*",
+          "submit": {
+            "label": "Desactivar"
+          },
+          "noneStranded": "Ningún usuario quedará bloqueado. Cada usuario de este proveedor tiene otra forma de iniciar sesión.",
+          "stranded": {
+            "title": "{count, plural, one {# usuario quedará bloqueado} other {# usuarios quedarán bloqueados}}",
+            "description": "Este proveedor es su única forma de iniciar sesión. Ya no podrán iniciar sesión hasta que lo actives de nuevo.",
+            "show": "Mostrar usuarios",
+            "hide": "Ocultar usuarios"
+          }
         }
       },
       "page": {
         "description": "Permite que los usuarios inicien sesión con tu proveedor de identidad."
       },
       "toasts": {
-        "providerDeleted": "{name} eliminado",
-        "unexpectedError": "Ocurrió un error inesperado."
+        "unexpectedError": "Ocurrió un error inesperado.",
+        "strandedCheckFailed": "No se pudo comprobar qué usuarios quedan bloqueados con este cambio. Inténtalo de nuevo.",
+        "popupBlocked": "El navegador bloqueó la ventana de inicio de sesión. Permite las ventanas emergentes para este sitio e inténtalo de nuevo."
       },
       "providerTypes": {
         "googleOauth": {
-          "description": "Usar Google como proveedor de identidad."
+          "description": "Usar Google como proveedor de identidad"
         },
         "oidc": {
-          "description": "Conectar un proveedor genérico de OpenID Connect."
+          "description": "Conectar un proveedor genérico de OpenID Connect"
         },
         "saml": {
-          "description": "Conectar un proveedor de identidad SAML."
+          "description": "Conectar un proveedor de identidad SAML"
         }
       },
       "configFields": {
@@ -8257,7 +8284,17 @@
           "description": "Atributo SAML que contiene el correo del usuario. Por defecto usa las claves habituales.",
           "placeholder": "email"
         }
-      }
+      },
+      "search": {
+        "item": "proveedores"
+      },
+      "lastSignInTooltip": "El inicio de sesión con contraseña está desactivado y este es el único proveedor habilitado. Activa primero el inicio de sesión con contraseña en [Seguridad y protección](/admin/security-and-hardening).",
+      "testProvider": {
+        "tooltip": "Probar inicio de sesión",
+        "disabledTooltip": "Activa este proveedor para probar su inicio de sesión."
+      },
+      "adminLockoutTooltip": "Ningún administrador inicia sesión con otro proveedor activado ni con contraseña. Desactivar este proveedor dejaría fuera a todos los administradores.",
+      "selfLockoutTooltip": "Usted inicia sesión con este proveedor y no tiene otra forma de iniciar sesión. Desactivarlo le dejaría fuera."
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -11219,6 +11256,9 @@
       },
       "tooManyRequests": {
         "error": "Demasiadas solicitudes. Inténtalo de nuevo más tarde."
+      },
+      "emailDomainNotAllowed": {
+        "error": "Su dominio de correo no está permitido en este espacio de trabajo. Consulte a su administrador."
       }
     },
     "error": {
@@ -11699,6 +11739,24 @@
       },
       "sendFailed": {
         "toast": "No se pudo enviar un nuevo correo de verificación: {errorDetail}"
+      }
+    },
+    "ssoTest": {
+      "success": {
+        "title": "El inicio de sesión con {provider} funciona",
+        "description": "El proveedor devolvió {email}. La prueba no creó ni cambió ninguna cuenta."
+      },
+      "failure": {
+        "title": "El inicio de sesión con {provider} falló",
+        "denied": "El proveedor rechazó el inicio de sesión, o se canceló.",
+        "invalid": "La prueba no terminó. Cierra esta ventana e inicia la prueba de nuevo.",
+        "provider": "El proveedor está desactivado o ya no existe. Actívalo e inicia la prueba de nuevo.",
+        "exchange": "El proveedor rechazó el intercambio del código. Revisa el secreto de cliente y la URI de redirección.",
+        "identity": "El inicio de sesión funcionó, pero el proveedor no devolvió un correo electrónico verificado.",
+        "providerAnswer": "El proveedor respondió: {answer}"
+      },
+      "closeButton": {
+        "label": "Cerrar"
       }
     }
   },
@@ -15517,6 +15575,9 @@
       "invalidOption": "Selecciona una opción válida de la lista",
       "searchPlaceholder": "Buscar"
     },
+    "confirmationModal": {
+      "cancel": "Cancelar"
+    },
     "settingsHeader": {
       "cancel": "Cancelar"
     },
@@ -15567,14 +15628,17 @@
     },
     "inputColor": {
       "pick": "Elegir un color"
+    },
+    "characterCount": {
+      "count": "({count}/{limit} caracteres)",
+      "limitReached": "Se alcanzó el límite de {limit} caracteres.",
+      "over": "El texto supera el límite de {limit} caracteres."
     }
   },
   "settings": {
     "accounts": {
       "password": {
-        "changeButton": "Cambiar contraseña",
-        "description": "Actualiza la contraseña de tu cuenta.",
-        "title": "Contraseña"
+        "changeTooltip": "Cambiar contraseña"
       },
       "passwordModal": {
         "confirmPassword": {
@@ -16004,7 +16068,7 @@
     "usage": {
       "budget": {
         "limit": "Límite de {amount}",
-        "none": "Sin presupuesto establecido",
+        "none": "Sin presupuesto establecido.",
         "remaining": "{amount} restante",
         "resetsOn": "Se restablece el {date}",
         "title": "Presupuesto"
@@ -16097,6 +16161,47 @@
         "title": "ID de inquilino"
       },
       "title": "Organización"
+    },
+    "signInMethods": {
+      "title": "Métodos de inicio de sesión",
+      "description": "Las formas con las que se puede iniciar sesión en tu cuenta.",
+      "loading": "Cargando métodos de inicio de sesión...",
+      "loadFailed": "No se pudieron cargar tus métodos de inicio de sesión.",
+      "empty": "Todavía no hay ningún método de inicio de sesión registrado. Un método aparece aquí después de que inicies sesión con él.",
+      "kinds": {
+        "password": "Contraseña",
+        "emailLink": "Enlace por correo",
+        "jwt": "JWT del espacio de trabajo",
+        "sso": "SSO"
+      },
+      "row": {
+        "lastUsed": "Último uso el {lastUsed}",
+        "added": "Añadido el {added}"
+      },
+      "remove": {
+        "ariaLabel": "Quitar {name}",
+        "blocked": {
+          "lastWayIn": "Es tu única forma de iniciar sesión. No se puede quitar.",
+          "workspaceSetting": "Tu espacio de trabajo lo activa para todos los usuarios. Lo controla un administrador."
+        },
+        "confirm": {
+          "title": "Quitar método de inicio de sesión",
+          "description": "{name} ya no podrá iniciar sesión en tu cuenta.",
+          "consequence": "Se cerrará tu sesión en todos los dispositivos, incluido este, y se revocarán tus tokens de acceso personal.",
+          "ssoNote": "Si vuelves a iniciar sesión con {name}, se añadirá de nuevo.",
+          "submit": "Quitar",
+          "submitting": "Quitando..."
+        },
+        "toasts": {
+          "failed": "No se pudo quitar el método de inicio de sesión"
+        }
+      },
+      "badges": {
+        "turnedOff": {
+          "title": "Desactivado por un administrador",
+          "tooltip": "Un administrador desactivó este método. No puedes iniciar sesión con él hasta que un administrador lo active."
+        }
+      }
     }
   },
   "sidebar": {
@@ -16264,7 +16369,10 @@
         "label": "Panel de administración"
       },
       "agents": {
-        "title": "Agentes"
+        "title": "Agentes",
+        "empty": {
+          "text": "No hay agentes fijados"
+        }
       },
       "exploreAgents": {
         "label": "Explorar agentes"
@@ -16284,7 +16392,7 @@
       },
       "recents": {
         "empty": {
-          "text": "¡Prueba a enviar un mensaje! Tu historial de chats aparecerá aquí."
+          "text": "Inicia tu primera sesión, el historial reciente se mostrará aquí"
         },
         "title": "Recientes"
       },

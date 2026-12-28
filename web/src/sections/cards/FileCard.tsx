@@ -230,9 +230,9 @@ export function FileCard({
         <Interactive.Container border size="fit" width="full">
           <AttachmentItemButton
             // A card that cannot open its file is not a control.
-            {...(onFileClick && !isProcessing
-              ? { onClick: () => onFileClick(file) }
-              : { presentational: true })}
+            onClick={
+              onFileClick && !isProcessing ? () => onFileClick(file) : undefined
+            }
             icon={isProcessing ? IconLoader : SvgFileText}
             title={file.name}
             description={description}

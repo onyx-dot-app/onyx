@@ -476,6 +476,15 @@
   @apply flex min-w-0 px-0.5 py-1.5;
 }
 
+/* No padding here: the card has its own 0.5rem. */
+.opal-sidebar-empty {
+  @apply flex flex-col items-stretch gap-2;
+}
+
+.opal-sidebar-empty > button {
+  @apply self-start;
+}
+
 .opal-sidebar-section__tag {
   @apply ms-auto me-0.5;
 }

@@ -82,7 +82,7 @@
       "tool_call": false
     },
     "black-forest-labs/flux_2-klein-4b": {
-      "attachment": true,
+      "attachment": false,
       "cost": {
         "input": 0,
         "output": 0
@@ -94,8 +94,7 @@
       },
       "modalities": {
         "input": [
-          "text",
-          "image"
+          "text"
         ],
         "output": [
           "image"

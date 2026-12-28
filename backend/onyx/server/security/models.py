@@ -2,7 +2,14 @@ import ipaddress
 from enum import Enum
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 from typing_extensions import Self
 
 from onyx.db.enums import IncognitoRecordMode
@@ -254,7 +261,13 @@ class SecuritySettingsOverrides(BaseModel):
     llm_custom_config_env_injection: bool | None = Field(
         default=None, json_schema_extra=_operator_locked()
     )
+    # The saved list. It applies only while email_domains_restricted is on.
     valid_email_domains: list[str] | None = Field(
+        default=None, json_schema_extra=_operator_locked()
+    )
+    # Unset means on exactly when the list has a domain, which is the rule
+    # from before this switch. KV-backed, so it needs no schema migration.
+    email_domains_restricted: bool | None = Field(
         default=None, json_schema_extra=_operator_locked()
     )
     password_min_length: int | None = Field(
@@ -306,6 +319,23 @@ class SecuritySettingsOverrides(BaseModel):
         # Mirror env-parse for VALID_EMAIL_DOMAINS exactly. NO dedup — env
         # parser doesn't dedupe and behavior must match byte-for-byte.
         return [d.strip().lower() for d in v if d.strip()]
+
+
+def validation_error_message(error: ValidationError) -> str:
+    """One sentence per problem, for an admin to read. The text of the error
+    itself is for developers: it carries type names and documentation links."""
+    problems: list[str] = []
+    for detail in error.errors():
+        message = str(detail["msg"]).removeprefix("Value error, ")
+        field = ".".join(str(part) for part in detail["loc"])
+        problems.append(f"{field}: {message}" if field else message)
+    return "; ".join(problems)
+
+
+class PasswordLoginHandoffResponse(BaseModel):
+    # Users who have only a password. With password login off, each can sign
+    # in only through SSO with the same email.
+    stranded_user_emails: list[str]
 
 
 def _derive_operator_locked_fields() -> frozenset[str]:
@@ -365,7 +395,12 @@ class SecuritySettings(BaseModel):
     ssrf_protection_level: SSRFProtectionLevel
     mask_credential_prefix: bool
     llm_custom_config_env_injection: bool
+    # The domains in force: empty while email_domains_restricted is off. Every
+    # sign-in check reads this field.
     valid_email_domains: tuple[str, ...]
+    email_domains_restricted: bool = False
+    # The saved list, kept while the restriction is off. For the admin UI.
+    saved_email_domains: tuple[str, ...] = ()
     password_min_length: int
     password_max_length: int
     password_require_uppercase: bool

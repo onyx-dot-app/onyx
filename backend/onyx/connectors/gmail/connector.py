@@ -35,6 +35,7 @@ from onyx.connectors.google_utils.google_utils import (
     execute_paginated_retrieval_with_max_pages,
     execute_single_retrieval,
     is_access_denied,
+    retry_transient_connection_errors,
 )
 from onyx.connectors.google_utils.resources import (
     GmailService,
@@ -567,7 +568,7 @@ def _batch_get_threads(
                     request_id=thread_id,
                 )
             try:
-                batch.execute()
+                retry_transient_connection_errors(batch.execute)()
             except HttpError as e:
                 # The whole batch request failed, so no callback ran.
                 if not _is_retryable_batch_error(e):

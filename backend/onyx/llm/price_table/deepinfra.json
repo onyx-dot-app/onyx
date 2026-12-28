@@ -1946,6 +1946,36 @@
       "temperature": true,
       "tool_call": true
     },
+    "inclusionAI/Ling-3.3-flash": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.06,
+        "input": 0.3,
+        "output": 0.9
+      },
+      "family": "ling-flash",
+      "limit": {
+        "context": 262144,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Ling 3.3 Flash",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-26",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "inclusionAI/LingSante-3.1-air-VL": {
       "attachment": true,
       "cost": {
@@ -2515,7 +2545,7 @@
       "family": "nemotron-ultra",
       "limit": {
         "context": 262144,
-        "output": 16384
+        "output": 128000
       },
       "modalities": {
         "input": [
@@ -2921,6 +2951,36 @@
       "temperature": true,
       "tool_call": true
     },
+    "tencent/Hy4.1-flash": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.0024,
+        "input": 0.056,
+        "output": 0.2248
+      },
+      "family": "hy-flash",
+      "limit": {
+        "context": 1048576,
+        "input": 983040,
+        "output": 65536
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Hy4.1 flash",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-24",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "thinkingmachines/Inkling": {
       "attachment": true,
       "cost": {
@@ -3276,6 +3336,36 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-08-26",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "zai-org/GLM-5.4": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.221,
+        "input": 1.19,
+        "output": 3.74
+      },
+      "family": "glm",
+      "limit": {
+        "context": 1000000,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GLM-5.4",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-11-23",
       "structured_output": true,
       "temperature": true,
       "tool_call": true

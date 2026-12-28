@@ -423,6 +423,8 @@ export function EmailPasswordForm({
         errorMsg = t("emailPasswordForm.noPassword.error");
       } else if (errorDetail === "PASSWORD_LOGIN_DISABLED") {
         errorMsg = t("emailPasswordForm.passwordLoginDisabled.error");
+      } else if (errorDetail === "EMAIL_DOMAIN_NOT_ALLOWED") {
+        errorMsg = t("emailPasswordForm.emailDomainNotAllowed.error");
       } else if (typeof errorDetail === "string") {
         errorMsg = errorDetail;
       }

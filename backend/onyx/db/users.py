@@ -373,8 +373,7 @@ def get_all_users(
     it manages."""
     # Override the default joined-eager load of oauth_accounts: a selectin load
     # avoids multiplying user rows and fetching the (potentially large) OAuth
-    # token columns, while still populating the collection so that
-    # User.password_configured works.
+    # token columns, while still populating the collection for its readers.
     stmt = select(User).options(
         selectinload(User.oauth_accounts).load_only(
             OAuthAccount.id  # ty: ignore[invalid-argument-type]

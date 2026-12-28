@@ -18,24 +18,21 @@
         "image": 0.018
       },
       "mode": "image_generation",
-      "name": "ByteDance-Seed/Seedream-3.0",
-      "status": "deprecated"
+      "name": "ByteDance-Seed/Seedream-3.0"
     },
     "ByteDance-Seed/Seedream-4.0": {
       "cost": {
         "image": 0.03
       },
       "mode": "image_generation",
-      "name": "ByteDance-Seed/Seedream-4.0",
-      "status": "deprecated"
+      "name": "ByteDance-Seed/Seedream-4.0"
     },
     "ByteDance/Seedream-5.0-lite": {
       "cost": {
         "image": 0.035
       },
       "mode": "image_generation",
-      "name": "ByteDance/Seedream-5.0-lite",
-      "status": "deprecated"
+      "name": "ByteDance/Seedream-5.0-lite"
     },
     "LiquidAI/LFM2-24B-A2B": {
       "attachment": false,
@@ -219,24 +216,21 @@
         "image": 0.0058
       },
       "mode": "image_generation",
-      "name": "Qwen/Qwen-Image",
-      "status": "deprecated"
+      "name": "Qwen/Qwen-Image"
     },
     "Qwen/Qwen-Image-2.0": {
       "cost": {
         "image": 0.035
       },
       "mode": "image_generation",
-      "name": "Qwen/Qwen-Image-2.0",
-      "status": "deprecated"
+      "name": "Qwen/Qwen-Image-2.0"
     },
     "Qwen/Qwen-Image-2.0-Pro": {
       "cost": {
         "image": 0.075
       },
       "mode": "image_generation",
-      "name": "Qwen/Qwen-Image-2.0-Pro",
-      "status": "deprecated"
+      "name": "Qwen/Qwen-Image-2.0-Pro"
     },
     "Qwen/Qwen2.5-7B-Instruct-Turbo": {
       "attachment": false,
@@ -566,16 +560,14 @@
         "image": 0.0049
       },
       "mode": "image_generation",
-      "name": "RunDiffusion/Juggernaut-pro-flux",
-      "status": "deprecated"
+      "name": "RunDiffusion/Juggernaut-pro-flux"
     },
     "Rundiffusion/Juggernaut-Lightning-Flux": {
       "cost": {
         "image": 0.0017
       },
       "mode": "image_generation",
-      "name": "Rundiffusion/Juggernaut-Lightning-Flux",
-      "status": "deprecated"
+      "name": "Rundiffusion/Juggernaut-Lightning-Flux"
     },
     "Salesforce/Llama-Rank-V1": {
       "cost": {
@@ -594,52 +586,44 @@
         "image": 0.03
       },
       "mode": "image_generation",
-      "name": "Wan-AI/Wan2.6-image",
-      "status": "deprecated"
+      "name": "Wan-AI/Wan2.6-image"
     },
     "black-forest-labs/FLUX.1-kontext-max": {
       "mode": "image_generation",
-      "name": "black-forest-labs/FLUX.1-kontext-max",
-      "status": "deprecated"
+      "name": "black-forest-labs/FLUX.1-kontext-max"
     },
     "black-forest-labs/FLUX.1-kontext-pro": {
       "mode": "image_generation",
-      "name": "black-forest-labs/FLUX.1-kontext-pro",
-      "status": "deprecated"
+      "name": "black-forest-labs/FLUX.1-kontext-pro"
     },
     "black-forest-labs/FLUX.1.1-pro": {
       "mode": "image_generation",
-      "name": "black-forest-labs/FLUX.1.1-pro",
-      "status": "deprecated"
+      "name": "black-forest-labs/FLUX.1.1-pro"
     },
     "black-forest-labs/FLUX.2-dev": {
       "cost": {
         "image": 0.0154
       },
       "mode": "image_generation",
-      "name": "black-forest-labs/FLUX.2-dev",
-      "status": "deprecated"
+      "name": "black-forest-labs/FLUX.2-dev"
     },
     "black-forest-labs/FLUX.2-flex": {
       "cost": {
         "image": 0.03
       },
       "mode": "image_generation",
-      "name": "black-forest-labs/FLUX.2-flex",
-      "status": "deprecated"
+      "name": "black-forest-labs/FLUX.2-flex"
     },
     "black-forest-labs/FLUX.2-max": {
       "mode": "image_generation",
-      "name": "black-forest-labs/FLUX.2-max",
-      "status": "deprecated"
+      "name": "black-forest-labs/FLUX.2-max"
     },
     "black-forest-labs/FLUX.2-pro": {
       "cost": {
         "image": 0.03
       },
       "mode": "image_generation",
-      "name": "black-forest-labs/FLUX.2-pro",
-      "status": "deprecated"
+      "name": "black-forest-labs/FLUX.2-pro"
     },
     "canopylabs/orpheus-3b-0.1-ft": {
       "mode": "audio_speech",
@@ -652,8 +636,7 @@
     },
     "cartesia/sonic-3": {
       "mode": "audio_speech",
-      "name": "cartesia/sonic-3",
-      "status": "deprecated"
+      "name": "cartesia/sonic-3"
     },
     "deepseek-ai/DeepSeek-R1": {
       "attachment": false,
@@ -980,9 +963,9 @@
     "deepseek-ai/DeepSeek-V4.1-Flash-1214-spot": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.0012,
-        "input": 0.06,
-        "output": 0.24
+        "cache_read": 0.0015,
+        "input": 0.075,
+        "output": 0.3
       },
       "family": "deepseek-flash",
       "limit": {
@@ -1070,32 +1053,28 @@
         "image": 0.039
       },
       "mode": "image_generation",
-      "name": "google/flash-image-2.5",
-      "status": "deprecated"
+      "name": "google/flash-image-2.5"
     },
     "google/flash-image-3.1": {
       "cost": {
         "image": 0.04657
       },
       "mode": "image_generation",
-      "name": "google/flash-image-3.1",
-      "status": "deprecated"
+      "name": "google/flash-image-3.1"
     },
     "google/flash-image-3.1-lite": {
       "cost": {
         "image": 0.069
       },
       "mode": "image_generation",
-      "name": "google/flash-image-3.1-lite",
-      "status": "deprecated"
+      "name": "google/flash-image-3.1-lite"
     },
     "google/gemini-3-pro-image": {
       "cost": {
         "image": 0.134
       },
       "mode": "image_generation",
-      "name": "google/gemini-3-pro-image",
-      "status": "deprecated"
+      "name": "google/gemini-3-pro-image"
     },
     "hexgrad/Kokoro-82M": {
       "mode": "audio_speech",
@@ -1106,16 +1085,14 @@
         "image": 0.06
       },
       "mode": "image_generation",
-      "name": "ideogram/ideogram-3.0",
-      "status": "deprecated"
+      "name": "ideogram/ideogram-3.0"
     },
     "ideogram/ideogram-4.0": {
       "cost": {
         "image": 0.06
       },
       "mode": "image_generation",
-      "name": "ideogram/ideogram-4.0",
-      "status": "deprecated"
+      "name": "ideogram/ideogram-4.0"
     },
     "meta-llama/Llama-3.3-70B-Instruct-Turbo": {
       "attachment": false,
@@ -1354,16 +1331,14 @@
         "image": 0.034
       },
       "mode": "image_generation",
-      "name": "openai/gpt-image-1.5",
-      "status": "deprecated"
+      "name": "openai/gpt-image-1.5"
     },
     "openai/gpt-image-2": {
       "cost": {
         "image": 0.053
       },
       "mode": "image_generation",
-      "name": "openai/gpt-image-2",
-      "status": "deprecated"
+      "name": "openai/gpt-image-2"
     },
     "openai/gpt-oss-120b": {
       "attachment": false,
@@ -1407,8 +1382,7 @@
         "image": 0.00225
       },
       "mode": "image_generation",
-      "name": "prunaai/p-image-ideogram",
-      "status": "deprecated"
+      "name": "prunaai/p-image-ideogram"
     },
     "reflection/Beam-1.0-501B-A23B": {
       "attachment": false,
@@ -1473,8 +1447,7 @@
         "image": 0.0019
       },
       "mode": "image_generation",
-      "name": "stabilityai/stable-diffusion-xl-base-1.0",
-      "status": "deprecated"
+      "name": "stabilityai/stable-diffusion-xl-base-1.0"
     },
     "stepfun-ai/Step-5": {
       "attachment": true,

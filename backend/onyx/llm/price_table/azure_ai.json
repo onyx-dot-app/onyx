@@ -463,6 +463,37 @@
       "temperature": false,
       "tool_call": true
     },
+    "claude-opus-5-6": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.2,
+        "cache_write": 5,
+        "input": 4,
+        "output": 20
+      },
+      "family": "claude-opus",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Opus 5.6",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-21",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
     "claude-sonnet-4-5": {
       "attachment": true,
       "cost": {
@@ -588,6 +619,37 @@
       "temperature": false,
       "tool_call": true
     },
+    "claude-sonnet-5-6": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.1,
+        "cache_write": 2.5,
+        "input": 2,
+        "output": 10
+      },
+      "family": "claude-sonnet",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Sonnet 5.6",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-21",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
     "codestral-2501": {
       "attachment": false,
       "cost": {
@@ -692,7 +754,7 @@
         ]
       },
       "name": "Embed v4",
-      "open_weights": true,
+      "open_weights": false,
       "reasoning": false,
       "release_date": "2025-04-15",
       "temperature": false,
@@ -718,7 +780,7 @@
         ]
       },
       "name": "Embed v3 English",
-      "open_weights": true,
+      "open_weights": false,
       "reasoning": false,
       "release_date": "2023-11-07",
       "status": "deprecated",
@@ -745,7 +807,7 @@
         ]
       },
       "name": "Embed v3 Multilingual",
-      "open_weights": true,
+      "open_weights": false,
       "reasoning": false,
       "release_date": "2023-11-07",
       "status": "deprecated",
@@ -972,6 +1034,13 @@
       },
       "mode": "realtime",
       "name": "eu/gpt-4o-realtime-preview-2024-12-17"
+    },
+    "eu/gpt-live-1.2": {
+      "cost": {
+        "second_input": 0.001
+      },
+      "mode": "realtime",
+      "name": "eu/gpt-live-1.2"
     },
     "eu/text-embedding-3-large": {
       "cost": {
@@ -2913,6 +2982,22 @@
       "temperature": false,
       "tool_call": false
     },
+    "gpt-image-2.6-flare": {
+      "cost": {
+        "cache_read": 1.25,
+        "input": 5.0
+      },
+      "mode": "image_generation",
+      "name": "gpt-image-2.6-flare"
+    },
+    "gpt-image-2.6-sunburst": {
+      "cost": {
+        "cache_read": 1.25,
+        "input": 5.0
+      },
+      "mode": "image_generation",
+      "name": "gpt-image-2.6-sunburst"
+    },
     "gpt-live-1": {
       "cost": {
         "second_input": 0.000833333333333
@@ -2926,6 +3011,13 @@
       },
       "mode": "realtime",
       "name": "gpt-live-1.1"
+    },
+    "gpt-live-1.2": {
+      "cost": {
+        "second_input": 0.000833333333333
+      },
+      "mode": "realtime",
+      "name": "gpt-live-1.2"
     },
     "gpt-live-transcribe": {
       "cost": {

@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, SidebarTab, Text } from "@opal/components";
+import { Button, SidebarTab } from "@opal/components";
 import { SvgClock } from "@opal/icons";
 import { Hoverable } from "@opal/core";
-import { Section, SidebarLayouts } from "@opal/layouts";
+import { SidebarLayouts } from "@opal/layouts";
 import { SidebarLoader } from "@opal/loaders";
 import { useNavigation, usePathname } from "@opal/navigation";
 import { useScheduledRunTaskId } from "@/lib/sidebar/hooks";
@@ -91,10 +91,7 @@ export default function ScheduledTasksSidebarContent() {
           <SidebarLoader count={3} />
         ) : error && tasks.length === 0 ? (
           // A failed refresh keeps the tasks already shown.
-          <Section height="auto" alignItems="start" gap={0.5} className="ms-2">
-            <Text as="p" font="main-ui-muted" color="text-03">
-              {t("loadFailed")}
-            </Text>
+          <SidebarLayouts.Empty icon={SvgClock} message={t("loadFailed")}>
             <Button
               size="sm"
               prominence="secondary"
@@ -102,13 +99,9 @@ export default function ScheduledTasksSidebarContent() {
             >
               {t("retry")}
             </Button>
-          </Section>
+          </SidebarLayouts.Empty>
         ) : tasks.length === 0 ? (
-          <Section height="auto" alignItems="start" className="ms-2">
-            <Text as="p" font="main-ui-muted" color="text-03">
-              {t("noTasks")}
-            </Text>
-          </Section>
+          <SidebarLayouts.Empty icon={SvgClock} message={t("noTasks")} />
         ) : (
           tasks.map((task) => {
             const href = scheduledTaskHref(task.id);

@@ -48,6 +48,8 @@ export {
   InputDivider,
   InputPadder,
   type InputPadderProps,
+  InputColumns,
+  type InputColumnsProps,
 } from "@opal/layouts/inputs/components";
 
 /* StickyBox */

@@ -189,6 +189,7 @@
       "open_weights": false,
       "reasoning": false,
       "release_date": "2024-12-03",
+      "structured_output": false,
       "temperature": true,
       "tool_call": true
     },
@@ -217,6 +218,7 @@
       "open_weights": false,
       "reasoning": false,
       "release_date": "2024-12-03",
+      "structured_output": false,
       "temperature": true,
       "tool_call": true
     },
@@ -248,6 +250,7 @@
       "open_weights": false,
       "reasoning": false,
       "release_date": "2024-12-03",
+      "structured_output": false,
       "temperature": true,
       "tool_call": true
     },
@@ -1915,6 +1918,37 @@
       "temperature": false,
       "tool_call": true
     },
+    "eu.anthropic.claude-fable-5-2": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.22,
+        "cache_write": 11,
+        "input": 8.8,
+        "output": 44
+      },
+      "family": "claude-fable",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Fable 5.2 (EU)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-09",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
     "eu.anthropic.claude-haiku-4-5-20251001-v1:0": {
       "attachment": true,
       "cost": {
@@ -2885,6 +2919,37 @@
       "temperature": false,
       "tool_call": true
     },
+    "global.anthropic.claude-opus-5-6": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.2,
+        "cache_write": 5,
+        "input": 4,
+        "output": 20
+      },
+      "family": "claude-opus",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Opus 5.6 (Global)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-21",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
     "global.anthropic.claude-sonnet-4-20250514-v1:0": {
       "attachment": true,
       "cost": {
@@ -3041,6 +3106,37 @@
       "temperature": false,
       "tool_call": true
     },
+    "global.anthropic.claude-sonnet-5-6": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.1,
+        "cache_write": 2.5,
+        "input": 2,
+        "output": 10
+      },
+      "family": "claude-sonnet",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Sonnet 5.6 (Global)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-21",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
     "global.cohere.embed-v4:0": {
       "cost": {
         "input": 0.12,
@@ -3078,6 +3174,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-07-16",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -3933,6 +4030,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-08-14",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -3961,7 +4059,7 @@
         ]
       },
       "name": "GLM-5.4 (Global)",
-      "open_weights": false,
+      "open_weights": true,
       "reasoning": true,
       "release_date": "2026-11-23",
       "structured_output": true,
@@ -4152,6 +4250,7 @@
       "cost": {
         "cache_read": 0.11,
         "cache_write": 1.375,
+        "cache_write_above_1hr": 2.2,
         "input": 1.1,
         "output": 5.5
       },
@@ -4170,6 +4269,7 @@
           "text"
         ]
       },
+      "mode": "chat",
       "name": "Claude Haiku 4.5 (India)",
       "open_weights": false,
       "reasoning": true,
@@ -4283,6 +4383,39 @@
       "temperature": false,
       "tool_call": true
     },
+    "in.anthropic.claude-sonnet-5-6": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.11,
+        "cache_write": 2.75,
+        "cache_write_above_1hr": 4.4,
+        "input": 2.2,
+        "output": 11
+      },
+      "family": "claude-sonnet",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Claude Sonnet 5.6 (India)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-21",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
     "in.moonshotai.kimi-k3": {
       "attachment": true,
       "cost": {
@@ -4309,6 +4442,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-07-16",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -8402,6 +8536,37 @@
       "temperature": false,
       "tool_call": true
     },
+    "us.anthropic.claude-opus-5-6": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.22,
+        "cache_write": 5.5,
+        "input": 4.4,
+        "output": 22
+      },
+      "family": "claude-opus",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Opus 5.6 (US)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-21",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
     "us.anthropic.claude-sonnet-4-20250514-v1:0": {
       "attachment": true,
       "cost": {
@@ -8554,6 +8719,37 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-09-28",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "us.anthropic.claude-sonnet-5-6": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.11,
+        "cache_write": 2.75,
+        "input": 2.2,
+        "output": 11
+      },
+      "family": "claude-sonnet",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Sonnet 5.6 (US)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-21",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -8795,6 +8991,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-07-16",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -9866,6 +10063,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-08-14",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -9894,7 +10092,7 @@
         ]
       },
       "name": "GLM-5.4 (US)",
-      "open_weights": false,
+      "open_weights": true,
       "reasoning": true,
       "release_date": "2026-11-23",
       "structured_output": true,

@@ -53,6 +53,7 @@ class AuditAction(str, Enum):
     USER_DELETE = "user.delete"
     USER_DEACTIVATE = "user.deactivate"
     USER_REACTIVATE = "user.reactivate"
+    USER_SIGN_IN_METHOD_REMOVE = "user.sign_in_method_remove"
 
     # User access management
     USER_ROLE_CHANGE = "user.role_change"

@@ -235,6 +235,13 @@ export {
   type LogLineProps,
 } from "@opal/components/lines/log-line/components";
 
+/* CharacterCount */
+export {
+  CharacterCount,
+  type CharacterCountProps,
+  type CharacterCountStatus,
+} from "@opal/components/character-count/components";
+
 /* Keycap */
 export {
   Keycap,

@@ -506,6 +506,7 @@ def test_permissions_are_read_from_the_tenant_schema() -> None:
             "user__pinned_persona",
             "user__user_group",
             "permission_grant",
+            "user_sign_in_method",
         )
     }
     pending = list(tables)

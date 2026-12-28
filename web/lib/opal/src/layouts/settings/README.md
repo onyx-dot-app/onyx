@@ -80,6 +80,8 @@ route's `loading.tsx`.
 | `description` | `string \| RichStr`                      | —       | As on `Header`          |
 | `width`       | `"sm" \| "md" \| "lg" \| "xl" \| "full"` | `"md"`  | As on `Root`            |
 | `divider`     | `boolean`                                | `false` | As on `Header`          |
+| `actions`     | `ReactNode[]`                            | —       | As on `Header`          |
+| `children`    | `ReactNode`                              | —       | As on `Header`          |
 | `headerWidth` | `"sm" \| "md" \| "lg" \| "xl" \| "full"` | —       | `Header`'s own `width`  |
 
 ```tsx

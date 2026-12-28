@@ -7144,7 +7144,8 @@
           "usageOnly": {
             "description": "Es werden keine Nachrichteninhalte gespeichert. Die Token-Nutzung wird weiterhin erfasst, und diese Chats erscheinen nicht im Abfrageverlauf.",
             "label": "Nur Nutzung"
-          }
+          },
+          "offTooltip": "Inkognito-Chats sind ausgeschaltet, daher hat diese Einstellung keine Wirkung. Schalten Sie Inkognito-Chats ein, um sie zu ändern."
         },
         "maskCredentials": {
           "description": "Anzeigeformat gespeicherter API-Schlüssel und Anmeldedaten für Administratoren.",
@@ -7219,16 +7220,19 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "Domain hinzufügen (z. B. onyx.app)",
-          "subDescription": "Neue Benutzer können neue Konten nur mit E-Mail-Adressen aus dieser Domainliste registrieren.",
-          "title": "Zugelassene E-Mail-Domains"
+          "subDescription": "Nur E-Mail-Adressen dieser Domains können sich registrieren oder mit einem Passwort anmelden. Jeder SSO-Anbieter hat in seinen Einstellungen eine eigene Liste.",
+          "title": "Zugelassene E-Mail-Domains",
+          "invalid": "Geben Sie eine gültige E-Mail-Domain ein, z. B. onyx.app",
+          "emptyWarning": "Noch keine Domains, daher kann sich jeder registrieren. Fügen Sie eine Domain hinzu, um die Registrierung einzuschränken."
         },
         "anonymousUsers": {
           "description": "Erlaubt allen, Chats **ohne Anmeldung** zu starten. Sie sehen keine anderen Chats und können keine Agenten erstellen oder Einstellungen ändern.",
           "title": "Anonyme Benutzer zulassen"
         },
         "emailDomains": {
-          "description": "Beschränken Sie die Registrierung neuer Benutzer auf bestimmte E-Mail-Domains.",
-          "title": "E-Mail-Domains beschränken"
+          "description": "Beschränken Sie Registrierung und Passwortanmeldung auf bestimmte E-Mail-Domains.",
+          "title": "E-Mail-Domains beschränken",
+          "selfLockoutTooltip": "Ihre eigene E-Mail-Domain steht nicht in der Liste. Fügen Sie sie zuerst hinzu, sonst sperrt diese Einschränkung Sie aus."
         },
         "idpExpiry": {
           "description": "Benutzer abmelden, wenn die Sitzung beim vorgelagerten OAuth-/OIDC-Anbieter abläuft.",
@@ -7240,7 +7244,10 @@
         },
         "passwordLockdown": {
           "description": "Alle melden sich ausschließlich über SSO an und registrieren sich darüber. Erfordert mindestens einen aktivierten SSO-Anbieter.",
-          "title": "Anmeldung und Registrierung mit Passwort deaktivieren"
+          "title": "Anmeldung und Registrierung mit Passwort deaktivieren",
+          "noProviderTooltip": "Aktivieren Sie zuerst einen SSO-Anbieter. Ohne ihn kann sich niemand anmelden, wenn die Passwortanmeldung deaktiviert ist. Siehe [SSO-Anbieter](/admin/sso-providers).",
+          "noAdminTooltip": "Noch meldet sich kein Admin über SSO an. Melden Sie sich zuerst als Admin über einen [SSO-Anbieter](/admin/sso-providers) an, sonst kann sich bei ausgeschalteter Passwortanmeldung kein Admin anmelden.",
+          "selfLockoutTooltip": "Sie melden sich mit einem Passwort an. Melden Sie sich zuerst über einen [SSO-Anbieter](/admin/sso-providers) an, sonst sperrt das Ausschalten der Passwortanmeldung Sie aus."
         },
         "renamedClaim": {
           "description": "Lässt Benutzer, deren E-Mail-Adresse umbenannt wurde, sich über einen anderen Anbieter beim Konto mit ihrer aktuellen E-Mail-Adresse anmelden, wenn dieses Konto keine Anbieterverknüpfung mehr hat. Nur während des Umzugs von einem gelöschten SSO-Anbieter einschalten.",
@@ -7278,7 +7285,6 @@
       "networkSafety": {
         "envInjection": {
           "description": "Erlauben Sie benutzerdefinierten LLM-Anbieterkonfigurationen, während der Aufrufe vorübergehend Prozess-Umgebungsvariablen zu setzen. Deaktivieren Sie dies, um für alle Anbietereinstellungen ein LiteLLM-Parameteräquivalent zu verlangen.",
-          "multiTenantDescription": "Benutzerdefinierte LLM-Anbieterkonfigurationen können in mandantenfähigen Bereitstellungen niemals Prozess-Umgebungsvariablen setzen.",
           "title": "Einschleusen von LLM-Umgebungsvariablen"
         },
         "section": {
@@ -7337,11 +7343,14 @@
         "section": {
           "description": "Anforderungen an alle neuen Passwörter. Gilt nur für die Basisauthentifizierung.",
           "title": "Passwortrichtlinie"
-        }
+        },
+        "offTooltip": "Die Passwortanmeldung ist deaktiviert, daher hat die Passwortrichtlinie keine Wirkung. Aktivieren Sie die Passwortanmeldung, um sie zu ändern.",
+        "pinnedOffTooltip": "Die Passwortanmeldung ist durch eine Umgebungsvariable ausgeschaltet, daher hat die Passwortrichtlinie keine Wirkung."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "Die Sicherheitseinstellungen konnten nicht aktualisiert werden",
-        "settingsUpdateFailed": "Die Einstellungen konnten nicht aktualisiert werden"
+        "settingsUpdateFailed": "Die Einstellungen konnten nicht aktualisiert werden",
+        "strandedCheckFailed": "Es konnte nicht geprüft werden, welche Benutzer diese Änderung aussperrt. Versuchen Sie es erneut."
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7365,8 +7374,8 @@
             "description": "Der Audit-Stream erfordert eine Enterprise-Lizenz."
           },
           "logFormat": {
-            "title": "JSON-Logs verwenden",
-            "description": "Das Log-Format ist {logFormat}. Setzen Sie LOG_FORMAT=json, damit Ihr Log-Shipper jeden Log-Eintrag lesen kann."
+            "title": "Logs sind nicht im JSON-Format",
+            "description": "Das Log-Format ist `{logFormat}`. Setzen Sie `LOG_FORMAT=json`, damit Ihr Log-Shipper jeden Log-Eintrag lesen kann."
           },
           "noEvents": "Noch keine Ereignisse",
           "eventSummary": "{count, plural, one {# Ereignis} other {# Ereignisse}} in den letzten 24 Stunden. Letztes Ereignis {lastEvent}.",
@@ -7428,7 +7437,20 @@
         },
         "queryText": {
           "title": "Abfragetext einschließen",
-          "description": "Fügt Chat- und Suchereignissen hinzu, was der Benutzer eingegeben hat. Onyx fügt ihn nur hinzu, wenn der Abfrageverlauf auf normal steht."
+          "description": "Fügt Chat- und Suchereignissen hinzu, was der Benutzer eingegeben hat. Onyx fügt ihn nur hinzu, wenn der Abfrageverlauf auf normal steht.",
+          "offTooltip": "Die Kategorien Chat-Nachrichten und Suchen sind ausgeschaltet, daher enthält kein Ereignis den Abfragetext. Schalten Sie eine ein, um dies zu ändern."
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "Passwortanmeldung ausschalten",
+          "submit": {
+            "label": "Ausschalten"
+          },
+          "stranded": {
+            "title": "{count, plural, one {# Benutzer meldet sich mit einem Passwort an} other {# Benutzer melden sich mit einem Passwort an}}",
+            "description": "Jeder kann sich weiterhin über SSO mit derselben E-Mail-Adresse anmelden. Ein Benutzer, den Ihr Identitätsanbieter nicht kennt, kann sich nicht anmelden, bis Sie die Passwortanmeldung wieder einschalten."
+          }
         }
       }
     },
@@ -8056,27 +8078,23 @@
         "tooltip": "Weiterleitungs-URI kopieren"
       },
       "deleteProvider": {
-        "tooltip": "Löschen"
+        "tooltip": "Löschen",
+        "enabledTooltip": "Deaktivieren Sie diesen Anbieter, bevor Sie ihn löschen."
       },
       "editProvider": {
         "tooltip": "Bearbeiten"
       },
       "empty": {
-        "description": "Fügen Sie einen Anbieter hinzu, damit sich Benutzer mit Google, OIDC oder SAML anmelden können.",
-        "title": "Noch keine SSO-Anbieter"
+        "description": "Fügen Sie einen Anbieter hinzu, damit sich Benutzer mit Google, OIDC oder SAML anmelden können."
       },
       "loadError": {
-        "description": "SSO-Anbieter können nicht geladen werden.",
-        "title": "SSO-Anbieter konnten nicht geladen werden"
+        "description": "SSO-Anbieter können nicht geladen werden."
       },
       "modals": {
         "deleteProvider": {
-          "title": "{name} löschen",
-          "description": "Benutzer, die sich mit {name} angemeldet haben, behalten ihre Konten. Bei der nächsten Anmeldung über einen anderen Anbieter mit derselben E-Mail-Adresse öffnet sich dasselbe Konto. Fügen Sie den neuen Anbieter hinzu, bevor Sie diesen löschen.",
-          "countsError": "Wir konnten nicht laden, wer sich mit diesem Anbieter angemeldet hat. Schließen Sie das Fenster und versuchen Sie es erneut.",
-          "countsLoading": "Lädt, wer sich mit diesem Anbieter angemeldet hat…",
-          "linkedUsers": "{count, plural, =0 {Kein Benutzer hat sich mit {name} angemeldet.} one {# Benutzer hat sich mit {name} angemeldet.} other {# Benutzer haben sich mit {name} angemeldet.}}",
-          "renamedUsers": "{count, plural, one {# davon wurde umbenannt und braucht das Übernahmefenster für umbenannte Konten in der Sicherheitshärtung, um sich über einen anderen Anbieter anzumelden.} other {# davon wurden umbenannt und brauchen das Übernahmefenster für umbenannte Konten in der Sicherheitshärtung, um sich über einen anderen Anbieter anzumelden.}}",
+          "title": "*{name}* löschen",
+          "description": "Möchten Sie diesen Anbieter wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
+          "renamedUsers": "{count, plural, one {# davon wurde umbenannt.} other {# davon wurden umbenannt.}} Damit sich umbenannte Benutzer über einen anderen Anbieter anmelden können, aktivieren Sie **Umbenannte Konten nach dem Löschen eines Anbieters übernehmen** unter [Sicherheit & Härtung](/admin/security-and-hardening). Deaktivieren Sie die Einstellung, wenn alle umgezogen sind.",
           "submit": {
             "label": "Löschen"
           }
@@ -8108,9 +8126,6 @@
           },
           "title": "Domain-Verifizierung",
           "verifiedDescription": "Diese Domain meldet ihre Benutzer automatisch an.",
-          "verifiedToast": {
-            "message": "{domain} verifiziert"
-          },
           "verifyButton": {
             "label": "Domain verifizieren",
             "unclaimedTooltip": "Speichern Sie zuerst den Anbieter mit dieser Domain."
@@ -8119,9 +8134,6 @@
         "provider": {
           "cancelButton": {
             "label": "Abbrechen"
-          },
-          "configField": {
-            "optionalTitle": "{label} (Optional)"
           },
           "displayNameField": {
             "description": "Bezeichnung, die auf der Anmeldeschaltfläche angezeigt wird.",
@@ -8132,24 +8144,27 @@
             "description": "Nur E-Mail-Adressen dieser Domains dürfen sich über diesen Anbieter anmelden.",
             "optionalDescription": "Nur E-Mail-Adressen dieser Domains dürfen sich über diesen Anbieter anmelden. Empfohlen, aber Sie können das Feld leer lassen, um alle zuzulassen.",
             "placeholder": "Domain hinzufügen (z. B. onyx.app)",
-            "recommendedTitle": "Zugelassene E-Mail-Domains (Empfohlen)",
-            "title": "Zugelassene E-Mail-Domains"
+            "title": "Zugelassene E-Mail-Domains",
+            "recommendedSuffix": "(Empfohlen)",
+            "invalid": "Geben Sie eine gültige E-Mail-Domain ein, z. B. onyx.app"
           },
           "header": {
             "createDescription": "Fügen Sie einen SSO-Anbieter für die Anmeldung hinzu.",
             "createTitle": "SSO-Anbieter hinzufügen",
             "editDescription": "Aktualisieren Sie, wie dieser Anbieter Benutzer anmeldet.",
-            "editTitle": "{name} bearbeiten"
+            "editTitle": "*{name}* bearbeiten"
           },
           "nameField": {
             "description": "Eindeutiger Slug in Kleinbuchstaben, der in der Anmelde-URL verwendet wird. Kann später nicht geändert werden.",
             "title": "Name",
-            "placeholder": "firma-a"
+            "placeholder": "firma-a",
+            "lockedTooltip": "Der Name eines gespeicherten Anbieters kann nicht geändert werden."
           },
           "providerTypeField": {
             "description": "Das Protokoll, mit dem sich dieser Anbieter authentifiziert.",
             "placeholder": "Anbietertyp auswählen",
-            "title": "Anbietertyp"
+            "title": "Anbietertyp",
+            "lockedTooltip": "Der Typ eines gespeicherten Anbieters kann nicht geändert werden."
           },
           "redirectField": {
             "acsLabel": "ACS-URL (Reply)",
@@ -8159,11 +8174,9 @@
           },
           "submitButton": {
             "createLabel": "Erstellen",
-            "updateLabel": "Aktualisieren"
-          },
-          "toasts": {
-            "created": "SSO-Anbieter erstellt",
-            "updated": "SSO-Anbieter aktualisiert"
+            "updateLabel": "Aktualisieren",
+            "noChangesTooltip": "Es gibt keine Änderungen zum Speichern.",
+            "invalidTooltip": "Füllen Sie zuerst die Pflichtfelder aus."
           },
           "validation": {
             "displayNameRequired": "Der Anzeigename ist erforderlich",
@@ -8173,24 +8186,38 @@
             "nameRequired": "Der Name ist erforderlich",
             "providerTypeRequired": "Der Anbietertyp ist erforderlich"
           }
+        },
+        "disableProvider": {
+          "title": "*{name}* deaktivieren",
+          "submit": {
+            "label": "Deaktivieren"
+          },
+          "noneStranded": "Kein Benutzer wird ausgesperrt. Jeder Benutzer dieses Anbieters hat eine andere Anmeldemöglichkeit.",
+          "stranded": {
+            "title": "{count, plural, one {# Benutzer wird ausgesperrt} other {# Benutzer werden ausgesperrt}}",
+            "description": "Dieser Anbieter ist ihre einzige Anmeldemöglichkeit. Sie können sich nicht mehr anmelden, bis Sie ihn wieder aktivieren.",
+            "show": "Benutzer anzeigen",
+            "hide": "Benutzer ausblenden"
+          }
         }
       },
       "page": {
         "description": "Lassen Sie Benutzer sich über Ihren Identitätsanbieter anmelden."
       },
       "toasts": {
-        "providerDeleted": "{name} gelöscht",
-        "unexpectedError": "Ein unerwarteter Fehler ist aufgetreten."
+        "unexpectedError": "Ein unerwarteter Fehler ist aufgetreten.",
+        "strandedCheckFailed": "Es konnte nicht geprüft werden, welche Benutzer diese Änderung aussperrt. Versuchen Sie es erneut.",
+        "popupBlocked": "Der Browser hat das Anmeldefenster blockiert. Erlauben Sie Pop-ups für diese Website und versuchen Sie es erneut."
       },
       "providerTypes": {
         "googleOauth": {
-          "description": "Google als Identitätsanbieter verwenden."
+          "description": "Google als Identitätsanbieter verwenden"
         },
         "oidc": {
-          "description": "Einen generischen OpenID-Connect-Anbieter verbinden."
+          "description": "Einen generischen OpenID-Connect-Anbieter verbinden"
         },
         "saml": {
-          "description": "Einen SAML-Identitätsanbieter verbinden."
+          "description": "Einen SAML-Identitätsanbieter verbinden"
         }
       },
       "configFields": {
@@ -8257,7 +8284,17 @@
           "description": "SAML-Attribut mit der E-Mail-Adresse des Benutzers. Standardmäßig werden gängige Schlüssel verwendet.",
           "placeholder": "email"
         }
-      }
+      },
+      "search": {
+        "item": "Anbieter"
+      },
+      "lastSignInTooltip": "Die Passwortanmeldung ist deaktiviert, und dies ist der einzige aktivierte Anbieter. Aktivieren Sie zuerst die Passwortanmeldung unter [Sicherheit & Härtung](/admin/security-and-hardening).",
+      "testProvider": {
+        "tooltip": "Anmeldung testen",
+        "disabledTooltip": "Aktivieren Sie diesen Anbieter, um die Anmeldung zu testen."
+      },
+      "adminLockoutTooltip": "Kein Admin meldet sich über einen anderen aktivierten Anbieter oder mit einem Passwort an. Das Ausschalten dieses Anbieters würde alle Admins aussperren.",
+      "selfLockoutTooltip": "Sie melden sich über diesen Anbieter an und haben keine andere Anmeldemöglichkeit. Das Ausschalten würde Sie aussperren."
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -11219,6 +11256,9 @@
       },
       "tooManyRequests": {
         "error": "Zu viele Anfragen. Bitte versuchen Sie es später erneut."
+      },
+      "emailDomainNotAllowed": {
+        "error": "Ihre E-Mail-Domain ist in diesem Workspace nicht zugelassen. Wenden Sie sich an Ihren Administrator."
       }
     },
     "error": {
@@ -11699,6 +11739,24 @@
       },
       "sendFailed": {
         "toast": "Es konnte keine neue Bestätigungs-E-Mail gesendet werden: {errorDetail}"
+      }
+    },
+    "ssoTest": {
+      "success": {
+        "title": "Die Anmeldung über {provider} funktioniert",
+        "description": "Der Anbieter hat {email} zurückgegeben. Der Test hat kein Konto erstellt oder geändert."
+      },
+      "failure": {
+        "title": "Die Anmeldung über {provider} ist fehlgeschlagen",
+        "denied": "Der Anbieter hat die Anmeldung abgelehnt, oder die Anmeldung wurde abgebrochen.",
+        "invalid": "Der Test wurde nicht abgeschlossen. Schließen Sie dieses Fenster und starten Sie den Test erneut.",
+        "provider": "Der Anbieter ist deaktiviert oder existiert nicht mehr. Aktivieren Sie ihn und starten Sie den Test erneut.",
+        "exchange": "Der Anbieter hat den Code-Austausch abgelehnt. Prüfen Sie das Client-Secret und die Weiterleitungs-URI.",
+        "identity": "Die Anmeldung hat funktioniert, aber der Anbieter hat keine verifizierte E-Mail-Adresse zurückgegeben.",
+        "providerAnswer": "Antwort des Anbieters: {answer}"
+      },
+      "closeButton": {
+        "label": "Schließen"
       }
     }
   },
@@ -15517,6 +15575,9 @@
       "invalidOption": "Bitte eine gültige Option aus der Liste auswählen",
       "searchPlaceholder": "Suchen"
     },
+    "confirmationModal": {
+      "cancel": "Abbrechen"
+    },
     "settingsHeader": {
       "cancel": "Abbrechen"
     },
@@ -15567,14 +15628,17 @@
     },
     "inputColor": {
       "pick": "Farbe auswählen"
+    },
+    "characterCount": {
+      "count": "({count}/{limit} Zeichen)",
+      "limitReached": "Das Limit von {limit} Zeichen ist erreicht.",
+      "over": "Der Text liegt über dem Limit von {limit} Zeichen."
     }
   },
   "settings": {
     "accounts": {
       "password": {
-        "changeButton": "Passwort ändern",
-        "description": "Aktualisieren Sie das Passwort Ihres Kontos.",
-        "title": "Passwort"
+        "changeTooltip": "Passwort ändern"
       },
       "passwordModal": {
         "confirmPassword": {
@@ -16004,7 +16068,7 @@
     "usage": {
       "budget": {
         "limit": "Limit: {amount}",
-        "none": "Kein Budget festgelegt",
+        "none": "Kein Budget festgelegt.",
         "remaining": "{amount} verbleibend",
         "resetsOn": "Zurücksetzung am {date}",
         "title": "Budget"
@@ -16097,6 +16161,47 @@
         "title": "Mandanten-ID"
       },
       "title": "Organisation"
+    },
+    "signInMethods": {
+      "title": "Anmeldemethoden",
+      "description": "Die Wege, über die eine Anmeldung bei Ihrem Konto möglich ist.",
+      "loading": "Anmeldemethoden werden geladen...",
+      "loadFailed": "Ihre Anmeldemethoden konnten nicht geladen werden.",
+      "empty": "Es ist noch keine Anmeldemethode erfasst. Eine Methode erscheint hier, nachdem Sie sich damit angemeldet haben.",
+      "kinds": {
+        "password": "Passwort",
+        "emailLink": "Link per E-Mail",
+        "jwt": "Workspace-JWT",
+        "sso": "SSO"
+      },
+      "row": {
+        "lastUsed": "Zuletzt verwendet am {lastUsed}",
+        "added": "Hinzugefügt am {added}"
+      },
+      "remove": {
+        "ariaLabel": "{name} entfernen",
+        "blocked": {
+          "lastWayIn": "Dies ist Ihre einzige Anmeldemöglichkeit. Sie kann nicht entfernt werden.",
+          "workspaceSetting": "Ihr Workspace aktiviert dies für alle Benutzer. Ein Admin verwaltet es."
+        },
+        "confirm": {
+          "title": "Anmeldemethode entfernen",
+          "description": "Über {name} ist keine Anmeldung bei Ihrem Konto mehr möglich.",
+          "consequence": "Sie werden auf allen Geräten abgemeldet, auch auf diesem, und Ihre persönlichen Zugriffstoken werden widerrufen.",
+          "ssoNote": "Wenn Sie sich erneut über {name} anmelden, wird die Methode wieder hinzugefügt.",
+          "submit": "Entfernen",
+          "submitting": "Wird entfernt..."
+        },
+        "toasts": {
+          "failed": "Die Anmeldemethode konnte nicht entfernt werden"
+        }
+      },
+      "badges": {
+        "turnedOff": {
+          "title": "Vom Admin deaktiviert",
+          "tooltip": "Ein Admin hat diese Methode deaktiviert. Sie können sich damit erst wieder anmelden, wenn ein Admin sie aktiviert."
+        }
+      }
     }
   },
   "sidebar": {
@@ -16264,7 +16369,10 @@
         "label": "Admin-Bereich"
       },
       "agents": {
-        "title": "Agenten"
+        "title": "Agenten",
+        "empty": {
+          "text": "Keine angehefteten Agenten"
+        }
       },
       "exploreAgents": {
         "label": "Agenten erkunden"
@@ -16284,7 +16392,7 @@
       },
       "recents": {
         "empty": {
-          "text": "Senden Sie eine Nachricht! Ihr Chat-Verlauf erscheint hier."
+          "text": "Starten Sie Ihre erste Sitzung, der Verlauf wird hier angezeigt"
         },
         "title": "Zuletzt verwendet"
       },

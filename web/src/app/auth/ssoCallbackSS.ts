@@ -3,6 +3,7 @@ import "server-only";
 import { authErrorUrl } from "@/app/auth/libSS";
 import { appSignInRedirect, isAppSignInHandoff } from "@/lib/auth/appHandoff";
 import { getDomain } from "@/lib/redirectSS";
+import { SSO_SIGN_IN_TEST_PATH } from "@/lib/sso/utils";
 import { buildUrl } from "@/lib/utilsSS";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -58,6 +59,19 @@ export async function finishSsoCallback(
         request.headers.get("user-agent"),
         domain
       ),
+      cookies,
+      status: 302,
+    };
+  }
+  // An admin's sign-in test ends on its result page and makes no session,
+  // so it has no cookie. The result is in the fragment.
+  const target = new URL(location || "/", domain);
+  if (target.pathname === SSO_SIGN_IN_TEST_PATH) {
+    return {
+      location: new URL(
+        `${SSO_SIGN_IN_TEST_PATH}${target.hash}`,
+        domain
+      ).toString(),
       cookies,
       status: 302,
     };

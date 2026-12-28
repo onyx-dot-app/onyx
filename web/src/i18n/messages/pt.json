@@ -7144,7 +7144,8 @@
           "usageOnly": {
             "description": "Nenhum conteúdo de mensagem é armazenado. O uso de tokens continua sendo registrado, e esses chats não aparecem no histórico de consultas.",
             "label": "Somente uso"
-          }
+          },
+          "offTooltip": "Os chats anônimos estão desativados, então esta configuração não tem efeito. Ative os chats anônimos para alterá-la."
         },
         "maskCredentials": {
           "description": "Formato de exibição das chaves de API e credenciais salvas para administradores.",
@@ -7219,16 +7220,19 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "Adicione um domínio (ex.: onyx.app)",
-          "subDescription": "Novos usuários só podem registrar contas com e-mails desta lista de domínios.",
-          "title": "Domínios de e-mail permitidos"
+          "subDescription": "Somente e-mails desses domínios podem se cadastrar ou entrar com senha. Cada provedor de SSO tem sua própria lista nas configurações.",
+          "title": "Domínios de e-mail permitidos",
+          "invalid": "Insira um domínio de e-mail válido, como onyx.app",
+          "emptyWarning": "Ainda não há domínios, então qualquer pessoa pode se registrar. Adicione um domínio para restringir o registro."
         },
         "anonymousUsers": {
           "description": "Permite que qualquer pessoa inicie chats **sem fazer login**. Ela não vê outros chats e não pode criar agentes nem alterar configurações.",
           "title": "Permitir usuários anônimos"
         },
         "emailDomains": {
-          "description": "Limite os registros de novos usuários a domínios de e-mail específicos.",
-          "title": "Restringir domínios de e-mail"
+          "description": "Limite o cadastro e o login com senha a domínios de e-mail específicos.",
+          "title": "Restringir domínios de e-mail",
+          "selfLockoutTooltip": "Seu próprio domínio de e-mail não está na lista. Adicione-o primeiro, ou esta restrição bloqueia seu acesso."
         },
         "idpExpiry": {
           "description": "Encerre a sessão dos usuários quando a sessão do provedor OAuth/OIDC expirar.",
@@ -7240,7 +7244,10 @@
         },
         "passwordLockdown": {
           "description": "Todos entram e se cadastram somente por SSO. Requer pelo menos um provedor de SSO ativado.",
-          "title": "Desativar login e cadastro por senha"
+          "title": "Desativar login e cadastro por senha",
+          "noProviderTooltip": "Ative primeiro um provedor de SSO. Sem ele, ninguém pode entrar quando o login por senha está desativado. Consulte [Provedores de SSO](/admin/sso-providers).",
+          "noAdminTooltip": "Nenhum administrador entra por SSO ainda. Entre primeiro como administrador por um [provedor de SSO](/admin/sso-providers); caso contrário, nenhum administrador poderá entrar com o login por senha desativado.",
+          "selfLockoutTooltip": "Você entra com senha. Entre primeiro por um [provedor de SSO](/admin/sso-providers); caso contrário, desativar o login por senha bloqueará você."
         },
         "renamedClaim": {
           "description": "Permite que usuários cujo e-mail foi renomeado entrem por outro provedor na conta que tem seu e-mail atual, quando essa conta não tem mais vínculo com um provedor. Ative apenas enquanto migra usuários de um provedor SSO excluído.",
@@ -7278,7 +7285,6 @@
       "networkSafety": {
         "envInjection": {
           "description": "Permite que configurações personalizadas de provedores de LLM definam temporariamente variáveis de ambiente do processo durante as chamadas. Desative para exigir que todas as configurações do provedor tenham um parâmetro equivalente no LiteLLM.",
-          "multiTenantDescription": "Configurações personalizadas de provedores de LLM nunca podem definir variáveis de ambiente do processo em implantações multi-tenant.",
           "title": "Injeção de variáveis de ambiente do LLM"
         },
         "section": {
@@ -7337,11 +7343,14 @@
         "section": {
           "description": "Requisitos para todas as novas senhas. Aplica-se somente à autenticação básica.",
           "title": "Política de senhas"
-        }
+        },
+        "offTooltip": "O login por senha está desativado, portanto a política de senhas não tem efeito. Ative o login por senha para alterá-la.",
+        "pinnedOffTooltip": "O login por senha está desativado por uma variável de ambiente, então a política de senha não tem efeito."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "Falha ao atualizar as configurações de segurança",
-        "settingsUpdateFailed": "Falha ao atualizar as configurações"
+        "settingsUpdateFailed": "Falha ao atualizar as configurações",
+        "strandedCheckFailed": "Não foi possível verificar quais usuários esta alteração bloqueia. Tente novamente."
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7365,8 +7374,8 @@
             "description": "O fluxo de auditoria requer uma licença Enterprise."
           },
           "logFormat": {
-            "title": "Use logs em JSON",
-            "description": "O formato de log é {logFormat}. Defina LOG_FORMAT=json para que seu coletor de logs consiga analisar cada registro."
+            "title": "Os logs não estão em formato JSON",
+            "description": "O formato de log é `{logFormat}`. Defina `LOG_FORMAT=json` para que seu coletor de logs consiga analisar cada registro."
           },
           "noEvents": "Nenhum evento ainda",
           "eventSummary": "{count, plural, one {# evento} other {# eventos}} nas últimas 24 horas. Último evento {lastEvent}.",
@@ -7428,7 +7437,20 @@
         },
         "queryText": {
           "title": "Incluir o texto da consulta",
-          "description": "Adiciona o que o usuário digitou aos eventos de chat e pesquisa. O Onyx o adiciona somente quando o histórico de consultas é normal."
+          "description": "Adiciona o que o usuário digitou aos eventos de chat e pesquisa. O Onyx o adiciona somente quando o histórico de consultas é normal.",
+          "offTooltip": "As categorias Mensagens de chat e Pesquisas estão desativadas, então nenhum evento inclui o texto da consulta. Ative uma para alterar isto."
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "Desativar o login por senha",
+          "submit": {
+            "label": "Desativar"
+          },
+          "stranded": {
+            "title": "{count, plural, one {# usuário entra com senha} other {# usuários entram com senha}}",
+            "description": "Cada um ainda pode entrar por SSO com o mesmo e-mail. Um usuário que seu provedor de identidade não conhece não poderá entrar até que você ative o login por senha novamente."
+          }
         }
       }
     },
@@ -8056,27 +8078,23 @@
         "tooltip": "Copiar URI de redirecionamento"
       },
       "deleteProvider": {
-        "tooltip": "Excluir"
+        "tooltip": "Excluir",
+        "enabledTooltip": "Desative este provedor antes de excluí-lo."
       },
       "editProvider": {
         "tooltip": "Editar"
       },
       "empty": {
-        "description": "Adicione um provedor para permitir que os usuários entrem com Google, OIDC ou SAML.",
-        "title": "Ainda não há provedores de SSO"
+        "description": "Adicione um provedor para permitir que os usuários entrem com Google, OIDC ou SAML."
       },
       "loadError": {
-        "description": "Não foi possível carregar os provedores de SSO.",
-        "title": "Falha ao carregar os provedores de SSO"
+        "description": "Não foi possível carregar os provedores de SSO."
       },
       "modals": {
         "deleteProvider": {
-          "title": "Excluir {name}",
-          "description": "Os usuários que entraram com {name} mantêm suas contas. O próximo login por outro provedor com o mesmo e-mail abre a mesma conta. Adicione o provedor substituto antes de excluir este.",
-          "countsError": "Não foi possível carregar quem entrou com este provedor. Feche e tente novamente.",
-          "countsLoading": "Carregando quem entrou com este provedor…",
-          "linkedUsers": "{count, plural, =0 {Nenhum usuário entrou com {name}.} one {# usuário entrou com {name}.} other {# usuários entraram com {name}.}}",
-          "renamedUsers": "{count, plural, one {# deles foi renomeado e precisa da janela de reivindicação de contas renomeadas em Reforço de segurança para entrar por outro provedor.} other {# deles foram renomeados e precisam da janela de reivindicação de contas renomeadas em Reforço de segurança para entrar por outro provedor.}}",
+          "title": "Excluir *{name}*",
+          "description": "Tem certeza de que deseja excluir este provedor? Esta ação não pode ser desfeita.",
+          "renamedUsers": "{count, plural, one {# deles foi renomeado.} other {# deles foram renomeados.}} Para que os usuários renomeados entrem por outro provedor, ative **Reivindicar contas renomeadas após excluir um provedor** em [Segurança e proteção](/admin/security-and-hardening). Desative quando eles terminarem.",
           "submit": {
             "label": "Excluir"
           }
@@ -8108,9 +8126,6 @@
           },
           "title": "Verificação de domínio",
           "verifiedDescription": "Este domínio autentica os usuários dele automaticamente.",
-          "verifiedToast": {
-            "message": "{domain} verificado"
-          },
           "verifyButton": {
             "label": "Verificar domínio",
             "unclaimedTooltip": "Primeiro salve o provedor com este domínio."
@@ -8119,9 +8134,6 @@
         "provider": {
           "cancelButton": {
             "label": "Cancelar"
-          },
-          "configField": {
-            "optionalTitle": "{label} (Opcional)"
           },
           "displayNameField": {
             "description": "Rótulo exibido no botão de entrada.",
@@ -8132,24 +8144,27 @@
             "description": "Somente e-mails destes domínios podem entrar por este provedor.",
             "optionalDescription": "Somente e-mails destes domínios podem entrar por este provedor. Recomendado, mas você pode deixar vazio para permitir qualquer um.",
             "placeholder": "Adicione um domínio (ex.: onyx.app)",
-            "recommendedTitle": "Domínios de e-mail permitidos (recomendado)",
-            "title": "Domínios de e-mail permitidos"
+            "title": "Domínios de e-mail permitidos",
+            "recommendedSuffix": "(Recomendado)",
+            "invalid": "Insira um domínio de e-mail válido, como onyx.app"
           },
           "header": {
             "createDescription": "Adicione um provedor de SSO para a entrada.",
             "createTitle": "Adicionar provedor de SSO",
             "editDescription": "Atualize como este provedor autentica os usuários.",
-            "editTitle": "Editar {name}"
+            "editTitle": "Editar *{name}*"
           },
           "nameField": {
             "description": "Slug único em minúsculas usado na URL de login. Não pode ser alterado depois.",
             "title": "Nome",
-            "placeholder": "empresa-a"
+            "placeholder": "empresa-a",
+            "lockedTooltip": "Não é possível alterar o nome de um provedor salvo."
           },
           "providerTypeField": {
             "description": "O protocolo que este provedor usa para autenticar.",
             "placeholder": "Selecione um tipo de provedor",
-            "title": "Tipo de provedor"
+            "title": "Tipo de provedor",
+            "lockedTooltip": "Não é possível alterar o tipo de um provedor salvo."
           },
           "redirectField": {
             "acsLabel": "URL ACS (de resposta)",
@@ -8159,11 +8174,9 @@
           },
           "submitButton": {
             "createLabel": "Criar",
-            "updateLabel": "Atualizar"
-          },
-          "toasts": {
-            "created": "Provedor de SSO criado",
-            "updated": "Provedor de SSO atualizado"
+            "updateLabel": "Atualizar",
+            "noChangesTooltip": "Não há alterações para salvar.",
+            "invalidTooltip": "Preencha primeiro os campos obrigatórios."
           },
           "validation": {
             "displayNameRequired": "O nome de exibição é obrigatório",
@@ -8173,24 +8186,38 @@
             "nameRequired": "O nome é obrigatório",
             "providerTypeRequired": "O tipo de provedor é obrigatório"
           }
+        },
+        "disableProvider": {
+          "title": "Desativar *{name}*",
+          "submit": {
+            "label": "Desativar"
+          },
+          "noneStranded": "Nenhum usuário ficará bloqueado. Cada usuário deste provedor tem outra forma de entrar.",
+          "stranded": {
+            "title": "{count, plural, one {# usuário ficará bloqueado} other {# usuários ficarão bloqueados}}",
+            "description": "Este provedor é a única forma de eles entrarem. Eles não poderão mais entrar até que você o ative de novo.",
+            "show": "Mostrar usuários",
+            "hide": "Ocultar usuários"
+          }
         }
       },
       "page": {
         "description": "Permita que os usuários entrem pelo seu provedor de identidade."
       },
       "toasts": {
-        "providerDeleted": "{name} excluído",
-        "unexpectedError": "Ocorreu um erro inesperado."
+        "unexpectedError": "Ocorreu um erro inesperado.",
+        "strandedCheckFailed": "Não foi possível verificar quais usuários esta alteração bloqueia. Tente novamente.",
+        "popupBlocked": "O navegador bloqueou a janela de início de sessão. Permita pop-ups para este site e tente novamente."
       },
       "providerTypes": {
         "googleOauth": {
-          "description": "Usar o Google como provedor de identidade."
+          "description": "Usar o Google como provedor de identidade"
         },
         "oidc": {
-          "description": "Conectar um provedor genérico de OpenID Connect."
+          "description": "Conectar um provedor genérico de OpenID Connect"
         },
         "saml": {
-          "description": "Conectar um provedor de identidade SAML."
+          "description": "Conectar um provedor de identidade SAML"
         }
       },
       "configFields": {
@@ -8257,7 +8284,17 @@
           "description": "Atributo SAML que contém o e-mail do usuário. Usa chaves comuns por padrão.",
           "placeholder": "email"
         }
-      }
+      },
+      "search": {
+        "item": "provedores"
+      },
+      "lastSignInTooltip": "O login por senha está desativado e este é o único provedor ativado. Ative primeiro o login por senha em [Segurança e proteção](/admin/security-and-hardening).",
+      "testProvider": {
+        "tooltip": "Testar login",
+        "disabledTooltip": "Ative este provedor para testar o login."
+      },
+      "adminLockoutTooltip": "Nenhum administrador entra por outro provedor ativado nem com senha. Desativar este provedor bloquearia todos os administradores.",
+      "selfLockoutTooltip": "Você entra por este provedor e não tem outra forma de entrar. Desativá-lo bloquearia você."
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -11219,6 +11256,9 @@
       },
       "tooManyRequests": {
         "error": "Muitas solicitações. Tente novamente mais tarde."
+      },
+      "emailDomainNotAllowed": {
+        "error": "Seu domínio de e-mail não é permitido neste workspace. Fale com seu administrador."
       }
     },
     "error": {
@@ -11699,6 +11739,24 @@
       },
       "sendFailed": {
         "toast": "Não foi possível enviar um novo e-mail de verificação: {errorDetail}"
+      }
+    },
+    "ssoTest": {
+      "success": {
+        "title": "O login com {provider} funciona",
+        "description": "O provedor retornou {email}. O teste não criou nem alterou nenhuma conta."
+      },
+      "failure": {
+        "title": "O login com {provider} falhou",
+        "denied": "O provedor recusou o login, ou o login foi cancelado.",
+        "invalid": "O teste não foi concluído. Feche esta janela e inicie o teste novamente.",
+        "provider": "O provedor está desativado ou não existe mais. Ative-o e inicie o teste novamente.",
+        "exchange": "O provedor recusou a troca do código. Verifique o segredo do cliente e o URI de redirecionamento.",
+        "identity": "O login funcionou, mas o provedor não retornou um e-mail verificado.",
+        "providerAnswer": "O provedor respondeu: {answer}"
+      },
+      "closeButton": {
+        "label": "Fechar"
       }
     }
   },
@@ -15517,6 +15575,9 @@
       "invalidOption": "Selecione uma opção válida da lista",
       "searchPlaceholder": "Pesquisar"
     },
+    "confirmationModal": {
+      "cancel": "Cancelar"
+    },
     "settingsHeader": {
       "cancel": "Cancelar"
     },
@@ -15567,14 +15628,17 @@
     },
     "inputColor": {
       "pick": "Escolher uma cor"
+    },
+    "characterCount": {
+      "count": "({count}/{limit} caracteres)",
+      "limitReached": "O limite de {limit} caracteres foi atingido.",
+      "over": "O texto ultrapassa o limite de {limit} caracteres."
     }
   },
   "settings": {
     "accounts": {
       "password": {
-        "changeButton": "Alterar senha",
-        "description": "Atualize a senha da sua conta.",
-        "title": "Senha"
+        "changeTooltip": "Alterar senha"
       },
       "passwordModal": {
         "confirmPassword": {
@@ -16004,7 +16068,7 @@
     "usage": {
       "budget": {
         "limit": "Limite de {amount}",
-        "none": "Nenhum orçamento definido",
+        "none": "Nenhum orçamento definido.",
         "remaining": "{amount} restante",
         "resetsOn": "Redefine em {date}",
         "title": "Orçamento"
@@ -16097,6 +16161,47 @@
         "title": "ID do locatário"
       },
       "title": "Organização"
+    },
+    "signInMethods": {
+      "title": "Métodos de login",
+      "description": "As formas que podem fazer login na sua conta.",
+      "loading": "Carregando métodos de login...",
+      "loadFailed": "Não foi possível carregar seus métodos de login.",
+      "empty": "Nenhum método de login foi registrado ainda. Um método aparece aqui depois que você faz login com ele.",
+      "kinds": {
+        "password": "Senha",
+        "emailLink": "Link por e-mail",
+        "jwt": "JWT do workspace",
+        "sso": "SSO"
+      },
+      "row": {
+        "lastUsed": "Último uso em {lastUsed}",
+        "added": "Adicionado em {added}"
+      },
+      "remove": {
+        "ariaLabel": "Remover {name}",
+        "blocked": {
+          "lastWayIn": "Esta é a sua única forma de fazer login. Não pode ser removida.",
+          "workspaceSetting": "Seu workspace ativa isto para todos os usuários. Um administrador controla."
+        },
+        "confirm": {
+          "title": "Remover método de login",
+          "description": "{name} não poderá mais fazer login na sua conta.",
+          "consequence": "Você será desconectado em todos os dispositivos, incluindo este, e seus tokens de acesso pessoal serão revogados.",
+          "ssoNote": "Se você fizer login com {name} novamente, o método será adicionado de novo.",
+          "submit": "Remover",
+          "submitting": "Removendo..."
+        },
+        "toasts": {
+          "failed": "Não foi possível remover o método de login"
+        }
+      },
+      "badges": {
+        "turnedOff": {
+          "title": "Desativado por um administrador",
+          "tooltip": "Um administrador desativou este método. Você não pode fazer login com ele até que um administrador o ative."
+        }
+      }
     }
   },
   "sidebar": {
@@ -16264,7 +16369,10 @@
         "label": "Painel de administração"
       },
       "agents": {
-        "title": "Agentes"
+        "title": "Agentes",
+        "empty": {
+          "text": "Nenhum agente fixado"
+        }
       },
       "exploreAgents": {
         "label": "Explorar agentes"
@@ -16284,7 +16392,7 @@
       },
       "recents": {
         "empty": {
-          "text": "Experimente enviar uma mensagem! Seu histórico de chats aparecerá aqui."
+          "text": "Inicie sua primeira sessão, o histórico recente aparecerá aqui"
         },
         "title": "Recentes"
       },

@@ -231,6 +231,8 @@ function LineItemButton({
       state={state}
       interaction={interaction}
       onClick={guardNestedInteractiveClick(onClick)}
+      // The owner of a presentational row acts on the click.
+      passive={presentational ? false : undefined}
       href={href}
       target={target}
       group={group}

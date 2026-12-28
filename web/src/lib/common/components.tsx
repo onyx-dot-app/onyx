@@ -143,6 +143,37 @@ export interface GridSearchInputProps {
  * to the grid by the arrow keys (`useSearchableGrid`), with a clear (×) button
  * while it holds text.
  */
+function useGridSearchPlaceholder(item: string | RichStr | undefined) {
+  const t = useTranslations("common.gridSearch");
+  return item === undefined
+    ? t("placeholder")
+    : t("itemPlaceholder", { item: toPlainString(item) });
+}
+
+export interface GridSearchInputFrameProps {
+  /** As on `GridSearchInput`. */
+  item?: string | RichStr;
+}
+
+/**
+ * The search field as it looks before its page loads: the same field, with
+ * no behavior. For a loader that shows the page's header ahead of the page,
+ * so the header does not change when the page comes.
+ */
+export function GridSearchInputFrame({ item }: GridSearchInputFrameProps) {
+  const placeholder = useGridSearchPlaceholder(item);
+  return (
+    <InputTypeIn
+      icon="search"
+      placeholder={placeholder}
+      value=""
+      readOnly
+      tabIndex={-1}
+      onChange={() => {}}
+    />
+  );
+}
+
 export function GridSearchInput({
   search,
   value,
@@ -150,14 +181,8 @@ export function GridSearchInput({
   item,
   label,
 }: GridSearchInputProps) {
-  const t = useTranslations("common.gridSearch");
   const { inputRef, onSearchKeyDown } = search;
-  const placeholder =
-    item === undefined
-      ? t("placeholder")
-      : t("itemPlaceholder", {
-          item: toPlainString(item),
-        });
+  const placeholder = useGridSearchPlaceholder(item);
   return (
     <InputTypeIn
       ref={inputRef}
