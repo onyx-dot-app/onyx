@@ -6,6 +6,9 @@ Build the image first (from the repository root):
     TAG=dev docker buildx bake -f deployment/craft-runtime/docker-bake.hcl \\
         --load container
 
+On an arm64 host, add `--set container.platform=linux/arm64`. Without it, the
+image is amd64 and runs emulated.
+
 The tests use `SANDBOX_HARNESS_TEST_IMAGE` (default
 `onyxdotapp/craft-runtime:dev-container`) and skip when Docker or the image
 is missing. Each container dials a published port on 127.0.0.1. A stub
@@ -101,7 +104,7 @@ server = http.server.ThreadingHTTPServer(("0.0.0.0", int(sys.argv[1])), Echo)
 print("ready", flush=True)
 server.serve_forever()
 """
-# The image is amd64; on other hosts it runs emulated and starts slowly.
+# An image for another architecture runs emulated and starts slowly.
 _START_SECONDS = 180.0
 
 
