@@ -1203,6 +1203,30 @@ describe("useComposerHistory", () => {
     expect(result.current.heldDraft).toBeNull();
   });
 
+  it("keeps the held draft when the user loads, and drops it for another chat", () => {
+    const setMessage = jest.fn();
+    const inputRef = { current: document.createElement("div") };
+    const { result, rerender } = renderHook(
+      ({ scope }) =>
+        useComposerHistory({
+          scope,
+          scopeBeforeUser: "chat",
+          history: [entry(1, "first")],
+          composed: draft,
+          setMessage,
+          inputRef,
+        }),
+      { initialProps: { scope: "chat" } }
+    );
+    act(() => result.current.recall("previous"));
+
+    rerender({ scope: "user:chat" });
+    expect(result.current.heldDraft).toEqual(draft);
+
+    rerender({ scope: "other user:chat" });
+    expect(result.current.heldDraft).toBeNull();
+  });
+
   it("ends recall on a text change other than its own", () => {
     const { result, setMessage } = renderComposerHistory([
       entry(1, "first"),
