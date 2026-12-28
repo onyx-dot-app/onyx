@@ -7,7 +7,6 @@ test("a hosted page scrolls inside its frame and reports no size", () => {
   const posted = jest.fn();
   jest.spyOn(window, "postMessage").mockImplementation(posted);
   Object.assign(window, {
-    matchMedia: () => ({ matches: true }),
     ResizeObserver: class {
       observe() {}
     },
