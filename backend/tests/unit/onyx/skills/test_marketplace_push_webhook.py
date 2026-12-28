@@ -28,6 +28,8 @@ def _body(ref: object, default_branch: str = "main") -> bytes:
         (_body("refs/heads/main"), "release", False),
         (_body("refs/tags/v1.2"), "v1.2", True),
         (_body("refs/tags/v1.2"), "v1.3", False),
+        (_body("refs/heads/release"), "heads/release", True),
+        (_body("refs/tags/release"), "heads/release", False),
         (_body(["refs/heads/main"]), "", False),
         (b"not json", "", False),
         (json.dumps({"ref": "refs/heads/main"}).encode(), "", False),

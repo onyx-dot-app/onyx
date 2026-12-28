@@ -233,6 +233,9 @@ def test_a_push_waits_until_a_sync_applies_it(
     sync.run_marketplace_sync(marketplace.id, full=True)
     assert set(synced_plugins(db_session, marketplace.id)) == {"alpha"}
     assert due()
+    # A continuation keeps the limited entry unread, so it settles nothing.
+    sync.run_marketplace_sync(marketplace.id, full=False)
+    assert due()
     fake_github.scripted.clear()
     sync.run_marketplace_sync(marketplace.id, full=True)
     assert set(synced_plugins(db_session, marketplace.id)) == {"alpha", "gamma"}

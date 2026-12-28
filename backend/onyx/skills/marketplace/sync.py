@@ -369,11 +369,13 @@ def _sync_once(
     """Runs one sync. True when it deferred entries after it read some, so
     the next sync reads on. A sync that applied everything settles the push
     that came before it. One that GitHub did not answer for some entries does
-    not, so the timed check syncs again."""
+    not, so the timed check syncs again. Only a ``full`` run knows that; the
+    others keep earlier results unread."""
     try:
         result = sync_marketplace(marketplace_id, lock, full=full)
         if (
             pushed_at is not None
+            and full
             and result.status == MarketplaceSyncStatus.APPLIED
             and not result.more_to_store
             and not result.retry

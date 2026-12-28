@@ -44,6 +44,8 @@ def push_matches_ref(body: bytes, ref: str) -> bool:
         return False
     if ref in ("", "HEAD"):
         return pushed == f"refs/heads/{default_branch}"
+    if ref.startswith(("heads/", "tags/")) and pushed == f"refs/{ref}":
+        return True
     return pushed in {f"refs/heads/{ref}", f"refs/tags/{ref}"}
 
 
