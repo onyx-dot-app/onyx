@@ -1,5 +1,6 @@
 import datetime
 import threading
+from collections.abc import Callable
 from typing import Any
 from unittest import mock
 
@@ -391,37 +392,85 @@ def test_a_user_is_impersonated_once_for_every_thread() -> None:
     assert build.call_count == 5
 
 
-def test_a_thread_reuses_its_docs_session_and_closes_old_ones(
+@pytest.mark.parametrize(
+    ("client_for", "factory", "limit"),
+    [
+        (
+            GoogleDriveSourceOperations._drive,
+            "build_google_service",
+            "_MAX_DRIVE_CLIENTS_PER_THREAD",
+        ),
+        (
+            GoogleDriveSourceOperations._docs_session,
+            "AuthorizedSession",
+            "_MAX_DOCS_SESSIONS_PER_THREAD",
+        ),
+    ],
+)
+def test_a_thread_reuses_its_clients_and_closes_old_ones(
+    client_for: Callable[[GoogleDriveSourceOperations, str], Any],
+    factory: str,
+    limit: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(source_operations, "_MAX_DOCS_SESSIONS_PER_THREAD", 2)
+    """A group sync acts as every Workspace user. A thread that kept a client
+    for each of them would run the worker out of memory."""
+    monkeypatch.setattr(source_operations, limit, 2)
     gateway = _gateway()
     created: list[mock.Mock] = []
 
-    def new_session(_creds: object) -> mock.Mock:
+    def new_client(*_args: object) -> mock.Mock:
         created.append(mock.Mock())
         return created[-1]
 
     with (
+        mock.patch.object(GoogleDriveSourceOperations, "_impersonated"),
+        mock.patch.object(source_operations, factory, side_effect=new_client),
+    ):
+        first = client_for(gateway, "a@co.com")
+        assert client_for(gateway, "a@co.com") is first
+        client_for(gateway, "b@co.com")
+        assert client_for(gateway, "a@co.com") is first
+        client_for(gateway, "c@co.com")
+        assert client_for(gateway, "a@co.com") is first
+
+        client_a, client_b, client_c = created
+        client_b.close.assert_called_once()
+        client_a.close.assert_not_called()
+        client_c.close.assert_not_called()
+
+        assert client_for(gateway, "b@co.com") is not client_b
+
+
+def test_each_listing_page_uses_the_client_of_the_thread_that_reads_it() -> None:
+    """The parallel crawl resumes a listing on any of its threads. The thread
+    that read the last page can close its client meanwhile."""
+    gateway = _gateway()
+    pages = iter(
+        [{"files": [{"id": "f1"}], "nextPageToken": "p2"}, {"files": [{"id": "f2"}]}]
+    )
+    clients: list[mock.MagicMock] = []
+
+    def new_client(*_args: object) -> mock.MagicMock:
+        client = mock.MagicMock()
+        client.files().list.return_value.execute.side_effect = lambda: next(pages)
+        clients.append(client)
+        return client
+
+    with (
+        mock.patch.object(GoogleDriveSourceOperations, "_impersonated"),
         mock.patch.object(
-            GoogleDriveSourceOperations,
-            "_impersonated",
-            side_effect=lambda email: mock.Mock(name=email),
-        ),
-        mock.patch.object(
-            source_operations, "AuthorizedSession", side_effect=new_session
+            source_operations, "build_google_service", side_effect=new_client
         ),
     ):
-        first = gateway._docs_session("a@co.com")
-        assert gateway._docs_session("a@co.com") is first
-        gateway._docs_session("b@co.com")
-        assert gateway._docs_session("a@co.com") is first
-        gateway._docs_session("c@co.com")
+        folders = gateway.list_folders_with_permissions(user_email="a@co.com")
+        read = [
+            _run_in_threads(1, lambda: next(folders))[0],
+            _run_in_threads(1, lambda: next(folders))[0],
+        ]
 
-    session_a, session_b, session_c = created
-    session_b.close.assert_called_once()
-    session_a.close.assert_not_called()
-    session_c.close.assert_not_called()
+    assert read == [{"id": "f1"}, {"id": "f2"}]
+    assert [client.files().list.call_count for client in clients] == [1, 1]
 
 
 def _wait_for_second_caller(arrived: threading.Event, calls: list[object]) -> None:
