@@ -1,7 +1,14 @@
 import { act, deferred, renderHook } from "@tests/setup/test-utils";
 import { SeedContext } from "@/lib/dev/hooks";
 import { agents as examples } from "@/lib/dev/catalogExamples";
-import { useActiveAgent, useAgents, usePinnedAgents } from "@/lib/agents/hooks";
+import {
+  useActiveAgent,
+  useAgentFileIds,
+  useAgents,
+  usePinnedAgents,
+} from "@/lib/agents/hooks";
+import { useProjectsContext } from "@/lib/projects/providers";
+import type { ProjectFile } from "@/lib/projects/types";
 import { pinAgents } from "@/lib/agents/svc";
 import { useUser } from "@/providers/UserProvider";
 import type { UserResolution } from "@/providers/UserProvider";
@@ -26,6 +33,15 @@ jest.mock("swr", () => ({
 }));
 jest.mock("@/providers/UserProvider", () => ({ useUser: jest.fn() }));
 jest.mock("@/lib/agents/svc", () => ({ pinAgents: jest.fn() }));
+jest.mock("@/lib/projects/providers", () => ({
+  useProjectsContext: jest.fn(),
+}));
+
+type BeginUpload = ReturnType<typeof useProjectsContext>["beginUpload"];
+
+function projectFile(id: string, tempId = id): ProjectFile {
+  return { id, temp_id: tempId } as ProjectFile;
+}
 
 function signedIn(userResolution: UserResolution, pinned: number[]) {
   jest.mocked(useUser).mockReturnValue({
@@ -217,4 +233,76 @@ it("resolves a preview URL only in the app chat", () => {
   mockAgentPath = "/nrf";
   rerender();
   expect(result.current).toBe(agents[0]);
+});
+
+describe("useAgentFileIds", () => {
+  const files = [new File(["text"], "notes.txt")];
+
+  function startUpload() {
+    let onSuccess: Parameters<BeginUpload>[2];
+    let onFailure: Parameters<BeginUpload>[3];
+    const beginUpload: BeginUpload = async (
+      _files,
+      _project,
+      success,
+      failure
+    ) => {
+      onSuccess = success;
+      onFailure = failure;
+      return [projectFile("temp_1")];
+    };
+    jest
+      .mocked(useProjectsContext)
+      .mockReturnValue({ beginUpload } as ReturnType<
+        typeof useProjectsContext
+      >);
+    // The form's values. No test renders again after a change, so the hook
+    // never gets them back through syncFileIds.
+    let formIds: string[] = [];
+    const setFileIds = (ids: string[]) => {
+      formIds = ids;
+    };
+    const { result } = renderHook(() => useAgentFileIds());
+    return {
+      hook: result.current,
+      setFileIds,
+      formIds: () => formIds,
+      succeed: () =>
+        onSuccess?.({
+          user_files: [projectFile("final-1", "temp_1")],
+          rejected_files: [],
+        }),
+      fail: () => onFailure?.(["temp_1"]),
+    };
+  }
+
+  it("keeps a file whose upload ends before the form renders again", async () => {
+    const { hook, setFileIds, formIds, succeed } = startUpload();
+
+    await hook.uploadFiles(files, setFileIds);
+    expect(formIds()).toEqual(["temp_1"]);
+    succeed();
+
+    expect(formIds()).toEqual(["final-1"]);
+  });
+
+  it("keeps a file that the user picked while the upload ran", async () => {
+    const { hook, setFileIds, formIds, succeed } = startUpload();
+
+    await hook.uploadFiles(files, setFileIds);
+    hook.changeFileIds((ids) => [...ids, "picked"], setFileIds);
+    succeed();
+
+    expect(formIds()).toEqual(["final-1", "picked"]);
+  });
+
+  it("drops only the file whose upload failed", async () => {
+    const { hook, setFileIds, formIds, fail } = startUpload();
+
+    hook.syncFileIds(["saved"]);
+    await hook.uploadFiles(files, setFileIds);
+    fail();
+
+    expect(formIds()).toEqual(["saved"]);
+  });
 });

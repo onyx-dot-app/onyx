@@ -24,6 +24,7 @@ import type { UserResolution } from "@/providers/UserProvider";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { DEFAULT_AGENT_ID } from "@/lib/constants";
 import { useSettings } from "@/lib/settings/hooks";
+import { useProjectsContext } from "@/lib/projects/providers";
 import useChatSessions from "@/hooks/useChatSessions";
 
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
@@ -364,6 +365,67 @@ export function useActiveAgent(): MinimalAgent | undefined {
     sessionAgentId,
     urlAgentIdRaw,
   ]);
+}
+
+/**
+ * The files attached to the agent in the editor. An upload can end before the
+ * form renders again, so the latest IDs are kept here and not read from the
+ * last render. Call `syncFileIds` with the form's IDs on each render, and make
+ * each change through `changeFileIds`.
+ */
+export function useAgentFileIds() {
+  const { beginUpload } = useProjectsContext();
+  const fileIdsRef = useRef<string[]>([]);
+
+  function syncFileIds(ids: string[]) {
+    fileIdsRef.current = ids;
+  }
+
+  function changeFileIds(
+    change: (ids: string[]) => string[],
+    setFileIds: (ids: string[]) => void
+  ) {
+    fileIdsRef.current = change(fileIdsRef.current);
+    setFileIds(fileIdsRef.current);
+  }
+
+  async function uploadFiles(
+    files: File[],
+    setFileIds: (ids: string[]) => void
+  ) {
+    if (files.length === 0) return;
+    try {
+      const optimistic = await beginUpload(
+        files,
+        null,
+        (result) => {
+          const finalIds = new Map(
+            result.user_files.map((file) => [file.temp_id, file.id])
+          );
+          changeFileIds(
+            (ids) => ids.map((id) => finalIds.get(id) ?? id),
+            setFileIds
+          );
+        },
+        (failedTempIds) => {
+          // A rejected file must not stay as "uploading", which disables Save.
+          const failed = new Set(failedTempIds);
+          changeFileIds(
+            (ids) => ids.filter((id) => !failed.has(id)),
+            setFileIds
+          );
+        }
+      );
+      changeFileIds(
+        (ids) => [...ids, ...optimistic.map((file) => file.id)],
+        setFileIds
+      );
+    } catch (error) {
+      console.error("Upload error:", error);
+    }
+  }
+
+  return { syncFileIds, changeFileIds, uploadFiles };
 }
 
 export function useAgentLabels() {
