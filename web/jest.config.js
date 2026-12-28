@@ -14,6 +14,7 @@
 // Entries are regex fragments matched against the package name.
 const esmPackages = [
   "jose",
+  "@jitl",
   "next-intl",
   "use-intl",
   "intl-messageformat",
@@ -94,9 +95,16 @@ const sharedConfig = {
     "^@tests/(.*)$": "<rootDir>/tests/$1",
     "^@opal$": "<rootDir>/lib/opal/src/index.ts",
     "^@opal/(.*)$": "<rootDir>/lib/opal/src/$1",
+    "^@onyx-ai/dil/(.*)$": "<rootDir>/lib/dil/src/$1",
   },
 
-  testPathIgnorePatterns: ["/node_modules/", "/tests/e2e/", "/.next/"],
+  // lib/dil runs its own suite with a coverage floor: `bun run test:dil`.
+  testPathIgnorePatterns: [
+    "/node_modules/",
+    "/tests/e2e/",
+    "/.next/",
+    "/lib/dil/",
+  ],
 
   // Transform ES Modules in node_modules to CommonJS for Jest compatibility.
   // See `esmPackages` above to add packages.

@@ -1,0 +1,14 @@
+{
+  "name": "@onyx-ai/dil",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The DIL answer language: parser, evaluator and compute sandbox for interactive answer cards.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "peerDependencies": {
+    "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
+    "acorn": "8.17.0",
+    "quickjs-emscripten-core": "0.32.0"
+  }
+}
