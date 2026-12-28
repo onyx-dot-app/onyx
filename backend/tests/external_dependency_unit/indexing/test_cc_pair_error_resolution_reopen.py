@@ -14,7 +14,10 @@ from onyx.background.celery.tasks.docprocessing.targeted_reindex_task import (
 )
 from onyx.background.indexing.run_targeted_reindex import CCPairReindexResult
 from onyx.db import cc_pair_runs
-from onyx.db.cc_pair_run_resolution import get_resolution_times
+from onyx.db.cc_pair_run_resolution import (
+    get_resolution_times,
+    resolve_runs__no_commit,
+)
 from onyx.db.enums import (
     CCPairRunErrors,
     CCPairRunKind,
@@ -321,3 +324,32 @@ def test_resolve_matching_in_batches_keeps_the_total(
     assert response.resolved_count == 3
     for error_id in errors:
         _assert_resolved_without_retry(db_session, error_id)
+
+
+def test_resolution_times_of_more_runs_than_a_list_of_pairs_allows(
+    db_session: Session,
+    admin: User,  # noqa: F811
+    pairs: _Pairs,  # noqa: F811
+) -> None:
+    pair, _ = pairs
+    index_run = _attempt(db_session, pair, IndexingStatus.FAILED).id
+    # Resolutions have no foreign key to a run, so the prune needs no row.
+    prune = index_run + 1
+    resolved = {
+        (CCPairRunKind.INDEXING, index_run): pair.id,
+        (CCPairRunKind.PRUNING, prune): pair.id,
+    }
+    resolve_runs__no_commit(db_session, resolved, admin.id)
+
+    # Postgres refuses a list of about 8,000 (kind, id) pairs. The ids overlap
+    # across the kinds, so each resolution must match on its own kind only.
+    ids = range(index_run, index_run + 20_000)
+    runs = [
+        (kind, run_id)
+        for kind in (CCPairRunKind.INDEXING, CCPairRunKind.PRUNING)
+        for run_id in ids
+    ]
+    found = get_resolution_times(db_session, runs)
+    db_session.rollback()
+
+    assert found.keys() == resolved.keys()
