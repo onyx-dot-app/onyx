@@ -1136,8 +1136,14 @@ export default function AgentEditorPage({
                           setFieldValue("hierarchy_node_ids", ids)
                         }
                         selectedFileIds={values.user_file_ids}
-                        onFileIdsChange={(ids) =>
-                          changeFileIds(() => ids, setFileIds)
+                        onFileToggle={(fileId) =>
+                          changeFileIds(
+                            (ids) =>
+                              ids.includes(fileId)
+                                ? ids.filter((id) => id !== fileId)
+                                : [...ids, fileId],
+                            setFileIds
+                          )
                         }
                         allRecentFiles={allRecentFiles}
                         onFileClick={handleFileClick}
