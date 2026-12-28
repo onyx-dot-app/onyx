@@ -19,13 +19,15 @@ from ee.onyx.server.tenants.models import (
     BillingInformation,
     SubscriptionStatusResponse,
 )
-from onyx.auth.invited_users import get_invited_users, write_invited_users
+from onyx.auth.invited_users import add_invited_users, get_invited_users
+from onyx.configs.constants import KV_USER_STORE_KEY
 from onyx.db.engine.shard_registry import get_catalog_engine
 from onyx.db.engine.sql_engine import get_catalog_session, get_session_with_tenant
 from onyx.db.enums import AccountType
 from onyx.db.models import PublicBase, ScimUserMapping, User, UserTenantMapping
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.key_value_store.factory import get_kv_store
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 
 # The lane has one schema, so the tenant is the schema the users live in.
@@ -70,7 +72,7 @@ def cloud(db_session: Session) -> Generator[None, None, None]:
     invited_before = get_invited_users()
     with patch(f"{_MEMBERSHIP}.MULTI_TENANT", True):
         yield
-    write_invited_users(invited_before)
+    get_kv_store().store(KV_USER_STORE_KEY, invited_before)
     with get_catalog_session() as session:
         session.execute(
             delete(UserTenantMapping).where(UserTenantMapping.email.like(f"%{_DOMAIN}"))
@@ -318,7 +320,7 @@ def test_reconcile_leaves_a_former_address_that_has_a_pending_invitation(
     current = _scim_user(db_session, prior_emails=[former])
     _add_row(former, TENANT_ID, active=True)
     _add_row(current, TENANT_ID, active=True)
-    write_invited_users([*get_invited_users(), former])
+    add_invited_users([former])
 
     result = backfill.backfill_tenant(TENANT_ID, dry_run=False, reconcile=True)
 

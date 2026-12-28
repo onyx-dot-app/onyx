@@ -11,8 +11,10 @@ import pytest
 import onyx.auth.invited_users as invited_users
 import onyx.auth.users as users
 from onyx.auth.users import verify_email_in_whitelist, verify_email_is_invited
+from onyx.configs.constants import KV_USER_STORE_KEY
 from onyx.db.enums import AccountType
 from onyx.error_handling.exceptions import OnyxError
+from tests.unit.fakes import FakeKvStore
 
 
 def test_verify_email_is_invited_enforced_for_uninvited(
@@ -123,12 +125,23 @@ def test_removing_an_invitation_ignores_letter_case(
     """Admission compares the addresses without their case. An invitation
     typed as Alice@ that a removal of alice@ left behind would still admit
     the address's next holder."""
-    store = MagicMock()
-    store.load.return_value = ["Alice@example.com", "bob@example.com"]
+    store = FakeKvStore()
+    store.data[KV_USER_STORE_KEY] = ["Alice@example.com", "bob@example.com"]
     monkeypatch.setattr(invited_users, "get_kv_store", lambda: store)
 
     assert invited_users.remove_user_from_invited_users("alice@example.com") == 1
 
-    store.store.assert_called_once_with(
-        invited_users.KV_USER_STORE_KEY, ["bob@example.com"]
-    )
+    assert store.data == {KV_USER_STORE_KEY: ["bob@example.com"]}
+
+
+def test_adding_invitations_ignores_an_address_in_another_letter_case(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = FakeKvStore()
+    store.data[KV_USER_STORE_KEY] = ["alice@example.com"]
+    monkeypatch.setattr(invited_users, "get_kv_store", lambda: store)
+
+    count = invited_users.add_invited_users(["Alice@example.com", "bob@example.com"])
+
+    assert count == 2
+    assert store.data == {KV_USER_STORE_KEY: ["alice@example.com", "bob@example.com"]}

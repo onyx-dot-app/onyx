@@ -18,6 +18,10 @@ from sqlalchemy import delete
 from onyx.cache.interface import CacheBackend
 from onyx.cache.postgres_backend import PostgresCacheBackend
 from onyx.db.engine.sql_engine import get_session_with_tenant
+from onyx.db.kv_store import (
+    lock_kv_store_row__no_commit,
+    upsert_kv_store_row__no_commit,
+)
 from onyx.db.models import CacheStore, KVStore
 from onyx.key_value_store.interface import KvKeyNotFoundError
 from onyx.key_value_store.store import REDIS_KEY_PREFIX, PgRedisKVStore
@@ -148,3 +152,28 @@ def test_first_writes_of_a_key_from_two_sessions_both_succeed(
         wait_on_background(second_write)
 
     assert kv_store.load("race", refresh_cache=True) == "second"
+
+
+@pytest.mark.parametrize("stored", [None, ["kept"]])
+def test_an_update_that_meets_another_update_keeps_both_changes(
+    kv_store: PgRedisKVStore, stored: list[str] | None
+) -> None:
+    """Without the lock, the second update reads the list before the first one
+    commits, and its write drops the change of the first."""
+    if stored is not None:
+        kv_store.store("list", stored)
+    before = stored or []
+    with get_session_with_tenant(
+        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+    ) as first_update:
+        lock_kv_store_row__no_commit(first_update, "list")
+
+        second_update = run_in_background(
+            kv_store.update, "list", lambda value: [*(value or []), "second"]
+        )
+        wait_for_lock_waiter(first_update)
+        upsert_kv_store_row__no_commit(first_update, "list", [*before, "first"])
+        first_update.commit()
+        wait_on_background(second_update)
+
+    assert kv_store.load("list", refresh_cache=True) == [*before, "first", "second"]

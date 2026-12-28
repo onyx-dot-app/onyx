@@ -16,10 +16,9 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from ee.onyx.db.license import acquire_seat_lock
 from onyx.auth.invited_users import (
-    get_invited_users,
-    get_pending_users,
-    write_invited_users,
-    write_pending_users,
+    add_invited_users,
+    remove_pending_user,
+    remove_user_from_invited_users,
 )
 from onyx.db.engine.sql_engine import (
     get_catalog_session,
@@ -919,17 +918,8 @@ def approve_user_invite(email: str, tenant_id: str) -> None:
 
     # Consume the pending request. It is stored as the requester typed it, so an
     # exact match would leave a stale entry behind to authorize a later move.
-    pending_users = get_pending_users()
-    remaining_pending = [
-        pending for pending in pending_users if pending.lower() != email
-    ]
-    if len(remaining_pending) != len(pending_users):
-        write_pending_users(remaining_pending)
-
-    invited_users = get_invited_users()
-    if email not in invited_users:
-        invited_users.append(email)
-        write_invited_users(invited_users)
+    remove_pending_user(email)
+    add_invited_users([email])
 
 
 def accept_user_invite(
@@ -1083,11 +1073,7 @@ def accept_user_invite(
     # Remove from invited users list since they've accepted
     token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
     try:
-        invited_users = get_invited_users()
-        if email in invited_users:
-            invited_users.remove(email)
-            write_invited_users(invited_users)
-            logger.info("Removed %s from invited users list after acceptance", email)
+        remove_user_from_invited_users(email)
     finally:
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
@@ -1154,10 +1140,7 @@ def deny_user_invite(email: str, tenant_id: str) -> None:
             )
     token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
     try:
-        pending_users = get_invited_users()
-        if email in pending_users:
-            pending_users.remove(email)
-            write_invited_users(pending_users)
+        remove_user_from_invited_users(email)
     finally:
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 

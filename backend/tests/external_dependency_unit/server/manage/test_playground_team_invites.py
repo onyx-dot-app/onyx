@@ -14,15 +14,16 @@ from sqlalchemy.orm import Session
 from ee.onyx.server.tenants import user_invitations_api
 from ee.onyx.server.tenants.models import ApproveUserRequest, RequestInviteRequest
 from onyx.auth.invited_users import (
+    add_pending_user,
     get_invited_users,
     get_pending_users,
-    write_invited_users,
-    write_pending_users,
 )
+from onyx.configs.constants import KV_PENDING_USERS_KEY, KV_USER_STORE_KEY
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.key_value_store.factory import get_kv_store
 from onyx.server import usage_limits
 from onyx.server.manage import users as manage_users
 from onyx.server.manage.models import UserByEmail
@@ -35,8 +36,8 @@ from tests.external_dependency_unit.conftest import MakeTestUser
 def _restore_invites() -> Iterator[None]:
     invited, pending = get_invited_users(), get_pending_users()
     yield
-    write_invited_users(invited)
-    write_pending_users(pending)
+    get_kv_store().store(KV_USER_STORE_KEY, invited)
+    get_kv_store().store(KV_PENDING_USERS_KEY, pending)
 
 
 @pytest.fixture
@@ -148,7 +149,7 @@ def test_approving_a_join_request_at_the_cap_is_refused(
 ) -> None:
     team_cap.return_value = _people(db_session)
     requester = _address()
-    write_pending_users([*get_pending_users(), requester])
+    add_pending_user(requester)
 
     with (
         patch.object(user_invitations_api, "approve_user_invite") as approve,
@@ -178,7 +179,7 @@ def test_approving_someone_already_invited_takes_no_new_place(
     team_cap.return_value = _people(db_session) + 1
     requester = _address()
     bulk_invite_users([requester], admin, db_session)
-    write_pending_users([*get_pending_users(), requester])
+    add_pending_user(requester)
 
     with patch.object(user_invitations_api, "approve_user_invite") as approve:
         user_invitations_api.approve_user(ApproveUserRequest(email=requester), admin)
