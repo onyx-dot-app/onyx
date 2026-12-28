@@ -96,7 +96,7 @@ def test_research_request_restores_a_chat_child_without_a_live_chat_root(
     )
     setup.persona = None
     setup.base_system_prompt = "Current request settings"
-    setup.files_section = None
+    setup.files_section = "# Files\nThis turn cannot create files."
     setup.user_memory_context = None
     setup.user_identity = LLMUserIdentity()
     setup.chat_files_for_tools = []
@@ -120,6 +120,7 @@ def test_research_request_restores_a_chat_child_without_a_live_chat_root(
         assert any(message.text == "Earlier answer" for message in request.messages)
         assert any(message.text == "Follow-up task" for message in request.messages)
         assert request.messages[0].text.startswith("Current request settings")
+        assert setup.files_section in request.messages[0].text
         return AssistantMessage(content=[TextContent(text="Continued")])
 
     llm = FakeModelClient(reply)
@@ -136,6 +137,7 @@ def test_research_request_restores_a_chat_child_without_a_live_chat_root(
     feature = restored.feature
     assert isinstance(feature, ChatFeature)
     assert restored.id == "child"
+    assert feature.capture_state().files_section == setup.files_section
     names = {tool.name for tool in feature.application_tools}
     # The PreToolUse hooks also cover the restored child's own agent tools.
     assert set(hooked) == names
