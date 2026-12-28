@@ -19,11 +19,16 @@ func openUnder(t *testing.T, dir string) []string {
 	if err != nil {
 		t.Skip("no /proc/self/fd")
 	}
+	// The kernel names each file by its path without symbolic links.
+	dir, err = filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var open []string
 	for _, ent := range ents {
 		// A handle that closed since the listing has no target.
 		target, err := os.Readlink(filepath.Join("/proc/self/fd", ent.Name()))
-		if err == nil && strings.HasPrefix(target, dir) {
+		if err == nil && (target == dir || strings.HasPrefix(target, dir+"/")) {
 			open = append(open, target)
 		}
 	}
@@ -53,7 +58,7 @@ func TestUploadStageKeepsNoHandle(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = stage.Close()
-	if open := openUnder(t, b.UploadsDir()); len(open) != 0 {
+	if open := openUnder(t, b.cfg.SocketDir); len(open) != 0 {
 		t.Fatalf("open handles %v, want none", open)
 	}
 }
