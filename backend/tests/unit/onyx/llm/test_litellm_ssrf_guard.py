@@ -47,7 +47,7 @@ _RESPONSES: dict[str, dict[str, Any]] = {
         "id": "msg_1",
         "type": "message",
         "role": "assistant",
-        "model": "claude-sonnet-4-5",
+        "model": "claude-sonnet-4-6",
         "content": [{"type": "text", "text": "ok"}],
         "stop_reason": "end_turn",
         "usage": {"input_tokens": 1, "output_tokens": 1},
@@ -68,7 +68,7 @@ _RESPONSES: dict[str, dict[str, Any]] = {
 # that Onyx passes, and an HTTPHandler that LiteLLM builds.
 _PROVIDERS = [
     ("openai_compatible", "test-model"),
-    ("anthropic", "claude-sonnet-4-5"),
+    ("anthropic", "claude-sonnet-4-6"),
     ("ollama_chat", "llama3.2"),
 ]
 

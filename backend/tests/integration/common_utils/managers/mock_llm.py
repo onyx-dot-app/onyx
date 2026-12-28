@@ -26,7 +26,7 @@ from tests.integration.mock_services.mock_llm_server.models import (
 )
 
 MOCK_LLM_MODEL_NAME = "mock-model"
-CLAUDE_MOCK_LLM_MODEL_NAME = "claude-sonnet-4-5-mock"
+CLAUDE_MOCK_LLM_MODEL_NAME = "claude-sonnet-4-6-mock"
 MOCK_IMAGE_MODEL_NAME = "mock-image-model"
 MOCK_LLM_API_KEY = "sk-mock-llm-server"
 # Deep Research needs at least 50000.

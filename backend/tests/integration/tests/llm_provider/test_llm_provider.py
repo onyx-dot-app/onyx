@@ -136,29 +136,29 @@ def assert_response_is_equivalent(
         (
             [
                 ModelConfigurationUpsertRequest(
-                    name="gpt-4", is_enabled=True, max_input_tokens=4096
+                    name="gpt-6.2-sol", is_enabled=True, max_input_tokens=4096
                 )
             ],
             [
                 ModelConfigurationUpsertRequest(
-                    name="gpt-4", is_enabled=True, max_input_tokens=4096
+                    name="gpt-6.2-sol", is_enabled=True, max_input_tokens=4096
                 )
             ],
         ),
         (
             [
-                ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True),
+                ModelConfigurationUpsertRequest(name="gpt-6.2-sol", is_enabled=True),
                 ModelConfigurationUpsertRequest(name="gpt-6-sol", is_enabled=True),
             ],
             [
-                ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True),
+                ModelConfigurationUpsertRequest(name="gpt-6.2-sol", is_enabled=True),
                 ModelConfigurationUpsertRequest(name="gpt-6-sol", is_enabled=True),
             ],
         ),
         # Test the case in which duplicate model-configuration are passed.
         (
-            [ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True)] * 4,
-            [ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True)],
+            [ModelConfigurationUpsertRequest(name="gpt-6.2-sol", is_enabled=True)] * 4,
+            [ModelConfigurationUpsertRequest(name="gpt-6.2-sol", is_enabled=True)],
         ),
     ],
 )
@@ -198,53 +198,55 @@ def test_create_llm_provider(
     [
         (
             (
-                "gpt-4",
+                "gpt-6.2-sol",
                 [
                     ModelConfigurationUpsertRequest(
-                        name="gpt-4", is_enabled=True, max_input_tokens=4096
+                        name="gpt-6.2-sol", is_enabled=True, max_input_tokens=4096
                     )
                 ],
             ),
             [
                 ModelConfigurationUpsertRequest(
-                    name="gpt-4", is_enabled=True, max_input_tokens=4096
+                    name="gpt-6.2-sol", is_enabled=True, max_input_tokens=4096
                 )
             ],
             (
-                "gpt-4",
-                [ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True)],
+                "gpt-6.2-sol",
+                [ModelConfigurationUpsertRequest(name="gpt-6.2-sol", is_enabled=True)],
             ),
-            [ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True)],
+            [ModelConfigurationUpsertRequest(name="gpt-6.2-sol", is_enabled=True)],
         ),
         # Test the case where we insert 2 model-configurations, and then in the update the first,
         # we update one and delete the second.
         (
             (
-                "gpt-4",
+                "gpt-6.2-sol",
                 [
-                    ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True),
+                    ModelConfigurationUpsertRequest(
+                        name="gpt-6.2-sol", is_enabled=True
+                    ),
                     ModelConfigurationUpsertRequest(
                         name="gpt-6-sol", is_enabled=True, max_input_tokens=4096
                     ),
                 ],
             ),
             [
-                ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True),
+                ModelConfigurationUpsertRequest(name="gpt-6.2-sol", is_enabled=True),
                 ModelConfigurationUpsertRequest(
                     name="gpt-6-sol", is_enabled=True, max_input_tokens=4096
                 ),
             ],
             (
-                "gpt-4",
+                "gpt-6.2-sol",
                 [
                     ModelConfigurationUpsertRequest(
-                        name="gpt-4", is_enabled=True, max_input_tokens=4096
+                        name="gpt-6.2-sol", is_enabled=True, max_input_tokens=4096
                     )
                 ],
             ),
             [
                 ModelConfigurationUpsertRequest(
-                    name="gpt-4", is_enabled=True, max_input_tokens=4096
+                    name="gpt-6.2-sol", is_enabled=True, max_input_tokens=4096
                 )
             ],
         ),
@@ -360,12 +362,12 @@ def test_update_model_configurations(
     [
         [
             ModelConfigurationUpsertRequest(
-                name="gpt-4", is_enabled=True, max_input_tokens=4096
+                name="gpt-6.2-sol", is_enabled=True, max_input_tokens=4096
             )
         ],
         [
             ModelConfigurationUpsertRequest(name="gpt-6-sol", is_enabled=True),
-            ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True),
+            ModelConfigurationUpsertRequest(name="gpt-6.2-sol", is_enabled=True),
         ],
     ],
 )
@@ -762,7 +764,7 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
             supports_image_input=None,
         ),
         ModelConfigurationUpsertRequest(
-            name="gpt-4-turbo",
+            name="gpt-6.1-terra",
             is_enabled=False,
             max_input_tokens=None,
             supports_image_input=None,
@@ -810,7 +812,7 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
             supports_image_input=None,
         ),
         ModelConfigurationUpsertRequest(
-            name="gpt-4-turbo",
+            name="gpt-6.1-terra",
             is_enabled=True,  # Now visible
             max_input_tokens=None,
             supports_image_input=None,
@@ -858,7 +860,7 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
             supports_image_input=None,
         ),
         ModelConfigurationUpsertRequest(
-            name="gpt-4-turbo",
+            name="gpt-6.1-terra",
             is_enabled=False,
             max_input_tokens=None,
             supports_image_input=None,
@@ -907,7 +909,7 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
             supports_image_input=None,
         ),
         ModelConfigurationUpsertRequest(
-            name="gpt-4-turbo",
+            name="gpt-6.1-terra",
             is_enabled=False,
             max_input_tokens=None,
             supports_image_input=None,
@@ -1137,7 +1139,7 @@ def test_default_model_persistence_and_update(
 
     model_configs = [
         ModelConfigurationUpsertRequest(
-            name="gpt-4",
+            name="gpt-6.2-sol",
             is_enabled=True,
         ),
         ModelConfigurationUpsertRequest(
@@ -1146,8 +1148,8 @@ def test_default_model_persistence_and_update(
         ),
     ]
 
-    expected_model_names = ["gpt-4", "gpt-6-sol"]
-    expected_visible = {"gpt-4": True, "gpt-6-sol": True}
+    expected_model_names = ["gpt-6.2-sol", "gpt-6-sol"]
+    expected_visible = {"gpt-6.2-sol": True, "gpt-6-sol": True}
 
     create_response = client.put(
         f"{API_SERVER_URL}/admin/llm/provider?is_creation=true",
@@ -1370,9 +1372,9 @@ def test_multiple_providers_default_switching(
     provider_1_name = f"test-provider-1-{uuid.uuid4()}"
     provider_2_name = f"test-provider-2-{uuid.uuid4()}"
 
-    shared_model_name = "gpt-4"
+    shared_model_name = "gpt-6.2-sol"
     provider_1_unique_model = "gpt-6-sol"
-    provider_2_unique_model = "gpt-4-turbo"
+    provider_2_unique_model = "gpt-6.1-terra"
 
     provider_1_configs = [
         ModelConfigurationUpsertRequest(
@@ -1710,11 +1712,11 @@ def test_default_provider_and_vision_provider_selection(
 
     # Provider 1: Mixed models - some with vision support, some without
     # Using real model names that litellm recognizes for vision support
-    provider_1_non_vision_model = "gpt-4"  # No vision support
+    provider_1_non_vision_model = "gpt-5.5-cyber"  # No vision support
     provider_1_vision_model = "gpt-6-sol"  # Has vision support
 
     # Provider 2: Only vision-capable models
-    provider_2_vision_model_1 = "gpt-4-vision-preview"  # Vision model
+    provider_2_vision_model_1 = "gpt-6.3-astra"  # Vision model
     provider_2_vision_model_2 = "gpt-6-luna"  # Also has vision support
 
     provider_1_configs = [
@@ -1927,7 +1929,7 @@ def test_default_provider_is_not_default_vision_provider(
 
     model_configs = [
         ModelConfigurationUpsertRequest(
-            name="gpt-4",
+            name="gpt-6.2-sol",
             is_enabled=True,
         ),
         ModelConfigurationUpsertRequest(
@@ -1936,8 +1938,8 @@ def test_default_provider_is_not_default_vision_provider(
         ),
     ]
 
-    expected_model_names = ["gpt-4", "gpt-6-sol"]
-    expected_visible = {"gpt-4": True, "gpt-6-sol": True}
+    expected_model_names = ["gpt-6.2-sol", "gpt-6-sol"]
+    expected_visible = {"gpt-6.2-sol": True, "gpt-6-sol": True}
 
     create_response = client.put(
         f"{API_SERVER_URL}/admin/llm/provider?is_creation=true",
@@ -1957,13 +1959,13 @@ def test_default_provider_is_not_default_vision_provider(
     assert create_response.status_code == 200
     created_provider = create_response.json()
 
-    _set_default_provider(admin_user, created_provider["id"], "gpt-4")
+    _set_default_provider(admin_user, created_provider["id"], "gpt-6.2-sol")
 
     admin_data = _get_providers_admin(admin_user)
     assert admin_data is not None
     providers, text_default, vision_default = _unpack_data(admin_data)
     _validate_default_model(
-        text_default, provider_id=created_provider["id"], model_name="gpt-4"
+        text_default, provider_id=created_provider["id"], model_name="gpt-6.2-sol"
     )
     _validate_default_model(vision_default)  # None
     admin_provider_data = _get_provider_by_name(providers, provider_name)
@@ -1982,7 +1984,7 @@ def test_default_provider_is_not_default_vision_provider(
     assert basic_data is not None
     providers, text_default, vision_default = _unpack_data(basic_data)
     _validate_default_model(
-        text_default, provider_id=created_provider["id"], model_name="gpt-4"
+        text_default, provider_id=created_provider["id"], model_name="gpt-6.2-sol"
     )
     _validate_default_model(vision_default)  # None
     basic_provider_data = _get_provider_by_name(providers, provider_name)
@@ -2019,13 +2021,13 @@ def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
     vision_provider_name = f"test-vision-provider-{uuid.uuid4()}"
 
     regular_model_configs = [
-        ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True),
+        ModelConfigurationUpsertRequest(name="gpt-6.2-sol", is_enabled=True),
         ModelConfigurationUpsertRequest(name="gpt-6-sol", is_enabled=True),
     ]
 
     vision_model_configs = [
         ModelConfigurationUpsertRequest(
-            name="gpt-4-vision-preview", is_enabled=True, supports_image_input=True
+            name="gpt-6.3-astra", is_enabled=True, supports_image_input=True
         ),
         ModelConfigurationUpsertRequest(
             name="gpt-6-sol", is_enabled=True, supports_image_input=True
@@ -2050,7 +2052,7 @@ def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
     assert create_regular_response.status_code == 200
     regular_provider = create_regular_response.json()
 
-    _set_default_provider(admin_user, regular_provider["id"], "gpt-4")
+    _set_default_provider(admin_user, regular_provider["id"], "gpt-6.2-sol")
 
     create_vision_response = client.put(
         f"{API_SERVER_URL}/admin/llm/provider?is_creation=true",
@@ -2059,7 +2061,7 @@ def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
             "name": vision_provider_name,
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000002",
-            "default_model_name": "gpt-4-vision-preview",
+            "default_model_name": "gpt-6.3-astra",
             "model_configurations": [
                 c.model_dump(exclude_unset=True) for c in vision_model_configs
             ],
@@ -2072,7 +2074,7 @@ def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
     vision_provider = create_vision_response.json()
 
     LLMProviderManager.set_default_vision(
-        vision_provider["id"], admin_user, "gpt-4-vision-preview"
+        vision_provider["id"], admin_user, "gpt-6.3-astra"
     )
 
     # Step 3: Select an image model on the regular provider, as the default
@@ -2087,16 +2089,14 @@ def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
     assert admin_data is not None
     providers, text_default, vision_default = _unpack_data(admin_data)
     _validate_default_model(
-        text_default, provider_id=regular_provider["id"], model_name="gpt-4"
+        text_default, provider_id=regular_provider["id"], model_name="gpt-6.2-sol"
     )
     _validate_default_model(
         vision_default,
         provider_id=vision_provider["id"],
-        model_name="gpt-4-vision-preview",
+        model_name="gpt-6.3-astra",
     )
-    _validate_default_model(
-        vision_default, vision_provider["id"], "gpt-4-vision-preview"
-    )
+    _validate_default_model(vision_default, vision_provider["id"], "gpt-6.3-astra")
     _get_provider_by_name(providers, regular_provider_name)
 
     # Verify the regular provider is the default provider
@@ -2136,16 +2136,14 @@ def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
     assert basic_data is not None
     providers, text_default, vision_default = _unpack_data(basic_data)
     _validate_default_model(
-        text_default, provider_id=regular_provider["id"], model_name="gpt-4"
+        text_default, provider_id=regular_provider["id"], model_name="gpt-6.2-sol"
     )
     _validate_default_model(
         vision_default,
         provider_id=vision_provider["id"],
-        model_name="gpt-4-vision-preview",
+        model_name="gpt-6.3-astra",
     )
-    _validate_default_model(
-        vision_default, vision_provider["id"], "gpt-4-vision-preview"
-    )
+    _validate_default_model(vision_default, vision_provider["id"], "gpt-6.3-astra")
     basic_provider_data = _get_provider_by_name(providers, regular_provider_name)
     assert basic_provider_data is not None
     _validate_provider_data(
@@ -2181,7 +2179,7 @@ def test_get_llm_provider_by_id(reset: None) -> None:  # noqa: ARG001
             "name": str(uuid.uuid4()),
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
-            "model_configurations": [{"name": "gpt-4", "is_enabled": True}],
+            "model_configurations": [{"name": "gpt-6.2-sol", "is_enabled": True}],
             "is_public": True,
             "groups": [],
         },
@@ -2222,7 +2220,7 @@ def test_keep_existing_models_preserves_unsent_models(
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
             "model_configurations": [
-                {"name": "gpt-4", "is_enabled": True},
+                {"name": "gpt-6.2-sol", "is_enabled": True},
                 {"name": "gpt-6-sol", "is_enabled": True},
             ],
             "is_public": True,
@@ -2240,7 +2238,7 @@ def test_keep_existing_models_preserves_unsent_models(
                 "id": provider_id,
                 "name": name,
                 "provider": LlmProviderNames.OPENAI,
-                "model_configurations": [{"name": "gpt-4", "is_enabled": True}],
+                "model_configurations": [{"name": "gpt-6.2-sol", "is_enabled": True}],
                 "is_public": True,
                 "groups": [],
                 "keep_existing_models": keep,
@@ -2249,6 +2247,6 @@ def test_keep_existing_models_preserves_unsent_models(
         assert response.status_code == 200
         return sorted(mc["name"] for mc in response.json()["model_configurations"])
 
-    # Sending only gpt-4 keeps gpt-6-sol.
-    assert _update(keep=True) == ["gpt-4", "gpt-6-sol"]
-    assert _update(keep=False) == ["gpt-4"]
+    # Sending only gpt-6.2-sol keeps gpt-6-sol.
+    assert _update(keep=True) == ["gpt-6-sol", "gpt-6.2-sol"]
+    assert _update(keep=False) == ["gpt-6.2-sol"]

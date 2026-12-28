@@ -520,7 +520,7 @@ def test_upload_with_custom_config_then_change(
     }
     name = "test-provider-vertex-ai"
     provider_name = LlmProviderNames.VERTEX_AI.value
-    default_model_name = "gemini-2.5-pro"
+    default_model_name = "gemini-3.8-flash"
 
     # List to capture LLM inputs passed to test_llm
     captured_llms: list = []
@@ -626,7 +626,7 @@ def test_preserves_masked_sensitive_custom_config_on_provider_update(
     """Masked sensitive values from the UI should not overwrite stored secrets."""
     name = f"test-provider-vertex-update-{uuid4().hex[:8]}"
     provider = LlmProviderNames.VERTEX_AI.value
-    default_model_name = "gemini-2.5-pro"
+    default_model_name = "gemini-3.8-flash"
     original_custom_config = {
         "vertex_credentials": '{"type":"service_account","private_key":"REAL_PRIVATE_KEY"}',
         "vertex_location": "global",
@@ -697,7 +697,7 @@ def test_preserves_masked_sensitive_custom_config_on_test_request(
     """LLM test should restore masked sensitive custom config values before invocation."""
     name = f"test-provider-vertex-test-{uuid4().hex[:8]}"
     provider_name = LlmProviderNames.VERTEX_AI.value
-    default_model_name = "gemini-2.5-pro"
+    default_model_name = "gemini-3.8-flash"
     original_custom_config = {
         "vertex_credentials": '{"type":"service_account","private_key":"REAL_PRIVATE_KEY"}',
         "vertex_location": "global",
@@ -766,7 +766,7 @@ def test_vertex_workload_identity_provider_create(
     just vertex_project and drop any stray vertex_credentials from the payload."""
     name = f"test-provider-vertex-wif-{uuid4().hex[:8]}"
     provider = LlmProviderNames.VERTEX_AI.value
-    default_model_name = "gemini-2.5-pro"
+    default_model_name = "gemini-3.8-flash"
     captured_llms: list[LitellmLLM] = []
 
     def capture_test_llm(llm: LitellmLLM) -> str:
@@ -839,7 +839,7 @@ def test_vertex_workload_identity_rejects_missing_project(
     """WIF mode without an explicit vertex_project must be rejected at upsert."""
     name = f"test-provider-vertex-wif-missing-{uuid4().hex[:8]}"
     provider = LlmProviderNames.VERTEX_AI.value
-    default_model_name = "gemini-2.5-pro"
+    default_model_name = "gemini-3.8-flash"
 
     try:
         with pytest.raises(OnyxError) as excinfo:
@@ -877,7 +877,7 @@ def test_vertex_service_account_backwards_compat_routes_credentials(
     must continue to forward vertex_credentials to LiteLLM unchanged."""
     name = f"test-provider-vertex-compat-{uuid4().hex[:8]}"
     provider = LlmProviderNames.VERTEX_AI.value
-    default_model_name = "gemini-2.5-pro"
+    default_model_name = "gemini-3.8-flash"
     original_custom_config = {
         "vertex_credentials": '{"type":"service_account","private_key":"REAL_PRIVATE_KEY"}',
         "vertex_location": "global",

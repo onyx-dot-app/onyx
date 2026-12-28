@@ -6,7 +6,7 @@ from onyx.server.manage.llm.models import EnabledModelFields
 class TestImageGenerationRequest(BaseModel):
     """Request model for testing image generation API key."""
 
-    model_name: str  # e.g., "gpt-image-1"
+    model_name: str  # e.g., "gpt-image-2.5-flare"
     provider: str | None = None  # e.g., "openai", "azure"
     api_key: str | None = None
 

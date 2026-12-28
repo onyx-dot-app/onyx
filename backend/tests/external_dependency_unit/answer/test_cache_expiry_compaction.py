@@ -340,7 +340,7 @@ def test_compaction_skips_a_chat_whose_cache_entry_no_longer_applies(
         elif change == "deadline":
             overrides["deadline"] = int(time.time())
         if change == "model-switch":
-            model.model_name = "claude-sonnet-4-5"
+            model.model_name = "claude-sonnet-4-6"
         elif change == "provider-switch":
             model.model_configuration_id = 2
         elif change == "instructions":
