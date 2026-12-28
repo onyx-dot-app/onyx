@@ -1,7 +1,7 @@
 """add marketplace push webhook
 
 Revision ID: f1274dc03a55
-Revises: 0a34916268a7
+Revises: 6df789784adb
 Create Date: 2026-12-22 00:00:00.000000
 
 """
@@ -13,7 +13,7 @@ from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "f1274dc03a55"
-down_revision = "0a34916268a7"
+down_revision = "6df789784adb"
 branch_labels = None
 depends_on = None
 
