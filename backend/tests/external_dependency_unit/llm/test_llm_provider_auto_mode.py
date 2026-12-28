@@ -172,36 +172,39 @@ def test_sync_applies_releases_and_retirements_after_setup(
     assert str(provider.id) not in _sync_with_catalog(catalog)
 
 
+@pytest.mark.parametrize(
+    "role, is_enabled", [(ModelRole.CHAT, True), (ModelRole.CHAT_NAMING, False)]
+)
 def test_sync_removes_a_retired_default_after_the_default_moves(
-    db_session: Session, provider_name: str
+    db_session: Session, provider_name: str, role: ModelRole, is_enabled: bool
 ) -> None:
     provider = _create_provider(
         db_session,
         provider_name,
         LlmProviderNames.OPENAI,
         is_auto_mode=True,
-        models={"gpt-a": True, "gpt-old": True},
+        models={"gpt-a": True, "gpt-old": is_enabled},
     )
-    previous = fetch_role_model(db_session, ModelRole.CHAT)
+    previous = fetch_role_model(db_session, role)
     previous_default = (previous.llm_provider_id, previous.name) if previous else None
     try:
-        set_role_model(db_session, ModelRole.CHAT, provider.id, "gpt-old")
+        set_role_model(db_session, role, provider.id, "gpt-old")
         _sync_with_catalog(["gpt-a", "gpt-old"])
 
         _sync_with_catalog(["gpt-a"])
         assert _visibility(db_session, provider_name) == {
             "gpt-a": True,
-            "gpt-old": True,
+            "gpt-old": is_enabled,
         }
 
-        set_role_model(db_session, ModelRole.CHAT, provider.id, "gpt-a")
+        set_role_model(db_session, role, provider.id, "gpt-a")
         _sync_with_catalog(["gpt-a"])
         assert _visibility(db_session, provider_name) == {"gpt-a": True}
     finally:
         if previous_default:
-            set_role_model(db_session, ModelRole.CHAT, *previous_default)
+            set_role_model(db_session, role, *previous_default)
         else:
-            clear_role(db_session, ModelRole.CHAT)
+            clear_role(db_session, role)
 
 
 def test_sync_keeps_retired_models_of_a_custom_endpoint(

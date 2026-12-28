@@ -13,7 +13,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import LLMModelFlowType, ModelRole
 from onyx.db.llm import (
     fetch_auto_mode_providers,
-    fetch_enabled_model_names,
+    fetch_model_names_in_use,
     fetch_role_model,
     get_llm_provider_by_pk,
     set_enabled_models,
@@ -220,12 +220,12 @@ def _sync_catalog(
         retired_model_names=set() if _has_custom_endpoint(provider) else retired,
     )
     # Keep a model that only changed mode, so it is retired when the lab
-    # later removes it. Also keep a retired model that is still on, such as the
-    # chat default, so a later sync removes it once nothing protects it.
-    still_on = retired & fetch_enabled_model_names(db_session, provider.id)
+    # later removes it. Also keep a retired model that is still in use, such as
+    # the chat default, so a later sync removes it once nothing protects it.
+    still_in_use = retired & fetch_model_names_in_use(db_session, provider.id)
     kv_store.store(
         _seen_catalog_key(provider.id),
-        sorted((seen & available) | set(catalog) | still_on),
+        sorted((seen & available) | set(catalog) | still_in_use),
     )
     return changes
 

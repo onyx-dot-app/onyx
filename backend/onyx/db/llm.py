@@ -2145,12 +2145,22 @@ def fetch_auto_mode_providers(db_session: Session) -> list[LLMProviderModel]:
     return list(db_session.scalars(query).all())
 
 
-def fetch_enabled_model_names(db_session: Session, provider_id: int) -> set[str]:
+def fetch_model_names_in_use(db_session: Session, provider_id: int) -> set[str]:
+    """The provider's models that are enabled or hold a role. The model of a
+    task role, such as chat naming, can be disabled."""
     return set(
         db_session.scalars(
             select(ModelConfiguration.name).where(
                 ModelConfiguration.llm_provider_id == provider_id,
-                ModelConfiguration.is_enabled.is_(True),
+                or_(
+                    ModelConfiguration.is_enabled.is_(True),
+                    select(ModelRoleAssignment.role)
+                    .where(
+                        ModelRoleAssignment.model_configuration_id
+                        == ModelConfiguration.id
+                    )
+                    .exists(),
+                ),
             )
         ).all()
     )
