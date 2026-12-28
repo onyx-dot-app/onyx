@@ -141,9 +141,7 @@ export default function RequestyModal({
         });
       }}
     >
-      <RequestyModalInternals
-        existingLlmProvider={existingLlmProvider}
-      />
+      <RequestyModalInternals existingLlmProvider={existingLlmProvider} />
     </ModalWrapper>
   );
 }

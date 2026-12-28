@@ -6778,6 +6778,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/llm/requesty/available-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get Requesty Available Models
+         * @description Fetch chat models from Requesty. Both lists need no credentials; with a
+         *     key, Requesty returns only the models the organization allows.
+         */
+        post: operations["get_requesty_available_models"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/llm/portkey/available-models": {
         parameters: {
             query?: never;
@@ -23343,6 +23364,28 @@ export interface components {
             /** Plugins */
             plugins: components["schemas"]["RequestedPlugin"][];
         };
+        /** RequestyFinalModelResponse */
+        RequestyFinalModelResponse: {
+            /** Name */
+            name: string;
+            /** Display Name */
+            display_name: string;
+            /** Max Input Tokens */
+            max_input_tokens: number | null;
+            /** Supports Image Input */
+            supports_image_input: boolean;
+            /** Supports Reasoning */
+            supports_reasoning: boolean;
+        };
+        /** RequestyModelsRequest */
+        RequestyModelsRequest: {
+            /** Api Base */
+            api_base?: string | null;
+            /** Api Key */
+            api_key?: string | null;
+            /** Provider Id */
+            provider_id?: number | null;
+        };
         /** ResearchAgentStart */
         ResearchAgentStart: {
             /**
@@ -29864,6 +29907,8 @@ export type ReplayEnd = components['schemas']['ReplayEnd'];
 export type RequestInviteRequest = components['schemas']['RequestInviteRequest'];
 export type RequestedPlugin = components['schemas']['RequestedPlugin'];
 export type RequestedServer = components['schemas']['RequestedServer'];
+export type RequestyFinalModelResponse = components['schemas']['RequestyFinalModelResponse'];
+export type RequestyModelsRequest = components['schemas']['RequestyModelsRequest'];
 export type ResearchAgentStart = components['schemas']['ResearchAgentStart'];
 export type ResetConnectionResponse = components['schemas']['ResetConnectionResponse'];
 export type ResetUsageRequest = components['schemas']['ResetUsageRequest'];
@@ -41968,6 +42013,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OpenAICompatibleFinalModelResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_requesty_available_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestyModelsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestyFinalModelResponse"][];
                 };
             };
             /** @description Validation Error */
