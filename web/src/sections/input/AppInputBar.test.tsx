@@ -823,7 +823,7 @@ describe("edit a sent message in the composer", () => {
   });
 
   describe("while Up recalls a sent message", () => {
-    function startRecall() {
+    function openSentChat() {
       const sent: Message = {
         nodeId: 5,
         messageId: 5,
@@ -841,11 +841,30 @@ describe("edit a sent message in the composer", () => {
         messageTree: new Map([[5, sent]]),
       });
       store.setCurrentSession("recall-session");
+    }
+    function startRecall() {
+      openSentChat();
       return startEdit([]);
     }
     afterEach(() =>
       act(() => useChatSessionStore.getState().setCurrentSession(null))
     );
+
+    test("the text typed before Up stays when the user loads", async () => {
+      openSentChat();
+      mockUser = null;
+      const inputBarRef = createRef<AppInputBarHandle>();
+      const { rerender } = render(<Composer inputBarRef={inputBarRef} />);
+      const textbox = screen.getByRole("textbox");
+      await setupUser().type(textbox, "typed early");
+      act(() => inputBarRef.current?.recall("previous"));
+      expect(textbox).toHaveTextContent("recalled question");
+
+      mockUser = { id: "test-user", preferences: {} };
+      rerender(<Composer inputBarRef={inputBarRef} />);
+      act(() => inputBarRef.current?.recall("next"));
+      expect(textbox).toHaveTextContent("typed early");
+    });
 
     test("a paste makes the recalled text the draft", async () => {
       const { inputBarRef } = startRecall();

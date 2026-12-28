@@ -762,6 +762,7 @@ const AppInputBar = React.memo(function AppInputBar({
   );
   const composerHistory = useComposerHistory({
     scope: editorScope,
+    scopeBeforeUser,
     history: sentQuestions,
     composed,
     setMessage,

@@ -2021,6 +2021,8 @@ export interface ComposerHistoryEntry extends ComposedMessage {
 interface UseComposerHistoryOptions {
   /** The composer's chat; another chat starts from its newest message. */
   scope: string;
+  /** The same chat's scope before the user loads: recall goes on from it. */
+  scopeBeforeUser?: string;
   /** The chat's sent user messages, oldest first. */
   history: readonly ComposerHistoryEntry[];
   /** What the composer holds now. */
@@ -2043,6 +2045,7 @@ interface UseComposerHistoryOptions {
  */
 export function useComposerHistory({
   scope,
+  scopeBeforeUser,
   history,
   composed,
   setMessage,
@@ -2057,7 +2060,9 @@ export function useComposerHistory({
     newest,
     length: history.length,
   });
-  if (seen.scope !== scope) {
+  if (seen.scope !== scope && seen.scope === scopeBeforeUser) {
+    setSeen({ ...seen, scope });
+  } else if (seen.scope !== scope) {
     setSeen({ scope, newest, length: history.length });
     setIndex(null);
     setDraft(null);
