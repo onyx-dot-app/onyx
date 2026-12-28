@@ -73,8 +73,13 @@ def pools(monkeypatch: pytest.MonkeyPatch) -> list[httpcore.ConnectionPool]:
 
 @pytest.mark.parametrize("provider", ["openai_compatible", "openrouter"])
 def test_a_stream_that_its_reader_leaves_holds_no_pool_slot(
-    endless_stream_url: str, pools: list[httpcore.ConnectionPool], provider: str
+    endless_stream_url: str,
+    pools: list[httpcore.ConnectionPool],
+    provider: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # The setting comes from the database.
+    monkeypatch.setattr("onyx.llm.multi_llm._env_injection_enabled", lambda: False)
     llm = LitellmLLM(
         api_key="test-key",
         api_base=endless_stream_url,
