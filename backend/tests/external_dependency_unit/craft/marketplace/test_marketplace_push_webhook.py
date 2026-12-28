@@ -204,6 +204,17 @@ def test_replace_login_repairs_the_webhook(
     second = replace_login()
     assert second != first and list(fake_github.hooks) == [second]
 
+    # A GitHub error says nothing about the webhook, so no second one is made.
+    fake_github.hook_update_status = 502
+    assert replace_login() == second and list(fake_github.hooks) == [second]
+    fake_github.hook_update_status = 200
+
+    fake_github.renamed[OWNER, REPO] = (OWNER, "new-name")
+    monkeypatch.setattr(push_webhook, "WEB_DOMAIN", "https://newer.example.com")
+    assert replace_login() == second
+    url = fake_github.hooks[second]["config"]["url"]
+    assert url.startswith("https://newer.example.com/")
+
     # GitHub answers 404 to a login that is not an admin: the webhook stays.
     fake_github.hooks.clear()
     fake_github.hook_create_status = 404

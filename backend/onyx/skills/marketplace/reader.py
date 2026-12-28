@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 
 from pydantic import JsonValue
 
+from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.skills.bundle import (
     PLUGIN_MANIFEST_PATHS,
@@ -64,6 +65,11 @@ from onyx.utils.threadpool_concurrency import run_calls_in_parallel
 MARKETPLACE_MANIFEST_PATHS: Final = (
     ".claude-plugin/marketplace.json",
     ".agents/plugins/marketplace.json",
+)
+_RETRY_ERRORS: Final = (
+    OnyxErrorCode.RATE_LIMITED,
+    OnyxErrorCode.BAD_GATEWAY,
+    OnyxErrorCode.GATEWAY_TIMEOUT,
 )
 _MANIFEST_MAX_BYTES: Final = 1024 * 1024
 _ZIP_DATE_TIME: Final = (1980, 1, 1, 0, 0, 0)
@@ -510,13 +516,13 @@ def read_marketplace_archive(
 
 def _fetch_remote(
     adapter: GitHubMarketplaceAdapter, source: GitHubRepoSource
-) -> RepositoryArchive | str:
+) -> RepositoryArchive | OnyxError:
     """The files of one remote repository, or why Onyx could not read them.
     Runs on a fetch worker."""
     try:
         return adapter.fetch_remote(source)
     except OnyxError as exc:
-        return f"{source.owner}/{source.repo}: {exc.detail}"
+        return exc
 
 
 def build_entries(
@@ -647,9 +653,13 @@ def build_entries(
                 yield (
                     admit(
                         BlockedPlugin(
-                            entry_key=remote.entry_key, path=None, reason=files
+                            entry_key=remote.entry_key,
+                            path=None,
+                            reason=f"{remote.source.owner}/{remote.source.repo}: "
+                            f"{files.detail}",
+                            retry=files.error_code in _RETRY_ERRORS,
                         )
-                        if isinstance(files, str)
+                        if isinstance(files, OnyxError)
                         else build_entry_bundle(
                             files,
                             remote.source.path or "",

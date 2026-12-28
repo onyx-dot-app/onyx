@@ -1620,7 +1620,8 @@ publishes.
     its workspace), then the signature, and syncs only a `push` to the
     marketplace's ref (`backend/onyx/skills/marketplace/push_webhook.py`). The route saves
     `webhook_pushed_at` before it queues the run. A run that applies
-    everything clears the push it started with; the hourly check treats a
+    everything clears the push it started with, unless GitHub did not answer
+    for a remote entry; the hourly check treats a
     marketplace with a push left as due, so a failed sync, a dead worker or a
     lost task retries. A run reads the column again after it releases the lock
     and queues a `full` run for a newer push, because the push's own task can

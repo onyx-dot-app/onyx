@@ -115,6 +115,8 @@ class BlockedPlugin(BaseModel):
     path: str | None
     reason: str
     reason_code: MarketplaceReasonCode | None = None
+    # GitHub could not answer now, so a later sync can read the entry.
+    retry: bool = False
 
 
 class UnsupportedPlugin(BaseModel):
@@ -227,6 +229,8 @@ class MarketplaceSyncResult(BaseModel):
     cleanup_file_ids: list[str] = []
     # The sync deferred entries after it built or fetched at least one.
     more_to_store: bool = False
+    # GitHub could not answer now for at least one entry.
+    retry: bool = False
 
 
 class ReadBudget(BaseModel):

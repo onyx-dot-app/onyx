@@ -304,7 +304,15 @@ def sync_marketplace(
     # Only built or fetched entries count as read; a run that read none would
     # repeat itself.
     to_read = sum(isinstance(entry, LocalPlugin | RemotePlugin) for entry in pending)
-    return result.model_copy(update={"more_to_store": 0 < deferred < to_read})
+    return result.model_copy(
+        update={
+            "more_to_store": 0 < deferred < to_read,
+            "retry": any(
+                isinstance(entry, BlockedPlugin) and entry.retry
+                for entry in resolved.values()
+            ),
+        }
+    )
 
 
 def _lock_name(marketplace_id: UUID) -> str:
@@ -360,13 +368,15 @@ def _sync_once(
 ) -> bool:
     """Runs one sync. True when it deferred entries after it read some, so
     the next sync reads on. A sync that applied everything settles the push
-    that came before it."""
+    that came before it. One that GitHub did not answer for some entries does
+    not, so the timed check syncs again."""
     try:
         result = sync_marketplace(marketplace_id, lock, full=full)
         if (
             pushed_at is not None
             and result.status == MarketplaceSyncStatus.APPLIED
             and not result.more_to_store
+            and not result.retry
         ):
             with get_session_with_current_tenant() as db_session:
                 clear_marketplace_push__no_commit(marketplace_id, pushed_at, db_session)

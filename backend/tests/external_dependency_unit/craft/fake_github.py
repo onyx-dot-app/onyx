@@ -60,7 +60,10 @@ class FakeGitHub:
         # refuses a new one, as GitHub does for a login that is not an admin.
         self.hooks: dict[int, dict[str, Any]] = {}
         self.hook_create_status = 201
+        self.hook_update_status = 200
         self.hook_count = 0
+        # Hook calls to a renamed repository redirect to its new name.
+        self.renamed: dict[tuple[str, str], tuple[str, str]] = {}
         self.pinged: list[int] = []
         # Anonymous commit answers by ref, as GitHub's cache gives them for up
         # to a minute after a push.
@@ -212,6 +215,12 @@ class FakeGitHub:
             return self._response(401)
         _, owner, repo, _, *hook = urlparse(url).path.strip("/").split("/")
         with self._lock:
+            if (owner, repo) in self.renamed:
+                new_owner, new_repo = self.renamed[owner, repo]
+                location = url.replace(f"/{owner}/{repo}/", f"/{new_owner}/{new_repo}/")
+                return self._response(307, headers={"Location": location})
+            if self.hook_update_status != 200 and method == "PATCH":
+                return self._response(self.hook_update_status)
             if method == "DELETE" and hook:
                 found = self.hooks.pop(int(hook[0]), None) is not None
                 return self._response(204 if found else 404)

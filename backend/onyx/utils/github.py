@@ -520,9 +520,10 @@ def _hook_request(
 ) -> requests.Response | None:
     """One repository hooks API call, or None when GitHub cannot be reached."""
     repository = f"{quote(source.owner, safe='')}/{quote(source.repo, safe='')}"
-    try:
+
+    def send(url: str) -> requests.Response:
         return ssrf_safe_request(
-            f"{GITHUB_API_BASE_URL}/repos/{repository}/hooks{path}",
+            url,
             headers={
                 "Accept": "application/vnd.github+json",
                 "Authorization": authorization_header,
@@ -531,6 +532,16 @@ def _hook_request(
             method=method,
             json=body,
         )
+
+    try:
+        response = send(f"{GITHUB_API_BASE_URL}/repos/{repository}/hooks{path}")
+        # A renamed repository redirects to its API URL by id.
+        renamed_url = response.headers.get("Location", "")
+        if response.status_code == 307 and renamed_url.startswith(
+            f"{GITHUB_API_BASE_URL}/"
+        ):
+            response = send(renamed_url)
+        return response
     except (SSRFException, requests.RequestException) as exc:
         logger.warning("GitHub hook %s on %s failed: %s", method, repository, exc)
         return None
@@ -556,8 +567,9 @@ def save_github_push_hook(
             f"/{hook_id}",
             {"active": True, "config": config},
         )
-        if response is not None and response.status_code == 200:
-            return hook_id
+        if response is None or response.status_code != 404:
+            updated = response is not None and response.status_code == 200
+            return hook_id if updated else None
     body: JsonValue = {"name": "web", "events": ["push"], "config": config}
     response = _hook_request("POST", source, authorization_header, body=body)
     if response is None or response.status_code != 201:

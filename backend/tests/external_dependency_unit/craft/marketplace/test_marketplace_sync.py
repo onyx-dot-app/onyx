@@ -21,6 +21,7 @@ from onyx.db.marketplace import MARKETPLACE_CHANGED_DURING_SYNC, CurrentSyncedPl
 from onyx.db.models import PluginSkill, PluginVersion, User, UserIntegrationPreference
 from onyx.db.plugin import lock_plugin
 from onyx.db.skill import delete_skill, list_chat_skills, skill_user_states
+from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
 from onyx.integrations.connection_models import ConnectionSecret
 from onyx.skills.ingest import delete_bundle_blob
@@ -1009,7 +1010,7 @@ def test_a_batch_downloads_with_no_earlier_archive_in_memory(
 
     def counting_fetch(
         adapter: GitHubMarketplaceAdapter, source: GitHubRepoSource
-    ) -> RepositoryArchive | str:
+    ) -> RepositoryArchive | OnyxError:
         if source.repo == "two":
             gc.collect()
             live_at_second_fetch.append(

@@ -216,6 +216,28 @@ def test_a_push_waits_until_a_sync_applies_it(
     assert set(synced_plugins(db_session, marketplace.id)) == {"alpha", "beta"}
     assert not due()
 
+    # GitHub limits one remote repository: the rest applies, the push stays.
+    remote = {"source": "github", "repo": "acme/remote"}
+    files = plugin_files("alpha")
+    files[CLAUDE] = catalog_with(
+        [
+            {"name": "alpha", "source": "./plugins/alpha"},
+            {"name": "gamma", "source": remote},
+        ]
+    )
+    fake_github.push(OWNER, REPO, files)
+    fake_github.push("acme", "remote", {"skills/gamma/SKILL.md": skill_md("gamma")})
+    reload(db_session, marketplace).webhook_pushed_at = datetime.now(timezone.utc)
+    db_session.commit()
+    fake_github.scripted["acme/remote"] = [(429, {})] * 2
+    sync.run_marketplace_sync(marketplace.id, full=True)
+    assert set(synced_plugins(db_session, marketplace.id)) == {"alpha"}
+    assert due()
+    fake_github.scripted.clear()
+    sync.run_marketplace_sync(marketplace.id, full=True)
+    assert set(synced_plugins(db_session, marketplace.id)) == {"alpha", "gamma"}
+    assert not due()
+
 
 def test_syncing_flag_lives_as_long_as_the_lock_lease(
     db_session: Session,
