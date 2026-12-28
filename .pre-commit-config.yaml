@@ -6,6 +6,10 @@ default_install_hook_types:
 # Vendored upstream skills (.agents/skills/sync-vendored-skills.sh) are copied
 # verbatim, so our linters do not apply to them.
 exclude: ^\.agents/skills/greptile/
+# prek runs the hooks that share a `priority` at the same time. Every hook that
+# only reads the tree has priority 1000. A hook that writes a tracked file or
+# installs packages has no priority, so it runs alone and before them, in the
+# order below.
 repos:
   - repo: https://github.com/astral-sh/uv-pre-commit
     rev: b9d5257d60a86c20fd9a3919d548e08ba5ab905b # frozen: 0.13.8
@@ -93,6 +97,7 @@ repos:
   - repo: local
     hooks:
       - id: check-getattr
+        priority: 1000
         name: Check getattr
         language: system
         entry: uv run --no-active
@@ -105,6 +110,7 @@ repos:
         pass_filenames: true
         files: ^backend/.*\.py$
       - id: check-lazy-imports
+        priority: 1000
         name: Check lazy imports
         language: system
         entry: uv run --no-active
@@ -144,6 +150,7 @@ repos:
             |cli/internal/deploy/deployfiles/embedded/.+
           )$
       - id: ty
+        priority: 1000
         name: ty
         language: system
         entry: uv run --no-active
@@ -187,6 +194,7 @@ repos:
         pass_filenames: true
         files: \.tf$
       - id: terraform-public-safe
+        priority: 1000
         name: terraform public-safe values
         language: system
         entry: uv run --no-active
@@ -198,6 +206,7 @@ repos:
         pass_filenames: true
         files: ^deployment/terraform/.*\.tf$
       - id: typescript-check
+        priority: 1000
         name: TypeScript type check and coverage
         language: system
         entry: uv run --no-active
@@ -208,6 +217,7 @@ repos:
         pass_filenames: false
         files: ^web/(.*\.(ts|tsx)|src/i18n/messages/.*\.json|package\.json|bun\.lock|tsconfig.*\.json|\.type-coverage-baseline\.yaml)$
       - id: zizmor
+        priority: 1000
         name: zizmor
         language: system
         entry: uv run --no-active
@@ -223,10 +233,12 @@ repos:
     rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # frozen: v6.0.0
     hooks:
       - id: check-added-large-files
+        priority: 1000
         name: Check for added large files
         args: ["--maxkb=1500"]
         exclude: ^web/lib/shared/src/api/openapi\.ts$
       - id: check-yaml
+        priority: 1000
         name: Check YAML
         # --unsafe relaxes check-yaml to syntax-only, so it accepts the
         # non-standard YAML this repo uses on purpose: custom tags
@@ -240,12 +252,14 @@ repos:
     rev: a443f344ff32813837fa49f7aa6cbc478d770e62 # frozen: v1.7.9
     hooks:
       - id: actionlint
+        priority: 1000
         files: (^|/)\.github/workflows/.+\.ya?ml$
 
   - repo: https://github.com/shellcheck-py/shellcheck-py
     rev: 745eface02aef23e168a8afb6b5737818efbea95 # frozen: v0.11.0.1
     hooks:
       - id: shellcheck
+        priority: 1000
         exclude: >-
           (?x)^(
             deployment/docker_compose/init-letsencrypt\.sh
@@ -255,6 +269,7 @@ repos:
     rev: 114493f9b3e7257d29e4130f2b4a4aadefbb6845 # frozen: v2.14.0
     hooks:
       - id: golangci-lint
+        priority: 1000
         language_version: "1.27.5"
         entry: bash -c "find . -name go.mod -not -path './.venv/*' -print0 | xargs -0 -I{} bash -c 'cd \"$(dirname {})\" && golangci-lint run ./...'"
 
@@ -262,6 +277,7 @@ repos:
     rev: 7d94620933e79b8acaa0cd9e60e9864b07673d86 # frozen: v0.1.11
     hooks:
       - id: ripsecrets
+        priority: 1000
         args:
           - --strict-ignore
           # ripsecrets joins every pattern into one regex and runs it over the
@@ -301,6 +317,7 @@ repos:
   - repo: local
     hooks:
       - id: helm-release
+        priority: 1000
         name: Helm chart version and release descriptions
         language: python
         entry: python tools/helm/check_release.py
@@ -310,6 +327,7 @@ repos:
         always_run: true
         stages: [pre-commit]
       - id: pr-workflow-concurrency
+        priority: 1000
         name: PR workflows keep their newest run
         language: python
         entry: python .github/scripts/check_pr_workflow_concurrency.py
@@ -318,6 +336,7 @@ repos:
         stages: [pre-commit]
         files: ^\.github/(workflows/.+\.ya?ml|scripts/check_pr_workflow_concurrency\.py)$
       - id: workflow-credentials
+        priority: 1000
         name: Workflow jobs use the right environment and cache for credentials
         language: python
         entry: python .github/scripts/check_workflow_credentials.py
@@ -326,6 +345,7 @@ repos:
         stages: [pre-commit]
         files: ^\.github/((workflows/.+|actions/.+/action)\.ya?ml|scripts/check_workflow_credentials\.py)$
       - id: cancel-superseded-runs-tests
+        priority: 1000
         name: cancel_superseded_runs tests
         language: system
         entry: python3 -m unittest discover -s .github/scripts -p test_cancel_superseded_runs.py
@@ -341,6 +361,7 @@ repos:
         stages: [pre-commit]
         files: ^(microvm/proto/(hostagent|sandboxd)/v1/[^/]+\.proto|backend/onyx/microvm/generated/.*)$
       - id: i18n-copy-changes
+        priority: 1000
         name: translation updates for English copy changes
         language: system
         entry: python3 tools/i18n/check_copy_changes.py
@@ -351,6 +372,7 @@ repos:
       # duplicated in tools/requirements/build-constraints.in. Catch a mismatch
       # here rather than as an unsatisfiable resolution when a release builds wheels.
       - id: build-constraints-drift
+        priority: 1000
         name: build constraints drift
         description: "Check build-constraints.in matches every project's build requirements"
         language: system
@@ -363,6 +385,7 @@ repos:
             |tools/requirements/build-constraints\.in
           )$
       - id: migration-determinism
+        priority: 1000
         name: migration rows are deterministic
         description: "Fail a new tenant-chain revision that seeds rows with run-dependent values"
         language: system
@@ -371,6 +394,7 @@ repos:
         stages: [pre-commit]
         files: ^backend/alembic/versions/.*\.py$
       - id: migration-design
+        priority: 1000
         name: new migrations follow safe DDL patterns
         language: system
         entry: python3 backend/lint/check_migration_design.py
@@ -380,6 +404,7 @@ repos:
         stages: [pre-commit]
         files: ^backend/alembic(_tenants)?/versions/.*\.py$
       - id: migration-drops
+        priority: 1000
         name: ship compatible code before removing tables or columns
         language: system
         entry: python3 -m backend.lint.migration_drops
@@ -387,6 +412,7 @@ repos:
         stages: [pre-commit]
         files: ^backend/alembic(_tenants)?/(versions|pending)/.*\.py$
       - id: celery-task-expires
+        priority: 1000
         name: celery tasks are enqueued with an expiration
         description: "Fail a task send or beat schedule entry that has no expires"
         language: system
@@ -395,6 +421,7 @@ repos:
         stages: [pre-commit]
         files: ^backend/(onyx|ee|scripts)/.*\.py$
       - id: sql-table-names
+        priority: 1000
         name: SQL names tenant tables through ORM objects
         description: "Fail when runtime SQL names a tenant table or sequence as text"
         language: system
@@ -403,6 +430,7 @@ repos:
         stages: [pre-commit]
         files: ^backend/(onyx|ee|shared_configs|model_server|scripts)/.*\.py$
       - id: celery-task-allowlist
+        priority: 1000
         name: celery tasks and beat entries are on the approved list
         description: "Fail a Celery task or beat entry that is not on backend/lint/celery_task_allowlist.txt"
         language: system
@@ -412,6 +440,7 @@ repos:
         always_run: true
         stages: [pre-commit]
       - id: celery-queue-consumers
+        priority: 1000
         name: every Celery queue has exactly one worker
         description: "Fail when a queue is not in exactly one worker of CELERY_WORKER_QUEUES, a Helm -Q list differs from it, or a launcher passes -Q"
         language: system
@@ -421,6 +450,7 @@ repos:
         always_run: true
         stages: [pre-commit]
       - id: no-http-exception
+        priority: 1000
         name: OnyxError, not HTTPException
         description: "Fail when a backend file gains an HTTPException or a fastapi/starlette status constant"
         language: system
@@ -430,6 +460,7 @@ repos:
         always_run: true
         stages: [pre-commit]
       - id: test-flakes
+        priority: 1000
         name: ratchet sleeps and unexplained skips in Python tests
         language: python
         entry: python -m backend.lint.check_test_flakes
@@ -438,6 +469,7 @@ repos:
         stages: [pre-commit]
       # Runs on every commit: a CI change can also drop a test file.
       - id: test-files-run
+        priority: 1000
         name: every test file runs in CI
         description: "Fail when no runner in backend/lint/test_runners.toml selects a tracked test file"
         language: python
@@ -449,6 +481,7 @@ repos:
       # the same commit. Regenerate the baseline with
       # `check_no_response_model.py --write-baseline`.
       - id: no-response-model
+        priority: 1000
         name: no response_model on FastAPI routes
         description: "Fail a FastAPI route that sets response_model= instead of a return annotation"
         language: system
@@ -459,6 +492,7 @@ repos:
       # Lower the baseline with `check_no_direct_redis.py --write-baseline`.
       # Runs on every commit so the deletion of a baseline file fails in the same PR.
       - id: no-direct-redis
+        priority: 1000
         name: no direct Redis
         description: "Fail on a new direct use of Redis in application code; use CacheBackend"
         language: system
@@ -467,6 +501,7 @@ repos:
         always_run: true
         stages: [pre-commit]
       - id: db-ops-outside-db
+        priority: 1000
         name: db operations stay in the db directories
         description: "Fail when a file outside backend/onyx/db and backend/ee/onyx/db gains a database operation"
         language: system
@@ -476,6 +511,7 @@ repos:
         always_run: true
         stages: [pre-commit]
       - id: no-lightweight-tables
+        priority: 1000
         name: no lightweight table() without a schema
         description: "Fail when backend code builds a sqlalchemy table() that tenant schema translation cannot rewrite"
         language: system
@@ -486,6 +522,7 @@ repos:
       # Lower the baseline with `check_no_permission_assignment.py --write-baseline`.
       # Runs on every commit so the deletion of a baseline file fails in the same PR.
       - id: no-permission-assignment
+        priority: 1000
         name: user permissions are not set by hand
         description: "Fail when code sets User.effective_permissions or User.is_group_manager, which are computed"
         language: system
@@ -496,6 +533,7 @@ repos:
       # Lower the baseline with `check_user_load_permissions.py --write-baseline`.
       # Runs on every commit so the deletion of a baseline file fails in the same PR.
       - id: user-load-permissions
+        priority: 1000
         name: User row loads decide about permissions
         description: "Fail when backend code loads User rows without SKIP_USER_PERMISSIONS or a needed marker"
         language: system
@@ -504,6 +542,7 @@ repos:
         always_run: true
         stages: [pre-commit]
       - id: import-boundaries
+        priority: 1000
         name: backend import boundaries
         description: "Fail on an import that crosses a boundary in backend/lint/import_boundaries.toml"
         language: system
@@ -516,6 +555,7 @@ repos:
       # Runs on every commit so a rename or deletion of a file the map cites
       # fails in the same PR.
       - id: feature-map-integrity
+        priority: 1000
         name: feature map integrity
         description: "Fail when the feature map is malformed or cites a repo path that does not exist"
         language: system
@@ -524,6 +564,7 @@ repos:
         always_run: true
         stages: [pre-commit]
       - id: env-drift-baseline
+        priority: 1000
         name: env drift baseline
         description: "Fail on new undocumented operator-facing env vars (drift gate)"
         language: system
@@ -623,6 +664,8 @@ repos:
         types_or: [html, css, javascript, ts, tsx]
 
       - id: oxlint
+
+        priority: 1000
         name: oxlint
         entry: bash -c 'cd web && bun run oxlint'
         language: system
@@ -634,6 +677,7 @@ repos:
       # uses the stable typescript@7 release; the widget hooks below still use
       # tsgo from @typescript/native-preview in the root workspace.
       - id: widget-typescript-check
+        priority: 1000
         name: widget TypeScript type check
         entry: bash -c 'cd widget && bun run tsgo --noEmit && bun run tsgo --noEmit -p tsconfig.test.json'
         language: system
@@ -641,6 +685,8 @@ repos:
         files: ^(bun\.lock|widget/(.*\.(ts|tsx)|package\.json|tsconfig(\.test)?\.json))$
 
       - id: examples-widget-typescript-check
+
+        priority: 1000
         name: examples/widget TypeScript type check
         entry: bash -c 'cd examples/widget && bun run tsgo --noEmit'
         language: system
@@ -648,6 +694,8 @@ repos:
         files: ^(bun\.lock|examples/widget/(.*\.(ts|tsx)|package\.json|tsconfig\.json))$
 
       - id: shared-typescript-check
+
+        priority: 1000
         name: shared TypeScript type check
         entry: bash -c 'cd web/lib/shared && bun run typecheck'
         language: system
@@ -734,6 +782,8 @@ repos:
         files: ^documentation/.*\.mdx$
 
       - id: docs-connector-grid
+
+        priority: 1000
         name: documentation connector grid is current
         language: system
         entry: uv run --no-active
