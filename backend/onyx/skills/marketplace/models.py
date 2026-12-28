@@ -185,6 +185,8 @@ class MarketplaceEntryResult(BaseModel):
     reason: str | None = None
     reason_code: MarketplaceReasonCode | None = None
     unused_parts: list[PluginUnusedPart] = []
+    # Stored, so a run that keeps this result unread still knows it.
+    retry: bool = False
 
     @classmethod
     def from_stored(cls, item: dict[str, object]) -> Self:

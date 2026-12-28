@@ -228,6 +228,7 @@ def test_blocked_entry_keeps_its_plugin(
             "reason": result_reason(reload(db_session, marketplace).last_sync_result),
             "reason_code": None,
             "unused_parts": [],
+            "retry": False,
         }
     ]
 

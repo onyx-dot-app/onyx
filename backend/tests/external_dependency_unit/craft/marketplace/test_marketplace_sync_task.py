@@ -612,10 +612,14 @@ def test_a_chain_of_limited_syncs_ends_as_one_sync_without_limits(
         return real_sync(marketplace_id, lock, full=full)
 
     monkeypatch.setattr(sync, "sync_marketplace", recording_sync)
+    reload(db_session, limited).webhook_pushed_at = datetime.now(timezone.utc)
+    db_session.commit()
 
     sync.run_marketplace_sync(limited.id, full=True)
 
     assert len(runs) > 1
+    # The last run of the chain settles the push.
+    assert reload(db_session, limited).webhook_pushed_at is None
     assert runs == [True] + [False] * (len(runs) - 1)
     assert _synced_state(db_session, limited.id) == _synced_state(
         db_session, unlimited.id
