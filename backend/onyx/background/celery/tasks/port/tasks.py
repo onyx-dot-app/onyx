@@ -8,6 +8,10 @@ per-batch cursor so a crash or stall resumes rather than restarts.
 then creates + enqueues a fresh PortAttempt for every in-scope cc_pair of a
 use_port_flow FUTURE with pending work (a FAILED attempt resumes its cursor;
 SUCCESS/CANCELED are left alone).
+
+`start_next_user_file_port` runs after each user-file unit: a copied user starts the
+next user that has no attempt yet, so the units do not wait for the tick. Retries and
+lost tasks stay with `check_for_port`, which also restarts a chain that stopped.
 """
 
 import logging
@@ -33,6 +37,7 @@ from onyx.configs.app_configs import (
 )
 from onyx.configs.constants import (
     CELERY_GENERIC_BEAT_LOCK_TIMEOUT,
+    CHECK_FOR_INDEXING_EXPIRES_SECONDS,
     OnyxCeleryPriority,
     OnyxCeleryQueues,
     OnyxCeleryTask,
@@ -50,6 +55,7 @@ from onyx.db.document import (
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     ConnectorCredentialPairStatus,
+    IndexModelStatus,
     PortAttemptStatus,
     SwitchoverType,
 )
@@ -59,12 +65,14 @@ from onyx.db.port_attempt import (
     commit_port_cursor,
     count_active_port_attempts,
     count_consecutive_failed_port_attempts_no_progress,
-    create_port_attempt,
+    create_port_attempt_below_cap,
     fail_unstarted_port_attempt,
     get_active_port_attempt,
     get_latest_port_attempt,
     get_port_attempt,
     get_stale_in_progress_port_attempts,
+    has_active_port_attempts,
+    lock_port_scope__no_commit,
     mark_port_in_progress,
     mark_port_terminal,
     pause_port_attempt,
@@ -89,6 +97,7 @@ from onyx.db.user_file import (
     filter_existing_user_file_ids,
     get_max_user_file_id_for_user,
     get_user_file_ids_for_user_batch,
+    get_user_id_without_port_attempt,
     user_file_port_scope_active,
 )
 from onyx.document_index.opensearch.port_copy import PortCopier
@@ -97,6 +106,8 @@ from onyx.document_index.opensearch.pre_swap_warmup import (
     warm_index_before_swap,
 )
 from onyx.redis.redis_pool import get_redis_client
+from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
+from shared_configs.configs import MULTI_TENANT
 
 _PORT_SOFT_TIME_LIMIT = 60 * 30  # 30 minutes
 _PORT_TIME_LIMIT = _PORT_SOFT_TIME_LIMIT + 60
@@ -558,11 +569,90 @@ def run_user_file_port_attempt_task(
     self: Task,
     *,
     port_attempt_id: int,
-    tenant_id: str,  # noqa: ARG001  # consumed by TenantAwareTask wrapper
+    tenant_id: str,
 ) -> None:
     run_port_attempt(
         port_attempt_id=port_attempt_id,
         celery_task_id=self.request.id,
+    )
+    try:
+        start_next_user_file_port(self.app, port_attempt_id, tenant_id)
+    except Exception:
+        task_logger.exception(
+            "Could not start the port after PortAttempt %s; check_for_port continues",
+            port_attempt_id,
+        )
+
+
+def _tenant_background_work_paused(tenant_id: str) -> bool:
+    """The cloud beat does not send check_for_port for these tenants."""
+    return MULTI_TENANT and any(
+        fetch_ee_implementation_or_noop(
+            "onyx.server.tenants.product_gating", check, False
+        )(tenant_id)
+        for check in ("is_tenant_gated", "is_tenant_read_only")
+    )
+
+
+def start_next_user_file_port(
+    celery_app: Celery, port_attempt_id: int, tenant_id: str
+) -> None:
+    """After a copied user, start one user that has no attempt yet. When none is left
+    and no other port runs, ask for the check that swaps the index.
+
+    Only a SUCCESS continues. After any other end the tick decides, so a provider that
+    refuses calls gets one unit for each tick."""
+    if _tenant_background_work_paused(tenant_id):
+        return
+    with get_session_with_current_tenant() as db_session:
+        finished = get_port_attempt(db_session, port_attempt_id)
+        if finished is None or finished.status != PortAttemptStatus.SUCCESS:
+            return
+        search_settings_id = finished.search_settings_id
+        secondary = get_secondary_search_settings(db_session)
+        if search_settings_id != port_target_settings_id(
+            get_current_search_settings(db_session), secondary
+        ):
+            return
+
+        lock_port_scope__no_commit(db_session, "user_file")
+        user_id = get_user_id_without_port_attempt(db_session, search_settings_id)
+        if user_id is not None:
+            attempt = create_port_attempt_below_cap(
+                db_session,
+                None,
+                search_settings_id,
+                port_user_id=user_id,
+                previous_attempt_id=None,
+                resume_from_doc_id=None,
+                up_to_doc_id=get_max_user_file_id_for_user(db_session, user_id),
+                cap=MAX_CONCURRENT_USER_FILE_PORT_ATTEMPTS,
+            )
+            if attempt is not None:
+                # HIGH, as the uploads on this worker: the queues of one priority take
+                # turns, so chains of many tenants cannot hold uploads off.
+                _enqueue_or_fail_port_attempt(
+                    db_session,
+                    celery_app,
+                    attempt.id,
+                    tenant_id,
+                    "user_file",
+                    priority=OnyxCeleryPriority.HIGH,
+                )
+            return
+
+        # An INSTANT change is already live, so nothing waits for the swap check.
+        if (
+            secondary is None
+            or secondary.status != IndexModelStatus.FUTURE
+            or has_active_port_attempts(db_session, search_settings_id)
+        ):
+            return
+    celery_app.send_task(
+        OnyxCeleryTask.CHECK_FOR_INDEXING,
+        kwargs={"tenant_id": tenant_id},
+        priority=OnyxCeleryPriority.HIGH,
+        expires=CHECK_FOR_INDEXING_EXPIRES_SECONDS,
     )
 
 
@@ -664,6 +754,7 @@ def _enqueue_run_port_attempt(
     port_attempt_id: int,
     tenant_id: str,
     scope: PortScope = "connector",
+    priority: OnyxCeleryPriority = OnyxCeleryPriority.HIGHEST,
 ) -> None:
     """Enqueue a port task on the scope's queue. The TTL means a task not consumed
     within BEAT_EXPIRES_DEFAULT is dropped; check_for_port re-issues it next tick.
@@ -682,9 +773,35 @@ def _enqueue_run_port_attempt(
         task_name,
         kwargs={"port_attempt_id": port_attempt_id, "tenant_id": tenant_id},
         queue=queue,
-        priority=OnyxCeleryPriority.HIGHEST,
+        priority=priority,
         expires=BEAT_EXPIRES_DEFAULT,
     )
+
+
+def _enqueue_or_fail_port_attempt(
+    db_session: Session,
+    celery_app: Celery,
+    port_attempt_id: int,
+    tenant_id: str,
+    scope: PortScope,
+    priority: OnyxCeleryPriority = OnyxCeleryPriority.HIGHEST,
+) -> bool:
+    try:
+        _enqueue_run_port_attempt(
+            celery_app, port_attempt_id, tenant_id, scope, priority
+        )
+    except Exception:
+        # Row is committed; on enqueue failure mark it FAILED so the next tick
+        # recreates it (else an orphaned NOT_STARTED sticks).
+        task_logger.exception("Enqueue failed; failing PortAttempt %s", port_attempt_id)
+        mark_port_terminal(
+            db_session,
+            port_attempt_id,
+            PortAttemptStatus.FAILED,
+            error_msg="enqueue failed",
+        )
+        return False
+    return True
 
 
 def _resolve_port_target_settings(db_session: Session) -> SearchSettings | None:
@@ -826,13 +943,15 @@ def _schedule_scope_attempts(
             resume_cursor = None
             up_to_doc_id = get_max_document_id_for_cc_pair(db_session, cc_pair_id)
         try:
-            attempt = create_port_attempt(
+            attempt = create_port_attempt_below_cap(
                 db_session,
                 cc_pair_id,
                 search_settings_id,
+                port_user_id=port_user_id,
+                previous_attempt_id=latest.id if latest is not None else None,
                 resume_from_doc_id=resume_cursor,
                 up_to_doc_id=up_to_doc_id,
-                port_user_id=port_user_id,
+                cap=cap,
             )
         except Exception:
             # One entity's failure (unique-index race, transient DB error) must not abort
@@ -844,20 +963,13 @@ def _schedule_scope_attempts(
                 port_user_id,
             )
             continue
-        try:
-            _enqueue_run_port_attempt(celery_app, attempt.id, tenant_id, scope)
-        except Exception:
-            # Row is committed; on enqueue failure mark it FAILED so the next tick
-            # recreates it (else an orphaned NOT_STARTED sticks).
-            task_logger.exception(
-                "check_for_port: enqueue failed; failing PortAttempt %s", attempt.id
-            )
-            mark_port_terminal(
-                db_session,
-                attempt.id,
-                PortAttemptStatus.FAILED,
-                error_msg="enqueue failed",
-            )
+        if attempt is None:
+            # A finished unit started this one or took the last slot.
+            at_cap += 1
+            continue
+        if not _enqueue_or_fail_port_attempt(
+            db_session, celery_app, attempt.id, tenant_id, scope
+        ):
             continue
         created_new += 1
         active_attempts += 1

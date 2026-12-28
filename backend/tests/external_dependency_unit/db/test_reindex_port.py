@@ -1472,7 +1472,7 @@ def test_check_for_port_fails_attempt_when_enqueue_raises(
 def test_check_for_port_survives_create_failure(
     db_session: Session, cc_pair_and_future: tuple[ConnectorCredentialPair, int]
 ) -> None:
-    """A create_port_attempt failure for one cc_pair is swallowed so the tick
+    """A failure to create an attempt for one cc_pair is swallowed so the tick
     completes (the next tick retries) rather than aborting every other cc_pair."""
     cc_pair, future_id = cc_pair_and_future
     future_ss = db_session.get(SearchSettings, future_id)
@@ -1493,7 +1493,9 @@ def test_check_for_port_survives_create_failure(
             lambda *_, **__: [cc_pair.id],
         ),
         patch.object(
-            port_task, "create_port_attempt", side_effect=RuntimeError("db blip")
+            port_task,
+            "create_port_attempt_below_cap",
+            side_effect=RuntimeError("db blip"),
         ),
     ):
         result = run_check_for_port(get_current_tenant_id(), celery_app)

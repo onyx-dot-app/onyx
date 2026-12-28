@@ -144,6 +144,8 @@ set_new_search_settings        server/manage/search_settings.py
   create FUTURE row (use_port_flow), mark PRESENT for reclaim, seed poll cursors
 check_for_port / run_port_attempt          tasks/port/tasks.py
   copy PRESENT chunks to FUTURE, re-embedded (indexing/port_reembed.py), create-only
+  a copied user starts the next user (start_next_user_file_port); connectors and
+  retries wait for the check_for_port tick
   all connector ports SUCCESS -> finalizing  db/port_attempt.py:reindex_finalizing
 check_and_perform_index_swap               db/swap_index.py, run by check_for_indexing
   INSTANT: swap at once, the port keeps filling the live index
