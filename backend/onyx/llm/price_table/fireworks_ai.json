@@ -265,6 +265,36 @@
       "temperature": true,
       "tool_call": true
     },
+    "accounts/fireworks/models/glm-5p4": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.26,
+        "input": 1.4,
+        "output": 4.4
+      },
+      "family": "glm",
+      "limit": {
+        "context": 1048573,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "GLM-5.4",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-11-23",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "accounts/fireworks/models/hy4-flash": {
       "attachment": true,
       "cost": {
@@ -291,6 +321,36 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-11-16",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "accounts/fireworks/models/hy4p1-flash": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.003,
+        "input": 0.07,
+        "output": 0.281
+      },
+      "family": "hy-flash",
+      "limit": {
+        "context": 524283,
+        "output": 65536
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Hy4.1 flash",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-24",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -771,7 +831,7 @@
       },
       "family": "qwen-max",
       "limit": {
-        "context": 262144,
+        "context": 1048573,
         "output": 262144
       },
       "modalities": {
@@ -837,6 +897,7 @@
           "text"
         ]
       },
+      "mode": "chat",
       "name": "Ultramarine 1 Flash",
       "open_weights": false,
       "reasoning": true,
@@ -882,7 +943,7 @@
       },
       "family": "deepseek-flash",
       "limit": {
-        "context": 1000000,
+        "context": 1048576,
         "output": 384000
       },
       "modalities": {
@@ -972,7 +1033,7 @@
       },
       "family": "deepseek-flash",
       "limit": {
-        "context": 1000000,
+        "context": 1048576,
         "output": 384000
       },
       "modalities": {
@@ -1002,7 +1063,7 @@
       },
       "family": "deepseek-flash",
       "limit": {
-        "context": 1000000,
+        "context": 1048576,
         "output": 384000
       },
       "modalities": {
@@ -1273,7 +1334,7 @@
       },
       "family": "deepseek-flash",
       "limit": {
-        "context": 1000000,
+        "context": 1048576,
         "output": 384000
       },
       "modalities": {
@@ -1509,9 +1570,9 @@
     "accounts/fireworks/routers/glm-5p3-flash-ultrafast": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.03,
-        "input": 0.15,
-        "output": 0.5
+        "cache_read": 0.075,
+        "input": 0.375,
+        "output": 1.25
       },
       "family": "glm-flash",
       "limit": {
@@ -1533,6 +1594,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-08-26",
+      "status": "beta",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -2247,6 +2309,7 @@
           "text"
         ]
       },
+      "mode": "chat",
       "name": "MiniMax-M3.1-Flash Spot",
       "open_weights": true,
       "reasoning": true,
@@ -2383,7 +2446,7 @@
       },
       "family": "qwen-max",
       "limit": {
-        "context": 262144,
+        "context": 1048573,
         "output": 262144
       },
       "modalities": {
