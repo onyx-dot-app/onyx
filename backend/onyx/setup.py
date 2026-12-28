@@ -323,7 +323,15 @@ def setup_postgres(db_session: Session) -> None:
         # Only for dev flows
         logger.notice("Setting up default OpenAI LLM for dev.")
 
+        model_names = get_openai_model_names()
         llm_model = GEN_AI_MODEL_VERSION or DEFAULT_OPENAI_MODEL
+        if llm_model not in model_names:
+            logger.warning(
+                "GEN_AI_MODEL_VERSION %s is not a model that OpenAI serves. Using %s.",
+                llm_model,
+                DEFAULT_OPENAI_MODEL,
+            )
+            llm_model = DEFAULT_OPENAI_MODEL
         provider_name = "DevEnvPresetOpenAI"
         existing = fetch_existing_llm_provider(
             name=provider_name, db_session=db_session
@@ -340,7 +348,7 @@ def setup_postgres(db_session: Session) -> None:
             groups=[],
             model_configurations=[
                 ModelConfigurationUpsertRequest(name=name, is_enabled=True)
-                for name in get_openai_model_names()
+                for name in model_names
             ],
             api_key_changed=True,
         )

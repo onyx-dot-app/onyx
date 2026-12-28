@@ -2145,6 +2145,17 @@ def fetch_auto_mode_providers(db_session: Session) -> list[LLMProviderModel]:
     return list(db_session.scalars(query).all())
 
 
+def fetch_enabled_model_names(db_session: Session, provider_id: int) -> set[str]:
+    return set(
+        db_session.scalars(
+            select(ModelConfiguration.name).where(
+                ModelConfiguration.llm_provider_id == provider_id,
+                ModelConfiguration.is_enabled.is_(True),
+            )
+        ).all()
+    )
+
+
 def set_enabled_models(
     db_session: Session, provider: LLMProviderModel, enabled_names: set[str]
 ) -> int:

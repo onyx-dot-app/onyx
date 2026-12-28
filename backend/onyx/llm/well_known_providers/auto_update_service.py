@@ -13,6 +13,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import LLMModelFlowType, ModelRole
 from onyx.db.llm import (
     fetch_auto_mode_providers,
+    fetch_enabled_model_names,
     fetch_role_model,
     get_llm_provider_by_pk,
     set_enabled_models,
@@ -23,6 +24,7 @@ from onyx.db.models import LLMProvider
 from onyx.key_value_store.factory import get_kv_store
 from onyx.key_value_store.interface import KvKeyNotFoundError
 from onyx.llm.constants import AUTO_UPDATE_PROVIDERS, LlmProviderNames
+from onyx.llm.custom_config_mapping import map_custom_config_to_model_kwargs
 from onyx.llm.playground_models import (
     is_offered_on_playground,
     playground_default_model,
@@ -170,6 +172,20 @@ def sync_auto_update_providers() -> dict[str, int]:
     return results
 
 
+def _has_custom_endpoint(provider: LLMProvider) -> bool:
+    # The custom config can supply the endpoint when ``api_base`` is unset.
+    return bool(
+        provider.api_base
+        or map_custom_config_to_model_kwargs(
+            model_provider=provider.provider,
+            custom_config=provider.custom_config,
+            api_key=None,
+            api_base=None,
+            validate=False,
+        ).model_kwargs.get("api_base")
+    )
+
+
 def _sync_catalog(
     db_session: Session,
     provider: LLMProvider,
@@ -195,16 +211,21 @@ def _sync_catalog(
     # The two lists come from separate reads, so a model in either one is
     # still available.
     available = listed | set(catalog)
+    retired = seen - available
     changes = sync_auto_mode_models(
         db_session=db_session,
         provider=provider,
         released_model_names=[name for name in catalog if name not in seen],
-        retired_model_names=seen - available,
+        # A custom endpoint can serve a model after its lab shuts it down.
+        retired_model_names=set() if _has_custom_endpoint(provider) else retired,
     )
     # Keep a model that only changed mode, so it is retired when the lab
-    # later removes it.
+    # later removes it. Also keep a retired model that is still on, such as the
+    # chat default, so a later sync removes it once nothing protects it.
+    still_on = retired & fetch_enabled_model_names(db_session, provider.id)
     kv_store.store(
-        _seen_catalog_key(provider.id), sorted((seen & available) | set(catalog))
+        _seen_catalog_key(provider.id),
+        sorted((seen & available) | set(catalog) | still_on),
     )
     return changes
 
