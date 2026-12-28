@@ -145,3 +145,15 @@ def test_adding_invitations_ignores_an_address_in_another_letter_case(
 
     assert count == 2
     assert store.data == {KV_USER_STORE_KEY: ["alice@example.com", "bob@example.com"]}
+
+
+def test_removing_an_address_that_is_not_invited_writes_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = FakeKvStore()
+    store.data[KV_USER_STORE_KEY] = ["alice@example.com"]
+    monkeypatch.setattr(invited_users, "get_kv_store", lambda: store)
+
+    assert invited_users.remove_user_from_invited_users("bob@example.com") == 1
+
+    assert store.writes == 0

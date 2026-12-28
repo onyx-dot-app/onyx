@@ -35,6 +35,11 @@ def _remove(key: str, email: str) -> int:
     """Removes the address in any letter case: the store keeps an address as
     it was typed, and admission ignores its case. Returns the length of the
     list."""
+    # Most callers clean up after an address that has no entry. They must not
+    # wait for the list's lock, or fail when only a write fails.
+    users = _load(key)
+    if email.lower() not in {user.lower() for user in users}:
+        return len(users)
 
     def change(stored: JSON_ro | None) -> JSON_ro:
         users = cast(list[str], stored or [])
