@@ -12389,6 +12389,20 @@
           "message": "このファイルは利用できません。"
         }
       },
+      "calculator": {
+        "scaleWarning": "ドルの金額が千倍または百万倍異なる可能性があるため、グラフを非表示にしました。",
+        "scaleHelp": "元の金額を確認し、ドルの金額を省略せずにもう一度質問してください。",
+        "csv": "CSV をダウンロード",
+        "zoomOut": "ズームをリセット",
+        "ofPrevious": "前の段階の {percent}",
+        "zoom": "グラフ上をドラッグして拡大",
+        "window": "{from} – {to} · 指標は全期間が対象です",
+        "table": "データを表示",
+        "chart": "グラフを表示",
+        "reset": "値をリセット",
+        "source": "数式を表示",
+        "preview": "計算機を表示"
+      },
       "mermaidDiagram": {
         "label": "図",
         "viewToggle": {

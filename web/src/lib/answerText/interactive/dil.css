@@ -1,0 +1,209 @@
+.dil-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.dil-answer :is(.dil-box, .dil-metric, .answer-chart, .calculator-controls) {
+  min-width: 0;
+}
+.dil-box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  align-content: start;
+}
+.dil-box.dil-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.dil-grid {
+  grid-template-columns: repeat(var(--dil-columns, 2), minmax(0, 1fr));
+}
+.dil-grid[data-columns="3"] {
+  --dil-columns: 3;
+}
+.dil-grid[data-columns="4"] {
+  --dil-columns: 4;
+}
+.dil-grid[data-columns="1"] {
+  --dil-columns: 1;
+}
+.dil-card {
+  border: 1px solid var(--border-01);
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+}
+.dil-metric {
+  overflow-wrap: anywhere;
+  background: var(--status-info-00);
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.75rem;
+}
+.dil-badge {
+  justify-self: start;
+  background: var(--status-info-00);
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.5rem;
+}
+.dil-metric:nth-child(2)[data-tone=""],
+.dil-answer [data-tone="purple"] {
+  background: var(--theme-purple-01);
+}
+.dil-metric:nth-child(3)[data-tone=""],
+.dil-answer [data-tone="green"] {
+  background: var(--status-success-00);
+}
+.dil-answer [data-tone="yellow"],
+.dil-answer [data-tone="amber"] {
+  background: var(--theme-amber-01);
+}
+.dil-table {
+  overflow: auto;
+  max-height: 22rem;
+}
+.dil-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.dil-table :is(th, td) {
+  padding: 0.5rem;
+  text-align: end;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border-01);
+}
+.dil-table :is(th, td):first-child {
+  text-align: start;
+}
+.dil-table th {
+  background: var(--background-tint-01);
+  position: sticky;
+  top: 0;
+}
+@container (width < 32rem) {
+  .dil-box.dil-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  }
+  .dil-grid[data-columns="4"]:not(:has(> :not(.dil-metric))) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  }
+}
+
+.dil-answer [data-tone="red"] {
+  background: var(--status-error-00);
+}
+
+.dil-drawing {
+  display: block;
+  width: 100%;
+  max-height: 36rem;
+  overflow: hidden;
+  fill: currentColor;
+  font: inherit;
+}
+.dil-drawing [role="button"] {
+  cursor: pointer;
+}
+.dil-drawing [role="button"]:focus-visible {
+  outline: 2px solid var(--theme-blue-05);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .dil-drawing [role="button"]:hover {
+    opacity: 0.8;
+  }
+}
+.dil-playback {
+  display: grid;
+  grid-template-columns: auto auto minmax(3rem, 1fr) auto;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.375rem 0.625rem;
+  background: var(--background-tint-01);
+  border-radius: 0.75rem;
+}
+.dil-playback .calculator-value {
+  min-width: 3ch;
+}
+.dil-playback [role="slider"]:focus-visible,
+.dil-drawing [role="slider"]:focus-visible {
+  outline: 2px solid var(--theme-blue-05);
+  outline-offset: 3px;
+}
+.dil-drawing [role="slider"] {
+  cursor: grab;
+  touch-action: none;
+}
+.dil-drawing [role="slider"]:active {
+  cursor: grabbing;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dil-drawing [role="button"] {
+    transition: opacity 120ms ease;
+  }
+  .dil-drawing :is(circle, rect, path, polygon, ellipse) {
+    transition:
+      fill 150ms ease,
+      stroke 150ms ease;
+  }
+}
+
+.dil-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.5rem;
+}
+.dil-fact {
+  display: grid;
+  align-content: space-between;
+  gap: 0.125rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--background-tint-01);
+  border-radius: 0.625rem;
+}
+.dil-facts:has(:nth-child(2)) .dil-fact {
+  min-height: 5rem;
+}
+@container (width < 30rem) {
+  .dil-facts {
+    grid-template-columns: 1fr;
+  }
+  .dil-facts:has(:nth-child(2)) .dil-fact {
+    min-height: 0;
+    grid-template-columns: 1fr auto;
+  }
+}
+
+.dil-metrics {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+}
+
+/* A caption above a clickable path must not intercept its pointer events. */
+.dil-drawing > text:not([role]) {
+  pointer-events: none;
+}
+
+.dil-donut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.5rem;
+}
+.dil-donut-key {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  gap: 0.375rem 0.75rem;
+  align-items: center;
+  min-width: 12rem;
+}
+.dil-donut-key li {
+  display: contents;
+}
+.dil-donut-key i {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 2px;
+}

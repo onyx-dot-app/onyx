@@ -12389,6 +12389,20 @@
           "message": "Este archivo no está disponible."
         }
       },
+      "calculator": {
+        "scaleWarning": "Gráfico oculto por una posible confusión entre dólares, miles y millones.",
+        "scaleHelp": "Comprueba los importes originales y vuelve a preguntar con los valores completos en dólares.",
+        "csv": "Descargar CSV",
+        "zoomOut": "Restablecer zoom",
+        "ofPrevious": "{percent} de la etapa anterior",
+        "zoom": "Arrastra sobre el gráfico para ampliar",
+        "window": "{from} – {to} · Las métricas cubren todo el período",
+        "table": "Ver datos",
+        "chart": "Ver gráfico",
+        "reset": "Restablecer valores",
+        "source": "Mostrar fórmulas",
+        "preview": "Mostrar calculadora"
+      },
       "mermaidDiagram": {
         "label": "Diagrama",
         "viewToggle": {

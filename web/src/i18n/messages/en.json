@@ -12389,6 +12389,20 @@
           "message": "This file is not available."
         }
       },
+      "calculator": {
+        "scaleWarning": "Chart hidden because the dollar amounts appear to be off by a factor of 1,000 or 1,000,000.",
+        "scaleHelp": "Check the source amounts and ask again using full dollar values.",
+        "csv": "Download CSV",
+        "zoomOut": "Reset zoom",
+        "ofPrevious": "{percent} of previous",
+        "zoom": "Drag across the chart to zoom",
+        "window": "{from} – {to} · Metrics cover the full period",
+        "table": "View data",
+        "chart": "View chart",
+        "reset": "Reset values",
+        "source": "Show formulas",
+        "preview": "Show calculator"
+      },
       "mermaidDiagram": {
         "label": "Diagram",
         "viewToggle": {
