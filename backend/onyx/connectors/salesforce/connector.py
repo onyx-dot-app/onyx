@@ -194,6 +194,9 @@ class SalesforceConnectorContext:
 
     parent_child_names_to_relationships: dict[str, str] = {}
 
+    # user id -> the owner it gives, None when Salesforce has no such user
+    owners_by_user_id: dict[str, BasicExpertInfo | None] = {}
+
 
 def _extract_fields_and_associations_from_config(
     config: dict[str, Any], object_type: str
@@ -904,14 +907,8 @@ class SalesforceConnector(
         primary_owner_list: list[BasicExpertInfo] | None = None
         if "LastModifiedById" in record:
             try:
-                last_modified_by_id = record["LastModifiedById"]
-                user_record = self.sf_client.query_object(
-                    USER_OBJECT_TYPE,
-                    last_modified_by_id,
-                    ctx.type_to_queryable_fields,
-                )
-                if user_record:
-                    primary_owner = BasicExpertInfo.from_dict(user_record)
+                primary_owner = self._get_owner(record["LastModifiedById"], ctx)
+                if primary_owner:
                     primary_owner_list = [primary_owner]
             except Exception as e:
                 # the owner is optional, but a run-fatal error must still stop
@@ -938,6 +935,19 @@ class SalesforceConnector(
                 )
 
         return doc
+
+    def _get_owner(
+        self, user_id: str, ctx: SalesforceConnectorContext
+    ) -> BasicExpertInfo | None:
+        """Reads each user one time for a context. A failed read is not kept."""
+        if user_id not in ctx.owners_by_user_id:
+            user_record = self.sf_client.query_object(
+                USER_OBJECT_TYPE, user_id, ctx.type_to_queryable_fields
+            )
+            ctx.owners_by_user_id[user_id] = (
+                BasicExpertInfo.from_dict(user_record) if user_record else None
+            )
+        return ctx.owners_by_user_id[user_id]
 
     def _make_context(
         self,
@@ -1145,6 +1155,7 @@ class SalesforceConnector(
         return_context.parent_child_names_to_relationships = (
             parent_child_names_to_relationships
         )
+        return_context.owners_by_user_id = {}
 
         return return_context
 

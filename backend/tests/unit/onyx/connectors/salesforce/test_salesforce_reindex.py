@@ -1,10 +1,13 @@
-"""Unit tests for SalesforceConnector.reindex with a faked SOQL layer.
+"""Unit tests for SalesforceConnector.reindex and the delta sync with a faked
+SOQL layer.
 
 The fake replaces only describe / describe_type / safe_query, so the real
 record, child and document-building helpers run."""
 
 import re
+from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from simple_salesforce.exceptions import (
@@ -37,7 +40,7 @@ _WHERE_ID = re.compile(r"WHERE Id = '([A-Za-z0-9]+)'")
 
 
 def _field(name: str, field_type: str = "string") -> dict[str, Any]:
-    return {"name": name, "type": field_type, "sortable": True}
+    return {"name": name, "type": field_type, "sortable": True, "referenceTo": []}
 
 
 _DESCRIBES: dict[str, dict[str, Any]] = {
@@ -113,6 +116,7 @@ class _FakeSalesforce(OnyxSalesforce):
         self.undescribable_types = undescribable_types
         self.queries: list[str] = []
         self.described: list[str] = []
+        self._descriptions = {}
 
     def describe(self, **_kwargs: Any) -> dict[str, Any]:
         return {
@@ -359,3 +363,61 @@ def test_reindex_owner_lookup_other_errors_keep_the_document() -> None:
     docs = [r for r in results if isinstance(r, Document)]
     assert [d.id for d in docs] == [target]
     assert docs[0].primary_owners is None
+
+
+def test_owner_lookup_error_is_not_kept() -> None:
+    fake = _FakeSalesforce(
+        owner_error=SalesforceMalformedRequest("url", 400, "query", b"bad query")
+    )
+    targets = [f"{ID_PREFIX}{ACCOUNT_ID}", f"{ID_PREFIX}{ACCOUNT_ID_15}"]
+    docs: list[Document] = []
+
+    for result in _connector(fake).reindex(_failures(targets)):
+        assert isinstance(result, Document)
+        docs.append(result)
+        fake.owner_error = None
+
+    assert docs[0].primary_owners is None
+    assert docs[1].primary_owners is not None
+    assert docs[1].primary_owners[0].email == "ada@example.com"
+
+
+def test_delta_sync_reads_each_type_and_user_one_time() -> None:
+    """The three steps of a run need the same type descriptions, and one user
+    often changes many records."""
+    fake = _FakeSalesforce()
+    account_ids = [ACCOUNT_ID, "001000000000005AAA", "001000000000006AAA"]
+    real_safe_query = fake.safe_query
+
+    def _safe_query(query: str, **kwargs: Any) -> dict[str, Any]:
+        for account_id in account_ids:
+            query = query.replace(account_id, ACCOUNT_ID)
+        return real_safe_query(query, **kwargs)
+
+    def _download_csvs(*, target_dir: str, **_kwargs: Any) -> dict[str, list[str]]:
+        path = Path(target_dir) / "Account.changed.csv"
+        rows = [f"{i},Acme,2026-01-02T00:00:00.000+0000" for i in account_ids]
+        path.write_text("\n".join(["Id,Name,LastModifiedDate", *rows]))
+        return {"Account": [str(path)]}
+
+    with (
+        patch.object(fake, "safe_query", _safe_query),
+        patch(
+            "onyx.connectors.salesforce.connector.fetch_all_csvs_in_parallel",
+            _download_csvs,
+        ),
+    ):
+        docs = [
+            doc
+            for batch in _connector(fake).poll_source(0, 1)
+            for doc in batch
+            if isinstance(doc, Document)
+        ]
+
+    assert {doc.id for doc in docs} == {f"{ID_PREFIX}{i}" for i in account_ids}
+    for doc in docs:
+        assert doc.primary_owners is not None
+        assert doc.primary_owners[0].email == "ada@example.com"
+    assert sorted(fake.described) == sorted(set(fake.described))
+    assert set(fake.described) == {"Account", "Contact", "User"}
+    assert len([q for q in fake.queries if "FROM User" in q]) == 1

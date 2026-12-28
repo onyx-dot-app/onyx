@@ -38,6 +38,17 @@ _SF_RETRY_STATUS_FORCELIST = (500, 502, 503, 504)
 _SALESFORCE_ERROR_CODE_FIELD = "errorCode"
 _INVALID_SESSION_ERROR_CODE = "INVALID_SESSION_ID"
 
+# The parts of a type description that this client reads.
+_DESCRIBED_FIELD_KEYS = (
+    "name",
+    "type",
+    "compoundFieldName",
+    "nameField",
+    "sortable",
+    "referenceTo",
+)
+_DESCRIBED_RELATIONSHIP_KEYS = ("childSObject", "relationshipName", "field")
+
 
 def _salesforce_error_code(response: Response) -> str | None:
     try:
@@ -61,6 +72,12 @@ def is_salesforce_rate_limit_error(exception: Exception) -> bool:
     return isinstance(
         exception, SalesforceRefusedRequest
     ) and "REQUEST_LIMIT_EXCEEDED" in str(exception)
+
+
+def _keep_keys(
+    items: list[dict[str, Any]], keys: tuple[str, ...]
+) -> list[dict[str, Any]]:
+    return [{key: item[key] for key in keys if key in item} for item in items]
 
 
 def _queryable_fields(fields: list[dict[str, Any]]) -> set[str]:
@@ -107,6 +124,7 @@ class OnyxSalesforce(Salesforce):
         self.prefix_to_type: dict[
             str, str
         ] = {}  # infer the object type of an id immediately
+        self._descriptions: dict[str, dict[str, Any]] = {}
 
     def _set_instance_urls(self) -> None:
         self.base_url = f"https://{self.sf_instance}/services/data/v{self.sf_version}/"
@@ -366,18 +384,28 @@ class OnyxSalesforce(Salesforce):
                 time.sleep(3)
             raise
 
-    def _describe_fields(self, name: str) -> list[dict[str, Any]]:
-        object_description = self.describe_type(name)
-        if object_description is None:
-            return []
-        return object_description["fields"]
+    def _get_description(self, name: str) -> dict[str, Any]:
+        """The description of a type, read one time in the life of this client.
+        A connector run builds its own client, so a schema change shows in the
+        next run. Keeps only the parts that are read, because the description of
+        a wide type is large."""
+        if name not in self._descriptions:
+            description = self.describe_type(name)
+            self._descriptions[name] = {
+                "queryable": description["queryable"],
+                "fields": _keep_keys(description["fields"], _DESCRIBED_FIELD_KEYS),
+                "childRelationships": _keep_keys(
+                    description["childRelationships"], _DESCRIBED_RELATIONSHIP_KEYS
+                ),
+            }
+        return self._descriptions[name]
 
     def get_queryable_fields_by_type(self, name: str) -> set[str]:
-        return _queryable_fields(self._describe_fields(name))
+        return _queryable_fields(self._get_description(name)["fields"])
 
     def get_child_fields_by_type(self, name: str) -> SalesforceChildFields:
         """Both field sets from one describe call."""
-        fields = self._describe_fields(name)
+        fields = self._get_description(name)["fields"]
         return SalesforceChildFields(
             queryable=_queryable_fields(fields),
             sortable={field["name"] for field in fields if field.get("sortable")},
@@ -389,7 +417,7 @@ class OnyxSalesforce(Salesforce):
         """
         names_to_relationships: dict[str, str] = {}
 
-        object_description = self.describe_type(sf_type)
+        object_description = self._get_description(sf_type)
 
         index = 0
         len_relationships = len(object_description["childRelationships"])
@@ -440,7 +468,7 @@ class OnyxSalesforce(Salesforce):
         if not child_relationship["relationshipName"]:
             return False, f"{child_name=} has no relationshipName."
 
-        object_description = self.describe_type(child_relationship["childSObject"])
+        object_description = self._get_description(child_relationship["childSObject"])
         if not object_description["queryable"]:
             return False, f"{child_name=} is not queryable."
 
@@ -470,7 +498,7 @@ class OnyxSalesforce(Salesforce):
 
         parent_reference_fields: dict[str, list[str]] = {}
 
-        object_description = self.describe_type(sf_type)
+        object_description = self._get_description(sf_type)
         for field in object_description["fields"]:
             if field["type"] == "reference":
                 for reference_to in field["referenceTo"]:
