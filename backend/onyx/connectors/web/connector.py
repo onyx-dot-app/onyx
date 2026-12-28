@@ -48,10 +48,12 @@ from onyx.utils.os_reaper import reap_zombie_children
 # Re-exported for backwards compatibility with existing tests/callers that
 # patch these names on `onyx.connectors.web.connector`.
 from onyx.utils.playwright_fetch import (
+    CLOUDFLARE_MITIGATED_HEADER,
     DEFAULT_HEADERS,
     DEFAULT_USER_AGENT,  # noqa: F401
     get_connector_oauth_header,
     install_ssrf_guard,
+    is_bot_challenge,
     read_bounded_page_html,
     start_playwright,
 )
@@ -455,7 +457,7 @@ class WebConnector(LoadConnector, SlimConnector):
         """Returns a ScrapeResult object with a doc and retry flag.
 
         When slim=True, skips scroll, PDF content download, and content extraction.
-        The bot-detection render wait (5s) fires on CF/403 responses regardless of slim.
+        The bot-challenge wait (5s) fires on challenge responses regardless of slim.
         networkidle is always awaited so JS-rendered links are discovered correctly.
         """
 
@@ -529,13 +531,10 @@ class WebConnector(LoadConnector, SlimConnector):
 
             # Bot-detection JS challenges (CloudFlare, Imperva, etc.) need a moment
             # to start network activity after commit before networkidle is meaningful.
-            # We detect this via the cf-ray header (CloudFlare) or a 403 response,
-            # which is the common entry point for JS-challenge-based bot detection.
-            is_bot_challenge = page_response is not None and (
-                page_response.header_value("cf-ray") is not None
-                or page_response.status == 403
-            )
-            if is_bot_challenge:
+            if page_response is not None and is_bot_challenge(
+                page_response.status,
+                page_response.header_value(CLOUDFLARE_MITIGATED_HEADER),
+            ):
                 page.wait_for_timeout(PAGE_RENDER_TIMEOUT_MS)
 
             try:
@@ -796,8 +795,8 @@ class WebConnector(LoadConnector, SlimConnector):
         """Yields SlimDocuments for all pages reachable from the configured URLs.
 
         Uses the same Playwright crawl as full indexing but skips content extraction,
-        scroll, and PDF downloads. The 5s render wait fires only on bot-detection
-        responses (CloudFlare cf-ray header or HTTP 403).
+        scroll, and PDF downloads. The 5s wait fires only on bot-challenge
+        responses (see `is_bot_challenge`).
         The start/end parameters are ignored — WEB connector has no incremental path.
         """
         yield from self.load_from_state(slim=True)  # ty: ignore[invalid-yield]
