@@ -54,6 +54,11 @@ jest.mock("@/providers/UserProvider", () => ({
   }),
 }));
 
+jest.mock("@/lib/auth/utils", () => ({
+  ...jest.requireActual<typeof import("@/lib/auth/utils")>("@/lib/auth/utils"),
+  showsForgotPassword: () => true,
+}));
+
 jest.mock("@/lib/hooks/useCaptcha", () => ({
   useCaptcha: () => ({
     getCaptchaToken: async () => undefined,
@@ -158,6 +163,19 @@ describe("Email/Password Login Workflow", () => {
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith("Invalid email or password");
     });
+  });
+
+  // Next prefetches the link, so its URL reaches the access log while the
+  // person still types.
+  test("keeps the typed email out of the forgot password link", async () => {
+    const user = setupUser();
+    render(<EmailPasswordForm label="submit" />);
+
+    await user.type(screen.getByTestId("email"), "ada@example.com");
+
+    expect(
+      await screen.findByRole("link", { name: "Forgot password?" })
+    ).toHaveAttribute("href", "/auth/forgot-password");
   });
 });
 
