@@ -11,6 +11,7 @@ from contextlib import AbstractContextManager, contextmanager, nullcontext
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, cast, get_type_hints
 
+import httpx
 from pydantic import BaseModel, JsonValue, TypeAdapter
 from readerwriterlock import rwlock
 
@@ -2067,6 +2068,7 @@ class LitellmLLM(LLM):
         from litellm import ModelResponse as LiteLLMModelResponse
 
         from onyx.llm.litellm_singleton.ssrf_guard import (
+            collect_litellm_responses,
             guard_litellm_requests,
             litellm_http_client,
         )
@@ -2123,29 +2125,34 @@ class LitellmLLM(LLM):
                 client=litellm_http_client(read_timeout, guarded=self._guards_requests),
             )
 
+        opened: list[httpx.Response] = []
         try:
-            raw_response = self._completion(
-                prompt=prompt,
-                tools=tools,
-                tool_choice=tool_choice,
-                stream=use_stream,
-                structured_response_format=structured_response_format,
-                read_timeout_s=read_timeout,
-                max_tokens=max_tokens,
-                parallel_tool_calls=True,
-                reasoning_effort=reasoning_effort,
-                user_identity=user_identity,
-                client=client,
-                operation=operation,
-                manage_tool_strictness=manage_tool_strictness,
-                env_injection_enabled=env_injection_enabled,
-                deadline=deadline,
-            )
+            with collect_litellm_responses(opened):
+                raw_response = self._completion(
+                    prompt=prompt,
+                    tools=tools,
+                    tool_choice=tool_choice,
+                    stream=use_stream,
+                    structured_response_format=structured_response_format,
+                    read_timeout_s=read_timeout,
+                    max_tokens=max_tokens,
+                    parallel_tool_calls=True,
+                    reasoning_effort=reasoning_effort,
+                    user_identity=user_identity,
+                    client=client,
+                    operation=operation,
+                    manage_tool_strictness=manage_tool_strictness,
+                    env_injection_enabled=env_injection_enabled,
+                    deadline=deadline,
+                )
             if use_stream:
                 from litellm import CustomStreamWrapper as LiteLLMCustomStreamWrapper
                 from litellm import stream_chunk_builder
 
-                with guard_litellm_requests(self._guards_requests):
+                with (
+                    guard_litellm_requests(self._guards_requests),
+                    collect_litellm_responses(opened),
+                ):
                     chunks = _consume_stream_until_deadline(
                         cast(LiteLLMCustomStreamWrapper, raw_response), deadline
                     )
@@ -2184,6 +2191,8 @@ class LitellmLLM(LLM):
 
             return model_response
         finally:
+            for opened_response in opened:
+                opened_response.close()
             if client is not None:
                 client.client.close()
 
@@ -2218,6 +2227,7 @@ class LitellmLLM(LLM):
         from litellm.exceptions import Timeout as LiteLLMTimeout
 
         from onyx.llm.litellm_singleton.ssrf_guard import (
+            collect_litellm_responses,
             guard_litellm_requests,
             litellm_http_client,
         )
@@ -2254,10 +2264,8 @@ class LitellmLLM(LLM):
         #    - If callers abandon this generator without fully consuming it (e.g.,
         #      early return, exception, or break), the finally block won't execute
         #      until the generator is garbage collected
-        #    - This is acceptable because:
-        #      a) CPython's refcounting typically finalizes generators promptly
-        #      b) Each HTTPHandler has its own isolated connection pool
-        #      c) httpx has built-in connection timeouts as a fallback
+        #    - The finally block closes the per-call client and each response
+        #      that a shared client opened (see collect_litellm_responses)
         #    - If abandoned streams become problematic, consider using contextlib
         #      or explicit stream.close() at call sites
         #
@@ -2267,6 +2275,7 @@ class LitellmLLM(LLM):
         #    - Per-request HTTPHandler eliminates cross-thread interference
         for attempt in range(max_attempts):
             check_cancelled()
+            opened: list[httpx.Response] = []
             client = None
             if self._uses_isolated_client():
                 client = HTTPHandler(
@@ -2277,24 +2286,25 @@ class LitellmLLM(LLM):
                 )
 
             try:
-                response = cast(
-                    "LiteLLMCustomStreamWrapper",
-                    self._completion(
-                        prompt=prompt,
-                        tools=tools,
-                        tool_choice=tool_choice,
-                        stream=True,
-                        structured_response_format=structured_response_format,
-                        read_timeout_s=stall_timeout_s,
-                        max_tokens=max_tokens,
-                        parallel_tool_calls=True,
-                        reasoning_effort=reasoning_effort,
-                        user_identity=user_identity,
-                        client=client,
-                        operation=operation,
-                        manage_tool_strictness=manage_tool_strictness,
-                    ),
-                )
+                with collect_litellm_responses(opened):
+                    response = cast(
+                        "LiteLLMCustomStreamWrapper",
+                        self._completion(
+                            prompt=prompt,
+                            tools=tools,
+                            tool_choice=tool_choice,
+                            stream=True,
+                            structured_response_format=structured_response_format,
+                            read_timeout_s=stall_timeout_s,
+                            max_tokens=max_tokens,
+                            parallel_tool_calls=True,
+                            reasoning_effort=reasoning_effort,
+                            user_identity=user_identity,
+                            client=client,
+                            operation=operation,
+                            manage_tool_strictness=manage_tool_strictness,
+                        ),
+                    )
 
                 routed_model: str | None = None
                 stream_started = time.monotonic()
@@ -2310,7 +2320,10 @@ class LitellmLLM(LLM):
                 while True:
                     check_cancelled()
                     try:
-                        with guard_litellm_requests(self._guards_requests):
+                        with (
+                            guard_litellm_requests(self._guards_requests),
+                            collect_litellm_responses(opened),
+                        ):
                             chunk = next(iterator)
                     except StopIteration:
                         check_cancelled()
@@ -2380,6 +2393,8 @@ class LitellmLLM(LLM):
                 if rate_limit is not None:
                     wait_before_retry(_rate_limit_backoff_s(rate_limit, attempt))
             finally:
+                for opened_response in opened:
+                    opened_response.close()
                 if client is not None:
                     client.client.close()
 

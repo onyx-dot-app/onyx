@@ -27,6 +27,9 @@ _SHARED_TIMEOUT = httpx.Timeout(600.0)
 _BASE_URL_KWARGS = ("api_base", "base_url")
 
 _guarded: ContextVar[bool] = ContextVar("litellm_ssrf_guarded", default=False)
+_opened: ContextVar[list[httpx.Response] | None] = ContextVar(
+    "litellm_opened_responses", default=None
+)
 
 
 @contextmanager
@@ -38,6 +41,23 @@ def guard_litellm_requests(enabled: bool) -> Iterator[None]:
         yield
     finally:
         _guarded.reset(token)
+
+
+@contextmanager
+def collect_litellm_responses(responses: list[httpx.Response]) -> Iterator[None]:
+    """Add each response that LiteLLM's shared clients open in this context to
+    ``responses``. The caller closes them when it stops reading.
+
+    LiteLLM gives a sync stream no ``close``, and the stream is part of a
+    reference cycle. If nobody closes the response, the garbage collector does.
+    It can run on a thread that holds the lock of the connection pool, and the
+    close waits for that lock. Then each later call of the pool waits forever
+    (encode/httpcore#996)."""
+    token = _opened.set(responses)
+    try:
+        yield
+    finally:
+        _opened.reset(token)
 
 
 def sends_to_configured_base_url(call_kwargs: Mapping[str, Any]) -> bool:
@@ -103,9 +123,13 @@ class _GuardSwitchTransport(httpx.BaseTransport):
         return client
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
-        return self._client(_guarded.get()).send(
+        response = self._client(_guarded.get()).send(
             request, stream=True, follow_redirects=False
         )
+        opened = _opened.get()
+        if opened is not None:
+            opened.append(response)
+        return response
 
     def close(self) -> None:
         # Many LiteLLM clients share this transport; closing one must not
