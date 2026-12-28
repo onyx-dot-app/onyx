@@ -142,7 +142,7 @@ docker volume create sandbox_proxy_ca
 docker compose -f docker-compose.yml -f docker-compose.sandbox.yml up -d
 ```
 
-Each sandbox container uses the `onyxdotapp/craft-runtime:<version>-container` image (configurable with `SANDBOX_HARNESS_IMAGE`) and sends all egress through the sandbox proxy. Its firewall blocks other traffic, including traffic to other sandboxes.
+Each sandbox container uses the `onyxdotapp/craft-runtime:<version>-container` image (configurable with `SANDBOX_HARNESS_IMAGE`) and sends all egress through the sandbox proxy. The image runs on x86_64 and Arm hosts. Its firewall blocks other traffic, including traffic to other sandboxes.
 
 The `.env` settings `SANDBOX_DOCKER_MEMORY_LIMIT` (default `2g`), `SANDBOX_DOCKER_CPU_LIMIT` (default `1.0`), and `SANDBOX_DOCKER_PIDS_LIMIT` (default `2048`) set the limits of each sandbox.
 

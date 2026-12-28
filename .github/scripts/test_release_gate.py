@@ -144,6 +144,11 @@ class ReleaseGateTests(unittest.TestCase):
             self.assertIn("audit-gate", publish)
             self.assertIn(f"needs.build-{name}.outputs.", publish)
             self.assertNotIn("ods-audit", publish)
+        arm64 = "build-sandbox-container-arm64"
+        self.assertNotIn("audit-gate", job(arm64))
+        for name in ("audit-sandbox-runtime", "publish-sandbox-runtime"):
+            self.assertIn(arm64, needs(name))
+            self.assertIn(f"needs.{arm64}.outputs.digest", job(name))
         verify_rootfs = job("verify-sandbox-rootfs")
         self.assertNotIn("audit-gate", verify_rootfs)
         self.assertIn("build-sandbox-rootfs", verify_rootfs)
@@ -257,8 +262,7 @@ class ReleaseGateTests(unittest.TestCase):
                             "RUNS_ON_ECR_CACHE": ecr,
                             "BASE_IMAGE_REGISTRY": "mirror.example",
                             "NO_CACHE": "false",
-                            "GITHUB_RUN_ID": "123",
-                            "GITHUB_RUN_ATTEMPT": "2",
+                            "SANDBOX_BUILD_ID": "123-2",
                             "IMAGE_VERSION": "v6.1.0",
                         },
                         capture_output=True,
