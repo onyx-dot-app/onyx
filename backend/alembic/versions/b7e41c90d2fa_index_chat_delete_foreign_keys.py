@@ -3,8 +3,8 @@
 When Postgres deletes a chat, a message, a tool call or a search doc, it looks
 for the rows that point to it. Without an index on the foreign key it scans the
 whole table for each deleted row. chat_message points to itself twice, so each
-deleted message scanned chat_message two times. Chat retention, a hard chat
-delete and a user delete all delete messages.
+deleted message scanned chat_message two times. Chat retention and a hard chat
+delete both delete messages.
 
 A NULL reference never matches that lookup. The columns that are often NULL get
 a partial index without those rows.
@@ -19,7 +19,7 @@ valid index and continues.
 Build method, for each table by its size:
 
 - A table under 128 MB gets a plain build in with_bounded_lock_wait. Writes to
-  that table wait for the build, which takes less than a second. Normal tenant
+  that table wait for the build, which can take a few seconds. Normal tenant
   schemas take this path. A concurrent build would wait for the older
   transactions of all schemas in the database, for each index of each schema.
 - A larger table gets a concurrent build on an AUTOCOMMIT connection. A large

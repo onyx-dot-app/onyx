@@ -1,6 +1,6 @@
 """Postgres looks for the rows that point to each deleted row. A foreign key
 without an index makes that lookup scan the whole table, once per deleted row,
-so chat retention and user deletes slow down as the tables grow."""
+so chat retention and hard deletes slow down as the tables grow."""
 
 import pytest
 from sqlalchemy import text
