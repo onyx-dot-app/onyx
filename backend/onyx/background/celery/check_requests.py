@@ -1,0 +1,73 @@
+"""Run a periodic check when the work that it waits for ends, not at its next beat.
+
+`request_check` keeps one waiting request for each check, so a burst of edits or of
+finished tasks sends one check. The check clears the request before it reads any state,
+so it sees everything that happened before the request. Beat still sends each check, and
+that covers a request that is lost.
+"""
+
+from celery import Celery
+
+from onyx.configs.constants import OnyxCeleryPriority, OnyxCeleryTask
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.indexing_coordination import IndexingCoordination
+from onyx.redis.redis_pool import get_redis_client
+from onyx.utils.logger import setup_logger
+
+logger = setup_logger()
+
+_CHECK_REQUEST_EXPIRES_SECONDS = 60
+
+
+def _request_key(check_name: str) -> str:
+    return f"check_requested:{check_name}"
+
+
+def request_check(celery_app: Celery, check_name: str, tenant_id: str) -> None:
+    """Send the check now, unless a request for it already waits. Does not raise: the
+    caller's work is done, and beat sends the check anyway."""
+    try:
+        if not get_redis_client(tenant_id=tenant_id).set(
+            _request_key(check_name), 1, nx=True, ex=_CHECK_REQUEST_EXPIRES_SECONDS
+        ):
+            return
+        celery_app.send_task(
+            check_name,
+            kwargs={"tenant_id": tenant_id},
+            priority=OnyxCeleryPriority.HIGH,
+            expires=_CHECK_REQUEST_EXPIRES_SECONDS,
+        )
+    except Exception:
+        logger.exception("Could not request %s; beat sends it later", check_name)
+
+
+def clear_check_request(check_name: str, tenant_id: str) -> bool:
+    """Called by the check when it holds its lock, before it reads any state. Returns
+    whether a request waited."""
+    return bool(get_redis_client(tenant_id=tenant_id).delete(_request_key(check_name)))
+
+
+def repeat_check_if_requested(
+    celery_app: Celery, check_name: str, tenant_id: str
+) -> None:
+    """Called by the check after it releases its lock. A request that came during the
+    check found the lock taken and did nothing."""
+    if clear_check_request(check_name, tenant_id):
+        request_check(celery_app, check_name, tenant_id)
+
+
+def request_indexing_check_if_all_batches_done(
+    celery_app: Celery, index_attempt_id: int, tenant_id: str
+) -> None:
+    """Call it after a batch is counted and after the listing sets the total, because
+    either one can come last. Only the check ends the run."""
+    try:
+        with get_session_with_current_tenant() as db_session:
+            done = IndexingCoordination.all_batches_completed(
+                db_session, index_attempt_id
+            )
+    except Exception:
+        logger.exception("Could not read the batches of attempt %s", index_attempt_id)
+        return
+    if done:
+        request_check(celery_app, OnyxCeleryTask.CHECK_FOR_INDEXING, tenant_id)

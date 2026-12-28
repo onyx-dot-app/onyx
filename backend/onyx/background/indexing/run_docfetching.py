@@ -14,6 +14,9 @@ from onyx.access.access import (
     source_fetches_permissions_on_every_index,
     source_should_fetch_permissions_during_indexing,
 )
+from onyx.background.celery.check_requests import (
+    request_indexing_check_if_all_batches_done,
+)
 from onyx.background.indexing.checkpointing_utils import (
     attempt_config_differs,
     check_checkpoint_size,
@@ -1416,6 +1419,7 @@ def connector_document_extraction(
                 index_attempt_id=index_attempt_id,
                 total_batches=batch_num,
             )
+        request_indexing_check_if_all_batches_done(app, index_attempt_id, tenant_id)
 
     except Exception as e:
         logger.exception(

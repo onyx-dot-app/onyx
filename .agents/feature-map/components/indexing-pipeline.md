@@ -81,7 +81,8 @@ docprocessing_task, one per batch                  docprocessing/tasks.py
        lock docs -> enrich (ACL, sets, boost) -> write_chunks_to_vector_db_with_backoff
   -> IndexingCoordination.update_batch_completion_and_docs   attempt row lock
   -> resolve_index_attempt_errors_for_documents              one UPDATE, no lock
-check_for_indexing (next tick): completed_batches >= total_batches -> mark done
+the last batch, or a listing that ends after it -> request_check   background/celery/check_requests.py
+check_for_indexing (requested, or next tick): completed_batches >= total_batches -> mark done
 ```
 
 **Why two phases.** A connector is a serial generator that runs third-party

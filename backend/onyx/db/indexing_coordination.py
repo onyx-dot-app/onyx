@@ -177,6 +177,17 @@ class IndexingCoordination:
         return completed or 0
 
     @staticmethod
+    def all_batches_completed(db_session: Session, index_attempt_id: int) -> bool:
+        """Whether the listing ended and each of its batches is counted."""
+        return bool(
+            db_session.scalar(
+                select(
+                    IndexAttempt.completed_batches >= IndexAttempt.total_batches
+                ).where(IndexAttempt.id == index_attempt_id)
+            )
+        )
+
+    @staticmethod
     def set_completed_batches__no_commit(
         db_session: Session, index_attempt_id: int, completed_batches: int
     ) -> None:

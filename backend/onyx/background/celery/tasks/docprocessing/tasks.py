@@ -18,6 +18,11 @@ from onyx.background.celery.celery_redis import (
     celery_get_queued_task_ids,
     celery_get_unacked_task_ids,
 )
+from onyx.background.celery.check_requests import (
+    clear_check_request,
+    repeat_check_if_requested,
+    request_indexing_check_if_all_batches_done,
+)
 from onyx.background.celery.memory_monitoring import emit_process_memory
 from onyx.background.celery.tasks.beat_schedule import CLOUD_BEAT_MULTIPLIER_DEFAULT
 from onyx.background.celery.tasks.docfetching.task_creation_utils import (
@@ -1339,6 +1344,7 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
 
     try:
         locked = True
+        clear_check_request(OnyxCeleryTask.CHECK_FOR_INDEXING, tenant_id)
 
         if not redis_client.exists(OnyxRedisSignals.BLOCK_BUILD_FENCE_LOOKUP_TABLE):
             for key_bytes in redis_client_replica.scan_iter(
@@ -1582,6 +1588,8 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
                 )
                 redis_lock_dump(lock_beat, redis_client)
 
+    repeat_check_if_requested(self.app, OnyxCeleryTask.CHECK_FOR_INDEXING, tenant_id)
+
     time_elapsed = time.monotonic() - time_start
     task_logger.info(
         f"check_for_indexing finished: "
@@ -1816,7 +1824,7 @@ def _check_failure_threshold(
     acks_late=False,
 )
 def docprocessing_task(
-    self: Task,  # noqa: ARG001
+    self: Task,
     index_attempt_id: int,
     cc_pair_id: int,
     tenant_id: str,
@@ -1848,6 +1856,10 @@ def docprocessing_task(
             batch_num,
             enqueue_time_ms,
             is_backfill=is_backfill,
+        )
+        # After the batch records its failures: they decide the status of the run.
+        request_indexing_check_if_all_batches_done(
+            self.app, index_attempt_id, tenant_id
         )
     finally:
         stop_heartbeat(heartbeat_thread, stop_event)  # Stop heartbeat before exiting
