@@ -40,6 +40,7 @@ from onyx.llm.well_known_providers.constants import (
     OPENAI_PROVIDER_NAME,
     OPENROUTER_PROVIDER_NAME,
     PORTKEY_PROVIDER_NAME,
+    REQUESTY_PROVIDER_NAME,
     TRUEFOUNDRY_PROVIDER_NAME,
     VERCEL_AI_GATEWAY_PROVIDER_NAME,
     VERTEXAI_PROVIDER_NAME,
@@ -80,6 +81,7 @@ def _get_provider_to_models_map() -> dict[str, list[str]]:
         PORTKEY_PROVIDER_NAME: [],  # Dynamic - fetched from the Portkey gateway
         VERCEL_AI_GATEWAY_PROVIDER_NAME: [],  # Dynamic - fetched from the public catalog
         TRUEFOUNDRY_PROVIDER_NAME: [],  # Dynamic - fetched from the gateway's /models
+        REQUESTY_PROVIDER_NAME: [],  # Dynamic - fetched from the Requesty router
     }
 
 
@@ -400,6 +402,7 @@ def get_provider_display_name(provider_name: str) -> str:
         PORTKEY_PROVIDER_NAME: "Portkey",
         VERCEL_AI_GATEWAY_PROVIDER_NAME: "Vercel AI Gateway",
         TRUEFOUNDRY_PROVIDER_NAME: "TrueFoundry",
+        REQUESTY_PROVIDER_NAME: "Requesty",
     }
 
     if provider_name in _ONYX_PROVIDER_DISPLAY_NAMES:

@@ -1,0 +1,46 @@
+---
+title: "Requesty"
+description: "Configure Requesty as a language model gateway for Onyx"
+icon: "server"
+---
+
+import NavigateToAiModels from "/snippets/navigate-to-ai-models.mdx";
+import StandardAiModelConfigs from "/snippets/standard-ai-model-configs.mdx";
+
+## Guide
+
+Configure Onyx to use models served through [Requesty](https://www.requesty.ai).
+
+<Note>
+  Requesty exposes models from many vendors behind one OpenAI-compatible endpoint. With an API key, Onyx lists the models that your Requesty organization allows.
+</Note>
+
+<Steps>
+  <Step title="Set Up Your Requesty Access">
+    In Requesty, open [API Keys](https://app.requesty.ai/api-keys) and create an **API Key**.
+  </Step>
+
+  <NavigateToAiModels />
+
+  <Step title="Connect Requesty">
+    Under **Gateways & Routers**, click **Connect** on the **Requesty** card.
+
+    Keep the default **API Base URL** (`https://router.requesty.ai/v1`),
+    or use the EU router (`https://router.eu.requesty.ai/v1`).
+
+    Paste your Requesty **API Key**.
+  </Step>
+
+  <Step title="Load Your Models">
+    In the **Models** section, click **Fetch models**. Onyx lists the models that Requesty manages, such as `claude-sonnet-5`,
+    and the models of each vendor, such as `openai/gpt-4o-mini`.
+  </Step>
+
+  <StandardAiModelConfigs />
+
+  <Step title="Connect">
+    Click **Connect**. Onyx tests the provider with one of the selected models before it saves it.
+  </Step>
+</Steps>
+
+See the [Requesty documentation](https://docs.requesty.ai) for account setup and billing details.

@@ -133,6 +133,7 @@ from onyx.llm.prompt_cache.providers.openai import (
 from onyx.llm.utils import build_litellm_passthrough_kwargs, collect_credential_values
 from onyx.llm.well_known_providers.constants import (
     AZURE_AI_PROVIDER_NAME,
+    REQUESTY_DEFAULT_API_BASE,
     VERTEX_LOCATION_KWARG,
 )
 from onyx.tracing.flows import LLMFlow
@@ -1098,6 +1099,10 @@ class LitellmLLM(LLM):
             # placeholder to prevent LiteLLM from raising AuthenticationError.
             if not self._api_key:
                 model_kwargs.setdefault("api_key", "not-needed")
+            # Without a base, LiteLLM sends the request and the Requesty key to
+            # api.openai.com.
+            if model_provider == LlmProviderNames.REQUESTY and not self._api_base:
+                self._api_base = REQUESTY_DEFAULT_API_BASE
             if self._api_base is not None:
                 base = self._api_base.rstrip("/")
                 if (
@@ -1293,6 +1298,13 @@ class LitellmLLM(LLM):
             model = f"responses/{model_bare}"
         elif self._api_surface is not None:
             model = model_bare
+            # LiteLLM strips a leading "openai/" when custom_llm_provider is
+            # "openai". Requesty needs the vendor in "openai/gpt-4o-mini", so
+            # prefix once more and let LiteLLM strip only the outer copy.
+            if self._model_provider == LlmProviderNames.REQUESTY and (
+                model_bare.startswith("openai/")
+            ):
+                model = f"openai/{model_bare}"
         else:
             model = f"{model_provider}/{model_bare}"
 
