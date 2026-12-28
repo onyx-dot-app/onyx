@@ -820,9 +820,20 @@ def test_reasoning_off_for_openrouter_kimi_uses_lowest_accepted_level(
         mock_completion.return_value = []
         messages: list[ChatCompletionMessage] = [UserMessage(content="Hi")]
         list(llm.stream_raw(messages, reasoning_effort=ReasoningEffort.OFF))
-        assert mock_completion.call_args.kwargs.get("reasoning_effort") == (
-            expected_effort
-        )
+        kwargs = mock_completion.call_args.kwargs
+        assert kwargs.get("reasoning_effort") == expected_effort
+        if expected_effort is not None:
+            assert "reasoning_effort" in kwargs["allowed_openai_params"]
+            optional_params = litellm.utils.get_optional_params(
+                model=model_name,
+                custom_llm_provider=LlmProviderNames.OPENROUTER,
+                reasoning_effort=kwargs["reasoning_effort"],
+                allowed_openai_params=kwargs["allowed_openai_params"],
+                drop_params=True,
+            )
+            assert optional_params.get("reasoning_effort") == expected_effort
+        else:
+            assert "reasoning_effort" not in kwargs.get("allowed_openai_params", [])
 
 
 def test_keeps_temperature_for_other_models(

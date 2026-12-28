@@ -1589,8 +1589,13 @@ class LitellmLLM(LLM):
             # Additionally, tool_choice is not supported by Ollama and causes warnings if included.
             # See also, https://github.com/ollama/ollama/issues/11171
             allowed_openai_params.append("tool_choice")
-            if is_openai_compatible_proxy and "reasoning_effort" in optional_kwargs:
-                allowed_openai_params.append("reasoning_effort")
+        if "reasoning_effort" in optional_kwargs and (
+            is_openai_compatible_proxy
+            or self.config.model_provider == LlmProviderNames.OPENROUTER
+        ):
+            # LiteLLM gates reasoning_effort on its own model_cost lookup and
+            # drops it under drop_params=True for newer OpenRouter models.
+            allowed_openai_params.append("reasoning_effort")
         if "thinking" in optional_kwargs:
             # Thinking support follows the model's identity. LiteLLM checks the
             # routed name, and drops thinking for an aliased deployment.
