@@ -401,6 +401,9 @@
         "jira": {
           "description": "Suivi des tickets Atlassian"
         },
+        "jsm": {
+          "description": "Gestion de service Atlassian"
+        },
         "productboard": {
           "description": "Gestion de produit"
         },
@@ -3095,6 +3098,45 @@
             },
             "comment_email_blacklist": {
               "label": "Liste noire d'e-mails des commentaires",
+              "description": "Utile en général pour ignorer certains bots. Ajoutez les e-mails des utilisateurs dont les commentaires ne doivent PAS être indexés."
+            }
+          }
+        },
+        "jsm": {
+          "description": "Configurer le connecteur Jira Service Management",
+          "subtext": "Configurez les demandes Jira Service Management à indexer. Vous pouvez tout indexer, un seul projet ou une requête JQL personnalisée.",
+          "fields": {
+            "jsm_base_url": {
+              "label": "URL du site",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "indexing_scope": {
+              "tabs": {
+                "everything": {
+                  "label": "Tout"
+                },
+                "project": {
+                  "label": "Projet"
+                },
+                "jql": {
+                  "label": "Requête JQL"
+                }
+              }
+            },
+            "everything": {
+              "label": "Indexe toutes les demandes que le compte peut lire",
+              "description": "Onyx indexe les demandes de chaque projet derrière un service desk que le compte sélectionné peut lire. Pour en indexer moins, choisissez un autre onglet."
+            },
+            "project_key": {
+              "label": "Clé du projet",
+              "description": "La clé d'un projet précis à indexer (par ex. 'PROJ'). Laissez vide pour indexer chaque projet derrière un service desk."
+            },
+            "jql_query": {
+              "label": "Requête JQL",
+              "description": "Une requête JQL personnalisée pour filtrer les demandes.\n\nIMPORTANT : n'incluez aucun filtre temporel dans la requête JQL, car il entre en conflit avec la logique du connecteur. N'incluez pas non plus de clauses ORDER BY.\n\nConsultez la [documentation JQL] d'Atlassian pour connaître la syntaxe."
+            },
+            "comment_email_blacklist": {
+              "label": "Liste d'exclusion d'e-mails de commentaires",
               "description": "Utile en général pour ignorer certains bots. Ajoutez les e-mails des utilisateurs dont les commentaires ne doivent PAS être indexés."
             }
           }

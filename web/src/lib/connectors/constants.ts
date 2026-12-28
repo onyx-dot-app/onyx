@@ -44,6 +44,7 @@ import {
   SvgHighspot,
   SvgHubSpot,
   SvgJira,
+  SvgJsm,
   SvgLinear,
   SvgLoopio,
   SvgLumApps,
@@ -105,6 +106,7 @@ export const SOURCE_DESCRIPTION_KEYS = {
   [ValidSources.Outline]: "sources.outline.description",
   [ValidSources.Confluence]: "sources.confluence.description",
   [ValidSources.Jira]: "sources.jira.description",
+  [ValidSources.Jsm]: "sources.jsm.description",
   [ValidSources.Productboard]: "sources.productboard.description",
   [ValidSources.Slab]: "sources.slab.description",
   [ValidSources.Coda]: "sources.coda.description",
@@ -393,6 +395,12 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     category: SourceCategory.TicketingAndTaskManagement,
     docs: `${DOCS_ADMINS_PATH}/connectors/official/jira`,
     isPopular: true,
+  },
+  jsm: {
+    icon: SvgJsm,
+    displayName: "Jira Service Management",
+    category: SourceCategory.TicketingAndTaskManagement,
+    docs: `${DOCS_ADMINS_PATH}/connectors/official/jsm`,
   },
   zendesk: {
     icon: SvgZendesk,

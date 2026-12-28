@@ -401,6 +401,9 @@
         "jira": {
           "description": "Atlassian の課題管理"
         },
+        "jsm": {
+          "description": "Atlassian のサービス管理"
+        },
         "productboard": {
           "description": "プロダクトマネジメント"
         },
@@ -3095,6 +3098,45 @@
             },
             "comment_email_blacklist": {
               "label": "コメントのメール除外リスト",
+              "description": "特定のボットを無視する場合に便利です。コメントをインデックスしないユーザーのメールアドレスを追加してください。"
+            }
+          }
+        },
+        "jsm": {
+          "description": "Jira Service Management コネクターを設定",
+          "subtext": "インデックスする Jira Service Management のリクエストを設定します。すべて、単一プロジェクト、またはカスタム JQL クエリのいずれかを指定できます。",
+          "fields": {
+            "jsm_base_url": {
+              "label": "サイト URL",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "indexing_scope": {
+              "tabs": {
+                "everything": {
+                  "label": "すべて"
+                },
+                "project": {
+                  "label": "プロジェクト"
+                },
+                "jql": {
+                  "label": "JQL クエリ"
+                }
+              }
+            },
+            "everything": {
+              "label": "アカウントが読み取れるすべてのリクエストをインデックスします",
+              "description": "Onyx は、選択したアカウントが読み取れるサービスデスク配下のすべてのプロジェクトのリクエストをインデックスします。対象を絞るには、別のタブを選択してください。"
+            },
+            "project_key": {
+              "label": "プロジェクトキー",
+              "description": "インデックスする特定のプロジェクトのキー(例: 'PROJ')。空の場合はサービスデスク配下のすべてのプロジェクトをインデックスします。"
+            },
+            "jql_query": {
+              "label": "JQL クエリ",
+              "description": "リクエストを絞り込むカスタム JQL クエリ。\n\n重要: コネクターのロジックと競合するため、JQL クエリに時間ベースのフィルターを含めないでください。また、ORDER BY 句も含めないでください。\n\n構文の詳細は Atlassian の [JQL ドキュメント] を参照してください。"
+            },
+            "comment_email_blacklist": {
+              "label": "コメントメールブラックリスト",
               "description": "特定のボットを無視する場合に便利です。コメントをインデックスしないユーザーのメールアドレスを追加してください。"
             }
           }

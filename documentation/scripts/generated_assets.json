@@ -144,6 +144,10 @@
       "src": "logos/jira"
     },
     {
+      "out": "assets/overview/core_features/connectors/jsm.svg",
+      "src": "logos/jsm"
+    },
+    {
       "out": "assets/overview/core_features/connectors/linear.svg",
       "src": "logos/linear"
     },

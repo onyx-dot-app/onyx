@@ -205,6 +205,31 @@ importer = "onyx/connectors/wikipedia/connector.py"
 imports = "onyx.connectors.mediawiki.wiki"
 reason = "Wikipedia is a MediaWiki site: its connector subclasses MediaWikiConnector and adds only the hostname."
 
+[[contract.exception]]
+importer = "onyx/connectors/jsm/source_operations.py"
+imports = "onyx.connectors.jira.source_operations"
+reason = "JSM is Jira's service desk product: the JSM gateway composes JiraSourceOperations to run the JQL search, and the connector indexes the same issues."
+
+[[contract.exception]]
+importer = "onyx/connectors/jsm/source_operations.py"
+imports = "onyx.connectors.jira.models"
+reason = "The JSM gateway returns the Jira search models (issue id pages, sampled issues) that the composed Jira gateway produces."
+
+[[contract.exception]]
+importer = "onyx/connectors/jsm/connector.py"
+imports = "onyx.connectors.jira.utils"
+reason = "A JSM request is a Jira issue: the connector reuses the Jira helpers that build issue URLs and read issue fields."
+
+[[contract.exception]]
+importer = "onyx/connectors/jsm/utils.py"
+imports = "onyx.connectors.jira.utils"
+reason = "A JSM request comment body follows the Jira rich text format, so the helper that renders it comes from the Jira connector."
+
+[[contract.exception]]
+importer = "onyx/connectors/jsm/capability_checks.py"
+imports = "onyx.connectors.jira.models"
+reason = "The JSM checks read the sample issue through the composed Jira gateway, so they use its Jira search models."
+
 [[contract]]
 name = "permission-sync-sources-are-independent"
 rule = "A permission-sync source must not import another source"

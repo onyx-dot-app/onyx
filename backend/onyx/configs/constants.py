@@ -381,6 +381,7 @@ class DocumentSource(str, Enum):
     AZURE_DATALAKE = "azure_datalake"
     SMB = "smb"
     DEALCLOUD = "dealcloud"
+    JSM = "jsm"
 
     # Special case just for integration tests
     MOCK_CONNECTOR = "mock_connector"
@@ -1043,6 +1044,7 @@ DocumentSourceDescription: dict[DocumentSource, str] = {
     DocumentSource.OUTLINE: "Documentation and knowledge base pages",
     DocumentSource.CONFLUENCE: "Wiki pages, spaces, and documentation",
     DocumentSource.JIRA: "Issues, tickets, and project tracking",
+    DocumentSource.JSM: "Service desk requests, tickets, and comments",
     DocumentSource.SLAB: "Documentation and knowledge base pages",
     DocumentSource.PRODUCTBOARD: "Product management boards and insights",
     DocumentSource.FILE: "Uploaded files",
