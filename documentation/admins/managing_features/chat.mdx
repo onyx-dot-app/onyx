@@ -81,6 +81,8 @@ Use tables when the reader needs to compare values.{{DIAGRAM_GUIDANCE}}
   - `{{CITATION_GUIDANCE}}` adds citation instructions when a search tool retrieved facts. It is empty otherwise.
   - `{{REMINDER_TAG_DESCRIPTION}}` explains how to read system reminders in user messages.
   - `{{DIAGRAM_GUIDANCE}}` says that the web app shows Mermaid code blocks as diagrams. It is empty in Slack and other apps.
+
+  For chats in the web app and the Chrome extension, Onyx also adds a section to the end of this prompt that teaches the model to write [interactive cards](/overview/core_features/chat#interactive-cards). The section is not a placeholder, so Onyx adds it also to a changed prompt. Agents that replace this prompt do not get it.
 </Info>
 
 ## Connectors

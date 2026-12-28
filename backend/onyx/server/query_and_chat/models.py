@@ -72,6 +72,9 @@ OTHER_SURFACE_ORIGINS = frozenset(
         MessageOrigin.API,
     }
 )
+# The clients that render ```dil answer cards: the web app's renderer, which
+# the Chrome extension also runs. The mobile app has no card renderer.
+CARD_ORIGINS = frozenset({MessageOrigin.WEBAPP, MessageOrigin.CHROME_EXTENSION})
 
 
 class MessageResponseIDInfo(BaseModel):

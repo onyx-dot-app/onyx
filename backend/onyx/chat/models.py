@@ -1132,6 +1132,8 @@ class ChatFeatureState(BaseModel):
     reminders_enabled: bool
     # A checkpoint without this field resumes without the diagram line.
     renders_diagrams: bool = False
+    # A checkpoint without this field resumes without the card guidance.
+    renders_cards: bool = False
     timezone: str = "UTC"
     # The root offers the scheduled task tools. A checkpoint without this
     # field has them when its saved step offered them.

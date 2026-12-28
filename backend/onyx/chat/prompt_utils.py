@@ -46,6 +46,7 @@ from onyx.llm.models import (
     UserMessage,
 )
 from onyx.prompts.chat_prompts import (
+    ANSWER_CARD_GUIDANCE,
     ANSWER_COMPLETENESS_REMINDER,
     ANSWER_COVERAGE_GUIDANCE,
     DEFAULT_SYSTEM_PROMPT,
@@ -238,13 +239,15 @@ def build_chat_prompt(
     called_name: Callable[[str], str] = str,
     code_mode_run_name: str | None = None,
     renders_diagrams: bool = False,
+    renders_cards: bool = False,
     timezone: str = "UTC",
 ) -> ChatPrompt:
     """Select instructions and reminders before assembling conversation history.
     `called_name` gives the name that the model calls a tool by (in code
     mode, its program function), and `code_mode_run_name` names the code
     mode run tool when code mode applies. `renders_diagrams`: the turn's
-    client renders Mermaid code blocks. The date is on the clock of
+    client renders Mermaid code blocks; `renders_cards`: it renders ```dil
+    answer cards. The date is on the clock of
     `timezone`, the user's. `memory_reader` is the name of the memory read
     function that the prompt's memory section names, as the chat context
     snapshot recorded it (`memory_read_name`). The user details and memory are a system message
@@ -299,6 +302,7 @@ def build_chat_prompt(
             called_name=called_name,
             code_mode_run_name=code_mode_run_name,
             renders_diagrams=renders_diagrams,
+            renders_cards=renders_cards,
             timezone=timezone,
         )
         user_info = build_user_information_prompt(
@@ -603,6 +607,7 @@ def build_system_prompt(
     called_name: Callable[[str], str] = str,
     code_mode_run_name: str | None = None,
     renders_diagrams: bool = False,
+    renders_cards: bool = False,
     timezone: str = "UTC",
 ) -> str:
     """Should only be called with the default behavior system prompt.
@@ -617,8 +622,8 @@ def build_system_prompt(
     estimate: it has every piece of that guidance, with tools named as that
     tool family names them, and with `all_guidance_sandbox` the family's
     environment section and sandbox tools' lines. `renders_diagrams`: the
-    turn's client renders Mermaid code blocks (the estimate counts that
-    guidance too).
+    turn's client renders Mermaid code blocks, and `renders_cards` its
+    ```dil answer cards (the estimate counts both).
 
     With include_user_info=False the per-user block is left out so the result is
     byte-identical across users of one time zone (the date is on the clock of
@@ -649,6 +654,9 @@ def build_system_prompt(
     if should_append_citation_guidance:
         system_prompt += REQUIRE_CITATION_GUIDANCE
         system_prompt += ANSWER_COVERAGE_GUIDANCE
+
+    if renders_cards or all_guidance_family is not None:
+        system_prompt += ANSWER_CARD_GUIDANCE
 
     # Guidance that spans tools; each tool's own guidance is in its
     # description. The search guidance covers every search tool, so it has no

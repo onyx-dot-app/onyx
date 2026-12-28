@@ -181,6 +181,7 @@ def restore_chat_agent(
         inject_memories_in_prompt=state.inject_memories and use_memories,
         reminders_enabled=state.reminders_enabled,
         renders_diagrams=state.renders_diagrams,
+        renders_cards=state.renders_cards,
         create_subagent=subagent_factory(depth + 1)
         if with_subagents
         and (

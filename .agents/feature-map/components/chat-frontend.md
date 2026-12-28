@@ -656,6 +656,36 @@
   full screen, so Escape skips that step. Then it closes the active file's
   tab, back on its tile, or on the Files tab for a file without one, or the
   active document's tab, then closes the panel. Multi-model turns have no sandbox, so they publish no files.
+- **A user interacts with an answer.** For a turn from the web app or the Chrome extension
+  (`backend/onyx/server/query_and_chat/models.py:CARD_ORIGINS`), the root agent's system prompt
+  ends its guidance with `# Interactive Answer Cards` (`backend/onyx/prompts/answer_cards.md`,
+  about 700 tokens, in the cached prefix). The mobile app has no card renderer, so its turns
+  omit it; a card in a chat opened on mobile shows as a code block.
+  `web/src/lib/answerText/interactive/answerCardPrompt.test.ts` parses the file's example card.
+  `remarkMermaidFences` marks ```` ```dil ````
+  fences and `AnswerCodeBlock` loads `DilAnswer` for streamed or saved cards. The language lives
+  in the `web/lib/dil/` package, imported as `@onyx-ai/dil/<module>`; it imports nothing from
+  Onyx and holds its own coverage floor (`bun run test:dil`). `createDilParser`
+  reuses the completed prefix and `evaluateDil` resolves a bounded subset of JavaScript expressions
+  against local state. A closed card with a compute block runs it in a fresh QuickJS context in a
+  Web Worker (`web/lib/dil/src/computeClient.ts`) with scalar inputs, and the runtime validates the JSON result.
+  Charts (`web/src/lib/answerText/interactive/AnswerChart.tsx`,
+  `web/src/lib/answerText/interactive/Plot.tsx`) support column, line, area, stack, histogram, dot (numeric
+  labels give an x scale) and waterfall series, one right axis with its own unit, and `min`/`max`
+  for a fixed y range. A waterfall's last value equal to the running total draws as the end bar.
+  The chart shares the selected range and series across the table and CSV export. `<heatmap>`,
+  `<gantt>`, `<funnel>` and `<donut>` (`<pie>` without a hole; a chart with a `pie` or `donut`
+  series also draws as one) each draw as one component, because `evaluateDil` stops a card at 960
+  components. The runtime accepts common model variants instead of failing: an unknown series type
+  draws as columns, a compute block without `return` returns its top-level constants, a `{@body}`
+  with a top-level `return` runs as a compute block, `{@each}`, `{#for x in xs}`, keyed and
+  destructured loops act as `{#each}`, and expressions can read `inputs.<id>`. A drag handle whose
+  `cx` is a formula of its value, or an arrow handler such as `dragX={(x) => setN(f(x))}`, maps
+  pointer position back to the value through a linear fit. drawingProps drops unknown SVG
+  presentation attributes; `style`, event, `href` and `src` attributes still fail the card. The
+  renderer hides a USD chart that looks off by 1,000× against the parent question. Playback
+  advances timelines with requestAnimationFrame. `web/src/lib/answerText/interactive/state.ts` keeps control values for the mounted answer across Markdown updates; reload
+  resets them. An interrupted or invalid card shows a notice with its source.
 - **A user reads a diagram in an answer.** A closed ```` ```mermaid ````
   fence renders as a diagram in an Opal `DiagramPanel` (`lib/answerText/mermaidBlock.tsx`),
   in every view built on `lib/answerText/remarkPlugins.ts:markdownRemarkPlugins`:

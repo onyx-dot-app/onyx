@@ -1,5 +1,7 @@
 # ruff: noqa: E501, W605 start
 
+from pathlib import Path
+
 from onyx.prompts.constants import REMINDER_TAG_NO_HEADER
 
 DATETIME_REPLACEMENT_PAT = "{{CURRENT_DATETIME}}"
@@ -46,6 +48,13 @@ Use tables when the reader needs to compare values.{DIAGRAM_GUIDANCE_REPLACEMENT
 # For a client that renders Mermaid code blocks, such as the web app.
 DIAGRAM_GUIDANCE = """
 A ```mermaid code block renders as a diagram. Use one for flowcharts, sequences, timelines, and state diagrams."""
+
+# For a client that renders ```dil answer cards: the web app and the Chrome
+# extension (web/lib/dil). A web test parses the file's example card.
+ANSWER_CARD_GUIDANCE = (
+    "\n\n# Interactive Answer Cards\n"
+    + (Path(__file__).parent / "answer_cards.md").read_text().strip()
+)
 
 
 COMPANY_NAME_BLOCK = """

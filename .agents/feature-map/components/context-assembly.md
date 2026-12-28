@@ -249,11 +249,16 @@ launcher and `api`; a request that an API key or a PAT authenticates always
 sends as `api`, or `discordbot` for the Discord bot's key). Every other turn
 gets them: the web app, the extension, mobile, and the turns that the server
 starts (queued, resumed, scheduled), which send no origin (`unset`).
+The answer card guidance is the exception: `chat/agent.py:build_chat_agent` gives it only to a
+root agent whose turn's origin is in `CARD_ORIGINS` (web app, Chrome extension), because only the
+web renderer draws cards. It follows the client, not the session, so queued and scheduled turns
+(`unset`) and mobile turns go without it; a resumed turn keeps its saved value
+(`ChatFeatureState.renders_cards`).
 
 **System prompt.** `chat/prompt_utils.py:build_system_prompt` resolves the
 `{{CURRENT_DATETIME}}`, `{{CITATION_GUIDANCE}}`, `{{REMINDER_TAG_DESCRIPTION}}`
 and `{{DIAGRAM_GUIDANCE}}` tags (the last has text only when the turn's
-turn gets rich answers, see the note above, and in token estimates), adds the shared user-information framing and company context, then adds
+turn gets rich answers, see the note above, and in token estimates), adds the shared user-information framing and company context, the citation guidance, and `# Interactive Answer Cards` (`prompts/chat_prompts.py:ANSWER_CARD_GUIDANCE`, only for a root agent of a web app or Chrome extension turn, `CARD_ORIGINS`, and in token estimates), then adds
 a `# Tools` section with the guidance that spans tools: the search guidance,
 open a URL after a web search, the sandbox tools and code mode. With sandbox
 tools, a `# Environment` section with the VM's facts ends the prompt; it is the

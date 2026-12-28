@@ -85,7 +85,7 @@ from onyx.prompts.chat_prompts import (
     SUBAGENT_ROLE,
 )
 from onyx.prompts.connector_tools import CONNECTED_NOTICE
-from onyx.server.query_and_chat.models import MessageOrigin
+from onyx.server.query_and_chat.models import CARD_ORIGINS, MessageOrigin
 from onyx.skills.models import AgentDefinition, ChatSkill
 from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles
 from onyx.tools.interface import Tool
@@ -247,6 +247,7 @@ class ChatFeature(AgentFeature):
         schedule_tools: Callable[[ScheduleShape, str], list[Tool]] | None = None,
         shows_command_approvals: bool = False,
         renders_diagrams: bool = False,
+        renders_cards: bool = False,
         timezone: str = "UTC",
         chat_skills: Sequence[ChatSkill] = (),
         attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
@@ -264,7 +265,8 @@ class ChatFeature(AgentFeature):
         code mode tools, the agent tools, the question tool and the scheduled
         task tools. `shows_command_approvals`: a client streams this agent's
         progress (`ToolContext`). `renders_diagrams`: that client renders
-        Mermaid code blocks, so the prompt says so. `timezone` is the user's IANA time zone,
+        Mermaid code blocks, so the prompt says so, and `renders_cards` that it
+        renders ```dil answer cards, so the prompt teaches them. `timezone` is the user's IANA time zone,
         for the date in the prompt and for new tasks. `chat_skills`: the
         user's skills that the turn loaded, for the skills catalog. `agent_types`: the
         typed agents the spawn tool can start. `definition`: the agent's own
@@ -280,6 +282,7 @@ class ChatFeature(AgentFeature):
             tools = [tool for tool in tools if not tool.root_agent_only]
         self.shows_command_approvals = shows_command_approvals
         self.renders_diagrams = renders_diagrams
+        self.renders_cards = renders_cards
         self.timezone = timezone
         tool_family = llm.config.tool_family
         agent_shape = AGENT_SHAPES[tool_family]
@@ -744,6 +747,7 @@ class ChatFeature(AgentFeature):
             request_context=self.additional_context,
             reminders_enabled=self.reminders_enabled,
             renders_diagrams=self.renders_diagrams,
+            renders_cards=self.renders_cards,
             timezone=self.timezone,
             schedule_tools=self.has_schedule_tools,
             elapsed_seconds=max(0.0, time.monotonic() - self.started),
@@ -926,6 +930,7 @@ class ChatFeature(AgentFeature):
             called_name=self.called_name,
             code_mode_run_name=self.code_mode_run_name,
             renders_diagrams=self.renders_diagrams,
+            renders_cards=self.renders_cards,
             timezone=self.timezone,
         )
         request_context_message = (
@@ -1190,6 +1195,10 @@ def build_chat_agent(
         and setup.new_msg_req.origin is not MessageOrigin.DESKTOP,
         # A subagent's answer goes to its parent, not to a client.
         renders_diagrams=not is_subagent and setup.renders_rich_answers,
+        # Only the web app's renderer draws ```dil cards (web/lib/dil).
+        renders_cards=not is_subagent
+        and setup.renders_rich_answers
+        and setup.new_msg_req.origin in CARD_ORIGINS,
         connections=connections,
         has_unread_agent_result=has_unread_agent_result,
     )
