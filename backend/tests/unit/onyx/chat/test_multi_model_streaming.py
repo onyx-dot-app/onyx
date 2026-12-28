@@ -1975,6 +1975,7 @@ def test_stop_reaches_other_model_before_blocked_storage_resumes(
                 stream_buffer=buffer,
             )
             try:
+                assert provider_started.wait(2)
                 assert storage_started.wait(2)
                 stop_requested.set()
                 cancelled_before_release = provider_cancelled.wait(2)
