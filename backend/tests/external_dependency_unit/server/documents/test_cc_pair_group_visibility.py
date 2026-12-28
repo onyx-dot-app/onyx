@@ -8,11 +8,16 @@ from sqlalchemy.orm import Session
 
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.models import InputType
+from onyx.db.connector_credential_pair import (
+    CCPairAccessLevel,
+    get_connector_credential_pairs_for_user,
+)
 from onyx.db.enums import AccessType, ConnectorCredentialPairStatus, ConnectorManageRole
 from onyx.db.models import (
     Connector,
     ConnectorCredentialPair,
     Credential,
+    User__UserGroup,
     UserGroup,
     UserGroup__ConnectorCredentialPair,
 )
@@ -86,3 +91,44 @@ def test_a_pair_reports_only_the_groups_it_is_still_in(
     assert left_group.id not in info.groups, (
         "A tombstoned row is a group the pair has already left"
     )
+
+
+@pytest.mark.usefixtures("tenant_context")
+def test_a_member_reads_only_the_pairs_their_group_still_has(
+    db_session: Session,
+) -> None:
+    tag = uuid4().hex[:8]
+    member = create_test_user(db_session, f"ccread_{tag}")
+    kept, removed, only_other_group = (
+        _build_pair(db_session, f"{name}-{tag}")
+        for name in ("kept", "removed", "other")
+    )
+    group = UserGroup(name=f"group-{tag}")
+    other_group = UserGroup(name=f"other-{tag}")
+    db_session.add_all([group, other_group])
+    db_session.flush()
+    db_session.add(User__UserGroup(user_id=member.id, user_group_id=group.id))
+    db_session.add_all(
+        UserGroup__ConnectorCredentialPair(
+            user_group_id=user_group.id,
+            cc_pair_id=cc_pair.id,
+            role=ConnectorManageRole.EDITOR,
+            is_current=is_current,
+        )
+        for user_group, cc_pair, is_current in (
+            (group, kept, True),
+            (group, removed, False),
+            (other_group, removed, True),
+            (other_group, only_other_group, True),
+        )
+    )
+    db_session.commit()
+
+    readable = {
+        cc_pair.id
+        for cc_pair in get_connector_credential_pairs_for_user(
+            db_session=db_session, user=member, access_level=CCPairAccessLevel.READ
+        )
+    }
+
+    assert readable & {kept.id, removed.id, only_other_group.id} == {kept.id}

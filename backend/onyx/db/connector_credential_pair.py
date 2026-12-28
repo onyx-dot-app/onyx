@@ -454,7 +454,13 @@ def _add_user_filters(
     UG__CCpair = aliased(UserGroup__ConnectorCredentialPair)
     User__UG = aliased(User__UserGroup)
 
-    stmt = stmt.outerjoin(UG__CCpair).outerjoin(
+    stmt = stmt.outerjoin(
+        UG__CCpair,
+        and_(
+            UG__CCpair.cc_pair_id == ConnectorCredentialPair.id,
+            UG__CCpair.is_current.is_(True),
+        ),
+    ).outerjoin(
         User__UG,
         User__UG.user_group_id == UG__CCpair.user_group_id,
     )
