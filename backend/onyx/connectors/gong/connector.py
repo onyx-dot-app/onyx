@@ -595,17 +595,16 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
         are removed from pending_transcripts; on attempt exhaustion, emits
         ConnectorFailure for each unresolved call_id and clears pending state.
 
-        Waits at most MAX_PENDING_WAIT for the backoff deadline. If it hasn't
-        elapsed by then, returns without issuing any API call so the next
-        invocation can try again later.
+        If the backoff deadline hasn't elapsed yet, waits at most
+        MAX_PENDING_WAIT for it and returns without issuing any API call, so
+        the caller can check for a stop before the next invocation.
         """
         if checkpoint.pending_retry_after is not None:
             remaining = checkpoint.pending_retry_after - time.time()
             if remaining > 0:
-                time.sleep(min(remaining, self.MAX_PENDING_WAIT))
-            if remaining > self.MAX_PENDING_WAIT:
                 # Backoff still in effect — defer to a later invocation without
                 # burning an attempt or an API call.
+                time.sleep(min(remaining, self.MAX_PENDING_WAIT))
                 checkpoint.has_more = True
                 return
 
