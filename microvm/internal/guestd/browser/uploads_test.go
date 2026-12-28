@@ -6,24 +6,34 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
 
-func openFDs(t *testing.T) int {
+// openUnder lists the files in dir that this process has open. The total
+// number of handles is no measure: those of an earlier test can close late.
+func openUnder(t *testing.T, dir string) []string {
 	t.Helper()
 	ents, err := os.ReadDir("/proc/self/fd")
 	if err != nil {
 		t.Skip("no /proc/self/fd")
 	}
-	return len(ents)
+	var open []string
+	for _, ent := range ents {
+		// A handle that closed since the listing has no target.
+		target, err := os.Readlink(filepath.Join("/proc/self/fd", ent.Name()))
+		if err == nil && strings.HasPrefix(target, dir) {
+			open = append(open, target)
+		}
+	}
+	return open
 }
 
 // A stage that the caller keeps and removes later holds no directory handle
 // in between.
 func TestUploadStageKeepsNoHandle(t *testing.T) {
 	b := New(Config{SocketDir: filepath.Join(shortDir(t), "sock")})
-	before := openFDs(t)
 	for range 5 {
 		stage, dir, remove, err := b.NewUploadStage("chat-1")
 		if err != nil {
@@ -43,8 +53,8 @@ func TestUploadStageKeepsNoHandle(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = stage.Close()
-	if after := openFDs(t); after != before {
-		t.Fatalf("open handles %d, want %d", after, before)
+	if open := openUnder(t, b.UploadsDir()); len(open) != 0 {
+		t.Fatalf("open handles %v, want none", open)
 	}
 }
 
