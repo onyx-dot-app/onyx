@@ -335,21 +335,25 @@ def test_resolution_times_of_more_runs_than_a_list_of_pairs_allows(
     index_run = _attempt(db_session, pair, IndexingStatus.FAILED).id
     # Resolutions have no foreign key to a run, so the prune needs no row.
     prune = index_run + 1
-    resolved = {
+    asked = {
         (CCPairRunKind.INDEXING, index_run): pair.id,
         (CCPairRunKind.PRUNING, prune): pair.id,
     }
-    resolve_runs__no_commit(db_session, resolved, admin.id)
+    not_asked = {
+        (CCPairRunKind.INDEXING, prune): pair.id,
+        (CCPairRunKind.PRUNING, index_run): pair.id,
+    }
+    resolve_runs__no_commit(db_session, asked | not_asked, admin.id)
 
-    # Postgres refuses a list of about 8,000 (kind, id) pairs. The ids overlap
-    # across the kinds, so each resolution must match on its own kind only.
+    # Postgres refuses a list of about 8,000 (kind, id) pairs.
     ids = range(index_run, index_run + 20_000)
     runs = [
         (kind, run_id)
         for kind in (CCPairRunKind.INDEXING, CCPairRunKind.PRUNING)
         for run_id in ids
+        if (kind, run_id) not in not_asked
     ]
     found = get_resolution_times(db_session, runs)
     db_session.rollback()
 
-    assert found.keys() == resolved.keys()
+    assert found.keys() == asked.keys()
