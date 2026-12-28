@@ -2068,6 +2068,7 @@ class LitellmLLM(LLM):
         from litellm import ModelResponse as LiteLLMModelResponse
 
         from onyx.llm.litellm_singleton.ssrf_guard import (
+            close_litellm_responses,
             collect_litellm_responses,
             guard_litellm_requests,
             litellm_http_client,
@@ -2191,8 +2192,7 @@ class LitellmLLM(LLM):
 
             return model_response
         finally:
-            for opened_response in opened:
-                opened_response.close()
+            close_litellm_responses(opened)
             if client is not None:
                 client.client.close()
 
@@ -2227,6 +2227,7 @@ class LitellmLLM(LLM):
         from litellm.exceptions import Timeout as LiteLLMTimeout
 
         from onyx.llm.litellm_singleton.ssrf_guard import (
+            close_litellm_responses,
             collect_litellm_responses,
             guard_litellm_requests,
             litellm_http_client,
@@ -2393,8 +2394,7 @@ class LitellmLLM(LLM):
                 if rate_limit is not None:
                     wait_before_retry(_rate_limit_backoff_s(rate_limit, attempt))
             finally:
-                for opened_response in opened:
-                    opened_response.close()
+                close_litellm_responses(opened)
                 if client is not None:
                     client.client.close()
 

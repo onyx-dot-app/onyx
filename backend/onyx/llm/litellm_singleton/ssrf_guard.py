@@ -18,7 +18,10 @@ from typing import Any
 import httpx
 
 from onyx.server.security.models import configured_server_ssrf_params
+from onyx.utils.logger import setup_logger
 from onyx.utils.url import SSRFGuardClient
+
+logger = setup_logger()
 
 _POLICY = configured_server_ssrf_params(allow_loopback=True)
 # The OpenAI SDK limits, as LiteLLM's shared clients serve every provider.
@@ -46,7 +49,8 @@ def guard_litellm_requests(enabled: bool) -> Iterator[None]:
 @contextmanager
 def collect_litellm_responses(responses: list[httpx.Response]) -> Iterator[None]:
     """Add each response that LiteLLM's shared clients open in this context to
-    ``responses``. The caller closes them when it stops reading.
+    ``responses``. The caller passes them to ``close_litellm_responses`` when it
+    stops reading.
 
     LiteLLM gives a sync stream no ``close``, and the stream is part of a
     reference cycle. If nobody closes the response, the garbage collector does.
@@ -58,6 +62,16 @@ def collect_litellm_responses(responses: list[httpx.Response]) -> Iterator[None]
         yield
     finally:
         _opened.reset(token)
+
+
+def close_litellm_responses(responses: list[httpx.Response]) -> None:
+    """Close each response. A failed close is only logged, so the others still
+    close and the caller's own error stays."""
+    for response in responses:
+        try:
+            response.close()
+        except Exception:
+            logger.exception("Could not close an LLM response")
 
 
 def sends_to_configured_base_url(call_kwargs: Mapping[str, Any]) -> bool:

@@ -9,10 +9,13 @@ import threading
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
+from unittest.mock import MagicMock
 
 import httpcore
+import httpx
 import pytest
 
+from onyx.llm.litellm_singleton.ssrf_guard import close_litellm_responses
 from onyx.llm.models import GenerationRequest, UserMessage
 from onyx.llm.multi_llm import LitellmLLM
 
@@ -90,3 +93,12 @@ def test_a_stream_that_its_reader_leaves_holds_no_pool_slot(
         assert [pool.connections for pool in pools if pool.connections] == []
     finally:
         gc.enable()
+
+
+def test_a_failed_close_does_not_stop_the_other_closes() -> None:
+    broken, other = MagicMock(spec=httpx.Response), MagicMock(spec=httpx.Response)
+    broken.close.side_effect = OSError("connection reset")
+
+    close_litellm_responses([broken, other])
+
+    other.close.assert_called_once_with()
