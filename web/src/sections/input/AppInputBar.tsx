@@ -625,6 +625,15 @@ const AppInputBar = React.memo(function AppInputBar({
     setCurrentMessageFiles,
   ]);
 
+  // No draft restores before the user loads, so a composer that mounts then
+  // drops the files that a composer of another chat left.
+  useEffect(() => {
+    if (disabled || draftOwner !== null || attachmentsScope === editorScope)
+      return;
+    if (attachmentsScope !== null) setCurrentMessageFiles([]);
+    attachmentsScope = editorScope;
+  }, [disabled, draftOwner, editorScope, setCurrentMessageFiles]);
+
   // A link's content fills the composer once it takes input and the `/`
   // menu offers each skill it picks, with the caret at its end. It runs
   // after the scope reset above, so a composer that stays mounted fills
