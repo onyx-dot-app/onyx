@@ -17,7 +17,7 @@ from onyx.configs.app_configs import (
 )
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.confluence.access import (
-    get_all_space_permissions,
+    build_space_access_reader,
     get_page_restrictions,
     get_page_restrictions_with_per_ancestor_fetch,
 )
@@ -978,10 +978,10 @@ class ConfluenceConnector(
 
         yield from self._yield_space_hierarchy_nodes()
 
-        space_level_access: dict[str, ExternalAccess] = (
-            get_all_space_permissions(self.source_operations, self.is_cloud)
+        read_space_access = (
+            build_space_access_reader(self.source_operations, self.is_cloud)
             if include_permissions
-            else {}
+            else None
         )
 
         expand_fields = list(_PAGE_EXPANSION_FIELDS)
@@ -1033,14 +1033,14 @@ class ConfluenceConnector(
                 else:
                     yield doc_or_failure
                 continue
-            if include_permissions:
+            if read_space_access:
                 space_key = page.get("space", {}).get("key") or ""
                 doc_or_failure.external_access = get_page_restrictions(
                     self.source_operations,
                     doc_or_failure.id,
                     page.get("restrictions") or {},
                     page.get("ancestors", []),
-                ) or space_level_access.get(space_key)
+                ) or read_space_access(space_key)
             yield doc_or_failure
 
             attachment_docs, attachment_failures = self._fetch_page_attachments(page)
@@ -1180,11 +1180,11 @@ class ConfluenceConnector(
         else:
             restrictions_expand = ",".join(RESTRICTIONS_EXPANSION_FIELDS)
 
-        space_level_access_info: dict[str, ExternalAccess] = {}
-        if include_permissions:
-            space_level_access_info = get_all_space_permissions(
-                self.source_operations, self.is_cloud
-            )
+        read_space_access = (
+            build_space_access_reader(self.source_operations, self.is_cloud)
+            if include_permissions
+            else None
+        )
 
         # Yield space hierarchy nodes first
         doc_metadata_list.extend(self._yield_space_hierarchy_nodes())
@@ -1211,7 +1211,9 @@ class ConfluenceConnector(
                     self.source_operations, doc_id, restrictions, ancestors
                 )
             return resolved or (
-                space_level_access_info.get(space_key) if space_key else None
+                read_space_access(space_key)
+                if read_space_access and space_key
+                else None
             )
 
         page_query = self._construct_page_cql_query(start, end)

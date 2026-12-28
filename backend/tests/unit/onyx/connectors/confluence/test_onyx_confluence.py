@@ -955,7 +955,7 @@ def test_retrieve_confluence_spaces_server_paginates_past_capped_page(
     requested ``limit`` is larger. The pagination loop must NOT terminate
     just because ``len(results) < requested_limit`` -- doing so causes
     spaces beyond the cap to be invisible to permission sync, which in
-    turn breaks ``get_all_space_permissions`` and crashes
+    turn breaks ``build_space_access_reader`` and crashes
     ``generic_doc_sync`` with "No external access found for document ID".
 
     Here we request limit=5000 but the server caps responses at 3 per

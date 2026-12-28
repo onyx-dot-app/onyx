@@ -1,3 +1,6 @@
+from collections.abc import Callable
+from functools import cache
+
 from ee.onyx.configs.app_configs import CONFLUENCE_ANONYMOUS_ACCESS_IS_PUBLIC
 from ee.onyx.external_permissions.confluence.constants import (
     ALL_CONF_EMAILS_GROUP_NAME,
@@ -180,23 +183,27 @@ def get_space_permission(
     return space_permissions
 
 
-def get_all_space_permissions(
+def build_space_access_reader(
     source_operations: ConfluenceSourceOperations,
     is_cloud: bool,
-) -> dict[str, ExternalAccess]:
-    """Get access permissions for all spaces in Confluence."""
-    logger.debug("Getting space permissions")
-    all_space_keys = [
+) -> Callable[[str], ExternalAccess | None]:
+    """Returns a function that gives the access of a space by its key.
+
+    It reads a space's permissions the first time the space is asked for, and
+    keeps them for the life of the function. Build one for each run. A space
+    that Confluence does not list has no access (None).
+    """
+    listed_space_keys: set[str] = {
         key
         for space in source_operations.list_spaces(limit=REQUEST_PAGINATION_LIMIT)
         if (key := space.get("key"))
-    ]
+    }
+    logger.debug("Got %s spaces from confluence", len(listed_space_keys))
 
-    logger.debug("Got %s spaces from confluence", len(all_space_keys))
-    space_permissions_by_space_key: dict[str, ExternalAccess] = {}
-    for space_key in all_space_keys:
-        space_permissions = get_space_permission(source_operations, space_key, is_cloud)
+    @cache
+    def read_space_access(space_key: str) -> ExternalAccess | None:
+        if space_key not in listed_space_keys:
+            return None
+        return get_space_permission(source_operations, space_key, is_cloud)
 
-        space_permissions_by_space_key[space_key] = space_permissions
-
-    return space_permissions_by_space_key
+    return read_space_access
