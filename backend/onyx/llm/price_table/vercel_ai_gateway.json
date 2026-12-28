@@ -1851,6 +1851,36 @@
       "temperature": false,
       "tool_call": true
     },
+    "anthropic/claude-opus-5.6": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.2,
+        "cache_write": 5,
+        "input": 4,
+        "output": 20
+      },
+      "family": "claude-opus",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Opus 5.6",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-21",
+      "temperature": false,
+      "tool_call": true
+    },
     "anthropic/claude-sonnet-4.5": {
       "attachment": true,
       "cost": {
@@ -1987,6 +2017,36 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-09-28",
+      "temperature": false,
+      "tool_call": true
+    },
+    "anthropic/claude-sonnet-5.6": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.1,
+        "cache_write": 2.5,
+        "input": 2,
+        "output": 10
+      },
+      "family": "claude-sonnet",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Sonnet 5.6",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-21",
       "temperature": false,
       "tool_call": true
     },
@@ -2959,7 +3019,7 @@
       },
       "name": "DeepSeek V3.2",
       "open_weights": true,
-      "reasoning": false,
+      "reasoning": true,
       "release_date": "2025-12-01",
       "structured_output": true,
       "temperature": true,
@@ -3307,6 +3367,35 @@
       "temperature": true,
       "tool_call": true
     },
+    "deepseek/deepseek-v4.1-flash-1214-ultrafast": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.0075,
+        "input": 0.375,
+        "output": 1.5
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 384000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "DeepSeek V4.1 Flash 1214 Ultrafast",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-14",
+      "status": "beta",
+      "temperature": true,
+      "tool_call": true
+    },
     "deepseek/deepseek-v4.1-flash-fast": {
       "attachment": true,
       "cost": {
@@ -3504,6 +3593,7 @@
       "cost": {
         "cache_read": 0.03,
         "input": 0.3,
+        "input_audio": 1,
         "output": 2.5
       },
       "family": "gemini-flash",
@@ -3563,6 +3653,7 @@
       "cost": {
         "cache_read": 0.01,
         "input": 0.1,
+        "input_audio": 0.3,
         "output": 0.4
       },
       "family": "gemini-flash-lite",
@@ -3639,6 +3730,7 @@
       "cost": {
         "cache_read": 0.05,
         "input": 0.5,
+        "input_audio": 1,
         "output": 3
       },
       "family": "gemini-flash",
@@ -3687,7 +3779,7 @@
       },
       "name": "Nano Banana Pro",
       "open_weights": false,
-      "reasoning": false,
+      "reasoning": true,
       "release_date": "2026-05-28",
       "temperature": true,
       "tool_call": false
@@ -3726,6 +3818,7 @@
       "cost": {
         "cache_read": 0.03,
         "input": 0.25,
+        "input_audio": 0.5,
         "output": 1.5
       },
       "family": "gemini-flash-lite",
@@ -4230,7 +4323,7 @@
       },
       "family": "gemini",
       "limit": {
-        "context": 1000000,
+        "context": 1048576,
         "output": 65536
       },
       "modalities": {
@@ -4260,7 +4353,7 @@
       },
       "family": "gemini",
       "limit": {
-        "context": 1000000,
+        "context": 1048576,
         "output": 65536
       },
       "modalities": {
@@ -4447,6 +4540,7 @@
       "attachment": true,
       "cost": {
         "input": 1.5,
+        "input_audio": 1.5,
         "output": 9
       },
       "family": "gemini-omni-flash",
@@ -6326,7 +6420,7 @@
       },
       "family": "minimax-m",
       "limit": {
-        "context": 1000000,
+        "context": 1048576,
         "output": 262144
       },
       "modalities": {
@@ -6846,14 +6940,14 @@
     "moonshotai/kimi-k2.6": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.16,
+        "cache_read": 0.19,
         "input": 0.95,
         "output": 4
       },
       "family": "kimi",
       "limit": {
-        "context": 262000,
-        "output": 262000
+        "context": 262144,
+        "output": 262144
       },
       "modalities": {
         "input": [
@@ -7046,6 +7140,36 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-10-23",
+      "temperature": false,
+      "tool_call": true
+    },
+    "moonshotai/kimi-k3.2-flash": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.006,
+        "cache_write": 0.3,
+        "input": 0.3,
+        "output": 1.2
+      },
+      "family": "kimi-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 1048576
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Kimi K3.2 Flash",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-22",
+      "structured_output": true,
       "temperature": false,
       "tool_call": true
     },
@@ -8139,7 +8263,7 @@
           "text"
         ]
       },
-      "name": "GPT 5.2 ",
+      "name": "GPT-5.2 Pro",
       "open_weights": false,
       "reasoning": true,
       "release_date": "2025-12-11",
@@ -10031,6 +10155,7 @@
       },
       "modalities": {
         "input": [
+          "text",
           "audio"
         ],
         "output": [
@@ -10488,7 +10613,7 @@
       "reasoning": true,
       "release_date": "2025-02-19",
       "temperature": true,
-      "tool_call": true
+      "tool_call": false
     },
     "poolside/laguna-s-2.1": {
       "attachment": false,
@@ -10546,6 +10671,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-09-16",
+      "status": "deprecated",
       "temperature": false,
       "tool_call": true
     },
@@ -10576,6 +10702,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-09-16",
+      "status": "deprecated",
       "temperature": false,
       "tool_call": true
     },
@@ -11846,8 +11973,8 @@
       "attachment": false,
       "family": "grok-tts",
       "limit": {
-        "context": 15000,
-        "output": 15000
+        "context": 60000,
+        "output": 0
       },
       "modalities": {
         "input": [
@@ -12032,6 +12159,35 @@
       "temperature": false,
       "tool_call": true
     },
+    "subquadratic/subq-savant-1.5": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.005,
+        "input": 0.05,
+        "output": 0.25
+      },
+      "family": "subq-savant",
+      "limit": {
+        "context": 4194304,
+        "output": 4194304
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "SubQ Savant 1.5",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-21",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
     "tencent/hy-mt2-lite": {
       "attachment": false,
       "cost": {
@@ -12140,14 +12296,14 @@
     "tencent/hy4": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.021,
-        "input": 0.417,
-        "output": 1.2505
+        "cache_read": 0.042,
+        "input": 0.834,
+        "output": 2.501
       },
       "family": "hy",
       "limit": {
-        "context": 1024000,
-        "output": 64000
+        "context": 1048576,
+        "output": 131072
       },
       "modalities": {
         "input": [
@@ -12174,7 +12330,7 @@
       },
       "family": "hy-flash",
       "limit": {
-        "context": 1024000,
+        "context": 262144,
         "output": 64000
       },
       "modalities": {
@@ -12217,6 +12373,34 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-08-28",
+      "temperature": true,
+      "tool_call": true
+    },
+    "tencent/hy4.1-flash": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.0024,
+        "input": 0.056,
+        "output": 0.2248
+      },
+      "family": "hy-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Tencent Hy4.1 Flash",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-24",
       "temperature": true,
       "tool_call": true
     },
@@ -12399,6 +12583,86 @@
       "release_date": "2026-10-06",
       "temperature": false,
       "tool_call": false
+    },
+    "upstage/solar-mini-4.5": {
+      "attachment": false,
+      "cost": {
+        "cache_read": 0.003,
+        "input": 0.03,
+        "output": 0.12
+      },
+      "family": "solar-mini",
+      "limit": {
+        "context": 524288,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Solar Mini 4.5",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-03",
+      "temperature": true,
+      "tool_call": true
+    },
+    "upstage/solar-pro-4": {
+      "attachment": false,
+      "cost": {
+        "cache_read": 0.03,
+        "input": 0.15,
+        "output": 0.6
+      },
+      "family": "solar-pro",
+      "limit": {
+        "context": 524288,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Solar Pro 4",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-08-06",
+      "temperature": true,
+      "tool_call": true
+    },
+    "vercel/auto": {
+      "attachment": true,
+      "family": "auto",
+      "limit": {
+        "context": 872000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Auto",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-25",
+      "status": "beta",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
     },
     "voyage/rerank-2.5": {
       "attachment": false,
@@ -13282,7 +13546,7 @@
         ]
       },
       "name": "GLM 5.4",
-      "open_weights": false,
+      "open_weights": true,
       "reasoning": true,
       "release_date": "2026-11-23",
       "structured_output": true,

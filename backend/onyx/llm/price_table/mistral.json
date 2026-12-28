@@ -273,7 +273,8 @@
         "output": 4.4
       },
       "limit": {
-        "context": 1048576
+        "context": 1048576,
+        "output": 131072
       },
       "modalities": {
         "input": [
@@ -285,6 +286,7 @@
       },
       "mode": "chat",
       "name": "glm-5-latest",
+      "reasoning": true,
       "structured_output": true,
       "tool_call": true
     },
@@ -800,7 +802,7 @@
         "output": 0.8999999999999999
       },
       "limit": {
-        "context": 128000,
+        "context": 256000,
         "output": 128000
       },
       "modalities": {
@@ -823,7 +825,7 @@
         "output": 0.8999999999999999
       },
       "limit": {
-        "context": 128000,
+        "context": 256000,
         "output": 128000
       },
       "modalities": {
@@ -973,7 +975,7 @@
       },
       "limit": {
         "context": 1048576,
-        "output": 1048576
+        "output": 262144
       },
       "modalities": {
         "input": [
@@ -1659,6 +1661,16 @@
       "mode": "audio_transcription",
       "name": "voxtral-mini-transcribe-3-0"
     },
+    "voxtral-mini-transcribe-3-1": {
+      "cost": {
+        "second_input": 5.83333e-05
+      },
+      "limit": {
+        "context": 65536
+      },
+      "mode": "audio_transcription",
+      "name": "voxtral-mini-transcribe-3-1"
+    },
     "voxtral-mini-transcribe-latest": {
       "cost": {
         "second_input": 5.83333e-05
@@ -1687,6 +1699,16 @@
       "mode": "audio_transcription",
       "name": "voxtral-mini-transcribe-realtime-3-0"
     },
+    "voxtral-mini-transcribe-realtime-3-1": {
+      "cost": {
+        "second_input": 0.000133333
+      },
+      "limit": {
+        "context": 65536
+      },
+      "mode": "audio_transcription",
+      "name": "voxtral-mini-transcribe-realtime-3-1"
+    },
     "voxtral-mini-transcribe-realtime-latest": {
       "cost": {
         "second_input": 0.000133333
@@ -1705,6 +1727,13 @@
     "voxtral-mini-tts-3-0": {
       "mode": "audio_speech",
       "name": "voxtral-mini-tts-3-0"
+    },
+    "voxtral-mini-tts-3-1": {
+      "limit": {
+        "context": 4096
+      },
+      "mode": "audio_speech",
+      "name": "voxtral-mini-tts-3-1"
     },
     "voxtral-mini-tts-latest": {
       "attachment": false,
@@ -1805,6 +1834,16 @@
       },
       "mode": "audio_transcription",
       "name": "voxtral-small-transcribe-3-0"
+    },
+    "voxtral-small-transcribe-3-1": {
+      "cost": {
+        "second_input": 6.66667e-05
+      },
+      "limit": {
+        "context": 65536
+      },
+      "mode": "audio_transcription",
+      "name": "voxtral-small-transcribe-3-1"
     },
     "voxtral-small-transcribe-latest": {
       "cost": {
@@ -1950,7 +1989,7 @@
       },
       "mode": "chat",
       "name": "GLM-5.4",
-      "open_weights": false,
+      "open_weights": true,
       "reasoning": true,
       "release_date": "2026-11-23",
       "structured_output": true,

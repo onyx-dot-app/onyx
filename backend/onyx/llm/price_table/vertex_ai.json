@@ -13,11 +13,13 @@
     "claude-opus-4-8": "claude-opus-4-8@default",
     "claude-opus-5": "claude-opus-5@default",
     "claude-opus-5-5": "claude-opus-5-5@default",
+    "claude-opus-5-6": "claude-opus-5-6@default",
     "claude-sonnet-4": "claude-sonnet-4@20250514",
     "claude-sonnet-4-5": "claude-sonnet-4-5@20250929",
     "claude-sonnet-4-6": "claude-sonnet-4-6@default",
     "claude-sonnet-5": "claude-sonnet-5@default",
-    "claude-sonnet-5-5": "claude-sonnet-5-5@default"
+    "claude-sonnet-5-5": "claude-sonnet-5-5@default",
+    "claude-sonnet-5-6": "claude-sonnet-5-6@default"
   },
   "models": {
     "chirp": {
@@ -425,6 +427,37 @@
       "temperature": false,
       "tool_call": true
     },
+    "claude-opus-5-6@default": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.2,
+        "cache_write": 5,
+        "input": 4,
+        "output": 20
+      },
+      "family": "claude-opus",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Opus 5.6",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-21",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
     "claude-opus-5@default": {
       "attachment": true,
       "cost": {
@@ -578,6 +611,37 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-09-28",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "claude-sonnet-5-6@default": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.1,
+        "cache_write": 2.5,
+        "input": 2,
+        "output": 10
+      },
+      "family": "claude-sonnet",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Sonnet 5.6",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-21",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -2079,6 +2143,32 @@
       },
       "mode": "chat",
       "name": "gemini-helium",
+      "reasoning": true,
+      "structured_output": true,
+      "tool_call": true
+    },
+    "gemini-helium-cyber-permissive": {
+      "cost": {
+        "cache_read": 0.075,
+        "input": 1.5,
+        "output": 7.5
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 1048576
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "gemini-helium-cyber-permissive",
       "reasoning": true,
       "structured_output": true,
       "tool_call": true

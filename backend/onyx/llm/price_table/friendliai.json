@@ -89,9 +89,9 @@
     "zai-org/GLM-5.3": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.234,
-        "input": 1.26,
-        "output": 3.96
+        "cache_read": 0.26,
+        "input": 1.4,
+        "output": 4.4
       },
       "family": "glm",
       "limit": {
@@ -147,9 +147,9 @@
     "zai-org/GLM-5.4": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.26,
-        "input": 1.4,
-        "output": 4.4
+        "cache_read": 0.221,
+        "input": 1.19,
+        "output": 3.74
       },
       "family": "glm",
       "limit": {
@@ -167,7 +167,7 @@
         ]
       },
       "name": "GLM-5.4",
-      "open_weights": false,
+      "open_weights": true,
       "reasoning": true,
       "release_date": "2026-11-23",
       "structured_output": true,
