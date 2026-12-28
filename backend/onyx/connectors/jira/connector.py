@@ -96,6 +96,18 @@ _FIELD_UPDATED = "updated"
 _FIELD_RESOLUTION_DATE = "resolutiondate"
 _FIELD_RESOLUTION_DATE_KEY = "resolution_date"
 
+# What a slim document and its hierarchy nodes read when no permissions are
+# needed. Permission sync reads all fields: a grant can name any custom field.
+_PRUNING_FIELDS = ",".join(
+    (
+        _FIELD_PROJECT,
+        _FIELD_PARENT,
+        _FIELD_ISSUETYPE,
+        "summary",
+        _FIELD_CREATED,
+    )
+)
+
 # A raw issue as the Jira REST API returns it.
 JiraIssue = dict[str, Any]
 
@@ -1017,6 +1029,7 @@ class JiraConnector(
                 jql=jql,
                 start=current_offset,
                 max_results=JIRA_SLIM_PAGE_SIZE,
+                fields=None if include_permissions else _PRUNING_FIELDS,
                 all_issue_ids=checkpoint.all_issue_ids,
                 checkpoint_callback=checkpoint_callback,
                 nextPageToken=checkpoint.cursor,
