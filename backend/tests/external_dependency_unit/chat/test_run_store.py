@@ -3113,6 +3113,8 @@ def test_results_follow_up_restores_through_the_spawner_after_another_sender(
             )
         )
         db_session.commit()
+        # A direct insert does not notify the store, which can already be idle.
+        owner._pending_dispatch = True
         follow_up_id = message_run_id
         for _ in range(500):
             follow_up_id = agent_info("/root/research").latest_run_id
