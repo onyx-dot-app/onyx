@@ -98,7 +98,7 @@ export function partialWidgetMarkup(code: string): string {
   return lastTag > markup.lastIndexOf(">") ? markup.slice(0, lastTag) : markup;
 }
 
-interface WidgetDocumentOptions {
+export interface WidgetDocumentOptions {
   /** The visual's code, written in full. */
   code: string;
   /**
@@ -116,6 +116,8 @@ interface WidgetDocumentOptions {
   native?: boolean;
   diagram?: boolean;
   zoom?: boolean;
+  /** A hosted page: it fills its frame and scrolls inside it. */
+  page?: boolean;
 }
 
 /**
@@ -136,6 +138,7 @@ export function buildWidgetDocument({
   native = false,
   diagram = false,
   zoom = false,
+  page = false,
 }: WidgetDocumentOptions): string {
   const variables = Object.entries(theme.variables)
     .map(([name, value]) => `${name}: ${value};`)
@@ -148,6 +151,7 @@ export function buildWidgetDocument({
     secret,
     native,
     zoom,
+    page: page || undefined,
     libraryBase,
     diagram: diagram ? code : undefined,
   }).replace(/</g, "\\u003c");

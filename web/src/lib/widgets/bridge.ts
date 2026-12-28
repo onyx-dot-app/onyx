@@ -148,8 +148,10 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     );
     // The page grows the frame one message later: until then, content that
     // fits under the limit overflows, and only past the limit may it scroll.
-    root.style.overflowY = init.native ? (init.zoom ? "auto" : "hidden") : height > ${WIDGET_MAX_HEIGHT} ? "auto" : "hidden";
-    if (height === lastHeight) return;
+    var scrolls = init.page || (init.native ? init.zoom : height > ${WIDGET_MAX_HEIGHT});
+    root.style.overflowY = scrolls ? "auto" : "hidden";
+    // A hosted page fills its frame, so its height changes nothing outside.
+    if (init.page || height === lastHeight) return;
     lastHeight = height;
     post({ secret: secret, type: "size", height: height });
   }
