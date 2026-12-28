@@ -4,9 +4,9 @@ import type {
   CredentialDisplayName,
   CredentialFieldOptions,
   CredentialFormVariant,
-  CredentialJsonOf,
   CredentialMethodDescription,
   CredentialMethodLabel,
+  CredentialSelectOption,
   CredentialSpec,
   CredentialSpecFields,
   CredentialTextKind,
@@ -27,10 +27,6 @@ function defineCredentialSpec<
   // SAFETY: an omitted `methods` leaves TMethods at its `undefined` default.
   return { ...spec, methods: spec.methods as TMethods };
 }
-
-// ---------------------------------------------------------------------------
-// Field builders
-// ---------------------------------------------------------------------------
 
 function textField<
   const TKind extends CredentialTextKind,
@@ -74,6 +70,24 @@ function jsonFile<const TOptions extends CredentialFieldOptions = {}>(
   return textField("jsonFile", displayName, options);
 }
 
+function textArea<const TOptions extends CredentialFieldOptions = {}>(
+  displayName: CredentialDisplayName,
+  options?: TOptions
+) {
+  return textField("textArea", displayName, options);
+}
+
+function select<const TOptions extends CredentialFieldOptions = {}>(
+  displayName: CredentialDisplayName,
+  choices: readonly CredentialSelectOption[],
+  options?: TOptions
+) {
+  return Object.assign(
+    { kind: "select" as const, displayName, options: choices },
+    options
+  );
+}
+
 function toggle(displayName: CredentialDisplayName) {
   return { kind: "toggle", displayName } as const;
 }
@@ -95,10 +109,6 @@ function file<const TOptions extends CredentialFieldOptions = {}>(
     options
   );
 }
-
-// ---------------------------------------------------------------------------
-// Family factories
-// ---------------------------------------------------------------------------
 
 type MicrosoftAppFields<TPrefix extends string> = {
   [K in `${TPrefix}_client_id` | `${TPrefix}_directory_id`]: ReturnType<
@@ -126,9 +136,9 @@ interface MicrosoftAppSpecOptions {
 }
 
 /**
- * A Microsoft app registration (SharePoint, OneDrive, Outlook, Teams): a
- * client id and directory id, plus either a client secret or a PFX
- * certificate. Keys take the source's prefix, like `sp_client_id`.
+ * A Microsoft app registration (SharePoint, OneDrive, Outlook, Teams, Azure
+ * Data Lake): a client id and directory id, plus either a client secret or a
+ * PFX certificate. Keys take the source's prefix, like `sp_client_id`.
  */
 function microsoftAppSpec<const TPrefix extends string>(
   prefix: TPrefix,
@@ -149,7 +159,6 @@ function microsoftAppSpec<const TPrefix extends string>(
     [key("private_key")]: file(
       options.privateKeyDisplayName,
       options.fileType,
-      // Every Microsoft source takes the same .pfx certificate.
       { hint: { key: "pfxFile" } }
     ),
   } as MicrosoftAppFields<TPrefix>;
@@ -180,6 +189,119 @@ function microsoftAppSpec<const TPrefix extends string>(
   };
 }
 
+const AZURE_DATALAKE_APP_SPEC = microsoftAppSpec("adls", {
+  brandName: "Azure Data Lake Storage",
+  fileType: FileTypeCategory.SHAREPOINT_PFX_FILE,
+  privateKeyDisplayName: "privateKey",
+  certificateLabel: "certificateAuthentication",
+  descriptions: {
+    clientSecret: "azureDatalakeClientSecret",
+    certificate: "azureDatalakeCertificate",
+  },
+});
+
+/**
+ * Azure Data Lake Storage: a Microsoft app registration, or a storage account
+ * key. An account key opens one storage account only, so it names that account.
+ */
+const AZURE_DATALAKE_SPEC = defineCredentialSpec({
+  brandName: AZURE_DATALAKE_APP_SPEC.brandName,
+  fields: {
+    ...AZURE_DATALAKE_APP_SPEC.fields,
+    adls_account_name: text("storageAccountName"),
+    adls_account_key: secret("accountKey", {
+      hint: { key: "azureDatalakeAccountKey" },
+    }),
+  },
+  methods: [
+    ...AZURE_DATALAKE_APP_SPEC.methods,
+    {
+      value: "account_key",
+      label: "accountKey",
+      description: "azureDatalakeAccountKey",
+      fields: ["adls_account_name", "adls_account_key"],
+      // An account key cannot read role assignments or Entra groups.
+      disablePermSync: true,
+    },
+  ],
+});
+
+// The directory fields of a Windows file share account. They serve
+// permission sync only, so each is optional.
+const SMB_DIRECTORY_FIELDS = [
+  "ldap_host",
+  "ldap_tls",
+  "ldap_port",
+  "ldap_ca_cert",
+] as const;
+
+/**
+ * A Windows file share: a service account that signs in with NTLM or with
+ * Kerberos. A stored account that names no method uses NTLM.
+ */
+const SMB_SPEC = defineCredentialSpec({
+  brandName: "Windows File Share",
+  fields: {
+    smb_domain: text("accountDomain", {
+      optional: true,
+      hint: { key: "smbDomain" },
+    }),
+    smb_username: text("username"),
+    smb_password: secret("password"),
+    kerberos_realm: text("kerberosRealm", {
+      hint: { key: "smbKerberosRealm" },
+    }),
+    kerberos_kdc: text("kerberosKdc", {
+      optional: true,
+      hint: { key: "smbKerberosKdc" },
+    }),
+    ldap_host: text("ldapHost", {
+      optional: true,
+      hint: { key: "smbLdapHost" },
+    }),
+    ldap_tls: select(
+      "ldapTls",
+      [
+        { value: "ldaps", label: "ldaps" },
+        { value: "starttls", label: "startTls" },
+      ],
+      { optional: true, hint: { key: "smbLdapTls" }, defaultValue: "ldaps" }
+    ),
+    ldap_port: text("ldapPort", {
+      optional: true,
+      hint: { key: "smbLdapPort" },
+    }),
+    ldap_ca_cert: textArea("ldapCaCert", {
+      optional: true,
+      hint: { key: "smbLdapCaCert" },
+    }),
+  },
+  methods: [
+    {
+      value: "ntlm",
+      label: "ntlm",
+      fields: [
+        "smb_domain",
+        "smb_username",
+        "smb_password",
+        ...SMB_DIRECTORY_FIELDS,
+      ],
+    },
+    {
+      value: "kerberos",
+      label: "kerberos",
+      // No domain: the realm names it.
+      fields: [
+        "smb_username",
+        "smb_password",
+        "kerberos_realm",
+        "kerberos_kdc",
+        ...SMB_DIRECTORY_FIELDS,
+      ],
+    },
+  ],
+});
+
 /**
  * A Google account (Gmail, Google Drive): a service account typed in, or an
  * OAuth sign-in, which saves the account itself.
@@ -194,7 +316,6 @@ const GOOGLE_ACCOUNT_SPEC = defineCredentialSpec({
   },
   methods: [
     {
-      // The stored value for an uploaded key.
       value: "uploaded",
       label: "serviceAccount",
       fields: ["google_primary_admin", "google_service_account_key"],
@@ -253,7 +374,29 @@ export const CREDENTIAL_SPECS = {
   }),
   slack: defineCredentialSpec({
     brandName: "Slack",
-    fields: { slack_bot_token: secret("botToken") },
+    fields: {
+      slack_bot_token: secret("botToken"),
+      slack_admin_token: secret("orgAdminToken", {
+        hint: { key: "slackOrgAdminToken" },
+      }),
+    },
+    methods: [
+      {
+        value: "bot_token",
+        label: "botToken",
+        description: "slackBotToken",
+        fields: ["slack_bot_token"],
+      },
+      {
+        // Slack Enterprise Grid only: the admin token adds the bot to every
+        // private channel in scope.
+        value: "org_admin",
+        label: "botAndOrgAdminTokens",
+        description: "slackOrgAdmin",
+        showDescription: true,
+        fields: ["slack_bot_token", "slack_admin_token"],
+      },
+    ],
   }),
   bookstack: defineCredentialSpec({
     brandName: "Bookstack",
@@ -279,7 +422,6 @@ export const CREDENTIAL_SPECS = {
       confluence_username: email("accountEmail"),
       confluence_access_token: secret("apiToken"),
     },
-    // Data Center signs in with a personal access token alone.
     formVariants: [
       {
         when: { is_cloud: false },
@@ -344,6 +486,15 @@ export const CREDENTIAL_SPECS = {
   linear: defineCredentialSpec({
     brandName: "Linear",
     fields: { linear_api_key: secret("apiToken") },
+  }),
+  dealcloud: defineCredentialSpec({
+    brandName: "DealCloud",
+    fields: {
+      dealcloud_client_id: text("clientId"),
+      dealcloud_api_key: secret("apiKey", {
+        hint: { key: "dealcloudApiKey" },
+      }),
+    },
   }),
   hubspot: defineCredentialSpec({
     brandName: "HubSpot",
@@ -413,7 +564,6 @@ export const CREDENTIAL_SPECS = {
     brandName: "Asana",
     fields: { asana_api_token_secret: secret("apiToken") },
   }),
-  // The same PFX rules apply to every Microsoft app registration.
   teams: microsoftAppSpec("teams", {
     brandName: "Microsoft Teams",
     fileType: FileTypeCategory.SHAREPOINT_PFX_FILE,
@@ -434,6 +584,8 @@ export const CREDENTIAL_SPECS = {
       certificate: "outlookCertificate",
     },
   }),
+  azure_datalake: AZURE_DATALAKE_SPEC,
+  smb: SMB_SPEC,
   zendesk: defineCredentialSpec({
     brandName: "Zendesk",
     fields: {
@@ -441,9 +593,29 @@ export const CREDENTIAL_SPECS = {
         realm: true,
         realmHostSuffix: ".zendesk.com",
       }),
+      zendesk_client_id: text("clientId"),
+      zendesk_client_secret: secret("clientSecret"),
       zendesk_email: email("accountEmail"),
       zendesk_token: secret("apiToken"),
     },
+    methods: [
+      {
+        value: "oauth_client",
+        label: "oauthClient",
+        description: "zendeskOAuthClient",
+        fields: [
+          "zendesk_subdomain",
+          "zendesk_client_id",
+          "zendesk_client_secret",
+        ],
+      },
+      {
+        value: "api_token",
+        label: "apiToken",
+        description: "zendeskApiToken",
+        fields: ["zendesk_subdomain", "zendesk_email", "zendesk_token"],
+      },
+    ],
   }),
   discourse: defineCredentialSpec({
     brandName: "Discourse",
@@ -561,6 +733,7 @@ export const CREDENTIAL_SPECS = {
   google_sites: null,
   file: null,
   user_file: null,
+  chat_artifact: null, // Files published in chat - no credential
   craft_file: null, // User Library - managed through dedicated UI
   wikipedia: null,
   mediawiki: null,
@@ -605,8 +778,3 @@ export const CREDENTIAL_SPECS = {
     },
   }),
 } as const satisfies Record<ValidSources, CredentialSpec | null>;
-
-/** The `credential_json` of one source, read from its spec. */
-export type SourceCredentialJson<
-  TSource extends keyof typeof CREDENTIAL_SPECS,
-> = CredentialJsonOf<(typeof CREDENTIAL_SPECS)[TSource]>;

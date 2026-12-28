@@ -32,9 +32,9 @@ describe("MicrophoneButton", () => {
   beforeEach(() => {
     jest.mocked(useTranslations).mockReturnValue(((key: string) => {
       const messages: Record<string, string> = {
-        "microphoneButton.startRecording.ariaLabel": "Start recording",
-        "microphoneButton.startingRecording.ariaLabel": "Starting recording",
-        "microphoneButton.stopRecording.ariaLabel": "Stop recording",
+        "microphoneButton.startRecording.ariaLabel": "Start Recording",
+        "microphoneButton.startingRecording.ariaLabel": "Starting Recording",
+        "microphoneButton.stopRecording.ariaLabel": "Stop Recording",
         "microphoneButton.accessError.toast": "Could not access microphone",
       };
       return messages[key] ?? key;
@@ -64,10 +64,10 @@ describe("MicrophoneButton", () => {
     jest.spyOn(console, "error").mockImplementation(() => {});
 
     render(<MicrophoneButton onTranscription={jest.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start Recording" }));
 
     const startingButton = await screen.findByRole("button", {
-      name: "Starting recording",
+      name: "Starting Recording",
     });
     expect(startingButton).toBeDisabled();
     expect(startingButton).toHaveAttribute("aria-busy", "true");
@@ -78,7 +78,7 @@ describe("MicrophoneButton", () => {
     });
     await waitFor(() =>
       expect(
-        screen.getByRole("button", { name: "Start recording" })
+        screen.getByRole("button", { name: "Start Recording" })
       ).toBeEnabled()
     );
   });

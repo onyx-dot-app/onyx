@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Optional, Protocol
 
 from ee.onyx.db.external_perm import ExternalUserGroup  # noqa
-from ee.onyx.external_permissions.models import DocSyncResume
+from ee.onyx.external_permissions.models import DocSyncResume, SyncEntityFailure
 from onyx.access.models import (
     DocExternalAccess,  # noqa
     ElementExternalAccess,  # noqa
@@ -50,7 +50,6 @@ class FetchAllDocumentsIdsFunction(Protocol):
         ...
 
 
-# Defining the input/output types for the sync functions
 DocSyncFuncType = Callable[
     [
         ConnectorCredentialPair,
@@ -82,7 +81,6 @@ class DocSyncCheckpointer(ABC):
         been yielded and written. May skip writes to bound their frequency."""
 
 
-# Resumable variant of DocSyncFuncType
 CheckpointedDocSyncFuncType = Callable[
     [
         ConnectorCredentialPair,
@@ -99,8 +97,7 @@ GroupSyncFuncType = Callable[
         str,  # tenant_id
         ConnectorCredentialPair,  # cc_pair
     ],
-    Generator[ExternalUserGroup, None, None],
+    Generator[ExternalUserGroup | SyncEntityFailure, None, None],
 ]
 
-# list of chunks to be censored and the user email. returns censored chunks
 CensoringFuncType = Callable[[list[InferenceChunk], str], list[InferenceChunk]]

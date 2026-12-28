@@ -15,7 +15,6 @@ interface ApiKeyFieldProps {
 
 export function ApiKeyField({ providerLabel, apiKeyUrl }: ApiKeyFieldProps) {
   const t = useTranslations("admin.webSearch");
-  // On edit, the initial value is the stored masked key.
   const [, meta] = useField<string>("api_key");
 
   return (

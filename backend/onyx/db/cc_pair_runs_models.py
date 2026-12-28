@@ -40,13 +40,20 @@ class CCPairRunFilter(BaseModel):
 class CCPairRunPage(BaseModel):
     """One page of runs: their order as (kind, id), and each kind's rows by id."""
 
-    # ORM rows ride inside, as in db/projects.py
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     order: list[tuple[CCPairRunKind, int]]
     index_attempts: dict[int, IndexAttempt]
     doc_permission_syncs: dict[int, DocPermissionSyncAttempt]
     group_syncs: dict[int, ExternalGroupPermissionSyncAttempt]
-    # Prune runs are the pair's pruning sync records.
     prune_runs: dict[int, SyncRecord]
     check_runs: dict[int, CapabilityCheckRun]
+
+
+class GroupSyncErrorCounts(BaseModel):
+    """The users and groups a group sync could not read: every one, resolved
+    ones included, and how many are still open."""
+
+    users: int = 0
+    groups: int = 0
+    open_count: int = 0

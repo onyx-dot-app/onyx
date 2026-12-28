@@ -8,12 +8,9 @@
  */
 
 import { test, expect } from "./fixtures";
+import { Permission } from "@/lib/types";
 import type { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import type { Browser } from "@playwright/test";
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 function uniqueGroupName(prefix: string): string {
   return `e2e-${prefix}-${Date.now()}`;
@@ -42,10 +39,6 @@ async function withApiContext(
     await context.close();
   }
 }
-
-// ---------------------------------------------------------------------------
-// List page
-// ---------------------------------------------------------------------------
 
 test.describe("Groups page: layout", () => {
   let basicGroupId: number;
@@ -103,13 +96,18 @@ test.describe("Groups page: layout", () => {
     await expect(groupsPage.saveButton).toBeEnabled();
 
     await expect(groupsPage.deleteGroupButton).toHaveCount(0);
-    // Basic offers its allowlisted toggle and nothing else. The switch state is
+    // Basic offers its allowlisted toggles and nothing else. The switch state is
     // left alone because the gating spec flips it from another worker.
     await expect(groupsPage.permissionsSectionHeader).toBeVisible();
     await expect(
       groupsPage.permissionRow("Create User Access Token")
     ).toBeVisible();
-    await expect(groupsPage.permissionSwitches).toHaveCount(1);
+    await expect(groupsPage.permissionRow("Create Agents")).toBeVisible();
+    await expect(groupsPage.permissionRow("Create Integrations")).toBeVisible();
+    await expect(
+      groupsPage.permissionRow("Create Plugins and Skills")
+    ).toBeVisible();
+    await expect(groupsPage.permissionSwitches).toHaveCount(4);
     await expect(groupsPage.sharedResourcesSectionHeader).toHaveCount(0);
   });
 
@@ -142,10 +140,6 @@ test.describe("Groups page: layout", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Create flow
-// ---------------------------------------------------------------------------
-
 test.describe("Groups page: create", () => {
   test("navigates to create page via New Group button", async ({
     groupsPage,
@@ -169,7 +163,6 @@ test.describe("Groups page: create", () => {
       await groupsPage.expectToast(`Group "${name}" created`);
       await groupsPage.expectOnListPage();
 
-      // Find the group ID for cleanup via the authenticated page context
       const res = await groupsPage.page.request.get(
         "/api/manage/admin/user-group"
       );
@@ -193,10 +186,6 @@ test.describe("Groups page: create", () => {
     await groupsPage.expectOnListPage();
   });
 });
-
-// ---------------------------------------------------------------------------
-// Edit flow
-// ---------------------------------------------------------------------------
 
 test.describe("Groups page: edit @exclusive", () => {
   let groupId: number;
@@ -251,6 +240,58 @@ test.describe("Groups page: edit @exclusive", () => {
   });
 });
 
+test.describe("Groups page: permissions", () => {
+  test("connectors and document sets toggle separately", async ({
+    groupsPage,
+    api,
+  }) => {
+    const groupId = await api.createUserGroup(uniqueGroupName("permissions"));
+    await api.waitForGroupSync(groupId);
+
+    try {
+      await groupsPage.gotoEdit(groupId);
+      const connectorsSwitch = groupsPage.permissionSwitch("Manage Connectors");
+      const documentSetsSwitch = groupsPage.permissionSwitch(
+        "Manage Document Sets"
+      );
+      await expect(connectorsSwitch).toHaveAttribute("aria-checked", "false");
+      await expect(documentSetsSwitch).toHaveAttribute("aria-checked", "false");
+
+      await groupsPage.togglePermission("Manage Document Sets");
+      await expect(documentSetsSwitch).toHaveAttribute("aria-checked", "true");
+      await expect(connectorsSwitch).toHaveAttribute("aria-checked", "false");
+
+      await groupsPage.submitEdit();
+      await groupsPage.expectOnListPage();
+      expect(await api.getUserGroupPermissions(groupId)).toEqual([
+        Permission.MANAGE_DOCUMENT_SETS,
+      ]);
+
+      // A group with only one of the two grants shows only that row on.
+      await groupsPage.gotoEdit(groupId);
+      await expect(documentSetsSwitch).toHaveAttribute("aria-checked", "true");
+      await expect(connectorsSwitch).toHaveAttribute("aria-checked", "false");
+
+      await groupsPage.togglePermission("Manage Document Sets");
+      await groupsPage.togglePermission("Manage Connectors");
+      await expect(documentSetsSwitch).toHaveAttribute("aria-checked", "false");
+      await expect(connectorsSwitch).toHaveAttribute("aria-checked", "true");
+
+      await groupsPage.submitEdit();
+      await groupsPage.expectOnListPage();
+      expect(await api.getUserGroupPermissions(groupId)).toEqual([
+        Permission.MANAGE_CONNECTORS,
+      ]);
+
+      await groupsPage.gotoEdit(groupId);
+      await expect(documentSetsSwitch).toHaveAttribute("aria-checked", "false");
+      await expect(connectorsSwitch).toHaveAttribute("aria-checked", "true");
+    } finally {
+      await softCleanup(() => api.deleteUserGroup(groupId));
+    }
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Delete flow
 // ---------------------------------------------------------------------------
@@ -264,7 +305,6 @@ test.describe("Groups page: delete", () => {
     await groupsPage.gotoEdit(groupId);
     await groupsPage.clickDeleteGroup();
 
-    // Modal should show the group name
     await expect(groupsPage.deleteModal).toBeVisible();
     await expect(groupsPage.deleteModal.getByText(name)).toBeVisible();
 
@@ -273,10 +313,6 @@ test.describe("Groups page: delete", () => {
     await groupsPage.expectOnListPage();
   });
 });
-
-// ---------------------------------------------------------------------------
-// Sync status (No Vector DB)
-// ---------------------------------------------------------------------------
 
 test.describe("Groups page: sync @lite", () => {
   test.beforeAll(async ({ browser }) => {
@@ -301,7 +337,6 @@ test.describe("Groups page: sync @lite", () => {
     let groupId: number | undefined;
 
     try {
-      // Create via API and verify sync completes
       groupId = await api.createUserGroup(name);
       await api.waitForGroupSync(groupId);
 

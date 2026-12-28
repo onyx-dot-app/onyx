@@ -92,7 +92,6 @@ def mock_embedding_model() -> Generator[Mock, None, None]:
 def test_default_indexing_embedder_embed_chunks(
     mock_embedding_model: Mock, chunk_context: str, doc_summary: str
 ) -> None:
-    # Setup
     embedder = DefaultIndexingEmbedder(
         model_name="test-model",
         normalize=True,
@@ -101,12 +100,10 @@ def test_default_indexing_embedder_embed_chunks(
         provider_type=EmbeddingProvider.OPENAI,
     )
 
-    # Mock the encode method of the embedding model
     mock_embedding_model.return_value.encode.side_effect = [
         [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]],  # Main chunk embeddings
     ]
 
-    # Create test input
     source_doc = Document(
         id="test_doc",
         source=DocumentSource.WEB,
@@ -138,10 +135,8 @@ def test_default_indexing_embedder_embed_chunks(
         )
     ]
 
-    # Execute
     result: list[IndexChunk] = embedder.embed_chunks(chunks)
 
-    # Assert
     assert len(result) == 1
     assert isinstance(result[0], IndexChunk)
     assert result[0].content == "Test chunk"
@@ -149,7 +144,6 @@ def test_default_indexing_embedder_embed_chunks(
         full_embedding=[1.0, 2.0, 3.0],
         mini_chunk_embeddings=[],
     )
-    # Verify the embedding model was called exactly as follows
     mock_embedding_model.return_value.encode.assert_any_call(
         texts=[f"Title: {doc_summary}Test chunk{chunk_context}"],
         text_type=EmbedTextType.PASSAGE,
@@ -157,5 +151,4 @@ def test_default_indexing_embedder_embed_chunks(
         tenant_id=None,
         request_id=None,
     )
-    # Titles get no separate embedding call.
     assert mock_embedding_model.return_value.encode.call_count == 1

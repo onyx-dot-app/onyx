@@ -35,7 +35,6 @@ def create_populate_lobj(
     pg_conn = None
     try:
         pg_conn = get_pg_conn_from_session(db_session)
-        # ``AsyncAdapt_asyncpg_connection`` (asyncpg) has no ``lobject``
         if not hasattr(pg_conn, "lobject"):
             raise AttributeError  # will be handled by fallback below
 
@@ -106,7 +105,6 @@ def read_lobj(
             return BytesIO(large_object.read())
 
     except AttributeError:
-        # Fallback path using ``lo_get``
         result = db_session.execute(
             text("SELECT lo_get(:oid) AS data"),
             {"oid": lobj_oid},
@@ -138,4 +136,3 @@ def delete_lobj_by_id(
     except AttributeError:
         # Fallback for drivers without ``lobject`` support
         db_session.execute(text("SELECT lo_unlink(:oid)"), {"oid": lobj_oid})
-        # No explicit result expected

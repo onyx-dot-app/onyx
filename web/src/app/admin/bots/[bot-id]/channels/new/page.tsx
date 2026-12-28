@@ -1,6 +1,6 @@
 "use client";
 
-import { IconLoader } from "@opal/loaders";
+import { useNavigation } from "@opal/navigation";
 import { use, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { SlackChannelConfigCreationForm } from "@/app/admin/bots/[bot-id]/channels/SlackChannelConfigCreationForm";
@@ -14,37 +14,17 @@ import { useStandardAnswerCategories } from "@/app/ee/admin/standard-answer/hook
 import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 import type { StandardAnswerCategoryResponse } from "@/components/standardAnswers/getStandardAnswerCategoriesIfEE";
-import { useRouter } from "next/navigation";
 
 function NewChannelConfigContent({ slackBotId }: { slackBotId: number }) {
   const t = useTranslations("admin.slackBots");
   const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
 
-  const {
-    data: documentSets,
-    isLoading: isDocSetsLoading,
-    error: docSetsError,
-  } = useDocumentSets();
+  const { data: documentSets, error: docSetsError } = useDocumentSets();
 
-  const {
-    agents,
-    isLoading: isAgentsLoading,
-    error: agentsError,
-  } = useAgents();
+  const { agents, error: agentsError } = useAgents();
 
-  const {
-    data: standardAnswerCategories,
-    isLoading: isStdAnswerLoading,
-    error: stdAnswerError,
-  } = useStandardAnswerCategories();
-
-  if (
-    isDocSetsLoading ||
-    isAgentsLoading ||
-    (enterpriseTier && isStdAnswerLoading)
-  ) {
-    return <IconLoader />;
-  }
+  const { data: standardAnswerCategories, error: stdAnswerError } =
+    useStandardAnswerCategories();
 
   if (docSetsError || !documentSets) {
     return (
@@ -92,7 +72,11 @@ function NewChannelConfigContent({ slackBotId }: { slackBotId: number }) {
 export default function Page(props: { params: Promise<{ "bot-id": string }> }) {
   const t = useTranslations("admin.slackBots");
   const unwrappedParams = use(props.params);
-  const router = useRouter();
+  const navigation = useNavigation();
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
+  const { isLoading: isDocSetsLoading } = useDocumentSets();
+  const { isLoading: isAgentsLoading } = useAgents();
+  const { isLoading: isStdAnswerLoading } = useStandardAnswerCategories();
 
   const slack_bot_id_raw = unwrappedParams?.["bot-id"] || null;
   const slack_bot_id = slack_bot_id_raw
@@ -101,21 +85,27 @@ export default function Page(props: { params: Promise<{ "bot-id": string }> }) {
 
   useEffect(() => {
     if (!slack_bot_id || isNaN(slack_bot_id)) {
-      router.replace("/admin/bots");
+      navigation.go("/admin/bots", { replace: true });
     }
-  }, [slack_bot_id, router]);
+  }, [slack_bot_id, navigation]);
 
   if (!slack_bot_id || isNaN(slack_bot_id)) {
     return null;
   }
 
   return (
-    <SettingsLayouts.Root>
+    <SettingsLayouts.Root
+      loading={
+        isDocSetsLoading ||
+        isAgentsLoading ||
+        (enterpriseTier && isStdAnswerLoading)
+      }
+    >
       <SettingsLayouts.Header
         icon={SvgSlack}
         title={t("newChannel.header.title")}
         divider
-        cancel
+        cancel={`/admin/bots/${slack_bot_id}`}
       />
       <SettingsLayouts.Body>
         <NewChannelConfigContent slackBotId={slack_bot_id} />

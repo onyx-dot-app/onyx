@@ -173,8 +173,6 @@ func TestAuditIgnoreCommand_addUsesTheSharedIgnoreURL(t *testing.T) {
 	}
 }
 
-// fakeEditUI is an editUI with canned replies. The editor records the rows it
-// was shown and the confirmation prompt records its question.
 type fakeEditUI struct {
 	rows   []map[string]string // what the editor hands back
 	saved  bool

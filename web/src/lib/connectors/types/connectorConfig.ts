@@ -1,16 +1,5 @@
 /** The `connector_specific_config` shape of each source. */
 
-export interface UrlRewriteRule {
-  source: string;
-  target: string;
-}
-
-export interface WebConfig {
-  base_url: string;
-  web_connector_type?: "recursive" | "single" | "sitemap";
-  url_rewrites?: UrlRewriteRule[];
-}
-
 export interface GithubConfig {
   repo_owner: string;
   repositories: string; // Comma-separated list of repository names
@@ -27,28 +16,6 @@ export interface GitlabConfig {
   include_issues: boolean;
 }
 
-export interface LumAppsConfig {
-  base_url: string;
-  organization_id: string;
-  instance_ids?: string[];
-  custom_content_types?: string[];
-  lang?: string;
-}
-
-export interface BitbucketConfig {
-  workspace: string;
-  repositories?: string;
-  projects?: string;
-}
-
-export interface GoogleDriveConfig {
-  include_shared_drives?: boolean;
-  shared_drive_urls?: string;
-  include_my_drives?: boolean;
-  my_drive_emails?: string;
-  shared_folder_urls?: string;
-}
-
 export enum OneDriveScope {
   General = "general",
   Specific = "specific",
@@ -60,13 +27,13 @@ export interface OneDriveConfig {
   treat_organization_link_as_public: boolean;
   authority_host: string;
   graph_api_host: string;
+  ru_per_minute?: number;
 }
 
-export interface GmailConfig {}
-
-export interface BookstackConfig {}
-
-export interface OutlineConfig {}
+export interface GmailConfig {
+  index_collaborative_inboxes?: boolean;
+  collaborative_inbox_groups?: string[];
+}
 
 export interface ConfluenceConfig {
   wiki_base: string;
@@ -97,6 +64,7 @@ export interface SharepointConfig {
   authority_host?: string;
   graph_api_host?: string;
   sharepoint_domain_suffix?: string;
+  ru_per_minute?: number;
 }
 
 export interface TeamsConfig {
@@ -108,29 +76,12 @@ export interface TeamsConfig {
   meeting_organizers?: string[];
   authority_host?: string;
   graph_api_host?: string;
-}
-
-export interface DiscourseConfig {
-  base_url: string;
-  categories?: string[];
-}
-
-export interface AxeroConfig {
-  spaces?: string[];
+  ru_per_minute?: number;
 }
 
 export interface CanvasConfig {
   canvas_base_url: string;
 }
-
-export interface DrupalWikiConfig {
-  base_url: string;
-  spaces?: string[];
-  pages?: string[];
-  include_attachments?: boolean;
-}
-
-export interface ProductboardConfig {}
 
 export interface SlackConfig {
   workspace: string;
@@ -139,20 +90,6 @@ export interface SlackConfig {
   exclude_channels?: string[];
   exclude_channel_regex_enabled?: boolean;
   include_bot_messages?: boolean;
-}
-
-export interface SlabConfig {
-  base_url: string;
-}
-
-export interface GuruConfig {}
-
-export interface GongConfig {
-  workspaces?: string[];
-}
-
-export interface LoopioConfig {
-  loopio_stack_name?: string;
 }
 
 export interface FileConfig {
@@ -166,23 +103,6 @@ export interface ZulipConfig {
   realm_url: string;
 }
 
-export interface CodaConfig {
-  workspace_id?: string;
-}
-
-export interface NotionConfig {
-  root_page_id?: string;
-}
-
-export interface HubSpotConfig {
-  object_types?: string[];
-}
-
-export interface Document360Config {
-  workspace: string;
-  categories?: string[];
-}
-
 export interface ClickupConfig {
   connector_type: "list" | "folder" | "space" | "workspace";
   connector_ids?: string[];
@@ -194,21 +114,12 @@ export interface GoogleSitesConfig {
   base_url: string;
 }
 
-export interface XenforoConfig {
-  base_url: string;
-}
-
-export interface ZendeskConfig {
-  content_type?: "articles" | "tickets";
-  calls_per_minute?: number;
-}
-
-export interface DropboxConfig {}
-
 export interface S3Config {
   bucket_type: "s3";
   bucket_name: string;
   prefix: string;
+  endpoint_url?: string;
+  virtual_hosted_style?: boolean;
 }
 
 export interface R2Config {
@@ -216,48 +127,6 @@ export interface R2Config {
   bucket_name: string;
   prefix: string;
   european_residency?: boolean;
-}
-
-export interface GCSConfig {
-  bucket_type: "google_cloud_storage";
-  bucket_name: string;
-  prefix: string;
-}
-
-export interface OCIConfig {
-  bucket_type: "oci_storage";
-  bucket_name: string;
-  prefix: string;
-}
-
-export interface MediaWikiBaseConfig {
-  connector_name: string;
-  language_code: string;
-  categories?: string[];
-  pages?: string[];
-  recurse_depth?: number;
-}
-
-export interface AsanaConfig {
-  asana_workspace_id: string;
-  asana_project_ids?: string;
-  asana_team_id?: string;
-}
-
-export interface FreshdeskConfig {}
-
-export interface FirefliesConfig {}
-
-export interface MediaWikiConfig extends MediaWikiBaseConfig {
-  hostname: string;
-}
-
-export interface WikipediaConfig extends MediaWikiBaseConfig {}
-
-export interface ImapConfig {
-  host: string;
-  port?: number;
-  mailboxes?: string[];
 }
 
 /** A stored connector setting: the JSON the form saved. */

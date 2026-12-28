@@ -1,13 +1,12 @@
 "use client";
 
+import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import { useCallback, useEffect, useState, useRef, useMemo } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { Route } from "next";
 
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { useVisibilityGatedInterval } from "@/hooks/useVisibilityGatedInterval";
 
-// Any type that has an id property
 type PaginatedType = {
   id: number | string;
   [key: string]: any;
@@ -48,11 +47,10 @@ function usePaginatedFetch<T extends PaginatedType>({
   refreshIntervalInMs = 5000,
   disableUrlSync = false,
 }: PaginationConfig): PaginatedHookReturnData<T> {
-  const router = useRouter();
+  const navigation = useNavigation();
   const currentPath = usePathname();
   const searchParams = useSearchParams();
 
-  // State to initialize and hold the current page number
   const [currentPage, setCurrentPage] = useState(() =>
     disableUrlSync ? 1 : parseInt(searchParams?.get("page") || "1", 10)
   );
@@ -81,7 +79,6 @@ function usePaginatedFetch<T extends PaginatedType>({
     return Math.ceil(totalItems / itemsPerPage);
   }, [totalItems, itemsPerPage]);
 
-  // Calculates which batch we're in, and which page within that batch
   const batchAndPageIndices = useMemo(() => {
     const batchNum = Math.floor((currentPage - 1) / pagesPerBatch);
     const batchPageNum = (currentPage - 1) % pagesPerBatch;
@@ -104,7 +101,6 @@ function usePaginatedFetch<T extends PaginatedType>({
       ongoingRequestsRef.current.add(requestId);
 
       try {
-        // Build query params
         const params = new URLSearchParams({
           page_num: batchNum.toString(),
           page_size: (pagesPerBatch * itemsPerPage).toString(),
@@ -130,7 +126,6 @@ function usePaginatedFetch<T extends PaginatedType>({
           return;
         }
 
-        // Validate response data structure
         if (
           !Array.isArray(
             responseData.items || typeof responseData.total_items !== "number"
@@ -143,7 +138,6 @@ function usePaginatedFetch<T extends PaginatedType>({
 
         setTotalItems(responseData.total_items);
 
-        // Splits a batch into pages
         const pagesInBatch = Array.from({ length: pagesPerBatch }, (_, i) => {
           const startIndex = i * itemsPerPage;
           return responseData.items.slice(
@@ -175,21 +169,20 @@ function usePaginatedFetch<T extends PaginatedType>({
     [endpoint, pagesPerBatch, itemsPerPage, query, filter, requestKey]
   );
 
-  // Updates the URL with the current page number
   const updatePageUrl = useCallback(
     (page: number) => {
       if (disableUrlSync || !currentPath || !searchParams) return;
       const params = new URLSearchParams(searchParams);
       params.set("page", page.toString());
       // SAFETY: currentPath is the current pathname, a route of this app.
-      router.replace(`${currentPath}?${params.toString()}` as Route, {
+      navigation.go(`${currentPath}?${params.toString()}` as Route, {
+        replace: true,
         scroll: false,
       });
     },
-    [disableUrlSync, currentPath, router, searchParams]
+    [disableUrlSync, currentPath, navigation, searchParams]
   );
 
-  // Updates the current page
   const goToPage = useCallback(
     (newPage: number) => {
       setCurrentPage(newPage);
@@ -198,7 +191,6 @@ function usePaginatedFetch<T extends PaginatedType>({
     [updatePageUrl]
   );
 
-  // Loads the current and adjacent batches
   useEffect(() => {
     const { batchNum } = batchAndPageIndices;
     const nextBatchNum = batchNum + 1;
@@ -209,10 +201,8 @@ function usePaginatedFetch<T extends PaginatedType>({
       fetchBatchData(batchNum);
     }
 
-    // Possible total number of items including the next batch
     const totalItemsIncludingNextBatch =
       nextBatchNum * pagesPerBatch * itemsPerPage;
-    // Preload next batch if we're not on the last batch
     if (
       totalItemsIncludingNextBatch <= totalItems &&
       !cachedBatches[nextBatchNum]
@@ -220,7 +210,6 @@ function usePaginatedFetch<T extends PaginatedType>({
       fetchBatchData(nextBatchNum);
     }
 
-    // Load previous batch if missing
     if (!cachedBatches[prevBatchNum]) {
       fetchBatchData(prevBatchNum);
     }
@@ -251,7 +240,6 @@ function usePaginatedFetch<T extends PaginatedType>({
     fetchBatchData(batchNum);
   }, refreshIntervalInMs || null);
 
-  // Manually refreshes the current batch
   const refresh = useCallback(async () => {
     const { batchNum } = batchAndPageIndices;
     await fetchBatchData(batchNum);

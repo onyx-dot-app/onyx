@@ -5,6 +5,7 @@ import type { CredentialBindingFieldError } from "@/lib/connectors/bindingGate";
 import type { ConfigurableSources } from "@/lib/connectors/types/source";
 import type { ConnectionConfiguration } from "@/lib/connectors/types";
 import type { CredentialValues } from "@/lib/credentials/types";
+import { isFieldVisible } from "@/views/admin/connectors/AddConnectorPage/form/ConnectorConfigFields";
 import { RenderField } from "@/views/admin/connectors/AddConnectorPage/form/FieldRendering";
 
 type ConnectorField = ConnectionConfiguration["values"][number];
@@ -41,9 +42,11 @@ export default function CredentialBoundFields({
   onFieldBlur,
 }: CredentialBoundFieldsProps) {
   const t = useTranslations("admin.connectorsList.boundFields");
-  const visibleFields = fields.filter((field) => !field.hidden);
+  const isVisible = (field: ConnectorField): boolean =>
+    isFieldVisible(field, values, currentCredential);
+  const visibleFields = fields.filter(isVisible);
   const visibleAdvancedFields = showAdvancedFields
-    ? advancedFields.filter((field) => !field.hidden)
+    ? advancedFields.filter(isVisible)
     : [];
 
   function errorText(error: CredentialBindingFieldError): string {

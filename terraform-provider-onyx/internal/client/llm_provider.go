@@ -2,20 +2,38 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 )
 
 // ModelConfigurationUpsert mirrors ModelConfigurationUpsertRequest
-// (backend/onyx/server/manage/llm/models.py).
+// (backend/onyx/server/manage/llm/models.py). IsEnabled: the admin enabled the
+// model on the provider, so pickers show it. It is sent as is_enabled and as
+// the deprecated is_visible (see MarshalJSON).
 type ModelConfigurationUpsert struct {
 	Name               string  `json:"name"`
-	IsVisible          bool    `json:"is_visible"`
+	IsEnabled          bool    `json:"is_enabled"`
 	MaxInputTokens     *int64  `json:"max_input_tokens"`
 	SupportsImageInput *bool   `json:"supports_image_input"`
 	SupportsReasoning  *bool   `json:"supports_reasoning"`
-	DisplayName        *string `json:"display_name"`
-	CustomDisplayName  *string `json:"custom_display_name"`
+	// The name the model shows. Omitted when unset: Onyx then keeps the saved
+	// name, or gives a new model its starter name.
+	DisplayName *string `json:"display_name,omitempty"`
+	// Omitted when unset: Onyx then keeps the stored value.
+	ReasoningEffortMax     *string  `json:"reasoning_effort_max,omitempty"`
+	ReasoningEffortDefault *string  `json:"reasoning_effort_default,omitempty"`
+	TemperatureDefault     *float64 `json:"temperature_default,omitempty"`
+}
+
+// MarshalJSON also sends is_enabled as is_visible, the only name that older
+// Onyx reads. Newer Onyx reads is_enabled; the values are equal.
+func (m ModelConfigurationUpsert) MarshalJSON() ([]byte, error) {
+	type plain ModelConfigurationUpsert
+	return json.Marshal(struct {
+		plain
+		IsVisible bool `json:"is_visible"`
+	}{plain(m), m.IsEnabled})
 }
 
 // ModelConfigurationView mirrors ModelConfigurationView. Only fields the
@@ -25,10 +43,35 @@ type ModelConfigurationView struct {
 	ID                 *int64  `json:"id"`
 	MaxInputTokens     *int64  `json:"max_input_tokens"`
 	DisplayName        *string `json:"display_name"`
-	CustomDisplayName  *string `json:"custom_display_name"`
-	IsVisible          bool    `json:"is_visible"`
+	IsEnabled          bool    `json:"is_enabled"`
 	SupportsImageInput bool    `json:"supports_image_input"`
 	SupportsReasoning  bool    `json:"supports_reasoning"`
+
+	ReasoningEffortMax     *string  `json:"reasoning_effort_max"`
+	ReasoningEffortDefault *string  `json:"reasoning_effort_default"`
+	TemperatureDefault     *float64 `json:"temperature_default"`
+}
+
+// UnmarshalJSON reads is_enabled, else the deprecated is_visible, the only
+// name that older Onyx sends.
+func (v *ModelConfigurationView) UnmarshalJSON(data []byte) error {
+	type plain ModelConfigurationView
+	var raw struct {
+		plain
+		IsEnabled *bool `json:"is_enabled"`
+		IsVisible *bool `json:"is_visible"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	*v = ModelConfigurationView(raw.plain)
+	switch {
+	case raw.IsEnabled != nil:
+		v.IsEnabled = *raw.IsEnabled
+	case raw.IsVisible != nil:
+		v.IsEnabled = *raw.IsVisible
+	}
+	return nil
 }
 
 // LLMProviderUpsertRequest mirrors the backend model. No omitempty: the PUT
@@ -81,6 +124,8 @@ type LLMProviderList struct {
 	DefaultText       *DefaultModel     `json:"default_text"`
 	DefaultVision     *DefaultModel     `json:"default_vision"`
 	DefaultChatNaming *DefaultModel     `json:"default_chat_naming"`
+	// Onyx v5.0.0 and later.
+	DefaultSearchSelection *DefaultModel `json:"default_search_selection"`
 }
 
 // UpsertLLMProvider creates (isCreation=true) or updates an LLM provider.
@@ -113,23 +158,14 @@ func (c *Client) ListLLMProviders(ctx context.Context) (*LLMProviderList, error)
 	return &list, nil
 }
 
-// GetLLMProvider finds a provider by id. The API has no get-by-id endpoint,
-// so this scans the list; a missing provider returns an *APIError with 404.
+// GetLLMProvider reads one provider, image-generation ones included. A
+// missing provider answers 404.
 func (c *Client) GetLLMProvider(ctx context.Context, id int64) (*LLMProviderView, error) {
-	list, err := c.ListLLMProviders(ctx)
-	if err != nil {
+	var view LLMProviderView
+	if err := c.doJSON(ctx, http.MethodGet, fmt.Sprintf("/admin/llm/provider/%d", id), nil, &view); err != nil {
 		return nil, err
 	}
-	for i := range list.Providers {
-		if list.Providers[i].ID == id {
-			return &list.Providers[i], nil
-		}
-	}
-	return nil, &APIError{
-		StatusCode: http.StatusNotFound,
-		ErrorCode:  "NOT_FOUND",
-		Detail:     fmt.Sprintf("LLM provider with id %d not found", id),
-	}
+	return &view, nil
 }
 
 // DeleteLLMProvider deletes a provider. force allows deleting the provider
@@ -158,4 +194,16 @@ func (c *Client) SetDefaultChatNamingModel(ctx context.Context, req DefaultModel
 // vision defaults have no equivalent unset endpoint.
 func (c *Client) ClearDefaultChatNamingModel(ctx context.Context) error {
 	return c.doJSON(ctx, http.MethodDelete, "/admin/llm/default-chat-naming", nil, nil)
+}
+
+// SetDefaultSearchSelectionModel sets the model that selects search results.
+// Onyx v5.0.0 and later.
+func (c *Client) SetDefaultSearchSelectionModel(ctx context.Context, req DefaultModel) error {
+	return c.doJSON(ctx, http.MethodPost, "/admin/llm/default-search-selection", req, nil)
+}
+
+// ClearDefaultSearchSelectionModel clears the search selection default. The
+// session's model then selects search results.
+func (c *Client) ClearDefaultSearchSelectionModel(ctx context.Context) error {
+	return c.doJSON(ctx, http.MethodDelete, "/admin/llm/default-search-selection", nil, nil)
 }

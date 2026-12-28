@@ -6,9 +6,9 @@ from pydantic import ValidationError
 
 from ee.onyx.external_permissions.jira.models import Holder, Permission, User
 from onyx.access.models import ExternalAccess
-from onyx.access.utils import build_ext_group_name_for_onyx
-from onyx.configs.constants import DocumentSource
+from onyx.connectors.jira.models import JiraProjectAccess
 from onyx.connectors.jira.source_operations import (
+    JiraApiError,
     JiraSourceOperations,
     is_cloud_gateway,
 )
@@ -18,10 +18,16 @@ from onyx.connectors.jira.utils import (
     BROWSE_PROJECTS_PERMISSION,
     HOLDER_TYPE_ANYONE,
     HOLDER_TYPE_APPLICATION_ROLE,
+    HOLDER_TYPE_ASSIGNEE,
     HOLDER_TYPE_GROUP,
+    HOLDER_TYPE_GROUP_CUSTOM_FIELD,
     HOLDER_TYPE_PROJECT_ROLE,
+    HOLDER_TYPE_REPORTER,
     HOLDER_TYPE_USER,
+    HOLDER_TYPE_USER_CUSTOM_FIELD,
+    MAPPABLE_HOLDER_TYPES,
     SUPPORTED_STATIC_HOLDER_TYPES,
+    get_issue_field,
 )
 from onyx.utils.logger import setup_logger
 
@@ -39,6 +45,14 @@ class _RoleActorCategory(StrEnum):
 
 def _get_role_id(holder: Holder) -> str | None:
     return holder.get("value") or holder.get("parameter")
+
+
+def _get_group_name(holder: Holder) -> str | None:
+    """Group sync stores group names. On Cloud a group holder's `value` is the
+    group id and `parameter` is the name; Data Center sends only `parameter`."""
+    group = holder.get("group")
+    expanded_name = group.get("name") if isinstance(group, dict) else None
+    return holder.get("parameter") or expanded_name or holder.get("value")
 
 
 # Jira SDK resources expose fields as attributes, raw dicts, or nested raw payloads
@@ -72,7 +86,7 @@ def _get_unsupported_holder_counts(holder_map: HolderMap) -> dict[str, int]:
     return {
         holder_type: count
         for holder_type, count in _get_holder_counts(holder_map).items()
-        if holder_type not in SUPPORTED_STATIC_HOLDER_TYPES
+        if holder_type not in MAPPABLE_HOLDER_TYPES
     }
 
 
@@ -271,6 +285,31 @@ def _get_user_lookup_id(
     return _get_first_str_value(actor_user, ("name", "key", "accountId"))
 
 
+def _lookup_user_email(
+    source_operations: JiraSourceOperations,
+    user_lookup_id: str,
+    user_email_cache: dict[str, str | None],
+) -> str | None:
+    """The email of an Atlassian user, read once per id. A user that Jira no
+    longer finds (HTTP 404) has no email, so its grant maps to nobody. Other
+    errors propagate."""
+    if user_lookup_id in user_email_cache:
+        return user_email_cache[user_lookup_id]
+    email: str | None = None
+    try:
+        user = source_operations.get_user(user_id=user_lookup_id)
+    except JiraApiError as e:
+        if e.status_code != 404:
+            raise
+        logger.warning("Jira user %s was not found; it gets no access", user_lookup_id)
+    else:
+        account_type = user.get("accountType")
+        if account_type is None or account_type == "atlassian":
+            email = user.get("emailAddress")
+    user_email_cache[user_lookup_id] = email
+    return email
+
+
 def _get_actor_user_email(
     source_operations: JiraSourceOperations,
     jira_project: str,
@@ -292,19 +331,7 @@ def _get_actor_user_email(
         )
         return None
 
-    user = source_operations.get_user(user_id=user_lookup_id)
-    account_type = user.get("accountType")
-    if account_type is not None and account_type != "atlassian":
-        logger.info(
-            "Skipping Jira project %s project role %s user %s because it is not an "
-            "atlassian user",
-            jira_project,
-            role_id,
-            user_lookup_id,
-        )
-        return None
-
-    email = user.get("emailAddress")
+    email = _lookup_user_email(source_operations, user_lookup_id, {})
     if email:
         return email
 
@@ -538,7 +565,7 @@ def _build_external_access_from_holder_map(
     direct_groups: list[str] = []
     if HOLDER_TYPE_GROUP in holder_map:
         for group_holder in holder_map[HOLDER_TYPE_GROUP]:
-            group_name = _get_role_id(group_holder)
+            group_name = _get_group_name(group_holder)
             if group_name:
                 direct_groups.append(group_name)
             else:
@@ -596,8 +623,9 @@ def _build_external_access_from_holder_map(
             )
         else:
             logger.warning(
-                "Jira project %s resolved to empty private ExternalAccess from "
-                "unsupported or dynamic-only %s holders; holder_counts=%s "
+                "Jira project %s resolved to empty project-wide ExternalAccess: its "
+                "%s holders are issue fields or unsupported types, so each issue "
+                "gets only the users and groups in its fields; holder_counts=%s "
                 "unsupported_holder_counts=%s",
                 jira_project,
                 BROWSE_PROJECTS_PERMISSION,
@@ -615,14 +643,8 @@ def _build_external_access_from_holder_map(
 def get_project_permissions(
     source_operations: JiraSourceOperations,
     jira_project: str,
-    add_prefix: bool = False,
-) -> ExternalAccess | None:
-    """
-    Get project permissions from Jira.
-
-    add_prefix: When True, prefix group IDs with source type (for indexing path).
-               When False (default), leave unprefixed (for permission sync path).
-    """
+) -> JiraProjectAccess | None:
+    """Get project permissions from Jira."""
     permission_scheme = source_operations.get_project_permission_scheme(
         project_key=jira_project
     )
@@ -647,22 +669,120 @@ def get_project_permissions(
         _get_unsupported_holder_counts(holder_map),
     )
 
-    external_access = _build_external_access_from_holder_map(
+    project_access = _build_external_access_from_holder_map(
         source_operations=source_operations,
         jira_project=jira_project,
         holder_map=holder_map,
     )
-
-    # Prefix group IDs with source type if requested (for indexing path)
-    if add_prefix and external_access and external_access.external_user_group_ids:
-        prefixed_groups = {
-            build_ext_group_name_for_onyx(g, DocumentSource.JIRA)
-            for g in external_access.external_user_group_ids
-        }
-        return ExternalAccess(
-            external_user_emails=external_access.external_user_emails,
-            external_user_group_ids=prefixed_groups,
-            is_public=external_access.is_public,
+    if project_access.is_public:
+        return JiraProjectAccess(
+            project_access=project_access, user_field_ids=[], group_field_ids=[]
         )
+    return JiraProjectAccess(
+        project_access=project_access,
+        user_field_ids=_issue_field_ids(
+            jira_project,
+            holder_map,
+            fixed_fields={
+                HOLDER_TYPE_REPORTER: "reporter",
+                HOLDER_TYPE_ASSIGNEE: "assignee",
+            },
+            custom_field_holder_type=HOLDER_TYPE_USER_CUSTOM_FIELD,
+        ),
+        group_field_ids=_issue_field_ids(
+            jira_project,
+            holder_map,
+            fixed_fields={},
+            custom_field_holder_type=HOLDER_TYPE_GROUP_CUSTOM_FIELD,
+        ),
+    )
 
-    return external_access
+
+def _issue_field_ids(
+    jira_project: str,
+    holder_map: HolderMap,
+    fixed_fields: dict[str, str],
+    custom_field_holder_type: str,
+) -> list[str]:
+    """The issue fields whose values can browse each issue. ``fixed_fields``
+    maps a holder type to the one field it names."""
+    field_ids: set[str] = {
+        field_id
+        for holder_type, field_id in fixed_fields.items()
+        if holder_type in holder_map
+    }
+    for holder in holder_map.get(custom_field_holder_type, []):
+        # Cloud sends the field id in `value` and `parameter`, Data Center in
+        # `parameter`.
+        field_id = holder.get("parameter") or holder.get("value")
+        if isinstance(field_id, str) and field_id:
+            field_ids.add(field_id)
+        else:
+            logger.error(
+                "Jira project %s %s holder has no field id; holder=%s",
+                jira_project,
+                custom_field_holder_type,
+                holder,
+            )
+    return sorted(field_ids)
+
+
+def _field_objects(value: object) -> list[object]:
+    """The users or groups of a single or multi picker field value."""
+    if isinstance(value, list):
+        return [item for item in value if isinstance(item, dict)]
+    if isinstance(value, dict):
+        return [value]
+    return []
+
+
+def _issue_user_email(
+    source_operations: JiraSourceOperations,
+    user: object,
+    user_email_cache: dict[str, str | None],
+) -> str | None:
+    email = _get_first_str_value(user, ("emailAddress",))
+    if email:
+        return email
+    account_type = _get_first_str_value(user, ("accountType",))
+    if account_type is not None and account_type != "atlassian":
+        return None
+    user_lookup_id = _get_user_lookup_id(source_operations, user)
+    if not user_lookup_id:
+        return None
+    return _lookup_user_email(source_operations, user_lookup_id, user_email_cache)
+
+
+def get_issue_permissions(
+    source_operations: JiraSourceOperations,
+    project_access: JiraProjectAccess,
+    issue: dict[str, Any],
+    user_email_cache: dict[str, str | None],
+) -> ExternalAccess:
+    """The project's access plus the users and groups in the issue's grant
+    fields. ``user_email_cache`` maps a user id to its email across issues."""
+    access = project_access.project_access
+    if access.is_public or not (
+        project_access.user_field_ids or project_access.group_field_ids
+    ):
+        return access
+
+    emails: set[str] = set(access.external_user_emails)
+    for field_id in project_access.user_field_ids:
+        for user in _field_objects(get_issue_field(issue, field_id)):
+            email = _issue_user_email(source_operations, user, user_email_cache)
+            if email:
+                emails.add(email)
+
+    group_names: set[str] = set(access.external_user_group_ids)
+    for field_id in project_access.group_field_ids:
+        for group in _field_objects(get_issue_field(issue, field_id)):
+            group_name = _get_first_str_value(group, ("name",))
+            if group_name:
+                group_names.add(group_name)
+
+    return ExternalAccess(
+        external_user_emails=emails,
+        external_user_group_ids=group_names,
+        is_public=False,
+    )

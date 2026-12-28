@@ -1,6 +1,6 @@
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -12,19 +12,28 @@ from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission, SSOProviderType
 from onyx.db.models import SSOProvider, User
 from onyx.db.sso_provider import (
+    PasswordSignIn,
+    admin_has_enabled_provider_link,
+    admin_sign_in_survives_provider_off,
     count_sso_provider_links,
     create_sso_provider,
     delete_sso_provider_links__no_commit,
     delete_sso_provider_row__no_commit,
     enabled_provider_domains,
+    fetch_sso_provider_by_id,
+    fetch_sso_provider_stranded_user_emails,
     fetch_sso_providers,
     is_valid_email_domain,
+    new_sso_login_callback_uri,
     normalize_email_domains,
     set_sso_provider_enabled,
+    sign_in_user_id,
     sso_provider_type_supported,
     supported_sso_provider_types,
     update_sso_provider,
+    user_sign_in_survives_provider_off,
 )
+from onyx.db.users import get_active_admin_user_ids
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.manage.get_state import invalidate_sso_provider_options_cache
@@ -36,10 +45,16 @@ from onyx.server.manage.sso.models import (
     SSOProviderCreateRequest,
     SSOProviderEnabledRequest,
     SSOProviderHandoffResponse,
+    SSOProviderRedirectUriTemplatesResponse,
     SSOProviderResponse,
     SSOProviderUpdateRequest,
+    SSOSignInLocksResponse,
 )
+from onyx.server.oidc_multi import sign_in_test_authorize_response
+from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_playground
 from onyx.server.security.store import (
+    arm_default_password_lockdown,
+    disarm_default_password_lockdown,
     load_effective_uncached,
     security_settings_write_lock,
 )
@@ -50,6 +65,9 @@ from shared_configs.configs import MULTI_TENANT
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
+
+# Not a valid provider name, so it cannot collide with one.
+_REDIRECT_URI_NAME_PLACEHOLDER = "{name}"
 
 
 def _reject_unsupported_provider_type(provider_type: SSOProviderType) -> None:
@@ -112,26 +130,29 @@ def _reject_unfetchable_idp_url(config: dict[str, Any]) -> None:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
 
 
-admin_router = APIRouter(prefix="/admin/sso")
+admin_router = APIRouter(
+    prefix="/admin/sso",
+    dependencies=[Depends(restrict_in_playground(PlaygroundRestrictedFeature.SSO))],
+)
 
 
-def _require_business_tier_for_additional_enabled_provider(
+def _require_enterprise_tier_for_additional_enabled_provider(
     db_session: Session, exclude_provider_id: int | None = None
 ) -> None:
-    """Enabling providers beyond the first requires Business or above. One
+    """Enabling providers beyond the first requires Enterprise. One
     enabled provider works at every tier, so single-provider setup stays
     free."""
     enabled = fetch_sso_providers(db_session, enabled_only=True)
     if any(provider.id != exclude_provider_id for provider in enabled):
         fetch_ee_implementation_or_noop(
             "onyx.utils.tier",
-            "require_business_tier_for_multi_sso",
+            "require_enterprise_tier_for_multi_sso",
             noop_return_value=None,
         )()
 
 
 def _fetch_sso_provider_or_raise(db_session: Session, provider_id: int) -> SSOProvider:
-    provider = db_session.get(SSOProvider, provider_id)
+    provider = fetch_sso_provider_by_id(db_session, provider_id)
     if provider is None:
         raise OnyxError(
             OnyxErrorCode.NOT_FOUND,
@@ -140,9 +161,17 @@ def _fetch_sso_provider_or_raise(db_session: Session, provider_id: int) -> SSOPr
     return provider
 
 
-def _reject_removing_last_sign_in(
-    db_session: Session, provider_id: int, action: str
-) -> None:
+def current_password_sign_in() -> PasswordSignIn:
+    """The current rules of a password sign-in. The email domain list is
+    operator-locked on multi-tenant, where a password sign-in does not read it."""
+    settings = load_effective_uncached()
+    return PasswordSignIn(
+        enabled=settings.password_auth_enabled,
+        email_domains=() if MULTI_TENANT else settings.valid_email_domains,
+    )
+
+
+def _reject_disabling_last_sign_in(db_session: Session, provider_id: int) -> None:
     """Refuse to take the last enabled provider out of sign-in while password
     login is off. Hold security_settings_write_lock so a concurrent password
     login toggle or provider removal cannot slip past the check."""
@@ -155,8 +184,50 @@ def _reject_removing_last_sign_in(
         return
     raise OnyxError(
         OnyxErrorCode.INVALID_INPUT,
-        f"Re-enable password login before {action} the last SSO provider, "
+        "Re-enable password login before disabling the last SSO provider, "
         "otherwise no one can sign in.",
+    )
+
+
+def _reject_stranding_every_admin(db_session: Session, provider: SSOProvider) -> None:
+    """Refuse a turn-off that leaves no admin who can sign in, because then no
+    one can turn the provider on again. Hold security_settings_write_lock."""
+    if not provider.enabled:
+        return
+    if admin_sign_in_survives_provider_off(
+        db_session,
+        provider.name,
+        get_active_admin_user_ids(db_session),
+        current_password_sign_in(),
+    ):
+        return
+    raise OnyxError(
+        OnyxErrorCode.INVALID_INPUT,
+        "Turning this SSO provider off leaves no admin who can sign in. "
+        "Give an admin another way to sign in first.",
+    )
+
+
+def _reject_stranding_yourself(
+    db_session: Session, provider: SSOProvider, user: User
+) -> None:
+    """Refuse a turn-off that locks out the admin who makes it."""
+    user_id = sign_in_user_id(user)
+    if (
+        not provider.enabled
+        or user_id is None
+        or user_sign_in_survives_provider_off(
+            db_session,
+            provider.name,
+            user_id,
+            password_sign_in=current_password_sign_in(),
+        )
+    ):
+        return
+    raise OnyxError(
+        OnyxErrorCode.INVALID_INPUT,
+        "You sign in through this SSO provider and have no other way to sign "
+        "in. Turning it off locks you out.",
     )
 
 
@@ -167,6 +238,23 @@ def list_supported_sso_provider_types(
     """Provider types this deployment can serve, so the admin UI never offers a
     type the create endpoint would reject."""
     return supported_sso_provider_types()
+
+
+@admin_router.get("/provider-redirect-uri-template")
+def list_sso_provider_redirect_uri_templates(
+    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+) -> SSOProviderRedirectUriTemplatesResponse:
+    """The redirect URI a new provider of each type gets, with a placeholder for
+    its name, so the admin UI can show it before the provider exists."""
+    return SSOProviderRedirectUriTemplatesResponse(
+        name_placeholder=_REDIRECT_URI_NAME_PLACEHOLDER,
+        templates={
+            provider_type: new_sso_login_callback_uri(
+                provider_type, _REDIRECT_URI_NAME_PLACEHOLDER, WEB_DOMAIN
+            )
+            for provider_type in supported_sso_provider_types()
+        },
+    )
 
 
 @admin_router.get("/provider")
@@ -180,22 +268,12 @@ def list_sso_providers(
     ]
 
 
-@admin_router.post("/provider")
-def create_sso_provider_endpoint(
-    request: SSOProviderCreateRequest,
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
-    db_session: Session = Depends(get_session),
-) -> SSOProviderResponse:
-    _reject_unsupported_provider_type(request.provider_type)
-    _reject_unfetchable_idp_url(request.config)
-    _validate_cloud_email_domains(request.allowed_email_domains)
-    # New providers are created enabled, so an existing enabled provider
-    # makes this a multi-SSO create.
-    _require_business_tier_for_additional_enabled_provider(db_session)
-
+def _create_sso_provider_or_raise(
+    db_session: Session, request: SSOProviderCreateRequest
+) -> SSOProvider:
     try:
         reject_masked_credentials(request.config)
-        provider = create_sso_provider(
+        return create_sso_provider(
             db_session=db_session,
             name=request.name,
             display_name=request.display_name,
@@ -211,6 +289,34 @@ def create_sso_provider_endpoint(
         ) from e
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
+
+
+@admin_router.post("/provider")
+def create_sso_provider_endpoint(
+    request: SSOProviderCreateRequest,
+    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> SSOProviderResponse:
+    _reject_unsupported_provider_type(request.provider_type)
+    _reject_unfetchable_idp_url(request.config)
+    _validate_cloud_email_domains(request.allowed_email_domains)
+    # New providers are created enabled, so an existing enabled provider
+    # makes this a multi-SSO create.
+    _require_enterprise_tier_for_additional_enabled_provider(db_session)
+    # Arm before the create commits, so a failed arm leaves no provider behind.
+    armed = not fetch_sso_providers(db_session, enabled_only=False)
+    if armed:
+        arm_default_password_lockdown()
+
+    try:
+        provider = _create_sso_provider_or_raise(db_session, request)
+    except Exception:
+        if armed:
+            db_session.rollback()
+            # A concurrent first create may have committed and needs the flag.
+            if not fetch_sso_providers(db_session, enabled_only=False):
+                disarm_default_password_lockdown()
+        raise
 
     _sync_login_domain_routing(db_session)
     invalidate_sso_provider_options_cache()
@@ -261,7 +367,7 @@ def update_sso_provider_endpoint(
 def set_sso_provider_enabled_endpoint(
     provider_id: int,
     request: SSOProviderEnabledRequest,
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> SSOProviderResponse:
     provider_to_toggle = _fetch_sso_provider_or_raise(db_session, provider_id)
@@ -270,7 +376,7 @@ def set_sso_provider_enabled_endpoint(
         # Catches a row stored before the bound existed, which the write paths
         # never revisit.
         _validate_cloud_email_domains(provider_to_toggle.allowed_email_domains)
-        _require_business_tier_for_additional_enabled_provider(
+        _require_enterprise_tier_for_additional_enabled_provider(
             db_session, exclude_provider_id=provider_id
         )
         provider = set_sso_provider_enabled(
@@ -280,7 +386,9 @@ def set_sso_provider_enabled_endpoint(
         )
     else:
         with security_settings_write_lock():
-            _reject_removing_last_sign_in(db_session, provider_id, "disabling")
+            _reject_disabling_last_sign_in(db_session, provider_id)
+            _reject_stranding_yourself(db_session, provider_to_toggle, user)
+            _reject_stranding_every_admin(db_session, provider_to_toggle)
             provider = set_sso_provider_enabled(
                 db_session=db_session,
                 provider_id=provider_id,
@@ -292,6 +400,70 @@ def set_sso_provider_enabled_endpoint(
     return SSOProviderResponse.from_model(provider, WEB_DOMAIN)
 
 
+@admin_router.get("/provider/{provider_id}/sign-in-test")
+async def start_sso_provider_sign_in_test(
+    provider_id: int,
+    request: Request,
+    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> Response:
+    """Start a test of a provider's sign-in. The admin's browser opens the
+    returned URL. The callback reports what the provider returned, and it does
+    not create a user, a link or a session."""
+    provider = _fetch_sso_provider_or_raise(db_session, provider_id)
+    if provider.provider_type is SSOProviderType.SAML:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "A sign-in test is available for Google and OIDC providers only.",
+        )
+    if not provider.enabled:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Turn the SSO provider on before testing its sign-in.",
+        )
+    return await sign_in_test_authorize_response(db_session, provider.name, request)
+
+
+@admin_router.get("/sign-in-locks")
+def sso_sign_in_locks_endpoint(
+    user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> SSOSignInLocksResponse:
+    """The turn-offs that _reject_stranding_yourself,
+    _reject_stranding_every_admin and the security settings save refuse, so
+    the admin UI can disable those switches."""
+    admin_user_ids = get_active_admin_user_ids(db_session)
+    password_sign_in = current_password_sign_in()
+    password_auth_enabled = password_sign_in.enabled
+    enabled_providers = fetch_sso_providers(db_session, enabled_only=True)
+    user_id = sign_in_user_id(user)
+    return SSOSignInLocksResponse(
+        self_lockout_provider_ids=[
+            provider.id
+            for provider in enabled_providers
+            if user_id is not None
+            and not user_sign_in_survives_provider_off(
+                db_session,
+                provider.name,
+                user_id,
+                password_sign_in=password_sign_in,
+            )
+        ],
+        self_lockout_password_login=password_auth_enabled
+        and user_id is not None
+        and not admin_has_enabled_provider_link(db_session, [user_id]),
+        admin_lockout_provider_ids=[
+            provider.id
+            for provider in enabled_providers
+            if not admin_sign_in_survives_provider_off(
+                db_session, provider.name, admin_user_ids, password_sign_in
+            )
+        ],
+        admin_lockout_password_login=password_auth_enabled
+        and not admin_has_enabled_provider_link(db_session, admin_user_ids),
+    )
+
+
 @admin_router.get("/provider/{provider_id}/handoff")
 def sso_provider_handoff_endpoint(
     provider_id: int,
@@ -299,11 +471,18 @@ def sso_provider_handoff_endpoint(
     db_session: Session = Depends(get_session),
 ) -> SSOProviderHandoffResponse:
     """Who a delete would unlink, so the admin can open the renamed-account
-    claim window before those users sign in through another provider."""
+    claim window before those users sign in through another provider, and who
+    cannot sign in while the provider is off or gone."""
     provider = _fetch_sso_provider_or_raise(db_session, provider_id)
     counts = count_sso_provider_links(db_session, provider.name)
     return SSOProviderHandoffResponse(
-        linked_users=counts.linked_users, renamed_users=counts.renamed_users
+        linked_users=counts.linked_users,
+        renamed_users=counts.renamed_users,
+        stranded_user_emails=fetch_sso_provider_stranded_user_emails(
+            db_session,
+            provider.name,
+            password_sign_in=current_password_sign_in(),
+        ),
     )
 
 
@@ -316,8 +495,13 @@ def delete_sso_provider_endpoint(
     with security_settings_write_lock():
         # Read inside the lock: a concurrent enable must not bypass the guard.
         provider = _fetch_sso_provider_or_raise(db_session, provider_id)
+        # An admin turns a provider off first. That step can be undone, and it
+        # shows who loses the provider before the links go.
         if provider.enabled:
-            _reject_removing_last_sign_in(db_session, provider_id, "deleting")
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                "Turn the SSO provider off before deleting it.",
+            )
         # The row goes first so in-flight logins finish before the cleanup, and
         # nothing commits until the catalog is clean, so a failure keeps the
         # provider for a retry.

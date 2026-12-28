@@ -7,7 +7,7 @@
  * - UsersAdminPage page object
  */
 
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Page } from "@tests/e2e/fixtures/base";
 import { loginAs } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { UsersAdminPage } from "./UsersAdminPage";

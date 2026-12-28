@@ -73,17 +73,6 @@ const containerSizeVariants: Record<
   },
 } as const;
 
-// ---------------------------------------------------------------------------
-// Width/Height Variants
-//
-// A named scale of width/height presets that map to Tailwind width/height utility classes.
-//
-// Consumers (for width):
-//   - Interactive.Container  (width)
-//   - Button                 (width)
-//   - Content                (width)
-// ---------------------------------------------------------------------------
-
 /**
  * Width-variant scale.
  *
@@ -111,16 +100,6 @@ const heightVariants: Record<ExtremaSizeVariants, string> = {
   fit: "h-fit",
   full: "h-full",
 } as const;
-
-// ---------------------------------------------------------------------------
-// Card Variants
-//
-// Shared padding and rounding scales for card components (Card, SelectCard).
-//
-// Consumers:
-//   - Card          (padding, rounding)
-//   - SelectCard    (padding, rounding)
-// ---------------------------------------------------------------------------
 
 /**
  * Converts a spacing step to a CSS length: `N` is `N / 4` rem.

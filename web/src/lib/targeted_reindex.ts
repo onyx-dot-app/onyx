@@ -2,11 +2,11 @@
  * Client for the targeted-reindex flow: submit jobs, then poll them until they
  * finish.
  */
+import type { TargetedReindexResponse } from "@onyx-ai/shared/api";
 import type {
   IndexAttemptError,
   PaginatedIndexAttemptErrors,
   TargetedReindexJobStatus,
-  TargetedReindexResponse,
 } from "@/lib/connectors/types";
 
 /** Server-enforced cap. Keep in sync with `MAX_TARGETS_PER_REQUEST`

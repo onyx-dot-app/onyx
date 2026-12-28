@@ -43,10 +43,8 @@ func TestComputeCloudTag_postCutCommitBumpsPastNewestBranch(t *testing.T) {
 	// under other bases do not bleed into a fresh base.
 	repo := gittest.SetupReleaseBranchRepo(t)
 
-	// Under test.
 	tag, err := ComputeCloudTag(repo.PostCutSHA, "")
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -56,14 +54,12 @@ func TestComputeCloudTag_postCutCommitBumpsPastNewestBranch(t *testing.T) {
 }
 
 func TestComputeCloudTag_betweenCutsBumpsPastOlderBranch(t *testing.T) {
-	// Precondition.
 	repo := gittest.SetupReleaseBranchRepo(t)
 
 	// Under test: the v4.5 cut point is on release/v4.5 but not release/v4.4,
 	// so its code ships in v4.5.0 and the tag must sort below v4.5.0.
 	tag, err := ComputeCloudTag(repo.CutSHA, "")
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -73,13 +69,10 @@ func TestComputeCloudTag_betweenCutsBumpsPastOlderBranch(t *testing.T) {
 }
 
 func TestComputeCloudTag_commitOnAllBranchesErrors(t *testing.T) {
-	// Precondition.
 	repo := gittest.SetupReleaseBranchRepo(t)
 
-	// Under test.
 	_, err := ComputeCloudTag(repo.PreCutSHA, "")
 
-	// Postcondition.
 	if err == nil || !strings.Contains(err.Error(), "already contained in every release branch") {
 		t.Errorf("expected already-contained error, got %v", err)
 	}
@@ -95,10 +88,8 @@ func TestComputeCloudTag_noReleaseBranchesErrors(t *testing.T) {
 	gittest.PublishMain(t, work)
 	t.Chdir(work)
 
-	// Under test.
 	_, err := ComputeCloudTag(sha, "")
 
-	// Postcondition.
 	if err == nil || !strings.Contains(err.Error(), "no release/vX.Y branches") {
 		t.Errorf("expected no-release-branches error, got %v", err)
 	}
@@ -111,9 +102,6 @@ func TestComputeCloudTag_skippedMinorStaysCutAnchored(t *testing.T) {
 	// Precondition: v4.5 was never branched; 4.5.0 will never ship.
 	betweenSHA, postSHA := gittest.SetupTwoBranchRepo(t, "release/v4.4", "release/v4.6")
 
-	// Under test and postcondition: the base is anchored to the branch cuts,
-	// not to consecutive numbering. v4.5.0-cloud.N for the between commit is
-	// sound: it sorts below v4.6.0, whose branch contains the commit.
 	tag, err := ComputeCloudTag(betweenSHA, "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -131,7 +119,6 @@ func TestComputeCloudTag_skippedMinorStaysCutAnchored(t *testing.T) {
 }
 
 func TestComputeCloudTag_doubleDigitMinorAndMajorBoundary(t *testing.T) {
-	// Precondition.
 	betweenSHA, postSHA := gittest.SetupTwoBranchRepo(t, "release/v4.10", "release/v5.0")
 
 	// Under test and postcondition: v4.10 bumps numerically to v4.11.0, and a
@@ -160,37 +147,30 @@ func TestComputeCloudTag_commitNotOnMainErrors(t *testing.T) {
 	featureSHA := gittest.Commit(t, repo.Work, "f.txt")
 	gittest.Git(t, repo.Work, "checkout", "--quiet", "main")
 
-	// Under test.
 	_, err := ComputeCloudTag(featureSHA, "")
 
-	// Postcondition.
 	if err == nil || !strings.Contains(err.Error(), "not on origin/main") {
 		t.Errorf("expected not-on-main error, got %v", err)
 	}
 }
 
 func TestComputeCloudTag_shallowCloneErrors(t *testing.T) {
-	// Precondition.
 	sha := gittest.SetupShallowClone(t)
 
 	// Under test: the override skips release-branch detection, so this pins
 	// computeCloudBase's own shallow guard, not FindTargetVersion's.
 	_, err := ComputeCloudTag(sha, "5.0.0")
 
-	// Postcondition.
 	if err == nil || !strings.Contains(err.Error(), "shallow clone") {
 		t.Errorf("expected shallow-clone error, got %v", err)
 	}
 }
 
 func TestComputeCloudTag_versionOverride(t *testing.T) {
-	// Precondition.
 	repo := gittest.SetupReleaseBranchRepo(t)
 
-	// Under test.
 	tag, err := ComputeCloudTag(repo.PostCutSHA, "5.0.0")
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -200,7 +180,6 @@ func TestComputeCloudTag_versionOverride(t *testing.T) {
 }
 
 func TestNextSequencedTag_countersPerBase(t *testing.T) {
-	// Precondition: one repo holding every counter state side by side.
 	_, work := gittest.InitOriginAndWork(t)
 	sha := gittest.Commit(t, work, "a.txt")
 	for _, tag := range []string{
@@ -214,7 +193,6 @@ func TestNextSequencedTag_countersPerBase(t *testing.T) {
 	}
 	t.Chdir(work)
 
-	// Under test and postcondition.
 	cases := []struct {
 		base string
 		want string
@@ -241,13 +219,10 @@ func TestNextSequencedTag_countersPerBase(t *testing.T) {
 }
 
 func TestComputeCloudTag_unknownCommitErrors(t *testing.T) {
-	// Precondition: a SHA that names no object.
 	gittest.SetupReleaseBranchRepo(t)
 
-	// Under test.
 	_, err := ComputeCloudTag("0123456789abcdef0123456789abcdef01234567", "")
 
-	// Postcondition: an unknown commit is an error, not "not on main".
 	if err == nil || !strings.Contains(err.Error(), "merge-base --is-ancestor") {
 		t.Errorf("expected an ancestry error, got %v", err)
 	}

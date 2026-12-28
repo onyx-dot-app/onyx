@@ -189,7 +189,6 @@ func (r *documentSetResource) waitForDocumentSetSync(ctx context.Context, id int
 		func(ctx context.Context) (bool, string, error) {
 			remote, err := r.client.GetDocumentSet(ctx, id)
 			if client.IsNotFound(err) {
-				// Already gone: there is nothing left to sync.
 				return true, "", nil
 			}
 			if err != nil {

@@ -1,4 +1,5 @@
 import {
+  fetchAzureModels,
   deleteDefaultChatNamingModel,
   setDefaultChatNamingModel,
   deleteDefaultSearchSelectionModel,
@@ -102,5 +103,51 @@ describe("Search selection model default", () => {
       })
     );
     await expect(mutateDefault()).rejects.toThrow("Provider is unavailable");
+  });
+});
+
+describe("Azure deployments fetch", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("keeps each deployment's base model and flags image deployments", async () => {
+    jest.spyOn(global, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify([
+          {
+            name: "gpt-5-test",
+            display_name: "gpt-5-test",
+            max_input_tokens: null,
+            supports_image_input: true,
+            supports_reasoning: true,
+            base_model: "gpt-5",
+            supports_image_generation: false,
+          },
+          {
+            name: "gpt-image-1",
+            display_name: "gpt-image-1",
+            max_input_tokens: null,
+            supports_image_input: false,
+            supports_reasoning: false,
+            base_model: "gpt-image-1",
+            supports_image_generation: true,
+          },
+        ]),
+        { status: 200 }
+      )
+    );
+
+    const { models } = await fetchAzureModels({
+      api_base: "https://my-resource.services.ai.azure.com",
+      api_key: "key",
+    });
+
+    expect(
+      models.map((m) => [m.name, m.base_model, m.supports_image_generation])
+    ).toEqual([
+      ["gpt-5-test", "gpt-5", false],
+      ["gpt-image-1", "gpt-image-1", true],
+    ]);
   });
 });

@@ -1,7 +1,6 @@
 import { memo } from "react";
 import { View } from "react-native";
 
-import { isCodingAgentPackets } from "@/chat/timeline/packetHelpers";
 import type { TurnGroup } from "@/chat/timeline/transformers";
 import type { StopReason } from "@/chat/streamingModels";
 import type { FullChatState } from "@/components/chat/renderers/timelineContract";
@@ -37,16 +36,11 @@ export const ExpandedTimelineContent = memo(function ExpandedTimelineContent({
 }: ExpandedTimelineContentProps) {
   return (
     <View className="w-full">
-      {turnGroups.map((turnGroup, turnIdx) => {
-        // Coding agents always take the tab chrome, so one looks the same as several side by side.
-        const renderAsParallelTabs =
-          turnGroup.isParallel ||
-          turnGroup.steps.some((step) => isCodingAgentPackets(step.packets));
-
-        if (renderAsParallelTabs) {
+      {turnGroups.flatMap((turnGroup, turnIdx) => {
+        if (turnGroup.isParallel) {
           return (
             <ParallelTimelineTabs
-              key={turnGroup.turnIndex}
+              key={turnGroup.steps[0]!.key}
               turnGroup={turnGroup}
               chatState={chatState}
               stopPacketSeen={stopPacketSeen}

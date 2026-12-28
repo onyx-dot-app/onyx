@@ -31,7 +31,6 @@ describe("timeAgo", () => {
   });
 
   it("labels ~1-year-old dates as '1y ago' (no '0y ago' gap)", () => {
-    // Regression: the ~360-day window used to fall between days/30 and days/365.
     expect(timeAgo(daysAgo(363))).toBe("1y ago");
     expect(timeAgo(daysAgo(400))).toBe("1y ago");
   });

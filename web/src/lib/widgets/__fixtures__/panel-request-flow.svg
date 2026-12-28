@@ -1,0 +1,100 @@
+<svg viewBox="0 0 760 420" role="img" font-family="var(--font-sans)" xmlns="http://www.w3.org/2000/svg">
+  <title>Request flow through CDN, load balancer, two app servers, and shared database</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="var(--color-text-muted)"/>
+    </marker>
+    <style>
+      .panel { fill: var(--color-surface); stroke: var(--color-border); stroke-width: 1.2; rx: 16; }
+      .nodebox { fill: var(--color-background); stroke: var(--color-border); stroke-width: 1.4; rx: 14; }
+      .edge { fill: none; stroke: var(--color-text-muted); stroke-width: 1.7; marker-end: url(#arrow); }
+      .return { stroke-dasharray: 6 5; opacity: .75; }
+      .title { fill: var(--color-text); font-size: 17px; font-weight: 650; text-anchor: middle; }
+      .note { fill: var(--color-text-muted); font-size: 13px; text-anchor: middle; }
+      .edge-label { fill: var(--color-text-muted); font-size: 12px; text-anchor: middle; paint-order: stroke; stroke: var(--color-background); stroke-width: 5px; stroke-linejoin: round; }
+      .section-label { fill: var(--color-text-muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+      .cdn { fill: color-mix(in srgb, var(--color-series-1) 14%, transparent); stroke: var(--color-series-1); }
+      .lb { fill: color-mix(in srgb, var(--color-series-2) 14%, transparent); stroke: var(--color-series-2); }
+      .app { fill: color-mix(in srgb, var(--color-series-3) 14%, transparent); stroke: var(--color-series-3); }
+      .db { fill: color-mix(in srgb, var(--color-series-5) 14%, transparent); stroke: var(--color-series-5); }
+    </style>
+  </defs>
+
+  <rect class="panel" x="22" y="22" width="716" height="376"/>
+  <text x="44" y="54" fill="var(--color-text)" font-size="16" font-weight="650">Request path</text>
+  <text x="44" y="76" fill="var(--color-text-muted)" font-size="13">Solid arrows show request flow; dashed arrows show responses returning.</text>
+
+  <text class="section-label" x="58" y="115">Edge</text>
+  <text class="section-label" x="304" y="115">Routing</text>
+  <text class="section-label" x="470" y="115">Application</text>
+  <text class="section-label" x="610" y="115">Data</text>
+
+  <!-- Nodes -->
+  <g id="user">
+    <rect class="nodebox" x="48" y="178" width="96" height="64"/>
+    <text class="title" x="96" y="205">User</text>
+    <text class="note" x="96" y="225">Browser</text>
+  </g>
+
+  <g id="cdn">
+    <rect class="nodebox cdn" x="188" y="174" width="118" height="72"/>
+    <text class="title" x="247" y="203">CDN</text>
+    <text class="note" x="247" y="225">Cache / TLS</text>
+  </g>
+
+  <g id="lb">
+    <rect class="nodebox lb" x="350" y="174" width="132" height="72"/>
+    <text class="title" x="416" y="203">Load balancer</text>
+    <text class="note" x="416" y="225">Distributes traffic</text>
+  </g>
+
+  <g id="app1">
+    <rect class="nodebox app" x="528" y="118" width="132" height="70"/>
+    <text class="title" x="594" y="147">App server 1</text>
+    <text class="note" x="594" y="168">Instance A</text>
+  </g>
+
+  <g id="app2">
+    <rect class="nodebox app" x="528" y="244" width="132" height="70"/>
+    <text class="title" x="594" y="273">App server 2</text>
+    <text class="note" x="594" y="294">Instance B</text>
+  </g>
+
+  <g id="db">
+    <rect class="nodebox db" x="300" y="318" width="160" height="58"/>
+    <text class="title" x="380" y="343">Shared DB</text>
+    <text class="note" x="380" y="362">Read / write data</text>
+  </g>
+
+  <!-- Request arrows -->
+  <path class="edge" d="M144 210 H188"/>
+  <text class="edge-label" x="166" y="198">HTTPS request</text>
+
+  <path class="edge" d="M306 210 H350"/>
+  <text class="edge-label" x="328" y="198">cache miss / origin</text>
+
+  <path class="edge" d="M482 196 C500 174 506 153 528 153"/>
+  <text class="edge-label" x="505" y="160">route to A</text>
+
+  <path class="edge" d="M482 224 C500 248 506 279 528 279"/>
+  <text class="edge-label" x="506" y="266">route to B</text>
+
+  <path class="edge" d="M575 188 C540 246 484 322 460 340"/>
+  <text class="edge-label" x="523" y="267">SQL queries</text>
+
+  <path class="edge" d="M552 314 C518 333 493 347 460 347"/>
+  <text class="edge-label" x="505" y="354">SQL queries</text>
+
+  <!-- Response arrows -->
+  <path class="edge return" d="M350 232 H306"/>
+  <text class="edge-label" x="328" y="251">origin response</text>
+
+  <path class="edge return" d="M188 232 H144"/>
+  <text class="edge-label" x="166" y="251">cached response</text>
+
+  <path class="edge return" d="M300 358 C248 356 222 310 222 246"/>
+  <text class="edge-label" x="240" y="331">data returned</text>
+
+  <path class="edge return" d="M460 358 C520 372 626 354 626 314"/>
+  <text class="edge-label" x="566" y="377">rows returned</text>
+</svg>

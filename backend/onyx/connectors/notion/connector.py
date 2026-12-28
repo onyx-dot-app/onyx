@@ -54,8 +54,6 @@ _MAX_PAGES = 1000
 
 
 # TODO: Pages need to have their metadata ingested
-
-
 class NotionPage(BaseModel):
     """Represents a Notion Page object"""
 
@@ -66,10 +64,8 @@ class NotionPage(BaseModel):
     properties: dict[str, Any]
     url: str
 
-    database_name: str | None = None  # Only applicable to the database type page (wiki)
-    parent: dict[str, Any] | None = (
-        None  # Raw parent object from API for hierarchy tracking
-    )
+    database_name: str | None = None
+    parent: dict[str, Any] | None = None
 
 
 class NotionDataSource(BaseModel):
@@ -82,7 +78,7 @@ class NotionDataSource(BaseModel):
 class NotionBlock(BaseModel):
     """Represents a Notion Block object"""
 
-    id: str  # Used for the URL
+    id: str
     text: str
     # In a plaintext representation of the page, how this block should be joined
     # with the existing text up to this point, separated out from text for clarity
@@ -151,7 +147,6 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
         self.batch_size = batch_size
         self._source_operations: NotionSourceOperations | None = None
         self.indexed_pages: set[str] = set()
-        # A blank root page ID means "every shared page", as on the create form.
         self.root_page_id = (root_page_id or "").strip() or None
         # if enabled, will recursively index child pages as they are found rather
         # relying entirely on the `search` API. We have received reports that the
@@ -162,15 +157,10 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
         # very large, this may not be practical.
         self.recursive_index_enabled = recursive_index_enabled or self.root_page_id
 
-        # Hierarchy tracking state
         self.seen_hierarchy_node_raw_ids: set[str] = set()
         self.workspace_id: str | None = None
         self.workspace_name: str | None = None
-        # Maps child page IDs to their containing page ID (discovered in _read_blocks).
-        # Used to resolve block_id parent types to the actual containing page.
         self._child_page_parent_map: dict[str, str] = {}
-        # Maps data_source_id -> database_id (populated in _read_pages_from_database).
-        # Used to resolve data_source_id parent types back to the database.
         self._data_source_to_database_map: dict[str, str] = {}
         # Page IDs that are parents of standalone databases (discovered via the search
         # API in _yield_database_hierarchy_nodes). These pages must emit a hierarchy
@@ -205,8 +195,6 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
             if not _is_error_response(e):
                 raise
             if e.status_code == 404:
-                # this happens when a page is not shared with the integration
-                # in this case, we should just ignore the page
                 logger.error(
                     "Unable to access block with ID '%s'. "
                     "This is likely due to the block not being shared "
@@ -255,8 +243,6 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
                 page_id,
                 e,
             )
-            # Try fetching as a database if page fetch fails, this happens if the page is set to a wiki
-            # it becomes a database from the notion perspective
             return self._fetch_database_as_page(page_id)
         return NotionPage(**page_data)
 
@@ -361,7 +347,7 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
         self.seen_hierarchy_node_raw_ids.add(self.workspace_id)
         return HierarchyNode(
             raw_node_id=self.workspace_id,
-            raw_parent_id=None,  # Parent is SOURCE (auto-created by system)
+            raw_parent_id=None,
             display_name=self.workspace_name or "Notion Workspace",
             link=f"https://notion.so/{self.workspace_id.replace('-', '')}",
             node_type=HierarchyNodeType.WORKSPACE,
@@ -379,7 +365,7 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
             page_id: The page's own ID, used to look up block_id parents in our cache
         """
         if not parent:
-            return self.workspace_id  # Default to workspace if no parent info
+            return self.workspace_id
 
         parent_type = parent.get("type")
 
@@ -474,7 +460,6 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
 
                 sub_inner_dict = sub_inner_dict[type_name]
 
-                # If the innermost layer is None, the value is not set
                 if not sub_inner_dict:
                     return None
 
@@ -499,8 +484,6 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
                     return f"Until {end}"
 
                 if "id" in sub_inner_dict:
-                    # This is not useful to index, it's a reference to another Notion object
-                    # and this ID value in plaintext is useless outside of the Notion context
                     logger.debug("Skipping Notion object id field property")
                     return None
 
@@ -515,8 +498,6 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
             try:
                 inner_value = _recurse_properties(prop)
             except Exception as e:
-                # This is not a critical failure, these properties are not the actual contents of the page
-                # more similar to metadata
                 logger.warning("Error recursing properties for %s: %s", prop_name, e)
                 continue
             # Not a perfect way to format Notion database tables but there's no perfect representation
@@ -656,7 +637,6 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
         hierarchy_nodes: list[HierarchyNode] = []
         has_content = False
 
-        # Ancestors currently being expanded.
         open_block_ids: set[str] = {base_block_id}
 
         # A block's "finalize" (its own db content + text) is pushed before its
@@ -683,7 +663,7 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
                     db_title = result_obj.get("title", "")
                     db_output = self._read_pages_from_database(
                         result_block_id,
-                        database_parent_raw_id=page_id,  # Parent is the containing page
+                        database_parent_raw_id=page_id,
                         database_name=db_title or None,
                         is_slim=is_slim,
                     )
@@ -986,7 +966,6 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
                 # Reversed so the first batch (and its subtree) is processed first.
                 stack.extend(reversed(child_batches))
 
-    # The | Document is needed for type-checking
     def _yield_database_hierarchy_nodes(
         self,
     ) -> Generator[HierarchyNode | Document, None, None]:
@@ -1005,7 +984,6 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
         )
         for db_res in islice(search_pages, _MAX_PAGES):
             for ds in db_res.results:
-                # Extract the parent database_id from the data source's parent
                 ds_parent = ds.get("parent", {})
                 db_id = ds_parent.get("database_id")
                 if not db_id:
@@ -1017,7 +995,6 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
                     continue
                 self._data_source_to_database_map[ds_id] = db_id
 
-                # Fetch the database to get its actual name and parent
                 try:
                     db_page = self._fetch_database_as_page(db_id)
                     db_name = db_page.database_name or f"Database {db_id}"
@@ -1078,7 +1055,6 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
         """
         filtered_pages: list[NotionPage] = []
         for page in pages:
-            # Parse ISO 8601 timestamp and convert to UTC epoch time
             timestamp = page[filter_field].replace(".000Z", "+00:00")
             compare_time = datetime.fromisoformat(timestamp).timestamp()
             if compare_time > start and compare_time <= end:
@@ -1214,7 +1190,6 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
             raise ConnectorMissingCredentialError("Notion credentials not loaded.")
 
         try:
-            # One small call to confirm access.
             if self.root_page_id:
                 self._source_operations.get_page(page_id=self.root_page_id)
             else:

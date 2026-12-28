@@ -60,8 +60,6 @@ def _groups(client: MagicMock) -> dict[str, list[str]]:
 def test_users_are_grouped_by_email_domain() -> None:
     client = _client(_page("Ann@Example.com", "bob@example.com", "cy@partner.com"))
 
-    # Bare ids: the source prefix is added when the groups are stored, which
-    # is how they meet the ids the resolver writes on a document.
     assert _groups(client) == {
         "domain:example.com": ["ann@example.com", "bob@example.com"],
         "domain:partner.com": ["cy@partner.com"],
@@ -118,7 +116,6 @@ def test_a_wildcard_rule_gets_a_group_of_the_subdomains_it_matches() -> None:
         "domain:partner.com": ["p@partner.com"],
         "domain:*.example.com": ["eu@eu.example.com"],
     }
-    # The catalogue is read through a user the roster listed, not by listing again.
     client.list_users.assert_called_once()
 
 

@@ -1,10 +1,10 @@
 import re
 from copy import copy
-from dataclasses import dataclass
 from io import BytesIO
 from typing import IO
 
 import bs4
+from pydantic import BaseModel, ConfigDict
 
 from onyx.configs.app_configs import (
     HTML_BASED_CONNECTOR_TRANSFORM_LINKS_STRATEGY,
@@ -12,7 +12,7 @@ from onyx.configs.app_configs import (
     WEB_CONNECTOR_IGNORED_CLASSES,
     WEB_CONNECTOR_IGNORED_ELEMENTS,
 )
-from onyx.file_processing.enums import HtmlBasedConnectorTransformLinksStrategy
+from onyx.configs.constants import HtmlBasedConnectorTransformLinksStrategy
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -23,18 +23,16 @@ _HREF_ATTRIBUTE = "href"
 _TABLE_ELEMENT = "table"
 
 
-@dataclass
-class ParsedHTML:
+class ParsedHTML(BaseModel):
+    model_config = ConfigDict(strict=True)
+
     title: str | None
     cleaned_text: str
 
 
 def strip_excessive_newlines_and_spaces(document: str) -> str:
-    # collapse repeated spaces into one
     document = re.sub(r" +", " ", document)
-    # remove trailing spaces
     document = re.sub(r" +[\n\r]", "\n", document)
-    # remove repeated newlines
     document = re.sub(r"[\n\r]+", "\n", document)
     return document.strip()
 
@@ -142,10 +140,8 @@ def format_document_soup(
                 list_element_start = False
         elif isinstance(e, bs4.element.Tag):
             in_table = e.find_parent(_TABLE_ELEMENT) is not None
-            # tr is for rows
             if e.name == "tr" and in_table:
                 text += "\n"
-            # td for data cell, th for header
             elif e.name in ["td", "th"] and in_table:
                 text += table_cell_separator
             elif in_table:
@@ -192,7 +188,6 @@ def web_html_cleanup(
         title = title_tag.text
         title_tag.extract()
 
-    # Heuristics based cleaning of elements based on css classes
     unwanted_classes = copy(WEB_CONNECTOR_IGNORED_CLASSES)
     if mintlify_cleanup_enabled:
         unwanted_classes.extend(MINTLIFY_UNWANTED)

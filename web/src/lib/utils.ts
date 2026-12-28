@@ -11,7 +11,7 @@ import {
 import { ALLOWED_URL_PROTOCOLS } from "@/lib/constants";
 import { DEFAULT_LOCALE } from "@/i18n/config";
 
-const URI_SCHEME_REGEX = /^[a-zA-Z][a-zA-Z\d+.-]*:/;
+export const URI_SCHEME_REGEX = /^[a-zA-Z][a-zA-Z\d+.-]*:/;
 const BARE_EMAIL_REGEX = /^[^\s@/]+@[^\s@/:]+\.[^\s@/:]+$/;
 
 export const INTERACTIVE_SELECTOR =
@@ -26,6 +26,22 @@ export const truncateString = (str: string, maxLength: number) => {
  * Converts bare email addresses to mailto: links.
  * Preserves existing protocols, relative paths, and anchors.
  */
+// A host before any path: a name with a dot, or localhost, with an optional port.
+const BARE_HOST_REGEX =
+  /^(localhost|[^/?#\s:@]+\.[^/?#\s:@]+)(:\d+)?([/?#]|$)/i;
+
+/** A relative path such as `outputs/report.pdf`: no scheme, host or leading `/`. */
+export function isBareRelativeHref(href: string): boolean {
+  return (
+    !URI_SCHEME_REGEX.test(href) &&
+    !href.startsWith("/") &&
+    !href.startsWith("#") &&
+    !href.startsWith("?") &&
+    !BARE_EMAIL_REGEX.test(href) &&
+    !BARE_HOST_REGEX.test(href)
+  );
+}
+
 export function ensureHrefProtocol(
   href: string | undefined
 ): string | undefined {
@@ -83,19 +99,9 @@ export function transformLinkUri(href: string): string | null {
   }
 }
 
-export function isSubset(parent: string[], child: string[]): boolean {
-  const parentSet = new Set(parent);
-  return Array.from(new Set(child)).every((item) => parentSet.has(item));
-}
-
-export function trinaryLogic<T>(
-  a: boolean | undefined,
-  b: boolean,
-  ifTrue: T,
-  ifFalse: T
-): T {
-  const condition = a !== undefined ? a : b;
-  return condition ? ifTrue : ifFalse;
+/** The one value that every item has, or undefined when they differ. */
+export function sharedValue<T>(values: readonly T[]): T | undefined {
+  return values.every((value) => value === values[0]) ? values[0] : undefined;
 }
 
 // A convenience function to prevent propagation of click events to items higher up in the DOM tree.
@@ -137,8 +143,6 @@ export const IMAGE_EXTENSIONS = [
   "bmp",
 ] as const;
 
-export type ImageExtension = (typeof IMAGE_EXTENSIONS)[number];
-
 /**
  * Checks whether a provided extension string corresponds to an image extension.
  * Accepts values with any casing and without a leading dot.
@@ -151,30 +155,6 @@ export function isImageExtension(
   }
   const normalized = extension.toLowerCase();
   return (IMAGE_EXTENSIONS as readonly string[]).includes(normalized);
-}
-
-/**
- * Formats bytes to human-readable file size.
- */
-export function formatBytes(
-  bytes: number | undefined,
-  decimals: number = 2
-): string {
-  if (bytes == null) return "Unknown";
-  if (bytes === 0) return "0 Bytes";
-
-  const k = 1024;
-  const dm = decimals < 0 ? 0 : decimals;
-  const sizes = ["Bytes", "KB", "MB", "GB", "TB"];
-
-  let unitIndex = Math.floor(Math.log(bytes) / Math.log(k));
-  if (unitIndex < 0) unitIndex = 0;
-  if (unitIndex >= sizes.length) unitIndex = sizes.length - 1;
-  return (
-    parseFloat((bytes / Math.pow(k, unitIndex)).toFixed(dm)) +
-    " " +
-    sizes[unitIndex]
-  );
 }
 
 /**

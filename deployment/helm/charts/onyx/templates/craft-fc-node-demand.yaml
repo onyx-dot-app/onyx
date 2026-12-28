@@ -1,0 +1,150 @@
+{{/*
+Firecracker node demand (craft.hostAgent.nodeDemand). VMs are not pods, so
+the cluster autoscaler never adds a KVM node for them. This Deployment runs
+pause pods on the KVM nodes, at most one per node. The heavy worker sets its
+replicas to the KVM node count that VM demand needs
+(backend/onyx/microvm/node_demand.py). A pending pause pod makes the
+autoscaler add a node; a node without a pause pod and without VMs can go
+(the scale-down guard keeps nodes with VMs).
+
+- No spec.replicas: the worker owns the count, and an upgrade keeps it.
+- Needs Celery beat and the heavy worker (not with vectorDB.enabled=false).
+- Priority -1 by default: under normal pods, but above the autoscaler's
+  expendable cutoff (-10), so pending pause pods still add nodes.
+- configmap.yaml sets the SANDBOX_FC_NODE_DEMAND_* keys.
+Render tests in
+backend/tests/external_dependency_unit/craft_helm/test_craft_fc_node_demand.py.
+*/}}
+{{- if include "onyx.craftFcNodeDemandEnabled" . }}
+{{- $agent := (.Values.craft | default dict).hostAgent | default dict }}
+{{- $demand := $agent.nodeDemand | default dict }}
+{{- if not (and .Values.vectorDB.enabled (gt (int .Values.celery_beat.replicaCount) 0) (gt (int .Values.celery_worker_heavy.replicaCount) 0)) }}
+{{- fail "craft.hostAgent.nodeDemand needs Celery beat and the heavy worker (vectorDB.enabled=true, celery_beat and celery_worker_heavy replicaCount above 0): the heavy worker sets the replicas" }}
+{{- end }}
+{{- if not (gt (int64 (hasKey $agent "maxVms" | ternary $agent.maxVms 60)) 0) }}
+{{- fail "craft.hostAgent.nodeDemand needs craft.hostAgent.maxVms above 0: the node count is VM slots / maxVms" }}
+{{- end }}
+{{- $ns := include "onyx.craftHostAgentNamespace" . }}
+{{- $name := include "onyx.craftFcNodeDemandName" . }}
+{{- $priorityClass := $demand.priorityClassName | default (printf "%s-%s" $ns $name) }}
+{{- $image := $demand.image | default dict }}
+{{- $nodeSelector := include "onyx.craftKvmNodeSelector" . | fromYaml }}
+{{- $tolerations := include "onyx.craftKvmNodeTolerations" (dict "ctx" . "tolerations" $agent.tolerations) | fromYamlArray }}
+{{- $boundSAs := concat (list (include "onyx.serviceAccountName" .)) ((.Values.craft | default dict).extraBoundServiceAccounts | default (list)) | uniq }}
+{{- if not $demand.priorityClassName }}
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: {{ $priorityClass }}
+  labels:
+    {{- include "onyx.labels" . | nindent 4 }}
+    app.kubernetes.io/component: craft-fc-node-demand
+value: {{ hasKey $demand "priority" | ternary $demand.priority -1 | int64 }}
+globalDefault: false
+preemptionPolicy: Never
+description: "Onyx KVM node demand pause pods: below normal pods, above the cluster autoscaler expendable cutoff."
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "onyx.labels" . | nindent 4 }}
+    app.kubernetes.io/component: craft-fc-node-demand
+spec:
+  selector:
+    matchLabels:
+      {{- include "onyx.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: craft-fc-node-demand
+  # Stop the old pod first: anti-affinity keeps a new pod off its node, so
+  # a surge pod would need another KVM node.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        {{- include "onyx.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: craft-fc-node-demand
+    spec:
+      priorityClassName: {{ $priorityClass }}
+      nodeSelector:
+        {{- $nodeSelector | toYaml | nindent 8 }}
+      tolerations:
+        {{- $tolerations | toYaml | nindent 8 }}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  {{- include "onyx.selectorLabels" . | nindent 18 }}
+                  app.kubernetes.io/component: craft-fc-node-demand
+      {{- with $demand.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 0
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65535
+        runAsGroup: 65535
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: pause
+          image: "{{ $image.repository | default "registry.k8s.io/pause" }}:{{ $image.tag | default "3.10" }}"
+          imagePullPolicy: {{ $image.pullPolicy | default "IfNotPresent" }}
+          resources:
+            {{- toYaml ($demand.resources | default (dict "requests" (dict "cpu" "10m" "memory" "16Mi") "limits" (dict "memory" "16Mi"))) | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+---
+{{- /* The heavy worker reads and sets the replicas of this one Deployment,
+and lists the pods of the namespace to find the nodes of the pause pods
+(RBAC cannot limit list to a label). */}}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}-scale
+  namespace: {{ $ns }}
+  labels:
+    {{- include "onyx.labels" . | nindent 4 }}
+    app.kubernetes.io/component: craft-fc-node-demand
+rules:
+  - apiGroups: [apps]
+    resources: [deployments/scale]
+    resourceNames: [{{ $name | quote }}]
+    verbs: [get, patch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}-scale
+  namespace: {{ $ns }}
+  labels:
+    {{- include "onyx.labels" . | nindent 4 }}
+    app.kubernetes.io/component: craft-fc-node-demand
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}-scale
+subjects:
+  {{- range $boundSAs }}
+  - kind: ServiceAccount
+    name: {{ . }}
+    namespace: {{ $.Release.Namespace }}
+  {{- end }}
+{{- end }}

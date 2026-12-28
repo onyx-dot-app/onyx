@@ -20,7 +20,6 @@ def test_pat_lifecycle_happy_path(reset: None) -> None:  # noqa: ARG001
     """Complete PAT lifecycle: create, authenticate, revoke."""
     user: DATestUser = UserManager.create(name="pat_user")
 
-    # Create PAT
     pat = PATManager.create(
         name="My Integration Token",
         expiration_days=30,
@@ -40,7 +39,6 @@ def test_pat_lifecycle_happy_path(reset: None) -> None:  # noqa: ARG001
     assert "****" in pat.token_display
     assert pat.token_display.startswith("onyx_pat_")
 
-    # List PATs
     tokens = PATManager.list(user)
     assert len(tokens) == 1
     assert tokens[0].id == pat.id
@@ -48,21 +46,17 @@ def test_pat_lifecycle_happy_path(reset: None) -> None:  # noqa: ARG001
     assert tokens[0].token_display == pat.token_display
     assert tokens[0].token is None
 
-    # Authenticate with PAT
     auth_response = PATManager.authenticate(pat.token)
     assert auth_response.status_code == 200
     me_data = auth_response.json()
     assert me_data["email"] == user.email
     assert me_data["id"] == user.id
 
-    # Revoke PAT
     PATManager.revoke(pat.id, user)
 
-    # Verify revoked token fails authentication
     revoked_auth_response = PATManager.authenticate(pat.token)
     assert revoked_auth_response.status_code == 403  # Revoked token returns 403
 
-    # Verify token is no longer listed
     tokens_after_revoke = PATManager.list(user)
     assert len(tokens_after_revoke) == 0
 
@@ -76,7 +70,6 @@ def test_pat_user_isolation_and_authentication(
     user_a: DATestUser = UserManager.create(name="user_a")
     user_b: DATestUser = UserManager.create(name="user_b")
 
-    # Create tokens for both users
     user_a_pats = []
     for i in range(2):
         pat = PATManager.create(
@@ -95,7 +88,6 @@ def test_pat_user_isolation_and_authentication(
         )
         user_b_pats.append(pat)
 
-    # Verify PATs authenticate as the correct users
     for user, pat in [(user_a, user_a_pats[0]), (user_b, user_b_pats[0])]:
         assert pat.token is not None
         me_response = PATManager.authenticate(pat.token)
@@ -120,11 +112,9 @@ def test_pat_user_isolation_and_authentication(
     )
     assert delete_response.status_code == 404
 
-    # Verify user B's token still exists
     user_b_list_after = PATManager.list(user_b)
     assert len(user_b_list_after) == 2
 
-    # Verify deleting non-existent token returns 404
     delete_fake = client.delete(
         f"{API_SERVER_URL}/user/pats/999999",
         headers=user_a.headers,
@@ -137,7 +127,6 @@ def test_pat_expiration_flow(reset: None) -> None:  # noqa: ARG001
     """Expiration timestamp is end-of-day (23:59:59 UTC); never-expiring tokens work; revoked tokens fail."""
     user: DATestUser = UserManager.create(name="expiration_user")
 
-    # Create expiring token
     pat = PATManager.create(
         name="Expiring Token",
         expiration_days=7,
@@ -147,18 +136,15 @@ def test_pat_expiration_flow(reset: None) -> None:  # noqa: ARG001
     assert pat.expires_at is not None
     expires_at = datetime.fromisoformat(pat.expires_at)
 
-    # Verify end-of-day expiration
     assert expires_at.hour == 23
     assert expires_at.minute == 59
     assert expires_at.second == 59
 
-    # Calculate expected end-of-day 7 days from now
     now = datetime.now(timezone.utc)
     expected_date = (now + timedelta(days=7)).date()
     expected_expiry = datetime.combine(expected_date, datetime.max.time()).replace(
         tzinfo=timezone.utc
     )
-    # Allow for small timing differences (within a day)
     assert abs((expires_at - expected_expiry).total_seconds()) < 86400  # 1 day
 
     # Create never-expiring token
@@ -177,7 +163,6 @@ def test_pat_expiration_flow(reset: None) -> None:  # noqa: ARG001
     # Revoke the never-expiring token
     PATManager.revoke(never_expiring_pat.id, user)
 
-    # Verify revoked token fails (token var still holds the revoked value)
     revoked_auth_response = PATManager.authenticate(never_expiring_pat.token)
     assert revoked_auth_response.status_code == 403
 
@@ -195,7 +180,6 @@ def test_pat_validation_errors(reset: None) -> None:  # noqa: ARG001
     )
     assert empty_name_response.status_code == 422
 
-    # Name too long should fail
     long_name = "a" * 101
     long_name_response = client.post(
         f"{API_SERVER_URL}/user/pats",
@@ -205,7 +189,6 @@ def test_pat_validation_errors(reset: None) -> None:  # noqa: ARG001
     )
     assert long_name_response.status_code == 422
 
-    # Negative expiration should fail
     negative_exp_response = client.post(
         f"{API_SERVER_URL}/user/pats",
         json={"name": "Test Token", "expiration_days": -1},
@@ -214,7 +197,6 @@ def test_pat_validation_errors(reset: None) -> None:  # noqa: ARG001
     )
     assert negative_exp_response.status_code == 422
 
-    # Zero expiration should fail
     zero_exp_response = client.post(
         f"{API_SERVER_URL}/user/pats",
         json={"name": "Test Token", "expiration_days": 0},
@@ -223,7 +205,6 @@ def test_pat_validation_errors(reset: None) -> None:  # noqa: ARG001
     )
     assert zero_exp_response.status_code == 422
 
-    # Max length name (100 chars) should succeed
     valid_name = "a" * 100
     valid_pat = PATManager.create(
         name=valid_name,
@@ -232,7 +213,6 @@ def test_pat_validation_errors(reset: None) -> None:  # noqa: ARG001
     )
     assert valid_pat.id is not None
 
-    # Missing name should fail
     missing_name_response = client.post(
         f"{API_SERVER_URL}/user/pats",
         json={"expiration_days": 30},
@@ -277,7 +257,6 @@ def test_pat_sorting_and_last_used(reset: None) -> None:  # noqa: ARG001
     assert tokens[1].name == "Second Token"
     assert tokens[2].name == "First Token"
 
-    # Verify all tokens have no last_used_at initially
     for token in tokens:
         assert token.last_used_at is None
 
@@ -341,7 +320,6 @@ def test_pat_role_based_access_control(reset: None) -> None:  # noqa: ARG001
     )
     assert basic_admin_response.status_code == 403
 
-    # Management endpoint
     admin_manage_response = client.get(
         f"{API_SERVER_URL}/manage/admin/connector",
         headers=PATManager.get_auth_headers(admin_pat.token),
@@ -356,7 +334,6 @@ def test_pat_role_based_access_control(reset: None) -> None:  # noqa: ARG001
     )
     assert basic_manage_response.status_code in [401, 403]
 
-    # Identity + permission surface on /me
     admin_me = PATManager.authenticate(admin_pat.token)
     assert admin_me.status_code == 200
     assert admin_me.json()["email"] == admin_user.email
@@ -372,7 +349,6 @@ def test_pat_role_based_access_control(reset: None) -> None:  # noqa: ARG001
         "effective_permissions", []
     )
 
-    # Both PATs can hit basic endpoints
     for pat in (admin_pat, basic_pat):
         assert pat.token is not None
         persona_response = client.get(
@@ -424,7 +400,6 @@ def test_pat_group_permission_access_control(reset: None) -> None:  # noqa: ARG0
     )
     assert group_pat.token is not None
 
-    # /me should reflect the group-granted permissions
     me_response = PATManager.authenticate(group_pat.token)
     assert me_response.status_code == 200
     effective_permissions = me_response.json()["effective_permissions"]
@@ -432,7 +407,6 @@ def test_pat_group_permission_access_control(reset: None) -> None:  # noqa: ARG0
     assert Permission.MANAGE_USER_GROUPS.value in effective_permissions
     assert Permission.FULL_ADMIN_PANEL_ACCESS.value not in effective_permissions
 
-    # Admin connector management surface is reachable via the PAT
     manage_response = client.get(
         f"{API_SERVER_URL}/manage/admin/connector",
         headers=PATManager.get_auth_headers(group_pat.token),

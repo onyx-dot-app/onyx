@@ -15,7 +15,6 @@ def resume_paused_connectors(
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
 
-    # Get all paused connectors
     response = requests.post(
         f"{api_server_url}/api/manage/admin/connector/indexing-status",
         headers=headers,
@@ -25,7 +24,6 @@ def resume_paused_connectors(
 
     indexing_status_response = response.json()
 
-    # Iterate over all connectors and resume paused ones
     for connectors_by_source in indexing_status_response:
         if (
             specific_connector_sources

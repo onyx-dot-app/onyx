@@ -26,8 +26,8 @@ interface ManageAccessFieldProps {
 
 /**
  * Who can operate or edit the connector: admins always, plus the groups added
- * here (sent as `groups`, so each is an Editor). Groups need the Business
- * tier: below it the field still shows, with the Business plan tag, and its
+ * here (sent as `groups`, so each is an Editor). Groups need the Enterprise
+ * tier: below it the field still shows, with the Enterprise plan tag, and its
  * picker offers an upgrade link.
  */
 export default function ManageAccessField({
@@ -35,8 +35,8 @@ export default function ManageAccessField({
 }: ManageAccessFieldProps) {
   const t = useTranslations("admin.connectorsList.settings.manageAccess");
   const plans = usePlans();
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
-  const groupsLocked: boolean = disabled === true || !businessTier;
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
+  const groupsLocked: boolean = disabled === true || !enterpriseTier;
   const tRestriction = useTranslations("admin.connector.groupRestriction");
   const { isScopedManager } = usePermissionAuthority(
     Permission.MANAGE_CONNECTORS
@@ -104,10 +104,9 @@ export default function ManageAccessField({
     role: (
       <div className="me-5.5">
         <Content
+          font="main-ui-action"
           icon={SvgEditBig}
           title={t("role.editor.label")}
-          sizePreset="main-ui"
-          variant="section"
           width="fit"
         />
       </div>
@@ -117,11 +116,10 @@ export default function ManageAccessField({
   return (
     <Section gap={3} alignItems="stretch" height="fit">
       <Content
+        font="main-ui-action"
         title={t("title")}
         description={t("description")}
-        tag={businessTier ? undefined : plans[Tier.BUSINESS].tag}
-        sizePreset="main-ui"
-        variant="section"
+        badge={enterpriseTier ? undefined : plans[Tier.ENTERPRISE].tag}
       />
       <GroupShareList
         name="groups"
@@ -130,7 +128,7 @@ export default function ManageAccessField({
         lockedRows={[adminsRow]}
         rowAction={renderRoleMenu}
         disabled={disabled}
-        requiredTier={Tier.BUSINESS}
+        requiredTier={Tier.ENTERPRISE}
       />
       <Divider paddingParallel={0} paddingPerpendicular={0} />
       <MessageCard

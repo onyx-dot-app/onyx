@@ -1,8 +1,9 @@
 import re
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass, field
 from typing import Set
 from urllib.parse import urljoin
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from onyx.utils.logger import setup_logger
 from onyx.utils.url import ssrf_safe_get
@@ -13,9 +14,10 @@ MAX_SITEMAP_INDEX_DEPTH = 3
 MAX_SITEMAPS_FETCHED = 50
 
 
-@dataclass
-class _SitemapCrawl:
-    visited: set[str] = field(default_factory=set)
+class _SitemapCrawl(BaseModel):
+    model_config = ConfigDict(strict=True)
+
+    visited: set[str] = Field(default_factory=set)
     skipped: int = 0
 
 
@@ -76,13 +78,10 @@ def _extract_urls_from_sitemap(
         # controlled sitemap content.
         root = ET.fromstring(resp.content)  # noqa: S314
 
-        # Handle both regular sitemaps and sitemap indexes
-        # Remove namespace for easier parsing
         namespace = re.match(r"\{.*\}", root.tag)
         ns = namespace.group(0) if namespace else ""
 
         if root.tag == f"{ns}sitemapindex":
-            # This is a sitemap index
             for sitemap in root.findall(f".//{ns}loc"):
                 if sitemap.text:
                     sub_urls = _extract_urls_from_sitemap(
@@ -94,7 +93,6 @@ def _extract_urls_from_sitemap(
                     )
                     urls.update(sub_urls)
         else:
-            # This is a regular sitemap
             for url in root.findall(f".//{ns}loc"):
                 if url.text:
                     urls.add(url.text)
@@ -113,7 +111,6 @@ def list_pages_for_site(
     all_urls = set()
     crawl = _SitemapCrawl()
 
-    # Try both common sitemap locations
     sitemap_paths = ["/sitemap.xml", "/sitemap_index.xml"]
     for path in sitemap_paths:
         sitemap_url = urljoin(site, path)
@@ -126,7 +123,6 @@ def list_pages_for_site(
             )
         )
 
-    # Check robots.txt for additional sitemaps
     sitemap_locations = _get_sitemap_locations_from_robots(
         site, allow_private_network, allow_loopback
     )

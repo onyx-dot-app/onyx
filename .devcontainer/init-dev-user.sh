@@ -33,7 +33,6 @@ else
     ACTIVE_HOME="$MOUNT_HOME"
 fi
 
-# ── Phase 1: home directory setup ───────────────────────────────────
 
 # ~/.local and ~/.cache are named Docker volumes mounted under MOUNT_HOME.
 mkdir -p "$MOUNT_HOME"/.local/state "$MOUNT_HOME"/.local/share
@@ -49,12 +48,10 @@ if [ "$ACTIVE_HOME" != "$MOUNT_HOME" ]; then
         fi
         ln -sfn "$MOUNT_HOME/$item" "$ACTIVE_HOME/$item"
     done
-    # Symlink files (not directories).
     for file in .claude.json .gitconfig .zshrc.host; do
         [ -f "$MOUNT_HOME/$file" ] && ln -sf "$MOUNT_HOME/$file" "$ACTIVE_HOME/$file"
     done
 
-    # Nested mount: .config/nvim
     if [ -d "$MOUNT_HOME/.config/nvim" ]; then
         mkdir -p "$ACTIVE_HOME/.config"
         if [ -e "$ACTIVE_HOME/.config/nvim" ] && [ ! -L "$ACTIVE_HOME/.config/nvim" ]; then
@@ -77,22 +74,17 @@ for vol in /workspace/web/node_modules /workspace/web/.next /workspace/.venv; do
     fi
 done
 
-# ── Phase 2: workspace access ───────────────────────────────────────
 
 # Root always has workspace access; Phase 1 handled home setup.
 if [ "$REMOTE_USER" = "root" ]; then
     exit 0
 fi
 
-# Already matching -- nothing to do.
 if [ "$WS_UID" = "$DEV_UID" ] && [ "$WS_GID" = "$DEV_GID" ]; then
     exit 0
 fi
 
 if [ "$WS_UID" != "0" ]; then
-    # ── Standard Docker ──────────────────────────────────────────────
-    # Workspace is owned by a non-root UID (the host user).
-    # Remap dev's UID/GID to match.
     if [ "$DEV_GID" != "$WS_GID" ]; then
         if ! groupmod -g "$WS_GID" "$TARGET_USER" 2>&1; then
             echo "warning: failed to remap $TARGET_USER GID to $WS_GID" >&2

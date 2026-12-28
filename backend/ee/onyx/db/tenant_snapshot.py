@@ -54,7 +54,10 @@ from onyx.db.engine.shard_registry import (
     get_shard_spec,
     get_shard_specs,
 )
-from onyx.db.engine.sql_engine import get_catalog_session
+from onyx.db.engine.sql_engine import (
+    get_catalog_session,
+    get_session_for_schema_on_shard,
+)
 from onyx.db.engine.tenant_utils import validate_tenant_id
 from onyx.db.models import TenantSchemaSnapshot
 from onyx.utils.logger import setup_logger
@@ -88,8 +91,6 @@ _LIBPQ_SSL_ENV = {
     "sslcert": "PGSSLCERT",
     "sslkey": "PGSSLKEY",
 }
-# Values that legitimately differ between a clone and a fresh migration: row
-# timestamps, encrypted blobs (a random salt per write) and generated ids.
 _UNCOMPARED_COLUMN_TYPES = (DateTime, LargeBinary, Uuid)
 _DIFF_LINES_REPORTED = 60
 # Seeded rows with one JSON field set to the migration's run date, so clone and
@@ -108,10 +109,8 @@ _CAST_OF_ARRAY = re.compile(
     r"\(ARRAY\[((?:'[^']*'::character varying(?:, )?)+)\]\)::text\[\]"
 )
 _QUOTED_LITERAL = re.compile(r"'[^']*'")
-# Where alembic.ini lives: the alembic subprocess and the head lookup run from here.
 _BACKEND_DIR = Path(__file__).resolve().parents[3]
 
-# The catalog tables the structure comparison reads.
 _PG_CATALOG = "pg_catalog"
 _pg_namespace = table(
     "pg_namespace", column("oid"), column("nspname"), schema=_PG_CATALOG
@@ -243,7 +242,6 @@ _schema_oid = (
     .scalar_subquery()
 )
 _in_schema = _pg_class.c.relnamespace == _schema_oid
-# relkind is a "char". The text form compares and sorts like any string.
 _relkind = cast(_pg_class.c.relkind, Text)
 _sequence_owner = _pg_class.alias("sequence_owner")
 _owned_sequence = _pg_class.alias("owned_sequence")
@@ -259,7 +257,6 @@ _STRUCTURE_QUERIES = (
         cast(_pg_class.c.relreplident, Text),
         _pg_class.c.relrowsecurity,
         _pg_class.c.relforcerowsecurity,
-        # Storage options, and a view's security_invoker and barrier settings.
         _pg_class.c.reloptions,
         func.pg_get_partkeydef(_pg_class.c.oid),
         func.pg_get_expr(_pg_class.c.relpartbound, _pg_class.c.oid),
@@ -316,7 +313,6 @@ _STRUCTURE_QUERIES = (
         _pg_constraint.c.conname,
         func.pg_get_constraintdef(_pg_constraint.c.oid),
     )
-    # Outer join: a domain's constraint has no table.
     .select_from(
         _pg_constraint.outerjoin(
             _pg_class, _pg_class.c.oid == _pg_constraint.c.conrelid
@@ -403,7 +399,6 @@ _STRUCTURE_QUERIES = (
         literal("type"),
         cast(_pg_type.c.typtype, Text),
         _pg_type.c.typname,
-        # Domain: base type, nullability, default. Range: subtype. Enum: labels.
         func.format_type(_pg_type.c.typbasetype, _pg_type.c.typtypmod),
         _pg_type.c.typnotnull,
         _pg_type.c.typdefault,
@@ -421,7 +416,6 @@ _STRUCTURE_QUERIES = (
     )
     .where(
         _pg_type.c.typnamespace == _schema_oid,
-        # Enums, domains and ranges. A composite type is a relation, listed above.
         cast(_pg_type.c.typtype, Text).in_(["e", "d", "r"]),
     )
     .order_by(_pg_type.c.typname),
@@ -432,7 +426,6 @@ _STRUCTURE_QUERIES = (
 def get_head_revision() -> str | None:
     """Head of the tenant chain, fixed for the life of the process."""
     config = Config(str(_BACKEND_DIR / "alembic.ini"))
-    # The ini names the scripts folder relative to the working directory.
     config.set_main_option("script_location", str(_BACKEND_DIR / "alembic"))
     return ScriptDirectory.from_config(config).get_current_head()
 
@@ -451,24 +444,23 @@ def scratch_schema_name() -> str:
 def template_session(shard_name: str) -> Iterator[Session]:
     """Session on one shard's template. Tenant routing cannot reach it, since
     every shard holds a template under the same name."""
-    with (
-        get_engine_for_shard(shard_name)
-        .connect()
-        .execution_options(
-            schema_translate_map={None: TENANT_TEMPLATE_SCHEMA}
-        ) as connection
-    ):
-        session = Session(bind=connection, expire_on_commit=False)
-        try:
-            yield session
-        finally:
-            session.close()
+    with get_session_for_schema_on_shard(
+        shard_name=shard_name, schema_name=TENANT_TEMPLATE_SCHEMA
+    ) as session:
+        yield session
 
 
 def ensure_template_schema(shard_name: str) -> None:
     """Created before enumeration so the template is migrated in this run."""
     with get_engine_for_shard(shard_name).begin() as connection:
         connection.execute(CreateSchema(TENANT_TEMPLATE_SCHEMA, if_not_exists=True))
+
+
+def require_pg_dump() -> None:
+    """Dumping a template needs the PostgreSQL client, which only the `dev`
+    image stage installs."""
+    if shutil.which("pg_dump") is None:
+        raise RuntimeError("pg_dump is not installed, run from an image that has it")
 
 
 def dump_schema(shard_name: str, schema: str) -> str:
@@ -479,8 +471,7 @@ def dump_schema(shard_name: str, schema: str) -> str:
     cost, never a per-tenant one."""
     if not validate_tenant_id(schema):
         raise ValueError(f"Refusing to dump schema {schema!r}")
-    if shutil.which("pg_dump") is None:
-        raise RuntimeError("pg_dump is not installed, run from an image that has it")
+    require_pg_dump()
     command = [
         "pg_dump",
         "--schema",
@@ -516,7 +507,6 @@ def _libpq_env(shard_name: str) -> dict[str, str]:
         "PGPASSWORD": unquote_plus(spec.password),
     }
     if USE_IAM_AUTH:
-        # Same token and TLS the engine's IAM connect handler applies.
         env["PGPASSWORD"] = get_iam_auth_token(
             spec.host, spec.port, spec.user, AWS_REGION_NAME
         )
@@ -538,15 +528,22 @@ def store_template_snapshots(alembic_revision: str) -> None:
     """Dump every shard's template after a migration run. A fresh dump each run
     keeps re-encrypted rows current and marks the running head as the newest."""
     for shard_name in sorted(get_shard_specs()):
-        _require_template_at(shard_name, alembic_revision)
-        dump = dump_schema(shard_name, TENANT_TEMPLATE_SCHEMA)
-        store_snapshot(shard_name, alembic_revision, dump)
-        logger.info(
-            "Stored template snapshot for shard %s at %s (%d bytes)",
-            shard_name,
-            alembic_revision,
-            len(dump),
-        )
+        refresh_template_snapshot(shard_name, alembic_revision)
+
+
+def refresh_template_snapshot(shard_name: str, alembic_revision: str) -> None:
+    """Re-dump one shard's template, which must sit at `alembic_revision`. Key
+    rotation calls this after it rewrites the template's rows, so a tenant cloned
+    later gets ciphertext under the current key."""
+    _require_template_at(shard_name, alembic_revision)
+    dump = dump_schema(shard_name, TENANT_TEMPLATE_SCHEMA)
+    store_snapshot(shard_name, alembic_revision, dump)
+    logger.info(
+        "Stored template snapshot for shard %s at %s (%d bytes)",
+        shard_name,
+        alembic_revision,
+        len(dump),
+    )
 
 
 def _require_template_at(shard_name: str, alembic_revision: str) -> None:
@@ -657,6 +654,17 @@ def _grant_readonly_usage(connection: Connection, tenant_id: str) -> None:
         $$;
         """,
     )
+
+
+@contextmanager
+def cloned_snapshot(shard_name: str, dump: str) -> Iterator[str]:
+    """A scratch schema built from the dump, as a new tenant would be, dropped
+    afterwards. Lets a check read what a clone will hold."""
+    engine = get_engine_for_shard(shard_name)
+    schema = scratch_schema_name()
+    with _dropped_afterwards(engine, schema):
+        apply_snapshot(engine, dump, schema)
+        yield schema
 
 
 def check_snapshot_parity(shard_name: str, dump: str) -> list[str]:

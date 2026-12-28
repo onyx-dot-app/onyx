@@ -17,7 +17,9 @@ func TestAccLLMProviderDefaultResource(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				// force_delete: at destroy time this provider still holds the
-				// deployment default.
+				// deployment default. The deprecated Craft pair is accepted and
+				// kept in state without a server call; the test harness also
+				// checks that the next plan is empty.
 				Config: `
 resource "onyx_llm_provider" "for_default" {
   name          = "tf-acc-default-holder"
@@ -34,9 +36,13 @@ resource "onyx_llm_provider" "for_default" {
 resource "onyx_llm_provider_default" "test" {
   provider_id = onyx_llm_provider.for_default.id
   model_name  = "gpt-6-luna"
+
+  craft_provider_id = onyx_llm_provider.for_default.id
+  craft_model_name  = "gpt-6-sol"
 }
 `,
 				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("onyx_llm_provider_default.test", "craft_model_name", "gpt-6-sol"),
 					resource.TestCheckResourceAttr("onyx_llm_provider_default.test", "id", "default"),
 					resource.TestCheckResourceAttrPair(
 						"onyx_llm_provider_default.test", "provider_id",
@@ -66,6 +72,7 @@ resource "onyx_llm_provider_default" "test" {
 }
 `,
 				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckNoResourceAttr("onyx_llm_provider_default.test", "craft_model_name"),
 					resource.TestCheckResourceAttr("onyx_llm_provider_default.test", "model_name", "gpt-6-sol"),
 					testAccCheckServerDefaultModel(t, "onyx_llm_provider.for_default", "gpt-6-sol"),
 				),
@@ -80,8 +87,6 @@ resource "onyx_llm_provider_default" "test" {
 	})
 }
 
-// testAccCheckServerDefaultModel asserts the deployment default points at the
-// given resource's provider id and model name.
 func testAccCheckServerDefaultModel(t *testing.T, providerResourceName, wantModel string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[providerResourceName]

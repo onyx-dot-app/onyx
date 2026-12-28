@@ -29,6 +29,13 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.server.settings.models import ApplicationStatus
 
 
+@pytest.fixture(autouse=True)
+def free_claim_slot(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "ee.onyx.server.license.api.claim_cooldown_is_active", lambda: False
+    )
+
+
 class TestNormalizeLicenseFile:
     """Reduces a .lic file to the bare base64 blob."""
 
@@ -250,6 +257,7 @@ class TestClaimUsesTheCheckoutSession:
         with pytest.raises(OnyxError):
             claim_license(_=MagicMock(), db_session=MagicMock())
 
+        mock_reclaim.assert_called_once()
         mock_post.assert_not_called()
 
 
@@ -257,6 +265,7 @@ _DOWNGRADE_STEPS: list[str] = [
     "make_all_cc_pairs_public__no_commit",
     "remove_custom_user_groups__no_commit",
     "disable_paid_features__no_commit",
+    "finish_user_delete",
     "invalidate_provider_listing_cache",
     "reset_enterprise_settings",
     "clear_chat_retention",
@@ -315,6 +324,7 @@ class TestDowngradeToCommunity:
             "remove_custom_user_groups__no_commit",
             "disable_paid_features__no_commit",
             "commit",
+            "finish_user_delete",
             "invalidate_provider_listing_cache",
             "reset_enterprise_settings",
             "clear_chat_retention",

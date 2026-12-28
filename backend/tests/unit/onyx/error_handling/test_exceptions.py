@@ -29,7 +29,6 @@ class TestOnyxError:
             status_code_override=503,
         )
         assert err.status_code == 503
-        # error_code still reports its own default
         assert err.error_code.status_code == 502
 
     def test_no_override_uses_error_code_status(self) -> None:

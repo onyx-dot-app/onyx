@@ -1,5 +1,3 @@
-# This file is used to demonstrate how to use the backend APIs directly
-# to query out feedback for all messages
 import argparse
 import logging
 from logging import getLogger
@@ -12,7 +10,6 @@ from ee.onyx.server.query_history.api import ChatSessionSnapshot
 from onyx.server.manage.models import AllUsersResponse
 from onyx.server.query_and_chat.models import ChatSessionsResponse
 
-# Configure the logger
 logging.basicConfig(
     level=logging.INFO,  # Set the log level (DEBUG, INFO, WARNING, ERROR, CRITICAL)
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",  # Log format
@@ -25,88 +22,6 @@ logger = getLogger(__name__)
 # from pydantic import BaseModel
 # from datetime import datetime
 # from enum import Enum
-
-# class FullUserSnapshot(BaseModel):
-#     id: UUID
-#     email: str
-#     is_active: bool
-
-
-# class InvitedUserSnapshot(BaseModel):
-#     email: str
-
-
-# class AllUsersResponse(BaseModel):
-#     accepted: list[FullUserSnapshot]
-#     invited: list[InvitedUserSnapshot]
-#     accepted_pages: int
-#     invited_pages: int
-
-
-# class ChatSessionSharedStatus(str, Enum):
-#     PUBLIC = "public"
-#     PRIVATE = "private"
-
-
-# class ChatSessionDetails(BaseModel):
-#     id: UUID
-#     name: str
-#     persona_id: int | None = None
-#     time_created: str
-#     shared_status: ChatSessionSharedStatus
-#     folder_id: int | None = None
-#     current_alternate_model: str | None = None
-
-
-# class ChatSessionsResponse(BaseModel):
-#     sessions: list[ChatSessionDetails]
-
-
-# class SessionType(str, Enum):
-#     CHAT = "Chat"
-#     SEARCH = "Search"
-#     SLACK = "Slack"
-
-
-# class AbridgedSearchDoc(BaseModel):
-#     """A subset of the info present in `SearchDoc`"""
-
-#     document_id: str
-#     semantic_identifier: str
-#     link: str | None
-
-
-# class QAFeedbackType(str, Enum):
-#     LIKE = "like"  # User likes the answer, used for metrics
-#     DISLIKE = "dislike"  # User dislikes the answer, used for metrics
-
-
-# class MessageType(str, Enum):
-#     # Using OpenAI standards, Langchain equivalent shown in comment
-#     # System message is always constructed on the fly, not saved
-#     SYSTEM = "system"  # SystemMessage
-#     USER = "user"  # HumanMessage
-#     ASSISTANT = "assistant"  # AIMessage
-
-
-# class MessageSnapshot(BaseModel):
-#     id: int
-#     message: str
-#     message_type: MessageType
-#     documents: list[AbridgedSearchDoc]
-#     feedback_type: QAFeedbackType | None
-#     feedback_text: str | None
-#     time_created: datetime
-
-
-# class ChatSessionSnapshot(BaseModel):
-#     id: UUID
-#     user_email: str
-#     name: str | None
-#     messages: list[MessageSnapshot]
-#     persona_name: str | None
-#     time_created: datetime
-#     flow_type: SessionType
 
 
 def create_new_chat_session(onyx_url: str, api_key: str | None) -> int:

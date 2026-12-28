@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { redirect } from "@opal/navigation";
 import type { Route } from "next";
 import { requireAdminAuth } from "@/lib/auth/svcSS";
 import AdminChrome from "@/layouts/chromes/AdminChrome";
@@ -8,10 +8,8 @@ export interface AdminSSChromeProps {
 }
 
 export default async function AdminSSChrome({ children }: AdminSSChromeProps) {
-  // Check authentication and admin role - data fetching is done client-side via SWR hooks
   const authResult = await requireAdminAuth();
 
-  // If auth check returned a redirect, redirect immediately
   if (authResult.redirect) {
     return redirect(authResult.redirect as Route);
   }

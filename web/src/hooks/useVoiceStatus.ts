@@ -11,11 +11,10 @@ export function useVoiceStatus() {
   const { data, error, isLoading } = useSWR<VoiceStatus>(
     SWR_KEYS.voiceStatus,
     errorHandlingFetcher,
-    {
-      revalidateOnFocus: false,
-      revalidateIfStale: false,
-      dedupingInterval: 60000,
-    }
+    // Read again when a page mounts it: an admin can set or clear the voice
+    // models in another tab, and a button that kept the old answer would
+    // offer a voice that is off.
+    { revalidateOnFocus: false, dedupingInterval: 60000 }
   );
 
   return {

@@ -1,0 +1,22 @@
+{
+  "src/components/agents/AgentCard.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/components/chat/AppSidebar.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/components/sidebar/Sidebar.tsx": {
+    "no-restricted-syntax": {
+      "count": 4
+    }
+  },
+  "src/components/sidebar/SidebarTab.tsx": {
+    "no-restricted-syntax": {
+      "count": 4
+    }
+  }
+}

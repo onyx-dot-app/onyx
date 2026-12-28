@@ -1,0 +1,50 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__pendo__getSessionActivity",
+        "hooks": [
+          {
+            "type": "preset",
+            "arguments": {
+              "visitorId": "{{header.X-Visitor-Id}}"
+            }
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__pendo__getAgentActivity",
+        "hooks": [
+          {
+            "type": "preset",
+            "arguments": {
+              "visitorId": "{{header.X-Visitor-Id}}"
+            }
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__pendo__getInAppGuidance",
+        "hooks": [
+          {
+            "type": "preset",
+            "arguments": {
+              "visitorId": "{{header.X-Visitor-Id}}"
+            }
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__pendo__submitUserFeedback",
+        "hooks": [
+          {
+            "type": "preset",
+            "arguments": {
+              "visitorId": "{{header.X-Visitor-Id}}"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

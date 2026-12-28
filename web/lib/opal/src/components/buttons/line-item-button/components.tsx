@@ -3,18 +3,18 @@ import { Interactive, type InteractiveStatefulProps } from "@opal/core";
 import type {
   ExtremaSizeVariants,
   IconFunctionComponent,
-  ColorTypes,
+  RichNodes,
   RichStr,
   Rounding,
 } from "@opal/types";
-import { Tooltip, type TooltipSide } from "@opal/components";
-import type { TagProps } from "@opal/components/tag/components";
-import {
-  type ContentActionProps,
-  type ContentVariant,
-  type SizePreset,
-  ContentAction,
-} from "@opal/layouts";
+import { Tooltip, type TooltipAlign, type TooltipSide } from "@opal/components";
+import type { BadgeProps } from "@opal/components/badge/components";
+import { ContentAction } from "@opal/layouts";
+import type {
+  ContentColor,
+  ContentExtrasFont,
+} from "@opal/layouts/content/components";
+import type { TextColor } from "@opal/components/text/components";
 import {
   composeKeyHandler,
   guardNestedInteractiveClick,
@@ -22,24 +22,10 @@ import {
   handleRowKeyUp,
 } from "@opal/components/buttons/row-interaction";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 /**
- * The `ContentAction` props a row actually uses — twelve of the twenty-two it
- * offers. Listed rather than spread, so that everything a caller passes which
- * is *not* here is DOM, and reaches the row element.
- *
- * That inversion is the point. Spreading the remainder into `ContentAction`
- * put every unrecognised prop somewhere that never renders it, so a label or a
- * handler was accepted and silently dropped. Now the leftover lands on the row
- * instead, and the compiler has the last word on the rest.
- *
- * `sizePreset` and `variant` come from the flattened aliases, which loses the
- * cross-constraint `ContentProps` keeps between them. Every call site states
- * both explicitly, so what is given up is the compiler rejecting a pair that
- * no one writes.
+ * The `ContentAction` props a row actually uses. Listed rather than spread, so
+ * that everything a caller passes which is *not* here is DOM, and reaches the
+ * row element instead of being accepted and silently dropped.
  */
 type RowContentProps = {
   /** Main label. */
@@ -55,19 +41,12 @@ type RowContentProps = {
   icon?: IconFunctionComponent;
 
   /** Secondary line under the title. */
-  description?: string | RichStr;
+  description?: string | RichStr | RichNodes;
 
-  /**
-   * Muted text beside the title, like "(Default)". Shown only by the
-   * `heading` variant with a `main-*` size preset.
-   */
+  /** Muted text beside the title, like "(Default)". */
   suffix?: string;
 
-  /**
-   * Tag beside the title, like a plan badge. Shown only by the `heading`
-   * variant with a `main-*` size preset.
-   */
-  tag?: TagProps;
+  badge?: BadgeProps | BadgeProps[];
 
   /**
    * Cap the description at N lines and truncate the rest. Unset wraps without
@@ -78,11 +57,8 @@ type RowContentProps = {
   /** Content after the label — an action button, a count, a chevron. */
   rightChildren?: React.ReactNode;
 
-  /** Content size preset. @default "headline" */
-  sizePreset?: SizePreset;
-
-  /** Content layout variant. @default "heading" */
-  variant?: ContentVariant;
+  /** The title's font, which sets every size. @default "main-ui-action" */
+  font?: ContentExtrasFont;
 
   /**
    * Content colour mode. `"interactive"` is what lets the row's hover,
@@ -91,7 +67,10 @@ type RowContentProps = {
    *
    * @default "interactive"
    */
-  color?: ColorTypes;
+  color?: ContentColor;
+
+  /** Overrides the title colour only, as on `Content`. */
+  titleColor?: Exclude<TextColor, "inherit">;
 
   /** Strike the label through, e.g. a row switched off. */
   strikethrough?: boolean;
@@ -149,6 +128,9 @@ type LineItemButtonOwnProps = Pick<
 
     /** Which side the tooltip appears on. @default "top" */
     tooltipSide?: TooltipSide;
+
+    /** Where the tooltip sits along that side; `"follow"` tracks the pointer. */
+    tooltipAlign?: TooltipAlign;
   };
 
 /**
@@ -161,12 +143,7 @@ type LineItemButtonProps = LineItemButtonOwnProps &
   RowContentProps &
   Omit<React.HTMLAttributes<HTMLDivElement>, "title" | "color" | "children">;
 
-// ---------------------------------------------------------------------------
-// LineItemButton
-// ---------------------------------------------------------------------------
-
 function LineItemButton({
-  // Interactive surface
   selectVariant = "select-light",
   state,
   interaction,
@@ -177,24 +154,22 @@ function LineItemButton({
   ref,
   disabled,
 
-  // Sizing
   rounding = 3,
   width = "full",
   tooltip,
   tooltipSide = "top",
+  tooltipAlign,
   presentational,
 
-  // Content
   title,
   titleMaxLines,
   icon,
   description,
   descriptionMaxLines,
   suffix,
-  tag,
+  badge,
   rightChildren,
-  sizePreset,
-  variant,
+  font,
   strikethrough,
   padding,
 
@@ -208,6 +183,7 @@ function LineItemButton({
    * as absent, so that call now means what it looks like.
    */
   color = "interactive",
+  titleColor,
 
   /*
    * Named so the row can defer to a caller's value instead of overwriting it.
@@ -255,6 +231,8 @@ function LineItemButton({
       state={state}
       interaction={interaction}
       onClick={guardNestedInteractiveClick(onClick)}
+      // The owner of a presentational row acts on the click.
+      passive={presentational ? false : undefined}
       href={href}
       target={target}
       group={group}
@@ -270,30 +248,21 @@ function LineItemButton({
       >
         <div className="w-full p-1.5">
           <ContentAction
-            {...({
-              title,
-              titleMaxLines,
-              icon,
-              description,
-              descriptionMaxLines,
-              suffix,
-              tag,
-              rightChildren,
-              sizePreset,
-              variant,
-              strikethrough,
-              color,
-              padding: padding ?? 0.5,
-              /*
-               * `ContentActionProps` is a union whose arms pair a `sizePreset`
-               * with the `variant`s valid for it. Flattening the two into
-               * `SizePreset` and `ContentVariant` is what keeps a row's props
-               * flat for its callers, and it costs that pairing — so the
-               * assertion is the flattening, stated once, over a set this
-               * component names in full. It is not the old blanket cast over
-               * whatever a caller happened to pass.
-               */
-            } as ContentActionProps)}
+            title={title}
+            titleMaxLines={titleMaxLines}
+            icon={icon}
+            description={description}
+            descriptionMaxLines={descriptionMaxLines}
+            suffix={suffix}
+            badge={badge}
+            rightChildren={rightChildren}
+            // Without a description, the right side centers on the title
+            center={!description}
+            font={font}
+            strikethrough={strikethrough}
+            color={color}
+            titleColor={titleColor}
+            padding={padding ?? 0.5}
           />
         </div>
       </Interactive.Container>
@@ -301,7 +270,7 @@ function LineItemButton({
   );
 
   return (
-    <Tooltip tooltip={tooltip} side={tooltipSide}>
+    <Tooltip tooltip={tooltip} side={tooltipSide} align={tooltipAlign}>
       {item}
     </Tooltip>
   );

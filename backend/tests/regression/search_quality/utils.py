@@ -50,7 +50,6 @@ def find_document_id(
     db_session: Session,
 ) -> str | None:
     """Find a document by its link and return its id if found."""
-    # handle federated sources TODO: maybe make handler dictionary by source if this gets complex
     if ground_truth.doc_source in federated_sources:
         if ground_truth.doc_source == DocumentSource.SLACK:
             groups = re.search(
@@ -61,7 +60,6 @@ def find_document_id(
                 message_id = groups.group(2)
                 return f"{channel_id}__{message_id[:-6]}.{message_id[-6:]}"
 
-    # preprocess links
     doc_link = ground_truth.doc_link
     if ground_truth.doc_source == DocumentSource.GOOGLE_DRIVE:
         if "/edit" in doc_link:
@@ -165,7 +163,6 @@ def ragas_evaluate(
 def compute_overall_scores(metrics: CombinedMetrics) -> tuple[float, float]:
     """Compute the overall search and answer quality scores.
     The scores are subjective and may require tuning."""
-    # search score
     FOUND_RATIO_WEIGHT = 0.4
     TOP_IMPORTANCE = 0.7  # 0-inf, how important is it to be no. 1 over other ranks
 
@@ -179,7 +176,6 @@ def compute_overall_scores(metrics: CombinedMetrics) -> tuple[float, float]:
         FOUND_RATIO_WEIGHT * found_ratio + (1.0 - FOUND_RATIO_WEIGHT) * weighted_topk
     )
 
-    # answer score
     mets = [
         *([metrics.response_relevancy] if metrics.n_response_relevancy > 0 else []),
         *([metrics.faithfulness] if metrics.n_faithfulness > 0 else []),

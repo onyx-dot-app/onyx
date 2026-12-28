@@ -1,4 +1,4 @@
-"""Integration tests to check broader image generation config flow endpoints."""
+"""Integration tests for when the image generation tool is offered."""
 
 import pytest
 
@@ -6,7 +6,7 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from tests.integration.common_utils.managers.image_generation import (
-    ImageGenerationConfigManager,
+    ImageModelManager,
 )
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
 from tests.integration.common_utils.managers.tool import ToolManager
@@ -43,13 +43,11 @@ def test_vertex_creds_upload_image_tool_visibility(
     """
     admin_user, _ = setup_image_generation_tests
 
-    # 1. Check the tools and check that image generation tool is not visible yet
     tools = ToolManager.list_tools(user_performing_action=admin_user)
     assert not any(tool.name == IMAGE_GENERATION_TOOL_NAME for tool in tools)
 
     # 2. Upload vertex ai credentials
-    config = ImageGenerationConfigManager.create(
-        image_provider_id="gemini-2.5-flash-image",
+    image_model = ImageModelManager.create(
         model_name="gemini-2.5-flash-image",
         provider="vertex_ai",
         custom_config={
@@ -58,7 +56,6 @@ def test_vertex_creds_upload_image_tool_visibility(
                 "project_id": "test-project-id",
                 "private_key_id": "test-private-key-id",
                 "private_key": "test-private-key",
-                # ... Other random fields that we dont care about
             },
             "vertex_location": "test-location",
         },
@@ -66,9 +63,8 @@ def test_vertex_creds_upload_image_tool_visibility(
         is_default=True,
     )
 
-    assert config.image_provider_id == "gemini-2.5-flash-image"
-    assert config.model_name == "gemini-2.5-flash-image"
+    assert image_model.model_name == "gemini-2.5-flash-image"
+    assert image_model.is_default is True
 
-    # 3. Check that the tool is visible
     tools = ToolManager.list_tools(user_performing_action=admin_user)
     assert any(tool.name == IMAGE_GENERATION_TOOL_NAME for tool in tools)

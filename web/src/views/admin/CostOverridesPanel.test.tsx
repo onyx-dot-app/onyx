@@ -1,14 +1,19 @@
+import type { CostOverride } from "@onyx-ai/shared/api";
 import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import CostOverridesPanel from "@/views/admin/CostOverridesPanel";
-import type { CostOverride } from "@/lib/languageModels/types";
 
 const mockMutate = jest.fn();
 const mockRefreshCostOverrides = jest.fn();
-const mockUpsertCostOverride = jest.fn();
+const mockCreateCostOverride = jest.fn();
+const mockUpdateCostOverride = jest.fn();
 
 const costOverrides: CostOverride[] = [
   {
-    model: "shared-model",
+    model_configuration_id: 10,
+    model_name: "shared-model",
+    model_display_name: "Shared Model",
+    llm_provider_id: 1,
+    llm_provider_name: "OpenAI",
     provider: "openai",
     input_cost_per_mtok: 0.001,
     output_cost_per_mtok: 2,
@@ -16,7 +21,11 @@ const costOverrides: CostOverride[] = [
     updated_at: null,
   },
   {
-    model: "shared-model",
+    model_configuration_id: 1,
+    model_name: "shared-model",
+    model_display_name: "Shared Model",
+    llm_provider_id: 2,
+    llm_provider_name: "Anthropic",
     provider: "anthropic",
     input_cost_per_mtok: 3,
     output_cost_per_mtok: 4,
@@ -40,7 +49,8 @@ jest.mock("@/lib/languageModels/costOverrides", () => ({
   deleteCostOverride: jest.fn(),
   refreshCostOverrides: (...args: unknown[]) =>
     mockRefreshCostOverrides(...args),
-  upsertCostOverride: (...args: unknown[]) => mockUpsertCostOverride(...args),
+  createCostOverride: (...args: unknown[]) => mockCreateCostOverride(...args),
+  updateCostOverride: (...args: unknown[]) => mockUpdateCostOverride(...args),
 }));
 
 jest.mock("@/lib/languageModels/hooks", () => ({
@@ -54,24 +64,32 @@ jest.mock("@/lib/languageModels/hooks", () => ({
           {
             id: 1,
             name: "shared-model",
-            is_visible: true,
+            is_enabled: true,
             max_input_tokens: null,
             supports_image_input: false,
             supports_reasoning: false,
-            effectiveDisplayName: "shared-model",
+            display_name: "shared-model",
           },
           {
             id: 3,
             name: "hidden-model",
-            is_visible: false,
+            is_enabled: false,
             max_input_tokens: null,
             supports_image_input: false,
             supports_reasoning: false,
-            effectiveDisplayName: "hidden-model",
+            display_name: "hidden-model",
           },
         ],
       },
     ],
+    modelPaging: {
+      hasMore: false,
+      isLoading: false,
+      loadMore: async () => false,
+      search: async () => true,
+      searchHasMore: false,
+      loadMoreSearch: async () => {},
+    },
   }),
 }));
 
@@ -84,7 +102,7 @@ jest.mock("@/lib/languageModels/components", () => {
     jest.requireActual<typeof import("@opal/components")>("@opal/components");
   interface MockSelectorProps {
     providers: Array<{
-      model_configurations: Array<{ id: number; effectiveDisplayName: string }>;
+      model_configurations: Array<{ id: number; display_name: string }>;
     }>;
     nullable?: boolean;
     onChange: (modelConfigurationId: number | null) => void;
@@ -99,7 +117,7 @@ jest.mock("@/lib/languageModels/components", () => {
         {providers.flatMap((provider) =>
           provider.model_configurations.map((mc) => (
             <Button key={mc.id} onClick={() => onChange(mc.id)}>
-              {`Choose ${mc.effectiveDisplayName}`}
+              {`Choose ${mc.display_name}`}
             </Button>
           ))
         )}
@@ -122,7 +140,8 @@ function wholeAmountField(index: number): HTMLElement {
 describe("CostOverridesPanel", () => {
   beforeEach(() => {
     mockRefreshCostOverrides.mockResolvedValue(undefined);
-    mockUpsertCostOverride.mockResolvedValue(costOverrides[1]);
+    mockCreateCostOverride.mockResolvedValue(costOverrides[1]);
+    mockUpdateCostOverride.mockResolvedValue(costOverrides[1]);
   });
 
   afterEach(() => {
@@ -139,7 +158,7 @@ describe("CostOverridesPanel", () => {
     }
     expect(
       screen.getByRole("button", {
-        name: "Edit Anthropic override for shared-model",
+        name: "Edit Anthropic override for Shared Model",
       })
     ).toBeInTheDocument();
   });
@@ -150,7 +169,7 @@ describe("CostOverridesPanel", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: "Edit Anthropic override for shared-model",
+        name: "Edit Anthropic override for Shared Model",
       })
     );
     // Save stays disabled until a value changes.
@@ -160,12 +179,12 @@ describe("CostOverridesPanel", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => {
-      expect(mockUpsertCostOverride).toHaveBeenCalledWith({
-        model: "shared-model",
-        provider: "anthropic",
+      // The edit keeps the override on its model configuration.
+      expect(mockUpdateCostOverride).toHaveBeenCalledWith(1, {
         input_cost_per_mtok: 3,
         output_cost_per_mtok: 5,
         cache_read_cost_per_mtok: null,
+        model_configuration_id: 1,
       });
     });
   });

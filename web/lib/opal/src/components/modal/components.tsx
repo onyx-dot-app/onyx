@@ -5,24 +5,63 @@ import "@opal/components/modal/styles.css";
 import React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import type {
-  ColorTypes,
   IconFunctionComponent,
   RichStr,
   SizeVariants,
   WithoutStyles,
 } from "@opal/types";
-import { Button, Tooltip } from "@opal/components";
+import type { ContentColor } from "@opal/layouts/content/components";
+import { Button, ShadowDiv, Tooltip, type TextColor } from "@opal/components";
 import { Content, Section, type SectionProps } from "@opal/layouts";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import { SvgX } from "@opal/icons";
 import useContainerCenter from "@opal/hooks/useContainerCenter";
+import {
+  ModalPortalContext,
+  useModalOwner,
+} from "@opal/components/modal/context";
 import { useOpalStrings } from "@opal/strings";
+import { AncestorDimsBoundary } from "@opal/core/disabled/context";
 
-// ---------------------------------------------------------------------------
-// Root + Overlay
-// ---------------------------------------------------------------------------
+type ModalRootProps = React.ComponentProps<typeof DialogPrimitive.Root>;
 
-const ModalRoot = DialogPrimitive.Root;
+/**
+ * Radix's root. Under a `useCreateModal` owner that is closing, it closes
+ * too, so the modal animates out before the owner unmounts it.
+ */
+function ModalRoot({ open, ...props }: ModalRootProps) {
+  const owner = useModalOwner();
+  const isOpen = owner && !owner.isOpen ? false : open;
+  return (
+    <ModalOpenContext.Provider value={isOpen ?? false}>
+      <DialogPrimitive.Root open={isOpen} {...props} />
+    </ModalOpenContext.Provider>
+  );
+}
+
+/** Registers the card with its owner, which unmounts once no card is left. */
+function ModalExitSignal() {
+  // A stable store method, so this runs only on mount and unmount.
+  const registerCard = useModalOwner()?.registerCard;
+  React.useEffect(() => registerCard?.(), [registerCard]);
+  return null;
+}
+
+/** Whether the enclosing modal is open, so a nested modal knows when it
+ *  starts to close. */
+const ModalOpenContext = React.createContext(false);
+
+/**
+ * The modal card that encloses this point of the React tree, if any. A modal
+ * opened from inside another covers it: the one below slides out to the
+ * start side, the new one slides in from the end side, and Back reverses it.
+ */
+interface ModalStackValue {
+  depth: number;
+  setCovered: (covered: boolean) => void;
+}
+
+const ModalStackContext = React.createContext<ModalStackValue | null>(null);
 
 interface ModalOverlayProps extends WithoutStyles<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay>
@@ -49,12 +88,6 @@ function ModalBackdrop() {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Context
-// ---------------------------------------------------------------------------
-
-// Shared by Content and Header: the close-button ref receives focus on a
-// guarded close attempt, and setHasDescription drives aria-describedby.
 interface ModalContextValue {
   closeButtonRef: React.RefObject<HTMLDivElement | null>;
   setHasDescription: (value: boolean) => void;
@@ -70,12 +103,11 @@ const useModalContext = () => {
   return context;
 };
 
-type ModalWidth = Extract<SizeVariants, "sm" | "md" | "lg" | "xl" | "full">;
+type ModalWidth =
+  | Extract<SizeVariants, "sm" | "md" | "lg" | "xl" | "full">
+  | "viewport";
 type ModalHeight = Extract<SizeVariants, "fit" | "sm" | "lg" | "full">;
-
-// ---------------------------------------------------------------------------
-// Content
-// ---------------------------------------------------------------------------
+type ModalPlacement = "center" | "end";
 
 interface ModalContentProps extends WithoutStyles<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
@@ -84,14 +116,15 @@ interface ModalContentProps extends WithoutStyles<
 
   width?: ModalWidth;
   height?: ModalHeight;
+  /**
+   * `center` (default): a card near the top of the page. `end`: a full-height
+   * panel against the end edge of the viewport that slides in from it; its
+   * width is 28rem (the viewport on small screens) and `width`/`height` do not
+   * apply.
+   */
+  placement?: ModalPlacement;
   /** CSS length limiting the modal height, within the available viewport. */
   maxHeight?: string;
-
-  /**
-   * Vertical placement. `"center"` (default) centers in the viewport.
-   * `"top"` pins the modal near the top, the command-menu position.
-   */
-  position?: "center" | "top";
 
   /**
    * Two-stage close guard: once the user has typed into any text input in
@@ -111,13 +144,21 @@ interface ModalContentProps extends WithoutStyles<
   bottomSlot?: React.ReactNode;
 }
 
+/** A toast sits outside the dialog, but using it must not close the modal. */
+function isToastEvent(e: Event): boolean {
+  return (
+    e.target instanceof Element &&
+    e.target.closest(".opal-toast-viewport") !== null
+  );
+}
+
 function ModalContent({
   ref,
   children,
   width = "xl",
   height = "fit",
+  placement = "center",
   maxHeight,
-  position = "center",
   preventAccidentalClose = true,
   skipOverlay = false,
   background = "default",
@@ -125,6 +166,18 @@ function ModalContent({
   ...props
 }: ModalContentProps) {
   const closeButtonRef = React.useRef<HTMLDivElement>(null);
+  const parent = React.useContext(ModalStackContext);
+  const isOpen = React.useContext(ModalOpenContext);
+  const depth = parent ? parent.depth + 1 : 0;
+  const [covered, setCovered] = React.useState(false);
+  const stack = React.useMemo(() => ({ depth, setCovered }), [depth]);
+  // A nested modal covers its parent while open; it uncovers it as soon as it
+  // starts to close, so both cards slide at once.
+  React.useEffect(() => {
+    if (!parent) return;
+    parent.setCovered(isOpen);
+    return () => parent.setCovered(false);
+  }, [parent, isOpen]);
   const [hasAttemptedClose, setHasAttemptedClose] = React.useState(false);
   const [hasDescription, setHasDescription] = React.useState(false);
   const hasUserTypedRef = React.useRef(false);
@@ -133,6 +186,12 @@ function ModalContent({
     setHasAttemptedClose(false);
     hasUserTypedRef.current = false;
   }, []);
+
+  // What had focus when the modal opened. Radix returns focus only to a
+  // `Modal.Trigger`, so a modal opened by code (a card's onClick, a hotkey)
+  // would leave focus on the page body when it closes. Keyboard users then
+  // lose their place, for example in a card grid they were arrowing through.
+  const returnFocusRef = React.useRef<HTMLElement | null>(null);
 
   // Trusted input events on text fields mark the modal dirty for the
   // accidental-close guard.
@@ -209,41 +268,42 @@ function ModalContent({
     [ref]
   );
 
-  // Center on [data-main-container] when present (the content area beside
-  // the sidebar) instead of the viewport.
-  const { centerX, centerY, hasContainerCenter } = useContainerCenter();
+  // Center horizontally on [data-main-container] when present (the content
+  // area beside the sidebar) instead of the viewport.
+  const { centerX, hasContainerCenter } = useContainerCenter();
 
-  const isTop = position === "top";
+  const centerOnContainer =
+    hasContainerCenter && width !== "viewport" && placement === "center";
+  const containerStyle: React.CSSProperties | undefined = centerOnContainer
+    ? ({
+        left: centerX,
+        "--tw-enter-translate-x": "-50%",
+        "--tw-exit-translate-x": "-50%",
+      } as React.CSSProperties)
+    : undefined;
 
-  const containerStyle: React.CSSProperties | undefined =
-    hasContainerCenter && !isTop
-      ? ({
-          left: centerX,
-          top: centerY,
-          "--tw-enter-translate-x": "-50%",
-          "--tw-exit-translate-x": "-50%",
-          "--tw-enter-translate-y": "-50%",
-          "--tw-exit-translate-y": "-50%",
-        } as React.CSSProperties)
-      : hasContainerCenter && isTop
-        ? ({
-            left: centerX,
-            "--tw-enter-translate-x": "-50%",
-            "--tw-exit-translate-x": "-50%",
-          } as React.CSSProperties)
-        : undefined;
-
-  const positionerStyle = maxHeight
-    ? {
-        ...containerStyle,
-        maxHeight: `min(${maxHeight}, var(--opal-modal-available-height))`,
-      }
-    : containerStyle;
+  const layerStyle =
+    depth > 0
+      ? ({ "--opal-modal-depth": depth } as React.CSSProperties)
+      : undefined;
+  const positionerStyle =
+    maxHeight || layerStyle
+      ? {
+          ...containerStyle,
+          ...layerStyle,
+          ...(maxHeight && {
+            maxHeight: `min(${maxHeight}, var(--opal-modal-available-height))`,
+          }),
+        }
+      : containerStyle;
 
   const positionerData = {
-    "data-position": position,
-    "data-width": width,
-    ...(!hasContainerCenter && { "data-viewport-centered": "" }),
+    ...(placement === "center" && { "data-width": width }),
+    "data-placement": placement,
+    ...(depth > 0 && { "data-nested": "" }),
+    ...(covered && { "data-covered": "" }),
+    ...(placement === "center" &&
+      !centerOnContainer && { "data-viewport-centered": "" }),
   };
 
   // Internal handlers are defined after the props spread so callers cannot
@@ -253,11 +313,21 @@ function ModalContent({
     ...props,
     onOpenAutoFocus: (e: Event) => {
       resetState();
+      const focused = document.activeElement;
+      returnFocusRef.current =
+        focused instanceof HTMLElement && focused !== document.body
+          ? focused
+          : null;
       props.onOpenAutoFocus?.(e);
     },
     onCloseAutoFocus: (e: Event) => {
       resetState();
       props.onCloseAutoFocus?.(e);
+      const returnTo = returnFocusRef.current;
+      returnFocusRef.current = null;
+      if (e.defaultPrevented || !returnTo?.isConnected) return;
+      e.preventDefault();
+      returnTo.focus();
     },
     onEscapeKeyDown: (e: KeyboardEvent) => {
       handleInteractOutside(e);
@@ -272,8 +342,27 @@ function ModalContent({
         >
       >[0]
     ) => {
+      if (isToastEvent(e)) {
+        e.preventDefault();
+        return;
+      }
       handleInteractOutside(e);
       props.onPointerDownOutside?.(e);
+    },
+    onInteractOutside: (
+      e: Parameters<
+        NonNullable<
+          React.ComponentPropsWithoutRef<
+            typeof DialogPrimitive.Content
+          >["onInteractOutside"]
+        >
+      >[0]
+    ) => {
+      if (isToastEvent(e)) {
+        e.preventDefault();
+        return;
+      }
+      props.onInteractOutside?.(e);
     },
   };
 
@@ -284,50 +373,37 @@ function ModalContent({
         setHasDescription,
       }}
     >
-      <DialogPrimitive.Portal>
-        {!skipOverlay && <ModalOverlay />}
-        {bottomSlot ? (
-          <DialogPrimitive.Content
-            asChild
-            ref={handleRef}
-            {...dialogEventHandlers}
-          >
-            <div
-              style={positionerStyle}
-              className="opal-modal-positioner opal-modal-stack"
-              {...positionerData}
-            >
-              <div
-                className="opal-modal-card"
-                data-height={height}
-                data-background={background}
+      <ModalStackContext.Provider value={stack}>
+        <ModalPortalContext.Provider value={contentNode}>
+          <AncestorDimsBoundary>
+            <DialogPrimitive.Portal>
+              {!skipOverlay && !parent && <ModalOverlay />}
+              <DialogPrimitive.Content
+                ref={handleRef}
+                style={positionerStyle}
+                className="opal-modal-positioner opal-modal-stack"
+                {...positionerData}
+                {...dialogEventHandlers}
               >
-                {children}
-              </div>
-              <div className="opal-modal-bottom-slot">{bottomSlot}</div>
-            </div>
-          </DialogPrimitive.Content>
-        ) : (
-          <DialogPrimitive.Content
-            ref={handleRef}
-            style={positionerStyle}
-            className="opal-modal-positioner opal-modal-card"
-            data-height={height}
-            data-background={background}
-            {...positionerData}
-            {...dialogEventHandlers}
-          >
-            {children}
-          </DialogPrimitive.Content>
-        )}
-      </DialogPrimitive.Portal>
+                <div
+                  className="opal-modal-card"
+                  data-height={height}
+                  data-background={background}
+                >
+                  {children}
+                </div>
+                {bottomSlot && (
+                  <div className="opal-modal-bottom-slot">{bottomSlot}</div>
+                )}
+                <ModalExitSignal />
+              </DialogPrimitive.Content>
+            </DialogPrimitive.Portal>
+          </AncestorDimsBoundary>
+        </ModalPortalContext.Provider>
+      </ModalStackContext.Provider>
     </ModalContext.Provider>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Header
-// ---------------------------------------------------------------------------
 
 /**
  * Header with icon, title, description, and close button (Figma
@@ -339,8 +415,10 @@ interface ModalHeaderProps extends Omit<WithoutStyles<SectionProps>, "title"> {
   icon?: IconFunctionComponent;
   moreIcon1?: IconFunctionComponent;
   moreIcon2?: IconFunctionComponent;
-  /** Colour mode of the icon and title, as on `Content`. */
-  color?: ColorTypes;
+  /** Colour of the icon and title, as on `Content`. */
+  color?: ContentColor;
+  /** Overrides the title colour only; the icon keeps `color`'s. */
+  titleColor?: Exclude<TextColor, "inherit">;
   title: string | RichStr;
   description?: string | RichStr;
   onClose?: () => void;
@@ -352,16 +430,11 @@ function ModalHeader({
   moreIcon1,
   moreIcon2,
   color,
+  titleColor,
   title,
   description,
   onClose,
   children,
-  /*
-   * Defaulted here rather than written before the spread below: a spread
-   * copies a key even when its value is `undefined`, so a caller writing
-   * `prop={condition ? x : undefined}` would replace the default rather than
-   * fall back to it.
-   */
   padding = 2,
   alignItems = "start",
   height = "fit",
@@ -382,9 +455,6 @@ function ModalHeader({
       ref={closeButtonRef as React.RefObject<HTMLDivElement>}
       className="opal-modal-close-focus"
     >
-      {/* Pointer-only tooltip: an open tooltip takes the first Escape, so a
-          tooltip on the auto-focused close button would stop Escape from
-          closing the modal. */}
       <Tooltip
         tooltip={strings.close}
         side="start"
@@ -425,14 +495,15 @@ function ModalHeader({
           <DialogPrimitive.Title asChild>
             <div>
               <Content
+                font="heading-section"
+                orientation="stacked"
                 icon={icon}
                 moreIcon1={moreIcon1}
                 moreIcon2={moreIcon2}
                 color={color}
+                titleColor={titleColor}
                 title={title}
                 description={description}
-                sizePreset="section"
-                variant="heading"
               />
               {description && (
                 <DialogPrimitive.Description className="opal-modal-a11y-description">
@@ -448,10 +519,6 @@ function ModalHeader({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Body + Footer
-// ---------------------------------------------------------------------------
-
 interface ModalBodyProps extends WithoutStyles<SectionProps> {
   ref?: React.Ref<HTMLDivElement>;
   /** Gray body background separating it from the header/footer. */
@@ -462,12 +529,6 @@ function ModalBody({
   ref,
   twoTone = true,
   children,
-  /*
-   * Defaulted here rather than written before the spread below: a spread
-   * copies a key even when its value is `undefined`, so a caller writing
-   * `prop={condition ? x : undefined}` would replace the default rather than
-   * fall back to it.
-   */
   height = "auto",
   padding = 4,
   gap = 4,
@@ -480,15 +541,22 @@ function ModalBody({
       className="opal-modal-body"
       {...(twoTone && { "data-two-tone": "" })}
     >
-      <Section
-        height={height}
-        padding={padding}
-        gap={gap}
-        alignItems={alignItems}
-        {...props}
+      {/* The background stays on the body, so the mask fades only content. */}
+      <ShadowDiv
+        variant={{ top: "shadow", bottom: "mask" }}
+        containerClassName="opal-modal-body-frame"
+        className="opal-modal-body-scroll"
       >
-        {children}
-      </Section>
+        <Section
+          height={height}
+          padding={padding}
+          gap={gap}
+          alignItems={alignItems}
+          {...props}
+        >
+          {children}
+        </Section>
+      </ShadowDiv>
     </div>
   );
 }
@@ -499,12 +567,6 @@ interface ModalFooterProps extends WithoutStyles<SectionProps> {
 
 function ModalFooter({
   ref,
-  /*
-   * Defaulted here rather than written before the spread below: a spread
-   * copies a key even when its value is `undefined`, so a caller writing
-   * `prop={condition ? x : undefined}` would replace the default rather than
-   * fall back to it.
-   */
   flexDirection = "row",
   justifyContent = "end",
   gap = 2,
@@ -537,10 +599,6 @@ const Modal = Object.assign(ModalRoot, {
   Body: ModalBody,
   Footer: ModalFooter,
 });
-
-// ---------------------------------------------------------------------------
-// Common layouts
-// ---------------------------------------------------------------------------
 
 interface BasicModalFooterProps {
   left?: React.ReactNode;

@@ -41,7 +41,6 @@ class TestRailConnectorConfig(ConnectorConfig):
             scope=ScopeOrdered(widens_when_larger=True, none_means=DEFAULT_MAX_PAGES),
         ),
     ] = None
-    # Cases with more text than this are skipped.
     skip_doc_absolute_chars: Annotated[
         int | None,
         FieldPolicy(
@@ -53,7 +52,6 @@ class TestRailConnectorConfig(ConnectorConfig):
         ),
     ] = None
 
-    # The constructor treats a blank string and 0 like None (use the default).
     @field_validator(
         "cases_page_size", "max_pages", "skip_doc_absolute_chars", mode="before"
     )

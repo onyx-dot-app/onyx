@@ -1,8 +1,7 @@
 import json
 
-from pydantic import BaseModel
-
 from onyx.configs.constants import DocumentSource, MessageType
+from onyx.context.search.models import SearchCycle
 from onyx.llm.interfaces import LLM, GenerationContext
 from onyx.llm.models import (
     GenerationOptions,
@@ -22,14 +21,6 @@ logger = setup_logger()
 # Only the most recent user turns feed the scope decision — older turns add
 # tokens and stale directives without helping the current request.
 MAX_SOURCE_FILTER_USER_TURNS = 5
-
-
-class SearchCycle(BaseModel):
-    """One internal_search cycle this turn, as context for the next decision."""
-
-    cycle_number: int
-    queries: list[str]
-    searched_sources: list[str]
 
 
 def strings_to_document_sources(source_strs: list[str]) -> list[DocumentSource]:
@@ -75,7 +66,6 @@ def decide_search_scope(
     the caller supplies both so a backoff sequence can advance to the next source
     when the queries stay on topic, or re-search when they shift.
     """
-    # With fewer than two sources there is nothing to scope between.
     if len(connected_sources) < 2:
         return None
 

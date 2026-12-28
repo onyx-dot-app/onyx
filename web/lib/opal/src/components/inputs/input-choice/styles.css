@@ -1,0 +1,16 @@
+.opal-input-choice {
+  --choice-inset: 0.125rem;
+  --choice-radius: var(--radius-12);
+
+  padding: var(--choice-inset);
+  gap: var(--choice-inset);
+  border-radius: var(--choice-radius);
+}
+
+.opal-input-choice-option {
+  border-radius: calc(var(--choice-radius) - var(--choice-inset));
+}
+
+.opal-input-choice-option:has(button:focus-visible) {
+  outline: 0.125rem solid var(--border-05);
+}

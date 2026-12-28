@@ -15,8 +15,6 @@ from onyx.configs.app_configs import APP_API_PREFIX
 from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 
 PUBLIC_ENDPOINT_SPECS = [
-    # Tenant-scoped, expiring read-only capability; cookies do not authorize access.
-    ("/build/static-preview/{token}/{path:path}", {"GET"}),
     # Built-in API docs / schema. These routes only exist when ENABLE_PUBLIC_DOCS
     # is set (see get_application); they are gated off by default so the API
     # surface is not exposed publicly. When the flag is off the routes are not
@@ -63,6 +61,14 @@ PUBLIC_ENDPOINT_SPECS = [
     # no user dependency by design (the code IS the credential), so it must be
     # declared public to satisfy the startup public-route assertion.
     ("/auth/mobile/sso/exchange", {"POST"}),
+    # /request only mails a link and
+    # /redeem is authenticated by the one-time token in its body.
+    ("/auth/magic-link/request", {"POST"}),
+    ("/auth/magic-link/redeem", {"POST"}),
+    # The signed token in the address names whose optional emails stop, so
+    # the link in an email works without a sign-in.
+    ("/email/unsubscribe", {"GET"}),
+    ("/email/unsubscribe", {"POST"}),
     ("/users/me", {"GET"}),
     ("/users/me", {"PATCH"}),
     ("/users/{id}", {"GET"}),
@@ -94,15 +100,17 @@ PUBLIC_ENDPOINT_SPECS = [
     # issuer-resolved callback)
     ("/auth/saml/authorize", {"GET"}),
     ("/auth/saml/{provider_name}/authorize", {"GET"}),
-    ("/auth/saml/callback", {"GET"}),
     ("/auth/saml/callback", {"POST"}),
+    ("/auth/saml/complete", {"GET"}),
     ("/auth/saml/logout", {"POST"}),
     # anonymous user on cloud
     ("/tenants/anonymous-user", {"POST"}),
     ("/metrics", {"GET"}),  # added by prometheus_fastapi_instrumentator
-    # craft webapp proxy — access enforced per-session via sharing_scope in handler
-    ("/build/sessions/{session_id}/webapp", {"GET"}),
-    ("/build/sessions/{session_id}/webapp/{path:path}", {"GET"}),
+    # Firecracker host agents; the handler checks the shared cluster credential.
+    ("/microvm/node/signing-key", {"PUT"}),
+    # Firecracker host agents; the handler checks a JWT from the node's key.
+    ("/microvm/node/state", {"POST"}),
+    ("/microvm/node/deregister", {"POST"}),
 ]
 
 
@@ -154,6 +162,9 @@ def check_router_auth(
     control_plane_dep = fetch_ee_implementation_or_noop(
         "onyx.server.tenants.access", "control_plane_dep"
     )
+    control_plane_decommission_dep = fetch_ee_implementation_or_noop(
+        "onyx.server.tenants.access", "control_plane_decommission_dep"
+    )
     current_cloud_superuser = fetch_ee_implementation_or_noop(
         "onyx.auth.users", "current_cloud_superuser"
     )
@@ -181,6 +192,7 @@ def check_router_auth(
                     or depends_fn == current_chat_accessible_user
                     or depends_fn == current_user_from_websocket
                     or depends_fn == control_plane_dep
+                    or depends_fn == control_plane_decommission_dep
                     or depends_fn == current_cloud_superuser
                     or depends_fn == verify_scim_token
                     or _is_require_permission_dependency(depends_fn)

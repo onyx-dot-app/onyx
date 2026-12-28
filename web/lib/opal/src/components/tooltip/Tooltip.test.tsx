@@ -3,7 +3,13 @@
 // does not reveal a tooltip for a pointer that has moved on.
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { useState } from "react";
-import { render, screen, userEvent, waitFor } from "@tests/setup/test-utils";
+import {
+  act,
+  render,
+  screen,
+  userEvent,
+  waitFor,
+} from "@tests/setup/test-utils";
 import { Tooltip } from "@opal/components";
 
 /** Opens on the first hover, so tests do not wait out the default delay. */
@@ -60,6 +66,30 @@ it("keeps an enclosing tooltip open while hovering a suppressed one", async () =
 
   await waitFor(() => {
     expect(screen.getByRole("tooltip")).toHaveTextContent("Outer");
+  });
+});
+
+it("keeps another tooltip open when focus moves into a suppressed one", async () => {
+  const user = userEvent.setup();
+  render(
+    <TooltipPrimitive.Provider delayDuration={0}>
+      <Tooltip tooltip="Other">
+        <span>Other</span>
+      </Tooltip>
+      <Tooltip tooltip="Inner" suppressed>
+        <div>
+          <button>Inside</button>
+        </div>
+      </Tooltip>
+    </TooltipPrimitive.Provider>
+  );
+
+  await user.hover(screen.getByText("Other"));
+  await screen.findByRole("tooltip");
+  act(() => screen.getByRole("button", { name: "Inside" }).focus());
+
+  await waitFor(() => {
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Other");
   });
 });
 

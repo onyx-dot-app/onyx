@@ -1,0 +1,16 @@
+name: Install ODS audit
+description: Download the scanner built by this run, selected by its immutable artifact ID.
+inputs:
+  artifact-id:
+    description: Output of build-ods-audit.yml.
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # ratchet:actions/download-artifact@v4
+      with:
+        artifact-ids: ${{ inputs.artifact-id || '0' }}
+        path: ${{ runner.temp }}
+        merge-multiple: true
+    - shell: bash
+      run: chmod +x "$RUNNER_TEMP/ods-audit"

@@ -129,7 +129,6 @@ def test_model_search_matches_unloaded_models(new_admin_user: DATestUser) -> Non
         "zz-needle-beta",
     }
 
-    # LIKE metacharacters in the query are literal, not wildcards.
     assert (
         _model_page(new_admin_user, provider.id, query="%")["model_configurations"]
         == []

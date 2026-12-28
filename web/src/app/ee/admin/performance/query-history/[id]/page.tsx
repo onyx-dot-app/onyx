@@ -3,19 +3,16 @@ import { use } from "react";
 import { useTranslations } from "next-intl";
 
 import { Divider, Text } from "@opal/components";
-import Title from "@/components/ui/title";
-import { Spacer } from "@opal/components";
+import { SettingsLayouts } from "@opal/layouts";
+import { useAdminRouteTitle } from "@/lib/adminNavLabels";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { ChatSessionSnapshot, MessageSnapshot } from "../../usage/types";
 import { SvgBook } from "@opal/icons";
 import { timestampToReadableDate } from "@/lib/dateUtils";
-import BackButton from "@/refresh-components/buttons/BackButton";
 import { FeedbackBadge } from "../FeedbackBadge";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import useSWR from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { ErrorCallout } from "@/components/ErrorCallout";
-import { PageLoader } from "@opal/loaders";
-import CardSection from "@/components/admin/CardSection";
 
 function MessageDisplay({ message }: { message: MessageSnapshot }) {
   const t = useTranslations("admin.queryHistory");
@@ -72,8 +69,11 @@ function MessageDisplay({ message }: { message: MessageSnapshot }) {
   );
 }
 
+const route = ADMIN_ROUTES.QUERY_HISTORY;
+
 export default function QueryPage(props: { params: Promise<{ id: string }> }) {
   const t = useTranslations("admin.queryHistory");
+  const adminRouteTitle = useAdminRouteTitle();
   const params = use(props.params);
   const {
     data: chatSessionSnapshot,
@@ -83,50 +83,39 @@ export default function QueryPage(props: { params: Promise<{ id: string }> }) {
     SWR_KEYS.adminChatSession(params.id),
     errorHandlingFetcher
   );
-
-  if (isLoading) {
-    return <PageLoader />;
-  }
-
-  if (!chatSessionSnapshot || error) {
-    return (
-      <ErrorCallout
-        errorTitle={t("detail.errorTitle.title")}
-        errorMsg={t("detail.fetchFailed.message", { error: String(error) })}
-      />
-    );
-  }
+  const failed = !isLoading && (!chatSessionSnapshot || Boolean(error));
 
   return (
-    <main className="pt-4 mx-auto container">
-      <BackButton />
-
-      <CardSection className="mt-4">
-        <Title>{t("detail.header.title")}</Title>
-
-        <Spacer rem={0.25} />
-        {chatSessionSnapshot.assistant_name && (
-          <Text as="p">{chatSessionSnapshot.assistant_name}</Text>
-        )}
-        <Spacer rem={0.25} />
-        <Text as="p">
-          {`${
-            chatSessionSnapshot.user_email
-              ? `${chatSessionSnapshot.user_email}, `
-              : ""
-          }${timestampToReadableDate(chatSessionSnapshot.time_created)}, ${
-            chatSessionSnapshot.flow_type
-          }`}
-        </Text>
-
-        <Divider />
-
-        <div className="flex flex-col">
-          {chatSessionSnapshot.messages.map((message) => {
-            return <MessageDisplay key={message.id} message={message} />;
-          })}
-        </div>
-      </CardSection>
-    </main>
+    <SettingsLayouts.Root
+      loading={isLoading}
+      error={
+        failed
+          ? t("detail.fetchFailed.message", { error: String(error) })
+          : false
+      }
+    >
+      <SettingsLayouts.Header
+        trail={[{ label: adminRouteTitle(route), href: route.path }]}
+        title={t("detail.header.title")}
+        description={
+          chatSessionSnapshot
+            ? [
+                chatSessionSnapshot.assistant_name,
+                chatSessionSnapshot.user_email,
+                timestampToReadableDate(chatSessionSnapshot.time_created),
+                chatSessionSnapshot.flow_type,
+              ]
+                .filter(Boolean)
+                .join(", ")
+            : undefined
+        }
+        divider
+      />
+      <SettingsLayouts.Body gap={0}>
+        {chatSessionSnapshot?.messages.map((message) => (
+          <MessageDisplay key={message.id} message={message} />
+        ))}
+      </SettingsLayouts.Body>
+    </SettingsLayouts.Root>
   );
 }

@@ -107,7 +107,6 @@ class _FakeSalesforce(OnyxSalesforce):
         owner_error: Exception | None = None,
         undescribable_types: frozenset[str] = frozenset(),
     ) -> None:
-        # skip the login in Salesforce.__init__
         self.sf_instance = "test.my.salesforce.com"
         self.fail_auth = fail_auth
         self.owner_error = owner_error
@@ -136,7 +135,6 @@ class _FakeSalesforce(OnyxSalesforce):
         if self.fail_auth:
             raise SalesforceAuthenticationFailed("INVALID_LOGIN", "bad creds")
         if any(rel in query for rel in _BIG_OBJECT_RELATIONSHIPS):
-            # what the live API answers for an ordered big object subquery
             raise SalesforceGeneralError("url", 500, "query", b"UNKNOWN_EXCEPTION")
         match = _WHERE_ID.search(query)
         if match is None:
@@ -339,7 +337,6 @@ def test_reindex_type_that_cannot_be_described_fails_only_its_targets() -> None:
 
     assert [r.id for r in results if isinstance(r, Document)] == [good]
     assert _failed_ids(results) == set(leads)
-    # the failed describe is not repeated for each target of the type
     assert fake.described.count("Lead") == 1
 
 

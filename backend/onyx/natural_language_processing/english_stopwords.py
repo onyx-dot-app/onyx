@@ -216,8 +216,6 @@ def strip_stopwords(text: str) -> list[str]:
     result = []
 
     for word in words:
-        # Strip leading/trailing punctuation to get the core word for comparison
-        # This preserves internal punctuation like apostrophes
         core = re.sub(r"^[^\w']+|[^\w']+$", "", word)
         if core.lower() not in ENGLISH_STOPWORDS_SET:
             result.append(word)

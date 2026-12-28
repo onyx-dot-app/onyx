@@ -73,8 +73,6 @@ func dropSeparator(args []string) []string {
 	return args
 }
 
-// runGoSuite runs a Go module's tests from the module directory, which is where
-// go test resolves its "./..." package patterns.
 func runGoSuite(root string, suite *testsuite.Suite, suiteArgs []string) {
 	goArgs := []string{"test"}
 	goArgs = append(goArgs, suite.DefaultArgs...)

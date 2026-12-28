@@ -1,26 +1,28 @@
 "use client";
 
-import "@opal/components/inputs/shared.css";
+import { InputContainer } from "@opal/components/inputs/container";
 import "@opal/components/inputs/numbers/input-currency/styles.css";
 import React from "react";
 import type {
   CurrencyCode,
   CurrencyPrecision,
   InputVariants,
+  RichStr,
 } from "@opal/types";
+import { Text } from "@opal/components/text/components";
 import {
   SEGMENT_INPUT_PROPS,
-  SegmentSeparator,
   cleanPastedText,
   makeSegmentKeyDownHandler,
   toAsciiDigits,
   usePendingCaret,
 } from "@opal/components/inputs/segmented";
 import { useOpalStrings } from "@opal/strings";
-
-// ---------------------------------------------------------------------------
-// Types and segment helpers
-// ---------------------------------------------------------------------------
+import {
+  InputTooltip,
+  useInputDisabled,
+} from "@opal/components/inputs/disabled";
+import { InputLoader } from "@opal/components/inputs/loading";
 
 interface AmountSegments {
   whole: string;
@@ -59,7 +61,6 @@ function toPlainDecimal(value: number): string {
   return `${digits.slice(0, point)}.${digits.slice(point)}`;
 }
 
-// Adds one to a digit string, carrying: "099" → "100", "99" → "100".
 function incrementDigits(digits: string): string {
   const chars = digits.split("");
   for (let i = chars.length - 1; i >= 0; i--) {
@@ -113,13 +114,18 @@ function parseSegments({ whole, fraction }: AmountSegments): number | null {
 // Width in ch for a segment showing `text` or, while empty, `placeholder`.
 function segmentWidth(text: string, placeholder: string): string {
   const chars = Math.max(text.length, placeholder.length, 1);
-  // Same +4px as .opal-input-segment: DM Mono digit ink is a hair wider than 1ch.
   return `calc(${chars}ch + 4px)`;
 }
 
-// ---------------------------------------------------------------------------
-// InputCurrency
-// ---------------------------------------------------------------------------
+// The symbol and decimal separator sit flush against the digits, so the
+// amount reads as one run ("$5000.00"); Text would pad them apart.
+function CurrencyMark({ children }: { children: string }) {
+  return (
+    <span className="opal-input-currency-mark" aria-hidden>
+      {children}
+    </span>
+  );
+}
 
 interface InputCurrencyProps {
   /** The amount, or null when empty. */
@@ -142,22 +148,36 @@ interface InputCurrencyProps {
    */
   precision?: CurrencyPrecision;
 
-  /** Placeholders of the whole and fraction segments. */
-  placeholder?: { whole?: string; fraction?: string };
+  /** Shown over the empty field while it has no focus, like "No limit". */
+  placeholder?: string | RichStr;
+
+  /** Muted text at the end of the field, like "USD". Hidden under the placeholder. */
+  suffix?: string | RichStr;
 
   /** Error chrome. */
   error?: boolean;
   disabled?: boolean;
+
+  /** Shown on hover, in any state. A disabled row's reason replaces it. */
+  tooltip?: string | RichStr;
+  /**
+   * Work behind the field is running, such as saving its value. A spinner
+   * shows; the field stays fully usable and keeps its normal look.
+   */
+  loading?: boolean;
 
   /** Applied to the whole-number segment so a `<label htmlFor>` can target the field. */
   id?: string;
 }
 
 /**
- * InputCurrency: a segmented amount field (`$ [whole] . [fraction]`) on the
+ * InputCurrency: a segmented amount field (`$[whole].[fraction]`) on the
  * shared .opal-input chrome. The locale sets the symbol, its side and the
  * decimal separator. Edits report through onChange as they happen (an empty
  * field reports null); blur and Enter tidy the display.
+ *
+ * Inside `InputHorizontal` or `InputVertical`, the row's `disabled` and
+ * `disabledTooltip` apply to it too.
  */
 function InputCurrency({
   value,
@@ -165,17 +185,21 @@ function InputCurrency({
   currency = "USD",
   precision,
   placeholder,
+  suffix,
   error,
-  disabled,
+  disabled: disabledProp,
+  tooltip,
+  loading = false,
   id,
 }: InputCurrencyProps) {
+  const disabled = useInputDisabled(disabledProp);
   const strings = useOpalStrings();
   const parts = strings.inputCurrencyParts(currency);
   const maxFraction = resolvePrecision(precision, parts.fractionDigits);
   const minFraction = Math.min(parts.fractionDigits, maxFraction);
   const showFraction = maxFraction > 0;
-  const wholePlaceholder = placeholder?.whole ?? "0";
-  const fractionPlaceholder = placeholder?.fraction ?? "0".repeat(minFraction);
+  const wholePlaceholder = "0";
+  const fractionPlaceholder = "0".repeat(minFraction);
 
   const variant: InputVariants = disabled
     ? "disabled"
@@ -187,6 +211,19 @@ function InputCurrency({
     toSegments(value, maxFraction, minFraction)
   );
 
+  const [focused, setFocused] = React.useState(false);
+  const placeholderId = React.useId();
+  const suffixId = React.useId();
+  const showPlaceholderDescription: boolean =
+    !!placeholder && !segments.whole && !segments.fraction;
+  // Both segments name the unit; the empty field also names the placeholder.
+  const describedByIds = [
+    showPlaceholderDescription && placeholderId,
+    suffix && suffixId,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const describedBy: string | undefined = describedByIds || undefined;
   const wholeRef = React.useRef<HTMLInputElement>(null);
   const fractionRef = React.useRef<HTMLInputElement>(null);
 
@@ -215,16 +252,12 @@ function InputCurrency({
     if (parsed !== value) onChange(parsed);
   }
 
-  // Blur and Enter tidy the display ("3.5" → "3.50").
   function commit(next: AmountSegments) {
     setSegments(toSegments(parseSegments(next), maxFraction, minFraction));
   }
 
   const handleSegmentKeyDown = makeSegmentKeyDownHandler(segments, commit);
 
-  // Inside a form, Enter tidies the display and submits from any segment, like
-  // any text input (every draft is a valid amount). Outside a form, Enter steps
-  // through the segments like Tab.
   function handleKeyDown(
     part: keyof AmountSegments,
     prevRef: React.RefObject<HTMLInputElement | null> | null,
@@ -255,7 +288,6 @@ function InputCurrency({
       update({ ...segments, whole: raw.replace(/\D/g, "") });
       return;
     }
-    // No fraction segment: the decimal key is a no-op like any other.
     if (!showFraction) {
       update({ ...segments, whole: raw.replace(/\D/g, "") });
       return;
@@ -319,7 +351,6 @@ function InputCurrency({
       const [first = "", second] = pieces;
       if (second !== undefined) {
         update({
-          // A pasted separator implies the whole part, as typing one does.
           whole: trimLeadingZeros(first) || "0",
           fraction: showFraction ? second.slice(0, maxFraction) : "",
         });
@@ -339,90 +370,136 @@ function InputCurrency({
     };
   }
 
-  // Tidy when focus leaves the whole field, not on intra-field moves.
-  function handleRootBlur(e: React.FocusEvent<HTMLDivElement>) {
-    if (e.currentTarget.contains(e.relatedTarget as Node)) return;
-    commit(segments);
-  }
-
-  const symbol = <SegmentSeparator>{parts.symbol}</SegmentSeparator>;
+  const showPlaceholder =
+    !!placeholder && !focused && !segments.whole && !segments.fraction;
+  const symbol = <CurrencyMark>{parts.symbol}</CurrencyMark>;
 
   return (
-    <div className="opal-input-segmented-root opal-input-currency">
-      <div
-        role="presentation"
-        className="opal-input opal-input-segmented"
-        data-variant={variant}
-        onBlur={handleRootBlur}
-        // A click on the chrome, not on a segment, focuses the whole segment.
-        onClick={(e) => {
-          if (!(e.target instanceof HTMLInputElement)) {
-            wholeRef.current?.focus();
-          }
-        }}
-      >
-        <div
-          className="opal-input-segmented-content"
-          role="group"
-          aria-label={strings.inputCurrencyAmount}
+    <InputTooltip tooltip={tooltip}>
+      <div className="opal-input-segmented-root opal-input-currency">
+        <InputContainer
+          aria-busy={loading || undefined}
+          className="opal-input-segmented"
+          variant={variant}
+          onFocus={() => setFocused(true)}
+          onFieldBlur={() => {
+            setFocused(false);
+            commit(segments);
+          }}
+          focusTarget={() => wholeRef.current}
         >
-          {!parts.symbolAfter && symbol}
-          {/* The number reads left to right on every page, like the digits it
-              holds; the symbol outside it keeps the page's side. */}
-          <span className="opal-input-currency-amount" dir="ltr">
-            {/* raw-ok: segmented numeric fields have no Opal input primitive. The field chrome is the surrounding .opal-input. */}
-            <input
-              {...SEGMENT_INPUT_PROPS}
-              inputMode={showFraction ? "decimal" : "numeric"}
-              disabled={disabled}
-              ref={wholeRef}
-              // Tidy the whole segment as soon as focus leaves it, not only when
-              // focus leaves the field.
-              onBlur={() =>
-                setSegments((prev) => ({
-                  ...prev,
-                  whole: trimLeadingZeros(prev.whole),
-                }))
-              }
-              id={id}
-              aria-label={strings.inputCurrencyWhole}
-              placeholder={wholePlaceholder}
-              value={segments.whole}
-              style={{ width: segmentWidth(segments.whole, wholePlaceholder) }}
-              onChange={handleWholeChange}
-              onPaste={handlePaste("whole")}
-              onKeyDown={handleKeyDown(
-                "whole",
-                null,
-                showFraction ? fractionRef : null
-              )}
-            />
-            {showFraction && (
-              <>
-                <SegmentSeparator>{parts.decimal}</SegmentSeparator>
-                {/* raw-ok: segmented numeric fields have no Opal input primitive. The field chrome is the surrounding .opal-input. */}
-                <input
-                  {...SEGMENT_INPUT_PROPS}
-                  disabled={disabled}
-                  ref={fractionRef}
-                  aria-label={strings.inputCurrencyFraction}
-                  maxLength={maxFraction}
-                  placeholder={fractionPlaceholder}
-                  value={segments.fraction}
-                  style={{
-                    width: segmentWidth(segments.fraction, fractionPlaceholder),
-                  }}
-                  onChange={handleFractionChange}
-                  onPaste={handlePaste("fraction")}
-                  onKeyDown={handleKeyDown("fraction", wholeRef, null)}
-                />
-              </>
+          <div
+            className="opal-input-segmented-content"
+            role="group"
+            aria-label={strings.inputCurrencyAmount}
+            data-placeholder-shown={showPlaceholder || undefined}
+          >
+            {showPlaceholder && (
+              // Inert: a link in a RichStr placeholder must not take focus.
+              <span
+                className="opal-input-segmented-placeholder"
+                aria-hidden
+                inert
+              >
+                <Text
+                  font="main-ui-muted"
+                  color={disabled ? "text-01" : "text-02"}
+                >
+                  {placeholder}
+                </Text>
+              </span>
             )}
-          </span>
-          {parts.symbolAfter && symbol}
-        </div>
+            {placeholder && (
+              <span id={placeholderId} hidden>
+                <Text>{placeholder}</Text>
+              </span>
+            )}
+            {!parts.symbolAfter && symbol}
+            <span className="opal-input-currency-amount" dir="ltr">
+              <input
+                {...SEGMENT_INPUT_PROPS}
+                inputMode={showFraction ? "decimal" : "numeric"}
+                disabled={disabled}
+                ref={wholeRef}
+                // Tidy the whole segment as soon as focus leaves it, not only when
+                // focus leaves the field.
+                onBlur={() =>
+                  setSegments((prev) => ({
+                    ...prev,
+                    whole: trimLeadingZeros(prev.whole),
+                  }))
+                }
+                id={id}
+                // With an id, the field's <label> names it; an aria-label
+                // would override that name.
+                aria-label={
+                  id === undefined ? strings.inputCurrencyWhole : undefined
+                }
+                aria-describedby={describedBy}
+                placeholder={wholePlaceholder}
+                value={segments.whole}
+                style={{
+                  width: segmentWidth(segments.whole, wholePlaceholder),
+                }}
+                onChange={handleWholeChange}
+                onPaste={handlePaste("whole")}
+                onKeyDown={(e) =>
+                  handleKeyDown(
+                    "whole",
+                    null,
+                    showFraction ? fractionRef : null
+                  )(e)
+                }
+              />
+              {showFraction && (
+                <>
+                  <CurrencyMark>{parts.decimal}</CurrencyMark>
+                  <input
+                    {...SEGMENT_INPUT_PROPS}
+                    disabled={disabled}
+                    ref={fractionRef}
+                    aria-label={strings.inputCurrencyFraction}
+                    aria-describedby={describedBy}
+                    maxLength={maxFraction}
+                    placeholder={fractionPlaceholder}
+                    value={segments.fraction}
+                    style={{
+                      width: segmentWidth(
+                        segments.fraction,
+                        fractionPlaceholder
+                      ),
+                    }}
+                    onChange={handleFractionChange}
+                    onPaste={handlePaste("fraction")}
+                    onKeyDown={(e) =>
+                      handleKeyDown("fraction", wholeRef, null)(e)
+                    }
+                  />
+                </>
+              )}
+            </span>
+            {parts.symbolAfter && symbol}
+            {suffix && (
+              // Inert under the placeholder: a hidden link must not take focus.
+              <span
+                id={suffixId}
+                className="opal-input-currency-suffix"
+                inert={showPlaceholder || undefined}
+              >
+                <Text
+                  font="main-ui-muted"
+                  color={disabled ? "text-01" : "text-02"}
+                >
+                  {suffix}
+                </Text>
+              </span>
+            )}
+          </div>
+          {/* At the trailing end; the field stays usable. */}
+          {loading && <InputLoader />}
+        </InputContainer>
       </div>
-    </div>
+    </InputTooltip>
   );
 }
 

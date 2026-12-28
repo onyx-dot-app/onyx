@@ -90,11 +90,6 @@ func SnapshotsDir() string {
 	return filepath.Join(DataDir(), "snapshots")
 }
 
-// EnsureSnapshotsDir creates the snapshots directory if it doesn't exist.
-func EnsureSnapshotsDir() error {
-	return os.MkdirAll(SnapshotsDir(), 0755)
-}
-
 // BackendDir returns the backend directory relative to the git root.
 func BackendDir() (string, error) {
 	root, err := GitRoot()
@@ -149,7 +144,6 @@ func ResolveInBackend(p string, backendDir string) (string, os.FileInfo, error) 
 	return "", nil, fmt.Errorf("path %q does not exist inside the backend directory", p)
 }
 
-// insideDir reports whether path is dir itself or contained within it.
 func insideDir(dir string, path string) bool {
 	relPath, err := filepath.Rel(dir, path)
 	if err != nil {

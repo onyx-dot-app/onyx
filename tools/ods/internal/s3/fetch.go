@@ -134,7 +134,6 @@ func fetchFrom(endpoint string, s3url string, destPath string, quiet bool) error
 	}
 	log.Debugf("Unsigned download failed: %v", unsignedErr)
 
-	// Try signed request using AWS CLI
 	progress("Unsigned download failed, attempting signed download...")
 	// The CLI's transfer progress ("Completed X/Y ... with N file(s)
 	// remaining") must not reach stdout: callers like
@@ -193,7 +192,6 @@ func fetchUnsigned(endpoint string, destPath string, progress logFunc) (err erro
 		return &HTTPStatusError{StatusCode: resp.StatusCode, Status: resp.Status}
 	}
 
-	// Create destination file
 	file, err := os.Create(destPath)
 	if err != nil {
 		return fmt.Errorf("failed to create file: %w", err)
@@ -204,7 +202,6 @@ func fetchUnsigned(endpoint string, destPath string, progress logFunc) (err erro
 		}
 	}()
 
-	// Copy response body to file
 	written, err := io.Copy(file, resp.Body)
 	if err != nil {
 		_ = os.Remove(destPath) // Clean up partial file
@@ -215,8 +212,6 @@ func fetchUnsigned(endpoint string, destPath string, progress logFunc) (err erro
 	return nil
 }
 
-// fetchWithAWSCLI attempts to download the file using AWS CLI. Both CLI
-// streams go to cliOutput.
 func fetchWithAWSCLI(s3url string, destPath string, cliOutput io.Writer, progress logFunc) error {
 	cmd := exec.Command("aws", "s3", "cp", s3url, destPath)
 	cmd.Stdout = cliOutput
@@ -227,7 +222,6 @@ func fetchWithAWSCLI(s3url string, destPath string, cliOutput io.Writer, progres
 		return err
 	}
 
-	// Get file size for logging
 	if info, err := os.Stat(destPath); err == nil {
 		progress("Downloaded %s via AWS CLI", humanizeBytes(info.Size()))
 	}
@@ -235,7 +229,6 @@ func fetchWithAWSCLI(s3url string, destPath string, cliOutput io.Writer, progres
 	return nil
 }
 
-// humanizeBytes converts bytes to a human-readable string.
 func humanizeBytes(bytes int64) string {
 	const unit = 1024
 	if bytes < unit {

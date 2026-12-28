@@ -51,8 +51,6 @@ def apply_license_status_to_settings(settings: Settings) -> Settings:
     from the control plane, so no override is needed.
     """
     if MULTI_TENANT:
-        # Cloud mode - EE features always available (gating handled by is_tenant_gated)
-        # Cloud tier lives in a separate Redis hash, fetched via get_tier().
         settings.tier = get_tier()
         settings.ee_features_enabled = True
         return settings
@@ -85,7 +83,6 @@ def apply_license_status_to_settings(settings: Settings) -> Settings:
             settings.used_seats = metadata.used_seats
             settings.ee_features_enabled = True
         else:
-            # Has a valid license (GRACE_PERIOD/PAYMENT_REMINDER still allow EE features)
             settings.ee_features_enabled = True
         settings.tier = tier_from_license_metadata(metadata)
     except CACHE_TRANSIENT_ERRORS as e:

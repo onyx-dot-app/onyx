@@ -366,7 +366,7 @@ def test_deleting_single_tenant_end_to_end_drops_real_index(
     index_name = f"test_reclaim_e2e_{uuid4().hex[:8]}"
     client = OpenSearchIndexClient(index_name=index_name)
     # Single-tenant reclaim drops the whole index, so it needs no mappings or documents.
-    client._client.indices.create(index=index_name)
+    client._client.indices.create(index=client._index_name)
     ss = _make_past_settings(
         db_session, IndexReclaimStatus.DELETING, index_name=index_name
     )
@@ -402,7 +402,7 @@ def test_reverted_future_reclaim_gates_on_port_then_drops_index_and_unblocks_ret
     cc_pair = make_cc_pair(db_session)
     index_name = f"test_revert_reclaim_{uuid4().hex[:8]}"
     client = OpenSearchIndexClient(index_name=index_name)
-    client._client.indices.create(index=index_name)
+    client._client.indices.create(index=client._index_name)
     ss = _make_past_settings(
         db_session, IndexReclaimStatus.DELETING, index_name=index_name
     )

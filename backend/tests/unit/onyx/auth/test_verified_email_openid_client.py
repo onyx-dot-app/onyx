@@ -286,7 +286,6 @@ def test_exchange_failure_logs_error_body_on_one_line() -> None:
 
 
 def test_exchange_failure_never_logs_non_error_body() -> None:
-    # A malformed 2xx raises the same error type carrying the token payload.
     error = GetAccessTokenError(
         "Invalid JSON content",
         httpx.Response(200, text='{"access_token":"live-token"}'),
@@ -310,3 +309,76 @@ def test_exchange_failure_summarizes_non_oauth_error_body() -> None:
 def test_exchange_failure_without_response_logs_message_only() -> None:
     detail = _exchange_log_detail(GetAccessTokenError("connection failed"))
     assert detail == "connection failed"
+
+
+_B2C_ISSUER = "https://tenant.b2clogin.com/11111111-2222-3333-4444-555555555555/v2.0/"
+_B2C_CONFIG_URL = (
+    "https://tenant.b2clogin.com/11111111-2222-3333-4444-555555555555"
+    "/v2.0/.well-known/openid-configuration?p=B2C_1A_SIGNIN"
+)
+
+
+def _b2c_discovery() -> dict[str, Any]:
+    base = "https://tenant.b2clogin.com/11111111-2222-3333-4444-555555555555"
+    return {
+        **_discovery(_B2C_ISSUER),
+        "authorization_endpoint": f"{base}/oauth2/v2.0/authorize?p=b2c_1a_signin",
+        "token_endpoint": f"{base}/oauth2/v2.0/token?p=b2c_1a_signin",
+        "userinfo_endpoint": f"{base}/openid/v2.0/userinfo?p=b2c_1a_signin",
+    }
+
+
+@pytest.mark.asyncio
+async def test_b2c_policy_query_authorize_url_keeps_one_query() -> None:
+    client = _build_client(_b2c_discovery(), config_url=_B2C_CONFIG_URL)
+
+    url = await client.get_authorization_url(
+        "https://onyx.example.com/auth/oidc/callback", state="s"
+    )
+
+    parsed = httpx.URL(url)
+    assert url.count("?") == 1
+    assert parsed.params["p"] == "b2c_1a_signin"
+    assert parsed.params["state"] == "s"
+    assert (
+        parsed.params["redirect_uri"] == "https://onyx.example.com/auth/oidc/callback"
+    )
+
+
+@pytest.mark.asyncio
+async def test_plain_authorize_endpoint_unchanged() -> None:
+    client = _build_client(_discovery())
+
+    url = await client.get_authorization_url("https://cb", state="s")
+
+    assert url.startswith(f"{_ISSUER}/auth?")
+    assert httpx.URL(url).params["state"] == "s"
+
+
+@pytest.mark.asyncio
+async def test_a_refused_userinfo_endpoint_is_a_controlled_rejection() -> None:
+    from onyx.utils.url import SSRFException
+
+    class _RefusingClient(_FakeAsyncClient):
+        async def get(self, *_args: Any, **_kwargs: Any) -> _FakeResponse:
+            raise SSRFException("refused")
+
+    client = _build_client(_discovery())
+    client.get_httpx_client = MagicMock(return_value=_RefusingClient(_FakeResponse({})))
+    with pytest.raises(GetIdEmailError):
+        await client.get_id_email("tok")
+
+
+@pytest.mark.asyncio
+async def test_a_refused_token_endpoint_is_a_token_exchange_error() -> None:
+    from onyx.utils.url import SSRFException
+
+    client = _build_client(_discovery())
+    with (
+        patch(
+            "httpx_oauth.oauth2.BaseOAuth2.get_access_token",
+            side_effect=SSRFException("refused"),
+        ),
+        pytest.raises(GetAccessTokenError),
+    ):
+        await client.get_access_token("code", "https://onyx.example/callback")

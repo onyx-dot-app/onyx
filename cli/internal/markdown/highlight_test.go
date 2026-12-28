@@ -52,7 +52,6 @@ func TestAllVendoredLexersLoad(t *testing.T) {
 			t.Errorf("lexer %q failed to load or tokenize", path)
 		}
 	}
-	// Fence tags resolve via each definition's aliases and filename globs.
 	for _, lang := range []string{
 		"go", "golang", "py", "python3", "js", "ts", "yml", "sh", "shell",
 		"rb", "rs", "cpp", "dockerfile", "make",

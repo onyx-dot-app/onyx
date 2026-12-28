@@ -15,14 +15,6 @@ import {
 } from "react";
 import type { WithoutStyles } from "@opal/types";
 
-// ---------------------------------------------------------------------------
-// Sidebar state — raw fold state + setter, owned here as the single source
-// of truth. SidebarRoot (in sidebar/components.tsx) derives the effective
-// fold state from this and provides it via SidebarFoldedContext. Components
-// inside a sidebar should read that (`useSidebarFolded`) rather than the raw
-// state here, which is app-wide and true even outside a sidebar.
-// ---------------------------------------------------------------------------
-
 export interface SidebarStateContextType {
   folded: boolean;
   setFolded: Dispatch<SetStateAction<boolean>>;
@@ -67,27 +59,6 @@ export function SidebarStateProvider({
     onFoldedChangeRef.current?.(folded);
   }, [folded]);
 
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      const target = event.target as HTMLElement;
-      if (
-        target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.tagName === "SELECT" ||
-        target.isContentEditable
-      ) {
-        return;
-      }
-      const isMac = navigator.userAgent.toLowerCase().includes("mac");
-      const isModifierPressed = isMac ? event.metaKey : event.ctrlKey;
-      if (!isModifierPressed || event.key !== "e") return;
-      event.preventDefault();
-      setFolded((prev) => !prev);
-    }
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [setFolded]);
-
   return (
     <SidebarStateContext.Provider value={{ folded, setFolded }}>
       {children}
@@ -104,10 +75,6 @@ export function useSidebarState(): SidebarStateContextType {
   }
   return context;
 }
-
-// ---------------------------------------------------------------------------
-// Root — flex container
-// ---------------------------------------------------------------------------
 
 interface RootLayoutRootProps {
   children: ReactNode;
@@ -131,10 +98,6 @@ function RootLayoutApp({ children, ...props }: RootLayoutAppProps) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// MainContent — scrollable content slot inside App
-// ---------------------------------------------------------------------------
-
 type RootLayoutMainContentProps = WithoutStyles<
   React.HTMLAttributes<HTMLDivElement>
 >;
@@ -149,10 +112,6 @@ function RootLayoutMainContent({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Left / Right panels — permanent columns that push content
-// ---------------------------------------------------------------------------
 
 interface RootLayoutPanelProps {
   children: ReactNode;
@@ -188,10 +147,6 @@ function RootLayoutRightPanel({ children }: RootLayoutPanelProps) {
   return <RootLayoutPanel>{children}</RootLayoutPanel>;
 }
 
-// ---------------------------------------------------------------------------
-// Header — pinned top bar inside MainContent
-// ---------------------------------------------------------------------------
-
 interface RootLayoutHeaderProps {
   children: ReactNode;
 }
@@ -199,10 +154,6 @@ interface RootLayoutHeaderProps {
 function RootLayoutHeader({ children }: RootLayoutHeaderProps) {
   return <header className="opal-root-layout__header">{children}</header>;
 }
-
-// ---------------------------------------------------------------------------
-// Footer — pinned bottom bar inside MainContent
-// ---------------------------------------------------------------------------
 
 interface RootLayoutFooterProps {
   children: ReactNode;
@@ -226,10 +177,6 @@ function RootLayoutFooter({
     </footer>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 export {
   RootLayoutRoot as Root,

@@ -333,7 +333,6 @@ run "an_explicit_connections_threshold_wins" {
   }
 }
 
-# --- Validation ----------------------------------------------------------------
 
 run "rejects_a_missing_password" {
   command = plan

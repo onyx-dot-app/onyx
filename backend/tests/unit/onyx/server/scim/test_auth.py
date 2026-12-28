@@ -1,3 +1,4 @@
+import hashlib
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -5,7 +6,6 @@ import pytest
 from ee.onyx.server.scim.auth import (
     SCIM_TOKEN_PREFIX,
     ScimAuthError,
-    _hash_scim_token,
     generate_scim_token,
     verify_scim_token,
 )
@@ -13,23 +13,10 @@ from onyx.auth.utils import extract_tenant_from_auth_header
 
 
 class TestGenerateScimToken:
-    def test_returns_three_strings(self) -> None:
+    def test_token_has_a_masked_display_and_a_sha256_digest(self) -> None:
         raw, hashed, display = generate_scim_token()
-        assert isinstance(raw, str)
-        assert isinstance(hashed, str)
-        assert isinstance(display, str)
-
-    def test_raw_token_has_prefix(self) -> None:
-        raw, _, _ = generate_scim_token()
         assert raw.startswith(SCIM_TOKEN_PREFIX)
-
-    def test_hash_is_sha256_hex(self) -> None:
-        raw, hashed, _ = generate_scim_token()
-        assert len(hashed) == 64
-        assert hashed == _hash_scim_token(raw)
-
-    def test_display_shows_last_four_chars(self) -> None:
-        raw, _, display = generate_scim_token()
+        assert hashed == hashlib.sha256(raw.encode()).hexdigest()
         assert display.endswith(raw[-4:])
         assert "****" in display
 
@@ -52,45 +39,25 @@ class TestScimTokenTenantResolution:
         return request
 
     @patch("ee.onyx.server.scim.auth.MULTI_TENANT", True)
-    def test_multi_tenant_token_embeds_tenant(self) -> None:
-        raw, _, _ = generate_scim_token(self.TENANT)
-        assert raw.startswith(f"{SCIM_TOKEN_PREFIX}{self.TENANT}.")
-
-    @patch("ee.onyx.server.scim.auth.MULTI_TENANT", True)
-    def test_tenant_round_trips_through_auth_header(self) -> None:
-        raw, _, _ = generate_scim_token(self.TENANT)
-        assert (
-            extract_tenant_from_auth_header(self._request(f"Bearer {raw}"))
-            == self.TENANT
-        )
-
-    @patch("ee.onyx.server.scim.auth.MULTI_TENANT", True)
-    def test_hash_covers_the_whole_token(self) -> None:
+    def test_tenant_token_routes_and_verifies_with_its_full_digest(self) -> None:
         raw, hashed, _ = generate_scim_token(self.TENANT)
-        assert hashed == _hash_scim_token(raw)
+        request = self._request(f"Bearer {raw}")
+        assert raw.startswith(f"{SCIM_TOKEN_PREFIX}{self.TENANT}.")
+        assert extract_tenant_from_auth_header(request) == self.TENANT
+        assert hashed == hashlib.sha256(raw.encode()).hexdigest()
 
-    @patch("ee.onyx.server.scim.auth.MULTI_TENANT", True)
-    def test_verify_accepts_tenant_bearing_token(self) -> None:
-        raw, _, _ = generate_scim_token(self.TENANT)
         token = MagicMock()
         token.is_active = True
         dal = MagicMock()
         dal.get_token_by_hash.return_value = token
-        assert verify_scim_token(self._request(f"Bearer {raw}"), dal) is token
+        assert verify_scim_token(request, dal) is token
+        dal.get_token_by_hash.assert_called_once_with(hashed)
 
     @patch("ee.onyx.server.scim.auth.MULTI_TENANT", False)
     def test_self_hosted_token_keeps_the_untenanted_format(self) -> None:
         raw, _, _ = generate_scim_token(self.TENANT)
         assert "." not in raw
         assert extract_tenant_from_auth_header(self._request(f"Bearer {raw}")) is None
-
-
-class TestHashScimToken:
-    def test_deterministic(self) -> None:
-        assert _hash_scim_token("test") == _hash_scim_token("test")
-
-    def test_different_inputs_different_hashes(self) -> None:
-        assert _hash_scim_token("a") != _hash_scim_token("b")
 
 
 class TestVerifyScimToken:
@@ -143,11 +110,11 @@ class TestVerifyScimToken:
         assert "revoked" in str(exc_info.value.detail)
 
     def test_valid_token_returns_token(self) -> None:
-        raw, _, _ = generate_scim_token()
+        raw, hashed, _ = generate_scim_token()
         request = self._make_request(f"Bearer {raw}")
         mock_token = MagicMock()
         mock_token.is_active = True
         dal = self._make_dal(token=mock_token)
         result = verify_scim_token(request, dal)
         assert result is mock_token
-        dal.get_token_by_hash.assert_called_once()
+        dal.get_token_by_hash.assert_called_once_with(hashed)

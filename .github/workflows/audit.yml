@@ -1,7 +1,7 @@
 name: Dependency Audit
 
 concurrency:
-  group: audit-${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  group: audit-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.run_id }}
   cancel-in-progress: true
 
 on:
@@ -20,14 +20,39 @@ on:
       - ".github/actions/**"
       - "tools/ods/**"
       - "tools/ods-audit/**"
+      - ".github/scripts/*browser*"
+      - ".github/scripts/*playwright*"
+      - ".github/scripts/base-image-ref.sh"
+      - ".github/scripts/*runtime-tags.sh"
+      - ".github/scripts/test-tag-sandbox-image.sh"
+      - ".github/scripts/check-sandbox-go.sh"
+      - ".github/scripts/promote-release.sh"
+      - ".github/scripts/chrome-stable-version.sh"
+      - ".github/scripts/test_base_image_ref.py"
+      - ".github/scripts/test_sandbox_images.py"
+      - ".github/scripts/test_cve_alerts.py"
+      - ".github/scripts/test_release_gate.py"
+      - "deployment/craft-fc/rootfs/build-rootfs.sh"
+      - ".github/scripts/*supported*release*"
+      - "deployment/craft-runtime/Dockerfile"
+      - "deployment/craft-runtime/Dockerfile.dockerignore"
+      - "deployment/craft-runtime/docker-bake.hcl"
+      - "deployment/craft-runtime/install-*.sh"
   schedule:
-    # Nightly at 09:00 UTC.
     - cron: "0 9 * * *"
   workflow_dispatch:
 
 permissions: {}
 
 jobs:
+  cancel-superseded:
+    # Keeps only the newest run for a same-repo PR (see the called workflow).
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      actions: write
+      contents: read
+    uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
+
   audit:
     name: audit
     runs-on: ubuntu-latest
@@ -47,7 +72,7 @@ jobs:
       - name: Setup uv
         uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # ratchet:astral-sh/setup-uv@v10.0.1
         with:
-          version: "0.11.25"
+          version: "0.13.8"
           enable-cache: false
 
       - name: Install ods from uv.lock
@@ -110,3 +135,70 @@ jobs:
         with:
           sarif_file: audit.sarif
           category: ods-audit
+
+  browser-audit:
+    name: Sandbox browser audit (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: 4cpu-linux-x64
+          - arch: arm64
+            runner: 4cpu-linux-arm64
+    runs-on:
+      - runs-on
+      - runner=${{ matrix.runner }}
+      - run-id=${{ github.run_id }}-browser-audit-${{ matrix.arch }}
+      - extras=ecr-cache
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+
+      - name: Log in to ECR pull-through cache
+        uses: ./.github/actions/login-ecr-pullthrough-cache
+        with:
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
+
+      - name: Test image resolver and gate failures
+        run: |
+          bash .github/scripts/test-runtime-tags.sh
+          bash .github/scripts/test-tag-sandbox-image.sh
+          python3 -m unittest discover -s .github/scripts -p test_base_image_ref.py -v
+          python3 -m unittest discover -s .github/scripts -p test_sandbox_images.py -v
+          python3 -m unittest discover -s .github/scripts -p test_cve_alerts.py -v
+          python3 -m unittest discover -s .github/scripts -p test_release_gate.py -v
+          python3 -m unittest discover -s .github/scripts -p test_browser_update_pr.py -v
+          python3 -m unittest discover -s .github/scripts -p test_backend_playwright_update.py -v
+          python3 -m unittest discover -s .github/scripts -p test_supported_release_branches.py -v
+
+      - name: Build browser OS stage
+        run: >-
+          docker buildx bake -f deployment/craft-runtime/docker-bake.hcl
+          --set os.platform=linux/${{ matrix.arch }} --load os
+
+      - name: Verify browser rendering and screenshots
+        run: |
+          docker run --rm --network none onyx-sandbox-os:audit bash -e -c '
+            /opt/chrome/chrome --headless --no-sandbox --disable-dev-shm-usage \
+              --dump-dom "data:text/html,<body><script>document.write(1+1)</script></body>" | grep -q "</script>2"
+            /opt/chrome/chrome --headless --no-sandbox --disable-dev-shm-usage \
+              --screenshot=/tmp/browser.png "data:text/html,<h1>Browser smoke test</h1>"
+            test -s /tmp/browser.png
+          '
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version-file: tools/ods/go.mod
+          cache-dependency-path: tools/ods/go.sum
+
+      - name: Scan image and supplemental inventory through ODS
+        working-directory: tools/ods
+        run: go run ./odsaudit image onyx-sandbox-os:audit --sbom /opt/chrome/browser.cdx.json --sbom-only --strict

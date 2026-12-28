@@ -1,27 +1,38 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import type { DefaultModel } from "@onyx-ai/shared/api";
+import { useNoModelsTooltip } from "@/lib/common/hooks";
+import { useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { Button } from "@opal/components";
-import { DropdownLoader } from "@opal/loaders";
-import { InputHorizontal, toast, useErrorToast } from "@opal/layouts";
+import { SvgSlash } from "@opal/icons";
+import { toast, useErrorToast } from "@opal/layouts";
+import { markdown } from "@opal/utils";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { useAdminLanguageModels } from "@/lib/languageModels/hooks";
-import { SimpleModelSelector } from "@/lib/languageModels/components";
+import { DefaultModelRow } from "@/lib/languageModels/components";
 import { filterModelConfigurations } from "@/lib/languageModels/options";
 import { findProviderOwningModelConfig } from "@/lib/languageModels/utils";
 import { useSettings } from "@/lib/settings/hooks";
-import type { DefaultModel } from "@/lib/languageModels/types";
-import { ADMIN_ROUTES } from "@/lib/admin-routes";
+
+import type { ModelCapability } from "@/lib/languageModels/capabilities";
 import {
+  deleteDefaultAutoApprovalModel,
   deleteDefaultChatNamingModel,
+  deleteDefaultMemoryDreamingModel,
   deleteDefaultSearchSelectionModel,
+  setDefaultAutoApprovalModel,
   setDefaultChatNamingModel,
+  setDefaultMemoryDreamingModel,
   setDefaultSearchSelectionModel,
 } from "@/lib/languageModels/svc";
 
-// The two background tasks with their own model. Each row reads and writes one
-// designation; the Global Default row leaves it unset.
-type TaskModel = "chatNaming" | "searchSelection";
+// Background tasks with their own language model. Each row reads and writes
+// one designation; the Global Default row leaves it unset.
+type TaskModel =
+  | "chatNaming"
+  | "searchSelection"
+  | "memoryDreaming"
+  | "autoApproval";
 
 const TASK_COPY = {
   chatNaming: {
@@ -29,40 +40,70 @@ const TASK_COPY = {
     updateFailed: "toasts.chatNamingUpdateFailed",
   },
   searchSelection: {
-    section: "searchSelectionModel",
-    updateFailed: "toasts.searchSelectionUpdateFailed",
+    section: "searchDecisionModel",
+    updateFailed: "toasts.searchDecisionUpdateFailed",
+  },
+  autoApproval: {
+    section: "autoApprovalModel",
+    updateFailed: "toasts.autoApprovalUpdateFailed",
+  },
+  memoryDreaming: {
+    section: "memoryDreamingModel",
+    updateFailed: "toasts.memoryDreamingModelUpdateFailed",
   },
 } as const;
+
+// The models each task can run on: search selection takes a decision model
+// as well as a chat model, and auto approval only a decision model.
+const TASK_CAPABILITIES: Record<TaskModel, readonly ModelCapability[]> = {
+  chatNaming: ["chat"],
+  searchSelection: ["chat", "decision"],
+  memoryDreaming: ["chat"],
+  autoApproval: ["decision"],
+};
 
 const SAVE_TASK_MODEL = {
   chatNaming: setDefaultChatNamingModel,
   searchSelection: setDefaultSearchSelectionModel,
+  memoryDreaming: setDefaultMemoryDreamingModel,
+  autoApproval: setDefaultAutoApprovalModel,
 } as const;
 
 const CLEAR_TASK_MODEL = {
   chatNaming: deleteDefaultChatNamingModel,
   searchSelection: deleteDefaultSearchSelectionModel,
+  memoryDreaming: deleteDefaultMemoryDreamingModel,
+  autoApproval: deleteDefaultAutoApprovalModel,
 } as const;
 
 interface TaskModelSettingProps {
   task: TaskModel;
+  /** Disables the select, e.g. while the page has no chat models. */
+  disabled?: boolean;
 }
 
-function TaskModelSetting({ task }: TaskModelSettingProps) {
+function TaskModelSetting({ task, disabled }: TaskModelSettingProps) {
   const t = useTranslations("admin.chatPreferences");
+  const noModelsTooltip = useNoModelsTooltip();
   const settings = useSettings();
-  const [isPending, setIsPending] = useState(false);
   const {
     llmProviders,
     defaultChatNaming,
     defaultSearchSelection,
+    defaultMemoryDreaming,
+    defaultAutoApproval,
     modelPaging,
     refetch,
     error,
   } = useAdminLanguageModels();
   const copy = TASK_COPY[task];
-  const current =
-    task === "chatNaming" ? defaultChatNaming : defaultSearchSelection;
+  const capabilities = TASK_CAPABILITIES[task];
+  const current = {
+    chatNaming: defaultChatNaming,
+    searchSelection: defaultSearchSelection,
+    memoryDreaming: defaultMemoryDreaming,
+    autoApproval: defaultAutoApproval,
+  }[task];
 
   const modelConfigId = useMemo(() => {
     if (!current || !llmProviders) return null;
@@ -74,8 +115,6 @@ function TaskModelSetting({ task }: TaskModelSettingProps) {
   }, [current, llmProviders]);
 
   async function handleChange(model: DefaultModel | null) {
-    if (isPending) return;
-    setIsPending(true);
     try {
       if (model) {
         await SAVE_TASK_MODEL[task](model.provider_id, model.model_name);
@@ -89,14 +128,12 @@ function TaskModelSetting({ task }: TaskModelSettingProps) {
           ? error.message
           : t(copy.updateFailed)
       );
-    } finally {
-      setIsPending(false);
     }
   }
 
-  // Both rows share the listing, so they share one toast.
   useErrorToast(error, {
-    id: "task-models-load-failed",
+    // One per row, so a row that unmounts closes only its own toast.
+    id: `task-models-load-failed-${task}`,
     message: t("taskModels.loadFailed"),
     retry: {
       label: t("taskModels.retry.label"),
@@ -104,78 +141,98 @@ function TaskModelSetting({ task }: TaskModelSettingProps) {
     },
   });
 
-  let control: React.ReactNode;
-  if (!llmProviders && !error) {
-    control = <DropdownLoader />;
-  } else if (llmProviders?.length === 0) {
-    control = (
-      <Button href={ADMIN_ROUTES.LLM_MODELS.path} prominence="secondary">
-        {t("taskModels.addProvider.label")}
-      </Button>
-    );
-  } else {
-    control = (
-      <SimpleModelSelector
-        nullable
-        // Unset, a task runs on the chat's own model. In the Search UI,
-        // search selection falls back to the workspace default instead; the
-        // one label covers the common case.
-        globalDefault={{ label: t("taskModels.chatDefault.label") }}
-        providers={
-          llmProviders
-            ? filterModelConfigurations(llmProviders, { keep: modelConfigId })
-            : []
-        }
-        value={modelConfigId}
-        disabled={isPending || !!error}
-        isError={error ? true : undefined}
-        grouped={!settings.hide_provider_grouping}
-        modelPaging={modelPaging}
-        onChange={(modelConfigurationId) => {
-          if (modelConfigurationId === null) {
-            void handleChange(null);
-            return;
-          }
-          if (!llmProviders) return;
-          const provider = findProviderOwningModelConfig(
-            llmProviders,
-            modelConfigurationId
-          );
-          const model = provider?.model_configurations.find(
-            (configuration) => configuration.id === modelConfigurationId
-          );
-          if (!provider || !model) {
-            toast.error(t("toasts.providerResolveFailed"));
-            return;
-          }
-          void handleChange({
-            provider_id: provider.id,
-            model_name: model.name,
-          });
-        }}
-      />
-    );
-  }
+  const providers = llmProviders
+    ? filterModelConfigurations(llmProviders, {
+        keep: modelConfigId,
+        capabilities,
+      })
+    : [];
+  // A row with no model to pick says which kind of model it needs. While
+  // more models can exist, the select stays open so server search can find one.
+  const unavailable =
+    llmProviders !== undefined &&
+    providers.length === 0 &&
+    !modelPaging?.hasMore
+      ? noModelsTooltip(capabilities.includes("chat") ? "chat" : "decision")
+      : undefined;
 
   return (
-    <InputHorizontal
+    <DefaultModelRow
+      nullable
       title={t(`${copy.section}.title`)}
       description={t(`${copy.section}.description`)}
-      // The title opens the select, like the page's other select rows.
-      withLabel
-      fillInput
-    >
-      {control}
-    </InputHorizontal>
+      loading={!llmProviders && !error}
+      unavailable={unavailable}
+      // Unset, a task runs on the chat's own model, and no model decides
+      // Auto calls.
+      globalDefault={
+        task === "autoApproval"
+          ? {
+              icon: SvgSlash,
+              label: t("taskModels.disableAutoApproval.label"),
+            }
+          : { label: t("taskModels.chatDefault.label") }
+      }
+      providers={providers}
+      capabilities={capabilities}
+      value={modelConfigId}
+      disabled={disabled || !!error}
+      isError={error ? true : undefined}
+      grouped={!settings.hide_provider_grouping}
+      modelPaging={modelPaging}
+      onChange={(modelConfigurationId) => {
+        if (modelConfigurationId === null) return handleChange(null);
+        if (!llmProviders) return;
+        const provider = findProviderOwningModelConfig(
+          llmProviders,
+          modelConfigurationId
+        );
+        const model = provider?.model_configurations.find(
+          (configuration) => configuration.id === modelConfigurationId
+        );
+        if (!provider || !model) {
+          toast.error(t("toasts.providerResolveFailed"));
+          return;
+        }
+        return handleChange({
+          provider_id: provider.id,
+          model_name: model.name,
+        });
+      }}
+    />
   );
 }
 
 /** Model that names chat sessions. */
-export function ChatNamingModelSetting() {
-  return <TaskModelSetting task="chatNaming" />;
+export function ChatNamingModelSetting({
+  disabled,
+}: Pick<TaskModelSettingProps, "disabled">) {
+  return <TaskModelSetting task="chatNaming" disabled={disabled} />;
 }
 
-/** Model that selects and checks retrieved documents. */
-export function SearchSelectionModelSetting() {
-  return <TaskModelSetting task="searchSelection" />;
+/** Model that tidies each user's memory once a day. */
+export function MemoryDreamingModelSetting({
+  disabled,
+}: Pick<TaskModelSettingProps, "disabled">) {
+  return <TaskModelSetting task="memoryDreaming" disabled={disabled} />;
+}
+
+/**
+ * Model that picks which retrieved documents an answer uses. Unset, search
+ * uses the chat's own model.
+ */
+export function SearchSelectionModelSetting({
+  disabled,
+}: Pick<TaskModelSettingProps, "disabled">) {
+  return <TaskModelSetting task="searchSelection" disabled={disabled} />;
+}
+
+/**
+ * Model that decides whether a call of an Auto action runs without asking.
+ * Unset, no model decides and each Auto call asks the user.
+ */
+export function AutoApprovalModelSetting({
+  disabled,
+}: Pick<TaskModelSettingProps, "disabled">) {
+  return <TaskModelSetting task="autoApproval" disabled={disabled} />;
 }

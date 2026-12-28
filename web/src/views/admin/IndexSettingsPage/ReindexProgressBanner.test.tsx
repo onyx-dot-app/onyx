@@ -1,6 +1,7 @@
 // The banner promises a slow re-embed only when the port re-embeds.
+import type { ReindexProgress } from "@onyx-ai/shared/api";
 import { render, screen } from "@tests/setup/test-utils";
-import type { ReindexProgress } from "@/lib/searchSettings/types";
+
 import ReindexProgressBanner from "@/views/admin/IndexSettingsPage/ReindexProgressBanner";
 
 const mockUseReindexProgress = jest.fn();

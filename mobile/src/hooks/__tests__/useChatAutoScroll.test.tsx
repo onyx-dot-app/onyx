@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, renderHook } from "@testing-library/react-native";
 import type { RefObject } from "react";
+import { AccessibilityInfo } from "react-native";
 import type {
   LayoutChangeEvent,
   NativeScrollEvent,
@@ -220,11 +221,22 @@ describe("useChatAutoScroll", () => {
     // mid-animation scroll frames (still far from bottom) must NOT re-show the button
     act(() => result.current.onScroll(scrollEvent(200)));
     expect(result.current.showScrollButton).toBe(false);
-    // arriving at the bottom clears the guard, and following resumes on the next flush
     act(() => result.current.onScroll(scrollEvent(400)));
     scrollToEnd.mockClear();
     act(() => rerender({ enabled: true, contentSignature: "1" }));
     act(() => flushRaf());
+    expect(scrollToEnd).toHaveBeenCalledWith({ animated: false });
+  });
+
+  it("jumps without animation when the OS reduces motion", async () => {
+    jest
+      .spyOn(AccessibilityInfo, "isReduceMotionEnabled")
+      .mockResolvedValueOnce(true);
+    const { result, scrollToEnd } = setup();
+    await act(async () => {});
+
+    act(() => result.current.scrollToBottom());
+
     expect(scrollToEnd).toHaveBeenCalledWith({ animated: false });
   });
 
@@ -246,8 +258,6 @@ describe("useChatAutoScroll", () => {
     expect(scrollToEnd).not.toHaveBeenCalled();
   });
 
-  // Re-enabling auto-scroll while at the bottom should catch up to the latest (and hide the button),
-  // not blindly hide a button that reflects real content grown below while auto-scroll was off.
   it("catches up to the bottom when auto-scroll is re-enabled while pinned", () => {
     const { result, rerender, scrollToEnd } = setup({
       enabled: false,

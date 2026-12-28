@@ -365,8 +365,6 @@ class StageEventBuffer:
         self._max = None
 
 
-# --- Read helpers ---------------------------------------------------------
-
 # Cached lookup from stage -> declaration index. Used to sort query results
 # in the natural pipeline order, which the frontend renders.
 _STAGE_PIPELINE_ORDER: dict[IndexAttemptStage, int] = {

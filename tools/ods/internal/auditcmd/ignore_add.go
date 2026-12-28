@@ -20,9 +20,6 @@ type AuditIgnoreAddOptions struct {
 	Yes       bool
 }
 
-// newAuditIgnoreAddCommand creates the `ods audit ignore add` subcommand: a
-// non-interactive way to append one suppression to the allowlist. It shares the
-// parent's --ignore-url via the passed options.
 func newAuditIgnoreAddCommand(parent *AuditIgnoreOptions) *cobra.Command {
 	opts := &AuditIgnoreAddOptions{}
 

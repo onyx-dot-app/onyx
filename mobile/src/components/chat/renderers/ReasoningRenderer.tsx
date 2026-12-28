@@ -1,5 +1,3 @@
-// Streamed reasoning as a heading + windowed markdown. Headless: it hands a RendererResult to
-// `children` rather than returning a tree — the step frame belongs to StepContainer.
 import { useEffect, useMemo, useRef } from "react";
 import { View } from "react-native";
 
@@ -72,7 +70,6 @@ export const ReasoningRenderer: MessageRenderer<Packet, FullChatState> = ({
     }
     completionHandledRef.current = true;
 
-    // Historical messages replay with animate=false and skip the floor.
     const minimumThinkingDuration = animate ? THINKING_MIN_DURATION_MS : 0;
     const elapsedTime = Date.now() - startTimeRef.current;
     if (elapsedTime >= minimumThinkingDuration) {

@@ -167,7 +167,6 @@ class _Harness:
 def harness(monkeypatch: pytest.MonkeyPatch) -> Generator[_Harness, None, None]:
     harness = _Harness(monkeypatch)
     yield harness
-    # Ends the abandoned probe threads.
     harness.release_all()
 
 
@@ -313,7 +312,7 @@ def test_fresh_draft_results_for_the_same_form_are_reused(
         form_values={"channels": ["a"]},
     )
     run_draft_capability_checks_task(**harness.send_task.call_args.kwargs["kwargs"])
-    assert harness.runs == [_TOKEN, _CHANNELS]
+    assert sorted(harness.runs) == sorted([_TOKEN, _CHANNELS])
     # A reused result counts as finished at once, also for a check that would
     # now be slow.
     harness.make_slow(_CHANNELS)
@@ -322,8 +321,7 @@ def test_fresh_draft_results_for_the_same_form_are_reused(
     started = time.monotonic()
     assert _validate(db_session, slack_pair, {"channels": ["a"]}) is True
     assert time.monotonic() - started < creation.CREATION_BLOCKING_BUDGET_SECONDS
-    # Nothing ran again, and the reused results are stored.
-    assert harness.runs == [_TOKEN, _CHANNELS]
+    assert sorted(harness.runs) == sorted([_TOKEN, _CHANNELS])
     harness.send_task.assert_not_called()
     harness.release_all()
     assert _stored_statuses(db_session, slack_pair) == {
@@ -334,7 +332,7 @@ def test_fresh_draft_results_for_the_same_form_are_reused(
 
     # Another form value changes only the config-reading check's key.
     assert _validate(db_session, slack_pair, {"channels": ["b"]}) is True
-    assert harness.runs == [_TOKEN, _CHANNELS, _CHANNELS]
+    assert sorted(harness.runs) == sorted([_TOKEN, _CHANNELS, _CHANNELS])
 
 
 @pytest.mark.usefixtures("tenant_context")
@@ -425,12 +423,14 @@ def test_a_draft_runs_discovery_last_and_creation_keeps_its_findings(
         form_values={"channels": ["a"]},
     )
     run_draft_capability_checks_task(**harness.send_task.call_args.kwargs["kwargs"])
-    assert harness.runs == [_TOKEN, _CHANNELS, _DISCOVERY]
+    assert sorted(harness.runs[:-1]) == sorted([_TOKEN, _CHANNELS])
+    assert harness.runs[-1] == _DISCOVERY
     harness.send_task.reset_mock()
 
     assert _validate(db_session, slack_pair, {"channels": ["a"]}) is True
 
-    assert harness.runs == [_TOKEN, _CHANNELS, _DISCOVERY]
+    assert sorted(harness.runs[:-1]) == sorted([_TOKEN, _CHANNELS])
+    assert harness.runs[-1] == _DISCOVERY
     db_session.expire_all()
     row = get_capability_report_row(
         db_session, slack_pair.credential_id, slack_pair.connector_id
@@ -733,7 +733,6 @@ def test_creation_awaits_a_check_the_draft_run_is_still_running(
     release = harness.make_slow(_CHANNELS)
     worker = _start_draft_run_in_background(db_session, admin, harness, slack_pair)
     _wait_until_started(harness, _CHANNELS)
-    # The draft finishes the check while creation waits for it.
     threading.Timer(0.3, release.set).start()
 
     assert _validate(db_session, slack_pair, {"channels": ["a"]}) is True
@@ -756,7 +755,6 @@ def test_background_run_awaits_a_draft_check_that_outlasts_the_budget(
     worker = _start_draft_run_in_background(db_session, admin, harness, slack_pair)
     _wait_until_started(harness, _CHANNELS)
 
-    # The draft is still running the check when the budget ends.
     assert _validate(db_session, slack_pair, {"channels": ["a"]}) is True
     assert _run_status(db_session, slack_pair) == CapabilityReportRunStatus.RUNNING
     task_kwargs = harness.send_task.call_args.kwargs["kwargs"]

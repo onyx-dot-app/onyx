@@ -1,0 +1,325 @@
+{
+  "integrations": [
+    {
+      "key": "google_workspace",
+      "name": "Google Workspace",
+      "description": "Gmail, Drive, Docs, Sheets, Slides, Calendar and Tasks.",
+      "vendor": "google",
+      "category": "productivity",
+      "needs_oauth_client": true,
+      "setup": {
+        "console_url": "https://console.cloud.google.com/auth/clients",
+        "steps": [
+          {
+            "text": "In Google Cloud, select or create a project for Onyx.",
+            "url": "https://console.cloud.google.com/projectcreate"
+          },
+          {
+            "text": "Enable the MCP service and the API of each product. Run this command, or enable each one in the API Library.",
+            "url": "https://console.cloud.google.com/apis/library",
+            "shows": "enable_command"
+          },
+          {
+            "text": "Set up the app's branding.",
+            "url": "https://console.cloud.google.com/auth/branding"
+          },
+          {
+            "text": "Select the audience. On Google Workspace, select Internal: Google then needs no app verification. If you select External, add each user as a test user. An app in testing can have at most 100 test users, and its users must connect again every 7 days.",
+            "url": "https://console.cloud.google.com/auth/audience"
+          },
+          {
+            "text": "If you selected External, add these scopes: on the Data Access page, select Add or remove scopes, paste them under Manually add scopes, and save. Without them, Google shows users an unverified-app warning. For an Internal app, this step is optional.",
+            "url": "https://console.cloud.google.com/auth/scopes",
+            "shows": "scopes"
+          },
+          {
+            "text": "Create an OAuth client of the Web application type, and select \"Use this client for an AI-powered agent\". Without it, each tool call fails.",
+            "url": "https://console.cloud.google.com/auth/clients/create"
+          },
+          {
+            "text": "Add this redirect URI to the authorized redirect URIs of the client.",
+            "shows": "redirect_uri"
+          },
+          {
+            "text": "Copy the client ID and the client secret into Onyx."
+          },
+          {
+            "text": "If your Google Workspace limits third-party apps, a Workspace admin trusts the client: in the Admin console, go to Security > Access and data control > API controls > Manage App Access.",
+            "url": "https://admin.google.com/ac/owl"
+          }
+        ],
+        "apis_to_enable": [
+          "gmailmcp.googleapis.com",
+          "gmail.googleapis.com",
+          "drivemcp.googleapis.com",
+          "drive.googleapis.com",
+          "docsmcp.googleapis.com",
+          "docs.googleapis.com",
+          "sheetsmcp.googleapis.com",
+          "sheets.googleapis.com",
+          "slidesmcp.googleapis.com",
+          "slides.googleapis.com",
+          "calendarmcp.googleapis.com",
+          "calendar-json.googleapis.com",
+          "tasksmcp.googleapis.com"
+        ],
+        "enable_command": "gcloud services enable gmailmcp.googleapis.com gmail.googleapis.com drivemcp.googleapis.com drive.googleapis.com docsmcp.googleapis.com docs.googleapis.com sheetsmcp.googleapis.com sheets.googleapis.com slidesmcp.googleapis.com slides.googleapis.com calendarmcp.googleapis.com calendar-json.googleapis.com tasksmcp.googleapis.com --project=PROJECT_ID"
+      },
+      "products": [
+        {
+          "key": "gmail",
+          "name": "Gmail",
+          "url": "https://gmailmcp.googleapis.com/mcp/v1",
+          "former_urls": ["https://gmailmcp.googleapis.com/mcp/v1self"],
+          "scopes": [
+            "https://www.googleapis.com/auth/gmail.modify",
+            "https://www.googleapis.com/auth/gmail.settings.basic"
+          ]
+        },
+        {
+          "key": "drive",
+          "name": "Drive",
+          "url": "https://drivemcp.googleapis.com/mcp/v1",
+          "former_urls": ["https://drivemcp.googleapis.com/mcp/v1self"],
+          "scopes": [
+            "https://www.googleapis.com/auth/drive"
+          ],
+          "file_fields": {
+            "create_file": {"arguments": ["base64Content", "content"]},
+            "upload_file_revision": {"arguments": ["base64Content"]},
+            "download_file_content": {"result": ["content"]}
+          }
+        },
+        {
+          "key": "docs",
+          "name": "Docs",
+          "url": "https://docsmcp.googleapis.com/mcp/v1",
+          "former_urls": ["https://docsmcp.googleapis.com/mcp/v1self"],
+          "scopes": [
+            "https://www.googleapis.com/auth/documents"
+          ],
+          "onyx_client": true
+        },
+        {
+          "key": "sheets",
+          "name": "Sheets",
+          "url": "https://sheetsmcp.googleapis.com/mcp/v1",
+          "former_urls": ["https://sheetsmcp.googleapis.com/mcp/v1self"],
+          "scopes": [
+            "https://www.googleapis.com/auth/spreadsheets"
+          ],
+          "onyx_client": true
+        },
+        {
+          "key": "slides",
+          "name": "Slides",
+          "url": "https://slidesmcp.googleapis.com/mcp/v1",
+          "former_urls": ["https://slidesmcp.googleapis.com/mcp/v1self"],
+          "scopes": [
+            "https://www.googleapis.com/auth/presentations"
+          ],
+          "onyx_client": true
+        },
+        {
+          "key": "calendar",
+          "name": "Calendar",
+          "url": "https://calendarmcp.googleapis.com/mcp/v1",
+          "former_urls": ["https://calendarmcp.googleapis.com/mcp/v1self"],
+          "scopes": [
+            "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+            "https://www.googleapis.com/auth/calendar.freebusy",
+            "https://www.googleapis.com/auth/calendar.events"
+          ],
+          "onyx_client": true
+        },
+        {
+          "key": "tasks",
+          "name": "Tasks",
+          "url": "https://tasksmcp.googleapis.com/mcp/v1",
+          "former_urls": ["https://tasksmcp.googleapis.com/mcp/v1self"],
+          "scopes": [
+            "https://www.googleapis.com/auth/tasks"
+          ]
+        }
+      ],
+      "authorization_server": "https://accounts.google.com"
+    },
+    {
+      "key": "github",
+      "name": "GitHub",
+      "description": "Repositories, issues, pull requests and code search.",
+      "vendor": "github",
+      "category": "development",
+      "needs_oauth_client": true,
+      "setup": {
+        "console_url": "https://github.com/settings/developers",
+        "steps": [
+          {
+            "text": "Create an OAuth app in GitHub: in the settings of the organization that owns your repositories, or in your own Developer settings.",
+            "url": "https://github.com/settings/applications/new"
+          },
+          {
+            "text": "Enter a name. In Homepage URL, enter the URL of your Onyx instance."
+          },
+          {
+            "text": "Set the authorization callback URL to this redirect URI.",
+            "shows": "redirect_uri"
+          },
+          {
+            "text": "Keep \"Expire user access tokens\" on, and click Register application."
+          },
+          {
+            "text": "Click Generate a new client secret, and copy the client ID and the client secret into Onyx."
+          },
+          {
+            "text": "If your organization restricts OAuth apps, an organization owner approves the app. An app that the organization owns is approved automatically.",
+            "url": "https://docs.github.com/en/organizations/managing-oauth-access-to-your-organizations-data/approving-oauth-apps-for-your-organization"
+          }
+        ]
+      },
+      "products": [
+        {
+          "key": "github",
+          "name": "GitHub",
+          "url": "https://api.githubcopilot.com/mcp/",
+          "onyx_client": true,
+          "scopes": [
+            "repo",
+            "read:org",
+            "read:user",
+            "user:email",
+            "write:packages",
+            "project",
+            "gist",
+            "notifications"
+          ]
+        }
+      ],
+      "authorization_server": "https://github.com/login/oauth"
+    },
+    {
+      "key": "hubspot",
+      "name": "HubSpot",
+      "description": "CRM records, deals, tickets and marketing data.",
+      "vendor": "hubspot",
+      "category": "sales",
+      "needs_oauth_client": true,
+      "setup": {
+        "console_url": "https://app.hubspot.com/l/mcp-auth-apps/",
+        "steps": [
+          {
+            "text": "In HubSpot, go to Development > MCP Connectors, and click Create MCP connector.",
+            "url": "https://app.hubspot.com/l/mcp-auth-apps/"
+          },
+          {
+            "text": "Enter a name, such as Onyx. In Redirect URL, paste this redirect URI. Then click Create.",
+            "shows": "redirect_uri"
+          },
+          {
+            "text": "On the connector page, copy the client ID and the client secret into Onyx."
+          }
+        ]
+      },
+      "products": [
+        {
+          "key": "hubspot",
+          "name": "HubSpot",
+          "url": "https://mcp.hubspot.com"
+        }
+      ]
+    },
+    {
+      "key": "linear",
+      "name": "Linear",
+      "description": "Issues, projects and cycles.",
+      "vendor": "linear",
+      "category": "development",
+      "needs_oauth_client": false,
+      "setup": {
+        "steps": [
+          {
+            "text": "Ask a member to connect Onyx. Linear then asks for an approval."
+          },
+          {
+            "text": "In Linear, go to Settings > Applications, and approve Onyx. On the Enterprise plan, the workspace owner approves it.",
+            "url": "https://linear.app/settings/applications"
+          }
+        ]
+      },
+      "products": [
+        {
+          "key": "linear",
+          "name": "Linear",
+          "url": "https://mcp.linear.app/mcp"
+        }
+      ]
+    },
+    {
+      "key": "notion",
+      "name": "Notion",
+      "description": "Pages, databases and search.",
+      "vendor": "notion",
+      "category": "productivity",
+      "needs_oauth_client": false,
+      "setup": {
+        "steps": [
+          {
+            "text": "In Notion, go to Settings > Notion MCP > Manage workspace clients.",
+            "url": "https://www.notion.com/help/notion-mcp"
+          },
+          {
+            "text": "Select Add approved MCP client."
+          },
+          {
+            "text": "Under Add by redirect URL, enter this redirect URI, and select Approve.",
+            "shows": "redirect_uri"
+          }
+        ]
+      },
+      "products": [
+        {
+          "key": "notion",
+          "name": "Notion",
+          "url": "https://mcp.notion.com/mcp"
+        }
+      ]
+    },
+    {
+      "key": "slack",
+      "name": "Slack",
+      "description": "Messages, channels, canvases and search.",
+      "vendor": "slack",
+      "category": "communication",
+      "needs_oauth_client": true,
+      "setup": {
+        "console_url": "https://api.slack.com/apps",
+        "steps": [
+          {
+            "text": "Create a Slack app in the workspace that your users use, or open an existing app of that workspace.",
+            "url": "https://api.slack.com/apps"
+          },
+          {
+            "text": "Under Agents, turn on Slack Model Context Protocol (MCP) Server."
+          },
+          {
+            "text": "Under OAuth & Permissions, add this redirect URI as a redirect URL, and click Save URLs.",
+            "shows": "redirect_uri"
+          },
+          {
+            "text": "Copy the client ID and the client secret from Basic Information into Onyx."
+          },
+          {
+            "text": "If your workspace requires app approval, a workspace admin approves the app."
+          }
+        ]
+      },
+      "products": [
+        {
+          "key": "slack",
+          "name": "Slack",
+          "url": "https://mcp.slack.com/mcp"
+        }
+      ]
+    }
+  ]
+}

@@ -14,7 +14,6 @@ import {
   useInitialValues,
   buildValidationSchema,
   BaseLLMFormValues,
-  withFetchedModels,
 } from "@/sections/modals/languageModels/utils";
 import { submitProvider } from "@/sections/modals/languageModels/svc";
 import { LLMProviderConfiguredSource } from "@/lib/analytics/utils";
@@ -37,30 +36,29 @@ interface LiteLLMProxyModalValues extends BaseLLMFormValues {
 
 interface LiteLLMProxyModalInternalsProps {
   existingLlmProvider: LLMProviderView | undefined;
-  isOnboarding: boolean;
 }
 
 function LiteLLMProxyModalInternals({
   existingLlmProvider,
-  isOnboarding,
 }: LiteLLMProxyModalInternalsProps) {
   const t = useTranslations("admin.languageModels.modals");
   const tPlaceholders = useTranslations("common.placeholders");
   const formikProps = useFormikContext<LiteLLMProxyModalValues>();
 
-  const isFetchDisabled =
-    !formikProps.values.api_base || !formikProps.values.api_key;
+  const canFetch =
+    !!formikProps.values.api_base && !!formikProps.values.api_key;
 
-  const handleFetchModels = async () => {
+  const handleFetchModels = async (signal: AbortSignal) => {
     const { models, error } = await fetchLiteLLMProxyModels({
       api_base: formikProps.values.api_base,
       api_key: formikProps.values.api_key,
       provider_id: existingLlmProvider?.id ?? undefined,
+      signal,
     });
     if (error) {
       throw new Error(error);
     }
-    formikProps.setValues(withFetchedModels(models));
+    return models;
   };
 
   return (
@@ -72,25 +70,17 @@ function LiteLLMProxyModalInternals({
 
       <APIKeyField providerName="LiteLLM Proxy" />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <DisplayNameField />
-        </>
-      )}
+      <InputDivider />
+      <DisplayNameField />
 
       <InputDivider />
       <ModelSelectionField
         shouldShowAutoUpdateToggle={false}
-        onRefetch={isFetchDisabled ? undefined : handleFetchModels}
+        onRefetch={canFetch ? handleFetchModels : undefined}
       />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <ModelAccessField />
-        </>
-      )}
+      <InputDivider />
+      <ModelAccessField />
     </>
   );
 }
@@ -110,11 +100,7 @@ export default function LiteLLMProxyModal({
   const onClose = () => onOpenChange?.(false);
 
   const initialValues: LiteLLMProxyModalValues = {
-    ...useInitialValues(
-      isOnboarding,
-      LLMProviderName.LITELLM_PROXY,
-      existingLlmProvider
-    ),
+    ...useInitialValues(LLMProviderName.LITELLM_PROXY, existingLlmProvider),
     api_base: existingLlmProvider?.api_base ?? DEFAULT_API_BASE,
   } as LiteLLMProxyModalValues;
 
@@ -151,20 +137,12 @@ export default function LiteLLMProxyModal({
               await onSuccess();
             } else {
               await refreshLlmProviderCaches(mutate);
-              toast.success(
-                existingLlmProvider
-                  ? t("toasts.providerUpdated")
-                  : t("toasts.providerEnabled")
-              );
             }
           },
         });
       }}
     >
-      <LiteLLMProxyModalInternals
-        existingLlmProvider={existingLlmProvider}
-        isOnboarding={isOnboarding}
-      />
+      <LiteLLMProxyModalInternals existingLlmProvider={existingLlmProvider} />
     </ModalWrapper>
   );
 }

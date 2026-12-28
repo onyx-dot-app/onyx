@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { NavLink } from "@opal/navigation/components";
 import type { Route } from "next";
 import "@opal/core/interactive/shared.css";
 import React from "react";
@@ -7,14 +7,11 @@ import type { ButtonType, Rounding, WithoutStyles } from "@opal/types";
 import {
   containerSizeVariants,
   roundingToRem,
+  spacingToRem,
   type ContainerSizeVariants,
-  type ExtremaSizeVariants,
+  type OverridableExtremaSizeVariants,
   widthVariants,
 } from "@opal/shared";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 /**
  * Props for {@link InteractiveContainer}.
@@ -65,16 +62,21 @@ interface InteractiveContainerProps extends WithoutStyles<
   size?: ContainerSizeVariants;
 
   /**
-   * Width preset controlling the container's horizontal size.
+   * The container's horizontal size: `"fit"`, `"full"`, or a fixed length as
+   * a spacing step (`N / 4` rem).
    *
    * @default "fit"
    */
-  width?: ExtremaSizeVariants;
-}
+  width?: OverridableExtremaSizeVariants;
 
-// ---------------------------------------------------------------------------
-// InteractiveContainer
-// ---------------------------------------------------------------------------
+  /**
+   * Where the content sits along the row, e.g. `"start"` for a full-width
+   * button whose label leads from the start edge.
+   *
+   * @default "center"
+   */
+  justifyContent?: "center" | "start";
+}
 
 /**
  * Structural container for use inside `Interactive.Stateless` or
@@ -92,6 +94,7 @@ function InteractiveContainer({
   rounding = 3,
   size = "lg",
   width = "fit",
+  justifyContent = "center",
   ...props
 }: InteractiveContainerProps) {
   const {
@@ -100,6 +103,7 @@ function InteractiveContainer({
     href,
     target,
     rel,
+    download,
     ...rest
   } = props as typeof props & {
     className?: string;
@@ -107,6 +111,7 @@ function InteractiveContainer({
     href?: string;
     target?: string;
     rel?: string;
+    download?: string | true;
   };
   const { height, minWidth, padding } = containerSizeVariants[size];
   const sharedProps = {
@@ -116,18 +121,43 @@ function InteractiveContainer({
       height,
       minWidth,
       padding,
-      widthVariants[width],
+      typeof width === "number" ? "shrink-0" : widthVariants[width],
       slotClassName
     ),
     "data-border": border ? ("true" as const) : undefined,
     // Radius is written straight in rather than looked up as a class, so the
     // step can come from a runtime value. A Slot-injected radius still wins.
-    style: { borderRadius: roundingToRem(rounding), ...slotStyle },
+    style: {
+      borderRadius: roundingToRem(rounding),
+      ...(typeof width === "number" && { width: spacingToRem(width) }),
+      ...(justifyContent === "start" && { justifyContent: "flex-start" }),
+      ...slotStyle,
+    },
   };
+
+  // A download is a file, not a page: the router must not prefetch or render it.
+  if (href && download !== undefined) {
+    // SAFETY: this branch renders an anchor, so the ref targets one.
+    const anchorRef = ref as React.Ref<HTMLAnchorElement>;
+    // SAFETY: the shared DOM props hold no div-only attribute.
+    const anchorProps = sharedProps as React.HTMLAttributes<HTMLAnchorElement>;
+    return (
+      <a
+        ref={anchorRef}
+        href={href}
+        download={download}
+        target={target}
+        rel={rel}
+        {...anchorProps}
+      >
+        {rest.children}
+      </a>
+    );
+  }
 
   if (href) {
     return (
-      <Link
+      <NavLink
         ref={ref as React.Ref<HTMLAnchorElement>}
         href={href as Route}
         target={target}

@@ -11,7 +11,6 @@ def test_default_fail_strategy_is_hard() -> None:
 
 
 def test_default_timeout_seconds() -> None:
-    # User is actively waiting — 5s is the documented contract for this hook point
     assert QueryProcessingSpec().default_timeout_seconds == 5.0
 
 
@@ -36,7 +35,6 @@ def test_input_schema_query_is_string() -> None:
 
 def test_input_schema_user_email_is_nullable() -> None:
     props = QueryProcessingSpec().input_schema["properties"]
-    # Pydantic v2 emits anyOf for nullable fields
     assert any(s.get("type") == "null" for s in props["user_email"]["anyOf"])
 
 

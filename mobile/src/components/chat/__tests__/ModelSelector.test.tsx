@@ -48,7 +48,6 @@ function renderSelector(overrides: Partial<ComposerTools> = {}) {
     ...overrides,
   });
   render(
-    // The popover renders through the portal host that app/_layout.tsx mounts at the root.
     <ComposerToolsProvider value={value}>
       <ModelSelector />
       <PortalHost />

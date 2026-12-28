@@ -3,7 +3,7 @@
 import { IconLoader } from "@opal/loaders";
 import { useEffect, useState, useRef } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Pagination } from "@opal/components";
+import { Button, Pagination, Text } from "@opal/components";
 import {
   Table,
   TableBody,
@@ -23,7 +23,6 @@ import { toast } from "@opal/layouts";
 import useSWR, { mutate } from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { Modal } from "@opal/components";
-import Text from "@/refresh-components/texts/Text";
 import {
   SvgCheck,
   SvgEdit,
@@ -31,8 +30,12 @@ import {
   SvgPlusCircle,
   SvgX,
 } from "@opal/icons";
-import { formatBytes } from "@/lib/utils";
+import { useFormatBytes } from "@/hooks/useFormatBytes";
+import { ValidSources } from "@/lib/connectors/types/source";
+import { usePlaygroundCaps } from "@/lib/playground/hooks";
+import PlaygroundCapsNotice from "@/lib/playground/PlaygroundCapsNotice";
 import { timestampToReadableDate } from "@/lib/dateUtils";
+import { usePlaygroundRefusalToast } from "@/lib/playground-sales/hooks";
 
 interface InlineFileManagementProps {
   connectorId: number;
@@ -44,6 +47,8 @@ export default function InlineFileManagement({
   onRefresh,
 }: InlineFileManagementProps) {
   const t = useTranslations("admin.connector");
+  const showRefusal = usePlaygroundRefusalToast();
+  const formatBytes = useFormatBytes();
   const [isEditing, setIsEditing] = useState(false);
   const [selectedFilesToRemove, setSelectedFilesToRemove] = useState<
     Set<string>
@@ -53,6 +58,7 @@ export default function InlineFileManagement({
   const [showSaveConfirm, setShowSaveConfirm] = useState(false);
   const [page, setPage] = useState(1);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { caps } = usePlaygroundCaps();
 
   const {
     data: filesResponse,
@@ -76,7 +82,6 @@ export default function InlineFileManagement({
     Math.ceil(totalFilesOnServer / CONNECTOR_FILES_PAGE_SIZE)
   );
 
-  // A save can shrink the list under an open page.
   useEffect(() => {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
@@ -119,7 +124,6 @@ export default function InlineFileManagement({
       return;
     }
 
-    // Show confirmation modal
     setShowSaveConfirm(true);
   };
 
@@ -135,7 +139,6 @@ export default function InlineFileManagement({
 
       toast.success(t("fileManagement.toasts.filesUpdated"));
 
-      // Reset editing state
       setIsEditing(false);
       setSelectedFilesToRemove(new Set());
       setFilesToAdd([]);
@@ -149,6 +152,7 @@ export default function InlineFileManagement({
       );
       onRefresh();
     } catch (error) {
+      if (showRefusal(error)) return;
       toast.error(
         error instanceof Error
           ? error.message
@@ -175,7 +179,7 @@ export default function InlineFileManagement({
 
   if (error) {
     return (
-      <Text as="p" className="text-error">
+      <Text as="p" color="status-error-05">
         {t("fileManagement.loadError", { message: error.message })}
       </Text>
     );
@@ -186,9 +190,14 @@ export default function InlineFileManagement({
 
   return (
     <>
-      {/* Header with Edit/Save buttons */}
+      {isEditing && (
+        <PlaygroundCapsNotice
+          caps={{ connector_file_mb: caps.connector_file_mb }}
+          source={ValidSources.File}
+        />
+      )}
       <div className="flex justify-between items-center mb-4">
-        <Text as="p" mainUiBody>
+        <Text as="p" font="main-ui-body" color="text-05">
           {t("fileManagement.header.title", { count: totalFiles })}
         </Text>
         <div className="flex gap-2">
@@ -228,14 +237,19 @@ export default function InlineFileManagement({
         </div>
       </div>
 
-      {/* File List */}
       {totalFilesOnServer === 0 && filesToAdd.length === 0 ? (
-        <Text as="p" mainUiMuted className="text-center py-8">
-          {t("fileManagement.empty.description")}
-        </Text>
+        <div className="py-8">
+          <Text
+            as="p"
+            font="main-ui-muted"
+            color="text-05"
+            textPosition="text-center"
+          >
+            {t("fileManagement.empty.description")}
+          </Text>
+        </div>
       ) : (
         <div className="border rounded-lg overflow-hidden mb-4">
-          {/* Scrollable container with max height */}
           <div className="max-h-[400px] overflow-y-auto">
             <Table>
               <TableHeader className="sticky top-0 bg-background z-10">
@@ -250,7 +264,6 @@ export default function InlineFileManagement({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {/* Existing files */}
                 {files.map((file) => {
                   const isMarkedForRemoval = selectedFilesToRemove.has(
                     file.file_id
@@ -293,7 +306,9 @@ export default function InlineFileManagement({
                           isMarkedForRemoval ? "line-through opacity-60" : ""
                         }
                       >
-                        {formatBytes(file.file_size)}
+                        {file.file_size === null
+                          ? t("fileManagement.unknownSize")
+                          : formatBytes(file.file_size)}
                       </TableCell>
                       <TableCell
                         className={
@@ -309,7 +324,6 @@ export default function InlineFileManagement({
                   );
                 })}
 
-                {/* New files to be added */}
                 {filesToAdd.map((file, index) => (
                   <TableRow
                     key={`new-${index}`}
@@ -330,7 +344,7 @@ export default function InlineFileManagement({
                     )}
                     <TableCell className="font-medium">
                       {file.name}
-                      <Text as="p" figureSmallValue>
+                      <Text as="p" font="figure-small-value" color="text-05">
                         {t("fileManagement.newBadge.label")}
                       </Text>
                     </TableCell>
@@ -380,7 +394,6 @@ export default function InlineFileManagement({
         </div>
       )}
 
-      {/* Confirmation Modal */}
       <Modal open={showSaveConfirm} onOpenChange={setShowSaveConfirm}>
         <Modal.Content width="sm">
           <Modal.Header
@@ -392,43 +405,31 @@ export default function InlineFileManagement({
           <Modal.Body>
             {selectedFilesToRemove.size > 0 && (
               <div className="p-3 bg-red-50 dark:bg-red-900/10 rounded-md">
-                <Text
-                  as="p"
-                  mainUiBody
-                  className="font-semibold text-red-800 dark:text-red-200"
-                >
+                <Text as="p" font="main-ui-action" color="status-error-05">
                   {t("fileManagement.confirmModal.removeSummary", {
                     count: selectedFilesToRemove.size,
                   })}
                 </Text>
-                <Text
-                  as="p"
-                  secondaryBody
-                  className="text-red-700 dark:text-red-300 mt-1"
-                >
-                  {t("fileManagement.confirmModal.removeDetails")}
-                </Text>
+                <div className="mt-1">
+                  <Text as="p" font="secondary-body" color="status-error-05">
+                    {t("fileManagement.confirmModal.removeDetails")}
+                  </Text>
+                </div>
               </div>
             )}
 
             {filesToAdd.length > 0 && (
               <div className="p-3 bg-green-50 dark:bg-green-900/10 rounded-md">
-                <Text
-                  as="p"
-                  mainUiBody
-                  className="font-semibold text-green-800 dark:text-green-200"
-                >
+                <Text as="p" font="main-ui-action" color="status-success-05">
                   {t("fileManagement.confirmModal.addSummary", {
                     count: filesToAdd.length,
                   })}
                 </Text>
-                <Text
-                  as="p"
-                  secondaryBody
-                  className="text-green-700 dark:text-green-300 mt-1"
-                >
-                  {t("fileManagement.confirmModal.addDetails")}
-                </Text>
+                <div className="mt-1">
+                  <Text as="p" font="secondary-body" color="status-success-05">
+                    {t("fileManagement.confirmModal.addDetails")}
+                  </Text>
+                </div>
               </div>
             )}
           </Modal.Body>

@@ -54,9 +54,10 @@ class SlimConnectorExtractionResult(BaseModel):
     raw_id_to_parent: dict[str, str | None]
     hierarchy_nodes: list[HierarchyNode]
     id_to_created_at: dict[str, datetime]
-    # The start the listing applied, None if it listed all documents. A listing
-    # from a start can omit hierarchy nodes that are still live.
     listed_from: SecondsSinceUnixEpoch | None = None
+    # Entities (a site, a channel, a space) the connector could not list. The
+    # listing then omits documents that may still exist at the source.
+    failed_entity_ids: list[str] = []
 
 
 def _checkpointed_batched_items(
@@ -111,6 +112,7 @@ class BatchResult(BaseModel):
     raw_id_to_parent: dict[str, str | None]
     hierarchy_nodes: list[HierarchyNode]
     id_to_created_at: dict[str, datetime]
+    failed_entity_ids: list[str]
 
 
 def _extract_from_batch(
@@ -124,6 +126,7 @@ def _extract_from_batch(
     ids: dict[str, str | None] = {}
     id_to_created_at: dict[str, datetime] = {}
     hierarchy_nodes: list[HierarchyNode] = []
+    failed_entity_ids: list[str] = []
     for item in doc_list:
         if isinstance(item, HierarchyNode):
             hierarchy_nodes.append(item)
@@ -131,6 +134,8 @@ def _extract_from_batch(
             failed_id = _get_failure_id(item)
             if failed_id:
                 ids[failed_id] = None
+            if item.failed_entity:
+                failed_entity_ids.append(item.failed_entity.entity_id)
             logger.warning(
                 "Failed to retrieve document %s: %s", failed_id, item.failure_message
             )
@@ -142,6 +147,7 @@ def _extract_from_batch(
         raw_id_to_parent=ids,
         hierarchy_nodes=hierarchy_nodes,
         id_to_created_at=id_to_created_at,
+        failed_entity_ids=failed_entity_ids,
     )
 
 
@@ -173,6 +179,7 @@ def extract_ids_from_runnable_connector(
     all_raw_id_to_parent: dict[str, str | None] = {}
     all_hierarchy_nodes: list[HierarchyNode] = []
     all_id_to_created_at: dict[str, datetime] = {}
+    all_failed_entity_ids: list[str] = []
 
     # Pruning only needs doc ids, but non-slim tabular connectors won't yield a
     # doc without staging its CSV. Stage to a tracked list and reap in the finally
@@ -185,7 +192,6 @@ def extract_ids_from_runnable_connector(
     )
     runnable_connector.set_raw_file_callback(staging_callback)
 
-    # Sequence (covariant) lets all the specific list[...] iterator types unify here
     raw_batch_generator: (
         Iterator[Sequence[Document | SlimDocument | HierarchyNode | ConnectorFailure]]
         | None
@@ -197,7 +203,6 @@ def extract_ids_from_runnable_connector(
         raw_batch_generator = runnable_connector.retrieve_all_slim_docs_perm_sync(
             start=start
         )
-    # If the connector isn't slim, fall back to running it normally to get ids
     elif isinstance(runnable_connector, LoadConnector):
         raw_batch_generator = runnable_connector.load_from_state()
     elif isinstance(runnable_connector, PollConnector):
@@ -223,7 +228,6 @@ def extract_ids_from_runnable_connector(
         else lambda x: x
     )
 
-    # process raw batches to extract both IDs and hierarchy nodes
     enumeration_start = time.monotonic()
     try:
         for doc_list in raw_batch_generator:
@@ -239,6 +243,7 @@ def extract_ids_from_runnable_connector(
             all_raw_id_to_parent.update(batch_ids)
             all_hierarchy_nodes.extend(batch_nodes)
             all_id_to_created_at.update(batch_result.id_to_created_at)
+            all_failed_entity_ids.extend(batch_result.failed_entity_ids)
 
             if callback:
                 callback.progress("extract_ids_from_runnable_connector", len(batch_ids))
@@ -267,20 +272,8 @@ def extract_ids_from_runnable_connector(
         hierarchy_nodes=all_hierarchy_nodes,
         id_to_created_at=all_id_to_created_at,
         listed_from=start,
+        failed_entity_ids=all_failed_entity_ids,
     )
-
-
-def celery_is_listening_to_queue(worker: Any, name: str) -> bool:
-    """Checks to see if we're listening to the named queue"""
-
-    # how to get a list of queues this worker is listening to
-    # https://stackoverflow.com/questions/29790523/how-to-determine-which-queues-a-celery-worker-is-consuming-at-runtime
-    queue_names = list(worker.app.amqp.queues.consume_from.keys())
-    for queue_name in queue_names:
-        if queue_name == name:
-            return True
-
-    return False
 
 
 def celery_is_worker_primary(worker: Any) -> bool:

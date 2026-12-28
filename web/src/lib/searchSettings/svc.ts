@@ -1,23 +1,19 @@
+import type {
+  ReindexErrorRow,
+  TestEmbeddingResponse,
+} from "@onyx-ai/shared/api";
 import type { ErrorResponseBody } from "@/lib/fetcher";
 import type { Settings } from "@/lib/settings/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import {
-  CCPairAccessMode,
-  CCPairIdsBackfillStatus,
   EmbeddingModelSpec,
   EmbeddingProviderName,
-  ReindexErrorRow,
   SavedSearchSettings,
   SwitchoverType,
   VectorQuantization,
   type VertexEmbeddingConfig,
 } from "@/lib/searchSettings/types";
 import { isCloudBased } from "@/lib/searchSettings";
-
-/** Mirrors backend `TestEmbeddingResponse`. */
-interface TestEmbeddingResponse {
-  dimension: number;
-}
 
 interface TestEmbeddingArgs {
   provider_type: string;
@@ -107,8 +103,6 @@ export async function connectEmbeddingProvider({
     dimension = result.dimension;
   }
 
-  // A null input preserves the stored key, except when switching to Workload
-  // Identity, which explicitly clears the credential.
   const body = {
     provider_type: providerType,
     api_url: apiUrl,
@@ -227,9 +221,10 @@ export async function setNewSearchSettings({
   acknowledgedWontPortCcPairIds,
 }: SetNewSearchSettingsArgs): Promise<Response> {
   // The backend's EmbeddingProvider enum only contains cloud providers
-  // (openai/cohere/voyage/google/litellm/azure/bifrost). Self-hosted models live
-  // under the frontend's EmbeddingProviderName for UI grouping (icon,
-  // docs link), but the backend expects provider_type=null for them.
+  // (openai/cohere/voyage/google/litellm/azure/bifrost/openai_compatible).
+  // Self-hosted models live under the frontend's EmbeddingProviderName for UI
+  // grouping (icon, docs link), but the backend expects provider_type=null
+  // for them.
   const providerType = isCloudBased(providerName) ? providerName : null;
 
   return await fetch("/api/search-settings/set-new-search-settings", {
@@ -238,6 +233,7 @@ export async function setNewSearchSettings({
     body: JSON.stringify({
       model_name: model.modelName,
       model_dim: model.modelDim,
+      reduced_dimension: model.reducedDimension ?? null,
       normalize: model.normalize,
       query_prefix: model.queryPrefix,
       passage_prefix: model.passagePrefix,
@@ -268,20 +264,4 @@ export async function updateInferenceSettings(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(settings),
   });
-}
-
-/** Sets the search access mode. Returns the updated backfill status. */
-export async function updateCCPairAccessMode(
-  mode: CCPairAccessMode
-): Promise<CCPairIdsBackfillStatus> {
-  const response = await fetch("/api/search-settings/cc-pair-access-mode", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ mode }),
-  });
-  if (!response.ok) {
-    const err: ErrorResponseBody = await response.json();
-    throw new Error(err.detail ?? "Failed to update the search access mode");
-  }
-  return response.json();
 }

@@ -78,7 +78,7 @@ def generate_scim_token(tenant_id: str | None = None) -> tuple[str, str, str]:
     return raw_token, hashed_token, token_display
 
 
-def _get_hashed_scim_token_from_request(request: Request) -> str | None:
+def get_hashed_scim_token_from_request(request: Request) -> str | None:
     """Extract and hash a SCIM token from the request Authorization header."""
     return get_hashed_bearer_token_from_request(
         request,
@@ -108,7 +108,7 @@ def verify_scim_token(
     Raises:
         HTTPException(401): If the token is missing, invalid, or inactive.
     """
-    hashed = _get_hashed_scim_token_from_request(request)
+    hashed = get_hashed_scim_token_from_request(request)
     if not hashed:
         raise ScimAuthError(401, "Missing or invalid SCIM bearer token")
 

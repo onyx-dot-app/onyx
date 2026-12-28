@@ -25,8 +25,8 @@ from onyx.auth.users import (
     optional_fastapi_current_user,
     optional_user,
 )
+from onyx.db.auth import get_auth_session
 from onyx.db.engine.async_sql_engine import (
-    get_async_session,
     get_sqlalchemy_async_engine,
 )
 from tests.external_dependency_unit.async_client_utils import (
@@ -63,7 +63,7 @@ def test_no_auth_connection_checked_out_mid_stream(
     # Stand-in for fastapi-users' user lookup: query on the same request-scoped
     # session so the auth read transaction opens exactly as in production.
     async def fake_auth(
-        session: AsyncSession = Depends(get_async_session),
+        session: AsyncSession = Depends(get_auth_session),
     ) -> tuple[_FakeUser, str]:
         await session.execute(text("SELECT 1"))
         return (_FakeUser(), "session-token")

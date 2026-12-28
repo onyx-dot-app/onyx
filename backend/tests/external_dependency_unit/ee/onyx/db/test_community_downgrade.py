@@ -127,7 +127,6 @@ def test_perm_synced_pair_becomes_public(
         assert pair.last_time_perm_sync is None
         assert pair.last_time_external_group_sync is None
         assert pair.perm_sync_pending_since is None
-        # SQL NULL, not a JSON null.
         assert db_session.scalar(
             select(ConnectorCredentialPair.auto_sync_options.is_(None)).where(
                 ConnectorCredentialPair.id == pair_id
@@ -172,7 +171,9 @@ def test_private_pair_loses_its_data_access_groups(db_session: Session) -> None:
         db_session.add(group)
         db_session.flush()
         db_session.add(
-            UserGroup__CCPairDataAccess(user_group_id=group.id, cc_pair_id=pair.id)
+            UserGroup__CCPairDataAccess(
+                user_group_id=group.id, cc_pair_id=pair.id, access_type=pair.access_type
+            )
         )
         db_session.flush()
 

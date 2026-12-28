@@ -77,7 +77,6 @@ _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     _PROJECTS_CHECK_ID: (SIGN_IN_CHECK_ID,),
     ISSUES_CHECK_ID: (SIGN_IN_CHECK_ID, _TEAMS_CHECK_ID, _PROJECTS_CHECK_ID),
 }
-# A refused renewal: the refresh token is spent, revoked or expired.
 _REFRESH_REFUSED_STATUSES: frozenset[int] = frozenset({400, 401})
 
 

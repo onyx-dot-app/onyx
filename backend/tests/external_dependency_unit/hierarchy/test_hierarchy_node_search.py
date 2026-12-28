@@ -98,9 +98,6 @@ def acl_nodes(db_session: Session) -> Generator[list[HierarchyNode], None, None]
     db_session.commit()
 
 
-# --- Basic search behavior (MIT version) ---
-
-
 def test_case_insensitive_match(
     db_session: Session, search_nodes: list[HierarchyNode]
 ) -> None:
@@ -134,7 +131,6 @@ def test_stub_nodes_excluded(
     db_session: Session, search_nodes: list[HierarchyNode]
 ) -> None:
     tag = search_nodes[0].raw_node_id.split("_")[-1]
-    # The stub node has the same display_name as the engineering folder/channel
     results = mit_search(db_session, f"Engineering {tag}", None, "", [])
     result_ids = {n.raw_node_id for n in results}
 
@@ -212,9 +208,6 @@ def test_like_metacharacters_treated_as_literals(db_session: Session) -> None:
         db_session.commit()
 
 
-# --- ACL filtering (EE version) ---
-
-
 def test_ee_public_node_visible_to_all(
     db_session: Session, acl_nodes: list[HierarchyNode]
 ) -> None:
@@ -232,7 +225,6 @@ def test_ee_email_gated_node(
     tag = acl_nodes[0].raw_node_id.split("_")[-1]
     public_node, email_node, group_node, hidden_node = acl_nodes
 
-    # Alice can see the email-gated node
     results = ee_search(db_session, f"Reports {tag}", None, "alice@example.com", [])
     result_ids = {n.raw_node_id for n in results}
     assert email_node.raw_node_id in result_ids

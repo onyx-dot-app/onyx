@@ -1,10 +1,30 @@
+import ipaddress
 from enum import Enum
-from typing import NamedTuple
+from urllib.parse import urlparse
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 from typing_extensions import Self
 
 from onyx.db.enums import IncognitoRecordMode
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
+from onyx.utils.audit import AuditEventCategory
+from onyx.utils.url import (
+    OutboundSSRFParams,
+    SSRFException,
+    is_always_blocked_hostname,
+    is_cluster_api_ip,
+    unmap_ipv4,
+    validate_outbound_http_url,
+)
+from shared_configs.configs import MULTI_TENANT
 
 
 class SSRFProtectionLevel(str, Enum):
@@ -25,17 +45,9 @@ class SSRFProtectionLevel(str, Enum):
     # RFC1918 LAN hosts. Loopback (the app host itself) and cloud-metadata stay
     # blocked; open_url and web connectors behave exactly as at VALIDATE_LLM.
     ALLOW_PRIVATE_NETWORK = "allow_private_network"
-    # Allow all outbound requests (trusted networks / local LLM backends).
+    # Allow private and loopback targets (trusted networks / local LLM
+    # backends). Link-local, cloud metadata and the cluster API stay blocked.
     DISABLED = "disabled"
-
-
-class OutboundSSRFParams(NamedTuple):
-    """Translated kwargs for ``validate_outbound_http_url`` on LLM-initiated /
-    admin-endpoint paths (MCP, OAuth, open_url)."""
-
-    allow_private_network: bool
-    block_loopback_and_link_local: bool
-    block_link_local_only: bool
 
 
 def outbound_ssrf_params(level: SSRFProtectionLevel) -> OutboundSSRFParams:
@@ -62,6 +74,88 @@ def outbound_ssrf_params(level: SSRFProtectionLevel) -> OutboundSSRFParams:
         block_loopback_and_link_local=True,
         block_link_local_only=False,
     )
+
+
+_SSRF_HINT_NEVER_ALLOWED = (
+    " Cloud-metadata, cluster-internal, unspecified, and link-local addresses are "
+    "never permitted; use a loopback or private-network address instead."
+)
+_SSRF_HINT_SET_ALLOW_PRIVATE = (
+    " To reach a private-network server, set SSRF Protection to Allow Private "
+    "Network (or Disabled) in the admin Security settings (loopback and "
+    "cloud-metadata stay blocked at Allow Private Network)."
+)
+_SSRF_HINT_SET_DISABLED = (
+    " To reach a loopback server, set SSRF Protection to Disabled in the admin "
+    "Security settings (cloud-metadata stays blocked)."
+)
+
+
+def ssrf_error_hint(url: str, error: Exception) -> str:
+    """Suffix steering the operator to the remedy for a blocked host. A private
+    LAN target is reachable at Allow Private Network (or Disabled); loopback needs
+    Disabled (it hits the app host itself), and so does the name localhost.
+    Link-local/metadata, unspecified, the cluster API and the other always-blocked
+    names are never reachable, so suggest a different address; scheme errors get
+    no hint. Only literal IPs and those names are classified — a hostname is not
+    resolved here."""
+    if "scheme" in str(error).lower():
+        return ""
+    try:
+        host = (urlparse(url).hostname or "").lower()
+    except ValueError:
+        return ""
+    if host.rstrip(".") == "localhost":
+        return _SSRF_HINT_SET_DISABLED
+    if is_always_blocked_hostname(host):
+        return _SSRF_HINT_NEVER_ALLOWED
+    try:
+        ip = unmap_ipv4(ipaddress.ip_address(host))
+    except ValueError:
+        return ""
+    if ip.is_unspecified or ip.is_link_local or is_cluster_api_ip(ip):
+        return _SSRF_HINT_NEVER_ALLOWED
+    # Loopback reaches the app host itself, so it needs the Disabled level; other
+    # private/reserved targets open one notch lower, at Allow Private Network.
+    if ip.is_loopback:
+        return _SSRF_HINT_SET_DISABLED
+    if not ip.is_global:
+        return _SSRF_HINT_SET_ALLOW_PRIVATE
+    return ""
+
+
+def configured_server_ssrf_params(*, allow_loopback: bool) -> OutboundSSRFParams:
+    """Policy for servers an admin configures by URL: custom tools and the base
+    URLs of LLM, embedding, rerank, decision, image generation, voice, tracing
+    and web search providers. Multi-tenant blocks every internal target.
+    Self-hosted allows private hosts, allows loopback when ``allow_loopback``,
+    and always blocks link-local and cloud metadata."""
+    if MULTI_TENANT:
+        return OutboundSSRFParams(
+            allow_private_network=False,
+            block_loopback_and_link_local=True,
+            block_link_local_only=False,
+        )
+    return OutboundSSRFParams(
+        allow_private_network=True,
+        block_loopback_and_link_local=not allow_loopback,
+        block_link_local_only=allow_loopback,
+    )
+
+
+def validate_provider_base_url(url: str | None, *, field: str) -> str | None:
+    """Return the stripped provider base URL, or refuse one that
+    ``configured_server_ssrf_params`` does not allow as a field error. For
+    providers whose SDK cannot take an SSRF-guarded client, so the URL is
+    checked when it is saved and tested."""
+    if not url:
+        return url
+    try:
+        return validate_outbound_http_url(
+            url, **configured_server_ssrf_params(allow_loopback=True)._asdict()
+        )
+    except (SSRFException, ValueError) as e:
+        raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, f"Invalid {field}: {e}")
 
 
 def outbound_allow_private_network(level: SSRFProtectionLevel) -> bool:
@@ -130,7 +224,6 @@ class SecuritySettingsOverrides(BaseModel):
     track_external_idp_expiry: bool | None = Field(
         default=None, json_schema_extra=_tenant_editable()
     )
-    # Relink window for an IdP client change. KV-backed, see KV_BACKED_OVERRIDE_KEYS.
     allow_same_provider_subject_relink: bool | None = Field(
         default=None, json_schema_extra=_tenant_editable()
     )
@@ -150,6 +243,15 @@ class SecuritySettingsOverrides(BaseModel):
     allow_connector_check_findings: bool | None = Field(
         default=None, json_schema_extra=_tenant_editable()
     )
+    # Which audit event categories Onyx writes. Enterprise only. Operator
+    # locked: on multi-tenant the stream goes to Onyx's logs, not the tenant's.
+    audit_event_categories: list[AuditEventCategory] | None = Field(
+        default=None, json_schema_extra=_operator_locked()
+    )
+    # Add user-written query text to activity events. Enterprise only.
+    audit_include_query_text: bool | None = Field(
+        default=None, json_schema_extra=_operator_locked()
+    )
     ssrf_protection_level: SSRFProtectionLevel | None = Field(
         default=None, json_schema_extra=_operator_locked()
     )
@@ -159,7 +261,13 @@ class SecuritySettingsOverrides(BaseModel):
     llm_custom_config_env_injection: bool | None = Field(
         default=None, json_schema_extra=_operator_locked()
     )
+    # The saved list. It applies only while email_domains_restricted is on.
     valid_email_domains: list[str] | None = Field(
+        default=None, json_schema_extra=_operator_locked()
+    )
+    # Unset means on exactly when the list has a domain, which is the rule
+    # from before this switch. KV-backed, so it needs no schema migration.
+    email_domains_restricted: bool | None = Field(
         default=None, json_schema_extra=_operator_locked()
     )
     password_min_length: int | None = Field(
@@ -196,6 +304,13 @@ class SecuritySettingsOverrides(BaseModel):
         default=None, json_schema_extra=_env_pinned()
     )
 
+    @field_validator("audit_event_categories")
+    @classmethod
+    def _dedupe_categories(
+        cls, v: list[AuditEventCategory] | None
+    ) -> list[AuditEventCategory] | None:
+        return None if v is None else list(dict.fromkeys(v))
+
     @field_validator("valid_email_domains")
     @classmethod
     def _normalize_domains(cls, v: list[str] | None) -> list[str] | None:
@@ -204,6 +319,23 @@ class SecuritySettingsOverrides(BaseModel):
         # Mirror env-parse for VALID_EMAIL_DOMAINS exactly. NO dedup — env
         # parser doesn't dedupe and behavior must match byte-for-byte.
         return [d.strip().lower() for d in v if d.strip()]
+
+
+def validation_error_message(error: ValidationError) -> str:
+    """One sentence per problem, for an admin to read. The text of the error
+    itself is for developers: it carries type names and documentation links."""
+    problems: list[str] = []
+    for detail in error.errors():
+        message = str(detail["msg"]).removeprefix("Value error, ")
+        field = ".".join(str(part) for part in detail["loc"])
+        problems.append(f"{field}: {message}" if field else message)
+    return "; ".join(problems)
+
+
+class PasswordLoginHandoffResponse(BaseModel):
+    # Users who have only a password. With password login off, each can sign
+    # in only through SSO with the same email.
+    stranded_user_emails: list[str]
 
 
 def _derive_operator_locked_fields() -> frozenset[str]:
@@ -258,10 +390,17 @@ class SecuritySettings(BaseModel):
     incognito_record_mode: IncognitoRecordMode
     allow_connector_group_restrictions: bool
     allow_connector_check_findings: bool
+    audit_event_categories: tuple[AuditEventCategory, ...]
+    audit_include_query_text: bool
     ssrf_protection_level: SSRFProtectionLevel
     mask_credential_prefix: bool
     llm_custom_config_env_injection: bool
+    # The domains in force: empty while email_domains_restricted is off. Every
+    # sign-in check reads this field.
     valid_email_domains: tuple[str, ...]
+    email_domains_restricted: bool = False
+    # The saved list, kept while the restriction is off. For the admin UI.
+    saved_email_domains: tuple[str, ...] = ()
     password_min_length: int
     password_max_length: int
     password_require_uppercase: bool
@@ -269,7 +408,6 @@ class SecuritySettings(BaseModel):
     password_require_digit: bool
     password_require_special_char: bool
     password_auth_enabled: bool
-    # None disables JWT bearer auth / the corresponding claim check entirely.
     jwt_public_key_url: str | None
     jwt_expected_audience: str | None
     jwt_expected_issuer: str | None

@@ -1,14 +1,22 @@
 import codecs
 import json
 import re
-import string
+from collections.abc import Iterable, Iterator
+from typing import Any
 from urllib.parse import quote
 
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger(__name__)
 
-# Mapping of curly/smart quotes to straight quotes
+
+def unique_stripped(values: Iterable[str]) -> list[str]:
+    """Each value stripped, without empty and repeated values, in first order."""
+    return list(
+        dict.fromkeys(stripped for value in values if (stripped := value.strip()))
+    )
+
+
 CURLY_TO_STRAIGHT_QUOTES: dict[str, str] = {
     "\u2019": "'",  # Right single quotation mark
     "\u2018": "'",  # Left single quotation mark
@@ -16,7 +24,6 @@ CURLY_TO_STRAIGHT_QUOTES: dict[str, str] = {
     "\u201d": '"',  # Right double quotation mark
 }
 
-# Zero-width characters that should typically be removed during text normalization
 ZERO_WIDTH_CHARS: set[str] = {
     "\u200b",  # Zero-width space
     "\u200c",  # Zero-width non-joiner
@@ -61,6 +68,10 @@ _INITIAL_FILTER = re.compile(
     flags=re.UNICODE,
 )
 
+_CONTROL_CHAR_DELETIONS: dict[int, None] = {
+    code: None for code in range(ord(" ")) if chr(code) not in "\n\t"
+}
+
 # Regex to match invalid Unicode characters that cause UTF-8 encoding errors:
 # - \x00-\x08: Control characters (except tab \x09)
 # - \x0b-\x0c: Vertical tab and form feed
@@ -90,41 +101,17 @@ def has_unescaped_quote(s: str) -> bool:
     return bool(re.search(pattern, s))
 
 
-def escape_newlines(s: str) -> str:
-    return re.sub(r"(?<!\\)\n", "\\\\n", s)
+def escape_control_chars(s: str) -> str:
+    """Escape newlines and other non-printable characters, so text from a
+    request cannot start a new log line or change the terminal."""
+    return "".join(
+        ch if ch.isprintable() else ch.encode("unicode_escape").decode("ascii")
+        for ch in s
+    )
 
 
 def replace_whitespaces_w_space(s: str) -> str:
     return re.sub(r"\s", " ", s)
-
-
-# Function to remove punctuation from a string
-def remove_punctuation(s: str) -> str:
-    return s.translate(str.maketrans("", "", string.punctuation))
-
-
-def escape_quotes(original_json_str: str) -> str:
-    result = []
-    in_string = False
-    for i, char in enumerate(original_json_str):
-        if char == '"':
-            if not in_string:
-                in_string = True
-                result.append(char)
-            else:
-                next_char = (
-                    original_json_str[i + 1] if i + 1 < len(original_json_str) else None
-                )
-                if result and result[-1] == "\\":
-                    result.append(char)
-                elif next_char not in [",", ":", "}", "\n"]:
-                    result.append("\\" + char)
-                else:
-                    result.append(char)
-                    in_string = False
-        else:
-            result.append(char)
-    return "".join(result)
 
 
 _BRACE_RE = re.compile(r"[{}]")
@@ -149,24 +136,14 @@ def _balanced_brace_spans(text: str) -> list[tuple[int, int]]:
     return spans
 
 
-def find_all_json_objects(text: str) -> list[dict]:
-    """Find all JSON objects in text using balanced brace matching.
+def iter_json_objects_with_spans(
+    text: str,
+) -> Iterator[tuple[int, int, dict[str, Any]]]:
+    """Yield decoded objects with source bounds, including nested candidates.
 
     Each balanced '{...}' substring (counting braces only) is validated as JSON.
-    This includes nested JSON objects within other objects. Runs in time linear
-    in the text length.
-
-    Use case: Parsing LLM output that may contain multiple JSON objects, or when
-    the LLM/serving layer outputs function calls in non-standard formats
-    (e.g. OpenAI's function.open_url style).
-
-    Args:
-        text: The text to search for JSON objects.
-
-    Returns:
-        A list of all successfully parsed JSON objects (dicts only).
+    Runs in time linear in the text length.
     """
-    json_objects: list[dict] = []
     group_end = -1
     budget = 0
 
@@ -185,9 +162,7 @@ def find_all_json_objects(text: str) -> list[dict]:
         except (json.JSONDecodeError, RecursionError):
             continue
         if isinstance(parsed, dict):
-            json_objects.append(parsed)
-
-    return json_objects
+            yield start, end, parsed
 
 
 def _find_fenced_json_span(content: str) -> tuple[int, int] | None:
@@ -282,17 +257,6 @@ def parse_bracketed_list(content: str | None) -> list[str] | None:
     return [item for item in items if item]
 
 
-def clean_model_quote(quote: str, trim_length: int) -> str:
-    quote_clean = quote.strip()
-    if quote_clean[0] == '"':
-        quote_clean = quote_clean[1:]
-    if quote_clean[-1] == '"':
-        quote_clean = quote_clean[:-1]
-    if trim_length > 0:
-        quote_clean = quote_clean[:trim_length]
-    return quote_clean
-
-
 def shared_precompare_cleanup(text: str) -> str:
     """LLMs models sometime restructure whitespaces or edits special characters to fit a more likely
     distribution of characters found in its training data, but this hurts exact quote matching
@@ -310,13 +274,9 @@ def shared_precompare_cleanup(text: str) -> str:
 
 
 def clean_text(text: str) -> str:
-    # Remove specific Unicode ranges that might cause issues
     cleaned = _INITIAL_FILTER.sub("", text)
 
-    # Remove any control characters except for newline and tab
-    cleaned = "".join(ch for ch in cleaned if ch >= " " or ch in "\n\t")
-
-    return cleaned
+    return cleaned.translate(_CONTROL_CHAR_DELETIONS)
 
 
 def is_valid_email(text: str) -> bool:
@@ -327,10 +287,6 @@ def is_valid_email(text: str) -> bool:
         return True
     else:
         return False
-
-
-def count_punctuation(text: str) -> int:
-    return sum(1 for char in text if char in string.punctuation)
 
 
 def remove_markdown_image_references(text: str) -> str:

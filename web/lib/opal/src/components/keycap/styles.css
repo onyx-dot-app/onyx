@@ -1,0 +1,68 @@
+@reference "#reference.css";
+
+/* A key: one text line tall, so a hint row keeps the height of its text and
+   the cap centres on the label beside it. It reads as a physical key: a face
+   lit from above, its side as a hard shadow under it, and a soft shadow
+   below. */
+.opal-keycap {
+  @apply inline-flex shrink-0 items-center justify-center;
+  height: 1.125rem;
+  min-width: 1.125rem;
+  padding-inline: 0.3125rem;
+  border-radius: 0.3125rem;
+  color: var(--text-02);
+  border: 1px solid var(--border-02);
+  background-image: linear-gradient(
+    to bottom,
+    var(--background-neutral-00) 0%,
+    var(--background-tint-01) 100%
+  );
+  /* The key's side is a hard shadow under its face, so the face keeps an
+     even 1px border and the glyph its centre. */
+  box-shadow:
+    inset 0 1px 0 var(--background-neutral-00),
+    0 1.5px 0 var(--border-03),
+    0 2px 3px rgb(0 0 0 / 0.1);
+  /* A disabled key fades to its muted colours rather than jumping. */
+  transition:
+    color var(--duration-interactive) ease-in-out,
+    border-color var(--duration-interactive) ease-in-out,
+    box-shadow var(--duration-interactive) ease-in-out;
+}
+
+.opal-keycap[data-disabled] {
+  color: var(--text-01);
+  border-color: var(--border-01);
+  box-shadow:
+    inset 0 1px 0 var(--background-neutral-00),
+    0 1.5px 0 var(--border-01),
+    0 2px 3px rgb(0 0 0 / 0.04);
+}
+
+.opal-key-hints {
+  @apply flex flex-row items-center shrink-0 whitespace-nowrap;
+  gap: 0.375rem;
+}
+
+.opal-key-hint {
+  @apply inline-flex flex-row items-center;
+  gap: 0.25rem;
+  color: var(--text-02);
+  transition: color var(--duration-interactive) ease-in-out;
+}
+
+.opal-key-hint[data-disabled] {
+  color: var(--text-01);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .opal-keycap,
+  .opal-key-hint {
+    transition: none;
+  }
+}
+
+.opal-key-hint-keys {
+  @apply inline-flex flex-row items-center;
+  gap: 0.125rem;
+}

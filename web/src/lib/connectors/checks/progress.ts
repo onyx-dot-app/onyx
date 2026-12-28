@@ -49,7 +49,6 @@ export function checksProgress(
     error: counts.failed,
     warning: counts.incomplete + counts.indeterminate,
     neutral: counts.skipped,
-    // A stopped check has not run.
     rest: counts.running + counts.pending + counts.waiting + counts.stopped,
   };
   const counted: number =

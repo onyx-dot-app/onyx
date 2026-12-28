@@ -27,8 +27,6 @@ logger = setup_logger()
 _SET_KEY = "active_tenants"
 
 
-# --- Prometheus metrics ---
-
 _active_set_size = Gauge(
     "onyx_tenant_work_gating_active_set_size",
     "Current cardinality of the active_tenants sorted set (updated once per "

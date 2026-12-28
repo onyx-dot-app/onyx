@@ -1,57 +1,80 @@
 import re
+from collections.abc import Mapping, Sequence
 
-from onyx.chat.citation_processor import CitationMapping, DynamicCitationProcessor
-from onyx.chat.models import ContextFileMetadata
+from onyx.agents.models import InputMessageMetadata, InputSource
+from onyx.chat.citation_processor import CitationMapping
+from onyx.chat.models import ChatMessageMetadata, ReceivedAgentInputs
+from onyx.chat.research_models import ResearchMessageMetadata
+from onyx.chat.tool_results import tool_result_sources
 from onyx.configs.constants import DocumentSource
-from onyx.context.search.models import SearchDoc, SearchDocsResponse
-from onyx.tools.constants import CITEABLE_TOOLS_NAMES
-from onyx.tools.models import ToolResponse
+from onyx.context.search.models import SearchDoc
+from onyx.file_store.models import ContextFileMetadata
+from onyx.llm.models import Message, ToolResultMessage, UserMessage
+from onyx.tools.constants import (
+    INTERNAL_SEARCH_TOOL_NAME,
+    POSTGRES_TOOL_NAME,
+    WEB_SEARCH_TOOL_NAME,
+)
+from onyx.tools.tool_implementations.open_url.open_url_tool import OPEN_URL_TOOL_NAMES
+
+CITEABLE_TOOLS_NAMES = (
+    frozenset({INTERNAL_SEARCH_TOOL_NAME, WEB_SEARCH_TOOL_NAME, POSTGRES_TOOL_NAME})
+    | OPEN_URL_TOOL_NAMES
+)
 
 
-def update_citation_processor_from_tool_response(
-    tool_response: ToolResponse,
-    citation_processor: DynamicCitationProcessor,
-) -> None:
-    """Update citation processor if this was a citeable tool with a SearchDocsResponse.
+def message_citation_sources(message: Message) -> CitationMapping:
+    """Read citation numbers shared by chat answers, tool results, and research reports."""
+    metadata = message.metadata
+    if isinstance(metadata, InputMessageMetadata):
+        metadata = metadata.content_metadata
+    if isinstance(metadata, (ChatMessageMetadata, ResearchMessageMetadata)):
+        return metadata.sources
+    if not isinstance(message, ToolResultMessage):
+        return {}
+    sources = tool_result_sources(message.details)
+    return dict(sources.citations) if sources is not None else {}
 
-    Checks if the tool call is citeable and if the response contains a SearchDocsResponse,
-    then creates a mapping from citation numbers to SearchDoc objects and updates the
-    citation processor.
 
-    Args:
-        tool_response: The response from the tool execution (must have tool_call set)
-        citation_processor: The DynamicCitationProcessor to update
+def remap_received_citations(
+    messages: Sequence[UserMessage], sources: CitationMapping
+) -> ReceivedAgentInputs:
+    """Renumber incoming agent citations into this conversation's numbers.
+
+    Returns the rewritten messages and the numbers they add to `sources`.
     """
-    # Early return if tool_call is not set
-    if tool_response.tool_call is None:
-        return
+    inputs: list[UserMessage] = []
+    merged = sources
+    for message in messages:
+        if not isinstance(message.metadata, InputMessageMetadata) or (
+            message.metadata.source != InputSource.AGENT_RESULT
+        ):
+            inputs.append(message)
+            continue
+        incoming = message_citation_sources(message)
+        cited = extract_citation_order_from_text(message.text)
+        text, merged = collapse_citations(
+            message.text,
+            merged,
+            {number: incoming[number] for number in cited if number in incoming},
+        )
+        inputs.append(message.model_copy(update={"content": text}))
+    return ReceivedAgentInputs(
+        messages=inputs,
+        new_citations={
+            number: document
+            for number, document in merged.items()
+            if number not in sources
+        },
+    )
 
-    # Update citation processor if this was a search tool
-    if tool_response.tool_call.tool_name in CITEABLE_TOOLS_NAMES:
-        # Check if the rich_response is a SearchDocsResponse
-        if isinstance(tool_response.rich_response, SearchDocsResponse):
-            search_response = tool_response.rich_response
 
-            # Create mapping from citation number to SearchDoc
-            citation_to_doc: CitationMapping = {}
-            for (
-                citation_num,
-                doc_id,
-            ) in search_response.citation_mapping.items():
-                # Find the SearchDoc with this doc_id
-                matching_doc = next(
-                    (
-                        doc
-                        for doc in search_response.search_docs
-                        if doc.document_id == doc_id
-                    ),
-                    None,
-                )
-                if matching_doc:
-                    citation_to_doc[citation_num] = matching_doc
-
-            # Update the citation processor
-            citation_processor.update_citation_mapping(citation_to_doc)
+def result_cites_documents(result: ToolResultMessage) -> bool:
+    """Whether the model can cite documents from this result."""
+    if result.tool_name in CITEABLE_TOOLS_NAMES:
+        return True
+    sources = tool_result_sources(result.details)
+    return sources is not None and bool(sources.citations)
 
 
 def extract_citation_order_from_text(text: str) -> list[int]:
@@ -66,9 +89,6 @@ def extract_citation_order_from_text(text: str) -> list[int]:
     Returns:
         List of citation numbers in order of first appearance (no duplicates)
     """
-    # Same pattern used in collapse_citations and DynamicCitationProcessor
-    # Group 2 captures the number in double bracket format: [[1]], 【【1】】
-    # Group 4 captures the numbers in single bracket format: [1], [1, 2]
     citation_pattern = re.compile(
         r"([\[【［]{2}(\d+)[\]】］]{2})|([\[【［]([\d]+(?: *, *\d+)*)[\]】］])"
     )
@@ -76,7 +96,6 @@ def extract_citation_order_from_text(text: str) -> list[int]:
     order: list[int] = []
 
     for match in citation_pattern.finditer(text):
-        # Group 2 is for double bracket single number, group 4 is for single bracket
         if match.group(2):
             nums_str = match.group(2)
         elif match.group(4):
@@ -124,32 +143,25 @@ def collapse_citations(
         - combined_mapping: All values from existing_citation_mapping plus the new
           mappings with their (possibly renumbered) keys
     """
-    # Build a reverse lookup: document_id -> existing citation number
     doc_id_to_existing_citation: dict[str, int] = {
         doc.document_id: citation_num
         for citation_num, doc in existing_citation_mapping.items()
     }
 
-    # Determine the next available citation number
     if existing_citation_mapping:
         next_citation_num = max(existing_citation_mapping.keys()) + 1
     else:
         next_citation_num = 1
 
-    # Build the mapping from old citation numbers (in new_citation_mapping) to new numbers
     old_to_new: dict[int, int] = {}
     additional_mappings: CitationMapping = {}
 
     for old_num, search_doc in new_citation_mapping.items():
         doc_id = search_doc.document_id
 
-        # Check if this document already exists in existing citations
         if doc_id in doc_id_to_existing_citation:
-            # Use the existing citation number
             old_to_new[old_num] = doc_id_to_existing_citation[doc_id]
         else:
-            # Check if we've already assigned a new number to this document
-            # (handles case where same doc appears with different old numbers)
             existing_new_num = None
             for mapped_old, mapped_new in old_to_new.items():
                 if (
@@ -162,7 +174,6 @@ def collapse_citations(
             if existing_new_num is not None:
                 old_to_new[old_num] = existing_new_num
             else:
-                # Assign the next available number
                 old_to_new[old_num] = next_citation_num
                 additional_mappings[next_citation_num] = search_doc
                 next_citation_num += 1
@@ -177,7 +188,6 @@ def collapse_citations(
         """Replace citation numbers in a match with their new collapsed values."""
         citation_str = match.group()
 
-        # Determine bracket style
         if citation_str.startswith(("[[", "【【", "［［")):
             open_bracket = citation_str[:2]
             close_bracket = citation_str[-2:]
@@ -187,7 +197,6 @@ def collapse_citations(
             close_bracket = citation_str[-1]
             content = citation_str[1:-1]
 
-        # Parse and replace citation numbers
         new_nums = []
         for num_str in content.split(","):
             num_str = num_str.strip()
@@ -204,14 +213,11 @@ def collapse_citations(
             except ValueError:
                 new_nums.append(num_str)
 
-        # Reconstruct the citation with original bracket style
         new_content = ", ".join(new_nums)
         return f"{open_bracket}{new_content}{close_bracket}"
 
-    # Replace all citations in the text
     updated_text = citation_pattern.sub(replace_citation, answer_text)
 
-    # Build the combined mapping
     combined_mapping: CitationMapping = dict(existing_citation_mapping)
     combined_mapping.update(additional_mappings)
 
@@ -220,23 +226,21 @@ def collapse_citations(
 
 def build_context_file_citation_mapping(
     file_metadata: list[ContextFileMetadata],
-    starting_citation_num: int = 1,
+    existing_citations: Mapping[int, SearchDoc],
 ) -> dict[int, SearchDoc]:
-    """Build citation mapping for context files.
-
-    Converts context file metadata into SearchDoc objects that can be cited.
-    Citation numbers start from the provided starting number.
-
-    Args:
-        file_metadata: List of context file metadata
-        starting_citation_num: Starting citation number (default: 1)
-
-    Returns:
-        Dictionary mapping citation numbers to SearchDoc objects
-    """
+    """Reuse file citations from history and allocate unused numbers for new files."""
     citation_mapping: dict[int, SearchDoc] = {}
+    numbers_by_id = {
+        doc.document_id: number for number, doc in existing_citations.items()
+    }
+    next_number = max(existing_citations, default=0) + 1
 
-    for idx, file_meta in enumerate(file_metadata, start=starting_citation_num):
+    for file_meta in file_metadata:
+        number = numbers_by_id.get(file_meta.file_id)
+        if number is None:
+            number = next_number
+            numbers_by_id[file_meta.file_id] = number
+            next_number += 1
         search_doc = SearchDoc(
             document_id=file_meta.file_id,
             chunk_ind=0,
@@ -250,6 +254,6 @@ def build_context_file_citation_mapping(
             score=0.0,
             match_highlights=[file_meta.file_content],
         )
-        citation_mapping[idx] = search_doc
+        citation_mapping[number] = search_doc
 
     return citation_mapping

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import {
   createColumnHelper,
+  type Cell,
   type ColumnDef,
   type CellContext,
 } from "@tanstack/react-table";
@@ -20,10 +21,6 @@ import type {
 } from "@opal/components/table/types";
 import type { TableSize } from "@opal/components/table/TableSizeContext";
 
-// ---------------------------------------------------------------------------
-// Resolve a `TableColumn` literal into the TanStack-backed internal column
-// ---------------------------------------------------------------------------
-
 function resolveQualifier<TData>(
   col: TableQualifierColumn<TData>
 ): OnyxQualifierColumn<TData> {
@@ -32,7 +29,6 @@ function resolveQualifier<TData>(
     enableResizing: false,
     enableSorting: false,
     enableHiding: false,
-    // Table renders the qualifier cell from this column's config.
     cell: () => null,
   });
 
@@ -45,6 +41,8 @@ function resolveQualifier<TData>(
     getContent: col.icon,
     getImageSrc: col.imageSrc,
     getImageAlt: col.imageAlt,
+    getSelectLabel: col.selectLabel,
+    getSelectDisabledReason: col.selectDisabledReason,
     background: col.background,
     avatar: col.avatar,
   };
@@ -60,6 +58,7 @@ function resolveData<TData>(
     hideable = true,
     sortIcon,
     weight = 20,
+    minWidth = Math.max(title.length * 8 + 40, 80),
     alignment,
     truncate,
   } = col;
@@ -78,7 +77,7 @@ function resolveData<TData>(
   const cell = col.cell as
     | ((value: CellValue, row: TData) => ReactNode)
     | undefined;
-  const renderCell = cell
+  const cellRenderer = cell
     ? (info: CellContext<TData, CellValue>) =>
         cell(info.getValue(), info.row.original)
     : undefined;
@@ -90,7 +89,7 @@ function resolveData<TData>(
     def = helper.accessor(col.value, {
       ...options,
       id,
-      ...(renderCell && { cell: renderCell }),
+      ...(cellRenderer && { cell: cellRenderer }),
     });
   } else {
     id = col.id ?? col.field;
@@ -99,7 +98,7 @@ function resolveData<TData>(
       id,
       // Left out, TanStack renders the value as text; an explicit
       // undefined would override that default and draw nothing.
-      ...(renderCell && { cell: renderCell }),
+      ...(cellRenderer && { cell: cellRenderer }),
     }) as ColumnDef<TData, any>;
   }
 
@@ -107,7 +106,7 @@ function resolveData<TData>(
     kind: "data",
     id,
     def,
-    width: { weight, minWidth: Math.max(title.length * 8 + 40, 80) },
+    width: { weight, minWidth },
     icon: sortIcon,
     alignment,
     truncate,
@@ -132,11 +131,10 @@ function resolveDisplay<TData>(
     def,
     width: col.width,
     alignment: col.alignment,
+    truncate: col.truncate,
   };
 }
 
-// Icon button sizes: "md" button = 28px, "sm" button = 24px.
-// px-1 on .tbl-actions = 4px each side = 8px total.
 const ACTION_BUTTON_MD = 28;
 const ACTION_BUTTON_SM = 24;
 const ACTIONS_PADDING = 8;
@@ -150,7 +148,6 @@ function resolveActions<TData>(
     enableHiding: false,
     enableSorting: false,
     enableResizing: false,
-    // Table renders the header's popovers from this column's config.
     header: () => null,
     cell: cell
       ? (info: CellContext<TData, unknown>) => cell(info.row.original)
@@ -191,4 +188,13 @@ export function resolveColumn<TData>(
     case "actions":
       return resolveActions(col);
   }
+}
+
+/** The content of a body cell. The cell functions of these columns are
+ * render functions that the table makes again on each render, so they are
+ * called, not mounted as components: as components, each render would
+ * remount every cell and lose its focus and state. */
+export function renderCell<TData>(cell: Cell<TData, unknown>): ReactNode {
+  const render = cell.column.columnDef.cell;
+  return typeof render === "function" ? render(cell.getContext()) : render;
 }

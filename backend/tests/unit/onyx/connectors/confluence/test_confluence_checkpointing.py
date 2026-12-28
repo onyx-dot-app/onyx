@@ -51,7 +51,6 @@ def space_key() -> str:
 @pytest.fixture
 def mock_confluence_client() -> _OnyxConfluence:
     """Create a mock Confluence client with proper typing"""
-    # Server mode just Also updates the start value
     return _OnyxConfluence(
         is_cloud=False, url="test", credentials_provider=MagicMock(), timeout=None
     )
@@ -73,7 +72,6 @@ def confluence_connector(
         timezone_offset=0.0,
         batch_size=2,
     )
-    # Initialize the client directly
     connector._source_operations = gateway_with_client(mock_confluence_client)
     with patch("onyx.connectors.confluence.connector._SLIM_DOC_BATCH_SIZE", 2):
         yield connector
@@ -113,7 +111,6 @@ def test_get_cql_query_with_space(confluence_connector: ConfluenceConnector) -> 
 
     query = confluence_connector._construct_page_cql_query(start, end)
 
-    # Check that the space part and time part are both in the query
     assert f"space='{confluence_connector.space}'" in query
     assert "lastmodified >= '2023-01-01 00:00'" in query
     assert "lastmodified <= '2023-01-02 00:00'" in query
@@ -141,7 +138,6 @@ def test_load_from_checkpoint_happy_path(
     create_mock_page: Callable[..., dict[str, Any]],
 ) -> None:
     """Test loading from checkpoint - happy path"""
-    # Set up mocked pages
     first_updated = datetime(2023, 1, 1, 12, 0, tzinfo=timezone.utc)
     last_updated = datetime(2023, 1, 3, 12, 0, tzinfo=timezone.utc)
     mock_page1 = create_mock_page(
@@ -154,7 +150,6 @@ def test_load_from_checkpoint_happy_path(
         id="3", title="Page 3", updated=last_updated.isoformat()
     )
 
-    # Mock paginated_cql_retrieval to return our mock pages
     confluence_client = confluence_connector.source_operations._client()
 
     # Mock space retrieval for hierarchy nodes (called at start of first batch)
@@ -172,27 +167,22 @@ def test_load_from_checkpoint_happy_path(
                 "_links": {"next": "rest/api/content/search?cql=type=page&start=2"},
             }
         ),
-        # links and attachemnts responses
         MagicMock(json=lambda: {"results": []}),
         MagicMock(json=lambda: {"results": []}),
         MagicMock(json=lambda: {"results": []}),
         MagicMock(json=lambda: {"results": []}),
-        # next actual page response
         MagicMock(json=lambda: {"results": [mock_page3]}),
-        # more links and attachment responses
         MagicMock(json=lambda: {"results": []}),
         MagicMock(json=lambda: {"results": []}),
         MagicMock(json=lambda: {"results": []}),
         MagicMock(json=lambda: {"results": []}),
     ]
 
-    # Call load_from_checkpoint
     end_time = time.time()
     outputs = load_everything_from_checkpoint_connector(
         confluence_connector, 0, end_time
     )
 
-    # Check that the documents were returned (hierarchy nodes are filtered out by the test utility)
     assert len(outputs) == 2
 
     checkpoint_output1 = outputs[0]
@@ -220,11 +210,9 @@ def test_load_from_checkpoint_with_page_processing_error(
     create_mock_page: Callable[..., dict[str, Any]],
 ) -> None:
     """Test loading from checkpoint with a mix of successful and failed page processing"""
-    # Set up mocked pages
     mock_page1 = create_mock_page(id="1", title="Page 1")
     mock_page2 = create_mock_page(id="2", title="Page 2")
 
-    # Mock paginated_cql_retrieval to return our mock pages
     confluence_client = confluence_connector.source_operations._client()
 
     # Mock space retrieval for hierarchy nodes (called at start of first batch)
@@ -242,13 +230,9 @@ def test_load_from_checkpoint_with_page_processing_error(
                 "_links": {"next": "rest/api/content/search?cql=type=page&start=2"},
             }
         ),
-        # Comments for page 1
         MagicMock(json=lambda: {"results": []}),
-        # Attachments for page 1
         MagicMock(json=lambda: {"results": []}),
-        # Comments for page 2
         MagicMock(json=lambda: {"results": []}),
-        # Attachments for page 2
         MagicMock(json=lambda: {"results": []}),
         # Second page response (empty)
         MagicMock(
@@ -259,7 +243,6 @@ def test_load_from_checkpoint_with_page_processing_error(
         ),
     ]
 
-    # Mock _convert_page_to_document to fail for the second page
     def mock_convert_side_effect(page: dict[str, Any]) -> Document | ConnectorFailure:
         if page["id"] == "1":
             return Document(
@@ -283,13 +266,11 @@ def test_load_from_checkpoint_with_page_processing_error(
         "onyx.connectors.confluence.connector.ConfluenceConnector._convert_page_to_document",
         side_effect=mock_convert_side_effect,
     ):
-        # Call load_from_checkpoint
         end_time = time.time()
         outputs = load_everything_from_checkpoint_connector(
             confluence_connector, 0, end_time
         )
 
-        # Hierarchy nodes are filtered out by test utility
         assert len(outputs) == 1
         checkpoint_output = outputs[0]
         assert len(checkpoint_output.items) == 2
@@ -301,7 +282,6 @@ def test_load_from_checkpoint_with_page_processing_error(
             == f"{confluence_connector.wiki_base}/spaces/TEST/pages/1"
         )
 
-        # Second item should be a failure
         assert isinstance(checkpoint_output.items[1], ConnectorFailure)
         assert (
             "Failed to process Confluence page"
@@ -314,14 +294,11 @@ def test_retrieve_all_slim_docs_perm_sync(
     create_mock_page: Callable[..., dict[str, Any]],
 ) -> None:
     """Test retrieving all slim documents including hierarchy nodes"""
-    # Set up mocked pages
     mock_page1 = create_mock_page(id="1")
     mock_page2 = create_mock_page(id="2")
 
-    # Mock paginated_cql_retrieval to return our mock pages
     confluence_client = confluence_connector.source_operations._client()
 
-    # Mock space retrieval for hierarchy nodes
     confluence_client.retrieve_confluence_spaces = MagicMock(
         return_value=iter([{"key": "TEST", "name": "Test Space"}])
     )
@@ -336,21 +313,15 @@ def test_retrieve_all_slim_docs_perm_sync(
                 "_links": {"next": "rest/api/content/search?cql=type=page&start=2"},
             }
         ),
-        # attachments for page 1
         MagicMock(json=lambda: {"results": []}),
-        # attachments for page 2
         MagicMock(json=lambda: {"results": []}),
         # next page of CQL results (empty)
         MagicMock(json=lambda: {"results": []}),
     ]
 
-    # Call retrieve_all_slim_docs_perm_sync
     batches = list(confluence_connector.retrieve_all_slim_docs_perm_sync(0, 100))
     assert get_mock.call_count == 4
 
-    # With batch size of 2, we get:
-    # Batch 1: [HierarchyNode(space), SlimDocument(page1)]
-    # Batch 2: [SlimDocument(page2)]
     assert len(batches) == 2
 
     assert len(batches[0]) == 2
@@ -428,7 +399,6 @@ def test_checkpoint_progress(
 ) -> None:
     """Test that the checkpoint's last_updated field is properly updated after processing pages
     and that processed document IDs are stored to avoid reprocessing."""
-    # Set up mocked pages with different timestamps
     earlier_timestamp = datetime(2023, 1, 1, 12, 0, tzinfo=timezone.utc)
     later_timestamp = datetime(2023, 1, 2, 12, 0, tzinfo=timezone.utc)
     latest_timestamp = datetime(2024, 1, 2, 12, 0, tzinfo=timezone.utc)
@@ -442,7 +412,6 @@ def test_checkpoint_progress(
         id="3", title="Page 3", updated=latest_timestamp.isoformat()
     )
 
-    # Mock paginated_cql_retrieval to return our mock pages
     confluence_client = confluence_connector.source_operations._client()
 
     # Mock space retrieval for hierarchy nodes (called at start of first batch)
@@ -473,7 +442,6 @@ def test_checkpoint_progress(
         confluence_connector, 0, end_time
     )
 
-    # Hierarchy nodes are filtered out by test utility
     first_checkpoint = outputs[0].next_checkpoint
 
     assert (

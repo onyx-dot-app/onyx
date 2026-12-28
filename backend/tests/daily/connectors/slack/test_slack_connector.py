@@ -64,27 +64,22 @@ def test_indexing_channels_with_message_count(
     docs = result.documents
     hierarchy_nodes = result.hierarchy_nodes
 
-    # Verify messages
     actual_messages = set(to_text_sections(to_sections(docs)))
     assert expected_messages == actual_messages
 
-    # Verify hierarchy nodes exist
     assert len(hierarchy_nodes) > 0, "Expected at least one hierarchy node (channel)"
 
-    # Verify all hierarchy nodes are channels with correct structure
     for node in hierarchy_nodes:
         assert node.node_type == HierarchyNodeType.CHANNEL
         assert node.raw_parent_id is None  # Direct child of SOURCE
         assert node.raw_node_id  # Channel ID must be present
         assert node.display_name.startswith("#")  # e.g. "#general"
 
-    # Verify the expected channel appears in the hierarchy nodes
     channel_display_names = {node.display_name for node in hierarchy_nodes}
     assert f"#{expected_channel_name}" in channel_display_names, (
         f"Expected channel '#{expected_channel_name}' not found in hierarchy nodes. Found: {channel_display_names}"
     )
 
-    # Verify documents reference their parent channel
     channel_ids = {node.raw_node_id for node in hierarchy_nodes}
     for doc in docs:
         assert doc.parent_hierarchy_raw_node_id is not None, (
@@ -100,9 +95,7 @@ def test_indexing_channels_with_message_count(
 @pytest.mark.parametrize(
     "slack_connector",
     [
-        # w/o hashtag
         "doesnt-exist",
-        # w/ hashtag
         "#doesnt-exist",
     ],
     indirect=True,

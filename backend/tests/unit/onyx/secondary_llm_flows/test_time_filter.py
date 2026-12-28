@@ -4,7 +4,12 @@ from datetime import datetime, timezone
 from unittest.mock import MagicMock
 
 from onyx.configs.constants import MessageType
-from onyx.context.search.models import BaseFilters, TimeRange
+from onyx.context.search.models import (
+    BaseFilters,
+    DocumentTimeField,
+    TimeFilter,
+    TimeRange,
+)
 from onyx.llm.interfaces import GenerationContext
 from onyx.llm.models import (
     AssistantMessage,
@@ -13,8 +18,6 @@ from onyx.llm.models import (
     UserMessage,
 )
 from onyx.secondary_llm_flows.time_filter import (
-    DocumentTimeField,
-    TimeFilter,
     _parse_time_decision,
     decide_time_filter,
 )
@@ -42,9 +45,6 @@ def _run_decision(
     llm.invoke.side_effect = fake_invoke
     tf = decide_time_filter(history, llm)
     return tf, captured.get("prompt", [])
-
-
-# ---- _parse_time_decision (pure parsing, no LLM) ----
 
 
 def test_no_bounds_pair_is_no_filter() -> None:
@@ -152,9 +152,6 @@ def test_today_window_keeps_its_start() -> None:
     assert tf.end is None
 
 
-# ---- TimeFilter.apply_to (intersection with explicit filters) ----
-
-
 def test_apply_to_sets_range_on_empty_filters() -> None:
     tf = _parse_time_decision("created (2025-01-01, 2025-01-31)")
     assert tf is not None
@@ -201,9 +198,6 @@ def test_apply_to_narrows_an_explicit_range() -> None:
     assert filters.updated_at_range is not None
     assert filters.updated_at_range.start == datetime(2025, 3, 1, tzinfo=timezone.utc)
     assert filters.updated_at_range.end is not None
-
-
-# ---- decide_time_filter (prompt construction + LLM stub) ----
 
 
 def test_prompt_is_single_user_message_and_excludes_assistant_turns() -> None:

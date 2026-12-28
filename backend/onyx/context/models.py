@@ -1,0 +1,58 @@
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from onyx.db.enums import SupportedLanguage
+
+
+class UserInfo(BaseModel):
+    name: str | None = None
+    full_name: str | None = None
+    role: str | None = None
+    email: str | None = None
+    organization_profile: dict[str, str] = Field(default_factory=dict)
+    placeholder_values: dict[str, str] = Field(default_factory=dict)
+    language: SupportedLanguage | None = None
+
+
+class UserMemoryContext(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    user_id: UUID | None = None
+    user_info: UserInfo
+    user_preferences: str | None = None
+    # MEMORY.md ("" when empty; None when memories are off), and the paths of
+    # the user's other memory files.
+    memory_index: str | None = None
+    memory_files: tuple[str, ...] = ()
+
+    def without_memories(self) -> "UserMemoryContext":
+        """Return a copy with memories cleared but user info/preferences intact."""
+        return UserMemoryContext(
+            user_id=self.user_id,
+            user_info=self.user_info,
+            user_preferences=self.user_preferences,
+        )
+
+    def as_formatted_list(self) -> list[str]:
+        """Returns combined list of user info, preferences, and memories."""
+        result = []
+        if self.user_info.name:
+            result.append(f"User's name: {self.user_info.name}")
+        if self.user_info.full_name and self.user_info.full_name != self.user_info.name:
+            result.append(f"User's full name: {self.user_info.full_name}")
+        if self.user_info.role:
+            result.append(f"User's role: {self.user_info.role}")
+        if self.user_info.email:
+            result.append(f"User's email: {self.user_info.email}")
+        for label, value in self.user_info.organization_profile.items():
+            result.append(f"User's {label.lower()}: {value}")
+        if self.user_preferences:
+            result.append(f"User preferences: {self.user_preferences}")
+        if self.memory_index:
+            result.extend(
+                line.removeprefix("- ")
+                for line in self.memory_index.splitlines()
+                if line.startswith("- ")
+            )
+        return result

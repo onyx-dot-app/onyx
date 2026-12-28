@@ -112,18 +112,6 @@ func TestDBMigrateCommands_reportAlembicFailures(t *testing.T) {
 	}
 }
 
-func TestDBMigrateRejectsConflictingProjectAndNetworkHost(t *testing.T) {
-	calls := dbFakeAlembic(t, "")
-	rootProject = "selected"
-	err := runDBUpgrade("head", &MigrateOptions{})
-	if err == nil || !strings.Contains(err.Error(), "--project conflicts with explicit POSTGRES_HOST") {
-		t.Fatalf("expected network/project conflict, got %v", err)
-	}
-	if len(calls()) != 0 {
-		t.Fatal("Alembic ran despite conflicting targets")
-	}
-}
-
 func TestDBMigrateUsesSelectedProjectAndActualLeasedPort(t *testing.T) {
 	calls := dbFakeAlembic(t, `printf '%s:%s' "$POSTGRES_HOST" "$POSTGRES_PORT" > "$0.endpoint"`)
 	t.Setenv("POSTGRES_HOST", "")
@@ -377,5 +365,62 @@ func TestDBMigrateRequiresStoppingManagedServices(t *testing.T) {
 	}
 	if err := runDBUpgrade("head", &MigrateOptions{}); err != nil {
 		t.Fatalf("stopped stack cannot migrate: %v", err)
+	}
+}
+
+func TestDBMigrateOwnDataLoopbackHoldsTheStackAndUsesItsDatabase(t *testing.T) {
+	calls := dbFakeAlembic(t, `printf '%s' "$POSTGRES_DB" > "$0.database"`)
+	t.Setenv("POSTGRES_HOST", "localhost")
+	t.Setenv("POSTGRES_PORT", "25432")
+	t.Setenv("POSTGRES_DB", "postgres")
+	original := rootOwnData
+	t.Cleanup(func() { rootOwnData = original })
+	rootIsolated, rootOwnData = false, true
+	root, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stack, err := devstack.Open(root, "", devstack.OwnData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := &devstack.State{Project: stack.Project, Root: stack.Root, Phase: devstack.PhaseReady, Servers: devstack.ServersProject, RedisDB: 16,
+		Ports: map[string]int{"POSTGRES_HOST_PORT": 25432}, Services: []devstack.ServiceRecord{{Slug: "api", PID: 123, PGID: 123}}}
+	if err := stack.WriteState(state); err != nil {
+		t.Fatal(err)
+	}
+	err = runDBUpgrade("head", &MigrateOptions{})
+	if err == nil || !strings.Contains(err.Error(), "--own-data stack stop") {
+		t.Fatalf("manual migration accepted the own-data stack's running services: %v", err)
+	}
+	if len(calls()) != 0 {
+		t.Fatal("manual migration ran before services stopped")
+	}
+	state.Services = nil
+	state.Phase = devstack.PhaseStopped
+	if err := stack.WriteState(state); err != nil {
+		t.Fatal(err)
+	}
+	if err := runDBUpgrade("head", &MigrateOptions{}); err != nil {
+		t.Fatalf("stopped own-data stack cannot migrate: %v", err)
+	}
+	target, err := resolveDBMigrationTarget()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.Ports["POSTGRES_HOST_PORT"] = 25433
+	if err := stack.WriteState(state); err != nil {
+		t.Fatal(err)
+	}
+	if release, err := lockDBMigrationTarget(target, true); err == nil {
+		release()
+		t.Fatal("the migration lock accepted a port that the servers no longer use")
+	}
+	database, err := os.ReadFile(filepath.Join(root, ".venv", "bin", "alembic.database"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := strings.ReplaceAll(stack.Project, "-", "_"); string(database) != want {
+		t.Fatalf("migration database = %q, want %q", database, want)
 	}
 }

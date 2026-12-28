@@ -19,14 +19,11 @@ from tests.integration.common_utils.constants import API_SERVER_URL, MAX_DELAY
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.file import FileManager
+from tests.integration.common_utils.managers.mock_llm import MockLLMScript
 from tests.integration.common_utils.managers.persona import PersonaManager
 from tests.integration.common_utils.managers.project import ProjectManager
 from tests.integration.common_utils.test_file_utils import create_test_text_file
 from tests.integration.common_utils.test_models import DATestLLMProvider, DATestUser
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 FILE_PROCESSING_POLL_INTERVAL = 2
 
@@ -55,11 +52,6 @@ def _poll_file_statuses(
     )
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 def test_persona_with_files_chat_no_error(
     admin_user: DATestUser,
     llm_provider: DATestLLMProvider,  # noqa: ARG001
@@ -67,7 +59,6 @@ def test_persona_with_files_chat_no_error(
     """Upload files, attach them to a persona, wait for processing,
     then send a chat message.  Verify no error is returned."""
 
-    # Upload files (creates UserFile records)
     text_file = create_test_text_file(
         "The secret project codename is NIGHTINGALE. It was started in 2024 by the Advanced Research division."
     )
@@ -81,10 +72,8 @@ def test_persona_with_files_chat_no_error(
     user_file_id = file_descriptors[0]["user_file_id"]
     assert user_file_id is not None
 
-    # Wait for file processing
     _poll_file_statuses([user_file_id], admin_user, timeout=120)
 
-    # Create persona with the file attached
     persona = PersonaManager.create(
         user_performing_action=admin_user,
         name="Nightingale Agent",
@@ -93,12 +82,10 @@ def test_persona_with_files_chat_no_error(
         user_file_ids=[user_file_id],
     )
 
-    # Verify persona has the file
     persona_snapshots = PersonaManager.get_one(persona.id, admin_user)
     assert len(persona_snapshots) == 1
     assert user_file_id in persona_snapshots[0].user_file_ids
 
-    # Chat with the persona
     chat_session = ChatSessionManager.create(
         persona_id=persona.id,
         description="Test persona file context",
@@ -142,12 +129,10 @@ def test_persona_without_files_still_works(
 
 
 def test_persona_and_project_files_are_combined(
-    admin_user: DATestUser,
-    llm_provider: DATestLLMProvider,  # noqa: ARG001
+    admin_user: DATestUser, mock_llm: MockLLMScript
 ) -> None:
-    """A custom persona inside a project can answer from both file sets."""
+    """A custom persona inside a project gives the LLM both file sets."""
 
-    # Upload persona file
     persona_file = create_test_text_file("The persona's secret word is ALBATROSS.")
     persona_fds, err1 = FileManager.upload_files(
         files=[("persona_secret.txt", persona_file)],
@@ -156,7 +141,6 @@ def test_persona_and_project_files_are_combined(
     assert not err1
     persona_user_file_id = persona_fds[0]["user_file_id"]
     assert persona_user_file_id is not None
-    # Create a project and upload project files
     project = ProjectManager.create(
         name="Combined Context Project",
         user_performing_action=admin_user,
@@ -172,11 +156,9 @@ def test_persona_and_project_files_are_combined(
     assert len(project_upload_result.user_files) == 1
     project_user_file_id = str(project_upload_result.user_files[0].id)
 
-    # Wait for both persona and project file processing
     _poll_file_statuses([persona_user_file_id], admin_user, timeout=120)
     _poll_file_statuses([project_user_file_id], admin_user, timeout=120)
 
-    # Create persona with persona file
     persona = PersonaManager.create(
         user_performing_action=admin_user,
         name="Combined Context Agent",
@@ -185,7 +167,6 @@ def test_persona_and_project_files_are_combined(
         user_file_ids=[persona_user_file_id],
     )
 
-    # Create chat session inside the project but using the custom persona
     chat_session = ChatSessionManager.create(
         persona_id=persona.id,
         project_id=project.id,
@@ -199,18 +180,13 @@ def test_persona_and_project_files_are_combined(
     )
 
     assert response.error is None, f"Chat should succeed, got error: {response.error}"
-    message_lower = response.full_message.lower()
-    assert "albatross" in message_lower, (
-        f"Response should reference the persona file's secret word (ALBATROSS), but got: {response.full_message}"
-    )
-    assert "flamingo" in message_lower, (
-        f"Response should also reference the project file's secret word (FLAMINGO), but got: {response.full_message}"
-    )
+    prompts = "\n".join(request.prompt_text for request in mock_llm.requests)
+    assert "The persona's secret word is ALBATROSS." in prompts
+    assert "The project's secret word is FLAMINGO." in prompts
 
 
 def test_default_persona_in_project_uses_project_files(
-    admin_user: DATestUser,
-    llm_provider: DATestLLMProvider,  # noqa: ARG001
+    admin_user: DATestUser, mock_llm: MockLLMScript
 ) -> None:
     """When the default persona (id=0) is used inside a project,
     the project's files should be used for context."""
@@ -228,11 +204,9 @@ def test_default_persona_in_project_uses_project_files(
     )
     assert len(upload_result.user_files) == 1
 
-    # Wait for project file processing
     project_file_id = str(upload_result.user_files[0].id)
     _poll_file_statuses([project_file_id], admin_user, timeout=120)
 
-    # Create chat session inside project using default persona (id=0)
     chat_session = ChatSessionManager.create(
         persona_id=0,
         project_id=project.id,
@@ -246,14 +220,14 @@ def test_default_persona_in_project_uses_project_files(
     )
 
     assert response.error is None
-    assert "pangolin" in response.full_message.lower(), (
-        f"Response should reference the project file content (PANGOLIN), but got: {response.full_message}"
-    )
+    assert any(
+        "The project mascot is a PANGOLIN." in request.prompt_text
+        for request in mock_llm.requests
+    ), "The LLM request should contain the project file content"
 
 
 def test_custom_persona_no_files_in_project_uses_project_files(
-    admin_user: DATestUser,
-    llm_provider: DATestLLMProvider,  # noqa: ARG001
+    admin_user: DATestUser, mock_llm: MockLLMScript
 ) -> None:
     """A custom persona without files still receives the project's files."""
 
@@ -269,10 +243,8 @@ def test_custom_persona_no_files_in_project_uses_project_files(
     assert len(project_upload_result.user_files) == 1
     project_user_file_id = str(project_upload_result.user_files[0].id)
 
-    # Wait for project file processing
     _poll_file_statuses([project_user_file_id], admin_user, timeout=120)
 
-    # Custom persona with no files
     persona = PersonaManager.create(
         user_performing_action=admin_user,
         name="No Files Agent",
@@ -296,8 +268,7 @@ def test_custom_persona_no_files_in_project_uses_project_files(
     )
 
     assert response.error is None
-    assert len(response.full_message) > 0
-    assert "capybara" in response.full_message.lower(), (
-        "A custom persona without files should still use project content (CAPYBARA), "
-        f"but got: {response.full_message}"
-    )
+    assert any(
+        "The project secret is CAPYBARA." in request.prompt_text
+        for request in mock_llm.requests
+    ), "A custom persona without files should still get the project content"

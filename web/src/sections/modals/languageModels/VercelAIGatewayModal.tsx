@@ -14,7 +14,6 @@ import {
   useInitialValues,
   buildValidationSchema,
   BaseLLMFormValues,
-  withFetchedModels,
 } from "@/sections/modals/languageModels/utils";
 import { submitProvider } from "@/sections/modals/languageModels/svc";
 import { LLMProviderConfiguredSource } from "@/lib/analytics/utils";
@@ -37,29 +36,28 @@ interface VercelAIGatewayModalValues extends BaseLLMFormValues {
 
 interface VercelAIGatewayModalInternalsProps {
   existingLlmProvider: LLMProviderView | undefined;
-  isOnboarding: boolean;
 }
 
 function VercelAIGatewayModalInternals({
   existingLlmProvider,
-  isOnboarding,
 }: VercelAIGatewayModalInternalsProps) {
   const t = useTranslations("admin.languageModels.modals");
   const formikProps = useFormikContext<VercelAIGatewayModalValues>();
 
   // The catalog is public, so models list before a key is entered.
-  const isFetchDisabled = !formikProps.values.api_base;
+  const canFetch = !!formikProps.values.api_base;
 
-  const handleFetchModels = async () => {
-    const { models: fetched, error } = await fetchVercelAIGatewayModels({
+  const handleFetchModels = async (signal: AbortSignal) => {
+    const { models, error } = await fetchVercelAIGatewayModels({
       api_base: formikProps.values.api_base,
       api_key: formikProps.values.api_key,
       provider_id: existingLlmProvider?.id ?? undefined,
+      signal,
     });
     if (error) {
       throw new Error(error);
     }
-    formikProps.setValues(withFetchedModels(fetched));
+    return models;
   };
 
   return (
@@ -71,25 +69,17 @@ function VercelAIGatewayModalInternals({
 
       <APIKeyField providerName="Vercel AI Gateway" />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <DisplayNameField />
-        </>
-      )}
+      <InputDivider />
+      <DisplayNameField />
 
       <InputDivider />
       <ModelSelectionField
-        shouldShowAutoUpdateToggle
-        onRefetch={isFetchDisabled ? undefined : handleFetchModels}
+        shouldShowAutoUpdateToggle={false}
+        onRefetch={canFetch ? handleFetchModels : undefined}
       />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <ModelAccessField />
-        </>
-      )}
+      <InputDivider />
+      <ModelAccessField />
     </>
   );
 }
@@ -109,11 +99,7 @@ export default function VercelAIGatewayModal({
   const onClose = () => onOpenChange?.(false);
 
   const initialValues: VercelAIGatewayModalValues = {
-    ...useInitialValues(
-      isOnboarding,
-      LLMProviderName.VERCEL_AI_GATEWAY,
-      existingLlmProvider
-    ),
+    ...useInitialValues(LLMProviderName.VERCEL_AI_GATEWAY, existingLlmProvider),
     api_base: existingLlmProvider?.api_base ?? DEFAULT_API_BASE,
   } as VercelAIGatewayModalValues;
 
@@ -150,11 +136,6 @@ export default function VercelAIGatewayModal({
               await onSuccess();
             } else {
               await refreshLlmProviderCaches(mutate);
-              toast.success(
-                existingLlmProvider
-                  ? t("toasts.providerUpdated")
-                  : t("toasts.providerEnabled")
-              );
             }
           },
         });
@@ -162,7 +143,6 @@ export default function VercelAIGatewayModal({
     >
       <VercelAIGatewayModalInternals
         existingLlmProvider={existingLlmProvider}
-        isOnboarding={isOnboarding}
       />
     </ModalWrapper>
   );

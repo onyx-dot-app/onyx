@@ -24,18 +24,18 @@ function renderSummaryFooter(strings: OpalStrings = defaultOpalStrings) {
   const summaryRow = footer.firstElementChild?.firstElementChild;
   return {
     summary: summaryRow?.textContent ?? "",
-    // Every chunk is its own span, which is what keeps the spacing stable.
+    // The summary is one text run, so words keep normal spacing.
     childTags: [...(summaryRow?.children ?? [])].map((child) => child.tagName),
-    range: footer.querySelector('span[dir="ltr"]'),
+    range: footer.querySelector('bdi[dir="ltr"]'),
   };
 }
 
 describe("Footer summary", () => {
   it("renders the English summary with the range in an LTR isolate", () => {
     const { summary, childTags, range } = renderSummaryFooter();
-    expect(summary).toBe("Showing 1~10 of 22 users");
-    expect(childTags).toEqual(["SPAN", "SPAN", "SPAN", "SPAN"]);
-    expect(range).toHaveTextContent("1~10");
+    expect(summary).toBe("Showing 1–10 of 22 users");
+    expect(childTags).toEqual(["SPAN"]);
+    expect(range).toHaveTextContent("1–10");
   });
 
   it("renders a translated summary around the same styled nodes", () => {
@@ -43,8 +43,8 @@ describe("Footer summary", () => {
       ...defaultOpalStrings,
       showing: (range, total) => ["عرض ", range, " من ", total],
     });
-    expect(summary).toBe("عرض 1~10 من 22 users");
-    expect(childTags).toEqual(["SPAN", "SPAN", "SPAN", "SPAN"]);
-    expect(range).toHaveTextContent("1~10");
+    expect(summary).toBe("عرض 1–10 من 22 users");
+    expect(childTags).toEqual(["SPAN"]);
+    expect(range).toHaveTextContent("1–10");
   });
 });

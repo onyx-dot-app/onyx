@@ -52,9 +52,7 @@ export function usePinnedAgents() {
         await queryClient.invalidateQueries({
           queryKey: QUERY_KEYS.me(serverUrl),
         });
-      } catch {
-        // best-effort
-      }
+      } catch {}
     },
     [pinnedAgents, queryClient, serverUrl],
   );

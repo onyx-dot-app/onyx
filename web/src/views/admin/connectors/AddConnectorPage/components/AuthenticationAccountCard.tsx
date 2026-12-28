@@ -9,12 +9,17 @@ import {
   Card,
   Divider,
   Modal,
-  OverflowText,
   SelectCard,
   Text,
   Tooltip,
 } from "@opal/components";
-import { Content, ContentAction, Section, toast } from "@opal/layouts";
+import {
+  Content,
+  ContentAction,
+  KeyValue,
+  Section,
+  toast,
+} from "@opal/layouts";
 import {
   SvgArrowRightCircle,
   SvgCheckSquare,
@@ -28,6 +33,7 @@ import {
 import type {
   CredentialCheckReport,
   CredentialSharing,
+  CredentialSpecField,
   SimilarCredential,
 } from "@/lib/credentials/types";
 import { useCredentialFieldCopy } from "@/lib/credentials/hooks";
@@ -42,35 +48,6 @@ import type { ConfigurableSources } from "@/lib/connectors/types/source";
 import { formatDateLog, formatDateTimeLog } from "@/lib/dateUtils";
 import { escapeMarkdown, markdown } from "@opal/utils";
 import { useUser } from "@/providers/UserProvider";
-
-interface DetailRowProps {
-  label: string;
-  value: string;
-  /** Sets the value in the mono font, as for a secret. */
-  mono?: boolean;
-}
-function DetailRow({ label, value, mono = false }: DetailRowProps) {
-  return (
-    <Section flexDirection="row" gap={4}>
-      {/* Each side is capped at the form's input column width, and a long
-      label or value is cut with its full text on hover. */}
-      <div className="min-w-0 max-w-(--block-width-form-input-column-max)">
-        <OverflowText as="p" font="main-ui-action" color="text-03">
-          {label}
-        </OverflowText>
-      </div>
-      <div className="ms-auto min-w-0 max-w-(--block-width-form-input-column-max) flex-1 text-end">
-        <OverflowText
-          as="p"
-          font={mono ? "main-ui-mono" : "main-ui-body"}
-          color="text-04"
-        >
-          {value}
-        </OverflowText>
-      </div>
-    </Section>
-  );
-}
 
 interface AuthenticationAccountCardProps {
   /** The saved account this card shows. */
@@ -105,7 +82,7 @@ interface AuthenticationAccountCardProps {
   onDetailsOpenChange: (open: boolean) => void;
   /** The account's stored check report, or null if it was never checked. */
   checkReport: CredentialCheckReport | null;
-  /** Locks sharing with groups, which needs the Business plan. */
+  /** Locks sharing with groups, which needs the Enterprise plan. */
   groupsLocked: boolean;
   /**
    * Saves who may reuse the account, and its name when given; resolves to
@@ -145,6 +122,15 @@ export default function AuthenticationAccountCard({
   const tCredentialCopy = useTranslations("admin.credentials");
   const fieldCopy = useCredentialFieldCopy(source);
   const details = getCredentialDetails(credential, source);
+  // A select stores its option's value; the card shows the option's title.
+  function selectOptionTitle(
+    field: CredentialSpecField,
+    value: string
+  ): string | undefined {
+    if (field.kind !== "select") return undefined;
+    const option = field.options.find((candidate) => candidate.value === value);
+    return option && tCredentialCopy(`options.${option.label}`);
+  }
   const { user } = useUser();
   const lastChecked: string | null = checkReport?.report?.checked_at ?? null;
   const checkedAt: string | null = lastChecked
@@ -194,7 +180,6 @@ export default function AuthenticationAccountCard({
   // Group edits not yet sent: they wait for the picker's blur, so a save
   // that lands meanwhile must not replace them.
   const unsentGroupEditsRef = useRef<boolean>(false);
-  // Read fresh: a change can queue while a save is awaited.
   function waitingSave() {
     return queuedSaveRef.current;
   }
@@ -230,7 +215,6 @@ export default function AuthenticationAccountCard({
         if (waitingSave()?.sharing == null && !unsentGroupEditsRef.current) {
           setSharing(storedSharing);
         }
-        if (target.name !== null) toast.success(t("renameSaved.toast"));
       } catch {
         if (
           target.sharing &&
@@ -254,8 +238,6 @@ export default function AuthenticationAccountCard({
 
   const addedOn: string = formatDateLog(credential.time_created);
 
-  // The creator, by display name where they set one. An account with no
-  // creator shows no owner.
   const ownerName: string | null =
     credential.user_id === null
       ? null
@@ -367,6 +349,7 @@ export default function AuthenticationAccountCard({
               <Card border="none" padding={2} rounding={3}>
                 <Section gap={3} alignItems="stretch" width="full">
                   <ContentAction
+                    font="main-ui-action"
                     title={
                       failedToRun
                         ? t("failedToRun.title")
@@ -375,8 +358,6 @@ export default function AuthenticationAccountCard({
                           : t("notTested.title")
                     }
                     description={t("details.description")}
-                    sizePreset="main-ui"
-                    variant="section"
                     padding={0}
                     rightChildren={
                       <Section
@@ -420,7 +401,7 @@ export default function AuthenticationAccountCard({
                     }
                   />
                   {details.method && (
-                    <DetailRow
+                    <KeyValue
                       label={t("authenticationType.label")}
                       value={tCredentialCopy(
                         `methods.labels.${details.method.label}`
@@ -428,16 +409,15 @@ export default function AuthenticationAccountCard({
                     />
                   )}
                   {details.fields.map(({ key, field, value }) => (
-                    <DetailRow
+                    <KeyValue
                       key={key}
                       label={fieldCopy(key).title}
-                      value={value}
+                      value={selectOptionTitle(field, value) ?? value}
                       mono={field.kind === "secret"}
                     />
                   ))}
                 </Section>
               </Card>
-              {/* The one place the flow edits a saved account's sharing. */}
               <>
                 <Divider paddingParallel={2} paddingPerpendicular={0} />
                 <Tooltip
@@ -488,8 +468,6 @@ export default function AuthenticationAccountCard({
             gap={4}
             width="full"
           >
-            {/* Stretched, and free to shrink beside the buttons, so a long
-            name is cut at the column's edge rather than widening the card. */}
             <Section
               alignItems="stretch"
               gap={0}
@@ -498,44 +476,40 @@ export default function AuthenticationAccountCard({
               className="min-w-0"
             >
               <Content
+                font="main-ui-action"
                 icon={getSourceMetadata(source).icon}
                 title={accountName}
                 // One line; a long name is cut, in full on hover.
                 titleMaxLines={1}
                 editable={canEditAccount}
                 editTooltip={t("renameButton.tooltip")}
+                // An empty name falls back to the creator's email.
                 onTitleChange={(name) => void saveAccount({ name })}
                 suffix={t("sourceSuffix", { source: sourceName })}
                 description={t("addedOn.label", { date: addedOn })}
-                sizePreset="main-ui"
-                variant="section"
               />
-              {/* One-sided padding, which Section's own padding overrides. */}
               <div className="flex flex-row gap-4 ps-5.5 pt-2">
                 <Content
+                  font="secondary-body"
                   icon={SvgLinkedDots}
                   title={t("usedBy.label", { count: credential.usages.length })}
-                  sizePreset="secondary"
-                  variant="body"
-                  color="muted"
+                  titleColor="text-03"
                   width="fit"
                 />
                 {ownerName !== null && (
                   <Content
+                    font="secondary-body"
                     icon={SvgUserKey}
                     title={
                       isOwnAccount
                         ? t("owner.you", { name: ownerName })
                         : ownerName
                     }
-                    sizePreset="secondary"
-                    variant="body"
-                    color="muted"
+                    titleColor="text-03"
                     width="fit"
                   />
                 )}
               </div>
-              {/* Not `selectable`: a selected unusable account stays so. */}
               {!credential.usable && credential.refusal_reason !== null && (
                 <div className="ps-5.5 pt-2">
                   <Text font="secondary-body" color="text-03">

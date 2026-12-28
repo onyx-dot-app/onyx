@@ -29,6 +29,7 @@ from onyx.configs.constants import (
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
 from onyx.db.index_attempt import get_index_attempt, mark_attempt_canceled
 from onyx.db.indexing_coordination import IndexingCoordination
+from onyx.llm.litellm_preload import preload_litellm
 from onyx.redis.redis_connector_delete import RedisConnectorDelete
 from onyx.redis.redis_connector_stop import RedisConnectorStop
 from onyx.redis.redis_document_set import RedisDocumentSet
@@ -116,6 +117,7 @@ def on_celeryd_init(sender: str, conf: Any = None, **kwargs: Any) -> None:
 @worker_init.connect
 def on_worker_init(sender: Worker, **kwargs: Any) -> None:
     logger.info("worker_init signal received.")
+    preload_litellm()
 
     SqlEngine.set_app_name(POSTGRES_CELERY_WORKER_PRIMARY_APP_NAME)
     pool_size = cast(int, sender.concurrency)  # ty: ignore[unresolved-attribute]
@@ -353,6 +355,7 @@ celery_app.autodiscover_tasks(
             "onyx.background.celery.tasks.port",
             "onyx.background.celery.tasks.evals",
             "onyx.background.celery.tasks.oauth_provider",
+            "onyx.background.celery.tasks.integration_actions",
             "onyx.background.celery.tasks.hierarchyfetching",
             "onyx.background.celery.tasks.pruning",
             "onyx.background.celery.tasks.scheduled_tasks",
@@ -360,6 +363,7 @@ celery_app.autodiscover_tasks(
             "onyx.background.celery.tasks.vespa",
             "onyx.background.celery.tasks.llm_model_update",
             "onyx.background.celery.tasks.user_file_processing",
+            "onyx.background.celery.tasks.chat_artifact_indexing",
             "onyx.background.celery.tasks.capability_checks",
             "onyx.background.celery.tasks.connector_edit",
         ]

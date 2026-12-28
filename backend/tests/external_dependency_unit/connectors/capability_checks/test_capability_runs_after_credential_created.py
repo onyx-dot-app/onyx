@@ -70,7 +70,6 @@ def test_named_check_source_starts_a_credential_created_run(
     assert row is not None
     assert row.run_status == CapabilityReportRunStatus.RUNNING
     assert row.trigger == CapabilityCheckTrigger.CREDENTIAL_CREATED
-    # The task's fence is the run id that the RUNNING mark stamped.
     assert str(row.run_id) == kwargs["run_id"]
 
 

@@ -79,17 +79,6 @@ func (p *Prompter) ConfirmTyped(question, requiredText string) (bool, error) {
 	return line == requiredText, nil
 }
 
-// AcknowledgeEnter waits for Enter (the "press Enter to continue" pattern);
-// a no-op when non-interactive.
-func (p *Prompter) AcknowledgeEnter(message string) error {
-	if p.AssumeDefaults {
-		return nil
-	}
-	fmt.Fprint(p.ios.Out, message)
-	_, err := p.readLine()
-	return err
-}
-
 func (p *Prompter) readLine() (string, error) {
 	line, err := p.reader.ReadString('\n')
 	if err != nil && err != io.EOF {

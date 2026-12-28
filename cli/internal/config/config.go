@@ -134,7 +134,6 @@ func LoadFromDisk() OnyxCliConfig {
 func Load() OnyxCliConfig {
 	cfg := LoadFromDisk()
 
-	// Environment overrides
 	if v := os.Getenv(EnvServerURL); v != "" {
 		cfg.ServerURL = v
 	}

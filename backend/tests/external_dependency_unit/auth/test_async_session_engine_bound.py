@@ -1,4 +1,4 @@
-"""get_async_session must yield engine-bound sessions, never connection-bound.
+"""get_async_session_context_manager must yield engine-bound sessions, never connection-bound.
 
 Engine-bound sessions release their pooled connection when each transaction
 ends. A connection-bound session holds one connection for the dependency's
@@ -9,20 +9,16 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from onyx.db.engine.async_sql_engine import get_async_session
+from onyx.db.engine.async_sql_engine import get_async_session_context_manager
 
 
 async def _assert_engine_bound(tenant_id: str | None) -> None:
-    dep = get_async_session(tenant_id)
-    session = await anext(dep)
-    try:
+    async with get_async_session_context_manager(tenant_id) as session:
         assert isinstance(session.bind, AsyncEngine)
         result = await session.execute(text("SELECT 1"))
         assert result.scalar() == 1
         await session.commit()
         assert not session.in_transaction()
-    finally:
-        await dep.aclose()
 
 
 @pytest.mark.asyncio

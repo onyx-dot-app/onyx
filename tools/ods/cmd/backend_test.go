@@ -15,8 +15,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/devstack"
 )
 
-// devtoolBackendRepo builds a repository with a backend directory and an env
-// template, and a fake uv that writes the env it sees to the returned file.
 func devtoolBackendRepo(t *testing.T, template string) (root, uvCalls, uvEnv string) {
 	t.Helper()
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
@@ -43,7 +41,6 @@ func devtoolBackendRepo(t *testing.T, template string) (root, uvCalls, uvEnv str
 	return root, uvCalls, uvEnv
 }
 
-// devtoolFreePort returns a port that nothing listens on right now.
 func devtoolFreePort(t *testing.T) int {
 	t.Helper()
 	ln, err := net.Listen("tcp", ":0")

@@ -87,7 +87,7 @@ def oauth_proxy(request: pytest.FixtureRequest, tmp_path: Path) -> Generator[str
             )
         upstreams: str = "\n".join(
             f"upstream {name} {{ server host.docker.internal:{backend.server_port}; }}"
-            for name in ("api_server", "mcp_server", "web_server")
+            for name in ("api_server", "mcp_server", "web_server", "webhook_server")
         )
         config: Path = tmp_path / "nginx.conf"
         config.write_text(
@@ -110,7 +110,7 @@ def oauth_proxy(request: pytest.FixtureRequest, tmp_path: Path) -> Generator[str
                 "127.0.0.1::1024",
                 "--volume",
                 f"{config}:/etc/nginx/nginx.conf:ro",
-                os.environ.get("MCP_PROXY_NGINX_IMAGE", "nginx:1.25.5-alpine"),
+                os.environ.get("MCP_PROXY_NGINX_IMAGE", "nginx:1.30.7-alpine"),
             ],
             check=True,
             capture_output=True,

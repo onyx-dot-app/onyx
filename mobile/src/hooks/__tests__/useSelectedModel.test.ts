@@ -45,7 +45,6 @@ describe("useSelectedModel", () => {
     expect(result.current.selectedModel).toBeNull();
   });
 
-  // That transition is the send that created the conversation, not a move to another one.
   it("keeps the pick when a new session id arrives for the send that made it", () => {
     const { result, rerender } = renderSelected(null, 0);
     act(() => result.current.selectModel(model));

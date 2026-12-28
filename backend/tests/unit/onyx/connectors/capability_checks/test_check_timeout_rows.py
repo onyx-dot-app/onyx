@@ -144,6 +144,7 @@ def test_the_timeout_text_names_the_guard_s_time_limit(
 
 
 _SIGN_IN_CHECKS: dict[DocumentSource, tuple[str, set[str]]] = {
+    DocumentSource.ASANA: ("Asana", {"asana_token"}),
     DocumentSource.CONFLUENCE: (
         "Confluence",
         {"confluence_auth", "confluence_scoped_token_auth"},
@@ -152,7 +153,10 @@ _SIGN_IN_CHECKS: dict[DocumentSource, tuple[str, set[str]]] = {
     DocumentSource.GOOGLE_DRIVE: ("Google Drive", {"google_drive_auth"}),
     DocumentSource.GITHUB: ("GitHub", {"github_auth"}),
     DocumentSource.LINEAR: ("Linear", {"linear_token"}),
-    DocumentSource.SLACK: ("Slack", {"slack_token_auth"}),
+    DocumentSource.SLACK: (
+        "Slack",
+        {"slack_token_auth", "slack_org_admin_token_auth"},
+    ),
     DocumentSource.NOTION: ("Notion", {"notion_auth"}),
     DocumentSource.HUBSPOT: ("HubSpot", {"hubspot_token"}),
     DocumentSource.SHAREPOINT: ("SharePoint", {"sharepoint_token_auth"}),

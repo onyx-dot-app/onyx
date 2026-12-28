@@ -22,9 +22,7 @@ _PRIVATE_IP = "10.0.0.5"
 @contextmanager
 def _policy(level: SSRFProtectionLevel, resolves_to: str) -> Iterator[None]:
     """Pin the SSRF level and DNS so these tests never touch the network."""
-    with patch(
-        "onyx.connectors.sharepoint.connector_utils.get_security_settings"
-    ) as settings:
+    with patch("onyx.connectors.outbound_http.get_security_settings") as settings:
         settings.return_value.ssrf_protection_level = level
         with patch("onyx.utils.url.socket.getaddrinfo") as getaddrinfo:
             getaddrinfo.return_value = [(2, 1, 6, "", (resolves_to, 443))]

@@ -1,4 +1,3 @@
-// Not SourceIcon: that one glyphs a cited *document* by favicon, this is a connector's brand mark.
 import { getSourceMeta, type DocumentSource } from "@/chat/sources";
 import { Icon } from "@/components/ui/icon";
 import SvgGlobe from "@/icons/globe";

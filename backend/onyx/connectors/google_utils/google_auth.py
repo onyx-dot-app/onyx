@@ -27,7 +27,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# A token request that got no answer from Google.
 _TOKEN_CONNECTION_ERRORS: tuple[type[Exception], ...] = (
     TransportError,
     requests.ConnectionError,
@@ -135,7 +134,6 @@ def get_google_creds(
     service_creds = None
     new_creds_dict = None
     if DB_CREDENTIALS_DICT_TOKEN_KEY in credentials:
-        # OAUTH
         authentication_method: str = credentials.get(
             DB_CREDENTIALS_AUTHENTICATION_METHOD,
             GoogleOAuthAuthenticationMethod.UPLOADED.value,
@@ -168,7 +166,6 @@ def get_google_creds(
             token_json_str=token_json_str, source=source
         )
 
-        # tell caller to update token stored in DB if the refresh token changed
         if oauth_creds:
             if oauth_creds.refresh_token != authorized_user_info["refresh_token"]:
                 # if oauth_interactive, sanitize the credentials so they don't get stored in the db
@@ -188,7 +185,6 @@ def get_google_creds(
                     DB_CREDENTIALS_AUTHENTICATION_METHOD: authentication_method,
                 }
     elif DB_CREDENTIALS_DICT_SERVICE_ACCOUNT_KEY in credentials:
-        # SERVICE ACCOUNT
         service_account_key_json_str = credentials[
             DB_CREDENTIALS_DICT_SERVICE_ACCOUNT_KEY
         ]

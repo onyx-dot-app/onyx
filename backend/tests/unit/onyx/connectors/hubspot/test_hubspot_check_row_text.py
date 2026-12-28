@@ -93,9 +93,6 @@ def _records_only_in(
     return list_records
 
 
-# --- Sign in to HubSpot ---
-
-
 def test_sign_in_names_the_account() -> None:
     result = _run("hubspot_token", healthy_gateway())
 
@@ -245,9 +242,6 @@ def test_a_failed_sign_in_stops_the_checks_after_it() -> None:
     gateway.list_records.assert_not_called()
 
 
-# --- Read {type} ---
-
-
 def test_a_read_check_counts_the_records() -> None:
     gateway = healthy_gateway()
     gateway.search_records.return_value = HubSpotPage(items=[make_record("1")], total=3)
@@ -304,9 +298,6 @@ def test_no_record_of_any_selected_type_fails_the_first_read() -> None:
     assert first.status == CapabilityCheckStatus.FAILED
     assert first.summary == "No records in the selected types"
     assert results["hubspot_companies_readable"].status == CapabilityCheckStatus.SKIPPED
-
-
-# --- List linked records and Sample notes ---
 
 
 def test_linked_records_name_the_types() -> None:
@@ -385,9 +376,6 @@ def test_denied_notes_say_so() -> None:
     gateway.read_records.side_effect = api_refusal("notes batch read", 403)
 
     assert _run("hubspot_notes", gateway).summary == "Token cannot read notes"
-
-
-# --- List users and Read record viewers ---
 
 
 def test_users_are_counted() -> None:

@@ -152,7 +152,7 @@ def test_zulip_credentials_are_private_and_removed(
             raise RuntimeError("client setup failed")
         return MagicMock()
 
-    with patch.object(zulip, "Client", side_effect=build_client):
+    with patch.object(zulip, "_GuardedZulipClient", side_effect=build_client):
         for _ in range(2):
             connector = zulip.ZulipConnector("test", "https://example.com")
             if client_fails:

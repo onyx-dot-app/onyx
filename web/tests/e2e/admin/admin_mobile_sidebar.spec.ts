@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { test } from "@tests/e2e/fixtures/base";
 import { AdminChromePage } from "@tests/e2e/pages/AdminChromePage";
 
 test.use({

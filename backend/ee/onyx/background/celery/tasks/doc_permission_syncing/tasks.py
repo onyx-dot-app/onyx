@@ -25,7 +25,17 @@ from ee.onyx.db.connector_credential_pair import (
     get_perm_sync_pending_cc_pair_sources,
 )
 from ee.onyx.db.document import upsert_document_external_perms
-from ee.onyx.external_permissions.sync_params import get_source_perm_sync_config
+from ee.onyx.db.scim import fetch_scim_email_aliases
+from ee.onyx.external_permissions.email_aliases import (
+    email_aliases_need_full_resync,
+    mark_email_aliases_synced,
+    mark_full_resync_pending,
+)
+from ee.onyx.external_permissions.sync_params import (
+    doc_permission_sync_seconds,
+    get_source_perm_sync_config,
+)
+from onyx.access.access import with_email_aliases
 from onyx.access.models import DocExternalAccess, ElementExternalAccess
 from onyx.background.celery.apps.app_base import task_logger
 from onyx.background.celery.celery_redis import (
@@ -33,7 +43,6 @@ from onyx.background.celery.celery_redis import (
     celery_get_queued_task_ids,
     celery_get_unacked_task_ids,
 )
-from onyx.background.celery.tasks.shared.lease_heartbeat import LeaseHeartbeat
 from onyx.configs.app_configs import JOB_TIMEOUT
 from onyx.configs.constants import (
     CELERY_GENERIC_BEAT_LOCK_TIMEOUT,
@@ -49,6 +58,7 @@ from onyx.configs.constants import (
     OnyxCeleryTask,
     OnyxRedisLocks,
 )
+from onyx.connectors.capability_checks.runner import CAPABILITY_CHECK_TIMEOUT_SECONDS
 from onyx.connectors.config_hash import compute_connector_config_hash
 from onyx.connectors.factory import validate_ccpair_for_user
 from onyx.db.connector import mark_cc_pair_as_permissions_synced
@@ -62,10 +72,7 @@ from onyx.db.engine.sql_engine import (
     get_session_with_current_tenant,
     get_session_with_tenant,
 )
-from onyx.db.enums import (
-    CapabilityCheckTrigger,
-    ConnectorCredentialPairStatus,
-)
+from onyx.db.enums import CapabilityCheckTrigger, ConnectorCredentialPairStatus
 from onyx.db.hierarchy import (
     update_hierarchy_node_permissions as db_update_hierarchy_node_permissions,
 )
@@ -73,10 +80,12 @@ from onyx.db.models import ConnectorCredentialPair
 from onyx.db.permission_sync_attempt import (
     DocPermissionSyncProgress,
     PermissionSyncAttemptLostError,
+    SyncNotQueued,
     complete_doc_permission_sync_attempt,
     fail_expired_doc_permission_sync_attempts,
     fail_not_started_doc_permission_sync_attempts,
     get_cc_pair_ids_with_open_doc_permission_sync_attempt,
+    get_doc_permission_sync_retry_after,
     get_not_started_doc_permission_sync_attempts_older_than,
     lock_doc_permission_sync_attempt_if_owned,
     mark_doc_permission_sync_attempt_failed,
@@ -99,6 +108,7 @@ from onyx.server.metrics.perm_sync_metrics import (
     observe_doc_perm_sync_duration,
 )
 from onyx.server.runtime.onyx_runtime import OnyxRuntime
+from onyx.utils.lease_heartbeat import LeaseHeartbeat
 from onyx.utils.logger import (
     LoggerContextVars,
     doc_permission_sync_ctx,
@@ -187,7 +197,8 @@ def fail_lost_queued_doc_permission_sync_attempts(app: Celery) -> None:
     lost task (e.g. a Redis restart without persistence) does not hold the
     pair's lock until the task would have expired. A task that a worker has
     already taken also looks lost here; its claim then fails and the beat
-    dispatches the pair again, so the check errs only toward a redispatch."""
+    dispatches the pair again once the retry backoff for that failure ends,
+    so the check errs only toward a later redispatch."""
     with get_session_with_current_tenant() as db_session:
         candidates = get_not_started_doc_permission_sync_attempts_older_than(
             db_session, timedelta(seconds=PERMISSION_SYNC_LOST_TASK_GRACE)
@@ -226,25 +237,20 @@ def is_external_doc_permissions_sync_due(cc_pair: ConnectorCredentialPair) -> bo
     if not cc_pair.access_type.is_perm_synced():
         return False
 
-    # skip doc permissions sync if not active
-    if cc_pair.status != ConnectorCredentialPairStatus.ACTIVE:
-        return False
-
-    sync_config = get_source_perm_sync_config(cc_pair.connector.source)
-    if sync_config is None:
+    if get_source_perm_sync_config(cc_pair.connector.source) is None:
         logger.error("No sync config found for %s", cc_pair.connector.source)
         return False
 
-    if sync_config.doc_sync_config is None:
-        logger.error("No doc sync config found for %s", cc_pair.connector.source)
-        return False
-
-    # if indexing also does perm sync, don't start running doc_sync until at
-    # least one indexing is done
-    if (
-        sync_config.doc_sync_config.initial_index_should_sync
-        and cc_pair.last_successful_index_time is None
-    ):
+    # None while the pair is not active, while a source whose indexing also
+    # syncs permissions waits for the pair's first successful index, and for a
+    # source without doc sync, such as Salesforce, which censors at query time.
+    # Fleet telemetry reports the same period.
+    source_sync_period = doc_permission_sync_seconds(
+        cc_pair.connector.source,
+        cc_pair.status,
+        indexed=cc_pair.last_successful_index_time is not None,
+    )
+    if source_sync_period is None:
         return False
 
     # If the last sync is None, it has never been run so we run the sync
@@ -258,10 +264,8 @@ def is_external_doc_permissions_sync_due(cc_pair: ConnectorCredentialPair) -> bo
     if pending_since is not None and last_perm_sync < pending_since:
         return True
 
-    source_sync_period = sync_config.doc_sync_config.doc_sync_frequency
     source_sync_period *= int(OnyxRuntime.get_doc_permission_sync_multiplier())
 
-    # If the last sync is greater than the full fetch period, we run the sync
     next_sync = last_perm_sync + timedelta(seconds=source_sync_period)
     if datetime.now(timezone.utc) >= next_sync:
         return True
@@ -300,15 +304,26 @@ def check_for_doc_permissions_sync(self: Task, *, tenant_id: str) -> bool | None
                 db_session
             )
 
-            cc_pair_ids_to_sync.extend(
-                cc_pair.id
-                for cc_pair in cc_pairs
-                if cc_pair.id not in running_cc_pair_ids
-                and is_external_doc_permissions_sync_due(cc_pair)
-            )
+            now = datetime.now(timezone.utc)
+            for cc_pair in cc_pairs:
+                if cc_pair.id in running_cc_pair_ids:
+                    continue
 
-        # Tenant-work-gating hook: refresh this tenant's active-set membership
-        # whenever doc-permission sync has any due cc_pairs to dispatch.
+                if not is_external_doc_permissions_sync_due(cc_pair):
+                    continue
+
+                retry_after = get_doc_permission_sync_retry_after(
+                    cc_pair_id=cc_pair.id, db_session=db_session
+                )
+                if retry_after is not None and now < retry_after:
+                    task_logger.debug(
+                        f"Skipping doc permission sync for cc_pair={cc_pair.id}: "
+                        f"backing off after failures until {retry_after}"
+                    )
+                    continue
+
+                cc_pair_ids_to_sync.append(cc_pair.id)
+
         if cc_pair_ids_to_sync:
             maybe_mark_tenant_active(tenant_id, caller="doc_permission_sync")
 
@@ -317,7 +332,7 @@ def check_for_doc_permissions_sync(self: Task, *, tenant_id: str) -> bool | None
             attempt_id = try_creating_permissions_sync_task(
                 self.app, cc_pair_id, tenant_id
             )
-            if attempt_id is None:
+            if isinstance(attempt_id, SyncNotQueued):
                 continue
 
             task_logger.info(
@@ -380,21 +395,28 @@ def try_creating_permissions_sync_task(
     app: Celery,
     cc_pair_id: int,
     tenant_id: str,
-) -> int | None:
+) -> int | SyncNotQueued:
     """Creates a NOT_STARTED attempt and dispatches the task that runs it.
-    Returns the attempt ID, or None when nothing was dispatched: the cc_pair
-    already has an open attempt, or it is being deleted or pruned."""
+    Returns the attempt ID, or why nothing was dispatched."""
     redis_connector = RedisConnector(tenant_id, cc_pair_id)
     if redis_connector.delete.fenced or redis_connector.prune.fenced:
-        return None
+        return SyncNotQueued.CONNECTOR_BUSY
 
     celery_task_id = f"{DOC_PERMISSION_SYNC_TASK_ID_PREFIX}_{cc_pair_id}_{uuid4()}"
     with get_session_with_current_tenant() as db_session:
         attempt_id = try_create_doc_permission_sync_attempt(
             cc_pair_id, celery_task_id, db_session
         )
-    if attempt_id is None:
-        return None
+        if attempt_id is None:
+            cc_pair = get_connector_credential_pair_from_id(
+                db_session=db_session, cc_pair_id=cc_pair_id
+            )
+            if (
+                cc_pair is not None
+                and cc_pair.status == ConnectorCredentialPairStatus.PAUSED
+            ):
+                return SyncNotQueued.PAUSED
+            return SyncNotQueued.ALREADY_RUNNING
 
     try:
         app.send_task(
@@ -418,7 +440,7 @@ def try_creating_permissions_sync_task(
             f"Failed to dispatch the permission sync task: {format_error_for_logging(e)}",
             full_exception_trace=traceback.format_exc(),
         )
-        return None
+        return SyncNotQueued.DISPATCH_FAILED
 
     return attempt_id
 
@@ -460,7 +482,6 @@ def connector_permission_sync_generator_task(
         try:
             mark_doc_permission_sync_attempt_in_progress(attempt_id, db_session)
         except (RuntimeError, NoResultFound):
-            # The reaper or a cancel closed the attempt while the task was queued
             task_logger.warning(
                 f"Permission sync attempt is no longer runnable, skipping: "
                 f"cc_pair={cc_pair_id} attempt={attempt_id}"
@@ -521,6 +542,7 @@ def connector_permission_sync_generator_task(
                     enforce_creation=False,
                     trigger=CapabilityCheckTrigger.PERM_SYNC_ATTEMPT,
                     user=None,
+                    time_limit_seconds=CAPABILITY_CHECK_TIMEOUT_SECONDS,
                 )
                 if not created:
                     task_logger.warning(
@@ -530,7 +552,6 @@ def connector_permission_sync_generator_task(
                 task_logger.exception(
                     f"validate_ccpair_permissions_sync exceptioned: cc_pair={cc_pair_id}"
                 )
-                # TODO: add some notification to the admins here
                 raise
 
             source_type = cc_pair.connector.source
@@ -556,6 +577,15 @@ def connector_permission_sync_generator_task(
 
             connector_id = cc_pair.connector.id
             credential_id = cc_pair.credential.id
+            email_aliases = fetch_scim_email_aliases(db_session)
+
+        full_resync = email_aliases_need_full_resync(cc_pair_id, email_aliases)
+        if full_resync:
+            # Marked before any write, so a sync that stops part way leaves the
+            # next one to read every element. cc_pair is detached, so the reset
+            # changes only what the doc sync function reads.
+            mark_full_resync_pending(cc_pair_id)
+            cc_pair.last_time_perm_sync = None
 
         # lets each connector decide which existing docs are now missing and should
         # lose access
@@ -648,7 +678,9 @@ def connector_permission_sync_generator_task(
                         f"tasks_generated={tasks_generated}"
                     )
 
-                pending_writes.append(doc_external_access)
+                pending_writes.append(
+                    with_email_aliases(doc_external_access, email_aliases)
+                )
                 # Every yielded element is progress, even from a source that
                 # never reports it
                 callback.progress("element_yielded", 1)
@@ -673,16 +705,17 @@ def connector_permission_sync_generator_task(
                 total_docs_synced=tasks_generated,
                 docs_with_permission_errors=docs_with_errors,
             )
+            resume = checkpointer.resume if checkpointer else None
             # A resumed crawl only covered changes up to the window its chain began with
             mark_cc_pair_as_permissions_synced(
                 db_session,
                 cc_pair_id,
-                (
-                    checkpointer.resume.poll_range_end
-                    if checkpointer and checkpointer.resume
-                    else sync_started_at
-                ),
+                resume.poll_range_end if resume else sync_started_at,
             )
+        # A failed write or a resumed crawl can leave elements with older
+        # aliases, so the pair stays pending and the next sync reads every one.
+        if full_resync and docs_with_errors == 0 and resume is None:
+            mark_email_aliases_synced(cc_pair_id, email_aliases)
         if checkpointer:
             checkpointer.discard()
         task_logger.info(
@@ -764,7 +797,6 @@ def _write_element_permissions(
         )
         return False
 
-    # Written here rather than through a task: permissions can be too large for the wire
     try:
         element_update_permissions(
             tenant_id,
@@ -827,7 +859,6 @@ def update_element_permissions_batch(
     )
 
 
-# NOTE(rkuo): this should probably move to the db layer
 @retry(
     retry=retry_if_exception(is_retryable_sqlalchemy_error),
     wait=wait_random_exponential(
@@ -847,7 +878,6 @@ def element_update_permissions(
     start = time.monotonic()
     external_access = permissions.external_access
 
-    # Determine element type and identifier for logging
     if isinstance(permissions, DocExternalAccess):
         element_id = permissions.doc_id
         element_type = "doc"
@@ -868,7 +898,6 @@ def element_update_permissions(
             lock_doc_permission_sync_attempt_if_owned(attempt_id, db_session)
 
             if isinstance(permissions, DocExternalAccess):
-                # Document permission update
                 created_new_doc = upsert_document_external_perms(
                     db_session=db_session,
                     doc_id=permissions.doc_id,
@@ -877,7 +906,6 @@ def element_update_permissions(
                 )
 
                 if created_new_doc:
-                    # If a new document was created, we associate it with the cc_pair
                     upsert_document_by_connector_credential_pair(
                         db_session=db_session,
                         connector_id=connector_id,
@@ -885,7 +913,6 @@ def element_update_permissions(
                         document_ids=[permissions.doc_id],
                     )
             else:
-                # Hierarchy node permission update
                 db_update_hierarchy_node_permissions(
                     db_session=db_session,
                     raw_node_id=permissions.raw_node_id,

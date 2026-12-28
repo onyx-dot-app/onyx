@@ -34,7 +34,6 @@ class StepRampShape(LoadTestShape):
 
     def __init__(self) -> None:
         super().__init__()
-        # (cumulative_end_time, users) plateaus.
         self._stages: list[tuple[float, int]] = []
         end = 0.0
         for count in _stage_users():

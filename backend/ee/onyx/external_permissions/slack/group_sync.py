@@ -43,7 +43,6 @@ def _get_slack_group_members_email(
                 member_info = slack_client.fetch_user_info(member_id)
                 member_email = member_info.user["profile"].get("email")
                 if not member_email:
-                    # If no email is found, we skip the user
                     continue
                 user_id_to_email_map[member_id] = member_email
             group_member_emails.append(member_email)
@@ -58,7 +57,6 @@ def slack_group_sync(
     """NOTE: not used atm. All channel access is done at the
     individual user level. Leaving in for now in case we need it later."""
 
-    # The provider derives the tenant from the request context, like doc sync.
     provider = build_db_credentials_provider(
         DocumentSource.SLACK, cc_pair.credential.id
     )

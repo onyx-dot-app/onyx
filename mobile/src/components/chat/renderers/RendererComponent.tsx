@@ -14,8 +14,6 @@ import type {
   RendererOutput,
 } from "./timelineContract";
 
-// Renders the dispatched renderer via a prop, not a call-result directly in JSX — the latter trips
-// react-hooks/static-components (same shape `Icon` uses for `as`). Identical to web's `<RendererFn/>`.
 function DispatchedRenderer({
   renderer: Renderer,
   ...rendererProps
@@ -46,8 +44,6 @@ function RendererComponentImpl({
   stopReason,
   children,
 }: RendererComponentProps) {
-  // 9e: web splits mixed chat+image groups via a MixedContentHandler. No image renderer yet, so mixed
-  // groups fall through to the chat renderer (image dropped) until then.
   const RendererFn = findRenderer(packets);
 
   if (!RendererFn) {

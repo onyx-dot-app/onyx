@@ -6,6 +6,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from prometheus_client import REGISTRY
 
 from onyx.background.celery.celery_utils import extract_ids_from_runnable_connector
 from onyx.configs.constants import DocumentSource
@@ -20,12 +21,14 @@ from onyx.connectors.interfaces import (
     SlimConnector,
     prune_listing_honors_indexing_start,
 )
-from onyx.connectors.models import SlimDocument
-from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
-from onyx.server.metrics.pruning_metrics import (
-    PRUNING_ENUMERATION_DURATION,
-    PRUNING_RATE_LIMIT_ERRORS,
+from onyx.connectors.models import (
+    ConnectorFailure,
+    DocumentFailure,
+    EntityFailure,
+    SlimDocument,
 )
+from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
+from onyx.server.metrics.pruning_metrics import PRUNING_RATE_LIMIT_ERRORS
 
 
 def _make_slim_connector(doc_ids: list[str]) -> SlimConnector:
@@ -56,33 +59,33 @@ def _raising_connector(message: str) -> SlimConnector:
     return connector
 
 
+def _enumeration_count(connector_type: str) -> float:
+    return (
+        REGISTRY.get_sample_value(
+            "onyx_pruning_enumeration_duration_seconds_count",
+            {"connector_type": connector_type},
+        )
+        or 0.0
+    )
+
+
 class TestEnumerationDuration:
     def test_recorded_on_success(self) -> None:
         connector = _make_slim_connector(["doc1"])
-        before = PRUNING_ENUMERATION_DURATION.labels(
-            connector_type="google_drive"
-        )._sum.get()
+        before = _enumeration_count("google_drive")
 
         extract_ids_from_runnable_connector(connector, connector_type="google_drive")
 
-        after = PRUNING_ENUMERATION_DURATION.labels(
-            connector_type="google_drive"
-        )._sum.get()
-        assert after >= before  # duration observed (non-negative)
+        assert _enumeration_count("google_drive") == before + 1
 
     def test_recorded_on_exception(self) -> None:
         connector = _raising_connector("unexpected error")
-        before = PRUNING_ENUMERATION_DURATION.labels(
-            connector_type="confluence"
-        )._sum.get()
+        before = _enumeration_count("confluence")
 
         with pytest.raises(Exception, match="unexpected error"):
             extract_ids_from_runnable_connector(connector, connector_type="confluence")
 
-        after = PRUNING_ENUMERATION_DURATION.labels(
-            connector_type="confluence"
-        )._sum.get()
-        assert after >= before  # duration observed even on exception
+        assert _enumeration_count("confluence") == before + 1
 
 
 class TestRateLimitDetection:
@@ -170,7 +173,46 @@ class TestRateLimitDetection:
         assert after == before + 1
 
 
-# Listing from the indexing start
+class TestFailedItemsAreListed:
+    """A prune deletes every indexed document that is not in the listing, so an
+    item that could not be read must stay in it."""
+
+    def test_failed_document_is_listed(self) -> None:
+        connector = MagicMock(spec=SlimConnector)
+        connector.retrieve_all_slim_docs.return_value = iter(
+            [
+                [
+                    SlimDocument(id="read"),
+                    ConnectorFailure(
+                        failed_document=DocumentFailure(document_id="unreadable"),
+                        failure_message="403",
+                    ),
+                ]
+            ]
+        )
+
+        result = extract_ids_from_runnable_connector(connector)
+
+        assert set(result.raw_id_to_parent) == {"read", "unreadable"}
+        assert result.failed_entity_ids == []
+
+    def test_failed_entity_is_listed_and_reported(self) -> None:
+        connector = MagicMock(spec=SlimConnector)
+        connector.retrieve_all_slim_docs.return_value = iter(
+            [
+                [
+                    ConnectorFailure(
+                        failed_entity=EntityFailure(entity_id="folder"),
+                        failure_message="timeout",
+                    )
+                ]
+            ]
+        )
+
+        result = extract_ids_from_runnable_connector(connector)
+
+        assert set(result.raw_id_to_parent) == {"folder"}
+        assert result.failed_entity_ids == ["folder"]
 
 
 _START = 1_700_000_000.0
@@ -303,16 +345,12 @@ def test_prune_listing_honors_indexing_start(
         (DocumentSource.GOOGLE_DRIVE, True),
         (DocumentSource.JIRA, True),
         (DocumentSource.SHAREPOINT, True),
-        # Slim listing ignores the start, for some document types at least.
         (DocumentSource.NOTION, False),
         (DocumentSource.SLACK, False),
         (DocumentSource.TEAMS, False),
         (DocumentSource.CANVAS, False),
-        # A load connector lists all documents.
         (DocumentSource.WEB, False),
-        # No slim listing: the prune runs the checkpoint as indexing does.
         (DocumentSource.GONG, True),
-        # No connector class.
         (DocumentSource.INGESTION_API, False),
     ],
 )

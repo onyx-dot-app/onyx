@@ -26,7 +26,6 @@ export class BrowserSsoCancelledError extends Error {
 const B64URL_ALPHABET =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
-// Hand-rolled: Hermes has no reliable `btoa`.
 function base64UrlFromBytes(bytes: Uint8Array): string {
   let out = "";
   for (let i = 0; i < bytes.length; i += 3) {

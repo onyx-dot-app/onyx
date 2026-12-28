@@ -31,8 +31,6 @@ const (
 	DefaultRev = "main"
 )
 
-// getS3Bucket returns the S3 bucket name, preferring the PLAYWRIGHT_S3_BUCKET
-// environment variable over the compiled-in default.
 func getS3Bucket() string {
 	if bucket := os.Getenv("PLAYWRIGHT_S3_BUCKET"); bucket != "" {
 		return bucket
@@ -233,12 +231,10 @@ Examples:
 	return cmd
 }
 
-// resolveCompareDefaults fills in missing flags from the --project default when set.
 func resolveCompareDefaults(opts *ScreenshotDiffCompareOptions) {
 	bucket := getS3Bucket()
 
 	if opts.Project != "" {
-		// Cross-revision mode: both sides come from S3
 		if opts.FromRev != "" && opts.ToRev != "" {
 			if opts.Baseline == "" {
 				opts.Baseline = fmt.Sprintf("s3://%s/baselines/%s/%s/",
@@ -249,7 +245,6 @@ func resolveCompareDefaults(opts *ScreenshotDiffCompareOptions) {
 					bucket, opts.Project, s3.SanitizeKeySegment(opts.ToRev))
 			}
 		} else {
-			// Standard mode: compare local screenshots against a revision
 			rev := opts.Rev
 			if rev == "" {
 				rev = DefaultRev
@@ -274,7 +269,6 @@ func resolveCompareDefaults(opts *ScreenshotDiffCompareOptions) {
 	}
 }
 
-// resolveUploadDefaults fills in missing flags from the --project default when set.
 func resolveUploadDefaults(opts *ScreenshotDiffUploadOptions) {
 	bucket := getS3Bucket()
 
@@ -293,8 +287,6 @@ func resolveUploadDefaults(opts *ScreenshotDiffUploadOptions) {
 	}
 }
 
-// downloadS3Dir downloads an S3 URL into a local temporary directory and
-// returns the path. The caller is responsible for cleaning up the directory.
 func downloadS3Dir(s3URL string, prefix string) (string, error) {
 	tmpDir, err := os.MkdirTemp("", prefix)
 	if err != nil {
@@ -311,14 +303,12 @@ func downloadS3Dir(s3URL string, prefix string) (string, error) {
 
 // runCompare returns errors whose text is the message Run logs before exiting.
 func runCompare(opts *ScreenshotDiffCompareOptions, out io.Writer) error {
-	// Validate cross-revision flags are used together
 	if (opts.FromRev != "") != (opts.ToRev != "") {
 		return errors.New("--from-rev and --to-rev must be used together")
 	}
 
 	resolveCompareDefaults(opts)
 
-	// Validate required fields
 	if opts.Baseline == "" {
 		return errors.New("--baseline is required (or use --project to set defaults)")
 	}
@@ -326,13 +316,11 @@ func runCompare(opts *ScreenshotDiffCompareOptions, out io.Writer) error {
 		return errors.New("--current is required (or use --project to set defaults)")
 	}
 
-	// Determine the project name for the summary (use flag or derive from path)
 	project := opts.Project
 	if project == "" {
 		project = "default"
 	}
 
-	// Track temp dirs for cleanup
 	var tempDirs []string
 	defer func() {
 		for _, d := range tempDirs {
@@ -340,7 +328,6 @@ func runCompare(opts *ScreenshotDiffCompareOptions, out io.Writer) error {
 		}
 	}()
 
-	// Resolve baseline directory
 	baselineDir := opts.Baseline
 	if strings.HasPrefix(opts.Baseline, "s3://") {
 		dir, err := downloadS3Dir(opts.Baseline, "screenshot-baseline-*")
@@ -362,7 +349,6 @@ func runCompare(opts *ScreenshotDiffCompareOptions, out io.Writer) error {
 		currentDir = dir
 	}
 
-	// Verify baseline directory exists
 	if _, err := os.Stat(baselineDir); os.IsNotExist(err) {
 		log.Warnf("Baseline directory does not exist: %s", baselineDir)
 		log.Warn("This may be the first run -- no baselines to compare against.")
@@ -372,7 +358,6 @@ func runCompare(opts *ScreenshotDiffCompareOptions, out io.Writer) error {
 		}
 	}
 
-	// Resolve the output path
 	outputPath := opts.Output
 	if !filepath.IsAbs(outputPath) {
 		cwd, err := os.Getwd()
@@ -406,10 +391,8 @@ func runCompare(opts *ScreenshotDiffCompareOptions, out io.Writer) error {
 		return fatalErrorf("Comparison failed: %v", err)
 	}
 
-	// Print terminal summary
 	_, _ = fmt.Fprint(out, summaryText(results))
 
-	// Build and write JSON summary (always)
 	summary := imgdiff.BuildSummary(project, results)
 	if err := imgdiff.WriteSummary(summary, summaryPath); err != nil {
 		return fatalErrorf("Failed to write summary: %v", err)
@@ -433,7 +416,6 @@ func runCompare(opts *ScreenshotDiffCompareOptions, out io.Writer) error {
 func runUploadBaselines(opts *ScreenshotDiffUploadOptions) error {
 	resolveUploadDefaults(opts)
 
-	// Validate required fields
 	if opts.Dir == "" {
 		return errors.New("--dir is required (or use --project to set defaults)")
 	}
@@ -461,7 +443,6 @@ func runUploadBaselines(opts *ScreenshotDiffUploadOptions) error {
 	return nil
 }
 
-// summaryText renders the terminal summary of a comparison.
 func summaryText(results []imgdiff.Result) string {
 	changed, added, removed, unchanged := 0, 0, 0, 0
 	for _, r := range results {

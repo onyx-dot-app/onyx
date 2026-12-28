@@ -16,6 +16,9 @@ jest.mock("swr", () => ({
 
 jest.mock("next/navigation", () => ({
   ...jest.requireActual("next/navigation"),
+  ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
+    "@tests/setup/mocks/nextNavigation"
+  ).nextNavigationMock,
   usePathname: jest.fn(),
 }));
 
@@ -36,8 +39,6 @@ describe("isAuthPath", () => {
   test.each([
     ["/auth/login", true],
     ["/auth", true],
-    // Segment match, not a bare prefix: a route that merely starts with "auth"
-    // is not an auth page.
     ["/authoring", false],
     ["/chat", false],
     [null, false],

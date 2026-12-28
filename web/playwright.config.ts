@@ -9,7 +9,6 @@ export default defineConfig({
   expect: {
     timeout: 15000, // 15 seconds timeout for all assertions to reduce flakiness
     toHaveScreenshot: {
-      // Allow up to 1% of pixels to differ (accounts for anti-aliasing, subpixel rendering)
       maxDiffPixelRatio: 0.01,
       // Threshold per-channel (0-1): how different a pixel can be before it counts as changed
       threshold: 0.2,
@@ -21,17 +20,23 @@ export default defineConfig({
   // The second one runs the tests in serial, which helps when using the playwright-debugger to step through each test-step.
   // - @raunakab
   workers: process.env.CI ? 4 : undefined,
-  // workers: 1,
 
-  reporter: [["list"]],
+  reporter: process.env.GITHUB_STEP_SUMMARY
+    ? [
+        ["list"],
+        ["./tests/e2e/utils/flakyReporter.ts"],
+        ["./tests/e2e/utils/skipReporter.ts"],
+      ]
+    : [["list"]],
   // Only run Playwright tests from tests/e2e directory (ignore Jest tests in src/)
   testMatch: /.*\/tests\/e2e\/.*\.spec\.ts/,
   outputDir: "output/playwright",
   use: {
-    // Base URL for the application, can be overridden via BASE_URL environment variable
     baseURL: process.env.BASE_URL || "http://localhost:3000",
-    // Capture trace on failure
     trace: "retain-on-failure",
+    // Elements in a transition move and resize under the cursor, so actions
+    // and screenshots wait on them or miss them.
+    reducedMotion: "reduce",
   },
   projects: [
     {
@@ -44,8 +49,6 @@ export default defineConfig({
       grepInvert: [/@exclusive/, /@lite/],
     },
     {
-      // this suite runs independently and serially + slower
-      // we should be cautious about bloating this suite
       name: "exclusive",
       use: {
         ...devices["Desktop Chrome"],
@@ -56,7 +59,6 @@ export default defineConfig({
       workers: 1,
     },
     {
-      // runs against the Onyx Lite stack (DISABLE_VECTOR_DB=true, no OpenSearch/Redis)
       name: "lite",
       use: {
         ...devices["Desktop Chrome"],
@@ -64,6 +66,15 @@ export default defineConfig({
         storageState: "admin_auth.json",
       },
       grep: /@lite/,
+    },
+    {
+      name: "code-mode",
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1280, height: 720 },
+        storageState: "admin_auth.json",
+      },
+      grep: /@code-mode/,
     },
   ],
 });

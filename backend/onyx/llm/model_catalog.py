@@ -22,6 +22,8 @@ from typing import Any
 
 import httpx
 
+from onyx.llm.constants import LlmProviderNames
+from onyx.llm.models import VoiceCatalogModel
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import ThreadSafeDict
 from shared_configs.configs import AUTO_LLM_UPDATE_INTERVAL_SECONDS, ONYX_AIRGAPPED
@@ -31,6 +33,8 @@ logger = setup_logger()
 _CATALOG_DIR = Path(__file__).parent / "price_table"
 _SUPPLEMENT_PATH = _CATALOG_DIR / "_supplement.json"
 _ENRICHMENTS_PATH = Path(__file__).parent / "model_metadata_enrichments.json"
+# Supplement fields that override an entry the upstream feed still lists.
+_SUPPLEMENT_OVERRIDE_KEYS = ("supports_decisions", "status")
 
 # Bedrock cross-region inference-profile prefixes (us., eu., global., apac.,
 # ...). Matches the sync script's alias derivation.
@@ -60,9 +64,6 @@ _BARE_KEY_PROVIDER_PRIORITY = (
     "bedrock",
 )
 
-# Extra entries merged into the rendered map. These register capability flags
-# for models that live outside the catalog (locally hosted Ollama models have
-# no catalog entry but do support tool calls).
 _EXTRA_MODEL_ENTRIES: dict[str, dict[str, Any]] = {
     f"{provider}/{model}": {"supports_function_calling": True}
     for provider in ("ollama_chat", "ollama")
@@ -142,11 +143,14 @@ def _catalog() -> dict[str, dict[str, Any]]:
                 target = catalog.setdefault(provider, {"models": {}, "aliases": {}})
                 for model_id, entry in (section.get("models") or {}).items():
                     if model_id not in target["models"]:
+                        if set(entry) <= set(_SUPPLEMENT_OVERRIDE_KEYS):
+                            continue
                         target["models"][model_id] = entry
-                    elif "supports_decisions" in entry:
-                        target["models"][model_id]["supports_decisions"] = entry[
-                            "supports_decisions"
-                        ]
+                    else:
+                        existing = target["models"][model_id]
+                        for key in _SUPPLEMENT_OVERRIDE_KEYS:
+                            if key in entry:
+                                existing[key] = entry[key]
                     if provider == "bedrock":
                         for region in _BEDROCK_REGION_PREFIXES:
                             target["aliases"].setdefault(
@@ -174,12 +178,112 @@ def model_supports_decisions(provider: str, model_name: str) -> bool:
     return bool(entry and entry.get("supports_decisions") is True)
 
 
+VOICE_MODEL_CATALOG: dict[str, tuple[VoiceCatalogModel, ...]] = {
+    "openai": (
+        VoiceCatalogModel(name="whisper-1", display_name="Whisper v1", direction="stt"),
+        VoiceCatalogModel(
+            name="gpt-transcribe", display_name="GPT Transcribe", direction="stt"
+        ),
+        VoiceCatalogModel(name="tts-1", display_name="TTS-1", direction="tts"),
+        VoiceCatalogModel(name="tts-1-hd", display_name="TTS-1 HD", direction="tts"),
+    ),
+    "zoom_ai": (
+        VoiceCatalogModel(
+            name="scribe-live",
+            display_name="Zoom Scribe Live",
+            direction="stt",
+            recommended=True,
+        ),
+    ),
+    "azure_speech": (
+        VoiceCatalogModel(
+            name="default",
+            display_name="Azure Speech Recognition",
+            direction="stt",
+            recommended=True,
+        ),
+        VoiceCatalogModel(
+            name="neural", display_name="Neural TTS", direction="tts", recommended=True
+        ),
+    ),
+    "elevenlabs": (
+        VoiceCatalogModel(
+            name="scribe_v2_realtime",
+            display_name="Scribe v2 Realtime",
+            direction="stt",
+        ),
+        VoiceCatalogModel(
+            name="scribe_v1",
+            display_name="Scribe v1",
+            direction="stt",
+            recommended=True,
+        ),
+        VoiceCatalogModel(
+            name="eleven_multilingual_v2",
+            display_name="Multilingual v2",
+            direction="tts",
+            recommended=True,
+        ),
+        VoiceCatalogModel(
+            name="eleven_turbo_v2_5", display_name="Turbo v2.5", direction="tts"
+        ),
+        VoiceCatalogModel(
+            name="eleven_monolingual_v1", display_name="Monolingual v1", direction="tts"
+        ),
+    ),
+}
+
+
+def voice_models_for_provider(provider: str) -> tuple[VoiceCatalogModel, ...]:
+    return VOICE_MODEL_CATALOG.get(provider, ())
+
+
+# Voice providers whose client serves only some directions. Zoom Scribe has
+# no text to speech, whatever the model is named.
+_VOICE_DIRECTIONS_BY_PROVIDER: dict[str, frozenset[str]] = {
+    "zoom_ai": frozenset({"stt"}),
+}
+
+
+def provider_supports_voice_direction(provider: str, direction: str) -> bool:
+    """Whether the provider's voice client serves `direction` ("stt"/"tts")."""
+    directions = _VOICE_DIRECTIONS_BY_PROVIDER.get(provider)
+    return directions is None or direction in directions
+
+
+def voice_catalog_model(provider: str, model_name: str) -> VoiceCatalogModel | None:
+    name = model_name.removeprefix(f"{provider}/")
+    for model in voice_models_for_provider(provider):
+        if model.name == name:
+            return model
+    return None
+
+
+def voice_model_id(provider: str, model_name: str) -> str:
+    """The id the voice API takes: the catalog name, without a `provider/`
+    prefix. A name not in the catalog is sent as it is."""
+    model = voice_catalog_model(provider, model_name)
+    return model.name if model is not None else model_name
+
+
+def model_supports_stt(provider: str, model_name: str) -> bool:
+    model = voice_catalog_model(provider, model_name)
+    return model is not None and model.direction == "stt"
+
+
+def model_supports_tts(provider: str, model_name: str) -> bool:
+    model = voice_catalog_model(provider, model_name)
+    return model is not None and model.direction == "tts"
+
+
 def model_supports_chat(provider: str, model_name: str) -> bool:
+    if voice_catalog_model(provider, model_name) is not None:
+        return False
     name = model_name.removeprefix(f"{provider}/")
     entry = _vendored_model_entry(provider, name)
     if entry is not None:
         return _catalog_mode(entry, name) in CHAT_MODES
-    if provider in {"typesafe", "zoom_ai"}:
+    if provider in {"typesafe", "zoom_ai", "azure_speech", "elevenlabs"}:
         return False
     return True
 
@@ -230,6 +334,129 @@ def iter_models(provider: str, mode: str | None = None) -> list[str]:
     )
 
 
+_DATED_SNAPSHOT_SUFFIX = re.compile(r"-\d{4}-?\d{2}-?\d{2}$")
+
+
+@lru_cache(maxsize=1)
+def _supplement_only_model_ids() -> dict[str, frozenset[str]]:
+    if not _SUPPLEMENT_PATH.exists():
+        return {}
+    try:
+        supplement = json.loads(_SUPPLEMENT_PATH.read_text())
+    except Exception:
+        logger.exception("Failed to load catalog supplement %s", _SUPPLEMENT_PATH)
+        return {}
+    supplement_only: dict[str, frozenset[str]] = {}
+    for provider, section in supplement.items():
+        if provider.startswith("_"):
+            continue
+        upstream_path = _CATALOG_DIR / f"{provider}.json"
+        try:
+            upstream = (
+                json.loads(upstream_path.read_text()).get("models") or {}
+                if upstream_path.exists()
+                else {}
+            )
+        except Exception:
+            logger.exception("Failed to load catalog file %s", upstream_path)
+            continue
+        supplement_only[provider] = frozenset(
+            model_id
+            for model_id in section.get("models") or {}
+            if model_id not in upstream
+        )
+    return supplement_only
+
+
+_PRICING_PREFIX = re.compile(
+    r"^(?:(?:\d+|max)-x-(?:\d+|max)|hd|standard|low|medium|high)$"
+)
+
+
+def _is_pricing_or_provider_prefixed(provider: str, model_id: str) -> bool:
+    prefix, sep, _ = model_id.partition("/")
+    return bool(sep) and (prefix == provider or bool(_PRICING_PREFIX.match(prefix)))
+
+
+def iter_image_generation_models(
+    provider: str, recommended_only: bool = True
+) -> list[str]:
+    """Non-deprecated image generation models under a provider.
+
+    Always skips pricing keys prefixed with a size or quality (e.g.
+    ``1024-x-1024/dall-e-2``) and supplement-only entries (upstream pruned
+    them as deprecated). Dated snapshots of a deprecated model count as
+    deprecated. Recommended models also skip dated snapshots whose undated
+    alias is also listed. Azure has none: its models are deployments the admin
+    names, which the deployments listing reports."""
+    if provider == LlmProviderNames.AZURE:
+        return []
+    models = _catalog().get(provider, {}).get("models", {})
+    supplement_only = _supplement_only_model_ids().get(provider, frozenset())
+    candidates = {
+        model_id
+        for model_id, entry in models.items()
+        if not _is_pricing_or_provider_prefixed(provider, model_id)
+        and model_id not in supplement_only
+        and entry.get("status") != "deprecated"
+        and models.get(_DATED_SNAPSHOT_SUFFIX.sub("", model_id), {}).get("status")
+        != "deprecated"
+        and _catalog_mode(entry, model_id) == "image_generation"
+    }
+    if not recommended_only:
+        return sorted(candidates)
+    return sorted(
+        model_id
+        for model_id in candidates
+        if _DATED_SNAPSHOT_SUFFIX.sub("", model_id) == model_id
+        or _DATED_SNAPSHOT_SUFFIX.sub("", model_id) not in candidates
+    )
+
+
+def is_recommended_image_model(provider: str, model_name: str) -> bool:
+    """Whether a stored image model belongs in the recommended view. A name
+    that another provider's catalog lists (e.g. a proxy that serves
+    ``gpt-image-2``) follows that provider's recommendation. Unknown names
+    fall back to the name-based mode. Azure recommends none: its models are
+    deployments the admin names."""
+    if provider == LlmProviderNames.AZURE:
+        return False
+    prefix, _, bare_name = model_name.partition("/")
+    if bare_name and prefix in _catalog():
+        model_name = bare_name
+    if model_name in iter_image_generation_models(provider):
+        return True
+    if _vendored_model_entry(provider, model_name) is not None:
+        return False
+    listed_elsewhere = False
+    for other in _catalog():
+        if _vendored_model_entry(other, model_name) is None:
+            continue
+        if model_name in iter_image_generation_models(other):
+            return True
+        listed_elsewhere = True
+    return not listed_elsewhere and resolve_model_mode(model_name) == "image_generation"
+
+
+def image_generation_model_names() -> list[str]:
+    """Every model name the mode lookup (resolve_model_mode) classifies as
+    image generation, whatever the provider. Azure deployments run these
+    models under names the admin picks, so the deployments listing and the
+    Azure form classify a deployment's model with this same lookup."""
+    return sorted(
+        name
+        for name in build_model_map()
+        if "/" not in name and resolve_model_mode(name) == "image_generation"
+    )
+
+
+def catalog_display_name(provider: str, model_name: str) -> str | None:
+    """The catalog's human name for a model, if it has one beyond the id."""
+    entry = _vendored_model_entry(provider, model_name)
+    name = entry.get("name") if entry else None
+    return name if isinstance(name, str) and name != model_name else None
+
+
 def _vendored_model_entry(provider: str, model_name: str) -> dict[str, Any] | None:
     """A model's vendored catalog entry for the provider (direct or alias)."""
     section = _catalog().get(provider)
@@ -253,7 +480,7 @@ def _model_in_section(
 # per-token API bill, so catalog pricing (and the cross-provider fallback scan,
 # which could match identically-named hosted models) must not apply. Admins
 # can still assign a rate via ModelCostOverride.
-_LOCAL_PROVIDERS = frozenset({"ollama_chat", "lm_studio"})
+_LOCAL_PROVIDERS = frozenset({"ollama_chat", "lm_studio", "mock"})
 
 
 # ---------------------------------------------------------------------------
@@ -342,8 +569,6 @@ def find_remote_model_obj(
         try:
             return _compat_entry(provider, entry, candidate)
         except Exception as e:
-            # A malformed remote entry is a remote miss, not an error — the
-            # vendored floor still resolves the lookup.
             logger.warning(
                 "Malformed remote catalog entry %s/%s: %s", provider, candidate, e
             )
@@ -351,9 +576,78 @@ def find_remote_model_obj(
     return None
 
 
+_remote_supplement_cache: ThreadSafeDict[str, tuple[float, dict[str, Any] | None]] = (
+    ThreadSafeDict()
+)
+_SUPPLEMENT_FILE = "_supplement"
+
+
+def _remote_supplement() -> dict[str, Any] | None:
+    """``_supplement.json`` from main, TTL + negative cached."""
+    now: float = time.time()
+    cached = _remote_supplement_cache.get(_SUPPLEMENT_FILE)
+    if cached is not None and now - cached[0] < AUTO_LLM_UPDATE_INTERVAL_SECONDS:
+        return cached[1]
+    supplement: dict[str, Any] | None = None
+    try:
+        response: httpx.Response = _fetch_provider_file(_SUPPLEMENT_FILE)
+        if response.status_code == 200:
+            data: Any = response.json()
+            if isinstance(data, dict):
+                supplement = data
+        else:
+            logger.warning(
+                "Remote catalog supplement fetch returned HTTP %s",
+                response.status_code,
+            )
+    except Exception as e:
+        logger.warning("Remote catalog supplement fetch failed: %s", e)
+    _remote_supplement_cache[_SUPPLEMENT_FILE] = (now, supplement)
+    return supplement
+
+
+def iter_latest_models(provider: str, mode: str | None = None) -> list[str] | None:
+    """Like ``iter_models``, but from the provider's catalog and supplement on
+    main, so it includes models released after this deployment. Air-gapped
+    deployments use the vendored catalog. None when either remote file can't
+    be read."""
+    if ONYX_AIRGAPPED:
+        return iter_models(provider, mode)
+    section = _remote_section(provider)
+    if section is None:
+        return None
+    supplement = _remote_supplement()
+    if supplement is None:
+        return None
+    provider_supplement: Any = supplement.get(provider, {})
+    supplement_models: Any = (
+        provider_supplement.get("models", {})
+        if isinstance(provider_supplement, dict)
+        else None
+    )
+    # A partial list would read as retirements, so reject malformed files.
+    if not isinstance(supplement_models, dict) or not all(
+        isinstance(model_id, str) and isinstance(entry, dict)
+        for source in (section["models"], supplement_models)
+        for model_id, entry in source.items()
+    ):
+        logger.warning("Remote catalog for %s is malformed", provider)
+        return None
+    models: dict[str, Any] = dict(section["models"])
+    for model_id, entry in supplement_models.items():
+        if model_id not in models and not set(entry) <= set(_SUPPLEMENT_OVERRIDE_KEYS):
+            models[model_id] = entry
+    return sorted(
+        model_id
+        for model_id, entry in models.items()
+        if mode is None or _catalog_mode(entry, model_id) == mode
+    )
+
+
 def reset_remote_cache() -> None:
     """Testing hook: forget fetched sections."""
     _remote_sections.clear()
+    _remote_supplement_cache.clear()
     _remote_locks.clear()
 
 

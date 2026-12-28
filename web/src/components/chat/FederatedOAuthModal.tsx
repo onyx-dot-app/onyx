@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { handOffSignIn } from "@/lib/oauth/launch";
 import { getSourceMetadata } from "@/lib/connectors/utils";
 import { useTranslations } from "next-intl";
 import { Card, Modal } from "@opal/components";
@@ -11,19 +12,9 @@ import useFederatedOAuthStatus from "@/hooks/useFederatedOAuthStatus";
 import { SvgLink } from "@opal/icons";
 import { ContentAction, Section } from "@opal/layouts";
 
-export interface FederatedConnectorOAuthStatus {
-  federated_connector_id: number;
-  source: string;
-  name: string;
-  has_oauth_token: boolean;
-  oauth_token_expires_at?: string;
-  authorize_url?: string;
-}
-
 const MAX_SKIP_COUNT = 2;
 
 function useFederatedOauthModal() {
-  // Check localStorage for previous skip preference and count
   const [oAuthModalState, setOAuthModalState] = useState<{
     hidden: boolean;
     skipCount: number;
@@ -33,7 +24,6 @@ function useFederatedOauthModal() {
       if (skipData) {
         try {
           const parsed = JSON.parse(skipData);
-          // Check if we're still within the hide duration (1 hour)
           const now = Date.now();
           const hideUntil = parsed.hideUntil || 0;
           const isWithinHideDuration = now < hideUntil;
@@ -140,16 +130,20 @@ export default function FederatedOAuthModal() {
               >
                 <Section alignItems="start" height="fit">
                   <ContentAction
+                    font="main-content-emphasis"
                     icon={sourceMetadata.icon}
                     title={sourceMetadata.displayName}
                     description={sourceMetadata.category}
-                    sizePreset="main-content"
-                    variant="section"
                     rightChildren={
                       <Button
                         prominence="secondary"
                         target="_blank"
                         href={connector.authorize_url}
+                        onClick={(event) => {
+                          if (handOffSignIn(connector.authorize_url)) {
+                            event.preventDefault();
+                          }
+                        }}
                       >
                         {t("connectButton.label")}
                       </Button>

@@ -76,7 +76,6 @@ def test_resolve_single_file(
     assert len(new_failures) == 0
     assert docs[0].semantic_identifier == "file_0.txt"
 
-    # Should yield at least one hierarchy node (the file's parent folder chain)
     assert len(hierarchy_nodes) > 0
 
 
@@ -97,7 +96,6 @@ def test_resolve_multiple_files(
         include_files_shared_with_me=False,
     )
 
-    # Pick files from different folders: admin files (0-4), shared drive 1 (20-24), folder_2 (45-49)
     file_ids = [0, 1, 20, 21, 45]
     web_view_links = _load_web_view_links(file_ids)
     failures = _build_failures(web_view_links)
@@ -134,7 +132,6 @@ def test_resolve_hierarchy_nodes_are_valid(
         include_files_shared_with_me=False,
     )
 
-    # File in folder_1 (inside shared_drive_1) — should walk up to shared_drive_1 root
     web_view_links = _load_web_view_links([25])
     failures = _build_failures(web_view_links)
 

@@ -1,8 +1,9 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "@tests/e2e/fixtures/base";
 import { loginAs } from "@tests/e2e/utils/auth";
 import { WEB_SEARCH_URL, findProviderCard, openProviderModal } from "./svc";
 
-test.describe("Web Content Provider Configuration", () => {
+// @exclusive: changes the workspace web crawler.
+test.describe("Web Content Provider Configuration @exclusive", () => {
   test.beforeEach(async ({ page }) => {
     await page.context().clearCookies();
     await loginAs(page, "admin");
@@ -10,7 +11,6 @@ test.describe("Web Content Provider Configuration", () => {
     await page.goto(WEB_SEARCH_URL);
     await page.waitForLoadState("networkidle");
 
-    // Wait for page to fully load
     await page.waitForSelector("text=Web Crawler", { timeout: 20000 });
 
     console.log("[web-content-test] Page loaded successfully");
@@ -25,7 +25,6 @@ test.describe("Web Content Provider Configuration", () => {
     );
 
     test("should configure Firecrawl as web crawler", async ({ page }) => {
-      // Click Connect on the Firecrawl card (or key icon if already configured)
       await openProviderModal(page, "Firecrawl", "content");
 
       const modalDialog = page.getByRole("dialog");
@@ -117,12 +116,10 @@ test.describe("Web Content Provider Configuration", () => {
         await expect(modalDialog).not.toBeVisible({ timeout: 60000 });
         await page.waitForLoadState("networkidle");
       } else if (await setDefaultButton.isVisible()) {
-        // If already configured but not active, set as default
         await setDefaultButton.click();
         await page.waitForLoadState("networkidle");
       }
 
-      // Verify Firecrawl is now the current crawler
       const updatedFirecrawlCard = findProviderCard(
         page,
         "Firecrawl",
@@ -136,7 +133,6 @@ test.describe("Web Content Provider Configuration", () => {
         "[web-content-test] Firecrawl configured, now switching to Onyx Web Crawler..."
       );
 
-      // Switch to Onyx Web Crawler
       const onyxCrawlerCard = findProviderCard(page, "Onyx Web Crawler");
       await onyxCrawlerCard.waitFor({ state: "visible", timeout: 10000 });
 

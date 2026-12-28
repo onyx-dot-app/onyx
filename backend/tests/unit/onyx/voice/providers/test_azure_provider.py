@@ -5,7 +5,11 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from onyx.voice.interface import STREAM_FAILED_ERROR
-from onyx.voice.providers.azure import AzureStreamingTranscriber, AzureVoiceProvider
+from onyx.voice.providers.azure import (
+    STT_SEGMENTATION_SILENCE_TIMEOUT_MS,
+    AzureStreamingTranscriber,
+    AzureVoiceProvider,
+)
 
 
 def test_azure_provider_extracts_region_from_target_uri() -> None:
@@ -73,16 +77,12 @@ def test_azure_provider_self_hosted_caps_at_start_languages() -> None:
             api_base="http://localhost:5000",
             custom_config={"stt_languages": five_languages},
         )
-    # The same list is fine in cloud mode (continuous LID allows 10).
     provider = AzureVoiceProvider(
         api_key="key",
         api_base=None,
         custom_config={"speech_region": "eastus", "stt_languages": five_languages},
     )
     assert provider.stt_languages == five_languages
-
-
-# --- Streaming SDK configuration ---
 
 
 def _connect_transcriber(
@@ -118,7 +118,7 @@ def test_streaming_multilingual_cloud_uses_v2_endpoint_and_continuous_lid() -> N
         subscription="key",
         endpoint="wss://swedencentral.stt.speech.microsoft.com/speech/universal/v2",
     )
-    mocks["speech_config"].return_value.set_property.assert_called_once_with(
+    mocks["speech_config"].return_value.set_property.assert_any_call(
         speechsdk.PropertyId.SpeechServiceConnection_LanguageIdMode,
         "Continuous",
     )
@@ -128,6 +128,28 @@ def test_streaming_multilingual_cloud_uses_v2_endpoint_and_continuous_lid() -> N
         recognizer_kwargs["auto_detect_source_language_config"]
         is mocks["auto_detect"].return_value
     )
+
+
+@pytest.mark.parametrize(
+    ("languages", "transcriber_kwargs"),
+    [
+        (["fr-FR"], {"region": "swedencentral"}),
+        (["en-US", "fr-FR"], {"region": "swedencentral"}),
+        (["en-US"], {"endpoint": "ws://speech-container:5000"}),
+    ],
+)
+def test_streaming_sets_segmentation_silence_timeout(
+    languages: list[str], transcriber_kwargs: dict[str, str]
+) -> None:
+    import azure.cognitiveservices.speech as speechsdk
+
+    mocks = _connect_transcriber(languages, **transcriber_kwargs)
+
+    mocks["speech_config"].return_value.set_property.assert_any_call(
+        speechsdk.PropertyId.Speech_SegmentationSilenceTimeoutMs,
+        str(STT_SEGMENTATION_SILENCE_TIMEOUT_MS),
+    )
+    assert 100 <= STT_SEGMENTATION_SILENCE_TIMEOUT_MS <= 5000
 
 
 def test_streaming_single_language_cloud_pins_recognition_language() -> None:
@@ -163,7 +185,6 @@ async def test_streaming_cancel_reports_sanitized_error() -> None:
         on_canceled = recognizer.return_value.canceled.connect.call_args[0][0]
 
     on_canceled(MagicMock())
-    # call_soon_threadsafe callbacks run on the next loop iteration.
     await asyncio.sleep(0)
 
     result = await transcriber.receive_transcript()
@@ -221,7 +242,6 @@ async def test_streaming_close_keeps_transcripts_from_drained_audio() -> None:
         await transcriber.connect()
         on_recognized = recognizer.return_value.recognized.connect.call_args[0][0]
 
-    # Azure emits the last segment while the stop call drains.
     def drain() -> None:
         event = MagicMock()
         event.result.text = "tail words"
@@ -233,10 +253,19 @@ async def test_streaming_close_keeps_transcripts_from_drained_audio() -> None:
 
 
 def test_streaming_multilingual_self_hosted_keeps_at_start_detection() -> None:
+    import azure.cognitiveservices.speech as speechsdk
+
     mocks = _connect_transcriber(["en-US", "fr-FR"], endpoint="http://localhost:5000")
 
     mocks["speech_config"].assert_called_once_with(
         subscription="key", endpoint="http://localhost:5000"
     )
-    mocks["speech_config"].return_value.set_property.assert_not_called()
+    set_property_ids = [
+        call.args[0]
+        for call in mocks["speech_config"].return_value.set_property.call_args_list
+    ]
+    assert (
+        speechsdk.PropertyId.SpeechServiceConnection_LanguageIdMode
+        not in set_property_ids
+    )
     mocks["auto_detect"].assert_called_once_with(languages=["en-US", "fr-FR"])

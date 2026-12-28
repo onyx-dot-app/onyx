@@ -1,14 +1,18 @@
 "use client";
 
+import { useNavigation, NavLink } from "@opal/navigation";
 import { useState, useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { useRouter } from "next/navigation";
 import { useSessionWatcher } from "@/lib/auth/hooks";
 import { getExtensionContext } from "@/lib/extension/utils";
 import { Modal } from "@opal/components";
 import { Button, Text } from "@opal/components";
 import { SvgLogOut, SvgCheckCircle, SvgXCircle } from "@opal/icons";
-import { SessionEndReason, type FastApiUsersErrorBody } from "@/lib/auth/types";
+import {
+  CLOUD_SIGNUP_CODE_REQUIRED,
+  SessionEndReason,
+  type FastApiUsersErrorBody,
+} from "@/lib/auth/types";
 import { SvgGoogle } from "@opal/logos";
 import { useCaptcha } from "@/lib/hooks/useCaptcha";
 import { verifyCaptchaForOAuth } from "@/lib/auth/svc";
@@ -16,9 +20,8 @@ import { basicLogin, basicSignup } from "@/lib/users/svc";
 import { Formik } from "formik";
 import * as Yup from "yup";
 import { requestEmailVerification } from "@/lib/auth/svc";
-import Link from "next/link";
 import { useUser } from "@/providers/UserProvider";
-import { LOGIN_PATH, loginPath } from "@/lib/auth/paths";
+import { authErrorPath, LOGIN_PATH, loginPath } from "@/lib/auth/paths";
 import {
   validateInternalRedirect,
   passwordHasUppercase,
@@ -26,12 +29,12 @@ import {
   passwordHasDigit,
   passwordHasSpecialChar,
   passwordMeetsLengthRequirements,
+  showsForgotPassword,
 } from "@/lib/auth/utils";
 import { AuthLayouts, Content, InputVertical, toast } from "@opal/layouts";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 import PasswordInputTypeInField from "@/refresh-components/form/PasswordInputTypeInField";
 import { markdown } from "@opal/utils";
-import { NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED } from "@/lib/constants";
 
 interface AuthenticationShellProps {
   children: React.ReactNode;
@@ -45,7 +48,7 @@ const SESSION_END_MESSAGE_KEYS = {
 
 export function AuthenticationShell({ children }: AuthenticationShellProps) {
   const t = useTranslations("auth");
-  const router = useRouter();
+  const navigation = useNavigation();
   const { sessionEnded, sessionEndReason } = useSessionWatcher();
 
   function handleLogin() {
@@ -60,7 +63,7 @@ export function AuthenticationShell({ children }: AuthenticationShellProps) {
     }
     // Round-trip the current location through login (OAuth `next` / SAML
     // RelayState) so the post-login redirect lands back here.
-    router.push(
+    navigation.go(
       loginPath({
         next:
           window.location.pathname +
@@ -139,6 +142,7 @@ interface SignInButtonProps {
 
 export function SignInButton({ authorizeUrl }: SignInButtonProps) {
   const t = useTranslations("auth");
+  const navigation = useNavigation();
   const { getCaptchaToken, isCaptchaEnabled } = useCaptcha();
   const [isVerifying, setIsVerifying] = useState(false);
 
@@ -148,7 +152,7 @@ export function SignInButton({ authorizeUrl }: SignInButtonProps) {
     setIsVerifying(true);
     // Stays true on the success branch so the button remains disabled until
     // the browser actually begins unloading for the OAuth redirect — prevents
-    // a double-click window between `window.location.href = ...` and unload.
+    // a double-click window between `navigation.load(...)` and unload.
     let navigating = false;
     try {
       const token = await getCaptchaToken("oauth");
@@ -158,7 +162,7 @@ export function SignInButton({ authorizeUrl }: SignInButtonProps) {
       }
       await verifyCaptchaForOAuth(token);
       navigating = true;
-      window.location.href = authorizeUrl;
+      navigation.load(authorizeUrl);
     } catch (exc) {
       toast.error(exc instanceof Error ? exc.message : String(exc));
     } finally {
@@ -183,10 +187,6 @@ export function SignInButton({ authorizeUrl }: SignInButtonProps) {
     </Button>
   );
 }
-
-// ---------------------------------------------------------------------------
-// PasswordRequirements
-// ---------------------------------------------------------------------------
 
 interface PasswordRequirementsProps {
   password: string;
@@ -243,21 +243,17 @@ export function PasswordRequirements({ password }: PasswordRequirementsProps) {
     <div className="flex flex-col gap-1">
       {rules.map((rule) => (
         <Content
+          font="secondary-body"
           key={rule.label}
-          sizePreset="secondary"
-          variant="body"
           icon={rule.met ? SvgCheckCircle : SvgXCircle}
-          color={rule.met ? "success" : "muted"}
+          color={rule.met ? "success" : "default"}
+          titleColor="text-03"
           title={rule.label}
         />
       ))}
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// EmailPasswordForm
-// ---------------------------------------------------------------------------
 
 interface FormValues {
   email: string;
@@ -294,6 +290,7 @@ export function EmailPasswordForm({
 
   const { user, authTypeMetadata } = useUser();
   const { getCaptchaToken } = useCaptcha();
+  const navigation = useNavigation();
 
   const validationSchema = useMemo(() => {
     let passwordSchema = Yup.string();
@@ -368,6 +365,11 @@ export function EmailPasswordForm({
           .json()
           .catch(() => ({}));
         const errorDetail = errorBody.detail;
+        if (errorDetail === CLOUD_SIGNUP_CODE_REQUIRED) {
+          // A page, not a toast: it says how to get a workspace.
+          navigation.go(authErrorPath(errorDetail));
+          return;
+        }
         let errorMsg = tCommon("errors.unknown.message");
         if (response.status === 429) {
           errorMsg = t("emailPasswordForm.tooManyRequests.error");
@@ -390,7 +392,7 @@ export function EmailPasswordForm({
           // Best-effort: the account already exists, so redirect regardless.
           console.warn("requestEmailVerification failed:", e);
         }
-        window.location.href = "/auth/waiting-on-verification";
+        navigation.load("/auth/waiting-on-verification");
         return;
       }
     }
@@ -404,9 +406,9 @@ export function EmailPasswordForm({
 
     if (loginResponse.ok) {
       const validatedNextUrl = validateInternalRedirect(nextUrl);
-      window.location.href =
-        validatedNextUrl ??
-        `/app${isSignup && !isJoin ? "?new_team=true" : ""}`;
+      navigation.load(
+        validatedNextUrl ?? `/app${isSignup && !isJoin ? "?new_team=true" : ""}`
+      );
     } else {
       const errorBody: FastApiUsersErrorBody = await loginResponse
         .json()
@@ -421,6 +423,8 @@ export function EmailPasswordForm({
         errorMsg = t("emailPasswordForm.noPassword.error");
       } else if (errorDetail === "PASSWORD_LOGIN_DISABLED") {
         errorMsg = t("emailPasswordForm.passwordLoginDisabled.error");
+      } else if (errorDetail === "EMAIL_DOMAIN_NOT_ALLOWED") {
+        errorMsg = t("emailPasswordForm.emailDomainNotAllowed.error");
       } else if (typeof errorDetail === "string") {
         errorMsg = errorDetail;
       }
@@ -458,7 +462,7 @@ export function EmailPasswordForm({
                   title={t("emailPasswordForm.password.label")}
                   withLabel="password"
                   rightChildren={
-                    NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED &&
+                    showsForgotPassword(authTypeMetadata) &&
                     !isSignup &&
                     !errors.email &&
                     !!values.email
@@ -499,14 +503,14 @@ export function EmailPasswordForm({
             </AuthLayouts.Submit>
 
             {user?.is_anonymous_user && (
-              <Link
+              <NavLink
                 href="/app"
                 className="text-xs text-action-selection-05 cursor-pointer text-center w-full font-medium mx-auto"
               >
                 <span className="hover:border-b hover:border-dotted hover:border-action-selection-05">
                   {t("emailPasswordForm.continueAsGuest.label")}
                 </span>
-              </Link>
+              </NavLink>
             )}
           </AuthLayouts.FormBody>
         );

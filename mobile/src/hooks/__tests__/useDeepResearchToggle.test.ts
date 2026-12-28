@@ -84,7 +84,6 @@ describe("useDeepResearchToggle", () => {
     rerender({ chatSessionId: "session-1", agentId: undefined });
     expect(result.current.deepResearchEnabled).toBe(true);
 
-    // …and resolves to the same agent once the list refreshes
     rerender({ chatSessionId: "session-1", agentId: 7 });
     expect(result.current.deepResearchEnabled).toBe(true);
   });

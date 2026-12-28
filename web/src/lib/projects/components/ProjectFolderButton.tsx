@@ -2,17 +2,34 @@
 
 import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useTranslations } from "next-intl";
+import { ShownOnly, useKeptPageShown } from "@opal/navigation";
 import { useDroppable } from "@dnd-kit/core";
+import { isFixtureId } from "@/lib/dev/fixtureIds";
+import { SortableContext, useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import {
+  chatListId,
+  chatListSortingStrategy,
+  projectOrderDragId,
+  useChatDragState,
+  useChatList,
+  withLeavingSlot,
+  useChatListHighlighted,
+} from "@/lib/sidebar/chatDrag";
 import {
   Button,
   Dropdown,
+  Fold,
   SidebarTab,
+  useCreateModal,
   type DropdownMenuItem,
 } from "@opal/components";
 import { ConfirmationModalLayout } from "@opal/layouts";
@@ -27,7 +44,7 @@ import {
   SvgTrash,
 } from "@opal/icons";
 import ChatButton from "@/sections/sidebar/ChatButton";
-import { useAppPosition } from "@/lib/position/hooks";
+import { useAppPosition } from "@/lib/navigation/hooks";
 import { noProp } from "@/lib/utils";
 import { DRAG_TYPES } from "@/lib/sidebar/constants";
 import { useActiveProject } from "@/lib/projects/hooks";
@@ -79,10 +96,6 @@ export function FolderIcon() {
         : SvgFolder;
 
   return (
-    /* Deliberately not an Opal `Button`. This was a div, promoted to a button
-       for its semantics alone — focusable, with a role and keyboard handling.
-       It wants none of the chrome Opal's Button brings: focus ring, padding,
-       sizing, interaction styling. It is a bare glyph. */
     <button
       type="button"
       data-testid="ProjectFolderIcon"
@@ -93,11 +106,6 @@ export function FolderIcon() {
           : t("projects.folder.expand.ariaLabel")
       }
       aria-expanded={open}
-      /* Above the tab's click overlay. `SidebarTab` lays an absolute
-         `z-99` control over the whole row whenever it has an `onClick`, and a
-         statically positioned element can never paint above it — so without
-         this the click lands on the row and navigates instead of folding.
-         `rightChildren` solves the same problem the same way. */
       className="relative z-100 p-0 cursor-pointer"
       onMouseEnter={() => setHovering(true)}
       onMouseLeave={() => {
@@ -138,38 +146,153 @@ export function FolderIconProvider({
  * A project's sidebar row: the folder tab itself plus, when unfolded, the
  * project's chats. Doubles as a drop target for dragging a chat into it.
  */
+// Each project's expansion, kept while its row unmounts: switching the rail's
+// window away from Chat and back remounts the rows.
+const expandedProjects = new Map<number, boolean>();
+
+/** How long a dragged chat rests over a folded project before it opens:
+ *  short, yet long enough that a drag passing over does not open it. */
+const DRAG_HOVER_OPEN_MS = 150;
+
+export interface ProjectDragPreviewProps {
+  project: Project;
+}
+
+/**
+ * The copy of a project that follows the pointer while the project is
+ * dragged: its tab, in the hover state, as the copy of a dragged chat is. An
+ * open project brings its chats: the copy has the size of the row it left.
+ */
+export function ProjectDragPreview({ project }: ProjectDragPreviewProps) {
+  const activeProject = useActiveProject();
+  const open =
+    expandedProjects.get(project.id) ?? activeProject?.id === project.id;
+  return (
+    <>
+      <SidebarTab icon={open ? SvgFolderOpen : SvgFolder} interaction="hover">
+        {project.name}
+      </SidebarTab>
+      {open &&
+        project.chat_sessions.map((chatSession) => (
+          <ChatButton
+            key={chatSession.id}
+            chatSession={chatSession}
+            project={project}
+            dragPreview
+          />
+        ))}
+    </>
+  );
+}
+
 export interface ProjectFolderButtonProps {
   project: Project;
 }
 export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
   const t = useTranslations("chat");
   const appPosition = useAppPosition();
-  const activeSidebar = useAppPosition();
   const activeProject = useActiveProject();
   const isActiveProject = activeProject?.id === project.id;
-  const [open, setOpen] = useState(isActiveProject);
-  const [deleteConfirmationModalOpen, setDeleteConfirmationModalOpen] =
-    useState(false);
+  // The project the URL names, else the open chat's.
+  const urlProjectId = appPosition.project();
+  const isOpenProject =
+    urlProjectId !== null ? urlProjectId === project.id : isActiveProject;
+  const [open, setOpenState] = useState(
+    () => expandedProjects.get(project.id) ?? isActiveProject
+  );
+  const setOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) =>
+      setOpenState((prev) => {
+        const value = typeof next === "function" ? next(prev) : next;
+        expandedProjects.set(project.id, value);
+        return value;
+      }),
+    [project.id]
+  );
+  const deleteConfirmationModal = useCreateModal();
   const { renameProject, deleteProject } = useProjectsContext();
   const [isEditing, setIsEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const shown = useKeptPageShown();
 
   // Unfold whichever project the user moves into, so its chats are visible on
   // arrival. Only ever opens — folding it again while still inside the project
   // sticks, because the effect does not re-run until the active project changes.
+  // A remounted row keeps its saved expansion, even when it is the active
+  // project; only becoming active opens it.
+  const restoredRef = useRef(expandedProjects.has(project.id));
   useEffect(() => {
+    if (restoredRef.current) {
+      restoredRef.current = false;
+      return;
+    }
     if (isActiveProject) setOpen(true);
-  }, [isActiveProject]);
+  }, [isActiveProject, setOpen]);
 
-  // Make project droppable
-  const dropId = `project-${project.id}`;
-  const { setNodeRef, isOver } = useDroppable({
+  const dropId = chatListId(project.id);
+  const {
+    chats: shownChats,
+    ids: shownChatIds,
+    leaving: leavingSlot,
+  } = useChatList(dropId, project.chat_sessions);
+  // A folded project that a dragged chat rests over opens for a look (a
+  // peek), and folds again when the chat moves on. The chat's list comes from
+  // the drag state: once the project opens, the pointer is over its chats,
+  // which are drop targets of their own.
+  const { drag, moves } = useChatDragState();
+  const dragOverThis = drag !== null && drag.to === dropId;
+  const [peek, setPeek] = useState(false);
+  useEffect(() => {
+    if (!dragOverThis || open) return;
+    const timer = setTimeout(() => setPeek(true), DRAG_HOVER_OPEN_MS);
+    return () => clearTimeout(timer);
+  }, [dragOverThis, open]);
+  // Opened once per drop, so the user can fold the project while the move
+  // waits for the server.
+  const movedIn = moves.findLast((move) => move.to === dropId);
+  const [openedForMove, setOpenedForMove] = useState<number | null>(null);
+  if (movedIn && movedIn.id !== openedForMove) {
+    // A chat moved in by a drop lands here, so the project stays open, also
+    // when the drop came before the peek.
+    setOpenedForMove(movedIn.id);
+    setOpen(true);
+    setPeek(false);
+  } else if (peek && !dragOverThis) {
+    setPeek(false);
+  }
+  const shownOpen = open || peek;
+
+  const highlighted = useChatListHighlighted(dropId);
+  const { setNodeRef } = useDroppable({
     id: dropId,
     data: {
       type: DRAG_TYPES.PROJECT,
       project,
     },
   });
+  // The row is also sortable among the projects, under its own id: the user
+  // drags it by its tab to a new place. `attributes` is dropped, as on a chat
+  // row: it would make the wrapper a second tab stop. Only the pointer starts
+  // the drag: the key listener would take Space and Enter from the tab's own
+  // buttons.
+  const {
+    listeners: orderListeners,
+    setNodeRef: setOrderNodeRef,
+    isDragging,
+    transform,
+    transition,
+  } = useSortable({
+    id: projectOrderDragId(project.id),
+    data: { type: DRAG_TYPES.PROJECT_ORDER },
+    // The menu's rows are in the tab's React tree, so a press on one
+    // would start a drag.
+    disabled: isFixtureId(project.id) || isEditing || menuOpen,
+  });
+  const pointerOrderListeners = Object.fromEntries(
+    Object.entries(orderListeners ?? {}).filter(
+      ([name]) => name !== "onKeyDown"
+    )
+  );
 
   function handleTextClick() {
     appPosition.openProject(project.id);
@@ -196,7 +319,7 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
           icon: SvgTrash,
           danger: true,
           title: t("projects.folder.delete.label"),
-          onSelect: () => setDeleteConfirmationModalOpen(true),
+          onSelect: () => deleteConfirmationModal.toggle(true),
         },
       ],
     },
@@ -204,110 +327,137 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
 
   return (
     <div
-      ref={setNodeRef}
+      ref={(node) => {
+        setNodeRef(node);
+        setOrderNodeRef(node);
+      }}
+      style={{
+        transform: CSS.Translate.toString(transform),
+        transition,
+        // Hidden while dragged, as a chat row is: its slot is the gap, and
+        // the sidebar's drag copy is the project then.
+        opacity: isDragging ? 0 : 1,
+      }}
       className={cn(
-        "transition-colors duration-200",
-        isOver && "bg-background-tint-03 rounded-08"
+        "transition-colors duration-200 rounded-08",
+        highlighted && "bg-background-tint-03"
       )}
     >
       {/* Confirmation Modal (only for deletion) */}
-      {deleteConfirmationModalOpen && (
-        <ConfirmationModalLayout
-          title={t("projects.folder.deleteModal.title")}
-          icon={SvgTrash}
-          onClose={() => setDeleteConfirmationModalOpen(false)}
-          submit={
-            <Button
-              variant="danger"
-              onClick={() => {
-                setDeleteConfirmationModalOpen(false);
-                deleteProject(project.id);
-              }}
-            >
-              {t("projects.folder.deleteModal.confirmButton.label")}
-            </Button>
-          }
-        >
-          {t("projects.folder.deleteModal.message")}
-        </ConfirmationModalLayout>
-      )}
-
-      {/* Project Folder */}
-      <FolderIconProvider open={open} onToggle={() => setOpen((prev) => !prev)}>
-        <Dropdown
-          width={60}
-          side="right"
-          align="end"
-          onOpenChange={setMenuOpen}
-        >
-          {/* The menu flies out beside the whole row, not the button. */}
-          <Dropdown.Anchor asChild>
-            <Hoverable.Root
-              group="ProjectFolderButton"
-              interaction={menuOpen ? "hover" : "rest"}
-            >
-              <SidebarTab
-                icon={FolderIcon}
-                // Folded, the project's chats are hidden — and a project chat
-                // appears nowhere else in the sidebar (Recents excludes them), so
-                // the folder itself has to carry the "you are here" mark.
-                selected={
-                  isActiveProject && (activeSidebar.isProject() || !open)
-                }
-                /* While renaming, drop the click target so the input stays usable. */
-                onClick={isEditing ? undefined : noProp(handleTextClick)}
-                rightChildren={
-                  <>
-                    {/* The click stays here: the tab underneath opens the project. */}
-                    <div role="presentation" onClick={noProp()}>
-                      {/* While renaming the row is an input, so the menu stays
-                        away unless its own list is already open. */}
-                      {(!isEditing || menuOpen) && (
-                        <Hoverable.Item group="ProjectFolderButton">
-                          <Dropdown.Trigger asChild>
-                            <Button
-                              icon={SvgMoreHorizontal}
-                              prominence="internal"
-                              size="sm"
-                              interaction={menuOpen ? "hover" : "rest"}
-                              aria-label={t("projects.folder.options.label")}
-                            />
-                          </Dropdown.Trigger>
-                        </Hoverable.Item>
-                      )}
-                    </div>
-                    <Dropdown.Data
-                      label={t("projects.folder.options.label")}
-                      items={menuItems}
-                    />
-                  </>
-                }
+      <ShownOnly>
+        <deleteConfirmationModal.Provider>
+          <ConfirmationModalLayout
+            title={t("projects.folder.deleteModal.title")}
+            icon={SvgTrash}
+            onClose={() => deleteConfirmationModal.toggle(false)}
+            submit={
+              <Button
+                variant="danger"
+                onClick={() => {
+                  deleteConfirmationModal.toggle(false);
+                  deleteProject(project.id);
+                }}
               >
-                {isEditing ? (
-                  <ButtonRenaming
-                    initialName={project.name}
-                    onRename={handleRename}
-                    onClose={() => setIsEditing(false)}
-                  />
-                ) : (
-                  project.name
-                )}
-              </SidebarTab>
-            </Hoverable.Root>
-          </Dropdown.Anchor>
-        </Dropdown>
+                {t("projects.folder.deleteModal.confirmButton.label")}
+              </Button>
+            }
+          >
+            {t("projects.folder.deleteModal.message")}
+          </ConfirmationModalLayout>
+        </deleteConfirmationModal.Provider>
+      </ShownOnly>
+
+      <FolderIconProvider
+        open={shownOpen}
+        onToggle={() => setOpen((prev) => !prev)}
+      >
+        {/* The tab is the handle: a drag from a chat below moves the chat. */}
+        <div {...pointerOrderListeners}>
+          <Dropdown
+            width={60}
+            side="right"
+            align="end"
+            open={menuOpen && shown}
+            onOpenChange={setMenuOpen}
+          >
+            <Dropdown.Anchor asChild>
+              <Hoverable.Root
+                group="ProjectFolderButton"
+                interaction={menuOpen ? "hover" : "rest"}
+              >
+                <SidebarTab
+                  icon={FolderIcon}
+                  selected={
+                    isOpenProject && (appPosition.isProject() || !shownOpen)
+                  }
+                  interaction={isEditing ? "hover" : undefined}
+                  onClick={isEditing ? undefined : noProp(handleTextClick)}
+                  // While renaming, no menu (unless it is still closing): the
+                  // title keeps its room on hover.
+                  rightChildren={
+                    isEditing && !menuOpen ? undefined : (
+                      <>
+                        <div role="presentation" onClick={noProp()}>
+                          {(!isEditing || menuOpen) && (
+                            <Hoverable.Item group="ProjectFolderButton">
+                              <Dropdown.Trigger asChild>
+                                <Button
+                                  icon={SvgMoreHorizontal}
+                                  prominence="internal"
+                                  size="sm"
+                                  interaction={menuOpen ? "hover" : "rest"}
+                                  aria-label={t(
+                                    "projects.folder.options.label"
+                                  )}
+                                />
+                              </Dropdown.Trigger>
+                            </Hoverable.Item>
+                          )}
+                        </div>
+                        <Dropdown.Data
+                          label={t("projects.folder.options.label")}
+                          items={menuItems}
+                        />
+                      </>
+                    )
+                  }
+                  labelEditor={
+                    isEditing && (
+                      <ButtonRenaming
+                        initialName={project.name}
+                        onRename={handleRename}
+                        onClose={() => setIsEditing(false)}
+                      />
+                    )
+                  }
+                >
+                  {project.name}
+                </SidebarTab>
+              </Hoverable.Root>
+            </Dropdown.Anchor>
+          </Dropdown>
+        </div>
       </FolderIconProvider>
 
-      {/* Project Chat-Sessions */}
-      {open &&
-        project.chat_sessions.map((chatSession) => (
-          <ChatButton
-            key={chatSession.id}
-            chatSession={chatSession}
-            project={project}
-            draggable
-          />
-        ))}
+      <Fold open={shownOpen}>
+        <SortableContext
+          id={dropId}
+          items={shownChatIds}
+          strategy={chatListSortingStrategy}
+        >
+          {withLeavingSlot(
+            shownChats.map((chatSession) => (
+              <ChatButton
+                key={chatSession.id}
+                chatSession={chatSession}
+                project={project}
+                draggable
+              />
+            )),
+            leavingSlot
+          )}
+        </SortableContext>
+      </Fold>
     </div>
   );
 }

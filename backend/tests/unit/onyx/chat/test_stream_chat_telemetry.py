@@ -13,21 +13,30 @@ from typing import Any, cast
 from unittest.mock import Mock
 
 import pytest
-from fastapi import Request
+from fastapi import FastAPI, Request
 from fastapi.responses import StreamingResponse
 
 from onyx.chat import process_message
-from onyx.chat.models import AnswerStream, ChatFullResponse, StreamingError
+from onyx.chat.models import (
+    AnswerStream,
+    ChatFullResponse,
+    ChatResponseOutcome,
+    ChatResponseSnapshot,
+    PersistenceStatus,
+)
 from onyx.llm.override_models import LLMOverride
 from onyx.server.query_and_chat import chat_backend
 from onyx.server.query_and_chat.models import MessageResponseIDInfo, SendMessageRequest
+from onyx.server.query_and_chat.streaming_models import StreamingError
 from onyx.utils import fleet_query_telemetry
 
 _USER_ID = "3f1c9a7e-0f38-4c3d-9a55-2d9e8a1b4c6d"
 
 
 def _packet() -> MessageResponseIDInfo:
-    return MessageResponseIDInfo(user_message_id=1, reserved_assistant_message_id=2)
+    return MessageResponseIDInfo(
+        mentions=[], user_message_id=1, reserved_assistant_message_id=2
+    )
 
 
 def _mock_user() -> Mock:
@@ -40,8 +49,10 @@ def _mock_user() -> Mock:
 def _request() -> Request:
     # A bare request with no Authorization header, so the endpoint treats the
     # caller as a web UI user rather than an API key or PAT client.
+    app = FastAPI()
     return Request(
         scope={
+            "app": app,
             "type": "http",
             "method": "POST",
             "path": "/chat/send-message",
@@ -61,13 +72,30 @@ def telemetry_sink(monkeypatch: pytest.MonkeyPatch) -> Mock:
 
 
 def _install_turn(monkeypatch: pytest.MonkeyPatch, turn: Any) -> None:
-    # Both streaming entry points delegate to ``_stream_chat_turn``.
     monkeypatch.setattr(process_message, "_stream_chat_turn", turn)
 
 
 def _two_packet_turn(**_: Any) -> AnswerStream:
     yield _packet()
     yield _packet()
+    if response_future := _.get("response_future"):
+        response_future.set_result(
+            ChatResponseOutcome(
+                response=ChatResponseSnapshot(
+                    answer="answer",
+                    reasoning=None,
+                    request_params=None,
+                    citation_to_doc={},
+                    tool_calls=[],
+                    is_clarification=False,
+                    all_search_docs={},
+                    pre_answer_processing_time=None,
+                    response=None,
+                    cancelled=False,
+                ),
+                persistence_status=PersistenceStatus.SAVED,
+            )
+        )
 
 
 def _call_endpoint(
@@ -159,7 +187,6 @@ def test_non_streaming_emits_query_record(
 def test_stream_failure_still_emits_query_record(
     monkeypatch: pytest.MonkeyPatch, telemetry_sink: Mock
 ) -> None:
-    # ``_stream_chat_turn`` sends each error as a final ``StreamingError``.
     def failing_turn(**_: Any) -> AnswerStream:
         yield _packet()
         yield StreamingError(
@@ -220,5 +247,4 @@ def test_deep_research_reports_its_own_mode(
     telemetry_sink.assert_called_once()
     data = telemetry_sink.call_args.args[1]
     assert (data["mode"], data["outcome"]) == ("deep_research", "success")
-    # Its orchestration is not a chat loop, so it reports no cycle count.
     assert data["llm_cycles"] is None

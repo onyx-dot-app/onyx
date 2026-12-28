@@ -17,16 +17,13 @@ from sqlalchemy.exc import OperationalError
 
 from onyx.cache import factory as cache_factory
 from onyx.cache.factory import get_cache_backend
-from onyx.cache.interface import (
-    TTL_KEY_NOT_FOUND,
-    TTL_NO_EXPIRY,
-    CacheBackendType,
-)
+from onyx.cache.interface import TTL_KEY_NOT_FOUND, TTL_NO_EXPIRY
 from onyx.cache.postgres_backend import (
     PostgresCacheBackend,
     PostgresCacheLock,
     cleanup_expired_cache_entries,
 )
+from onyx.configs.constants import CacheBackendType
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_tenant
 from onyx.db.models import CacheStore
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
@@ -34,11 +31,6 @@ from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 
 def _key() -> str:
     return f"test_{uuid4().hex[:12]}"
-
-
-# ------------------------------------------------------------------
-# Basic KV
-# ------------------------------------------------------------------
 
 
 class TestKV:
@@ -132,11 +124,6 @@ class TestKV:
         assert pg_cache.exists(k)
 
 
-# ------------------------------------------------------------------
-# TTL
-# ------------------------------------------------------------------
-
-
 class TestTTL:
     def test_set_with_ttl_expires(self, pg_cache: PostgresCacheBackend) -> None:
         k = _key()
@@ -180,11 +167,6 @@ class TestTTL:
         assert not pg_cache.exists(k)
 
 
-# ------------------------------------------------------------------
-# Locks
-# ------------------------------------------------------------------
-
-
 class TestLock:
     def test_acquire_release(self, pg_cache: PostgresCacheBackend) -> None:
         lock = pg_cache.lock(f"lock_{uuid4().hex[:8]}")
@@ -224,11 +206,6 @@ class TestLock:
         holder.release()
 
 
-# ------------------------------------------------------------------
-# List (rpush / blpop)
-# ------------------------------------------------------------------
-
-
 class TestList:
     def test_rpush_blpop(self, pg_cache: PostgresCacheBackend) -> None:
         k = f"list_{uuid4().hex[:8]}"
@@ -260,11 +237,6 @@ class TestList:
         result = pg_cache.blpop([k1, k2], timeout=1)
         assert result is not None
         assert result == (k2.encode(), b"from_k2")
-
-
-# ------------------------------------------------------------------
-# Cleanup
-# ------------------------------------------------------------------
 
 
 class TestCleanup:
@@ -320,16 +292,11 @@ def test_invalid_operation_timeout_is_rejected(timeout: float) -> None:
         get_cache_backend(operation_timeout_s=timeout)
 
 
-@pytest.mark.parametrize(
-    ("operation_timeout_s", "expected"),
-    # Sub-millisecond values round up: a 0 ms timeout would disable it.
-    [(1, "1s"), (0.0001, "1ms")],
-)
 def test_operation_timeout_applies_to_lock_session(
-    monkeypatch: pytest.MonkeyPatch, operation_timeout_s: float, expected: str
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(cache_factory, "CACHE_BACKEND", CacheBackendType.POSTGRES)
-    bounded = get_cache_backend(operation_timeout_s=operation_timeout_s)
+    bounded = get_cache_backend(operation_timeout_s=1)
     lock = bounded.lock(_key())
     assert isinstance(lock, PostgresCacheLock)
     assert lock.acquire(blocking=False)
@@ -337,9 +304,20 @@ def test_operation_timeout_applies_to_lock_session(
         assert lock._session is not None
         for setting in ("statement_timeout", "lock_timeout"):
             value = lock._session.execute(text(f"SHOW {setting}")).scalar()
-            assert value == expected
+            assert value == "1s"
     finally:
         lock.release()
+
+
+def test_submillisecond_operation_timeout_rounds_up_on_lock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Sub-millisecond values round up to 1 ms: a 0 ms timeout would disable it.
+    monkeypatch.setattr(cache_factory, "CACHE_BACKEND", CacheBackendType.POSTGRES)
+    bounded = get_cache_backend(operation_timeout_s=0.0001)
+    lock = bounded.lock(_key())
+    assert isinstance(lock, PostgresCacheLock)
+    assert lock._statement_timeout_ms == 1
 
 
 def test_control_lease_renewal_does_not_wait_for_a_locked_cache_row(

@@ -79,7 +79,6 @@ def test_loopback_is_not_treated_as_global() -> None:
 
 def test_ipv6_global_is_accepted() -> None:
     req = _fake_request(xff="2001:db8::1", client_host=None)
-    # 2001:db8::/32 is documentation-reserved (not global). Real global IPv6 works:
     req2 = _fake_request(xff="2606:4700:4700::1111", client_host=None)
     assert get_client_ip(req) is None
     assert get_client_ip(req2) == "2606:4700:4700::1111"
@@ -117,7 +116,6 @@ def test_middleware_resets_contextvar_after_request() -> None:
     second = client.get("/echo-ip", headers={"X-Forwarded-For": "10.0.0.1"})
 
     assert first.json() == {"ip": "8.8.8.8"}
-    # Private XFF + TestClient-internal client — nothing globally routable:
     assert second.json() == {"ip": None}
     assert current_client_ip() is None
 

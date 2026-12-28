@@ -1,6 +1,7 @@
-import { PacketType } from "@/app/app/services/lib";
+import type { StreamCursor } from "@/app/app/services/streamingModels";
+import type { PacketType } from "@/app/app/services/lib";
 
-export async function* handleSSEStream<T extends PacketType>(
+export async function* handleSSEStream<T extends PacketType | StreamCursor>(
   streamingResponse: Response,
   signal?: AbortSignal
 ): AsyncGenerator<T, void, unknown> {
@@ -9,7 +10,6 @@ export async function* handleSSEStream<T extends PacketType>(
   let buffer = "";
   if (signal) {
     signal.addEventListener("abort", () => {
-      console.log("aborting");
       reader?.cancel();
     });
   }
@@ -37,7 +37,6 @@ export async function* handleSSEStream<T extends PacketType>(
         } catch (error) {
           console.error("Error parsing SSE data:", error);
 
-          // Detect JSON objects (ie. check if parseable json has been accumulated)
           const jsonObjects = line.match(/\{[^{}]*\}/g);
           if (jsonObjects) {
             for (const jsonObj of jsonObjects) {
@@ -53,7 +52,6 @@ export async function* handleSSEStream<T extends PacketType>(
       }
     }
 
-    // Process any remaining data in the buffer
     if (buffer.trim() !== "") {
       try {
         const data: T = JSON.parse(buffer);

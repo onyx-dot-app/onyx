@@ -69,7 +69,7 @@ interface ShareAccountSelectProps {
   onlyMeDisabledReason?: string;
   /** Called when focus leaves the group picker. */
   onGroupsBlur?: () => void;
-  /** Locks "Admins & Groups" with the Business plan badge: groups need it. */
+  /** Locks "Admins & Groups" with the Enterprise plan badge: groups need it. */
   groupsLocked?: boolean;
 }
 
@@ -108,9 +108,8 @@ export function ShareAccountSelect({
   return (
     <Section alignItems="stretch" gap={4}>
       <InputHorizontal
-        // A bare label (no htmlFor) hands a click on the title to the select
-        // inside it, which opens the list.
         withLabel
+        disabled={disabled}
         title={t("title")}
         description={t("description")}
         center
@@ -137,8 +136,10 @@ export function ShareAccountSelect({
               description: t("adminsAndGroups.description"),
               icon: SvgUsers,
               disabled: groupsLocked,
-              tag: groupsLocked ? plans[Tier.BUSINESS].tag : undefined,
-              tooltip: groupsLocked ? plans[Tier.BUSINESS].tooltip : undefined,
+              tag: groupsLocked ? plans[Tier.ENTERPRISE].tag : undefined,
+              tooltip: groupsLocked
+                ? plans[Tier.ENTERPRISE].tooltip
+                : undefined,
             },
             {
               options: [
@@ -201,7 +202,7 @@ interface ShareAccountFieldProps {
    * wraps the field in `Disabled` for the dimmed look.
    */
   disabled: boolean;
-  /** Locks "Admins & Groups", as below the Business plan. */
+  /** Locks "Admins & Groups", as below the Enterprise plan. */
   groupsLocked?: boolean;
 }
 

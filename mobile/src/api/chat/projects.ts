@@ -26,7 +26,6 @@ export function useProjectDetails(projectId: number | null) {
 
   return useQuery({
     queryKey: QUERY_KEYS.userProject(serverUrl, projectId),
-    // reject a NaN id from a malformed route param
     enabled:
       serverUrl !== null && projectId !== null && Number.isFinite(projectId),
     queryFn: ({ signal }) =>

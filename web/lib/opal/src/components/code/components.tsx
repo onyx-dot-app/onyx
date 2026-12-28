@@ -10,10 +10,6 @@ import SvgCopy from "@opal/icons/copy";
 import "@opal/components/code/styles.css";
 import { useOpalStrings } from "@opal/strings";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface CodeProps extends WithoutStyles<React.HTMLAttributes<HTMLElement>> {
   children: string;
   /** Show copy-to-clipboard button on hover. @default true */
@@ -21,10 +17,6 @@ interface CodeProps extends WithoutStyles<React.HTMLAttributes<HTMLElement>> {
   /** Tinted fill (`background-tint-01`) with no border. @default false */
   tint?: boolean;
 }
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 export function Code({
   children,

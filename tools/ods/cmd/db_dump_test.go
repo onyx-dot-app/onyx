@@ -14,18 +14,31 @@ import (
 func TestRunDBDump_copiesTheDumpOutOfTheContainer(t *testing.T) {
 	cases := []struct {
 		name       string
+		database   string
 		opts       DBDumpOptions
 		wantPgDump []string
+		wantFile   string
 	}{
 		{
 			name:       "custom format with a schema",
+			database:   "onyx",
 			opts:       DBDumpOptions{Format: "custom", Schema: "public"},
-			wantPgDump: []string{"pg_dump", "-U", "alice", "-d", "onyx", "-Fc", "-n", "public", "-f", "/tmp/onyx_dump_tmp"},
+			wantPgDump: []string{"pg_dump", "-U", "alice", "-d", "onyx", "-Fc", "-n", "public", "-f", "/tmp/onyx_dump_onyx"},
+			wantFile:   "/tmp/onyx_dump_onyx",
 		},
 		{
 			name:       "plain SQL",
+			database:   "onyx",
 			opts:       DBDumpOptions{Format: "sql"},
-			wantPgDump: []string{"pg_dump", "-U", "alice", "-d", "onyx", "-Fp", "-f", "/tmp/onyx_dump_tmp"},
+			wantPgDump: []string{"pg_dump", "-U", "alice", "-d", "onyx", "-Fp", "-f", "/tmp/onyx_dump_onyx"},
+			wantFile:   "/tmp/onyx_dump_onyx",
+		},
+		{
+			name:       "a database name with a slash",
+			database:   "tenant/archive",
+			opts:       DBDumpOptions{Format: "sql"},
+			wantPgDump: []string{"pg_dump", "-U", "alice", "-d", "tenant/archive", "-Fp", "-f", "/tmp/onyx_dump_tenant%2Farchive"},
+			wantFile:   "/tmp/onyx_dump_tenant%2Farchive",
 		},
 	}
 	for _, c := range cases {
@@ -33,10 +46,9 @@ func TestRunDBDump_copiesTheDumpOutOfTheContainer(t *testing.T) {
 			binDir := dbSetup(t)
 			t.Setenv("POSTGRES_USER", "alice")
 			t.Setenv("POSTGRES_PASSWORD", "s3cret")
-			t.Setenv("POSTGRES_DB", "onyx")
+			t.Setenv("POSTGRES_DB", c.database)
 			container, calls := dbFakeDocker(t, binDir, `if [ "$1" = cp ]; then printf 'dump-bytes' > "$3"; fi`)
 			logs := dbCaptureLog(t)
-			// The output directory does not exist yet.
 			output := filepath.Join(t.TempDir(), "nested", "backup.out")
 			opts := c.opts
 			opts.Output = output
@@ -47,8 +59,8 @@ func TestRunDBDump_copiesTheDumpOutOfTheContainer(t *testing.T) {
 
 			dbAssertCalls(t, dbDockerExecs(calls()), [][]string{
 				append([]string{"exec", "-i", "-e", "PGPASSWORD=s3cret", container}, c.wantPgDump...),
-				{"cp", container + ":/tmp/onyx_dump_tmp", output},
-				{"exec", "-i", container, "rm", "-f", "/tmp/onyx_dump_tmp"},
+				{"cp", container + ":" + c.wantFile, output},
+				{"exec", "-i", container, "rm", "-f", c.wantFile},
 			})
 			data, err := os.ReadFile(output)
 			if err != nil {
@@ -70,11 +82,9 @@ func TestRunDBDump_reportsFailures(t *testing.T) {
 		behaviour string
 		wantErr   string
 		wantExecs int
-		// wantCleanup says whether the dump left in the container is removed.
-		wantCleanup bool
 	}{
-		{"pg_dump fails", `if [ "$1" = exec ]; then exit 2; fi`, "Failed to run pg_dump: exit status 2", 2, true},
-		{"copy fails", `if [ "$1" = cp ]; then exit 4; fi`, "Failed to copy dump file: exit status 4", 3, true},
+		{"pg_dump fails", `if [ "$1" = exec ]; then exit 2; fi`, "Failed to run pg_dump: exit status 2", 2},
+		{"copy fails", `if [ "$1" = cp ]; then exit 4; fi`, "Failed to copy dump file: exit status 4", 3},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -90,10 +100,7 @@ func TestRunDBDump_reportsFailures(t *testing.T) {
 			if len(execs) != c.wantExecs {
 				t.Fatalf("expected %d docker calls, got:\n%s", c.wantExecs, dbFormatCalls(execs))
 			}
-			if !c.wantCleanup {
-				return
-			}
-			want := []string{"exec", "-i", container, "rm", "-f", "/tmp/onyx_dump_tmp"}
+			want := []string{"exec", "-i", container, "rm", "-f", "/tmp/onyx_dump_postgres"}
 			if last := execs[len(execs)-1]; !slices.Equal(last, want) {
 				t.Fatalf("expected the temporary dump to be removed, got %q", last)
 			}

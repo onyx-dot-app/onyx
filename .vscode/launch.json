@@ -22,6 +22,7 @@
         "Celery light",
         "Celery heavy",
         "Celery docfetching",
+        "Celery docconversion",
         "Celery docprocessing",
         "Celery user_file_processing",
         "Celery scheduled_tasks",
@@ -52,6 +53,7 @@
         "Celery light (k8s)",
         "Celery heavy (k8s)",
         "Celery docfetching (k8s)",
+        "Celery docconversion (k8s)",
         "Celery docprocessing (k8s)",
         "Celery user_file_processing (k8s)",
         "Celery scheduled_tasks (k8s)",
@@ -72,6 +74,7 @@
         "Celery user_file_processing",
         "Celery scheduled_tasks",
         "Celery docfetching",
+        "Celery docconversion",
         "Celery docprocessing",
         "Celery beat"
       ],
@@ -79,6 +82,16 @@
         "group": "1"
       },
       "stopAll": true
+    },
+    {
+      "name": "Craft dev (remote cluster)",
+      "configurations": [
+        "Web Server",
+        "API Server (craft-dev)"
+      ],
+      "presentation": {
+        "group": "1"
+      }
     },
     {
       "name": "Celery (k8s)",
@@ -90,6 +103,7 @@
         "Celery user_file_processing (k8s)",
         "Celery scheduled_tasks (k8s)",
         "Celery docfetching (k8s)",
+        "Celery docconversion (k8s)",
         "Celery docprocessing (k8s)",
         "Celery beat (k8s)"
       ],
@@ -196,8 +210,6 @@
         "--reload",
         "--reload-exclude",
         "${workspaceFolder}/backend/onyx/skills/builtin",
-        "--reload-exclude",
-        "${workspaceFolder}/backend/onyx/server/features/build/sandbox/image",
         "--port",
         "8080"
       ],
@@ -225,6 +237,30 @@
         "group": "2"
       },
       "consoleTitle": "API Server (k8s) Console",
+      "justMyCode": false,
+      "program": "${workspaceFolder}/deployment/helm/dev/launch.py",
+      "subProcess": true
+    },
+    {
+      "name": "API Server (craft-dev)",
+      "consoleName": "API Server (craft-dev)",
+      "type": "debugpy",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/backend",
+      "env": {
+        "LOG_LEVEL": "DEBUG",
+        "PYTHONUNBUFFERED": "1",
+        "CRAFT_API_PORT": "8080"
+      },
+      "args": [
+        "--target",
+        "craft-dev",
+        "api"
+      ],
+      "presentation": {
+        "group": "2"
+      },
+      "consoleTitle": "API Server (craft-dev) Console",
       "justMyCode": false,
       "program": "${workspaceFolder}/deployment/helm/dev/launch.py",
       "subProcess": true
@@ -318,8 +354,7 @@
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=primary@%n",
-        "-Q",
-        "celery"
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -350,8 +385,7 @@
         "--prefetch-multiplier=8",
         "--loglevel=INFO",
         "--hostname=light@%n",
-        "-Q",
-        "vespa_metadata_sync,connector_deletion,doc_permissions_upsert,checkpoint_cleanup,index_attempt_cleanup,index_reclaim,chat_ttl_deletion,capability_checks_draft"
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -382,8 +416,7 @@
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=heavy@%n",
-        "-Q",
-        "connector_pruning,connector_doc_permissions_sync,connector_external_group_sync,csv_generation,sandbox,connector_hierarchy_fetching,capability_checks"
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -415,8 +448,7 @@
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=monitoring@%n",
-        "-Q",
-        "monitoring"
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -447,8 +479,7 @@
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=user_file_processing@%n",
-        "-Q",
-        "user_file_processing,user_file_project_sync,user_file_delete,user_file_port"
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -480,8 +511,7 @@
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=scheduled_tasks@%n",
-        "-Q",
-        "scheduled_tasks"
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -512,14 +542,44 @@
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=docfetching@%n",
-        "-Q",
-        "connector_doc_fetching"
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
         "hidden": true
       },
       "consoleTitle": "Celery docfetching Console",
+      "justMyCode": false
+    },
+    {
+      "name": "Celery docconversion",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/backend/scripts/dev_celery_reload.py",
+      "subProcess": true,
+      "cwd": "${workspaceFolder}/backend",
+      "preLaunchTask": "ods-env",
+      "envFile": "${workspaceFolder}/.vscode/.env",
+      "env": {
+        "LOG_LEVEL": "DEBUG",
+        "PYTHONUNBUFFERED": "1",
+        "PYTHONPATH": "."
+      },
+      "args": [
+        "-A",
+        "onyx.background.celery.versioned_apps.docconversion",
+        "worker",
+        "--pool=threads",
+        "--prefetch-multiplier=1",
+        "--loglevel=INFO",
+        "--hostname=docconversion@%n",
+        "--without-gossip"
+      ],
+      "presentation": {
+        "group": "2",
+        "hidden": true
+      },
+      "consoleTitle": "Celery docconversion Console",
       "justMyCode": false
     },
     {
@@ -545,8 +605,7 @@
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=docprocessing@%n",
-        "-Q",
-        "docprocessing,port"
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -604,8 +663,7 @@
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=primary@%n",
-        "-Q",
-        "celery"
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -636,8 +694,7 @@
         "--prefetch-multiplier=8",
         "--loglevel=INFO",
         "--hostname=light@%n",
-        "-Q",
-        "vespa_metadata_sync,connector_deletion,doc_permissions_upsert,checkpoint_cleanup,index_attempt_cleanup,index_reclaim,chat_ttl_deletion,capability_checks_draft"
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -668,8 +725,7 @@
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=heavy@%n",
-        "-Q",
-        "connector_pruning,connector_doc_permissions_sync,connector_external_group_sync,csv_generation,sandbox,connector_hierarchy_fetching,capability_checks"
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -701,8 +757,7 @@
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=monitoring@%n",
-        "-Q",
-        "monitoring"
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -733,8 +788,7 @@
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=user_file_processing@%n",
-        "-Q",
-        "user_file_processing,user_file_project_sync,user_file_delete,user_file_port"
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -766,8 +820,7 @@
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=scheduled_tasks@%n",
-        "-Q",
-        "scheduled_tasks"
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -798,14 +851,44 @@
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=docfetching@%n",
-        "-Q",
-        "connector_doc_fetching"
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
         "hidden": true
       },
       "consoleTitle": "Celery docfetching (k8s) Console",
+      "justMyCode": false
+    },
+    {
+      "name": "Celery docconversion (k8s)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/deployment/helm/dev/launch.py",
+      "subProcess": true,
+      "cwd": "${workspaceFolder}/backend",
+      "preLaunchTask": "k8s: telepresence connect",
+      "env": {
+        "LOG_LEVEL": "DEBUG",
+        "PYTHONUNBUFFERED": "1",
+        "PYTHONPATH": "."
+      },
+      "args": [
+        "celery",
+        "-A",
+        "onyx.background.celery.versioned_apps.docconversion",
+        "worker",
+        "--pool=threads",
+        "--prefetch-multiplier=1",
+        "--loglevel=INFO",
+        "--hostname=docconversion@%n",
+        "--without-gossip"
+      ],
+      "presentation": {
+        "group": "2",
+        "hidden": true
+      },
+      "consoleTitle": "Celery docconversion (k8s) Console",
       "justMyCode": false
     },
     {
@@ -831,8 +914,7 @@
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=docprocessing@%n",
-        "-Q",
-        "docprocessing,port"
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -984,7 +1066,7 @@
       "name": "Build Sandbox Templates",
       "type": "debugpy",
       "request": "launch",
-      "module": "onyx.server.features.build.sandbox.build_templates",
+      "module": "onyx.server.features.sandbox.build_templates",
       "cwd": "${workspaceFolder}/backend",
       "envFile": "${workspaceFolder}/.vscode/.env",
       "env": {
@@ -1109,23 +1191,6 @@
       "presentation": {
         "group": "4"
       }
-    },
-    {
-      "name": "Onyx OpenAPI Schema Generator",
-      "type": "debugpy",
-      "request": "launch",
-      "program": "backend/scripts/onyx_openapi_schema.py",
-      "cwd": "${workspaceFolder}",
-      "envFile": "${workspaceFolder}/.env",
-      "env": {
-        "PYTHONUNBUFFERED": "1",
-        "PYTHONPATH": "backend"
-      },
-      "args": [
-        "--filename",
-        "backend/generated/openapi.json",
-        "--generate-python-client"
-      ]
     },
     {
       "name": "Onyx DB Manager (Top Chunks)",

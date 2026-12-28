@@ -2,14 +2,12 @@
 jQuery(document).ready(function ($) {
   "use strict";
 
-  //Contact
   $("form.validateform").submit(function () {
     var f = $(this).find(".field"),
       ferror = false,
       emailExp = /^[^\s()<>@,;:\/]+@\w[\w\.-]+\.[a-z]{2,}$/i;
 
     f.children("input").each(function () {
-      // run all inputs
 
       var i = $(this); // current input
       var rule = i.attr("data-rule");
@@ -68,7 +66,6 @@ jQuery(document).ready(function ($) {
       }
     });
     f.children("textarea").each(function () {
-      // run all inputs
 
       var i = $(this); // current input
       var rule = i.attr("data-rule");

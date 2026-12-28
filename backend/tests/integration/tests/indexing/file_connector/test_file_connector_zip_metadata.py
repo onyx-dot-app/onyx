@@ -36,12 +36,10 @@ def test_zip_metadata_handling(
     has_metadata: bool,
 ) -> None:
     before = datetime.now(timezone.utc)
-    # Create an admin user
     admin_user: DATestUser = UserManager.create(
         email="admin@example.com",
     )
 
-    # Upload the test zip file (simulate this happening from frontend)
     upload_response = FileManager.upload_file_for_connector(
         file_path=zip_path,
         file_name=os.path.basename(zip_path),
@@ -57,14 +55,12 @@ def test_zip_metadata_handling(
     else:
         zip_metadata_file_id = None
 
-    # Create a dummy credential for the file connector
     credential = CredentialManager.create(
         source=DocumentSource.FILE,
         credential_json={},
         user_performing_action=admin_user,
     )
 
-    # Create the connector
     connector_name = f"FileConnector-{int(datetime.now().timestamp())}"
     connector = ConnectorManager.create(
         name=connector_name,
@@ -80,7 +76,6 @@ def test_zip_metadata_handling(
         user_performing_action=admin_user,
     )
 
-    # Link the credential to the connector
     cc_pair = CCPairManager.create(
         credential_id=credential.id,
         connector_id=connector.id,
@@ -88,7 +83,6 @@ def test_zip_metadata_handling(
         user_performing_action=admin_user,
     )
 
-    # Run the connector to index the files
     CCPairManager.run_once(
         cc_pair, from_beginning=True, user_performing_action=admin_user
     )
@@ -96,15 +90,12 @@ def test_zip_metadata_handling(
         cc_pair=cc_pair, after=before, user_performing_action=admin_user
     )
 
-    # Get the indexed documents
     with get_session_with_current_tenant() as db_session:
         documents = get_documents_for_cc_pair(db_session, cc_pair.id)
 
-    # Expected metadata from the .onyx_metadata.json file
     with open(TEST_METADATA_FILE, "r") as f:
         expected_metadata = json.load(f)
 
-    # Verify each document has the correct metadata
     for doc in documents:
         filename = doc.semantic_id
         if filename in expected_metadata:

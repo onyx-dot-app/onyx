@@ -17,11 +17,11 @@ describe("LLM resolver helpers", () => {
         model_configurations: [
           {
             name: sharedModel,
-            is_visible: true,
+            is_enabled: true,
             max_input_tokens: null,
             supports_image_input: false,
             supports_reasoning: false,
-            effectiveDisplayName: "",
+            display_name: "",
           },
         ],
       }),
@@ -32,11 +32,11 @@ describe("LLM resolver helpers", () => {
         model_configurations: [
           {
             name: sharedModel,
-            is_visible: true,
+            is_enabled: true,
             max_input_tokens: null,
             supports_image_input: false,
             supports_reasoning: false,
-            effectiveDisplayName: "",
+            display_name: "",
           },
         ],
       }),
@@ -63,11 +63,11 @@ describe("LLM resolver helpers", () => {
         model_configurations: [
           {
             name: "gpt-6-luna",
-            is_visible: true,
+            is_enabled: true,
             max_input_tokens: null,
             supports_image_input: true,
             supports_reasoning: false,
-            effectiveDisplayName: "gpt-6-luna",
+            display_name: "gpt-6-luna",
           },
         ],
       }),
@@ -78,11 +78,11 @@ describe("LLM resolver helpers", () => {
         model_configurations: [
           {
             name: "claude-3-5-sonnet",
-            is_visible: true,
+            is_enabled: true,
             max_input_tokens: null,
             supports_image_input: true,
             supports_reasoning: false,
-            effectiveDisplayName: "claude-3-5-sonnet",
+            display_name: "claude-3-5-sonnet",
           },
         ],
       }),
@@ -109,11 +109,11 @@ describe("LLM resolver helpers", () => {
         model_configurations: [
           {
             name: "claude-sonnet-4-5",
-            is_visible: true,
+            is_enabled: true,
             max_input_tokens: null,
             supports_image_input: false,
             supports_reasoning: false,
-            effectiveDisplayName: "",
+            display_name: "",
           },
         ],
       }),
@@ -124,11 +124,11 @@ describe("LLM resolver helpers", () => {
         model_configurations: [
           {
             name: "claude-sonnet-4-5",
-            is_visible: true,
+            is_enabled: true,
             max_input_tokens: null,
             supports_image_input: false,
             supports_reasoning: false,
-            effectiveDisplayName: "",
+            display_name: "",
           },
         ],
       }),
@@ -159,11 +159,11 @@ describe("LLM resolver helpers", () => {
         model_configurations: [
           {
             name: "gpt-first",
-            is_visible: true,
+            is_enabled: true,
             max_input_tokens: null,
             supports_image_input: false,
             supports_reasoning: false,
-            effectiveDisplayName: "",
+            display_name: "",
           },
         ],
       }),
@@ -174,11 +174,11 @@ describe("LLM resolver helpers", () => {
         model_configurations: [
           {
             name: "claude-global-default",
-            is_visible: true,
+            is_enabled: true,
             max_input_tokens: null,
             supports_image_input: false,
             supports_reasoning: false,
-            effectiveDisplayName: "",
+            display_name: "",
           },
         ],
       }),
@@ -209,11 +209,11 @@ describe("LLM resolver helpers", () => {
         model_configurations: [
           {
             name: "gpt-first",
-            is_visible: true,
+            is_enabled: true,
             max_input_tokens: null,
             supports_image_input: false,
             supports_reasoning: false,
-            effectiveDisplayName: "",
+            display_name: "",
           },
         ],
       }),
@@ -224,11 +224,11 @@ describe("LLM resolver helpers", () => {
         model_configurations: [
           {
             name: "claude-second",
-            is_visible: true,
+            is_enabled: true,
             max_input_tokens: null,
             supports_image_input: false,
             supports_reasoning: false,
-            effectiveDisplayName: "",
+            display_name: "",
           },
         ],
       }),
@@ -243,14 +243,14 @@ describe("LLM resolver helpers", () => {
 });
 
 describe("duplicate provider display names", () => {
-  const mc = (id: number, name: string, is_visible: boolean) => ({
+  const mc = (id: number, name: string, is_enabled: boolean) => ({
     id,
     name,
-    is_visible,
+    is_enabled,
     max_input_tokens: null,
     supports_image_input: false,
     supports_reasoning: false,
-    effectiveDisplayName: "",
+    display_name: "",
   });
 
   const sameNameProviders: LLMProviderDescriptor[] = [

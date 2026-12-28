@@ -1,21 +1,21 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import and_, delete, exists, func, select, update
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy import exists, select, update
+from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import DEFAULT_PRUNING_FREQ
 from onyx.configs.constants import DocumentSource
+from onyx.connectors.event_inbox.source_registry import webhook_source_for
+from onyx.connectors.event_inbox.sources import load_event_sources
 from onyx.connectors.models import InputType
 from onyx.db.enums import IndexingMode
 from onyx.db.models import (
     Connector,
     ConnectorCredentialPair,
+    DocumentByConnectorCredentialPair,
     FederatedConnector,
-    IndexAttempt,
-    UserGroup__ConnectorCredentialPair,
 )
 from onyx.server.documents.models import ConnectorBase, ObjectCreationIdResponse
-from onyx.server.models import StatusResponse
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -116,19 +116,6 @@ def discard_connector_if_unpaired(db_session: Session, connector_id: int) -> boo
         return False
 
 
-def fetch_ingestion_connector_by_name(
-    connector_name: str, db_session: Session
-) -> Connector | None:
-    stmt = (
-        select(Connector)
-        .where(Connector.name == connector_name)
-        .where(Connector.source == DocumentSource.INGESTION_API)
-    )
-    result = db_session.execute(stmt)
-    connector = result.scalar_one_or_none()
-    return connector
-
-
 def create_connector(
     db_session: Session,
     connector_data: ConnectorBase,
@@ -139,6 +126,8 @@ def create_connector(
         raise ValueError(
             "Connector by this name already exists, duplicate naming not allowed."
         )
+
+    _settle_event_input_type(connector_data)
 
     connector = Connector(
         name=connector_data.name,
@@ -163,6 +152,24 @@ def create_connector(
     return ObjectCreationIdResponse(id=connector.id)
 
 
+def _settle_event_input_type(connector_data: ConnectorBase) -> None:
+    """A source with a webhook spec is always EVENT: as `poll` it would never
+    drain its queue. Decided here so every route that writes a connector
+    agrees."""
+    load_event_sources()
+    if webhook_source_for(connector_data.source) is None:
+        return
+    if connector_data.input_type != InputType.EVENT:
+        logger.info(
+            "Storing %s connector %r as %s, not the requested %s",
+            connector_data.source.value,
+            connector_data.name,
+            InputType.EVENT.value,
+            connector_data.input_type.value,
+        )
+    connector_data.input_type = InputType.EVENT
+
+
 def update_connector(
     connector_id: int,
     connector_data: ConnectorBase,
@@ -178,6 +185,8 @@ def update_connector(
         raise ValueError(
             "Connector by this name already exists, duplicate naming not allowed."
         )
+
+    _settle_event_input_type(connector_data)
 
     connector.name = connector_data.name
     connector.source = connector_data.source
@@ -207,34 +216,10 @@ def set_connector_check_frequency(
     db_session.commit()
 
 
-def delete_connector(
-    db_session: Session,
-    connector_id: int,
-) -> StatusResponse[int]:
-    """Only used in special cases (e.g. a connector is in a bad state and we need to delete it).
-    Be VERY careful using this, as it could lead to a bad state if not used correctly.
-    """
-    connector = fetch_connector_by_id(connector_id, db_session)
-    if connector is None:
-        return StatusResponse(
-            success=True, message="Connector was already deleted", data=connector_id
-        )
-
-    # Manage rows have no ON DELETE CASCADE, so the cc-pair delete below
-    # would fail on them.
-    db_session.execute(
-        delete(UserGroup__ConnectorCredentialPair).where(
-            UserGroup__ConnectorCredentialPair.cc_pair_id.in_(
-                select(ConnectorCredentialPair.id).where(
-                    ConnectorCredentialPair.connector_id == connector_id
-                )
-            )
-        )
-    )
+def delete_connector_row__no_commit(db_session: Session, connector: Connector) -> None:
+    """Marks the connector for deletion and nothing else. The caller has
+    already removed what depends on it."""
     db_session.delete(connector)
-    return StatusResponse(
-        success=True, message="Connector deleted successfully", data=connector_id
-    )
 
 
 def get_connector_credential_ids(
@@ -248,73 +233,15 @@ def get_connector_credential_ids(
     return [association.credential.id for association in connector.credentials]
 
 
-def fetch_latest_index_attempt_by_connector(
-    db_session: Session,
-    source: DocumentSource | None = None,
-) -> list[IndexAttempt]:
-    latest_index_attempts: list[IndexAttempt] = []
-
-    if source:
-        connectors = fetch_connectors(db_session, sources=[source])
-    else:
-        connectors = fetch_connectors(db_session)
-
-    if not connectors:
-        return []
-
-    for connector in connectors:
-        latest_index_attempt = (
-            db_session.query(IndexAttempt)
-            .join(ConnectorCredentialPair)
-            .filter(ConnectorCredentialPair.connector_id == connector.id)
-            .order_by(IndexAttempt.time_updated.desc())
-            .first()
-        )
-
-        if latest_index_attempt is not None:
-            latest_index_attempts.append(latest_index_attempt)
-
-    return latest_index_attempts
-
-
-def fetch_latest_index_attempts_by_status(
-    db_session: Session,
-) -> list[IndexAttempt]:
-    subquery = (
-        db_session.query(
-            IndexAttempt.connector_credential_pair_id,
-            IndexAttempt.status,
-            func.max(IndexAttempt.time_updated).label("time_updated"),
-        )
-        .group_by(IndexAttempt.connector_credential_pair_id)
-        .group_by(IndexAttempt.status)
-        .subquery()
-    )
-
-    alias = aliased(IndexAttempt, subquery)
-
-    query = db_session.query(IndexAttempt).join(
-        alias,
-        and_(
-            IndexAttempt.connector_credential_pair_id
-            == alias.connector_credential_pair_id,
-            IndexAttempt.status == alias.status,
-            IndexAttempt.time_updated == alias.time_updated,
-        ),
-    )
-
-    return query.all()
-
-
 _INTERNAL_ONLY_SOURCES = {
-    # Used by the ingestion API, not a user-created connector.
     DocumentSource.INGESTION_API,
-    # Backs the user library / build feature, not a connector users filter by.
     DocumentSource.CRAFT_FILE,
 }
 
 
-def fetch_unique_document_sources(db_session: Session) -> list[DocumentSource]:
+def fetch_unique_document_sources(
+    db_session: Session, *, include_ingestion_api: bool = False
+) -> list[DocumentSource]:
     distinct_sources = db_session.query(Connector.source).distinct().all()
 
     sources = [
@@ -322,6 +249,17 @@ def fetch_unique_document_sources(db_session: Session) -> list[DocumentSource]:
         for source in distinct_sources
         if source[0] not in _INTERNAL_ONLY_SOURCES
     ]
+    # The default Ingestion API connector always exists, so list its source
+    # only once documents were pushed to an Ingestion API connector.
+    if include_ingestion_api and db_session.scalar(
+        select(
+            exists().where(
+                DocumentByConnectorCredentialPair.connector_id == Connector.id,
+                Connector.source == DocumentSource.INGESTION_API,
+            )
+        )
+    ):
+        sources.append(DocumentSource.INGESTION_API)
 
     return sources
 
@@ -351,7 +289,6 @@ def create_initial_default_connector(db_session: Session) -> None:
             db_session.commit()
         return
 
-    # Create a new default connector if it doesn't exist
     connector = Connector(
         id=default_connector_id,
         name="Ingestion API",

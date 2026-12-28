@@ -80,7 +80,6 @@ class TestCreateToken:
     ) -> None:
         mock_generate.return_value = ("raw_token_val", "hashed_val", "****abcd")
 
-        # Simulate one existing active token that should get revoked
         existing = _make_token(1, "old-token", is_active=True)
         scim_dal._session.scalars.return_value.all.return_value = (  # ty: ignore[unresolved-attribute]
             [existing]
@@ -97,15 +96,12 @@ class TestCreateToken:
         body = ScimTokenCreate(name="new-token")
         result = create_scim_token(body=body, user=admin_user, dal=scim_dal)
 
-        # Previous token was revoked (by create_token's internal revocation)
         assert existing.is_active is False
 
-        # New token returned with raw value
         assert result.raw_token == "raw_token_val"
         assert result.name == "new-token"
         assert result.is_active is True
 
-        # Session was committed
         scim_dal._session.commit.assert_called_once()  # ty: ignore[unresolved-attribute]
 
     @patch("ee.onyx.server.enterprise_settings.api.generate_scim_token")
@@ -117,7 +113,6 @@ class TestCreateToken:
     ) -> None:
         mock_generate.return_value = ("raw_token_val", "hashed_val", "****abcd")
 
-        # No existing tokens
         scim_dal._session.scalars.return_value.all.return_value = (  # ty: ignore[unresolved-attribute]
             []
         )

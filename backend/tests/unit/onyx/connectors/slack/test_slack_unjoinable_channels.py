@@ -42,7 +42,7 @@ def _client(join_error: str | None) -> MagicMock:
 def test_indexing_skips_channel_when_join_is_refused(join_error: str) -> None:
     client = _client(join_error)
 
-    assert _get_messages(_channel(is_member=False), client) == ([], False)
+    assert _get_messages(_channel(is_member=False), client) is None
     client.fetch_channel_history.assert_not_called()
 
 
@@ -67,8 +67,10 @@ def test_slim_listing_propagates_a_refused_join() -> None:
 def test_indexing_reads_history_after_joining() -> None:
     client = _client(None)
 
-    messages, has_more = _get_messages(_channel(is_member=False), client)
+    page = _get_messages(_channel(is_member=False), client)
 
+    assert page is not None
+    messages, has_more = page
     client.join_channel.assert_called_once_with(channel_id="C123")
     assert [message["text"] for message in messages] == ["hi"]
     assert has_more is False

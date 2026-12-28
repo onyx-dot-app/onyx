@@ -98,24 +98,37 @@ func PushTag(tag string, force, verify bool) error {
 }
 
 // PushNewBranch pushes commitSHA to origin as a branch that must not exist
-// there yet. An empty --force-with-lease expectation makes origin reject the
-// push when the branch appeared meanwhile, which a plain push would instead
-// fast-forward. Pre-push hooks are skipped unless verify is true, for the same
-// reason PushTag skips them: the commit already passed CI, and the hooks run
-// over the whole branch.
+// there yet. A plain push would instead fast-forward a branch that appeared
+// meanwhile.
 func PushNewBranch(commitSHA, branch string, verify bool) error {
+	return pushNewRef(commitSHA, "refs/heads/"+branch, verify,
+		"Push is slow because --verify runs the pre-push hooks over every commit on the branch. Re-run without --verify to skip them.")
+}
+
+// PushNewTag pushes commitSHA to origin as a tag that must not exist there
+// yet, without creating or moving a local tag.
+func PushNewTag(commitSHA, tag string, verify bool) error {
+	return pushNewRef(commitSHA, "refs/tags/"+tag, verify,
+		"Push is slow because --verify runs the pre-push hooks over the pushed commits. Re-run without --verify to skip them.")
+}
+
+// pushNewRef pushes commitSHA to ref on origin. An empty --force-with-lease
+// expectation makes origin reject the push when ref already exists there.
+// Pre-push hooks are skipped unless verify is true, for the same reason
+// PushTag skips them: the commit already passed CI, and the hooks run over
+// every pushed commit.
+func pushNewRef(commitSHA, ref string, verify bool, slowHint string) error {
 	args := []string{"push"}
 	if !verify {
 		args = append(args, "--no-verify")
 	}
 	args = append(args,
-		fmt.Sprintf("--force-with-lease=refs/heads/%s:", branch),
-		"origin", fmt.Sprintf("%s:refs/heads/%s", commitSHA, branch))
+		fmt.Sprintf("--force-with-lease=%s:", ref),
+		"origin", fmt.Sprintf("%s:%s", commitSHA, ref))
 	if !verify {
 		return RunCommand(args...)
 	}
-	hint := "Push is slow because --verify runs the pre-push hooks over every commit on the branch. Re-run without --verify to skip them."
-	return HintAfter(PushHookHintDelay, hint, func() error { return RunCommand(args...) })
+	return HintAfter(PushHookHintDelay, slowHint, func() error { return RunCommand(args...) })
 }
 
 // GetCommitMessage gets the first line of a commit message
@@ -136,7 +149,6 @@ func BranchExists(branchName string) bool {
 
 // HasUncommittedChanges checks if there are uncommitted changes in the working directory
 func HasUncommittedChanges() bool {
-	// git diff --quiet returns exit code 1 if there are changes
 	staged := exec.Command("git", "diff", "--quiet", "--cached")
 	unstaged := exec.Command("git", "diff", "--quiet")
 	return staged.Run() != nil || unstaged.Run() != nil
@@ -330,10 +342,8 @@ func FetchCommits(commitSHAs []string) error {
 		log.Infof("Fetching %d commits from origin", len(commitSHAs))
 	}
 
-	// Try to fetch all specific commits at once - this works if the remote allows it
 	args := append([]string{"fetch", "--quiet", "origin"}, commitSHAs...)
 	if err := RunCommand(args...); err != nil {
-		// Fall back to fetching all refs if specific commit fetch fails
 		log.Debugf("Specific commit fetch failed, fetching all: %v", err)
 		if err := RunCommand("fetch", "--quiet", "origin"); err != nil {
 			return fmt.Errorf("failed to fetch from origin: %w", err)
@@ -344,7 +354,6 @@ func FetchCommits(commitSHAs []string) error {
 
 // HasMergeConflict checks if the repository is in a merge conflict state
 func HasMergeConflict() bool {
-	// Check if there are unmerged files (indicates merge conflict)
 	cmd := exec.Command("git", "diff", "--name-only", "--diff-filter=U")
 	output, err := cmd.Output()
 	if err != nil {
@@ -407,8 +416,6 @@ func IsCommitAppliedOnBranch(commitSHA, branchName string) bool {
 		return false
 	}
 
-	// List subject lines on the branch and compare exactly, avoiding false positives
-	// from --grep matching inside commit bodies.
 	cmd := exec.Command("git", "log", "--format=%s", branchName)
 	output, err := cmd.Output()
 	if err != nil {
@@ -458,7 +465,6 @@ func ResolveCommitToPR(commitSHA string) (string, error) {
 	return prNumber, nil
 }
 
-// cherryPickWorkflowFile is the workflow file name dispatched by --dispatch.
 const cherryPickWorkflowFile = "post-merge-beta-cherry-pick.yml"
 
 // DispatchCherryPickWorkflow triggers the post-merge beta cherry-pick workflow

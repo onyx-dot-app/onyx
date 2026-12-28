@@ -4,10 +4,9 @@ import { JSX } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { MinimalOnyxDocument, OnyxDocument } from "@/lib/search/types";
 import { SourceIcon } from "../SourceIcon";
-import { WebResultIcon } from "../WebResultIcon";
-import Text from "@/refresh-components/texts/Text";
+import { WebResultIcon } from "@/refresh-components/WebResultIcon";
+import { Text } from "@opal/components";
 import { openDocument } from "@/lib/search/utils";
-import { SubQuestionDetail } from "@/app/app/interfaces";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { Card } from "@/components/ui/card";
 
@@ -25,7 +24,6 @@ export const buildDocumentSummaryDisplay = (
     return blurb;
   }
 
-  // content, isBold, isContinuation
   let sections = [] as [string, boolean, boolean][];
   matchHighlights.forEach((matchHighlight, matchHighlightIndex) => {
     if (!matchHighlight) {
@@ -154,7 +152,7 @@ export function CompactDocumentCard({
           ) : (
             <SourceIcon sourceType={document.source_type} iconSize={18} />
           )}
-          <Text as="p" text04 className="truncate m-0!">
+          <Text as="p" color="text-04" maxLines={1}>
             {document.semantic_identifier ?? document.document_id}
           </Text>
         </div>
@@ -162,9 +160,10 @@ export function CompactDocumentCard({
         {document.blurb && (
           <Text
             as="p"
-            text03
-            secondaryBody
-            className="line-clamp-2 text-start m-0!"
+            font="secondary-body"
+            color="text-03"
+            maxLines={2}
+            textPosition="text-start"
           >
             {document.blurb}
           </Text>
@@ -174,9 +173,10 @@ export function CompactDocumentCard({
           !isNaN(new Date(document.updated_at).getTime()) && (
             <Text
               as="p"
-              text03
-              figureSmallLabel
-              className="line-clamp-2 text-start m-0!"
+              font="figure-small-label"
+              color="text-03"
+              maxLines={2}
+              textPosition="text-start"
             >
               {t("updated.text", {
                 date: new Date(document.updated_at).toLocaleDateString(locale),
@@ -185,43 +185,5 @@ export function CompactDocumentCard({
           )}
       </button>
     </Card>
-  );
-}
-
-interface CompactQuestionCardProps {
-  question: SubQuestionDetail;
-  openQuestion: (question: SubQuestionDetail) => void;
-}
-
-export function CompactQuestionCard({
-  question,
-  openQuestion,
-}: CompactQuestionCardProps) {
-  const t = useTranslations("common.documentDisplay");
-  return (
-    <button
-      type="button"
-      onClick={() => openQuestion(question)}
-      className="max-w-[350px] gap-y-1 cursor-pointer pb-0 pt-0 mt-0 flex gap-y-0 flex-col content-start items-start gap-0"
-    >
-      <div className="text-sm pb-0! mb-0! font-semibold flex items-center gap-x-1 text-text-900 pt-0 mt-0 truncate w-full">
-        {t("question.title")}
-      </div>
-      <div className="text-xs mb-0 text-text-600 line-clamp-2">
-        {question.question}
-      </div>
-      <div className="flex mt-0 pt-0 items-center justify-between w-full">
-        <span className="text-xs text-text-500">
-          {t("contextDocs.text", {
-            count: question.context_docs?.top_documents.length || 0,
-          })}
-        </span>
-        {question.sub_queries && (
-          <span className="text-xs text-text-500">
-            {t("subqueries.text", { count: question.sub_queries.length })}
-          </span>
-        )}
-      </div>
-    </button>
   );
 }

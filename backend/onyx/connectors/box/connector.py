@@ -56,7 +56,7 @@ from onyx.connectors.models import (
 )
 from onyx.db.enums import HierarchyNodeType
 from onyx.file_processing.extract_file_text import extract_text_and_images, get_file_ext
-from onyx.file_processing.file_types import OnyxFileExtensions
+from onyx.file_processing.file_types import OnyxFileExtensions, is_indexable_file_type
 from onyx.file_processing.image_utils import store_image_and_create_section
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.logger import setup_logger
@@ -148,7 +148,6 @@ def parse_box_folder_id(folder_id_or_url: str) -> str:
         if hostname != "box.com" and not hostname.endswith(".box.com"):
             raise ConnectorValidationError(f"Not a Box folder URL: {folder_id_or_url}")
         path_parts = [part for part in parsed.path.split("/") if part]
-        # Box uses both /folder/<id> and /folders/<id> in its URLs.
         if len(path_parts) < 2 or path_parts[-2] not in ("folder", "folders"):
             raise ConnectorValidationError(
                 f"Could not extract a folder ID from Box URL: {folder_id_or_url}"
@@ -174,7 +173,6 @@ def box_api_status_code(error: BoxAPIError) -> int | None:
     return error.response_info.status_code
 
 
-# Box returns these in an HTTP 400 body when the app credentials are wrong.
 _BOX_CREDENTIAL_OAUTH_ERRORS = frozenset({"invalid_client", "unauthorized_client"})
 
 
@@ -464,11 +462,8 @@ class BoxConnector(
                 self.size_threshold,
             )
             return False
-        extension = get_file_ext(file_name)
-        if extension in OnyxFileExtensions.IMAGE_EXTENSIONS and self.allow_images:
-            return self.allow_images
-        if extension not in OnyxFileExtensions.TEXT_AND_DOCUMENT_EXTENSIONS:
-            logger.debug("Skipping %s: unsupported extension %s", file_name, extension)
+        if not is_indexable_file_type(file_name, None, allow_images=self.allow_images):
+            logger.debug("Skipping %s: file type is not indexed", file_name)
             return False
         return True
 
@@ -740,7 +735,6 @@ class BoxConnector(
                 if not _in_time_window(item.modified_at, start, end):
                     continue
                 if slim:
-                    # Mirror the full path's skip criteria (see _file_is_indexable).
                     if not self._file_is_indexable(item):
                         continue
                     yield self._build_slim_document(item, entry, include_permissions)
@@ -1011,7 +1005,6 @@ class BoxConnector(
         errors: list[ConnectorFailure],
         include_permissions: bool = False,
     ) -> Generator[Document | ConnectorFailure | HierarchyNode, None, None]:
-        # Folder access and hierarchy nodes are shared by many targets.
         folder_cache: dict[str, BoxFolderFrontierEntry] = {}
         yielded_folder_ids: set[str] = set()
         for failure in errors:

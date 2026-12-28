@@ -1,5 +1,4 @@
 services:
-  # Prometheus - time series database for metrics
   prometheus:
     image: prom/prometheus:v3.2.1
     ports:
@@ -17,7 +16,6 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
-  # Grafana - dashboards and visualization
   grafana:
     image: grafana/grafana:11.6.0
     ports:

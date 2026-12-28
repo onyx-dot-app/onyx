@@ -1,11 +1,11 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "@tests/e2e/fixtures/base";
 import { loginAs } from "@tests/e2e/utils/auth";
-import { verifyCurrentModel } from "@tests/e2e/utils/chatActions";
+import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { ensureImageGenerationEnabled } from "@tests/e2e/utils/agentUtils";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 
 test.describe("LLM Ordering", () => {
-  let imageGenConfigId: string | null = null;
+  let imageGenProviderId: number | null = null;
 
   test.beforeEach(async ({ page }) => {
     await page.context().clearCookies();
@@ -13,25 +13,25 @@ test.describe("LLM Ordering", () => {
 
     const apiClient = new OnyxApiClient(page.request);
 
-    // Create image generation config so the checkbox appears
+    // Create image generation model so the checkbox appears
     try {
-      imageGenConfigId = await apiClient.createImageGenerationConfig(
+      imageGenProviderId = await apiClient.createImageGenerationModel(
         `test-image-gen-${Date.now()}`
       );
     } catch (error) {
-      console.warn(`Failed to create image generation config: ${error}`);
+      console.warn(`Failed to create image generation model: ${error}`);
     }
   });
 
   test.afterEach(async ({ page }) => {
     const apiClient = new OnyxApiClient(page.request);
 
-    if (imageGenConfigId !== null) {
+    if (imageGenProviderId !== null) {
       try {
-        await apiClient.deleteImageGenerationConfig(imageGenConfigId);
-        imageGenConfigId = null;
+        await apiClient.deleteImageGenerationModel(imageGenProviderId);
+        imageGenProviderId = null;
       } catch (error) {
-        console.warn(`Failed to delete image gen config: ${error}`);
+        console.warn(`Failed to delete image gen model: ${error}`);
       }
     }
   });
@@ -44,35 +44,26 @@ test.describe("LLM Ordering", () => {
     await page.goto("/app");
     await page.waitForSelector("#onyx-chat-input-textbox", { timeout: 10000 });
 
-    const trigger = page.getByTestId("model-selector").locator("button").last();
-    const originalTriggerText = (await trigger.textContent())?.trim() ?? "";
+    const chatPage = new ChatPage(page);
+    const originalModelText = await chatPage.readModelPillText();
 
-    await trigger.click();
-    await page.waitForSelector('[role="dialog"]', { timeout: 5000 });
+    await chatPage.openModelList();
+    await expect(chatPage.modelOptions.first()).toBeVisible({ timeout: 5000 });
 
-    const dialog = page.locator('[role="dialog"]');
-    const allModelItems = dialog.locator("[data-interactive-state]");
-    await expect(allModelItems.first()).toBeVisible({ timeout: 5000 });
-
-    const count = await allModelItems.count();
-    expect(count).toBeGreaterThan(0);
-
-    // Pick the first non-selected model so the trigger text changes after click
-    const nonSelectedItem = dialog
-      .locator('[data-interactive-state="empty"]')
-      .first();
+    // Pick the first non-selected model so the pill text changes after the switch
+    const nonSelectedItem = chatPage.unselectedModelOptions.first();
     const hasNonSelected = (await nonSelectedItem.count()) > 0;
-    const targetItem = hasNonSelected ? nonSelectedItem : allModelItems.first();
+    const targetItem = hasNonSelected
+      ? nonSelectedItem
+      : chatPage.modelOptions.first();
 
     await expect(targetItem).toBeVisible();
-    await targetItem.click();
-
-    // Verify the popover closed and the trigger updated
-    await expect(dialog).toBeHidden();
+    // Waits until the first pill shows the picked row's model.
+    await chatPage.chooseModelOption(targetItem);
+    await expect(chatPage.modelPills).toHaveCount(1);
 
     if (hasNonSelected) {
-      const updatedTriggerText = (await trigger.textContent())?.trim() ?? "";
-      expect(updatedTriggerText).not.toBe(originalTriggerText);
+      await chatPage.expectModelPillNot(originalModelText);
     }
   });
 });

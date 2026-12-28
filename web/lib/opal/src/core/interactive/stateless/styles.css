@@ -28,13 +28,10 @@
   outline: none;
 }
 
-/* ---------------------------------------------------------------------------
-   Default + Primary
-   --------------------------------------------------------------------------- */
 .interactive[data-interactive-variant="default"][data-interactive-prominence="primary"] {
   @apply bg-[var(--theme-primary-05)];
-  --interactive-foreground: var(--text-inverted-05);
-  --interactive-foreground-icon: var(--text-inverted-05);
+  --interactive-foreground: var(--theme-primary-foreground);
+  --interactive-foreground-icon: var(--theme-primary-foreground);
 }
 .interactive[data-interactive-variant="default"][data-interactive-prominence="primary"]:hover:not(
   [data-disabled],
@@ -67,9 +64,6 @@
   --interactive-foreground-icon: var(--text-inverted-04);
 }
 
-/* ---------------------------------------------------------------------------
-   Default + Secondary
-   --------------------------------------------------------------------------- */
 .interactive[data-interactive-variant="default"][data-interactive-prominence="secondary"] {
   @apply bg-background-tint-01;
   --interactive-foreground: var(--text-03);
@@ -104,12 +98,13 @@
   --interactive-foreground: var(--text-05);
   --interactive-foreground-icon: var(--text-05);
 }
-/* An open secondary popup trigger keeps its rest fill and takes a border-05
-   outline. `aria-haspopup` gates it: a Collapsible or disclosure toggle also
-   sets the open state but opens no popup. */
+/* An `interaction` that the caller sets replaces the open look. */
 .interactive[data-interactive-variant="default"][data-interactive-prominence="secondary"][aria-haspopup]:not(
   [aria-haspopup="false"]
-):not([data-disabled]):is([data-state="open"], [aria-expanded="true"]) {
+):not([data-disabled], [data-interaction]):is(
+  [data-state="open"],
+  [aria-expanded="true"]
+) {
   @apply border-border-05;
   --interactive-foreground: var(--text-04);
   --interactive-foreground-icon: var(--text-04);
@@ -120,9 +115,6 @@
   --interactive-foreground-icon: var(--text-01);
 }
 
-/* ---------------------------------------------------------------------------
-   Default + Tertiary
-   --------------------------------------------------------------------------- */
 .interactive[data-interactive-variant="default"][data-interactive-prominence="tertiary"] {
   @apply bg-transparent;
   --interactive-foreground: var(--text-03);
@@ -163,9 +155,6 @@
   --interactive-foreground-icon: var(--text-01);
 }
 
-/* ---------------------------------------------------------------------------
-   Default + Internal
-   --------------------------------------------------------------------------- */
 .interactive[data-interactive-variant="default"][data-interactive-prominence="internal"] {
   @apply bg-transparent;
   --interactive-foreground: var(--text-03);
@@ -184,7 +173,7 @@
   [data-disabled],
   [data-passive]
 ) {
-  @apply bg-background-tint-00;
+  @apply bg-transparent;
   --interactive-foreground: var(--text-04);
   --interactive-foreground-icon: var(--text-04);
 }
@@ -196,7 +185,7 @@
   [data-disabled],
   [data-passive]
 ) {
-  @apply bg-background-tint-00;
+  @apply bg-transparent;
   --interactive-foreground: var(--text-05);
   --interactive-foreground-icon: var(--text-05);
 }
@@ -206,9 +195,6 @@
   --interactive-foreground-icon: var(--text-01);
 }
 
-/* ---------------------------------------------------------------------------
-   Action + Primary
-   --------------------------------------------------------------------------- */
 .interactive[data-interactive-variant="action"][data-interactive-prominence="primary"] {
   @apply bg-[var(--action-selection-05)];
   --interactive-foreground: var(--text-light-05);
@@ -245,9 +231,6 @@
   --interactive-foreground-icon: var(--text-01);
 }
 
-/* ---------------------------------------------------------------------------
-   Action + Secondary
-   --------------------------------------------------------------------------- */
 .interactive[data-interactive-variant="action"][data-interactive-prominence="secondary"] {
   @apply bg-background-tint-01;
   --interactive-foreground: var(--action-text-link-05);
@@ -284,9 +267,6 @@
   --interactive-foreground-icon: var(--action-selection-03);
 }
 
-/* ---------------------------------------------------------------------------
-   Action + Tertiary
-   --------------------------------------------------------------------------- */
 .interactive[data-interactive-variant="action"][data-interactive-prominence="tertiary"] {
   @apply bg-transparent;
   --interactive-foreground: var(--action-text-link-05);
@@ -323,9 +303,6 @@
   --interactive-foreground-icon: var(--action-selection-03);
 }
 
-/* ---------------------------------------------------------------------------
-   Action + Internal
-   --------------------------------------------------------------------------- */
 .interactive[data-interactive-variant="action"][data-interactive-prominence="internal"] {
   @apply bg-transparent;
   --interactive-foreground: var(--action-text-link-05);
@@ -344,7 +321,7 @@
   [data-disabled],
   [data-passive]
 ) {
-  @apply bg-background-tint-00;
+  @apply bg-transparent;
   --interactive-foreground: var(--action-selection-06);
   --interactive-foreground-icon: var(--action-selection-06);
 }
@@ -356,7 +333,7 @@
   [data-disabled],
   [data-passive]
 ) {
-  @apply bg-background-tint-01;
+  @apply bg-transparent;
   --interactive-foreground: var(--action-selection-06);
   --interactive-foreground-icon: var(--action-selection-06);
 }
@@ -366,9 +343,6 @@
   --interactive-foreground-icon: var(--action-selection-03);
 }
 
-/* ---------------------------------------------------------------------------
-   Danger + Primary
-   --------------------------------------------------------------------------- */
 .interactive[data-interactive-variant="danger"][data-interactive-prominence="primary"] {
   @apply bg-[var(--action-danger-05)];
   --interactive-foreground: var(--text-light-05);
@@ -405,9 +379,6 @@
   --interactive-foreground-icon: var(--text-01);
 }
 
-/* ---------------------------------------------------------------------------
-   Danger + Secondary
-   --------------------------------------------------------------------------- */
 .interactive[data-interactive-variant="danger"][data-interactive-prominence="secondary"] {
   @apply bg-background-tint-01;
   --interactive-foreground: var(--action-text-danger-05);
@@ -444,9 +415,6 @@
   --interactive-foreground-icon: var(--action-danger-03);
 }
 
-/* ---------------------------------------------------------------------------
-   Danger + Tertiary
-   --------------------------------------------------------------------------- */
 .interactive[data-interactive-variant="danger"][data-interactive-prominence="tertiary"] {
   @apply bg-transparent;
   --interactive-foreground: var(--action-text-danger-05);
@@ -483,9 +451,6 @@
   --interactive-foreground-icon: var(--action-danger-03);
 }
 
-/* ---------------------------------------------------------------------------
-   Danger + Internal
-   --------------------------------------------------------------------------- */
 .interactive[data-interactive-variant="danger"][data-interactive-prominence="internal"] {
   @apply bg-transparent;
   --interactive-foreground: var(--action-text-danger-05);
@@ -504,7 +469,7 @@
   [data-disabled],
   [data-passive]
 ) {
-  @apply bg-background-tint-00;
+  @apply bg-transparent;
   --interactive-foreground: var(--action-danger-06);
   --interactive-foreground-icon: var(--action-danger-06);
 }
@@ -516,7 +481,7 @@
   [data-disabled],
   [data-passive]
 ) {
-  @apply bg-background-tint-01;
+  @apply bg-transparent;
   --interactive-foreground: var(--action-danger-06);
   --interactive-foreground-icon: var(--action-danger-06);
 }

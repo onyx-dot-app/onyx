@@ -40,8 +40,6 @@ func fakePath(t *testing.T) string {
 	return dir
 }
 
-// newRepo creates a git repository with a backend directory and makes it the
-// working directory.
 func newRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -57,8 +55,6 @@ func newRepo(t *testing.T) string {
 	return root
 }
 
-// writeExecutable writes a shell script. The script records its working
-// directory and args in <path>.calls and its stdin in <path>.stdin.
 func writeExecutable(t *testing.T, path, body string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

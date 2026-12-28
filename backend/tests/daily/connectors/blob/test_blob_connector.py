@@ -95,6 +95,71 @@ def blob_connector(
     return connector
 
 
+def _endpoint_twin(
+    dedicated: BlobStorageConnector,
+    test_secrets: dict[TestSecret, str],
+    virtual_hosted_style: bool,
+) -> BlobStorageConnector:
+    """An S3 connector that reads the bucket of ``dedicated`` by the endpoint
+    URL of its store, with the same keys."""
+    assert dedicated.s3_client is not None
+    endpoint_url: str = dedicated.s3_client.meta.endpoint_url
+    if dedicated.bucket_type == BlobType.S3:
+        # The client of the Amazon S3 connector has the global endpoint.
+        endpoint_url = f"https://s3.{dedicated.bucket_region}.amazonaws.com"
+        access_key = test_secrets[TestSecret.AWS_ACCESS_KEY_ID_DAILY_CONNECTOR_TESTS]
+        secret_key = test_secrets[
+            TestSecret.AWS_SECRET_ACCESS_KEY_DAILY_CONNECTOR_TESTS
+        ]
+    elif dedicated.bucket_type == BlobType.R2:
+        access_key = test_secrets[TestSecret.R2_ACCESS_KEY_ID_DAILY_CONNECTOR_TESTS]
+        secret_key = test_secrets[TestSecret.R2_SECRET_ACCESS_KEY_DAILY_CONNECTOR_TESTS]
+    else:
+        access_key = test_secrets[TestSecret.GCS_ACCESS_KEY_ID_DAILY_CONNECTOR_TESTS]
+        secret_key = test_secrets[
+            TestSecret.GCS_SECRET_ACCESS_KEY_DAILY_CONNECTOR_TESTS
+        ]
+
+    twin = BlobStorageConnector(
+        bucket_type=BlobType.S3,
+        bucket_name=dedicated.bucket_name,
+        endpoint_url=endpoint_url,
+        virtual_hosted_style=virtual_hosted_style,
+    )
+    twin.load_credentials(
+        {"aws_access_key_id": access_key, "aws_secret_access_key": secret_key}
+    )
+    return twin
+
+
+def _indexed(connector: BlobStorageConnector) -> list[Document]:
+    return [
+        doc
+        for doc_batch in connector.load_from_state()
+        for doc in doc_batch
+        if not isinstance(doc, HierarchyNode)
+    ]
+
+
+def _content(
+    documents: list[Document], staged_csvs: dict[str, bytes]
+) -> list[tuple[str, str | None, int | None, str | bytes]]:
+    """What each document holds, without the ids and links that differ by
+    connector type."""
+    content: list[tuple[str, str | None, int | None, str | bytes]] = []
+    for doc in documents:
+        section = doc.sections[0]
+        if isinstance(section, TabularSection):
+            body: str | bytes = staged_csvs[section.csv_file_id]
+        else:
+            assert isinstance(section, TextSection)
+            body = section.text
+        content.append(
+            (doc.semantic_identifier, doc.source_mime_type, doc.source_size_bytes, body)
+        )
+    return sorted(content, key=repr)
+
+
 @patch(
     "onyx.file_processing.extract_file_text.get_unstructured_api_key",
     return_value=None,
@@ -163,34 +228,30 @@ def test_blob_s3_cross_region_and_citation_link(
 
     assert blob_connector.bucket_region == "ap-south-1"
 
-    # Load documents and validate the single object + its link
     all_docs: list[Document] = []
     for doc_batch in blob_connector.load_from_state():
         all_docs.extend(
             [doc for doc in doc_batch if not isinstance(doc, HierarchyNode)]
         )
 
-    # The test bucket contains exactly one object named "Chapter 6.pdf"
     assert len(all_docs) == 1
     doc = all_docs[0]
     assert doc.semantic_identifier == "Chapter 6.pdf"
+    assert doc.source_mime_type == "application/pdf"
+    assert doc.source_size_bytes is not None and doc.source_size_bytes > 0
 
-    # Validate link
     assert len(doc.sections) >= 1
     link = doc.sections[0].link
     assert link is not None and isinstance(link, str) and len(link) > 0
 
     parsed = urlparse(link)
-    # Expect the link to be the AWS S3 console object URL
     assert parsed.netloc == "s3.console.aws.amazon.com"
     assert parsed.path == "/s3/object/s3-role-connector-test"
 
-    # Query should include region and prefix
     query = parse_qs(parsed.query)
     assert query.get("region") == ["ap-south-1"]
     assert "prefix" in query and len(query["prefix"]) == 1
     prefix_val = query["prefix"][0]
-    # The prefix (object key) should decode to the filename
     decoded_prefix = unquote(prefix_val)
     assert decoded_prefix == "Chapter 6.pdf" or decoded_prefix.endswith(
         "/Chapter 6.pdf"
@@ -264,7 +325,60 @@ def test_blob_gcs_connector(
             [doc for doc in doc_batch if not isinstance(doc, HierarchyNode)]
         )
 
-    # At least one object from the test bucket
     assert len(all_docs) >= 1
     doc = all_docs[0]
     assert len(doc.sections) >= 1
+
+
+@patch(
+    "onyx.file_processing.extract_file_text.get_unstructured_api_key",
+    return_value=None,
+)
+@pytest.mark.parametrize(
+    "blob_connector",
+    [
+        (BlobType.S3, "onyx-connector-tests"),
+        (BlobType.R2, "asia-pacific-bucket"),
+        (BlobType.R2, "onyx-daily-connector-tests", {"european_residency": True}),
+        (BlobType.GOOGLE_CLOUD_STORAGE, "onyx-test-1"),
+    ],
+    indirect=True,
+)
+@pytest.mark.parametrize("virtual_hosted_style", [False, True])
+def test_endpoint_connector_matches_the_dedicated_connector(
+    mock_get_api_key: MagicMock,  # noqa: ARG001
+    blob_connector: BlobStorageConnector,
+    test_secrets: dict[TestSecret, str],
+    virtual_hosted_style: bool,
+) -> None:
+    """Amazon S3, Cloudflare R2 and Google Cloud Storage each have a client
+    that Onyx builds for that store. An S3 connector that reads the same store
+    by its endpoint URL must index the same documents with the same content,
+    in both addressing styles."""
+    twin = _endpoint_twin(blob_connector, test_secrets, virtual_hosted_style)
+    twin.validate_connector_settings()
+
+    # The callback must be in place before the documents load.
+    expected_csvs = set_test_staging_callback(blob_connector)
+    dedicated_documents = _indexed(blob_connector)
+    expected = _content(dedicated_documents, expected_csvs)
+    twin_csvs = set_test_staging_callback(twin)
+    twin_documents = _indexed(twin)
+    assert len(expected) >= 1
+    assert _content(twin_documents, twin_csvs) == expected
+
+    assert twin.endpoint_url is not None
+    host = urlparse(twin.endpoint_url).netloc
+    id_prefix = f"{BlobType.S3}:{host}/{twin.bucket_name}:"
+    link_prefix = (
+        f"https://{twin.bucket_name}.{host}/"
+        if virtual_hosted_style
+        else f"{twin.endpoint_url}/{twin.bucket_name}/"
+    )
+    # A file can name its own link in its Onyx metadata. Both connectors keep it.
+    dedicated_links = {doc.sections[0].link for doc in dedicated_documents}
+    for doc in twin_documents:
+        assert doc.id.startswith(id_prefix)
+        link = doc.sections[0].link
+        assert link is not None
+        assert link in dedicated_links or link.startswith(link_prefix)

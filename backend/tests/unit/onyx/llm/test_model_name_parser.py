@@ -33,18 +33,18 @@ def test_region_extraction() -> None:
 
 def test_direct_provider_inference() -> None:
     """Test that provider is inferred from the model catalog for unprefixed models."""
-    result = parse_litellm_model_name("gpt-4o")
+    result = parse_litellm_model_name("gpt-6-luna")
 
     assert result.provider == LlmProviderNames.OPENAI
-    assert result.display_name == "GPT-4o"
+    assert result.display_name == "GPT-6 Luna"
     assert result.provider_display_name == "GPT (OpenAI)"
 
 
 def test_gpt_model_fallback_keeps_gpt_prefix() -> None:
     """Unenriched GPT models keep the "GPT-" brand prefix in generated display names."""
-    result = parse_litellm_model_name("azure/gpt-4o-mini-custom")
+    result = parse_litellm_model_name("azure/gpt-6-luna-custom")
 
-    assert result.display_name == "GPT-4o Mini Custom"
+    assert result.display_name == "GPT-6 Luna Custom"
     assert result.vendor == "OpenAI"
 
 
@@ -53,6 +53,5 @@ def test_unknown_model_fallback() -> None:
     result = parse_litellm_model_name("some-unknown-model-xyz")
 
     assert result.raw_name == "some-unknown-model-xyz"
-    # Unknown models get title-cased display names
     assert result.display_name == "Some Unknown Model Xyz"
     assert result.vendor is None

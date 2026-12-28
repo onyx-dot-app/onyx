@@ -44,14 +44,6 @@ export function readString(
   return typeof value === "string" ? value : null;
 }
 
-export function readNumber(
-  source: JsonObject,
-  ...keys: string[]
-): number | null {
-  const value = firstSetValue(source, keys);
-  return typeof value === "number" ? value : null;
-}
-
 export function readObject(
   source: JsonObject,
   ...keys: string[]

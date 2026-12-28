@@ -3,11 +3,14 @@ from urllib.parse import SplitResult, urlsplit
 
 from pydantic import AnyUrl
 
-from onyx.auth.constants import OAUTH_PROVIDER_MAX_URL_LENGTH
+from onyx.auth.constants import (
+    OAUTH_PROVIDER_MAX_HOST_LENGTH,
+    OAUTH_PROVIDER_MAX_URL_LENGTH,
+)
 from onyx.configs import app_configs
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.oauth_provider.models import OAuthProviderSettings
+from onyx.oauth_provider.models import OAuthClientRegistration, OAuthProviderSettings
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -47,10 +50,27 @@ def validate_oauth_url(value: str, *, allow_query: bool) -> str:
                 or (split.scheme == "http" and is_loopback_host(hostname))
             )
         ):
-            return str(AnyUrl(value))
+            canonical = str(AnyUrl(value))
+            if len(oauth_url_host(canonical)) <= OAUTH_PROVIDER_MAX_HOST_LENGTH:
+                return canonical
     except ValueError:
         pass
     raise ValueError("Invalid OAuth provider URL")
+
+
+def oauth_url_host(url: str) -> str:
+    """The lowercase hostname of an OAuth URL, without a trailing dot, or raise
+    ValueError when no hostname remains (`https://./callback`)."""
+    hostname = (urlsplit(url).hostname or "").removesuffix(".")
+    if not hostname:
+        raise ValueError("Invalid OAuth provider URL")
+    return hostname
+
+
+def oauth_client_registration(client_id: str) -> OAuthClientRegistration:
+    if client_id.startswith("https://"):
+        return OAuthClientRegistration.CLIENT_ID_METADATA_DOCUMENT
+    return OAuthClientRegistration.DYNAMIC_REGISTRATION
 
 
 def load_oauth_provider_settings() -> OAuthProviderSettings | None:

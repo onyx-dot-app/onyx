@@ -7,9 +7,6 @@ import (
 	"strings"
 )
 
-// internalRepoVariable is the onyx repo variable that names the internal infra
-// repo (owner/name). deployment.yml sends the cloud image dispatch to it, and
-// it also holds agent-context/. The name is not committed to this repo.
 const internalRepoVariable = "CLOUD_DEPLOYMENT_REPO"
 
 // resolveInternalRepo returns the internal infra repo as owner/name: from

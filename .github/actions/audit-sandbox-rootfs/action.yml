@@ -1,0 +1,42 @@
+name: Audit sandbox rootfs
+description: Verify the staged image by digest with ods-audit.
+inputs:
+  digest:
+    description: Digest of the staged image.
+    required: true
+  test-run:
+    description: Pull the staged digest from the ephemeral ECR cache instead of Docker Hub.
+    required: false
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Install and audit the staged root drive
+      env:
+        DIGEST: ${{ inputs.digest }}
+        TEST_RUN: ${{ inputs.test-run }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        if ! [[ "${DIGEST}" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+          echo "::error::Expected a staged image digest."
+          exit 1
+        fi
+        repo="onyxdotapp/craft-fc-artifacts"
+        if [ "${TEST_RUN}" = "true" ]; then
+          repo="${RUNS_ON_ECR_CACHE:?Missing test registry}"
+        fi
+        image="${repo}@${DIGEST}"
+        docker pull --platform linux/amd64 "${image}"
+        dir="$(mktemp -d "${RUNNER_TEMP}/rootfs-audit.XXXXXX")"
+        # The installer verifies the disk checksum before it renames the drive.
+        docker run --rm --platform linux/amd64 --network none --read-only --cap-drop ALL \
+          --user "$(id -u):$(id -g)" -v "${dir}:/out" "${image}" /out/rootfs
+        drive="${dir}/rootfs/rootfs.ext4"
+        # Scan guest packages and binaries inside the disk, not the installer image.
+        mnt="${dir}/mnt"
+        mkdir "${mnt}"
+        sudo mount -t ext4 -o loop,ro,noload,nodev,nosuid,noexec "${drive}" "${mnt}"
+        trap 'sudo umount "${mnt}"' EXIT
+        sudo tar -C "${mnt}" -c . | docker import - sandbox-rootfs:audit
+        "${RUNNER_TEMP}/ods-audit" image sandbox-rootfs:audit --fail-on=critical --strict

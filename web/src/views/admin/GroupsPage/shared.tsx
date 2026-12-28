@@ -1,25 +1,18 @@
 import { useTranslations } from "next-intl";
-import type { TableColumn, TableValueColumn } from "@opal/components";
+import {
+  Text,
+  type TableColumn,
+  type TableValueColumn,
+} from "@opal/components";
 import { Content } from "@opal/layouts";
 import { SvgUser, SvgUserManage, SvgGlobe } from "@opal/icons";
 import { SvgSlack } from "@opal/logos";
 import type { IconFunctionComponent } from "@opal/types";
-import Text from "@/refresh-components/texts/Text";
 import { AccountType, UserStatus } from "@/lib/types";
 import type { ApiKeyDescriptor, MemberRow } from "./types";
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
 export const PAGE_SIZE = 10;
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-// Translated copy threaded in by the calling component, matching
-// MemberColumnLabels below.
 export interface ApiKeyMemberRowLabels {
   serviceAccountEmail: string;
   unnamedKey: string;
@@ -37,8 +30,8 @@ export function apiKeyToMemberRow(
     status: UserStatus.ACTIVE,
     is_active: true,
     is_scim_synced: false,
-    craft_enabled: null,
     personal_name: key.api_key_name ?? labels.unnamedKey,
+    profile_image_file_id: null,
     created_at: null,
     updated_at: null,
     last_active: null,
@@ -47,10 +40,6 @@ export function apiKeyToMemberRow(
   };
 }
 
-// ---------------------------------------------------------------------------
-// Account type icon mapping
-// ---------------------------------------------------------------------------
-
 const ACCOUNT_TYPE_ICONS: Partial<Record<AccountType, IconFunctionComponent>> =
   {
     [AccountType.STANDARD]: SvgUser,
@@ -58,10 +47,6 @@ const ACCOUNT_TYPE_ICONS: Partial<Record<AccountType, IconFunctionComponent>> =
     [AccountType.EXT_PERM_USER]: SvgGlobe,
     [AccountType.SERVICE_ACCOUNT]: SvgUserManage,
   };
-
-// ---------------------------------------------------------------------------
-// Column renderers
-// ---------------------------------------------------------------------------
 
 function AccountTypeCell({ row }: { row: MemberRow }) {
   const t = useTranslations("admin.users.accountType");
@@ -77,7 +62,7 @@ function AccountTypeCell({ row }: { row: MemberRow }) {
   return (
     <div className="flex flex-row items-center gap-1">
       <Icon className="w-4 h-4 text-text-03" />
-      <Text as="span" mainUiBody text03>
+      <Text as="span" font="main-ui-body" color="text-03">
         {row.account_type
           ? (labels[row.account_type] ?? row.account_type)
           : "\u2014"}
@@ -89,10 +74,6 @@ function AccountTypeCell({ row }: { row: MemberRow }) {
 function renderAccountTypeColumn(_value: unknown, row: MemberRow) {
   return <AccountTypeCell row={row} />;
 }
-
-// ---------------------------------------------------------------------------
-// Columns
-// ---------------------------------------------------------------------------
 
 /** Translated copy for the member table. Columns are built outside React, so
  *  the calling component threads the strings in. */
@@ -117,13 +98,12 @@ function nameColumn(
     weight: 25,
     cell: (_searchValue, row) => (
       <Content
-        sizePreset="main-ui"
-        variant="section"
+        font="main-ui-action"
         title={row.personal_name ?? row.email}
         description={row.personal_name ? row.email : undefined}
-        tag={
+        badge={
           isManager?.(row)
-            ? { title: labels.manager, color: "blue" }
+            ? { title: labels.manager, color: "info" }
             : undefined
         }
       />
@@ -146,7 +126,7 @@ export function makeBaseColumns(
       sortable: false,
       cell: (value) =>
         value ? (
-          <Text as="span" secondaryBody text03>
+          <Text as="span" font="secondary-body" color="text-03">
             {value}
           </Text>
         ) : null,

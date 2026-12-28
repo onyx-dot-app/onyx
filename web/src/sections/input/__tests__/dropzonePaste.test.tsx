@@ -19,7 +19,6 @@ const WEB_ROOT = path.resolve(__dirname, "../../../..");
 const COMPOSER_DROPZONE_FILES = [
   "src/views/AppPage.tsx",
   "src/app/nrf/NRFPage.tsx",
-  "src/app/craft/components/ChatPanel.tsx",
 ];
 
 async function firePasteWithFile(el: Element): Promise<void> {

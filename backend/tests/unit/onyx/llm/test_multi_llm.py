@@ -1,18 +1,30 @@
 import os
+import re
 import threading
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 from unittest.mock import ANY, MagicMock, patch
 
 import litellm
 import pytest
-from litellm.types.utils import ChatCompletionDeltaToolCall, Delta, StreamingChoices
+from litellm.types.utils import (
+    ChatCompletionDeltaCustomToolCall,
+    ChatCompletionDeltaToolCall,
+    Delta,
+    StreamingChoices,
+)
 from litellm.types.utils import Function as LiteLLMFunction
+from pydantic import JsonValue
 
 import onyx.llm.model_request
+import onyx.llm.model_response
+import onyx.llm.models
+from onyx.llm.cancellation import CancellationSignal, cancellation_scope
 from onyx.llm.constants import LlmProviderNames
+from onyx.llm.cost_overrides import CostOverrideRates
+from onyx.llm.factory import get_llm
 from onyx.llm.interfaces import LLMUserIdentity
 from onyx.llm.model_capabilities import get_max_input_tokens
 from onyx.llm.model_request import (
@@ -24,7 +36,14 @@ from onyx.llm.model_request import (
     UserMessage,
 )
 from onyx.llm.model_response import ModelResponse, ModelResponseStream
-from onyx.llm.models import NamedToolChoice, ReasoningEffort, ToolChoiceOptions, Usage
+from onyx.llm.models import (
+    GenerationRequest,
+    NamedToolChoice,
+    ReasoningEffort,
+    ToolChoiceOptions,
+    Usage,
+)
+from onyx.llm.models import UserMessage as AppUserMessage
 from onyx.llm.multi_llm import (
     LitellmLLM,
     LLMRateLimitError,
@@ -32,6 +51,8 @@ from onyx.llm.multi_llm import (
     _consume_stream_until_deadline,
     temporary_env_and_lock,
 )
+from onyx.llm.well_known_providers.constants import AZURE_AI_PROVIDER_NAME
+from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tracing.framework.create import generation_span, trace
 
 VERTEX_OPUS_MODELS_REJECTING_STREAM_OPTIONS = [
@@ -45,7 +66,9 @@ VERTEX_OPUS_MODELS_REJECTING_STREAM_OPTIONS = [
 def _create_delta(
     role: str | None = None,
     content: str | None = None,
-    tool_calls: list[ChatCompletionDeltaToolCall] | None = None,
+    tool_calls: (
+        list[ChatCompletionDeltaToolCall | ChatCompletionDeltaCustomToolCall] | None
+    ) = None,
 ) -> Delta:
     delta = Delta(role=role, content=content)
     # NOTE: for some reason, if you pass tool_calls to the constructor, it doesn't actually
@@ -70,7 +93,6 @@ def _model_response_to_assistant_message(response: ModelResponse) -> AssistantMe
             for tc in message.tool_calls
         ]
     return AssistantMessage(
-        role="assistant",
         content=message.content,
         tool_calls=tool_calls,
     )
@@ -86,11 +108,9 @@ def _accumulate_stream_to_assistant_message(
     for chunk in stream_chunks:
         delta = chunk.choice.delta
 
-        # Accumulate content
         if delta.content:
             accumulated_content += delta.content
 
-        # Accumulate tool calls
         if delta.tool_calls:
             for tool_call_delta in delta.tool_calls:
                 index = tool_call_delta.index
@@ -113,7 +133,6 @@ def _accumulate_stream_to_assistant_message(
                             tool_call_delta.function.arguments
                         )
 
-    # Convert accumulated tool calls to ToolCall list, sorted by index
     tool_calls = None
     if tool_calls_map:
         tool_calls = [
@@ -131,7 +150,6 @@ def _accumulate_stream_to_assistant_message(
         ]
 
     return AssistantMessage(
-        role="assistant",
         content=accumulated_content or None,
         tool_calls=tool_calls,
     )
@@ -154,7 +172,6 @@ def default_multi_llm() -> LitellmLLM:
 
 
 def test_multiple_tool_calls(default_multi_llm: LitellmLLM) -> None:
-    # Mock the litellm.completion function
     with patch("litellm.completion") as mock_completion:
         mock_stream_chunks = [
             litellm.ModelResponse(
@@ -162,7 +179,6 @@ def test_multiple_tool_calls(default_multi_llm: LitellmLLM) -> None:
                 choices=[
                     litellm.Choices(
                         delta=_create_delta(
-                            role="assistant",
                             tool_calls=[
                                 ChatCompletionDeltaToolCall(
                                     id="call_1",
@@ -193,13 +209,11 @@ def test_multiple_tool_calls(default_multi_llm: LitellmLLM) -> None:
         ]
         mock_completion.return_value = litellm.stream_chunk_builder(mock_stream_chunks)
 
-        # Define input messages
         messages: list[ChatCompletionMessage] = [
             UserMessage(content="What's the weather and time in New York?")
         ]
 
-        # Define available tools
-        tools = [
+        tools: list[dict[str, JsonValue]] = [
             {
                 "type": "function",
                 "function": {
@@ -228,16 +242,12 @@ def test_multiple_tool_calls(default_multi_llm: LitellmLLM) -> None:
 
         result = default_multi_llm.invoke_raw(messages, tools)
 
-        # Assert that the result is a ModelResponse
         assert isinstance(result, ModelResponse)
 
-        # Convert to AssistantMessage for easier assertion
         assistant_msg = _model_response_to_assistant_message(result)
 
-        # Assert that the content is None (as per the mock response)
         assert assistant_msg.content is None or assistant_msg.content == ""
 
-        # Assert that there are two tool calls
         assert assistant_msg.tool_calls is not None
         assert len(assistant_msg.tool_calls) == 2
 
@@ -248,12 +258,10 @@ def test_multiple_tool_calls(default_multi_llm: LitellmLLM) -> None:
             assistant_msg.tool_calls[0].function.arguments == '{"location": "New York"}'
         )
 
-        # Assert the details of the second tool call
         assert assistant_msg.tool_calls[1].id == "call_2"
         assert assistant_msg.tool_calls[1].function.name == "get_time"
         assert assistant_msg.tool_calls[1].function.arguments == '{"timezone": "EST"}'
 
-        # Verify that litellm.completion was called with the correct arguments
         mock_completion.assert_called_once_with(
             model="openai/responses/gpt-3.5-turbo",
             api_key="test_key",
@@ -266,7 +274,6 @@ def test_multiple_tool_calls(default_multi_llm: LitellmLLM) -> None:
             tools=tools,
             stream=False,
             temperature=0.0,  # Default value from GEN_AI_TEMPERATURE
-            # The time left of the 60s default, just under 60 when sent.
             timeout=pytest.approx(60, abs=1),
             max_tokens=None,
             client=ANY,  # HTTPHandler instance created per-request
@@ -276,16 +283,13 @@ def test_multiple_tool_calls(default_multi_llm: LitellmLLM) -> None:
 
 
 def test_multiple_tool_calls_streaming(default_multi_llm: LitellmLLM) -> None:
-    # Mock the litellm.completion function
     with patch("litellm.completion") as mock_completion:
-        # Create a mock response with multiple tool calls using litellm objects
         mock_response = [
             litellm.ModelResponse(
                 id="chatcmpl-123",
                 choices=[
                     litellm.Choices(
                         delta=_create_delta(
-                            role="assistant",
                             tool_calls=[
                                 ChatCompletionDeltaToolCall(
                                     id="call_1",
@@ -353,7 +357,7 @@ def test_multiple_tool_calls_streaming(default_multi_llm: LitellmLLM) -> None:
             UserMessage(content="What's the weather and time in New York?")
         ]
 
-        tools = [
+        tools: list[dict[str, JsonValue]] = [
             {
                 "type": "function",
                 "function": {
@@ -380,17 +384,13 @@ def test_multiple_tool_calls_streaming(default_multi_llm: LitellmLLM) -> None:
             },
         ]
 
-        # Call the stream method
         stream_result = list(default_multi_llm.stream_raw(messages, tools))
 
-        # Assert that we received the correct number of chunks
         assert len(stream_result) == 3
 
-        # Assert that each chunk is a ModelResponseStream
         for chunk in stream_result:
             assert isinstance(chunk, ModelResponseStream)
 
-        # Accumulate the stream chunks into a final AssistantMessage
         final_result = _accumulate_stream_to_assistant_message(stream_result)
 
         # Assert that the final result matches our expectations
@@ -407,7 +407,6 @@ def test_multiple_tool_calls_streaming(default_multi_llm: LitellmLLM) -> None:
         assert final_result.tool_calls[1].function.name == "get_time"
         assert final_result.tool_calls[1].function.arguments == '{"timezone": "EST"}'
 
-        # Verify that litellm.completion was called with the correct arguments
         mock_completion.assert_called_once_with(
             model="openai/responses/gpt-3.5-turbo",
             api_key="test_key",
@@ -420,7 +419,6 @@ def test_multiple_tool_calls_streaming(default_multi_llm: LitellmLLM) -> None:
             tools=tools,
             stream=True,
             temperature=0.0,  # Default value from GEN_AI_TEMPERATURE
-            # The time left of the 60s default, just under 60 when sent.
             timeout=pytest.approx(60, abs=1),
             max_tokens=None,
             client=ANY,  # HTTPHandler instance created per-stream
@@ -515,7 +513,7 @@ def test_claude_only_in_deployment_name_omits_temperature_and_reasons() -> None:
 
         kwargs = mock_completion.call_args.kwargs
         assert "temperature" not in kwargs
-        assert kwargs["thinking"] == {"type": "adaptive"}
+        assert kwargs["thinking"] == {"type": "adaptive", "display": "summarized"}
         assert kwargs["output_config"] == {"effort": "high"}
 
 
@@ -551,6 +549,7 @@ def test_openai_only_in_deployment_name_uses_responses_bridge() -> None:
     "model_name",
     [
         "claude-opus-4-7",
+        "claude-opus-5-5",
         "claude-opus-4-8",
         "claude-fable-5",
         "claude-5-fable",
@@ -596,13 +595,12 @@ def test_claude_adaptive_thinking_uses_output_config(
         list(llm.stream_raw(messages, reasoning_effort=reasoning_effort))
 
         kwargs = mock_completion.call_args.kwargs
-        assert kwargs["thinking"] == {"type": "adaptive"}
+        assert kwargs["thinking"] == {"type": "adaptive", "display": "summarized"}
         assert kwargs["output_config"] == {"effort": expected_effort}
         assert "budget_tokens" not in kwargs["thinking"]
 
 
-def test_claude_adaptive_thinking_sends_output_config_after_tool_call() -> None:
-    # No signed blocks to replay costs us `thinking`, not the effort.
+def test_claude_adaptive_thinking_stays_on_after_tool_call() -> None:
     llm = LitellmLLM(
         api_key="test_key",
         model_provider=LlmProviderNames.LITELLM_PROXY,
@@ -622,7 +620,7 @@ def test_claude_adaptive_thinking_sends_output_config_after_tool_call() -> None:
         list(llm.stream_raw(_tool_cycle_prompt(), reasoning_effort=ReasoningEffort.LOW))
 
         kwargs = mock_completion.call_args.kwargs
-        assert "thinking" not in kwargs
+        assert kwargs["thinking"] == {"type": "adaptive", "display": "summarized"}
         assert kwargs["output_config"] == {"effort": "low"}
 
 
@@ -632,7 +630,6 @@ def test_claude_adaptive_thinking_sends_output_config_after_tool_call() -> None:
         ("claude-sonnet-5", {"type": "disabled"}),
         ("claude-opus-5", {"type": "disabled"}),
         ("claude-opus-4-7", {"type": "disabled"}),
-        # Sonnet 5.5 rejects disabled and spells off as between_tools.
         ("claude-sonnet-5-5", {"type": "between_tools"}),
         ("us.anthropic.claude-sonnet-5-5", {"type": "between_tools"}),
         # Pre-adaptive Claude only thinks when the param asks for it.
@@ -646,7 +643,6 @@ def test_reasoning_off_disables_adaptive_thinking(
     # Older adaptive models take the same param, pre-adaptive ones take none.
     kwargs = _anthropic_completion_kwargs(model_name, ReasoningEffort.OFF)
     assert kwargs.get("thinking") == expected_thinking
-    # Opus 5 rejects disabled thinking paired with an effort above high.
     assert "output_config" not in kwargs
 
 
@@ -657,8 +653,38 @@ def test_reasoning_off_floors_always_thinking_models_at_low(model_name: str) -> 
     # These reject disabled thinking, so off lands on the least they accept
     # instead of silence, which the API would fill with its own default.
     kwargs = _anthropic_completion_kwargs(model_name, ReasoningEffort.OFF)
-    assert kwargs["thinking"] == {"type": "adaptive"}
+    assert kwargs["thinking"]["type"] == "adaptive"
     assert kwargs["output_config"] == {"effort": "low"}
+
+
+@pytest.mark.parametrize(
+    "model_name, drops_mismatched_thinking",
+    [
+        ("claude-fable-5-2", True),
+        ("claude-mythos-5-1", True),
+        ("claude-opus-5-5", True),
+        ("claude-sonnet-5-5", True),
+        ("claude-fable-5", False),
+        ("claude-opus-5", False),
+        ("claude-sonnet-5", False),
+    ],
+)
+def test_thinking_bound_to_the_conversation_drops_mismatched_blocks(
+    model_name: str, drops_mismatched_thinking: bool
+) -> None:
+    # A replayed block after a changed message fails these models' requests.
+    kwargs = _anthropic_completion_kwargs(model_name, ReasoningEffort.MEDIUM)
+    beta = (kwargs.get("extra_headers") or {}).get("anthropic-beta", "")
+    if drops_mismatched_thinking:
+        assert kwargs["thinking"] == {
+            "type": "adaptive",
+            "display": "summarized",
+            "block_binding": {"prefix_mismatch_behavior": "drop_block"},
+        }
+        assert "thinking-binding-controls-2026-08-01" in beta.split(",")
+    else:
+        assert "block_binding" not in kwargs["thinking"]
+        assert "thinking-binding-controls" not in beta
 
 
 @pytest.mark.parametrize(
@@ -666,14 +692,12 @@ def test_reasoning_off_floors_always_thinking_models_at_low(model_name: str) -> 
     [
         # Opus 5 accepts disabled thinking where Fable never does.
         ("claude-fable-5", "claude-opus-5", {"type": "disabled"}),
-        # Sonnet 5.5 spells off as between_tools where Sonnet 5 takes disabled.
         ("claude-sonnet-5", "claude-sonnet-5-5", {"type": "between_tools"}),
     ],
 )
 def test_reasoning_off_follows_deployment_alias_over_model_name(
     model_name: str, deployment_name: str, expected_thinking: dict[str, str]
 ) -> None:
-    # The alias is the model that answers.
     kwargs = _anthropic_completion_kwargs(
         model_name, ReasoningEffort.OFF, deployment_name=deployment_name
     )
@@ -738,7 +762,41 @@ def test_reasoning_off_for_gemini_uses_lowest_accepted_level(
         assert "reasoning" not in kwargs
 
 
-def test_keeps_temperature_for_other_models(default_multi_llm: LitellmLLM) -> None:
+@pytest.mark.parametrize(
+    "model_name, expected_effort",
+    [
+        ("z-ai/glm-5.3-flash", "low"),
+        ("z-ai/glm-5.4", "low"),
+        ("z-ai/glm-5.2", None),
+    ],
+)
+def test_reasoning_off_for_openrouter_glm_uses_lowest_accepted_level(
+    model_name: str, expected_effort: str | None
+) -> None:
+    llm = LitellmLLM(
+        api_key="test_key",
+        model_provider=LlmProviderNames.OPENROUTER,
+        model_name=model_name,
+        max_input_tokens=get_max_input_tokens(
+            model_provider=LlmProviderNames.OPENROUTER,
+            model_name=model_name,
+        ),
+    )
+    with (
+        patch("litellm.completion") as mock_completion,
+        patch("onyx.llm.multi_llm.model_is_reasoning_model", return_value=True),
+    ):
+        mock_completion.return_value = []
+        messages: list[ChatCompletionMessage] = [UserMessage(content="Hi")]
+        list(llm.stream_raw(messages, reasoning_effort=ReasoningEffort.OFF))
+        assert mock_completion.call_args.kwargs.get("reasoning_effort") == (
+            expected_effort
+        )
+
+
+def test_keeps_temperature_for_other_models(
+    default_multi_llm: LitellmLLM,
+) -> None:
     with patch("litellm.completion") as mock_completion:
         mock_completion.return_value = []
 
@@ -778,6 +836,94 @@ def test_keeps_temperature_for_older_sonnet_models(model_name: str) -> None:
 
         kwargs = mock_completion.call_args.kwargs
         assert "temperature" in kwargs
+
+
+@pytest.mark.parametrize("is_reasoning", [True, False])
+@pytest.mark.parametrize(
+    "model_name, sends_temperature",
+    [
+        ("us.openai.gpt-6-sol", False),
+        ("global.openai.gpt-6-luna", False),
+        ("us.openai.gpt-5.6-sol", False),
+        # gpt-oss has no version, so the GPT-5+ check leaves it alone.
+        ("openai.gpt-oss-120b-1:0", True),
+    ],
+)
+def test_bedrock_openai_gpt_omits_temperature(
+    model_name: str, sends_temperature: bool, is_reasoning: bool
+) -> None:
+    # Converse rejects the field at any value, 1 included. LiteLLM may not
+    # know a new model yet, so this must hold when it isn't seen as reasoning.
+    llm = LitellmLLM(
+        api_key=None,
+        model_provider=LlmProviderNames.BEDROCK,
+        model_name=model_name,
+        max_input_tokens=128000,
+    )
+    with (
+        patch("litellm.completion") as mock_completion,
+        patch("onyx.llm.multi_llm.model_is_reasoning_model", return_value=is_reasoning),
+    ):
+        mock_completion.return_value = []
+
+        messages: list[ChatCompletionMessage] = [UserMessage(content="Hi")]
+        list(llm.stream_raw(messages))
+
+        kwargs = mock_completion.call_args.kwargs
+        assert ("temperature" in kwargs) is sends_temperature
+
+
+@pytest.mark.parametrize(
+    "model_provider", [LlmProviderNames.BEDROCK, LlmProviderNames.BEDROCK_CONVERSE]
+)
+@pytest.mark.parametrize(
+    "effort, wire_effort",
+    [(ReasoningEffort.HIGH, "high"), (ReasoningEffort.XHIGH, "xhigh")],
+)
+def test_bedrock_openai_gpt_sends_reasoning_effort(
+    model_provider: str, effort: ReasoningEffort, wire_effort: str
+) -> None:
+    llm = LitellmLLM(
+        api_key=None,
+        model_provider=model_provider,
+        model_name="us.openai.gpt-6-sol",
+        max_input_tokens=128000,
+    )
+    with (
+        patch("litellm.completion") as mock_completion,
+        patch("onyx.llm.multi_llm.model_is_reasoning_model", return_value=True),
+    ):
+        mock_completion.return_value = []
+
+        messages: list[ChatCompletionMessage] = [UserMessage(content="Hi")]
+        list(llm.stream_raw(messages, reasoning_effort=effort))
+
+        kwargs = mock_completion.call_args.kwargs
+        assert kwargs["reasoning"] == {"effort": wire_effort, "summary": "auto"}
+        assert "reasoning_effort" not in kwargs
+        assert "thinking" not in kwargs
+        assert "temperature" not in kwargs
+
+
+def test_bedrock_gpt_oss_keeps_litellm_reasoning_effort() -> None:
+    llm = LitellmLLM(
+        api_key=None,
+        model_provider=LlmProviderNames.BEDROCK,
+        model_name="openai.gpt-oss-120b-1:0",
+        max_input_tokens=128000,
+    )
+    with (
+        patch("litellm.completion") as mock_completion,
+        patch("onyx.llm.multi_llm.model_is_reasoning_model", return_value=True),
+    ):
+        mock_completion.return_value = []
+
+        messages: list[ChatCompletionMessage] = [UserMessage(content="Hi")]
+        list(llm.stream_raw(messages, reasoning_effort=ReasoningEffort.HIGH))
+
+        kwargs = mock_completion.call_args.kwargs
+        assert kwargs["reasoning_effort"] == "high"
+        assert "reasoning" not in kwargs
 
 
 @pytest.mark.parametrize("model_name", VERTEX_OPUS_MODELS_REJECTING_STREAM_OPTIONS)
@@ -1444,14 +1590,18 @@ def test_openai_model_stream_uses_httphandler_client(
         assert isinstance(kwargs["client"], HTTPHandler)
 
 
-def test_anthropic_model_passes_isolated_client() -> None:
-    """Anthropic gets a per-call HTTPHandler so abandoned streams can't deadlock
-    litellm's shared module_level_client pool (see _uses_isolated_client)."""
+@pytest.mark.parametrize(
+    "model_provider", [LlmProviderNames.ANTHROPIC, AZURE_AI_PROVIDER_NAME]
+)
+def test_anthropic_model_passes_isolated_client(model_provider: str) -> None:
+    """Anthropic Messages routes get a per-call HTTPHandler so abandoned streams
+    can't deadlock litellm's shared module_level_client pool (see
+    _uses_isolated_client)."""
     from litellm import HTTPHandler
 
     llm = LitellmLLM(
         api_key="test_key",
-        model_provider=LlmProviderNames.ANTHROPIC,
+        model_provider=model_provider,
         model_name="claude-3-opus-20240229",
         max_input_tokens=200000,
     )
@@ -1531,7 +1681,7 @@ def test_azure_openai_model_uses_httphandler_client() -> None:
     llm = LitellmLLM(
         api_key="test_key",
         model_provider=LlmProviderNames.AZURE,
-        model_name="gpt-4o",
+        model_name="gpt-6-luna",
         api_base="https://my-resource.openai.azure.com",
         api_version="2024-02-15-preview",
         max_input_tokens=128000,
@@ -1548,7 +1698,7 @@ def test_azure_openai_model_uses_httphandler_client() -> None:
                         index=0,
                     )
                 ],
-                model="gpt-4o",
+                model="gpt-6-luna",
             ),
         ]
         mock_completion.return_value = litellm.stream_chunk_builder(mock_stream_chunks)
@@ -1591,17 +1741,16 @@ def test_openai_only_in_deployment_name_gets_isolated_client() -> None:
 
 
 def test_temporary_env_cleanup(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Assign some environment variables
     EXPECTED_ENV_VARS = {
-        "TEST_ENV_VAR": "test_value",
-        "ANOTHER_ONE": "1",
-        "THIRD_ONE": "2",
+        "ONYX_TEST_API_KEY": "test_value",
+        "ONYX_TEST_TOKEN": "1",
+        "ONYX_TEST_THIRD_KEY": "2",
     }
 
     CUSTOM_CONFIG = {
-        "TEST_ENV_VAR": "fdsfsdf",
-        "ANOTHER_ONE": "3",
-        "THIS_IS_RANDOM": "123213",
+        "ONYX_TEST_API_KEY": "fdsfsdf",
+        "ONYX_TEST_TOKEN": "3",
+        "ONYX_TEST_RANDOM_SECRET": "123213",
     }
 
     for env_var, value in EXPECTED_ENV_VARS.items():
@@ -1641,7 +1790,6 @@ def test_temporary_env_cleanup(monkeypatch: pytest.MonkeyPatch) -> None:
     def on_litellm_completion(
         **kwargs: dict[str, Any],  # noqa: ARG001
     ) -> list[litellm.ModelResponse]:
-        # Validate that the environment variables are those in custom config
         for env_var, value in CUSTOM_CONFIG.items():
             assert env_var in os.environ
             assert os.environ[env_var] == value
@@ -1665,28 +1813,25 @@ def test_temporary_env_cleanup(monkeypatch: pytest.MonkeyPatch) -> None:
         assert "user" not in kwargs
         assert kwargs["metadata"]["foo"] == "bar"
 
-        # Check that the environment variables are back to the original values
         for env_var, value in EXPECTED_ENV_VARS.items():
             assert env_var in os.environ
             assert os.environ[env_var] == value
 
-        # Check that temporary env var from CUSTOM_CONFIG is no longer set
-        assert "THIS_IS_RANDOM" not in os.environ
+        assert "ONYX_TEST_RANDOM_SECRET" not in os.environ
 
 
 def test_temporary_env_cleanup_on_exception(monkeypatch: pytest.MonkeyPatch) -> None:
     """Verify env vars are restored even when an exception occurs during LLM invocation."""
-    # Assign some environment variables
     EXPECTED_ENV_VARS = {
-        "TEST_ENV_VAR": "test_value",
-        "ANOTHER_ONE": "1",
-        "THIRD_ONE": "2",
+        "ONYX_TEST_API_KEY": "test_value",
+        "ONYX_TEST_TOKEN": "1",
+        "ONYX_TEST_THIRD_KEY": "2",
     }
 
     CUSTOM_CONFIG = {
-        "TEST_ENV_VAR": "fdsfsdf",
-        "ANOTHER_ONE": "3",
-        "THIS_IS_RANDOM": "123213",
+        "ONYX_TEST_API_KEY": "fdsfsdf",
+        "ONYX_TEST_TOKEN": "3",
+        "ONYX_TEST_RANDOM_SECRET": "123213",
     }
 
     for env_var, value in EXPECTED_ENV_VARS.items():
@@ -1710,12 +1855,10 @@ def test_temporary_env_cleanup_on_exception(monkeypatch: pytest.MonkeyPatch) -> 
     def on_litellm_completion_raises(
         **kwargs: dict[str, Any],  # noqa: ARG001
     ) -> None:  # noqa: ARG001
-        # Validate that the environment variables are those in custom config
         for env_var, value in CUSTOM_CONFIG.items():
             assert env_var in os.environ
             assert os.environ[env_var] == value
 
-        # Simulate an error during LLM call
         raise RuntimeError("Simulated LLM API failure")
 
     with (
@@ -1732,13 +1875,11 @@ def test_temporary_env_cleanup_on_exception(monkeypatch: pytest.MonkeyPatch) -> 
 
         mock_completion.assert_called_once()
 
-        # Check that the environment variables are back to the original values
         for env_var, value in EXPECTED_ENV_VARS.items():
             assert env_var in os.environ
             assert os.environ[env_var] == value
 
-        # Check that temporary env var from CUSTOM_CONFIG is no longer set
-        assert "THIS_IS_RANDOM" not in os.environ
+        assert "ONYX_TEST_RANDOM_SECRET" not in os.environ
 
 
 @pytest.mark.parametrize("use_stream", [False, True], ids=["invoke", "stream"])
@@ -1755,16 +1896,16 @@ def test_multithreaded_custom_config_isolation(
     """
     # Ensure these keys start unset
     monkeypatch.delenv("SHARED_KEY", raising=False)
-    monkeypatch.delenv("LLM_A_ONLY", raising=False)
-    monkeypatch.delenv("LLM_B_ONLY", raising=False)
+    monkeypatch.delenv("LLM_A_ONLY_TOKEN", raising=False)
+    monkeypatch.delenv("LLM_B_ONLY_TOKEN", raising=False)
 
     CONFIG_A = {
         "SHARED_KEY": "value_from_A",
-        "LLM_A_ONLY": "a_secret",
+        "LLM_A_ONLY_TOKEN": "a_secret",
     }
     CONFIG_B = {
         "SHARED_KEY": "value_from_B",
-        "LLM_B_ONLY": "b_secret",
+        "LLM_B_ONLY_TOKEN": "b_secret",
     }
 
     all_env_keys = list(set(list(CONFIG_A.keys()) + list(CONFIG_B.keys())))
@@ -1851,20 +1992,20 @@ def test_multithreaded_custom_config_isolation(
 
     # Thread A must have seen its own config for SHARED_KEY, not B's
     assert observed_envs["A"]["SHARED_KEY"] == "value_from_A"
-    assert observed_envs["A"]["LLM_A_ONLY"] == "a_secret"
+    assert observed_envs["A"]["LLM_A_ONLY_TOKEN"] == "a_secret"
     # A must NOT see B's exclusive key
-    assert observed_envs["A"]["LLM_B_ONLY"] is None
+    assert observed_envs["A"]["LLM_B_ONLY_TOKEN"] is None
 
     # Thread B must have seen its own config for SHARED_KEY, not A's
     assert observed_envs["B"]["SHARED_KEY"] == "value_from_B"
-    assert observed_envs["B"]["LLM_B_ONLY"] == "b_secret"
+    assert observed_envs["B"]["LLM_B_ONLY_TOKEN"] == "b_secret"
     # B must NOT see A's exclusive key
-    assert observed_envs["B"]["LLM_A_ONLY"] is None
+    assert observed_envs["B"]["LLM_A_ONLY_TOKEN"] is None
 
     # After both calls, env should be clean
     assert os.environ.get("SHARED_KEY") is None
-    assert os.environ.get("LLM_A_ONLY") is None
-    assert os.environ.get("LLM_B_ONLY") is None
+    assert os.environ.get("LLM_A_ONLY_TOKEN") is None
+    assert os.environ.get("LLM_B_ONLY_TOKEN") is None
 
 
 def test_multithreaded_invoke_without_custom_config_does_not_inject_env() -> None:
@@ -2134,7 +2275,6 @@ def test_keyless_reader_cannot_observe_writer_injected_secret(
         "Cross-tenant leak: keyless reader ran concurrently with the victim's "
         "env injection"
     )
-    # ...and when it finally ran, the environment was clean.
     assert reader_env_snapshot["VICTIM_ENV_ONLY_SECRET"] is None
     assert reader_env_snapshot["AWS_SECRET_ACCESS_KEY"] is None
 
@@ -2374,15 +2514,11 @@ def test_env_lock_released_and_env_restored_on_exception(
         with temporary_env_and_lock({}):
             raise RuntimeError("reader boom")
 
-    # Lock is still usable in both modes afterwards.
     with temporary_env_and_lock({_ENV_LOCK_TEST_KEY: "writer_value_2"}):
         assert os.environ.get(_ENV_LOCK_TEST_KEY) == "writer_value_2"
     assert os.environ.get(_ENV_LOCK_TEST_KEY) == "original"
     with temporary_env_and_lock({}):
         assert os.environ.get(_ENV_LOCK_TEST_KEY) == "original"
-
-
-# ---- Tests for Bedrock tool content stripping ----
 
 
 def test_messages_contain_tool_content_with_tool_role() -> None:
@@ -2460,21 +2596,25 @@ def test_strip_tool_content_converts_assistant_tool_calls_to_text() -> None:
     # First message unchanged
     assert result[0] == {"role": "user", "content": "Search for cats"}
 
-    # Assistant with tool calls → plain text
     assert result[1]["role"] == "assistant"
     assert "tool_calls" not in result[1]
+    assert isinstance(result[1]["content"], str)
     assert "Let me search." in result[1]["content"]
+    assert isinstance(result[1]["content"], str)
     assert "[Tool Call]" in result[1]["content"]
+    assert isinstance(result[1]["content"], str)
     assert "search" in result[1]["content"]
+    assert isinstance(result[1]["content"], str)
     assert "tc_1" in result[1]["content"]
 
-    # Tool response → user message
     assert result[2]["role"] == "user"
+    assert isinstance(result[2]["content"], str)
     assert "[Tool Result]" in result[2]["content"]
+    assert isinstance(result[2]["content"], str)
     assert "tc_1" in result[2]["content"]
+    assert isinstance(result[2]["content"], str)
     assert "Found 3 results about cats." in result[2]["content"]
 
-    # Final assistant message unchanged
     assert result[3] == {"role": "assistant", "content": "Here are the results."}
 
 
@@ -2497,6 +2637,7 @@ def test_strip_tool_content_handles_assistant_with_no_text_content() -> None:
 
     result = _strip_tool_content_from_messages(messages)
     assert result[0]["role"] == "assistant"
+    assert isinstance(result[0]["content"], str)
     assert "[Tool Call]" in result[0]["content"]
     assert "tool_calls" not in result[0]
 
@@ -2541,15 +2682,17 @@ def test_strip_tool_content_handles_list_content_blocks() -> None:
 
     result = _strip_tool_content_from_messages(messages)
 
-    # Assistant: list content flattened + tool call appended
     assert result[0]["role"] == "assistant"
+    assert isinstance(result[0]["content"], str)
     assert "Searching now." in result[0]["content"]
+    assert isinstance(result[0]["content"], str)
     assert "[Tool Call]" in result[0]["content"]
     assert isinstance(result[0]["content"], str)
 
-    # Tool: list content flattened into user message
     assert result[1]["role"] == "user"
+    assert isinstance(result[1]["content"], str)
     assert "result A" in result[1]["content"]
+    assert isinstance(result[1]["content"], str)
     assert "result B" in result[1]["content"]
     assert isinstance(result[1]["content"], str)
 
@@ -2584,17 +2727,216 @@ def test_strip_tool_content_merges_consecutive_tool_results() -> None:
 
     result = _strip_tool_content_from_messages(messages)
 
-    # user, assistant (flattened), user (merged tool results), assistant
     assert len(result) == 4
     roles = [m["role"] for m in result]
     assert roles == ["user", "assistant", "user", "assistant"]
 
-    # Both tool results merged into one user message
     merged = result[2]["content"]
+    assert isinstance(merged, str)
     assert "tc_1" in merged
     assert "sunny 72F" in merged
     assert "tc_2" in merged
     assert "headline news" in merged
+
+
+_BEDROCK_CLAUDE = "anthropic.claude-sonnet-4-20250514-v1:0"
+
+
+def _weather_history() -> list[ChatCompletionMessage]:
+    return [
+        UserMessage(content="Weather?"),
+        AssistantMessage(
+            content="Checking",
+            tool_calls=[
+                ToolCall(
+                    id="weather-call",
+                    function=RequestFunctionCall(
+                        name="get_weather", arguments='{"location":"Paris"}'
+                    ),
+                )
+            ],
+        ),
+        ToolMessage(tool_call_id="weather-call", content="Sunny, 20C"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "model_provider, model_name",
+    [
+        (LlmProviderNames.BEDROCK, _BEDROCK_CLAUDE),
+        (LlmProviderNames.BEDROCK_CONVERSE, _BEDROCK_CLAUDE),
+        (LlmProviderNames.OLLAMA, "llama3.2"),
+        (LlmProviderNames.OLLAMA_CHAT, "llama3.2"),
+    ],
+)
+def test_raw_auto_request_keeps_native_tool_history(
+    model_provider: str, model_name: str
+) -> None:
+    llm = LitellmLLM(
+        api_key=None,
+        model_provider=model_provider,
+        model_name=model_name,
+        max_input_tokens=200000,
+    )
+    messages = _weather_history()
+    original = [message.model_dump() for message in messages]
+    with patch("litellm.completion", return_value=[]) as completion:
+        list(
+            llm.stream_raw(
+                messages,
+                tools=_TOOL_CHOICE_DOWNGRADE_TOOLS,
+                tool_choice=ToolChoiceOptions.AUTO,
+            )
+        )
+    sent = completion.call_args.kwargs
+    assert sent["tools"]
+    assert sent["tool_choice"] == ToolChoiceOptions.AUTO
+    calls = [
+        message["tool_calls"]
+        for message in sent["messages"]
+        if message.get("tool_calls")
+    ]
+    assert calls == [
+        [
+            {
+                "id": "weather-call",
+                "type": "function",
+                "function": {
+                    "name": "get_weather",
+                    "arguments": '{"location":"Paris"}',
+                },
+            }
+        ]
+    ]
+    results = [message for message in sent["messages"] if message["role"] == "tool"]
+    assert results == [
+        {"role": "tool", "tool_call_id": "weather-call", "content": "Sunny, 20C"}
+    ]
+    assert [message.model_dump() for message in messages] == original
+
+
+@pytest.mark.parametrize(
+    "model_provider, model_name, keeps_tools",
+    [
+        (LlmProviderNames.BEDROCK, _BEDROCK_CLAUDE, False),
+        (LlmProviderNames.BEDROCK_CONVERSE, _BEDROCK_CLAUDE, False),
+        (LlmProviderNames.OLLAMA, "llama3.2", False),
+        (LlmProviderNames.OLLAMA_CHAT, "llama3.2", False),
+        (LlmProviderNames.OPENROUTER, "z-ai/glm-5.3", True),
+        (LlmProviderNames.OPENROUTER, "qwen/qwen3.7-plus", True),
+    ],
+)
+def test_raw_none_request_omits_schemas_where_the_adapter_cannot_forbid_calls(
+    model_provider: str, model_name: str, keeps_tools: bool
+) -> None:
+    """Gateway requests use the raw layer: NONE omits the schemas where the
+    adapter cannot forbid calls, and goes to other models as sent."""
+    llm = LitellmLLM(
+        api_key="test_key",
+        model_provider=model_provider,
+        model_name=model_name,
+        max_input_tokens=200000,
+    )
+    messages = _weather_history()
+    original = [message.model_dump() for message in messages]
+    with patch("litellm.completion", return_value=[]) as completion:
+        list(
+            llm.stream_raw(
+                messages,
+                tools=_TOOL_CHOICE_DOWNGRADE_TOOLS,
+                tool_choice=ToolChoiceOptions.NONE,
+            )
+        )
+    sent = completion.call_args.kwargs
+    assert [message.model_dump() for message in messages] == original
+    if keeps_tools:
+        assert sent["tools"] == _TOOL_CHOICE_DOWNGRADE_TOOLS
+        assert sent["tool_choice"] == ToolChoiceOptions.NONE
+        return
+    assert not sent.get("tools")
+    assert "tool_choice" not in sent
+    if model_provider in {LlmProviderNames.BEDROCK, LlmProviderNames.BEDROCK_CONVERSE}:
+        assert all(
+            message["role"] != "tool" and not message.get("tool_calls")
+            for message in sent["messages"]
+        )
+    assert all(
+        value in str(sent["messages"]) for value in ("get_weather", "Paris", "Sunny")
+    )
+
+
+@pytest.mark.parametrize(
+    "model_provider, model_name, expected_choice",
+    [
+        (LlmProviderNames.OPENAI, "gpt-6-luna", ToolChoiceOptions.NONE),
+        (LlmProviderNames.ANTHROPIC, "claude-sonnet-4-5", ToolChoiceOptions.NONE),
+        (LlmProviderNames.VERTEX_AI, "gemini-2.5-pro", ToolChoiceOptions.NONE),
+        (LlmProviderNames.BEDROCK, _BEDROCK_CLAUDE, ToolChoiceOptions.AUTO),
+        (LlmProviderNames.BEDROCK_CONVERSE, _BEDROCK_CLAUDE, ToolChoiceOptions.AUTO),
+        (LlmProviderNames.OLLAMA_CHAT, "llama3.2", ToolChoiceOptions.AUTO),
+        (LlmProviderNames.OPENROUTER, "z-ai/glm-5.3", ToolChoiceOptions.AUTO),
+        (LlmProviderNames.OPENROUTER, "qwen/qwen3.7-plus", ToolChoiceOptions.AUTO),
+    ],
+)
+def test_final_step_keeps_tool_definitions_and_history(
+    model_provider: str, model_name: str, expected_choice: ToolChoiceOptions
+) -> None:
+    """An agent step with no allowed tools sends the tools and history of the
+    steps before it; providers that cannot send NONE receive AUTO."""
+    llm = LitellmLLM(
+        api_key="test_key",
+        model_provider=model_provider,
+        model_name=model_name,
+        max_input_tokens=200000,
+    )
+    tools = [
+        onyx.llm.models.ToolDefinition(
+            name="get_weather",
+            description="Get the current weather for a location",
+            parameters={
+                "type": "object",
+                "properties": {"location": {"type": "string"}},
+                "required": ["location"],
+            },
+        )
+    ]
+    history: list[onyx.llm.models.Message] = [
+        AppUserMessage(content="Weather in Paris?"),
+        onyx.llm.models.AssistantMessage(
+            content=[
+                onyx.llm.models.ToolCall(
+                    id="weather-call",
+                    name="get_weather",
+                    arguments={"location": "Paris"},
+                )
+            ]
+        ),
+        onyx.llm.models.ToolResultMessage(
+            tool_call_id="weather-call", tool_name="get_weather", content="Sunny, 20C"
+        ),
+    ]
+    sent: list[Mapping[str, Any]] = []
+    for allowed, choice in (
+        (None, ToolChoiceOptions.AUTO),
+        (frozenset[str](), ToolChoiceOptions.NONE),
+    ):
+        with patch("litellm.completion", return_value=[]) as completion:
+            list(
+                llm.stream(
+                    GenerationRequest(
+                        messages=history,
+                        tools=tools,
+                        allowed_tool_names=allowed,
+                        options=onyx.llm.models.GenerationOptions(tool_choice=choice),
+                    )
+                )
+            )
+        sent.append(completion.call_args.kwargs)
+    earlier, final = sent
+    assert [tool["function"]["name"] for tool in final["tools"]] == ["get_weather"]
+    assert final["tools"] == earlier["tools"]
+    assert final["messages"] == earlier["messages"]
+    assert final["tool_choice"] == expected_choice
 
 
 def test_no_tool_choice_sent_when_no_tools(default_multi_llm: LitellmLLM) -> None:
@@ -2630,7 +2972,7 @@ def test_no_tool_choice_sent_when_no_tools(default_multi_llm: LitellmLLM) -> Non
         )
 
 
-_TOOL_CHOICE_DOWNGRADE_TOOLS = [
+_TOOL_CHOICE_DOWNGRADE_TOOLS: list[dict[str, JsonValue]] = [
     {
         "type": "function",
         "function": {
@@ -2883,10 +3225,9 @@ def test_prompt_in_tool_loop_false_user_only() -> None:
     assert _prompt_in_tool_loop(messages) is False
 
 
-def test_bedrock_claude_drops_thinking_when_thinking_blocks_missing() -> None:
-    """When thinking is enabled but assistant messages with tool_calls lack
-    thinking_blocks, the thinking param must be dropped to avoid the Bedrock
-    BadRequestError about missing thinking blocks."""
+def test_bedrock_claude_keeps_thinking_when_thinking_blocks_missing() -> None:
+    """Bedrock accepts a tool-call message without thinking blocks, so the
+    requested thinking stays on through the tool loop."""
     llm = LitellmLLM(
         api_key=None,
         model_provider=LlmProviderNames.BEDROCK,
@@ -2914,7 +3255,7 @@ def test_bedrock_claude_drops_thinking_when_thinking_blocks_missing() -> None:
         ),
     ]
 
-    tools = [
+    tools: list[dict[str, JsonValue]] = [
         {
             "type": "function",
             "function": {
@@ -2939,8 +3280,8 @@ def test_bedrock_claude_drops_thinking_when_thinking_blocks_missing() -> None:
         )
 
         kwargs = mock_completion.call_args.kwargs
-        assert "thinking" not in kwargs, (
-            "thinking param should be dropped when thinking_blocks are missing "
+        assert kwargs["thinking"]["type"] == "enabled", (
+            "thinking stays on when thinking_blocks are missing "
             "from assistant messages with tool_calls"
         )
 
@@ -2959,7 +3300,7 @@ def test_bedrock_claude_keeps_thinking_when_no_tool_history() -> None:
         UserMessage(content="What's the weather?"),
     ]
 
-    tools = [
+    tools: list[dict[str, JsonValue]] = [
         {
             "type": "function",
             "function": {
@@ -2991,6 +3332,34 @@ def test_bedrock_claude_keeps_thinking_when_no_tool_history() -> None:
         assert kwargs["thinking"]["type"] == "enabled"
 
 
+def test_aliased_claude_deployment_keeps_thinking() -> None:
+    """LiteLLM drops thinking for a model name it does not know; the alias of a
+    Claude deployment is such a name."""
+    llm = LitellmLLM(
+        api_key="test_key",
+        api_base="https://my-resource.services.ai.azure.com/anthropic",
+        model_provider=LlmProviderNames.ANTHROPIC,
+        model_name="prod-chat",
+        base_model="claude-sonnet-4-5",
+        max_input_tokens=200000,
+    )
+
+    with (
+        patch("litellm.completion") as mock_completion,
+        patch("onyx.llm.multi_llm._env_injection_enabled", return_value=False),
+    ):
+        mock_completion.return_value = []
+        list(
+            llm.stream_raw(
+                [UserMessage(content="Hi")], reasoning_effort=ReasoningEffort.HIGH
+            )
+        )
+
+    kwargs = mock_completion.call_args.kwargs
+    assert kwargs["thinking"]["type"] == "enabled"
+    assert "thinking" in kwargs["allowed_openai_params"]
+
+
 def test_bifrost_claude_includes_allowed_openai_params() -> None:
     llm = LitellmLLM(
         api_key="test_key",
@@ -3003,7 +3372,7 @@ def test_bifrost_claude_includes_allowed_openai_params() -> None:
     messages: list[ChatCompletionMessage] = [
         UserMessage(content="Use a tool if needed")
     ]
-    tools = [
+    tools: list[dict[str, JsonValue]] = [
         {
             "type": "function",
             "function": {
@@ -3041,9 +3410,6 @@ def test_bifrost_claude_includes_allowed_openai_params() -> None:
         assert kwargs["base_url"] == "https://bifrost.example.com/v1"
         assert kwargs["custom_llm_provider"] == "openai"
         assert kwargs["allowed_openai_params"] == ["tool_choice"]
-
-
-# ---- Tests for env-injection gating (llm_custom_config_env_injection) ----
 
 
 def _simple_stream_chunks(model_name: str) -> list[litellm.ModelResponse]:
@@ -3294,9 +3660,6 @@ def test_ui_only_keys_never_injected_or_warned(
         mock_warn.assert_not_called()
 
 
-# ---- Tests for the invoke() stream / non-stream decision ----
-
-
 def _invoke_stream_flag(
     llm: LitellmLLM,
     injection_enabled: bool,
@@ -3400,7 +3763,6 @@ def _tool_cycle_prompt() -> list[ChatCompletionMessage]:
     return [
         UserMessage(content="What's the weather in Paris?"),
         AssistantMessage(
-            role="assistant",
             content=None,
             tool_calls=[
                 ToolCall(
@@ -3453,6 +3815,94 @@ def test_tool_user_bridge_not_inserted_for_other_models() -> None:
     roles = _completion_message_roles(_openai_compatible_llm("glm-4.7"))
     tool_idx = roles.index("tool")
     assert roles[tool_idx + 1 :] == ["user"]
+
+
+_OPENAI_CALL_ID = "call_OJrFWAt12WXiZj4vIbUsxXrh"
+_MISTRAL_CALL_ID = "D681PevKs"
+
+
+def _mixed_provider_tool_prompt() -> list[ChatCompletionMessage]:
+    """History from a chat that used GPT and Anthropic, then Mistral."""
+    return [
+        UserMessage(content="Find the docs."),
+        AssistantMessage(
+            content=None,
+            tool_calls=[
+                ToolCall(
+                    id=call_id,
+                    function=RequestFunctionCall(name="search", arguments="{}"),
+                )
+                for call_id in (_OPENAI_CALL_ID, "toolu_01A09q90qw90lq917835lq9")
+            ],
+        ),
+        ToolMessage(content="doc 1", tool_call_id=_OPENAI_CALL_ID),
+        ToolMessage(content="doc 2", tool_call_id="toolu_01A09q90qw90lq917835lq9"),
+        AssistantMessage(
+            content=None,
+            tool_calls=[
+                ToolCall(
+                    id=_MISTRAL_CALL_ID,
+                    function=RequestFunctionCall(name="search", arguments="{}"),
+                )
+            ],
+        ),
+        ToolMessage(content="doc 3", tool_call_id=_MISTRAL_CALL_ID),
+    ]
+
+
+def _sent_tool_call_ids(llm: LitellmLLM) -> tuple[list[str], list[str]]:
+    """The assistant tool call IDs and tool result IDs sent to LiteLLM."""
+    with (
+        patch("litellm.completion") as mock_completion,
+        patch("onyx.llm.multi_llm.is_true_openai_model", return_value=False),
+        # Keeps the security-settings lookup (and its DB load) out of the test.
+        patch("onyx.llm.multi_llm._env_injection_enabled", return_value=False),
+    ):
+        mock_completion.return_value = []
+        list(llm.stream_raw(_mixed_provider_tool_prompt()))
+        messages = mock_completion.call_args.kwargs["messages"]
+    call_ids = [
+        call["id"]
+        for message in messages
+        if message["role"] == "assistant"
+        for call in message.get("tool_calls") or []
+    ]
+    result_ids = [m["tool_call_id"] for m in messages if m["role"] == "tool"]
+    return call_ids, result_ids
+
+
+# Factories, not instances: building an LLM at collection time warms model
+# map caches that other test modules rely on being cold.
+@pytest.mark.parametrize(
+    "make_llm",
+    [
+        lambda: _azure_llm("mistral-large-3", api_version="2025-03-01-preview"),
+        lambda: _openai_compatible_llm("mistralai/Mistral-Small-3.2-24B-Instruct"),
+    ],
+    ids=["azure", "openai_compatible"],
+)
+def test_mistral_gets_valid_paired_tool_call_ids(
+    make_llm: Callable[[], LitellmLLM],
+) -> None:
+    """Mistral accepts only 9-character alphanumeric tool call IDs, so IDs
+    from other providers are mapped and stay paired with their results."""
+    llm = make_llm()
+    call_ids, result_ids = _sent_tool_call_ids(llm)
+
+    assert all(re.fullmatch(r"[a-zA-Z0-9]{9}", call_id) for call_id in call_ids)
+    assert len(set(call_ids)) == 3
+    assert result_ids == call_ids
+    assert call_ids[2] == _MISTRAL_CALL_ID
+    # Same history, same IDs: the prompt prefix stays cacheable.
+    assert _sent_tool_call_ids(llm) == (call_ids, result_ids)
+
+
+def test_tool_call_ids_unchanged_for_other_models() -> None:
+    call_ids, result_ids = _sent_tool_call_ids(_openai_compatible_llm("glm-4.7"))
+
+    expected = [_OPENAI_CALL_ID, "toolu_01A09q90qw90lq917835lq9", _MISTRAL_CALL_ID]
+    assert call_ids == expected
+    assert result_ids == expected
 
 
 class _PingStream:
@@ -3643,6 +4093,7 @@ def test_policy_extra_body_keeps_deployment_siblings_under_the_same_key() -> Non
         extra_body={"provider": {"order": ["Azure"], "allow_fallbacks": False}},
     )
 
+    assert isinstance(llm._model_kwargs["extra_body"], dict)
     assert llm._model_kwargs["extra_body"]["provider"] == {
         "order": ["Azure"],
         "allow_fallbacks": False,
@@ -3669,14 +4120,14 @@ def test_track_llm_cost_prices_cache_creation_at_write_rate(
         "onyx.server.usage_limits.is_usage_limits_enabled", lambda: True
     )
     monkeypatch.setattr(
-        "onyx.server.usage_limits.is_onyx_managed_api_key", lambda _key: True
+        "onyx.server.usage_limits.is_onyx_managed_provider", lambda *_: True
     )
     monkeypatch.setattr(
-        "onyx.db.engine.sql_engine.get_session_with_current_tenant", _fake_session
+        "onyx.server.usage_limits.get_session_with_current_tenant", _fake_session
     )
     monkeypatch.setattr(
         "onyx.llm.cost.cost_overrides.get_override",
-        lambda _session, _model, _provider: None,
+        lambda _session, _model_configuration_id: None,
     )
     increment_usage = MagicMock()
     monkeypatch.setattr("onyx.db.usage.increment_usage", increment_usage)
@@ -3694,6 +4145,160 @@ def test_track_llm_cost_prices_cache_creation_at_write_rate(
     assert increment_usage.call_args.args[2] == pytest.approx(1.05)
 
 
+def test_track_llm_cost_prices_an_aliased_deployment_as_its_base_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    llm = LitellmLLM(
+        api_key="managed-key",
+        model_provider=LlmProviderNames.ANTHROPIC,
+        model_name="my-sonnet",
+        base_model="claude-sonnet-4-5",
+        max_input_tokens=200000,
+    )
+    db_session = MagicMock()
+
+    @contextmanager
+    def _fake_session() -> Iterator[Any]:
+        yield db_session
+
+    monkeypatch.setattr(
+        "onyx.server.usage_limits.is_usage_limits_enabled", lambda: True
+    )
+    monkeypatch.setattr(
+        "onyx.server.usage_limits.is_onyx_managed_provider", lambda *_: True
+    )
+    monkeypatch.setattr(
+        "onyx.server.usage_limits.get_session_with_current_tenant", _fake_session
+    )
+    monkeypatch.setattr(
+        "onyx.llm.cost.cost_overrides.get_override",
+        lambda _session, _model_configuration_id: None,
+    )
+    increment_usage = MagicMock()
+    monkeypatch.setattr("onyx.db.usage.increment_usage", increment_usage)
+
+    llm._track_llm_cost(
+        Usage(
+            prompt_tokens=3000,
+            completion_tokens=0,
+            total_tokens=3000,
+            cache_read_input_tokens=0,
+            cache_creation_input_tokens=2000,
+        )
+    )
+
+    # The same price as claude-sonnet-4-5 itself (see the test above).
+    assert increment_usage.call_args.args[2] == pytest.approx(1.05)
+
+
+@pytest.mark.parametrize(("playground", "counted"), [(True, True), (False, False)])
+def test_track_llm_cost_counts_onyx_vertex_on_the_playground_only(
+    monkeypatch: pytest.MonkeyPatch, playground: bool, counted: bool
+) -> None:
+    """Vertex carries Onyx's service account in custom_config, not an API key.
+    The playground counts its spend; cloud does not."""
+    service_account = '{"client_email": "onyx@playground"}'
+    llm = LitellmLLM(
+        api_key=None,
+        model_provider=LlmProviderNames.VERTEX_AI,
+        model_name="gemini-2.5-pro",
+        max_input_tokens=200000,
+        custom_config={"vertex_credentials": service_account},
+    )
+    db_session = MagicMock()
+
+    @contextmanager
+    def _fake_session() -> Iterator[Any]:
+        yield db_session
+
+    monkeypatch.setattr(
+        "onyx.server.usage_limits.is_usage_limits_enabled", lambda: True
+    )
+    monkeypatch.setattr("onyx.server.usage_limits.IS_PLAYGROUND", playground)
+    monkeypatch.setattr(
+        "onyx.server.usage_limits.VERTEXAI_DEFAULT_CREDENTIALS", service_account
+    )
+    monkeypatch.setattr(
+        "onyx.server.usage_limits.get_session_with_current_tenant", _fake_session
+    )
+    monkeypatch.setattr(
+        "onyx.llm.cost.cost_overrides.get_override",
+        lambda _session, _model_configuration_id: None,
+    )
+    increment_usage = MagicMock()
+    monkeypatch.setattr("onyx.db.usage.increment_usage", increment_usage)
+
+    llm._track_llm_cost(
+        Usage(
+            prompt_tokens=100_000,
+            completion_tokens=0,
+            total_tokens=100_000,
+            cache_read_input_tokens=0,
+            cache_creation_input_tokens=0,
+        )
+    )
+
+    assert increment_usage.called is counted
+    if counted:
+        # gemini-2.5-pro input is $1.25 per million tokens up to 200k
+        # (price_table/vertex_ai.json), so 100k tokens cost 12.5 cents.
+        assert increment_usage.call_args.args[2] == pytest.approx(12.5)
+
+
+def test_track_llm_cost_applies_override_for_its_model_configuration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    llm = LitellmLLM(
+        api_key="managed-key",
+        model_provider=LlmProviderNames.OPENAI,
+        model_name="gpt-6-luna",
+        max_input_tokens=128000,
+        model_configuration_id=42,
+    )
+
+    @contextmanager
+    def _fake_session() -> Iterator[Any]:
+        yield MagicMock()
+
+    monkeypatch.setattr(
+        "onyx.server.usage_limits.is_usage_limits_enabled", lambda: True
+    )
+    monkeypatch.setattr(
+        "onyx.server.usage_limits.is_onyx_managed_provider", lambda *_: True
+    )
+    monkeypatch.setattr(
+        "onyx.server.usage_limits.get_session_with_current_tenant", _fake_session
+    )
+    looked_up: list[int] = []
+
+    def _get_override(
+        _session: Any, model_configuration_id: int
+    ) -> CostOverrideRates | None:
+        looked_up.append(model_configuration_id)
+        return CostOverrideRates(
+            input_cost_per_mtok=1.0,
+            output_cost_per_mtok=2.0,
+            cache_read_cost_per_mtok=None,
+        )
+
+    monkeypatch.setattr("onyx.llm.cost.cost_overrides.get_override", _get_override)
+    increment_usage = MagicMock()
+    monkeypatch.setattr("onyx.db.usage.increment_usage", increment_usage)
+
+    llm._track_llm_cost(
+        Usage(
+            prompt_tokens=1_000_000,
+            completion_tokens=1_000_000,
+            total_tokens=2_000_000,
+            cache_read_input_tokens=0,
+            cache_creation_input_tokens=0,
+        )
+    )
+
+    assert looked_up == [42]
+    assert increment_usage.call_args.args[2] == pytest.approx(300.0)
+
+
 def _router_llm() -> LitellmLLM:
     return LitellmLLM(
         api_key="test_key",
@@ -3701,6 +4306,7 @@ def _router_llm() -> LitellmLLM:
         model_name="openrouter/auto",
         max_input_tokens=100000,
         is_router=True,
+        model_configuration_id=7,
     )
 
 
@@ -3722,7 +4328,7 @@ def test_routed_model_strips_provider_prefix_and_ignores_router_name(
 def test_routed_model_ignored_for_non_router_models(
     default_multi_llm: LitellmLLM,
 ) -> None:
-    assert default_multi_llm._routed_model("gpt-4o-2024-08-06") is None
+    assert default_multi_llm._routed_model("gpt-6-luna") is None
 
 
 def test_track_llm_cost_prices_routed_model(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -3734,18 +4340,20 @@ def test_track_llm_cost_prices_routed_model(monkeypatch: pytest.MonkeyPatch) -> 
         "onyx.server.usage_limits.is_usage_limits_enabled", lambda: True
     )
     monkeypatch.setattr(
-        "onyx.server.usage_limits.is_onyx_managed_api_key", lambda _key: True
+        "onyx.server.usage_limits.is_onyx_managed_provider", lambda *_: True
     )
     monkeypatch.setattr(
-        "onyx.db.engine.sql_engine.get_session_with_current_tenant", _fake_session
+        "onyx.server.usage_limits.get_session_with_current_tenant", _fake_session
     )
-    priced: list[tuple[str, str | None]] = []
+    priced: list[tuple[str, str | None, int | None]] = []
 
     def _compute(**kwargs: Any) -> tuple[float, float]:
-        priced.append((kwargs["model"], kwargs["served_model"]))
+        priced.append(
+            (kwargs["model"], kwargs["served_model"], kwargs["model_configuration_id"])
+        )
         return 1.0, 1.0
 
-    monkeypatch.setattr("onyx.llm.multi_llm.compute_cost_cents", _compute)
+    monkeypatch.setattr("onyx.llm.cost.compute_cost_cents", _compute)
     monkeypatch.setattr("onyx.db.usage.increment_usage", MagicMock())
     usage = Usage(
         prompt_tokens=10,
@@ -3760,8 +4368,9 @@ def test_track_llm_cost_prices_routed_model(monkeypatch: pytest.MonkeyPatch) -> 
     llm._track_llm_cost(usage)
 
     assert priced == [
-        ("openrouter/auto", "deepseek/deepseek-v4-flash"),
-        ("openrouter/auto", None),
+        ("openrouter/auto", "deepseek/deepseek-v4-flash", 7),
+        # An unrouted call is priced by the configured model itself.
+        ("openrouter/auto", "openrouter/auto", 7),
     ]
 
 
@@ -3787,7 +4396,7 @@ def test_invoke_raw_stream_reassembly_keeps_served_model() -> None:
         generation_span(model="openrouter/auto") as span,
     ):
         llm = _router_llm()
-        llm._env_only_custom_config = {"ONYX_TEST_ENV": "value"}
+        llm._env_only_custom_config = {"ONYX_TEST_ENV_TOKEN": "value"}
         result = llm.invoke_raw([UserMessage(content="Hi")])
 
     assert result.model == "deepseek/deepseek-v4-flash"
@@ -3800,7 +4409,7 @@ def test_invoke_raw_stream_reassembly_keeps_served_model() -> None:
     [
         ({}, False),
         ({"OPENAI_API_KEY": "mapped-key"}, False),
-        ({"ONYX_TEST_ENV": "value"}, True),
+        ({"ONYX_TEST_ENV_TOKEN": "value"}, True),
     ],
 )
 def test_invoke_transport_depends_on_actual_injection(
@@ -3820,7 +4429,7 @@ def test_invoke_transport_depends_on_actual_injection(
     assert response.choice.message.content == "Hi"
 
 
-@pytest.mark.parametrize("env_variables", [{}, {"ONYX_TEST_ENV": "waiting"}])
+@pytest.mark.parametrize("env_variables", [{}, {"ONYX_TEST_ENV_TOKEN": "waiting"}])
 def test_env_lock_deadline_and_recovery(env_variables: dict[str, str]) -> None:
     from onyx.llm import multi_llm as module
 
@@ -3862,3 +4471,72 @@ def test_invoke_timeout_accounts_for_lock_wait(default_multi_llm: LitellmLLM) ->
     ):
         default_multi_llm.invoke_raw([UserMessage(content="Hi")], total_timeout_s=10)
     assert completion.call_args.kwargs["timeout"] == 6.0
+
+
+def test_cancellable_provider_setup_restores_environment_on_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(_ENV_LOCK_TEST_KEY, "deployment-value")
+    transport = LitellmLLM(
+        model_provider=LlmProviderNames.OPENAI,
+        model_name="gpt-6-luna",
+        max_input_tokens=10000,
+        api_key="test-key",
+        custom_config={_ENV_LOCK_TEST_KEY: "request-value"},
+    )
+
+    def fail_provider_setup(**_kwargs: JsonValue) -> None:
+        assert os.environ[_ENV_LOCK_TEST_KEY] == "request-value"
+        raise ValueError("Provider setup failed")
+
+    with (
+        patch("onyx.llm.multi_llm._env_injection_enabled", return_value=True),
+        patch("litellm.completion", side_effect=fail_provider_setup) as completion,
+        cancellation_scope(CancellationSignal()),
+        pytest.raises(ValueError, match="Provider setup failed"),
+    ):
+        transport.invoke_raw([UserMessage(content="Hi")])
+
+    completion.assert_called_once()
+    assert os.environ[_ENV_LOCK_TEST_KEY] == "deployment-value"
+
+
+@pytest.mark.parametrize(
+    ("provider", "model", "strict"),
+    [
+        (LlmProviderNames.OPENAI, "gpt-5", True),
+        (LlmProviderNames.AZURE, "gpt-5", False),
+        (LlmProviderNames.LITELLM_PROXY, "gpt-5", False),
+        (LlmProviderNames.OPENAI, "ft:gpt-6-luna:example:test", False),
+        (LlmProviderNames.OPENAI, "unknown-model", False),
+        (LlmProviderNames.ANTHROPIC, "claude-sonnet-4-5", False),
+        # An OpenAI-compatible server, such as vLLM, serving a non-OpenAI model.
+        (LlmProviderNames.OPENAI, "meta-llama/Llama-3.1-8B-Instruct", False),
+    ],
+)
+def test_invoke_sends_strict_tool_schemas_to_openai(
+    provider: str, model: str, strict: bool
+) -> None:
+    search_tool = SearchTool.__new__(SearchTool)
+    llm = get_llm(
+        provider=provider,
+        model=model,
+        deployment_name=None,
+        max_input_tokens=4096,
+        api_key="test_key",
+    )
+    with patch("litellm.completion") as mock_completion:
+        mock_completion.return_value = litellm.ModelResponse(
+            choices=[litellm.Choices(message=litellm.Message(content="ok"))]
+        )
+        llm.invoke(
+            GenerationRequest(
+                messages=[AppUserMessage(content="Find the roadmap")],
+                tools=[search_tool.tool_definition()],
+            )
+        )
+
+    function = mock_completion.call_args.kwargs["tools"][0]["function"]
+    assert function["name"] == search_tool.name
+    assert function.get("strict", False) is strict
+    assert function["parameters"] == search_tool.tool_definition().parameters

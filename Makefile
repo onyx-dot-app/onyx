@@ -1,4 +1,4 @@
-.PHONY: craft-connect craft-intercept craft-ready craft-ready-infra craft-api craft-up craft-down craft-pause craft-resume craft-doctor craft-disk craft-clean craft-migrate craft-migration-status craft-sandbox-image craft-backend-image craft-refresh-images craft-check-images
+.PHONY: craft-connect craft-intercept craft-ready craft-ready-infra craft-api craft-up craft-down craft-pause craft-resume craft-doctor craft-disk craft-clean craft-migrate craft-migration-status craft-backend-image craft-refresh-images craft-check-images
 
 CLUSTER_NAME ?= onyx-dev
 NAMESPACE ?= onyx
@@ -32,14 +32,11 @@ craft-migrate:
 craft-migration-status:
 	.venv/bin/python deployment/helm/dev/dev.py --cluster-name $(CLUSTER_NAME) --namespace $(NAMESPACE) migrate status
 
-craft-sandbox-image:
-	$(DEV) images --only sandbox
-
 # Rebuild the image the in-cluster sandbox-proxy/api-server run, then restart them.
 craft-backend-image:
 	$(DEV) images --only backend
 
-# Refresh everything: backend + sandbox images, PodTemplate, proxy/api restart.
+# Rebuild and load the backend image, then restart the proxy and API server.
 craft-refresh-images:
 	$(DEV) images
 

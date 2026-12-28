@@ -5,9 +5,10 @@
 
 An upload control in the input chrome, for one file in a form row. Nothing is typed: a click focuses
 it, so a copied file can be pasted; a double click, Enter or Space opens the file picker; and a file
-can be dropped on it. With a value, Delete or Backspace
+can be dropped on it. A "Select File" secondary button at the end of the control is always shown, is a tab
+stop, and opens the picker too. With a value, Delete or Backspace
 clears it, as the × does; clearing with the × returns focus to the control. It leads with an import icon, shows
-the placeholder until a file is in, then the file's name, with a × at the end that clears it.
+the placeholder until a file is in, then the file's name, with a × before the select button that clears it.
 
 While files are dragged anywhere over the page (`useWindowFileDrag` from `@opal/hooks`), the control
 shows itself as a drop target: a dashed `action-selection-05` border, `action-selection-01` fill, and
@@ -36,6 +37,7 @@ A dropped file must match `accept`, and is refused above `maxSizeKb`, as a picke
 | `mode`                                | both | `"text" \| "file"`              | Default `"text"`                                                                               |
 | `value`                               | text | `string`                        | The value, when the caller owns it. Set from outside, it shows "File attached"                 |
 | `setValue`                            | text | `(value: string) => void`       | Receives the file's text or the pasted text; `""` once cleared                                 |
+| `onReadingChange`                     | text | `(reading: boolean) => void`    | `true` from a file's pick or drop until its text is read or the read fails                     |
 | `value`                               | file | `File \| null`                  | The file, when the caller owns it                                                              |
 | `onFileChange`                        | file | `(file: File \| null) => void`  | Receives the file, or `null` once cleared                                                      |
 | `variant`                             | both | `InputVariants`                 | `"primary"` (default), `"error"`, `"disabled"` (no picking, dropping or pasting), `"readOnly"` |
@@ -43,14 +45,19 @@ A dropped file must match `accept`, and is refused above `maxSizeKb`, as a picke
 | `accept`                              | both | `string`                        | The picker's filter, as the HTML `accept` attribute; a drop must match it                      |
 | `maxSizeKb`                           | both | `number`                        | Rejects a file larger than this                                                                |
 | `onFileSizeExceeded`                  | both | `({ file, maxSizeKb }) => void` | Called when a file is rejected for its size                                                    |
+| `tooltip`                             | both | `string \| RichStr`             | Shown on hover, in any state                                                                   |
 | `id`, `name`, `onBlur`, `data-testid` | both | —                               | Passed to the control (`name` to the hidden file input)                                        |
+
+Inside `InputHorizontal` or `InputVertical`, the row's `disabled` sets the
+`"disabled"` variant, and its `disabledTooltip` replaces `tooltip` while
+disabled.
 
 Without `value`, the control keeps its own. `InputSingleUploadField` binds it to Formik: a `string` field in
 text mode, a `File | null` field in file mode. An upload, paste or clear marks the field touched; a
 touched field with an error shows the error variant.
 
 Labels come from `OpalStrings`: `inputUploadPlaceholder`, `clearFile`, `inputUploadPasted`, `inputUploadAttached`,
-`inputUploadDropToAdd` and `inputUploadDropToReplace`.
+`inputUploadDropToAdd`, `inputUploadDropToReplace` and `inputUploadSelect`.
 
 ## Usage
 

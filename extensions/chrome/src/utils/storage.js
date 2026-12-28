@@ -28,6 +28,7 @@ export async function getManagedSettings() {
   return getManaged([
     CHROME_SPECIFIC_STORAGE_KEYS.ONYX_DOMAIN,
     CHROME_SPECIFIC_STORAGE_KEYS.USE_ONYX_AS_DEFAULT_NEW_TAB,
+    CHROME_SPECIFIC_STORAGE_KEYS.BROWSER_CONTROL_DISABLED,
   ]);
 }
 
@@ -52,13 +53,6 @@ export async function getOnyxDomain() {
     [CHROME_SPECIFIC_STORAGE_KEYS.ONYX_DOMAIN]: DEFAULT_ONYX_DOMAIN,
   });
   return normalizeOnyxDomain(result[CHROME_SPECIFIC_STORAGE_KEYS.ONYX_DOMAIN]);
-}
-
-export function setOnyxDomain(domain, callback) {
-  chrome.storage.local.set(
-    { [CHROME_SPECIFIC_STORAGE_KEYS.ONYX_DOMAIN]: normalizeOnyxDomain(domain) },
-    callback
-  );
 }
 
 // Returns undefined when the user has never chosen, so callers can fall back
@@ -89,4 +83,18 @@ export function isNewTabOverrideChange(changes, namespace) {
     (namespace === "local" || namespace === "managed") &&
     CHROME_SPECIFIC_STORAGE_KEYS.USE_ONYX_AS_DEFAULT_NEW_TAB in changes
   );
+}
+
+const INSTALLATION_KEY = "onyxBrowserInstallationId";
+
+/** This Chrome's ID for Onyx. The lock keeps the worker and the side panel
+ * from each making one. */
+export function getInstallationId() {
+  return navigator.locks.request(INSTALLATION_KEY, async () => {
+    const stored = await chrome.storage.local.get(INSTALLATION_KEY);
+    if (stored[INSTALLATION_KEY]) return stored[INSTALLATION_KEY];
+    const id = crypto.randomUUID();
+    await chrome.storage.local.set({ [INSTALLATION_KEY]: id });
+    return id;
+  });
 }

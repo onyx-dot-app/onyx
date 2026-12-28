@@ -1,19 +1,14 @@
 @reference "#reference.css";
 
-/* ============================================================================
-   TextButton — the `Interactive.Stateless` color system without
-   `Interactive.Container`.
-
-   `Interactive.Stateless` still applies a variant/prominence
-   `background-color` directly onto whichever element it merges onto (see
-   `stateless/styles.css`) — that's normally consumed by `Interactive.Container`.
-   TextButton always renders at prominence="tertiary" internally, which still
-   paints a background tint on hover/active. Since TextButton skips Container
-   on purpose, that background is force-cleared here so only the
-   `--interactive-foreground` text-color transition survives, matching a
-   plain `Text` node with hover/active color animation.
-============================================================================ */
-
+/* Interactive.Stateless paints the tertiary hover fill on this element, and
+   its state selectors outrank a class. TextButton has no padding, so that
+   fill would sit tight on the text. */
 .opal-text-label {
-  @apply bg-transparent;
+  @apply bg-transparent!;
+}
+
+/* Without the fill, keyboard focus needs its own mark: hover only changes
+   the color. */
+.opal-text-label:focus-visible:not([data-opal-nav-mode="pointer"] *) {
+  @apply underline underline-offset-2;
 }

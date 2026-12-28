@@ -117,7 +117,6 @@ def main() -> None:
             query=args.query,
             query_embedding=embedding,
             final_keywords=None,
-            # This arg doesn't do anything right now.
             query_type=QueryType.KEYWORD,
             filters=filters,
             num_to_retrieve=NUM_RETURNED_HITS,
@@ -146,7 +145,6 @@ def main() -> None:
         results = search_callable()
         elapsed_ms = (time.perf_counter() - start) * 1000
         latencies.append(elapsed_ms)
-        # Print the current iteration and its elapsed time on the same line.
         print(
             f"  [{i:>{len(str(args.n))}}] {elapsed_ms:7.1f} ms  ({len(results)} results) (top result doc ID, chunk idx: {results[0].document_id if results else 'N/A'}, {results[0].chunk_id if results else 'N/A'})",
             end="\r",

@@ -9,7 +9,7 @@ from enum import Enum
 from typing import Any, Generic, Literal, TypeVar, cast
 from unittest.mock import patch
 
-from pydantic import BaseModel
+from pydantic import BaseModel, JsonValue
 
 from onyx.configs.chat_configs import LLM_INVOKE_TIMEOUT_S, LLM_SOCKET_READ_TIMEOUT
 from onyx.llm.interfaces import LLMConfig, LLMUserIdentity
@@ -66,13 +66,11 @@ class LLMToolCallResponse(LLMResponse):
     tool_call_argument_tokens: list[str]
 
     def num_tokens(self) -> int:
-        return (
-            len(self.tool_call_argument_tokens) + 1
-        )  # +1 for the tool_call_id and tool_name
+        return len(self.tool_call_argument_tokens) + 1
 
 
 class StreamItem(BaseModel):
-    """Represents a single item in the mock LLM stream with its type."""
+    """Represents a single item in the mock provider stream with its type."""
 
     response_type: LLMResponseType
     data: Any
@@ -132,9 +130,7 @@ def create_delta_from_stream_item(item: StreamItem) -> Delta:
     elif response_type == LLMResponseType.ANSWER:
         return Delta(content=data)
     elif response_type == LLMResponseType.TOOL_CALL:
-        # Handle grouped tool calls (list) vs single tool call (dict)
         if isinstance(data, list):
-            # Multiple tool calls emitted together in the same tick
             tool_calls = []
             for tc_data in data:
                 if tc_data["tool_call_id"] is not None:
@@ -261,7 +257,6 @@ class MockLLM(LitellmLLM, MockLLMController):
         )
         self.stream_controller.queue_items([combined_item])
 
-        # Add argument tokens for each tool call with their index
         for idx, tc in enumerate(tool_calls):
             tc = cast(LLMToolCallResponse, tc)
             for token in tc.tool_call_argument_tokens:
@@ -305,28 +300,30 @@ class MockLLM(LitellmLLM, MockLLMController):
     def invoke_raw(
         self,
         prompt: list[ChatCompletionMessage],
-        tools: list[dict] | None = None,
+        tools: list[dict[str, JsonValue]] | None = None,
         tool_choice: ToolChoice | None = None,
-        structured_response_format: dict | None = None,
+        structured_response_format: dict[str, JsonValue] | None = None,
         max_tokens: int | None = None,
         reasoning_effort: ReasoningEffort = ReasoningEffort.AUTO,
         user_identity: LLMUserIdentity | None = None,
         total_timeout_s: float = LLM_INVOKE_TIMEOUT_S,
         operation: ProviderOperation | None = None,
+        manage_tool_strictness: bool = False,
     ) -> ModelResponse:
         raise NotImplementedError("We only care about streaming atm")
 
     def stream_raw(
         self,
         prompt: list[ChatCompletionMessage],  # noqa: ARG002
-        tools: list[dict] | None = None,  # noqa: ARG002
+        tools: list[dict[str, JsonValue]] | None = None,  # noqa: ARG002
         tool_choice: ToolChoice | None = None,  # noqa: ARG002
-        structured_response_format: dict | None = None,  # noqa: ARG002
+        structured_response_format: dict[str, JsonValue] | None = None,  # noqa: ARG002
         max_tokens: int | None = None,  # noqa: ARG002
         reasoning_effort: ReasoningEffort = ReasoningEffort.AUTO,  # noqa: ARG002
         user_identity: LLMUserIdentity | None = None,  # noqa: ARG002
         stall_timeout_s: int = LLM_SOCKET_READ_TIMEOUT,  # noqa: ARG002
         operation: ProviderOperation | None = None,  # noqa: ARG002
+        manage_tool_strictness: bool = False,  # noqa: ARG002
     ) -> Iterator[ModelResponseStream]:
         if not self.stream_controller:
             return
@@ -337,7 +334,7 @@ class MockLLM(LitellmLLM, MockLLMController):
                 created="1",
                 choice=StreamingChoice(
                     finish_reason=None,
-                    index=0,  # Choice index should stay at 0 for all items in the same stream
+                    index=0,
                     delta=create_delta_from_stream_item(item),
                 ),
                 usage=None,
@@ -352,8 +349,8 @@ class SyncStreamController(Generic[T]):
     def __init__(self, items: list[T] | None = None, timeout: float = 5.0) -> None:
         self.items = items if items is not None else []
         self.position = 0
-        self.pending: list[int] = []  # The indices of the tokens that are pending
-        self.timeout = timeout  # Maximum time to wait for tokens before failing
+        self.pending: list[int] = []
+        self.timeout = timeout
 
         self._has_pending = threading.Event()
 

@@ -15,11 +15,14 @@ from ee.onyx.background.celery.tasks.external_group_syncing.group_sync_utils imp
 from ee.onyx.db.connector_credential_pair import get_all_auto_sync_cc_pairs
 from ee.onyx.db.external_perm import (
     ExternalUserGroup,
-    mark_old_external_groups_as_stale,
-    remove_stale_external_groups,
+    remove_unconfirmed_external_groups,
     upsert_external_groups,
 )
+from ee.onyx.db.scim import fetch_scim_email_aliases
+from ee.onyx.db.sync_attempt_error import create_sync_attempt_error
+from ee.onyx.external_permissions.models import SyncEntityFailure
 from ee.onyx.external_permissions.sync_params import (
+    external_group_sync_seconds,
     get_all_cc_pair_agnostic_group_sync_sources,
     get_source_perm_sync_config,
 )
@@ -29,8 +32,6 @@ from onyx.background.celery.celery_redis import (
     celery_get_queued_task_ids,
     celery_get_unacked_task_ids,
 )
-from onyx.background.celery.tasks.shared.lease_heartbeat import LeaseHeartbeat
-from onyx.background.error_logging import emit_background_error
 from onyx.configs.app_configs import JOB_TIMEOUT, PERMISSION_SYNC_TIMEOUT
 from onyx.configs.constants import (
     CELERY_GENERIC_BEAT_LOCK_TIMEOUT,
@@ -46,11 +47,13 @@ from onyx.configs.constants import (
     OnyxCeleryTask,
     OnyxRedisLocks,
 )
+from onyx.db.background_error import emit_background_error
 from onyx.db.connector_credential_pair import get_connector_credential_pair_from_id
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import ConnectorCredentialPair
 from onyx.db.permission_sync_attempt import (
     ExternalGroupSyncProgress,
+    SyncNotQueued,
     complete_external_group_sync_attempt,
     fail_expired_external_group_sync_attempts,
     fail_not_started_external_group_sync_attempts,
@@ -71,6 +74,7 @@ from onyx.server.metrics.perm_sync_metrics import (
     observe_group_sync_duration,
     observe_group_sync_upsert_duration,
 )
+from onyx.utils.lease_heartbeat import LeaseHeartbeat
 from onyx.utils.logger import format_error_for_logging, setup_logger
 
 logger = setup_logger()
@@ -122,7 +126,8 @@ def fail_lost_queued_external_group_sync_attempts(app: Celery) -> None:
     lost task (e.g. a Redis restart without persistence) does not hold the
     pair's lock until the task would have expired. A task that a worker has
     already taken also looks lost here; its claim then fails and the beat
-    dispatches the pair again, so the check errs only toward a redispatch."""
+    dispatches the pair again once the retry backoff for that failure ends,
+    so the check errs only toward a later redispatch."""
     with get_session_with_current_tenant() as db_session:
         candidates = get_not_started_external_group_sync_attempts_older_than(
             db_session, timedelta(seconds=PERMISSION_SYNC_LOST_TASK_GRACE)
@@ -164,25 +169,14 @@ def is_external_group_sync_due(cc_pair: ConnectorCredentialPair) -> bool:
         )
         return False
 
-    # A paused, invalid or deleting pair does not sync until it is active again.
-    if not cc_pair.status.is_active():
+    # None while a paused, invalid or deleting pair waits to be active again, and
+    # for a source without groups. Fleet telemetry reports the same period.
+    source_sync_period = external_group_sync_seconds(
+        cc_pair.connector.source, cc_pair.status
+    )
+    if source_sync_period is None:
         task_logger.debug(
-            f"Skipping group sync for CC Pair {cc_pair.id} - status is {cc_pair.status}"
-        )
-        return False
-
-    sync_config = get_source_perm_sync_config(cc_pair.connector.source)
-    if sync_config is None:
-        task_logger.debug(
-            f"Skipping group sync for CC Pair {cc_pair.id} - no sync config found for {cc_pair.connector.source}"
-        )
-        return False
-
-    # If there is not group sync function for the connector, we don't run the sync
-    # This is fine because all sources dont necessarily have a concept of groups
-    if sync_config.group_sync_config is None:
-        task_logger.debug(
-            f"Skipping group sync for CC Pair {cc_pair.id} - no group sync config found for {cc_pair.connector.source}"
+            f"Skipping group sync for CC Pair {cc_pair.id} - status is {cc_pair.status}, source is {cc_pair.connector.source}"
         )
         return False
 
@@ -199,9 +193,6 @@ def is_external_group_sync_due(cc_pair: ConnectorCredentialPair) -> bool:
     if pending_since is not None and last_ext_group_sync < pending_since:
         return True
 
-    source_sync_period = sync_config.group_sync_config.group_sync_frequency
-
-    # If the last sync is greater than the full fetch period, we run the sync
     next_sync = last_ext_group_sync + timedelta(seconds=source_sync_period)
     if datetime.now(timezone.utc) >= next_sync:
         return True
@@ -249,8 +240,6 @@ def check_for_external_group_sync(self: Task, *, tenant_id: str) -> bool | None:
                 db_session
             )
 
-            # For some sources, the active cc_pair with the lowest id syncs
-            # the groups for all cc_pairs of that source
             agnostic_sources = set(get_all_cc_pair_agnostic_group_sync_sources())
             seen_agnostic_sources: set[DocumentSource] = set()
             now = datetime.now(timezone.utc)
@@ -279,8 +268,6 @@ def check_for_external_group_sync(self: Task, *, tenant_id: str) -> bool | None:
 
                 cc_pair_ids_to_sync.append(cc_pair.id)
 
-        # Tenant-work-gating hook: refresh this tenant's active-set membership
-        # whenever external-group sync has any due cc_pairs to dispatch.
         if cc_pair_ids_to_sync:
             maybe_mark_tenant_active(tenant_id, caller="external_group_sync")
 
@@ -289,7 +276,7 @@ def check_for_external_group_sync(self: Task, *, tenant_id: str) -> bool | None:
             attempt_id = try_creating_external_group_sync_task(
                 self.app, cc_pair_id, tenant_id
             )
-            if attempt_id is None:
+            if isinstance(attempt_id, SyncNotQueued):
                 continue
 
             task_logger.info(
@@ -317,17 +304,16 @@ def try_creating_external_group_sync_task(
     app: Celery,
     cc_pair_id: int,
     tenant_id: str,
-) -> int | None:
+) -> int | SyncNotQueued:
     """Creates a NOT_STARTED attempt and dispatches the task that runs it.
-    Returns the attempt ID, or None when nothing was dispatched because the
-    cc_pair already has an open attempt."""
+    Returns the attempt ID, or why nothing was dispatched."""
     celery_task_id = f"{EXTERNAL_GROUP_SYNC_TASK_ID_PREFIX}_{cc_pair_id}_{uuid4()}"
     with get_session_with_current_tenant() as db_session:
         attempt_id = try_create_external_group_sync_attempt(
             cc_pair_id, celery_task_id, db_session
         )
     if attempt_id is None:
-        return None
+        return SyncNotQueued.ALREADY_RUNNING
 
     try:
         app.send_task(
@@ -351,7 +337,7 @@ def try_creating_external_group_sync_task(
             f"Failed to dispatch the external group sync task: {format_error_for_logging(e)}",
             full_exception_trace=traceback.format_exc(),
         )
-        return None
+        return SyncNotQueued.DISPATCH_FAILED
 
     return attempt_id
 
@@ -385,7 +371,6 @@ def connector_external_group_sync_generator_task(
         try:
             mark_external_group_sync_attempt_in_progress(attempt_id, db_session)
         except (RuntimeError, NoResultFound):
-            # The reaper or a cancel closed the attempt while the task was queued
             task_logger.warning(
                 f"External group sync attempt is no longer runnable, skipping: "
                 f"cc_pair={cc_pair_id} attempt={attempt_id}"
@@ -415,7 +400,6 @@ def connector_external_group_sync_generator_task(
         msg = f"External group sync exceptioned: cc_pair={cc_pair_id} attempt={attempt_id}"
         task_logger.exception(msg)
         emit_background_error(msg + f"\n\n{e}", cc_pair_id=cc_pair_id)
-        # A no-op when the sync already recorded its own failure
         _fail_external_group_sync_attempt(
             attempt_id, str(e), full_exception_trace=traceback.format_exc()
         )
@@ -467,28 +451,12 @@ def _timed_perform_external_group_sync(
             raise ValueError(msg)
 
         ext_group_sync_func = sync_config.group_sync_config.group_sync_func
-
-        # Clean up stale rows from previous cycle BEFORE marking new ones.
-        # This ensures cleanup always runs regardless of whether the current
-        # sync succeeds — previously, cleanup only ran at the END of the sync,
-        # so if the sync failed (e.g. DB connection killed by
-        # idle_in_transaction_session_timeout during long API calls), stale
-        # rows would accumulate indefinitely.
-        logger.info(
-            "Removing stale external groups from prior cycle for %s for cc_pair: %s",
-            source_type,
-            cc_pair_id,
-        )
-        remove_stale_external_groups(
-            db_session, cc_pair_id, owning_attempt_id=attempt_id
-        )
-
-        logger.info(
-            "Marking old external groups as stale for %s for cc_pair: %s",
-            source_type,
-            cc_pair_id,
-        )
-        mark_old_external_groups_as_stale(db_session, cc_pair_id)
+        email_aliases = fetch_scim_email_aliases(db_session)
+        # End the read transaction before the source crawl, which can take
+        # hours: an idle-in-transaction session is killed by
+        # idle_in_transaction_session_timeout. The session does not expire
+        # loaded objects on commit, so cc_pair stays readable.
+        db_session.commit()
 
         logger.info(
             "Syncing external groups for %s for cc_pair: %s",
@@ -499,11 +467,12 @@ def _timed_perform_external_group_sync(
         seen_users: set[str] = set()  # Track unique users across all groups
         total_groups_processed = 0
         total_group_memberships_synced = 0
+        total_entity_failures: int = 0
         cumulative_upsert_time = 0.0
         start_time = time.monotonic()
         try:
             external_user_group_generator = ext_group_sync_func(tenant_id, cc_pair)
-            for external_user_group in external_user_group_generator:
+            for synced_item in external_user_group_generator:
                 # Check if the task has exceeded its timeout
                 # NOTE: Celery's soft_time_limit does not work with thread pools,
                 # so we must enforce timeouts internally.
@@ -523,9 +492,16 @@ def _timed_perform_external_group_sync(
                         f"cc_pair={cc_pair_id} attempt={attempt_id}"
                     )
 
+                if isinstance(synced_item, SyncEntityFailure):
+                    create_sync_attempt_error(
+                        db_session, attempt_id, cc_pair_id, synced_item
+                    )
+                    total_entity_failures += 1
+                    continue
+
+                external_user_group = synced_item.with_email_aliases(email_aliases)
                 external_user_group_batch.append(external_user_group)
 
-                # Track progress
                 total_groups_processed += 1
                 total_group_memberships_synced += len(external_user_group.user_emails)
                 seen_users.update(external_user_group.user_emails)
@@ -544,7 +520,7 @@ def _timed_perform_external_group_sync(
                         cc_pair_id=cc_pair_id,
                         external_groups=external_user_group_batch,
                         source=cc_pair.connector.source,
-                        owning_attempt_id=attempt_id,
+                        attempt_id=attempt_id,
                     )
                     cumulative_upsert_time += time.monotonic() - upsert_start
                     external_user_group_batch = []
@@ -557,13 +533,12 @@ def _timed_perform_external_group_sync(
                     cc_pair_id=cc_pair_id,
                     external_groups=external_user_group_batch,
                     source=cc_pair.connector.source,
-                    owning_attempt_id=attempt_id,
+                    attempt_id=attempt_id,
                 )
                 cumulative_upsert_time += time.monotonic() - upsert_start
         except Exception as e:
             format_error_for_logging(e)
 
-            # Mark as failed (this also updates progress to show partial progress)
             mark_external_group_sync_attempt_failed(
                 attempt_id,
                 db_session,
@@ -571,7 +546,6 @@ def _timed_perform_external_group_sync(
                 full_exception_trace=traceback.format_exc(),
             )
 
-            # TODO: add some notification to the admins here
             inc_group_sync_errors(connector_type)
             logger.exception(
                 "Error syncing external groups for %s for cc_pair: %s %s",
@@ -584,32 +558,31 @@ def _timed_perform_external_group_sync(
         observe_group_sync_upsert_duration(cumulative_upsert_time, connector_type)
 
         logger.info(
-            "Removing stale external groups for %s for cc_pair: %s",
+            "Removing external groups this sync did not confirm for %s for cc_pair: %s",
             source_type,
             cc_pair_id,
         )
-        remove_stale_external_groups(
-            db_session, cc_pair_id, owning_attempt_id=attempt_id
-        )
+        # Only after a complete sync. A failed sync deletes nothing, so it
+        # cannot remove access that it did not get to confirm.
+        remove_unconfirmed_external_groups(db_session, cc_pair_id, attempt_id)
 
-        # Calculate total unique users processed
         total_users_processed = len(seen_users)
 
-        # Complete the sync attempt with final progress
         complete_external_group_sync_attempt(
             db_session=db_session,
             attempt_id=attempt_id,
             total_users_processed=total_users_processed,
             total_groups_processed=total_groups_processed,
             total_group_memberships_synced=total_group_memberships_synced,
-            errors_encountered=0,
+            errors_encountered=total_entity_failures,
         )
         logger.info(
-            "Completed external group sync attempt %s: %s groups, %s users, %s memberships",
+            "Completed external group sync attempt %s: %s groups, %s users, %s memberships, %s skipped users or groups",
             attempt_id,
             total_groups_processed,
             total_users_processed,
             total_group_memberships_synced,
+            total_entity_failures,
         )
 
         inc_group_sync_groups_processed(connector_type, total_groups_processed)

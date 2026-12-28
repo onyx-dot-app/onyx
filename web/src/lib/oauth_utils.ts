@@ -6,7 +6,6 @@ import {
   OAuthSlackCallbackResponse,
 } from "@/lib/types";
 
-// server side handler to help initiate the oauth authorization request
 export async function prepareOAuthAuthorizationRequest(
   connector: string,
   finalRedirect: string | null,
@@ -27,7 +26,6 @@ export async function prepareOAuthAuthorizationRequest(
     connector
   )}`;
 
-  // Conditionally append the `redirect_on_success` parameter
   if (finalRedirect) {
     url += `&redirect_on_success=${encodeURIComponent(finalRedirect)}`;
   }
@@ -49,7 +47,6 @@ export async function prepareOAuthAuthorizationRequest(
     );
   }
 
-  // Parse the JSON response
   const data: OAuthPrepareAuthorizationResponse = await response.json();
   return data;
 }
@@ -109,7 +106,6 @@ export async function handleOAuthSlackAuthorizationResponse(
     throw new Error(errorDetails);
   }
 
-  // Parse the JSON response
   const data: OAuthSlackCallbackResponse = await response.json();
   return data;
 }
@@ -147,7 +143,6 @@ export async function handleOAuthGoogleDriveAuthorizationResponse(
     throw new Error(errorDetails);
   }
 
-  // Parse the JSON response
   const data: OAuthBaseCallbackResponse = await response.json();
   return data;
 }
@@ -187,7 +182,6 @@ export async function handleOAuthConfluenceAuthorizationResponse(
     throw new Error(errorDetails);
   }
 
-  // Parse the JSON response
   const data: OAuthBaseCallbackResponse = await response.json();
   return data;
 }
@@ -236,7 +230,6 @@ export async function handleOAuthConfluencePrepareFinalization(
     throw new Error(errorDetails);
   }
 
-  // Parse the JSON response
   const data: OAuthConfluencePrepareFinalizationResponse =
     await response.json();
   return data;
@@ -278,7 +271,6 @@ export async function handleOAuthConfluenceFinalize(
     throw new Error(errorDetails);
   }
 
-  // Parse the JSON response
   const data: OAuthConfluenceFinalizeResponse = await response.json();
   return data;
 }

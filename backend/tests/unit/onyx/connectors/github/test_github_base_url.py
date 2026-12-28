@@ -18,7 +18,7 @@ def _ssrf_env(
     resolves_to: str = PUBLIC_IP,
 ) -> Iterator[None]:
     """Pin the SSRF policy and DNS so these tests never touch the network."""
-    with patch("onyx.connectors.github.utils.get_security_settings") as settings:
+    with patch("onyx.connectors.outbound_http.get_security_settings") as settings:
         settings.return_value.ssrf_protection_level = level
         with patch("onyx.utils.url.socket.getaddrinfo") as getaddrinfo:
             getaddrinfo.return_value = [(2, 1, 6, "", (resolves_to, 443))]
@@ -31,15 +31,12 @@ def _ssrf_env(
         (None, None),
         ("", None),
         ("   ", None),
-        # bare host gets the scheme and the GHES API root
         ("github.example.com", "https://github.example.com/api/v3"),
         ("https://github.example.com", "https://github.example.com/api/v3"),
         ("https://github.example.com/", "https://github.example.com/api/v3"),
         ("  https://github.example.com  ", "https://github.example.com/api/v3"),
-        # an explicit API root is left alone
         ("https://github.example.com/api/v3", "https://github.example.com/api/v3"),
         ("https://github.example.com/api/v3/", "https://github.example.com/api/v3"),
-        # non-standard paths and ports are preserved
         ("https://example.com/github/api/v3", "https://example.com/github/api/v3"),
         ("https://github.example.com:8443", "https://github.example.com:8443/api/v3"),
     ],

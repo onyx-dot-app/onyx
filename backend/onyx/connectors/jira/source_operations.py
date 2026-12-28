@@ -31,6 +31,7 @@ from onyx.connectors.exceptions import SourceApiError
 from onyx.connectors.jira.config import JiraCredentialBinding
 from onyx.connectors.jira.models import JiraGroupPage, JiraIssueIdPage
 from onyx.connectors.jira.utils import JIRA_CLOUD_API_VERSION, JIRA_SERVER_API_VERSION
+from onyx.connectors.outbound_http import connector_http_session
 from onyx.connectors.source_operations import (
     OperationConsumes,
     SourceOperations,
@@ -144,7 +145,15 @@ def _bulk_fetch_request(
     resp: requests.Response = client._session.post(  # ty: ignore[unresolved-attribute]
         client._get_url("issue/bulkfetch"), json=payload
     )
-    return resp.json()["issues"]
+    body: dict[str, Any] = resp.json()
+    issue_errors: Any = body.get("issueErrors")
+    if issue_errors:
+        logger.warning(
+            "Jira bulk fetch reported errors for %s issue(s): %s",
+            len(issue_errors),
+            issue_errors,
+        )
+    return body["issues"]
 
 
 def _bulk_fetch_batch(
@@ -211,7 +220,7 @@ class JiraSourceOperations(SourceOperations):
         if not binding.scoped_token:
             return jira_base
         try:
-            return scoped_url(jira_base, "jira")
+            return scoped_url(jira_base, "jira", connector_http_session())
         except KeyError as e:
             raise JiraCloudIdError(
                 f"{jira_base}/_edge/tenant_info returned no Atlassian cloud id."
@@ -229,21 +238,26 @@ class JiraSourceOperations(SourceOperations):
             _FAST_TIMEOUT_SECONDS if fast else _INDEXING_TIMEOUT_SECONDS
         )
         max_retries: int = 0 if fast else _INDEXING_MAX_RETRIES
-        if JIRA_USER_EMAIL_KEY in credentials:
-            return JIRA(
-                basic_auth=(credentials[JIRA_USER_EMAIL_KEY], api_token),
-                server=api_url,
-                options=options,
-                timeout=timeout,
-                max_retries=max_retries,
-            )
-        return JIRA(
-            token_auth=api_token,
+        auth: dict[str, Any] = (
+            {"basic_auth": (credentials[JIRA_USER_EMAIL_KEY], api_token)}
+            if JIRA_USER_EMAIL_KEY in credentials
+            else {"token_auth": api_token}
+        )
+        # The SDK sends its serverInfo request from the constructor, so the
+        # client is built without it, guarded, and then reads it.
+        client = JIRA(
             server=api_url,
             options=options,
             timeout=timeout,
             max_retries=max_retries,
+            get_server_info=False,
+            **auth,
         )
+        connector_http_session(client._session)
+        server_info: dict[str, Any] = client.server_info()
+        client._version = tuple(server_info["versionNumbers"])
+        client.deploymentType = server_info.get("deploymentType")
+        return client
 
     def _client(self, *, fast: bool = False) -> JIRA:
         cached: JIRA | None = self._cached_fast_client if fast else self._cached_client
@@ -342,6 +356,19 @@ class JiraSourceOperations(SourceOperations):
             except Exception as e:
                 logger.error("Error fetching issues: %s", e)
                 raise
+        returned_ids: set[str] = {str(issue.get("id")) for issue in raw_issues}
+        missing_ids: list[str] = [
+            issue_id for issue_id in issue_ids if issue_id not in returned_ids
+        ]
+        if missing_ids:
+            # The search matched these issues, but they were deleted, moved, or
+            # made unreadable before the fetch. This run indexes none of them.
+            logger.warning(
+                "Jira bulk fetch returned %s of %s requested issues; skipped ids: %s",
+                len(raw_issues),
+                len(issue_ids),
+                missing_ids,
+            )
         return raw_issues
 
     @source_operation(
@@ -390,7 +417,6 @@ class JiraSourceOperations(SourceOperations):
         expanded users. Needs the Administer Projects permission on the
         project, or Administer Jira."""
         with _translate_errors(fast=fast):
-            # The SDK resource requests ``expand=user``.
             return (
                 self._client(fast=fast)
                 .project_permissionscheme(project=project_key)

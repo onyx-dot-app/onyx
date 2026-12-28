@@ -1,15 +1,16 @@
 "use client";
 
+import { useNavigation, useSearchParams } from "@opal/navigation";
 import { useEffect, useRef, useState } from "react";
+import { withDesktopOAuthHandoff } from "@/sections/oauth/DesktopOAuthHandoff";
+import { leaveOAuthCallback, reportOAuthCallback } from "@/lib/oauth/launch";
 import { useTranslations } from "next-intl";
-import { useRouter, useSearchParams } from "next/navigation";
 import type { Route } from "next";
 import { SvgCheck, SvgAlertTriangle } from "@opal/icons";
 import CardSection from "@/components/admin/CardSection";
 import { Button } from "@opal/components";
 
 interface OAuthCallbackConfig {
-  // UI customization
   processingMessage?: string;
   processingDetails?: string;
   successMessage?: string;
@@ -18,14 +19,11 @@ interface OAuthCallbackConfig {
   backButtonText?: string;
   redirectingMessage?: string;
 
-  // Behavior
   autoRedirectDelay?: number; // milliseconds
   defaultRedirectPath?: string;
 
-  // API integration - all flows now use the same pattern
   callbackApiUrl: string; // Required - API endpoint to call
 
-  // Error message mapping
   errorMessageMap?: Record<string, string>;
 }
 
@@ -33,9 +31,9 @@ interface OAuthCallbackPageProps {
   config: OAuthCallbackConfig;
 }
 
-export default function OAuthCallbackPage({ config }: OAuthCallbackPageProps) {
+function OAuthCallbackPageContent({ config }: OAuthCallbackPageProps) {
   const t = useTranslations("common.oauthCallback");
-  const router = useRouter();
+  const navigation = useNavigation();
   const searchParams = useSearchParams();
 
   const [statusMessage, setStatusMessage] = useState(
@@ -57,13 +55,11 @@ export default function OAuthCallbackPage({ config }: OAuthCallbackPageProps) {
   // double-invoke or re-renders) that race the first request and 400.
   const hasProcessedRef = useRef(false);
 
-  // Extract query parameters
-  const code = searchParams?.get("code");
-  const state = searchParams?.get("state");
-  const error = searchParams?.get("error");
-  const errorDescription = searchParams?.get("error_description");
+  const code = searchParams.get("code");
+  const state = searchParams.get("state");
+  const error = searchParams.get("error");
+  const errorDescription = searchParams.get("error_description");
 
-  // Auto-redirect for success cases (with countdown)
   useEffect(() => {
     if (!isSuccess) return;
 
@@ -76,7 +72,7 @@ export default function OAuthCallbackPage({ config }: OAuthCallbackPageProps) {
 
     const timer = setTimeout(() => {
       const target = redirectPath || config.defaultRedirectPath || "/app";
-      router.push(target as Route);
+      navigation.go(target as Route);
     }, delayMs);
 
     return () => {
@@ -86,7 +82,7 @@ export default function OAuthCallbackPage({ config }: OAuthCallbackPageProps) {
   }, [
     isSuccess,
     redirectPath,
-    router,
+    navigation,
     config.autoRedirectDelay,
     config.defaultRedirectPath,
   ]);
@@ -96,18 +92,20 @@ export default function OAuthCallbackPage({ config }: OAuthCallbackPageProps) {
     hasProcessedRef.current = true;
 
     const handleOAuthCallback = async () => {
-      // Handle OAuth error from provider
       if (error) {
-        setStatusMessage(config.errorMessage || t("authorizationFailed.title"));
-        setStatusDetails(
-          errorDescription || t("authorizationFailed.description")
-        );
+        const failure = {
+          title: config.errorMessage || t("authorizationFailed.title"),
+          description: errorDescription || t("authorizationFailed.description"),
+        };
+        if (state && reportOAuthCallback(state, false, undefined, failure))
+          return;
+        setStatusMessage(failure.title);
+        setStatusDetails(failure.description);
         setIsError(true);
         setIsLoading(false);
         return;
       }
 
-      // Validate required parameters
       if (!code || !state) {
         setStatusMessage(t("invalidRequest.title"));
         setStatusDetails(t("invalidRequest.description"));
@@ -117,7 +115,6 @@ export default function OAuthCallbackPage({ config }: OAuthCallbackPageProps) {
       }
 
       try {
-        // Make API call to process callback - all flows use this pattern now
         const url = `${config.callbackApiUrl}?code=${encodeURIComponent(
           code
         )}&state=${encodeURIComponent(state)}`;
@@ -135,7 +132,6 @@ export default function OAuthCallbackPage({ config }: OAuthCallbackPageProps) {
           try {
             const errorData = await response.json();
             if (errorData.detail && config.errorMessageMap) {
-              // Use custom error mapping
               for (const [pattern, message] of Object.entries(
                 config.errorMessageMap
               )) {
@@ -153,8 +149,8 @@ export default function OAuthCallbackPage({ config }: OAuthCallbackPageProps) {
           throw new Error(errorMessage);
         }
 
-        // Parse the response to get service and redirect information
         const responseData = await response.json();
+        if (reportOAuthCallback(state, true)) return;
         const result = {
           success: true,
           serviceName:
@@ -168,7 +164,7 @@ export default function OAuthCallbackPage({ config }: OAuthCallbackPageProps) {
         // Sanitize to prevent open redirects (e.g. "//evil.com")
         const rawPath =
           responseData.redirect_url ||
-          searchParams?.get("return_path") ||
+          searchParams.get("return_path") ||
           config.defaultRedirectPath ||
           "/app";
         const sanitizedPath =
@@ -191,10 +187,16 @@ export default function OAuthCallbackPage({ config }: OAuthCallbackPageProps) {
         setIsLoading(false);
       } catch (error) {
         console.error("OAuth callback error:", error);
-        setStatusMessage(config.errorMessage || t("genericError.title"));
-        setStatusDetails(
-          error instanceof Error ? error.message : t("genericError.description")
-        );
+        const failure = {
+          title: config.errorMessage || t("genericError.title"),
+          description:
+            error instanceof Error
+              ? error.message
+              : t("genericError.description"),
+        };
+        if (reportOAuthCallback(state, false, undefined, failure)) return;
+        setStatusMessage(failure.title);
+        setStatusDetails(failure.description);
         setIsError(true);
         setIsLoading(false);
       }
@@ -262,11 +264,15 @@ export default function OAuthCallbackPage({ config }: OAuthCallbackPageProps) {
               {isError && (
                 <div className="flex flex-col space-y-2">
                   <Button
-                    onClick={() => {
-                      const target =
-                        redirectPath || config.defaultRedirectPath || "/app";
-                      router.push(target as Route);
-                    }}
+                    onClick={() =>
+                      leaveOAuthCallback(() =>
+                        navigation.go(
+                          (redirectPath ||
+                            config.defaultRedirectPath ||
+                            "/app") as Route
+                        )
+                      )
+                    }
                     width="full"
                   >
                     {config.backButtonText || t("backButton.label")}
@@ -286,3 +292,5 @@ export default function OAuthCallbackPage({ config }: OAuthCallbackPageProps) {
     </div>
   );
 }
+
+export default withDesktopOAuthHandoff(OAuthCallbackPageContent);

@@ -93,15 +93,12 @@ def test_no_db_connection_held_during_index_io(
     result = _run_task(stale_document, index_update_side_effect=_record_pool_state)
 
     assert result is True
-    # the index update ran...
     assert len(checked_out_during_update) >= 1
-    # ...with no DB connection checked out by the task at any of those moments
     assert all(count == 0 for count in checked_out_during_update)
 
     db_session.expire_all()
     row = db_session.get(DbDocument, stale_document)
     assert row is not None
-    # last_synced carries the phase-1 last_modified watermark
     assert row.last_synced == _LAST_MODIFIED
     assert row.secondary_only_sync_pending is False
 

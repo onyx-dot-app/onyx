@@ -68,7 +68,6 @@ def generate_oauth_state(
     Returns:
         Base64-encoded state parameter
     """
-    # Generate a random UUID for the state
     state_uuid = uuid.uuid4()
     state_b64 = base64.urlsafe_b64encode(state_uuid.bytes).decode("utf-8").rstrip("=")
 
@@ -103,10 +102,8 @@ def verify_oauth_state(state: str) -> OAuthSession:
     Returns:
         OAuthSession if state is valid, None otherwise
     """
-    # Add padding if needed for base64 decoding
     padded_state = state + "=" * (-len(state) % 4)
 
-    # Decode base64 to get UUID bytes
     state_bytes = base64.urlsafe_b64decode(padded_state)
     state_uuid = uuid.UUID(bytes=state_bytes)
 
@@ -130,8 +127,6 @@ def get_oauth_callback_uri() -> str:
     Returns:
         The callback URI
     """
-    # Use the frontend callback page as the OAuth redirect URI
-    # The frontend will then make an API call to process the callback
     return f"{WEB_DOMAIN}/federated/oauth/callback"
 
 
@@ -146,6 +141,5 @@ def add_state_to_oauth_url(base_oauth_url: str, state: str) -> str:
     Returns:
         The OAuth URL with state parameter added
     """
-    # Check if URL already has query parameters
     separator = "&" if "?" in base_oauth_url else "?"
     return f"{base_oauth_url}{separator}state={state}"

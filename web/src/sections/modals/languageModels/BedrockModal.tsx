@@ -18,7 +18,6 @@ import {
   useInitialValues,
   buildValidationSchema,
   BaseLLMFormValues,
-  withFetchedModels,
 } from "@/sections/modals/languageModels/utils";
 import { submitProvider } from "@/sections/modals/languageModels/svc";
 import { LLMProviderConfiguredSource } from "@/lib/analytics/utils";
@@ -30,8 +29,13 @@ import {
 } from "@/sections/modals/languageModels/shared";
 import { fetchBedrockModels } from "@/lib/languageModels/svc";
 import { Card, MessageCard } from "@opal/components";
-import { Section } from "@/layouts/general-layouts";
-import { InputDivider, InputPadder, InputVertical, toast } from "@opal/layouts";
+import {
+  InputDivider,
+  InputPadder,
+  InputVertical,
+  toast,
+  Section,
+} from "@opal/layouts";
 import { refreshLlmProviderCaches } from "@/lib/languageModels/cache";
 
 const AWS_REGION_OPTIONS = [
@@ -74,19 +78,16 @@ interface BedrockModalValues extends BaseLLMFormValues {
 
 interface BedrockModalInternalsProps {
   existingLlmProvider: LLMProviderView | undefined;
-  isOnboarding: boolean;
 }
 
 function BedrockModalInternals({
   existingLlmProvider,
-  isOnboarding,
 }: BedrockModalInternalsProps) {
   const t = useTranslations("admin.languageModels.modals");
   const tInputSelect = useTranslations("common.inputSelect");
   const { appName } = useSettings();
   const formikProps = useFormikContext<BedrockModalValues>();
   const authMethod = formikProps.values.custom_config?.BEDROCK_AUTH_METHOD;
-  // On edit, the initial secrets are the backend's masked stored values.
   const storedConfig = formikProps.initialValues.custom_config;
   // A provider saved with a region outside the list (a newer AWS region)
   // keeps it as an option, so the saved value shows instead of an error.
@@ -123,10 +124,10 @@ function BedrockModalInternals({
     (authMethod === AUTH_METHOD_LONG_TERM_API_KEY &&
       formikProps.values.custom_config?.AWS_BEARER_TOKEN_BEDROCK);
 
-  const isFetchDisabled =
-    !formikProps.values.custom_config?.AWS_REGION_NAME || !isAuthComplete;
+  const canFetch =
+    !!formikProps.values.custom_config?.AWS_REGION_NAME && !!isAuthComplete;
 
-  const handleFetchModels = async () => {
+  const handleFetchModels = async (signal: AbortSignal) => {
     const { models, error } = await fetchBedrockModels({
       aws_region_name: formikProps.values.custom_config?.AWS_REGION_NAME ?? "",
       aws_access_key_id: formikProps.values.custom_config?.AWS_ACCESS_KEY_ID,
@@ -137,11 +138,12 @@ function BedrockModalInternals({
       aws_role_name: formikProps.values.custom_config?.AWS_ROLE_NAME,
       aws_external_id: formikProps.values.custom_config?.AWS_EXTERNAL_ID,
       provider_id: existingLlmProvider?.id ?? undefined,
+      signal,
     });
     if (error) {
       throw new Error(error);
     }
-    formikProps.setValues(withFetchedModels(models));
+    return models;
   };
 
   return (
@@ -245,7 +247,7 @@ function BedrockModalInternals({
               subDescription={t("bedrock.assumeRoleField.description", {
                 appName,
               })}
-              suffix="optional"
+              suffix={t("setup.optionalSuffix.label")}
             >
               <InputTypeInField
                 name={FIELD_AWS_ROLE_NAME}
@@ -256,7 +258,7 @@ function BedrockModalInternals({
               withLabel={FIELD_AWS_EXTERNAL_ID}
               title={t("bedrock.externalIdField.title")}
               subDescription={t("bedrock.externalIdField.description")}
-              suffix="optional"
+              suffix={t("setup.optionalSuffix.label")}
             >
               <InputTypeInField name={FIELD_AWS_EXTERNAL_ID} />
             </InputVertical>
@@ -283,25 +285,17 @@ function BedrockModalInternals({
         </Card>
       )}
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <DisplayNameField />
-        </>
-      )}
+      <InputDivider />
+      <DisplayNameField />
 
       <InputDivider />
       <ModelSelectionField
         shouldShowAutoUpdateToggle={false}
-        onRefetch={isFetchDisabled ? undefined : handleFetchModels}
+        onRefetch={canFetch ? handleFetchModels : undefined}
       />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <ModelAccessField />
-        </>
-      )}
+      <InputDivider />
+      <ModelAccessField />
     </>
   );
 }
@@ -321,11 +315,7 @@ export default function BedrockModal({
   const onClose = () => onOpenChange?.(false);
 
   const initialValues: BedrockModalValues = {
-    ...useInitialValues(
-      isOnboarding,
-      LLMProviderName.BEDROCK,
-      existingLlmProvider
-    ),
+    ...useInitialValues(LLMProviderName.BEDROCK, existingLlmProvider),
     custom_config: {
       AWS_REGION_NAME:
         (existingLlmProvider?.custom_config?.AWS_REGION_NAME as string) ?? "",
@@ -396,20 +386,12 @@ export default function BedrockModal({
               await onSuccess();
             } else {
               await refreshLlmProviderCaches(mutate);
-              toast.success(
-                existingLlmProvider
-                  ? t("toasts.providerUpdated")
-                  : t("toasts.providerEnabled")
-              );
             }
           },
         });
       }}
     >
-      <BedrockModalInternals
-        existingLlmProvider={existingLlmProvider}
-        isOnboarding={isOnboarding}
-      />
+      <BedrockModalInternals existingLlmProvider={existingLlmProvider} />
     </ModalWrapper>
   );
 }

@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from onyx.configs.constants import NotificationType
 from onyx.db.backfill_models import (
+    NEW_PARENT_BACKFILL_MAX_PARENTS,
     BackfillAttemptResolution,
     BackfillSpec,
     FailedBackfillAttempt,
@@ -26,12 +27,13 @@ from onyx.db.enums import (
     ConnectorCredentialPairStatus,
     IndexingMode,
     IndexingStatus,
+    SyncType,
 )
 from onyx.db.index_attempt import (
     cancel_waiting_index_attempt__no_commit,
     create_index_attempt__no_commit,
 )
-from onyx.db.models import ConnectorCredentialPair, IndexAttempt
+from onyx.db.models import ConnectorCredentialPair, IndexAttempt, SyncRecord
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
@@ -44,7 +46,6 @@ _RETRY_MAX_SECONDS = 6 * 60 * 60
 
 
 class ReindexRequestBackoff(BaseModel):
-    # Failed full re-index attempts that served the pending request.
     failure_count: int
     # DB time before which the beat does not retry the request.
     retry_after: datetime
@@ -66,8 +67,6 @@ def _lock_cc_pair_for_request(
         raise OnyxError(
             OnyxErrorCode.NOT_FOUND, f"Connector credential pair {cc_pair_id} not found"
         )
-    # The deletion stops the pair's attempts, and nothing indexes or prunes
-    # it again.
     if cc_pair.status == ConnectorCredentialPairStatus.DELETING:
         raise OnyxError(
             OnyxErrorCode.CONFLICT,
@@ -105,7 +104,6 @@ def write_edited_pair_state__no_commit(
     cc_pair.name = name
     connector = cc_pair.connector
     connector.connector_specific_config = connector_specific_config
-    # A naive UTC column.
     connector.indexing_start = (
         indexing_start.astimezone(timezone.utc).replace(tzinfo=None)
         if indexing_start is not None
@@ -208,8 +206,6 @@ def request_attempt_restart__no_commit(
         attempt.cancellation_requested = True
         if attempt.celery_task_id is not None:
             task_ids.append(attempt.celery_task_id)
-    # A restart is not a failure: the beat runs a stopped backfill, or one a
-    # stopped full re-index covered, again with no backoff.
     if any(
         pending.attempt_id in restarted_ids for pending in cc_pair.pending_backfills
     ):
@@ -245,6 +241,65 @@ def request_backfills__no_commit(
             )
             for backfill in backfills
         ),
+    ]
+
+
+def _with_new_parent_requests_merged(
+    pending_backfills: list[PendingBackfill], request_id: UUID
+) -> list[PendingBackfill]:
+    """``pending_backfills`` with the backfills of new parents that have had
+    no attempt folded into ``request_id``, when that is one of them, up to
+    ``NEW_PARENT_BACKFILL_MAX_PARENTS`` parents. One attempt reads all of
+    them, and the requests that do not fit wait for the attempt after it. The
+    merged window covers each request's window.
+
+    A request that failed stays apart. It keeps its retry delay, and its
+    parents cannot fail the backfill of parents that are found later."""
+    target = next(
+        pending for pending in pending_backfills if pending.request_id == request_id
+    )
+    if target.backfill.parent_raw_node_ids is None or target.failure_count:
+        return pending_backfills
+    room = NEW_PARENT_BACKFILL_MAX_PARENTS - len(target.backfill.parent_raw_node_ids)
+    absorbed: list[PendingBackfill] = []
+    for pending in pending_backfills:
+        parent_ids = pending.backfill.parent_raw_node_ids
+        if (
+            pending.request_id == request_id
+            or pending.attempt_id is not None
+            or pending.failure_count
+            or parent_ids is None
+            or len(parent_ids) > room
+        ):
+            continue
+        absorbed.append(pending)
+        room -= len(parent_ids)
+    if not absorbed:
+        return pending_backfills
+    requests = [target, *absorbed]
+    merged = target.model_copy(
+        update={
+            # A full re-index covers the merged request only if it covers
+            # each of its parts.
+            "requested_at": max(pending.requested_at for pending in requests),
+            "backfill": BackfillSpec(
+                window_start=min(pending.backfill.window_start for pending in requests),
+                window_end=max(pending.backfill.window_end for pending in requests),
+                parent_raw_node_ids=sorted(
+                    {
+                        parent_id
+                        for pending in requests
+                        for parent_id in pending.backfill.parent_raw_node_ids or []
+                    }
+                ),
+            ),
+        }
+    )
+    absorbed_ids = {pending.request_id for pending in absorbed}
+    return [
+        merged if pending.request_id == request_id else pending
+        for pending in pending_backfills
+        if pending.request_id not in absorbed_ids
     ]
 
 
@@ -290,8 +345,9 @@ def create_pending_backfill_attempt__no_commit(
     with nothing written, when the backfill must wait: the pair is not ACTIVE,
     an indexing trigger, a prune-after-reindex or a full re-index request is
     pending, the request is gone or has an attempt, or another attempt is
-    active on these search settings. The caller commits, then sends the
-    task."""
+    active on these search settings. A backfill of new parents takes the
+    pair's other such requests that have had no attempt with it. The caller
+    commits, then sends the task."""
     cc_pair = lock_connector_credential_pair_row(db_session, cc_pair_id)
     if (
         cc_pair is None
@@ -320,12 +376,20 @@ def create_pending_backfill_attempt__no_commit(
     ):
         return None
 
+    pending_backfills = _with_new_parent_requests_merged(
+        cc_pair.pending_backfills, request_id
+    )
+    backfill = next(
+        request.backfill
+        for request in pending_backfills
+        if request.request_id == request_id
+    )
     attempt = create_index_attempt__no_commit(
         cc_pair_id,
         search_settings_id,
         db_session,
         celery_task_id=celery_task_id,
-        backfill=pending.backfill,
+        backfill=backfill,
     )
     cc_pair.pending_backfills = [
         (
@@ -333,7 +397,7 @@ def create_pending_backfill_attempt__no_commit(
             if request.request_id == request_id
             else request
         )
-        for request in cc_pair.pending_backfills
+        for request in pending_backfills
     ]
     return attempt.id
 
@@ -378,7 +442,6 @@ def resolve_backfill_attempts__no_commit(
         if status is not None and status.is_successful():
             resolution.succeeded.append(pending)
             continue
-        # A worker shutdown is not a failure of the request.
         if status == IndexingStatus.INTERRUPTED:
             released = pending.model_copy(update={"attempt_id": None})
             resolution.interrupted.append(released)
@@ -437,7 +500,6 @@ def has_scoped_backfill_outstanding(db_session: Session, cc_pair_id: int) -> boo
         for pending in pending_backfills or []
     ):
         return True
-    # Checked in Python: a NULL override can be stored as JSON null.
     return any(
         attempt.connector_config_override is not None
         for attempt in db_session.scalars(
@@ -451,9 +513,9 @@ def has_scoped_backfill_outstanding(db_session: Session, cc_pair_id: int) -> boo
 def request_prune__no_commit(db_session: Session, cc_pair_id: int) -> None:
     """Asks the pruning beat to prune the pair once, even without prune_freq.
     The request waits while the pair is not ACTIVE or a prune runs, and is
-    cleared when a prune dispatched after it succeeds."""
+    cleared when a prune dispatched after it succeeds or three attempts end."""
     cc_pair = _lock_cc_pair_for_request(db_session, cc_pair_id)
-    cc_pair.prune_requested_at = func.now()
+    cc_pair.prune_requested_at = func.clock_timestamp()
 
 
 def request_prune_after_reindex__no_commit(
@@ -478,7 +540,7 @@ def promote_prune_after_reindex_request__no_commit(
     db_session.execute(
         update(ConnectorCredentialPair)
         .where(ConnectorCredentialPair.id == cc_pair_id)
-        .values(prune_requested_at=func.now())
+        .values(prune_requested_at=func.clock_timestamp())
     )
     db_session.execute(
         update(ConnectorCredentialPair)
@@ -562,8 +624,22 @@ def apply_access_change__no_commit(
     if data_access_group_ids and not has_data_access:
         raise ValueError(f"Access type {access_type} takes no data-access groups")
 
+    def set_groups() -> None:
+        fetch_ee_implementation_or_noop(
+            "onyx.db.cc_pair_data_access", "set_cc_pair_data_access_groups__no_commit"
+        )(
+            db_session,
+            cc_pair_id=cc_pair_id,
+            requested_group_ids=data_access_group_ids,
+            visible_group_ids=visible_group_ids if has_data_access else None,
+        )
+
     cc_pair = _lock_cc_pair_for_request(db_session, cc_pair_id)
     previous_access_type = cc_pair.access_type
+    # The group rows' foreign key carries the access type: leaving a group
+    # type removes them first, and entering one adds them after the type.
+    if not has_data_access:
+        set_groups()
     cc_pair.access_type = access_type
     if access_type.is_perm_synced() and not previous_access_type.is_perm_synced():
         cc_pair.last_time_perm_sync = None
@@ -577,19 +653,31 @@ def apply_access_change__no_commit(
     elif not access_type.is_perm_synced():
         cc_pair.perm_sync_pending_since = None
     db_session.flush()
-
-    fetch_ee_implementation_or_noop(
-        "onyx.db.cc_pair_data_access", "set_cc_pair_data_access_groups__no_commit"
-    )(
-        db_session,
-        cc_pair_id=cc_pair_id,
-        requested_group_ids=data_access_group_ids,
-        visible_group_ids=visible_group_ids if has_data_access else None,
-    )
+    if has_data_access:
+        set_groups()
     fetch_ee_implementation_or_noop(
         "onyx.db.cc_pair_data_access", "assert_restricted_cc_pairs_keep_a_group"
     )(db_session, [cc_pair_id])
 
     if access_type != previous_access_type:
-        # Rewrites the chunks' public field and group: entries.
         mark_cc_pair_documents_for_sync__no_commit(db_session, [cc_pair_id])
+
+
+def clear_exhausted_prune_request__no_commit(
+    db_session: Session, cc_pair_id: int
+) -> bool:
+    """Limit an explicit prune request to three durable dispatch attempts."""
+    cc_pair = _lock_cc_pair_for_request(db_session, cc_pair_id)
+    if cc_pair.prune_requested_at is None:
+        return False
+    attempts = db_session.scalar(
+        select(func.count(SyncRecord.id)).where(
+            SyncRecord.entity_id == cc_pair_id,
+            SyncRecord.sync_type == SyncType.PRUNING,
+            SyncRecord.sync_start_time >= cc_pair.prune_requested_at,
+        )
+    )
+    if attempts is None or attempts < 3:
+        return False
+    cc_pair.prune_requested_at = None
+    return True

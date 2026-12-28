@@ -99,7 +99,6 @@ def test_reindex_single_file(
     assert doc.metadata == crawled.metadata
     assert doc.parent_hierarchy_raw_node_id == crawled.parent_hierarchy_raw_node_id
     assert doc.external_access is None
-    # The entry folder and the file's parent folder, linked as in the crawl.
     nodes_by_name = {n.display_name: n for n in nodes}
     assert set(nodes_by_name) == {TEST_FOLDER_NAME, SHARED_FOLDER_NAME}
     assert nodes_by_name[TEST_FOLDER_NAME].raw_parent_id is None
@@ -112,7 +111,6 @@ def test_reindex_single_file(
 def test_reindex_multiple_documents(
     box_connector: BoxConnector, crawled_docs: dict[str, Document]
 ) -> None:
-    # Every file plus the web link.
     assert set(crawled_docs) == EXPECTED_DOC_NAMES | {WEB_LINK_NAME}
     target_ids = [d.id for d in crawled_docs.values()]
 
@@ -126,7 +124,6 @@ def test_reindex_multiple_documents(
         crawled = crawled_docs[doc.semantic_identifier]
         assert doc.metadata == crawled.metadata
         assert doc.parent_hierarchy_raw_node_id == crawled.parent_hierarchy_raw_node_id
-    # Each folder node is yielded once, even when several targets share it.
     node_ids = [n.raw_node_id for n in nodes]
     assert len(node_ids) == len(set(node_ids))
 

@@ -1,10 +1,5 @@
+import type { AbridgedSearchDoc } from "@onyx-ai/shared/api";
 import { Feedback, SessionType } from "@/lib/types";
-
-export interface AbridgedSearchDoc {
-  document_id: string;
-  semantic_identifier: string;
-  link: string | null;
-}
 
 export interface MessageSnapshot {
   id: number;

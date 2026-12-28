@@ -4,9 +4,7 @@ import type { ModelOption } from "@/chat/models";
 
 interface UseSelectedModelArgs {
   chatSessionId: string | null;
-  // undefined = unresolved (agents loading, or a new session missing from the sessions list).
   agentId: number | undefined;
-  // Crossing this boundary releases the pick.
   projectId: number | null;
 }
 

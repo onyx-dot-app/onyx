@@ -39,7 +39,6 @@ def get_permissions_by_ids(
     if not permission_ids:
         return []
 
-    # Create a set for faster lookup
     permission_id_set = set(permission_ids)
 
     # Fetch all permissions for the document. A 403 or 404 stops the listing
@@ -57,7 +56,6 @@ def get_permissions_by_ids(
             raise
         logger.debug("Cannot read the permissions of %s: %s", doc_id, e)
 
-    # Filter permissions by ID and convert to GoogleDrivePermission objects
     filtered_permissions = []
     for permission in fetched_permissions:
         permission_id = permission.get("id")
@@ -67,7 +65,6 @@ def get_permissions_by_ids(
             )
             filtered_permissions.append(google_drive_permission)
 
-    # Log if we couldn't find all requested permission IDs
     if len(filtered_permissions) < len(permission_ids):
         missing_ids = permission_id_set - {p.id for p in filtered_permissions if p.id}
         logger.warning(

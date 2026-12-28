@@ -122,7 +122,6 @@ def test_remove_litellm_native_log_handlers_leaves_single_emission_path(
     saved_handlers = litellm_logger.handlers[:]
     saved_propagate = litellm_logger.propagate
     try:
-        # Simulate litellm's import-time handler attachment.
         litellm_logger.addHandler(logging.StreamHandler())
         litellm_logger.propagate = True
 

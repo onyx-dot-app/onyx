@@ -23,8 +23,6 @@ export class IndexSettingsPage {
   readonly viewAllModelsButton: Locator;
   readonly cloudTab: Locator;
   readonly selfHostedTab: Locator;
-  /** Toggle of the collapsed "bring your own" section (LiteLLM, Azure, Bifrost, custom). */
-  readonly bringYourOwnToggle: Locator;
   readonly applyReindexButton: Locator;
   readonly applyWithoutReindexButton: Locator;
   readonly revertButton: Locator;
@@ -49,9 +47,6 @@ export class IndexSettingsPage {
     });
     this.cloudTab = page.getByRole("tab", { name: /cloud.based/i });
     this.selfHostedTab = page.getByRole("tab", { name: /self.hosted/i });
-    this.bringYourOwnToggle = page.getByRole("button", {
-      name: "Advanced: bring your own model or proxy",
-    });
     this.applyReindexButton = page.getByRole("button", {
       name: "Apply & Re-index",
     });
@@ -79,10 +74,6 @@ export class IndexSettingsPage {
     this.noModelSelectedWarning = page.getByText("No model selected");
   }
 
-  // ---------------------------------------------------------------------------
-  // Navigation
-  // ---------------------------------------------------------------------------
-
   async goto(): Promise<void> {
     await this.page.goto(INDEX_SETTINGS_URL);
     await this.page.waitForLoadState("networkidle");
@@ -98,27 +89,6 @@ export class IndexSettingsPage {
     await expect(this.cloudTab).toBeVisible({ timeout: 10000 });
     await this.cloudTab.click();
   }
-
-  /** Open the collapsed "bring your own" section of the active tab. */
-  async expandBringYourOwnSection(): Promise<void> {
-    await expect(this.bringYourOwnToggle).toBeVisible({ timeout: 10000 });
-    // Control flow only: the section stays open after an earlier expand.
-    if (
-      (await this.bringYourOwnToggle.getAttribute("aria-expanded")) !== "true"
-    ) {
-      await this.bringYourOwnToggle.click();
-    }
-    await expect(this.bringYourOwnToggle).toHaveAttribute(
-      "aria-expanded",
-      "true"
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // Cloud-provider setup modal (LiteLLM / Azure — providers with no
-  // pre-registered models render an "Add Configuration" card inside the
-  // collapsed "bring your own" section)
-  // ---------------------------------------------------------------------------
 
   private setupModalFor(displayName: string): Locator {
     return this.page.getByRole("dialog", {
@@ -136,7 +106,6 @@ export class IndexSettingsPage {
   }
 
   async openProviderSetup(displayName: string): Promise<void> {
-    await this.expandBringYourOwnSection();
     await this.page
       .getByText(
         new RegExp(
@@ -184,6 +153,12 @@ export class IndexSettingsPage {
     await this.activeSetupModal.locator("#apiKey").fill(creds.apiKey);
   }
 
+  async fillReducedDimension(reducedDimension: number): Promise<void> {
+    await this.activeSetupModal
+      .locator("#reducedDimension")
+      .fill(String(reducedDimension));
+  }
+
   async fillAzureCredentials(creds: {
     targetUrl: string;
     apiKey: string;
@@ -228,20 +203,9 @@ export class IndexSettingsPage {
     this.currentSetupModal = null;
   }
 
-  // ---------------------------------------------------------------------------
-  // Model cards
-  // ---------------------------------------------------------------------------
-
   private modelCard(providerType: string, modelName: string): Locator {
     return this.page.getByTestId(
       `embedding-model-card:${providerType}:${modelName}`
-    );
-  }
-
-  async expectBringYourOwnSectionOpen(): Promise<void> {
-    await expect(this.bringYourOwnToggle).toHaveAttribute(
-      "aria-expanded",
-      "true"
     );
   }
 
@@ -255,10 +219,6 @@ export class IndexSettingsPage {
     await expect(card).toBeVisible({ timeout: 10000 });
     await expect(card.getByRole("button", { name: stateLabel })).toBeVisible();
   }
-
-  // ---------------------------------------------------------------------------
-  // Staging / apply
-  // ---------------------------------------------------------------------------
 
   /** Assert a model has been staged into the form (Apply & Re-index appears). */
   async expectModelStaged(): Promise<void> {
@@ -296,7 +256,7 @@ export class IndexSettingsPage {
     const listbox = this.page.getByRole("listbox", { name: "Select model" });
     await expect(listbox).toBeVisible();
     await this.page
-      .getByRole("textbox", { name: "Search" })
+      .getByRole("searchbox", { name: "Search" })
       .and(this.page.locator(":focus"))
       .fill(displayName);
     await listbox.getByRole("option", { name: displayName }).click();
@@ -329,10 +289,6 @@ export class IndexSettingsPage {
     return this.page.getByRole("listbox", { name: "Select model" });
   }
 
-  // ---------------------------------------------------------------------------
-  // Vector quantization
-  // ---------------------------------------------------------------------------
-
   /** The staged-change banner calls a quantization-only change a rebuild. */
   async expectQuantizationRebuildBanner(): Promise<void> {
     await expect(
@@ -341,6 +297,34 @@ export class IndexSettingsPage {
     await expect(this.page.getByText("A full re-index will run.")).toHaveCount(
       0
     );
+  }
+
+  /**
+   * Opens the Vector Quantization list and checks one level: whether it can be
+   * picked, and the note beside it when it cannot. Closes the list after.
+   */
+  async expectVectorQuantizationOption(
+    label: string,
+    expected: { disabled: boolean; note?: string }
+  ): Promise<void> {
+    await this.page
+      .locator("label")
+      .filter({ hasText: "Vector Quantization" })
+      .getByRole("combobox")
+      .click();
+    const option: Locator = this.page
+      .getByRole("listbox", { name: "Select an option" })
+      .getByRole("option")
+      .filter({ hasText: label });
+    if (expected.disabled) {
+      await expect(option).toBeDisabled();
+    } else {
+      await expect(option).toBeEnabled();
+    }
+    if (expected.note) {
+      await expect(option).toContainText(expected.note);
+    }
+    await this.page.keyboard.press("Escape");
   }
 
   /** Pick a Vector Quantization level by its option title, e.g. "1-bit". */
@@ -355,10 +339,6 @@ export class IndexSettingsPage {
       .getByRole("option", { name: label })
       .click();
   }
-
-  // ---------------------------------------------------------------------------
-  // Apply strategy
-  // ---------------------------------------------------------------------------
 
   async selectStrategy(label: string): Promise<void> {
     await this.strategySelect.click();

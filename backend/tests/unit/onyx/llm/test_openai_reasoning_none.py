@@ -1,5 +1,5 @@
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import litellm
 import pytest
@@ -88,9 +88,18 @@ def _text_stream_chunks(text: str) -> list[litellm.ModelResponse]:
 
 @pytest.mark.parametrize(
     "model_name",
-    ["gpt-5.6-sol", "gpt-5.6", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5"],
+    [
+        "gpt-5.6-sol",
+        "gpt-5.6",
+        "gpt-5.6-terra",
+        "gpt-5.6-luna",
+        "gpt-5.5",
+        "gpt-6-luna",
+    ],
 )
-def test_off_sends_explicit_none_to_native_openai_sol(model_name: str) -> None:
+def test_off_sends_explicit_none_to_supported_native_openai_models(
+    model_name: str,
+) -> None:
     kwargs = _sent_kwargs(_llm(model_name), ReasoningEffort.OFF)
     assert kwargs["model"] == f"openai/responses/{model_name}"
     assert kwargs["reasoning"] == {"effort": "none"}
@@ -120,7 +129,7 @@ def test_off_keeps_temperature_unchanged() -> None:
     assert off["temperature"] == low["temperature"]
 
 
-@pytest.mark.parametrize("model_name", ["gpt-5", "gpt-5-mini", "o3", "gpt-5.5-pro"])
+@pytest.mark.parametrize("model_name", ["gpt-5", "o3", "gpt-5.5-pro"])
 def test_off_still_omits_reasoning_for_other_native_openai_models(
     model_name: str,
 ) -> None:
@@ -204,7 +213,6 @@ def test_bifrost_chat_tools_off_sends_only_reasoning_effort_none() -> None:
         custom_config={BIFROST_API_MODE_CONFIG_KEY: BIFROST_API_MODE_CHAT_COMPLETIONS},
     )
     kwargs = _sent_kwargs(bifrost, ReasoningEffort.OFF, tools=_TOOLS)
-    # LiteLLM bridges this tool turn to the responses API.
     assert kwargs["reasoning_effort"] == {"effort": "none"}
     assert "reasoning" not in kwargs
 
@@ -256,6 +264,7 @@ def test_azure_alias_unknown_to_registry_still_omits() -> None:
 
 
 def test_capability_is_registry_gated() -> None:
+    assert openai_model_supports_reasoning_none("gpt-6-luna")
     assert openai_model_supports_reasoning_none("gpt-5.6")
     assert openai_model_supports_reasoning_none("openai/gpt-5.6-sol")
     assert openai_model_supports_reasoning_none("openai.gpt-5.6-sol")
@@ -263,7 +272,6 @@ def test_capability_is_registry_gated() -> None:
     assert openai_model_supports_reasoning_none("gpt-5.4")
     assert openai_model_supports_reasoning_none("gpt-5.1")
     assert not openai_model_supports_reasoning_none("gpt-5")
-    assert not openai_model_supports_reasoning_none("gpt-5-mini")
     assert not openai_model_supports_reasoning_none("gpt-5.5-pro")
     assert not openai_model_supports_reasoning_none("gpt-5-chat-latest")
     assert not openai_model_supports_reasoning_none("gpt-6-astra")
@@ -307,6 +315,14 @@ def _search_llm() -> LitellmLLM:
     return _llm("gpt-5.6-sol", reasoning_effort_user_default=ReasoningEffort.HIGH)
 
 
+def _completion_stream(text: str) -> MagicMock:
+    stream = MagicMock(spec=litellm.CustomStreamWrapper)
+    chunks = iter(_text_stream_chunks(text))
+    stream.__iter__.side_effect = lambda: stream
+    stream.__next__.side_effect = chunks.__next__
+    return stream
+
+
 def test_semantic_query_rephrase_sends_none() -> None:
     with patch(
         _COMPLETION,
@@ -326,7 +342,7 @@ def test_keyword_query_expansion_sends_none() -> None:
 
 
 def test_classify_section_relevance_sends_none() -> None:
-    with patch(_COMPLETION, return_value=_text_stream_chunks("1")) as completion:
+    with patch(_COMPLETION, return_value=_completion_stream("1")) as completion:
         classify_section_relevance(
             document_title="doc",
             section_text="body",

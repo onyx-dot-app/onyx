@@ -10,12 +10,15 @@ import json
 import threading
 from collections.abc import Generator
 from typing import Any, cast
+from unittest.mock import MagicMock
 
 import pytest
 from fastapi import Request
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from onyx.auth.schemas import UserCreate
+from onyx.auth.users import UserManager
 from onyx.configs.constants import (
     KV_ALLOW_RENAMED_ACCOUNT_CLAIM_KEY,
     KV_ALLOW_SAME_PROVIDER_SUBJECT_RELINK_KEY,
@@ -40,6 +43,8 @@ from onyx.server.security.store import (
     _install_cache_for_test,
     invalidate_security_cache,
 )
+from onyx.server.settings.models import Tier
+from onyx.utils.audit import DEFAULT_AUDIT_EVENT_CATEGORIES, AuditEventCategory
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
@@ -118,11 +123,6 @@ def _clean_db_and_cache(
     invalidate_security_cache(POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE)
 
 
-# -----------------------------------------------------------------------------
-# Single-tenant PUT semantics
-# -----------------------------------------------------------------------------
-
-
 def test_put_writes_only_explicit_fields() -> None:
     """Absent fields must not appear as non-null columns in the row."""
     _put({"user_directory_admin_only": True})
@@ -199,11 +199,6 @@ def test_put_rejects_max_length_below_floor() -> None:
     assert _load_row_as_dict() is None
 
 
-# -----------------------------------------------------------------------------
-# Multi-tenant operator-locked rejection
-# -----------------------------------------------------------------------------
-
-
 def test_put_multi_tenant_rejects_operator_locked_field(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -254,11 +249,6 @@ def test_put_single_tenant_changes_llm_env_injection() -> None:
 
     result = _put({"llm_custom_config_env_injection": True})
     assert result.llm_custom_config_env_injection is True
-
-
-# -----------------------------------------------------------------------------
-# Concurrency: lock serializes writers, both disjoint writes land
-# -----------------------------------------------------------------------------
 
 
 def _put_in_thread(body: dict[str, Any], errors: list[BaseException]) -> None:
@@ -338,11 +328,6 @@ def test_concurrent_puts_under_invariant_pressure_never_corrupt(
     assert effective_min <= effective_max
 
 
-# -----------------------------------------------------------------------------
-# Storage-layer belt-and-braces (defense-in-depth)
-# -----------------------------------------------------------------------------
-
-
 def test_apply_patch_strips_operator_locked_in_multi_tenant(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -384,6 +369,14 @@ def _patch_enabled_providers(
     )
 
 
+def _patch_admin_sso_link(monkeypatch: pytest.MonkeyPatch, linked: bool) -> None:
+    monkeypatch.setattr(
+        security_store,
+        "admin_has_enabled_provider_link",
+        lambda *_a, **_kw: linked,
+    )
+
+
 def test_put_rejects_disabling_auth_with_no_enabled_provider(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -403,6 +396,7 @@ def test_put_allows_disabling_auth_with_enabled_provider(
 ) -> None:
     """The override persists in the KV store, never as a row column."""
     _patch_enabled_providers(monkeypatch, [object()])
+    _patch_admin_sso_link(monkeypatch, True)
 
     result = _put({"password_auth_enabled": False})
     assert result.password_auth_enabled is False
@@ -410,11 +404,26 @@ def test_put_allows_disabling_auth_with_enabled_provider(
     assert _load_row_as_dict() == {}
 
 
+def test_put_rejects_disabling_auth_when_no_admin_signs_in_through_sso(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A provider is on, but no admin has a link to one: with password login
+    off no admin can sign in to turn it on again, so the save is refused."""
+    _patch_enabled_providers(monkeypatch, [object()])
+    _patch_admin_sso_link(monkeypatch, False)
+
+    with pytest.raises(OnyxError) as exc_info:
+        _put({"password_auth_enabled": False})
+    assert exc_info.value.error_code is OnyxErrorCode.INVALID_INPUT
+    assert _load_kv(KV_PASSWORD_AUTH_ENABLED_KEY) == "missing"
+
+
 def test_put_explicit_null_clears_kill_switch(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Clearing the override restores the env default (enabled)."""
     _patch_enabled_providers(monkeypatch, [object()])
+    _patch_admin_sso_link(monkeypatch, True)
     _put({"password_auth_enabled": False})
 
     result = _put({"password_auth_enabled": None})
@@ -517,3 +526,172 @@ def test_pinned_fields_endpoint_reflects_env(
     monkeypatch.setattr(security_store._cfg, "JWT_EXPECTED_ISSUER", None)
     monkeypatch.setattr(security_store._cfg, "JWT_PUBLIC_KEY_URL", None)
     assert get_pinned_fields_endpoint(_PLACEHOLDER_USER) == ["jwt_expected_audience"]
+
+
+# -----------------------------------------------------------------------------
+# Audit settings (Enterprise only)
+# -----------------------------------------------------------------------------
+
+
+def test_put_audit_settings_round_trip_on_enterprise(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(security_api, "get_current_tier", lambda: Tier.ENTERPRISE)
+
+    effective = _put(
+        {
+            "audit_event_categories": ["authentication", "chat", "chat"],
+            "audit_include_query_text": True,
+        }
+    )
+
+    assert effective.audit_event_categories == (
+        AuditEventCategory.AUTHENTICATION,
+        AuditEventCategory.CHAT,
+    )
+    assert effective.audit_include_query_text is True
+    assert _load_row_as_dict() == {
+        "audit_event_categories": [
+            AuditEventCategory.AUTHENTICATION,
+            AuditEventCategory.CHAT,
+        ],
+        "audit_include_query_text": True,
+    }
+
+
+def test_audit_settings_default_to_the_categories_written_before() -> None:
+    effective = security_store.get_security_settings()
+
+    assert effective.audit_event_categories == DEFAULT_AUDIT_EVENT_CATEGORIES
+    assert effective.audit_include_query_text is False
+
+
+def test_put_rejects_audit_settings_below_enterprise(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(security_api, "get_current_tier", lambda: Tier.COMMUNITY)
+
+    with pytest.raises(OnyxError) as exc_info:
+        _put({"audit_include_query_text": True})
+
+    assert exc_info.value.error_code == OnyxErrorCode.FEATURE_NOT_AVAILABLE
+    assert _load_row_as_dict() is None
+
+
+# -----------------------------------------------------------------------------
+# PASSWORD_AUTH_ENABLED deploy-time pin
+# -----------------------------------------------------------------------------
+
+
+def test_password_auth_pin_wins_over_stored_override_and_refuses_signup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An admin-stored "on" cannot reopen password signup that the deployment
+    pinned off, and the DB-failure fallback keeps the pin too."""
+    _put({"password_auth_enabled": True})
+    monkeypatch.setattr(security_store._cfg, "PASSWORD_AUTH_ENABLED", False)
+    invalidate_security_cache(POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE)
+
+    assert security_store.get_security_settings().password_auth_enabled is False
+    assert _build_env_defaults().password_auth_enabled is False
+    user_create = UserCreate(
+        email="pinned-signup@example.com", password="Pinned-Pass-1!"
+    )
+    with pytest.raises(OnyxError) as exc_info:
+        asyncio.run(UserManager(MagicMock()).create(user_create, safe=True))
+    assert exc_info.value.error_code is OnyxErrorCode.REGISTRATION_DISABLED
+
+
+def test_put_rejects_password_auth_change_while_pinned(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(security_store._cfg, "PASSWORD_AUTH_ENABLED", False)
+
+    with pytest.raises(OnyxError) as exc_info:
+        _put({"password_auth_enabled": True})
+    assert exc_info.value.error_code is OnyxErrorCode.INSUFFICIENT_PERMISSIONS
+    assert _load_kv(KV_PASSWORD_AUTH_ENABLED_KEY) == "missing"
+    assert "password_auth_enabled" in get_pinned_fields_endpoint(_PLACEHOLDER_USER)
+
+
+def test_password_auth_pinned_off_keeps_other_saves_working(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The lockout guard is for admin edits; a pin is the operator's call."""
+    monkeypatch.setattr(security_store._cfg, "PASSWORD_AUTH_ENABLED", False)
+    _patch_enabled_providers(monkeypatch, [])
+
+    result = _put({"user_directory_admin_only": True})
+    assert result.user_directory_admin_only is True
+    assert result.password_auth_enabled is False
+
+
+def test_email_domain_list_survives_the_restriction_going_off() -> None:
+    """The switch and the list are two settings: off keeps the saved list and
+    takes it out of force, and on puts it in force again."""
+    result: SecuritySettings = _put({"valid_email_domains": ["onyx.app"]})
+    # With no switch value, a list with a domain means on.
+    assert result.email_domains_restricted is True
+    assert result.valid_email_domains == ("onyx.app",)
+
+    result = _put({"email_domains_restricted": False})
+    assert result.email_domains_restricted is False
+    assert result.valid_email_domains == ()
+    assert result.saved_email_domains == ("onyx.app",)
+
+    result = _put({"email_domains_restricted": True})
+    assert result.valid_email_domains == ("onyx.app",)
+
+
+def test_put_rejects_a_malformed_email_domain() -> None:
+    with pytest.raises(OnyxError) as exc_info:
+        _put({"valid_email_domains": ["onyx.app", "not a domain"]})
+    assert exc_info.value.error_code is OnyxErrorCode.INVALID_INPUT
+    assert _load_row_as_dict() is None
+
+
+def test_a_new_email_domain_list_turns_the_restriction_on() -> None:
+    """A list saved while the switch is off must not stay out of force with
+    no sign: the save turns the switch on, unless it sets the switch too."""
+    _put({"valid_email_domains": ["onyx.app"]})
+    _put({"email_domains_restricted": False})
+
+    result: SecuritySettings = _put({"valid_email_domains": ["example.com"]})
+    assert result.email_domains_restricted is True
+    assert result.valid_email_domains == ("example.com",)
+
+    result = _put(
+        {"valid_email_domains": ["onyx.app"], "email_domains_restricted": False}
+    )
+    assert result.email_domains_restricted is False
+    assert result.valid_email_domains == ()
+    assert result.saved_email_domains == ("onyx.app",)
+
+
+def test_an_email_domain_list_must_keep_the_admin_who_saves_it() -> None:
+    """Password sign-in checks the list, so a list without the domain of an
+    acting admin who signs in with a password locks that admin out. A list that does not change is
+    not checked again."""
+
+    def save(body: dict[str, Any], email: str | None) -> SecuritySettings:
+        overrides = SecuritySettingsOverrides.model_validate(body)
+        return security_store.apply_patch(overrides, set(body), acting_user_email=email)
+
+    with pytest.raises(OnyxError) as exc_info:
+        save({"valid_email_domains": ["example.com"]}, "admin@onyx.app")
+    assert exc_info.value.error_code is OnyxErrorCode.INVALID_INPUT
+    assert _load_row_as_dict() is None
+
+    save({"valid_email_domains": ["onyx.app"]}, "Admin@Onyx.App")
+    save({"email_domains_restricted": False}, "admin@onyx.app")
+    # Out of force, so the list can change freely.
+    save(
+        {"valid_email_domains": ["example.com"], "email_domains_restricted": False},
+        "admin@onyx.app",
+    )
+    with pytest.raises(OnyxError):
+        save({"email_domains_restricted": True}, "admin@onyx.app")
+    # A caller that does not sign in on the web, such as an API key.
+    save({"email_domains_restricted": True}, None)
+    # Another setting saves while the list in force stays the same.
+    save({"password_min_length": 10}, "admin@onyx.app")

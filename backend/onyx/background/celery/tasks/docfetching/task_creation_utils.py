@@ -16,6 +16,7 @@ from onyx.db.connector_credential_pair import lock_connector_credential_pair_row
 from onyx.db.connector_edit_requests import (
     create_pending_backfill_attempt__no_commit,
 )
+from onyx.db.document import has_secondary_only_sync_pending_documents
 from onyx.db.enums import ConnectorCredentialPairStatus, IndexModelStatus
 from onyx.db.index_attempt import (
     claim_waiting_index_attempt,
@@ -23,10 +24,11 @@ from onyx.db.index_attempt import (
 )
 from onyx.db.indexing_coordination import IndexingCoordination
 from onyx.db.models import ConnectorCredentialPair, SearchSettings
+from onyx.db.port_attempt import reindex_finalizing
+from onyx.db.search_settings import get_secondary_search_settings
 from onyx.redis.tenant_redis_client import TenantRedisClient
 
 _LOCK_TIMEOUT = 30
-# Serializes attempt creation (beat or API) and the dispatch of waiting attempts.
 _CREATION_LOCK_NAME = DANSWER_REDIS_FUNCTION_LOCK_PREFIX + "try_creating_indexing_task"
 
 
@@ -61,6 +63,29 @@ def _skips_indexing(
     return False
 
 
+def docfetching_priority(
+    db_session: Session,
+    cc_pair: ConnectorCredentialPair,
+    search_settings: SearchSettings,
+) -> OnyxCeleryPriority:
+    """First-time indexing goes before refreshes of indexed connectors. While a
+    port-flow reindex finalizes, FUTURE attempts go before PRESENT refreshes, and
+    FUTURE attempts of connectors with docs pending for FUTURE go first: the swap
+    waits on them. Priority only orders the queue, it does not interrupt a running
+    attempt."""
+    if cc_pair.last_successful_index_time is None:
+        return OnyxCeleryPriority.HIGH
+    if search_settings.status == IndexModelStatus.FUTURE:
+        if not reindex_finalizing(db_session, search_settings):
+            return OnyxCeleryPriority.MEDIUM
+        if has_secondary_only_sync_pending_documents(db_session, cc_pair.id):
+            return OnyxCeleryPriority.HIGH
+        return OnyxCeleryPriority.MEDIUM
+    if reindex_finalizing(db_session, get_secondary_search_settings(db_session)):
+        return OnyxCeleryPriority.LOW
+    return OnyxCeleryPriority.MEDIUM
+
+
 def _send_docfetching_task(
     celery_app: Celery,
     *,
@@ -69,18 +94,12 @@ def _send_docfetching_task(
     index_attempt_id: int,
     custom_task_id: str,
     tenant_id: str,
+    priority: OnyxCeleryPriority,
 ) -> None:
-    # Use higher priority for first-time indexing to ensure new connectors
-    # get processed before re-indexing of existing connectors
-    has_successful_attempt = cc_pair.last_successful_index_time is not None
-    priority = (
-        OnyxCeleryPriority.MEDIUM if has_successful_attempt else OnyxCeleryPriority.HIGH
-    )
-
     # No expires=: a docfetching task can wait in the queue for hours under
     # load, and the NOT_STARTED scan in the indexing watchdog fails an attempt
     # whose task is lost.
-    result = celery_app.send_task(
+    result = celery_app.send_task(  # celery-expires: allow (one task per index attempt, may wait hours)
         OnyxCeleryTask.CONNECTOR_DOC_FETCHING_TASK,
         kwargs={
             "index_attempt_id": index_attempt_id,
@@ -188,6 +207,7 @@ def try_creating_pending_backfill_attempt(
             index_attempt_id=index_attempt_id,
             custom_task_id=custom_task_id,
             tenant_id=tenant_id,
+            priority=docfetching_priority(db_session, cc_pair, search_settings),
         )
         return index_attempt_id
     except Exception:
@@ -196,7 +216,6 @@ def try_creating_pending_backfill_attempt(
             f"cc_pair={cc_pair.id} search_settings={search_settings.id}"
         )
         db_session.rollback()
-        # The next beat releases the request of a failed attempt.
         if committed_attempt_id is not None:
             mark_attempt_failed(committed_attempt_id, db_session)
         return None
@@ -242,8 +261,6 @@ def _try_creating_attempt(
             None if held else _new_docfetching_task_id(cc_pair, search_settings)
         )
 
-        # Try to create a new index attempt using database coordination
-        # This replaces the Redis fencing mechanism
         index_attempt_id = IndexingCoordination.try_create_index_attempt(
             db_session=db_session,
             cc_pair_id=cc_pair.id,
@@ -253,7 +270,6 @@ def _try_creating_attempt(
         )
 
         if index_attempt_id is None:
-            # Another indexing attempt is already running
             return None
 
         if custom_task_id is None:
@@ -272,6 +288,7 @@ def _try_creating_attempt(
             index_attempt_id=index_attempt_id,
             custom_task_id=custom_task_id,
             tenant_id=tenant_id,
+            priority=docfetching_priority(db_session, cc_pair, search_settings),
         )
         return index_attempt_id
 
@@ -281,7 +298,6 @@ def _try_creating_attempt(
         )
 
         db_session.rollback()
-        # Clean up on failure
         if index_attempt_id is not None:
             mark_attempt_failed(index_attempt_id, db_session)
 
@@ -336,6 +352,7 @@ def try_dispatching_waiting_attempt(
             index_attempt_id=index_attempt_id,
             custom_task_id=custom_task_id,
             tenant_id=tenant_id,
+            priority=docfetching_priority(db_session, cc_pair, search_settings),
         )
         return True
     except Exception:

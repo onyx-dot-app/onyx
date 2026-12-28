@@ -1,0 +1,71 @@
+<svg viewBox="0 0 760 360" role="img" font-family="var(--font-sans)" xmlns="http://www.w3.org/2000/svg">
+  <title>Web app architecture with browser, API, worker, Postgres, and Redis</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--color-text-muted)"/>
+    </marker>
+    <style>
+      .box { fill: var(--color-surface); stroke: var(--color-border); stroke-width: 1.2; rx: 14; }
+      .service { fill: color-mix(in srgb, var(--color-series-2) 14%, transparent); stroke: var(--color-series-2); }
+      .store { fill: color-mix(in srgb, var(--color-series-3) 14%, transparent); stroke: var(--color-series-3); }
+      .cache { fill: color-mix(in srgb, var(--color-series-4) 14%, transparent); stroke: var(--color-series-4); }
+      .label { fill: var(--color-text); font-size: 17px; font-weight: 650; text-anchor: middle; }
+      .note { fill: var(--color-text-muted); font-size: 13px; text-anchor: middle; }
+      .edge { fill: none; stroke: var(--color-text-muted); stroke-width: 1.5; marker-end: url(#arrow); }
+      .dash { stroke-dasharray: 6 5; }
+      .edgeLabel { fill: var(--color-text-muted); font-size: 12px; text-anchor: middle; }
+    </style>
+  </defs>
+
+  <rect class="box" x="24" y="24" width="712" height="312"/>
+  <text x="48" y="56" fill="var(--color-text)" font-size="16" font-weight="650">Web app request flow</text>
+  <text x="48" y="78" fill="var(--color-text-muted)" font-size="13">Synchronous traffic, background jobs, relational storage, and cache</text>
+
+  <g id="browser">
+    <rect class="box" x="54" y="138" width="132" height="70" rx="14"/>
+    <text class="label" x="120" y="168">Browser</text>
+    <text class="note" x="120" y="190">React / UI</text>
+  </g>
+
+  <g id="api">
+    <rect class="box service" x="304" y="84" width="152" height="76" rx="14"/>
+    <text class="label" x="380" y="116">API</text>
+    <text class="note" x="380" y="139">Auth + REST</text>
+  </g>
+
+  <g id="worker">
+    <rect class="box service" x="304" y="214" width="152" height="76" rx="14"/>
+    <text class="label" x="380" y="246">Worker</text>
+    <text class="note" x="380" y="269">Async jobs</text>
+  </g>
+
+  <g id="postgres">
+    <rect class="box store" x="574" y="80" width="132" height="76" rx="14"/>
+    <text class="label" x="640" y="112">Postgres</text>
+    <text class="note" x="640" y="135">Primary DB</text>
+  </g>
+
+  <g id="redis">
+    <rect class="box cache" x="574" y="218" width="132" height="76" rx="14"/>
+    <text class="label" x="640" y="250">Redis</text>
+    <text class="note" x="640" y="273">Cache + queue</text>
+  </g>
+
+  <path class="edge" d="M186 173 C230 173 252 122 304 122"/>
+  <text class="edgeLabel" x="246" y="139">HTTPS</text>
+
+  <path class="edge" d="M456 118 L574 118"/>
+  <text class="edgeLabel" x="515" y="105">SQL</text>
+
+  <path class="edge" d="M456 132 C502 132 518 250 574 250"/>
+  <text class="edgeLabel" x="522" y="194">cache</text>
+
+  <path class="edge dash" d="M456 252 L574 252"/>
+  <text class="edgeLabel" x="515" y="239">queue</text>
+
+  <path class="edge dash" d="M380 160 L380 214"/>
+  <text class="edgeLabel" x="417" y="190">enqueue</text>
+
+  <path class="edge" d="M304 252 C240 252 232 188 186 188"/>
+  <text class="edgeLabel" x="245" y="235">status</text>
+</svg>

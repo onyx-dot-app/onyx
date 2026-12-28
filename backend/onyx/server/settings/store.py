@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 
 from onyx.cache.factory import get_cache_backend
@@ -15,9 +15,14 @@ from onyx.configs.app_configs import (
 from onyx.configs.constants import KV_SETTINGS_KEY, OnyxRedisLocks
 from onyx.key_value_store.factory import get_kv_store
 from onyx.key_value_store.interface import KvKeyNotFoundError
+from onyx.server.playground import (
+    PlaygroundRestrictedFeature,
+    is_restricted_in_playground,
+)
 from onyx.server.settings.models import (
     DEFAULT_FILE_TOKEN_COUNT_THRESHOLD_K_NO_VECTOR_DB,
     DEFAULT_FILE_TOKEN_COUNT_THRESHOLD_K_VECTOR_DB,
+    DERIVED_SETTINGS_FIELDS,
     Settings,
 )
 from onyx.utils.logger import setup_logger
@@ -25,7 +30,6 @@ from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
-# TTL for settings keys - 30 days
 SETTINGS_TTL = 30 * 24 * 60 * 60
 
 _SETTINGS_WRITE_LOCK_TIMEOUT_S = 10.0
@@ -56,6 +60,13 @@ def load_settings(raise_on_error: bool = False) -> Settings:
     kv_store = get_kv_store()
     try:
         stored_settings = kv_store.load(KV_SETTINGS_KEY)
+        if isinstance(stored_settings, Mapping):
+            # A derived field that an older version stored is never read.
+            stored_settings = {
+                field: value
+                for field, value in stored_settings.items()
+                if field not in DERIVED_SETTINGS_FIELDS
+            }
         settings = (
             Settings.model_validate(stored_settings) if stored_settings else Settings()
         )
@@ -85,6 +96,13 @@ def load_settings(raise_on_error: bool = False) -> Settings:
         anonymous_user_enabled = False
 
     settings.anonymous_user_enabled = anonymous_user_enabled
+
+    # Restricted on the playground whatever is stored, so the gateway and the
+    # anonymous login refuse and the web app shows the switches off.
+    if is_restricted_in_playground(PlaygroundRestrictedFeature.ANONYMOUS_ACCESS):
+        settings.anonymous_user_enabled = False
+    if is_restricted_in_playground(PlaygroundRestrictedFeature.LLM_GATEWAY):
+        settings.llm_gateway_enabled = False
     if settings.query_history_type is None:
         settings.query_history_type = ONYX_QUERY_HISTORY_TYPE
 
@@ -125,6 +143,29 @@ def load_settings(raise_on_error: bool = False) -> Settings:
     return settings
 
 
+def load_browser_enabled(*, chrome: bool = False) -> bool:
+    """The `browser_enabled` setting; with `chrome`, also
+    `chrome_browser_enabled` (chats driving the user's own Chrome). False when
+    the settings cannot be read, so a read error never turns on a browser that
+    an admin turned off."""
+    try:
+        settings = load_settings(raise_on_error=True)
+    except Exception:
+        logger.exception("Could not load the browser setting; the browser is off")
+        return False
+    return settings.browser_enabled and (not chrome or settings.chrome_browser_enabled)
+
+
+def load_memory_enabled() -> bool:
+    """The `memory_enabled` setting. False when the settings cannot be read,
+    so a read error never turns on memory that an admin turned off."""
+    try:
+        return load_settings(raise_on_error=True).memory_enabled
+    except Exception:
+        logger.exception("Could not load the memory setting; memory is off")
+        return False
+
+
 def clear_chat_retention() -> None:
     """Stops the retention task from deleting chats. Raises if the stored
     settings cannot be read, so a failed read never passes for cleared."""
@@ -145,4 +186,6 @@ def store_settings(settings: Settings) -> None:
             ex=SETTINGS_TTL,
         )
 
-    get_kv_store().store(KV_SETTINGS_KEY, settings.model_dump())
+    get_kv_store().store(
+        KV_SETTINGS_KEY, settings.model_dump(exclude=DERIVED_SETTINGS_FIELDS)
+    )

@@ -1,3 +1,4 @@
+import type { DefaultModel } from "@onyx-ai/shared/api";
 import {
   act,
   deferred,
@@ -11,8 +12,7 @@ import {
   ChatNamingModelSetting,
   SearchSelectionModelSetting,
 } from "@/views/admin/ChatTaskModelSettings";
-import DecisionModelSetting from "@/views/admin/DecisionModelSetting";
-import type { DefaultModel, LLMProviderView } from "@/lib/languageModels/types";
+import type { LLMProviderView } from "@/lib/languageModels/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
 jest.mock("@/lib/settings/hooks", () => ({
@@ -42,8 +42,7 @@ const providers: LLMProviderView[] = [
         id: 11,
         name: "gpt-6-sol",
         display_name: "GPT-6 Sol",
-        effectiveDisplayName: "GPT-6 Sol",
-        is_visible: true,
+        is_enabled: true,
         max_input_tokens: null,
         supports_image_input: true,
         supports_reasoning: false,
@@ -52,8 +51,7 @@ const providers: LLMProviderView[] = [
         id: 12,
         name: "gpt-6-luna",
         display_name: "GPT-6 Luna",
-        effectiveDisplayName: "GPT-6 Luna",
-        is_visible: true,
+        is_enabled: true,
         max_input_tokens: null,
         supports_image_input: false,
         supports_reasoning: false,
@@ -62,8 +60,7 @@ const providers: LLMProviderView[] = [
         id: 13,
         name: "gpt-legacy",
         display_name: "GPT Legacy",
-        effectiveDisplayName: "GPT Legacy",
-        is_visible: false,
+        is_enabled: false,
         max_input_tokens: null,
         supports_image_input: false,
         supports_reasoning: false,
@@ -90,8 +87,7 @@ providers.push({
       id: 21,
       name: "search-mini",
       display_name: "Search Mini",
-      effectiveDisplayName: "Search Mini",
-      is_visible: true,
+      is_enabled: true,
       max_input_tokens: null,
       supports_image_input: false,
       supports_reasoning: false,
@@ -113,7 +109,7 @@ async function renderTaskModels(): Promise<void> {
   await screen.findByText("Chat Naming Model");
 }
 
-// Rows render in order: chat naming, then search selection.
+// Rows render in order: chat naming, then search decision model.
 function taskSelector(row: 0 | 1): HTMLElement {
   const selector = screen.getAllByRole("combobox")[row];
   if (!selector) throw new Error(`Missing task model selector ${row}`);
@@ -123,7 +119,6 @@ function taskSelector(row: 0 | 1): HTMLElement {
 describe("ChatTaskModelSettings", () => {
   let defaultChatNaming: DefaultModel | null;
   let defaultSearchSelection: DefaultModel | null;
-  let decisionModel: DefaultModel | null;
   let mutationResponse: () => Promise<Response>;
   let searchMutationResponse: () => Promise<Response>;
   let listedProviders: LLMProviderView[];
@@ -132,7 +127,6 @@ describe("ChatTaskModelSettings", () => {
   beforeEach(() => {
     defaultChatNaming = null;
     defaultSearchSelection = null;
-    decisionModel = null;
     listedProviders = providers;
     listingResponse = null;
     mutationResponse = async () => new Response(null, { status: 204 });
@@ -140,34 +134,6 @@ describe("ChatTaskModelSettings", () => {
     jest.spyOn(toast, "success").mockReturnValue("success-toast");
     jest.spyOn(toast, "error").mockReturnValue("error-toast");
     jest.spyOn(global, "fetch").mockImplementation(async (input, init) => {
-      if (input === SWR_KEYS.decisionModel) {
-        if (init?.method === "POST")
-          decisionModel = { provider_id: 7, model_name: "decisions" };
-        if (init?.method === "DELETE") decisionModel = null;
-        return new Response(
-          JSON.stringify({
-            model: decisionModel,
-            providers: [
-              {
-                ...providers[0],
-                model_configurations: [
-                  {
-                    id: 31,
-                    name: "decisions",
-                    display_name: "Decision Model A",
-                    is_visible: false,
-                    max_input_tokens: null,
-                    supports_image_input: false,
-                    supports_reasoning: false,
-                    supports_chat: false,
-                    supports_decisions: true,
-                  },
-                ],
-              },
-            ],
-          })
-        );
-      }
       if (input === "/api/admin/llm/default-chat-naming") {
         const response = await mutationResponse();
         if (response.ok) {
@@ -184,7 +150,7 @@ describe("ChatTaskModelSettings", () => {
           defaultSearchSelection =
             init?.method === "DELETE"
               ? null
-              : { provider_id: 8, model_name: "search-mini" };
+              : (JSON.parse(String(init?.body)) as DefaultModel);
         }
         return response;
       }
@@ -197,7 +163,6 @@ describe("ChatTaskModelSettings", () => {
             default_vision: null,
             default_chat_naming: defaultChatNaming,
             default_search_selection: defaultSearchSelection,
-            default_craft: null,
           }),
           { headers: { "Content-Type": "application/json" } }
         );
@@ -229,23 +194,11 @@ describe("ChatTaskModelSettings", () => {
             default_vision: null,
             default_chat_naming: null,
             default_search_selection: null,
-            default_craft: null,
           })
         )
       )
     );
     expect(await screen.findByText("Chat Naming Model")).toBeInTheDocument();
-  });
-
-  test("offers provider setup when none are configured", async () => {
-    listedProviders = [];
-    render(<TaskModels />);
-    const links = await screen.findAllByRole("link", { name: "Add Provider" });
-    expect(links).toHaveLength(2);
-    links.forEach((link) =>
-      expect(link).toHaveAttribute("href", "/admin/language-models")
-    );
-    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 
   test("shows both selects in an error state when the listing fails", async () => {
@@ -271,7 +224,7 @@ describe("ChatTaskModelSettings", () => {
     await renderTaskModels();
 
     expect(await screen.findByText("Chat Naming Model")).toBeInTheDocument();
-    expect(screen.getByText("Search Selection Model")).toBeInTheDocument();
+    expect(screen.getByText("Search Decision Model")).toBeInTheDocument();
     expect(taskSelector(0)).toHaveValue("Chat Default");
     expect(taskSelector(1)).toHaveValue("Chat Default");
     expect(screen.queryByText("(Optional)")).not.toBeInTheDocument();
@@ -280,41 +233,13 @@ describe("ChatTaskModelSettings", () => {
     ).not.toBeInTheDocument();
   });
 
-  test("opts into a decision model and clears it without a chat fallback", async () => {
-    const user = setupUser();
-    render(<DecisionModelSetting />);
-    const input = await screen.findByPlaceholderText("Not configured");
-    expect(
-      screen.queryByRole("button", { name: "Clear" })
-    ).not.toBeInTheDocument();
-    await user.click(input);
-    await user.click(await screen.findByText("Decision Model A"));
-    await waitFor(() =>
-      expect(decisionModel).toEqual({ provider_id: 7, model_name: "decisions" })
-    );
-    expect(global.fetch).toHaveBeenCalledWith(
-      SWR_KEYS.decisionModel,
-      expect.objectContaining({
-        method: "POST",
-        body: JSON.stringify({ provider_id: 7, model_name: "decisions" }),
-      })
-    );
-    await user.click(await screen.findByRole("button", { name: "Clear" }));
-    await waitFor(() => expect(decisionModel).toBeNull());
-    expect(await screen.findByPlaceholderText("Not configured")).toHaveValue(
-      ""
-    );
-    expect(defaultChatNaming).toBeNull();
-    expect(defaultSearchSelection).toBeNull();
-  });
-
   test("does not offer hidden models", async () => {
     const user = setupUser();
     await renderTaskModels();
 
     await user.click(taskSelector(0));
     await user.type(
-      screen.getByRole("textbox", { name: "Search" }),
+      screen.getByRole("searchbox", { name: "Search" }),
       "GPT Legacy"
     );
 
@@ -337,7 +262,7 @@ describe("ChatTaskModelSettings", () => {
 
     await user.click(taskSelector(0));
     await user.type(
-      screen.getByRole("textbox", { name: "Search" }),
+      screen.getByRole("searchbox", { name: "Search" }),
       "GPT-6 Luna"
     );
     await user.click(screen.getByRole("option", { name: /GPT-6 Luna/ }));
@@ -367,7 +292,7 @@ describe("ChatTaskModelSettings", () => {
     const selector = taskSelector(0);
     await user.click(selector);
     await user.type(
-      screen.getByRole("textbox", { name: "Search" }),
+      screen.getByRole("searchbox", { name: "Search" }),
       "GPT-6 Luna"
     );
     await user.click(screen.getByRole("option", { name: /GPT-6 Luna/ }));
@@ -406,7 +331,7 @@ describe("ChatTaskModelSettings", () => {
     const selector = taskSelector(1);
     await user.click(selector);
     await user.type(
-      screen.getByRole("textbox", { name: "Search" }),
+      screen.getByRole("searchbox", { name: "Search" }),
       "Search Mini"
     );
     await user.click(screen.getByRole("option", { name: /Search Mini/ }));

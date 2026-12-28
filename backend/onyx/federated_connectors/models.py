@@ -54,7 +54,6 @@ class OAuthResult(BaseModel):
         default=None, description="Refresh token if applicable"
     )
 
-    # Additional fields that might be useful
     team: Optional[Dict[str, Any]] = Field(
         default=None, description="Team/workspace information"
     )

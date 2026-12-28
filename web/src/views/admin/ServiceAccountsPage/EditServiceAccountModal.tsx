@@ -1,41 +1,32 @@
 "use client";
 
-import { useState, useMemo, useCallback, useEffect } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@opal/components";
 import { SvgUsers, SvgLogOut } from "@opal/icons";
-import { toast } from "@opal/layouts";
+import { toast, Section } from "@opal/layouts";
 import { Modal } from "@opal/components";
 import { InputTypeIn } from "@opal/components";
 import { Dropdown } from "@opal/components";
 import LineItem from "@/refresh-components/buttons/LineItem";
 import { ShadowDiv } from "@opal/components";
 import { Tooltip } from "@opal/components";
-import { Section } from "@/layouts/general-layouts";
 import useGroups from "@/hooks/useGroups";
 import {
   addUserToGroup,
   removeUserFromGroup,
 } from "@/views/admin/UsersPage/svc";
-import type { APIKey } from "@/views/admin/ServiceAccountsPage/interfaces";
+import type { ApiKeyDescriptor } from "@onyx-ai/shared/api";
 import { cn } from "@opal/utils";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 const setsAreEqual = (a: Set<number>, b: Set<number>): boolean =>
   a.size === b.size && Array.from(a).every((value) => b.has(value));
 
 interface EditServiceAccountModalProps {
-  apiKey: APIKey;
+  apiKey: ApiKeyDescriptor;
   onClose: () => void;
   onMutate: () => void;
 }
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 export default function EditServiceAccountModal({
   apiKey,
@@ -162,17 +153,13 @@ export default function EditServiceAccountModal({
   };
 
   const displayName = apiKey.api_key_name || t("table.name.unnamed");
-  const [contentEl, setContentEl] = useState<HTMLDivElement | null>(null);
-  const contentRef = useCallback((node: HTMLDivElement | null) => {
-    setContentEl(node);
-  }, []);
 
   return (
     <Modal
       open
       onOpenChange={(isOpen) => !isOpen && !isSubmitting && onClose()}
     >
-      <Modal.Content width="sm" ref={contentRef}>
+      <Modal.Content width="sm">
         <Modal.Header
           icon={SvgUsers}
           title={t("editModal.title", { name: displayName })}
@@ -189,21 +176,16 @@ export default function EditServiceAccountModal({
               justifyContent="start"
               className="bg-background-tint-02 rounded-08"
             >
-              <Dropdown
-                open={popoverOpen}
-                onOpenChange={setPopoverOpen}
-                container={contentEl}
-              >
+              <Dropdown open={popoverOpen} onOpenChange={setPopoverOpen}>
                 <Dropdown.Trigger asChild typeIn behavior="open">
                   <InputTypeIn
                     value={searchTerm}
                     onChange={(e) => {
                       setSearchTerm(e.target.value);
-                      // Typing opens the list, as a type-in does.
                       setPopoverOpen(true);
                     }}
                     placeholder={t("editModal.search.placeholder")}
-                    searchIcon
+                    icon="search"
                     aria-label={t("editModal.search.placeholder")}
                   />
                 </Dropdown.Trigger>

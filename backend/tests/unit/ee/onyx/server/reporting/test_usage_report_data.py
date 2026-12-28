@@ -168,7 +168,7 @@ def test_pdf_includes_system_spend_section() -> None:
 def test_api_key_usage_is_not_an_active_user() -> None:
     """Seats exclude API-key users, so activity must exclude them too, or
     active_users can exceed licensed_users."""
-    rows = [_row("a@x.com"), _row("somekey@onyxapikey.ai")]
+    rows = [_row("a@x.com"), _row("api_key__somekey@2f3c8a10-uuid.onyxapikey.ai")]
 
     data = _build(rows, [_user("a@x.com")])
 

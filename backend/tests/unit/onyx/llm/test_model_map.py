@@ -124,13 +124,11 @@ def test_model_is_reasoning_model_handles_none_in_model_map() -> None:
     ):
         _fresh_model_map()
         try:
-            # None in map — should fall through to the probe
             assert model_is_reasoning_model("gpt-6-sol", "openai") is False
 
             # True in map — should return True without probing
             assert model_is_reasoning_model("o3", "openai") is True
 
-            # Missing key — should fall through to the probe
             assert model_is_reasoning_model("gpt-6-luna", "openai") is False
         finally:
             _reset_caches()
@@ -315,13 +313,10 @@ def test_remote_catalog_resolves_missing_models() -> None:
             assert obj["max_output_tokens"] == 64_000
             assert obj["litellm_provider"] == "wandb"
 
-            # Second hit serves from the stamped map — no refetch.
             assert find_model_obj(model_map, "wandb", "vendor/new-model") is not None
-            # Alias resolves against the same remote section.
             assert find_model_obj(model_map, "wandb", "vendor/new-alias") is not None
             assert len(calls) == 1
 
-            # Cost lookups go through find_model_entry -> same remote file.
             assert model_catalog.find_model_cost("wandb", "vendor/new-model") == {
                 "input": 1.0,
                 "output": 2.0,
@@ -381,7 +376,6 @@ def test_remote_catalog_overrides_vendored() -> None:
                 "output": 5.0,
             }
 
-            # Absent from remote but vendored — still resolves.
             assert find_model_obj(model_map, "wandb", "vendor/old") is not None
         finally:
             _reset_caches()
@@ -618,3 +612,62 @@ def test_remote_catalog_malformed_entry_falls_back_to_vendored() -> None:
         finally:
             _reset_caches()
             model_catalog.reset_remote_cache()
+
+
+def test_latest_models_read_the_remote_supplement() -> None:
+    """Auto-update reads the provider file and the supplement from main, and
+    gives no list when either one can't be read."""
+    files: dict[str, dict[str, Any]] = {
+        "openai": {"models": {"gpt-new": {"mode": "chat"}}},
+        "_supplement": {
+            "openai": {
+                "models": {
+                    "gpt-alias": {"mode": "chat"},
+                    "gpt-retired": {"status": "deprecated"},
+                }
+            }
+        },
+    }
+
+    def fake_get(name: str) -> Any:
+        return _remote_response(files[name])
+
+    with patch.object(model_catalog, "_fetch_provider_file", side_effect=fake_get):
+        model_catalog.reset_remote_cache()
+        try:
+            assert model_catalog.iter_latest_models("openai", mode="chat") == [
+                "gpt-alias",
+                "gpt-new",
+            ]
+        finally:
+            model_catalog.reset_remote_cache()
+
+    def no_supplement(name: str) -> Any:
+        if name == "_supplement":
+            raise RuntimeError("supplement unavailable")
+        return _remote_response(files[name])
+
+    with patch.object(model_catalog, "_fetch_provider_file", side_effect=no_supplement):
+        model_catalog.reset_remote_cache()
+        try:
+            assert model_catalog.iter_latest_models("openai", mode="chat") is None
+        finally:
+            model_catalog.reset_remote_cache()
+
+    files["openai"] = {"models": {"gpt-new": {"mode": "chat"}, "gpt-broken": "x"}}
+    with patch.object(model_catalog, "_fetch_provider_file", side_effect=fake_get):
+        model_catalog.reset_remote_cache()
+        try:
+            assert model_catalog.iter_latest_models("openai", mode="chat") is None
+        finally:
+            model_catalog.reset_remote_cache()
+
+    for malformed in (None, [], {"models": None}):
+        files["openai"] = {"models": {"gpt-new": {"mode": "chat"}}}
+        files["_supplement"] = {"openai": malformed}
+        with patch.object(model_catalog, "_fetch_provider_file", side_effect=fake_get):
+            model_catalog.reset_remote_cache()
+            try:
+                assert model_catalog.iter_latest_models("openai", mode="chat") is None
+            finally:
+                model_catalog.reset_remote_cache()

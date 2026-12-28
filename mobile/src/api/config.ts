@@ -16,7 +16,7 @@ export function getApiPrefix(): string {
   return API_PREFIX;
 }
 
-export function getBaseUrl(): string {
+export function getInstanceUrl(): string {
   // EXPO_PUBLIC_API_URL is the dev-only fallback.
   const raw = getStoredServerUrl() ?? process.env.EXPO_PUBLIC_API_URL;
   if (!raw) {
@@ -25,5 +25,9 @@ export function getBaseUrl(): string {
         "(or set EXPO_PUBLIC_API_URL in mobile/.env.local for development).",
     );
   }
-  return `${raw.replace(/\/+$/, "")}${API_PREFIX}`;
+  return raw.replace(/\/+$/, "");
+}
+
+export function getBaseUrl(): string {
+  return getInstanceUrl() + API_PREFIX;
 }

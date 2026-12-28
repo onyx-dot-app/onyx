@@ -1,3 +1,4 @@
+import type { AuthConfigResponse } from "@onyx-ai/shared/api";
 import type { ErrorResponseBody } from "@/lib/fetcher";
 import "server-only";
 
@@ -6,7 +7,8 @@ import { getDomain } from "@/lib/redirectSS";
 import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
 import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
-import { AuthTypeMetadata, type SSOProviderType } from "@/lib/auth/types";
+import { AuthTypeMetadata } from "@/lib/auth/types";
+import { authTypeMetadataFromResponse } from "@/lib/auth/utils";
 import { loginPath, ORIGINAL_PATH_HEADER } from "@/lib/auth/paths";
 import { User } from "@/lib/types";
 import { hasAnyAdminPermission } from "@/lib/permissions/utils";
@@ -18,67 +20,27 @@ export async function getAuthTypeMetadataSS(): Promise<AuthTypeMetadata> {
     throw new Error("Failed to fetch data");
   }
 
-  const data: {
-    multi_tenant: boolean;
-    requires_verification: boolean;
-    anonymous_user_enabled: boolean | null;
-    password_min_length: number;
-    password_max_length: number;
-    password_require_uppercase: boolean;
-    password_require_lowercase: boolean;
-    password_require_digit: boolean;
-    password_require_special_char: boolean;
-    has_users: boolean;
-    oauth_enabled: boolean;
-    password_auth_enabled?: boolean;
-    sso_providers?: {
-      name: string;
-      display_name: string;
-      provider_type: SSOProviderType;
-      authorize_url: string;
-    }[];
-    default_language?: string | null;
-  } = await res.json();
-
-  const multiTenant: boolean = NEXT_PUBLIC_CLOUD_ENABLED
-    ? true
-    : data.multi_tenant;
-
-  return {
-    multiTenant,
-    requiresVerification: data.requires_verification,
-    anonymousUserEnabled: data.anonymous_user_enabled,
-    passwordMinLength: data.password_min_length,
-    passwordMaxLength: data.password_max_length,
-    passwordRequireUppercase: data.password_require_uppercase,
-    passwordRequireLowercase: data.password_require_lowercase,
-    passwordRequireDigit: data.password_require_digit,
-    passwordRequireSpecialChar: data.password_require_special_char,
-    hasUsers: data.has_users,
-    oauthEnabled: data.oauth_enabled,
-    passwordAuthEnabled: data.password_auth_enabled ?? true,
-    ssoProviders: (data.sso_providers ?? []).map((provider) => ({
-      name: provider.name,
-      displayName: provider.display_name,
-      providerType: provider.provider_type,
-      authorizeUrl: provider.authorize_url,
-    })),
-    defaultLanguage: data.default_language ?? undefined,
-  };
+  const data: AuthConfigResponse = await res.json();
+  return authTypeMetadataFromResponse(data);
 }
 
-async function getGoogleOAuthUrlSS(nextUrl: string | null): Promise<string> {
+async function getGoogleOAuthUrlSS(
+  nextUrl: string | null,
+  startNewTeam: boolean
+): Promise<string> {
   const url = UrlBuilder.fromClientUrl("/api/auth/oauth/authorize");
   if (nextUrl) url.addParam("next", nextUrl);
+  if (startNewTeam) url.addParam("start_new_team", true);
   url.addParam("redirect", true);
   return url.toString();
 }
 
 export async function getAuthUrlSS(
   multiTenant: boolean,
-  nextUrl: string | null
+  nextUrl: string | null,
+  startNewTeam = false
 ): Promise<string> {
-  return multiTenant ? getGoogleOAuthUrlSS(nextUrl) : "";
+  return multiTenant ? getGoogleOAuthUrlSS(nextUrl, startNewTeam) : "";
 }
 
 async function logoutStandardSS(headers: Headers): Promise<Response> {
@@ -101,15 +63,9 @@ export async function authErrorRedirect(
     if (typeof detail === "string" && detail) {
       errorUrl.searchParams.set("error", detail);
     }
-  } catch {
-    // response may not be JSON
-  }
+  } catch {}
   return NextResponse.redirect(errorUrl, redirectStatus);
 }
-
-// ---------------------------------------------------------------------------
-// Auth guards
-// ---------------------------------------------------------------------------
 
 interface AuthCheckResult {
   user: User | null;
@@ -117,7 +73,11 @@ interface AuthCheckResult {
   redirect?: string;
 }
 
-export async function requireAuth(): Promise<AuthCheckResult> {
+/** With `signedIn`, an anonymous user also goes to the login page: the page
+ * holds the user's own settings, which an anonymous user does not have. */
+export async function requireAuth({
+  signedIn = false,
+}: { signedIn?: boolean } = {}): Promise<AuthCheckResult> {
   let user: User | null = null;
   let authTypeMetadata: AuthTypeMetadata | null = null;
 
@@ -130,7 +90,7 @@ export async function requireAuth(): Promise<AuthCheckResult> {
     console.log(`Failed to fetch auth information - ${e}`);
   }
 
-  if (!user) {
+  if (!user || (signedIn && user.is_anonymous_user)) {
     const originalPath = (await headers()).get(ORIGINAL_PATH_HEADER);
     return {
       user,

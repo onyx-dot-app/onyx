@@ -58,7 +58,6 @@ def test_chat_completions_mode_coerces_bare_base_to_v1() -> None:
 
 
 def test_default_mode_is_chat_completions() -> None:
-    # No portkey_api_mode in custom_config -> defaults to chat completions.
     llm = _make_portkey_llm(None, "https://api.portkey.ai/v1")
     assert llm._api_surface is LlmApiSurface.OPENAI_CHAT_COMPLETIONS
     assert llm._custom_llm_provider == "openai"
@@ -72,7 +71,6 @@ def test_responses_mode_prefixes_model_and_keeps_v1_base() -> None:
     kwargs = _completion_kwargs(llm)
     assert kwargs["custom_llm_provider"] == "openai"
     assert kwargs["base_url"] == "https://api.portkey.ai/v1"
-    # Responses mode drives litellm's completions->responses bridge via the prefix.
     assert kwargs["model"] == "responses/gpt-6-sol"
 
 
@@ -87,7 +85,6 @@ def test_messages_mode_routes_via_anthropic_with_bare_base() -> None:
     kwargs = _completion_kwargs(llm)
     assert kwargs["custom_llm_provider"] == "anthropic"
     assert kwargs["base_url"] == "https://api.portkey.ai"
-    # Anthropic path uses a bare model name (no responses/ or provider prefix).
     assert kwargs["model"] == "claude-sonnet-5"
 
 
@@ -100,8 +97,8 @@ def test_messages_mode_strips_trailing_slash_but_keeps_bare_host() -> None:
 
 def test_api_mode_is_never_injected_into_environment() -> None:
     # The mode is UI-only form state: it must be readable for routing but must
-    # never reach os.environ via temporary_env_and_lock at call time.
+    # never become provider arguments.
     llm = _make_portkey_llm("messages", "https://api.portkey.ai")
     assert llm._api_surface is LlmApiSurface.ANTHROPIC_MESSAGES
     assert PORTKEY_API_MODE_CONFIG_KEY in UI_ONLY_CONFIG_KEYS
-    assert PORTKEY_API_MODE_CONFIG_KEY not in llm._env_only_custom_config
+    assert PORTKEY_API_MODE_CONFIG_KEY not in llm._model_kwargs

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@tests/e2e/fixtures/base";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import type { Page } from "@playwright/test";
 import { loginAs } from "@tests/e2e/utils/auth";
@@ -11,6 +11,8 @@ const INDEX_SETTINGS_URL = ADMIN_ROUTES.INDEX_SETTINGS.path;
 const EMBEDDING_PROVIDER_API = "**/api/admin/embedding/embedding-provider**";
 const TEST_EMBEDDING_API = "**/api/admin/embedding/test-embedding";
 const SET_NEW_SETTINGS_API = "**/api/search-settings/set-new-search-settings**";
+const VECTOR_QUANTIZATION_SUPPORT_API =
+  "**/api/search-settings/vector-quantization-support";
 const UPDATE_INFERENCE_SETTINGS_API =
   "**/api/search-settings/update-inference-settings**";
 const CURRENT_SEARCH_SETTINGS_API =
@@ -25,9 +27,9 @@ const DEFAULT_VISION_API = "**/api/admin/llm/default-vision";
 interface TestModelConfiguration {
   id: number | null;
   name: string;
-  custom_display_name?: string | null;
   display_name?: string | null;
-  is_visible: boolean;
+  starter_display_name?: string | null;
+  is_enabled: boolean;
   [key: string]: unknown;
 }
 
@@ -50,27 +52,12 @@ interface TestSearchSettings {
 
 interface TestSettings {
   image_extraction_and_analysis_enabled?: boolean | null;
-  image_analysis_max_size_mb?: number | null;
   [key: string]: unknown;
 }
 
 interface TestDefaultVision {
   provider_id: number;
   model_name: string;
-}
-
-// ---------------------------------------------------------------------------
-// API helpers
-// ---------------------------------------------------------------------------
-
-async function getConfiguredProviders(
-  page: Page
-): Promise<{ provider_type: string }[]> {
-  const response = await page.request.get(
-    "/api/admin/embedding/embedding-provider"
-  );
-  expect(response.ok()).toBeTruthy();
-  return response.json();
 }
 
 async function disconnectProvider(
@@ -105,18 +92,14 @@ function getVisibleLlmModels(
 ): TestModelConfiguration[] {
   return response.providers.flatMap((provider) =>
     provider.model_configurations.filter(
-      (model) => model.is_visible && model.id !== null
+      (model) => model.is_enabled && model.id !== null
     )
   );
 }
 
 function modelDisplayName(model: TestModelConfiguration): string {
-  return model.custom_display_name || model.display_name || model.name;
+  return model.display_name || model.starter_display_name || model.name;
 }
-
-// ---------------------------------------------------------------------------
-// Helpers shared across both describe blocks
-// ---------------------------------------------------------------------------
 
 // Legacy self-hosted models are not rendered unless current, so the first
 // "Select Model" is always one of the selectable models.
@@ -129,10 +112,6 @@ async function stageNonCurrentSelfHostedModel(page: Page): Promise<void> {
   await expect(selectButton).toBeVisible({ timeout: 10000 });
   await selectButton.click();
 }
-
-// ---------------------------------------------------------------------------
-// Page helpers
-// ---------------------------------------------------------------------------
 
 async function navigateToIndexSettings(page: Page): Promise<void> {
   await page.goto(INDEX_SETTINGS_URL);
@@ -173,10 +152,6 @@ async function openConnectModal(
   ).toBeVisible({ timeout: 10000 });
 }
 
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
-
 test.describe("Index Settings Page @exclusive", () => {
   test.beforeEach(async ({ page }) => {
     await page.context().clearCookies();
@@ -187,7 +162,6 @@ test.describe("Index Settings Page @exclusive", () => {
     await navigateToIndexSettings(page);
     await expandModelPicker(page);
 
-    // Cloud-based and Self-hosted tabs
     await expect(page.getByRole("tab", { name: /cloud.based/i })).toBeVisible();
     await expect(page.getByRole("tab", { name: /self.hosted/i })).toBeVisible();
   });
@@ -219,7 +193,6 @@ test.describe("Index Settings Page @exclusive", () => {
     await openConnectModal(page, "Cohere");
     const modal = page.getByRole("dialog", { name: /set up cohere/i });
 
-    // Fill in a placeholder API key
     await modal.getByLabel(/api key/i).fill("co-placeholder-key");
     const connectButton = modal.getByRole("button", { name: /connect/i });
     await expect(connectButton).toBeEnabled({ timeout: 5000 });
@@ -273,7 +246,6 @@ test.describe("Index Settings Page @exclusive", () => {
   });
 
   test("edit modal pre-fills existing provider fields", async ({ page }) => {
-    // Seed a connected provider via the API
     await page.route(TEST_EMBEDDING_API, async (route) => {
       await route.fulfill({ status: 200, body: JSON.stringify({}) });
     });
@@ -298,11 +270,8 @@ test.describe("Index Settings Page @exclusive", () => {
     try {
       await navigateToIndexSettings(page);
       await expandModelPicker(page);
-      // "View All Models" defaults to Self-hosted — switch to Cloud-based where
-      // the edit button appears for configured providers.
       await switchToCloudTab(page);
 
-      // Edit button should be visible for the connected provider
       const editButton = page.getByRole("button", {
         name: /edit credentials/i,
       });
@@ -335,7 +304,6 @@ test.describe("Index Settings Page @exclusive", () => {
     await navigateToIndexSettings(page);
     await expandModelPicker(page);
 
-    // Switch to Self-hosted tab where models are always available (no connect required)
     await page.getByRole("tab", { name: /self.hosted/i }).click();
 
     // Click "Select Model" on the first available self-hosted model
@@ -362,7 +330,6 @@ test.describe("Index Settings Page @exclusive", () => {
     await navigateToIndexSettings(page);
 
     if (settings.model_name) {
-      // The current model name should appear somewhere on the page
       await expect(
         page.getByText(settings.model_name, { exact: false })
       ).toBeVisible({ timeout: 10000 });
@@ -395,7 +362,7 @@ test.describe("Index Settings: contextual LLM updates @exclusive", () => {
         ...baseModel,
         id: baseModel.id! + 3000000 + i,
         name: `scroll-test-model-${i}`,
-        custom_display_name: `Scroll test model ${i}`,
+        display_name: `Scroll test model ${i}`,
       })
     );
     const selected = longTail[longTail.length - 1]!;
@@ -456,7 +423,7 @@ test.describe("Index Settings: contextual LLM updates @exclusive", () => {
       ...currentContextualModel,
       id: currentContextualModel.id! + 1000000,
       name: "forward-only-test-model",
-      custom_display_name: "Forward-only test model",
+      display_name: "Forward-only test model",
     };
     const mockedLlmProviderResponse: TestLlmProviderResponse = {
       ...llmProviderResponse,
@@ -647,8 +614,8 @@ async function mockImageProcessing(
     ...baseModel,
     id: baseModel.id! + 2000000,
     name: "vision-test-model",
-    custom_display_name: "Vision test model",
-    is_visible: true,
+    display_name: "Vision test model",
+    is_enabled: true,
     supports_image_input: true,
   };
   const nextContextualModel: TestModelConfiguration | null =
@@ -658,7 +625,7 @@ async function mockImageProcessing(
           ...baseModel,
           id: baseModel.id! + 1000000,
           name: "forward-only-test-model",
-          custom_display_name: "Forward-only test model",
+          display_name: "Forward-only test model",
         };
   const firstProvider = llmProviderResponse.providers[0];
   // SAFETY: the admin provider listing always carries a numeric id per
@@ -690,7 +657,6 @@ async function mockImageProcessing(
   let servedSettings: TestSettings = {
     ...settings,
     image_extraction_and_analysis_enabled: options.imageOn,
-    image_analysis_max_size_mb: 20,
   };
   let servedSearchSettings: TestSearchSettings =
     options.contextualModelId === undefined
@@ -788,15 +754,13 @@ test.describe("Index Settings: image processing @exclusive", () => {
 
     await indexSettings.applyWithoutReindexButton.click();
     await expect.poll(() => mocks!.calls.length).toBe(2);
-    // The model lands first, then the toggle and size.
+    // The model lands first, then the toggle.
     expect(mocks!.calls).toEqual(["vision", "settings"]);
     expect(mocks!.visionBodies[0]?.model_name).toBe(mocks!.visionModel.name);
     expect(mocks!.settingsBodies[0]).toMatchObject({
       image_extraction_and_analysis_enabled: true,
-      image_analysis_max_size_mb: 20,
     });
 
-    // The form rebased onto the saved settings: clean banner, switch still on.
     await expect(indexSettings.applyWithoutReindexButton).not.toBeVisible();
     await expect(indexSettings.imageProcessingSwitch).toHaveAttribute(
       "aria-checked",
@@ -953,10 +917,6 @@ test.describe("Index Settings: image processing @exclusive", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Switchover strategy tests
-// ---------------------------------------------------------------------------
-
 test.describe("Index Settings: switchover strategies @exclusive", () => {
   test.beforeEach(async ({ page }) => {
     await page.context().clearCookies();
@@ -974,7 +934,6 @@ test.describe("Index Settings: switchover strategies @exclusive", () => {
     await expect(applyButton).toBeVisible({ timeout: 5000 });
     await expect(applyButton).toBeEnabled();
 
-    // Dropdown should show the REINDEX option as selected
     await expect(new IndexSettingsPage(page).strategySelect).toHaveValue(
       /re-index all connectors/i
     );
@@ -990,7 +949,6 @@ test.describe("Index Settings: switchover strategies @exclusive", () => {
 
     await page.getByRole("button", { name: "Revert" }).click();
 
-    // Banner actions should be gone once the form is clean
     await expect(
       page.getByRole("button", { name: "Apply & Re-index" })
     ).not.toBeVisible({ timeout: 5000 });
@@ -1029,7 +987,6 @@ test.describe("Index Settings: switchover strategies @exclusive", () => {
       await navigateToIndexSettings(page);
       await stageNonCurrentSelfHostedModel(page);
 
-      // Open the strategy dropdown and pick the target option
       await new IndexSettingsPage(page).strategySelect.click();
       await page.getByRole("option", { name: label }).click();
 
@@ -1066,6 +1023,46 @@ test.describe("Index Settings: vector quantization @exclusive", () => {
   test.beforeEach(async ({ page }) => {
     await page.context().clearCookies();
     await loginAs(page, "admin");
+  });
+
+  test("1-bit is disabled on an OpenSearch older than 3.6", async ({
+    page,
+  }) => {
+    await page.route(VECTOR_QUANTIZATION_SUPPORT_API, async (route) => {
+      await route.fulfill({
+        status: 200,
+        body: JSON.stringify({
+          opensearch_version: "3.3",
+          levels: [
+            {
+              vector_quantization: "none",
+              supported: true,
+              min_opensearch_version: null,
+            },
+            {
+              vector_quantization: "scalar_7_bit",
+              supported: true,
+              min_opensearch_version: "2.16",
+            },
+            {
+              vector_quantization: "scalar_1_bit",
+              supported: false,
+              min_opensearch_version: "3.6",
+            },
+          ],
+        }),
+      });
+    });
+
+    const indexSettings: IndexSettingsPage = new IndexSettingsPage(page);
+    await indexSettings.goto();
+    await indexSettings.expectVectorQuantizationOption("1-bit", {
+      disabled: true,
+      note: "Needs OpenSearch 3.6+",
+    });
+    await indexSettings.expectVectorQuantizationOption("7-bit", {
+      disabled: false,
+    });
   });
 
   test("a quantization change re-indexes with the chosen level", async ({
@@ -1179,6 +1176,7 @@ interface EmptyRegistryProviderCase {
   // Fills the credential fields unique to this provider via the page object
   // (the shared model-spec fields are filled by the test body).
   fillCredentials: (indexSettings: IndexSettingsPage) => Promise<void>;
+  reducedDimension?: number;
 }
 
 const EMPTY_REGISTRY_PROVIDERS: EmptyRegistryProviderCase[] = [
@@ -1202,6 +1200,18 @@ const EMPTY_REGISTRY_PROVIDERS: EmptyRegistryProviderCase[] = [
         deploymentName: "my-deployment",
       }),
   },
+  {
+    providerType: "openai_compatible",
+    displayName: "OpenAI-Compatible",
+    fillCredentials: async (indexSettings) => {
+      await indexSettings.fillLiteLLMCredentials({
+        apiBaseUrl: "http://localhost:8000/v1",
+        apiKey: "sk-test-key",
+      });
+      await indexSettings.fillReducedDimension(512);
+    },
+    reducedDimension: 512,
+  },
 ];
 
 test.describe("Index Settings: empty-registry providers @exclusive", () => {
@@ -1214,6 +1224,7 @@ test.describe("Index Settings: empty-registry providers @exclusive", () => {
     providerType,
     displayName,
     fillCredentials,
+    reducedDimension,
   } of EMPTY_REGISTRY_PROVIDERS) {
     test(`connecting ${displayName} stages its model and applies with provider_type="${providerType}"`, async ({
       page,
@@ -1275,6 +1286,7 @@ test.describe("Index Settings: empty-registry providers @exclusive", () => {
       // sent as provider_type=null (which the backend treats as self-hosted
       // and would ignore the credentials we just saved).
       expect(body.provider_type).toBe(providerType);
+      expect(body.reduced_dimension).toBe(reducedDimension ?? null);
     });
   }
 });
@@ -1283,8 +1295,7 @@ test.describe("Index Settings: empty-registry providers @exclusive", () => {
 // Bring-your-own model cards (ENG-4417)
 //
 // LiteLLM, Azure and Bifrost list no registry models. The picker must still
-// show the configured model as a card, and open the bring-your-own section
-// that holds it.
+// show the configured model as a card.
 // ---------------------------------------------------------------------------
 
 const BIFROST_MODEL = "openai/text-embedding-3-small";
@@ -1349,7 +1360,6 @@ test.describe("Index Settings: bring-your-own model cards @exclusive", () => {
     await indexSettings.submitProviderSetup();
 
     await indexSettings.expectModelStaged();
-    await indexSettings.expectBringYourOwnSectionOpen();
     await indexSettings.expectModelCardState(
       "bifrost",
       BIFROST_MODEL,
@@ -1360,9 +1370,7 @@ test.describe("Index Settings: bring-your-own model cards @exclusive", () => {
     );
   });
 
-  test("a current Bifrost model opens the bring-your-own section on its card", async ({
-    page,
-  }) => {
+  test("a current Bifrost model shows as its card", async ({ page }) => {
     const current = await getCurrentSearchSettings(page);
     await page.route(CURRENT_SEARCH_SETTINGS_API, async (route) => {
       await route.fulfill({
@@ -1404,7 +1412,6 @@ test.describe("Index Settings: bring-your-own model cards @exclusive", () => {
     await indexSettings.goto();
     await indexSettings.expandModelPicker();
 
-    await indexSettings.expectBringYourOwnSectionOpen();
     await indexSettings.expectModelCardState(
       "bifrost",
       BIFROST_MODEL,

@@ -180,7 +180,6 @@ class TestValidateAndResolveUrl:
         with pytest.raises(SSRFException, match="internal/private IP"):
             _validate_and_resolve_url("http://127.0.0.1:8080/metrics")
 
-        # Public IP with custom port should be allowed
         with patch("onyx.utils.url.socket.getaddrinfo") as mock_getaddrinfo:
             mock_getaddrinfo.return_value = [(2, 1, 6, "", ("93.184.216.34", 8080))]
             ip, hostname, port = _validate_and_resolve_url("http://example.com:8080/")
@@ -248,11 +247,9 @@ class TestSsrfSafeGet:
 
                 response = ssrf_safe_get("http://example.com/path")
 
-                # Verify the request was made to the IP, not the hostname
                 mock_get.assert_called_once()
                 call_args = mock_get.call_args
                 assert "93.184.216.34" in call_args[0][1]
-                # Verify Host header is set
                 assert call_args[1]["headers"]["Host"] == "example.com"
                 assert response == mock_response
 
@@ -279,6 +276,26 @@ class TestSsrfSafeGet:
                 adapter = session.mount.call_args[0][1]
                 assert adapter._hostname == "example.com"
                 assert response == mock_response
+
+    def test_response_url_is_the_url_after_redirects(self) -> None:
+        """The request goes to the IP address, but callers that resolve
+        relative URLs need the host name and the path of the last hop."""
+        redirect_response = MagicMock()
+        redirect_response.is_redirect = True
+        redirect_response.headers = {"Location": "/docs/openapi.json"}
+        final_response = MagicMock()
+        final_response.is_redirect = False
+
+        with (
+            patch("onyx.utils.url.socket.getaddrinfo") as mock_getaddrinfo,
+            patch("onyx.utils.url._NoRedirectSession.request") as mock_get,
+        ):
+            mock_getaddrinfo.return_value = [(2, 1, 6, "", ("93.184.216.34", 80))]
+            mock_get.side_effect = [redirect_response, final_response]
+            response = ssrf_safe_get("http://example.com/api/openapi.json")
+
+        assert mock_get.call_args[0][1] == "http://93.184.216.34/docs/openapi.json"
+        assert response.url == "http://example.com/docs/openapi.json"
 
     def test_passes_custom_headers(self) -> None:
         """Test that custom headers are passed through."""
@@ -326,7 +343,6 @@ class TestSsrfSafeGetAllowPrivateNetwork:
 
             response = ssrf_safe_get("http://192.168.1.1/", allow_private_network=True)
 
-            # Request goes out to the original URL, not pinned to an IP
             mock_get.assert_called_once()
             assert mock_get.call_args[0][1] == "http://192.168.1.1/"
             assert response == mock_response

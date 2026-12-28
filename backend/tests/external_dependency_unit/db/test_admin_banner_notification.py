@@ -133,7 +133,6 @@ def test_delete_clears_banner_and_notifications(
 
     assert get_admin_banner() is None
     assert _system_announcements(admin, db_session) == []
-    # A later read no longer re-creates it.
     ensure_system_announcement_notification(admin, db_session)
     assert _system_announcements(admin, db_session) == []
 

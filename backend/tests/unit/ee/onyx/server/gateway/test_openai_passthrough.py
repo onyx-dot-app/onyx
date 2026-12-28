@@ -64,19 +64,6 @@ def _real_openai_litellm_llm() -> LitellmLLM:
     )
 
 
-def _fake_httpx_module(client_factory: Any) -> MagicMock:
-    """A stand-in for the ``httpx`` module reference held by
-    openai_passthrough, preserving the real exception/Timeout classes so the
-    module's own exception handling still works."""
-    return MagicMock(
-        Client=client_factory,
-        Timeout=httpx.Timeout,
-        HTTPError=httpx.HTTPError,
-        TimeoutException=httpx.TimeoutException,
-        ConnectError=httpx.ConnectError,
-    )
-
-
 def test_is_openai_passthrough_eligible_true_for_openai_model() -> None:
     provider = _provider(1, "openai", [_model("gpt-6-luna")])
     with patch.object(openai_passthrough, "OPENAI_GATEWAY_PASSTHROUGH_ENABLED", True):
@@ -649,10 +636,8 @@ def _non_streaming_run(
     with (
         patch.object(
             openai_passthrough,
-            "httpx",
-            _fake_httpx_module(
-                MagicMock(return_value=_FakePostClient(upstream_response, exc))
-            ),
+            "SSRFGuardClient",
+            MagicMock(return_value=_FakePostClient(upstream_response, exc)),
         ),
         patch.object(
             openai_passthrough, "llm_from_provider", return_value=llm or _openai_llm()
@@ -663,7 +648,7 @@ def _non_streaming_run(
             request=_responses_request(stream=False),
             provider=provider,
             model_config=model_config,
-            flow=LLMFlow.CRAFT_LLM_GENERATION,
+            flow=LLMFlow.LLM_GATEWAY,
             user=MagicMock(id="user-1"),
         )
         assert isinstance(result, JSONResponse)
@@ -877,7 +862,7 @@ _STREAM_WORKER_KWARGS = {
     "url": "https://api.openai.com/v1/responses",
     "headers": {"Authorization": "Bearer k"},
     "body": {"model": "gpt-6-luna"},
-    "flow": LLMFlow.CRAFT_LLM_GENERATION,
+    "flow": LLMFlow.LLM_GATEWAY,
     "input_messages": [{"role": "user", "content": "hi"}],
     "tools": None,
     "model": "gpt-6-luna",
@@ -894,9 +879,7 @@ def _run_passthrough_stream(
     span_patch = llm_generation_span_patch or (lambda *a, **k: nullcontext())  # noqa: ARG005
     with (
         patch.object(
-            openai_passthrough,
-            "httpx",
-            _fake_httpx_module(MagicMock(return_value=fake_client)),
+            openai_passthrough, "SSRFGuardClient", MagicMock(return_value=fake_client)
         ),
         patch.object(openai_passthrough, "llm_generation_span", span_patch),
     ):
@@ -1159,7 +1142,7 @@ def test_gateway_responses_routes_to_passthrough_when_eligible() -> None:
         patch.object(
             gateway_api,
             "_authorize_gateway_request",
-            return_value=LLMFlow.CRAFT_LLM_GENERATION,
+            return_value=LLMFlow.LLM_GATEWAY,
         ),
         patch.object(gateway_api, "check_token_rate_limits"),
         patch.object(
@@ -1198,7 +1181,7 @@ def test_gateway_responses_uses_translation_path_when_not_eligible() -> None:
         patch.object(
             gateway_api,
             "_authorize_gateway_request",
-            return_value=LLMFlow.CRAFT_LLM_GENERATION,
+            return_value=LLMFlow.LLM_GATEWAY,
         ),
         patch.object(gateway_api, "check_token_rate_limits"),
         patch.object(

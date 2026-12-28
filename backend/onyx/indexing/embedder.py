@@ -71,7 +71,6 @@ class IndexingEmbedder(ABC):
             api_version=api_version,
             deployment_name=deployment_name,
             reduced_dimension=reduced_dimension,
-            # The below are globally set, this flow always uses the indexing one
             server_host=INDEXING_MODEL_SERVER_HOST,
             server_port=INDEXING_MODEL_SERVER_PORT,
             retrim_content=True,
@@ -162,7 +161,6 @@ class DefaultIndexingEmbedder(IndexingEmbedder):
             request_id=request_id,
         )
 
-        # Mapping embeddings to chunks
         embedded_chunks: list[IndexChunk] = []
         embedding_ind_start = 0
         for chunk in chunks:
@@ -252,7 +250,6 @@ def embed_chunks_with_failure_handling(
         # wait a couple seconds to let any rate limits or temporary issues resolve
         time.sleep(2)
 
-    # Try embedding each document's chunks individually
     chunks_by_doc: dict[str, list[DocAwareChunk]] = defaultdict(list)
     for chunk in chunks:
         chunks_by_doc[chunk.source_document.id].append(chunk)

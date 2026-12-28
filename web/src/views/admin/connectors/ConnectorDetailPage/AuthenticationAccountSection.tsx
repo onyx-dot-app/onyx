@@ -54,7 +54,7 @@ export default function AuthenticationAccountSection({
   const { credentials, remove, saveSharing, refresh } =
     useCredentialSetup(source);
   const checkReports = useCredentialCheckReports(source);
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [updating, setUpdating] = useState(false);
   const toggleDetails = () => setDetailsOpen((open) => !open);
@@ -100,7 +100,6 @@ export default function AuthenticationAccountSection({
         prominence="tertiary"
         rightIcon={SvgUserEdit}
         onClick={(event) => {
-          // The card's own click opens its details.
           event.stopPropagation();
           onEdit();
         }}
@@ -132,7 +131,7 @@ export default function AuthenticationAccountSection({
           </Modal.Content>
         </Modal>
       )}
-      <Content title={t("title")} sizePreset="main-content" variant="section" />
+      <Content font="main-content-emphasis" title={t("title")} />
       {credential !== null && isEditableSource(source) ? (
         <AuthenticationAccountCard
           credential={credential}
@@ -140,7 +139,6 @@ export default function AuthenticationAccountSection({
           sourceName={sourceName}
           selected={false}
           selectable
-          // The whole card opens and closes the details.
           onSelect={toggleDetails}
           onDeselect={toggleDetails}
           action={editAction}
@@ -156,7 +154,7 @@ export default function AuthenticationAccountSection({
             checkReports.reportFor(credential.id, connectorId) ??
             checkReports.reportFor(credential.id)
           }
-          groupsLocked={!businessTier}
+          groupsLocked={!enterpriseTier}
           onSaveAccount={(update) => saveSharing(credential.id, update)}
           onUpdateCredentials={
             onEdit === null ? undefined : () => setUpdating(true)
@@ -165,6 +163,7 @@ export default function AuthenticationAccountSection({
       ) : (
         <Card border="solid" rounding={4} padding={2}>
           <ContentAction
+            font="main-ui-action"
             icon={getSourceMetadata(source).icon}
             title={
               ccPair.credential.name ||
@@ -175,8 +174,6 @@ export default function AuthenticationAccountSection({
             description={tAccount("addedOn.label", {
               date: formatDateLog(ccPair.credential.time_created),
             })}
-            sizePreset="main-ui"
-            variant="section"
             padding={0}
             rightChildren={editAction ?? undefined}
           />

@@ -1,7 +1,3 @@
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface CardHeaderProps {
   /** Content rendered in the header slot — typically a {@link ContentAction} block. */
   children?: React.ReactNode;
@@ -13,10 +9,6 @@ interface CardHeaderProps {
    */
   bottomChildren?: React.ReactNode;
 }
-
-// ---------------------------------------------------------------------------
-// Card.Header
-// ---------------------------------------------------------------------------
 
 /**
  * A card header layout with a main content slot and a full-width
@@ -41,8 +33,7 @@ interface CardHeaderProps {
  *     icon={SvgGlobe}
  *     title="Google"
  *     description="Search engine"
- *     sizePreset="main-ui"
- *     variant="section"
+ *     font="main-ui-action"
  *     padding={2}
  *     rightChildren={<Button>Connect</Button>}
  *   />
@@ -62,14 +53,6 @@ function Header({ children, bottomChildren }: CardHeaderProps) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Card namespace
-// ---------------------------------------------------------------------------
-
 const Card = { Header };
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 export { Card, type CardHeaderProps };

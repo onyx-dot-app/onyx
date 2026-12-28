@@ -1,7 +1,7 @@
 import io
 from uuid import UUID
 
-import httpx
+import httpx2
 
 from onyx.connectors.edit_plan.models import EditPlanChoices
 from onyx.db.enums import AccessType
@@ -58,7 +58,7 @@ class ConnectorEditManager:
         cc_pair_id: int,
         proposal: ConnectorEditProposal,
         user_performing_action: DATestUser,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         return client.post(
             _edit_url(cc_pair_id, "plan"),
             json=proposal.model_dump(mode="json"),
@@ -80,7 +80,7 @@ class ConnectorEditManager:
     @staticmethod
     def get_plan_response(
         cc_pair_id: int, plan_id: UUID, user_performing_action: DATestUser
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         return client.get(
             _edit_url(cc_pair_id, f"plan/{plan_id}"),
             headers=user_performing_action.headers,
@@ -92,7 +92,7 @@ class ConnectorEditManager:
         plan_id: UUID,
         user_performing_action: DATestUser,
         choices: EditPlanChoices | None = None,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         body = (choices or EditPlanChoices()).model_dump(mode="json")
         body["plan_id"] = str(plan_id)
         return client.post(

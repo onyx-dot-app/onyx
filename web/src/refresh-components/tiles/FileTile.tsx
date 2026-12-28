@@ -1,17 +1,11 @@
 import type { FunctionComponent } from "react";
 import { useTranslations } from "next-intl";
-import { Button } from "@opal/components";
+import { Button, Text } from "@opal/components";
 import { cn, clickOnKeyDown } from "@opal/utils";
 import { SvgMaximize2, SvgTextLines, SvgX } from "@opal/icons";
 import type { IconProps } from "@opal/types";
 import { Hoverable } from "@opal/core";
 import { noProp } from "@/lib/utils";
-import Text from "../texts/Text";
-import Truncated from "../texts/Truncated";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 export type FileTileState = "default" | "processing" | "disabled";
 
@@ -23,10 +17,6 @@ interface FileTileProps {
   onOpen?: () => void;
   state?: FileTileState;
 }
-
-// ---------------------------------------------------------------------------
-// RemoveButton (internal)
-// ---------------------------------------------------------------------------
 
 interface RemoveButtonProps {
   onRemove: () => void;
@@ -53,7 +43,7 @@ function RemoveButton({ onRemove }: RemoveButtonProps) {
           className={cn(
             "h-4 w-4",
             "flex items-center justify-center",
-            "rounded-full bg-theme-primary-05 text-text-inverted-05",
+            "rounded-full bg-theme-primary-05 text-theme-primary-foreground",
             "pointer-events-auto"
           )}
         >
@@ -63,10 +53,6 @@ function RemoveButton({ onRemove }: RemoveButtonProps) {
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// FileTile
-// ---------------------------------------------------------------------------
 
 export default function FileTile({
   title,
@@ -82,18 +68,16 @@ export default function FileTile({
   const canOpen = !!onOpen && state !== "disabled";
 
   const tileClassName = cn(
-    "relative min-w-30 max-w-60 h-full",
+    // One size for every tile, so a row of tiles lines up.
+    "relative w-60 max-w-full h-full",
     "border rounded-12 p-1",
     "flex flex-row items-center",
     "transition-colors duration-150",
-    // Outer container bg + border per state
     isMuted
       ? "bg-background-neutral-02 border-border-01"
       : "bg-background-tint-00 border-border-01",
-    // Hover overrides (disabled gets none)
     state !== "disabled" && "hover:border-border-02",
     state === "default" && "hover:bg-background-tint-02",
-    // Clickable cursor when onOpen is provided and not disabled
     onOpen && state !== "disabled" && "cursor-pointer"
   );
 
@@ -119,39 +103,61 @@ export default function FileTile({
           {isMuted ? (
             <div className="flex flex-col min-w-0">
               {title && (
-                <Truncated
-                  secondaryAction
-                  text02
+                <div
                   className={cn(
-                    "truncate",
+                    "text-text-02",
                     state === "processing" && "hover:text-text-03"
                   )}
                 >
-                  {title}
-                </Truncated>
+                  <Text
+                    maxLines={1}
+                    overflowTooltip
+                    as="p"
+                    font="secondary-action"
+                    color="inherit"
+                  >
+                    {title}
+                  </Text>
+                </div>
               )}
               {description && (
-                <Text
-                  secondaryBody
-                  text02
+                <div
                   className={cn(
-                    "line-clamp-2",
+                    "text-text-02",
                     state === "processing" && "hover:text-text-03"
                   )}
                 >
-                  {description}
-                </Text>
+                  <Text
+                    font="secondary-body"
+                    color="inherit"
+                    maxLines={1}
+                    overflowTooltip
+                  >
+                    {description}
+                  </Text>
+                </div>
               )}
             </div>
           ) : (
             <div className="flex flex-col min-w-0">
               {title && (
-                <Truncated secondaryAction text04 className="truncate">
+                <Text
+                  maxLines={1}
+                  overflowTooltip
+                  as="p"
+                  font="secondary-action"
+                  color="text-04"
+                >
                   {title}
-                </Truncated>
+                </Text>
               )}
               {description && (
-                <Text secondaryBody text03 className="line-clamp-2">
+                <Text
+                  font="secondary-body"
+                  color="text-03"
+                  maxLines={1}
+                  overflowTooltip
+                >
                   {description}
                 </Text>
               )}

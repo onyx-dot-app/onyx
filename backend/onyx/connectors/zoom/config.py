@@ -38,7 +38,6 @@ class ZoomConnectorConfig(ZoomCredentialBinding, ConnectorConfig):
     ] = None
     include_meetings: Annotated[bool | None, _SESSION_TYPE] = None
     include_webinars: Annotated[bool | None, _SESSION_TYPE] = None
-    # Sets the access the connector computes for each recording.
     treat_link_access_as_public: Annotated[
         bool | None, FieldPolicy(FieldClass.BEHAVIOR)
     ] = None

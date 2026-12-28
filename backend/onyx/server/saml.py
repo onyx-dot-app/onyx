@@ -11,8 +11,7 @@ from pydantic import BaseModel
 from onyx.auth.schemas import UserCreate
 from onyx.auth.users import get_user_manager
 from onyx.configs.app_configs import WEB_DOMAIN
-from onyx.db.auth import get_user_db
-from onyx.db.engine.async_sql_engine import get_async_session_context_manager
+from onyx.db.auth import get_auth_session, get_user_db
 from onyx.db.models import User
 from onyx.utils.logger import setup_logger
 
@@ -47,15 +46,14 @@ async def upsert_saml_user(email: str) -> User:
     get_user_db_context = contextlib.asynccontextmanager(get_user_db)
     get_user_manager_context = contextlib.asynccontextmanager(get_user_manager)
 
-    async with get_async_session_context_manager() as session:
+    async with contextlib.asynccontextmanager(get_auth_session)() as session:
         async with get_user_db_context(session) as user_db:
             async with get_user_manager_context(user_db) as user_manager:
                 try:
                     user = await user_manager.get_by_email(email)
-                    # If user has a non-authenticated account type, treat as non-existent
                     if not user.account_type.is_web_login():
                         raise exceptions.UserNotExists()
-                    return user
+                    return await user_manager.claim_unverified_account(user)
                 except exceptions.UserNotExists:
                     logger.info("Creating user from SAML login")
 
@@ -75,7 +73,6 @@ async def upsert_saml_user(email: str) -> User:
                         secrets.choice(
                             "!@#$%^&*()-_=+[]{}|;:,.<>?"
                         ),  # at least one special
-                        # Fill remaining length with random chars (mix of all types)
                         "".join(
                             secrets.choice(
                                 string.ascii_letters
@@ -126,11 +123,11 @@ async def prepare_from_fastapi_request(request: Request) -> dict[str, Any]:
         "get_data": {},
     }
 
-    # Handle query parameters (for GET requests)
     if request.query_params:
         rv["get_data"] = dict(request.query_params)
 
-    # Handle form data (for POST requests)
+    # A SAMLResponse is only read from a POST body: the redirect binding is not
+    # permitted for responses, and a query string lands in access logs.
     if request.method == "POST":
         form_data = await request.form()
         if "SAMLResponse" in form_data:
@@ -139,12 +136,6 @@ async def prepare_from_fastapi_request(request: Request) -> dict[str, Any]:
         if "RelayState" in form_data:
             RelayState = form_data["RelayState"]
             rv["post_data"]["RelayState"] = RelayState
-    else:
-        # For GET requests, check if SAMLResponse is in query params
-        if "SAMLResponse" in request.query_params:
-            rv["get_data"]["SAMLResponse"] = request.query_params["SAMLResponse"]
-        if "RelayState" in request.query_params:
-            rv["get_data"]["RelayState"] = request.query_params["RelayState"]
 
     return rv
 

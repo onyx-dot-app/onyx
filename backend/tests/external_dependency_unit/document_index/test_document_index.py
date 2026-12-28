@@ -68,11 +68,6 @@ def _retrieve_chunks_with_expected_boost(
     )
 
 
-# ------------------------------------------------------------------------------
-# Fixtures
-# ------------------------------------------------------------------------------
-
-
 @pytest.fixture(scope="module")
 def opensearch_document_index(
     opensearch_index: OpenSearchDocumentIndex,  # noqa: ARG001 — ensures index exists
@@ -95,11 +90,6 @@ def document_index(
     yield opensearch_document_index
 
 
-# ------------------------------------------------------------------------------
-# Tests
-# ------------------------------------------------------------------------------
-
-
 class TestDocumentIndex:
     """
     Tests the DocumentIndex interface against a real OpenSearch.
@@ -114,15 +104,12 @@ class TestDocumentIndex:
         Tests that indexing a single new document returns one record with
         already_existed=False.
         """
-        # Precondition.
         doc_id = f"test_single_new_{uuid.uuid4().hex[:8]}"
         chunk = make_chunk(doc_id)
         metadata = make_indexing_metadata([doc_id], old_counts=[0], new_counts=[1])
 
-        # Under test.
         results = document_index.index(chunks=[chunk], indexing_metadata=metadata)
 
-        # Postcondition.
         assert len(results) == 1
         assert results[0].document_id == doc_id
         assert results[0].already_existed is False
@@ -136,7 +123,6 @@ class TestDocumentIndex:
         Tests that re-indexing a doc with previous chunks returns
         already_existed=True.
         """
-        # Precondition.
         doc_id = f"test_existing_{uuid.uuid4().hex[:8]}"
         chunk = make_chunk(doc_id)
 
@@ -146,20 +132,16 @@ class TestDocumentIndex:
         )
         document_index.index(chunks=[chunk], indexing_metadata=metadata_first)
 
-        # Allow OpenSearch refresh interval to settle.
         time.sleep(1)
 
-        # Re-index — old_chunk_cnt=1 signals the document already existed.
         metadata_second = make_indexing_metadata(
             [doc_id], old_counts=[1], new_counts=[1]
         )
 
-        # Under test.
         results = document_index.index(
             chunks=[chunk], indexing_metadata=metadata_second
         )
 
-        # Postcondition.
         assert len(results) == 1
         assert results[0].already_existed is True
 
@@ -172,7 +154,6 @@ class TestDocumentIndex:
         Tests that indexing multiple documents returns one record per unique
         document.
         """
-        # Precondition.
         doc1 = f"test_multi_1_{uuid.uuid4().hex[:8]}"
         doc2 = f"test_multi_2_{uuid.uuid4().hex[:8]}"
         chunks = [
@@ -184,10 +165,8 @@ class TestDocumentIndex:
             [doc1, doc2], old_counts=[0, 0], new_counts=[2, 1]
         )
 
-        # Under test.
         results = document_index.index(chunks=chunks, indexing_metadata=metadata)
 
-        # Postcondition.
         result_map = {r.document_id: r.already_existed for r in results}
         assert len(result_map) == 2
         assert result_map[doc1] is False
@@ -202,15 +181,12 @@ class TestDocumentIndex:
         Tests that multiple chunks from the same document produce only one
         DocumentInsertionRecord.
         """
-        # Precondition.
         doc_id = f"test_dedup_{uuid.uuid4().hex[:8]}"
         chunks = [make_chunk(doc_id, chunk_id=i) for i in range(5)]
         metadata = make_indexing_metadata([doc_id], old_counts=[0], new_counts=[5])
 
-        # Under test.
         results = document_index.index(chunks=chunks, indexing_metadata=metadata)
 
-        # Postcondition.
         assert len(results) == 1
         assert results[0].document_id == doc_id
 
@@ -223,21 +199,17 @@ class TestDocumentIndex:
         Tests that a batch with both new and existing documents returns the
         correct already_existed flag for each.
         """
-        # Precondition.
         existing_doc = f"test_mixed_exist_{uuid.uuid4().hex[:8]}"
         new_doc = f"test_mixed_new_{uuid.uuid4().hex[:8]}"
 
-        # Pre-index the existing document.
         pre_chunk = make_chunk(existing_doc)
         pre_metadata = make_indexing_metadata(
             [existing_doc], old_counts=[0], new_counts=[1]
         )
         document_index.index(chunks=[pre_chunk], indexing_metadata=pre_metadata)
 
-        # Allow OpenSearch refresh interval to settle.
         time.sleep(1)
 
-        # Now index a batch with the existing doc and a new doc.
         chunks = [
             make_chunk(existing_doc, chunk_id=0),
             make_chunk(new_doc, chunk_id=0),
@@ -246,14 +218,48 @@ class TestDocumentIndex:
             [existing_doc, new_doc], old_counts=[1, 0], new_counts=[1, 1]
         )
 
-        # Under test.
         results = document_index.index(chunks=chunks, indexing_metadata=metadata)
 
-        # Postcondition.
         result_map = {r.document_id: r.already_existed for r in results}
         assert len(result_map) == 2
         assert result_map[existing_doc] is True
         assert result_map[new_doc] is False
+
+    def test_delete_removes_chunks_written_just_before(
+        self,
+        opensearch_document_index: OpenSearchDocumentIndex,
+        tenant_context: None,  # noqa: ARG002
+    ) -> None:
+        """
+        Tests that a delete right after a write, before the index refreshes on
+        its own, still removes the new chunks.
+        """
+        doc_id = f"test_delete_unrefreshed_{uuid.uuid4().hex[:8]}"
+        chunks = [make_chunk(doc_id, chunk_id=0), make_chunk(doc_id, chunk_id=1)]
+        metadata = make_indexing_metadata([doc_id], old_counts=[0], new_counts=[2])
+        opensearch_document_index.index(chunks=chunks, indexing_metadata=metadata)
+
+        opensearch_document_index.delete(doc_id)
+
+        assert opensearch_document_index.get_documents_with_any_chunk([doc_id]) == set()
+
+    def test_delete_documents_removes_chunks_written_just_before(
+        self,
+        opensearch_document_index: OpenSearchDocumentIndex,
+        tenant_context: None,  # noqa: ARG002
+    ) -> None:
+        """
+        Tests that a batch delete right after a write, before the index
+        refreshes on its own, still removes the new chunks.
+        """
+        doc_id = f"test_delete_documents_unrefreshed_{uuid.uuid4().hex[:8]}"
+        chunks = [make_chunk(doc_id, chunk_id=0), make_chunk(doc_id, chunk_id=1)]
+        metadata = make_indexing_metadata([doc_id], old_counts=[0], new_counts=[2])
+        opensearch_document_index.index(chunks=chunks, indexing_metadata=metadata)
+
+        opensearch_document_index.delete_documents([doc_id])
+
+        assert opensearch_document_index.get_documents_with_any_chunk([doc_id]) == set()
 
     def test_index_accepts_generator(
         self,
@@ -263,7 +269,6 @@ class TestDocumentIndex:
         """
         Tests that index() accepts a generator (any iterable), not just a list.
         """
-        # Precondition.
         doc_id = f"test_gen_{uuid.uuid4().hex[:8]}"
         metadata = make_indexing_metadata([doc_id], old_counts=[0], new_counts=[3])
 
@@ -271,10 +276,8 @@ class TestDocumentIndex:
             for i in range(3):
                 yield make_chunk(doc_id, chunk_id=i)
 
-        # Under test.
         results = document_index.index(chunks=chunk_gen(), indexing_metadata=metadata)
 
-        # Postcondition.
         assert len(results) == 1
         assert results[0].document_id == doc_id
         assert results[0].already_existed is False
@@ -288,7 +291,6 @@ class TestDocumentIndex:
         verify_and_create_index_if_necessary is only called once given the same
         index name on multi-tenant cloud.
         """
-        # Precondition.
         with patch.object(
             OpenSearchDocumentIndex, "verify_and_create_index_if_necessary"
         ) as mock_verify_and_create_index_if_necessary:
@@ -306,7 +308,6 @@ class TestDocumentIndex:
             )
             assert mock_verify_and_create_index_if_necessary.call_count == 1
 
-            # Under test.
             _ = OpenSearchDocumentIndex(
                 tenant_state=tenant_state,
                 index_name=test_index_name,
@@ -314,7 +315,6 @@ class TestDocumentIndex:
                 vector_quantization=VectorQuantization.NONE,
             )
 
-            # Postcondition.
             assert mock_verify_and_create_index_if_necessary.call_count == 1
 
     def test_update_changes_boost_across_multiple_docs_in_single_request(
@@ -327,7 +327,6 @@ class TestDocumentIndex:
         (each with multiple chunks) updates the boost on every chunk of every
         doc.
         """
-        # Precondition.
         doc1 = f"test_update_boost_multi_1_{uuid.uuid4().hex[:8]}"
         doc2 = f"test_update_boost_multi_2_{uuid.uuid4().hex[:8]}"
         chunks = [
@@ -342,10 +341,8 @@ class TestDocumentIndex:
         )
         document_index.index(chunks=chunks, indexing_metadata=metadata)
 
-        # Allow OpenSearch refresh interval to settle.
         time.sleep(1)
 
-        # Under test.
         update_request = MetadataUpdateRequest(
             document_ids=[doc1, doc2],
             doc_id_to_chunk_cnt={doc1: 3, doc2: 2},
@@ -388,7 +385,6 @@ class TestDocumentIndex:
         Tests that multiple MetadataUpdateRequests in a single update() call
         each apply their own fields to their own documents.
         """
-        # Precondition.
         doc1 = f"test_update_indep_1_{uuid.uuid4().hex[:8]}"
         doc2 = f"test_update_indep_2_{uuid.uuid4().hex[:8]}"
         chunks = [
@@ -401,10 +397,8 @@ class TestDocumentIndex:
         )
         document_index.index(chunks=chunks, indexing_metadata=metadata)
 
-        # Allow OpenSearch refresh interval to settle.
         time.sleep(1)
 
-        # Under test - two separate requests, each updating a different doc.
         req1 = MetadataUpdateRequest(
             document_ids=[doc1],
             doc_id_to_chunk_cnt={doc1: 2},
@@ -454,7 +448,6 @@ class TestDocumentIndex:
         removes it from public results. The document stays visible to the
         users in its new ACL.
         """
-        # Precondition.
         doc_id = f"test_update_revoke_public_{uuid.uuid4().hex[:8]}"
         user_email = "revoke_public_user@example.com"
         chunks = [make_chunk(doc_id, chunk_id=0), make_chunk(doc_id, chunk_id=1)]
@@ -473,7 +466,6 @@ class TestDocumentIndex:
             filters=public_filters,
         )
 
-        # Under test.
         private_access = DocumentAccess.build(
             user_emails=[user_email],
             user_groups=[],
@@ -491,7 +483,6 @@ class TestDocumentIndex:
             ]
         )
 
-        # Postcondition.
         deadline = time.time() + 10.0
         public_retrieved: list[InferenceChunk] = []
         while time.time() < deadline:
@@ -522,26 +513,21 @@ class TestDocumentIndex:
         Tests that a MetadataUpdateRequest with no update fields specified is a
         no-op and the chunks remain retrievable with their original values.
         """
-        # Precondition.
         doc_id = f"test_update_noop_{uuid.uuid4().hex[:8]}"
         chunks = [make_chunk(doc_id, chunk_id=0), make_chunk(doc_id, chunk_id=1)]
         metadata = make_indexing_metadata([doc_id], old_counts=[0], new_counts=[2])
         document_index.index(chunks=chunks, indexing_metadata=metadata)
 
-        # Allow OpenSearch refresh interval to settle.
         time.sleep(1)
 
-        # Under test - no fields set.
         update_request = MetadataUpdateRequest(
             document_ids=[doc_id],
             doc_id_to_chunk_cnt={doc_id: 2},
         )
         document_index.update([update_request])
 
-        # Allow OpenSearch refresh interval to settle.
         time.sleep(1)
 
-        # Postcondition - chunks still retrievable with their default boost.
         filters = IndexFilters(
             access_control_list=[PUBLIC_DOC_PAT],
             tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
@@ -575,7 +561,6 @@ class TestDocumentIndex:
         metadata = make_indexing_metadata([real_doc], old_counts=[0], new_counts=[2])
         document_index.index(chunks=chunks, indexing_metadata=metadata)
 
-        # Allow OpenSearch refresh interval to settle.
         time.sleep(1)
 
         # Under test - phantom_doc has no entry in doc_id_to_chunk_cnt, so
@@ -587,8 +572,6 @@ class TestDocumentIndex:
         )
         document_index.update([update_request])
 
-        # Postcondition - the real doc is still updated despite the phantom
-        # doc being skipped.
         filters = IndexFilters(
             access_control_list=[PUBLIC_DOC_PAT],
             tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
@@ -625,7 +608,6 @@ class TestDocumentIndex:
         metadata = make_indexing_metadata([real_doc], old_counts=[0], new_counts=[2])
         document_index.index(chunks=chunks, indexing_metadata=metadata)
 
-        # Allow OpenSearch refresh interval to settle.
         time.sleep(1)
 
         # Under test - phantom_doc has a chunk count of 0. This must not
@@ -637,8 +619,6 @@ class TestDocumentIndex:
         )
         document_index.update([update_request])
 
-        # Postcondition - the real doc is still updated despite the phantom
-        # doc being skipped.
         filters = IndexFilters(
             access_control_list=[PUBLIC_DOC_PAT],
             tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
@@ -653,3 +633,72 @@ class TestDocumentIndex:
         assert len(retrieved) == 2
         for chunk in retrieved:
             assert chunk.boost == 6
+
+    def test_leading_chunks_retrieval_reads_each_documents_start_in_one_query(
+        self,
+        opensearch_document_index: OpenSearchDocumentIndex,
+        tenant_context: None,  # noqa: ARG002
+    ) -> None:
+        """
+        Tests that leading_chunks_retrieval returns chunks 0 to max_chunk_index
+        of every requested document, a long document cannot crowd out a short
+        one, and other documents stay out.
+        """
+        long_doc = f"test_leading_chunks_long_{uuid.uuid4().hex[:8]}"
+        short_doc = f"test_leading_chunks_short_{uuid.uuid4().hex[:8]}"
+        other_doc = f"test_leading_chunks_other_{uuid.uuid4().hex[:8]}"
+        chunks = [make_chunk(long_doc, chunk_id=i) for i in range(20)]
+        chunks += [make_chunk(short_doc, chunk_id=0), make_chunk(other_doc)]
+        metadata = make_indexing_metadata(
+            [long_doc, short_doc, other_doc],
+            old_counts=[0, 0, 0],
+            new_counts=[20, 1, 1],
+        )
+        opensearch_document_index.index(chunks=chunks, indexing_metadata=metadata)
+        # Make the new chunks searchable now instead of waiting for the refresh.
+        opensearch_document_index._client.refresh_index()
+        filters = IndexFilters(
+            access_control_list=None,
+            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+            attached_document_ids=[long_doc, short_doc],
+        )
+
+        retrieved = opensearch_document_index.leading_chunks_retrieval(
+            filters=filters, max_chunk_index=2
+        )
+
+        assert sorted((chunk.document_id, chunk.chunk_id) for chunk in retrieved) == [
+            (long_doc, 0),
+            (long_doc, 1),
+            (long_doc, 2),
+            (short_doc, 0),
+        ]
+
+    @pytest.mark.parametrize(
+        "filters",
+        [
+            IndexFilters(access_control_list=None),
+            IndexFilters(
+                access_control_list=None,
+                attached_document_ids=["a"],
+                hierarchy_node_ids=[7],
+            ),
+            IndexFilters(
+                access_control_list=None,
+                attached_document_ids=["a"],
+                document_set=["set"],
+            ),
+        ],
+        ids=["no_attached_ids", "with_hierarchy_nodes", "with_document_sets"],
+    )
+    def test_leading_chunks_retrieval_only_reads_attached_documents(
+        self,
+        document_index: DocumentIndex,
+        filters: IndexFilters,
+    ) -> None:
+        """
+        Tests that a call is refused when attached_document_ids is missing, or
+        when another knowledge filter would add documents outside the list.
+        """
+        with pytest.raises(ValueError):
+            document_index.leading_chunks_retrieval(filters=filters, max_chunk_index=2)

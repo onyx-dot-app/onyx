@@ -109,8 +109,6 @@ class CapabilityReportSnapshot(BaseModel):
     report: CredentialCapabilityReport | None
     # The per-check progress of the run in flight; None unless RUNNING.
     progress: StoredRunProgress | None = None
-    # How each two-step row shows: of ``progress`` while a run is in flight,
-    # else of ``report``.
     two_step_rows: list[TwoStepRow] = []
     time_updated: datetime
 
@@ -303,9 +301,6 @@ def trigger_capability_check(
             db_session, credential_id, request.connector_id
         )
         if standing is None:
-            # The blocking row vanished between the two statements: the
-            # credential (or the paired connector) was deleted concurrently and
-            # its report rows cascaded away.
             raise OnyxError(
                 OnyxErrorCode.CREDENTIAL_NOT_FOUND,
                 f"Credential {credential_id} or its paired connector was "
@@ -393,7 +388,6 @@ def list_capability_reports_for_source(
                 user=user,
                 access_level=CCPairAccessLevel.OPERATE,
                 source=source,
-                # Every pairing counts as visibility truth, whatever its mode.
                 processing_mode=None,
             )
         }
@@ -479,8 +473,6 @@ def check_credential_binding(
 
 
 class DraftCredentialBindingCheckRequest(CredentialBindingCheckRequest):
-    # A new account's values, and the id of its draft once the server saved
-    # one (see onyx/server/documents/draft_credentials.py).
     credential_id: int | None = None
     credential_json: dict[str, Any]
 
@@ -611,15 +603,9 @@ class DraftCheckRunRequest(DraftCheckActions):
     model_config = ConfigDict(extra="forbid")
 
     source: DocumentSource
-    # A saved credential or the user's draft, a new account's values, or a
-    # draft with its changed values (see
-    # onyx/server/documents/draft_credentials.py). The snapshot's
-    # credential_id names the draft that values were saved in.
     credential_id: int | None = None
     credential_json: dict[str, Any] | None = None
     access_type: AccessType | None = None
-    # Client-chosen id of one form session. A new run for the same key
-    # supersedes the earlier one.
     draft_key: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     form_state: dict[str, Any]
     # Cached results to ignore. The client sends FAILED when the admin asks to
@@ -709,7 +695,6 @@ def get_draft_check_run(
     run may read it, and only while they can still see its credential (their
     own draft included)."""
     snapshot = read_draft_run_for_user(run_id, user.id)
-    # GATE 2 again: the check messages come from the credential.
     if (
         snapshot is None
         or fetch_credential_by_id_for_user(

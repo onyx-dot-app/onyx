@@ -3,10 +3,6 @@ import { Slot } from "@radix-ui/react-slot";
 import { cn } from "@opal/utils";
 import { guardPortalClick } from "@opal/core/interactive/utils";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface InteractiveSimpleProps extends Omit<
   React.HTMLAttributes<HTMLElement>,
   "className" | "style" | "color"
@@ -33,10 +29,6 @@ interface InteractiveSimpleProps extends Omit<
    */
   disabled?: boolean;
 }
-
-// ---------------------------------------------------------------------------
-// InteractiveSimple
-// ---------------------------------------------------------------------------
 
 /**
  * Minimal interactive surface primitive.

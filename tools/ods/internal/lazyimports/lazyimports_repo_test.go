@@ -10,8 +10,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/gittest"
 )
 
-// newBackendRepo creates a git repository, writes files under its backend
-// directory, and makes the root the working directory.
 func newBackendRepo(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()

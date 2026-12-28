@@ -93,7 +93,6 @@ def test_full_coverage_yields_no_uncovered_units(
     gateway_class: type[SourceOperations],
 ) -> None:
     """Verifies a check suite exercising every unit satisfies the harness."""
-    # Precondition.
     checks = [
         _ScriptedCheck(
             CredentialCapability.INDEXING,
@@ -120,7 +119,6 @@ def test_missing_variant_is_reported(
     gateway_class: type[SourceOperations],
 ) -> None:
     """Verifies coverage is counted per variant, not per operation."""
-    # Precondition.
     checks = [
         _ScriptedCheck(
             CredentialCapability.INDEXING,
@@ -137,10 +135,8 @@ def test_missing_variant_is_reported(
         ),
     ]
 
-    # Under test.
     uncovered = compute_uncovered_units(gateway_class, checks)
 
-    # Postcondition.
     assert [(unit.operation, unit.variant, unit.capability) for unit in uncovered] == [
         ("list_channels", "private", CredentialCapability.INDEXING)
     ]
@@ -153,7 +149,6 @@ def test_coverage_is_attributed_per_capability_tag(
     Verifies an operation serving two capabilities needs a check of each: an
     INDEXING-only suite leaves the DOC_PERMISSION_SYNC tag uncovered.
     """
-    # Precondition.
     checks = [
         _ScriptedCheck(
             CredentialCapability.INDEXING,
@@ -166,10 +161,8 @@ def test_coverage_is_attributed_per_capability_tag(
         ),
     ]
 
-    # Under test.
     uncovered = compute_uncovered_units(gateway_class, checks)
 
-    # Postcondition.
     assert [(unit.operation, unit.capability) for unit in uncovered] == [
         ("fetch_history", CredentialCapability.DOC_PERMISSION_SYNC)
     ]
@@ -180,7 +173,6 @@ def test_raising_check_still_counts_its_calls(
 ) -> None:
     """Verifies calls recorded before a check fails on mock data still count."""
 
-    # Precondition.
     def failing_script(operations: Any) -> None:
         operations.list_channels(variant="public")
         operations.list_channels(variant="private")
@@ -196,7 +188,6 @@ def test_raising_check_still_counts_its_calls(
         ),
     ]
 
-    # Under test and postcondition.
     assert compute_uncovered_units(gateway_class, checks) == []
 
 
@@ -227,10 +218,8 @@ def test_mis_shaped_calls_do_not_count_as_coverage(
         ),
     ]
 
-    # Under test.
     uncovered = compute_uncovered_units(gateway_class, checks)
 
-    # Postcondition.
     assert [(unit.operation, unit.capability) for unit in uncovered] == [
         ("fetch_history", CredentialCapability.INDEXING)
     ]
@@ -246,7 +235,6 @@ def test_coverage_pipeline_sees_ee_perm_sync_checks(
     perm-sync-tagged units are coverable only by EE-registered checks, so a
     coverage run without EE resolution would report them uncovered.
     """
-    # Precondition.
     monkeypatch.setitem(
         registry._INDEXING_CHECKS_BY_SOURCE,
         gateway_class.source,
@@ -274,16 +262,13 @@ def test_coverage_pipeline_sees_ee_perm_sync_checks(
         ],
     )
 
-    # Under test.
     checks = get_capability_checks(gateway_class.source)
 
-    # Postcondition.
     assert compute_uncovered_units(gateway_class, checks) == []
 
 
 def test_fence_finder_flags_imports_outside_the_gateway(tmp_path: Path) -> None:
     """Verifies SDK imports are flagged everywhere except the gateway file."""
-    # Precondition.
     gateway_file = tmp_path / "source_operations.py"
     gateway_file.write_text("import slack_sdk\nfrom slack_sdk.web import WebClient\n")
     (tmp_path / "utils.py").write_text(
@@ -294,12 +279,10 @@ def test_fence_finder_flags_imports_outside_the_gateway(tmp_path: Path) -> None:
     (nested / "helpers.py").write_text("import slack_sdk.errors\n")
     (tmp_path / "clean.py").write_text("from . import utils\nimport requests\n")
 
-    # Under test.
     violations = find_import_fence_violations(
         [tmp_path], ("slack_sdk",), allowed_file=gateway_file
     )
 
-    # Postcondition.
     assert [
         (Path(violation.file).name, violation.line, violation.module)
         for violation in violations
@@ -316,7 +299,6 @@ def test_fence_exempts_the_exact_gateway_file_not_its_basename(
     Verifies a file merely sharing the gateway basename (in the EE tree or
     nested) is scanned like any other.
     """
-    # Precondition.
     oss_dir = tmp_path / "oss"
     ee_dir = tmp_path / "ee"
     oss_dir.mkdir()
@@ -325,12 +307,10 @@ def test_fence_exempts_the_exact_gateway_file_not_its_basename(
     gateway_file.write_text("import slack_sdk\n")
     (ee_dir / "source_operations.py").write_text("import slack_sdk\n")
 
-    # Under test.
     violations = find_import_fence_violations(
         [oss_dir, ee_dir], ("slack_sdk",), allowed_file=gateway_file
     )
 
-    # Postcondition.
     assert [
         (Path(violation.file).parent.name, violation.module) for violation in violations
     ] == [("ee", "slack_sdk")]
@@ -338,7 +318,6 @@ def test_fence_exempts_the_exact_gateway_file_not_its_basename(
 
 def test_fence_finder_ignores_missing_directories(tmp_path: Path) -> None:
     """Verifies sources without an EE perm-sync directory scan cleanly."""
-    # Under test and postcondition.
     assert (
         find_import_fence_violations(
             [Path("/nonexistent/for/sure")],

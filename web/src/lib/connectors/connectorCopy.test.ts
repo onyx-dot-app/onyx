@@ -18,7 +18,6 @@ function message(key: string): unknown {
     );
 }
 
-// Function-valued copy picks a key by the credential's kind.
 const CREDENTIALS: (CredentialValues | null)[] = [
   null,
   { credential_json: { google_tokens: "tokens" } },

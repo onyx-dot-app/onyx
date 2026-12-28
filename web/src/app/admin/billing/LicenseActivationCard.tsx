@@ -2,14 +2,13 @@
 
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Button, Card } from "@opal/components";
-import Text from "@/refresh-components/texts/Text";
+import { Button, Card, Text } from "@opal/components";
+import { richNodes } from "@opal/utils";
 import { InputSingleUpload } from "@opal/components";
-import { Section } from "@/layouts/general-layouts";
-import { InputVertical } from "@opal/layouts";
+import { InputVertical, Section } from "@opal/layouts";
 import { SvgXCircle, SvgCheckCircle, SvgXOctagon } from "@opal/icons";
 import { uploadLicense } from "@/lib/billing/svc";
-import { LicenseStatus } from "@/lib/billing/types";
+import { LicenseStatus, isLicenseExpired } from "@/lib/billing/types";
 import { formatDateShort } from "@/lib/dateUtils";
 import { useSettings } from "@/lib/settings/hooks";
 
@@ -40,13 +39,7 @@ export default function LicenseActivationCard({
   const [showInput, setShowInput] = useState(!license?.has_license);
 
   const hasLicense = license?.has_license;
-  const isDateExpired = license?.expires_at
-    ? new Date(license.expires_at) < new Date()
-    : false;
-  const isExpired =
-    license?.status === "expired" ||
-    license?.status === "gated_access" ||
-    isDateExpired;
+  const isExpired = isLicenseExpired(license);
   const expirationDate = license?.expires_at
     ? formatDateShort(license.expires_at, locale)
     : null;
@@ -87,7 +80,6 @@ export default function LicenseActivationCard({
 
   if (!isOpen) return null;
 
-  // License status view (when license exists and not editing)
   if (hasLicense && !showInput) {
     return (
       <Card border="solid" padding={4} rounding={4}>
@@ -113,17 +105,19 @@ export default function LicenseActivationCard({
                   className="stroke-status-success-05"
                 />
               )}
-              <Text secondaryBody text03>
+              <Text font="secondary-body" color="text-03">
                 {isExpired
                   ? t("license.expired.label")
-                  : t.rich("license.activeUntil.label", {
-                      date: expirationDate ?? "",
-                      value: (chunks) => (
-                        <Text secondaryBody text04>
-                          {chunks}
-                        </Text>
-                      ),
-                    })}
+                  : richNodes(
+                      t.rich("license.activeUntil.label", {
+                        date: expirationDate ?? "",
+                        value: (chunks) => (
+                          <Text font="secondary-body" color="text-04">
+                            {richNodes(chunks)}
+                          </Text>
+                        ),
+                      })
+                    )}
               </Text>
             </Section>
             <Section flexDirection="row" gap={2} height="auto" width="auto">
@@ -142,11 +136,9 @@ export default function LicenseActivationCard({
     );
   }
 
-  // License input form
   return (
     <Card border="solid" padding={0} rounding={4}>
       <Section alignItems="stretch" height="fit" gap={0}>
-        {/* Header */}
         <Section
           flexDirection="column"
           alignItems="stretch"
@@ -158,7 +150,7 @@ export default function LicenseActivationCard({
             justifyContent="between"
             alignItems="center"
           >
-            <Text headingH3>
+            <Text font="heading-section" color="text-05">
               {hasLicense
                 ? t("license.updateTitle.title")
                 : t("license.activateTitle.title")}
@@ -171,12 +163,11 @@ export default function LicenseActivationCard({
               {t("license.cancel.label")}
             </Button>
           </Section>
-          <Text secondaryBody text03>
+          <Text font="secondary-body" color="text-03">
             {t("license.description", { appName })}
           </Text>
         </Section>
 
-        {/* Content */}
         <div className="billing-content-area">
           <Section
             flexDirection="column"
@@ -186,7 +177,7 @@ export default function LicenseActivationCard({
           >
             {success && (
               <div className="billing-success-message">
-                <Text secondaryBody>
+                <Text font="secondary-body" color="text-05">
                   {hasLicense
                     ? t("license.updateSuccess.message")
                     : t("license.activateSuccess.message")}
@@ -220,20 +211,22 @@ export default function LicenseActivationCard({
                   <div className="billing-error-icon">
                     <SvgXCircle size={12} />
                   </div>
-                  <Text secondaryBody text04>
-                    {t.rich("license.error.text", {
-                      error,
-                      link: (chunks) => (
-                        <a
-                          href={BILLING_HELP_URL}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="billing-help-link"
-                        >
-                          {chunks}
-                        </a>
-                      ),
-                    })}
+                  <Text font="secondary-body" color="text-04">
+                    {richNodes(
+                      t.rich("license.error.text", {
+                        error,
+                        link: (chunks) => (
+                          <a
+                            href={BILLING_HELP_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="billing-help-link"
+                          >
+                            {chunks}
+                          </a>
+                        ),
+                      })
+                    )}
                   </Text>
                 </Section>
               )}
@@ -241,7 +234,6 @@ export default function LicenseActivationCard({
           </Section>
         </div>
 
-        {/* Footer */}
         <Section flexDirection="row" justifyContent="end" padding={4}>
           <Button
             disabled={isActivating || !licenseKey.trim() || success}

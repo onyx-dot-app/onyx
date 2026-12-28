@@ -3,6 +3,8 @@
  */
 
 import { ResolvedCitation } from "@/types/api-types";
+import type { ApprovalEntry } from "@/services/approvals";
+import type { QuestionEntry } from "@/services/questions";
 
 /**
  * Returns the bearer credential for a single request. Called before every
@@ -10,29 +12,32 @@ import { ResolvedCitation } from "@/types/api-types";
  */
 export type TokenProvider = () => string | Promise<string>;
 
+/**
+ * Returns extra request headers for a single request. Called before every
+ * backend call. The widget's own `Authorization` and `Content-Type` win over
+ * headers of the same name.
+ */
+export type HeadersProvider = () =>
+  | Record<string, string>
+  | Promise<Record<string, string>>;
+
 export interface WidgetConfig {
-  // Required
   backendUrl: string;
 
-  // Static credential. Omitted when the host supplies a `tokenProvider`.
   apiKey?: string;
 
-  // Optional - Assistant
   agentId?: number;
   agentName?: string;
   logo?: string;
 
-  // Optional - Customization
   primaryColor?: string;
   backgroundColor?: string;
   textColor?: string;
 
-  // Optional - Display
   mode?: "launcher" | "inline";
   // Inline mode: show the full chat panel before the first message.
   startExpanded?: boolean;
 
-  // Optional - Citations
   includeCitations?: boolean;
 }
 
@@ -50,4 +55,10 @@ export interface ChatMessage {
   timestamp: number;
   isStreaming?: boolean;
   citations?: ResolvedCitation[];
+  approvals?: ApprovalEntry[];
+  questions?: QuestionEntry[];
+  awaitingUser?: boolean;
+  feedback?: MessageFeedback;
 }
+
+export type MessageFeedback = "like" | "dislike";

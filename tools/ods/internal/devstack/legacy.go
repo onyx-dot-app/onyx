@@ -15,6 +15,16 @@ import (
 )
 
 func (s *Stack) LockInfrastructure(ctx context.Context, wait time.Duration) (func(), error) {
+	return s.lockInfrastructure(ctx, wait, true)
+}
+
+// LockInfrastructureForRead serializes readers with lifecycle operations
+// without transferring the project from a stopped checkout.
+func (s *Stack) LockInfrastructureForRead(ctx context.Context, wait time.Duration) (func(), error) {
+	return s.lockInfrastructure(ctx, wait, false)
+}
+
+func (s *Stack) lockInfrastructure(ctx context.Context, wait time.Duration, claim bool) (func(), error) {
 	if s.Registry == nil {
 		return nil, fmt.Errorf("no port registry")
 	}
@@ -37,7 +47,7 @@ func (s *Stack) LockInfrastructure(ctx context.Context, wait time.Duration) (fun
 			return nil, err
 		}
 	}
-	if err := s.claimProject(lock.StateDir); err != nil {
+	if err := s.checkProjectOwner(lock.StateDir, claim); err != nil {
 		release()
 		return nil, err
 	}
@@ -48,7 +58,7 @@ type projectOwner struct {
 	StateDir string `json:"state_dir"`
 }
 
-func (s *Stack) claimProject(dir string) error {
+func (s *Stack) checkProjectOwner(dir string, claim bool) error {
 	path := filepath.Join(dir, "owner.json")
 	data, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -87,6 +97,9 @@ func (s *Stack) claimProject(dir string) error {
 				return fmt.Errorf("project %s is owned by %s; stop that stack or select another --project", s.Project, st.Root)
 			}
 		}
+	}
+	if !claim {
+		return nil
 	}
 	data, err = json.Marshal(projectOwner{StateDir: s.StateDir})
 	if err != nil {

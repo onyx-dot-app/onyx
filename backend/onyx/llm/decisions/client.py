@@ -1,7 +1,6 @@
 import math
 from collections.abc import Callable
 
-import httpx
 from pydantic import JsonValue
 
 from onyx.llm.decisions.models import (
@@ -20,9 +19,11 @@ from onyx.llm.decisions.models import (
     SystemOneResponse,
     ZoomResponse,
 )
+from onyx.server.security.models import configured_server_ssrf_params
 from onyx.tracing.flows import LLMFlow
 from onyx.tracing.framework.traces import TraceContentMode
 from onyx.tracing.llm_utils import traced_llm_call
+from onyx.utils.url import SSRFGuardClient
 
 _ENDPOINTS = {
     DecisionProvider.TYPESAFE: ("https://api.typesafe.ai/v1", "systemone"),
@@ -141,6 +142,9 @@ def _validate_answers(
     return response
 
 
+DEFAULT_DECISION_TIMEOUT_S = 30.0
+
+
 class DecisionClient:
     def __init__(
         self,
@@ -148,13 +152,20 @@ class DecisionClient:
         model: str,
         api_key: str,
         api_base: str | None = None,
-        timeout: float = 30.0,
+        timeout: float = DEFAULT_DECISION_TIMEOUT_S,
         extra_headers: dict[str, str] | None = None,
         api_key_resolver: Callable[[], str] | None = None,
+        model_configuration_id: int | None = None,
+        on_usage: Callable[[DecisionUsage, str], None] | None = None,
     ) -> None:
         self.provider = provider
+        # Called with each successful call's usage and served model, e.g. to
+        # charge an Onyx-managed key's spending.
+        self._on_usage = on_usage
         self._api_key_resolver = api_key_resolver
         self.model = model
+        # The saved model configuration; admin cost overrides are keyed on it.
+        self.model_configuration_id = model_configuration_id
         base, path = _ENDPOINTS[provider]
         if provider == DecisionProvider.ZOOM_AI and api_base:
             raise ValueError("Zoom Decisions uses its fixed hosted endpoint")
@@ -188,8 +199,12 @@ class DecisionClient:
             model=self.model,
             provider=self.provider.value,
             input_messages=body,
+            model_configuration_id=self.model_configuration_id,
         ) as span:
-            with httpx.Client(timeout=self.timeout) as client:
+            with SSRFGuardClient(
+                configured_server_ssrf_params(allow_loopback=True),
+                timeout=self.timeout,
+            ) as client:
                 headers = dict(self._headers)
                 if self._api_key_resolver:
                     headers["Authorization"] = f"Bearer {self._api_key_resolver()}"
@@ -219,4 +234,6 @@ class DecisionClient:
             if response.usage:
                 span.span_data.usage = response.usage.model_dump()
             span.span_data.routed_model = response.model
+            if response.usage and self._on_usage:
+                self._on_usage(response.usage, response.model)
             return response

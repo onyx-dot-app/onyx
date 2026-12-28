@@ -99,7 +99,6 @@ export function useMultiDropdownField(
     add,
     remove,
     onSelectOption,
-    // A touched field with a Formik error: the chrome shows the error variant.
     isError: meta.touched && meta.error !== undefined,
   };
 }

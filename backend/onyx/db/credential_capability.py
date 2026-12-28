@@ -33,6 +33,7 @@ from sqlalchemy import (
     or_,
     select,
     text,
+    tuple_,
     update,
 )
 from sqlalchemy.dialects.postgresql import insert
@@ -45,9 +46,12 @@ from onyx.db.enums import (
     CapabilityCheckTrigger,
     CapabilityReportRunStatus,
 )
-from onyx.db.models import CapabilityCheckRun, CredentialCapabilityReportRow
+from onyx.db.models import (
+    CapabilityCheckRun,
+    Connector,
+    CredentialCapabilityReportRow,
+)
 
-# What the sweep records on a run it retired.
 STALE_RUN_ERROR = "The run did not finish before its time ran out."
 
 # A stored report is granular when any check result came from a named check;
@@ -60,7 +64,6 @@ _STORED_REPORT_IS_NOT_GRANULAR: ColumnElement[bool] = or_(
     ),
 )
 
-# A RUNNING mark past its deadline is a dead run. NULL is a pre-migration mark.
 _RUN_DEADLINE_PASSED: ColumnElement[bool] = or_(
     CredentialCapabilityReportRow.run_deadline_at.is_(None),
     CredentialCapabilityReportRow.run_deadline_at <= func.statement_timestamp(),
@@ -179,10 +182,11 @@ def _completed_values(
     # A connector-scoped report always ran against a config, a credential-time
     # one never did; enforcing the pairing keeps an omitted hash from silently
     # erasing the staleness signal. ``connector_id`` is taken only for this.
-    assert (connector_id is None) == (connector_config_hash is None), (
-        "Connector-scoped reports must carry a config hash; credential-scoped "
-        "reports must not."
-    )
+    if (connector_id is None) != (connector_config_hash is None):
+        raise ValueError(
+            "Connector-scoped reports must carry a config hash; credential-scoped "
+            "reports must not."
+        )
     return {
         "source": source,
         "trigger": trigger,
@@ -247,7 +251,6 @@ def upsert_completed_capability_report(
         .values(**stamped)
         .returning(CredentialCapabilityReportRow)
     )
-    # ``populate_existing``: see ``_upsert_row``.
     row = db_session.scalars(
         stmt, execution_options={"populate_existing": True}
     ).one_or_none()
@@ -295,7 +298,6 @@ def upsert_completed_capability_report_unless_granular(
             **_completed_values(
                 connector_id, source, trigger, report, connector_config_hash
             ),
-            # No run attempt owns a recorder write.
             "run_id": None,
         },
         # The "unless": evaluated by Postgres inside the upsert, not here.
@@ -337,7 +339,6 @@ def mark_capability_report_running(
     if active_within is not None:
         replaceable.extend(
             [
-                # Defensive: no writer leaves RUNNING with a NULL start.
                 CredentialCapabilityReportRow.run_started_at.is_(None),
                 CredentialCapabilityReportRow.run_started_at
                 < func.statement_timestamp() - active_within,
@@ -351,8 +352,6 @@ def mark_capability_report_running(
             "source": source,
             "trigger": trigger,
             "run_status": CapabilityReportRunStatus.RUNNING,
-            # Statement time, not ``now()``: the run starts now, not when the
-            # caller's transaction began.
             "run_started_at": func.statement_timestamp(),
             "run_deadline_at": func.statement_timestamp() + lease,
             "run_id": uuid4(),
@@ -466,7 +465,6 @@ def mark_capability_run_failed(
         .where(*where)
         .values(
             run_status=CapabilityReportRunStatus.FAILED_TO_RUN,
-            # Model ``onupdate`` does not apply to bulk updates.
             time_updated=func.statement_timestamp(),
         )
     )
@@ -518,7 +516,6 @@ def mark_stale_capability_runs_failed(
         )
         .values(
             run_status=CapabilityReportRunStatus.FAILED_TO_RUN,
-            # Model ``onupdate`` does not apply to bulk updates.
             time_updated=func.statement_timestamp(),
         )
         .returning(CredentialCapabilityReportRow.run_id)
@@ -559,6 +556,43 @@ def get_capability_report_row(
     else:
         stmt = stmt.where(CredentialCapabilityReportRow.connector_id == connector_id)
     return db_session.scalars(stmt).one_or_none()
+
+
+def get_capability_report_rows_by_pair_keys(
+    db_session: Session,
+    keys: list[tuple[int, int]],
+) -> dict[tuple[int, int], CredentialCapabilityReportRow]:
+    """Returns connector-scoped report rows keyed by ``(credential_id, connector_id)``."""
+    if not keys:
+        return {}
+    rows = db_session.scalars(
+        select(CredentialCapabilityReportRow).where(
+            tuple_(
+                CredentialCapabilityReportRow.credential_id,
+                CredentialCapabilityReportRow.connector_id,
+            ).in_(keys)
+        )
+    ).all()
+    return {
+        (row.credential_id, row.connector_id): row
+        for row in rows
+        if row.connector_id is not None
+    }
+
+
+def get_connector_configs_by_ids(
+    db_session: Session,
+    connector_ids: list[int],
+) -> dict[int, dict[str, Any]]:
+    """Returns ``connector_specific_config`` per connector ID in one query."""
+    if not connector_ids:
+        return {}
+    rows = db_session.execute(
+        select(Connector.id, Connector.connector_specific_config).where(
+            Connector.id.in_(connector_ids)
+        )
+    )
+    return dict(rows.tuples().all())
 
 
 def get_capability_report_rows_for_source(

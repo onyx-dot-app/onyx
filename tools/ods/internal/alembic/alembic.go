@@ -85,10 +85,13 @@ func Run(target devstack.Target, args []string, schema Schema) error {
 	}
 	env := devstack.MergeEnv(fileEnv, os.Environ())
 	config := postgres.NewConfigFromEnvironment(append(fileEnv, os.Environ()...))
+	if database := target.Data["POSTGRES_DB"]; database != "" {
+		config.Database = database
+	}
 	explicitHost := os.Getenv("POSTGRES_HOST") != ""
 	fileNetwork := !target.Managed && !postgres.IsLoopbackHost(config.Host)
 	if !explicitHost && !fileNetwork {
-		container, err := docker.FindPostgresContainer(target.Project)
+		container, err := docker.FindPostgresContainer(target.ContainerProject())
 		if err != nil {
 			return err
 		}
@@ -147,7 +150,7 @@ func runViaDockerExec(target devstack.Target, args []string, schema Schema, conf
 	}
 	log.Infof("Running alembic for project %s in container %s", target.Project, container)
 	dockerArgs := []string{"exec", "-i",
-		"-e", "POSTGRES_HOST=" + docker.ContainerName(docker.NormalizeProjectName(target.Project), "relational_db"),
+		"-e", "POSTGRES_HOST=" + docker.ContainerName(docker.NormalizeProjectName(target.ContainerProject()), "relational_db"),
 		"-e", "POSTGRES_PORT=5432",
 		"-e", "POSTGRES_USER=" + config.User,
 		"-e", "POSTGRES_PASSWORD",

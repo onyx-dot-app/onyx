@@ -125,7 +125,7 @@ def test_failure_before_url_is_built_still_carries_the_url() -> None:
 def test_failure_before_url_can_be_built_falls_back_to_page_id() -> None:
     """When even the URL cannot be built, the id falls back to the page id.
 
-    batched_doc_ids in connector_runner.py drops failures with a falsy
+    Pruning (celery_utils.py) drops failures with a falsy
     document_id, so an empty id would make the failure disappear.
     """
     connector = _make_connector()

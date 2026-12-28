@@ -5,17 +5,14 @@ import type { TextColor, TextFont } from "@onyx-ai/shared/contracts";
 import type { RichNodes, RichStr, WithoutStyles } from "@opal/types";
 import { cn, isRichNodes } from "@opal/utils";
 import { resolveStr } from "@opal/components/text/InlineMarkdown";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import { TooltipText } from "@opal/components/text/TooltipText";
 
 /**
  * Tags that establish a block box, so `text-align` has something to align
  * within. `span` is deliberately absent: it is inline, and aligning an inline
  * element is the parent's job, not its own.
  */
-type BlockTag = "p" | "li" | "h1" | "h2" | "h3";
+type BlockTag = "p" | "div" | "li" | "h1" | "h2" | "h3";
 
 interface TextBaseProps extends WithoutStyles<
   Omit<HTMLAttributes<HTMLElement>, "color" | "children">
@@ -50,8 +47,18 @@ interface TextBaseProps extends WithoutStyles<
     | "break-all"
     | "break-keep";
 
-  /** Truncate text to N lines with ellipsis. `1` uses simple truncation; `2+` uses `-webkit-line-clamp`. */
+  /**
+   * Truncate text to N lines with ellipsis. `1` uses simple truncation; `2+`
+   * uses `-webkit-line-clamp`. It only clamps: add `overflowTooltip` to show
+   * the cut text on hover.
+   */
   maxLines?: number;
+
+  /**
+   * A tooltip on every hover. It replaces the `overflowTooltip`, so a cut text
+   * shows only this.
+   */
+  tooltip?: string | RichStr;
 
   /**
    * Strike the text through. This is a presentational state (e.g. an option
@@ -74,38 +81,49 @@ interface TextBaseProps extends WithoutStyles<
 }
 
 /**
+ * With `maxLines`, the full text shows in a tooltip on hover while the clamp
+ * cuts it; text that fits gets none. The text fills the tooltip, so it must be
+ * string-derivable.
+ */
+type TextOverflowTooltipProps =
+  | { overflowTooltip?: false }
+  | { overflowTooltip: boolean; children?: string | RichStr };
+
+/**
  * `textPosition` is only offered on a tag that makes a block box. On an inline
  * `span` the property has nothing to align against — `text-align` positions a
  * block's inline content, not the element itself — so allowing it there would
  * be a prop that silently does nothing.
  */
-type TextProps =
-  | (TextBaseProps & {
-      /** HTML tag to render. Default: `"span"`. */
-      as?: "span";
-      textPosition?: never;
-    })
-  | (TextBaseProps & {
-      /** HTML tag to render. */
-      as: BlockTag;
+type TextProps = TextOverflowTooltipProps &
+  (
+    | (TextBaseProps & {
+        /** HTML tag to render. Default: `"span"`. */
+        as?: "span";
+        textPosition?: never;
+      })
+    | (TextBaseProps & {
+        /** HTML tag to render. */
+        as: BlockTag;
 
-      /**
-       * How the text sits within this element's box. Logical values, so they
-       * follow the reading direction rather than the screen: `"text-start"` is
-       * left in an LTR locale and right in an RTL one.
-       */
-      textPosition?: "text-start" | "text-center" | "text-end" | "text-justify";
-    });
-
-// ---------------------------------------------------------------------------
-// Config
-// ---------------------------------------------------------------------------
+        /**
+         * How the text sits within this element's box. Logical values, so they
+         * follow the reading direction rather than the screen: `"text-start"` is
+         * left in an LTR locale and right in an RTL one.
+         */
+        textPosition?:
+          | "text-start"
+          | "text-center"
+          | "text-end"
+          | "text-justify";
+      })
+  );
 
 const FONT_CONFIG: Record<TextFont, string> = {
-  "heading-h1": "font-heading-h1",
-  "heading-h2": "font-heading-h2",
-  "heading-h3": "font-heading-h3",
-  "heading-h3-muted": "font-heading-h3-muted",
+  "heading-hero": "font-heading-hero",
+  "heading-headline": "font-heading-headline",
+  "heading-section": "font-heading-section",
+  "heading-section-muted": "font-heading-section-muted",
   "main-content-body": "font-main-content-body",
   "main-content-muted": "font-main-content-muted",
   "main-content-emphasis": "font-main-content-emphasis",
@@ -117,7 +135,6 @@ const FONT_CONFIG: Record<TextFont, string> = {
   "secondary-body": "font-secondary-body",
   "secondary-action": "font-secondary-action",
   "secondary-mono": "font-secondary-mono",
-  "secondary-mono-label": "font-secondary-mono-label",
   "figure-small-label": "font-figure-small-label",
   "figure-small-value": "font-figure-small-value",
   "figure-keystroke": "font-figure-keystroke",
@@ -150,11 +167,20 @@ const COLOR_CONFIG: Record<TextColor, string | null> = {
   "theme-amber-05": "text-theme-amber-05",
 };
 
-// ---------------------------------------------------------------------------
-// Text
-// ---------------------------------------------------------------------------
+/**
+ * Text in a font and colour. With `tooltip` or `overflowTooltip` it renders
+ * through `TooltipText`, which measures and owns the one tooltip; plain text
+ * stays hook-free.
+ */
+function Text(props: TextProps) {
+  if (props.tooltip !== undefined || props.overflowTooltip) {
+    return <TooltipText {...props} />;
+  }
+  return <TextElement {...props} />;
+}
 
-function Text({
+/** The text element alone: no tooltip, no hooks. */
+function TextElement({
   font = "main-ui-body",
   color = "text-04",
   as: Tag = "span",
@@ -163,6 +189,8 @@ function Text({
   maxLines,
   strikethrough,
   children,
+  tooltip: _tooltip,
+  overflowTooltip: _overflowTooltip,
   ...rest
 }: TextProps) {
   const resolvedClassName = cn(
@@ -173,8 +201,6 @@ function Text({
     textPosition,
     maxLines === 1 && "truncate",
     maxLines && maxLines > 1 && "overflow-hidden",
-    // A thickness relative to the font size: the font's default line is
-    // about 1px at every size and looks weak on heavier titles.
     strikethrough && "line-through decoration-[0.125em]"
   );
 
@@ -195,6 +221,12 @@ function Text({
   );
 }
 
-export { Text, type TextProps };
+export {
+  Text,
+  TextElement,
+  FONT_CONFIG as TEXT_FONT_CLASSES,
+  COLOR_CONFIG as TEXT_COLOR_CLASSES,
+  type TextProps,
+};
 // Re-export the shared unions so existing `@opal/components` consumers are unchanged.
 export type { TextFont, TextColor };

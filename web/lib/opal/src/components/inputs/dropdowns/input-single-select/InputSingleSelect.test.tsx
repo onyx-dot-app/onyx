@@ -4,13 +4,11 @@ import "@testing-library/jest-dom";
 import userEvent from "@testing-library/user-event";
 import { InputSingleSelect } from "./components";
 
-// Mock createPortal for dropdown rendering
 jest.mock("react-dom", () => ({
   ...jest.requireActual("react-dom"),
   createPortal: (node: React.ReactNode) => node,
 }));
 
-// Mock scrollIntoView which is not available in jsdom
 Element.prototype.scrollIntoView = jest.fn();
 
 const mockOptions = [
@@ -29,6 +27,42 @@ function setupUser() {
 }
 
 describe("InputSingleSelect", () => {
+  it("shows an option's info at the end of its row", async () => {
+    const user = setupUser();
+    render(
+      <InputSingleSelect
+        placeholder="Model"
+        value=""
+        options={[
+          { value: "apple", title: "Apple", info: "Limit set" },
+          { value: "banana", title: "Banana" },
+        ]}
+      />
+    );
+    await user.click(screen.getByRole("combobox", { name: "Model" }));
+    const [apple, banana] = screen.getAllByRole("option");
+    expect(apple).toHaveTextContent("Limit set");
+    expect(banana).not.toHaveTextContent("Limit set");
+  });
+
+  it("aria-label names the trigger and the list instead of the placeholder", async () => {
+    const user = setupUser();
+    render(
+      <InputSingleSelect
+        placeholder="Select an option"
+        aria-label="Default App Mode"
+        value=""
+        options={mockOptions}
+      />
+    );
+    await user.click(
+      screen.getByRole("combobox", { name: "Default App Mode" })
+    );
+    expect(
+      screen.getByRole("listbox", { name: "Default App Mode" })
+    ).toBeVisible();
+  });
+
   describe("Search and foldable dividers", () => {
     const providerOptions = [
       {
@@ -36,7 +70,7 @@ describe("InputSingleSelect", () => {
         foldable: true,
         options: [
           { value: "gpt-6-sol", title: "GPT-6 Sol" },
-          { value: "gpt-4.1", title: "GPT-4.1" },
+          { value: "gpt-6-luna", title: "GPT-6 Luna" },
         ],
       },
       {
@@ -57,7 +91,7 @@ describe("InputSingleSelect", () => {
         />
       );
       await user.click(screen.getByRole("combobox", { name: "Model" }));
-      const search = screen.getByRole("textbox", { name: "Search" });
+      const search = screen.getByRole("searchbox", { name: "Search" });
       expect(search).toHaveFocus();
       expect(screen.getAllByRole("option")).toHaveLength(3);
 
@@ -166,14 +200,13 @@ describe("InputSingleSelect", () => {
         />
       );
       await user.click(screen.getByRole("combobox", { name: "Model" }));
-      const searchField = screen.getByRole("textbox", { name: "Search" });
+      const searchField = screen.getByRole("searchbox", { name: "Search" });
       await user.type(searchField, "a");
       expect(
         screen
           .queryAllByRole("option")
           .filter((o) => o.getAttribute("data-interaction") === "hover")
       ).toHaveLength(0);
-      // Shift+Tab from nothing highlighted enters at the last visible row.
       await user.keyboard("{Shift>}{Tab}{/Shift}");
       expect(screen.getByRole("option", { name: /Banana/ })).toHaveAttribute(
         "data-interaction",
@@ -286,7 +319,10 @@ describe("InputSingleSelect", () => {
         />
       );
       await user.click(screen.getByRole("combobox", { name: "Model" }));
-      await user.type(screen.getByRole("textbox", { name: "Search" }), "open");
+      await user.type(
+        screen.getByRole("searchbox", { name: "Search" }),
+        "open"
+      );
       expect(screen.getAllByRole("option")).toHaveLength(2);
       expect(screen.queryByText("Anthropic")).not.toBeInTheDocument();
     });
@@ -302,7 +338,7 @@ describe("InputSingleSelect", () => {
         />
       );
       await user.click(screen.getByRole("combobox", { name: "Model" }));
-      await user.type(screen.getByRole("textbox", { name: "Search" }), "gpt");
+      await user.type(screen.getByRole("searchbox", { name: "Search" }), "gpt");
       expect(screen.getAllByRole("option")).toHaveLength(2);
       await user.click(screen.getByText("OpenAI"));
       expect(screen.queryAllByRole("option")).toHaveLength(0);
@@ -322,7 +358,7 @@ describe("InputSingleSelect", () => {
       await user.click(screen.getByRole("combobox", { name: "Model" }));
       expect(screen.queryAllByRole("option")).toHaveLength(0);
       await user.type(
-        screen.getByRole("textbox", { name: "Search" }),
+        screen.getByRole("searchbox", { name: "Search" }),
         "claude"
       );
       expect(screen.getAllByRole("option")).toHaveLength(1);
@@ -582,8 +618,6 @@ describe("InputSingleSelect", () => {
   });
 
   describe("Inside a wrapping label", () => {
-    // A <label> forwards a click on anything but the input to the input,
-    // as InputHorizontal's `withLabel` wraps a row.
     function renderLabelled() {
       render(
         <label htmlFor="fruit">

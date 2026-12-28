@@ -158,7 +158,6 @@ func TestUserAgentIsVersioned(t *testing.T) {
 }
 
 func TestAPIErrorMessageShape(t *testing.T) {
-	// The ValueError handler answers {"message": ...} with no detail field.
 	c, _ := newTestServer(t, http.StatusBadRequest, `{"message": "Credential is tied to a connector"}`)
 	err := c.DeleteCredential(context.Background(), 12)
 	apiErr, ok := err.(*APIError)
@@ -171,7 +170,6 @@ func TestAPIErrorMessageShape(t *testing.T) {
 }
 
 func TestAPIErrorValidationShape(t *testing.T) {
-	// 422s answer {"status_code", "message", "data"}.
 	c, _ := newTestServer(t, http.StatusUnprocessableEntity,
 		`{"status_code": 422, "message": "1 validation error for ConnectorUpdateRequest", "data": null}`)
 	err := c.DeleteCredential(context.Background(), 12)

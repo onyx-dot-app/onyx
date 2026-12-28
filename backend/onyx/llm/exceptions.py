@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 
 from onyx.configs.app_configs import LITELLM_CUSTOM_ERROR_MESSAGE_MAPPINGS
 from onyx.llm.model_capabilities import get_max_input_tokens
-from onyx.llm.models import LLMErrorInfo
+from onyx.llm.models import LLMErrorInfo, ToolChoiceOptions
 from onyx.utils.logger import setup_logger
 from onyx.utils.redaction import scrub_sensitive_values
 
@@ -20,11 +20,52 @@ class ClassifiedLLMError(RuntimeError):
         client_error_msg: str,
         error_code: str,
         is_retryable: bool,
+        tool_choice: ToolChoiceOptions | None = None,
+        finish_reason: str | None = None,
     ) -> None:
         super().__init__(client_error_msg)
         self.client_error_msg = client_error_msg
         self.error_code = error_code
         self.is_retryable = is_retryable
+        self.tool_choice = tool_choice
+        self.finish_reason = finish_reason
+
+
+class LLMImageInputError(ClassifiedLLMError):
+    """The provider rejected the request because the model does not take
+    image input, although Onyx sent it images."""
+
+
+# Parts of the provider errors that say the model does not take image input,
+# e.g. OpenRouter's 404 "No endpoints found that support image input",
+# OpenAI's 400 "image_url is only supported by certain models", and Bedrock's
+# 400 "This model doesn't support the image content block that you provided"
+# (a text-only model) and "...doesn't support the image field for user
+# messages" (Mistral Pixtral with an image in a tool result). A streamed
+# Bedrock error quotes the body as bytes, which escapes the apostrophe, so the
+# Bedrock parts start after it.
+_IMAGE_INPUT_REJECTIONS = (
+    "support image input",
+    "image input is not supported",
+    "image_url is only supported",
+    "input_image is not supported",
+    "does not support image",
+    "t support the image content block",
+    "t support the image field",
+)
+
+
+def rejects_image_input(error: Exception) -> bool:
+    """Whether a provider 400 or 404 says that the model does not take image
+    input. A stream error keeps the provider error as its cause."""
+    from openai import BadRequestError, NotFoundError
+
+    for candidate in (error, error.__cause__):
+        if isinstance(candidate, (BadRequestError, NotFoundError)):
+            message = str(candidate).lower()
+            if any(rejection in message for rejection in _IMAGE_INPUT_REJECTIONS):
+                return True
+    return False
 
 
 class LLMTimeoutError(TimeoutError):
@@ -46,6 +87,9 @@ def _unwrap_nested_exception(error: Exception) -> Exception:
     visited: set[int] = set()
     current = error
     for _ in range(100):
+        # An explicit classification owns the client-facing failure policy.
+        if isinstance(current, ClassifiedLLMError):
+            break
         visited.add(id(current))
         candidate: Exception | None = None
         cause = getattr(current, "__cause__", None)  # ods: ignore[getattr]
@@ -191,6 +235,9 @@ def litellm_exception_to_error_msg(  # noqa: C901 - Provider errors have distinc
         if (
             "insufficient_quota" in upstream_detail_lower
             or "exceeded your current quota" in upstream_detail_lower
+            # LiteLLM Proxy: a virtual key or team is over its budget.
+            or "budget_exceeded" in upstream_detail_lower
+            or "budget has been exceeded" in upstream_detail_lower
         ):
             error_msg = (
                 f"{provider_name} quota exceeded: {upstream_detail}"
@@ -256,7 +303,9 @@ def litellm_exception_to_error_msg(  # noqa: C901 - Provider errors have distinc
         error_code = "REQUEST_TOO_LARGE"
         is_retryable = False
     elif isinstance(core_exception, APIError):
-        error_msg = f"API error: An error occurred while communicating with the API. Details: {str(core_exception)}"
+        error_msg = (
+            "The model provider could not complete this request. Please try again."
+        )
         error_code = "API_ERROR"
         is_retryable = True
     elif not fallback_to_error_msg:
@@ -284,11 +333,25 @@ def litellm_exception_to_safe_error(
         fallback_to_error_msg=fallback_to_error_msg,
         custom_error_msg_mappings=custom_error_msg_mappings,
     )
-    safe_message = scrub_sensitive_values(message, secrets)
+    secret_values = tuple(secrets)
+    safe_message = scrub_sensitive_values(message, secret_values)
+    classified = _unwrap_nested_exception(e)
+    tool_choice = None
+    finish_reason = None
+    if isinstance(classified, ClassifiedLLMError):
+        tool_choice = classified.tool_choice
+        if classified.finish_reason is not None:
+            finish_reason = scrub_sensitive_values(
+                classified.finish_reason, secret_values
+            )
     if llm is not None:
         safe_message = llm.redact_error(safe_message)
+        if finish_reason is not None:
+            finish_reason = llm.redact_error(finish_reason)
     return LLMErrorInfo(
         message=safe_message,
         error_code=error_code,
         is_retryable=is_retryable,
+        tool_choice=tool_choice,
+        finish_reason=finish_reason,
     )

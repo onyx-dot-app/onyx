@@ -92,9 +92,7 @@ class TestWorkerHeartbeatMonitor:
         monitor._thread = mock_thread
         monitor._running = True
 
-        # Second start should be a no-op
         monitor.start()
-        # Thread constructor should not have been called again
         assert monitor._thread is mock_thread
 
     def test_thread_safety(self) -> None:

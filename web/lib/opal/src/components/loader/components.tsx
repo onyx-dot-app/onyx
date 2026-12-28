@@ -4,10 +4,6 @@ import "@opal/components/loader/styles.css";
 import { cn } from "@opal/utils";
 import { useOpalStrings } from "@opal/strings";
 
-// ---------------------------------------------------------------------------
-// Shared
-// ---------------------------------------------------------------------------
-
 // Marks render in `currentColor`, so color is applied as a text token.
 // Default is the neutral `border-02`. Pass `color` to override, or
 // `"inherit"` to set no class and let the ambient text color flow through.
@@ -33,10 +29,6 @@ const COLOR_CLASS: Record<LoaderColor, string> = {
   "status-success-05": "text-status-success-05",
   "status-warning-05": "text-status-warning-05",
 };
-
-// ---------------------------------------------------------------------------
-// OnyxLoader
-// ---------------------------------------------------------------------------
 
 interface OnyxLoaderProps {
   /** Size of the animated mark, in pixels. @default 64 */
@@ -75,7 +67,8 @@ const MARK_PATHS = [
 /**
  * Onyx-branded loading mark: rotates a full turn while crossfading between the
  * octagon outline and the diamond logo (2s loop), holding the static outline
- * under `prefers-reduced-motion`. Uses `currentColor`, so `color` themes it.
+ * under reduced motion (the OS setting or `data-motion="reduced"`). Uses
+ * `currentColor`, so `color` themes it.
  * For a full-page loading state with a label, use `PageLoader`.
  */
 function OnyxLoader({ size = 64, color = "border-02" }: OnyxLoaderProps) {

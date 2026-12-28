@@ -1,20 +1,21 @@
 "use client";
 
-import { OverflowText } from "@opal/components";
+import { Text } from "@opal/components";
 import React from "react";
 import { useTranslations } from "next-intl";
 import type { Components } from "react-markdown";
-import Text from "@/refresh-components/texts/Text";
 import { ensureHrefProtocol } from "@/lib/utils";
-import { cn } from "@opal/utils";
+import { cn, richNodes } from "@opal/utils";
 import { SvgOnyxLogo } from "@opal/logos";
 import MinimalMarkdown from "@/components/chat/MinimalMarkdown";
 
 const previewMarkdownComponents = {
   p: ({ children }) => (
-    <Text as="p" text03 figureSmallValue className="my-0! text-center">
-      {children}
-    </Text>
+    <div className="text-center">
+      <Text font="figure-small-value" color="text-03">
+        {richNodes(children)}
+      </Text>
+    </div>
   ),
   a: ({ node, href, className, children, ...rest }) => {
     const fullHref = ensureHrefProtocol(href);
@@ -26,8 +27,8 @@ const previewMarkdownComponents = {
         {...rest}
         className={cn(className, "underline underline-offset-2")}
       >
-        <Text text03 figureSmallValue>
-          {children}
+        <Text font="figure-small-value" color="text-03">
+          {richNodes(children)}
         </Text>
       </a>
     );
@@ -58,17 +59,15 @@ export type PreviewHighlightTarget =
 
 function PreviewLogo({
   logoSrc,
-  forceOnyxIcon,
   size,
   className,
 }: {
   logoSrc?: string;
-  forceOnyxIcon?: boolean;
   size: number;
   className?: string;
 }) {
   const t = useTranslations("admin.theme");
-  return logoSrc && !forceOnyxIcon ? (
+  return logoSrc ? (
     <img
       src={logoSrc}
       alt={t("preview.logo.alt")}
@@ -103,7 +102,6 @@ function PreviewChat({
 }) {
   return (
     <div className="flex flex-col h-60 relative bg-background-tint-01 rounded-12 shadow-box-00">
-      {/* Header */}
       <div className="flex justify-center w-full">
         <div className="flex w-full max-w-[300px] justify-center">
           <div
@@ -112,38 +110,35 @@ function PreviewChat({
               highlightTarget === "chat_header" && "bg-highlight-match"
             )}
           >
-            <Text
-              figureSmallLabel
-              text03
-              className="max-w-full whitespace-normal wrap-break-word text-center"
-            >
-              {chat_header_content}
-            </Text>
+            <div className="max-w-full">
+              <Text
+                font="figure-small-label"
+                color="text-03"
+                wordWrap="wrap-break-word"
+              >
+                {chat_header_content}
+              </Text>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Main Content */}
       <div className="flex flex-1 flex-col gap-2 items-center justify-end max-w-[300px] w-full px-3 py-0 mx-auto">
-        {/* User message bubble (right side) */}
         <div className="flex flex-col items-end w-full">
           <div className="bg-background-tint-02 flex flex-col items-start px-2.5 py-2 rounded-es-[10px] rounded-ss-[10px] rounded-se-[10px]">
             <div className="bg-background-neutral-03 h-1.5 rounded-04 w-20" />
           </div>
         </div>
 
-        {/* AI response bubble (left side) */}
         <div className="flex flex-col gap-1.5 items-start ps-2 pe-16 py-2 w-full">
           <div className="bg-background-neutral-03 h-1.5 rounded-04 w-full" />
           <div className="bg-background-neutral-03 h-1.5 rounded-04 w-full" />
           <div className="bg-background-neutral-03 h-1.5 rounded-04 w-12" />
         </div>
 
-        {/* Input field */}
         <InputPreview />
       </div>
 
-      {/* Footer */}
       <div className="flex flex-col items-center justify-end w-full">
         <div className="flex w-full max-w-[300px] justify-center">
           <div
@@ -185,7 +180,6 @@ function PreviewStart({
 }: PreviewProps) {
   return (
     <div className="flex h-60 rounded-12 shadow-box-00 bg-background-tint-01 relative">
-      {/* Sidebar */}
       <div className="flex w-24 h-full bg-background-tint-02 rounded-s-12 p-1 justify-start">
         <div className="flex flex-col h-fit w-full justify-start">
           <div
@@ -195,32 +189,25 @@ function PreviewStart({
             )}
           >
             {logoDisplayStyle !== "name_only" && (
-              <PreviewLogo
-                logoSrc={logoSrc}
-                size={16}
-                forceOnyxIcon={
-                  logoDisplayStyle === "logo_and_name" &&
-                  !applicationDisplayName
-                }
-              />
+              <PreviewLogo logoSrc={logoSrc} size={16} />
             )}
             {(logoDisplayStyle === "logo_and_name" ||
               logoDisplayStyle === "name_only") && (
-              <OverflowText
+              <Text
+                maxLines={1}
+                overflowTooltip
                 as="p"
                 textPosition="text-start"
                 font="main-ui-action"
                 color="text-04"
               >
                 {applicationDisplayName || "Onyx"}
-              </OverflowText>
+              </Text>
             )}
           </div>
         </div>
       </div>
-      {/* Chat */}
       <div className="flex flex-col flex-1 h-full">
-        {/* Chat Body */}
         <div className="flex flex-col flex-1 h-full items-center justify-center px-3">
           <div className="flex w-full max-w-[300px] flex-col items-center justify-center">
             <div
@@ -230,18 +217,19 @@ function PreviewStart({
               )}
             >
               <PreviewLogo logoSrc={logoSrc} size={18} />
-              <Text
-                text04
-                headingH3
-                className="max-w-[260px] whitespace-normal wrap-break-word text-center"
-              >
-                {greeting_message}
-              </Text>
+              <div className="max-w-[260px]">
+                <Text
+                  font="heading-section"
+                  color="text-04"
+                  wordWrap="wrap-break-word"
+                >
+                  {greeting_message}
+                </Text>
+              </div>
             </div>
             <InputPreview />
           </div>
         </div>
-        {/* Chat Footer */}
         <div className="flex flex-col items-center justify-end w-full">
           <div className="flex w-full max-w-[300px] justify-center">
             <div

@@ -49,9 +49,6 @@ func devtoolBinDir(t *testing.T) string {
 	return dir
 }
 
-// devtoolFakeTool writes an executable script called name into binDir. Each
-// run appends its working dir, argument count and arguments, each
-// NUL-terminated, to the returned call log, then runs body.
 func devtoolFakeTool(t *testing.T, binDir, name, body string) string {
 	t.Helper()
 	calls := filepath.Join(binDir, name+".calls")
@@ -62,7 +59,6 @@ func devtoolFakeTool(t *testing.T, binDir, name, body string) string {
 	return calls
 }
 
-// devtoolCall is one recorded run of a fake tool.
 type devtoolCall struct {
 	Dir  string
 	Args []string

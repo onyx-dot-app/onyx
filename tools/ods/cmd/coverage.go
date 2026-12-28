@@ -34,8 +34,6 @@ type CoverageOptions struct {
 	Publish        bool
 }
 
-// newSnapshotStore builds the snapshot store. Tests replace it to stay off
-// the network.
 var newSnapshotStore = coverage.NewS3SnapshotStore
 
 // NewCoverageCommand creates a command that measures statement coverage for a
@@ -159,8 +157,6 @@ func runCoverage(target string, opts *CoverageOptions) int {
 		return code
 	}
 
-	// Publishing runs last: a snapshot describes a run whose tests and gate
-	// both passed.
 	if opts.Publish {
 		return publishSnapshot(store, profile, suite.Dir)
 	}
@@ -182,7 +178,6 @@ func coverageOptionConflict(opts *CoverageOptions) error {
 	return nil
 }
 
-// measureCoverage runs the suite's tests with a profile at profilePath.
 func measureCoverage(suite *testsuite.Suite, moduleDir, profilePath string) (*coverage.Profile, int) {
 	log.Infof("Measuring %s coverage...", suite.Name)
 	profile, err := coverage.Run(coverage.RunOptions{
@@ -194,8 +189,6 @@ func measureCoverage(suite *testsuite.Suite, moduleDir, profilePath string) (*co
 	})
 	var exitErr *coverage.ExitError
 	if errors.As(err, &exitErr) {
-		// The tests failed, and their output is already on the terminal.
-		// Coverage from a failed run is not worth reporting.
 		return nil, exitErr.Code
 	}
 	if err != nil {
@@ -249,7 +242,6 @@ func locateBaseReference(rev string, store coverage.SnapshotStore) (*coverage.Re
 	return match.Snapshot.Reference(), 0
 }
 
-// publishSnapshot records this run as the coverage snapshot of HEAD.
 func publishSnapshot(store *coverage.S3SnapshotStore, profile *coverage.Profile, module string) int {
 	// A snapshot is keyed by commit, so it must describe that commit alone.
 	changes, err := git.WorkingTreeChanges()

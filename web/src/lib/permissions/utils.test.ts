@@ -87,15 +87,15 @@ describe("hasAnyAdminPermission", () => {
 describe("getFirstPermittedAdminRoute", () => {
   it("returns the first sidebar-labelled route for a full admin", () => {
     // FULL_ADMIN_PANEL_ACCESS unlocks every route, so the first ADMIN_ROUTES
-    // entry (declaration order) with a non-empty sidebarLabel wins — today LLM_MODELS.
+    // entry (declaration order) with a non-empty sidebarLabel wins — today AI_PROVIDERS.
     expect(
       getFirstPermittedAdminRoute([Permission.FULL_ADMIN_PANEL_ACCESS])
-    ).toBe(ADMIN_ROUTES.LLM_MODELS.path);
+    ).toBe(ADMIN_ROUTES.AI_PROVIDERS.path);
   });
 
   it("returns the matching route when only one admin permission is held", () => {
     expect(getFirstPermittedAdminRoute([Permission.MANAGE_LLMS])).toBe(
-      ADMIN_ROUTES.LLM_MODELS.path
+      ADMIN_ROUTES.AI_PROVIDERS.path
     );
     expect(getFirstPermittedAdminRoute([Permission.MANAGE_AGENTS])).toBe(
       ADMIN_ROUTES.AGENTS.path

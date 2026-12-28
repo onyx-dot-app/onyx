@@ -1,5 +1,6 @@
+import type { MinimalUserSnapshot } from "@onyx-ai/shared/api";
 import type { MinimalUserGroupSnapshot } from "@/hooks/useShareableGroups";
-import type { MinimalUserSnapshot } from "@/lib/types";
+
 import type { ShareAccessPermission } from "@/sections/modals/shareAccessConstants";
 
 export interface ShareDraftUserShare<

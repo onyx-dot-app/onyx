@@ -47,13 +47,12 @@ def _group(db_session: Session) -> UserGroup:
 
 
 def _manager_of(db_session: Session, group: UserGroup) -> User:
-    user = create_test_user(db_session, "ma-mgr")
-    user.effective_permissions = []
-    user.is_group_manager = True
+    user = create_test_user(db_session, "ma-mgr", assign_default_group=False)
     db_session.add(
         User__UserGroup(user_id=user.id, user_group_id=group.id, is_manager=True)
     )
     db_session.commit()
+    db_session.refresh(user)
     return user
 
 

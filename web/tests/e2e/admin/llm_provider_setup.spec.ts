@@ -1,11 +1,12 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@tests/e2e/fixtures/base";
 import { CI_OPENAI_MODEL } from "@tests/e2e/constants";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import type { Locator, Page } from "@playwright/test";
 import { loginAs } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
+import { ChatPage } from "@tests/e2e/chat/ChatPage";
 
-const LLM_SETUP_URL = ADMIN_ROUTES.LLM_MODELS.path;
+const LLM_SETUP_URL = ADMIN_ROUTES.AI_PROVIDERS.path;
 const BASE_URL = process.env.BASE_URL || "http://localhost:3000";
 const PROVIDER_API_KEY =
   process.env.E2E_LLM_PROVIDER_API_KEY ||
@@ -15,7 +16,7 @@ const PROVIDER_API_KEY =
 type AdminModelConfiguration = {
   name: string;
   display_name: string | null;
-  custom_display_name: string | null;
+  starter_display_name?: string | null;
 };
 
 type AdminLLMProvider = {
@@ -32,7 +33,7 @@ type DefaultModelInfo = {
 
 type ProviderModelConfig = {
   name: string;
-  is_visible: boolean;
+  is_enabled: boolean;
 };
 
 function uniqueName(prefix: string): string {
@@ -101,7 +102,7 @@ async function getModelDisplayName(
     (mc) => mc.name === modelName
   );
   expect(model).toBeTruthy();
-  return model!.custom_display_name || model!.display_name || modelName;
+  return model!.display_name || model!.starter_display_name || modelName;
 }
 
 async function getDefaultTextModel(page: Page): Promise<DefaultModelInfo> {
@@ -115,7 +116,7 @@ async function createPublicProvider(
   modelName: string = CI_OPENAI_MODEL
 ): Promise<number> {
   return createPublicProviderWithModels(page, providerName, [
-    { name: modelName, is_visible: true },
+    { name: modelName, is_enabled: true },
   ]);
 }
 
@@ -147,10 +148,8 @@ async function createPublicProviderWithModels(
 
 async function navigateToAdminLlmPageFromChat(page: Page): Promise<void> {
   await page.goto(LLM_SETUP_URL);
-  await page.waitForURL(`**${ADMIN_ROUTES.LLM_MODELS.path}**`);
-  await expect(page.getByLabel("admin-page-title")).toHaveText(
-    /^Language Models/
-  );
+  await page.waitForURL(`**${LLM_SETUP_URL}**`);
+  await expect(page.getByLabel("admin-page-title")).toHaveText(/^AI Providers/);
 }
 
 async function exitAdminToChat(page: Page): Promise<void> {
@@ -170,13 +169,13 @@ async function isModelVisibleInChatProviders(
 
   const data = (await response.json()) as {
     providers: {
-      model_configurations: { name: string; is_visible: boolean }[];
+      model_configurations: { name: string; is_enabled: boolean }[];
     }[];
   };
 
   return data.providers.some((provider) =>
     provider.model_configurations.some(
-      (model) => model.name === modelName && model.is_visible
+      (model) => model.name === modelName && model.is_enabled
     )
   );
 }
@@ -197,32 +196,10 @@ async function getModelCountInChatSelector(
   page: Page,
   modelName: string
 ): Promise<number> {
-  const dialog = page.locator('[role="dialog"]').first();
-
-  // When used in expect.poll retries, a previous attempt may leave the
-  // popover open. Ensure a clean state before toggling it.
-  if (await dialog.isVisible()) {
-    await page.keyboard.press("Escape");
-    await dialog.waitFor({ state: "hidden", timeout: 5000 });
-  }
-
-  await page.getByTestId("model-selector").locator("button").first().click();
-  await dialog.waitFor({ state: "visible", timeout: 10000 });
-
-  await dialog.getByPlaceholder("Search models...").fill(modelName);
-  const optionButtons = dialog.getByRole("button");
-  const optionTexts = await optionButtons.allTextContents();
-  const uniqueOptionTexts = Array.from(
-    new Set(optionTexts.map((text) => text.trim()))
-  );
-  const count = uniqueOptionTexts.filter((text) =>
-    textMatchesModel(modelName, text)
-  ).length;
-
-  await page.keyboard.press("Escape");
-  await dialog.waitFor({ state: "hidden", timeout: 10000 });
-
-  return count;
+  const chatPage = new ChatPage(page);
+  const uniqueOptionTexts = await chatPage.getModelOptionTexts(modelName);
+  return uniqueOptionTexts.filter((text) => textMatchesModel(modelName, text))
+    .length;
 }
 
 async function getProviderByName(
@@ -248,7 +225,7 @@ async function openOpenAiSetupModal(page: Page): Promise<Locator> {
   await expect(openAiCard).toBeVisible({ timeout: 10000 });
   await openAiCard.getByRole("button", { name: "Connect" }).click();
 
-  const modal = page.getByRole("dialog", { name: /set up gpt/i });
+  const modal = page.getByRole("dialog", { name: /configure gpt/i });
   await expect(modal).toBeVisible({ timeout: 10000 });
   return modal;
 }
@@ -276,7 +253,7 @@ test.describe("LLM Provider Setup @exclusive", () => {
     await page.goto(LLM_SETUP_URL);
     await page.waitForLoadState("networkidle");
     await expect(page.getByLabel("admin-page-title")).toHaveText(
-      /^Language Models/
+      /^AI Providers/
     );
   });
 
@@ -395,13 +372,13 @@ test.describe("LLM Provider Setup @exclusive", () => {
     try {
       await apiClient.setProviderAsDefault(firstProviderId, firstModelName);
 
-      await page.reload();
+      await page.goto(ADMIN_ROUTES.LLM_MODELS.path);
       await page.waitForLoadState("networkidle");
 
       // Open the Default Model select; its list is portalled.
       await page
         .locator("label")
-        .filter({ hasText: "Default Model" })
+        .filter({ hasText: "Chat Model" })
         .first()
         .getByRole("combobox", { name: "Select model" })
         .click();
@@ -417,7 +394,7 @@ test.describe("LLM Provider Setup @exclusive", () => {
         secondModelName
       );
       await page
-        .getByRole("textbox", { name: "Search" })
+        .getByRole("searchbox", { name: "Search" })
         .and(page.locator(":focus"))
         .fill(secondModelDisplayName);
 
@@ -431,7 +408,6 @@ test.describe("LLM Provider Setup @exclusive", () => {
         .click();
       await defaultResponsePromise;
 
-      // Verify the default switched to the second provider
       await expect
         .poll(async () => {
           const defaultText = await getDefaultTextModel(page);
@@ -472,8 +448,8 @@ test.describe("LLM Provider Setup @exclusive", () => {
       page,
       providerName,
       [
-        { name: alwaysVisibleModel, is_visible: true },
-        { name: modelToEnable, is_visible: false },
+        { name: alwaysVisibleModel, is_enabled: true },
+        { name: modelToEnable, is_enabled: false },
       ]
     );
     providersToCleanup.push(providerId);
@@ -540,8 +516,8 @@ test.describe("LLM Provider Setup @exclusive", () => {
       page,
       providerName,
       [
-        { name: alwaysVisibleModel, is_visible: true },
-        { name: modelToDisable, is_visible: true },
+        { name: alwaysVisibleModel, is_enabled: true },
+        { name: modelToDisable, is_enabled: true },
       ]
     );
     providersToCleanup.push(providerId);

@@ -11,18 +11,15 @@ Helpdesk projects skip the intersection, since a ticket's visibility names
 everyone who may read it.
 """
 
-import hashlib
 from collections import defaultdict
 from collections.abc import Callable
-from urllib.parse import urlsplit, urlunsplit
 
+from ee.onyx.external_permissions.utils import instance_key
 from ee.onyx.external_permissions.youtrack.models import (
     ProjectReaders,
     VisibilityEntries,
 )
 from onyx.access.models import ExternalAccess
-from onyx.access.utils import build_ext_group_name_for_onyx
-from onyx.configs.constants import DocumentSource
 from onyx.connectors.youtrack.models import (
     USER_HOLDER_TYPE,
     ScopeType,
@@ -41,17 +38,6 @@ READ_ISSUE: str = "READ_ISSUE"
 READ_COMMENT: str = "READ_COMMENT"
 OVERRIDE_VISIBILITY: str = "READ_HIDDEN_STUFF"
 _READER_PERMISSIONS: frozenset[str] = frozenset({READ_ISSUE, READ_COMMENT})
-
-
-def instance_key(base_url: str) -> str:
-    """Scopes group ids to one YouTrack, whose database ids repeat across
-    instances. Only the scheme and host are case-insensitive, since a Server
-    context path is not."""
-    parts = urlsplit(base_url.rstrip("/"))
-    normalized: str = urlunsplit(
-        (parts.scheme.lower(), parts.netloc.lower(), parts.path, "", "")
-    )
-    return hashlib.sha256(normalized.encode()).hexdigest()[:12]
 
 
 def project_group_id(instance: str, project_id: str) -> str:
@@ -81,18 +67,7 @@ def project_access(instance: str, project_id: str) -> ExternalAccess:
 
 
 def project_node_access(base_url: str, project_id: str) -> ExternalAccess:
-    """Node permissions are stored as given, unlike document permissions, so
-    the group id carries the source prefix its members are stored under."""
-    return ExternalAccess(
-        external_user_emails=set(),
-        external_user_group_ids={
-            build_ext_group_name_for_onyx(
-                project_group_id(instance_key(base_url), project_id),
-                DocumentSource.YOUTRACK,
-            )
-        },
-        is_public=False,
-    )
+    return project_access(instance_key(base_url), project_id)
 
 
 def visibility_entries(issue: YouTrackIssueAccess) -> VisibilityEntries | None:

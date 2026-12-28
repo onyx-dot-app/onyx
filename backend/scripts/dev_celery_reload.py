@@ -3,7 +3,7 @@
 LOAD-BEARING: referenced by every "Celery <name>" configuration in
 .vscode/launch.json (both local and k8s variants). Deleting or renaming this
 file will break the vscode debugger for celery. See also CONTRIBUTING.md
-("VSCode Debugger") and docs/craft/dev/local-kubernetes.md.
+("VSCode Debugger") and deployment/helm/dev/README.md.
 
 The reloader runs inside the debugged process and re-launches via fork;
 debugpy follows the fork when launch.json sets `subProcess: true`. The
@@ -15,7 +15,7 @@ Args after the script name are forwarded verbatim to celery's CLI.
 Example launch.json entry:
     program: ${workspaceFolder}/backend/scripts/dev_celery_reload.py
     args: ["-A", "onyx.background.celery.versioned_apps.primary", "worker",
-           "--pool=threads", "-Q", "celery", ...]
+           "--pool=threads", ...]
     subProcess: true
 """
 
@@ -25,7 +25,7 @@ from pathlib import Path
 
 from watchfiles import DefaultFilter, run_process
 
-# Built-in ext-app + craft skill bundles are content shipped to the sandbox,
+# Built-in skill bundles are content shipped to the sandbox,
 # not imported by the worker, so editing them shouldn't trigger a restart.
 # Mirrors BUILTIN_SKILLS_PATH (onyx/skills/built_in.py); kept inline to avoid
 # importing onyx.db into the reloader supervisor just for a path.

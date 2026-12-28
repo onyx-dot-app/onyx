@@ -3,7 +3,6 @@
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import { cn } from "@opal/utils";
 
-// Throttle interval for scroll events (~60fps)
 const SCROLL_THROTTLE_MS = 16;
 
 /**
@@ -37,17 +36,14 @@ const SCROLL_THROTTLE_MS = 16;
  *    which becomes the scroll container instead of this component's inner div.
  */
 export interface ScrollIndicatorDivProps extends React.HTMLAttributes<HTMLDivElement> {
-  // Mask/Shadow options
   disableIndicators?: boolean;
   disableTopIndicator?: boolean;
   disableBottomIndicator?: boolean;
   backgroundColor?: string;
   indicatorHeight?: string;
 
-  // Choose between gradient mask or box shadow
   variant?: "gradient" | "shadow";
 
-  // Optional spacing at bottom (defaults to none)
   bottomSpacing?: string;
 }
 
@@ -77,17 +73,13 @@ export default function ScrollIndicatorDiv({
     const { scrollTop, scrollHeight, clientHeight } = container;
     const isScrollable = scrollHeight > clientHeight;
 
-    // Show top indicator if scrolled down from top
     setShowTopIndicator(isScrollable && scrollTop > 0);
 
-    // Show bottom indicator if not scrolled to bottom
-    // Add small threshold (1px) to account for rounding errors
     setShowBottomIndicator(
       isScrollable && scrollTop < scrollHeight - clientHeight - 1
     );
   }, []);
 
-  // Throttled scroll handler for better performance
   const handleScroll = useCallback(() => {
     if (isThrottledRef.current) return;
 
@@ -104,13 +96,10 @@ export default function ScrollIndicatorDiv({
     const container = scrollContainerRef.current;
     if (!container) return;
 
-    // Initial check
     updateScrollIndicators();
 
-    // Update on scroll (throttled)
     container.addEventListener("scroll", handleScroll, { passive: true });
 
-    // Update when the container itself resizes
     const resizeObserver = new ResizeObserver(updateScrollIndicators);
     resizeObserver.observe(container);
 
@@ -129,7 +118,6 @@ export default function ScrollIndicatorDiv({
     };
   }, [updateScrollIndicators, handleScroll]);
 
-  // Update when children change
   useEffect(() => {
     updateScrollIndicators();
   }, [children]);
@@ -146,7 +134,6 @@ export default function ScrollIndicatorDiv({
       };
     }
 
-    // Gradient variant - use full indicator height
     return {
       height: indicatorHeight,
       background:
@@ -158,7 +145,6 @@ export default function ScrollIndicatorDiv({
 
   return (
     <div className="relative flex-1 min-h-0 overflow-y-hidden flex flex-col w-full">
-      {/* Top indicator */}
       {!disableIndicators && !disableTopIndicator && showTopIndicator && (
         <div
           className="absolute top-0 start-0 end-0 z-20 pointer-events-none transition-opacity duration-200"
@@ -166,7 +152,6 @@ export default function ScrollIndicatorDiv({
         />
       )}
 
-      {/* Scrollable content */}
       <div
         ref={scrollContainerRef}
         className={cn(
@@ -179,7 +164,6 @@ export default function ScrollIndicatorDiv({
         {bottomSpacing && <div style={{ minHeight: bottomSpacing }} />}
       </div>
 
-      {/* Bottom indicator */}
       {!disableIndicators && !disableBottomIndicator && showBottomIndicator && (
         <div
           className="absolute bottom-0 start-0 end-0 z-20 pointer-events-none transition-opacity duration-200"

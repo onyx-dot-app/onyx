@@ -31,7 +31,6 @@ variable "network_id" {
   }
 }
 
-# BASIC is one node: a restart or zone failure flushes every queued Celery task.
 variable "tier" {
   type        = string
   description = "STANDARD_HA keeps a replica in a second zone with automatic failover. BASIC is a single node."
@@ -170,7 +169,6 @@ variable "labels" {
   }
 }
 
-# --- Alerts ------------------------------------------------------------------
 
 variable "enable_alerts" {
   type        = bool

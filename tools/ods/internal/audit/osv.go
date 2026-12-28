@@ -23,7 +23,6 @@ func init() {
 	osvscanner.SetLogger(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 }
 
-// osvBaseURL is the canonical OSV.dev vulnerability page prefix.
 const osvBaseURL = "https://osv.dev/vulnerability/"
 
 // scanLockfiles runs osv-scanner (as a library) over the given lockfiles and
@@ -234,9 +233,6 @@ func vulnTitle(vuln *osvschema.Vulnerability) string {
 	return details
 }
 
-// severityForGroup derives a Severity, preferring the CVSS-based MaxSeverity
-// osv-scanner computes for the group, and falling back to the GHSA-style
-// database_specific.severity label when no CVSS vector is available.
 func severityForGroup(group models.GroupInfo, pkg models.PackageVulns) Severity {
 	if group.MaxSeverity != "" {
 		if score, err := strconv.ParseFloat(group.MaxSeverity, 64); err == nil {
@@ -266,7 +262,6 @@ func databaseSpecificSeverity(vuln *osvschema.Vulnerability) string {
 	return ""
 }
 
-// representativeID picks a stable display id for a group of aliased advisories.
 func representativeID(ids []string) string {
 	if len(ids) == 0 {
 		return ""

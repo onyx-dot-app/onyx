@@ -4,10 +4,8 @@ import { useState, useMemo } from "react";
 import { getSourceMetadata } from "@/lib/connectors/utils";
 import { useTranslations } from "next-intl";
 import { SvgEmpty, SvgFiles, SvgXOctagon } from "@opal/icons";
-import { Content } from "@opal/layouts";
-import { Section } from "@/layouts/general-layouts";
-import Text from "@/refresh-components/texts/Text";
-import { LineItemButton } from "@opal/components";
+import { Content, Section } from "@opal/layouts";
+import { LineItemButton, Text } from "@opal/components";
 import { Card, Divider } from "@opal/components";
 import { Collapsible } from "@opal/components";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
@@ -32,17 +30,13 @@ interface SharedGroupResourcesProps {
   attachedAgents?: Agent[];
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 // Stable identity for the default — an inline [] would re-run the merge every render.
 const NO_ATTACHED_AGENTS: Agent[] = [];
 
 function SharedBadge() {
   const t = useTranslations("admin.groups");
   return (
-    <Text as="span" secondaryBody text03>
+    <Text as="span" font="secondary-body" color="text-03">
       {t("sharedResources.sharedBadge.label")}
     </Text>
   );
@@ -84,10 +78,6 @@ function SourceIconStack({ sources }: SourceIconStackProps) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
-
 function SharedGroupResources({
   selectedCcPairIds,
   onCcPairIdsChange,
@@ -117,8 +107,6 @@ function SharedGroupResources({
     ];
   }, [allAgents, attachedAgents]);
 
-  // --- Derived data ---
-
   const selectedCcPairSet = useMemo(
     () => new Set(selectedCcPairIds),
     [selectedCcPairIds]
@@ -145,8 +133,6 @@ function SharedGroupResources({
     [agents, selectedAgentSet]
   );
 
-  // --- Popover sections ---
-
   const connectorDocSetSections: PopoverSection[] = useMemo(() => {
     const q = connectorSearch.toLowerCase();
 
@@ -170,10 +156,10 @@ function SharedGroupResources({
               : onCcPairIdsChange([...selectedCcPairIds, p.cc_pair_id]),
           render: (dimmed: boolean) => (
             <LineItemButton
+              font="main-ui-action"
               presentational
-              sizePreset="main-ui"
-              variant="section"
-              color={dimmed ? "muted" : undefined}
+              color={dimmed ? "default" : undefined}
+              titleColor={dimmed ? "text-03" : undefined}
               icon={getSourceMetadata(p.connector.source).icon}
               title={
                 p.name ??
@@ -206,10 +192,10 @@ function SharedGroupResources({
               : onDocSetIdsChange([...selectedDocSetIds, ds.id]),
           render: (dimmed: boolean) => (
             <LineItemButton
+              font="main-ui-action"
               presentational
-              sizePreset="main-ui"
-              variant="section"
-              color={dimmed ? "muted" : undefined}
+              color={dimmed ? "default" : undefined}
+              titleColor={dimmed ? "text-03" : undefined}
               icon={SvgFiles}
               title={ds.name}
               titleMaxLines={1}
@@ -269,10 +255,10 @@ function SharedGroupResources({
               : onAgentIdsChange([...selectedAgentIds, a.id]),
           render: (dimmed: boolean) => (
             <LineItemButton
+              font="main-ui-action"
               presentational
-              sizePreset="main-ui"
-              variant="section"
-              color={dimmed ? "muted" : undefined}
+              color={dimmed ? "default" : undefined}
+              titleColor={dimmed ? "text-03" : undefined}
               icon={(_props) => <AgentAvatar agent={a} size={16} />}
               title={a.name}
               titleMaxLines={1}
@@ -295,8 +281,6 @@ function SharedGroupResources({
     onAgentIdsChange,
     t,
   ]);
-
-  // --- Handlers ---
 
   function removeConnector(id: number) {
     onCcPairIdsChange(selectedCcPairIds.filter((cid) => cid !== id));
@@ -327,7 +311,6 @@ function SharedGroupResources({
             justifyContent="start"
             width="full"
           >
-            {/* Connectors & Document Sets */}
             <Section
               gap={2}
               height="auto"
@@ -340,7 +323,7 @@ function SharedGroupResources({
                 alignItems="stretch"
                 justifyContent="start"
               >
-                <Text mainUiAction text04>
+                <Text font="main-ui-action" color="text-04">
                   {t("sharedResources.connectors.label")}
                 </Text>
                 <ResourcePopover
@@ -388,18 +371,16 @@ function SharedGroupResources({
                 </Section>
               ) : (
                 <Content
+                  font="secondary-action"
                   icon={SvgEmpty}
                   title={t("sharedResources.noConnectors.title")}
                   description={t("sharedResources.noConnectors.description")}
-                  sizePreset="secondary"
-                  variant="section"
                 />
               )}
             </Section>
 
             <Divider paddingParallel={0} paddingPerpendicular={0} />
 
-            {/* Agents */}
             <Section
               gap={2}
               height="auto"
@@ -412,7 +393,7 @@ function SharedGroupResources({
                 alignItems="stretch"
                 justifyContent="start"
               >
-                <Text mainUiAction text04>
+                <Text font="main-ui-action" color="text-04">
                   {t("sharedResources.agents.label")}
                 </Text>
                 <ResourcePopover
@@ -447,11 +428,10 @@ function SharedGroupResources({
                 </Section>
               ) : (
                 <Content
+                  font="secondary-action"
                   icon={SvgXOctagon}
                   title={t("sharedResources.noAgents.title")}
                   description={t("sharedResources.noAgents.description")}
-                  sizePreset="secondary"
-                  variant="section"
                 />
               )}
             </Section>

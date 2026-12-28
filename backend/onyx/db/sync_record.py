@@ -1,4 +1,4 @@
-from sqlalchemy import and_, desc, func, select, update
+from sqlalchemy import and_, delete, desc, func, select, update
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import SyncStatus, SyncType
@@ -20,7 +20,6 @@ def insert_sync_record(
         entity_id: The ID of the entity being synced (document set ID, user group ID, etc.)
         sync_type: The type of sync operation
     """
-    # If an existing in-progress sync record exists, mark as cancelled
     existing_in_progress_sync_record = fetch_latest_sync_record(
         db_session, entity_id, sync_type, sync_status=SyncStatus.IN_PROGRESS
     )
@@ -57,6 +56,11 @@ def mark_sync_records_as_cancelled(
     db_session.commit()
 
 
+def delete_sync_record(db_session: Session, sync_record_id: int) -> None:
+    db_session.execute(delete(SyncRecord).where(SyncRecord.id == sync_record_id))
+    db_session.commit()
+
+
 def _create_sync_record(
     db_session: Session,
     entity_id: int | None,
@@ -68,7 +72,7 @@ def _create_sync_record(
         sync_type=sync_type,
         sync_status=SyncStatus.IN_PROGRESS,
         num_docs_synced=0,
-        sync_start_time=func.now(),
+        sync_start_time=func.clock_timestamp(),
     )
     db_session.add(sync_record)
     db_session.commit()
@@ -206,3 +210,19 @@ def fail_in_progress_sync_records(
     failed_ids = list(db_session.execute(stmt).scalars())
     db_session.commit()
     return failed_ids
+
+
+def delete_in_progress_sync_records__no_commit(
+    db_session: Session, sync_type: SyncType, entity_id: int
+) -> list[int]:
+    """Deletes the entity's running sync records of the type. Returns their ids."""
+    deleted_ids = list(
+        db_session.execute(
+            delete(SyncRecord)
+            .where(SyncRecord.sync_type == sync_type)
+            .where(SyncRecord.sync_status == SyncStatus.IN_PROGRESS)
+            .where(SyncRecord.entity_id == entity_id)
+            .returning(SyncRecord.id)
+        ).scalars()
+    )
+    return deleted_ids

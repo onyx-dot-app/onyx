@@ -83,10 +83,13 @@ def test_over_length_dn_token_is_not_hashed(bearer: bool) -> None:
     hash_fn.assert_not_called()
 
 
-def test_over_length_dn_token_skips_sha256_crypt() -> None:
+@pytest.mark.asyncio
+async def test_over_length_dn_token_skips_sha256_crypt() -> None:
     token = DEPRECATED_API_KEY_PREFIX + "a" * 4000
     with patch("onyx.auth.api_key._deprecated_hash_api_key") as deprecated_hash:
-        assert get_hashed_api_key_from_request(_request(f"Bearer {token}")) is None
+        assert (
+            await get_hashed_api_key_from_request(_request(f"Bearer {token}")) is None
+        )
     deprecated_hash.assert_not_called()
 
 

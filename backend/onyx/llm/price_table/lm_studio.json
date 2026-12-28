@@ -10,7 +10,7 @@
       "family": "gpt-oss",
       "limit": {
         "context": 131072,
-        "output": 32768
+        "output": 131072
       },
       "modalities": {
         "input": [
@@ -49,7 +49,7 @@
       "name": "Qwen3 30B A3B 2507",
       "open_weights": true,
       "reasoning": false,
-      "release_date": "2025-07-30",
+      "release_date": "2025-07-28",
       "temperature": true,
       "tool_call": true
     },
@@ -59,7 +59,7 @@
         "input": 0,
         "output": 0
       },
-      "family": "qwen",
+      "family": "qwen-coder",
       "limit": {
         "context": 262144,
         "output": 65536
@@ -75,7 +75,7 @@
       "name": "Qwen3 Coder 30B",
       "open_weights": true,
       "reasoning": false,
-      "release_date": "2025-07-23",
+      "release_date": "2025-07-31",
       "temperature": true,
       "tool_call": true
     }
