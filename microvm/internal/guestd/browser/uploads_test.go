@@ -19,7 +19,11 @@ func openUnder(t *testing.T, dir string) []string {
 	if err != nil {
 		t.Skip("no /proc/self/fd")
 	}
-	// The kernel names each file by its path without symbolic links.
+	// The kernel names each file by its absolute path without symbolic links.
+	dir, err = filepath.Abs(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	dir, err = filepath.EvalSymlinks(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -56,6 +60,9 @@ func TestUploadStageKeepsNoHandle(t *testing.T) {
 	stage, _, _, err := b.NewUploadStage("chat-1")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(openUnder(t, b.cfg.SocketDir)) == 0 {
+		t.Fatal("the check does not see the handle of an open stage")
 	}
 	_ = stage.Close()
 	if open := openUnder(t, b.cfg.SocketDir); len(open) != 0 {
