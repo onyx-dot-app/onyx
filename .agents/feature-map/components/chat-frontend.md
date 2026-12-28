@@ -124,6 +124,8 @@
   Input from before the user loads stays when the user loads, and so does a send
   of text that waits for the tool options. A waiting send of only files ends
   when the user loads or when a link fills the text; its files stay.
+  If the link's skills and the tool options become ready in one commit, that
+  send goes, with the files and without the link's text.
 - **The composer styles Markdown as the user types**
   (`lib/richInputMarks.ts`, called from `hooks/useContentEditable.ts`): bold,
   italic, underline (`__`), strikethrough, code, links, headings, quotes
