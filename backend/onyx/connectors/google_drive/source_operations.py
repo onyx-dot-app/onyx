@@ -101,8 +101,9 @@ _CHUNK_SIZE_BUFFER = 64
 _DOCS_API_DOCUMENT_URL = "https://docs.googleapis.com/v1/documents/{doc_id}"
 _FORMS_API_FORM_URL = "https://forms.googleapis.com/v1/forms/{form_id}"
 _DOCS_FETCH_TIMEOUT_SECONDS = 60
-# Docs API sessions a thread keeps open, one per user it read as most recently.
-_MAX_DOCS_SESSIONS_PER_THREAD = 8
+# Clients of one kind that a thread keeps, one per user it acted as most
+# recently. A client holds about 0.5 MB and an open connection.
+_MAX_CLIENTS_PER_THREAD = 8
 _DOCS_FETCH_CHUNK_SIZE = 1024 * 1024
 # Google's per-minute quotas refill within a minute. These waits add up to more
 # than a minute, so a rate-limited call outlasts the window instead of failing
@@ -639,6 +640,12 @@ def _serialize_refresh(
     return creds
 
 
+class _ClientKind(str, Enum):
+    DRIVE = "drive"
+    DIRECTORY = "directory"
+    DOCS = "docs"
+
+
 class GoogleDriveSourceOperations(SourceOperations):
     source = DocumentSource.GOOGLE_DRIVE
     sdk_modules = ("google", "googleapiclient")
@@ -718,28 +725,47 @@ class GoogleDriveSourceOperations(SourceOperations):
                 by_email[user_email] = creds
         return creds
 
-    def _thread_clients(self) -> dict[tuple[str, str], Any]:
-        """This thread's clients, by kind and user. A client is not
-        thread-safe, and a build is not free."""
+    def _thread_clients(self, kind: _ClientKind) -> OrderedDict[str, Any]:
+        """This thread's clients of one kind by user, least recently used
+        first. A client is not thread-safe."""
         local: threading.local = vars(self).setdefault(
             "_thread_local_clients", threading.local()
         )
-        return vars(local).setdefault("by_key", {})
+        return vars(local).setdefault(kind.value, OrderedDict())
+
+    def _thread_client(
+        self, kind: _ClientKind, user_email: str, build_client: Callable[[], Any]
+    ) -> Any:
+        """This thread's client for the user. Reusing it keeps the connection
+        open between calls. A thread keeps only its most recent clients, so a
+        run over many users does not hold one for each of them. A listing that
+        still uses a closed client reconnects on its next page."""
+        clients = self._thread_clients(kind)
+        client = clients.get(user_email)
+        if client is not None:
+            clients.move_to_end(user_email)
+            return client
+        client = build_client()
+        clients[user_email] = client
+        if len(clients) > _MAX_CLIENTS_PER_THREAD:
+            _, oldest = clients.popitem(last=False)
+            oldest.close()
+        return client
 
     def _drive(self, user_email: str) -> Any:
-        clients = self._thread_clients()
-        key = ("drive", user_email)
-        if key not in clients:
-            clients[key] = build_google_service(
+        return self._thread_client(
+            _ClientKind.DRIVE,
+            user_email,
+            lambda: build_google_service(
                 GoogleService.DRIVE, self._impersonated(user_email)
-            )
-        return clients[key]
+            ),
+        )
 
     def _drop_drive_client(self, user_email: str) -> None:
         """Drops this thread's Drive client for the user. The next call builds
         a new one, with new connections: a socket that broke stays in the old
         client's connection pool."""
-        self._thread_clients().pop(("drive", user_email), None)
+        self._thread_clients(_ClientKind.DRIVE).pop(user_email, None)
 
     def _execute_drive(
         self,
@@ -773,36 +799,22 @@ class GoogleDriveSourceOperations(SourceOperations):
 
     def _directory(self) -> Any:
         """The Admin SDK directory service, acting as the primary admin."""
-        clients = self._thread_clients()
         admin = self._auth().primary_admin_email
-        key = ("directory", admin)
-        if key not in clients:
-            clients[key] = build_google_service(
+        return self._thread_client(
+            _ClientKind.DIRECTORY,
+            admin,
+            lambda: build_google_service(
                 GoogleService.ADMIN, self._impersonated(admin)
-            )
-        return clients[key]
+            ),
+        )
 
     def _docs_session(self, user_email: str) -> AuthorizedSession:
-        """This thread's Docs API session for the user. Reusing it keeps the
-        connection open between documents. A thread keeps only its most
-        recent sessions, so a run over many users does not hold a connection
-        open for each of them."""
-        local: threading.local = vars(self).setdefault(
-            "_thread_local_clients", threading.local()
+        """This thread's Docs API session for the user."""
+        return self._thread_client(
+            _ClientKind.DOCS,
+            user_email,
+            lambda: AuthorizedSession(self._impersonated(user_email)),
         )
-        sessions: OrderedDict[str, AuthorizedSession] = vars(local).setdefault(
-            "docs_sessions", OrderedDict()
-        )
-        session = sessions.get(user_email)
-        if session is not None:
-            sessions.move_to_end(user_email)
-            return session
-        session = AuthorizedSession(self._impersonated(user_email))
-        sessions[user_email] = session
-        if len(sessions) > _MAX_DOCS_SESSIONS_PER_THREAD:
-            _, oldest = sessions.popitem(last=False)
-            oldest.close()
-        return session
 
     def _limiter(self) -> SourceApiLimiter | None:
         return vars(self).get(_LIMITER_ATTRIBUTE)
