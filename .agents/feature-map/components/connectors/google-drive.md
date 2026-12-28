@@ -275,7 +275,8 @@ once and shares that credential across threads, so each user's token is fetched
 once (`GoogleDriveSourceOperations._impersonated`). It keeps the Drive and
 directory clients and the Docs API sessions per thread (`threading.local`),
 because `googleapiclient` over `httplib2` and a `requests` session are not
-thread safe. A thread keeps only its most recent Docs sessions.
+thread safe. A thread keeps only its most recent Drive clients and Docs sessions, and
+closes the others. Each page of a listing uses the client of the thread that reads it.
 
 ---
 
