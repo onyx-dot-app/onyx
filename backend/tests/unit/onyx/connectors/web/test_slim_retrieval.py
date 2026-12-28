@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 
@@ -12,6 +12,7 @@ from onyx.connectors.web.config import WEB_CONNECTOR_VALID_SETTINGS
 from onyx.connectors.web.connector import WebConnector
 
 BASE_URL = "http://example.com"
+CLOUDFLARE_HEADERS = {"cf-ray": "abc123-LAX", "server": "cloudflare"}
 
 
 @pytest.fixture(autouse=True)
@@ -183,15 +184,23 @@ def test_slim_discovers_links_recursively(
 @patch("onyx.connectors.web.connector.ssrf_safe_get")
 @patch("onyx.connectors.web.connector.start_playwright")
 @pytest.mark.parametrize(
-    "headers", [{}, {"cf-ray": "abc123-LAX", "server": "cloudflare"}]
+    ("slim", "headers", "waits"),
+    [
+        (True, {}, []),
+        (False, {}, []),
+        (False, CLOUDFLARE_HEADERS, []),
+        (True, CLOUDFLARE_HEADERS, [call(5000)]),
+    ],
 )
-def test_normal_200_skips_5s_wait(
+def test_5s_wait_on_normal_200(
     mock_start_playwright: MagicMock,
     mock_fetch: MagicMock,
     _mock_check: MagicMock,
+    slim: bool,
     headers: dict[str, str],
+    waits: list[Any],
 ) -> None:
-    """Ordinary pages skip the 5s wait. Cloudflare sends cf-ray on those too."""
+    """Cloudflare sends cf-ray on ordinary pages too. Only a prune waits on them."""
     page = _make_page_mock(SINGLE_PAGE_HTML, headers)
     context = MagicMock()
     context.new_page.return_value = page
@@ -205,9 +214,9 @@ def test_normal_200_skips_5s_wait(
         web_connector_type=WEB_CONNECTOR_VALID_SETTINGS.SINGLE.value,
     )
 
-    list(connector.retrieve_all_slim_docs())
+    list(connector.load_from_state(slim=slim))
 
-    page.wait_for_timeout.assert_not_called()
+    assert page.wait_for_timeout.call_args_list == waits
 
 
 @patch("onyx.connectors.web.connector.check_internet_connection")

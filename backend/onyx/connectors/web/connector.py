@@ -457,7 +457,8 @@ class WebConnector(LoadConnector, SlimConnector):
         """Returns a ScrapeResult object with a doc and retry flag.
 
         When slim=True, skips scroll, PDF content download, and content extraction.
-        The bot-challenge wait (5s) fires on challenge responses regardless of slim.
+        The 5s wait fires on challenge responses, and when slim also on every
+        Cloudflare response.
         networkidle is always awaited so JS-rendered links are discovered correctly.
         """
 
@@ -531,9 +532,14 @@ class WebConnector(LoadConnector, SlimConnector):
 
             # Bot-detection JS challenges (CloudFlare, Imperva, etc.) need a moment
             # to start network activity after commit before networkidle is meaningful.
-            if page_response is not None and is_bot_challenge(
-                page_response.status,
-                page_response.header_value(CLOUDFLARE_MITIGATED_HEADER),
+            # Pruning deletes the pages that a slim crawl does not find, so a slim
+            # crawl also waits on ordinary Cloudflare pages, for links drawn late.
+            if page_response is not None and (
+                is_bot_challenge(
+                    page_response.status,
+                    page_response.header_value(CLOUDFLARE_MITIGATED_HEADER),
+                )
+                or (slim and page_response.header_value("cf-ray") is not None)
             ):
                 page.wait_for_timeout(PAGE_RENDER_TIMEOUT_MS)
 
@@ -796,7 +802,7 @@ class WebConnector(LoadConnector, SlimConnector):
 
         Uses the same Playwright crawl as full indexing but skips content extraction,
         scroll, and PDF downloads. The 5s wait fires only on bot-challenge
-        responses (see `is_bot_challenge`).
+        and Cloudflare responses.
         The start/end parameters are ignored — WEB connector has no incremental path.
         """
         yield from self.load_from_state(slim=True)  # ty: ignore[invalid-yield]
