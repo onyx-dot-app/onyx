@@ -101,9 +101,12 @@ _CHUNK_SIZE_BUFFER = 64
 _DOCS_API_DOCUMENT_URL = "https://docs.googleapis.com/v1/documents/{doc_id}"
 _FORMS_API_FORM_URL = "https://forms.googleapis.com/v1/forms/{form_id}"
 _DOCS_FETCH_TIMEOUT_SECONDS = 60
-# Clients of one kind that a thread keeps, one per user it acted as most
-# recently. A client holds about 0.5 MB and an open connection.
-_MAX_CLIENTS_PER_THREAD = 8
+# Docs API sessions a thread keeps open, one per user it read as most recently.
+_MAX_DOCS_SESSIONS_PER_THREAD = 8
+# Drive clients a thread keeps, one per user it acted as most recently. A
+# client with an open connection holds about 1 MB, and a listing runs up to
+# ADAPTIVE_MAX_WORKERS threads.
+_MAX_DRIVE_CLIENTS_PER_THREAD = 2
 _DOCS_FETCH_CHUNK_SIZE = 1024 * 1024
 # Google's per-minute quotas refill within a minute. These waits add up to more
 # than a minute, so a rate-limited call outlasts the window instead of failing
@@ -734,12 +737,17 @@ class GoogleDriveSourceOperations(SourceOperations):
         return vars(local).setdefault(kind.value, OrderedDict())
 
     def _thread_client(
-        self, kind: _ClientKind, user_email: str, build_client: Callable[[], Any]
+        self,
+        kind: _ClientKind,
+        user_email: str,
+        build_client: Callable[[], Any],
+        max_clients: int,
     ) -> Any:
         """This thread's client for the user. Reusing it keeps the connection
         open between calls. A thread keeps only its most recent clients, so a
-        run over many users does not hold one for each of them. A listing that
-        still uses a closed client reconnects on its next page."""
+        run over many users does not hold one for each of them. Get the client
+        again for each request: a generator can resume on another thread, and
+        this thread can close the client meanwhile."""
         clients = self._thread_clients(kind)
         client = clients.get(user_email)
         if client is not None:
@@ -747,7 +755,7 @@ class GoogleDriveSourceOperations(SourceOperations):
             return client
         client = build_client()
         clients[user_email] = client
-        if len(clients) > _MAX_CLIENTS_PER_THREAD:
+        if len(clients) > max_clients:
             _, oldest = clients.popitem(last=False)
             oldest.close()
         return client
@@ -759,6 +767,7 @@ class GoogleDriveSourceOperations(SourceOperations):
             lambda: build_google_service(
                 GoogleService.DRIVE, self._impersonated(user_email)
             ),
+            max_clients=_MAX_DRIVE_CLIENTS_PER_THREAD,
         )
 
     def _drop_drive_client(self, user_email: str) -> None:
@@ -806,6 +815,7 @@ class GoogleDriveSourceOperations(SourceOperations):
             lambda: build_google_service(
                 GoogleService.ADMIN, self._impersonated(admin)
             ),
+            max_clients=1,
         )
 
     def _docs_session(self, user_email: str) -> AuthorizedSession:
@@ -814,6 +824,7 @@ class GoogleDriveSourceOperations(SourceOperations):
             _ClientKind.DOCS,
             user_email,
             lambda: AuthorizedSession(self._impersonated(user_email)),
+            max_clients=_MAX_DOCS_SESSIONS_PER_THREAD,
         )
 
     def _limiter(self) -> SourceApiLimiter | None:
@@ -841,22 +852,28 @@ class GoogleDriveSourceOperations(SourceOperations):
         )
 
     def _limited_list(
-        self, list_function: Callable[..., Any], user_email: str
+        self, list_function: Callable[[Any], Callable[..., Any]], user_email: str
     ) -> Callable[..., Any]:
-        """A files.list or permissions.list function whose every page is
-        counted and spends."""
+        """The list function that ``list_function`` picks from the user's Drive
+        client. Every page is counted, spends, and uses the client of the
+        thread that reads it."""
 
         def limited(**kwargs: Any) -> Any:
-            return self._limited(list_function(**kwargs), DRIVE_LIST_UNITS, user_email)
+            request = list_function(self._drive(user_email))(**kwargs)
+            return self._limited(request, DRIVE_LIST_UNITS, user_email)
 
         return limited
 
-    @staticmethod
-    def _counted_list(list_function: Callable[..., Any]) -> Callable[..., Any]:
-        """A directory list function whose every page is counted."""
+    def _counted_list(
+        self, list_function: Callable[[Any], Callable[..., Any]]
+    ) -> Callable[..., Any]:
+        """The list function that ``list_function`` picks from the directory
+        client. Every page is counted, and uses the client of the thread that
+        reads it."""
 
         def counted(**kwargs: Any) -> Any:
-            return _LimitedRequest(list_function(**kwargs), None, _ADMIN_API)
+            request = list_function(self._directory())(**kwargs)
+            return _LimitedRequest(request, None, _ADMIN_API)
 
         return counted
 
@@ -997,7 +1014,7 @@ class GoogleDriveSourceOperations(SourceOperations):
         if page_size is not None:
             kwargs["pageSize"] = page_size
         retrieval_function = self._limited_list(
-            self._drive(user_email).files().list, user_email
+            lambda drive: drive.files().list, user_email
         )
         if max_num_pages is None:
             yield from execute_paginated_retrieval(
@@ -1217,7 +1234,7 @@ class GoogleDriveSourceOperations(SourceOperations):
         every shared drive of the domain."""
         for drive in execute_paginated_retrieval(
             retrieval_function=self._limited_list(
-                self._drive(user_email).drives().list, user_email
+                lambda drive: drive.drives().list, user_email
             ),
             list_key="drives",
             useDomainAdminAccess=use_domain_admin_access,
@@ -1236,7 +1253,7 @@ class GoogleDriveSourceOperations(SourceOperations):
         """The shared drives ``list_drives`` lists, with their names."""
         for drive in execute_paginated_retrieval(
             retrieval_function=self._limited_list(
-                self._drive(user_email).drives().list, user_email
+                lambda drive: drive.drives().list, user_email
             ),
             list_key="drives",
             useDomainAdminAccess=use_domain_admin_access,
@@ -1332,7 +1349,7 @@ class GoogleDriveSourceOperations(SourceOperations):
         is not a member of; it answers 404 for a drive of another domain."""
         yield from execute_paginated_retrieval(
             retrieval_function=self._limited_list(
-                self._drive(self._auth().primary_admin_email).permissions().list,
+                lambda drive: drive.permissions().list,
                 self._auth().primary_admin_email,
             ),
             list_key="permissions",
@@ -1357,7 +1374,7 @@ class GoogleDriveSourceOperations(SourceOperations):
         this."""
         yield from execute_paginated_retrieval(
             retrieval_function=self._limited_list(
-                self._drive(user_email).permissions().list, user_email
+                lambda drive: drive.permissions().list, user_email
             ),
             list_key="permissions",
             fileId=file_id,
@@ -1550,7 +1567,9 @@ class GoogleDriveSourceOperations(SourceOperations):
         if query is not None:
             kwargs["query"] = query
         for user in execute_paginated_retrieval(
-            retrieval_function=self._counted_list(self._directory().users().list),
+            retrieval_function=self._counted_list(
+                lambda directory: directory.users().list
+            ),
             list_key="users",
             **kwargs,
         ):
@@ -1583,7 +1602,9 @@ class GoogleDriveSourceOperations(SourceOperations):
     def list_groups(self) -> Iterator[str]:
         """The emails of the Workspace domain's groups."""
         for group in execute_paginated_retrieval(
-            retrieval_function=self._counted_list(self._directory().groups().list),
+            retrieval_function=self._counted_list(
+                lambda directory: directory.groups().list
+            ),
             list_key="groups",
             domain=self._domain(),
             fields=_GROUP_FIELDS,
@@ -1601,7 +1622,9 @@ class GoogleDriveSourceOperations(SourceOperations):
     def list_group_members(self, *, group_email: str) -> Iterator[GoogleGroupMember]:
         """The direct members of a group. Nested groups are not expanded."""
         for member in execute_paginated_retrieval(
-            retrieval_function=self._counted_list(self._directory().members().list),
+            retrieval_function=self._counted_list(
+                lambda directory: directory.members().list
+            ),
             list_key="members",
             groupKey=group_email,
             fields=_GROUP_MEMBER_FIELDS,
@@ -1620,7 +1643,7 @@ class GoogleDriveSourceOperations(SourceOperations):
         default a 403 or 404 ends the listing without an error."""
         yield from execute_paginated_retrieval(
             retrieval_function=self._limited_list(
-                self._drive(user_email).files().list, user_email
+                lambda drive: drive.files().list, user_email
             ),
             list_key="files",
             continue_on_404_or_403=continue_on_404_or_403,

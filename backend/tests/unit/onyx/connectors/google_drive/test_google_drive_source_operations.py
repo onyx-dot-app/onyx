@@ -393,20 +393,29 @@ def test_a_user_is_impersonated_once_for_every_thread() -> None:
 
 
 @pytest.mark.parametrize(
-    ("client_for", "factory"),
+    ("client_for", "factory", "limit"),
     [
-        (GoogleDriveSourceOperations._drive, "build_google_service"),
-        (GoogleDriveSourceOperations._docs_session, "AuthorizedSession"),
+        (
+            GoogleDriveSourceOperations._drive,
+            "build_google_service",
+            "_MAX_DRIVE_CLIENTS_PER_THREAD",
+        ),
+        (
+            GoogleDriveSourceOperations._docs_session,
+            "AuthorizedSession",
+            "_MAX_DOCS_SESSIONS_PER_THREAD",
+        ),
     ],
 )
 def test_a_thread_reuses_its_clients_and_closes_old_ones(
     client_for: Callable[[GoogleDriveSourceOperations, str], Any],
     factory: str,
+    limit: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A group sync acts as every Workspace user. A thread that kept a client
     for each of them would run the worker out of memory."""
-    monkeypatch.setattr(source_operations, "_MAX_CLIENTS_PER_THREAD", 2)
+    monkeypatch.setattr(source_operations, limit, 2)
     gateway = _gateway()
     created: list[mock.Mock] = []
 
@@ -431,6 +440,37 @@ def test_a_thread_reuses_its_clients_and_closes_old_ones(
         client_c.close.assert_not_called()
 
         assert client_for(gateway, "b@co.com") is not client_b
+
+
+def test_each_listing_page_uses_the_client_of_the_thread_that_reads_it() -> None:
+    """The parallel crawl resumes a listing on any of its threads. The thread
+    that read the last page can close its client meanwhile."""
+    gateway = _gateway()
+    pages = iter(
+        [{"files": [{"id": "f1"}], "nextPageToken": "p2"}, {"files": [{"id": "f2"}]}]
+    )
+    clients: list[mock.MagicMock] = []
+
+    def new_client(*_args: object) -> mock.MagicMock:
+        client = mock.MagicMock()
+        client.files().list.return_value.execute.side_effect = lambda: next(pages)
+        clients.append(client)
+        return client
+
+    with (
+        mock.patch.object(GoogleDriveSourceOperations, "_impersonated"),
+        mock.patch.object(
+            source_operations, "build_google_service", side_effect=new_client
+        ),
+    ):
+        folders = gateway.list_folders_with_permissions(user_email="a@co.com")
+        read = [
+            _run_in_threads(1, lambda: next(folders))[0],
+            _run_in_threads(1, lambda: next(folders))[0],
+        ]
+
+    assert read == [{"id": "f1"}, {"id": "f2"}]
+    assert [client.files().list.call_count for client in clients] == [1, 1]
 
 
 def _wait_for_second_caller(arrived: threading.Event, calls: list[object]) -> None:
