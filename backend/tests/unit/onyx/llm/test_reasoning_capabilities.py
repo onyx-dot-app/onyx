@@ -10,10 +10,13 @@ from onyx.llm.model_capabilities import (
     gemini_lowest_thinking_level_is_low,
     glm_lowest_reasoning_level_is_low,
     is_openai_registry_model_name,
+    kimi_lowest_reasoning_level_is_low,
+    model_supports_named_tool_choice,
     openai_chat_tools_require_reasoning_none,
     parse_anthropic_model_version,
     parse_gemini_version,
     parse_glm_version,
+    parse_kimi_version,
     parse_openai_gpt_version,
     resolve_reasoning_param_style,
     supported_reasoning_efforts,
@@ -480,6 +483,68 @@ def test_openrouter_glm_with_mandatory_reasoning_hides_off(
         LlmProviderNames.OPENROUTER, [model_name], None
     )
     assert (ReasoningEffort.OFF in efforts) is offers_off
+
+
+@pytest.mark.parametrize(
+    "model_name, expected",
+    [
+        ("moonshotai/kimi-k3.2-flash", (3, 2)),
+        ("moonshotai/kimi-k3.1-pro", (3, 1)),
+        ("moonshotai/kimi-k3", (3, 0)),
+        ("kimi-k3-2-flash-20261221", (3, 2)),
+        ("moonshotai/kimi-k2.7-code", (2, 7)),
+        ("z-ai/glm-5.4", None),
+    ],
+)
+def test_parse_kimi_version(model_name: str, expected: tuple[int, int] | None) -> None:
+    assert parse_kimi_version(model_name) == expected
+
+
+@pytest.mark.parametrize(
+    "model_name, expected",
+    [
+        ("moonshotai/kimi-k3.2-flash", True),
+        ("kimi-k3.2-flash", True),
+        ("moonshotai/kimi-k3.3", True),
+        ("moonshotai/kimi-k3.1-pro", False),
+        ("moonshotai/kimi-k3", False),
+        ("moonshotai/kimi-k2.6", False),
+    ],
+)
+def test_kimi_lowest_reasoning_level_is_low(model_name: str, expected: bool) -> None:
+    assert kimi_lowest_reasoning_level_is_low(model_name) is expected
+
+
+@pytest.mark.parametrize(
+    "model_name, offers_off",
+    [
+        ("moonshotai/kimi-k3.2-flash", False),
+        ("moonshotai/kimi-k3.1-pro", True),
+        ("moonshotai/kimi-k3", True),
+    ],
+)
+def test_openrouter_kimi_with_mandatory_reasoning_hides_off(
+    model_name: str, offers_off: bool
+) -> None:
+    efforts = supported_reasoning_efforts(
+        LlmProviderNames.OPENROUTER, [model_name], None
+    )
+    assert (ReasoningEffort.OFF in efforts) is offers_off
+
+
+@pytest.mark.parametrize(
+    "model_names, expected",
+    [
+        (["moonshotai/kimi-k3.2-flash"], False),
+        (["alias", "kimi-k3.2-flash"], False),
+        (["moonshotai/kimi-k3.1-pro"], True),
+        (["gpt-6.2-sol"], True),
+    ],
+)
+def test_model_supports_named_tool_choice(
+    model_names: list[str], expected: bool
+) -> None:
+    assert model_supports_named_tool_choice(model_names) is expected
 
 
 def test_model_identity_taken_from_any_name() -> None:

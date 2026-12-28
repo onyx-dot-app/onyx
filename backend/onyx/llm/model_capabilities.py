@@ -126,6 +126,15 @@ def model_prefers_auto_tool_choice(model_names: Sequence[str]) -> bool:
     return model_requires_auto_tool_choice(model_names) or is_claude_model(model_names)
 
 
+def model_supports_named_tool_choice(model_names: Sequence[str]) -> bool:
+    """Whether a request can force one specific tool via NamedToolChoice.
+
+    Kimi K3.2+ always reasons and rejects function-specific tool_choice while
+    still accepting auto, none and required.
+    """
+    return not any(kimi_lowest_reasoning_level_is_low(name) for name in model_names)
+
+
 def _strip_extra_provider_from_model_name(model_name: str) -> str:
     return model_name.split("/")[1] if "/" in model_name else model_name
 
@@ -889,6 +898,27 @@ def glm_lowest_reasoning_level_is_low(model_name: str) -> bool:
     return version is not None and version >= _GLM_ALWAYS_REASONING_MIN_VERSION
 
 
+# OpenRouter and Moonshot list reasoning as mandatory from Kimi K3.2, with
+# "low" as the lowest effort, and no "none" level.
+_KIMI_ALWAYS_REASONING_MIN_VERSION = (3, 2)
+
+_KIMI_VERSION_PATTERN = re.compile(
+    r"(?:^|[^a-z0-9])kimi-k(\d+)(?:[.-](\d{1,2})(?!\d))?"
+)
+
+
+def parse_kimi_version(model_name: str) -> tuple[int, int] | None:
+    match = _KIMI_VERSION_PATTERN.search(model_name.lower())
+    if match is None:
+        return None
+    return (int(match.group(1)), int(match.group(2) or 0))
+
+
+def kimi_lowest_reasoning_level_is_low(model_name: str) -> bool:
+    version = parse_kimi_version(model_name)
+    return version is not None and version >= _KIMI_ALWAYS_REASONING_MIN_VERSION
+
+
 def model_identity_names(
     model_name: str, deployment_name: str | None, base_model: str | None = None
 ) -> list[str]:
@@ -989,6 +1019,7 @@ def supported_reasoning_efforts(
     always_thinking = anthropic_identity_is_always_thinking(model_names) or any(
         gemini_lowest_thinking_level_is_low(name)
         or glm_lowest_reasoning_level_is_low(name)
+        or kimi_lowest_reasoning_level_is_low(name)
         for name in model_names
     )
     efforts = [] if always_thinking else [ReasoningEffort.OFF]

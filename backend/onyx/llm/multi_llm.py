@@ -80,8 +80,10 @@ from onyx.llm.model_capabilities import (
     glm_lowest_reasoning_level_is_low,
     is_claude_model,
     is_true_openai_model,
+    kimi_lowest_reasoning_level_is_low,
     model_is_reasoning_model,
     model_prefers_auto_tool_choice,
+    model_supports_named_tool_choice,
     model_supports_none_tool_choice,
     openai_chat_tools_require_reasoning_none,
     openai_chat_variant_rejects_reasoning,
@@ -1402,6 +1404,7 @@ class LitellmLLM(LLM):
             and any(
                 gemini_lowest_thinking_level_is_low(name)
                 or glm_lowest_reasoning_level_is_low(name)
+                or kimi_lowest_reasoning_level_is_low(name)
                 for name in model_identity_names
             )
         ):
@@ -2412,6 +2415,9 @@ class LitellmLLM(LLM):
             if model_prefers_auto_tool_choice(model_names):
                 tools = [tool for tool in tools if tool.name == choice.name]
                 choice = ToolChoiceOptions.AUTO
+            elif not model_supports_named_tool_choice(model_names):
+                tools = [tool for tool in tools if tool.name == choice.name]
+                choice = ToolChoiceOptions.REQUIRED
         # Tools stay declared so the cached prefix and the history's calls stay
         # valid. Where NONE cannot be sent, the agent runtime denies any call.
         if choice == ToolChoiceOptions.NONE and not model_supports_none_tool_choice(
