@@ -4,6 +4,7 @@ import bisect
 import io
 import posixpath
 import tarfile
+import zlib
 from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from functools import cached_property
 from typing import Final, NamedTuple
@@ -139,7 +140,7 @@ def read_repository_archive(archive_bytes: bytes) -> RepositoryArchive:
                             f"Could not read repository file '{name}'. Try again.",
                         )
                     files[name] = extracted.read(DEFAULT_PER_FILE_MAX_BYTES + 1)
-    except (tarfile.TarError, EOFError, OSError) as exc:
+    except (tarfile.TarError, zlib.error, EOFError, OSError) as exc:
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY,
             "GitHub returned an unreadable repository download. Try again.",

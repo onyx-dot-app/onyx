@@ -1,5 +1,6 @@
 import json
 from datetime import timedelta
+from unittest.mock import MagicMock
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
@@ -18,6 +19,7 @@ from onyx.server.features.skill.marketplace_models import (
     MarketplaceScope,
     SyncOnPush,
 )
+from onyx.skills.marketplace import push_webhook, sync
 from onyx.skills.marketplace.push_webhook import push_signature
 from shared_configs.contextvars import get_current_tenant_id
 from tests.external_dependency_unit.craft.db_helpers import make_user
@@ -85,6 +87,7 @@ def test_push_to_tracked_branch_syncs(
     assert marketplace is not None and marketplace.webhook_secret is not None
     assert marketplace.webhook_id is not None
     hook = fake_github.hooks[marketplace.webhook_id]
+    assert fake_github.pinged == [marketplace.webhook_id]
     assert hook["repository"] == f"{OWNER}/{REPO}" and hook["events"] == ["push"]
     # Deliver as GitHub does: to the stored URL, signed with the stored secret.
     secret, url = hook["config"]["secret"], hook["config"]["url"]
@@ -94,6 +97,7 @@ def test_push_to_tracked_branch_syncs(
     tenant_id = get_current_tenant_id()
     assert path == f"/marketplaces/github-push/{tenant_id}/{marketplace_id}"
 
+    old = fake_github.repositories[OWNER, REPO].refs["HEAD"]
     fake_github.push(OWNER, REPO, plugin_files("tool-a", "tool-b"), private=True)
     syncs = len(enqueued)
     assert _state(db_session, admin, marketplace_id) is SyncOnPush.WAITING
@@ -107,9 +111,23 @@ def test_push_to_tracked_branch_syncs(
     assert _deliver(unknown, "refs/heads/main", secret) == 404
     assert len(enqueued) == syncs
 
+    # A push whose task is lost waits on the row for the timed check.
+    with monkeypatch.context() as broker_down:
+        broker_down.setattr(
+            sync, "enqueue_marketplace_sync", MagicMock(side_effect=RuntimeError)
+        )
+        with pytest.raises(RuntimeError):
+            _deliver(path, "refs/heads/main", secret)
+    db_session.expire_all()
+    assert marketplace.webhook_pushed_at is not None
+
+    # GitHub's cache can still give an anonymous caller the old commit.
+    fake_github.repositories[OWNER, REPO].private = False
+    fake_github.stale_heads["HEAD"] = old
     assert _deliver(path, "refs/heads/main", secret) == 204
     assert len(enqueued) == syncs + 1
     assert set(synced_plugins(db_session, marketplace_id)) == {"tool-a", "tool-b"}
+    assert marketplace.webhook_pushed_at is None
 
     # The public route has no workspace for the API gate, so it checks itself.
     with monkeypatch.context() as gated:
@@ -152,6 +170,44 @@ def test_refused_webhook_keeps_the_marketplace(
     marketplace.webhook_created_at -= timedelta(minutes=2)
     db_session.commit()
     assert _state(db_session, admin, marketplace_id) is SyncOnPush.UNREACHABLE
+
+
+def test_replace_login_repairs_the_webhook(
+    db_session: Session,
+    admin: User,
+    fake_github: FakeGitHub,
+    enqueued: list[UUID],  # noqa: ARG001
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_github.push(OWNER, REPO, plugin_files("tool-a"))
+    marketplace_id = _create(db_session, admin)
+
+    def replace_login() -> int:
+        db_session.expire_all()
+        api.replace_marketplace_login(
+            http_request(), marketplace_id, BackgroundTasks(), admin, db_session
+        )
+        db_session.expire_all()
+        marketplace = db_session.get(Marketplace, marketplace_id)
+        assert marketplace is not None and marketplace.webhook_id is not None
+        return marketplace.webhook_id
+
+    [first] = fake_github.hooks
+    secret = fake_github.hooks[first]["config"]["secret"]
+    monkeypatch.setattr(push_webhook, "WEB_DOMAIN", "https://new.example.com")
+    assert replace_login() == first and list(fake_github.hooks) == [first]
+    config = fake_github.hooks[first]["config"]
+    assert config["url"].startswith("https://new.example.com/")
+    assert config["secret"] == secret
+
+    fake_github.hooks.clear()
+    second = replace_login()
+    assert second != first and list(fake_github.hooks) == [second]
+
+    # GitHub answers 404 to a login that is not an admin: the webhook stays.
+    fake_github.hooks.clear()
+    fake_github.hook_create_status = 404
+    assert replace_login() == second
 
 
 def test_deleting_the_owner_deletes_the_hook_of_a_personal_marketplace(

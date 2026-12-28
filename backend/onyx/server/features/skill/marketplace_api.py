@@ -89,16 +89,16 @@ from onyx.skills.marketplace.reader import build_entries, read_marketplace_archi
 from onyx.skills.marketplace.sync import (
     marketplace_syncing,
     request_marketplace_sync,
-    request_marketplace_sync_after_push,
 )
 from onyx.skills.models import PluginNeed
 from onyx.utils.github import (
     GitHubHookCleanup,
     GitHubRevision,
     GitHubSource,
-    create_github_push_hook,
     github_default_branch,
+    ping_github_hook,
     resolve_github_revision,
+    save_github_push_hook,
 )
 from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 from shared_configs.configs import MULTI_TENANT, POSTGRES_DEFAULT_SCHEMA
@@ -257,33 +257,44 @@ def _sync_on_push(marketplace: Marketplace) -> SyncOnPush:
 
 def _add_push_webhook(marketplace_id: UUID, db_session: Session) -> None:
     """Best effort: GitHub lets only a repository admin add a webhook, and
-    the timed sync keeps a marketplace without one current."""
+    the timed sync keeps a marketplace without one current. An old webhook is
+    updated, or made again when it is gone from GitHub; when GitHub refuses
+    both, the old one stays."""
     marketplace = get_github_marketplace(marketplace_id, db_session)
-    if (
-        marketplace is None
-        or marketplace.webhook_id is not None
-        or marketplace.login_user_id is None
-    ):
+    if marketplace is None or marketplace.login_user_id is None:
         return
     config = marketplace_config(marketplace)
     repository = GitHubSource(owner=config.owner, repo=config.repo)
     authorization = github_authorization_for(marketplace.login_user_id, db_session)
+    old_id = marketplace.webhook_id
+    # Kept, so a push that arrives during an update has a valid signature.
+    secret = (
+        marketplace.webhook_secret.get_value(apply_mask=False)
+        if marketplace.webhook_secret is not None
+        else secrets.token_urlsafe(32)
+    )
     # End the read transaction before the GitHub calls.
     db_session.commit()
     if authorization is None:
         return
-    secret = secrets.token_urlsafe(32)
     url = push_webhook_url(get_current_tenant_id(), marketplace_id)
-    hook_id = create_github_push_hook(repository, authorization, url=url, secret=secret)
+    hook_id = save_github_push_hook(
+        repository, authorization, url=url, secret=secret, hook_id=old_id
+    )
     if hook_id is None:
         return
-    if set_marketplace_webhook__no_commit(marketplace_id, hook_id, secret, db_session):
+    if set_marketplace_webhook__no_commit(
+        marketplace_id, hook_id, secret, db_session, replaces=old_id
+    ):
         db_session.commit()
+        # GitHub's own ping can arrive before the commit above and get a 404.
+        ping_github_hook(repository, authorization, hook_id)
         return
     db_session.rollback()
-    GitHubHookCleanup(
-        source=repository, hook_id=hook_id, authorization=authorization
-    ).delete()
+    if hook_id != old_id:
+        GitHubHookCleanup(
+            source=repository, hook_id=hook_id, authorization=authorization
+        ).delete()
 
 
 def _source_config(
@@ -601,12 +612,16 @@ def _handle_github_push(
             secret = marketplace.webhook_secret.get_value(apply_mask=False)
             if not signature_valid(secret, body, signature):
                 raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, "Invalid signature.")
-            ref = marketplace.ref
+            pushed = event == "push" and push_matches_ref(body, marketplace.ref)
+            now = datetime.now(timezone.utc)
             if marketplace.webhook_reached_at is None:
-                marketplace.webhook_reached_at = datetime.now(timezone.utc)
-                db_session.commit()
-        if event == "push" and push_matches_ref(body, ref):
-            request_marketplace_sync_after_push(marketplace_id, background_tasks)
+                marketplace.webhook_reached_at = now
+            if pushed:
+                # Saved first, so the push outlives a lost task or a failed sync.
+                marketplace.webhook_pushed_at = now
+            db_session.commit()
+        if pushed:
+            request_marketplace_sync(marketplace_id, background_tasks)
     finally:
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 

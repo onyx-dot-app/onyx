@@ -1611,17 +1611,20 @@ publishes.
     replacement, a GitHub push) also queues a `full` run. Add and login
     replacement call `backend/onyx/server/features/skill/marketplace_api.py:_add_push_webhook`, which
     creates a `push` webhook with the login's GitHub sign-in (GitHub accepts
-    only a repository admin). `sync_on_push` is `off` (no webhook), `waiting`,
+    only a repository admin), or updates the one it has. `sync_on_push` is `off` (no webhook), `waiting`,
     `unreachable` (no signed delivery within `_PING_WAIT` of
     `webhook_created_at`; GitHub pings a new webhook at once) or `on` (the
     route set `webhook_reached_at`). The
     public route `POST /marketplaces/github-push/{tenant_id}/{marketplace_id}`
     checks the tenant and the workspace gate itself (the API gate cannot see
     its workspace), then the signature, and syncs only a `push` to the
-    marketplace's ref (`backend/onyx/skills/marketplace/push_webhook.py`). A push also sets
-    `marketplace_sync_rerun:{id}`; a run reads it after it releases the lock
-    and then queues a `full` run, because the push's own task can find the
-    lock held and quit. Deletes (the route, and a user delete for personal
+    marketplace's ref (`backend/onyx/skills/marketplace/push_webhook.py`). The route saves
+    `webhook_pushed_at` before it queues the run. A run that applies
+    everything clears the push it started with; the hourly check treats a
+    marketplace with a push left as due, so a failed sync, a dead worker or a
+    lost task retries. A run reads the column again after it releases the lock
+    and queues a `full` run for a newer push, because the push's own task can
+    find the lock held and quit. Deletes (the route, and a user delete for personal
     marketplaces) read the login's GitHub authorization first and delete the
     hook after the commit. Only budget continuations are not
     `full`. A `full` run makes every entry eligible for the read within

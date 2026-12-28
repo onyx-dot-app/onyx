@@ -73,6 +73,8 @@ class SkillMetadata(BaseModel):
             raise ValueError("must not be empty")
         if "\x00" in value:
             raise ValueError("must not contain a NUL character")
+        if any("\ud800" <= char <= "\udfff" for char in value):
+            raise ValueError("must not contain a broken Unicode character")
         return value
 
     @field_validator("compatibility")

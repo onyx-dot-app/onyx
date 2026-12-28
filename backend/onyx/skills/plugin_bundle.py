@@ -18,6 +18,7 @@ from onyx.skills.bundle import (
 from onyx.skills.metadata import (
     SKILLS_DIR,
     frontmatter_for_jsonb,
+    is_storable_json,
     parse_skill_document,
 )
 from onyx.skills.models import (
@@ -184,17 +185,10 @@ def _read_json(bundle_zip: zipfile.ZipFile, path: str) -> JsonValue:
         value = json.loads(bundle_zip.read(info))
     except (ValueError, UnicodeDecodeError, RecursionError) as exc:
         raise _invalid(f"{path} is not valid JSON: {exc}") from exc
-    pending: list[JsonValue] = [value]
-    while pending:
-        item = pending.pop()
-        if isinstance(item, str):
-            if "\x00" in item:
-                raise _invalid(f"{path} cannot contain a NUL character.")
-        elif isinstance(item, list):
-            pending.extend(item)
-        elif isinstance(item, dict):
-            pending.extend(item.keys())
-            pending.extend(item.values())
+    if not is_storable_json(value):
+        raise _invalid(
+            f"{path} cannot contain a NUL character or an unpaired surrogate."
+        )
     return value
 
 

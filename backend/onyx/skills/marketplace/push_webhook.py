@@ -40,7 +40,7 @@ def push_matches_ref(body: bytes, ref: str) -> bool:
         payload = json.loads(body)
         pushed = str(payload["ref"])
         default_branch = payload["repository"]["default_branch"]
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError, RecursionError):
         return False
     if ref in ("", "HEAD"):
         return pushed == f"refs/heads/{default_branch}"

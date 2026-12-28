@@ -45,6 +45,7 @@ from onyx.skills.marketplace.models import (
     UnsupportedPlugin,
 )
 from onyx.skills.marketplace.provider import GitHubMarketplaceAdapter
+from onyx.skills.metadata import is_storable_json
 from onyx.skills.naming import name_error
 from onyx.skills.plugin_bundle import (
     MCP_JSON_PATH,
@@ -134,6 +135,10 @@ def _json_object(data: bytes, path: str) -> dict[str, JsonValue]:
         raise ValueError(f"{path} is nested too deeply.") from exc
     if not isinstance(value, dict):
         raise ValueError(f"{path} must be a JSON object.")
+    if not is_storable_json(value):
+        raise ValueError(
+            f"{path} cannot contain a NUL character or an unpaired surrogate."
+        )
     return value
 
 

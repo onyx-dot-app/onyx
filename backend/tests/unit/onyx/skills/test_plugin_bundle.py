@@ -425,7 +425,7 @@ def test_skill_md_inside_a_skill_folder_is_a_file_of_that_skill() -> None:
                 "plugin.json": json.dumps({"name": "kit", "description": "a\x00b"}),
                 "skills/a/SKILL.md": _skill_md("a"),
             },
-            "plugin.json cannot contain a NUL character.",
+            "plugin.json cannot contain a NUL character or an unpaired surrogate.",
         ),
         (
             {
@@ -436,7 +436,7 @@ def test_skill_md_inside_a_skill_folder_is_a_file_of_that_skill() -> None:
                 + "}",
                 "skills/a/SKILL.md": _skill_md("a"),
             },
-            "plugin.json cannot contain a NUL character.",
+            "plugin.json cannot contain a NUL character or an unpaired surrogate.",
         ),
         (
             {
@@ -445,7 +445,7 @@ def test_skill_md_inside_a_skill_folder_is_a_file_of_that_skill() -> None:
                     {"mcpServers": {"do\x00cs": {"command": "docs"}}}
                 ),
             },
-            ".mcp.json cannot contain a NUL character.",
+            ".mcp.json cannot contain a NUL character or an unpaired surrogate.",
         ),
         (
             {

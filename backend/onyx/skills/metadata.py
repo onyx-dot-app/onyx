@@ -241,6 +241,23 @@ def _is_jsonb_string(value: str) -> bool:
     return True
 
 
+def is_storable_json(value: JsonValue) -> bool:
+    """Whether PostgreSQL can hold each string in ``value``: no NUL and no
+    unpaired surrogate."""
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, str):
+            if not _is_jsonb_string(item):
+                return False
+        elif isinstance(item, list):
+            pending.extend(item)
+        elif isinstance(item, dict):
+            pending.extend(item.keys())
+            pending.extend(item.values())
+    return True
+
+
 def _jsonb_value(value: object) -> JsonValue:
     if value is None or isinstance(value, bool):
         return value

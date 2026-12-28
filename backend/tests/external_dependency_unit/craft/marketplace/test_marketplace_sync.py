@@ -178,7 +178,24 @@ def test_sync_adds_a_version_when_equal_files_hold_other_skills(
     assert sync.sync_marketplace(marketplace.id, full=True).versioned == []
 
 
+@pytest.mark.parametrize(
+    ("file", "content"),
+    [
+        ("skills/alpha/SKILL.md", b"no frontmatter"),
+        # Text that PostgreSQL cannot store blocks only its own entry.
+        (
+            "skills/alpha/SKILL.md",
+            b'---\nname: alpha\ndescription: "a\\ud800"\n---\nText.\n',
+        ),
+        (
+            ".claude-plugin/plugin.json",
+            b'{"name": "alpha", "description": "a\\ud800"}',
+        ),
+    ],
+)
 def test_blocked_entry_keeps_its_plugin(
+    file: str,
+    content: bytes,
     db_session: Session,
     users: tuple[User, User, User],
     fake_github: FakeGitHub,
@@ -195,7 +212,7 @@ def test_blocked_entry_keeps_its_plugin(
     version_id = plugin.current_version_id
 
     files = plugin_files("alpha")
-    files["plugins/alpha/skills/alpha/SKILL.md"] = b"no frontmatter"
+    files[f"plugins/alpha/{file}"] = content
     fake_github.push(OWNER, REPO, files)
     result = sync.sync_marketplace(marketplace.id, full=True)
     assert result.status == MarketplaceSyncStatus.APPLIED
@@ -318,7 +335,7 @@ def test_paths_that_are_not_utf8_block_only_their_plugins(
 def result_reason(results: list[dict[str, Any]] | None) -> str:
     assert results
     reason = results[0]["reason"]
-    assert isinstance(reason, str) and "SKILL.md" in reason
+    assert isinstance(reason, str) and reason
     return reason
 
 

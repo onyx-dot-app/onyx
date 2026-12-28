@@ -6673,6 +6673,10 @@ class Marketplace(Base):
     webhook_reached_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # The newest push that no finished sync has read. The timed check retries it.
+    webhook_pushed_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     __table_args__ = (
         CheckConstraint(

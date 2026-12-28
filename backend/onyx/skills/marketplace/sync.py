@@ -18,7 +18,9 @@ from onyx.configs.constants import (
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.marketplace import (
     apply_marketplace_sync__no_commit,
+    clear_marketplace_push__no_commit,
     get_github_marketplace,
+    get_marketplace_pushed_at,
     get_synced_plugins,
     list_marketplaces_due_for_sync,
     record_marketplace_error__no_commit,
@@ -317,8 +319,9 @@ def _running_key(marketplace_id: UUID) -> str:
     return f"marketplace_syncing:{marketplace_id}"
 
 
-def _rerun_key(marketplace_id: UUID) -> str:
-    return f"marketplace_sync_rerun:{marketplace_id}"
+def _pushed_at(marketplace_id: UUID) -> datetime | None:
+    with get_session_with_current_tenant() as db_session:
+        return get_marketplace_pushed_at(marketplace_id, db_session)
 
 
 def _lock_heartbeat(
@@ -352,11 +355,23 @@ def marketplace_syncing(marketplace_id: UUID) -> bool:
     )
 
 
-def _sync_once(marketplace_id: UUID, lock: CacheLock, full: bool) -> bool:
+def _sync_once(
+    marketplace_id: UUID, lock: CacheLock, full: bool, pushed_at: datetime | None
+) -> bool:
     """Runs one sync. True when it deferred entries after it read some, so
-    the next sync reads on."""
+    the next sync reads on. A sync that applied everything settles the push
+    that came before it."""
     try:
-        return sync_marketplace(marketplace_id, lock, full=full).more_to_store
+        result = sync_marketplace(marketplace_id, lock, full=full)
+        if (
+            pushed_at is not None
+            and result.status == MarketplaceSyncStatus.APPLIED
+            and not result.more_to_store
+        ):
+            with get_session_with_current_tenant() as db_session:
+                clear_marketplace_push__no_commit(marketplace_id, pushed_at, db_session)
+                db_session.commit()
+        return result.more_to_store
     except OnyxError as exc:
         if exc.error_code != OnyxErrorCode.NOT_FOUND:
             _record_failure(marketplace_id, exc.detail)
@@ -374,7 +389,8 @@ def run_marketplace_sync(marketplace_id: UUID, full: bool) -> None:
     Each further run is queued before this one releases the lock, so
     the marketplace reads as syncing throughout. Onyx Lite has no worker to
     queue to, so the API server's background task runs the next one itself.
-    A run that raises runs no push rerun; the next request syncs."""
+    A push whose sync fails or dies stays on the marketplace row, and the
+    timed check syncs it again."""
     cache = get_cache_backend()
     while True:
         lock = cache.lock(_lock_name(marketplace_id), timeout=SYNC_LOCK_TIMEOUT_SECONDS)
@@ -385,8 +401,8 @@ def run_marketplace_sync(marketplace_id: UUID, full: bool) -> None:
             # Running before queued is cleared, so a request in between sees one.
             cache.set(_running_key(marketplace_id), b"1", ex=SYNC_LOCK_TIMEOUT_SECONDS)
             cache.delete(_queued_key(marketplace_id))
-            cache.delete(_rerun_key(marketplace_id))
-            more = _sync_once(marketplace_id, lock, full)
+            pushed_at = _pushed_at(marketplace_id)
+            more = _sync_once(marketplace_id, lock, full, pushed_at)
         finally:
             # Only the lock owner queues the next run and clears the flag; a
             # newer run may own the marketplace now.
@@ -400,10 +416,10 @@ def run_marketplace_sync(marketplace_id: UUID, full: bool) -> None:
                     )
                 cache.delete(_running_key(marketplace_id))
                 lock.release()
-        # Read after the lock is released. A push before this read left the
-        # flag, and its own task may have found the lock held and quit, so
-        # this run queues a full run. A push after it starts one itself.
-        rerun = owned and cache.getdel(_rerun_key(marketplace_id)) is not None
+        # Read after the lock is released. The own task of a push before this
+        # read may have found the lock held and quit, so this run queues a
+        # full run. A push after it starts one itself.
+        rerun = owned and _pushed_at(marketplace_id) not in (None, pushed_at)
         if rerun and not more:
             cache.set(_queued_key(marketplace_id), b"1", ex=SYNC_QUEUED_SECONDS)
         if not (owned and (more or rerun)):
@@ -428,15 +444,6 @@ def request_marketplace_sync(
     if marketplace_syncing(marketplace_id):
         return
     enqueue_marketplace_sync(marketplace_id, background_tasks)
-
-
-def request_marketplace_sync_after_push(
-    marketplace_id: UUID, background_tasks: BackgroundTasks
-) -> None:
-    """A running sync can have read the repository before the push, so it
-    runs one more full sync when it ends."""
-    get_cache_backend().set(_rerun_key(marketplace_id), b"1", ex=SYNC_MAX_SECONDS)
-    request_marketplace_sync(marketplace_id, background_tasks)
 
 
 def _run_in_tenant(marketplace_id: UUID, tenant_id: str) -> None:

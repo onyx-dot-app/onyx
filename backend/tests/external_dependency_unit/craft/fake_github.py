@@ -60,6 +60,11 @@ class FakeGitHub:
         # refuses a new one, as GitHub does for a login that is not an admin.
         self.hooks: dict[int, dict[str, Any]] = {}
         self.hook_create_status = 201
+        self.hook_count = 0
+        self.pinged: list[int] = []
+        # Anonymous commit answers by ref, as GitHub's cache gives them for up
+        # to a minute after a push.
+        self.stale_heads: dict[str, str] = {}
 
     def push(
         self,
@@ -180,6 +185,8 @@ class FakeGitHub:
             if kind == "commits":
                 ref = unquote("/".join(parts[4:]))
                 sha = repository.resolve(ref)
+                if authorization is None:
+                    sha = self.stale_heads.get(ref, sha)
                 if sha is None:
                     return self._response(422)
                 return self._response(200, json.dumps({"sha": sha}).encode())
@@ -199,8 +206,8 @@ class FakeGitHub:
     def request(
         self, url: str, headers: dict[str, str], method: str, **kwargs: Any
     ) -> requests.Response:
-        """The repository hooks API: POST /repos/{o}/{r}/hooks and DELETE
-        /repos/{o}/{r}/hooks/{id}."""
+        """The repository hooks API: POST /repos/{o}/{r}/hooks, and PATCH,
+        DELETE and POST .../pings of /repos/{o}/{r}/hooks/{id}."""
         if headers.get("Authorization") != GOOD_TOKEN:
             return self._response(401)
         _, owner, repo, _, *hook = urlparse(url).path.strip("/").split("/")
@@ -208,9 +215,19 @@ class FakeGitHub:
             if method == "DELETE" and hook:
                 found = self.hooks.pop(int(hook[0]), None) is not None
                 return self._response(204 if found else 404)
+            if hook:
+                saved = self.hooks.get(int(hook[0]))
+                if saved is None:
+                    return self._response(404)
+                if hook[1:] == ["pings"]:
+                    self.pinged.append(int(hook[0]))
+                    return self._response(204)
+                saved.update(kwargs["json"])
+                return self._response(200)
             if self.hook_create_status != 201:
                 return self._response(self.hook_create_status)
-            hook_id = len(self.hooks) + 1
+            self.hook_count += 1
+            hook_id = self.hook_count
             self.hooks[hook_id] = {"repository": f"{owner}/{repo}", **kwargs["json"]}
             return self._response(201, json.dumps({"id": hook_id}).encode())
 
