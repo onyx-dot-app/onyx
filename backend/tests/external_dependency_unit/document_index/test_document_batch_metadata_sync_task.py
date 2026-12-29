@@ -27,6 +27,7 @@ from onyx.background.celery.tasks.vespa import tasks as sync_tasks
 from onyx.background.celery.tasks.vespa.document_sync import (
     METADATA_SYNC_STALL_SECONDS,
     generate_document_sync_tasks,
+    get_metadata_sync_taskset_key,
     reset_stalled_metadata_sync,
 )
 from onyx.configs.constants import (
@@ -65,8 +66,10 @@ from onyx.document_index.opensearch.opensearch_document_index import (
 )
 from onyx.document_index.opensearch.schema import get_opensearch_doc_chunk_id
 from onyx.redis import redis_metadata_sync
+from onyx.redis.redis_connector_delete import RedisConnectorDelete
 from onyx.redis.redis_document_set import RedisDocumentSet
 from onyx.redis.redis_pool import get_redis_client
+from onyx.redis.redis_usergroup import RedisUserGroup
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.document_index.conftest import (
     make_chunk,
@@ -905,6 +908,73 @@ def test_a_sync_with_lost_tasks_drops_its_fence(
         assert _reset() is (waiting_tasks == 0)
 
     assert document_set.fenced is (waiting_tasks > 0)
+
+
+def test_a_sync_with_a_slow_task_keeps_its_fence(
+    document_set: RedisDocumentSet, doc_ids: list[str]
+) -> None:
+    """One slow batch on an empty queue. The batch is longer than its lease, so the
+    lease must be renewed while the index write runs."""
+    redis_client = get_redis_client(tenant_id=TENANT_ID)
+    task_id = f"{document_set.task_id_prefix}_{uuid4()}"
+    redis_client.sadd(document_set.taskset_key, task_id, "lost")
+    document_set.set_fence(1000)
+    broker = MagicMock()
+    broker.llen.return_value = 0
+    clock = MagicMock(return_value=1_000_000.0)
+
+    def _reset() -> bool:
+        return reset_stalled_metadata_sync(
+            redis_client,
+            broker,
+            fence_key=document_set.fence_key,
+            taskset_key=document_set.taskset_key,
+            lock=MagicMock(),
+        )
+
+    results: list[bool] = []
+
+    def _slow_update(_requests: Any) -> None:
+        if not results:
+            assert not _reset()
+            clock.return_value += 2 * METADATA_SYNC_STALL_SECONDS
+            lease_passed = threading.Event()
+            lease_passed.wait(2.5)
+            results.append(_reset())
+
+    index = MagicMock()
+    index.update.side_effect = _slow_update
+    with (
+        patch.object(document_sync.time, "time", clock),
+        patch.object(redis_metadata_sync, "_RUNNING_TASK_LEASE_S", 1),
+        patch.object(redis_metadata_sync, "_RUNNING_TASK_RENEW_INTERVAL_S", 0.2),
+        patch.object(sync_tasks, "get_default_document_index", return_value=index),
+    ):
+        result = sync_tasks.document_index_metadata_sync_task.apply(
+            kwargs={"document_ids": doc_ids, "tenant_id": TENANT_ID}, task_id=task_id
+        )
+        assert result.successful(), result.traceback
+        assert results == [False]
+        assert document_set.fenced
+
+        # The task ended without its taskset entry, and the lease passes.
+        threading.Event().wait(1.2)
+        assert _reset()
+
+
+def test_each_fence_names_its_own_taskset() -> None:
+    document_set = RedisDocumentSet(TENANT_ID, 7)
+    group = RedisUserGroup(TENANT_ID, 8)
+    for fence_key, taskset_key in (
+        (document_set.fence_key, document_set.taskset_key),
+        (group.fence_key, group.taskset_key),
+        (
+            document_sync.DOCUMENT_SYNC_FENCE_KEY,
+            document_sync.DOCUMENT_SYNC_TASKSET_KEY,
+        ),
+        (f"{RedisConnectorDelete.FENCE_PREFIX}_9", None),
+    ):
+        assert get_metadata_sync_taskset_key(fence_key) == taskset_key
 
 
 def test_large_documents_are_read_in_parts_of_bounded_memory(

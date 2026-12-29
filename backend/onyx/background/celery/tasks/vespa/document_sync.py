@@ -21,11 +21,14 @@ from onyx.db.document import (
     stream_document_ids_with_secondary_pending,
 )
 from onyx.db.port_attempt import any_future_port_in_progress
+from onyx.redis.redis_document_set import RedisDocumentSet
 from onyx.redis.redis_metadata_sync import (
+    has_running_metadata_sync_task,
     metadata_sync_progress_key,
     send_metadata_sync_tasks,
 )
 from onyx.redis.redis_tenant_work_gating import maybe_mark_tenant_active
+from onyx.redis.redis_usergroup import RedisUserGroup
 from onyx.redis.tenant_redis_client import TenantRedisClient
 from onyx.utils.logger import setup_logger
 
@@ -77,6 +80,18 @@ def reset_document_sync(r: TenantRedisClient) -> None:
     r.delete(DOCUMENT_SYNC_FENCE_KEY)
 
 
+def get_metadata_sync_taskset_key(fence_key: str) -> str | None:
+    """The taskset of a metadata sync fence. None for the fence of other work."""
+    for fence_prefix, taskset_prefix in (
+        (DOCUMENT_SYNC_FENCE_KEY, DOCUMENT_SYNC_TASKSET_KEY),
+        (RedisDocumentSet.FENCE_PREFIX, RedisDocumentSet.TASKSET_PREFIX),
+        (RedisUserGroup.FENCE_PREFIX, RedisUserGroup.TASKSET_PREFIX),
+    ):
+        if fence_key.startswith(fence_prefix):
+            return taskset_prefix + fence_key.removeprefix(fence_prefix)
+    return None
+
+
 def reset_stalled_metadata_sync(
     r: TenantRedisClient,
     broker: Redis,
@@ -90,8 +105,9 @@ def reset_stalled_metadata_sync(
     work again: the documents, set or group are still not synced.
 
     A sync is stalled when its taskset did not change for
-    METADATA_SYNC_STALL_SECONDS and no task waits in the queue. Without the second
-    condition, a slow worker would get more copies on each reset. A task that still
+    METADATA_SYNC_STALL_SECONDS, no task waits in the queue, and none of its tasks
+    runs. Without the last two conditions, a slow worker or a slow index would get
+    more copies on each reset, and the fence would never end. A task that still
     runs after a reset is harmless, because each task writes the current state."""
     remaining = r.scard(taskset_key)
     if remaining == 0:
@@ -110,6 +126,8 @@ def reset_stalled_metadata_sync(
     if now - float(since) < METADATA_SYNC_STALL_SECONDS:
         return False
     if celery_get_queue_length(OnyxCeleryQueues.VESPA_METADATA_SYNC, broker):
+        return False
+    if has_running_metadata_sync_task(r, taskset_key):
         return False
 
     logger.warning(
