@@ -484,6 +484,20 @@ def consume_user_file_processing_attempt(
     return not exhausted
 
 
+def mark_user_file_failed(
+    db_session: Session, user_file_id: UUID, pickup: int | None
+) -> None:
+    """Mark the file FAILED, unless it is being deleted or a pickup after
+    `pickup` (its `processing_attempts`) started. The later pickup then decides."""
+    stmt = update(UserFile).where(
+        UserFile.id == user_file_id, UserFile.status != UserFileStatus.DELETING
+    )
+    if pickup is not None:
+        stmt = stmt.where(UserFile.processing_attempts == pickup)
+    db_session.execute(stmt.values(status=UserFileStatus.FAILED))
+    db_session.commit()
+
+
 def get_user_file_processing_info(
     file_ids: list[UUID], db_session: Session
 ) -> dict[str, tuple[int, UserFileStatus]]:

@@ -59,6 +59,7 @@ from onyx.db.user_file import (
     fetch_user_files_with_access_relationships,
     get_user_file_by_pk,
     lock_user_file_statuses,
+    mark_user_file_failed,
     mark_user_file_needs_project_sync,
     mark_user_file_reconcile_pending,
 )
@@ -80,6 +81,7 @@ from onyx.file_store.utils import (
 from onyx.indexing.adapters.user_file_indexing_adapter import (
     UserFileDeletingSkip,
     UserFileIndexingAdapter,
+    UserFilePickupSupersededSkip,
 )
 from onyx.indexing.document_write_lock import document_write_lock
 from onyx.indexing.embedder import DefaultIndexingEmbedder
@@ -388,6 +390,7 @@ def _process_user_file_with_indexing(
     user_file_id: str,
     documents: list[Document],
     tenant_id: str,
+    pickup: int | None = None,
 ) -> None:
     """Process a user file through the full indexing pipeline (vector DB path).
 
@@ -425,7 +428,7 @@ def _process_user_file_with_indexing(
             ignore_time_skip=True,
             tenant_id=tenant_id,
             document_batch=documents,
-            adapter=UserFileIndexingAdapter(tenant_id=tenant_id),
+            adapter=UserFileIndexingAdapter(tenant_id=tenant_id, pickup=pickup),
             written_search_settings_id=written_search_settings_id,
         )
     except UserFileDeletingSkip:
@@ -459,15 +462,6 @@ def _process_user_file_with_indexing(
         for failure in index_pipeline_result.failures:
             if isinstance(failure.exception, CacheLockLostError):
                 raise failure.exception
-        task_logger.error(
-            f"_process_user_file_with_indexing - Indexing pipeline failed id={user_file_id}"
-        )
-        with get_session_with_current_tenant() as db_session:
-            uf = get_user_file_by_pk(db_session, _as_uuid(user_file_id))
-            if uf is not None and uf.status != UserFileStatus.DELETING:
-                uf.status = UserFileStatus.FAILED
-                add_user_file__no_commit(db_session, uf)
-                db_session.commit()
         raise RuntimeError(f"Indexing pipeline failed for user file {user_file_id}")
 
     request_refresh_for_new_documents(tenant_id)
@@ -655,6 +649,7 @@ def process_user_file_impl(
 def _process_user_file(user_file_id: str, tenant_id: str) -> None:
     start = time.monotonic()
     documents: list[Document] = []
+    pickup: int | None = None
     try:
         # Short session: count the pickup and read what we need, then release
         # the connection before the slow file-I/O and indexing pipeline phases.
@@ -682,6 +677,7 @@ def _process_user_file(user_file_id: str, tenant_id: str) -> None:
                 )
                 return
 
+            pickup = uf.processing_attempts
             file_id = uf.file_id
             file_name = uf.name
             skip_search_index = uf.incognito
@@ -704,12 +700,18 @@ def _process_user_file(user_file_id: str, tenant_id: str) -> None:
                         user_file_id=user_file_id,
                         documents=documents,
                         tenant_id=tenant_id,
+                        pickup=pickup,
                     )
             finally:
                 delete_files_best_effort(
                     staged_csv_ids,
                     context=f"user-file tabular staging cleanup uf={user_file_id}",
                 )
+        except UserFilePickupSupersededSkip:
+            task_logger.warning(
+                f"process_user_file_impl - A later pickup has the file, id={user_file_id}"
+            )
+            return
         except CacheLockLostError:
             # This worker was frozen, or the cache was down, during the index write.
             # Another pickup can own the file now, so its status stays. This write may
@@ -725,16 +727,7 @@ def _process_user_file(user_file_id: str, tenant_id: str) -> None:
                 f"process_user_file_impl - Error processing file id={user_file_id} - {e.__class__.__name__}"
             )
             with get_session_with_current_tenant() as db_session:
-                current_user_file = get_user_file_by_pk(
-                    db_session, _as_uuid(user_file_id)
-                )
-                if (
-                    current_user_file
-                    and current_user_file.status != UserFileStatus.DELETING
-                ):
-                    current_user_file.status = UserFileStatus.FAILED
-                    add_user_file__no_commit(db_session, current_user_file)
-                    db_session.commit()
+                mark_user_file_failed(db_session, _as_uuid(user_file_id), pickup)
             return
 
         elapsed = time.monotonic() - start
@@ -743,12 +736,7 @@ def _process_user_file(user_file_id: str, tenant_id: str) -> None:
         )
     except Exception as e:
         with get_session_with_current_tenant() as db_session:
-            uf = get_user_file_by_pk(db_session, _as_uuid(user_file_id))
-            if uf:
-                if uf.status != UserFileStatus.DELETING:
-                    uf.status = UserFileStatus.FAILED
-                add_user_file__no_commit(db_session, uf)
-                db_session.commit()
+            mark_user_file_failed(db_session, _as_uuid(user_file_id), pickup)
 
         task_logger.exception(
             f"process_user_file_impl - Error processing file id={user_file_id} - {e.__class__.__name__}"

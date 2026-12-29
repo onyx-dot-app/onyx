@@ -56,6 +56,11 @@ class UserFileDeletingSkip(ConnectorStopSignal):
     these non-port chunks)."""
 
 
+class UserFilePickupSupersededSkip(ConnectorStopSignal):
+    """A later pickup of the file started, so this worker was frozen for longer than
+    its lease. The later pickup writes the file, so this one does not start its write."""
+
+
 def _acquire_user_file_locks(db_session: Session, user_file_ids: list[str]) -> None:
     """Lock the rows of the given user files. Raises OperationalError when another
     transaction holds one, and UserFileDeletingSkip when one is gone or being deleted."""
@@ -76,8 +81,11 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
     connector_id: int | None = None
     credential_id: int | None = None
 
-    def __init__(self, tenant_id: str):
+    def __init__(self, tenant_id: str, pickup: int | None = None):
+        """`pickup` is the `processing_attempts` of the pickup that writes the file.
+        None for a write that no pickup owns."""
         self.tenant_id = tenant_id
+        self.pickup = pickup
 
     def prepare(
         self,
@@ -137,6 +145,15 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
     ) -> UserFileChunkEnricher:
         """Do all DB lookups and pre-compute file metadata from chunks."""
         updatable_ids = [doc.id for doc in context.updatable_docs]
+
+        # The caller holds the write lock, so no other write is in progress.
+        if self.pickup is not None and any(
+            user_file.processing_attempts != self.pickup
+            for user_file in fetch_user_files_with_assistant_files(
+                db_session, updatable_ids
+            )
+        ):
+            raise UserFilePickupSupersededSkip("a later pickup of the file started")
 
         # Pre-seed every updatable_id with 0 so user files reindexing to zero
         # chunks (e.g. all chunks filtered out, or all embeddings failed) still

@@ -231,6 +231,42 @@ def test_thawed_worker_keeps_the_file_of_its_successor(
     assert _locks_left(file_id) == []
 
 
+@pytest.mark.parametrize("fails", [False, True])
+def test_a_worker_that_thaws_before_its_write_leaves_the_file_alone(
+    db_session: Session,
+    index: OpenSearchDocumentIndex,
+    user_file: UserFile,
+    fails: bool,
+) -> None:
+    """Its connections can be dead after the freeze, so it often ends in an error."""
+    file_id = user_file.id
+    embed = EmbeddingModel._make_model_server_request
+    frozen = threading.Event()
+
+    def _embed_or_freeze(*args: Any, **kwargs: Any) -> EmbedResponse:
+        if not frozen.is_set():
+            frozen.set()
+            get_cache_backend(tenant_id=_TENANT).delete(_user_file_lock_key(file_id))
+            _process(file_id)
+            if fails:
+                raise ValueError("connection lost during the freeze")
+        return embed(*args, **kwargs)
+
+    with (
+        patch.object(EmbeddingModel, "_make_model_server_request", _embed_or_freeze),
+        patch.object(index, "index", wraps=index.index) as write,
+    ):
+        _process(file_id)
+
+    db_session.refresh(user_file)
+    assert user_file.status == UserFileStatus.COMPLETED
+    assert user_file.processing_attempts == 2
+    assert user_file.chunk_count == len(_chunks(index, file_id))
+    # Only the successor deleted and wrote chunks.
+    assert write.call_count == 1
+    assert _locks_left(file_id) == []
+
+
 def test_project_change_during_the_freeze_reaches_every_chunk(
     db_session: Session, index: OpenSearchDocumentIndex, user_file: UserFile
 ) -> None:

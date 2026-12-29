@@ -142,8 +142,11 @@ no notification; the primary pass does them ([[indexing-pipeline]]).
 **Leases.** A pickup of a user file or a published file holds a short lease
 (`cache/lease.py:cache_lease`) that a thread renews, so the file of a killed
 worker is free after one lease. A worker that was frozen for longer can run
-next to its successor. The index write is safe: its commit checks the document
-write lock. A user-file worker that lost that lock leaves the file's status
+next to its successor. `UserFile.processing_attempts` numbers the pickups: an
+older pickup does not start its index write and does not mark the file `FAILED`
+(`UserFilePickupSupersededSkip`, `db/user_file.py:mark_user_file_failed`). A
+write that already runs is safe, because its commit checks the document write
+lock. A user-file worker that lost that lock leaves the file's status
 alone and sets `needs_project_sync`, because its chunks may carry older
 project and access metadata than those of the successor.
 

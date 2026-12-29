@@ -12,6 +12,7 @@ from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.cache.lease import cache_lease
 from onyx.redis.redis_pool import get_redis_client
+from onyx.utils.lease_heartbeat import LeaseHeartbeat
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 
 _OTHER = b"other"
@@ -91,6 +92,25 @@ def test_lease_of_a_successor_is_left_alone(cache: CacheBackend, key: str) -> No
         assert tried.wait(timeout=10)
         assert take.call_count == first_try + 1
     assert cache.get(key) == _OTHER
+
+
+def test_a_slow_renewal_does_not_take_a_released_lease(
+    cache: CacheBackend, key: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(LeaseHeartbeat, "stop", lambda self: self._stop.set())
+    renewing = threading.Event()
+    renew = cache.renew_if_value
+
+    def slow(key: str, expected: bytes, seconds: int) -> bool:
+        renewing.set()
+        # The holder leaves the block meanwhile and waits to release the lease.
+        threading.Event().wait(0.3)
+        renew(key, expected, seconds)
+        return False
+
+    with patch.object(cache, "renew_if_value", slow), cache_lease(cache, key):
+        assert renewing.wait(timeout=10)
+    assert not cache.exists(key)
 
 
 def test_lease_and_redis_lock_of_an_older_worker_exclude_each_other(

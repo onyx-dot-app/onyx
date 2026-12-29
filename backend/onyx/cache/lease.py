@@ -1,4 +1,5 @@
 import contextlib
+import threading
 from collections.abc import Generator
 from uuid import uuid4
 
@@ -29,9 +30,18 @@ def cache_lease(cache: CacheBackend, key: str) -> Generator[bool, None, None]:
     `document_write_lock`.
     """
     token = uuid4().hex.encode()
+    released = False
+    # Keeps a slow renewal from taking the key again after its release.
+    renewing = threading.Lock()
 
     def take() -> bool:
         return cache.set_if_absent(key, token, ex=_LEASE_S)
+
+    def renew() -> bool:
+        with renewing:
+            return not released and (
+                cache.renew_if_value(key, token, _LEASE_S) or take()
+            )
 
     if not take():
         yield False
@@ -39,7 +49,7 @@ def cache_lease(cache: CacheBackend, key: str) -> Generator[bool, None, None]:
 
     heartbeat = LeaseHeartbeat(
         name=key,
-        renew=lambda: cache.renew_if_value(key, token, _LEASE_S) or take(),
+        renew=renew,
         interval=_RENEW_INTERVAL_S,
         max_silence=_LEASE_S,
         max_duration=_MAX_HOLD_S,
@@ -49,7 +59,9 @@ def cache_lease(cache: CacheBackend, key: str) -> Generator[bool, None, None]:
             yield True
     finally:
         try:
-            cache.delete_if_value(key, token)
+            with renewing:
+                released = True
+                cache.delete_if_value(key, token)
         except CACHE_TRANSIENT_ERRORS:
             logger.warning(
                 "Could not release %s; it expires with its lease", key, exc_info=True
