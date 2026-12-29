@@ -60,6 +60,7 @@ from onyx.connectors.google_drive.models import (
     GDriveMimeType,
     GoogleDriveAuth,
     GoogleGroupMember,
+    GoogleSharedDrive,
 )
 from onyx.connectors.google_utils.shared_constants import GoogleCredentialKind
 from onyx.connectors.jira.models import JiraGroupPage
@@ -206,7 +207,9 @@ def _configure_google_drive_spy(spy: MagicMock) -> None:
         kind=GoogleCredentialKind.SERVICE_ACCOUNT, primary_admin_email=admin
     )
     spy.list_files.side_effect = lambda **_kwargs: iter(sample)
-    spy.list_drives.side_effect = lambda **_kwargs: iter(["drive"])
+    spy.list_named_drives.side_effect = lambda **_kwargs: iter(
+        [GoogleSharedDrive(id="drive", name="Drive")]
+    )
     spy.list_drive_members.side_effect = lambda **_kwargs: iter(
         [{"emailAddress": "team@example.com", "type": "group", "role": "organizer"}]
     )

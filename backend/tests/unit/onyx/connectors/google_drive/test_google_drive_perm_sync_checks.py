@@ -18,7 +18,11 @@ from onyx.connectors.google_drive.capability_checks import (
     build_google_drive_doc_permission_sync_checks,
     build_google_drive_group_sync_checks,
 )
-from onyx.connectors.google_drive.models import GoogleDirectoryUser, GoogleDriveAuth
+from onyx.connectors.google_drive.models import (
+    GoogleDirectoryUser,
+    GoogleDriveAuth,
+    GoogleSharedDrive,
+)
 from onyx.connectors.google_drive.source_operations import (
     GoogleDriveHttpError,
     GoogleDriveSourceOperations,
@@ -62,7 +66,7 @@ def _ops() -> MagicMock:
     ops.list_user_emails.side_effect = _listing(_ADMIN)
     ops.list_groups.side_effect = _listing("team@co.com")
     ops.list_group_members.side_effect = _listing()
-    ops.list_drives.side_effect = _listing("d1")
+    ops.list_named_drives.side_effect = _listing(GoogleSharedDrive(id="d1", name="A"))
     ops.list_drive_members.side_effect = _listing()
     ops.list_folders_with_permissions.side_effect = _listing()
     ops.list_file_permissions.side_effect = _listing({"id": "p"})
@@ -222,7 +226,7 @@ def test_non_admin_reads_only_its_own_shared_drives() -> None:
 
     assert result.status == CapabilityCheckStatus.FAILED
     assert result.required is False
-    ops.list_drives.assert_called_once_with(
+    ops.list_named_drives.assert_called_once_with(
         user_email=_ADMIN, use_domain_admin_access=False
     )
 

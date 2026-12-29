@@ -89,7 +89,7 @@ def _ops(kind: GoogleCredentialKind = _SA) -> MagicMock:
         kind=kind, primary_admin_email=_ADMIN
     )
     ops.list_files.side_effect = _listing(_file("f1"))
-    ops.list_drives.side_effect = _listing()
+    ops.list_named_drives.side_effect = _listing()
     ops.list_user_emails.side_effect = _listing(_ADMIN, f"user@{_DOMAIN}")
     ops.probe_target.return_value = None
     return ops
@@ -304,7 +304,7 @@ def test_selected_drives_do_not_make_an_empty_listing_visible() -> None:
 
 def test_visible_shared_drive_passes_without_an_advisory() -> None:
     ops = _ops()
-    ops.list_drives.side_effect = _listing("d1")
+    ops.list_named_drives.side_effect = _listing(GoogleSharedDrive(id="d1", name="A"))
 
     result = _run("google_drive_shared_drives", ops, {"include_shared_drives": True})
 
@@ -314,12 +314,12 @@ def test_visible_shared_drive_passes_without_an_advisory() -> None:
 
 def test_shared_drives_list_with_domain_admin_access_for_a_service_account() -> None:
     ops = _ops()
-    ops.list_drives.side_effect = _listing("d1")
+    ops.list_named_drives.side_effect = _listing(GoogleSharedDrive(id="d1", name="A"))
 
     result = _run("google_drive_shared_drives", ops, {"include_shared_drives": True})
 
     assert result.status == CapabilityCheckStatus.PASSED
-    ops.list_drives.assert_called_once_with(
+    ops.list_named_drives.assert_called_once_with(
         user_email=_ADMIN, use_domain_admin_access=True
     )
 
@@ -327,7 +327,7 @@ def test_shared_drives_list_with_domain_admin_access_for_a_service_account() -> 
 def test_configured_shared_drive_that_nobody_sees_is_a_partial_find() -> None:
     """Some selected drives found: INCOMPLETE, and later checks run on them."""
     ops = _ops()
-    ops.list_drives.side_effect = _listing("d1")
+    ops.list_named_drives.side_effect = _listing(GoogleSharedDrive(id="d1", name="A"))
 
     result = _run(
         "google_drive_configured_shared_drives",
@@ -347,7 +347,7 @@ def test_configured_shared_drive_that_nobody_sees_is_a_partial_find() -> None:
 
 def test_configured_shared_drives_that_nobody_sees_fail() -> None:
     ops = _ops()
-    ops.list_drives.side_effect = _listing("d1")
+    ops.list_named_drives.side_effect = _listing(GoogleSharedDrive(id="d1", name="A"))
 
     result = _run(
         "google_drive_configured_shared_drives",
@@ -428,7 +428,9 @@ def test_a_configured_folder_that_is_no_folder_fails(
     folder_id: str, summary: str
 ) -> None:
     ops = _ops()
-    ops.list_drives.side_effect = _listing("drive1")
+    ops.list_named_drives.side_effect = _listing(
+        GoogleSharedDrive(id="drive1", name="A")
+    )
 
     def probe_target(*, user_email: str, target_id: str) -> dict[str, Any] | None:  # noqa: ARG001
         if target_id == "file1":
@@ -537,7 +539,7 @@ def test_my_drives_past_the_probe_limit_pass_with_a_count_advisory(
 
 
 def _drive_with_members(ops: MagicMock, *members: dict[str, str]) -> None:
-    ops.list_drives.side_effect = _listing("d1")
+    ops.list_named_drives.side_effect = _listing(GoogleSharedDrive(id="d1", name="A"))
     ops.list_drive_members.side_effect = _listing(*members)
     ops.can_list_drive.return_value = True
 

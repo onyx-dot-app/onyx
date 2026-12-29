@@ -3,6 +3,7 @@ The listing builds paths on the one thread that hands out files, so it takes
 the drive names from drives.list and the root ids from the impersonation
 check, and reads a value again only when they did not give it."""
 
+import threading
 import time
 from collections import Counter
 from collections.abc import Callable, Iterable
@@ -31,33 +32,33 @@ from tests.external_dependency_unit.connectors.google_drive.test_checkpointed_sl
 
 
 class _PathReads:
-    """Counts the reads that `_listed_folder_path` makes, by drive or user."""
+    """Counts the reads that `_listed_folder_path` makes, by drive or user.
+    The listing threads read at the same time, so the mark is per thread."""
 
     def __init__(
         self, connector: GoogleDriveConnector, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         self.names: Counter[str] = Counter()
         self.roots: Counter[str] = Counter()
-        in_path = False
+        path_thread_ids: set[int] = set()
         build_path = connector._listed_folder_path
         read_name = connector.ops.get_shared_drive_name
         read_root = connector.ops.get_root_folder_id
 
         def path(*args: Any) -> list[str] | None:
-            nonlocal in_path
-            in_path = True
+            path_thread_ids.add(threading.get_ident())
             try:
                 return build_path(*args)
             finally:
-                in_path = False
+                path_thread_ids.discard(threading.get_ident())
 
         def name(*, user_email: str, drive_id: str) -> str | None:
-            if in_path:
+            if threading.get_ident() in path_thread_ids:
                 self.names[drive_id] += 1
             return read_name(user_email=user_email, drive_id=drive_id)
 
         def root(*, user_email: str) -> str:
-            if in_path:
+            if threading.get_ident() in path_thread_ids:
                 self.roots[user_email] += 1
             return read_root(user_email=user_email)
 

@@ -465,12 +465,13 @@ def _visible_drive_ids(
     ops: GoogleDriveSourceOperations, auth: GoogleDriveAuth
 ) -> set[str]:
     """The shared drives the connector reads, as it lists them."""
-    return set(
-        ops.list_drives(
+    return {
+        drive.id
+        for drive in ops.list_named_drives(
             user_email=auth.primary_admin_email,
             use_domain_admin_access=_is_service_account(auth),
         )
-    )
+    }
 
 
 def _candidate_users(
@@ -842,8 +843,8 @@ class _SharedDrivesCheck(_GoogleDriveCheck):
             denied_row=_list_drives_denied_row(context),
         ):
             auth: GoogleDriveAuth = ops.authenticate()
-            first_drive: str | None = next(
-                ops.list_drives(
+            first_drive: GoogleSharedDrive | None = next(
+                ops.list_named_drives(
                     user_email=auth.primary_admin_email,
                     use_domain_admin_access=_is_service_account(auth),
                 ),
@@ -2024,17 +2025,17 @@ class _DriveMembershipCheck(_GoogleDriveCheck):
                 ),
             ),
         ):
-            drive_id: str | None = next(
-                ops.list_drives(
+            drive: GoogleSharedDrive | None = next(
+                ops.list_named_drives(
                     user_email=auth.primary_admin_email,
                     use_domain_admin_access=is_admin,
                 ),
                 None,
             )
-            if drive_id is not None:
+            if drive is not None:
                 next(
                     ops.list_drive_members(
-                        drive_id=drive_id, use_domain_admin_access=is_admin
+                        drive_id=drive.id, use_domain_admin_access=is_admin
                     ),
                     None,
                 )
@@ -2048,7 +2049,7 @@ class _DriveMembershipCheck(_GoogleDriveCheck):
                     "a member of."
                 ),
             )
-        if drive_id is None:
+        if drive is None:
             raise NothingToCheckError(
                 "The primary admin sees no shared drive, so there are no members "
                 "to read.",
@@ -2056,7 +2057,7 @@ class _DriveMembershipCheck(_GoogleDriveCheck):
                 description="The primary admin sees no shared drive.",
             )
         return CheckOutput(
-            summary=f"Members of {drive_id} readable",
+            summary=f"Members of {drive.id} readable",
             advisories=[
                 CheckAdvisory(
                     message=(
