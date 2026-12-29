@@ -9,7 +9,7 @@ services:
       - MCP_CONFIRM_TEST_PORT=${MCP_CONFIRM_TEST_PORT:-8009}
     command: >
       /bin/sh -c "
-      python backend/tests/integration/mock_services/mcp_test_server/run_mcp_server_confirm.py ${MCP_CONFIRM_TEST_PORT:-8009}
+      exec python backend/tests/integration/mock_services/mcp_test_server/run_mcp_server_confirm.py ${MCP_CONFIRM_TEST_PORT:-8009}
       "
     ports:
       - "${MCP_CONFIRM_TEST_PORT:-8009}:${MCP_CONFIRM_TEST_PORT:-8009}"

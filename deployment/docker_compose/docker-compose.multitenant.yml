@@ -26,7 +26,7 @@ services:
     command: >
       /bin/sh -c "alembic -n schema_private upgrade head &&
       echo \"Starting Onyx Api Server\" &&
-      uvicorn onyx.main:app --host 0.0.0.0 --port 8080"
+      exec uvicorn onyx.main:app --host 0.0.0.0 --port 8080"
     environment:
       - MULTI_TENANT=true
       - AUTH_TYPE=cloud

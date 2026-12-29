@@ -1,4 +1,5 @@
 import os
+import shlex
 import shutil
 import subprocess
 import time
@@ -50,9 +51,7 @@ def start_nginx(tmp_path: Path, files: tuple[str, ...], mcp_enabled: str) -> str
                 "--volume",
                 f"{tmp_path}:/nginx-templates:ro",
                 os.environ.get("MCP_PROXY_NGINX_IMAGE", "nginx:1.30.7-alpine"),
-                "/bin/sh",
-                "-c",
-                command,
+                *shlex.split(command),
             ],
             check=True,
             capture_output=True,
@@ -72,6 +71,13 @@ def start_nginx(tmp_path: Path, files: tuple[str, ...], mcp_enabled: str) -> str
                 if time.monotonic() >= deadline:
                     pytest.fail(f"nginx did not start: {logs(container)}")
                 time.sleep(0.2)
+        # Docker kills a container that does not get the stop signal: exit code 137.
+        subprocess.run(["docker", "stop", container], check=True, capture_output=True)
+        exit_code: str = subprocess.check_output(
+            ["docker", "inspect", "--format", "{{.State.ExitCode}}", container],
+            text=True,
+        ).strip()
+        assert exit_code == "0"
         return logs(container)
     finally:
         subprocess.run(["docker", "rm", "--force", container], capture_output=True)

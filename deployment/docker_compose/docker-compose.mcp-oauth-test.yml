@@ -20,7 +20,7 @@ services:
       - MOCK_OIDC_SCOPE=${MCP_OAUTH_REQUIRED_SCOPES:-mcp:use}
     command: >
       /bin/sh -c "
-      python backend/tests/integration/mock_services/mcp_test_server/run_mock_oidc_idp.py ${MOCK_OIDC_PORT:-8090}
+      exec python backend/tests/integration/mock_services/mcp_test_server/run_mock_oidc_idp.py ${MOCK_OIDC_PORT:-8090}
       "
     ports:
       - "${MOCK_OIDC_PORT:-8090}:${MOCK_OIDC_PORT:-8090}"
@@ -67,7 +67,7 @@ services:
       - MCP_SERVER_PUBLIC_URL=${MCP_SERVER_PUBLIC_URL:-}
     command: >
       /bin/sh -c "
-      python backend/tests/integration/mock_services/mcp_test_server/run_mcp_server_oauth.py ${MCP_TEST_SERVER_PORT:-8004}
+      exec python backend/tests/integration/mock_services/mcp_test_server/run_mcp_server_oauth.py ${MCP_TEST_SERVER_PORT:-8004}
       "
     ports:
       - "${MCP_TEST_SERVER_PORT:-8004}:${MCP_TEST_SERVER_PORT:-8004}"
