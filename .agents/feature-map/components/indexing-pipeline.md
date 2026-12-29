@@ -216,7 +216,8 @@ docprocessing). It also ends a `NOT_STARTED` attempt older than
 the orphan check at primary worker startup, use
 `db/index_attempt.py:mark_attempt_worker_lost`: `INTERRUPTED`, or `FAILED` when
 the two runs before it also did not finish. `should_index` makes a pair whose
-last attempt is `INTERRUPTED` due at once. An admin
+last attempt is `INTERRUPTED` due at once. An interrupted run from the beginning
+starts from the beginning again. An admin
 cancel sets `IndexAttempt.cancellation_requested`, which docfetching and the
 monitor poll. The watchdog kills the spawned process when its RSS passes
 `INDEXING_WORKER_MEMORY_LIMIT_MB` (before the kernel OOM killer takes the pod)
@@ -566,7 +567,7 @@ the error type on purpose in auth code.
 - `reproduce-resume` **Reproduce a resume.** Start a run of a checkpointed
   connector, not the file connector; list them with
   `git grep -l CheckpointedConnector backend/onyx/connectors`. Kill the
-  docprocessing worker during the run. The attempt fails after the heartbeat timeout, and the next attempt resumes from
+  docprocessing worker during the run. The attempt ends as `INTERRUPTED` after the heartbeat timeout, and the next attempt resumes from
   the checkpoint and reissues the staged batches. At the end,
   `completed_batches` equals `total_batches`.
 

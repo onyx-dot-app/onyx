@@ -608,11 +608,13 @@ def mark_attempt_interrupted(
     index_attempt_id: int,
     db_session: Session,
     reason: str = "Unknown",
+    *,
+    resumable: bool = True,
 ) -> None:
     """Terminal-but-resumable: worker stopped mid-run by infrastructure, not by an
     error. The indexing check starts the next run at once. Distinct from FAILED (so
     it doesn't trip the repeated-error auto-pause) and from CANCELED (so the UI
-    doesn't imply a user did it)."""
+    doesn't imply a user did it). With ``resumable=False`` it is FAILED instead."""
     try:
         attempt = db_session.execute(
             select(IndexAttempt)
@@ -629,12 +631,13 @@ def mark_attempt_interrupted(
 
         if not attempt.time_started:
             attempt.time_started = datetime.now(timezone.utc)
-        # A run that a person cancelled must not resume.
-        attempt.status = (
-            IndexingStatus.CANCELED
-            if attempt.cancellation_requested
-            else IndexingStatus.INTERRUPTED
-        )
+        if attempt.cancellation_requested:
+            # A run that a person cancelled must not resume.
+            attempt.status = IndexingStatus.CANCELED
+        else:
+            attempt.status = (
+                IndexingStatus.INTERRUPTED if resumable else IndexingStatus.FAILED
+            )
         attempt.time_finished = datetime.now(timezone.utc)
         attempt.error_msg = reason
         attempt.celery_task_id = None
@@ -661,32 +664,39 @@ def mark_attempt_worker_lost(
     """End a run whose worker or task is gone. It is INTERRUPTED, so the next run
     resumes it, unless the runs just before it also did not finish. The run may
     then kill its worker each time (e.g. out of memory), so it is FAILED. A run
-    that never started cannot have done that."""
+    that never started cannot have done that, and does not count."""
     attempt = get_index_attempt(db_session, index_attempt_id)
     if attempt is None:
         return
-    # A backfill and a targeted reindex have their own retries.
-    resumable = not attempt.is_backfill and attempt.targeted_reindex_job_id is None
-    if resumable and attempt.status != IndexingStatus.NOT_STARTED:
-        recent = get_recent_attempts_for_cc_pair(
+    if attempt.is_backfill or attempt.targeted_reindex_job_id is not None:
+        # They have their own retries.
+        resumable = False
+    elif attempt.status == IndexingStatus.NOT_STARTED:
+        resumable = True
+    else:
+        previous = get_recent_completed_attempts_for_cc_pair(
             cc_pair_id=attempt.connector_credential_pair_id,
             search_settings_id=attempt.search_settings_id,
-            limit=_MAX_UNFINISHED_RUNS_IN_A_ROW,
+            limit=_MAX_UNFINISHED_RUNS_IN_A_ROW - 1,
             db_session=db_session,
         )
-        resumable = len(recent) < _MAX_UNFINISHED_RUNS_IN_A_ROW or any(
-            previous.status not in (IndexingStatus.INTERRUPTED, IndexingStatus.FAILED)
-            for previous in recent
-            if previous.id != index_attempt_id
+        resumable = len(previous) < _MAX_UNFINISHED_RUNS_IN_A_ROW - 1 or any(
+            run.status not in (IndexingStatus.INTERRUPTED, IndexingStatus.FAILED)
+            for run in previous
         )
-    if resumable or attempt.cancellation_requested:
-        mark_attempt_interrupted(
-            index_attempt_id,
-            db_session,
-            f"{reason}. The next attempt resumes automatically from the last checkpoint.",
-        )
-    else:
-        mark_attempt_failed(index_attempt_id, db_session, failure_reason=reason)
+    if resumable:
+        reason = f"{reason}. The next attempt resumes automatically."
+    mark_attempt_interrupted(index_attempt_id, db_session, reason, resumable=resumable)
+
+
+def is_interrupted_full_run(attempt: IndexAttempt | None) -> bool:
+    """Whether a stopped worker ended a run from the beginning. A run of the
+    changes since the last success would leave out what it did not reach."""
+    return (
+        attempt is not None
+        and attempt.from_beginning
+        and attempt.status == IndexingStatus.INTERRUPTED
+    )
 
 
 def get_last_attempt(

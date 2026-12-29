@@ -119,11 +119,13 @@ from onyx.db.index_attempt import (
     get_active_index_attempts_without_task,
     get_in_progress_index_attempts_with_task,
     get_index_attempt,
+    get_last_attempt_for_cc_pair,
     get_recent_attempts_for_cc_pair,
     get_stale_not_started_index_attempts,
     get_waiting_index_attempt,
     has_active_index_attempt,
     index_attempt_has_errors_without_document,
+    is_interrupted_full_run,
     mark_attempt_canceled,
     mark_attempt_failed,
     mark_attempt_partially_succeeded,
@@ -1146,13 +1148,20 @@ def _kickoff_indexing_tasks(
             f"secondary_index_building={secondary_index_building}"
         )
 
+        resumes_full_run = search_settings.status.is_current() and (
+            is_interrupted_full_run(
+                get_last_attempt_for_cc_pair(cc_pair.id, search_settings.id, db_session)
+            )
+        )
+
         # A full run during a port-flow reindex adds documents FUTURE never
         # fetches. Leave the request as it is; it runs after the swap, on the
         # new index (see raise_if_port_reindex_in_progress).
         if (
             search_settings.status.is_current()
             and (
-                cc_pair.indexing_trigger == IndexingMode.REINDEX
+                resumes_full_run
+                or cc_pair.indexing_trigger == IndexingMode.REINDEX
                 or cc_pair.full_reindex_requested_at is not None
                 or cc_pair.prune_after_reindex_requested_at is not None
             )
@@ -1165,7 +1174,7 @@ def _kickoff_indexing_tasks(
             result.skipped_waiting_for_swap += 1
             continue
 
-        reindex = False
+        reindex = resumes_full_run
         # the indexing trigger is only checked and cleared with the current search settings
         if search_settings.status.is_current() and cc_pair.indexing_trigger is not None:
             if cc_pair.indexing_trigger == IndexingMode.REINDEX:

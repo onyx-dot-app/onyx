@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from onyx.background.celery.tasks.docprocessing import tasks as docprocessing_tasks
 from onyx.background.celery.tasks.docprocessing.tasks import (
+    _kickoff_indexing_tasks,
     validate_active_indexing_attempts,
 )
 from onyx.background.celery.tasks.docprocessing.utils import should_index
@@ -34,6 +35,8 @@ from onyx.db.index_attempt import (
 from onyx.db.indexing_coordination import IndexingCoordination
 from onyx.db.models import ConnectorCredentialPair, IndexAttempt
 from onyx.db.search_settings import get_current_search_settings
+from onyx.redis.redis_pool import get_redis_client
+from shared_configs.contextvars import get_current_tenant_id
 from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair_and_attempts,
     make_cc_pair,
@@ -67,13 +70,17 @@ def _is_due(db_session: Session, pair: ConnectorCredentialPair) -> bool:
 
 
 def _start_run(
-    db_session: Session, pair: ConnectorCredentialPair, *, is_backfill: bool = False
+    db_session: Session,
+    pair: ConnectorCredentialPair,
+    *,
+    is_backfill: bool = False,
+    from_beginning: bool = False,
 ) -> int:
     """A run in work whose heartbeat stopped more than 30 minutes ago."""
     attempt = IndexAttempt(
         connector_credential_pair_id=pair.id,
         search_settings_id=get_current_search_settings(db_session).id,
-        from_beginning=False,
+        from_beginning=from_beginning,
         is_backfill=is_backfill,
         status=IndexingStatus.IN_PROGRESS,
         celery_task_id=f"docfetching_{uuid4().hex[:8]}",
@@ -173,10 +180,42 @@ def test_a_lost_task_that_never_started_is_not_a_crash(
         attempt = db_session.get(IndexAttempt, attempt_id)
         assert attempt is not None
         attempt.status = IndexingStatus.NOT_STARTED
+        attempt.poll_range_start = attempt.poll_range_end = None
         db_session.commit()
         mark_attempt_worker_lost(attempt_id, db_session, "task lost")
         assert _status(db_session, attempt_id) == IndexingStatus.INTERRUPTED
     assert _is_due(db_session, pair)
+
+    # Nor does it count against the first run that loses its worker.
+    assert _run_that_loses_its_worker(db_session, pair) == IndexingStatus.INTERRUPTED
+
+
+@pytest.mark.parametrize("from_beginning", [False, True])
+def test_an_interrupted_full_run_starts_from_the_beginning_again(
+    db_session: Session, pair: ConnectorCredentialPair, from_beginning: bool
+) -> None:
+    """Its trigger is spent. A run of the changes only would succeed and hide the
+    documents that the full run did not reach."""
+    attempt_id = _start_run(db_session, pair, from_beginning=from_beginning)
+    mark_attempt_interrupted(attempt_id, db_session, "stopped")
+
+    with patch.object(
+        docprocessing_tasks, "try_creating_docfetching_task", return_value=None
+    ) as create:
+        _kickoff_indexing_tasks(
+            celery_app=MagicMock(),
+            db_session=db_session,
+            search_settings=get_current_search_settings(db_session),
+            cc_pair_ids=[pair.id],
+            secondary_index_building=False,
+            redis_client=get_redis_client(),
+            lock_beat=MagicMock(),
+            tenant_id=get_current_tenant_id(),
+        )
+
+    create.assert_called_once()
+    # celery_app, cc_pair, search_settings, reindex, ...
+    assert create.call_args.args[3] is from_beginning
 
 
 def test_a_complete_run_resets_the_count(
@@ -198,6 +237,20 @@ def test_a_failed_or_cancelled_run_stays_down(
 
     mark_attempt_canceled(_start_run(db_session, pair), db_session, "by a person")
     assert not _is_due(db_session, pair)
+
+
+def test_a_cancel_wins_over_the_crash_limit(
+    db_session: Session, pair: ConnectorCredentialPair
+) -> None:
+    for _ in range(2):
+        _run_that_loses_its_worker(db_session, pair)
+    attempt_id = _start_run(db_session, pair)
+    IndexingCoordination.request_cancellation__no_commit(db_session, attempt_id)
+    db_session.commit()
+
+    _check_heartbeats()
+
+    assert _status(db_session, attempt_id) == IndexingStatus.CANCELED
 
 
 @pytest.mark.parametrize("killed", [False, True])
