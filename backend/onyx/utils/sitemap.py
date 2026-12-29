@@ -18,7 +18,13 @@ class _SitemapCrawl(BaseModel):
     model_config = ConfigDict(strict=True)
 
     visited: set[str] = Field(default_factory=set)
-    skipped: int = 0
+    shallowest_depth: dict[str, int] = Field(default_factory=dict)
+    cached_child_sitemaps: dict[str, list[str]] = Field(default_factory=dict)
+    skipped_sitemaps: set[str] = Field(default_factory=set)
+
+    @property
+    def skipped(self) -> int:
+        return len(self.skipped_sitemaps)
 
 
 def _get_sitemap_locations_from_robots(
@@ -55,11 +61,27 @@ def _extract_urls_from_sitemap(
     """Extract URLs from a sitemap XML file."""
     urls: set[str] = set()
     if sitemap_url in crawl.visited:
+        prev_depth = crawl.shallowest_depth.get(sitemap_url, 0)
+        if depth >= prev_depth or sitemap_url not in crawl.cached_child_sitemaps:
+            return urls
+        crawl.shallowest_depth[sitemap_url] = depth
+        for child_url in crawl.cached_child_sitemaps[sitemap_url]:
+            urls.update(
+                _extract_urls_from_sitemap(
+                    child_url,
+                    crawl,
+                    allow_private_network,
+                    depth + 1,
+                    allow_loopback,
+                )
+            )
         return urls
     if depth > MAX_SITEMAP_INDEX_DEPTH or len(crawl.visited) >= MAX_SITEMAPS_FETCHED:
-        crawl.skipped += 1
+        crawl.skipped_sitemaps.add(sitemap_url)
         return urls
     crawl.visited.add(sitemap_url)
+    crawl.shallowest_depth[sitemap_url] = depth
+    crawl.skipped_sitemaps.discard(sitemap_url)
 
     try:
         resp = ssrf_safe_get(
@@ -81,21 +103,30 @@ def _extract_urls_from_sitemap(
         namespace = re.match(r"\{.*\}", root.tag)
         ns = namespace.group(0) if namespace else ""
 
+        effective_url = (
+            resp.url if isinstance(resp.url, str) and resp.url else sitemap_url
+        )
         if root.tag == f"{ns}sitemapindex":
-            for sitemap in root.findall(f".//{ns}loc"):
-                if sitemap.text:
-                    sub_urls = _extract_urls_from_sitemap(
-                        sitemap.text,
-                        crawl,
-                        allow_private_network,
-                        depth + 1,
-                        allow_loopback,
-                    )
-                    urls.update(sub_urls)
+            child_sitemaps = [
+                urljoin(effective_url, loc_text)
+                for sitemap in root.findall(f".//{ns}loc")
+                if (loc_text := sitemap.text.strip() if sitemap.text else "")
+            ]
+            crawl.cached_child_sitemaps[sitemap_url] = child_sitemaps
+            for child_url in child_sitemaps:
+                sub_urls = _extract_urls_from_sitemap(
+                    child_url,
+                    crawl,
+                    allow_private_network,
+                    depth + 1,
+                    allow_loopback,
+                )
+                urls.update(sub_urls)
         else:
             for url in root.findall(f".//{ns}loc"):
-                if url.text:
-                    urls.add(url.text)
+                loc_text = url.text.strip() if url.text else ""
+                if loc_text:
+                    urls.add(urljoin(effective_url, loc_text))
 
     except Exception as e:
         logger.warning("Error processing sitemap %s: %s", sitemap_url, e)
