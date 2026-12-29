@@ -25,8 +25,7 @@ def my_files_root_id(user_id: UUID) -> UUID:
 
 def ensure_my_files_root(db_session: Session, user_id: UUID) -> UUID:
     """Create the user's My files root if it does not exist, and return its
-    id. Does not commit. Migration 1bb6db1c0cfa runs this, so it names its
-    columns, and a later library_folder column needs a server default."""
+    id. Does not commit."""
     root_id = my_files_root_id(user_id)
     try:
         db_session.execute(

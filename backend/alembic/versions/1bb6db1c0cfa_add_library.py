@@ -18,6 +18,9 @@ once per tenant schema, and a concurrent build waits for the older
 transactions of every schema. A retry after the commit skips the schema
 changes and repeats only the idempotent second part.
 
+The downgrade deletes the files that have no chat, owner or path, which
+includes the files uploaded to the Library directly (see downgrade()).
+
 When chat_artifact is empty, as in a new tenant schema, the indexes are built
 plainly and the constraints validated in the migration transaction. (1) The plain build runs only when chat_artifact has no
 rows, so chat_artifact_version (its child) has none either. (2) With no rows,
@@ -25,16 +28,15 @@ the build holds its locks for milliseconds. (3) It does not wait for the
 transactions of other schemas, as a concurrent build does.
 
 Revision ID: 1bb6db1c0cfa
-Revises: bcace6e80f4e
+Revises: 6df789784adb
 Create Date: 2026-12-18 12:00:00.000000
 
 """
 
 import logging
 import time
+from collections.abc import Callable
 
-import asyncpg.exceptions
-import psycopg2.errors
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
@@ -46,7 +48,7 @@ from onyx.file_store.file_store import PresignableFileStore, get_default_file_st
 
 # revision identifiers, used by Alembic.
 revision = "1bb6db1c0cfa"
-down_revision = "bcace6e80f4e"
+down_revision = "6df789784adb"
 branch_labels = None
 depends_on = None
 
@@ -93,6 +95,8 @@ _NOT_VALID_CONSTRAINTS = (
 LOCK_TIMEOUT = "60s"
 MAX_ATTEMPTS = 10
 RETRY_DELAY_SEC = 5
+# The SQLSTATEs that a retry can clear: a lock timeout and a deadlock.
+_RETRIED_ERRORS = ("55P03", "40P01")
 
 _INDEXES = (
     (
@@ -170,6 +174,34 @@ WITH doomed AS (
     SELECT file_id FROM files WHERE NOT is_doomed AND file_id IS NOT NULL
 )
 """
+
+
+def _retry_when_blocked(step: Callable[[], None], description: str) -> None:
+    """Run `step` on the AUTOCOMMIT connection, and retry it after a lock
+    timeout or a deadlock."""
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            step()
+            return
+        except DBAPIError as e:
+            # psycopg2 and SQLAlchemy's asyncpg adapter both set `pgcode` on the
+            # driver error, but the DBAPI error type does not declare it.
+            pgcode = getattr(e.orig, "pgcode", None)  # ods: ignore[getattr]
+            if pgcode not in _RETRIED_ERRORS:
+                raise
+            if attempt == MAX_ATTEMPTS:
+                raise RuntimeError(
+                    f"{description}: another transaction blocked it for "
+                    f"{MAX_ATTEMPTS} attempts of {LOCK_TIMEOUT}. End that "
+                    "transaction and rerun the migration"
+                ) from e
+            logger.warning(
+                "%s: blocked by another transaction, attempt %d/%d",
+                description,
+                attempt,
+                MAX_ATTEMPTS,
+            )
+            time.sleep(RETRY_DELAY_SEC)
 
 
 # One function, so that a reader sees all the steps in sequence.
@@ -468,99 +500,70 @@ def upgrade() -> None:  # noqa: C901
     with bind.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
         conn.exec_driver_sql(f"SET lock_timeout = '{LOCK_TIMEOUT}'")
         try:
-            # ---- Build each index CONCURRENTLY. Retry a build that another
-            # transaction blocks.
+            # ---- Build each index CONCURRENTLY.
             for name, statement in _INDEXES:
-                for attempt in range(1, MAX_ATTEMPTS + 1):
-                    try:
-                        valid = conn.execute(
-                            sa.text(
-                                "SELECT i.indisvalid FROM pg_index i "
-                                "WHERE i.indexrelid = to_regclass(:qualified_name)"
-                            ),
-                            {"qualified_name": f'{quoted_schema}."{name}"'},
-                        ).scalar_one_or_none()
-                        if valid is False:
-                            # Left by a failed concurrent build.
-                            conn.exec_driver_sql(
-                                f'DROP INDEX CONCURRENTLY {quoted_schema}."{name}"'
-                            )
-                        if not valid:
-                            conn.exec_driver_sql(
-                                statement.format(name=f'"{name}"', schema=quoted_schema)
-                            )
-                        break
-                    except DBAPIError as e:
-                        # Deployed runs use asyncpg; migration tests use psycopg2.
-                        cause = e.orig.__cause__ if e.orig is not None else None
-                        if not (
-                            isinstance(cause, asyncpg.exceptions.LockNotAvailableError)
-                            or isinstance(e.orig, psycopg2.errors.LockNotAvailable)
-                        ):
-                            raise
-                        if attempt == MAX_ATTEMPTS:
-                            raise RuntimeError(
-                                f"{name} on {schema}: another transaction blocked "
-                                f"it for {MAX_ATTEMPTS} attempts of {LOCK_TIMEOUT}. "
-                                "End that transaction and rerun the migration"
-                            ) from e
-                        logger.warning(
-                            "%s on %s: blocked by another transaction, attempt %d/%d",
-                            name,
-                            schema,
-                            attempt,
-                            MAX_ATTEMPTS,
-                        )
-                        time.sleep(RETRY_DELAY_SEC)
 
-            # ---- Validate the constraints. Retry a validation that another
-            # transaction blocks.
-            for table, constraint in _NOT_VALID_CONSTRAINTS:
-                for attempt in range(1, MAX_ATTEMPTS + 1):
-                    try:
+                def build_index(name: str = name, statement: str = statement) -> None:
+                    valid = conn.execute(
+                        sa.text(
+                            "SELECT i.indisvalid FROM pg_index i "
+                            "WHERE i.indexrelid = to_regclass(:qualified_name)"
+                        ),
+                        {"qualified_name": f'{quoted_schema}."{name}"'},
+                    ).scalar_one_or_none()
+                    if valid is False:
+                        # Left by a failed concurrent build.
                         conn.exec_driver_sql(
-                            f"ALTER TABLE {quoted_schema}.{table} "
-                            f"VALIDATE CONSTRAINT {constraint}"
+                            f'DROP INDEX CONCURRENTLY {quoted_schema}."{name}"'
                         )
-                        break
-                    except DBAPIError as e:
-                        # Deployed runs use asyncpg; migration tests use psycopg2.
-                        cause = e.orig.__cause__ if e.orig is not None else None
-                        if not (
-                            isinstance(cause, asyncpg.exceptions.LockNotAvailableError)
-                            or isinstance(e.orig, psycopg2.errors.LockNotAvailable)
-                        ):
-                            raise
-                        if attempt == MAX_ATTEMPTS:
-                            raise RuntimeError(
-                                f"{constraint} on {schema}: another transaction "
-                                f"blocked it for {MAX_ATTEMPTS} attempts of "
-                                f"{LOCK_TIMEOUT}. End that transaction and rerun "
-                                "the migration"
-                            ) from e
-                        logger.warning(
-                            "%s on %s: blocked by another transaction, attempt %d/%d",
-                            constraint,
-                            schema,
-                            attempt,
-                            MAX_ATTEMPTS,
+                    if not valid:
+                        conn.exec_driver_sql(
+                            statement.format(name=f'"{name}"', schema=quoted_schema)
                         )
-                        time.sleep(RETRY_DELAY_SEC)
+
+                _retry_when_blocked(build_index, f"{name} on {schema}")
+
+            # ---- Validate the constraints.
+            for table, constraint in _NOT_VALID_CONSTRAINTS:
+
+                def validate(table: str = table, constraint: str = constraint) -> None:
+                    conn.exec_driver_sql(
+                        f"ALTER TABLE {quoted_schema}.{table} "
+                        f"VALIDATE CONSTRAINT {constraint}"
+                    )
+
+                _retry_when_blocked(validate, f"{constraint} on {schema}")
         finally:
             # A pooled connection keeps a plain SET.
             conn.exec_driver_sql("RESET lock_timeout")
 
 
 def downgrade() -> None:
-    bind = op.get_bind()
+    """Deletes each file without a chat, an owner or a path, with its versions
+    and stored objects: the old schema cannot hold it. This includes every
+    file that a user uploaded to the Library directly. The search documents of
+    the deleted files stay in the document index.
 
-    # ---- Drop the indexes and the co-edit tables. The deleted files' chunks
-    # stay in the document index. Purge those document ids by hand if needed.
-    for name, _ in _INDEXES:
-        op.drop_index(name, if_exists=True)
-    op.drop_table("library_chat_file")
-    op.drop_table("library_checkout")
-    op.execute(f"DROP SEQUENCE IF EXISTS {CHECKOUT_GENERATION_SEQUENCE}")
+    All changes to the database commit together, then the stored objects go.
+    Alembic records the revision after this returns, so a rerun after the
+    commit finds no Library and changes nothing."""
+    bind = op.get_bind()
+    if not table_exists(bind, "library_folder"):
+        return
+
+    # ---- Drop the indexes and the co-edit tables. The index drops lock
+    # chat_artifact and chat_artifact_version until the commit, so no save adds
+    # a file that the old schema cannot hold.
+    def drop_indexes_and_coedit_tables() -> None:
+        for name, _ in _INDEXES:
+            op.drop_index(name, if_exists=True)
+        op.drop_table("library_chat_file")
+        op.drop_table("library_checkout")
+        op.execute(f"DROP SEQUENCE IF EXISTS {CHECKOUT_GENERATION_SEQUENCE}")
+
+    with_bounded_lock_wait(
+        bind, drop_indexes_and_coedit_tables, "Dropping the Library indexes"
+    )
 
     # ---- Delete the doomed files with their file records and large objects.
     # Keep the (bucket, key) of their stored objects.
@@ -574,77 +577,94 @@ def downgrade() -> None:
         )
         if bucket and key
     ]
-    # FILE_STORE_BACKEND=postgres keeps the bytes in large objects.
-    bind.execute(
-        sa.text(
-            f"{_DOOMED_FILES} SELECT lo_unlink(content.lobj_oid::oid) "
-            "FROM file_content content JOIN doomed_files USING (file_id) "
-            "WHERE EXISTS (SELECT 1 FROM pg_largeobject_metadata metadata "
-            "WHERE metadata.oid = content.lobj_oid::oid)"
+
+    def delete_doomed_files() -> None:
+        # FILE_STORE_BACKEND=postgres keeps the bytes in large objects.
+        bind.execute(
+            sa.text(
+                f"{_DOOMED_FILES} SELECT lo_unlink(content.lobj_oid::oid) "
+                "FROM file_content content JOIN doomed_files USING (file_id) "
+                "WHERE EXISTS (SELECT 1 FROM pg_largeobject_metadata metadata "
+                "WHERE metadata.oid = content.lobj_oid::oid)"
+            )
         )
-    )
-    bind.execute(
-        sa.text(
-            f"{_DOOMED_FILES} DELETE FROM file_record "
-            "WHERE file_id IN (SELECT file_id FROM doomed_files)"
+        bind.execute(
+            sa.text(
+                f"{_DOOMED_FILES} DELETE FROM file_record "
+                "WHERE file_id IN (SELECT file_id FROM doomed_files)"
+            )
         )
-    )
-    bind.execute(
-        sa.text(
-            "DELETE FROM chat_artifact "
-            "WHERE path IS NULL OR chat_session_id IS NULL OR user_id IS NULL"
+        bind.execute(
+            sa.text(
+                "DELETE FROM chat_artifact "
+                "WHERE path IS NULL OR chat_session_id IS NULL OR user_id IS NULL"
+            )
         )
-    )
-    op.execute("UPDATE chat_artifact SET folder_id = NULL WHERE folder_id IS NOT NULL")
+
+    with_bounded_lock_wait(bind, delete_doomed_files, "Deleting the Library files")
+
+    def restore_old_schema() -> None:
+        # ---- Remove the Library columns of chat_artifact_version.
+        op.drop_constraint(_CHANGE_CHECK, "chat_artifact_version", type_="check")
+        for column, _ in _CHANGE_COLUMNS:
+            op.drop_column("chat_artifact_version", column)
+        for name, column, _ in _VERSION_FKS:
+            op.drop_constraint(name, "chat_artifact_version", type_="foreignkey")
+            op.drop_column("chat_artifact_version", column)
+        op.drop_column("chat_artifact_version", "restored_from_version")
+
+        # ---- Put back the CASCADE foreign keys and the NOT NULL columns of
+        # chat_artifact, then remove its Library columns.
+        for name, column, referent in _ARTIFACT_FKS:
+            op.drop_constraint(name, "chat_artifact", type_="foreignkey")
+            op.create_foreign_key(
+                name, "chat_artifact", referent, [column], ["id"], ondelete="CASCADE"
+            )
+        op.alter_column(
+            "chat_artifact", "path", existing_type=sa.Text(), nullable=False
+        )
+        op.alter_column("chat_artifact", "user_id", existing_type=_UUID, nullable=False)
+        op.alter_column(
+            "chat_artifact", "chat_session_id", existing_type=_UUID, nullable=False
+        )
+        op.drop_constraint(
+            "chat_artifact_folder_id_fkey", "chat_artifact", type_="foreignkey"
+        )
+        op.drop_column("chat_artifact", "searchable")
+        op.drop_column("chat_artifact", "ancestor_ids")
+        op.drop_column("chat_artifact", "root_id")
+        op.drop_column("chat_artifact", "folder_id")
+
+        # ---- Drop the folder and view tables.
+        op.drop_table("library_view")
+        op.drop_table("library_folder")
+
+    with_bounded_lock_wait(bind, restore_old_schema, "Removing the Library")
 
     # ---- Commit before the objects go, so a rollback cannot leave records
-    # without their objects. A retry finds nothing left to delete.
+    # without their objects.
     bind.commit()
 
     # ---- Delete the stored objects. Best effort: a failure is logged, and the
     # object stays in the store.
-    if objects:
+    if not objects:
+        return
+    try:
         store = get_default_file_store()
-        if isinstance(store, PresignableFileStore):
-            for bucket, key in objects:
-                try:
-                    store.delete_stored_object(bucket, key)
-                except Exception:
-                    logger.exception(
-                        "Could not delete stored object %s/%s; it stays in the store",
-                        bucket,
-                        key,
-                    )
-
-    # ---- Remove the Library columns of chat_artifact_version.
-    op.drop_constraint(_CHANGE_CHECK, "chat_artifact_version", type_="check")
-    for column, _ in _CHANGE_COLUMNS:
-        op.drop_column("chat_artifact_version", column)
-    for name, column, _ in _VERSION_FKS:
-        op.drop_constraint(name, "chat_artifact_version", type_="foreignkey")
-        op.drop_column("chat_artifact_version", column)
-    op.drop_column("chat_artifact_version", "restored_from_version")
-
-    # ---- Put back the CASCADE foreign keys and the NOT NULL columns of
-    # chat_artifact, then remove its Library columns.
-    for name, column, referent in _ARTIFACT_FKS:
-        op.drop_constraint(name, "chat_artifact", type_="foreignkey")
-        op.create_foreign_key(
-            name, "chat_artifact", referent, [column], ["id"], ondelete="CASCADE"
+    except Exception:
+        logger.exception(
+            "Could not open the file store; %d stored objects stay in it: %s",
+            len(objects),
+            objects,
         )
-    op.alter_column("chat_artifact", "path", existing_type=sa.Text(), nullable=False)
-    op.alter_column("chat_artifact", "user_id", existing_type=_UUID, nullable=False)
-    op.alter_column(
-        "chat_artifact", "chat_session_id", existing_type=_UUID, nullable=False
-    )
-    op.drop_constraint(
-        "chat_artifact_folder_id_fkey", "chat_artifact", type_="foreignkey"
-    )
-    op.drop_column("chat_artifact", "searchable")
-    op.drop_column("chat_artifact", "ancestor_ids")
-    op.drop_column("chat_artifact", "root_id")
-    op.drop_column("chat_artifact", "folder_id")
-
-    # ---- Drop the folder and view tables.
-    op.drop_table("library_view")
-    op.drop_table("library_folder")
+        return
+    if isinstance(store, PresignableFileStore):
+        for bucket, key in objects:
+            try:
+                store.delete_stored_object(bucket, key)
+            except Exception:
+                logger.exception(
+                    "Could not delete stored object %s/%s; it stays in the store",
+                    bucket,
+                    key,
+                )
