@@ -739,6 +739,11 @@ export default function ChatPreferencesPage() {
                               <InputSingleSelect
                                 aria-label={t("hostedPages.retention.title")}
                                 value={String(hostedPageRetentionDays)}
+                                // A page always has a period, so a second
+                                // pick of the saved one clears nothing.
+                                defaultOption={String(
+                                  HOSTED_PAGE_RETENTION_DEFAULT_DAYS
+                                )}
                                 onValueChange={(value) => {
                                   void saveSettings({
                                     hosted_page_retention_days: Number(value),
