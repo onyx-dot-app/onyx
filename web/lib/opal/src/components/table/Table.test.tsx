@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import {
   act,
   fireEvent,
@@ -88,6 +89,45 @@ describe("Table header, footer and paging", () => {
   });
 });
 
+describe("Table row context menu", () => {
+  it("passes the row and the event of a right-click", () => {
+    const onRowContextMenu = jest.fn();
+    render(
+      <Table
+        items={ROWS}
+        columns={COLUMNS}
+        getRowId={(row) => row.id}
+        onRowContextMenu={onRowContextMenu}
+      />
+    );
+    fireEvent.contextMenu(screen.getByText("Row b"));
+    expect(onRowContextMenu).toHaveBeenCalledWith(
+      ROWS[1],
+      expect.objectContaining({ type: "contextmenu" })
+    );
+  });
+
+  it("ignores a right-click on content that a cell portals out", () => {
+    const onRowContextMenu = jest.fn();
+    renderTable({
+      columns: [
+        ...COLUMNS,
+        {
+          kind: "display",
+          id: "menu",
+          title: "Menu",
+          width: { weight: 20 },
+          cell: (row) =>
+            row.id === "a" && createPortal(<p>Row menu</p>, document.body),
+        },
+      ],
+      onRowContextMenu,
+    });
+    fireEvent.contextMenu(screen.getByText("Row menu"));
+    expect(onRowContextMenu).not.toHaveBeenCalled();
+  });
+});
+
 describe("Table selection", () => {
   it("single-select ignores a click on an ineligible row", () => {
     const onSelectionChange = jest.fn();
@@ -110,6 +150,38 @@ describe("Table selection", () => {
     expect(onSelectionChange).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("Row a"));
     expect(onSelectionChange).toHaveBeenLastCalledWith(new Set(["a"]));
+  });
+
+  it("single-select picks one row with a radio, not a checkbox", () => {
+    const onSelectionChange = jest.fn();
+    render(
+      <Table
+        items={ROWS}
+        columns={[
+          {
+            kind: "qualifier",
+            content: "icon",
+            icon: () => SvgUser,
+            selectLabel: (row) => `Pick ${row.name}`,
+            selectDisabledReason: (row) => (row.id === "b" ? "Locked" : null),
+          },
+          ...COLUMNS,
+        ]}
+        getRowId={(row) => row.id}
+        selectionBehavior="single-select"
+        values={new Set(["a"])}
+        onSelectionChange={onSelectionChange}
+      />
+    );
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByRole("radio", { name: "Pick Row a" })).toBeChecked();
+    const locked = screen.getByRole("radio", { name: "Pick Row b" });
+    expect(locked).toHaveAttribute("aria-disabled", "true");
+    expect(locked).toHaveAccessibleDescription("Locked");
+    fireEvent.click(locked);
+    expect(onSelectionChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("radio", { name: "Pick Row c" }));
+    expect(onSelectionChange).toHaveBeenLastCalledWith(new Set(["c"]));
   });
 
   it("disables Select all when no row can be selected", () => {
@@ -291,6 +363,57 @@ describe("Table sorting", () => {
     expect(
       screen.queryByRole("button", { name: "Sort by Name" })
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("Table with a server-side source", () => {
+  function serverTable(
+    query: string,
+    serverSide: Partial<
+      NonNullable<Parameters<typeof Table<Row>>[0]["serverSide"]>
+    >
+  ) {
+    return (
+      <Table
+        items={ROWS}
+        columns={COLUMNS}
+        getRowId={(row) => row.id}
+        pageSize={5}
+        query={query}
+        serverSide={{
+          totalItems: 15,
+          isLoading: false,
+          onSortingChange: jest.fn(),
+          onPaginationChange: jest.fn(),
+          onQueryChange: jest.fn(),
+          ...serverSide,
+        }}
+      />
+    );
+  }
+
+  it("starts a new query at the first page when the total also shrinks", () => {
+    const onPaginationChange = jest.fn();
+    const { rerender } = render(serverTable("", { onPaginationChange }));
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(onPaginationChange).toHaveBeenLastCalledWith(2, 5);
+
+    rerender(serverTable("plan", { onPaginationChange, totalItems: 10 }));
+    expect(onPaginationChange).toHaveBeenLastCalledWith(0, 5);
+  });
+
+  it("lets a sort be cleared once the source allows it", () => {
+    const { rerender } = render(
+      serverTable("", { enableSortingRemoval: false })
+    );
+    rerender(serverTable("", { enableSortingRemoval: true }));
+    const sort = screen.getByRole("button", { name: "Sort by Name" });
+    for (let click = 0; click < 3; click++) fireEvent.click(sort);
+    expect(screen.getByRole("columnheader", { name: "Name" })).toHaveAttribute(
+      "aria-sort",
+      "none"
+    );
   });
 });
 

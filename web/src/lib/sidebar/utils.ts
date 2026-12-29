@@ -5,6 +5,7 @@ import { ChatSession } from "@/app/app/types";
 import { DEFAULT_AGENT_ID } from "@/lib/constants";
 import { LOCAL_STORAGE_KEYS } from "@/lib/sidebar/constants";
 import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
+import { isUnder } from "@/lib/routes";
 
 /** Parameters shared by move-operation helpers. */
 export interface MoveOperationParams {
@@ -51,10 +52,6 @@ export const SIDEBAR_WINDOWS = [
 ] as const;
 
 export type SidebarWindow = (typeof SIDEBAR_WINDOWS)[number];
-
-function isUnder(pathname: string, base: string): boolean {
-  return pathname === base || pathname.startsWith(`${base}/`);
-}
 
 /** Whether a path is a page of the app or of the admin panel, which have the
  * rail and the sidebar beside them. */

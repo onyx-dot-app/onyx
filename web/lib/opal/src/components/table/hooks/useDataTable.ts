@@ -101,6 +101,10 @@ interface UseDataTableOptions<TData extends RowData> {
     onSortingChange: (sorting: SortingState) => void;
     onPaginationChange: (pageIndex: number, pageSize: number) => void;
     onQueryChange: (query: string) => void;
+    /** Skips the page clamp while true, so a placeholder total keeps the page. */
+    isLoading?: boolean;
+    /** @default true */
+    enableSortingRemoval?: boolean;
   };
   /** Escape-hatch: extra options spread into `useReactTable`. Managed keys are excluded. */
   tableOptions?: Partial<Omit<TableOptions<TData>, ManagedKeys>>;
@@ -292,6 +296,20 @@ export default function useDataTable<TData extends RowData>(
       : 1
     : undefined;
 
+  // A shrunken server total (e.g. a deleted row) can leave the page past the end.
+  const serverIsLoading = !!serverSide?.isLoading;
+  useEffect(() => {
+    if (serverPageCount === undefined || serverIsLoading) return;
+    if (serverPageCount > 0) {
+      // Reads the latest page: a new query in the same render resets it to 0.
+      setPagination((p) =>
+        p.pageIndex >= serverPageCount
+          ? { ...p, pageIndex: serverPageCount - 1 }
+          : p
+      );
+    }
+  }, [serverPageCount, serverIsLoading, pagination.pageIndex]);
+
   const tableOpts: TableOptions<TData> = {
     data,
     columns,
@@ -333,6 +351,8 @@ export default function useDataTable<TData extends RowData>(
     tableOpts.manualSorting = true;
     tableOpts.manualFiltering = true;
     tableOpts.pageCount = serverPageCount;
+    // Set on each render: TanStack keeps the last value of an omitted option.
+    tableOpts.enableSortingRemoval = serverSide!.enableSortingRemoval ?? true;
   } else {
     tableOpts.onGlobalFilterChange = setGlobalFilter;
     tableOpts.getSortedRowModel = getSortedRowModel();

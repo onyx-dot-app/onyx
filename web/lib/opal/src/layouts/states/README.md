@@ -12,6 +12,7 @@ The app's list states, `NoResults` and `NoItems`, live in `web/src/lib/common/co
 | ------------- | ------------------- | ---------------------------------------- | ------------------------- |
 | `title`       | `string \| RichStr` | **(required)**                           | What failed, e.g. "Agents failed to load" |
 | `description` | `string \| RichStr` | `OpalStrings.errorStateDescription`      | Replaces the generic "Something went wrong" description |
+| `action`      | `ReactNode`         | —                                        | A recovery action, such as a "Try again" button, right under the description |
 
 ## Usage
 

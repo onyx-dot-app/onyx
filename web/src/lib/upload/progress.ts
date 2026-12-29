@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { UploadFilesOptions } from "@/lib/projects/svc";
+import type { UploadProgressOptions } from "@/lib/upload/postWithProgress";
 import { type ProjectFile, UserFileStatus } from "@/lib/projects/types";
 
 interface UploadProgressStore {
@@ -40,7 +40,7 @@ function clearProgress(tempIds: string[]): void {
 
 /** Registers an upload request for the files with these temporary IDs. */
 export function trackUpload(tempIds: string[]): {
-  options: Required<UploadFilesOptions>;
+  options: Required<UploadProgressOptions>;
   /** Whether the user cancelled this file while its batch kept uploading. */
   isCancelled: (tempId: string) => boolean;
   finish: (uploaded?: ProjectFile[]) => void;
@@ -129,4 +129,14 @@ export function releaseUploads(files: ProjectFile[]): ProjectFile[] {
     heldUploads.delete(file.temp_id);
     return result === null ? [] : [{ ...file, ...result }];
   });
+}
+
+/** The fraction of the file's upload request sent, once known. */
+export function useUploadProgress(tempId: string): number | undefined {
+  return useUploadProgressStore((state) => state.progressByTempId[tempId]);
+}
+
+/** Changes each time a held upload settles (`holdUploads`). */
+export function useHeldUploadsSettled(): number {
+  return useUploadProgressStore((state) => state.heldSettled);
 }
