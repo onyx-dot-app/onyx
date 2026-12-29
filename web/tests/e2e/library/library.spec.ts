@@ -20,6 +20,8 @@ import {
   uploadLibraryTextVersion,
 } from "@tests/e2e/utils/library";
 
+const PAST_FOCUS_THROTTLE_MS = 6_000;
+
 // Works in the admin user's Library, which other specs share, so it runs alone.
 test.describe("Library", () => {
   let createdFolderId: string | null = null;
@@ -372,6 +374,7 @@ test.describe("Library", () => {
     const view: { file_id: string } = await published.json();
 
     resetTurnCounter();
+    await page.clock.install();
     await chatPage.goto();
     await mockChatEndpoint(
       page,
@@ -396,7 +399,8 @@ test.describe("Library", () => {
     await chatPage.expectLibraryFileCard(oldName, "My files", fileId);
 
     // Rename and move the file after the chat published it. The card reads
-    // the file again when the window gets focus.
+    // the file again when the window gets focus, but not in the first seconds
+    // after the last read (SWR's `focusThrottleInterval`).
     const renamed = await page.request.patch(`/api/library/files/${fileId}`, {
       data: { name: newName },
     });
@@ -408,6 +412,7 @@ test.describe("Library", () => {
       },
     });
     expect(moved.ok(), await moved.text()).toBeTruthy();
+    await page.clock.fastForward(PAST_FOCUS_THROTTLE_MS);
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
 
     await chatPage.expectLibraryFileCard(

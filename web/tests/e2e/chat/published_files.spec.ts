@@ -283,7 +283,7 @@ test.describe("Published files", () => {
     await sendMessage(page, "Write the quarterly report");
     await chatPage.expectChatOnlyFileCard("Q3 report");
 
-    await chatPage.saveFileToLibrary("Q3 report", artifactId);
+    await chatPage.saveFileToLibrary("Q3 report", file.name, artifactId);
     await expect(
       page.getByText(`Saved ${file.name} to the Library`)
     ).toBeVisible();

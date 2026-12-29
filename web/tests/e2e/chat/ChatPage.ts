@@ -269,14 +269,21 @@ export class ChatPage {
     ).toHaveCount(0);
   }
 
-  /** Saves a card's file to the Library and checks the card's new link. */
+  /**
+   * Saves a card's file to the Library and checks the card's new link. The
+   * card shows the title before the save, and the Library name after it.
+   */
   async saveFileToLibrary(
     title: string,
+    fileName: string,
     fileId: string,
     index = 0
   ): Promise<void> {
-    const card = this.publishedFileCard(title, index);
-    await card.getByRole("button", { name: "Save to Library" }).click();
+    await this.publishedFileCard(title, index)
+      .getByRole("button", { name: "Save to Library" })
+      .click();
+    const card = this.libraryFileCard(fileName, index);
+    await expect(card).toContainText(fileName);
     await expect(
       card.getByRole("link", { name: "Open in Library" })
     ).toHaveAttribute("href", `/app/library/files/${fileId}`);
