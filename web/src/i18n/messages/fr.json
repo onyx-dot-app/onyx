@@ -1523,7 +1523,8 @@
         "toasts": {
           "cannotRemoveAllFiles": "Impossible de retirer tous les fichiers d'un connecteur. Supprimez le connecteur si c'est ce que vous voulez.",
           "filesUpdated": "Fichiers mis à jour avec succès ! L'index de documents est mis à jour en arrière-plan. Les nouveaux fichiers sont en cours d'indexation et les fichiers retirés seront élagués des résultats de recherche.",
-          "updateFailed": "Échec de la mise à jour des fichiers"
+          "updateFailed": "Échec de la mise à jour des fichiers",
+          "partlyUpdated": "{added, number} fichiers sur {total, number} ont été ajoutés. Les autres sont toujours dans la liste, vous pouvez donc enregistrer à nouveau. {detail}"
         },
         "units": "{count, plural, one {fichier} other {fichiers}}"
       },
@@ -13804,6 +13805,9 @@
         },
         "rejected": {
           "toast": "Certains fichiers n'ont pas été téléversés. {details}"
+        },
+        "interrupted": {
+          "toast": "{failed, number} fichiers sur {total, number} n'ont pas été téléversés. Téléversez-les à nouveau."
         }
       }
     },

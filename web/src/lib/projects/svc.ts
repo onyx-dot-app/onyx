@@ -3,6 +3,7 @@ import type {
   RejectedFile,
   UserFileDeleteResult,
 } from "@onyx-ai/shared/api";
+import { groupFiles } from "@/lib/uploadGroups";
 import type {
   Project,
   CategorizedFiles,
@@ -47,8 +48,17 @@ export function isUploadCancelled(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
 }
 
-// fetch cannot report upload progress, so this uses XMLHttpRequest.
-export function uploadFiles(
+export interface UploadedFiles extends CategorizedFiles {
+  /** A later request failed, so the files from there on were not uploaded. */
+  interrupted?: boolean;
+}
+
+/**
+ * Uploads the files in as many requests as the server's file limit needs, one
+ * after the other. When a later request fails, the files of the earlier ones
+ * are saved, so the result has those files and `interrupted`.
+ */
+export async function uploadFiles(
   files: File[],
   projectId?: number | null,
   // The temporary ID of each file, in order; the server returns each with
@@ -56,6 +66,48 @@ export function uploadFiles(
   tempIds?: string[],
   incognitoSessionId?: string | null,
   options: UploadFilesOptions = {}
+): Promise<UploadedFiles> {
+  const { onProgress, signal } = options;
+  // One more byte for each file, so empty files count too.
+  const weigh = (group: File[]) =>
+    group.reduce((sum, file) => sum + file.size + 1, 0);
+  const totalWeight = weigh(files);
+  const uploaded: UploadedFiles = { user_files: [], rejected_files: [] };
+  let sentCount = 0;
+  let sentWeight = 0;
+  for (const group of groupFiles(files)) {
+    const groupWeight = weigh(group);
+    try {
+      const result = await uploadFileGroup(
+        group,
+        projectId,
+        tempIds?.slice(sentCount, sentCount + group.length),
+        incognitoSessionId,
+        {
+          signal,
+          onProgress: (progress) =>
+            onProgress?.((sentWeight + progress * groupWeight) / totalWeight),
+        }
+      );
+      uploaded.user_files.push(...result.user_files);
+      uploaded.rejected_files.push(...result.rejected_files);
+    } catch (error) {
+      if (sentCount === 0) throw error;
+      return { ...uploaded, interrupted: true };
+    }
+    sentCount += group.length;
+    sentWeight += groupWeight;
+  }
+  return uploaded;
+}
+
+// fetch cannot report upload progress, so this uses XMLHttpRequest.
+function uploadFileGroup(
+  files: File[],
+  projectId: number | null | undefined,
+  tempIds: string[] | undefined,
+  incognitoSessionId: string | null | undefined,
+  { onProgress, signal }: UploadFilesOptions
 ): Promise<CategorizedFiles> {
   const formData = new FormData();
   files.forEach((file) => formData.append("files", file));
@@ -70,7 +122,6 @@ export function uploadFiles(
     formData.append("temp_ids", JSON.stringify(tempIds));
   }
 
-  const { onProgress, signal } = options;
   return new Promise<CategorizedFiles>((resolve, reject) => {
     const cancelled = () => {
       const error = new Error("Upload cancelled");

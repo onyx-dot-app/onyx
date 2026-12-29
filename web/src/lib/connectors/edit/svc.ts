@@ -4,6 +4,7 @@ import {
   type ErrorResponseBody,
   type FetchError,
 } from "@/lib/fetcher";
+import { groupConnectorFiles } from "@/lib/uploadGroups";
 
 import type {
   ConnectorEditApplyRequest,
@@ -37,17 +38,31 @@ export async function stageEditFiles(
   files: File[],
   draftZipMetadataFileId: string | null
 ): Promise<FileUploadResponse> {
-  const formData = new FormData();
-  for (const file of files) formData.append("files", file);
-  if (draftZipMetadataFileId !== null) {
-    formData.append("draft_zip_metadata_file_id", draftZipMetadataFileId);
+  const staged: FileUploadResponse = {
+    file_paths: [],
+    file_names: [],
+    zip_metadata_file_id: draftZipMetadataFileId,
+  };
+  for (const group of groupConnectorFiles(files)) {
+    const formData = new FormData();
+    for (const file of group) formData.append("files", file);
+    if (staged.zip_metadata_file_id !== null) {
+      formData.append(
+        "draft_zip_metadata_file_id",
+        staged.zip_metadata_file_id
+      );
+    }
+    const response = await fetch(editUrl(ccPairId, "files"), {
+      method: "POST",
+      body: formData,
+    });
+    if (!response.ok) throw await editErrorFrom(response);
+    const result: FileUploadResponse = await response.json();
+    staged.file_paths.push(...result.file_paths);
+    staged.file_names.push(...result.file_names);
+    staged.zip_metadata_file_id = result.zip_metadata_file_id;
   }
-  const response = await fetch(editUrl(ccPairId, "files"), {
-    method: "POST",
-    body: formData,
-  });
-  if (!response.ok) throw await editErrorFrom(response);
-  return response.json();
+  return staged;
 }
 
 export type PlanEditOutcome =

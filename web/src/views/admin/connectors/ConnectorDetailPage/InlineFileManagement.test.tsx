@@ -1,4 +1,12 @@
-import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import {
+  fireEvent,
+  render,
+  screen,
+  setupUser,
+  waitFor,
+  within,
+} from "@tests/setup/test-utils";
+import { toast } from "@opal/layouts";
 import InlineFileManagement from "@/views/admin/connectors/ConnectorDetailPage/InlineFileManagement";
 import {
   CONNECTOR_FILES_PAGE_SIZE,
@@ -9,6 +17,12 @@ import {
 jest.mock("@/lib/playground/hooks", () => ({
   ...jest.requireActual("@/lib/playground/hooks"),
   usePlaygroundCaps: () => ({ caps: {}, isLoading: false }),
+}));
+
+// Two files for each request, so the test needs no list of 1,000 rows.
+jest.mock("@/lib/uploadGroups", () => ({
+  groupConnectorFiles: (files: File[]) =>
+    files.length > 2 ? [files.slice(0, 2), files.slice(2)] : [files],
 }));
 
 const CONNECTOR_ID = 7;
@@ -125,4 +139,57 @@ test("counts removals against the connector, not the open page", async () => {
   expect(
     await screen.findByRole("dialog", { name: /confirm file changes/i })
   ).toBeInTheDocument();
+});
+
+test("a retry sends only the files that a failed request did not add", async () => {
+  const user = setupUser();
+  const toastError = jest.spyOn(toast, "error");
+  const fetchSpy = mockFilesEndpoint();
+  const listFiles = fetchSpy.getMockImplementation()!;
+  const updates: FormData[] = [];
+  fetchSpy.mockImplementation((input, init) => {
+    if (!(init?.body instanceof FormData)) return listFiles(input);
+    updates.push(init.body);
+    return Promise.resolve(
+      updates.length === 2
+        ? new Response('{"detail": "The disk is full."}', { status: 507 })
+        : new Response("{}")
+    );
+  });
+  async function save() {
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: /confirm/i }));
+  }
+
+  const { container } = render(
+    <InlineFileManagement connectorId={CONNECTOR_ID} onRefresh={jest.fn()} />
+  );
+  await screen.findByText("file-0.txt");
+  await user.click(screen.getByTestId("file-manager-edit"));
+  await user.click((await screen.findAllByRole("checkbox"))[0]!);
+  fireEvent.change(container.querySelector('input[type="file"]')!, {
+    target: {
+      files: Array.from(
+        { length: 3 },
+        (_, i) => new File(["x"], `new-${i}.txt`)
+      ),
+    },
+  });
+
+  await save();
+  await waitFor(() =>
+    expect(toastError).toHaveBeenCalledWith(
+      expect.stringMatching(/^Added 2 of 3 files.*The disk is full\.$/)
+    )
+  );
+  await save();
+  await waitFor(() => expect(updates).toHaveLength(3));
+
+  expect(updates.map((body) => body.getAll("files").length)).toEqual([2, 1, 1]);
+  expect(updates.map((body) => body.get("file_ids_to_remove"))).toEqual([
+    '["file-0"]',
+    "[]",
+    "[]",
+  ]);
 });

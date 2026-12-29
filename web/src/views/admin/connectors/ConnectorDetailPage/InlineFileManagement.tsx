@@ -127,36 +127,58 @@ export default function InlineFileManagement({
     setShowSaveConfirm(true);
   };
 
+  // A removal or addition shifts the pages after it, so every cached page of
+  // this connector's file list is refreshed, not just the open one.
+  const refreshFileList = () =>
+    mutate(
+      (cached) =>
+        typeof cached === "string" &&
+        cached.startsWith(SWR_KEYS.connectorFilesPrefix(connectorId))
+    );
+
   const handleConfirmSave = async () => {
     setShowSaveConfirm(false);
     setIsSaving(true);
+    let addedCount = 0;
     try {
       await updateConnectorFiles(
         connectorId,
         Array.from(selectedFilesToRemove),
-        filesToAdd
+        filesToAdd,
+        (added) => {
+          // Saved changes leave the draft, so a retry after a later request
+          // fails does not send them again.
+          addedCount += added.length;
+          const saved = new Set(added);
+          setFilesToAdd((prev) => prev.filter((file) => !saved.has(file)));
+          setSelectedFilesToRemove(new Set());
+        }
       );
 
       toast.success(t("fileManagement.toasts.filesUpdated"));
 
       setIsEditing(false);
-      setSelectedFilesToRemove(new Set());
-      setFilesToAdd([]);
 
-      // A removal or addition shifts the pages after it, so every cached
-      // page of this connector's file list is refreshed, not just the open one.
-      await mutate(
-        (cached) =>
-          typeof cached === "string" &&
-          cached.startsWith(SWR_KEYS.connectorFilesPrefix(connectorId))
-      );
+      await refreshFileList();
       onRefresh();
     } catch (error) {
+      if (addedCount > 0) {
+        void refreshFileList();
+        onRefresh();
+      }
       if (showRefusal(error)) return;
-      toast.error(
+      const detail =
         error instanceof Error
           ? error.message
-          : t("fileManagement.toasts.updateFailed")
+          : t("fileManagement.toasts.updateFailed");
+      toast.error(
+        addedCount > 0
+          ? t("fileManagement.toasts.partlyUpdated", {
+              added: addedCount,
+              total: filesToAdd.length,
+              detail,
+            })
+          : detail
       );
     } finally {
       setIsSaving(false);
