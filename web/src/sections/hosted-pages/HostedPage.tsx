@@ -4,15 +4,30 @@ import { useLayoutEffect, useState, type ReactNode } from "react";
 import useSWR from "swr";
 import { useTranslations } from "next-intl";
 import type { HostedPageView } from "@onyx-ai/shared/api";
-import { Button, Dropdown, OnyxLoader, Text } from "@opal/components";
+import {
+  Button,
+  Dropdown,
+  OnyxLoader,
+  Text,
+  useCreateModal,
+  type DropdownMenuItem,
+} from "@opal/components";
 import {
   SvgBubbleText,
   SvgHome,
   SvgLink,
   SvgMoreHorizontal,
+  SvgShare,
   SvgStopCircle,
+  SvgUsers,
 } from "@opal/icons";
-import { ContentAction, Section, toast } from "@opal/layouts";
+import {
+  ConfirmationModalLayout,
+  ContentAction,
+  Section,
+  toast,
+} from "@opal/layouts";
+import { useScreenSize } from "@opal/hooks";
 import { useNavigation } from "@opal/navigation";
 import { copyText } from "@opal/utils";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
@@ -34,6 +49,7 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import { ArtifactUnavailable } from "@/sections/chat/ArtifactLinkPage";
 import { WidgetCard } from "@/sections/chat/WidgetCard";
 import { FilePreviewScope } from "@/sections/file-preview/FilePreview";
+import SharePageModal from "@/sections/hosted-pages/SharePageModal";
 
 // A revalidation would load a page that is in use again, and lose its state.
 const HOSTED_PAGE_SWR_OPTIONS = {
@@ -78,25 +94,40 @@ interface HostedPageProps {
   artifactId: string;
 }
 
+interface SharedPage {
+  page: HostedPageView;
+  onSaved: () => void;
+}
+
 interface HostedPageContentProps extends HostedPageProps {
   setHosted: ReturnType<typeof useSetChatArtifactHosted>;
   appName: string;
+  /** Opens the share dialog of the page, for its owner. `onSaved` runs after
+   * a save that changed a share. */
+  onShare: (page: HostedPageView, onSaved: () => void) => void;
 }
 
 function HostedPageContent({
   artifactId,
   appName,
   setHosted,
+  onShare,
 }: HostedPageContentProps) {
   const t = useTranslations("chat.hostedPage");
   const navigation = useNavigation();
-  const { data: page, error } = useSWR<HostedPageView, Error>(
+  const {
+    data: page,
+    error,
+    mutate,
+  } = useSWR<HostedPageView, Error>(
     SWR_KEYS.hostedPage(artifactId),
     errorHandlingFetcher,
     HOSTED_PAGE_SWR_OPTIONS
   );
   const [stopping, setStopping] = useState(false);
   const [stopped, setStopped] = useState(false);
+  const stopModal = useCreateModal();
+  const { isMobile } = useScreenSize();
   const name = page && !stopped ? publishedFileLabel(page) : null;
   useRecordHostedPageOpen(name === null ? null : artifactId);
   // The tab reads as a chat's tab does: the page's name, then the app's.
@@ -148,6 +179,44 @@ function HostedPageContent({
       setStopping(false);
     }
   };
+  // The owner alone shares the page, stops its hosting and has its chat. A
+  // share of a page is no share of its chat.
+  const isOwner = page.role === "OWNER";
+  const chatId: string | null = isOwner ? page.chat_id : null;
+  // A phone's bar has no room for one more button beside the name, so
+  // Share is in the menu there.
+  const shareInBar = isOwner && !isMobile;
+  const shareLabel = page.has_shares
+    ? t("shareButton.sharedLabel")
+    : t("shareButton.label");
+  const shareIcon = page.has_shares ? SvgUsers : SvgShare;
+  // The same HTML does not load the frame again, so the page keeps its state.
+  const share = () => onShare(page, () => void mutate());
+  const options: DropdownMenuItem[] = [];
+  if (isOwner && !shareInBar)
+    options.push({
+      kind: "action",
+      id: "share",
+      title: shareLabel,
+      icon: shareIcon,
+      onSelect: share,
+    });
+  options.push({
+    kind: "action",
+    id: "copy-link",
+    title: t("copyLinkItem.title"),
+    icon: SvgLink,
+    onSelect: () => void copyLink(),
+  });
+  if (isOwner)
+    options.push({
+      kind: "action",
+      id: "stop-hosting",
+      title: t("stopButton.label"),
+      icon: SvgStopCircle,
+      danger: true,
+      onSelect: () => stopModal.toggle(true),
+    });
   return (
     <>
       <HostedPageBar>
@@ -156,6 +225,12 @@ function HostedPageContent({
           icon={getFileIcon(page.name)}
           title={name}
           titleMaxLines={1}
+          description={
+            isOwner
+              ? undefined
+              : t("sharedBy.label", { owner: page.owner_email })
+          }
+          descriptionMaxLines={1}
           headingLevel={1}
           padding={2}
           rightChildren={
@@ -163,12 +238,11 @@ function HostedPageContent({
               <Text font="secondary-body" color="text-03">
                 {t("version.label", { version: page.version })}
               </Text>
-              {/* Only the page's owner gets the chat's id. */}
-              {page.chat_id !== null && (
+              {chatId !== null && (
                 <Button
                   {...navigation.linkTo(
                     routeWithQuery("/app", {
-                      [SEARCH_PARAM_NAMES.CHAT_ID]: page.chat_id,
+                      [SEARCH_PARAM_NAMES.CHAT_ID]: chatId,
                       [SEARCH_PARAM_NAMES.ARTIFACT_ID]: artifactId,
                     })
                   )}
@@ -176,6 +250,11 @@ function HostedPageContent({
                   prominence="secondary"
                 >
                   {t("openChatButton.label")}
+                </Button>
+              )}
+              {shareInBar && (
+                <Button icon={shareIcon} onClick={share}>
+                  {shareLabel}
                 </Button>
               )}
               <Dropdown>
@@ -188,37 +267,33 @@ function HostedPageContent({
                     aria-label={t("optionsMenu.label")}
                   />
                 </Dropdown.Trigger>
-                <Dropdown.Data
-                  label={t("optionsMenu.label")}
-                  items={[
-                    {
-                      kind: "action",
-                      id: "copy-link",
-                      title: t("copyLinkItem.title"),
-                      icon: SvgLink,
-                      onSelect: () => void copyLink(),
-                    },
-                    // Only the owner can stop the hosting.
-                    ...(page.role === "OWNER"
-                      ? [
-                          {
-                            kind: "action" as const,
-                            id: "stop-hosting",
-                            title: t("stopButton.label"),
-                            icon: SvgStopCircle,
-                            danger: true,
-                            onSelect: () => void stop(),
-                          },
-                        ]
-                      : []),
-                  ]}
-                />
+                <Dropdown.Data label={t("optionsMenu.label")} items={options} />
               </Dropdown>
             </Section>
           }
         />
       </HostedPageBar>
       <WidgetCard page title={name} code={page.html} state="complete" />
+      <stopModal.Provider>
+        <ConfirmationModalLayout
+          icon={SvgStopCircle}
+          title={t("stopModal.title")}
+          onClose={() => stopModal.toggle(false)}
+          submit={
+            <Button
+              variant="danger"
+              onClick={() => {
+                stopModal.toggle(false);
+                void stop();
+              }}
+            >
+              {t("stopButton.label")}
+            </Button>
+          }
+        >
+          {t("stopModal.description")}
+        </ConfirmationModalLayout>
+      </stopModal.Provider>
     </>
   );
 }
@@ -231,20 +306,41 @@ export default function HostedPage({ artifactId }: HostedPageProps) {
   // the chat panel reads the hosted state from the app's.
   const { appName } = useSettings();
   const setHosted = useSetChatArtifactHosted();
+  // The dialog is outside the page's cache too: it reads the app's users
+  // and groups. The page stays set on close so the dialog stays mounted
+  // while it animates out.
+  const shareModal = useCreateModal();
+  const [shared, setShared] = useState<SharedPage | null>(null);
   return (
-    <FilePreviewScope>
-      <Section
-        gap={0}
-        justifyContent="start"
-        alignItems="stretch"
-        height="full"
-      >
-        <HostedPageContent
-          artifactId={artifactId}
-          appName={appName}
-          setHosted={setHosted}
-        />
-      </Section>
-    </FilePreviewScope>
+    <>
+      <FilePreviewScope>
+        <Section
+          gap={0}
+          justifyContent="start"
+          alignItems="stretch"
+          height="full"
+        >
+          <HostedPageContent
+            artifactId={artifactId}
+            appName={appName}
+            setHosted={setHosted}
+            onShare={(page, onSaved) => {
+              setShared({ page, onSaved });
+              shareModal.toggle(true);
+            }}
+          />
+        </Section>
+      </FilePreviewScope>
+      <shareModal.Provider>
+        {shared && (
+          <SharePageModal
+            artifactId={artifactId}
+            name={publishedFileLabel(shared.page)}
+            ownerEmail={shared.page.owner_email}
+            onSaved={shared.onSaved}
+          />
+        )}
+      </shareModal.Provider>
+    </>
   );
 }

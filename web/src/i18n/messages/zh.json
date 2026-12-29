@@ -175,6 +175,9 @@
     "settings": {
       "label": "设置"
     },
+    "sharedPages": {
+      "label": "共享的页面"
+    },
     "signOut": {
       "label": "退出登录"
     }
@@ -971,7 +974,7 @@
             "loading": "正在降级..."
           },
           "deleted": {
-            "text": "**删除：** 用户组、服务账户 API 密钥、令牌速率限制和钩子；"
+            "text": "**删除：** 用户组、托管页面与用户组的共享、服务账户 API 密钥、令牌速率限制和钩子；"
           },
           "description": "移除您的许可证和所有付费功能。",
           "disabled": {
@@ -1451,7 +1454,7 @@
       },
       "hostedPages": {
         "title": "托管页面",
-        "description": "允许用户将聊天中的 HTML 文件托管为带有专属链接的页面。页面会运行其脚本，并且只有所有者可以打开。",
+        "description": "允许用户将聊天中的 HTML 文件托管为带有专属链接的页面。页面会运行其脚本。只有所有者以及所有者与之共享的人员可以打开页面。",
         "retention": {
           "title": "未使用页面的保留时间",
           "description": "如果在这段时间内无人打开托管页面，Onyx 会删除该页面及其文件。所有者会提前一周收到通知。",
@@ -1459,7 +1462,7 @@
         },
         "manage": {
           "title": "所有托管页面",
-          "description": "查看工作区中的所有托管页面，并可删除页面。",
+          "description": "查看工作区中的所有托管页面及其共享对象。可移除共享或删除页面。",
           "button": "查看页面"
         }
       },
@@ -1492,6 +1495,9 @@
           "owner": {
             "header": "所有者"
           },
+          "sharedWith": {
+            "header": "共享对象"
+          },
           "updated": {
             "header": "上次更新"
           },
@@ -1500,6 +1506,14 @@
           }
         },
         "neverOpened": "从未",
+        "notShared": "未共享",
+        "shares": {
+          "more": "+{count}",
+          "menu": {
+            "label": "{name} 的共享",
+            "title": "移除访问权限"
+          }
+        },
         "deleteButton": {
           "tooltip": "删除页面",
           "label": "删除 {name}"
@@ -1516,9 +1530,22 @@
           "label": "删除"
         }
       },
+      "removeShareModal": {
+        "title": "移除共享",
+        "description": {
+          "user": "要停止与 <strong>{sharedWith}</strong> 共享 <strong>{owner}</strong> 的 <strong>{name}</strong> 吗？所有者可以再次共享该页面。",
+          "group": "要停止与群组 <strong>{sharedWith}</strong> 共享 <strong>{owner}</strong> 的 <strong>{name}</strong> 吗？所有者可以再次共享该页面。"
+        },
+        "submit": {
+          "label": "移除"
+        }
+      },
       "toasts": {
         "deleted": "已删除 {name}。",
-        "deleteFailed": "无法删除页面。"
+        "deleteFailed": "无法删除页面。",
+        "shareRemoved": "已移除共享。",
+        "shareRemovedDetail": "{name} 不再与 {sharedWith} 共享。",
+        "shareRemoveFailed": "无法移除共享。"
       }
     },
     "connector": {
@@ -13990,6 +14017,10 @@
         "label": "停止托管",
         "error": "无法停止托管页面。请重试。"
       },
+      "stopModal": {
+        "title": "停止托管",
+        "description": "页面的链接将对所有人失效，页面的共享也会被移除。文件仍保留在您的聊天中。"
+      },
       "unavailable": {
         "title": "此页面不可用",
         "description": "它未被托管，或者您没有访问权限。"
@@ -14008,8 +14039,92 @@
       "openChatButton": {
         "label": "打开聊天"
       },
+      "shareButton": {
+        "label": "共享",
+        "sharedLabel": "已共享"
+      },
       "version": {
         "label": "版本 {version}"
+      },
+      "sharedBy": {
+        "label": "由 {owner} 共享"
+      },
+      "role": {
+        "viewer": {
+          "label": "查看者"
+        },
+        "commenter": {
+          "label": "评论者"
+        },
+        "editor": {
+          "label": "编辑者"
+        },
+        "owner": {
+          "label": "所有者"
+        }
+      },
+      "shareModal": {
+        "title": "共享 *{name}*",
+        "loading": "正在加载共享详情...",
+        "loadError": "无法加载页面的共享。",
+        "addPeople": {
+          "placeholder": "{groups, select, yes {添加用户和群组} other {添加用户}}",
+          "loadError": "无法加载可共享的人员。"
+        },
+        "people": {
+          "label": "有权访问的人员"
+        },
+        "ownerRow": {
+          "title": "{email}（您）"
+        },
+        "accessMenu": {
+          "label": "{name} 的访问权限"
+        },
+        "dataWarning": {
+          "title": "查看者可以看到此页面的所有数据",
+          "description": "页面使用您的登录获取数据。无法读取数据来源的查看者仍会看到这些数据。"
+        },
+        "cancelButton": {
+          "label": "取消"
+        },
+        "saveButton": {
+          "label": "保存"
+        },
+        "saved": "共享设置已更新。",
+        "saveError": "无法更新共享设置。请重试。",
+        "saveFailedFor": "未保存对 {names} 的更改。"
+      },
+      "sharedList": {
+        "title": "共享的页面",
+        "description": "其他用户与您共享的托管页面。",
+        "columns": {
+          "page": {
+            "header": "页面"
+          },
+          "owner": {
+            "header": "所有者"
+          },
+          "role": {
+            "header": "角色"
+          },
+          "updated": {
+            "header": "上次更新"
+          }
+        },
+        "openRow": {
+          "label": "打开 {name}"
+        },
+        "empty": {
+          "title": "还没有共享的页面",
+          "description": "所有者与您共享页面后，页面会显示在这里。"
+        },
+        "off": {
+          "title": "托管页面已关闭",
+          "description": "您的管理员尚未为此工作区开启托管页面。"
+        },
+        "error": {
+          "description": "无法加载共享的页面。"
+        }
       }
     },
     "rightPanel": {

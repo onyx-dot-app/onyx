@@ -1089,11 +1089,31 @@ document in a wrapper frame whose policy stops the page from navigating,
 the page again, because the wrapper passes no message down. In page mode the
 card shows a loader until the document is ready, and a page that stopped gets
 a Reload page button in its place, which starts a new document from the HTML
-already loaded, with no new fetch. The bar above the frame (the way home, the
-page's name and version, Open chat, and a menu with Copy link and Stop
-hosting) sits outside the frame, where the page cannot change it. Open chat
-shows only with the chat's id, which only the page's owner gets, and Stop
-hosting shows only to the owner.
+already loaded, with no new fetch. The bar above the frame sits outside the
+frame, where the page cannot change it. It shows the way home, the page's name
+and version, and a menu with Copy link. The view reads the reader's `role`
+from the page: only `OWNER` gets Open chat, Share, and Stop hosting, which
+asks first because it removes the shares. Share reads Shared while the page's
+`has_shares` is true, and a save in the dialog reads the page again. Any other reader gets the owner's
+email under the name and no link to the chat, whatever `chat_id` the server
+sends, because a share of a page is no share of its chat.
+`sections/hosted-pages/SharePageModal.tsx` is the owner's share dialog. It is
+mounted outside the page's own SWR cache, so it reads the app's users and
+groups. It lists the shares ([[file-store-and-user-files]] has the routes) in
+the people table of the agent and skill dialogs, and offers groups only where
+`hooks/useShareableGroups.ts` gives some, which is never below Enterprise.
+Changes wait for Save, which sends one request for each added and each
+removed share and then reads the shares again, also after a refusal. The
+draft keeps the changes that failed, and the error names their users and
+groups. A new share shows the warning about the data that a viewer sees
+before Save, in the footer so that the list cannot scroll it away. The
+dialog sets no role: a new share is a viewer, and a row shows its role as
+text.
+`/pages` itself (`sections/hosted-pages/SharedPages.tsx`) lists the pages of
+other users that are shared with the user, one server page at a time. The
+account menu links to it (`lib/app/components/AccountPopover.tsx`) while
+`hosted_pages_enabled` is on and the user is signed in. With the setting off
+the list asks the server for nothing.
 Under the same conditions, a tab of the open chat's panel that shows the
 newest version of an HTML file of the chat reads whether the artifact is
 hosted (`lib/hostedPages/hooks.ts:useIsHostedPage`, outside the preview's own

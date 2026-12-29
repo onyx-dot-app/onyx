@@ -175,6 +175,9 @@
     "settings": {
       "label": "Settings"
     },
+    "sharedPages": {
+      "label": "Shared Pages"
+    },
     "signOut": {
       "label": "Log Out"
     }
@@ -971,7 +974,7 @@
             "loading": "Downgrading..."
           },
           "deleted": {
-            "text": "**Deleted:** User groups, service account API keys, token rate limits, and hooks;"
+            "text": "**Deleted:** User groups, user group shares of hosted pages, service account API keys, token rate limits, and hooks;"
           },
           "description": "Removes your license and every paid feature.",
           "disabled": {
@@ -1451,7 +1454,7 @@
       },
       "hostedPages": {
         "title": "Hosted Pages",
-        "description": "Let users host an HTML file from a chat as a page with its own link. A page runs its scripts, and only its owner can open it.",
+        "description": "Let users host an HTML file from a chat as a page with its own link. A page runs its scripts. Only its owner and the people that the owner shares it with can open it.",
         "retention": {
           "title": "Keep Unused Pages For",
           "description": "Onyx deletes a hosted page, with its file, when nobody opens it for this long. The owner gets a notification a week before.",
@@ -1459,7 +1462,7 @@
         },
         "manage": {
           "title": "All Hosted Pages",
-          "description": "See every hosted page in the workspace, and delete a page.",
+          "description": "See every hosted page in the workspace and who it is shared with. Remove a share or delete a page.",
           "button": "View Pages"
         }
       },
@@ -1492,6 +1495,9 @@
           "owner": {
             "header": "Owner"
           },
+          "sharedWith": {
+            "header": "Shared With"
+          },
           "updated": {
             "header": "Last Updated"
           },
@@ -1500,6 +1506,14 @@
           }
         },
         "neverOpened": "Never",
+        "notShared": "Not shared",
+        "shares": {
+          "more": "+{count}",
+          "menu": {
+            "label": "Shares of {name}",
+            "title": "Remove access"
+          }
+        },
         "deleteButton": {
           "tooltip": "Delete page",
           "label": "Delete {name}"
@@ -1516,9 +1530,22 @@
           "label": "Delete"
         }
       },
+      "removeShareModal": {
+        "title": "Remove Share",
+        "description": {
+          "user": "Stop sharing <strong>{name}</strong> of <strong>{owner}</strong> with <strong>{sharedWith}</strong>? The owner can share the page again.",
+          "group": "Stop sharing <strong>{name}</strong> of <strong>{owner}</strong> with the group <strong>{sharedWith}</strong>? The owner can share the page again."
+        },
+        "submit": {
+          "label": "Remove"
+        }
+      },
       "toasts": {
         "deleted": "Deleted {name}.",
-        "deleteFailed": "Could not delete the page."
+        "deleteFailed": "Could not delete the page.",
+        "shareRemoved": "Share removed.",
+        "shareRemovedDetail": "{name} is no longer shared with {sharedWith}.",
+        "shareRemoveFailed": "Could not remove the share."
       }
     },
     "connector": {
@@ -13990,6 +14017,10 @@
         "label": "Stop hosting",
         "error": "Could not stop hosting the page. Try again."
       },
+      "stopModal": {
+        "title": "Stop Hosting",
+        "description": "The page's link stops working for everyone, and its shares are removed. The file stays in your chat."
+      },
       "unavailable": {
         "title": "This page is not available",
         "description": "It is not hosted, or you do not have access to it."
@@ -14008,8 +14039,92 @@
       "openChatButton": {
         "label": "Open chat"
       },
+      "shareButton": {
+        "label": "Share",
+        "sharedLabel": "Shared"
+      },
       "version": {
         "label": "Version {version}"
+      },
+      "sharedBy": {
+        "label": "Shared by {owner}"
+      },
+      "role": {
+        "viewer": {
+          "label": "Viewer"
+        },
+        "commenter": {
+          "label": "Commenter"
+        },
+        "editor": {
+          "label": "Editor"
+        },
+        "owner": {
+          "label": "Owner"
+        }
+      },
+      "shareModal": {
+        "title": "Share *{name}*",
+        "loading": "Loading sharing details...",
+        "loadError": "Could not load the shares of the page.",
+        "addPeople": {
+          "placeholder": "{groups, select, yes {Add users and groups} other {Add users}}",
+          "loadError": "Could not load the people to share with."
+        },
+        "people": {
+          "label": "People with access"
+        },
+        "ownerRow": {
+          "title": "{email} (you)"
+        },
+        "accessMenu": {
+          "label": "Access of {name}"
+        },
+        "dataWarning": {
+          "title": "Viewers see all the data on this page",
+          "description": "The page gets its data on your login. A viewer who cannot read the source still sees that data."
+        },
+        "cancelButton": {
+          "label": "Cancel"
+        },
+        "saveButton": {
+          "label": "Save"
+        },
+        "saved": "Sharing updated.",
+        "saveError": "Could not update the sharing. Try again.",
+        "saveFailedFor": "Not saved for {names}."
+      },
+      "sharedList": {
+        "title": "Shared Pages",
+        "description": "Hosted pages that other users shared with you.",
+        "columns": {
+          "page": {
+            "header": "Page"
+          },
+          "owner": {
+            "header": "Owner"
+          },
+          "role": {
+            "header": "Role"
+          },
+          "updated": {
+            "header": "Last Updated"
+          }
+        },
+        "openRow": {
+          "label": "Open {name}"
+        },
+        "empty": {
+          "title": "No shared pages yet",
+          "description": "A page shows here after its owner shares it with you."
+        },
+        "off": {
+          "title": "Hosted pages are off",
+          "description": "Your admin has not turned on hosted pages for this workspace."
+        },
+        "error": {
+          "description": "Could not load the shared pages."
+        }
       }
     },
     "rightPanel": {

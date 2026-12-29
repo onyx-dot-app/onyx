@@ -44,6 +44,18 @@ const NOTES: AdminHostedPage = {
   shares: { users: [], groups: [] },
 };
 
+const SHARED: AdminHostedPage = {
+  ...DASHBOARD,
+  shares: {
+    users: [
+      { user_id: "ben-id", email: "ben@example.com", role: "VIEWER" },
+      { user_id: "cara-id", email: "cara@example.com", role: "VIEWER" },
+    ],
+    groups: [{ group_id: 7, name: "Sales", role: "VIEWER" }],
+  },
+};
+const SHARES_OF_DASHBOARD = `${LIST}/${DASHBOARD.artifact_id}/shares`;
+
 function list(items: AdminHostedPage[], total = items.length): Response {
   return new Response(JSON.stringify({ items, total_items: total }), {
     headers: { "Content-Type": "application/json" },
@@ -180,5 +192,136 @@ describe("HostedPagesPage", () => {
 
     expect(await screen.findByText(/^No hosted pages yet/)).toBeVisible();
     expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  // Opens the menu of the page's shares and picks one, which asks to remove it.
+  async function askToRemove(share: string) {
+    const user = setupUser();
+    const row = await rowOf("Sales dashboard");
+    await user.click(row.getByRole("button", { name: "ben@example.com" }));
+    await user.click(await screen.findByRole("menuitem", { name: share }));
+    return within(await screen.findByRole("dialog"));
+  }
+
+  test("shows who each page is shared with, a group by its name", async () => {
+    fetchMock.mockResolvedValueOnce(list([SHARED, NOTES]));
+    const user = setupUser();
+    render(<HostedPagesPage />);
+
+    expect((await rowOf("notes.html")).getByText("Not shared")).toBeVisible();
+    expect(
+      screen.getByRole("columnheader", { name: "Shared With" })
+    ).toBeVisible();
+    // The first share by name, and the count of the others, which opens
+    // the same list.
+    const dashboard = await rowOf("Sales dashboard");
+    expect(
+      dashboard.getByRole("button", { name: "ben@example.com" })
+    ).toBeVisible();
+    await user.click(dashboard.getByRole("button", { name: "+2" }));
+    await screen.findByRole("menuitem", { name: "Sales" });
+    expect(
+      screen.getAllByRole("menuitem").map((item) => item.textContent)
+    ).toEqual(["ben@example.com", "cara@example.com", "Sales"]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  test("a page with one share names it alone", async () => {
+    fetchMock.mockResolvedValueOnce(
+      list([{ ...SHARED, shares: { users: [], groups: SHARED.shares.groups } }])
+    );
+    render(<HostedPagesPage />);
+
+    const dashboard = await rowOf("Sales dashboard");
+    expect(dashboard.getByRole("button", { name: "Sales" })).toBeVisible();
+    expect(dashboard.queryByRole("button", { name: /^\+/ })).toBeNull();
+  });
+
+  test("removes a user's share after the admin confirms", async () => {
+    fetchMock.mockResolvedValueOnce(list([SHARED]));
+    const success = jest.spyOn(toast, "success");
+    render(<HostedPagesPage />);
+
+    const dialog = await askToRemove("ben@example.com");
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "Stop sharing Sales dashboard of ana@example.com with ben@example.com?"
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fetchMock.mockResolvedValueOnce(new Response("null"));
+    fetchMock.mockResolvedValueOnce(
+      list([
+        {
+          ...SHARED,
+          shares: { ...SHARED.shares, users: SHARED.shares.users.slice(1) },
+        },
+      ])
+    );
+    await setupUser().click(dialog.getByRole("button", { name: "Remove" }));
+
+    const dashboard = await rowOf("Sales dashboard");
+    expect(
+      await dashboard.findByRole("button", { name: "cara@example.com" })
+    ).toBeVisible();
+    expect(dashboard.getByRole("button", { name: "+1" })).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${SHARES_OF_DASHBOARD}/users/ben-id`,
+      { method: "DELETE" }
+    );
+    expect(success).toHaveBeenCalledWith("Share removed.", {
+      description: "Sales dashboard is no longer shared with ben@example.com.",
+    });
+  });
+
+  test("removes a group's share, which it names as a group", async () => {
+    fetchMock.mockResolvedValueOnce(list([SHARED]));
+    render(<HostedPagesPage />);
+
+    const dialog = await askToRemove("Sales");
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "Stop sharing Sales dashboard of ana@example.com with the group Sales?"
+    );
+    fetchMock.mockResolvedValueOnce(new Response("null"));
+    fetchMock.mockResolvedValueOnce(list([SHARED]));
+    await setupUser().click(dialog.getByRole("button", { name: "Remove" }));
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        `${SHARES_OF_DASHBOARD}/groups/7`,
+        { method: "DELETE" }
+      )
+    );
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+  });
+
+  test("keeps the share when the admin cancels", async () => {
+    fetchMock.mockResolvedValueOnce(list([SHARED]));
+    render(<HostedPagesPage />);
+
+    const dialog = await askToRemove("ben@example.com");
+    await setupUser().click(dialog.getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  test("a share removal that the server refuses says why and reads the list again", async () => {
+    fetchMock.mockResolvedValueOnce(list([SHARED]));
+    const error = jest.spyOn(toast, "error");
+    render(<HostedPagesPage />);
+
+    const dialog = await askToRemove("ben@example.com");
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ detail: "Share not found" }), {
+        status: 404,
+      })
+    );
+    fetchMock.mockResolvedValueOnce(list([DASHBOARD]));
+    await setupUser().click(dialog.getByRole("button", { name: "Remove" }));
+
+    await waitFor(() => expect(error).toHaveBeenCalledWith("Share not found"));
+    expect(
+      await (await rowOf("Sales dashboard")).findByText("Not shared")
+    ).toBeVisible();
   });
 });

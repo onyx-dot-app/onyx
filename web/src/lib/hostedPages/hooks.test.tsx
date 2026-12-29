@@ -4,6 +4,7 @@ import {
   useIsHostedPage,
   useRecordHostedPageOpen,
   useRefreshHostedPages,
+  useSetChatArtifactHosted,
 } from "@/lib/hostedPages/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
@@ -120,5 +121,33 @@ describe("useIsHostedPage", () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(result.current.hosted).toBe(true);
+  });
+});
+
+describe("useSetChatArtifactHosted", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  test("a stop drops the shares that the app's cache has of the page", async () => {
+    const fetchMock = jest.spyOn(global, "fetch");
+    const sharesKey = SWR_KEYS.hostedPageShares(ARTIFACT_ID);
+    const { result } = renderHook(() => ({
+      setHosted: useSetChatArtifactHosted(),
+      config: useSWRConfig(),
+    }));
+    await act(async () => {
+      await result.current.config.mutate(
+        sharesKey,
+        { users: [], groups: [{ group_id: 7, name: "Sales", role: "VIEWER" }] },
+        { revalidate: false }
+      );
+    });
+    expect(result.current.config.cache.get(sharesKey)?.data).toBeDefined();
+
+    fetchMock.mockResolvedValueOnce(json(null));
+    await act(async () => {
+      await result.current.setHosted(ARTIFACT_ID, false);
+    });
+    expect(result.current.config.cache.get(sharesKey)?.data).toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

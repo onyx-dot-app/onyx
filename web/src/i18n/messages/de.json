@@ -175,6 +175,9 @@
     "settings": {
       "label": "Einstellungen"
     },
+    "sharedPages": {
+      "label": "Geteilte Seiten"
+    },
     "signOut": {
       "label": "Abmelden"
     }
@@ -971,7 +974,7 @@
             "loading": "Wird herabgestuft..."
           },
           "deleted": {
-            "text": "**Gelöscht:** Benutzergruppen, API-Schlüssel von Dienstkonten, Token-Ratenlimits und Hooks;"
+            "text": "**Gelöscht:** Benutzergruppen, Freigaben gehosteter Seiten für Benutzergruppen, API-Schlüssel von Dienstkonten, Token-Ratenlimits und Hooks;"
           },
           "description": "Entfernt Ihre Lizenz und alle kostenpflichtigen Funktionen.",
           "disabled": {
@@ -1451,7 +1454,7 @@
       },
       "hostedPages": {
         "title": "Gehostete Seiten",
-        "description": "Erlauben Sie Benutzern, eine HTML-Datei aus einem Chat als Seite mit eigenem Link zu hosten. Eine Seite führt ihre Skripte aus, und nur ihr Eigentümer kann sie öffnen.",
+        "description": "Erlauben Sie Benutzern, eine HTML-Datei aus einem Chat als Seite mit eigenem Link zu hosten. Eine Seite führt ihre Skripte aus. Nur ihr Eigentümer und die Personen, mit denen er sie teilt, können sie öffnen.",
         "retention": {
           "title": "Ungenutzte Seiten aufbewahren für",
           "description": "Onyx löscht eine gehostete Seite mit ihrer Datei, wenn sie so lange niemand öffnet. Der Eigentümer erhält eine Woche vorher eine Benachrichtigung.",
@@ -1459,7 +1462,7 @@
         },
         "manage": {
           "title": "Alle gehosteten Seiten",
-          "description": "Alle gehosteten Seiten des Arbeitsbereichs ansehen und eine Seite löschen.",
+          "description": "Alle gehosteten Seiten des Arbeitsbereichs und ihre Freigaben ansehen. Eine Freigabe entfernen oder eine Seite löschen.",
           "button": "Seiten ansehen"
         }
       },
@@ -1492,6 +1495,9 @@
           "owner": {
             "header": "Eigentümer"
           },
+          "sharedWith": {
+            "header": "Geteilt mit"
+          },
           "updated": {
             "header": "Zuletzt geändert"
           },
@@ -1500,6 +1506,14 @@
           }
         },
         "neverOpened": "Nie",
+        "notShared": "Nicht geteilt",
+        "shares": {
+          "more": "+{count}",
+          "menu": {
+            "label": "Freigaben von {name}",
+            "title": "Zugriff entfernen"
+          }
+        },
         "deleteButton": {
           "tooltip": "Seite löschen",
           "label": "{name} löschen"
@@ -1516,9 +1530,22 @@
           "label": "Löschen"
         }
       },
+      "removeShareModal": {
+        "title": "Freigabe entfernen",
+        "description": {
+          "user": "<strong>{name}</strong> von <strong>{owner}</strong> nicht mehr mit <strong>{sharedWith}</strong> teilen? Der Eigentümer kann die Seite erneut teilen.",
+          "group": "<strong>{name}</strong> von <strong>{owner}</strong> nicht mehr mit der Gruppe <strong>{sharedWith}</strong> teilen? Der Eigentümer kann die Seite erneut teilen."
+        },
+        "submit": {
+          "label": "Entfernen"
+        }
+      },
       "toasts": {
         "deleted": "{name} wurde gelöscht.",
-        "deleteFailed": "Die Seite konnte nicht gelöscht werden."
+        "deleteFailed": "Die Seite konnte nicht gelöscht werden.",
+        "shareRemoved": "Freigabe entfernt.",
+        "shareRemovedDetail": "{name} wird nicht mehr mit {sharedWith} geteilt.",
+        "shareRemoveFailed": "Die Freigabe konnte nicht entfernt werden."
       }
     },
     "connector": {
@@ -13990,6 +14017,10 @@
         "label": "Hosting beenden",
         "error": "Das Hosting der Seite konnte nicht beendet werden. Versuchen Sie es erneut."
       },
+      "stopModal": {
+        "title": "Hosting beenden",
+        "description": "Der Link der Seite funktioniert dann für niemanden mehr, und ihre Freigaben werden entfernt. Die Datei bleibt in Ihrem Chat."
+      },
       "unavailable": {
         "title": "Diese Seite ist nicht verfügbar",
         "description": "Sie wird nicht gehostet, oder Sie haben keinen Zugriff darauf."
@@ -14008,8 +14039,92 @@
       "openChatButton": {
         "label": "Chat öffnen"
       },
+      "shareButton": {
+        "label": "Teilen",
+        "sharedLabel": "Geteilt"
+      },
       "version": {
         "label": "Version {version}"
+      },
+      "sharedBy": {
+        "label": "Geteilt von {owner}"
+      },
+      "role": {
+        "viewer": {
+          "label": "Betrachter"
+        },
+        "commenter": {
+          "label": "Kommentator"
+        },
+        "editor": {
+          "label": "Bearbeiter"
+        },
+        "owner": {
+          "label": "Eigentümer"
+        }
+      },
+      "shareModal": {
+        "title": "*{name}* teilen",
+        "loading": "Freigabedetails werden geladen...",
+        "loadError": "Die Freigaben der Seite konnten nicht geladen werden.",
+        "addPeople": {
+          "placeholder": "{groups, select, yes {Benutzer und Gruppen hinzufügen} other {Benutzer hinzufügen}}",
+          "loadError": "Die Personen, mit denen Sie teilen können, konnten nicht geladen werden."
+        },
+        "people": {
+          "label": "Personen mit Zugriff"
+        },
+        "ownerRow": {
+          "title": "{email} (Sie)"
+        },
+        "accessMenu": {
+          "label": "Zugriff von {name}"
+        },
+        "dataWarning": {
+          "title": "Betrachter sehen alle Daten dieser Seite",
+          "description": "Die Seite erhält ihre Daten über Ihre Anmeldung. Ein Betrachter, der die Quelle nicht lesen kann, sieht diese Daten trotzdem."
+        },
+        "cancelButton": {
+          "label": "Abbrechen"
+        },
+        "saveButton": {
+          "label": "Speichern"
+        },
+        "saved": "Freigabe aktualisiert.",
+        "saveError": "Die Freigabe konnte nicht aktualisiert werden. Versuchen Sie es erneut.",
+        "saveFailedFor": "Nicht gespeichert für {names}."
+      },
+      "sharedList": {
+        "title": "Geteilte Seiten",
+        "description": "Gehostete Seiten, die andere Benutzer mit Ihnen geteilt haben.",
+        "columns": {
+          "page": {
+            "header": "Seite"
+          },
+          "owner": {
+            "header": "Eigentümer"
+          },
+          "role": {
+            "header": "Rolle"
+          },
+          "updated": {
+            "header": "Zuletzt geändert"
+          }
+        },
+        "openRow": {
+          "label": "{name} öffnen"
+        },
+        "empty": {
+          "title": "Noch keine geteilten Seiten",
+          "description": "Eine Seite erscheint hier, nachdem ihr Eigentümer sie mit Ihnen geteilt hat."
+        },
+        "off": {
+          "title": "Gehostete Seiten sind deaktiviert",
+          "description": "Ihr Admin hat gehostete Seiten für diesen Arbeitsbereich nicht aktiviert."
+        },
+        "error": {
+          "description": "Die geteilten Seiten konnten nicht geladen werden."
+        }
       }
     },
     "rightPanel": {

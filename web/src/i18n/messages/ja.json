@@ -175,6 +175,9 @@
     "settings": {
       "label": "設定"
     },
+    "sharedPages": {
+      "label": "共有されたページ"
+    },
     "signOut": {
       "label": "ログアウト"
     }
@@ -971,7 +974,7 @@
             "loading": "ダウングレード中..."
           },
           "deleted": {
-            "text": "**削除:** ユーザーグループ、サービスアカウントの API キー、トークンレート制限、フック"
+            "text": "**削除:** ユーザーグループ、ホストされたページのユーザーグループとの共有、サービスアカウントの API キー、トークンレート制限、フック"
           },
           "description": "ライセンスとすべての有料機能を削除します。",
           "disabled": {
@@ -1451,7 +1454,7 @@
       },
       "hostedPages": {
         "title": "ホストされたページ",
-        "description": "ユーザーがチャットの HTML ファイルを、専用のリンクを持つページとしてホストできるようにします。ページはスクリプトを実行し、所有者だけが開けます。",
+        "description": "ユーザーがチャットの HTML ファイルを、専用のリンクを持つページとしてホストできるようにします。ページはスクリプトを実行します。ページを開けるのは、所有者と、所有者が共有した相手だけです。",
         "retention": {
           "title": "未使用のページを保持する期間",
           "description": "この期間だれも開かなかったホストされたページを、Onyx はファイルごと削除します。所有者には 1 週間前に通知が届きます。",
@@ -1459,7 +1462,7 @@
         },
         "manage": {
           "title": "すべてのホストされたページ",
-          "description": "ワークスペースのホストされたページをすべて表示し、ページを削除します。",
+          "description": "ワークスペースのホストされたページとその共有先をすべて表示します。共有の削除とページの削除ができます。",
           "button": "ページを表示"
         }
       },
@@ -1492,6 +1495,9 @@
           "owner": {
             "header": "所有者"
           },
+          "sharedWith": {
+            "header": "共有先"
+          },
           "updated": {
             "header": "最終更新"
           },
@@ -1500,6 +1506,14 @@
           }
         },
         "neverOpened": "なし",
+        "notShared": "共有なし",
+        "shares": {
+          "more": "+{count}",
+          "menu": {
+            "label": "{name} の共有",
+            "title": "アクセス権を削除"
+          }
+        },
         "deleteButton": {
           "tooltip": "ページを削除",
           "label": "{name} を削除"
@@ -1516,9 +1530,22 @@
           "label": "削除"
         }
       },
+      "removeShareModal": {
+        "title": "共有を削除",
+        "description": {
+          "user": "<strong>{owner}</strong> の <strong>{name}</strong> を <strong>{sharedWith}</strong> と共有するのをやめますか？所有者はページをもう一度共有できます。",
+          "group": "<strong>{owner}</strong> の <strong>{name}</strong> をグループ <strong>{sharedWith}</strong> と共有するのをやめますか？所有者はページをもう一度共有できます。"
+        },
+        "submit": {
+          "label": "削除"
+        }
+      },
       "toasts": {
         "deleted": "{name} を削除しました。",
-        "deleteFailed": "ページを削除できませんでした。"
+        "deleteFailed": "ページを削除できませんでした。",
+        "shareRemoved": "共有を削除しました。",
+        "shareRemovedDetail": "{name} は {sharedWith} と共有されなくなりました。",
+        "shareRemoveFailed": "共有を削除できませんでした。"
       }
     },
     "connector": {
@@ -13990,6 +14017,10 @@
         "label": "ホストを停止",
         "error": "ページのホストを停止できませんでした。もう一度お試しください。"
       },
+      "stopModal": {
+        "title": "ホストを停止",
+        "description": "ページのリンクはすべてのユーザーに対して無効になり、ページの共有は削除されます。ファイルはチャットに残ります。"
+      },
       "unavailable": {
         "title": "このページは利用できません",
         "description": "ホストされていないか、アクセス権がありません。"
@@ -14008,8 +14039,92 @@
       "openChatButton": {
         "label": "チャットを開く"
       },
+      "shareButton": {
+        "label": "共有",
+        "sharedLabel": "共有中"
+      },
       "version": {
         "label": "バージョン {version}"
+      },
+      "sharedBy": {
+        "label": "{owner} が共有"
+      },
+      "role": {
+        "viewer": {
+          "label": "閲覧者"
+        },
+        "commenter": {
+          "label": "コメント投稿者"
+        },
+        "editor": {
+          "label": "編集者"
+        },
+        "owner": {
+          "label": "所有者"
+        }
+      },
+      "shareModal": {
+        "title": "*{name}* を共有",
+        "loading": "共有の詳細を読み込んでいます...",
+        "loadError": "ページの共有を読み込めませんでした。",
+        "addPeople": {
+          "placeholder": "{groups, select, yes {ユーザーとグループを追加} other {ユーザーを追加}}",
+          "loadError": "共有できるユーザーを読み込めませんでした。"
+        },
+        "people": {
+          "label": "アクセスできるユーザー"
+        },
+        "ownerRow": {
+          "title": "{email}（自分）"
+        },
+        "accessMenu": {
+          "label": "{name} のアクセス権"
+        },
+        "dataWarning": {
+          "title": "閲覧者にはこのページのすべてのデータが表示されます",
+          "description": "ページはあなたのログインでデータを取得します。ソースを読めない閲覧者にも、そのデータは表示されます。"
+        },
+        "cancelButton": {
+          "label": "キャンセル"
+        },
+        "saveButton": {
+          "label": "保存"
+        },
+        "saved": "共有設定を更新しました。",
+        "saveError": "共有設定を更新できませんでした。もう一度お試しください。",
+        "saveFailedFor": "{names} の変更は保存されませんでした。"
+      },
+      "sharedList": {
+        "title": "共有されたページ",
+        "description": "他のユーザーがあなたと共有したホストされたページです。",
+        "columns": {
+          "page": {
+            "header": "ページ"
+          },
+          "owner": {
+            "header": "所有者"
+          },
+          "role": {
+            "header": "役割"
+          },
+          "updated": {
+            "header": "最終更新"
+          }
+        },
+        "openRow": {
+          "label": "{name} を開く"
+        },
+        "empty": {
+          "title": "共有されたページはまだありません",
+          "description": "所有者がページをあなたと共有すると、ここに表示されます。"
+        },
+        "off": {
+          "title": "ホストされたページはオフです",
+          "description": "管理者がこのワークスペースでホストされたページをオンにしていません。"
+        },
+        "error": {
+          "description": "共有されたページを読み込めませんでした。"
+        }
       }
     },
     "rightPanel": {

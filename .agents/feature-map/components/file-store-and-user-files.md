@@ -272,7 +272,8 @@ group, so a stop of the hosting and a delete of the page, the user or the
 group remove them. The Community downgrade deletes every group share and
 makes no page public ([[billing]]). A share of a page is no share of its chat
 or of its file, and a share of the chat is no share of the page. A new share
-sends no notification.
+sends no notification. [[chat-frontend]] has the share dialog and the list of
+shared pages.
 
 An unused page is deleted. The web app reports an open when it starts to
 run a page, in the page's own view and in a chat's file tab
@@ -328,9 +329,11 @@ event `hosted_page.delete` with the page's name and owner
 `DELETE /chat/admin/pages/{artifact_id}/shares/users/{user_id}` and
 `.../shares/groups/{group_id}` remove one share of a page of that list and
 emit `hosted_page.share_remove` with the page's name and owner and the
-user's email or the group's name. These routes need full admin access and
-answer while hosted pages are off. An admin opens a page of another user
-only through a share.
+user's email or the group's name. The list names the first share of each
+page and counts the others, a group by its name, and their menu removes one
+after a confirmation.
+These routes need full admin access and answer while hosted pages are off.
+An admin opens a page of another user only through a share.
 
 **Published file text and search.** Each artifact is one search document,
 `str(chat_artifact.id)`, with source `DocumentSource.CHAT_ARTIFACT`, the

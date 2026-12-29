@@ -175,6 +175,9 @@
     "settings": {
       "label": "설정"
     },
+    "sharedPages": {
+      "label": "공유된 페이지"
+    },
     "signOut": {
       "label": "로그아웃"
     }
@@ -971,7 +974,7 @@
             "loading": "다운그레이드 중..."
           },
           "deleted": {
-            "text": "**삭제:** 사용자 그룹, 서비스 계정 API 키, 토큰 속도 제한, 훅"
+            "text": "**삭제:** 사용자 그룹, 호스팅된 페이지의 사용자 그룹 공유, 서비스 계정 API 키, 토큰 속도 제한, 훅"
           },
           "description": "라이선스와 모든 유료 기능을 제거합니다.",
           "disabled": {
@@ -1451,7 +1454,7 @@
       },
       "hostedPages": {
         "title": "호스팅된 페이지",
-        "description": "사용자가 채팅의 HTML 파일을 고유한 링크가 있는 페이지로 호스팅하도록 허용합니다. 페이지는 스크립트를 실행하며 소유자만 열 수 있습니다.",
+        "description": "사용자가 채팅의 HTML 파일을 고유한 링크가 있는 페이지로 호스팅하도록 허용합니다. 페이지는 스크립트를 실행합니다. 소유자와 소유자가 공유한 사용자만 페이지를 열 수 있습니다.",
         "retention": {
           "title": "사용하지 않는 페이지 보관 기간",
           "description": "이 기간 동안 아무도 열지 않은 호스팅 페이지를 Onyx가 파일과 함께 삭제합니다. 소유자는 일주일 전에 알림을 받습니다.",
@@ -1459,7 +1462,7 @@
         },
         "manage": {
           "title": "모든 호스팅된 페이지",
-          "description": "워크스페이스의 호스팅된 페이지를 모두 보고 페이지를 삭제합니다.",
+          "description": "워크스페이스의 호스팅된 페이지와 공유 대상을 모두 봅니다. 공유를 제거하거나 페이지를 삭제합니다.",
           "button": "페이지 보기"
         }
       },
@@ -1492,6 +1495,9 @@
           "owner": {
             "header": "소유자"
           },
+          "sharedWith": {
+            "header": "공유 대상"
+          },
           "updated": {
             "header": "마지막 업데이트"
           },
@@ -1500,6 +1506,14 @@
           }
         },
         "neverOpened": "없음",
+        "notShared": "공유 안 됨",
+        "shares": {
+          "more": "+{count}",
+          "menu": {
+            "label": "{name}의 공유",
+            "title": "액세스 제거"
+          }
+        },
         "deleteButton": {
           "tooltip": "페이지 삭제",
           "label": "{name} 삭제"
@@ -1516,9 +1530,22 @@
           "label": "삭제"
         }
       },
+      "removeShareModal": {
+        "title": "공유 제거",
+        "description": {
+          "user": "<strong>{owner}</strong>의 <strong>{name}</strong>을(를) <strong>{sharedWith}</strong>와(과) 더 이상 공유하지 않으시겠습니까? 소유자는 페이지를 다시 공유할 수 있습니다.",
+          "group": "<strong>{owner}</strong>의 <strong>{name}</strong>을(를) 그룹 <strong>{sharedWith}</strong>와(과) 더 이상 공유하지 않으시겠습니까? 소유자는 페이지를 다시 공유할 수 있습니다."
+        },
+        "submit": {
+          "label": "제거"
+        }
+      },
       "toasts": {
         "deleted": "{name}을(를) 삭제했습니다.",
-        "deleteFailed": "페이지를 삭제할 수 없습니다."
+        "deleteFailed": "페이지를 삭제할 수 없습니다.",
+        "shareRemoved": "공유를 제거했습니다.",
+        "shareRemovedDetail": "{name}은(는) 더 이상 {sharedWith}와(과) 공유되지 않습니다.",
+        "shareRemoveFailed": "공유를 제거할 수 없습니다."
       }
     },
     "connector": {
@@ -13990,6 +14017,10 @@
         "label": "호스팅 중지",
         "error": "페이지 호스팅을 중지하지 못했습니다. 다시 시도하세요."
       },
+      "stopModal": {
+        "title": "호스팅 중지",
+        "description": "페이지 링크가 모든 사용자에게 작동하지 않게 되고 페이지의 공유가 제거됩니다. 파일은 채팅에 남습니다."
+      },
       "unavailable": {
         "title": "이 페이지를 사용할 수 없습니다",
         "description": "호스팅되지 않았거나 액세스 권한이 없습니다."
@@ -14008,8 +14039,92 @@
       "openChatButton": {
         "label": "채팅 열기"
       },
+      "shareButton": {
+        "label": "공유",
+        "sharedLabel": "공유됨"
+      },
       "version": {
         "label": "버전 {version}"
+      },
+      "sharedBy": {
+        "label": "{owner} 님이 공유함"
+      },
+      "role": {
+        "viewer": {
+          "label": "뷰어"
+        },
+        "commenter": {
+          "label": "댓글 작성자"
+        },
+        "editor": {
+          "label": "편집자"
+        },
+        "owner": {
+          "label": "소유자"
+        }
+      },
+      "shareModal": {
+        "title": "*{name}* 공유",
+        "loading": "공유 정보를 불러오는 중...",
+        "loadError": "페이지의 공유를 불러올 수 없습니다.",
+        "addPeople": {
+          "placeholder": "{groups, select, yes {사용자 및 그룹 추가} other {사용자 추가}}",
+          "loadError": "공유할 수 있는 사용자를 불러올 수 없습니다."
+        },
+        "people": {
+          "label": "액세스 권한이 있는 사용자"
+        },
+        "ownerRow": {
+          "title": "{email} (나)"
+        },
+        "accessMenu": {
+          "label": "{name}의 액세스 권한"
+        },
+        "dataWarning": {
+          "title": "뷰어는 이 페이지의 모든 데이터를 볼 수 있습니다",
+          "description": "페이지는 내 로그인으로 데이터를 가져옵니다. 소스를 읽을 수 없는 뷰어도 해당 데이터를 볼 수 있습니다."
+        },
+        "cancelButton": {
+          "label": "취소"
+        },
+        "saveButton": {
+          "label": "저장"
+        },
+        "saved": "공유 설정이 업데이트되었습니다.",
+        "saveError": "공유 설정을 업데이트하지 못했습니다. 다시 시도하세요.",
+        "saveFailedFor": "{names}의 변경 사항이 저장되지 않았습니다."
+      },
+      "sharedList": {
+        "title": "공유된 페이지",
+        "description": "다른 사용자가 나와 공유한 호스팅된 페이지입니다.",
+        "columns": {
+          "page": {
+            "header": "페이지"
+          },
+          "owner": {
+            "header": "소유자"
+          },
+          "role": {
+            "header": "역할"
+          },
+          "updated": {
+            "header": "마지막 업데이트"
+          }
+        },
+        "openRow": {
+          "label": "{name} 열기"
+        },
+        "empty": {
+          "title": "아직 공유된 페이지가 없습니다",
+          "description": "소유자가 페이지를 나와 공유하면 여기에 표시됩니다."
+        },
+        "off": {
+          "title": "호스팅된 페이지가 꺼져 있습니다",
+          "description": "관리자가 이 워크스페이스에서 호스팅된 페이지를 켜지 않았습니다."
+        },
+        "error": {
+          "description": "공유된 페이지를 불러올 수 없습니다."
+        }
       }
     },
     "rightPanel": {

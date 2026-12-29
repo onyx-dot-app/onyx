@@ -175,6 +175,9 @@
     "settings": {
       "label": "Configuración"
     },
+    "sharedPages": {
+      "label": "Páginas compartidas"
+    },
     "signOut": {
       "label": "Cerrar sesión"
     }
@@ -971,7 +974,7 @@
             "loading": "Cambiando de versión..."
           },
           "deleted": {
-            "text": "**Eliminado:** Grupos de usuarios, claves de API de cuentas de servicio, límites de tasa de tokens y hooks;"
+            "text": "**Eliminado:** Grupos de usuarios, usos compartidos de páginas alojadas con grupos de usuarios, claves de API de cuentas de servicio, límites de tasa de tokens y hooks;"
           },
           "description": "Elimina tu licencia y todas las funciones de pago.",
           "disabled": {
@@ -1451,7 +1454,7 @@
       },
       "hostedPages": {
         "title": "Páginas alojadas",
-        "description": "Permite que los usuarios alojen un archivo HTML de un chat como una página con su propio enlace. Una página ejecuta sus scripts, y solo su propietario puede abrirla.",
+        "description": "Permite que los usuarios alojen un archivo HTML de un chat como una página con su propio enlace. Una página ejecuta sus scripts. Solo pueden abrirla su propietario y las personas con las que este la comparte.",
         "retention": {
           "title": "Conservar las páginas sin uso durante",
           "description": "Onyx elimina una página alojada, con su archivo, cuando nadie la abre durante este tiempo. El propietario recibe una notificación una semana antes.",
@@ -1459,7 +1462,7 @@
         },
         "manage": {
           "title": "Todas las páginas alojadas",
-          "description": "Vea todas las páginas alojadas del espacio de trabajo y elimine una página.",
+          "description": "Vea todas las páginas alojadas del espacio de trabajo y con quién se comparten. Quite un uso compartido o elimine una página.",
           "button": "Ver páginas"
         }
       },
@@ -1492,6 +1495,9 @@
           "owner": {
             "header": "Propietario"
           },
+          "sharedWith": {
+            "header": "Compartida con"
+          },
           "updated": {
             "header": "Última actualización"
           },
@@ -1500,6 +1506,14 @@
           }
         },
         "neverOpened": "Nunca",
+        "notShared": "No compartida",
+        "shares": {
+          "more": "+{count}",
+          "menu": {
+            "label": "Usos compartidos de {name}",
+            "title": "Quitar acceso"
+          }
+        },
         "deleteButton": {
           "tooltip": "Eliminar página",
           "label": "Eliminar {name}"
@@ -1516,9 +1530,22 @@
           "label": "Eliminar"
         }
       },
+      "removeShareModal": {
+        "title": "Quitar uso compartido",
+        "description": {
+          "user": "¿Dejar de compartir <strong>{name}</strong> de <strong>{owner}</strong> con <strong>{sharedWith}</strong>? El propietario puede volver a compartir la página.",
+          "group": "¿Dejar de compartir <strong>{name}</strong> de <strong>{owner}</strong> con el grupo <strong>{sharedWith}</strong>? El propietario puede volver a compartir la página."
+        },
+        "submit": {
+          "label": "Quitar"
+        }
+      },
       "toasts": {
         "deleted": "Se eliminó {name}.",
-        "deleteFailed": "No se pudo eliminar la página."
+        "deleteFailed": "No se pudo eliminar la página.",
+        "shareRemoved": "Uso compartido quitado.",
+        "shareRemovedDetail": "{name} ya no se comparte con {sharedWith}.",
+        "shareRemoveFailed": "No se pudo quitar el uso compartido."
       }
     },
     "connector": {
@@ -13990,6 +14017,10 @@
         "label": "Dejar de alojar",
         "error": "No se pudo dejar de alojar la página. Inténtalo de nuevo."
       },
+      "stopModal": {
+        "title": "Dejar de alojar",
+        "description": "El enlace de la página deja de funcionar para todos y se quitan sus usos compartidos. El archivo permanece en tu chat."
+      },
       "unavailable": {
         "title": "Esta página no está disponible",
         "description": "No está alojada o no tienes acceso a ella."
@@ -14008,8 +14039,92 @@
       "openChatButton": {
         "label": "Abrir chat"
       },
+      "shareButton": {
+        "label": "Compartir",
+        "sharedLabel": "Compartido"
+      },
       "version": {
         "label": "Versión {version}"
+      },
+      "sharedBy": {
+        "label": "Compartida por {owner}"
+      },
+      "role": {
+        "viewer": {
+          "label": "Lector"
+        },
+        "commenter": {
+          "label": "Comentarista"
+        },
+        "editor": {
+          "label": "Editor"
+        },
+        "owner": {
+          "label": "Propietario"
+        }
+      },
+      "shareModal": {
+        "title": "Compartir *{name}*",
+        "loading": "Cargando los detalles de uso compartido...",
+        "loadError": "No se pudieron cargar los usos compartidos de la página.",
+        "addPeople": {
+          "placeholder": "{groups, select, yes {Añade usuarios y grupos} other {Añade usuarios}}",
+          "loadError": "No se pudieron cargar las personas con las que compartir."
+        },
+        "people": {
+          "label": "Personas con acceso"
+        },
+        "ownerRow": {
+          "title": "{email} (tú)"
+        },
+        "accessMenu": {
+          "label": "Acceso de {name}"
+        },
+        "dataWarning": {
+          "title": "Los lectores ven todos los datos de esta página",
+          "description": "La página obtiene sus datos con tu inicio de sesión. Un lector que no puede leer la fuente ve esos datos igualmente."
+        },
+        "cancelButton": {
+          "label": "Cancelar"
+        },
+        "saveButton": {
+          "label": "Guardar"
+        },
+        "saved": "Uso compartido actualizado.",
+        "saveError": "No se pudo actualizar el uso compartido. Inténtalo de nuevo.",
+        "saveFailedFor": "No se guardó para {names}."
+      },
+      "sharedList": {
+        "title": "Páginas compartidas",
+        "description": "Páginas alojadas que otros usuarios compartieron contigo.",
+        "columns": {
+          "page": {
+            "header": "Página"
+          },
+          "owner": {
+            "header": "Propietario"
+          },
+          "role": {
+            "header": "Rol"
+          },
+          "updated": {
+            "header": "Última actualización"
+          }
+        },
+        "openRow": {
+          "label": "Abrir {name}"
+        },
+        "empty": {
+          "title": "Todavía no hay páginas compartidas",
+          "description": "Una página aparece aquí cuando su propietario la comparte contigo."
+        },
+        "off": {
+          "title": "Las páginas alojadas están desactivadas",
+          "description": "Tu administrador no ha activado las páginas alojadas en este espacio de trabajo."
+        },
+        "error": {
+          "description": "No se pudieron cargar las páginas compartidas."
+        }
       }
     },
     "rightPanel": {

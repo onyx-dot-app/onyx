@@ -175,6 +175,9 @@
     "settings": {
       "label": "Paramètres"
     },
+    "sharedPages": {
+      "label": "Pages partagées"
+    },
     "signOut": {
       "label": "Se déconnecter"
     }
@@ -971,7 +974,7 @@
             "loading": "Rétrogradation..."
           },
           "deleted": {
-            "text": "**Supprimés :** groupes d'utilisateurs, clés API des comptes de service, limites de débit de jetons et hooks ;"
+            "text": "**Supprimés :** groupes d'utilisateurs, partages de pages hébergées avec des groupes d'utilisateurs, clés API des comptes de service, limites de débit de jetons et hooks ;"
           },
           "description": "Supprime votre licence et toutes les fonctionnalités payantes.",
           "disabled": {
@@ -1451,7 +1454,7 @@
       },
       "hostedPages": {
         "title": "Pages hébergées",
-        "description": "Autorisez les utilisateurs à héberger un fichier HTML d'un chat en tant que page avec son propre lien. Une page exécute ses scripts, et seul son propriétaire peut l'ouvrir.",
+        "description": "Autorisez les utilisateurs à héberger un fichier HTML d'un chat en tant que page avec son propre lien. Une page exécute ses scripts. Seuls son propriétaire et les personnes avec qui il la partage peuvent l'ouvrir.",
         "retention": {
           "title": "Conserver les pages inutilisées pendant",
           "description": "Onyx supprime une page hébergée, avec son fichier, quand personne ne l'ouvre pendant cette durée. Le propriétaire reçoit une notification une semaine avant.",
@@ -1459,7 +1462,7 @@
         },
         "manage": {
           "title": "Toutes les pages hébergées",
-          "description": "Consultez toutes les pages hébergées de l'espace de travail et supprimez une page.",
+          "description": "Consultez toutes les pages hébergées de l'espace de travail et leurs partages. Retirez un partage ou supprimez une page.",
           "button": "Voir les pages"
         }
       },
@@ -1492,6 +1495,9 @@
           "owner": {
             "header": "Propriétaire"
           },
+          "sharedWith": {
+            "header": "Partagée avec"
+          },
           "updated": {
             "header": "Dernière modification"
           },
@@ -1500,6 +1506,14 @@
           }
         },
         "neverOpened": "Jamais",
+        "notShared": "Non partagée",
+        "shares": {
+          "more": "+{count}",
+          "menu": {
+            "label": "Partages de {name}",
+            "title": "Retirer l'accès"
+          }
+        },
         "deleteButton": {
           "tooltip": "Supprimer la page",
           "label": "Supprimer {name}"
@@ -1516,9 +1530,22 @@
           "label": "Supprimer"
         }
       },
+      "removeShareModal": {
+        "title": "Retirer le partage",
+        "description": {
+          "user": "Ne plus partager <strong>{name}</strong> de <strong>{owner}</strong> avec <strong>{sharedWith}</strong> ? Le propriétaire peut partager la page à nouveau.",
+          "group": "Ne plus partager <strong>{name}</strong> de <strong>{owner}</strong> avec le groupe <strong>{sharedWith}</strong> ? Le propriétaire peut partager la page à nouveau."
+        },
+        "submit": {
+          "label": "Retirer"
+        }
+      },
       "toasts": {
         "deleted": "{name} a été supprimé.",
-        "deleteFailed": "Impossible de supprimer la page."
+        "deleteFailed": "Impossible de supprimer la page.",
+        "shareRemoved": "Partage retiré.",
+        "shareRemovedDetail": "{name} n'est plus partagée avec {sharedWith}.",
+        "shareRemoveFailed": "Impossible de retirer le partage."
       }
     },
     "connector": {
@@ -13990,6 +14017,10 @@
         "label": "Arrêter l'hébergement",
         "error": "Impossible d'arrêter l'hébergement de la page. Réessayez."
       },
+      "stopModal": {
+        "title": "Arrêter l'hébergement",
+        "description": "Le lien de la page cesse de fonctionner pour tout le monde, et ses partages sont retirés. Le fichier reste dans votre chat."
+      },
       "unavailable": {
         "title": "Cette page n'est pas disponible",
         "description": "Elle n'est pas hébergée, ou vous n'y avez pas accès."
@@ -14008,8 +14039,92 @@
       "openChatButton": {
         "label": "Ouvrir le chat"
       },
+      "shareButton": {
+        "label": "Partager",
+        "sharedLabel": "Partagée"
+      },
       "version": {
         "label": "Version {version}"
+      },
+      "sharedBy": {
+        "label": "Partagée par {owner}"
+      },
+      "role": {
+        "viewer": {
+          "label": "Lecteur"
+        },
+        "commenter": {
+          "label": "Commentateur"
+        },
+        "editor": {
+          "label": "Éditeur"
+        },
+        "owner": {
+          "label": "Propriétaire"
+        }
+      },
+      "shareModal": {
+        "title": "Partager *{name}*",
+        "loading": "Chargement des détails de partage...",
+        "loadError": "Impossible de charger les partages de la page.",
+        "addPeople": {
+          "placeholder": "{groups, select, yes {Ajoutez des utilisateurs et des groupes} other {Ajoutez des utilisateurs}}",
+          "loadError": "Impossible de charger les personnes avec qui partager."
+        },
+        "people": {
+          "label": "Personnes ayant accès"
+        },
+        "ownerRow": {
+          "title": "{email} (vous)"
+        },
+        "accessMenu": {
+          "label": "Accès de {name}"
+        },
+        "dataWarning": {
+          "title": "Les lecteurs voient toutes les données de cette page",
+          "description": "La page obtient ses données avec votre connexion. Un lecteur qui ne peut pas lire la source voit quand même ces données."
+        },
+        "cancelButton": {
+          "label": "Annuler"
+        },
+        "saveButton": {
+          "label": "Enregistrer"
+        },
+        "saved": "Partage mis à jour.",
+        "saveError": "Impossible de mettre à jour le partage. Réessayez.",
+        "saveFailedFor": "Non enregistré pour {names}."
+      },
+      "sharedList": {
+        "title": "Pages partagées",
+        "description": "Pages hébergées que d'autres utilisateurs ont partagées avec vous.",
+        "columns": {
+          "page": {
+            "header": "Page"
+          },
+          "owner": {
+            "header": "Propriétaire"
+          },
+          "role": {
+            "header": "Rôle"
+          },
+          "updated": {
+            "header": "Dernière modification"
+          }
+        },
+        "openRow": {
+          "label": "Ouvrir {name}"
+        },
+        "empty": {
+          "title": "Aucune page partagée pour le moment",
+          "description": "Une page apparaît ici après que son propriétaire l'a partagée avec vous."
+        },
+        "off": {
+          "title": "Les pages hébergées sont désactivées",
+          "description": "Votre administrateur n'a pas activé les pages hébergées pour cet espace de travail."
+        },
+        "error": {
+          "description": "Impossible de charger les pages partagées."
+        }
       }
     },
     "rightPanel": {
