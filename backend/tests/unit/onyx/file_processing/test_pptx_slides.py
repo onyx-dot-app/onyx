@@ -5,6 +5,7 @@ import io
 import struct
 import zipfile
 from collections.abc import Callable
+from copy import deepcopy
 from typing import Any
 
 import pytest
@@ -198,6 +199,27 @@ def test_the_declared_number_of_chart_points_is_bounded() -> None:
     assert chart.categories == ["Search", "Craft", *[""] * no_points]
     (series,) = chart.series
     assert series.values == [6.0, 7.0, *[None] * no_points]
+
+
+def test_the_stored_chart_points_that_are_read_are_bounded(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(pptx_slides, "MAX_CHART_POINTS", 2)
+
+    def build(slide: Slide) -> None:
+        values = _add_chart(slide, XL_CHART_TYPE.LINE)._chartSpace.find(
+            f".//{qn('c:val')}"
+        )
+        first = values.find(f".//{qn('c:pt')}")
+        for _ in range(3):
+            first.addprevious(deepcopy(first))
+
+    (slide,) = _parse(build).slides
+
+    (chart,) = slide.elements
+    assert isinstance(chart, ChartElement)
+    # The second value comes after the last point that is read.
+    assert chart.series[0].values == [6.0, None]
 
 
 @pytest.mark.parametrize("value", ["#N/A", "inf", "nan"])

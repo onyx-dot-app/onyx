@@ -798,7 +798,8 @@ def _cached_points(source: _Element | None) -> list[str | None]:
     points: list[str | None] = [None] * max(0, min(count, MAX_CHART_POINTS))
     # The first level of the categories holds their own labels.
     level = source.find(f".//{qn('c:lvl')}")
-    for point in (source if level is None else level).iterfind(f".//{qn('c:pt')}"):
+    stored = (source if level is None else level).iterfind(f".//{qn('c:pt')}")
+    for point in islice(stored, MAX_CHART_POINTS):
         index = int(point.get("idx", "-1"))
         value = point.find(qn("c:v"))
         if 0 <= index < len(points) and value is not None:
