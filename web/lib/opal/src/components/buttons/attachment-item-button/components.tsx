@@ -2,7 +2,7 @@ import "@opal/components/buttons/attachment-item-button/styles.css";
 import type React from "react";
 import {
   Surface,
-  Interactive,
+  Container,
   type BorderColor,
   type SurfaceSelectProps,
 } from "@opal/core";
@@ -226,7 +226,7 @@ function AttachmentItemButton({
       ref={ref}
       disabled={disabled}
     >
-      <Interactive.Container
+      <Container
         width="full"
         size="fit"
         rounding={3}
@@ -279,7 +279,7 @@ function AttachmentItemButton({
             {rightChildren}
           </div>
         </div>
-      </Interactive.Container>
+      </Container>
     </Surface>
   );
 

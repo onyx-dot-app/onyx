@@ -7,7 +7,7 @@ import type { ReactNode, SVGProps } from "react";
 // utility classes for height, min-width, and padding.
 //
 // Consumers:
-//   - Interactive.Container  (height + min-width + padding)
+//   - Container  (height + min-width + padding)
 //   - Button                 (icon sizing)
 //   - ContentAction          (padding only)
 // ---------------------------------------------------------------------------

@@ -93,7 +93,7 @@ function isClickableTag(props: TagProps): props is TagButtonProps {
 const TAG_REMOVE_ATTR = "data-opal-tag-remove";
 
 /**
- * A gray, md, `Interactive` pill: a chip-field value, a filter toggle or a
+ * A gray, md, `Surface` pill: a chip-field value, a filter toggle or a
  * popover trigger. For a coloured label, use `Badge`.
  */
 function Tag(props: TagProps) {

@@ -6,7 +6,7 @@ import "@opal/components/inputs/numbers/input-number/styles.css";
 import { cn } from "@opal/utils";
 import { Button } from "@opal/components/buttons/button/components";
 import { Text } from "@opal/components";
-import { Surface, Interactive } from "@opal/core";
+import { Surface, Container } from "@opal/core";
 import { SvgChevronUp, SvgChevronDown, SvgRevert } from "@opal/icons";
 import type { RichStr } from "@opal/types";
 import {
@@ -356,12 +356,12 @@ export default function InputNumber({
                   disabled={!canIncrement || isDisabled}
                   onClick={handleIncrement}
                 >
-                  <Interactive.Container type="button" size="fit" rounding={1}>
+                  <Container type="button" size="fit" rounding={1}>
                     <SvgChevronUp
                       size={12}
                       className="interactive-foreground-icon"
                     />
-                  </Interactive.Container>
+                  </Container>
                 </Surface>
               </div>
               <div className="flex flex-1 items-start justify-center -translate-y-[0.5px]">
@@ -370,12 +370,12 @@ export default function InputNumber({
                   disabled={!canDecrement || isDisabled}
                   onClick={handleDecrement}
                 >
-                  <Interactive.Container type="button" size="fit" rounding={1}>
+                  <Container type="button" size="fit" rounding={1}>
                     <SvgChevronDown
                       size={12}
                       className="interactive-foreground-icon"
                     />
-                  </Interactive.Container>
+                  </Container>
                 </Surface>
               </div>
             </div>

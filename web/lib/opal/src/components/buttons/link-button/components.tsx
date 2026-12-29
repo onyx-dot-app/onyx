@@ -41,7 +41,7 @@ interface LinkButtonProps {
  * surfaces that need hover backgrounds or prominence tiers (use `Button`
  * for those).
  *
- * Deliberately does NOT use `Surface` / `Interactive.Container`
+ * Deliberately does NOT use `Surface` / `Container`
  * — those come with height/rounding/padding and a colour matrix that are
  * wrong for an inline text link. Styling is kept to: underlined label,
  * optional external-link icon, a subtle color shift on hover, and disabled

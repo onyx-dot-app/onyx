@@ -2,7 +2,7 @@ import "@opal/components/buttons/text-button/styles.css";
 import type { HTMLAttributes } from "react";
 import type { Route } from "next";
 import { NavLink } from "@opal/navigation/components";
-import { Surface, Interactive, type SurfacePlainProps } from "@opal/core";
+import { Surface, type SurfacePlainProps } from "@opal/core";
 import type { RichNodes, RichStr, WithoutStyles } from "@opal/types";
 import { Text, type TextFont, type TextProps } from "@opal/components";
 
@@ -34,7 +34,7 @@ type TextButtonProps = Pick<SurfacePlainProps, "passive"> &
 /**
  * A clickable `Text` — same hover/active color animation as `Button` (driven
  * by `Surface`, always at `variant="default"` /
- * `prominence="tertiary"`), but with no `Interactive.Container` underneath:
+ * `prominence="tertiary"`), but with no `Container` underneath:
  * no background, no border, no padding, no rounding. Props are intentionally
  * shaped like `Text` (`font`, `wordWrap`, required `children`) rather than
  * `Button` (no `icon`/`rightIcon`, `variant`, `prominence`, `tooltip`, or
@@ -44,7 +44,7 @@ type TextButtonProps = Pick<SurfacePlainProps, "passive"> &
  * single child — Radix `Slot` auto-merges `className`, data-attributes, and
  * `onClick` onto it (`className`/`style` are joined, handlers are chained,
  * everything else falls through), so no separate surface component is
- * needed the way `Button` needs `Interactive.Container`.
+ * needed the way `Button` needs `Container`.
  */
 function TextButton({
   font = "main-ui-body",

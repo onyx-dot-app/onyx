@@ -2,7 +2,7 @@
 
 import "@opal/components/lines/line-base/styles.css";
 import { Section } from "@opal/layouts/general/components";
-import { Surface, Interactive } from "@opal/core";
+import { Surface, Container } from "@opal/core";
 import type { IconFunctionComponent, StatusColor } from "@opal/types";
 import { CONTENT_STATUS_COLORS } from "@opal/layouts/content/colors";
 
@@ -184,9 +184,9 @@ function LineSurface({ onClick, children }: LineSurfaceProps) {
         onClick();
       }}
     >
-      <Interactive.Container rounding={2} size="fit" width="full">
+      <Container rounding={2} size="fit" width="full">
         <div className="w-full min-w-0">{children}</div>
-      </Interactive.Container>
+      </Container>
     </Surface>
   );
 }

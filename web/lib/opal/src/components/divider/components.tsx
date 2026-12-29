@@ -8,7 +8,7 @@ import { Button, FoldButton, Text } from "@opal/components";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import { SvgChevronDown } from "@opal/icons";
 import { useOpalStrings } from "@opal/strings";
-import { Surface, Interactive, type SurfaceInteraction } from "@opal/core";
+import { Surface, Container, type SurfaceInteraction } from "@opal/core";
 import { clickOnKeyDown, cn } from "@opal/utils";
 import { spacingToRem } from "@opal/shared";
 
@@ -228,7 +228,7 @@ function FoldableDivider({
         interaction={interaction}
         onClick={toggle}
       >
-        <Interactive.Container
+        <Container
           rounding={2}
           size="fit"
           width="full"
@@ -283,7 +283,7 @@ function FoldableDivider({
               )}
             </div>
           </div>
-        </Interactive.Container>
+        </Container>
       </Surface>
       <Fold open={isOpen} keepMounted>
         {children}

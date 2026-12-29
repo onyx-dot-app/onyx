@@ -429,7 +429,7 @@ function TabsTrigger({
     </>
   );
 
-  // An Interactive surface: hover, pressed and disabled text colours come
+  // A `Surface`: hover, pressed and disabled text colours come
   // from the default tertiary styles (styles.css drops their backgrounds).
   // The selected tab holds the hover state.
   const trigger = (

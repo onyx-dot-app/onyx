@@ -19,7 +19,7 @@ Surface              <- always variant="default" / prominence="tertiary"; disabl
        └─ <Text font={font} color="inherit" as="p">
 ```
 
-- **No separate surface component.** `Button` needs `Interactive.Container` because it
+- **No separate surface component.** `Button` needs `Container` because it
   has to _discover_ `href`/`disabled`/etc. from Radix `Slot`-injected props (it's a
   generic primitive reused by many callers). `TextButton` already has `href`/`target`/
   `disabled` in scope as its own props, so it renders `<NavLink>`/`<button>` directly as
@@ -35,7 +35,7 @@ Surface              <- always variant="default" / prominence="tertiary"; disabl
   single, fixed subtle color animation (`text-03` → `text-04` on hover → `text-05` on
   active), same as `Button`'s default+tertiary combination.
 - **`Surface` still paints a background-color** for `prominence="tertiary"`
-  on hover/active (that's normally shown by `Interactive.Container`). `TextButton`
+  on hover/active (that's normally shown by `Container`). `TextButton`
   force-clears it in `styles.css` (`background-color: transparent !important`) since it
   never renders a `Container` — only the foreground color transition survives.
 - **Keyboard focus underlines the label.** Other Opal buttons show focus with their hover

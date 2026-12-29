@@ -23,13 +23,11 @@ import {
 } from "@opal/shared";
 
 /**
- * Props for {@link InteractiveContainer}.
+ * Props for {@link Container}.
  *
  * Extends standard `<div>` attributes (minus `className` and `style`).
  */
-interface InteractiveContainerProps extends WithoutStyles<
-  React.HTMLAttributes<HTMLDivElement>
-> {
+type ContainerProps = WithoutStyles<React.HTMLAttributes<HTMLDivElement>> & {
   /**
    * Ref forwarded to the underlying element.
    */
@@ -88,7 +86,7 @@ interface InteractiveContainerProps extends WithoutStyles<
    * @default "center"
    */
   justifyContent?: "center" | "start";
-}
+};
 
 /**
  * Structural container for use inside a `Surface`.
@@ -97,7 +95,7 @@ interface InteractiveContainerProps extends WithoutStyles<
  * and height. When nested under a Radix Slot-based parent, correctly extracts
  * and merges injected `className` and `style` values.
  */
-function InteractiveContainer({
+function Container({
   ref,
   type,
   form,
@@ -108,7 +106,7 @@ function InteractiveContainer({
   width = "fit",
   justifyContent = "center",
   ...props
-}: InteractiveContainerProps) {
+}: ContainerProps) {
   const {
     className: slotClassName,
     style: slotStyle,
@@ -196,4 +194,4 @@ function InteractiveContainer({
   return <div ref={ref as React.Ref<HTMLDivElement>} {...sharedProps} />;
 }
 
-export { InteractiveContainer, type InteractiveContainerProps };
+export { Container, type ContainerProps };

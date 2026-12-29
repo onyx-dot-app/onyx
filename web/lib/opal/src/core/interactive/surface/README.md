@@ -87,17 +87,17 @@ The rules live in `plain.css` (the variants with no state) and `select.css`
 ## Usage
 
 ```tsx
-import { Interactive, Surface } from "@opal/core";
+import { Container, Surface } from "@opal/core";
 
 <Surface variant="default" prominence="primary" onClick={handleClick}>
-  <Interactive.Container border="solid">
+  <Container border="solid">
     <span className="interactive-foreground">Click me</span>
-  </Interactive.Container>
+  </Container>
 </Surface>;
 
 <Surface variant="select-heavy" state="selected" onClick={toggle}>
-  <Interactive.Container>
+  <Container>
     <span className="interactive-foreground">Selected item</span>
-  </Interactive.Container>
+  </Container>
 </Surface>;
 ```

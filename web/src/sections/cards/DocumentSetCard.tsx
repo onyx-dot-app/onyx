@@ -2,7 +2,7 @@
 
 import { DocumentSetSummary } from "@/lib/types";
 import { AttachmentItemButton } from "@opal/components";
-import { Interactive } from "@opal/core";
+import { Container } from "@opal/core";
 import { SvgFiles } from "@opal/icons";
 
 export interface DocumentSetCardProps {
@@ -24,7 +24,7 @@ export default function DocumentSetCard({
 
   return (
     <div className="max-w-48">
-      <Interactive.Container border="solid" size="fit" width="full">
+      <Container border="solid" size="fit" width="full">
         <AttachmentItemButton
           data-testid={`document-set-card-${documentSet.id}`}
           icon={SvgFiles}
@@ -35,7 +35,7 @@ export default function DocumentSetCard({
           disabled={disabled}
           tooltip={disabled && disabledTooltip ? disabledTooltip : undefined}
         />
-      </Interactive.Container>
+      </Container>
     </div>
   );
 }

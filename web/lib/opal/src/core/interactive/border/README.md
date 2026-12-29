@@ -3,7 +3,7 @@
 **Import:** `import { Border } from "@opal/core";`
 
 Gives its one child a border. It adds no element: the border attributes merge
-onto the child, as the `Interactive` parts do. It is the one owner of the border
+onto the child, as `Surface` does. It is the one owner of the border
 line and the border colours in Opal. A component with a frame (a card, a row, a
 panel) renders through it and does not write border rules of its own.
 
@@ -29,7 +29,7 @@ line between two things.
 - A style on the child wins over `rounding`.
 - `borderAttributes(border, borderColor)` returns the same attributes for a
   component that picks its own element at run time and cannot have a wrapper.
-- Other props go on to the child, so an `Interactive` part can have a `Border`
+- Other props go on to the child, so a `Surface` can have a `Border`
   as its child.
 - Each rule is one attribute selector. A component's own rule (a class with an
   attribute) wins over it, for example a border colour that follows the

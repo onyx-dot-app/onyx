@@ -1,4 +1,4 @@
-import { Surface, Interactive, type SurfacePlainProps } from "@opal/core";
+import { Surface, Container, type SurfacePlainProps } from "@opal/core";
 import type {
   DistributiveOmit,
   IconFunctionComponent,
@@ -101,7 +101,7 @@ function RowAction({
       prominence="internal"
       {...interactiveProps}
     >
-      <Interactive.Container
+      <Container
         type={isStatic || interactiveProps.href ? undefined : "button"}
         size="lg"
         width={width}
@@ -125,7 +125,7 @@ function RowAction({
           </Section>
           {iconWrapper(TrailingIcon, "lg", false)}
         </Section>
-      </Interactive.Container>
+      </Container>
     </Surface>
   );
 

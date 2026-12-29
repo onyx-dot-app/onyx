@@ -1,4 +1,4 @@
-import { Surface, Interactive, type SurfacePlainProps } from "@opal/core";
+import { Surface, Container, type SurfacePlainProps } from "@opal/core";
 import type {
   ContainerSizeVariants,
   DistributiveOmit,
@@ -111,7 +111,7 @@ function Button({
       interaction={resolvedInteraction}
       {...interactiveProps}
     >
-      <Interactive.Container
+      <Container
         type={type}
         border={interactiveProps.prominence === "secondary" ? "solid" : "none"}
         size={size}
@@ -135,7 +135,7 @@ function Button({
             iconWrapper(RightIcon, size, !!children, squareBorder)
           )}
         </div>
-      </Interactive.Container>
+      </Container>
     </Surface>
   );
 

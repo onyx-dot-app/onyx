@@ -10,7 +10,7 @@ rounding (`--radius-12`).
 ## Structure
 
 ```
-root                      Surface + Interactive.Container
+root                      Surface + Container
 ├─ title                  tile + icon-less Content (main-ui / section, frozen)
 │   ├─ tile               icon on tint, or image cover-filling; InputCheckbox when selected
 │   └─ Content            title, description, optional inline editing
