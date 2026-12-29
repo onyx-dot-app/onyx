@@ -764,16 +764,26 @@ class TestOpenSearchClient:
             external_user_group_ids=[],
             is_public=False,
         )
-        chunks = [
-            _create_test_document_chunk(
-                document_id="shared-with-many",
-                chunk_index=i,
-                content=f"chunk {i}",
-                tenant_state=tenant_state,
-                document_access=access,
+
+        def make_chunks(content: str, count: int) -> list[DocumentChunk]:
+            return [
+                _create_test_document_chunk(
+                    document_id="shared-with-many",
+                    chunk_index=i,
+                    content=content,
+                    tenant_state=tenant_state,
+                    document_access=access,
+                )
+                for i in range(count)
+            ]
+
+        def count_by_content(content: str) -> int:
+            test_client.refresh_index()
+            return test_client.count_by_query(
+                {"query": {"match": {CONTENT_FIELD_NAME: content}}}
             )
-            for i in range(40)
-        ]
+
+        chunks = make_chunks("original", 40)
         # The last request of the split batch has the chunk that exists.
         test_client.bulk_index_documents(chunks[-1:], tenant_state)
         request_sizes: list[int] = []
@@ -785,17 +795,25 @@ class TestOpenSearchClient:
 
         monkeypatch.setattr(test_client._client, "bulk", record_bulk)
 
-        # Under test.
+        # Under test and postcondition.
         with pytest.raises(BulkIndexError):
             test_client.bulk_index_documents(chunks, tenant_state)
-        test_client.bulk_index_documents(chunks, tenant_state, use_create_only=True)
-        test_client.bulk_index_documents(chunks, tenant_state, update_if_exists=True)
+        assert count_by_content("original") == 40
 
-        # Postcondition.
-        assert sum(request_sizes) > 3 * 10 * 1024 * 1024
+        # Create-only adds the absent chunks and keeps the others.
+        test_client.bulk_index_documents(
+            make_chunks("ported", 60), tenant_state, use_create_only=True
+        )
+        assert count_by_content("original") == 40
+        assert count_by_content("ported") == 20
+
+        test_client.bulk_index_documents(
+            make_chunks("rewritten", 60), tenant_state, update_if_exists=True
+        )
+        assert count_by_content("rewritten") == 60
+
+        assert sum(request_sizes) > 4 * 10 * 1024 * 1024
         assert max(request_sizes) < 10 * 1024 * 1024
-        test_client.refresh_index()
-        assert test_client.count_by_query({"query": {"match_all": {}}}) == 40
 
     def test_port_create_only_yields_to_forward_write(
         self, test_client: OpenSearchIndexClient, monkeypatch: pytest.MonkeyPatch
