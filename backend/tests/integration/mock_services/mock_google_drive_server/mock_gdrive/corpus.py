@@ -148,6 +148,12 @@ class Corpus:
         self.user_corpus: dict[str, set[str]] = {}
         # Items a user lost access to after generation, by user email.
         self.revoked: dict[str, set[str]] = {}
+        # Items shared with a user after generation, by user email, and the
+        # ones of them that the share added to the user corpus.
+        self.extra_shares: dict[str, set[str]] = {}
+        self._added_by_share: dict[str, set[str]] = {}
+        # Items deleted for every user after generation.
+        self.deleted: set[str] = set()
         self._rng = random.Random(settings.seed)
         self._file_count = 0
         self._generate()
@@ -183,11 +189,43 @@ class Corpus:
         )
 
     def is_revoked(self, email: str, file_id: str) -> bool:
-        return file_id in self.revoked.get(email, ())
+        return file_id in self.deleted or file_id in self.revoked.get(email, ())
+
+    def set_access(self, email: str, file_id: str, access: str) -> None:
+        """The corpus part of an access change (api.py ``FileAccess``):
+        revoked, shared and deleted. Any other value puts back the corpus's
+        own answer for the user, and a deletion ends for everyone."""
+        self.revoked.setdefault(email, set()).discard(file_id)
+        self.extra_shares.setdefault(email, set()).discard(file_id)
+        added = self._added_by_share.setdefault(email, set())
+        if file_id in added:
+            added.discard(file_id)
+            self.user_corpus.get(email, set()).discard(file_id)
+        self.deleted.discard(file_id)
+        if access == "revoked":
+            self.revoked[email].add(file_id)
+        elif access == "deleted":
+            self.deleted.add(file_id)
+        elif access == "shared":
+            self.extra_shares[email].add(file_id)
+            mine = self.user_corpus.setdefault(email, set())
+            if file_id not in mine:
+                mine.add(file_id)
+                added.add(file_id)
+
+    def reset_access(self) -> None:
+        for email, added in self._added_by_share.items():
+            self.user_corpus.get(email, set()).difference_update(added)
+        self._added_by_share.clear()
+        self.extra_shares.clear()
+        self.revoked.clear()
+        self.deleted.clear()
 
     def can_read(self, email: str, file: MockFile) -> bool:
         if self.is_revoked(email, file.id):
             return False
+        if file.id in self.extra_shares.get(email, ()):
+            return True
         if file.is_root:
             if file.drive_id is not None:
                 return self.is_drive_member(email, file.drive_id)

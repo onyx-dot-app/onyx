@@ -47,6 +47,10 @@ class AccessRequest(BaseModel):
     email: str
     file_ids: list[str]
     access: FileAccess
+    # "slow": the wait before each answer.
+    delay_ms: int = Field(default=0, ge=0)
+    # "flaky": how many calls answer 404 first.
+    calls: int = Field(default=1, ge=1)
 
 
 class MockServer:
@@ -261,15 +265,51 @@ async def register_token(request: Request, body: TokenRequest) -> Response:
 
 @app.post("/_mock/access")
 async def set_access(request: Request, body: AccessRequest) -> Response:
-    """Changes what one user gets for files or folders. "revoked": the user
-    no longer lists or reads them (``files.get`` answers 404), as after the
-    owner removes the share. "unavailable": every call of the user about them
-    answers 503. "granted": the corpus's own answer again."""
+    """Changes what one user gets for files or folders. The values are in
+    api.py (``FileAccess``). "granted" puts back the corpus's own answer."""
     api = _server(request).api
     if body.email not in api.corpus.users:
         return JSONResponse({"detail": "No such user"}, status_code=404)
-    api.set_file_access(body.email, body.file_ids, body.access)
+    api.set_file_access(
+        body.email,
+        body.file_ids,
+        body.access,
+        delay_ms=body.delay_ms,
+        calls=body.calls,
+    )
     return JSONResponse({"status": "changed"})
+
+
+@app.get("/_mock/calls")
+async def get_calls(
+    request: Request, email: str | None = None, op: str | None = None
+) -> dict[str, Any]:
+    """Each Drive, Docs and Admin API call since the last reset, in order:
+    the account, the operation (for example ``drive.files.get``), the file
+    and the status. Batch parts count one each. Filter by account and by
+    operation."""
+    calls = _server(request).api.calls
+    return {
+        "calls": [
+            call.model_dump()
+            for call in calls
+            if (email is None or call.email == email) and (op is None or call.op == op)
+        ]
+    }
+
+
+@app.post("/_mock/calls/reset")
+async def reset_calls(request: Request) -> dict[str, str]:
+    _server(request).api.calls.clear()
+    return {"status": "reset"}
+
+
+@app.post("/_mock/reset-state")
+async def reset_state(request: Request) -> dict[str, str]:
+    """Drops tokens, sign-ins, access changes, calls and stats. Keeps the
+    corpus, so a test can start clean without a new Workspace."""
+    _server(request).api.reset_state()
+    return {"status": "reset"}
 
 
 @app.post("/_mock/corpus/touch")

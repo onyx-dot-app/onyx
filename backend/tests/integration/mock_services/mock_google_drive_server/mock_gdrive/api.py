@@ -63,10 +63,31 @@ from .settings import (
 from .stats import Stats
 
 LatencyClass = Literal["metadata", "list", "content", "docs_api"]
-# What a user gets for one item: "granted" is the corpus's own answer,
-# "revoked" removes the user's access, and "unavailable" answers every call
-# about the item with 503.
-FileAccess = Literal["granted", "revoked", "unavailable"]
+# What a user gets for one item:
+# - "granted": the corpus's own answer;
+# - "revoked": the user no longer lists or reads it (404);
+# - "shared": the user can read and list it, though the corpus did not share it;
+# - "deleted": gone for every user;
+# - "flaky": 404 for the user's next ``calls`` calls about it, then the
+#   corpus's own answer (a source that changes its answer);
+# - "unavailable", "rate_limited", "forbidden_scope": every call of the user
+#   about it answers 503, 429 with Retry-After, or 403 insufficientPermissions;
+# - "slow": every call of the user about it waits ``delay_ms`` first.
+FileAccess = Literal[
+    "granted",
+    "revoked",
+    "shared",
+    "deleted",
+    "flaky",
+    "unavailable",
+    "rate_limited",
+    "forbidden_scope",
+    "slow",
+]
+_ITEM_FAULTS = frozenset(
+    {"flaky", "unavailable", "rate_limited", "forbidden_scope", "slow"}
+)
+_MAX_CALL_LOG = 200_000
 
 _LIST_CACHE_ENTRIES = 512
 _ARBITRARY_ORDER = "mock-arbitrary-order"
@@ -84,6 +105,20 @@ _WEB_VIEW_LINKS = {
     FOLDER_MIME: "https://drive.google.com/drive/folders/{}",
 }
 _FILE_WEB_VIEW_LINK = "https://drive.google.com/file/d/{}/view?usp=drivesdk"
+
+
+class ItemFault(BaseModel):
+    kind: FileAccess
+    delay_ms: int = 0
+    # "flaky": the calls that still answer 404.
+    remaining: int = 0
+
+
+class CallRecord(BaseModel):
+    email: str | None
+    op: str
+    item_id: str | None
+    status: int
 
 
 class ApiRequest(BaseModel):
@@ -216,8 +251,9 @@ class MockGoogleApi:
         self.oauth = OAuthState()
         # (account, MCP method) of each call to the MCP endpoint.
         self.mcp_calls: list[dict[str, str]] = []
-        # Items whose calls get 503, by user email.
-        self.unavailable: dict[str, set[str]] = {}
+        # Items whose calls get a fault, by user email.
+        self.item_faults: dict[str, dict[str, ItemFault]] = {}
+        self.calls: list[CallRecord] = []
 
     # -- control --------------------------------------------------------
 
@@ -230,25 +266,42 @@ class MockGoogleApi:
         self._list_cache.clear()
         self.quota.reset()
         self.stats.reset()
+        self.reset_state()
+
+    def reset_state(self) -> None:
+        """Drops the tokens, sign-ins, access changes, calls and stats, and
+        keeps the corpus."""
         self.tokens.clear()
-        self.unavailable.clear()
+        self.item_faults.clear()
+        self.corpus.reset_access()
         self.oauth.reset()
+        self.calls.clear()
+        self.mcp_calls.clear()
+        self.stats.reset()
+        self.quota.reset()
+        self.corpus_version += 1
+        self._list_cache.clear()
 
     def register_token(self, token: str, grant: RegisteredToken) -> None:
         self.tokens[token] = grant
 
     def set_file_access(
-        self, email: str, file_ids: Iterable[str], access: FileAccess
+        self,
+        email: str,
+        file_ids: Iterable[str],
+        access: FileAccess,
+        *,
+        delay_ms: int = 0,
+        calls: int = 1,
     ) -> None:
-        revoked = self.corpus.revoked.setdefault(email, set())
-        unavailable = self.unavailable.setdefault(email, set())
+        faults = self.item_faults.setdefault(email, {})
         for file_id in file_ids:
-            revoked.discard(file_id)
-            unavailable.discard(file_id)
-            if access == "revoked":
-                revoked.add(file_id)
-            elif access == "unavailable":
-                unavailable.add(file_id)
+            faults.pop(file_id, None)
+            self.corpus.set_access(email, file_id, access)
+            if access in _ITEM_FAULTS:
+                faults[file_id] = ItemFault(
+                    kind=access, delay_ms=delay_ms, remaining=calls
+                )
         self.corpus_version += 1
         self._list_cache.clear()
 
@@ -275,21 +328,23 @@ class MockGoogleApi:
         if route is None:
             return google_error(404, f"Not Found: /{request.path}", "notFound")
         spec, handler, params = route
+        item_id = params.get("file_id") or params.get("document_id")
         principal = self.authenticate(request.headers)
         if principal is None:
             response = unauthenticated()
-            self._record(spec, response, 0, None, started)
+            self._record(spec, response, 0, None, started, item_id)
             return response
         if not principal.scopes & spec.scopes:
             response = insufficient_scopes()
-            self._record(spec, response, 0, principal.email, started)
+            self._record(spec, response, 0, principal.email, started, item_id)
             return response
 
-        item_id = params.get("file_id") or params.get("document_id")
-        if item_id in self.unavailable.get(principal.email, ()):
-            response = google_error(503, "Service Unavailable", "backendError")
-            self._record(spec, response, 0, principal.email, started)
-            return response
+        fault = self.item_faults.get(principal.email, {}).get(item_id or "")
+        if fault is not None:
+            response = await self._item_fault(fault, item_id or "")
+            if response is not None:
+                self._record(spec, response, 0, principal.email, started, item_id)
+                return response
 
         faults = self.settings.faults
         if faults.server_error_rate and self._rng.random() < faults.server_error_rate:
@@ -300,7 +355,7 @@ class MockGoogleApi:
                 "backendError",
             )
             await self._sleep(spec.latency, 0)
-            self._record(spec, response, 0, principal.email, started)
+            self._record(spec, response, 0, principal.email, started, item_id)
             return response
 
         charge = self.quota.charge(spec.bucket, spec.cost)
@@ -311,14 +366,40 @@ class MockGoogleApi:
             response = self._rate_limited(decision)
             if self.settings.latency.enabled:
                 await asyncio.sleep(self.settings.latency.rate_limited_ms / 1000)
-            self._record(spec, response, 0, principal.email, started)
+            self._record(spec, response, 0, principal.email, started, item_id)
             return response
 
         response = await handler(self, request, principal, params)
         await self._sleep(spec.latency, len(response.body))
         units = self.quota.unit_cost(spec.cost) if spec.bucket == "drive" else 0
-        self._record(spec, response, units, principal.email, started)
+        self._record(spec, response, units, principal.email, started, item_id)
         return response
+
+    async def _item_fault(self, fault: ItemFault, item_id: str) -> MockResponse | None:
+        if fault.kind == "slow":
+            await asyncio.sleep(fault.delay_ms / 1000)  # test-flakes: allow slow source
+            return None
+        if fault.kind == "flaky":
+            if fault.remaining <= 0:
+                return None
+            fault.remaining -= 1
+            return file_not_found(item_id)
+        if fault.kind == "rate_limited":
+            return google_error(
+                429,
+                "Rate Limit Exceeded",
+                "rateLimitExceeded",
+                domain="usageLimits",
+                api_status="RESOURCE_EXHAUSTED",
+                headers={"retry-after": "30"},
+            )
+        if fault.kind == "forbidden_scope":
+            return google_error(
+                403,
+                "Request had insufficient authentication scopes.",
+                "insufficientPermissions",
+            )
+        return google_error(503, "Service Unavailable", "backendError")
 
     def _rate_limited(self, decision: RateLimitDecision) -> MockResponse:
         quota = self.settings.quota
@@ -377,7 +458,14 @@ class MockGoogleApi:
         units: int,
         user: str | None,
         started: float,
+        item_id: str | None = None,
     ) -> None:
+        if len(self.calls) < _MAX_CALL_LOG:
+            self.calls.append(
+                CallRecord(
+                    email=user, op=spec.name, item_id=item_id, status=response.status
+                )
+            )
         self.stats.record(
             op=spec.name,
             status=response.status,
