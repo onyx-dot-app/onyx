@@ -132,9 +132,17 @@ const PdfThumbnail = memo(function PdfThumbnail({
 /** Wait after the last scale change before a page is drawn at it. */
 const REDRAW_DELAY_MS = 120;
 
+const DEFAULT_PAGE_SIZE: PageSize = { width: 612, height: 792 };
+
 interface PageDrawing {
   page: number;
   scale: number;
+}
+
+/** A page's size at scale 1, in PDF points. */
+interface PageSize {
+  width: number;
+  height: number;
 }
 
 const drawingKey = (drawing: PageDrawing) => `${drawing.page}:${drawing.scale}`;
@@ -142,9 +150,8 @@ const drawingKey = (drawing: PageDrawing) => `${drawing.page}:${drawing.scale}`;
 interface SteadyPageProps {
   pageNumber: number;
   scale: number;
-  // The page's size at scale 1, in PDF points
-  pageSize: { width: number; height: number };
-  onPageSize: (width: number, height: number) => void;
+  pageSize: PageSize;
+  onPageSize: (page: number, size: PageSize) => void;
   onError: () => void;
   loader: ReactNode;
   error: ReactNode;
@@ -213,7 +220,10 @@ function SteadyPage({
               suspense={false}
               onLoadSuccess={(page) => {
                 const viewport = page.getViewport({ scale: 1 });
-                onPageSize(viewport.width, viewport.height);
+                onPageSize(drawing.page, {
+                  width: viewport.width,
+                  height: viewport.height,
+                });
               }}
               onRenderSuccess={() => setShown(drawing)}
               onLoadError={failPage}
@@ -243,17 +253,24 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
   const format = useFormatter();
   const rtl = useDirection() === "rtl";
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
+  // A page that stays drawn loads once, so its size is kept for a return to it.
+  const [pageSizes, setPageSizes] = useState<Record<number, PageSize>>({});
   // Another file can replace this one while the viewer stays mounted.
   const [pdfBlob, setPdfBlob] = useState(blob);
   if (pdfBlob !== blob) {
     setPdfBlob(blob);
     setPdf(null);
+    setPageSizes({});
   }
   // The first page's width over height, the shape of a thumbnail whose page
   // has not loaded
   const [firstPageAspectRatio, setFirstPageAspectRatio] = useState(1);
   const [pageNumber, setPageNumber] = useState(1);
-  const [pageSize, setPageSize] = useState({ width: 612, height: 792 });
+  // Until a page loads, it takes the size of the page before it.
+  const [sizedPage, setSizedPage] = useState(pageNumber);
+  if (sizedPage !== pageNumber && pageSizes[pageNumber])
+    setSizedPage(pageNumber);
+  const pageSize = pageSizes[sizedPage] ?? DEFAULT_PAGE_SIZE;
   const [zoom, setZoom] = useState<Zoom>("width");
   const {
     observePreview,
@@ -500,12 +517,8 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
                   pageNumber={pageNumber}
                   scale={scale}
                   pageSize={pageSize}
-                  onPageSize={(width, height) =>
-                    setPageSize((current) =>
-                      current.width === width && current.height === height
-                        ? current
-                        : { width, height }
-                    )
+                  onPageSize={(page, size) =>
+                    setPageSizes((current) => ({ ...current, [page]: size }))
                   }
                   onError={onError}
                   loader={loader}
