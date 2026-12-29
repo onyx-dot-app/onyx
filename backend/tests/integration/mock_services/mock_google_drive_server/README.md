@@ -13,7 +13,8 @@ files, shares and shortcuts. The same settings always give the same corpus.
 
 | API | Calls |
 | --- | --- |
-| OAuth | `POST /token`: the service-account JWT grant (with domain-wide delegation) and the refresh-token grant |
+| OAuth | `POST /token`: the service-account JWT grant (with domain-wide delegation), the authorization code grant with PKCE, and the refresh-token grant. `GET /o/oauth2/v2/auth`: Google's authorization endpoint, with no login page |
+| MCP | `POST /mcp`: a minimal MCP server (JSON answers) with one read-only tool, `whoami`. It needs a token of the sign-in flow |
 | Drive v3 | `files.list` (with `q`, `corpora`, `orderBy`, `pageSize`, `fields`), `files.get`, `files.get?alt=media` (with `Range`), `files.export`, `permissions.list`, `permissions.get`, `drives.list`, `drives.get`, `about.get`, batch requests |
 | Admin SDK Directory | `users.list`, `users.get`, `groups.list`, `members.list` |
 | Docs v1 | `documents.get` (with `includeTabsContent`) |
@@ -241,4 +242,39 @@ curl -X PATCH localhost:9650/_mock/config -H 'content-type: application/json' \
 | `POST /_mock/access` | Change what one user gets for files or folders: `{"email", "file_ids", "access"}`. `revoked`: the user no longer lists or reads them, and `files.get` answers 404, as after the owner removes the share. `unavailable`: each call of that user about them answers 503. `granted`: the corpus's own answer again |
 | `GET /_mock/stats/files/{id}` | Successful content reads of one file (download, export or Docs API read) since the last stats reset |
 
-`POST /_mock/corpus` also drops the registered tokens and the access changes.
+`POST /_mock/corpus` also drops the registered tokens, the access changes and the sign-in state.
+
+## Sign in as a user
+
+The mock is the Google sign-in server of one web client (settings `oauth.client_id` and
+`oauth.client_secret`). Onyx calls only the token URL. The browser calls the authorization URL, so a
+test can keep Google's real authorization URL in Onyx and send the same query to the mock's
+`GET /o/oauth2/v2/auth`. The mock answers 302 to the `redirect_uri` at once, with `code` and `state`.
+The test then posts them to Onyx's callback.
+
+Add the consent to the query:
+
+| Parameter | Meaning |
+| --- | --- |
+| `mock_email` | The account that signs in (a domain user). Required unless `mock_deny` is set |
+| `mock_grant` | The scopes the user leaves checked, space separated. Default: every scope asked for |
+| `mock_deny` | Redirect back with this `error`, for example `access_denied` |
+
+Google's behavior that it copies: a refresh token only with `access_type=offline`, and with
+`include_granted_scopes=true` the new grant keeps the scopes that the account granted before. The
+code is single use, and the exchange checks the client secret (post or basic), the `redirect_uri`
+and the PKCE verifier. Access tokens of a grant work until they expire, the grant is revoked, or a
+test expires them.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /_mock/oauth/revoke {"email"}` | The user removed the app's access: access tokens answer 401, refresh answers `invalid_grant` |
+| `POST /_mock/oauth/expire {"email"}` | Access tokens answer 401; refresh still works |
+| `POST /_mock/oauth/token-faults {"count", "status"}` | The next `count` sign-in requests at `/token` fail with `status` (default 503) |
+| `GET /_mock/oauth/stats` | Authorize requests, code exchanges, refreshes and refresh failures per account, and rotated refresh tokens that were used again |
+| `POST /_mock/oauth/reset` | Drops codes, grants and stats |
+| `GET /_mock/mcp/calls` | The account and method of each MCP call |
+
+Settings in `PATCH /_mock/config {"oauth": {...}}`: `access_token_lifetime_s` (default 3600; Onyx
+refreshes 120 s before expiry, so a lower value makes each read refresh) and
+`rotate_refresh_tokens` (each refresh ends the old refresh token).

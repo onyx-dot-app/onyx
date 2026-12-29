@@ -10,6 +10,7 @@ import binascii
 import json
 import secrets
 import time
+from collections.abc import Callable
 from typing import Any
 
 from cryptography.hazmat.primitives import serialization
@@ -20,8 +21,8 @@ from .corpus import Corpus, stable_digits
 from .responses import MockResponse, json_response, oauth_error
 from .settings import SCOPE_PREFIX, FaultSettings
 
-_ACCESS_PREFIX = "mockat."
-_REFRESH_PREFIX = "mockrt."
+ACCESS_PREFIX = "mockat."
+REFRESH_PREFIX = "mockrt."
 _TOKEN_LIFETIME_SECONDS = 3600
 _JWT_BEARER = "urn:ietf:params:oauth:grant-type:jwt-bearer"
 
@@ -77,12 +78,12 @@ class RegisteredToken(BaseModel):
     expired: bool = False
 
 
-def _b64encode(data: dict[str, Any]) -> str:
+def b64encode(data: dict[str, Any]) -> str:
     raw = json.dumps(data, separators=(",", ":")).encode()
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
-def _b64decode(text: str) -> dict[str, Any] | None:
+def b64decode(text: str) -> dict[str, Any] | None:
     try:
         decoded = json.loads(base64.urlsafe_b64decode(text + "=" * (-len(text) % 4)))
     except (binascii.Error, ValueError, UnicodeDecodeError):
@@ -92,7 +93,7 @@ def _b64decode(text: str) -> dict[str, Any] | None:
 
 def _issue(email: str, scopes: list[str]) -> MockResponse:
     expires_at = int(time.time()) + _TOKEN_LIFETIME_SECONDS
-    token = _ACCESS_PREFIX + _b64encode({"e": email, "s": scopes, "x": expires_at})
+    token = ACCESS_PREFIX + b64encode({"e": email, "s": scopes, "x": expires_at})
     return json_response(
         200,
         {
@@ -111,9 +112,7 @@ def handle_token_request(
     if grant_type == _JWT_BEARER:
         return _jwt_grant(form.get("assertion", ""), corpus, faults)
     if grant_type == "refresh_token":
-        payload = _b64decode(
-            form.get("refresh_token", "").removeprefix(_REFRESH_PREFIX)
-        )
+        payload = b64decode(form.get("refresh_token", "").removeprefix(REFRESH_PREFIX))
         email = payload.get("e") if payload else None
         if not isinstance(email, str) or email not in corpus.users:
             return oauth_error(
@@ -139,7 +138,7 @@ def handle_token_request(
 
 def _jwt_grant(assertion: str, corpus: Corpus, faults: FaultSettings) -> MockResponse:
     parts = assertion.split(".")
-    claims = _b64decode(parts[1]) if len(parts) == 3 else None
+    claims = b64decode(parts[1]) if len(parts) == 3 else None
     if claims is None or claims.get("iss") != faults.service_account_email:
         return oauth_error(400, "invalid_grant", "Invalid JWT Signature.")
     scopes = str(claims.get("scope", "")).split()
@@ -165,7 +164,10 @@ def authenticate(
     headers: dict[str, str],
     corpus: Corpus,
     registered: dict[str, RegisteredToken] | None = None,
+    grant_allows: Callable[[str, float], bool] | None = None,
 ) -> Principal | None:
+    """``grant_allows(grant_id, issued_at)`` checks an access token of the
+    sign-in flow (oauth_flow.py) against its grant."""
     authorization = headers.get("authorization", "")
     if not authorization.lower().startswith("bearer "):
         return None
@@ -176,9 +178,9 @@ def authenticate(
         if grant.expired or user is None:
             return None
         return Principal(email=grant.email, scopes=grant.scopes, is_admin=user.is_admin)
-    if not token.startswith(_ACCESS_PREFIX):
+    if not token.startswith(ACCESS_PREFIX):
         return None
-    payload = _b64decode(token.removeprefix(_ACCESS_PREFIX))
+    payload = b64decode(token.removeprefix(ACCESS_PREFIX))
     if payload is None:
         return None
     expiry = payload.get("x")
@@ -188,6 +190,15 @@ def authenticate(
     scopes = payload.get("s")
     if not isinstance(email, str) or not isinstance(scopes, list):
         return None
+    grant_id = payload.get("g")
+    if grant_id is not None:
+        issued_at = payload.get("i")
+        if (
+            grant_allows is None
+            or not isinstance(issued_at, (int, float))
+            or not grant_allows(str(grant_id), float(issued_at))
+        ):
+            return None
     user = corpus.users.get(email)
     return Principal(
         email=email,
@@ -240,8 +251,8 @@ def oauth_credentials(email: str, token_uri: str) -> dict[str, Any]:
     return {
         "client_id": "mock-client-id.apps.googleusercontent.com",
         "client_secret": "mock-client-secret",
-        "refresh_token": _REFRESH_PREFIX
-        + _b64encode({"e": email, "s": list(_DEFAULT_OAUTH_SCOPES)}),
+        "refresh_token": REFRESH_PREFIX
+        + b64encode({"e": email, "s": list(_DEFAULT_OAUTH_SCOPES)}),
         "token": None,
         "expiry": "2000-01-01T00:00:00Z",
         "token_uri": token_uri,

@@ -31,6 +31,7 @@ from .auth import (
 )
 from .corpus import Corpus, MockFile, MockPermission, MockUser
 from .fields import FieldsError, apply_mask, parse_fields
+from .oauth_flow import OAuthState
 from .query import (
     QueryError,
     matches,
@@ -212,6 +213,9 @@ class MockGoogleApi:
         self._rng = random.Random()
         self._list_cache: OrderedDict[tuple[Any, ...], list[str]] = OrderedDict()
         self.tokens: dict[str, RegisteredToken] = {}
+        self.oauth = OAuthState()
+        # (account, MCP method) of each call to the MCP endpoint.
+        self.mcp_calls: list[dict[str, str]] = []
         # Items whose calls get 503, by user email.
         self.unavailable: dict[str, set[str]] = {}
 
@@ -228,6 +232,7 @@ class MockGoogleApi:
         self.stats.reset()
         self.tokens.clear()
         self.unavailable.clear()
+        self.oauth.reset()
 
     def register_token(self, token: str, grant: RegisteredToken) -> None:
         self.tokens[token] = grant
@@ -257,6 +262,11 @@ class MockGoogleApi:
         self._list_cache.clear()
         return ids
 
+    def authenticate(self, headers: dict[str, str]) -> Principal | None:
+        return authenticate(
+            headers, self.corpus, self.tokens, self.oauth.access_allowed
+        )
+
     # -- dispatch -------------------------------------------------------
 
     async def handle(self, request: ApiRequest) -> MockResponse:
@@ -265,7 +275,7 @@ class MockGoogleApi:
         if route is None:
             return google_error(404, f"Not Found: /{request.path}", "notFound")
         spec, handler, params = route
-        principal = authenticate(request.headers, self.corpus, self.tokens)
+        principal = self.authenticate(request.headers)
         if principal is None:
             response = unauthenticated()
             self._record(spec, response, 0, None, started)

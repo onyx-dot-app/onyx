@@ -220,11 +220,25 @@ class FaultSettings(_Settings):
     service_account_email: str = "mock-indexer@onyx-mock-drive.iam.gserviceaccount.com"
 
 
+class OAuthSettings(_Settings):
+    """The one web client of the sign-in flow (oauth_flow.py)."""
+
+    client_id: str = "mock-drive-client.apps.googleusercontent.com"
+    client_secret: str = "mock-drive-client-secret"
+    # Seconds an access token of the sign-in flow works. Onyx refreshes a
+    # token 120 s before it expires, so a lower value makes each read refresh.
+    access_token_lifetime_s: int = Field(default=3600, ge=1)
+    # Each refresh returns a new refresh token and ends the old one, as
+    # Microsoft does. Google keeps the refresh token.
+    rotate_refresh_tokens: bool = False
+
+
 class MockSettings(_Settings):
     corpus: CorpusSettings = Field(default_factory=CorpusSettings)
     quota: QuotaSettings = Field(default_factory=QuotaSettings)
     latency: LatencySettings = Field(default_factory=LatencySettings)
     faults: FaultSettings = Field(default_factory=FaultSettings)
+    oauth: OAuthSettings = Field(default_factory=OAuthSettings)
 
 
 def deep_merge(base: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:

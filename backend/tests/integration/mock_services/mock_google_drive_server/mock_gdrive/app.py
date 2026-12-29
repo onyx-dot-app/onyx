@@ -27,6 +27,7 @@ from .auth import (
     oauth_credentials,
 )
 from .batch import handle_batch
+from .mcp import mcp_answer
 from .responses import MockResponse
 from .settings import SCOPE_PREFIX, MockSettings, deep_merge, load_settings_from_env
 
@@ -300,7 +301,12 @@ async def token(request: Request) -> Response:
     api = _server(request).api
     started = time.monotonic()
     form = dict(parse_qsl((await request.body()).decode(), keep_blank_values=True))
-    response = handle_token_request(form, api.corpus, api.settings.faults)
+    if api.oauth.handles(form):
+        response = api.oauth.token(
+            form, request.headers.get("authorization"), api.settings.oauth
+        )
+    else:
+        response = handle_token_request(form, api.corpus, api.settings.faults)
     if api.settings.latency.enabled:
         await asyncio.sleep(api.settings.latency.token_ms / 1000)
     api.stats.record(
@@ -324,6 +330,97 @@ async def batch(request: Request) -> Response:
         api, await request.body(), headers.get("content-type", ""), headers
     )
     return _to_response(response)
+
+
+class OAuthAccountRequest(BaseModel):
+    email: str
+
+
+class TokenFaultRequest(BaseModel):
+    count: int = Field(ge=0)
+    status: int = Field(default=503, ge=400, le=599)
+
+
+@app.get("/o/oauth2/v2/auth")
+async def authorize(request: Request) -> Response:
+    """Google's authorization endpoint with no login page. The test names
+    the consent: ``mock_email`` (the account), ``mock_grant`` (the scopes the
+    user leaves checked, space separated; default all) or ``mock_deny`` (an
+    error such as access_denied)."""
+    api = _server(request).api
+    decision = api.oauth.authorize(
+        dict(request.query_params), set(api.corpus.users), api.settings.oauth
+    )
+    if decision.location is not None:
+        return Response(status_code=302, headers={"location": decision.location})
+    return JSONResponse({"error": decision.detail}, status_code=decision.status)
+
+
+@app.post("/_mock/oauth/revoke")
+async def revoke_grant(request: Request, body: OAuthAccountRequest) -> dict[str, int]:
+    """The user removed the app's access in their Google account."""
+    return {"grants": _server(request).api.oauth.revoke(body.email)}
+
+
+@app.post("/_mock/oauth/expire")
+async def expire_access_tokens(
+    request: Request, body: OAuthAccountRequest
+) -> dict[str, int]:
+    """Every access token of the account answers 401; refresh still works."""
+    return {"grants": _server(request).api.oauth.expire(body.email)}
+
+
+@app.post("/_mock/oauth/token-faults")
+async def token_faults(request: Request, body: TokenFaultRequest) -> dict[str, str]:
+    """The next ``count`` requests of the sign-in flow at /token fail."""
+    _server(request).api.oauth.set_token_faults(body.count, body.status)
+    return {"status": "set"}
+
+
+@app.get("/_mock/oauth/stats")
+async def oauth_stats(request: Request) -> dict[str, Any]:
+    oauth = _server(request).api.oauth
+    return {
+        "authorize_requests": oauth.authorize_requests,
+        "accounts": {email: stats.model_dump() for email, stats in oauth.stats.items()},
+        "grants": [
+            grant.model_dump(exclude={"refresh_tokens"})
+            for grant in oauth.grants.values()
+        ],
+    }
+
+
+@app.post("/_mock/oauth/reset")
+async def reset_oauth(request: Request) -> dict[str, str]:
+    _server(request).api.oauth.reset()
+    return {"status": "reset"}
+
+
+@app.post("/mcp")
+async def mcp(request: Request) -> Response:
+    """A minimal MCP server (streamable HTTP with JSON answers) with one
+    read-only tool, as Google's Drive MCP server stands in the sign-in: Onyx
+    lists its tools with the new token."""
+    api = _server(request).api
+    principal = api.authenticate({k.lower(): v for k, v in request.headers.items()})
+    if principal is None:
+        return JSONResponse(
+            {"error": "invalid_token"},
+            status_code=401,
+            headers={"www-authenticate": 'Bearer error="invalid_token"'},
+        )
+    return mcp_answer(await request.body(), principal.email, api.mcp_calls)
+
+
+@app.get("/mcp")
+async def mcp_stream() -> Response:
+    # No server-to-client stream.
+    return Response(status_code=405)
+
+
+@app.get("/_mock/mcp/calls")
+async def mcp_calls(request: Request) -> dict[str, Any]:
+    return {"calls": _server(request).api.mcp_calls}
 
 
 @app.get("/{path:path}")
