@@ -34,9 +34,11 @@ from onyx.configs.constants import (
     OnyxCeleryPriority,
     OnyxCeleryQueues,
     OnyxCeleryTask,
+    OnyxRedisConstants,
 )
 from onyx.db.document import (
     _update_documents__no_commit,
+    get_metadata_entry_counts,
     later_last_modified,
     mark_document_ids_for_sync__no_commit,
     mark_documents_for_sync__no_commit,
@@ -44,13 +46,15 @@ from onyx.db.document import (
     upsert_documents,
 )
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
-from onyx.db.enums import SyncType
+from onyx.db.enums import ConnectorManageRole, SyncType
 from onyx.db.models import (
     ConnectorCredentialPair,
     DocumentByConnectorCredentialPair,
     DocumentSet,
     DocumentSet__ConnectorCredentialPair,
     SyncRecord,
+    UserGroup,
+    UserGroup__ConnectorCredentialPair,
 )
 from onyx.db.models import Document as DbDocument
 from onyx.document_index.document_metadata import DocumentMetadata
@@ -68,6 +72,7 @@ from onyx.document_index.opensearch.schema import get_opensearch_doc_chunk_id
 from onyx.redis import redis_metadata_sync
 from onyx.redis.redis_connector_delete import RedisConnectorDelete
 from onyx.redis.redis_document_set import RedisDocumentSet
+from onyx.redis.redis_metadata_sync import metadata_sync_progress_key
 from onyx.redis.redis_pool import get_redis_client
 from onyx.redis.redis_usergroup import RedisUserGroup
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
@@ -975,6 +980,96 @@ def test_each_fence_names_its_own_taskset() -> None:
         (f"{RedisConnectorDelete.FENCE_PREFIX}_9", None),
     ):
         assert get_metadata_sync_taskset_key(fence_key) == taskset_key
+
+
+def test_a_reset_never_leaves_a_fence_without_its_entry(
+    document_set: RedisDocumentSet,
+) -> None:
+    """A check does not find a fence that ACTIVE_FENCES does not name. Redis fails at
+    each write of the reset in turn."""
+    redis_client = get_redis_client(tenant_id=TENANT_ID)
+    broker = MagicMock()
+    broker.llen.return_value = 0
+    clock = MagicMock(return_value=1_000_000.0)
+    entry = document_set.fence_key.encode()
+
+    for failing in ("delete", "srem"):
+        redis_client.sadd(document_set.taskset_key, "lost")
+        document_set.set_fence(1000)
+        with (
+            patch.object(document_sync.time, "time", clock),
+            patch.object(redis_client, failing, side_effect=ConnectionError("lost")),
+            pytest.raises(ConnectionError),
+        ):
+            for _ in range(2):
+                reset_stalled_metadata_sync(
+                    redis_client,
+                    broker,
+                    fence_key=document_set.fence_key,
+                    taskset_key=document_set.taskset_key,
+                    lock=MagicMock(),
+                )
+                clock.return_value += METADATA_SYNC_STALL_SECONDS
+        # The fence and its taskset are both there, or both gone.
+        assert document_set.fenced == bool(
+            redis_client.exists(document_set.taskset_key)
+        )
+        assert redis_client.sismember(OnyxRedisConstants.ACTIVE_FENCES, entry)
+        redis_client.delete(metadata_sync_progress_key(document_set.taskset_key))
+
+
+def test_a_task_that_cannot_show_that_it_runs_is_retried(
+    db_session: Session, doc_ids: list[str]
+) -> None:
+    task = MagicMock(max_retries=3)
+    task.request.retries = 0
+    task.retry.side_effect = Retry()
+    redis_client = MagicMock()
+    redis_client.set.side_effect = ConnectionError("no redis")
+    before = _rows(db_session, doc_ids)[doc_ids[0]].last_modified
+    with (
+        patch.object(sync_tasks, "get_redis_client", return_value=redis_client),
+        pytest.raises(Retry),
+    ):
+        sync_tasks._run_metadata_sync(task, doc_ids, TENANT_ID)
+    task.retry.assert_called_once()
+    after = _rows(db_session, doc_ids)[doc_ids[0]].last_modified
+    assert before and after and after > before
+
+
+def test_the_memory_estimate_counts_the_groups_of_each_connector(
+    db_session: Session, pair: ConnectorCredentialPair, doc_ids: list[str]
+) -> None:
+    db_session.execute(
+        update(DbDocument)
+        .where(DbDocument.id == doc_ids[0])
+        .values(external_user_emails=["a@example.com", "b@example.com"])
+    )
+    groups = [
+        UserGroup(name=f"batch-sync-{uuid4().hex[:8]}", is_up_to_date=True)
+        for _ in range(3)
+    ]
+    db_session.add_all(groups)
+    db_session.flush()
+    db_session.add_all(
+        UserGroup__ConnectorCredentialPair(
+            user_group_id=group.id,
+            cc_pair_id=pair.id,
+            is_current=True,
+            role=ConnectorManageRole.EDITOR,
+        )
+        for group in groups
+    )
+    db_session.flush()
+    try:
+        assert get_metadata_entry_counts(
+            db_session, [*doc_ids, "no-such-document"]
+        ) == {
+            doc_ids[0]: CHUNKS_PER_DOC + 3 + 2,
+            **dict.fromkeys(doc_ids[1:], CHUNKS_PER_DOC + 3),
+        }
+    finally:
+        db_session.rollback()
 
 
 def test_large_documents_are_read_in_parts_of_bounded_memory(

@@ -80,9 +80,8 @@ class RedisDocumentSet(RedisObjectHelper):
         return num_docs
 
     def reset(self) -> None:
+        self.redis.delete(self.fence_key, self.taskset_key)
         self.redis.srem(OnyxRedisConstants.ACTIVE_FENCES, self.fence_key)
-        self.redis.delete(self.taskset_key)
-        self.redis.delete(self.fence_key)
 
     @staticmethod
     def reset_all(r: TenantRedisClient) -> None:

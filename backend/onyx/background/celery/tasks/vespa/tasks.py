@@ -623,7 +623,10 @@ def _run_metadata_sync(task: Task, document_ids: list[str], tenant_id: str) -> b
     )
     failed_ids = document_ids
     try:
-        failed_ids = _sync_documents_metadata(document_ids)
+        with metadata_sync_task_running(
+            get_redis_client(tenant_id=tenant_id), str(task.request.id)
+        ):
+            failed_ids = _sync_documents_metadata(document_ids)
         if failed_ids:
             raise RuntimeError(f"{len(failed_ids)} documents failed to sync")
     except Exception as e:
@@ -684,7 +687,4 @@ def document_index_metadata_sync_task(
     batch = document_ids or ([document_id] if document_id else [])
     if not batch:
         raise ValueError("A metadata sync task needs documents")
-    with metadata_sync_task_running(
-        get_redis_client(tenant_id=tenant_id), str(self.request.id)
-    ):
-        return _run_metadata_sync(self, batch, tenant_id)
+    return _run_metadata_sync(self, batch, tenant_id)

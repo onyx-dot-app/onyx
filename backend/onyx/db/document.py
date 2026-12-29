@@ -1,8 +1,9 @@
 import contextlib
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from datetime import datetime, timedelta, timezone
+from itertools import chain
 from typing import Any, NamedTuple, TypeVar
 from uuid import UUID
 
@@ -61,6 +62,8 @@ from onyx.db.models import (
     IndexAttempt,
     IndexAttemptError,
     User,
+    UserGroup__CCPairDataAccess,
+    UserGroup__ConnectorCredentialPair,
 )
 from onyx.db.models import Document as DbDocument
 from onyx.db.relationships import (
@@ -2076,15 +2079,34 @@ def mark_document_ids_for_sync__no_commit(
 def get_metadata_entry_counts(
     db_session: Session, document_ids: Collection[str]
 ) -> dict[str, int]:
-    """How many chunks, external emails and external groups each document has.
-    The memory of its metadata sync grows with them."""
+    """How many chunks, external emails, external groups and user groups each
+    document has. The memory of its metadata sync grows with them. The user groups
+    are an upper bound: those that manage a cc_pair and those that read its data."""
     counts = (
         func.coalesce(DbDocument.chunk_count, 0)
         + func.coalesce(func.cardinality(DbDocument.external_user_emails), 0)
         + func.coalesce(func.cardinality(DbDocument.external_user_group_ids), 0)
     )
     stmt = select(DbDocument.id, counts).where(DbDocument.id.in_(document_ids))
-    return dict(db_session.execute(stmt).tuples().all())
+    entry_counts = dict(db_session.execute(stmt).tuples().all())
+
+    cc_pair_ids_by_document = get_cc_pair_ids_for_documents(
+        db_session, list(entry_counts)
+    )
+    cc_pair_ids = set(chain.from_iterable(cc_pair_ids_by_document.values()))
+    group_counts: Counter[int] = Counter()
+    for link in (UserGroup__ConnectorCredentialPair, UserGroup__CCPairDataAccess):
+        rows = db_session.execute(
+            select(link.cc_pair_id, func.count())
+            .where(link.cc_pair_id.in_(cc_pair_ids))
+            .group_by(link.cc_pair_id)
+        )
+        group_counts.update(dict(rows.tuples().all()))
+    for document_id, document_cc_pair_ids in cc_pair_ids_by_document.items():
+        entry_counts[document_id] += sum(
+            group_counts[cc_pair_id] for cc_pair_id in document_cc_pair_ids
+        )
+    return entry_counts
 
 
 def mark_documents_as_synced__no_commit(

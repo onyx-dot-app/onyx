@@ -37,8 +37,10 @@ DOCUMENT_SYNC_FENCE_KEY = f"{DOCUMENT_SYNC_PREFIX}_fence"
 DOCUMENT_SYNC_TASKSET_KEY = f"{DOCUMENT_SYNC_PREFIX}_taskset"
 FENCE_TTL = 7 * 24 * 60 * 60  # 7 days - defensive TTL to prevent memory leaks
 TASKSET_TTL = FENCE_TTL
-# Longer than the longest wait between two tries of a task.
-METADATA_SYNC_STALL_SECONDS = 10 * 60
+# Longer than the longest wait between two tries of a task (64 s), because a task
+# that waits does not count as running. Short, because lost tasks of the check for
+# stale documents hold back each access change of the tenant.
+METADATA_SYNC_STALL_SECONDS = 90
 _PROGRESS_TTL = 24 * 60 * 60
 
 logger = setup_logger()
@@ -75,9 +77,8 @@ def set_document_sync_fence(r: TenantRedisClient, payload: int | None) -> None:
 
 def reset_document_sync(r: TenantRedisClient) -> None:
     """Reset all document sync tracking data."""
+    r.delete(DOCUMENT_SYNC_FENCE_KEY, DOCUMENT_SYNC_TASKSET_KEY)
     r.srem(OnyxRedisConstants.ACTIVE_FENCES, DOCUMENT_SYNC_FENCE_KEY)
-    r.delete(DOCUMENT_SYNC_TASKSET_KEY)
-    r.delete(DOCUMENT_SYNC_FENCE_KEY)
 
 
 def get_metadata_sync_taskset_key(fence_key: str) -> str | None:
@@ -137,9 +138,11 @@ def reset_stalled_metadata_sync(
     )
     # Raises when another check took the lock. The keys can then belong to a new sync.
     lock.reacquire()
+    # The keys go together: a fence with an empty taskset reads as a finished sync.
+    # ACTIVE_FENCES goes last: a check removes an entry without a fence, but it
+    # does not find a fence without an entry.
+    r.delete(fence_key, taskset_key)
     r.srem(OnyxRedisConstants.ACTIVE_FENCES, fence_key)
-    r.delete(taskset_key)
-    r.delete(fence_key)
     return True
 
 

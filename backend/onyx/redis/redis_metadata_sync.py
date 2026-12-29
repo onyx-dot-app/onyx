@@ -19,8 +19,8 @@ from onyx.redis.tenant_redis_client import TenantRedisClient
 from onyx.utils.batching import batch_generator
 from onyx.utils.lease_heartbeat import LeaseHeartbeat
 
-_RUNNING_TASK_LEASE_S = 3 * 60
-_RUNNING_TASK_RENEW_INTERVAL_S = 60
+_RUNNING_TASK_LEASE_S = 60
+_RUNNING_TASK_RENEW_INTERVAL_S = 20
 # A task whose thread hangs then stops to count as running.
 _RUNNING_TASK_MAX_DURATION_S = 2 * 60 * 60
 
