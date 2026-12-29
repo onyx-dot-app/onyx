@@ -115,6 +115,8 @@ export function PanelFileLocation({ file }: PanelFileLocationProps) {
 
 interface OpenInLibraryButtonProps {
   file: Pick<PublishedFile, "artifact_id">;
+  /** The version to open; none opens the newest. */
+  version?: number | null;
 }
 
 /**
@@ -122,7 +124,10 @@ interface OpenInLibraryButtonProps {
  * nothing for any other file. The page loads ahead when the person points
  * at the button.
  */
-export function OpenInLibraryButton({ file }: OpenInLibraryButtonProps) {
+export function OpenInLibraryButton({
+  file,
+  version,
+}: OpenInLibraryButtonProps) {
   const t = useTranslations("chat.publishedFiles");
   const navigation = useNavigation();
   const library = useLibraryFileOf(file);
@@ -130,7 +135,7 @@ export function OpenInLibraryButton({ file }: OpenInLibraryButtonProps) {
   if (!library) return null;
   return (
     <Button
-      {...navigation.linkTo(libraryFileHref(library.id))}
+      {...navigation.linkTo(libraryFileHref(library.id, version))}
       onPointerEnter={() => prefetch(library.id)}
       onFocus={() => prefetch(library.id)}
       aria-label={t("card.openInLibrary.tooltip")}

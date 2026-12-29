@@ -409,6 +409,18 @@ test("the preview of a Library file links to its Library page from the panel's h
   expect(within(panel).getByTestId("url-bar-pill")).toHaveTextContent(
     "My files › report.md"
   );
+
+  await update({
+    type: "openFile",
+    file: { ...REPORT, artifact_id: libraryId },
+    pinned: true,
+  });
+  await waitFor(() =>
+    expect(panelLink).toHaveAttribute(
+      "href",
+      `/app/library/files/${libraryId}?version=${REPORT.version}`
+    )
+  );
 });
 
 test("the preview of a file that is not in the Library has no Library link", async () => {

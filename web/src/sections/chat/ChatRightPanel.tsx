@@ -798,7 +798,12 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                         }
                   }
                 >
-                  {shownFile && <OpenInLibraryButton file={shownFile} />}
+                  {shownFile && (
+                    <OpenInLibraryButton
+                      file={shownFile}
+                      version={shownPinned ? shownFile.version : null}
+                    />
+                  )}
                   {shownFile && <SaveToLibraryButton file={shownFile} />}
                   {shownContent && <div ref={setActionsSlot} />}
                 </PanelUrlBar>
