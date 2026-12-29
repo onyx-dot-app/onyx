@@ -1,0 +1,190 @@
+---
+title: "Website Widget"
+description: "Embed Onyx chat on any website with a web component"
+icon: "window"
+---
+
+Embed Onyx chat directly on any website or web application with the `<onyx-chat-widget>` web component. Because it uses Shadow DOM isolation, its styles do not conflict with your site's CSS. The widget is available on all editions.
+
+## Features
+
+- **Framework-agnostic web component**: Drop `<onyx-chat-widget>` into any HTML page or frontend framework (~100 to 150 KB gzipped).
+- **Two display modes**: Floating bottom-right launcher (400x600px desktop popup, full-screen on mobile) or inline page embed.
+- **Real-time streaming and persistence**: Streams Markdown answers over SSE and preserves transcripts in `sessionStorage` for 24 hours, scoped by credential identity.
+- **Citations, copy, and feedback**: Optional source citation links, formatted answer copy, and thumbs-up/thumbs-down feedback.
+- **Tool approvals and Agent questions**: Visitors can approve or reject tool calls and answer paginated Agent questions directly in the widget.
+- **Flexible authentication**: Use a scoped service account API key, a server-side proxy, or visitor JWT passthrough (self-hosted only).
+
+## Quick start
+
+Add the script tag and `<onyx-chat-widget>` element to your page:
+
+```html
+<!-- Load the widget -->
+<script type="module" src="https://cdn.onyx.app/widget/1.3/dist/onyx-widget.js"></script>
+
+<!-- Configure and display -->
+<onyx-chat-widget
+  backend-url="https://cloud.onyx.app/api"
+  api-key="your_api_key_here"
+  agent-id="42"
+  mode="launcher"
+></onyx-chat-widget>
+```
+
+<Warning>
+  **The widget's API key is visible in client-side HTML.** Create a dedicated service account key in **Admin Panel → Service Accounts** (`/admin/service-accounts`) with no groups, restricted to the widget's Agent, and with chat history turned off. Set `agent-id` to that Agent's ID. See [API Key Security](/deployment/configuration/website_widget#api-key-security).
+</Warning>
+
+## Display modes
+
+<Tabs>
+  <Tab title="Launcher Mode (Default)">
+    A floating launcher button appears in the bottom-right corner. On desktop, it opens a 400x600px popup above the button. On mobile, it opens a full-screen overlay.
+
+    ```html
+    <onyx-chat-widget mode="launcher"></onyx-chat-widget>
+    ```
+  </Tab>
+  <Tab title="Inline Mode">
+    The widget embeds directly inside your page layout and fills its container. Give the container an explicit height so the panel scrolls instead of growing with the conversation.
+
+    Before the first message, inline mode shows a compact input bar. Add `start-expanded` to show the full chat panel immediately.
+
+    ```html
+    <div style="width: 400px; height: 600px;">
+      <onyx-chat-widget mode="inline" start-expanded></onyx-chat-widget>
+    </div>
+    ```
+  </Tab>
+</Tabs>
+
+## Configuration reference
+
+### HTML attributes
+
+| Attribute | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `backend-url` | string | Yes | None | Your Onyx API URL, such as `https://cloud.onyx.app/api` or `https://onyx.example.com/api`. |
+| `api-key` | string | Conditional | None | Service account API key. Omit when using `tokenProvider` or a widget proxy. |
+| `agent-id` | number | No | Default Agent | ID of the Onyx Agent to chat with. Required when using an agent-restricted API key. |
+| `agent-name` | string | No | `"Assistant"` | Display name shown in the widget header. |
+| `logo` | string | No | Onyx logo | URL of a custom logo image for the header and launcher. |
+| `primary-color` | string | No | `#1c1c1c` | Primary brand color for buttons and accents (sets `--theme-primary-05` and derives `--theme-primary-06`). |
+| `background-color` | string | No | `#ffffff` | Widget background color (sets `--background-neutral-00` and derives `--background-neutral-03`). |
+| `text-color` | string | No | `#000000bf` | Primary text color (sets `--text-04`). |
+| `mode` | string | No | `"launcher"` | Display mode: `"launcher"` or `"inline"`. |
+| `include-citations` | boolean | No | `false` | Show citation badges linking to source documents. |
+| `start-expanded` | boolean | No | `false` | In inline mode, open the full chat panel before the first message. |
+
+<Note>
+  `include-citations` and `start-expanded` are HTML boolean attributes. Their presence alone enables them, so `include-citations="false"` still turns citations on. Omit the attribute to disable it.
+</Note>
+
+<Warning>
+  When `include-citations` is enabled, the widget cites any document accessible to the configured Agent and credential. Scope the Agent's Document Sets to public sources or omit `include-citations` on public pages so private links are not exposed.
+</Warning>
+
+### JavaScript properties and methods
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `tokenProvider` | `() => string \| Promise<string>` | Returns a bearer token before each request. Takes precedence over `api-key`. |
+| `headersProvider` | `() => Record<string, string> \| Promise<Record<string, string>>` | Returns extra HTTP headers merged into each request. Cannot override `Authorization` or `Content-Type`. Ignored for agent-restricted API keys. |
+| `resetConversation()` | `() => void` | Clears the current transcript and session state. Call this when a visitor signs out or switches accounts without reloading the page. |
+
+## Styling with CSS custom properties
+
+Use color attributes (`primary-color`, `background-color`, `text-color`) for quick branding, or set CSS custom properties on `onyx-chat-widget` for full control:
+
+| CSS Custom Property | Default | Purpose |
+| --- | --- | --- |
+| `--theme-primary-05` | `#1c1c1c` | Primary buttons and accents |
+| `--theme-primary-06` | `#000000` | Primary hover state |
+| `--background-neutral-00` | `#ffffff` | Main panel background |
+| `--background-neutral-03` | `#e6e6e6` | Secondary surfaces and input background |
+| `--text-04` | `#000000bf` | Primary text |
+| `--text-light-05` | `#ffffff` | Light text on dark backgrounds |
+| `--border-01` | `#00000033` | Borders and dividers |
+| `--shadow-02` | `0px 2px 12px rgba(0, 0, 0, 0.1)` | Popup panel shadow |
+| `--status-error-01` | `#fee` | Error banner background |
+| `--status-error-05` | `#c00` | Error text |
+| `--onyx-font-family` | `"Hanken Grotesk", ...` | Body font family |
+| `--onyx-font-family-mono` | `"DM Mono", ...` | Monospace code font family |
+| `--onyx-radius-04` / `08` / `12` / `16` / `round` | `4px` to `1000px` | Border radius scale |
+| `--onyx-space-block-1x` to `6x` | `4px` to `24px` | Block spacing scale |
+| `--onyx-z-launcher` | `9999` | Floating launcher button z-index |
+| `--onyx-z-widget` | `10000` | Open chat popup z-index |
+
+```css
+onyx-chat-widget {
+  --theme-primary-05: #ff6b35;
+  --theme-primary-06: #e05520;
+  --background-neutral-00: #ffffff;
+  --text-04: #1a1a1a;
+  --onyx-z-widget: 20000;
+}
+```
+
+## Authentication
+
+Choose one of three authentication patterns:
+
+### 1. Service account API key
+
+Set the `api-key` attribute. All visitors share that service account. Restrict the key to a single Agent (agent-restricted keys only run internal search) and disable chat history so visitors cannot list other visitors' sessions.
+
+### 2. Server-side widget proxy
+
+Host the reference proxy in [`examples/widget-proxy/`](https://github.com/onyx-dot-app/onyx/tree/main/examples/widget-proxy) so your Onyx API key never appears in browser code. The proxy authenticates visitors with your own auth logic, forwards only widget requests to Onyx, and can inject trusted per-visitor headers or context.
+
+### 3. Visitor identity token (JWT passthrough)
+
+On self-hosted deployments, omit `api-key` and assign `tokenProvider` to pass each visitor's RS256 identity-provider JWT. Each visitor chats as their own Onyx user with their own document permissions.
+
+```html
+<onyx-chat-widget id="onyx-widget" backend-url="https://onyx.example.com/api"></onyx-chat-widget>
+
+<script type="module">
+  const widget = document.getElementById("onyx-widget");
+  widget.tokenProvider = async () => {
+    const result = await msalInstance.acquireTokenSilent({
+      scopes: ["api://onyx/.default"],
+    });
+    return result.accessToken;
+  };
+</script>
+```
+
+Your admin must configure `JWT_PUBLIC_KEY_URL`, `JWT_EXPECTED_AUDIENCE`, and `JWT_EXPECTED_ISSUER` on the Onyx API server. See the [Website Widget Deployment Guide](/deployment/configuration/website_widget#jwt-passthrough-self-hosted-only) for setup steps.
+
+### Custom request headers
+
+Assign `headersProvider` to attach extra HTTP headers to each widget request. Onyx tools can read those headers through `{{header.<Name>}}` templates.
+
+```html
+<script type="module">
+  const widget = document.querySelector("onyx-chat-widget");
+  widget.headersProvider = () => ({ "X-Visitor-Id": getVisitorId() });
+</script>
+```
+
+<Warning>
+  Visitors can modify headers set in browser JavaScript. Do not rely on `headersProvider` for access control. Use the server-side widget proxy when a tool requires a trusted visitor header.
+</Warning>
+
+## Tool approvals and Agent questions
+
+- **Tool approvals**: If an Action requires confirmation, the widget displays an approval card with **Approve once**, **Approve for this chat** (or **Approve for this command**), and **Reject**.
+- **Agent questions**: If an Agent asks clarifying questions, the widget displays one question per page with **Back**, **Next**, **Submit**, and an **Other** input. Visitors can also type a message directly in the chat box to answer all waiting questions at once.
+
+## Browser support
+
+- Chrome and Edge 90+
+- Firefox 90+
+- Safari 15+ and Mobile Safari (iOS 15+)
+- Mobile Chrome (Android)
+
+## Deployment
+
+For self-hosted widget builds, API key security, widget proxy setup, and JWT passthrough configuration, see the [Website Widget Deployment Guide](/deployment/configuration/website_widget).
