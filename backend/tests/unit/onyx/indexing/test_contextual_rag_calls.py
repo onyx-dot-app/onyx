@@ -78,9 +78,16 @@ class _FakeLLM:
     """Answers each prompt with text made from it. ``on_call`` runs in each
     call and can block or raise."""
 
-    def __init__(self, on_call: Callable[[LLMFlow], object] | None = None) -> None:
+    def __init__(
+        self,
+        on_call: Callable[[LLMFlow], object] | None = None,
+        max_input_tokens: int = 100_000,
+    ) -> None:
         self.config = SimpleNamespace(
-            max_input_tokens=100_000, model_name="m", model_provider="p"
+            max_input_tokens=max_input_tokens,
+            model_name="m",
+            model_provider="p",
+            model_configuration_id=1,
         )
         self.flows: list[LLMFlow] = []
         self.peak = 0
@@ -120,7 +127,10 @@ def _enrich(chunks: list[DocAwareChunk], llm: _FakeLLM) -> list[DocAwareChunk]:
 def rag_calls() -> Iterator[ContextualRagCalls]:
     calls = ContextualRagCalls(BATCHES_AT_ONCE)
     with (
-        patch("onyx.indexing.indexing_pipeline.contextual_rag_calls", calls),
+        patch(
+            "onyx.indexing.indexing_pipeline.contextual_rag_calls",
+            lambda _model_configuration_id: calls,
+        ),
         patch(
             "onyx.llm.prompt_cache.processor.cached_user_message",
             lambda _config, prefix, suffix: UserMessage(content=prefix + suffix),
@@ -226,7 +236,7 @@ def test_a_failed_summary_stops_the_batch() -> None:
     llm = _FakeLLM(fail)
     with pytest.raises(RuntimeError, match="call failed"):
         _enrich([c for i in range(100) for c in _chunks(f"d{i}", 2)], llm)
-    assert len(llm.flows) < 100
+    assert len(llm.flows) == CALLS_PER_BATCH
     assert CONTEXT not in llm.flows
 
 
@@ -259,7 +269,13 @@ def test_a_provider_that_refuses_every_call_is_waited_for_one_time(
         rag_calls.send(refused)
     assert clock.sleeps == []
 
-    # A call that succeeds makes the next refusal wait again.
+    # A refusal long after the last one waits again.
+    clock.now += ONE_BY_ONE_AFTER_RATE_LIMIT_S
+    rag_calls.send(Mock(side_effect=[LLMRateLimitError(), "text"]))
+    assert clock.sleeps == [2.0]
+
+    # So does the first refusal after a call that succeeds.
+    clock.sleeps.clear()
     rag_calls.send(lambda: "text")
     rag_calls.send(Mock(side_effect=[LLMRateLimitError(), "text"]))
     assert clock.sleeps == [2.0]
@@ -278,3 +294,57 @@ def test_an_exhausted_quota_and_other_errors_are_not_sent_again(
             rag_calls.send(call)
         call.assert_called_once_with()
     assert clock.sleeps == []
+
+
+def test_summaries_go_one_by_one_after_a_rate_limit(
+    rag_calls: ContextualRagCalls,
+) -> None:
+    """The first calls of the batch overlap. One is refused, so the summaries
+    that start after it must not overlap."""
+    first_wave = threading.Barrier(CALLS_PER_BATCH, timeout=10)
+    lock = threading.Lock()
+    started = 0
+    late_running = 0
+    late_peak = 0
+
+    def on_call(flow: LLMFlow) -> None:
+        nonlocal started, late_running, late_peak
+        if flow != SUMMARY:
+            return
+        with lock:
+            started += 1
+            number = started
+        if number <= CALLS_PER_BATCH:
+            if first_wave.wait() == 0:
+                raise LLMRateLimitError()
+            # The others end after the refusal is recorded.
+            while rag_calls.calls_per_batch() != 1:
+                threading.Event().wait(0.001)
+            return
+        with lock:
+            late_running += 1
+            late_peak = max(late_peak, late_running)
+        threading.Event().wait(0.005)
+        with lock:
+            late_running -= 1
+
+    with patch.object(calls_module, "rate_limit_backoff_s", lambda *_: 0.0):
+        _enrich(
+            [c for i in range(CALLS_PER_BATCH * 3) for c in _chunks(f"d{i}", 1)],
+            _FakeLLM(on_call),
+        )
+    assert late_peak == 1
+
+
+def test_summaries_alone_need_no_space_for_a_chunk_prompt() -> None:
+    chunks = _chunks("a", 2)
+    with patch("onyx.indexing.indexing_pipeline.USE_CHUNK_SUMMARY", False):
+        _enrich(chunks, _FakeLLM(max_input_tokens=1024))
+    assert all(chunk.doc_summary and not chunk.chunk_context for chunk in chunks)
+
+
+def test_each_model_has_its_own_rate_limit_state() -> None:
+    calls_module.contextual_rag_calls.cache_clear()
+    first = calls_module.contextual_rag_calls(1)
+    assert calls_module.contextual_rag_calls(1) is first
+    assert calls_module.contextual_rag_calls(2) is not first

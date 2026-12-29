@@ -132,10 +132,7 @@ from onyx.utils.batching import batch_generator
 from onyx.utils.fleet_telemetry import emit_stage_counter
 from onyx.utils.logger import setup_logger
 from onyx.utils.postgres_sanitization import sanitize_documents_for_postgres
-from onyx.utils.threadpool_concurrency import (
-    BoundedParallelRunner,
-    run_functions_tuples_in_parallel,
-)
+from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
 from onyx.utils.timing import log_function_time
 from shared_configs.configs import MULTI_TENANT
 
@@ -1173,7 +1170,8 @@ def _ask_for_context(prompt: UserMessage, llm: LLM, flow: LLMFlow) -> str:
         content_mode=TraceContentMode.METADATA_ONLY,
         total_timeout_s=CONTEXTUAL_RAG_LLM_TIMEOUT,
     )
-    return contextual_rag_calls.send(lambda: llm.invoke(request, context=context)).text
+    calls = contextual_rag_calls(llm.config.model_configuration_id)
+    return calls.send(lambda: llm.invoke(request, context=context)).text
 
 
 def _summarize_document(doc_content: str, llm: LLM) -> str:
@@ -1219,27 +1217,30 @@ def _add_document_summaries(
                 )
             )
 
-    with BoundedParallelRunner[None](contextual_rag_calls.calls_per_batch()) as runner:
-        for index, chunks_by_doc in enumerate(docs):
-            # Encoded here, not in the call's thread: the tokens of a large
-            # document take several times the memory of its text.
-            doc_tokens = tokenizer.encode(
-                chunks_by_doc[0].source_document.get_text_content()
-            )
-            summary_input = (
-                tokenizer_trim_middle(doc_tokens, trunc_doc_summary_tokens, tokenizer)
-                if USE_DOCUMENT_SUMMARY
-                else None
-            )
-            full_text = (
-                tokenizer_trim_middle(doc_tokens, trunc_doc_chunk_tokens, tokenizer)
-                if len(doc_tokens) <= MAX_TOKENS_FOR_FULL_INCLUSION
-                else ""
-            )
-            del doc_tokens
-            runner.submit(summarize, index, summary_input, full_text)
-        for _ in runner.drain():
-            pass
+    def prompt_texts(index: int) -> tuple[str | None, str]:
+        doc_tokens = tokenizer.encode(docs[index][0].source_document.get_text_content())
+        summary_input = (
+            tokenizer_trim_middle(doc_tokens, trunc_doc_summary_tokens, tokenizer)
+            if USE_DOCUMENT_SUMMARY
+            else None
+        )
+        full_text = (
+            tokenizer_trim_middle(doc_tokens, trunc_doc_chunk_tokens, tokenizer)
+            if USE_CHUNK_SUMMARY and len(doc_tokens) <= MAX_TOKENS_FOR_FULL_INCLUSION
+            else ""
+        )
+        return summary_input, full_text
+
+    rag_calls = contextual_rag_calls(llm.config.model_configuration_id)
+    start = 0
+    while start < len(docs):
+        end = min(start + rag_calls.calls_per_batch(), len(docs))
+        run_functions_tuples_in_parallel(
+            # The texts are made here, not in the call's thread: the tokens of a
+            # large document take several times the memory of its text.
+            [(summarize, (index, *prompt_texts(index))) for index in range(start, end)]
+        )
+        start = end
     return doc_infos
 
 
@@ -1260,12 +1261,13 @@ def _add_chunk_contexts(
             prompt, llm, LLMFlow.CONTEXTUAL_RAG_CHUNK_CONTEXT
         )
 
+    rag_calls = contextual_rag_calls(llm.config.model_configuration_id)
     start = 0
     while start < len(docs):
         # A document with more chunks than the batch's share runs alone.
         end = start + 1
         calls = len(docs[start])
-        max_calls = contextual_rag_calls.calls_per_batch()
+        max_calls = rag_calls.calls_per_batch()
         while end < len(docs) and calls + len(docs[end]) <= max_calls:
             calls += len(docs[end])
             end += 1

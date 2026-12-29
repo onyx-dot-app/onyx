@@ -3,6 +3,7 @@
 import threading
 import time
 from collections.abc import Callable
+from functools import lru_cache
 
 from onyx.configs.app_configs import CELERY_WORKER_DOCPROCESSING_CONCURRENCY
 from onyx.llm.exceptions import LLMRateLimitError
@@ -22,8 +23,8 @@ MAX_RATE_LIMIT_WAIT_S = 120.0
 
 
 class ContextualRagCalls:
-    """The state that all batches of a worker process share. A rate limit of one
-    batch slows down the others, because they use the same model."""
+    """The state that all batches of a worker process share for one model. A
+    rate limit of one batch slows down the others."""
 
     def __init__(self, batches_at_once: int) -> None:
         self._calls_per_batch = max(
@@ -67,6 +68,8 @@ class ContextualRagCalls:
         now = time.monotonic()
         with self._lock:
             if now >= self._one_by_one_until:
+                # The last refusal is long ago, so this one starts a new wait.
+                self._refused_since = None
                 logger.warning(
                     "Contextual RAG reached the model's rate limit. Documents are "
                     "enriched one after the other for %s seconds.",
@@ -78,4 +81,10 @@ class ContextualRagCalls:
             return min(first_try, self._refused_since)
 
 
-contextual_rag_calls = ContextualRagCalls(CELERY_WORKER_DOCPROCESSING_CONCURRENCY)
+@lru_cache(maxsize=32)
+def contextual_rag_calls(
+    model_configuration_id: int | None,  # noqa: ARG001
+) -> ContextualRagCalls:
+    """Two models work at the same time while a re-index to another model runs.
+    A batch's share of the calls is fixed, so the worker's limit still holds."""
+    return ContextualRagCalls(CELERY_WORKER_DOCPROCESSING_CONCURRENCY)
