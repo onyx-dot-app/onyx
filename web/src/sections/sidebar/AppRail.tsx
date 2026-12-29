@@ -141,16 +141,17 @@ export default function AppRail() {
           {t("appRail.scheduled.label")}
         </SidebarTab>
       )}
-      {peekTab(
-        "library",
-        <SidebarTab
-          icon={SvgFolder}
-          {...tab("library")}
-          selected={activeWindow === "library"}
-        >
-          {t("appRail.library.label")}
-        </SidebarTab>
-      )}
+      {!anonymous &&
+        peekTab(
+          "library",
+          <SidebarTab
+            icon={SvgFolder}
+            {...tab("library")}
+            selected={activeWindow === "library"}
+          >
+            {t("appRail.library.label")}
+          </SidebarTab>
+        )}
       {!anonymous &&
         peekTab(
           "customize",

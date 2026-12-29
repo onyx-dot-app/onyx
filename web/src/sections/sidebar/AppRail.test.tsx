@@ -37,7 +37,7 @@ test.each([
   [false, true],
   [true, false],
 ])(
-  "Customize shows only for a signed-in user (anonymous %s)",
+  "Library and Customize show only for a signed-in user (anonymous %s)",
   (anonymous, shown) => {
     mockAnonymous = anonymous;
     render(
@@ -46,7 +46,8 @@ test.each([
       </SidebarStateProvider>
     );
     expect(screen.getByTestId("AppRail/chat")).toBeInTheDocument();
-    expect(screen.queryByTestId("AppRail/customize") !== null).toBe(shown);
+    for (const name of ["library", "customize"])
+      expect(screen.queryByTestId(`AppRail/${name}`) !== null).toBe(shown);
   }
 );
 
