@@ -10,7 +10,11 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.license import seat_lock_id_for_tenant
-from onyx.auth.invited_users import get_invited_users, write_invited_users
+from onyx.auth.invited_users import (
+    add_invited_users,
+    get_invited_users,
+    remove_user_from_invited_users,
+)
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import User
 from onyx.server.manage import users as manage_users
@@ -22,9 +26,10 @@ from tests.external_dependency_unit.conftest import MakeTestUser
 
 @pytest.fixture(autouse=True)
 def _restore_invites() -> Iterator[None]:
-    invited = get_invited_users()
+    invited = set(get_invited_users())
     yield
-    write_invited_users(invited)
+    for email in set(get_invited_users()) - invited:
+        remove_user_from_invited_users(email)
 
 
 def _another_session_can_take_the_seat_lock() -> bool:
@@ -48,9 +53,9 @@ def test_seat_lock_ends_after_the_invites_are_stored(
     stored_before_email: list[bool] = []
     sent: list[tuple[str, str]] = []
 
-    def write(all_emails: list[str]) -> int:
+    def write(new_emails: list[str]) -> int:
         free_during_write.append(_another_session_can_take_the_seat_lock())
-        return write_invited_users(all_emails)
+        return add_invited_users(new_emails)
 
     def send(email: str, sender: User) -> None:
         free_during_email.append(_another_session_can_take_the_seat_lock())
@@ -60,7 +65,7 @@ def test_seat_lock_ends_after_the_invites_are_stored(
     with (
         patch.object(manage_users, "ENABLE_EMAIL_INVITES", True),
         patch.object(manage_users, "EMAIL_CONFIGURED", True),
-        patch.object(manage_users, "write_invited_users", write),
+        patch.object(manage_users, "add_invited_users", write),
         patch.object(manage_users, "send_user_email_invite", send),
     ):
         response = bulk_invite_users(emails, admin, db_session)
@@ -82,8 +87,8 @@ def test_a_lost_connection_does_not_stop_the_emails(
     with get_session_with_current_tenant() as request_session:
         backend_pid = request_session.scalar(text("SELECT pg_backend_pid()"))
 
-        def write_then_lose_connection(all_emails: list[str]) -> int:
-            stored = write_invited_users(all_emails)
+        def write_then_lose_connection(new_emails: list[str]) -> int:
+            stored = add_invited_users(new_emails)
             db_session.execute(
                 text("SELECT pg_terminate_backend(:pid)"), {"pid": backend_pid}
             )
@@ -92,9 +97,7 @@ def test_a_lost_connection_does_not_stop_the_emails(
         with (
             patch.object(manage_users, "ENABLE_EMAIL_INVITES", True),
             patch.object(manage_users, "EMAIL_CONFIGURED", True),
-            patch.object(
-                manage_users, "write_invited_users", write_then_lose_connection
-            ),
+            patch.object(manage_users, "add_invited_users", write_then_lose_connection),
             patch.object(
                 manage_users,
                 "send_user_email_invite",
