@@ -5,10 +5,10 @@ from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
-from celery import Celery
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from onyx.background.celery.versioned_apps.client import app as client_app
 from onyx.configs.constants import OnyxCeleryTask
 from onyx.db.enums import UserFileStatus
 from onyx.db.models import Persona__UserFile, User, UserFile
@@ -23,7 +23,8 @@ pytestmark = pytest.mark.usefixtures("tenant_context")
 @pytest.fixture
 def send_task(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     sender = MagicMock()
-    monkeypatch.setattr(Celery, "send_task", sender)
+    # The instance, because another test can leave its own attribute on it.
+    monkeypatch.setattr(client_app, "send_task", sender)
     return sender
 
 
