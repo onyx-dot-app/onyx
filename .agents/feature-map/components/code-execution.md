@@ -603,9 +603,10 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
   LibraryCreateLibraryFileTool (SEQUENTIAL)  library_create_library_file, DIRECT in code mode (DELIVERS_FILES)
                                         library.create_library_file; `file` with an
                                         optional `title`, or `files` (exactly one), and
-                                        the card's `description`; a new file is a chat
-                                        file (ArtifactAtPath, root_id NULL), not a Library
-                                        file; returns
+                                        the card's `description`; saves a new file as a chat
+                                        file (ArtifactAtPath, root_id NULL), then
+                                        _keep_in_library moves it to My files when the user
+                                        can use the Library; returns
                                         ArtifactPublished to the model, with each file's
                                         size_bytes and, for a text file, line_count
                                         (models.py:text_line_count), and its call is
