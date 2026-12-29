@@ -1,7 +1,7 @@
 @reference "#reference.css";
 
 /* ============================================================================
-   Stateful — variant x state color matrix
+   Surface, the select-* and sidebar-* variants — variant x state color matrix
 
    Each combination sets:
      - background-color (via @apply)
@@ -15,8 +15,8 @@
    State dimension: `data-interactive-state` = "empty" | "filled" | "selected"
    Variant dimension: `data-interactive-variant` = "select-light" | "select-heavy" | "select-card" | "select-input" | "select-filter" | "sidebar-heavy" | "sidebar-light"
    Prominence dimension: `data-interactive-prominence` = "primary" | "secondary" | "tertiary"
-     Only the select-heavy family, select-card (secondary, empty) and
-     select-filter (secondary, empty or filled) define prominence cells, and
+     Only select-heavy and select-filter (secondary, empty or filled)
+     define prominence cells, and
      only for the at-rest (no interaction) backgrounds; hover, active, selected and disabled cells are shared
      across prominences. Other variants ignore prominence.
 
@@ -29,7 +29,7 @@
 ============================================================================ */
 
 /* Keyboard focus paints the hover state in place of the browser's ring,
-   as on Interactive.Stateless. */
+   as on Surface. */
 .interactive:is(
   [data-interactive-variant="select-heavy"],
   [data-interactive-variant="select-light"],
@@ -176,9 +176,6 @@
   @apply bg-transparent;
   --interactive-foreground: var(--text-04);
   --interactive-foreground-icon: var(--text-03);
-}
-.interactive[data-interactive-variant="select-card"][data-interactive-prominence="secondary"][data-interactive-state="empty"] {
-  @apply bg-background-tint-01;
 }
 .interactive[data-interactive-variant="select-card"][data-interactive-state="empty"]:hover:not(
   [data-disabled],

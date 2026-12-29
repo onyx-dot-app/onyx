@@ -9,8 +9,13 @@ import { isFilePending } from "@/lib/projects/utils";
 import { isImageFile } from "@/lib/utils";
 import { cn } from "@opal/utils";
 import { SvgFileText, SvgX } from "@opal/icons";
-import { Interactive, Hoverable } from "@opal/core";
-import { AttachmentItemButton, Button, ProgressRing } from "@opal/components";
+import { Container } from "@opal/core";
+import {
+  AttachmentItemButton,
+  Button,
+  ProgressRing,
+  Hoverable,
+} from "@opal/components";
 import { Section } from "@opal/layouts";
 import { useUploadProgress } from "@/lib/projects/hooks";
 
@@ -227,7 +232,7 @@ export function FileCard({
       onRemove={removeFile && removable ? () => removeFile(file.id) : undefined}
     >
       <div className="min-w-0 max-w-48">
-        <Interactive.Container border size="fit" width="full">
+        <Container border="solid" size="fit" width="full">
           <AttachmentItemButton
             // A card that cannot open its file is not a control.
             onClick={
@@ -237,7 +242,7 @@ export function FileCard({
             title={file.name}
             description={description}
           />
-        </Interactive.Container>
+        </Container>
       </div>
     </Removable>
   );

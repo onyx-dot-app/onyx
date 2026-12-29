@@ -1,4 +1,4 @@
-# Interactive
+# Interactive surfaces
 
 The foundational layer for all clickable surfaces in the design system. Defines hover, active, disabled, and interaction-override state styling in a single place. Higher-level components (Button, SelectButton, etc.) compose on top of it.
 
@@ -6,10 +6,8 @@ The foundational layer for all clickable surfaces in the design system. Defines 
 
 | Sub-component           | Role                                                                                | Docs                            |
 | ----------------------- | ----------------------------------------------------------------------------------- | ------------------------------- |
-| `Interactive.Stateless` | Stateless surfaces (buttons, links, cards). Variant × prominence color matrix.      | [README](./stateless/README.md) |
-| `Interactive.Stateful`  | Stateful surfaces (toggles, sidebar items). Variant × state color matrix.           | [README](./stateful/README.md)  |
-| `Interactive.Container` | Structural box with height, rounding, padding, and optional border. Shared by both. | [README](./container/README.md) |
-| `Interactive.Foldable`  | Zero-width collapsible wrapper with CSS grid animation.                             | [README](./foldable/README.md)  |
+| `Surface`               | The coloured surface: variant, prominence and state. Imported as `Surface`.         | [README](./surface/README.md)   |
+| `Container` | Structural box with height, rounding, padding, and optional border. Used inside a `Surface`. | [README](./container/README.md) |
 
 ## Foreground colour system
 
@@ -27,11 +25,11 @@ Both are registered via `@property` as `<color>` in `shared.css`, enabling the b
 
 ## Interaction override
 
-Both `Stateless` and `Stateful` support `interaction?: "rest" | "hover" | "active"` for JS-controlled visual state overrides via `data-interaction`.
+`Surface` supports `interaction?: "rest" | "hover" | "active"` for JS-controlled visual state overrides via `data-interaction`.
 
 ## Colour tables
 
-### Stateless: Default
+### Surface: Default
 
 **Background**
 
@@ -51,7 +49,7 @@ Both `Stateless` and `Stateful` support `interaction?: "rest" | "hover" | "activ
 | **Active**   | `text-inverted-05` | `text-05` | `text-05` | `text-05` |
 | **Disabled** | `text-inverted-04` | `text-01` | `text-01` | `text-01` |
 
-### Stateless: Action
+### Surface: Action
 
 **Background**
 
@@ -71,7 +69,7 @@ Both `Stateless` and `Stateful` support `interaction?: "rest" | "hover" | "activ
 | **Active**   | `text-light-05` | `action-text-link-05` | `action-text-link-05` | `action-selection-06` |
 | **Disabled** | `text-01`       | `action-selection-03` | `action-selection-03` | `action-selection-03` |
 
-### Stateless: Danger
+### Surface: Danger
 
 **Background**
 
@@ -91,7 +89,7 @@ Both `Stateless` and `Stateful` support `interaction?: "rest" | "hover" | "activ
 | **Active**   | `text-light-05` | `action-text-danger-05` | `action-text-danger-05` | `action-danger-06`      |
 | **Disabled** | `text-01`       | `action-danger-03`      | `action-danger-03`      | `action-danger-03`      |
 
-### Stateful: Select-Heavy / Select-Light
+### Surface: Select-Heavy / Select-Light
 
 **Background (empty/filled)**
 
@@ -129,7 +127,7 @@ Both `Stateless` and `Stateful` support `interaction?: "rest" | "hover" | "activ
 | **Active**   | `action-selection-05` | `action-selection-05` |
 | **Disabled** | `action-selection-03` | `action-selection-03` |
 
-### Stateful: Sidebar
+### Surface: Sidebar
 
 **Background**
 

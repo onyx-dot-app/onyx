@@ -1,6 +1,6 @@
-# Animations (Hoverable)
+# Hoverable
 
-**Import:** `import { Hoverable } from "@opal/core";`
+**Import:** `import { Hoverable } from "@opal/components";`
 
 Provides coordinated hover-state animations across a group of elements. A `Hoverable.Root` tracks hover state and broadcasts it to `Hoverable.Item` descendants via a per-group React context.
 
@@ -36,7 +36,7 @@ Provides coordinated hover-state animations across a group of elements. A `Hover
 ## Usage
 
 ```tsx
-import { Hoverable } from "@opal/core";
+import { Hoverable } from "@opal/components";
 
 <Hoverable.Root group="card">
   <div>

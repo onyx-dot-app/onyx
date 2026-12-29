@@ -65,6 +65,7 @@ function StackedPanelToggle({ open, onOpenChange }: StackedPanelToggleProps) {
       className={BESIDE.hiddenBeside}
     >
       <SelectButton
+        variant="select-heavy"
         icon={SvgPanelRight}
         size="md"
         state={open ? "selected" : "empty"}

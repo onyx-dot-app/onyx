@@ -1,10 +1,9 @@
 import type { FunctionComponent } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Text } from "@opal/components";
+import { Button, Text, Hoverable } from "@opal/components";
 import { cn, clickOnKeyDown } from "@opal/utils";
 import { SvgMaximize2, SvgTextLines, SvgX } from "@opal/icons";
 import type { IconProps } from "@opal/types";
-import { Hoverable } from "@opal/core";
 import { noProp } from "@/lib/utils";
 
 export type FileTileState = "default" | "processing" | "disabled";

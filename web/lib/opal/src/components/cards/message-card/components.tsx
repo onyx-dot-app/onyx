@@ -13,7 +13,7 @@ import type {
 import { spacingToRem } from "@opal/shared";
 import { ContentAction } from "@opal/layouts";
 import { Card } from "@opal/components/cards/card/components";
-import { Fold } from "@opal/components/fold/components";
+import { Fold } from "@opal/components/animations/fold/components";
 import { Button, Divider } from "@opal/components";
 import {
   SvgAlertCircle,

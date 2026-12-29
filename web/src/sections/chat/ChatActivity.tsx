@@ -11,8 +11,8 @@ import {
   type DropdownMenuItem,
   type DropdownMenuRow,
   type DropdownRowState,
+  Hoverable,
 } from "@opal/components";
-import { Hoverable } from "@opal/core";
 import { cn } from "@opal/utils";
 import {
   SvgAlertCircle,

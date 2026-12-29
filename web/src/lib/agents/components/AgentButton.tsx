@@ -5,14 +5,13 @@ import { useTranslations } from "next-intl";
 import { MinimalAgent } from "@/lib/agents/types";
 import { usePinnedAgents, useActiveAgent } from "@/lib/agents/hooks";
 import { noProp } from "@/lib/utils";
-import { SidebarTab, Button } from "@opal/components";
+import { SidebarTab, Button, Hoverable } from "@opal/components";
 import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import useOnMount from "@/hooks/useOnMount";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 import { SvgX } from "@opal/icons";
-import { Hoverable } from "@opal/core";
 import { useAppPosition } from "@/lib/navigation/hooks";
 interface SortableItemProps {
   id: number;

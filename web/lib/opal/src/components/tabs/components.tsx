@@ -17,7 +17,7 @@ import SvgChevronLeft from "@opal/icons/chevron-left";
 import SvgChevronRight from "@opal/icons/chevron-right";
 import { Tooltip, Button, type TooltipSide } from "@opal/components";
 import { Content } from "@opal/layouts";
-import { Interactive } from "@opal/core";
+import { Surface } from "@opal/core";
 import { IconLoader } from "@opal/loaders/icon-loader/components";
 import {
   TabsContext,
@@ -429,11 +429,11 @@ function TabsTrigger({
     </>
   );
 
-  // An Interactive surface: hover, pressed and disabled text colours come
+  // A `Surface`: hover, pressed and disabled text colours come
   // from the default tertiary styles (styles.css drops their backgrounds).
   // The selected tab holds the hover state.
   const trigger = (
-    <Interactive.Stateless
+    <Surface
       variant="default"
       prominence="tertiary"
       type="button"
@@ -471,7 +471,7 @@ function TabsTrigger({
           inner
         )}
       </TabsPrimitive.Trigger>
-    </Interactive.Stateless>
+    </Surface>
   );
 
   // Disabled buttons don't emit pointer events so tooltips won't fire.

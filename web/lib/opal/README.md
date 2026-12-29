@@ -86,7 +86,7 @@ function MyComponent() {
 | ------------------------------- | ---------------------------------------------------- |
 | `@onyx-ai/opal/components`      | Buttons, Text, Tag, Tooltip, Popover, Table, etc.    |
 | `@onyx-ai/opal/layouts`         | Content, ContentAction, IllustrationContent, Section |
-| `@onyx-ai/opal/core`            | Interactive primitives, Hoverable, Disabled          |
+| `@onyx-ai/opal/core`            | Surface, Container, Border, Disabled                 |
 | `@onyx-ai/opal/icons`           | SVG icon components                                  |
 | `@onyx-ai/opal/illustrations`   | Larger SVG illustrations                             |
 | `@onyx-ai/opal/types`           | Shared types (`RichStr`, `IconProps`, etc.)          |
@@ -99,7 +99,7 @@ function MyComponent() {
 ```
 web/lib/opal/
 ├── src/
-│   ├── core/             # Low-level primitives (Interactive, Hoverable, Disabled)
+│   ├── core/             # Low-level primitives (Surface, Container, Border, Disabled)
 │   ├── components/       # High-level components (Button, Popover, Tooltip, Table, ...)
 │   ├── layouts/          # Layout primitives (Content, ContentAction, Section, ...)
 │   ├── icons/            # SVG icon components

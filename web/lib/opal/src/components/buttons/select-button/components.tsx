@@ -1,7 +1,7 @@
 "use client";
 
 import "@opal/components/buttons/select-button/styles.css";
-import { Interactive, type InteractiveStatefulProps } from "@opal/core";
+import { Surface, Container, type SurfaceSelectProps } from "@opal/core";
 import type {
   ContainerSizeVariants,
   IconFunctionComponent,
@@ -76,7 +76,7 @@ type SelectButtonTrailingProps =
       onClear?: () => void;
     };
 
-type SelectButtonProps = InteractiveStatefulProps &
+type SelectButtonProps = SurfaceSelectProps &
   SelectButtonContentProps &
   SelectButtonTrailingProps & {
     /**
@@ -166,14 +166,14 @@ function SelectButton({
   const isBetween = justifyContent === "between";
 
   const button = (
-    <Interactive.Stateful
+    <Surface
       // The type tells the surface that it has an action with no handler.
       type={type}
       disabled={disabled}
       interaction={resolvedInteraction}
       {...statefulProps}
     >
-      <Interactive.Container
+      <Container
         type={type}
         size={size}
         rounding={roundingOverride ?? (isLarge ? 3 : size === "2xs" ? 1 : 2)}
@@ -197,7 +197,7 @@ function SelectButton({
           <div
             className={cn(
               "opal-select-content",
-              foldable !== undefined && "interactive-foldable-host"
+              foldable !== undefined && "opal-select-fold-host"
             )}
             // The fold stays in the tree while `foldable` is false, so a
             // change of `foldable` animates.
@@ -206,10 +206,14 @@ function SelectButton({
             {foldable !== undefined ? (
               <>
                 {iconWrapper(Icon, size, false)}
-                <Interactive.Foldable>
-                  {labelEl}
-                  {trailingEl}
-                </Interactive.Foldable>
+                {/* Zero width at rest. The stylesheet opens it while the
+                    surface has the pointer or the focus. */}
+                <div className="opal-select-fold">
+                  <div className="opal-select-fold-inner">
+                    {labelEl}
+                    {trailingEl}
+                  </div>
+                </div>
               </>
             ) : (
               <>
@@ -220,8 +224,8 @@ function SelectButton({
             )}
           </div>
         )}
-      </Interactive.Container>
-    </Interactive.Stateful>
+      </Container>
+    </Surface>
   );
 
   const withClear = onClear ? (

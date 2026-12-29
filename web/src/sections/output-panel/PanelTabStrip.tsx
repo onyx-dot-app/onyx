@@ -34,8 +34,8 @@ import {
   Dropdown,
   TextButton,
   type DropdownMenuItem,
+  Hoverable,
 } from "@opal/components";
-import { Hoverable } from "@opal/core";
 import { Section } from "@opal/layouts";
 import { SvgPlus, SvgX } from "@opal/icons";
 import type { IconFunctionComponent, RichNodes } from "@opal/types";

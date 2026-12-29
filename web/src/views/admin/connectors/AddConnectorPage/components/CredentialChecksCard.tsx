@@ -27,6 +27,7 @@ import {
   SelectCard,
   Badge,
   Text,
+  Hoverable,
 } from "@opal/components";
 import {
   SvgAlertCircle,
@@ -47,7 +48,6 @@ import {
   noProp,
   smoothScrollToCenter,
 } from "@opal/utils";
-import { Hoverable } from "@opal/core";
 import type {
   CapabilityCheckResult,
   CapabilityCheckStatus,

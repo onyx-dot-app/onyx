@@ -10,8 +10,8 @@ import {
   SelectCard,
   Text,
   useCreateModal,
+  Hoverable,
 } from "@opal/components";
-import { Hoverable } from "@opal/core";
 import { useSearchableGrid } from "@opal/hooks";
 import { GridSearchInput, SearchableListBody } from "@/lib/common/components";
 import StrandedUsersCard from "@/sections/sso/StrandedUsersCard";

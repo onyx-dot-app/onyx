@@ -1,6 +1,6 @@
 "use client";
 
-import "@opal/components/fold/styles.css";
+import "@opal/components/animations/fold/styles.css";
 import React, {
   createContext,
   useContext,

@@ -2,14 +2,14 @@
 
 **Import:** `import { SidebarTab, type SidebarTabProps } from "@opal/components";`
 
-A sidebar navigation tab built on `Interactive.Stateful` > `Interactive.Container`. Designed for admin and app sidebars.
+A sidebar navigation tab built on `Surface` > `Container`. Designed for admin and app sidebars.
 
 ## Architecture
 
 ```
 div.opal-sidebar-tab      <- folded styling hook (see styles.css)
-  └─ Interactive.Stateful        <- variant (sidebar-heavy | sidebar-light), state, disabled
-       └─ Interactive.Container  <- rounding, height, width
+  └─ Surface        <- variant (sidebar-heavy | sidebar-light), state, disabled
+       └─ Container  <- rounding, height, width
             ├─ NavLink | button? (absolute overlay — the click target; also the tooltip trigger)
             ├─ rightChildren?    (absolute, above the overlay for inline actions)
             └─ content row       (icon + title + truncation spacer; see styles.css)

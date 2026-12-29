@@ -2,7 +2,8 @@
 
 import "@opal/components/code-panel/styles.css";
 import { createContext, useContext, useLayoutEffect, useRef } from "react";
-import { Hoverable, Interactive } from "@opal/core";
+import { Surface, Container } from "@opal/core";
+import { Hoverable } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { Text } from "@opal/components/text/components";
 import { CopyButton } from "@opal/components/buttons/copy-button/components";
@@ -427,13 +428,13 @@ function CodePanelFold({
 }: CodePanelFoldProps) {
   return (
     <Tooltip tooltip={tooltip} side="top">
-      <Interactive.Stateless
+      <Surface
         type="button"
         variant="default"
         prominence="tertiary"
         onClick={onClick}
       >
-        <Interactive.Container
+        <Container
           type="button"
           size="md"
           width="full"
@@ -461,8 +462,8 @@ function CodePanelFold({
               </ButtonLabel>
             </span>
           </Section>
-        </Interactive.Container>
-      </Interactive.Stateless>
+        </Container>
+      </Surface>
     </Tooltip>
   );
 }
