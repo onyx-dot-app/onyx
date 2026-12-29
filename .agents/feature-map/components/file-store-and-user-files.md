@@ -82,7 +82,7 @@ process_user_file_impl                      user_file_processing/tasks.py
   _load_user_file_documents                 LocalFileConnector; document id = str(UserFile.id)
   incognito or DISABLE_VECTOR_DB -> _process_user_file_without_vector_db (plaintext, no chunks)
   else -> _process_user_file_with_indexing  run_indexing_pipeline + UserFileIndexingAdapter
-  -> COMPLETED, or FAILED on error
+  -> COMPLETED, FAILED, or still PROCESSING for a later pickup when the error can pass
 link, unlink, share change -> needs_project_sync / needs_persona_sync
   project_sync_user_file_impl               rewrites project_ids, persona_ids and ACL on chunks
 DELETE /user/projects/file/{id} -> DELETING -> delete_user_file_impl
@@ -144,12 +144,20 @@ no notification; the primary pass does them ([[indexing-pipeline]]).
 worker is free after one lease. A worker that was frozen for longer can run
 next to its successor. `UserFile.processing_attempts` numbers the pickups: an
 older pickup does not start its index write and does not mark the file `FAILED`
-(`UserFilePickupSupersededSkip`, `db/user_file.py:mark_user_file_failed`). A
+(`UserFilePickupSupersededSkip`, `db/user_file.py:end_user_file_pickup`). A
 write that already runs checks the document write lock before each group of chunks
 (`indexing/document_write_lock.py:confirm_document_write_locks`,
 in the OpenSearch `index` call; only the user-file adapter asks for it) and before its commit. A user-file worker that lost that lock leaves the file's status
 alone and sets `needs_project_sync`, because its chunks may carry older
 project and access metadata than those of the successor.
+
+**Failed pickups.** `background/celery/tasks/user_file_processing/transient_errors.py:is_transient_error`
+tells an outage of the index, the embedder, Postgres, Redis or the file store
+from a final error such as a broken file or a refused key. After an outage the
+file stays `PROCESSING`, and the key that marks a queued task holds the beat
+back for 1 minute, then for 5 minutes. The last pickup makes the file `FAILED`.
+A final error does that at once. Without workers (`DISABLE_VECTOR_DB`) each
+error is final: the drain loop knows no wait, and would use up the pickups at once.
 
 **Generated files.** The image tool (through
 `file_store/utils.py:save_files`) saves blobs with

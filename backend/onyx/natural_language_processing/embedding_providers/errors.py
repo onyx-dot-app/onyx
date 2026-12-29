@@ -1,6 +1,9 @@
 import httpx
 from cohere.core.api_error import ApiError
+from voyageai.error import APIConnectionError as VoyageConnectionError
 from voyageai.error import RateLimitError as VoyageRateLimitError
+from voyageai.error import Timeout as VoyageTimeout
+from voyageai.error import VoyageError
 
 from onyx.natural_language_processing.exceptions import ModelServerRateLimitError
 
@@ -26,3 +29,35 @@ def is_rate_limit_error(error: BaseException) -> bool:
     if isinstance(error, genai_errors.APIError):
         return error.code == 429
     return False
+
+
+def provider_error_status(error: BaseException) -> int | None:
+    """The HTTP status that a provider answered with, if the error reports one."""
+    import openai
+    from google.genai import errors as genai_errors
+
+    if isinstance(error, (httpx.HTTPStatusError, openai.APIStatusError)):
+        return error.response.status_code
+    if isinstance(error, ApiError):
+        return error.status_code
+    if isinstance(error, genai_errors.APIError):
+        return error.code
+    if isinstance(error, VoyageError):
+        return error.http_status
+    return None
+
+
+def is_provider_connection_error(error: BaseException) -> bool:
+    """Whether a provider gave no answer. OpenAI errors have the httpx error as
+    their cause."""
+    return isinstance(
+        error,
+        (
+            httpx.TimeoutException,
+            httpx.NetworkError,
+            httpx.ProxyError,
+            httpx.RemoteProtocolError,
+            VoyageConnectionError,
+            VoyageTimeout,
+        ),
+    )
