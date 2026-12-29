@@ -1,7 +1,14 @@
 import fs from "fs";
 import path from "path";
 import { expect, test } from "@tests/e2e/fixtures/base";
+import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { LibraryPage } from "@tests/e2e/pages/LibraryPage";
+import { sendMessage } from "@tests/e2e/utils/chatActions";
+import {
+  buildMockPublishFilesStream,
+  mockChatEndpoint,
+  resetTurnCounter,
+} from "@tests/e2e/utils/chatMock";
 import { TEST_ADMIN2_CREDENTIALS } from "@tests/e2e/constants";
 import { apiLogin } from "@tests/e2e/utils/auth";
 import {
@@ -343,6 +350,72 @@ test.describe("Library", () => {
     } finally {
       await context.close();
     }
+  });
+
+  test("@exclusive a chat card shows a published file's new name and folder", async ({
+    page,
+  }) => {
+    const chatPage = new ChatPage(page);
+    const stamp = Date.now();
+    const folderName = `E2E chat card ${stamp}`;
+    const oldName = `e2e-draft-${stamp}.txt`;
+    const newName = `e2e-final-${stamp}.txt`;
+    const rootId = await getMyFilesRootId(page.request);
+    createdFolderId = await createLibraryFolder(
+      page.request,
+      rootId,
+      folderName
+    );
+    const fileId = await uploadLibraryTextFile(page.request, rootId, oldName);
+    createdFileIds.push(fileId);
+    const published = await page.request.get(`/api/library/files/${fileId}`);
+    const view: { file_id: string } = await published.json();
+
+    resetTurnCounter();
+    await chatPage.goto();
+    await mockChatEndpoint(
+      page,
+      buildMockPublishFilesStream(
+        [
+          {
+            fileId: view.file_id,
+            name: oldName,
+            title: null,
+            path: `/home/onyx/${oldName}`,
+            displayPath: oldName,
+            size: 32,
+            mimeType: "text/plain",
+            artifactId: fileId,
+            version: 1,
+          },
+        ],
+        "The draft is ready."
+      )
+    );
+    await sendMessage(page, "Write the draft");
+    await chatPage.expectLibraryFileCard(oldName, "My files", fileId);
+
+    // Rename and move the file after the chat published it. The card reads
+    // the file again when the window gets focus.
+    const renamed = await page.request.patch(`/api/library/files/${fileId}`, {
+      data: { name: newName },
+    });
+    expect(renamed.ok(), await renamed.text()).toBeTruthy();
+    const moved = await page.request.post("/api/library/move", {
+      data: {
+        items: [{ kind: "file", id: fileId }],
+        target_folder_id: createdFolderId,
+      },
+    });
+    expect(moved.ok(), await moved.text()).toBeTruthy();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+
+    await chatPage.expectLibraryFileCard(
+      newName,
+      `My files › ${folderName}`,
+      fileId
+    );
+    await expect(chatPage.libraryFileCard(oldName)).toHaveCount(0);
   });
 
   test("@exclusive a phone keeps the breadcrumb on one line", async ({
