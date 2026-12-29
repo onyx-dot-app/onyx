@@ -672,9 +672,11 @@ counts the omitted skills; if not even that line fits, there is no catalog. `too
 is the one builder of the catalog (`SkillsCatalog`: its text, its skills
 and the integrations that they need and the user cannot use now). A pick is structured input,
 as in Codex's mentions: a mention (`chat/mention_models.py`) is a
-discriminated union on `type` with two kinds: a skill (`SkillMention`,
-`{type: "skill", name}`) and an integration of the agent
-(`IntegrationMention`, `{type: "integration", integration_id}`). The request
+discriminated union on `type`: a skill (`SkillMention`,
+`{type: "skill", name}`), an integration of the agent
+(`IntegrationMention`, `{type: "integration", integration_id}`), a Library file
+(`{type: "library_file", artifact_id, name}`) or a Library folder
+(`{type: "library_folder", folder_id, name}`). The request
 rejects a kind it does not know. The client sends the
 mentions in `SendMessageRequest.mentions`, or in
 `PendingChatMessageRequest.mentions`, which `ChatInput.mentions` keeps for
@@ -748,7 +750,10 @@ the chips of a sent question place each recorded mention on the first
 without an index, restore by that rule too. Placement also takes `@name`,
 because messages sent before the `/` trigger hold their mentions that way;
 the composer writes only `/name`. A mention is identified by
-`lib/chat/mentions.ts:mentionKey`: a skill by name, an integration by id; an
+`lib/chat/mentions.ts:mentionKey`: a skill by name, an integration by id, a
+Library file or folder by its id. A Library mention has no tile and no place in
+the text (`placeMentions` skips it): the composer shows it as an attachment chip
+(`lib/library/attachmentHooks.ts:useLibraryAttachments`). An
 integration's `/name` is its display name and can hold spaces. The `/` menu
 (`lib/skills/picker.ts:PickerSections`) lists the skills, then the agent's
 connected integrations (`useAgentChatIntegrations`), each matched by a word

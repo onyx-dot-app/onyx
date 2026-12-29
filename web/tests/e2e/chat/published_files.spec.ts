@@ -284,9 +284,6 @@ test.describe("Published files", () => {
     await chatPage.expectChatOnlyFileCard("Q3 report");
 
     await chatPage.saveFileToLibrary("Q3 report", file.name, artifactId);
-    await expect(
-      page.getByText(`Saved ${file.name} to the Library`)
-    ).toBeVisible();
   });
 
   test("a reply shows five cards, and a button shows all its files in the panel", async ({

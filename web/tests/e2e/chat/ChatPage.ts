@@ -282,6 +282,9 @@ export class ChatPage {
     await this.publishedFileCard(title, index)
       .getByRole("button", { name: "Save to Library" })
       .click();
+    await expect(
+      this.page.getByText(`Saved ${fileName} to the Library`)
+    ).toBeVisible();
     const card = this.libraryFileCard(fileName, index);
     await expect(card).toContainText(fileName);
     await expect(

@@ -69,7 +69,6 @@ import { Disabled } from "@opal/core";
 import { useUser } from "@/providers/UserProvider";
 import { useSettings } from "@/lib/settings/hooks";
 import { useProjectsContext } from "@/lib/projects/providers";
-import { useActiveProject, useProjects } from "@/lib/projects/hooks";
 import { FileCard } from "@/sections/cards/FileCard";
 import { LibraryAttachmentChip } from "@/sections/library/LibraryChatItems";
 import { useLibraryAttachments } from "@/lib/library/attachmentHooks";
