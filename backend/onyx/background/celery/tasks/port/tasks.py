@@ -55,7 +55,6 @@ from onyx.db.document import (
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     ConnectorCredentialPairStatus,
-    IndexModelStatus,
     PortAttemptStatus,
     SwitchoverType,
 )
@@ -644,7 +643,7 @@ def start_next_user_file_port(
         # An INSTANT change is already live, so nothing waits for the swap check.
         if (
             secondary is None
-            or secondary.status != IndexModelStatus.FUTURE
+            or secondary.id != search_settings_id
             or has_active_port_attempts(db_session, search_settings_id)
         ):
             return
@@ -964,7 +963,9 @@ def _schedule_scope_attempts(
             )
             continue
         if attempt is None:
-            # A finished unit started this one or took the last slot.
+            # A finished unit started this one or took the last slot. The count of
+            # this tick is old, so do not try each member that is left.
+            active_attempts = cap
             at_cap += 1
             continue
         if not _enqueue_or_fail_port_attempt(

@@ -6,12 +6,15 @@ and that every other end leaves the work to the tick. PortCopier is mocked.
 """
 
 from collections.abc import Generator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, wait
+from contextvars import copy_context
 from threading import Barrier
 from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import DataError
 from sqlalchemy.orm import Session
 
 from onyx.background.celery.tasks.port import tasks as port_task
@@ -24,6 +27,7 @@ from onyx.configs.constants import (
     OnyxCeleryQueues,
     OnyxCeleryTask,
 )
+from onyx.db import port_attempt as port_attempt_db
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     IndexModelStatus,
@@ -33,11 +37,15 @@ from onyx.db.enums import (
 )
 from onyx.db.models import PortAttempt, SearchSettings, User, UserFile
 from onyx.db.port_attempt import (
+    cancel_active_port_attempts,
     create_port_attempt,
+    create_port_attempt_below_cap,
     get_port_attempts_for_future,
+    has_active_port_attempts,
     mark_port_in_progress,
     mark_port_terminal,
 )
+from onyx.db.search_settings import get_current_search_settings
 from onyx.db.user_file import fetch_port_scope_user_ids
 from shared_configs.contextvars import (
     CURRENT_TENANT_ID_CONTEXTVAR,
@@ -60,10 +68,14 @@ def future_id(
     settings_id = future.id
     try:
         # The connector scope is not under test.
-        with patch.object(
-            port_task,
-            "fetch_indexable_standard_connector_credential_pair_ids",
-            lambda *_, **__: [],
+        with (
+            patch.object(
+                port_task,
+                "fetch_indexable_standard_connector_credential_pair_ids",
+                lambda *_, **__: [],
+            ),
+            # The tests count units, so they do not follow the environment.
+            patch.object(port_task, "MAX_CONCURRENT_USER_FILE_PORT_ATTEMPTS", 1),
         ):
             yield settings_id
     finally:
@@ -261,40 +273,74 @@ def test_live_instant_change_continues_without_a_swap_check(
     db_session: Session, future_id: int, user_ids: list[UUID]
 ) -> None:
     """After an INSTANT swap the target is the PRESENT that still has a source."""
-    present_id = port_task.get_current_search_settings(db_session).id
+    old_present = get_current_search_settings(db_session)
     future = db_session.get(SearchSettings, future_id)
     assert future is not None
+    old_present.status = IndexModelStatus.PAST
+    db_session.flush()
     future.switchover_type = SwitchoverType.INSTANT
-    future.status = IndexModelStatus.PAST
-    future.port_backfill_source_id = present_id
+    future.status = IndexModelStatus.PRESENT
+    future.port_backfill_source_id = old_present.id
     db_session.commit()
-    current = create_port_attempt(
-        db_session, None, future_id, port_user_id=user_ids[0]
-    ).id
     sent: list[str] = []
-    with (
-        patch.object(
-            port_task,
-            "get_current_search_settings",
-            lambda db, *_, **__: db.get(SearchSettings, future_id),
-        ),
-        patch.object(port_task, "get_secondary_search_settings", lambda *_, **__: None),
-        patch.object(
-            port_task,
-            "_resolve_port_settings",
-            lambda db, *_: (
-                db.get(SearchSettings, present_id),
-                db.get(SearchSettings, future_id),
-            ),
-        ),
-    ):
+    try:
+        current = create_port_attempt(
+            db_session, None, future_id, port_user_id=user_ids[0]
+        ).id
         for _ in range(_NUM_USERS):
             celery_app = MagicMock()
             _run_unit(current, celery_app)
             sent += _sent(celery_app)
             current = _attempts(db_session, future_id, user_ids)[-1].id
+    finally:
+        db_session.rollback()
+        future.status = IndexModelStatus.PAST
+        future.port_backfill_source_id = None
+        db_session.flush()
+        old_present.status = IndexModelStatus.PRESENT
+        db_session.commit()
 
     assert sent == [OnyxCeleryTask.RUN_USER_FILE_PORT_ATTEMPT] * (_NUM_USERS - 1)
+
+
+def test_a_cancel_during_the_start_of_a_unit_leaves_no_active_attempt(
+    db_session: Session, future_id: int, user_ids: list[UUID]
+) -> None:
+    """A row that no task runs would block the cleanup of the canceled index."""
+    finished = create_port_attempt(
+        db_session, None, future_id, port_user_id=user_ids[0]
+    ).id
+    mark_port_terminal(db_session, finished, PortAttemptStatus.SUCCESS)
+    real_max_id = port_task.get_max_user_file_id_for_user
+
+    with ThreadPoolExecutor(1) as pool:
+        canceled: list[Future[object]] = []
+
+        def _cancel() -> int:
+            with get_session_with_current_tenant() as other_session:
+                settings = other_session.get(SearchSettings, future_id)
+                assert settings is not None
+                settings.status = IndexModelStatus.PAST
+                other_session.commit()
+                return cancel_active_port_attempts(other_session, future_id)
+
+        def _cancel_meanwhile(session: Session, user_id: UUID) -> str | None:
+            # The chain has read the target and holds the lock, so the cancel waits.
+            context = copy_context()
+            canceled.append(pool.submit(lambda: context.run(_cancel)))
+            wait(canceled, timeout=1)
+            return real_max_id(session, user_id)
+
+        with patch.object(
+            port_task, "get_max_user_file_id_for_user", _cancel_meanwhile
+        ):
+            port_task.start_next_user_file_port(
+                MagicMock(), finished, get_current_tenant_id()
+            )
+        canceled[0].result(timeout=30)
+
+    db_session.rollback()
+    assert not has_active_port_attempts(db_session, future_id)
 
 
 def test_paused_tenant_does_not_continue(
@@ -369,3 +415,42 @@ def test_tick_with_an_old_count_does_not_exceed_the_cap(
 
     celery_app.send_task.assert_not_called()
     assert len(_attempts(db_session, future_id, user_ids)) == 1
+
+
+def test_a_refused_tick_does_not_try_the_other_users(
+    db_session: Session, future_id: int, user_ids: list[UUID]
+) -> None:
+    """With thousands of users, a try for each one takes a lock for each one."""
+    refused = MagicMock(return_value=None)
+    with patch.object(port_task, "create_port_attempt_below_cap", refused):
+        celery_app = _tick()
+
+    refused.assert_called_once()
+    celery_app.send_task.assert_not_called()
+    assert _attempts(db_session, future_id, user_ids) == []
+
+
+def test_a_failed_start_leaves_a_usable_session(
+    db_session: Session, future_id: int, user_ids: list[UUID]
+) -> None:
+    """The tick goes on with the same session after a unit that it could not start."""
+
+    def _abort_transaction(session: Session, *_: object, **__: object) -> int:
+        session.execute(text("SELECT 1 / 0"))
+        return 0
+
+    with (
+        patch.object(port_attempt_db, "count_active_port_attempts", _abort_transaction),
+        pytest.raises(DataError),
+    ):
+        create_port_attempt_below_cap(
+            db_session,
+            None,
+            future_id,
+            port_user_id=user_ids[0],
+            previous_attempt_id=None,
+            resume_from_doc_id=None,
+            up_to_doc_id=None,
+            cap=1,
+        )
+    assert db_session.scalar(text("SELECT 1")) == 1
