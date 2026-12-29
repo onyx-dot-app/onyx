@@ -83,6 +83,7 @@ from onyx.llm.model_capabilities import (
     model_is_reasoning_model,
 )
 from onyx.llm.model_catalog import (
+    SUPPLEMENT_FILE,
     model_supports_chat,
     model_supports_decisions,
     model_supports_stt,
@@ -595,17 +596,32 @@ def fetch_catalog_capabilities(
     return results
 
 
-def _wait_for_catalog_limits() -> None:
-    """The admin forms send back the context limits that they got, and a save
-    keeps a limit that differs from the catalog as an override. So the forms
-    and the save must not read an old copy of the catalog.
+# The admin forms send back the context limits that they got, and a save keeps a
+# limit that differs from the catalog as an override. So the forms and the save
+# must not read an old copy of the catalog. Declare these dependencies after the
+# permission check and before the session of the route: in multi-tenant mode a
+# session holds a connection from its start.
 
-    Declare this dependency after the permission check and before the session
-    of the route: in multi-tenant mode a session holds a connection from its
-    start."""
+
+def _wait_for_saved_provider_limits() -> None:
     with get_session_with_current_tenant() as db_session:
-        saved_types = fetch_llm_provider_types(db_session)
-    wait_for_remote_refresh({*WELL_KNOWN_PROVIDER_NAMES, *saved_types})
+        provider_types = fetch_llm_provider_types(db_session)
+    # resolve_serving_provider: Claude on Azure uses the anthropic catalog.
+    wait_for_remote_refresh({*provider_types, LlmProviderNames.ANTHROPIC})
+
+
+def _wait_for_upsert_data(
+    llm_provider_upsert_request: LLMProviderUpsertRequest,
+) -> None:
+    files = {llm_provider_upsert_request.provider, LlmProviderNames.ANTHROPIC}
+    if (
+        llm_provider_upsert_request.is_auto_mode
+        and not llm_provider_upsert_request.model_configurations
+    ):
+        # _initial_auto_update_models reads these too.
+        wait_for_remote_model_data({*files, SUPPLEMENT_FILE})
+    else:
+        wait_for_remote_refresh(files)
 
 
 @admin_router.get("/built-in/options")
@@ -927,7 +943,7 @@ def list_llm_providers(
         "every model",
     ),
     _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
-    _catalog: None = Depends(_wait_for_catalog_limits),
+    _catalog: None = Depends(_wait_for_saved_provider_limits),
     db_session: Session = Depends(get_session),
 ) -> LLMProviderResponse[LLMProviderView]:
     start_time = datetime.now(timezone.utc)
@@ -1037,7 +1053,7 @@ def get_llm_provider(
     provider_id: int,
     include_image_gen: bool = Query(False),
     _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
-    _catalog: None = Depends(_wait_for_catalog_limits),
+    _catalog: None = Depends(_wait_for_saved_provider_limits),
     db_session: Session = Depends(get_session),
 ) -> LLMProviderView:
     """Read one provider without listing (and decrypting) every provider."""
@@ -1401,7 +1417,7 @@ def put_llm_provider(
         description="True if creating a new one, False if updating an existing provider",
     ),
     user: User = Depends(require_permission(Permission.MANAGE_LLMS)),
-    _catalog: None = Depends(_wait_for_catalog_limits),
+    _catalog: None = Depends(_wait_for_upsert_data),
     db_session: Session = Depends(get_session),
 ) -> LLMProviderView:
     # validate request (e.g. if we're intending to create but the name already exists we should throw an error)

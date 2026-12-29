@@ -509,7 +509,7 @@ _REMOTE_CATALOG_URL = (
     "https://raw.githubusercontent.com/onyx-dot-app/onyx/main/"
     "backend/onyx/llm/price_table"
 )
-_SUPPLEMENT_FILE = "_supplement"
+SUPPLEMENT_FILE = "_supplement"
 _remote_files: ThreadSafeDict[str, RemoteCopy[dict[str, Any]]] = ThreadSafeDict()
 
 
@@ -536,7 +536,7 @@ def _fetch_remote_file(name: str) -> dict[str, Any] | None:
         return None
     if not isinstance(data, dict):
         return None
-    if name == _SUPPLEMENT_FILE:
+    if name == SUPPLEMENT_FILE:
         return data
     # Reject malformed payloads instead of caching shapes that
     # would raise inside _model_in_section / _compat_entry.
@@ -627,7 +627,7 @@ def iter_latest_models(provider: str, mode: str | None = None) -> list[str] | No
     section = _remote_file(provider).get_current()
     if section is None:
         return None
-    supplement = _remote_file(_SUPPLEMENT_FILE).get_current()
+    supplement = _remote_file(SUPPLEMENT_FILE).get_current()
     if supplement is None:
         return None
     provider_supplement: Any = supplement.get(provider, {})

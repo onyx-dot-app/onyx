@@ -1,6 +1,6 @@
 import json
 import pathlib
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from functools import lru_cache
 
 from onyx.llm.api_surfaces import resolve_api_surface
@@ -117,12 +117,12 @@ def start_remote_model_data_refresh() -> None:
     start_remote_refresh(WELL_KNOWN_PROVIDER_NAMES)
 
 
-def wait_for_remote_model_data() -> None:
+def wait_for_remote_model_data(
+    files: Iterable[str] = WELL_KNOWN_PROVIDER_NAMES,
+) -> None:
     """For code that saves the models of new providers, and for the form that
     does so. Do not hold a database connection here."""
-    refresh_old_copies(
-        [_remote_recommendations, *remote_files(WELL_KNOWN_PROVIDER_NAMES)]
-    )
+    refresh_old_copies([_remote_recommendations, *remote_files(files)])
 
 
 def get_openai_model_names(chat_models: list[str] | None = None) -> list[str]:

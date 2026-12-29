@@ -14,6 +14,9 @@ import onyx.background.celery.apps.app_base as app_base
 from onyx.configs.constants import POSTGRES_CELERY_WORKER_USER_FILE_PROCESSING_APP_NAME
 from onyx.db.engine.sql_engine import SqlEngine
 from onyx.llm.litellm_preload import preload_litellm
+from onyx.llm.well_known_providers.llm_provider_options import (
+    start_remote_model_data_refresh,
+)
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import MULTI_TENANT
 
@@ -59,6 +62,7 @@ def on_celeryd_init(sender: str, conf: Any = None, **kwargs: Any) -> None:
 def on_worker_init(sender: Worker, **kwargs: Any) -> None:
     logger.info("worker_init signal received.")
     preload_litellm()
+    start_remote_model_data_refresh()
 
     SqlEngine.set_app_name(POSTGRES_CELERY_WORKER_USER_FILE_PROCESSING_APP_NAME)
 

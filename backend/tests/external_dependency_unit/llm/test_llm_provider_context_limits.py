@@ -31,7 +31,7 @@ from onyx.db.llm import (
 )
 from onyx.db.models import ModelConfiguration
 from onyx.error_handling.exceptions import register_onyx_exception_handlers
-from onyx.llm import model_catalog
+from onyx.llm import factory, model_catalog
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.model_capabilities import get_max_input_tokens
 from onyx.llm.well_known_providers import llm_provider_options
@@ -313,7 +313,11 @@ def test_old_catalog_copy_does_not_become_an_override(
     monkeypatch.setattr(model_catalog, "_fetch_provider_file", fetch)
     monkeypatch.setattr(llm_api, "wait_for_remote_refresh", wait)
     monkeypatch.setattr(
-        llm_provider_options, "fetch_llm_recommendations_from_github", lambda: None
+        llm_provider_options,
+        "_remote_recommendations",
+        background_refresh.RemoteCopy(
+            name="test", fetch=lambda: None, cache_duration=300
+        ),
     )
     # As in multi-tenant mode: a session holds a connection from its start.
     monkeypatch.setattr(sql_engine, "requires_schema_translation", lambda _schema: True)
@@ -367,6 +371,126 @@ def test_old_catalog_copy_does_not_become_an_override(
             caller = create_test_user(db_session, "context-limits-basic")
             assert client.get("/admin/llm/provider").status_code == 403
             assert len(connections_in_wait) == 3
+    finally:
+        model_catalog.reset_remote_cache()
+
+
+@pytest.mark.parametrize(
+    ("provider", "auto_mode", "files"),
+    [
+        # A type that no form of its own and no saved provider has.
+        ("mistral", False, {"mistral"}),
+        (LlmProviderNames.OPENAI, True, {"openai", "_supplement", "recommendations"}),
+    ],
+)
+def test_first_save_waits_for_all_its_files_before_the_session(
+    db_session: Session,
+    provider_name: str,
+    monkeypatch: pytest.MonkeyPatch,
+    provider: str,
+    auto_mode: bool,
+    files: set[str],
+) -> None:
+    connections_in_fetch: dict[str, int] = {}
+    context = 100_000
+
+    def fetch(name: str) -> httpx.Response:
+        connections_in_fetch[name] = pool.checkedout() - baseline
+        # Long enough that a caller which does not wait reads the old copy.
+        threading.Event().wait(0.2)
+        entry = {"mode": "chat", "limit": {"context": context, "output": 8_000}}
+        models = {} if name == "_supplement" else {"models": {_UNKNOWN_MODEL: entry}}
+        return httpx.Response(200, json=models)
+
+    def fetch_recommendations() -> None:
+        connections_in_fetch["recommendations"] = pool.checkedout() - baseline
+
+    admin = create_test_user(db_session, "context-limits", is_admin=True)
+    app = FastAPI()
+    register_onyx_exception_handlers(app)
+    app.include_router(llm_api.admin_router)
+    app.dependency_overrides[current_user] = lambda: admin
+    clock = _Clock()
+    monkeypatch.setattr(background_refresh, "time", clock)
+    monkeypatch.setattr(model_catalog, "_fetch_provider_file", fetch)
+    monkeypatch.setattr(
+        llm_provider_options,
+        "_remote_recommendations",
+        background_refresh.RemoteCopy(
+            name="test", fetch=fetch_recommendations, cache_duration=300
+        ),
+    )
+    # As in multi-tenant mode: a session holds a connection from its start.
+    monkeypatch.setattr(sql_engine, "requires_schema_translation", lambda _schema: True)
+    db_session.commit()
+    pool = cast(QueuePool, sql_engine.SqlEngine.get_engine().pool)
+    baseline = pool.checkedout()
+    model_catalog.reset_remote_cache()
+    model_catalog.wait_for_remote_refresh([provider])
+    llm_provider_options.get_current_recommendations()
+    try:
+        # Days pass, then GitHub has a new limit, which the form of another
+        # process shows.
+        clock.now += 3 * 24 * 3600
+        context = 200_000
+        connections_in_fetch.clear()
+        limit = context - GEN_AI_NUM_RESERVED_OUTPUT_TOKENS
+        model = {"name": _UNKNOWN_MODEL, "is_enabled": True, "max_input_tokens": limit}
+        with TestClient(app) as client:
+            response = client.put(
+                "/admin/llm/provider?is_creation=true",
+                json={
+                    "name": provider_name,
+                    "provider": provider,
+                    "api_key": "sk-test-key-00000000000000000000000000000000000",
+                    "api_key_changed": True,
+                    "is_auto_mode": auto_mode,
+                    "model_configurations": [] if auto_mode else [model],
+                },
+            )
+        assert response.status_code == 200, response.text
+        assert _stored(db_session, provider_name, _UNKNOWN_MODEL) is None
+        assert {connections_in_fetch.get(name) for name in files} == {0}
+    finally:
+        model_catalog.reset_remote_cache()
+
+
+def test_contextual_retrieval_gets_the_limit_of_a_new_model(
+    db_session: Session, provider_name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first batch after a worker start, on a model newer than the release.
+    With the fallback limit, the stored summaries miss a part of the document."""
+    connections_in_wait: list[int] = []
+
+    def fetch(_name: str) -> httpx.Response:
+        # Long enough that a caller which does not wait gets the fallback.
+        threading.Event().wait(0.2)
+        entry = {"mode": "chat", "limit": {"context": 400_000, "output": 8_000}}
+        return httpx.Response(200, json={"models": {_UNKNOWN_MODEL: entry}})
+
+    def wait(provider_types: Iterable[str]) -> None:
+        connections_in_wait.append(pool.checkedout() - baseline)
+        model_catalog.wait_for_remote_refresh(provider_types)
+
+    _upsert(db_session, provider_name, LlmProviderNames.OPENAI, _UNKNOWN_MODEL, None)
+    provider = fetch_existing_llm_provider(name=provider_name, db_session=db_session)
+    assert provider is not None
+    model_id = provider.model_configurations[0].id
+    db_session.commit()
+
+    monkeypatch.setattr(model_catalog, "_fetch_provider_file", fetch)
+    monkeypatch.setattr(factory, "wait_for_remote_refresh", wait)
+    # As in multi-tenant mode: a session holds a connection from its start.
+    monkeypatch.setattr(sql_engine, "requires_schema_translation", lambda _schema: True)
+    pool = cast(QueuePool, sql_engine.SqlEngine.get_engine().pool)
+    baseline = pool.checkedout()
+    model_catalog.reset_remote_cache()
+    try:
+        llm = factory.get_llm_for_contextual_rag(model_id)
+        assert (
+            llm.config.max_input_tokens == 400_000 - GEN_AI_NUM_RESERVED_OUTPUT_TOKENS
+        )
+        assert connections_in_wait == [0]
     finally:
         model_catalog.reset_remote_cache()
 

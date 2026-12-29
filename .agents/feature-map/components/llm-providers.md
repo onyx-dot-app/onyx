@@ -296,8 +296,10 @@ wait for GitHub: they read the copy of their process, and a background thread
 refreshes an old copy (`utils/background_refresh.py:RemoteCopy`). The recommended
 models (`llm/well_known_providers/llm_provider_options.py:get_recommendations`)
 work the same way. These wait for a refresh of an old copy, because they save the
-data or give it to a form that sends it back: auto-update, tenant setup, a
-provider save, and the admin routes for provider options and saved providers.
+data, save a result that depends on it, or give it to a form that sends it back:
+auto-update, tenant setup, a provider save, the admin routes for provider options
+and saved providers, and the model of Contextual Retrieval, whose limit trims the
+document (`llm/factory.py:get_llm_for_contextual_rag`).
 The admin route `/auto-config` fetches the recommended models on each call.
 
 **Playground models.** On the playground (`IS_PLAYGROUND`), every tenant runs on

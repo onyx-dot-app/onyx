@@ -8,6 +8,9 @@ import onyx.background.celery.apps.app_base as app_base
 from onyx.configs.constants import POSTGRES_CELERY_WORKER_LIGHT_APP_NAME
 from onyx.db.engine.sql_engine import SqlEngine
 from onyx.llm.litellm_preload import preload_litellm
+from onyx.llm.well_known_providers.llm_provider_options import (
+    start_remote_model_data_refresh,
+)
 from onyx.server.metrics.celery_task_metrics import (
     on_celery_task_postrun,
     on_celery_task_prerun,
@@ -94,6 +97,7 @@ def on_worker_init(sender: Worker, **kwargs: Any) -> None:
 
     logger.info("worker_init signal received.")
     preload_litellm()
+    start_remote_model_data_refresh()
 
     logger.info(
         "Concurrency: %s",
