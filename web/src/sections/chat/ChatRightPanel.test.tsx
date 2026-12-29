@@ -1100,6 +1100,16 @@ test("a card of the file that the panel shows already takes focus to its preview
   expect(screen.getByRole("tab", { name: "Files" })).toBeInTheDocument();
 });
 
+test("a draft that a card opens takes focus to its tab", async () => {
+  await renderChat([[REPORT]]);
+  const card = screen.getByRole("button", { name: "Preview report.md" });
+  await act(async () => {
+    card.focus();
+    CHAT_FILES_PANEL.showDraft?.({ id: "d1", name: "duck.md", focus: true });
+  });
+  expect(screen.getByRole("tab", { name: "duck.md" })).toHaveFocus();
+});
+
 test("a file that opens while the person types leaves focus in the text", async () => {
   await renderChat([[REPORT, CHART]]);
   const composer = document.createElement("div");

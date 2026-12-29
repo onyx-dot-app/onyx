@@ -566,7 +566,11 @@ export const ChatRightPanel = memo(function ChatRightPanel({
               `[data-published-preview="${CSS.escape(shownPreviewId)}"]`
             )
         : document.getElementById(panelTabDomId(shown));
-    if (!isTyping()) target?.focus({ preventScroll: true });
+    // A draft's preview takes no focus, so its tab does.
+    if (!isTyping())
+      (target ?? document.getElementById(panelTabDomId(shown)))?.focus({
+        preventScroll: true,
+      });
   }, [open, shown, browser.shown, shownFile, shownPinned, shownPreviewId]);
 
   const selectTab = (tabId: string) => {
