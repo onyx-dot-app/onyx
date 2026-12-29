@@ -21,6 +21,7 @@ from onyx.server.metrics.child_process_relay import (
     start_relay_writer,
     stop_relay_writer,
 )
+from onyx.tools.tool_implementations.utils import truncate_output
 from onyx.utils.fleet_telemetry import (
     EXIT_FLUSH_SECONDS,
     start_telemetry,
@@ -45,6 +46,20 @@ class SimpleJobException(Exception):
         code: int | None = kwargs.pop("code", None)
         self.code = code
         super().__init__(*args, **kwargs)
+
+
+# The worker reads the queue after the job ends, and the job ends after its whole text is
+# in the pipe. A Linux pipe holds 64 KiB, and a character takes at most 4 bytes.
+_MAX_ERROR_CHARS = 15_000
+
+
+def _report_exception(queue: mp.Queue) -> None:
+    """Send the current exception to the parent process."""
+    queue.put(
+        truncate_output(
+            traceback.format_exc(), _MAX_ERROR_CHARS, "job error", keep_tail=True
+        )
+    )
 
 
 JobStatusType = (
@@ -102,14 +117,12 @@ def _initializer(
         return func(*args, **kwargs)
     except SimpleJobException as e:
         logger.exception("SimpleJob raised a SimpleJobException")
-        error_msg = traceback.format_exc()
-        queue.put(error_msg)  # Send the exception to the parent process
+        _report_exception(queue)
 
         sys.exit(e.code)  # use the given exit code
     except Exception:
         logger.exception("SimpleJob raised an exception")
-        error_msg = traceback.format_exc()
-        queue.put(error_msg)  # Send the exception to the parent process
+        _report_exception(queue)
 
         sys.exit(255)  # use 255 to indicate a generic exception
     finally:
