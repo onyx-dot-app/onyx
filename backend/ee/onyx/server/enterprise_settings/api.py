@@ -35,7 +35,7 @@ from onyx.auth.users import (
     current_user_with_expired_token,
     get_user_manager,
 )
-from onyx.db.engine.sql_engine import get_session
+from onyx.db.engine.sql_engine import get_connected_session, get_session
 from onyx.db.engine.tenant_utils import is_workspace_id
 from onyx.db.enums import Permission
 from onyx.db.models import User
@@ -130,7 +130,7 @@ async def refresh_access_token(
     refresh_token: RefreshTokenData,
     user: User = Depends(current_user_with_expired_token),
     user_manager: UserManager = Depends(get_user_manager),
-    db_session: Session = Depends(get_session),
+    db_session: Session = Depends(get_connected_session),
 ) -> None:
     # The body is caller-supplied and nothing verifies it, so bind the subject
     # in it to this user before `oauth_callback` resolves and rewrites the link

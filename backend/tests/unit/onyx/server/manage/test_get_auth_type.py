@@ -1,6 +1,8 @@
 """Unit tests for the /auth/type response."""
 
 import asyncio
+import threading
+from collections.abc import Callable
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -21,11 +23,11 @@ _SECURITY_SETTINGS = SimpleNamespace(
 )
 
 
-def _auth_type() -> AuthConfigResponse:
+def _auth_type(
+    read_settings: Callable[[], SimpleNamespace] = lambda: _SECURITY_SETTINGS,
+) -> AuthConfigResponse:
     with (
-        patch.object(
-            get_state, "get_security_settings", return_value=_SECURITY_SETTINGS
-        ),
+        patch.object(get_state, "get_security_settings", read_settings),
         patch.object(get_state, "user_needs_to_be_verified", return_value=False),
         patch.object(get_state, "anonymous_user_enabled", return_value=False),
         patch.object(get_state, "is_sso_only", return_value=False),
@@ -52,3 +54,16 @@ def test_auth_type_reports_a_required_signup_code(
 ) -> None:
     with patch.object(get_state, "CLOUD_SIGNUP_CODES", codes):
         assert _auth_type().signup_code_required is required
+
+
+def test_auth_type_reads_the_settings_off_the_event_loop() -> None:
+    """A read can wait for a database connection, and only the event loop can
+    give connections back."""
+    threads: list[threading.Thread] = []
+
+    def read_settings() -> SimpleNamespace:
+        threads.append(threading.current_thread())
+        return _SECURITY_SETTINGS
+
+    _auth_type(read_settings)
+    assert threads and threading.main_thread() not in threads

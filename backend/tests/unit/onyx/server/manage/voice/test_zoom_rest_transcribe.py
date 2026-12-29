@@ -1,6 +1,8 @@
 import asyncio
+from collections.abc import Iterator
+from contextlib import contextmanager, nullcontext
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import cast
 from unittest.mock import AsyncMock
 
 import pytest
@@ -69,8 +71,12 @@ async def _transcribe(filename: str) -> dict[str, str]:
     return await user_api.transcribe_audio(
         audio=cast(UploadFile, _FakeUpload(filename, b"\x01\x00" * 100)),
         user=cast(User, SimpleNamespace(id="user-7")),
-        db_session=cast(Any, object()),
     )
+
+
+@pytest.fixture(autouse=True)
+def _no_database(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(user_api, "get_session_with_current_tenant", nullcontext)
 
 
 @pytest.mark.asyncio
@@ -192,3 +198,37 @@ async def test_rest_transcribe_timeout_releases_zoom_session(
     release.assert_awaited_once_with(
         policy=TEST_POLICY, user_id="user-7", session_member_id="session-member-1"
     )
+
+
+@pytest.mark.asyncio
+async def test_rest_transcribe_holds_no_session_while_it_reads_the_upload(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The read of a large upload waits for a thread, and all threads can be
+    waiting for a database connection."""
+    open_sessions = 0
+
+    @contextmanager
+    def session() -> Iterator[None]:
+        nonlocal open_sessions
+        open_sessions += 1
+        yield
+        open_sessions -= 1
+
+    class Upload(_FakeUpload):
+        async def read(self, _size: int) -> bytes:
+            assert open_sessions == 0
+            return await super().read(_size)
+
+    class Provider(_UnconstrainedProvider):
+        async def transcribe(self, audio_data: bytes, audio_format: str) -> str:
+            assert open_sessions == 0
+            return await super().transcribe(audio_data, audio_format)
+
+    _install_zoom_provider(monkeypatch, Provider())
+    monkeypatch.setattr(user_api, "get_session_with_current_tenant", session)
+
+    assert await user_api.transcribe_audio(
+        audio=cast(UploadFile, Upload("audio.pcm16", b"data")),
+        user=cast(User, SimpleNamespace(id="user-7")),
+    ) == {"text": "hello"}

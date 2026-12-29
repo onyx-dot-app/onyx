@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from onyx.auth.permissions import require_permission
 from onyx.auth.sso_url_guard import UnsafeSSOUrl, validate_idp_url
 from onyx.configs.app_configs import WEB_DOMAIN
-from onyx.db.engine.sql_engine import get_session
+from onyx.db.engine.sql_engine import get_connected_session, get_session
 from onyx.db.enums import Permission, SSOProviderType
 from onyx.db.models import SSOProvider, User
 from onyx.db.sso_provider import (
@@ -405,7 +405,7 @@ async def start_sso_provider_sign_in_test(
     provider_id: int,
     request: Request,
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
-    db_session: Session = Depends(get_session),
+    db_session: Session = Depends(get_connected_session),
 ) -> Response:
     """Start a test of a provider's sign-in. The admin's browser opens the
     returned URL. The callback reports what the provider returned, and it does

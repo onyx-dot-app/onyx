@@ -5,7 +5,10 @@ derivation reads controlled values instead of the process environment.
 """
 
 import logging
+import threading
+import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from typing import Any
 
@@ -13,6 +16,7 @@ import pytest
 
 from onyx.server.security import store
 from onyx.server.security.models import SecuritySettingsOverrides, SSRFProtectionLevel
+from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
 
 def _set_env(
@@ -264,8 +268,6 @@ def test_seed_failure_never_raises(
 def test_strict_settings_require_tenant_context(
     monkeypatch: pytest.MonkeyPatch, multi_tenant: bool, tenant_id: str | None
 ) -> None:
-    from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
-
     monkeypatch.setattr(store, "MULTI_TENANT", multi_tenant)
     token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
     try:
@@ -274,3 +276,52 @@ def test_strict_settings_require_tenant_context(
             store.get_security_settings(allow_fallback=False)
     finally:
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
+
+
+@contextmanager
+def _tenant(tenant_id: str) -> Iterator[None]:
+    token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
+    try:
+        yield
+    finally:
+        CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
+
+
+def test_slow_settings_read_blocks_no_other_tenant_and_no_invalidation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reading = threading.Event()
+    release = threading.Event()
+    reads: list[str | None] = []
+
+    def load() -> SecuritySettingsOverrides:
+        tenant_id = CURRENT_TENANT_ID_CONTEXTVAR.get()
+        reads.append(tenant_id)
+        if len(reads) == 1:
+            reading.set()
+            assert release.wait(10)
+            return SecuritySettingsOverrides(password_min_length=8)
+        return SecuritySettingsOverrides(password_min_length=12)
+
+    monkeypatch.setattr(store, "MULTI_TENANT", False)
+    monkeypatch.setattr(store, "_load_raw_overrides_unlocked", load)
+    store._install_cache_for_test(ttl=60, timer=time.monotonic)
+
+    def read(tenant_id: str) -> int:
+        with _tenant(tenant_id):
+            return store.get_security_settings().password_min_length
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        try:
+            slow = pool.submit(read, "slow")
+            assert reading.wait(10)
+            assert pool.submit(read, "other").result(timeout=5) == 12
+            pool.submit(store.invalidate_security_cache, "slow").result(timeout=5)
+        finally:
+            release.set()
+        assert slow.result(timeout=5) == 8
+
+    # The slow read started before the invalidation, so it is not cached.
+    assert read("slow") == 12
+    assert reads == ["slow", "other", "slow"]
+    store._install_cache_for_test(ttl=store._CACHE_TTL_SECONDS, timer=time.monotonic)

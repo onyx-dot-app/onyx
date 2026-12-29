@@ -64,7 +64,12 @@ from onyx.configs.constants import (
 )
 from onyx.db.api_key import fetch_api_key_chat_scope
 from onyx.db.api_key_email import is_api_key_email_address
-from onyx.db.engine.sql_engine import get_session, get_session_with_shared_schema
+from onyx.db.engine.sql_engine import (
+    get_connected_session,
+    get_session,
+    get_session_with_current_tenant,
+    get_session_with_shared_schema,
+)
 from onyx.db.enums import AccountType, Permission, PermissionAuthority
 from onyx.db.file_record import get_filerecord_by_file_id_optional
 from onyx.db.memory import list_memory_files, list_memory_line_sources
@@ -864,7 +869,7 @@ async def delete_user(
     current_user: User = Depends(
         require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)
     ),
-    db_session: Session = Depends(get_session),
+    db_session: Session = Depends(get_connected_session),
 ) -> None:
     user_to_delete = get_user_by_email(
         email=user_email.user_email, db_session=db_session
@@ -1651,16 +1656,17 @@ def get_user_profile_image(
     user_id: UUID,
     request: Request,
     _: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-    db_session: Session = Depends(get_session),
 ) -> Response:
-    # Every failure is a 404, so callers cannot probe which users exist.
-    profile_user = fetch_user_by_id(db_session, user_id)
-    file_id = profile_user.profile_image_file_id if profile_user else None
-    if not file_id:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Profile photo not found")
+    # A short session: the response stream holds no database connection.
+    with get_session_with_current_tenant() as db_session:
+        # Every failure is a 404, so callers cannot probe which users exist.
+        profile_user = fetch_user_by_id(db_session, user_id)
+        file_id = profile_user.profile_image_file_id if profile_user else None
+        if not file_id:
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, "Profile photo not found")
 
-    # Serve only files that the upload route stored.
-    file_record = get_filerecord_by_file_id_optional(file_id, db_session)
+        # Serve only files that the upload route stored.
+        file_record = get_filerecord_by_file_id_optional(file_id, db_session)
     if file_record is None or file_record.file_origin != FileOrigin.USER_PROFILE_IMAGE:
         logger.warning(
             "User %s references profile photo %s with no matching profile file record",

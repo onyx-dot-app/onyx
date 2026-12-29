@@ -2148,7 +2148,12 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 actor=AuditActor(email=email),
             )
 
-        if not MULTI_TENANT and not get_security_settings().password_auth_enabled:
+        if (
+            not MULTI_TENANT
+            and not (
+                await asyncio.to_thread(get_security_settings)
+            ).password_auth_enabled
+        ):
             _audit_login_failure(AuditOutcome.DENIED)
             raise BasicAuthenticationError(detail="PASSWORD_LOGIN_DISABLED")
 
@@ -2993,9 +2998,10 @@ async def _check_for_saml_and_jwt(
     async_db_session: AsyncSession,
 ) -> User | None:
     # If user is None, check for JWT in Authorization header
-    if user is None and get_security_settings().jwt_public_key_url is not None:
-        auth_header = request.headers.get("Authorization")
-        if auth_header and auth_header.startswith("Bearer "):
+    auth_header = request.headers.get("Authorization")
+    if user is None and auth_header and auth_header.startswith("Bearer "):
+        security_settings = await asyncio.to_thread(get_security_settings)
+        if security_settings.jwt_public_key_url is not None:
             token = auth_header[len("Bearer ") :].strip()
             payload = await verify_jwt_token(token)
             if payload is not None:

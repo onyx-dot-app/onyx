@@ -64,7 +64,7 @@ from onyx.configs.app_configs import (
     STRIPE_PUBLISHABLE_KEY_URL,
     WEB_DOMAIN,
 )
-from onyx.db.engine.sql_engine import get_session
+from onyx.db.engine.sql_engine import get_connected_session
 from onyx.db.enums import Permission
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -182,7 +182,7 @@ def _get_tenant_id() -> str | None:
 async def create_checkout_session(
     request: CreateCheckoutSessionRequest | None = None,
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
-    db_session: Session = Depends(get_session),
+    db_session: Session = Depends(get_connected_session),
 ) -> CreateCheckoutSessionResponse:
     """Create a Stripe checkout session to renew a subscription.
 
@@ -233,7 +233,7 @@ async def create_checkout_session(
 async def create_customer_portal_session(
     request: CreateCustomerPortalSessionRequest | None = None,
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
-    db_session: Session = Depends(get_session),
+    db_session: Session = Depends(get_connected_session),
 ) -> CreateCustomerPortalSessionResponse:
     """Create a Stripe customer portal session for managing subscription.
 
@@ -295,7 +295,7 @@ def invalidate_billing_info_cache() -> None:
 @router.get("/billing-information")
 async def get_billing_information(
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
-    db_session: Session = Depends(get_session),
+    db_session: Session = Depends(get_connected_session),
 ) -> BillingInformationResponse | SubscriptionStatusResponse:
     """Get billing information for the current subscription.
 
@@ -371,7 +371,7 @@ async def get_billing_information(
 async def update_seats(
     request: SeatUpdateRequest,
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
-    db_session: Session = Depends(get_session),
+    db_session: Session = Depends(get_connected_session),
 ) -> SeatUpdateResponse:
     """Update the seat count for the current subscription.
 

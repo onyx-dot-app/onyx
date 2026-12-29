@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from onyx.auth.permissions import require_permission
 from onyx.auth.session_tokens import cookie_transport
 from onyx.auth.users import User, UserManager, get_user_manager
-from onyx.db.engine.sql_engine import get_session
+from onyx.db.engine.sql_engine import get_connected_session, get_session
 from onyx.db.enums import Permission, SignInMethodKind
 from onyx.db.sign_in_methods import (
     delete_sso_sign_in_method__no_commit,
@@ -164,7 +164,7 @@ async def remove_user_sign_in_method(
     method_id: int,
     admin_user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     user_manager: UserManager = Depends(get_user_manager),
-    db_session: Session = Depends(get_session),
+    db_session: Session = Depends(get_connected_session),
 ) -> None:
     """Take a password or an SSO provider from a user. See
     _remove_sign_in_method. To take all access away, deactivate the user."""
@@ -191,7 +191,7 @@ async def remove_my_sign_in_method(
     response: Response,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     user_manager: UserManager = Depends(get_user_manager),
-    db_session: Session = Depends(get_session),
+    db_session: Session = Depends(get_connected_session),
 ) -> None:
     """Take a password or an SSO provider from the current user. See
     _remove_sign_in_method. The session that makes the request is also signed

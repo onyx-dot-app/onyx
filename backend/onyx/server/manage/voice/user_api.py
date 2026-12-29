@@ -4,6 +4,7 @@ import secrets
 from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -98,25 +99,40 @@ async def _transcribe_with_provider(
             logger.warning("Transcribe: failed to release session slot", exc_info=True)
 
 
+def _default_stt_provider(user: User) -> tuple[VoiceProviderInterface, str]:
+    """The voice client of the default STT model, and its provider type."""
+    # A short session: the read of a large upload needs a thread, and the
+    # transcription can take many seconds.
+    with get_session_with_current_tenant() as db_session:
+        provider_db = fetch_default_stt_provider(db_session, user)
+        if provider_db is None:
+            raise OnyxError(
+                OnyxErrorCode.VALIDATION_ERROR,
+                "No speech-to-text provider configured. Please contact your administrator.",
+            )
+
+        if not provider_db.provider.api_key:
+            raise OnyxError(
+                OnyxErrorCode.VALIDATION_ERROR,
+                "Voice provider API key not configured.",
+            )
+
+        try:
+            provider = get_voice_provider(
+                provider_db.provider, stt_model=provider_db.model_name
+            )
+        except ValueError as exc:
+            raise OnyxError(OnyxErrorCode.INTERNAL_ERROR, str(exc)) from exc
+        return provider, provider_db.provider_type
+
+
 @router.post("/transcribe")
 async def transcribe_audio(
     audio: UploadFile = File(...),
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-    db_session: Session = Depends(get_session),
 ) -> dict[str, str]:
     """Transcribe audio to text using the default STT provider."""
-    provider_db = fetch_default_stt_provider(db_session, user)
-    if provider_db is None:
-        raise OnyxError(
-            OnyxErrorCode.VALIDATION_ERROR,
-            "No speech-to-text provider configured. Please contact your administrator.",
-        )
-
-    if not provider_db.provider.api_key:
-        raise OnyxError(
-            OnyxErrorCode.VALIDATION_ERROR,
-            "Voice provider API key not configured.",
-        )
+    provider, provider_type = await run_in_threadpool(_default_stt_provider, user)
 
     # Read in chunks to enforce size limit during streaming (prevents OOM attacks)
     chunks: list[bytes] = []
@@ -135,13 +151,6 @@ async def transcribe_audio(
     audio_format = filename.rsplit(".", 1)[-1] if "." in filename else "webm"
 
     try:
-        provider = get_voice_provider(
-            provider_db.provider, stt_model=provider_db.model_name
-        )
-    except ValueError as exc:
-        raise OnyxError(OnyxErrorCode.INTERNAL_ERROR, str(exc)) from exc
-
-    try:
         text = await _transcribe_with_provider(
             provider=provider,
             user_id=str(user.id),
@@ -157,7 +166,7 @@ async def transcribe_audio(
     except NotImplementedError as exc:
         raise OnyxError(
             OnyxErrorCode.NOT_IMPLEMENTED,
-            f"Speech-to-text not implemented for {provider_db.provider_type}.",
+            f"Speech-to-text not implemented for {provider_type}.",
         ) from exc
     except Exception as exc:
         logger.error("Transcription failed: %s", exc)
