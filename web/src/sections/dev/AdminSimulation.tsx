@@ -5,8 +5,10 @@ import { useTranslations } from "next-intl";
 import { Button, Text } from "@opal/components";
 import { SvgChevronDown, SvgChevronUp, SvgDevKit } from "@opal/icons";
 import { Section, toast } from "@opal/layouts";
+import { useSearchParams } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { useSeeds } from "@/lib/dev/hooks";
+import { parseUsageTab } from "@/lib/usage/tabs";
 
 const categories = new Map<string, string>([
   [ADMIN_ROUTES.USERS.path, "Users"],
@@ -17,8 +19,12 @@ const categories = new Map<string, string>([
   [ADMIN_ROUTES.EXPORT_LOGS.path, "Audit log"],
 ]);
 
-function adminDemoCategory(pathname: string) {
-  return categories.get(pathname.replace(/^\/ee\//, "/"));
+function adminDemoCategory(pathname: string, tab: string | null) {
+  const path = pathname.replace(/^\/ee\//, "/");
+  // One page shows the usage records and the analytics records, a tab for each.
+  if (path === ADMIN_ROUTES.USAGE.path && parseUsageTab(tab) === "analytics")
+    return "Analytics";
+  return categories.get(path);
 }
 
 export function AdminSimulation({ pathname }: { pathname: string }) {
@@ -26,7 +32,7 @@ export function AdminSimulation({ pathname }: { pathname: string }) {
   const { workspace, executeDemo } = useSeeds();
   const [open, setOpen] = useState(true);
   const [pending, setPending] = useState(false);
-  const category = adminDemoCategory(pathname);
+  const category = adminDemoCategory(pathname, useSearchParams().get("tab"));
   const rows = workspace?.records.filter(
     (row) => row.scope === "admin" && row.category === category
   );

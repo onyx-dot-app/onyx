@@ -1,7 +1,7 @@
 "use client";
 
 import type { Route } from "next";
-import { useId, useState } from "react";
+import { useId } from "react";
 import { useTranslations } from "next-intl";
 import { InputDateRangePicker, MessageCard, Tabs } from "@opal/components";
 import { Section, SettingsLayouts } from "@opal/layouts";
@@ -10,7 +10,7 @@ import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { useSettings } from "@/lib/settings/hooks";
 import { useTimeRange } from "@/lib/usage/hooks";
-import { USAGE_TABS, parseUsageTab, type UsageTab } from "@/lib/usage/tabs";
+import { USAGE_TABS, parseUsageTab } from "@/lib/usage/tabs";
 import PerUserUsagePanel from "@/views/admin/PerUserUsagePanel";
 import SystemUsagePanel from "@/views/admin/SystemUsagePanel";
 import {
@@ -30,17 +30,14 @@ export default function UsagePage() {
   const searchParams = useSearchParams();
   const [timeRange, setTimeRange] = useTimeRange();
   const { is_playground } = useSettings();
-  const [tab, setTab] = useState<UsageTab>(() =>
-    parseUsageTab(searchParams.get("tab"))
-  );
+  // The URL holds the tab, so a link to this page and Back or Forward change it.
+  const tab = parseUsageTab(searchParams.get("tab"));
   const tabsId = useId();
 
   // A shallow replace keeps the tab across a reload without a router navigation, which would refetch the page's data.
   function selectTab(value: string) {
-    const next = parseUsageTab(value);
-    setTab(next);
     const query = new URLSearchParams(searchParams.toString());
-    query.set("tab", next);
+    query.set("tab", parseUsageTab(value));
     // SAFETY: a query-only href keeps this page's path.
     navigation.go(`?${query.toString()}` as Route, {
       replace: true,
