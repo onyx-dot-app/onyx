@@ -203,8 +203,11 @@ one commit (`backend/ee/onyx/db/community_downgrade.py`):
   of a removed group that had access (a share, or a group setting above
   `NOT_AVAILABLE`) gets a user share. Members who held admin rights through
   a removed group join Admin, and members left in no default group join Basic.
+  A hosted page is never made public: its group shares go with the groups,
+  and its owner and user shares stay ([[file-store-and-user-files]]).
 - `disable_paid_features__no_commit` deletes token budgets, marks hooks deleted,
-  turns off standard answers, sets every SCIM token inactive and removes API keys
+  turns off standard answers, sets every SCIM token inactive, deletes every
+  group share of a hosted page and removes API keys
   through `backend/onyx/db/api_key.py:remove_all_api_keys__no_commit`.
 
 After the commit, `downgrade_to_community` runs `finish_user_delete` for the

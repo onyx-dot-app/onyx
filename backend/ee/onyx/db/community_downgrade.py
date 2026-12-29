@@ -34,6 +34,7 @@ from onyx.db.models import (
     DocumentSet__UserGroup,
     HierarchyNode,
     Hook,
+    HostedPage__UserGroup,
     Integration__User,
     Integration__UserGroup,
     LLMProvider,
@@ -159,9 +160,9 @@ def make_all_cc_pairs_public__no_commit(db_session: Session) -> list[int]:
 def _make_group_shared_resources_public__no_commit(
     db_session: Session, group_ids: list[int]
 ) -> None:
-    """Whatever these groups can read becomes readable by everyone, so removing
-    the groups takes no read access away. Edit rights a group share gave go
-    with the group."""
+    """Whatever these groups can read, except a hosted page, becomes readable
+    by everyone, so removing the groups takes no other read access away. Edit
+    rights a group share gave go with the group."""
     shared_persona_ids: Select[tuple[int]] = select(
         Persona__UserGroup.persona_id
     ).where(Persona__UserGroup.user_group_id.in_(group_ids))
@@ -376,8 +377,8 @@ def _keep_members_in_default_groups__no_commit(
 
 def remove_custom_user_groups__no_commit(db_session: Session) -> int:
     """Groups are a paid feature, so every group but the default ones is removed.
-    Nobody loses read access or full admin rights by it, and other group grants
-    go with the group. Returns how many groups were removed.
+    Nobody loses full admin rights by it, and read access only to a hosted page.
+    Other group grants go with the group. Returns how many groups were removed.
 
     Deletes the rows directly instead of scheduling the group sync: with their
     resources public and every connector already public, the groups gate
@@ -434,4 +435,7 @@ def disable_paid_features__no_commit(db_session: Session) -> UserDeleteCleanup:
     db_session.execute(
         update(ScimToken).where(ScimToken.is_active.is_(True)).values(is_active=False)
     )
+    # A hosted page never opens to everyone: its group shares go, and its
+    # owner and user shares stay.
+    db_session.execute(delete(HostedPage__UserGroup))
     return remove_all_api_keys__no_commit(db_session)

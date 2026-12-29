@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from enum import Enum as PyEnum
-from typing import ClassVar
+from typing import ClassVar, Literal
 
 
 class AccountType(str, PyEnum):
@@ -424,6 +424,38 @@ class ChatArtifactIndexStatus(str, PyEnum):
     INDEXED = "INDEXED"
     FAILED = "FAILED"
     REMOVED = "REMOVED"
+
+
+class HostedPageRole(str, PyEnum):
+    """What a user may do with a hosted page, lowest first. A share holds
+    VIEWER, COMMENTER or EDITOR, and the page's owner is OWNER. The
+    comparisons follow this order, so `max` gives the highest role."""
+
+    VIEWER = "VIEWER"
+    COMMENTER = "COMMENTER"
+    EDITOR = "EDITOR"
+    OWNER = "OWNER"
+
+    @property
+    def rank(self) -> int:
+        return list(HostedPageRole).index(self)
+
+    def __lt__(self, other: str) -> bool:
+        return self.rank < HostedPageRole(other).rank
+
+    def __le__(self, other: str) -> bool:
+        return self.rank <= HostedPageRole(other).rank
+
+    def __gt__(self, other: str) -> bool:
+        return self.rank > HostedPageRole(other).rank
+
+    def __ge__(self, other: str) -> bool:
+        return self.rank >= HostedPageRole(other).rank
+
+
+HostedPageShareRole = Literal[
+    HostedPageRole.VIEWER, HostedPageRole.COMMENTER, HostedPageRole.EDITOR
+]
 
 
 class ThemePreference(str, PyEnum):

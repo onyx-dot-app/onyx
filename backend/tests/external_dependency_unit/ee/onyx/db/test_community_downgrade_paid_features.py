@@ -21,16 +21,28 @@ from ee.onyx.server.enterprise_settings.store import load_settings as load_brand
 from ee.onyx.server.enterprise_settings.store import reset_settings as reset_branding
 from ee.onyx.server.enterprise_settings.store import store_settings as store_branding
 from onyx.configs.constants import (
+    DEFAULT_PERSONA_ID,
     DISCORD_SERVICE_API_KEY_NAME,
     KV_CUSTOM_ANALYTICS_SCRIPT_KEY,
     FileOrigin,
     TokenRateLimitPeriod,
     TokenRateLimitScope,
 )
-from onyx.db.enums import AccountType, HookFailStrategy, HookPoint, UserFileStatus
+from onyx.db.enums import (
+    AccountType,
+    HookFailStrategy,
+    HookPoint,
+    HostedPageRole,
+    UserFileStatus,
+)
 from onyx.db.models import (
     ApiKey,
+    ChatArtifact,
+    ChatSession,
     Hook,
+    HostedPage,
+    HostedPage__User,
+    HostedPage__UserGroup,
     ScimToken,
     StandardAnswer,
     TokenRateLimit,
@@ -146,6 +158,36 @@ def test_paid_features_are_switched_off(db_session: Session) -> None:
         rate_limit_ids = [rate_limit.id, group_rate_limit.id]
         photo_file_id = f"downgrade-photo-{uuid4().hex[:8]}"
         key.user.profile_image_file_id = photo_file_id
+        # A hosted page that is shared with a user and with a group.
+        chat = ChatSession(
+            id=uuid4(), user_id=creator.id, persona_id=DEFAULT_PERSONA_ID
+        )
+        db_session.add(chat)
+        db_session.flush()
+        page = ChatArtifact(
+            chat_session_id=chat.id, user_id=creator.id, path="/w/page.html"
+        )
+        db_session.add(page)
+        db_session.flush()
+        shared_with = _make_user(db_session, AccountType.STANDARD)
+        db_session.add(HostedPage(artifact_id=page.id))
+        db_session.flush()
+        db_session.add_all(
+            [
+                HostedPage__User(
+                    artifact_id=page.id,
+                    user_id=shared_with.id,
+                    role=HostedPageRole.VIEWER,
+                ),
+                HostedPage__UserGroup(
+                    artifact_id=page.id,
+                    user_group_id=group.id,
+                    role=HostedPageRole.EDITOR,
+                ),
+            ]
+        )
+        db_session.flush()
+        page_id = page.id
 
         cleanup = disable_paid_features__no_commit(db_session)
 
@@ -166,6 +208,19 @@ def test_paid_features_are_switched_off(db_session: Session) -> None:
         assert not db_session.scalars(
             select(TokenRateLimit.id).where(TokenRateLimit.id.in_(rate_limit_ids))
         ).all()
+        # The page loses its group share, and keeps its hosting and its
+        # user share.
+        assert not db_session.scalars(
+            select(HostedPage__UserGroup.user_group_id).where(
+                HostedPage__UserGroup.artifact_id == page_id
+            )
+        ).all()
+        assert db_session.scalars(
+            select(HostedPage__User.user_id).where(
+                HostedPage__User.artifact_id == page_id
+            )
+        ).all() == [shared_with.id]
+        assert db_session.get(HostedPage, page_id) is not None
         assert not db_session.scalars(
             select(ApiKey.id).where(ApiKey.id.in_(removed_key_ids))
         ).all()

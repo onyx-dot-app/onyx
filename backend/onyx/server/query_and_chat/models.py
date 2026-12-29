@@ -19,6 +19,8 @@ from onyx.db.enums import (
     ApprovalDecidedVia,
     ApprovalDecision,
     ChatSessionSharedStatus,
+    HostedPageRole,
+    HostedPageShareRole,
 )
 from onyx.db.models import ChatSession
 from onyx.file_store.models import FileDescriptor
@@ -703,15 +705,73 @@ class HostedPageState(BaseModel):
 
 
 class HostedPageView(BaseModel):
-    """The newest version of a hosted page (GET /chat/pages/{artifact_id})."""
+    """The newest version of a hosted page, for its owner and for a user
+    that it is shared with (GET /chat/pages/{artifact_id})."""
 
     artifact_id: UUID
-    # The chat that owns the file, where its owner asks for changes.
-    chat_id: UUID
+    # The chat that owns the file, where its owner asks for changes. None for
+    # any other reader: a share of the page is no share of the chat, and the
+    # id alone opens a chat that is shared by link.
+    chat_id: UUID | None
     name: str
     title: str | None
     version: int
     html: str
+    owner_email: str
+    # What the user who reads the page may do with it.
+    role: HostedPageRole
+
+
+class HostedPageForReader(BaseModel):
+    """A hosted page as the page routes resolve it for a user who may read
+    it: its newest version, its owner and the user's role."""
+
+    file: PublishedFileView
+    owner_id: UUID
+    role: HostedPageRole
+
+
+class HostedPageShareRequest(BaseModel):
+    """The role of a share of a hosted page
+    (PUT /chat/pages/{artifact_id}/shares/users/{user_id} and
+    .../shares/groups/{group_id})."""
+
+    role: HostedPageShareRole
+
+
+class HostedPageUserShare(BaseModel):
+    user_id: UUID
+    email: str
+    role: HostedPageRole
+
+
+class HostedPageGroupShare(BaseModel):
+    group_id: int
+    name: str
+    role: HostedPageRole
+
+
+class HostedPageShares(BaseModel):
+    """The users and the groups that a hosted page is shared with, by email
+    and by name (GET /chat/pages/{artifact_id}/shares). A group share never
+    lists the group's members."""
+
+    users: list[HostedPageUserShare]
+    groups: list[HostedPageGroupShare]
+
+
+class SharedHostedPage(BaseModel):
+    """A hosted page of another user that is shared with the user
+    (GET /chat/shared-pages)."""
+
+    artifact_id: UUID
+    name: str
+    title: str | None
+    owner_email: str
+    # The highest role of the user's shares of the page.
+    role: HostedPageRole
+    # The latest publish or rename of the file.
+    updated_at: datetime
 
 
 class AdminHostedPage(BaseModel):
@@ -727,6 +787,7 @@ class AdminHostedPage(BaseModel):
     hosted_at: datetime
     # None: nobody has opened the page since it was hosted.
     last_opened_at: datetime | None
+    shares: HostedPageShares
 
 
 # The Onyx extension's socket and the chat's Chrome state (chrome_browser.py).

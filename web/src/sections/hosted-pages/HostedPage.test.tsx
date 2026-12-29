@@ -23,6 +23,8 @@ const PAGE: HostedPageView = {
   title: "Sales dashboard",
   version: 3,
   html: "<!DOCTYPE html><h1>Sales</h1>",
+  owner_email: "ana@example.com",
+  role: "OWNER",
 };
 const UNAVAILABLE = "This page is not available";
 
@@ -79,6 +81,13 @@ describe("HostedPage", () => {
     expect(frame).toHaveAttribute("sandbox", "allow-scripts");
     // The wrapper that only a page's document has
     expect(frame?.getAttribute("srcdoc")).toContain("frame.srcdoc = page");
+  });
+
+  test("a page without a chat id, as a shared user gets it, has no way to the chat", async () => {
+    const shared: HostedPageView = { ...PAGE, chat_id: null, role: "VIEWER" };
+    await renderPage(json(shared));
+    expect(bar().getByText("Sales dashboard")).toBeVisible();
+    expect(bar().queryByRole("link", { name: "Open chat" })).toBeNull();
   });
 
   test("a page that is not hosted, or of another user, is not available", async () => {

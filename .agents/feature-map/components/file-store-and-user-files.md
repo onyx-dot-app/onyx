@@ -3,7 +3,7 @@
 > Files that users give Onyx directly (chat attachments, project files and agent files) and the files that tools generate. This component owns the blob store, the `UserFile` lifecycle from upload to deletion, text extraction and token counts, user-file indexing, and the route that serves a file back.
 
 **Verified against:** `6bac4e012f` (2026-10-29)
-**Edition:** CE
+**Edition:** CE. EE adds the group shares of hosted pages.
 
 ---
 
@@ -211,10 +211,10 @@ session, so a chat delete must delete the files before the session.
 page: `PUT` and `DELETE /chat/artifacts/{artifact_id}/page`
 (`server/query_and_chat/chat_backend.py:host_chat_artifact_as_page`,
 `stop_hosting_chat_artifact`)
-add and remove its `hosted_page` row (`db/hosted_page.py`), which cascades
+add and remove its `hosted_page` row (`backend/onyx/db/hosted_page.py`), which cascades
 from the artifact. The file's name must end in `html` or `htm`, and its newest
 version must be at most `HOSTED_PAGE_MAX_BYTES` bytes
-(`db/hosted_page.py:host_own_chat_artifact__no_commit` holds these checks).
+(`backend/onyx/db/hosted_page.py:host_own_chat_artifact__no_commit` holds these checks).
 The chat agent hosts a page that it built through the same function, for a
 file of the turn's chat only: a turn with the sandbox tools gets the
 `host_page` tool
@@ -226,23 +226,62 @@ row in the chat is
 the message reads the panel's hosted state again
 (`web/src/lib/hostedPages/hooks.ts:useRefreshHostedPages`).
 `GET /chat/pages/{artifact_id}`
-(`get_hosted_page`) gives the newest version's HTML to the owner with
-`Cache-Control: private, no-store`, and checks the size again.
+(`get_hosted_page`) gives the newest version's HTML, the owner's email and
+the reader's role to the owner and to a user that the page is shared with,
+with `Cache-Control: private, no-store`, and checks the size again. Only the
+owner gets the chat's id, because the id alone opens a chat that is shared by
+link.
 `GET /chat/artifacts/{artifact_id}/page`
 (`get_hosted_page_state`) tells the owner whether the artifact is hosted. All
 four answer `FEATURE_DISABLED` while
 the admin setting `hosted_pages_enabled` is off, which is the default
 (`server/settings/store.py:load_hosted_pages_enabled` fails closed), and 404
-for an artifact of another user. [[chat-frontend]] has the page's view and
-the action that hosts a file.
+for an artifact that the user cannot open. [[chat-frontend]] has the page's
+view and the action that hosts a file.
+
+A page starts private. Its owner shares it with users, and on the Enterprise
+tier with user groups, each as `VIEWER`, `COMMENTER` or `EDITOR`
+(`db/enums.py:HostedPageRole`, tables `hosted_page__user` and
+`hosted_page__user_group`). Each of these roles only opens the page.
+`backend/onyx/db/hosted_page.py:get_hosted_page_role` gives a user's role: `OWNER` for the
+owner, else the highest role of the user's own share and of the shares of
+the user's groups, else none. It also gives none for an artifact that is not
+hosted, for a page of a deleted chat, and while the setting is off. The
+routes that a reader calls (`get_hosted_page` and `record_hosted_page_open`)
+read the role on each call ([[#page-reader-check]]). The owner manages the
+shares under `/chat/pages/{artifact_id}/shares`: `GET`
+(`list_hosted_page_shares`) lists the users by email and the groups by name,
+never a group's members, and `PUT` and `DELETE` on `.../users/{user_id}` and
+`.../groups/{group_id}` set and remove one share. There, a user that the page
+is shared with gets `INSUFFICIENT_PERMISSIONS`. The Enterprise function
+`backend/ee/onyx/db/hosted_page.py:set_page_group_share__no_commit` writes a
+group share. It refuses below the Enterprise tier and for a default group.
+It also refuses a group that the group picker
+(`GET /manage/user-groups/minimal`) does not give the owner. An owner picks
+from the groups that they are in. An admin and an organization-wide skill or
+action manager pick from every group
+(`backend/ee/onyx/db/user_group.py:picks_from_every_user_group`). That
+refusal is the same 404 as for no group, so a share cannot show the name of
+a group of other users.
+The Community function of the same name in `backend/onyx/db/hosted_page.py` refuses every
+call with `FEATURE_NOT_AVAILABLE` ([[editions-and-gating]]).
+`GET /chat/shared-pages` (`list_shared_hosted_pages`) lists the pages of other
+users that are shared with the user, each with the user's highest role. The
+share rows cascade from the `hosted_page` row, from the user and from the
+group, so a stop of the hosting and a delete of the page, the user or the
+group remove them. The Community downgrade deletes every group share and
+makes no page public ([[billing]]). A share of a page is no share of its chat
+or of its file, and a share of the chat is no share of the page. A new share
+sends no notification.
 
 An unused page is deleted. The web app reports an open when it starts to
 run a page, in the page's own view and in a chat's file tab
 (`POST /chat/pages/{artifact_id}/open`,
 `server/query_and_chat/chat_backend.py:record_hosted_page_open`), and the
 server records it at most once an hour
-(`db/hosted_page.py:record_page_open__no_commit`). A read of the page is not
-an open. The task
+(`backend/onyx/db/hosted_page.py:record_page_open__no_commit`). A read of the page is not
+an open. An open by a user that the page is shared with counts as one, and
+the warning goes to the owner only. The task
 `background/celery/tasks/hosted_pages/tasks.py:check_for_unused_hosted_pages`
 starts a warning week for each page that nobody opened for the retention
 period less a week, and notifies the page's owner
@@ -266,7 +305,7 @@ gets no warning, so this task does not delete it. The period is the setting
 Hosted Pages card of Chat Preferences while hosted pages are on
 (`web/src/views/admin/ChatPreferencesPage.tsx`). The same task deletes the
 versions of a hosted page past its newest 20
-(`db/hosted_page.py:HOSTED_PAGE_KEPT_VERSIONS`, `get_old_page_version_files`),
+(`backend/onyx/db/hosted_page.py:HOSTED_PAGE_KEPT_VERSIONS`, `get_old_page_version_files`),
 with `db/chat.py:delete_chat_artifact_files`. A file that is not hosted keeps
 every version. The step lists the versions once a run and takes no lock, so
 a file whose hosting stops during a run can still lose the versions that the
@@ -277,16 +316,21 @@ An admin sees the hosted pages of every user and can delete one: the
 sub-page `/admin/chat-preferences/hosted-pages` of Chat Preferences
 (`web/src/views/admin/HostedPagesPage.tsx`), which the Hosted Pages card
 links to also while the setting is off, reads `GET /chat/admin/pages` in
-batches (`db/chat.py:list_hosted_pages`: pages of chats that are not
-deleted, with their owner and newest available version) and pages, sorts
-and searches in the browser. `DELETE /chat/admin/pages/{artifact_id}`
+batches (`backend/onyx/db/hosted_page.py:list_hosted_pages`: pages of chats that are not
+deleted, with their owner, shares and newest available version) and pages,
+sorts and searches in the browser. `DELETE /chat/admin/pages/{artifact_id}`
 deletes a page of that list: the artifact with every version, under the
 lock that the retention task takes
-(`db/hosted_page.py:lock_hosted_page_for_delete__no_commit`, which also
+(`backend/onyx/db/hosted_page.py:lock_hosted_page_for_delete__no_commit`, which also
 removes the expiry warning in the delete's transaction). It emits the audit
 event `hosted_page.delete` with the page's name and owner
-([[observability]]). Both routes need full admin access and answer while
-hosted pages are off. An admin cannot open a page of another user.
+([[observability]]).
+`DELETE /chat/admin/pages/{artifact_id}/shares/users/{user_id}` and
+`.../shares/groups/{group_id}` remove one share of a page of that list and
+emit `hosted_page.share_remove` with the page's name and owner and the
+user's email or the group's name. These routes need full admin access and
+answer while hosted pages are off. An admin opens a page of another user
+only through a share.
 
 **Published file text and search.** Each artifact is one search document,
 `str(chat_artifact.id)`, with source `DocumentSource.CHAT_ARTIFACT`, the
@@ -549,6 +593,15 @@ own id, so `/chat/file/{preview id}` is a 404.
     leaves the marker instead
     (`file_store/file_store.py:S3BackedFileStore._on_presigned_upload_finalized`),
     and a file only in MinIO gets no download URL.
+15. `page-reader-check` **Every route that a reader of a hosted page calls
+    resolves the page with `_page_for_reader`.**
+    (`server/query_and_chat/chat_backend.py:_page_for_reader`) It reads the
+    role on each call, so a removed share ends the access at once. A route
+    that uses `_own_artifact_for_page` shuts out the users that the page is
+    shared with. A route that uses neither serves the page to every user who
+    is signed in. A route that changes the hosting or the shares stays with
+    the owner (`_own_artifact_for_page`, `_own_hosted_page`). A user with no
+    share gets the same 404 as for no page, so a link cannot probe.
 
 ---
 
@@ -585,6 +638,8 @@ own id, so `/chat/file/{preview id}` is a 404.
 - [[llm-providers]]: tokenizers and the vision model for embedded images.
 - [[background-jobs]]: the user-file processing, sync and delete workers.
 - [[access-control]]: the connector-file branch of the read check.
+- [[editions-and-gating]]: the tier check and the Community refusal of a
+  hosted page's group shares.
 
 ---
 

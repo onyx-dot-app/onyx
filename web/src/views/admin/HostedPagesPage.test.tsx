@@ -30,6 +30,7 @@ const DASHBOARD: AdminHostedPage = {
   updated_at: "2026-12-20T10:00:00Z",
   hosted_at: "2026-12-01T10:00:00Z",
   last_opened_at: null,
+  shares: { users: [], groups: [] },
 };
 const NOTES: AdminHostedPage = {
   artifact_id: "5b1d2c3e-0000-4000-8000-000000000002",
@@ -40,6 +41,7 @@ const NOTES: AdminHostedPage = {
   updated_at: "2026-12-10T10:00:00Z",
   hosted_at: "2026-12-10T10:00:00Z",
   last_opened_at: "2026-12-27T10:00:00Z",
+  shares: { users: [], groups: [] },
 };
 
 function list(items: AdminHostedPage[], total = items.length): Response {

@@ -299,7 +299,9 @@ user who can read a folder but not the folder above it can still browse to it.
   `DocumentSet__UserGroup`. List the link tables there when a group delete
   does not cascade to yours, or the delete fails on the foreign key.
   `_make_group_shared_resources_public__no_commit` must make the resource
-  public on downgrade, or it stays private with no groups ([[billing]]). Its
+  public on downgrade, or it stays private with no groups ([[billing]]). A
+  hosted page is the exception by design: the downgrade removes its group
+  shares and never makes it public ([[file-store-and-user-files]]). Its
   manager rules go in [[authorization#scoped-manager-rights]].
 - `investigate-acl-mismatch` **Investigate "a user sees a document they should not", or the reverse.**
   Compare the user's ACL with the document's stored access:

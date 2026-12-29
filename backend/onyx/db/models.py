@@ -113,6 +113,7 @@ from onyx.db.enums import (
     HierarchyNodeType,
     HookFailStrategy,
     HookPoint,
+    HostedPageRole,
     IncognitoRecordMode,
     IndexAttemptErrorResolvedReason,
     IndexingMode,
@@ -6205,6 +6206,57 @@ class HostedPage(Base):
     # no warning stands.
     expiry_warned_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
+    )
+
+
+class HostedPage__User(Base):
+    """A share of a hosted page with one user. The owner has no row."""
+
+    __tablename__ = "hosted_page__user"
+
+    artifact_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("hosted_page.artifact_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
+    )
+    # VIEWER, COMMENTER or EDITOR, never OWNER.
+    role: Mapped[HostedPageRole] = mapped_column(
+        Enum(HostedPageRole, native_enum=False, length=20), nullable=False
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (Index("ix_hosted_page__user_user_id", "user_id"),)
+
+
+class HostedPage__UserGroup(Base):
+    """A share of a hosted page with one user group, an Enterprise feature.
+    Never a default group."""
+
+    __tablename__ = "hosted_page__user_group"
+
+    artifact_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("hosted_page.artifact_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    user_group_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("user_group.id", ondelete="CASCADE"), primary_key=True
+    )
+    # VIEWER, COMMENTER or EDITOR, never OWNER.
+    role: Mapped[HostedPageRole] = mapped_column(
+        Enum(HostedPageRole, native_enum=False, length=20), nullable=False
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        Index("ix_hosted_page__user_group_user_group_id", "user_group_id"),
     )
 
 

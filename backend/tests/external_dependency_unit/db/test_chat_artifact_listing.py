@@ -816,11 +816,11 @@ def test_only_the_owner_hosts_an_html_artifact_as_a_page(
             return error.error_code
         return None
 
-    monkeypatch.setattr(chat_backend, "load_hosted_pages_enabled", lambda: False)
+    monkeypatch.setattr(hosted_page, "load_hosted_pages_enabled", lambda: False)
     assert host(page_id, owner) is OnyxErrorCode.FEATURE_DISABLED
     assert is_hosted(owner) is OnyxErrorCode.FEATURE_DISABLED
     assert record_open(owner) is OnyxErrorCode.FEATURE_DISABLED
-    monkeypatch.setattr(chat_backend, "load_hosted_pages_enabled", lambda: True)
+    monkeypatch.setattr(hosted_page, "load_hosted_pages_enabled", lambda: True)
 
     assert page(owner) is OnyxErrorCode.NOT_FOUND
     assert is_hosted(owner) is False
@@ -1236,7 +1236,7 @@ def test_an_admin_lists_the_hosted_pages_of_every_user(
     other: User,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(chat_backend, "load_hosted_pages_enabled", lambda: True)
+    monkeypatch.setattr(hosted_page, "load_hosted_pages_enabled", lambda: True)
     mine = _chat(db_session, owner, "Mine")
     theirs = _chat(db_session, other, "Theirs")
     deleted = _chat(db_session, owner, "Deleted")
@@ -1254,7 +1254,7 @@ def test_an_admin_lists_the_hosted_pages_of_every_user(
     db_session.commit()
 
     # The setting does not gate the list: an admin cleans up while it is off.
-    monkeypatch.setattr(chat_backend, "load_hosted_pages_enabled", lambda: False)
+    monkeypatch.setattr(hosted_page, "load_hosted_pages_enabled", lambda: False)
     listed = {page.artifact_id: page for page in _all_hosted_pages(db_session, owner)}
 
     assert plain not in listed and gone not in listed
@@ -1276,7 +1276,7 @@ def test_an_admin_deletes_a_hosted_page_of_another_user(
     other: User,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(chat_backend, "load_hosted_pages_enabled", lambda: True)
+    monkeypatch.setattr(hosted_page, "load_hosted_pages_enabled", lambda: True)
     chat = _chat(db_session, owner, "Mine")
     page = _publish(db_session, chat, "/w/page.html").artifact_id
     plain = _publish(db_session, chat, "/w/plain.html").artifact_id

@@ -163,18 +163,21 @@ function HostedPageContent({
               <Text font="secondary-body" color="text-03">
                 {t("version.label", { version: page.version })}
               </Text>
-              <Button
-                {...navigation.linkTo(
-                  routeWithQuery("/app", {
-                    [SEARCH_PARAM_NAMES.CHAT_ID]: page.chat_id,
-                    [SEARCH_PARAM_NAMES.ARTIFACT_ID]: artifactId,
-                  })
-                )}
-                icon={SvgBubbleText}
-                prominence="secondary"
-              >
-                {t("openChatButton.label")}
-              </Button>
+              {/* Only the page's owner gets the chat's id. */}
+              {page.chat_id !== null && (
+                <Button
+                  {...navigation.linkTo(
+                    routeWithQuery("/app", {
+                      [SEARCH_PARAM_NAMES.CHAT_ID]: page.chat_id,
+                      [SEARCH_PARAM_NAMES.ARTIFACT_ID]: artifactId,
+                    })
+                  )}
+                  icon={SvgBubbleText}
+                  prominence="secondary"
+                >
+                  {t("openChatButton.label")}
+                </Button>
+              )}
               <Dropdown>
                 <Dropdown.Trigger asChild>
                   <Button
