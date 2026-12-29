@@ -134,6 +134,26 @@ def test_tag_batch_sets_replaces_and_removes(db_session: Session, run_id: str) -
     assert len(tag_keys) == len(set(tag_keys))
 
 
+def test_tag_batch_with_more_tags_than_one_statement_can_hold(
+    db_session: Session, run_id: str
+) -> None:
+    """Postgres refuses a tuple IN list of about 8,000 items."""
+    doc_a, doc_b = f"{run_id}a", f"{run_id}b"
+    _create_documents(db_session, [doc_a, doc_b])
+    contacts = f"{run_id}contacts"
+
+    first: dict[str, _Metadata] = {
+        doc_a: {contacts: [str(i) for i in range(10_000)]},
+        doc_b: {contacts: ["0"]},
+    }
+    _upsert(first)
+    assert _stored_tags(db_session, run_id) == _expected_tags(first)
+
+    second: dict[str, _Metadata] = {doc_a: {contacts: ["1"]}, doc_b: {contacts: ["0"]}}
+    _upsert(second)
+    assert _stored_tags(db_session, run_id) == _expected_tags(second)
+
+
 def test_tag_batch_missing_document_raises(db_session: Session, run_id: str) -> None:
     doc_a = f"{run_id}a"
     _create_documents(db_session, [doc_a])
