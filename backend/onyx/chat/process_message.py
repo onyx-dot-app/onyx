@@ -189,6 +189,7 @@ from onyx.server.query_and_chat.token_limit import (
 )
 from onyx.server.settings.store import (
     load_browser_enabled,
+    load_hosted_pages_enabled,
     load_memory_enabled,
 )
 from onyx.server.usage_limits import (
@@ -1537,6 +1538,7 @@ def prepare_chat_turn(
             sandbox_tools=sandbox_tools,
             browser_target=browser_target,
             browser_switch=browser_switch,
+            host_page=sandbox_tools and load_hosted_pages_enabled(),
             chat_auto=chat_auto,
             vm_chat_files=[] if placed_chat_files is None else placed_chat_files.files,
             copy_vm_chat_files=placed_chat_files is not None,

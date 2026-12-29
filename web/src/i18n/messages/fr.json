@@ -12986,6 +12986,12 @@
               "status": "Impossible de publier les fichiers"
             }
           },
+          "hostPage": {
+            "status": "{phase, select, running {Hébergement de la page...} other {Impossible d'héberger la page}}",
+            "named": {
+              "status": "**{name}** hébergé en tant que page"
+            }
+          },
           "browser": {
             "open": {
               "status": "{phase, select, running {Ouverture de **{target}**} failed {Impossible d’ouvrir **{target}**} canceled {Annulé} other {**{target}** ouvert}}"

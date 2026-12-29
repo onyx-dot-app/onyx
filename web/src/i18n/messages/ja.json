@@ -12986,6 +12986,12 @@
               "status": "ファイルを公開できませんでした"
             }
           },
+          "hostPage": {
+            "status": "{phase, select, running {ページをホストしています...} other {ページをホストできませんでした}}",
+            "named": {
+              "status": "**{name}** をページとしてホストしました"
+            }
+          },
           "browser": {
             "open": {
               "status": "{phase, select, running {**{target}** を開いています} failed {**{target}** を開けませんでした} canceled {キャンセルしました} other {**{target}** を開きました}}"

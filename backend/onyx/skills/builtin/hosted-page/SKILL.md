@@ -5,7 +5,7 @@ description: "Use this skill when the user wants a web page that they keep and o
 
 # Hosted pages
 
-A hosted page is one HTML file that you publish from this chat. The user selects **Open as page** on the file, and the page then runs with its scripts in its own window, at a link that stays the same. After that, the newest version of the file also runs in the file's tab of this chat.
+A hosted page is one HTML file that you publish from this chat and then host. A hosted page runs with its scripts in the file's tab of this chat, and in its own window at a link that stays the same. Both show the newest version of the file.
 
 A hosted page runs in the same sandboxed frame as a `show_widget` visual, with the same design system. A page written for that frame looks like part of Onyx in light and dark mode, with no styling work from you.
 
@@ -18,9 +18,10 @@ A hosted page runs in the same sandboxed frame as a `show_widget` visual, with t
 3. **Write the file.** Copy `${CLAUDE_SKILL_DIR}/template.html` to `<name>.html` in the working directory and change it. The name is lowercase with hyphens, such as `pipeline-review.html`.
 4. **Check it.** Run `node ${CLAUDE_SKILL_DIR}/scripts/check_page.js <name>.html`. Fix every error. Fix every warning too, unless it is a false alarm. The checker reads the file and does not run it, so read your script once more for a crash on empty or missing data.
 5. **Publish the file** with your publish tool (`artifact` or `library_create_library_file`), with a `title` in sentence case, such as "Pipeline review". The title is the page's name in Onyx.
-6. **Tell the user**, in two or three sentences: what the page shows, that they select **Open as page** on the file to run it (first version only), and the limits that matter for this page: a data page is a snapshot that you can refresh on request, made-up values are illustrative, and a tool does not save entries. Do not paste the page's code into the reply.
+6. **Host the page**, for the first version only: call `host_page` (in a program, the `host` function of `pages`) with the `library_file_id` from the publish result. It returns the page's link. In a chat that has no such tool, the user selects **Open as page** on the file.
+7. **Tell the user**, in two or three sentences: what the page shows, that it runs in the file's tab of this chat and at its link, and the limits that matter for this page: a data page is a snapshot that you can refresh on request, made-up values are illustrative, and a tool does not save entries. Do not paste the page's code into the reply.
 
-To change a page, edit the same file and publish the same path again. That adds a version, and the user's link shows it after a reload. A new file name makes a new page with a new link, so keep the name.
+To change a page, edit the same file and publish the same path again. That adds a version, which needs no new `host_page` call, and the user's link shows it after a reload. A new file name makes a new page with a new link, so keep the name.
 
 When the request leaves out something that the page must show, such as a currency or a date range, pick the common default and state it in the header line.
 

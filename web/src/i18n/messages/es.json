@@ -12986,6 +12986,12 @@
               "status": "No se pudieron publicar los archivos"
             }
           },
+          "hostPage": {
+            "status": "{phase, select, running {Alojando la página...} other {No se pudo alojar la página}}",
+            "named": {
+              "status": "**{name}** alojado como página"
+            }
+          },
           "browser": {
             "open": {
               "status": "{phase, select, running {Abriendo **{target}**} failed {No se pudo abrir **{target}**} canceled {Cancelado} other {Se abrió **{target}**}}"

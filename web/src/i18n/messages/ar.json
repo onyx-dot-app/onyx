@@ -12986,6 +12986,12 @@
               "status": "تعذّر نشر الملفات"
             }
           },
+          "hostPage": {
+            "status": "{phase, select, running {جارٍ استضافة الصفحة...} other {تعذّرت استضافة الصفحة}}",
+            "named": {
+              "status": "تمت استضافة **{name}** كصفحة"
+            }
+          },
           "browser": {
             "open": {
               "status": "{phase, select, running {جارٍ فتح **{target}**} failed {تعذّر فتح **{target}**} canceled {أُلغي} other {فُتح **{target}**}}"

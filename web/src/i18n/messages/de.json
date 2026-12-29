@@ -12986,6 +12986,12 @@
               "status": "Dateien konnten nicht veröffentlicht werden"
             }
           },
+          "hostPage": {
+            "status": "{phase, select, running {Seite wird gehostet...} other {Die Seite konnte nicht gehostet werden}}",
+            "named": {
+              "status": "**{name}** als Seite gehostet"
+            }
+          },
           "browser": {
             "open": {
               "status": "{phase, select, running {**{target}** wird geöffnet} failed {**{target}** konnte nicht geöffnet werden} canceled {Abgebrochen} other {**{target}** geöffnet}}"

@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import pytest
 from sqlalchemy.orm import Session
 
-from onyx.server.query_and_chat.chat_backend import HOSTED_PAGE_MAX_BYTES
+from onyx.db.hosted_page import HOSTED_PAGE_MAX_BYTES
 from onyx.skills.built_in import BUILT_IN_SKILLS, HOSTED_PAGE_SKILL_ID
 from onyx.tools.tool_implementations.widgets.models import WIDGET_MODULES
 from onyx.tools.tool_implementations.widgets.widget_tools import WIDGET_GUIDANCE

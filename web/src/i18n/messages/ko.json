@@ -12986,6 +12986,12 @@
               "status": "파일을 게시할 수 없음"
             }
           },
+          "hostPage": {
+            "status": "{phase, select, running {페이지 호스팅 중...} other {페이지를 호스팅할 수 없음}}",
+            "named": {
+              "status": "**{name}** 페이지로 호스팅됨"
+            }
+          },
           "browser": {
             "open": {
               "status": "{phase, select, running {**{target}** 여는 중} failed {**{target}** 을(를) 열 수 없음} canceled {취소됨} other {**{target}** 열림}}"

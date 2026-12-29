@@ -12986,6 +12986,12 @@
               "status": "无法发布文件"
             }
           },
+          "hostPage": {
+            "status": "{phase, select, running {正在托管页面...} other {无法托管页面}}",
+            "named": {
+              "status": "已将 **{name}** 托管为页面"
+            }
+          },
           "browser": {
             "open": {
               "status": "{phase, select, running {正在打开 **{target}**} failed {无法打开 **{target}**} canceled {已取消} other {已打开 **{target}**}}"

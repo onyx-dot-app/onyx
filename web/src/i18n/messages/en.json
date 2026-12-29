@@ -12986,6 +12986,12 @@
               "status": "Could not publish files"
             }
           },
+          "hostPage": {
+            "status": "{phase, select, running {Hosting the page...} other {Could not host the page}}",
+            "named": {
+              "status": "Hosted **{name}** as a page"
+            }
+          },
           "browser": {
             "open": {
               "status": "{phase, select, running {Opening **{target}**} failed {Could not open **{target}**} canceled {Canceled} other {Opened **{target}**}}"
