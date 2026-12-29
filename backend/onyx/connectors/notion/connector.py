@@ -1,7 +1,7 @@
 from collections.abc import Generator
 from datetime import datetime
 from itertools import islice
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from pydantic import BaseModel
 from typing_extensions import override
@@ -21,6 +21,7 @@ from onyx.connectors.exceptions import (
 from onyx.connectors.interfaces import (
     GenerateDocumentsOutput,
     GenerateSlimDocumentOutput,
+    IntegrationTokenConnector,
     LoadConnector,
     NormalizationResult,
     PollConnector,
@@ -40,6 +41,8 @@ from onyx.connectors.notion.models import NotionSearchObjectType
 from onyx.connectors.notion.source_operations import (
     NotionApiError,
     NotionSourceOperations,
+    attach_integration_token_source,
+    uses_user_token,
 )
 from onyx.db.enums import HierarchyNodeType
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
@@ -47,6 +50,9 @@ from onyx.utils.batching import batch_generator
 from onyx.utils.datetime import datetime_to_utc
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
+
+if TYPE_CHECKING:
+    from onyx.connectors.personal_index.token_source import IntegrationTokenSource
 
 logger = setup_logger()
 
@@ -129,9 +135,15 @@ def _is_error_response(error: NotionApiError) -> bool:
     )
 
 
-class NotionConnector(LoadConnector, PollConnector, SlimConnector):
+class NotionConnector(
+    LoadConnector, PollConnector, SlimConnector, IntegrationTokenConnector
+):
     """Notion Page connector that reads all Notion pages
     this integration has been granted access to.
+
+    A personal index user pair runs it on the user's own Notion token
+    (``set_integration_token_source``): it then reads only the pages that the
+    user shared with Onyx in Notion's page picker.
 
     Arguments:
         batch_size (int): Number of objects to index in a batch
@@ -1089,6 +1101,27 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
         )
         return None
 
+    @override
+    def set_integration_token_source(
+        self, token_source: "IntegrationTokenSource"
+    ) -> None:
+        """Personal index: call Notion with the user's token, in place of
+        load_credentials."""
+        self._source_operations = NotionSourceOperations(
+            # Never read: the token source replaces the credential.
+            credentials_provider=OnyxStaticCredentialsProvider(
+                None, DocumentSource.NOTION.value, {}
+            )
+        )
+        attach_integration_token_source(self._source_operations, token_source)
+
+    @property
+    def uses_user_token(self) -> bool:
+        """Whether the connector runs on a personal index user's token."""
+        return self._source_operations is not None and uses_user_token(
+            self._source_operations
+        )
+
     def _load_all_pages(self, is_slim: bool) -> GenerateDocumentsOutput:
         """Shared enumeration behind load_from_state and retrieve_all_slim_docs.
 
@@ -1226,6 +1259,9 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
                     f"Unexpected Notion HTTP error (status={status_code}): {api_err}"
                 ) from api_err
 
+        except ConnectorValidationError:
+            # A refused personal index token: the pair shows Reconnect.
+            raise
         except Exception as exc:
             raise UnexpectedValidationError(
                 f"Unexpected error during Notion settings validation: {exc}"

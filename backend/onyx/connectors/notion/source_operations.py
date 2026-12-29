@@ -14,10 +14,17 @@ By default an operation waits out rate limits, as indexing always did: it waits
 the ``Retry-After`` time of each 429, at most 30 times. A ``fast=True`` call does
 not wait and does not retry, so a 429 raises at once. The capability checks
 use ``fast=True``, so a rate limit does not hold a check thread.
+
+A personal index user pair calls Notion with the user's own token
+(``attach_integration_token_source``). A refused token then raises
+CredentialExpiredError or CredentialInvalidError, so the pair shows
+Reconnect.
 """
 
+import threading
+import time
 from collections.abc import Iterator
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import requests
 
@@ -27,7 +34,11 @@ from onyx.connectors.cross_connector_utils.rate_limit_wrapper import (
     RateLimitTriedTooManyTimesError,
     rl_requests,
 )
-from onyx.connectors.exceptions import SourceApiError
+from onyx.connectors.exceptions import (
+    CredentialExpiredError,
+    CredentialInvalidError,
+    SourceApiError,
+)
 from onyx.connectors.models import ConnectorMissingCredentialError
 from onyx.connectors.notion.models import NotionSearchObjectType, NotionSearchResponse
 from onyx.connectors.source_operations import (
@@ -39,6 +50,9 @@ from onyx.utils.logger import setup_logger
 from onyx.utils.retry_after import parse_retry_after_seconds
 from onyx.utils.retry_wrapper import retry_builder
 
+if TYPE_CHECKING:
+    from onyx.connectors.personal_index.token_source import IntegrationTokenSource
+
 logger = setup_logger()
 
 NOTION_INTEGRATION_TOKEN_KEY = "notion_integration_token"
@@ -48,7 +62,16 @@ _NOTION_API_URL = "https://api.notion.com/v1"
 _NOTION_CALL_TIMEOUT = 30  # seconds
 _NOTION_PAGE_SIZE = 100
 _RATE_LIMITED_STATUS = 429
+_UNAUTHORIZED_STATUS = 401
+_FORBIDDEN_STATUS = 403
+_RESTRICTED_RESOURCE = "restricted_resource"
 _ERROR_TEXT_CHARS = 300
+# A personal index token with no expiry is read again after this time, so a
+# token that another worker refreshed reaches this gateway.
+_TOKEN_REUSE_SECONDS = 300.0
+# A token is read again this long before its expiry.
+_TOKEN_EXPIRY_MARGIN_SECONDS = 60.0
+_TOKEN_SOURCE_ATTRIBUTE = "_integration_token_source"
 
 
 class NotionApiError(SourceApiError):
@@ -118,19 +141,89 @@ def _error_from_response(
     )
 
 
+def attach_integration_token_source(
+    ops: "NotionSourceOperations", token_source: "IntegrationTokenSource"
+) -> None:
+    """Makes the gateway call Notion with a personal index user's token, in
+    place of the credential of its credentials provider. A gateway takes no
+    extra constructor argument, so the connector attaches the source after
+    it builds the gateway, before the first call."""
+    vars(ops)[_TOKEN_SOURCE_ATTRIBUTE] = token_source
+
+
+def uses_user_token(ops: "NotionSourceOperations") -> bool:
+    """Whether the gateway calls Notion with a personal index user's token."""
+    return _TOKEN_SOURCE_ATTRIBUTE in vars(ops)
+
+
+class _CachedToken:
+    """The user's access token and the monotonic time to read it again."""
+
+    def __init__(self, value: str, read_again_at: float) -> None:
+        self.value = value
+        self.read_again_at = read_again_at
+
+
+def _raise_if_capability_missing(error: NotionApiError) -> None:
+    if error.status_code == _FORBIDDEN_STATUS and error.code == _RESTRICTED_RESOURCE:
+        raise CredentialInvalidError(
+            "The Notion integration lacks a capability that Onyx needs (HTTP 403 "
+            "restricted_resource). An admin must turn on Read content in the "
+            "integration's settings, and the user must reconnect."
+        ) from error
+
+
 class NotionSourceOperations(SourceOperations):
     source = DocumentSource.NOTION
     sdk_modules = ("requests",)
     # The gateway reads only the credential.
     config_keys = frozenset()
 
-    def _headers(self) -> dict[str, str]:
+    def _token_source(self) -> "IntegrationTokenSource | None":
+        return vars(self).get(_TOKEN_SOURCE_ATTRIBUTE)
+
+    def _token_lock(self) -> threading.Lock:
+        # dict.setdefault is atomic under the GIL.
+        return vars(self).setdefault("_token_lock_instance", threading.Lock())
+
+    def _user_token(
+        self, token_source: "IntegrationTokenSource", *, refused: str | None = None
+    ) -> str:
+        """The user's access token, reused until its expiry (or for
+        ``_TOKEN_REUSE_SECONDS`` when it has none). ``refused`` is a token
+        that Notion just refused: the gateway then reads the source again.
+        Raises CredentialExpiredError when the connection is gone or needs a
+        reconnect."""
+        with self._token_lock():
+            cached: _CachedToken | None = vars(self).get("_cached_token")
+            now = time.monotonic()
+            if (
+                cached is not None
+                and cached.value != refused
+                and now < cached.read_again_at
+            ):
+                return cached.value
+            token = token_source.get_access_token()
+            reuse = _TOKEN_REUSE_SECONDS
+            if token.expires_at is not None:
+                remaining = token.expires_at.timestamp() - time.time()
+                reuse = min(reuse, max(0.0, remaining - _TOKEN_EXPIRY_MARGIN_SECONDS))
+            vars(self)["_cached_token"] = _CachedToken(token.access_token, now + reuse)
+            return token.access_token
+
+    def _bearer_token(self) -> str:
+        token_source = self._token_source()
+        if token_source is not None:
+            return self._user_token(token_source)
         credentials: dict[str, Any] = self.credentials_provider.get_credentials()
         token: Any = credentials.get(NOTION_INTEGRATION_TOKEN_KEY)
         if not token:
             raise ConnectorMissingCredentialError("Notion")
+        return str(token)
+
+    def _headers(self, token: str | None = None) -> dict[str, str]:
         return {
-            "Authorization": f"Bearer {token}",
+            "Authorization": f"Bearer {token or self._bearer_token()}",
             "Content-Type": "application/json",
             "Notion-Version": NOTION_API_VERSION,
         }
@@ -144,9 +237,61 @@ class NotionSourceOperations(SourceOperations):
         params: dict[str, Any] | None = None,
         json_body: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """One API request. Returns the JSON body; raises ``NotionApiError``."""
+        """One API request. Returns the JSON body; raises ``NotionApiError``.
+
+        With a personal index token, a 401 reads the token again and tries
+        once more, because another worker can have refreshed it (Notion
+        rotates tokens). A second 401 raises CredentialExpiredError, and a 403
+        ``restricted_resource`` (the integration lacks a capability) raises
+        CredentialInvalidError: both mean Reconnect, never "no access"."""
+        token_source = self._token_source()
+        if token_source is None:
+            return self._send_once(
+                method, path, fast=fast, params=params, json_body=json_body
+            )
+        token = self._user_token(token_source)
+        try:
+            return self._send_once(
+                method, path, fast=fast, params=params, json_body=json_body, token=token
+            )
+        except NotionApiError as error:
+            if error.status_code != _UNAUTHORIZED_STATUS:
+                _raise_if_capability_missing(error)
+                raise
+        retry_token = self._user_token(token_source, refused=token)
+        if retry_token == token:
+            raise CredentialExpiredError(
+                "Notion refused the user's token (HTTP 401). Reconnect Notion."
+            )
+        try:
+            return self._send_once(
+                method,
+                path,
+                fast=fast,
+                params=params,
+                json_body=json_body,
+                token=retry_token,
+            )
+        except NotionApiError as error:
+            if error.status_code == _UNAUTHORIZED_STATUS:
+                raise CredentialExpiredError(
+                    "Notion refused the user's token (HTTP 401). Reconnect Notion."
+                ) from error
+            _raise_if_capability_missing(error)
+            raise
+
+    def _send_once(
+        self,
+        method: str,
+        path: str,
+        *,
+        fast: bool,
+        params: dict[str, Any] | None = None,
+        json_body: dict[str, Any] | None = None,
+        token: str | None = None,
+    ) -> dict[str, Any]:
         url: str = f"{_NOTION_API_URL}/{path}"
-        headers: dict[str, str] = self._headers()
+        headers: dict[str, str] = self._headers(token)
         try:
             if fast:
                 response: requests.Response = requests.request(
@@ -283,6 +428,21 @@ class NotionSourceOperations(SourceOperations):
         2025-09-03, the property schema is on the data sources."""
         logger.debug("Fetching database for ID '%s'", database_id)
         return self._send("GET", f"databases/{database_id}", fast=fast)
+
+    @source_operation(
+        capabilities={CredentialCapability.INDEXING},
+        consumes=OperationConsumes.CREDENTIAL,
+        untested=(
+            "Only a personal index user pair calls it, with the user's token. "
+            "Capability checks run with the admin credential."
+        ),
+    )
+    def get_block(self, *, block_id: str, fast: bool = False) -> dict[str, Any]:
+        """Returns one block. A page answers as a ``child_page`` block and a
+        database as a ``child_database`` block, so one call reads the parent
+        and the trash state of either."""
+        logger.debug("Fetching block with ID '%s'", block_id)
+        return self._send("GET", f"blocks/{block_id}", fast=fast)
 
     @source_operation(
         capabilities={CredentialCapability.INDEXING},

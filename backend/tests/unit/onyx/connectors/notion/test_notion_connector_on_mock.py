@@ -2,13 +2,10 @@
 N1). This pins that the mock's API shapes fit the real connector: the
 content pair and the later user-token PRs test on the same server."""
 
-import socket
-import threading
 from collections.abc import Iterator
 
 import httpx
 import pytest
-import uvicorn
 
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.credentials_provider import OnyxStaticCredentialsProvider
@@ -19,40 +16,14 @@ from onyx.connectors.notion.source_operations import (
     NotionApiError,
     NotionSourceOperations,
 )
-from tests.integration.mock_services.mock_notion_server.mock_notion.app import app
-from tests.integration.mock_services.mock_notion_server.mock_notion.patch_onyx import (
-    point_onyx_at_mock,
-)
 
 _ADMIN_TOKEN = "secret_admin"
 _ALICE_TOKEN = "ntn_alice"
 
 
-@pytest.fixture(scope="module")
-def mock_url() -> Iterator[str]:
-    """The server takes a socket that already listens, so a client can
-    connect at once: the kernel queues the connection until the server
-    accepts it."""
-    sock = socket.socket()
-    sock.bind(("127.0.0.1", 0))
-    sock.listen()
-    port = sock.getsockname()[1]
-    server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
-    thread = threading.Thread(
-        target=server.run, kwargs={"sockets": [sock]}, daemon=True
-    )
-    thread.start()
-    try:
-        yield f"http://127.0.0.1:{port}"
-    finally:
-        server.should_exit = True
-        thread.join(timeout=10)
-        sock.close()
-
-
 @pytest.fixture
-def corpus(mock_url: str) -> Iterator[dict]:
-    with httpx.Client(base_url=mock_url) as client:
+def corpus(mock_notion_url: str) -> Iterator[dict]:
+    with httpx.Client(base_url=mock_notion_url) as client:
         client.post("/_mock/reset").raise_for_status()
         summary = client.post(
             "/_mock/corpus",
@@ -86,8 +57,7 @@ def corpus(mock_url: str) -> Iterator[dict]:
                 "access_token": _ALICE_TOKEN,
             },
         ).raise_for_status()
-        with point_onyx_at_mock(mock_url):
-            yield summary
+        yield summary
 
 
 def test_admin_connector_indexes_the_mock_workspace(corpus: dict) -> None:
