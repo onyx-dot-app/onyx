@@ -261,6 +261,23 @@ describe("ChatPreferencesPage", () => {
       );
     });
 
+    test("a second pick of the saved period saves nothing", async () => {
+      settings.hosted_pages_enabled = true;
+      settings.hosted_page_retention_days = 60;
+      const user = setupUser();
+      render(<ChatPreferencesPage />);
+
+      await user.click(period()!);
+      await user.click(await screen.findByRole("option", { name: "60 days" }));
+
+      expect(period()).toHaveValue("60 days");
+      expect(global.fetch).not.toHaveBeenCalledWith(
+        "/api/admin/settings",
+        expect.anything()
+      );
+      await pageLoads();
+    });
+
     test("shows a period that is not one of the choices", async () => {
       settings.hosted_pages_enabled = true;
       settings.hosted_page_retention_days = 45;
