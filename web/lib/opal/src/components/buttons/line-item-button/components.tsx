@@ -111,7 +111,7 @@ type LineItemButtonOwnProps = Pick<
   "state" | "interaction" | "onClick" | "group" | "ref" | "disabled"
 > &
   LineItemButtonModeProps & {
-    /** Interactive select variant. @default "select-light" */
+    /** `Surface` select variant. @default "select-light" */
     selectVariant?: "select-light" | "select-heavy";
 
     /** Corner rounding step (height is always content-driven). @default 3 */

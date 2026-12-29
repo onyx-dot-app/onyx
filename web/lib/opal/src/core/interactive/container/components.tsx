@@ -27,9 +27,7 @@ import {
  *
  * Extends standard `<div>` attributes (minus `className` and `style`).
  */
-interface ContainerProps extends WithoutStyles<
-  React.HTMLAttributes<HTMLDivElement>
-> {
+type ContainerProps = WithoutStyles<React.HTMLAttributes<HTMLDivElement>> & {
   /**
    * Ref forwarded to the underlying element.
    */
@@ -88,7 +86,7 @@ interface ContainerProps extends WithoutStyles<
    * @default "center"
    */
   justifyContent?: "center" | "start";
-}
+};
 
 /**
  * Structural container for use inside a `Surface`.

@@ -21,7 +21,7 @@ disabled: screen readers read the reason in the region and announce it when it c
 
 A disabled region dims once. A `Disabled` inside another disabled `Disabled` only blocks input, so
 three stacked regions are at 50% opacity, not 12.5%. Components that draw their own disabled look
-(Interactive, `Card`, the input layouts, `InputCheckbox`, ...) do the same: inside a disabled region
+(`Surface`, `Card`, the input layouts, `InputCheckbox`, ...) do the same: inside a disabled region
 they keep `aria-disabled` and their disabled behavior, but drop their disabled colors and opacity.
 
 A component that sets `data-disabled` for its look reads `useAncestorDims()` from `@opal/core` and
@@ -53,9 +53,9 @@ const ancestorDims = useAncestorDims();
 | Selector                                                                        | Effect                                                                         |
 | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | `[data-opal-disabled]`                                                          | `cursor-not-allowed`, `select-none`, `pointer-events: none`                    |
-| `[data-opal-disabled]:not(.interactive)`                                        | `opacity-50` (non-Interactive elements only)                                   |
+| `[data-opal-disabled]:not(.interactive)`                                        | `opacity-50` (elements that are not a `Surface`)                                   |
 | `[data-opal-disabled]:not(.interactive) [data-opal-disabled]:not(.interactive)` | `opacity: 1`: the outer region already dims it                                 |
-| `[data-opal-disabled].interactive`                                              | `pointer-events: auto` (Interactive elements handle their own disabled colors) |
+| `[data-opal-disabled].interactive`                                              | `pointer-events: auto` (a `Surface` handles its own disabled colors) |
 | `[data-opal-disabled][data-allow-click]`                                        | `pointer-events: auto`                                                         |
 
 ## Usage

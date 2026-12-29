@@ -51,7 +51,7 @@ The barrel file at `index.ts` re-exports each component and its prop types. Each
 ## Adding new components
 
 1. Create a directory under `components/` in kebab-case (e.g. `components/inputs/text-input/`)
-2. Add a `styles.css` for layout-only CSS (colors come from Interactive primitives)
+2. Add a `styles.css` for layout-only CSS (colors come from `Surface`)
 3. Add a `components.tsx` with the component and its exported props type
 4. Import `styles.css` at the top of your `components.tsx`
 5. Add a `README.md` inside the component directory with architecture, props, and usage examples
