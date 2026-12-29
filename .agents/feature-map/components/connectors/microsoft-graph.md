@@ -256,8 +256,10 @@ found keep the inherited access until the next run.
    A group first appears there after a doc sync, so its members get access
    at the next group sync. No sync lists every group of the tenant.
    One run reads the members of an Entra group once
-   (`backend/ee/onyx/external_permissions/microsoft_utils/entra_groups.py:EntraGroupExpansions`), also when many sites name it. A
-   failed read is not kept, so it cannot become an empty group on a later site.
+   (`backend/ee/onyx/external_permissions/microsoft_utils/entra_groups.py:EntraGroupExpansions`), also when many sites name it. The run
+   keeps at most `MAX_KEPT_ENTRA_MEMBERS` (500,000) members in total. A group
+   that does not fit is read again for each site that names it. A failed read
+   is not kept, so it cannot become an empty group on a later site.
 4. `validation-error-not-runtime-error` **Raising `ConnectorValidationError`
    from auth code is not the same as `RuntimeError`.** A validation error
    cancels the index attempt and counts toward marking the credential invalid

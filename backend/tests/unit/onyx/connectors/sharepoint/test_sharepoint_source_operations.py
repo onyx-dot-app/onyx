@@ -523,12 +523,16 @@ class TestRestContext:
         self,
         clock: MagicMock,
         context_class: MagicMock,
-        _acquire: MagicMock,
+        acquire: MagicMock,
         build: MagicMock,
     ) -> None:
         """The second site can get the token that the first one signed in for,
         so its context is as old as that token, not as its own first use."""
-        context_class.side_effect = lambda _url: MagicMock()
+        opened = [MagicMock(), MagicMock(), MagicMock()]
+        context_class.side_effect = opened
+        first_auth = _auth_context(MicrosoftAuthMethod.CERTIFICATE)
+        second_auth = _auth_context(MicrosoftAuthMethod.CERTIFICATE)
+        build.side_effect = [first_auth, second_auth]
         gateway = self._gateway()
 
         clock.monotonic.return_value = 0.0
@@ -540,6 +544,8 @@ class TestRestContext:
 
         assert self._context_for(gateway, OTHER_SITE_URL) is not second
         assert build.call_count == 2
+        opened[-1].with_access_token.call_args.args[0]()
+        assert acquire.call_args.args[0] is second_auth.app
 
     @patch.object(gateway_module, "SharepointRestReads", _ContextRecorder)
     @patch(AUTH_BUILDER, return_value=_auth_context(MicrosoftAuthMethod.CERTIFICATE))

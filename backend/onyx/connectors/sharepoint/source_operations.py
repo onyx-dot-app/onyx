@@ -134,8 +134,9 @@ DRIVE_EXPAND_FIELDS = [f"{DRIVE_LIST_PROPERTY}($select=id)"]
 SITE_PAGE_TYPE = "microsoft.graph.sitePage"
 CANVAS_EXPAND_PARAMS = {"$expand": "canvasLayout"}
 
-# The SDK's ClientContext caches its first token and never calls back for a
-# new one, so the context is rebuilt well inside the token's 60-75 minute life.
+# The SDK's ClientContext caches its token and asks for a new one only after the
+# stated expiry, by this machine's clock. So the app and its contexts are rebuilt
+# well inside the token's 60-75 minute life.
 REST_CTX_MAX_AGE_S = 30 * 60
 
 
