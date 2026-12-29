@@ -262,6 +262,11 @@ _PIT_SCAN_PAGE_SIZE = 1000
 # A scan that returns content vectors carries ~20 KB of JSON per chunk at 1024
 # dimensions, so it reads smaller pages to bound worker memory.
 _PIT_SCAN_PAGE_SIZE_WITH_VECTORS = 200
+# Two updates of one chunk at the same time give a version conflict. OpenSearch
+# then applies the update again on the current chunk, so both take effect and the
+# later one wins, as without a conflict. A metadata sync that wrote an older state
+# last finds the newer last_modified when it stamps, and the document syncs again.
+_UPDATE_CONFLICT_RETRIES = 3
 # Ids per mget request, so the body stays under the cluster's http.max_content_length.
 _MGET_BATCH_SIZE = 500
 # Primary shard count per index name. The count is fixed when an index is
@@ -1909,6 +1914,7 @@ class OpenSearchIndexClient(OpenSearchClient):
                 "_index": self._index_name,
                 "_id": document_chunk_id,
                 "_op_type": "update",
+                "retry_on_conflict": _UPDATE_CONFLICT_RETRIES,
                 "doc": properties_to_update,
             }
             for document_chunk_id in document_chunk_ids
@@ -2008,6 +2014,7 @@ class OpenSearchIndexClient(OpenSearchClient):
                         "_index": self._index_name,
                         "_id": document_chunk_id,
                         "_op_type": "update",
+                        "retry_on_conflict": _UPDATE_CONFLICT_RETRIES,
                         "doc": properties_to_update,
                     }
                 )

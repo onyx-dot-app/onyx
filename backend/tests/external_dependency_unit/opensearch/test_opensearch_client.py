@@ -5,9 +5,11 @@ using real schemas, pipelines, and search queries from the codebase.
 """
 
 import re
+import threading
 import time
 import uuid
 from collections.abc import Generator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from unittest.mock import MagicMock
@@ -1250,6 +1252,56 @@ class TestOpenSearchClient:
             assert updated_doc.document_id == doc.document_id
             assert updated_doc.content == doc.content
             assert updated_doc.public == doc.public
+
+    def test_concurrent_bulk_updates_of_the_same_chunks_do_not_fail(
+        self, test_client: OpenSearchIndexClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Several metadata syncs can write the same documents at the same time. A
+        version conflict must not fail the later one."""
+        _patch_global_tenant_state(monkeypatch, False)
+        tenant_state = TenantState(tenant_id=POSTGRES_DEFAULT_SCHEMA, multitenant=False)
+        test_client.create_index(
+            mappings=DocumentSchema.get_document_schema(
+                vector_dimension=128, multitenant=tenant_state.multitenant
+            ),
+            settings=DocumentSchema.get_index_settings_based_on_environment(),
+        )
+        docs = [
+            _create_test_document_chunk(
+                document_id="test-doc-conflict",
+                chunk_index=i,
+                content=f"Content {i}",
+                tenant_state=tenant_state,
+            )
+            for i in range(300)
+        ]
+        test_client.bulk_index_documents(documents=docs, tenant_state=tenant_state)
+        chunk_ids = [
+            get_opensearch_doc_chunk_id(
+                tenant_state=tenant_state,
+                document_id=doc.document_id,
+                chunk_index=doc.chunk_index,
+                max_chunk_size=doc.max_chunk_size,
+            )
+            for doc in docs
+        ]
+        barrier = threading.Barrier(3)
+
+        def _write(writer: int) -> None:
+            for boost in range(20):
+                barrier.wait(timeout=30)
+                test_client.bulk_update_documents(
+                    document_chunk_ids=chunk_ids,
+                    properties_to_update={"global_boost": 100 * writer + boost},
+                )
+
+        with ThreadPoolExecutor(max_workers=3) as executor:
+            for run in [executor.submit(_write, writer) for writer in range(3)]:
+                run.result(timeout=120)
+
+        assert {
+            test_client.get_document(chunk_id).global_boost for chunk_id in chunk_ids[:20]
+        } <= {19, 119, 219}
 
     def test_bulk_update_documents_empty_list(
         self, test_client: OpenSearchIndexClient, monkeypatch: pytest.MonkeyPatch

@@ -25,7 +25,7 @@ task CONNECTOR_HIERARCHY_FETCHING_TASK: Long fetch of one connector's folder hie
 
 # Document index sync, pruning and deletion
 task CHECK_FOR_VESPA_SYNC_TASK: Beat check that finds documents, document sets and groups to sync to the document index.
-task DOCUMENT_INDEX_METADATA_SYNC_TASK: Syncs one document's metadata to the document index, sent by the sync check.
+task DOCUMENT_INDEX_METADATA_SYNC_TASK: Syncs the metadata of one batch of documents to the document index, sent by the sync check.
 task CHECK_FOR_PRUNING: Beat check that finds cc-pairs due for pruning and sends the prune generator.
 task CONNECTOR_PRUNING_GENERATOR_TASK: Long listing of a source's documents to find removed ones, on the heavy worker.
 task CHECK_FOR_CONNECTOR_DELETION: Beat check that drives the deletion of cc-pairs marked for deletion.

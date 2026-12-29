@@ -42,6 +42,17 @@ link here from **Known issues** and do not restate the entry.
   route, its integration tests and its access matrix row.
 - **Owner:** rohoswagger. **Added:** 2026-12-28.
 
+## Single-document form of the metadata sync task
+
+- **What:** `document_index_metadata_sync_task` still accepts `document_id`. No
+  code sends it.
+- **Why:** An upgrade can leave messages that the previous release queued, one
+  for each document.
+- **Where:** `backend/onyx/background/celery/tasks/vespa/tasks.py:document_index_metadata_sync_task`.
+- **Ends when:** One release after the batches ship. Then make `document_ids`
+  required and drop `document_id`.
+- **Owner:** rohoswagger. **Added:** 2026-12-25.
+
 ## App type null in task views
 
 - **What:** `ApprovalIntegration.app_type` and `TaskIntegrationView.app_type`
