@@ -364,7 +364,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         for chat files); without it construct_chat_tools
                                         offers no Library tool. A turn
                                         with no sandbox and library_coedit gets only
-                                        SandboxToolset.document_tools (list, read, edit, write) on
+                                        DOCUMENT_TOOLS (list, read, edit, write) on
                                         a SandboxTurn with vm=False (list, read and write
                                         are DIRECT; edit is IMMEDIATE); it is
                                         not the sandbox turn (construct_chat_tools returns
