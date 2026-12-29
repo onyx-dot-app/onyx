@@ -13,6 +13,7 @@ from sqlalchemy import (
     cast,
     delete,
     exists,
+    false,
     func,
     or_,
     select,
@@ -57,6 +58,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     PublishedFileView,
     artifact_extension,
 )
+from onyx.utils.variable_functionality import fetch_versioned_implementation
 
 # The page route reads a page's HTML into memory and returns it in one JSON body.
 HOSTED_PAGE_MAX_BYTES = 5 * 1024 * 1024
@@ -144,6 +146,12 @@ def stop_hosting_chat_artifact__no_commit(
 
 def is_hosted_page(db_session: Session, artifact_id: UUID) -> bool:
     return db_session.get(HostedPage, artifact_id) is not None
+
+
+def page_has_shares(db_session: Session, artifact_id: UUID) -> bool:
+    user_share = exists().where(HostedPage__User.artifact_id == artifact_id)
+    group_share = exists().where(HostedPage__UserGroup.artifact_id == artifact_id)
+    return bool(db_session.scalar(select(user_share | group_share)))
 
 
 def lock_hosted_page_for_delete__no_commit(
@@ -378,20 +386,33 @@ def get_old_page_version_files(db_session: Session, limit: int) -> list[str]:
     )
 
 
+def group_shares_apply() -> bool:
+    """Community has no user groups, so a share with one gives no role.
+
+    NOTE: EE version in ee.onyx.db.hosted_page."""
+    return False
+
+
 def _shared_roles(user_id: UUID) -> CompoundSelect:
     """One row for each share that gives the user a role on a page: the
     user's own shares, and the shares of the groups that the user is in."""
+    group_shares = (
+        select(HostedPage__UserGroup.artifact_id, HostedPage__UserGroup.role)
+        .join(
+            User__UserGroup,
+            User__UserGroup.user_group_id == HostedPage__UserGroup.user_group_id,
+        )
+        .where(User__UserGroup.user_id == user_id)
+    )
+    # A license can go without the downgrade that removes the group shares.
+    if not fetch_versioned_implementation(
+        "onyx.db.hosted_page", "group_shares_apply"
+    )():
+        group_shares = group_shares.where(false())
     return (
         select(HostedPage__User.artifact_id, HostedPage__User.role)
         .where(HostedPage__User.user_id == user_id)
-        .union_all(
-            select(HostedPage__UserGroup.artifact_id, HostedPage__UserGroup.role)
-            .join(
-                User__UserGroup,
-                User__UserGroup.user_group_id == HostedPage__UserGroup.user_group_id,
-            )
-            .where(User__UserGroup.user_id == user_id)
-        )
+        .union_all(group_shares)
     )
 
 

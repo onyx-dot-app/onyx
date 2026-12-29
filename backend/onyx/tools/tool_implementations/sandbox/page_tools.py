@@ -32,8 +32,9 @@ class HostPageTool(SandboxTool):
     NAME = "host_page"
     DESCRIPTION = (
         "Hosts a published HTML file as a page: it then runs with its scripts "
-        "in the file's tab of the chat and at its own link, which only the "
-        "chat's owner can open.\n\n"
+        "in the file's tab of the chat and at its own link. Only the chat's "
+        "owner, and the people that the owner shares the page with, can open "
+        "the link.\n\n"
         "Usage:\n"
         "- Build the page with the hosted-page skill first. Any other HTML "
         "file can load unstyled or fail as a page.\n"

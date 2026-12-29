@@ -329,6 +329,8 @@ def test_a_shared_user_opens_the_page_until_the_share_is_removed(
     assert _open(uuid4(), viewer) is OnyxErrorCode.NOT_FOUND
     assert _report_open(db_session, page, viewer) is OnyxErrorCode.NOT_FOUND
     assert last_open() is None
+    private = _open(page, owner)
+    assert isinstance(private, HostedPageView) and not private.has_shares
 
     assert _share(db_session, page, owner, viewer.id, HostedPageRole.COMMENTER) is None
     response = Response()
@@ -353,6 +355,7 @@ def test_a_shared_user_opens_the_page_until_the_share_is_removed(
     chat = _chat(db_session, page)
     assert own.chat_id == chat.id
     assert shared.chat_id is None
+    assert own.has_shares and shared.has_shares
 
     # An open by a shared user keeps the page from the delete of unused
     # pages. The warning of that delete goes to the owner only.
@@ -388,6 +391,8 @@ def test_a_shared_user_opens_the_page_until_the_share_is_removed(
     assert _report_open(db_session, page, viewer) is OnyxErrorCode.NOT_FOUND
     assert _role(db_session, page, viewer) is None
     assert _role(db_session, page, owner) is HostedPageRole.OWNER
+    unshared = _open(page, owner)
+    assert isinstance(unshared, HostedPageView) and not unshared.has_shares
 
 
 def test_a_share_of_the_chat_is_no_share_of_the_page(
@@ -536,6 +541,27 @@ def test_a_user_who_leaves_a_group_loses_the_page_of_its_share(
     assert _role(db_session, page, viewer) is None
     # The share stays for the members who are left.
     assert _group_shares(db_session, page) == {group.id: HostedPageRole.VIEWER}
+
+
+@pytest.mark.usefixtures("enterprise")
+def test_a_group_share_gives_no_role_below_the_enterprise_tier(
+    db_session: Session,
+    owner: User,
+    viewer: User,
+    make_group: MakeGroup,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = _page(db_session, owner)
+    group = make_group(viewer, owner)
+    assert _share_with_group(db_session, page, owner, group.id) is None
+    assert _role(db_session, page, viewer) is HostedPageRole.VIEWER
+
+    # The license went without the downgrade that removes the group shares.
+    monkeypatch.setattr(ee_hosted_page, "get_tier", lambda: Tier.COMMUNITY)
+
+    assert _role(db_session, page, viewer) is None
+    assert _open(page, viewer) is OnyxErrorCode.NOT_FOUND
+    assert _all_shared_pages(db_session, viewer) == []
 
 
 @pytest.mark.usefixtures("enterprise")

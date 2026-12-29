@@ -720,6 +720,8 @@ class HostedPageView(BaseModel):
     owner_email: str
     # What the user who reads the page may do with it.
     role: HostedPageRole
+    # Whether anyone but the owner can open the page.
+    has_shares: bool
 
 
 class HostedPageForReader(BaseModel):

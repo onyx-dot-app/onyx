@@ -196,6 +196,7 @@ from onyx.db.hosted_page import (
     list_hosted_pages,
     list_pages_shared_with_user,
     lock_hosted_page_for_delete__no_commit,
+    page_has_shares,
     record_page_open__no_commit,
     remove_page_group_share__no_commit,
     remove_page_user_share__no_commit,
@@ -1809,6 +1810,10 @@ def get_hosted_page(
     with get_session_with_current_tenant() as db_session:
         page = _page_for_reader(artifact_id, user, db_session)
         owner_email = fetch_user_email(db_session, page.owner_id)
+        # A reader who is not the owner reads through a share.
+        has_shares = page.role is not HostedPageRole.OWNER or page_has_shares(
+            db_session, artifact_id
+        )
     file = page.file
     if file.version is None or owner_email is None:
         raise RuntimeError("Bug: a hosted page has no version number or no owner")
@@ -1826,6 +1831,7 @@ def get_hosted_page(
         html=html.decode("utf-8", errors="replace"),
         owner_email=owner_email,
         role=page.role,
+        has_shares=has_shares,
     )
 
 

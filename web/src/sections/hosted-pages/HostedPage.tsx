@@ -198,14 +198,19 @@ function HostedPageContent({
                       icon: SvgLink,
                       onSelect: () => void copyLink(),
                     },
-                    {
-                      kind: "action",
-                      id: "stop-hosting",
-                      title: t("stopButton.label"),
-                      icon: SvgStopCircle,
-                      danger: true,
-                      onSelect: () => void stop(),
-                    },
+                    // Only the owner can stop the hosting.
+                    ...(page.role === "OWNER"
+                      ? [
+                          {
+                            kind: "action" as const,
+                            id: "stop-hosting",
+                            title: t("stopButton.label"),
+                            icon: SvgStopCircle,
+                            danger: true,
+                            onSelect: () => void stop(),
+                          },
+                        ]
+                      : []),
                   ]}
                 />
               </Dropdown>

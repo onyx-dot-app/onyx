@@ -19044,6 +19044,8 @@ export interface components {
             /** Owner Email */
             owner_email: string;
             role: components["schemas"]["HostedPageRole"];
+            /** Has Shares */
+            has_shares: boolean;
         };
         /** IdReturn */
         IdReturn: {

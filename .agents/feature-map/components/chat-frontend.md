@@ -1092,7 +1092,8 @@ a Reload page button in its place, which starts a new document from the HTML
 already loaded, with no new fetch. The bar above the frame (the way home, the
 page's name and version, Open chat, and a menu with Copy link and Stop
 hosting) sits outside the frame, where the page cannot change it. Open chat
-shows only with the chat's id, which only the page's owner gets.
+shows only with the chat's id, which only the page's owner gets, and Stop
+hosting shows only to the owner.
 Under the same conditions, a tab of the open chat's panel that shows the
 newest version of an HTML file of the chat reads whether the artifact is
 hosted (`lib/hostedPages/hooks.ts:useIsHostedPage`, outside the preview's own

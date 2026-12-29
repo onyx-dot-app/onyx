@@ -25,6 +25,7 @@ const PAGE: HostedPageView = {
   html: "<!DOCTYPE html><h1>Sales</h1>",
   owner_email: "ana@example.com",
   role: "OWNER",
+  has_shares: false,
 };
 const UNAVAILABLE = "This page is not available";
 
@@ -83,11 +84,18 @@ describe("HostedPage", () => {
     expect(frame?.getAttribute("srcdoc")).toContain("frame.srcdoc = page");
   });
 
-  test("a page without a chat id, as a shared user gets it, has no way to the chat", async () => {
+  test("a shared user has no way to the chat and cannot stop the hosting", async () => {
     const shared: HostedPageView = { ...PAGE, chat_id: null, role: "VIEWER" };
     await renderPage(json(shared));
     expect(bar().getByText("Sales dashboard")).toBeVisible();
     expect(bar().queryByRole("link", { name: "Open chat" })).toBeNull();
+    await setupUser().click(
+      bar().getByRole("button", { name: "Page options" })
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Copy link" })
+    ).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Stop hosting" })).toBeNull();
   });
 
   test("a page that is not hosted, or of another user, is not available", async () => {
