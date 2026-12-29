@@ -204,22 +204,23 @@ export function useLibraryLiveFile(
   );
 
   // One read at a time, so each answer is written, however slow. A call
-  // during a read asks for one more after it.
+  // during a read asks for one more after it, of the file that it names.
   const reading = useRef(false);
-  const readAgain = useRef(false);
+  const nextRead = useRef<string | null>(null);
   const readFileRecord = useCallback(
-    async (fileId: string) => {
-      readAgain.current = true;
+    async (requestedId: string) => {
+      nextRead.current = requestedId;
       if (reading.current) return;
       reading.current = true;
-      const key = SWR_KEYS.libraryFile(fileId);
-      while (readAgain.current) {
-        readAgain.current = false;
+      while (nextRead.current !== null) {
+        const fileId: string = nextRead.current;
+        nextRead.current = null;
+        const key = SWR_KEYS.libraryFile(fileId);
         const before = cache.get(key)?.data;
         try {
           const fresh = await errorHandlingFetcher<LibraryFileView>(key);
           // SWR wrote another answer first, which can be newer than this one.
-          if (cache.get(key)?.data !== before) readAgain.current = true;
+          if (cache.get(key)?.data !== before) nextRead.current ??= fileId;
           else await mutate(key, fresh, { revalidate: false });
         } catch (error) {
           // The page's own read shows a file that is gone or hidden. Another

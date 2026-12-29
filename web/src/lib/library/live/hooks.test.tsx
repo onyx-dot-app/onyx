@@ -473,6 +473,43 @@ describe("useLibraryLiveFile and the file record", () => {
     }
   );
 
+  it("reads the next file's record after a read of the file before it", async () => {
+    const other: LibraryFileView = { ...LIVE_FILE, id: "other-file" };
+    const otherKey = SWR_KEYS.libraryFile(other.id);
+    const requested: string[] = [];
+    let answerFirst = () => {};
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    jest.spyOn(global, "fetch").mockImplementation(async (input) => {
+      const path = String(input);
+      requested.push(path);
+      if (path === FILE_KEY)
+        return new Promise<Response>((resolve) => {
+          answerFirst = () => resolve(json(fileAt(4)));
+        });
+      if (path === otherKey) return json({ ...other, newest_version: 4 });
+      if (path.endsWith("after=3")) return json(feedAnswer([feedEntry(4)]));
+      return json(feedAnswer([], 0, 4));
+    });
+    const { result, rerender } = renderHook(
+      ({ file }) => useLibraryLiveFile(file, null),
+      {
+        initialProps: { file: LIVE_FILE },
+        swrConfig: { fallback: settingsFallback() },
+      }
+    );
+    await waitFor(() => expect(requested).toContain(FILE_KEY));
+
+    rerender({ file: other });
+    await waitFor(() => expect(result.current.event?.fileId).toBe(other.id));
+    expect(requested).not.toContain(otherKey);
+    act(() => answerFirst());
+    await waitFor(() => expect(requested).toContain(otherKey));
+  });
+
   describe("while it follows", () => {
     beforeEach(() => {
       jest.useFakeTimers();
