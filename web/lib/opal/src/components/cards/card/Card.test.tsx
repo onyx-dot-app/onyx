@@ -1,6 +1,6 @@
 import { render, screen, setupUser } from "@tests/setup/test-utils";
 import { Card } from "@opal/components";
-import { Interactive } from "@opal/core";
+import { Slot } from "@radix-ui/react-slot";
 
 describe("Card data attributes", () => {
   it("forwards data-* to the root", () => {
@@ -52,18 +52,18 @@ describe("Card data attributes", () => {
         ? { expandable: true as const, expandedContent: <p>More</p> }
         : { expandable: false as const };
       render(
-        <Interactive.Simple
+        <Slot
           onClick={onClick}
           onKeyDown={onKeyDown}
           role="button"
           tabIndex={0}
           aria-label="Preview skill"
-          group="group/SkillCard"
+          className="group/SkillCard"
         >
           <Card {...mode} className="custom-card">
             Body
           </Card>
-        </Interactive.Simple>
+        </Slot>
       );
 
       const card = screen.getByRole("button", { name: "Preview skill" });

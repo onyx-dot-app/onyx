@@ -72,8 +72,8 @@ Card forwards standard div attributes, DOM events, and accessibility attributes 
 its root in both modes. It merges `className` with its own classes. Inline `style`
 is not part of the public API; use the card's appearance props.
 
-This supports composition with `Interactive.Simple`, which supplies click handlers
-and hover classes. Callers must supply keyboard handlers, `role`, and `tabIndex`
+This supports composition with a parent that merges its props onto the card,
+such as a Radix `Slot`. Callers must supply keyboard handlers, `role`, and `tabIndex`
 when they make a card interactive. Card does not add button behavior on its own.
 
 The card's own `data-color` and `data-shadow` are written after the forwarded
