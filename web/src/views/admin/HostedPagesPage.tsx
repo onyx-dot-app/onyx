@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import useSWR from "swr";
 import type { AdminHostedPage } from "@onyx-ai/shared/api";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 import {
   Button,
   Table,
@@ -82,14 +83,16 @@ export default function HostedPagesPage() {
     {
       kind: "data",
       id: "page",
-      value: (row) => `${publishedFileLabel(row)} ${row.name}`,
+      value: (row) => publishedFileLabel(row),
       title: t("table.columns.page.header"),
       weight: 34,
       cell: (_value: unknown, row: AdminHostedPage) => (
         <Content
           font="main-ui-action"
           title={publishedFileLabel(row)}
-          description={row.title?.trim() ? row.name : undefined}
+          description={
+            row.title?.trim() ? stripBidiControls(row.name) : undefined
+          }
         />
       ),
     },
@@ -146,6 +149,13 @@ export default function HostedPagesPage() {
   ];
 
   const hasPages = (pages?.length ?? 0) > 0;
+  // The table's own search also reads the date columns.
+  const wanted = search.trim().toLowerCase();
+  const shownPages = (pages ?? []).filter((row) =>
+    [publishedFileLabel(row), row.name, row.owner_email].some((text) =>
+      text.toLowerCase().includes(wanted)
+    )
+  );
 
   return (
     <SettingsLayouts.Root
@@ -170,11 +180,10 @@ export default function HostedPagesPage() {
         />
         {hasPages && (
           <Table
-            items={pages ?? []}
+            items={shownPages}
             getRowId={(row) => row.artifact_id}
             columns={columns}
             pageSize={PAGE_SIZE}
-            query={search}
             emptyState={
               <IllustrationContent
                 illustration={SvgNoResult}

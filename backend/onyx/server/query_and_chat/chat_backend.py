@@ -133,6 +133,7 @@ from onyx.db.chat import (
     get_chat_sessions_by_user,
     get_incognito_session_ids_for_user,
     get_latest_chat_message_id,
+    get_listed_hosted_page,
     get_owned_chat_session,
     get_selected_branch,
     list_hosted_pages,
@@ -190,10 +191,9 @@ from onyx.db.hosted_page import (
     get_own_page_file,
     host_own_chat_artifact__no_commit,
     is_hosted_page,
-    lock_hosted_page,
+    lock_hosted_page_for_delete__no_commit,
     record_page_open__no_commit,
     stop_hosting_chat_artifact__no_commit,
-    withdraw_expiry_warning__no_commit,
 )
 from onyx.db.incognito import (
     is_incognito_teardown_target,
@@ -1564,24 +1564,29 @@ def list_hosted_pages_as_admin(
 def delete_hosted_page_as_admin(
     artifact_id: UUID,
     user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
-    db_session: Session = Depends(get_session),
 ) -> None:
-    """Deletes a hosted page of any user: its file with every version.
-    NOT_FOUND for a file that is not a hosted page."""
+    """Deletes a hosted page of the admin's list: its file with every
+    version. NOT_FOUND for any other file."""
+    # A short session: the delete of the files holds no connection of it.
+    with get_session_with_current_tenant() as db_session:
+        page = get_listed_hosted_page(db_session, artifact_id)
     # The lock makes a stop of the hosting that comes first keep the file.
-    if not delete_chat_artifact(
-        artifact_id, only_if=partial(lock_hosted_page, artifact_id=artifact_id)
+    if page is None or not delete_chat_artifact(
+        artifact_id,
+        only_if=partial(
+            lock_hosted_page_for_delete__no_commit, artifact_id=artifact_id
+        ),
     ):
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Page not found")
-    withdraw_expiry_warning__no_commit(db_session, artifact_id)
-    db_session.commit()
     delete_chat_artifacts_from_index([artifact_id])
+    # The page is gone, so the event names it and its owner.
     emit_audit_event(
         AuditAction.HOSTED_PAGE_DELETE,
         AuditOutcome.SUCCESS,
         actor=actor_from_user(user),
         resource_type="hosted_page",
         resource_id=str(artifact_id),
+        extra={"name": page.name, "owner_email": page.owner_email},
     )
 
 

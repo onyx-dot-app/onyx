@@ -565,8 +565,8 @@ export interface paths {
         post?: never;
         /**
          * Delete Hosted Page As Admin
-         * @description Deletes a hosted page of any user: its file with every version.
-         *     NOT_FOUND for a file that is not a hosted page.
+         * @description Deletes a hosted page of the admin's list: its file with every
+         *     version. NOT_FOUND for any other file.
          */
         delete: operations["delete_hosted_page_as_admin"];
         options?: never;

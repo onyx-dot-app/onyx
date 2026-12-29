@@ -17,7 +17,11 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from onyx.agents.tools import ToolInvocation
-from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
+from onyx.configs.constants import (
+    DEFAULT_PERSONA_ID,
+    MessageType,
+    NotificationType,
+)
 from onyx.db import hosted_page
 from onyx.db.access import user_can_read_chat_session
 from onyx.db.chat import (
@@ -36,6 +40,7 @@ from onyx.db.models import (
     ChatSession,
     FileRecord,
     HostedPage,
+    Notification,
     User,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -1278,10 +1283,24 @@ def test_an_admin_deletes_a_hosted_page_of_another_user(
     assert page and plain
     _publish(db_session, chat, "/w/page.html", "Second")
     host_chat_artifact_as_page(page, user=owner, db_session=db_session)
+    assert hosted_page.notify_page_owner__no_commit(db_session, page)
+    db_session.commit()
+
+    def warnings() -> int | None:
+        return db_session.scalar(
+            select(func.count())
+            .select_from(Notification)
+            .where(
+                Notification.notif_type == NotificationType.HOSTED_PAGE_EXPIRING,
+                Notification.additional_data["artifact_id"].astext == str(page),
+            )
+        )
+
+    assert warnings() == 1
 
     def delete(artifact_id: UUID) -> OnyxErrorCode | None:
         try:
-            delete_hosted_page_as_admin(artifact_id, user=other, db_session=db_session)
+            delete_hosted_page_as_admin(artifact_id, user=other)
         except OnyxError as error:
             return error.error_code
         return None
@@ -1301,5 +1320,6 @@ def test_an_admin_deletes_a_hosted_page_of_another_user(
         )
         == 0
     )
+    assert warnings() == 0
     assert db_session.get(ChatArtifact, plain) is not None
     assert delete(page) is OnyxErrorCode.NOT_FOUND

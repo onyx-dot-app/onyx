@@ -276,15 +276,17 @@ background workers runs no retention.
 An admin sees the hosted pages of every user and can delete one: the
 sub-page `/admin/chat-preferences/hosted-pages` of Chat Preferences
 (`web/src/views/admin/HostedPagesPage.tsx`), which the Hosted Pages card
-links to, reads `GET /chat/admin/pages` in batches
-(`db/chat.py:list_hosted_pages`: pages of chats that are not deleted, with
-their owner and newest available version) and pages, sorts and searches in
-the browser. `DELETE /chat/admin/pages/{artifact_id}` deletes the artifact
-with every version under the same lock as the retention task
-(`db/hosted_page.py:lock_hosted_page`), and emits the audit event
-`hosted_page.delete` ([[observability]]). Both routes need full admin
-access and answer while hosted pages are off. An admin cannot open a page
-of another user.
+links to also while the setting is off, reads `GET /chat/admin/pages` in
+batches (`db/chat.py:list_hosted_pages`: pages of chats that are not
+deleted, with their owner and newest available version) and pages, sorts
+and searches in the browser. `DELETE /chat/admin/pages/{artifact_id}`
+deletes a page of that list: the artifact with every version, under the
+lock that the retention task takes
+(`db/hosted_page.py:lock_hosted_page_for_delete__no_commit`, which also
+removes the expiry warning in the delete's transaction). It emits the audit
+event `hosted_page.delete` with the page's name and owner
+([[observability]]). Both routes need full admin access and answer while
+hosted pages are off. An admin cannot open a page of another user.
 
 **Published file text and search.** Each artifact is one search document,
 `str(chat_artifact.id)`, with source `DocumentSource.CHAT_ARTIFACT`, the

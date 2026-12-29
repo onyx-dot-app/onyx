@@ -116,17 +116,23 @@ def is_hosted_page(db_session: Session, artifact_id: UUID) -> bool:
     return db_session.get(HostedPage, artifact_id) is not None
 
 
-def lock_hosted_page(db_session: Session, artifact_id: UUID) -> bool:
-    """Whether the artifact is a hosted page. The page's row stays locked
-    until the transaction ends, so a stop of the hosting waits."""
-    return (
+def lock_hosted_page_for_delete__no_commit(
+    db_session: Session, artifact_id: UUID
+) -> bool:
+    """Whether the artifact is a hosted page, for a delete of the page in
+    this transaction. It locks the page's row, so a stop of the hosting
+    waits, and removes the page's expiry warning."""
+    if (
         db_session.scalar(
             select(HostedPage.artifact_id)
             .where(HostedPage.artifact_id == artifact_id)
             .with_for_update()
         )
-        is not None
-    )
+        is None
+    ):
+        return False
+    withdraw_expiry_warning__no_commit(db_session, artifact_id)
+    return True
 
 
 def record_page_open__no_commit(db_session: Session, artifact_id: UUID) -> None:

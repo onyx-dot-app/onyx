@@ -99,6 +99,24 @@ describe("HostedPagesPage", () => {
     expect(screen.queryByText("Report 0")).toBeNull();
   });
 
+  test("the search reads the page, the file name and the owner only", async () => {
+    fetchMock.mockResolvedValueOnce(list([DASHBOARD, NOTES]));
+    const user = setupUser();
+    render(<HostedPagesPage />);
+    await screen.findByText("Sales dashboard");
+    const search = screen.getByPlaceholderText("Search pages or owners...");
+
+    await user.type(search, "DASHBOARD.HTML");
+    expect(screen.getByText("Sales dashboard")).toBeVisible();
+    expect(screen.queryByText("notes.html")).toBeNull();
+
+    // Every row has a date of 2026.
+    await user.clear(search);
+    await user.type(search, "2026");
+    expect(await screen.findByText("No pages found")).toBeVisible();
+    expect(screen.queryByText("Sales dashboard")).toBeNull();
+  });
+
   test("deletes a page after the admin confirms", async () => {
     fetchMock.mockResolvedValueOnce(list([DASHBOARD, NOTES]));
     const success = jest.spyOn(toast, "success");
