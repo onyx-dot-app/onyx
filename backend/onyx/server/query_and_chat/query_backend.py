@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from onyx.access.access import drop_unfindable_library_chunks
 from onyx.access.hierarchy_access import get_user_external_group_ids
 from onyx.auth.permissions import require_permission
 from onyx.configs.chat_configs import NUM_RETURNED_HITS
@@ -70,6 +71,8 @@ def admin_search(
             include_hidden=True,
         )
 
+    # Admins get no implicit Library role.
+    matching_chunks = drop_unfindable_library_chunks(matching_chunks, user, db_session)
     documents = SearchDoc.from_chunks_or_sections(matching_chunks)
 
     deduplicated_documents: list[SearchDoc] = []

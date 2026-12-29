@@ -580,6 +580,11 @@ class PresignableFileStore(FileStore):
         """Does nothing when the object does not exist."""
         raise NotImplementedError
 
+    def delete_stored_object(self, bucket_name: str, object_key: str) -> None:
+        """Delete an object whose file record is already gone. Does nothing
+        when the object does not exist."""
+        self._delete_object(bucket_name, object_key)
+
     def _on_presigned_upload_finalized(self, bucket_name: str, object_key: str) -> None:
         """Runs after the file_record row of a presigned upload is committed."""
 
@@ -1340,6 +1345,10 @@ class S3BackedFileStore(PresignableFileStore):
 
     def _delete_object(self, bucket_name: str, object_key: str) -> None:
         self._get_s3_client().delete_object(Bucket=bucket_name, Key=object_key)
+
+    def delete_stored_object(self, bucket_name: str, object_key: str) -> None:
+        self._delete_legacy_object(bucket_name, object_key)
+        super().delete_stored_object(bucket_name, object_key)
 
     # A presigned PUT skips the dual write, so the object is marked out of
     # sync, and the legacy replay loop copies it into MinIO.

@@ -2313,10 +2313,9 @@ def test_a_bulk_delete_keeps_a_chat_created_while_it_runs(
     monkeypatch.setattr(
         db_chat, "delete_messages_and_files_from_chat_session", delete_and_create
     )
-    assert delete_all_chat_sessions_for_user(user, db_session, hard_delete=True) == (
-        [first],
-        [],
-    )
+    assert delete_all_chat_sessions_for_user(user, db_session, hard_delete=True) == [
+        first
+    ]
     db_session.expire_all()
     assert db_session.get(ChatSession, first) is None
     assert db_session.get(ChatSession, created[0]) is not None

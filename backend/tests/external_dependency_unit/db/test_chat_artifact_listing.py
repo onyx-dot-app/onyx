@@ -50,7 +50,6 @@ from onyx.server.features.sandbox.models import (
 from onyx.server.query_and_chat import chat_backend
 from onyx.server.query_and_chat.chat_backend import get_chat_artifact
 from onyx.server.query_and_chat.models import ChatArtifactFile
-from onyx.tools.models import ToolCallException
 from onyx.tools.tool_implementations.sandbox import artifact_operations
 from onyx.tools.tool_implementations.sandbox.artifact_operations import replace_file
 from onyx.tools.tool_implementations.sandbox.models import (
@@ -703,8 +702,8 @@ def test_the_artifact_route_says_how_each_user_may_open_a_version(
     assert older is not None and older.file_id == first.file_id
     assert opened(owner, 3) is None
 
-    # A chat of another user that holds the first version, as a replace from
-    # it would: its owner may open that version alone, by its number.
+    # A chat of another user whose answer holds the first version: the
+    # message grants nothing, only READ on the file or the version rule do.
     holder = _chat(db_session, other, "Theirs")
     root = get_or_create_root_message(holder.id, db_session)
     db_session.add(
@@ -720,9 +719,7 @@ def test_the_artifact_route_says_how_each_user_may_open_a_version(
     db_session.commit()
     assert opened(other) is None
     assert opened(other, 2) is None
-    only_file = opened(other, 1)
-    assert only_file is not None
-    assert (only_file.file_id, only_file.access) == (first.file_id, "file_only")
+    assert opened(other, 1) is None
 
     db_session.execute(
         update(ChatSession)
@@ -899,26 +896,12 @@ def test_a_replace_without_a_title_keeps_a_title_published_during_it(
     )
 
 
-def test_a_replace_into_a_chat_deleted_during_it_writes_no_version(
+def test_a_replace_writes_its_content_to_the_file_first(
     db_session: Session, owner: User
 ) -> None:
-    """The artifact's chat is checked under the row lock: a chat deleted
-    while the replace reads its file gets the not-found error and no
-    version."""
-    owning_chat = _chat(db_session, owner)
-    first = _publish(db_session, owning_chat, "/w/a.md")
-    artifact_id = first.artifact_id
-    assert artifact_id is not None
-
-    def read_during_a_delete(*_args: object, **_kwargs: object) -> bytes:
-        db_session.execute(
-            update(ChatSession)
-            .where(ChatSession.id == owning_chat.id)
-            .values(deleted=True)
-        )
-        db_session.commit()
-        return b"replaced"
-
+    first = _publish(db_session, _chat(db_session, owner), "/w/a.md")
+    assert first.artifact_id is not None
+    files = {"a.md": b"old bytes in the VM"}
     turn = MagicMock(spec=SandboxTurn)
     turn.user_id = owner.id
     turn.start_call.return_value = HarnessSandboxRef(
@@ -926,22 +909,19 @@ def test_a_replace_into_a_chat_deleted_during_it_writes_no_version(
         sandbox_id=uuid4(),
         session_id=_chat(db_session, owner).id,
     )
-    turn.sandbox.read_file.side_effect = read_during_a_delete
-
-    with pytest.raises(ToolCallException, match="No published file"):
-        replace_file(
-            turn,
-            CancellationSignal(),
-            LibraryReplaceLibraryFileArguments(
-                library_file_id=artifact_id, file="a.md"
-            ),
-        )
-
-    assert db_session.scalars(
-        select(ChatArtifactVersion.version).where(
-            ChatArtifactVersion.artifact_id == artifact_id
-        )
-    ).all() == [1]
+    turn.sandbox.write_file.side_effect = lambda _ref, path, data: files.update(
+        {path: data}
+    )
+    turn.sandbox.read_file.side_effect = lambda _ref, path, **_: files[path]
+    replaced = replace_file(
+        turn,
+        CancellationSignal(),
+        LibraryReplaceLibraryFileArguments(
+            library_file_id=first.artifact_id, file="a.md", content="new text"
+        ),
+    )
+    stored = get_default_file_store().read_file(replaced.file_id)
+    assert stored.read() == b"new text"
 
 
 def test_an_update_keeps_a_title_published_after_its_lookup(

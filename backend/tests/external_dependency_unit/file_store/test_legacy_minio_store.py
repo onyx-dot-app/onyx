@@ -91,6 +91,18 @@ def test_delete_removes_the_object_from_both_stores(
     assert not object_exists(source, key)
 
 
+def test_deleting_a_stored_object_removes_it_from_both_stores(
+    stores: tuple[S3BackedFileStore, S3BackedFileStore],
+) -> None:
+    _, new_release = stores
+    record = new_release.read_file_record(save(new_release, b"delete me"))
+
+    new_release.delete_stored_object(record.bucket_name, record.object_key)
+
+    for store in stores:
+        assert not object_exists(store._get_s3_client(), record.object_key)
+
+
 def test_a_failed_record_write_removes_the_object_from_both_stores(
     stores: tuple[S3BackedFileStore, S3BackedFileStore],
 ) -> None:

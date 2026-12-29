@@ -13,7 +13,8 @@ class ChatOutputFileOwner(BaseModel):
     """The chat that owns a chat output file (`CHAT_OUTPUT_FILE_ORIGINS`).
     `chat_session_id` is None for a file without one: a generated image from
     before the session stamp (`unstamped_image`), a published file without
-    an artifact, or a stamp that is not a UUID."""
+    an artifact or of a Library file without a chat, or a stamp that is not a
+    UUID."""
 
     chat_session_id: UUID | None
     unstamped_image: bool = False
