@@ -362,7 +362,7 @@ calls (`state.resume`, `CodeCells.resume`). Expect only `chat/execution.py`
    Chat supplies request-only context through prompt assembly, outside compacted history.
    Compaction and truncation keep the input group until the
    model's first step in the run answers it, and input that cannot fit fails the
-   run with `agents/compaction.py:ContextLimitError` instead of losing an
+   run with a `CONTEXT_TOO_LONG` error (`_truncate_context`) instead of losing an
    attachment. Later steps can summarize or cut the attachment text;
    only the latest user message, the question, stays verbatim. Text put in the agent's history can be
    summarized away at any step. Chat splits the

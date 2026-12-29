@@ -12,9 +12,11 @@ from uuid import uuid4
 
 import pytest
 
+from onyx.agents.compaction import context_budget, count_tokens
 from onyx.chat import execution
 from onyx.chat.agent import ChatFeature
 from onyx.chat.files import determine_search_params
+from onyx.chat.prompt_utils import callable_tools
 from onyx.configs.chat_configs import SESSION_FILE_LIST_MAX_FILES
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.models import User
@@ -22,6 +24,8 @@ from onyx.file_store.models import ExtractedContextFiles, SessionFile, SessionFi
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
+from onyx.llm.models import ReasoningEffort
+from onyx.prompts.chat_prompts import DEFAULT_SYSTEM_PROMPT
 from onyx.skills.models import AgentDefinition, ChatSkill
 from onyx.skills.naming import DELEGATED_AGENT_PREFIX
 from onyx.tools.constants import (
@@ -33,6 +37,7 @@ from onyx.tools.constants import (
     WEB_SEARCH_TOOL_ID,
 )
 from onyx.tools.interface import Tool
+from onyx.tools.models import CapabilityEntry, ToolPreference
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
@@ -162,10 +167,10 @@ def _no_database(mcp_tools: list[Tool]) -> Iterator[None]:
         yield
 
 
-def _definitions(
-    chat: Chat, family: ToolFamily, sandbox: bool, user: User, chat_session_id: str
-) -> dict[str, str]:
-    llm = ScriptedLLM([], family=family)
+def _turn(
+    chat: Chat, llm: ScriptedLLM, sandbox: bool, chat_session_id: str
+) -> tuple[MagicMock, list[Tool]]:
+    """The setup of a turn of `chat`, and its integrations' tools."""
     setup = MagicMock()
     setup.responses[0].llm = llm
     setup.responses[0].message_id = 1
@@ -245,6 +250,14 @@ def _definitions(
         )
         for action_id, action in enumerate(actions)
     ]
+    return setup, mcp_tools
+
+
+def _definitions(
+    chat: Chat, family: ToolFamily, sandbox: bool, user: User, chat_session_id: str
+) -> dict[str, str]:
+    llm = ScriptedLLM([], family=family)
+    setup, mcp_tools = _turn(chat, llm, sandbox, chat_session_id)
     with _no_database(mcp_tools):
         tools, _, _ = execution.construct_chat_tools(
             setup, user, 0, CancellationSignal(), False
@@ -356,3 +369,114 @@ def test_the_spawn_tool_stays_the_same_when_onyx_gets_its_first_agent(
         lambda: pytest.fail("No agent starts"),
     )
     assert _spawn_definition(family, []) == _spawn_definition(family, [delegated])
+
+
+def _root_agent(
+    max_input_tokens: int,
+    chat: Chat = STATES[0],
+    *,
+    sandbox: bool = False,
+    preferred: ToolPreference | None = None,
+) -> ChatFeature:
+    """The root agent of a new response, as a chat turn builds it."""
+    llm = ScriptedLLM([], max_input_tokens=max_input_tokens)
+    setup, mcp_tools = _turn(chat, llm, sandbox, str(uuid4()))
+    setup.persona = None
+    setup.base_system_prompt = DEFAULT_SYSTEM_PROMPT
+    setup.custom_agent_prompt = setup.session_files_prompt = None
+    setup.additional_context = setup.user_memory_context = None
+    setup.extracted_context_files = ExtractedContextFiles(
+        file_texts=[],
+        image_files=[],
+        use_as_search_filter=False,
+        total_token_count=0,
+        file_metadata=[],
+        uncapped_token_count=None,
+    )
+    setup.messages = setup.chat_files_for_tools = setup.agent_definitions = []
+    setup.checkpoint = setup.previous_run_id = setup.user_identity = None
+    setup.all_injected_file_metadata = None
+    setup.preferred_tool = preferred
+    setup.search_only = False
+    setup.reasoning_effort = ReasoningEffort.AUTO
+    with (
+        _no_database(mcp_tools),
+        patch("onyx.chat.agent.CODE_MODE_ENABLED", True),
+        patch.object(execution, "CODE_MODE_ENABLED", True),
+        patch.object(execution, "_chat_connections", return_value=None),
+    ):
+        _, feature = execution.create_chat_agent(
+            setup,
+            User(id=uuid4()),
+            0,
+            CancellationSignal(),
+            False,
+            with_subagents=True,
+        )
+    return feature
+
+
+def _offered(feature: ChatFeature) -> list[str]:
+    return [tool.name for tool in callable_tools(feature.application_tools)]
+
+
+def _direct(feature: ChatFeature) -> list[str]:
+    return [
+        tool.model_tool_definition().model_dump_json()
+        for tool in feature.application_tools
+    ]
+
+
+@pytest.mark.parametrize("max_input_tokens", [4096, 8192, 10_000, 12_000])
+@pytest.mark.parametrize("sandbox", [False, True])
+def test_a_small_model_keeps_room_for_the_conversation(
+    max_input_tokens: int, sandbox: bool
+) -> None:
+    feature = _root_agent(max_input_tokens, sandbox=sandbox)
+    fixed = count_tokens(DEFAULT_SYSTEM_PROMPT) + sum(
+        count_tokens(definition) for definition in _direct(feature)
+    )
+    limit = context_budget(feature.llm).input_limit
+    assert fixed <= limit - min(limit // 2, 4000)
+    # The tools that the agent's author selects stay.
+    assert {
+        "internal_search",
+        "web_search",
+        "open_url",
+        "generate_image",
+    } <= set(_offered(feature))
+
+
+@pytest.mark.parametrize("max_input_tokens", [32_000, 200_000])
+def test_a_model_with_room_keeps_every_tool(max_input_tokens: int) -> None:
+    offered = set(_offered(_root_agent(max_input_tokens)))
+    assert {
+        "spawn_agent",
+        "request_user_input",
+        "postgres_query",
+        "skills_read",
+        "show_widget",
+        "search_plugins",
+        "bio",
+    } <= offered
+
+
+@pytest.mark.parametrize("max_input_tokens", [8192, 10_000, 12_000])
+def test_a_small_model_gets_the_same_tools_in_each_turn(
+    max_input_tokens: int,
+) -> None:
+    first, *others = [_direct(_root_agent(max_input_tokens, chat)) for chat in STATES]
+    assert all(other == first for other in others)
+
+
+def test_a_small_model_keeps_the_tool_that_the_user_prefers() -> None:
+    preferred = next(
+        tool
+        for tool in callable_tools(_root_agent(200_000).application_tools)
+        if tool.name == "postgres_query"
+    )
+    # The mocked database gives the tool no ID of its own.
+    with patch.object(type(preferred), "matches", lambda _self, _preference: True):
+        kept = _offered(_root_agent(8192, preferred=CapabilityEntry(tool_id=99)))
+    assert "postgres_query" in kept
+    assert "postgres_query" not in _offered(_root_agent(8192))

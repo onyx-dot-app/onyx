@@ -483,14 +483,16 @@ def test_restored_chat_keeps_the_saved_code_mode(
 
 
 @pytest.mark.parametrize(
-    ("saved", "active"),
+    ("saved", "active", "max_input_tokens"),
     [
-        (ToolFamily.OPENAI, ToolFamily.CLAUDE),
-        (ToolFamily.CLAUDE, ToolFamily.OPENAI),
+        (ToolFamily.OPENAI, ToolFamily.CLAUDE, 32_000),
+        (ToolFamily.CLAUDE, ToolFamily.OPENAI, 32_000),
+        # A model whose context is too small for the code mode tools.
+        (ToolFamily.CLAUDE, ToolFamily.OPENAI, 4096),
     ],
 )
 def test_a_program_parked_under_one_family_ends_truthfully_under_the_other(
-    saved: ToolFamily, active: ToolFamily
+    saved: ToolFamily, active: ToolFamily, max_input_tokens: int
 ) -> None:
     """A run continues on the active model's tool shapes. The parked program's
     call, whose tool that shape does not have, says that its calls may have
@@ -552,7 +554,7 @@ def test_a_program_parked_under_one_family_ends_truthfully_under_the_other(
         ),
         persona=None,
         user_memory_context=None,
-        llm=FakeModelClient(first, saved),
+        llm=FakeModelClient(first, saved, max_input_tokens=32_000),
         question_tool=partial(question, 1),
     )
     original = feature.agent(AgentState(), agent_id="parked-agent")
@@ -571,7 +573,7 @@ def test_a_program_parked_under_one_family_ends_truthfully_under_the_other(
     rebuilt = restore_chat_agent(
         checkpoint,
         0,
-        llm=FakeModelClient(second, active),
+        llm=FakeModelClient(second, active, max_input_tokens=max_input_tokens),
         tools=[FakeTool("send", send)],
         user_identity=None,
         subagent_factory=lambda _depth: pytest.fail("No agent tools"),
@@ -579,11 +581,15 @@ def test_a_program_parked_under_one_family_ends_truthfully_under_the_other(
     )
     rebuilt_feature = rebuilt.feature
     assert isinstance(rebuilt_feature, ChatFeature)
-    assert {tool.name for tool in rebuilt_feature.application_tools} == {
-        active_shape.run_name,
-        active_shape.wait_name,
-        QUESTION_SHAPES[active].name,
-    }
+    assert {tool.name for tool in rebuilt_feature.application_tools} == (
+        {"send"}
+        if max_input_tokens == 4096
+        else {
+            active_shape.run_name,
+            active_shape.wait_name,
+            QUESTION_SHAPES[active].name,
+        }
+    )
     resumed = rebuilt.resume(
         checkpoint.run_state,
         answers=[

@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import JsonValue
 
 from onyx.agents.agent_coordination import MAX_CHILD_DEPTH
+from onyx.agents.compaction import context_budget, count_tokens
 from onyx.agents.models import (
     AgentState,
     InputMessageMetadata,
@@ -113,7 +114,7 @@ from onyx.tools.models import (
     ToolContext,
     ToolPreference,
 )
-from onyx.tools.ordering import tool_order
+from onyx.tools.ordering import ToolRank, tool_order
 from onyx.tools.plugin_hooks import STOP, TurnPluginHooks, stop_hook_reason
 from onyx.tools.tool_implementations.code_mode.code_mode_tool import (
     CodeModeTool,
@@ -205,6 +206,66 @@ logger = setup_logger()
 _MENTION_PHASE = "mentions"
 _TEXT_PHASE = "text"
 
+# The input that a small model keeps for the conversation, or half of its input
+# when that is less.
+CONVERSATION_ROOM_TOKENS = 4000
+
+# The tools that Onyx adds whatever tools the agent's author selects, in the
+# order in which a model with a small context goes without them. A restored run
+# is given the first three groups only when it had them, so they come first: a
+# run in code mode then goes without the same tools as before.
+EXTRA_TOOL_RANKS: tuple[frozenset[ToolRank], ...] = (
+    frozenset(
+        {
+            ToolRank.SPAWN_AGENT,
+            ToolRank.LIST_AGENTS,
+            ToolRank.INTERRUPT_AGENT,
+            ToolRank.SEND_MESSAGE,
+            ToolRank.WAIT_AGENT,
+        }
+    ),
+    frozenset({ToolRank.QUESTION}),
+    frozenset({ToolRank.SCHEDULED_TASKS}),
+    frozenset({ToolRank.POSTGRES_QUERY}),
+    frozenset(
+        {
+            ToolRank.SKILLS_LIST,
+            ToolRank.SKILLS_READ,
+            ToolRank.SKILLS_LOAD,
+            ToolRank.SKILL_FILES,
+            ToolRank.SKILL_FILE_EDIT,
+        }
+    ),
+    frozenset({ToolRank.WIDGET_GUIDE, ToolRank.SHOW_WIDGET}),
+    frozenset(
+        {
+            ToolRank.CONNECTOR_SEARCH,
+            ToolRank.CONNECTOR_SUGGEST,
+            ToolRank.CONNECTOR_AUTH,
+        }
+    ),
+    frozenset(
+        {
+            ToolRank.MEMORY_LIST,
+            ToolRank.MEMORY_READ,
+            ToolRank.MEMORY_WRITE,
+            ToolRank.MEMORY_STR_REPLACE,
+            ToolRank.MEMORY_APPEND,
+            ToolRank.MEMORY_DELETE,
+            ToolRank.MEMORY,
+        }
+    ),
+    frozenset({ToolRank.BROWSER}),
+    frozenset(
+        {
+            ToolRank.SHELL,
+            ToolRank.SHELL_INPUT,
+            ToolRank.FILE_EDIT,
+            ToolRank.PUBLISHED_FILES,
+        }
+    ),
+)
+
 
 def _offered_preference(
     preference: ToolPreference | None, tools: list[Tool]
@@ -284,6 +345,7 @@ class ChatFeature(AgentFeature):
         has_unread_agent_result: Callable[[], bool] | None = None,
         mention_calls: list[ToolCall] | None = None,
         typed_spawn: bool = False,
+        left_out: frozenset[ToolRank] = frozenset(),
     ) -> None:
         """`messages` is the history that the agent starts with. Only a root
         agent gets a question tool and the scheduled task tools:
@@ -301,13 +363,29 @@ class ChatFeature(AgentFeature):
         type, which bounds its tools and steps and gives its prompt. Its
         children are not bounded by it. `chat_session_id`: the chat whose
         files code mode programs show with image(); None for a chat that keeps
-        no files."""
+        no files. `left_out`: the tools that the agent goes without
+        (`fit_chat_feature`); a tool that the user prefers stays."""
         self.llm = llm
         self.definition = definition
         if definition is not None:
             tools = [tool for tool in tools if definition.offers(_names(tool.name))]
         if is_subagent:
             tools = [tool for tool in tools if not tool.root_agent_only]
+        if left_out:
+            tools = [
+                tool
+                for tool in tools
+                if tool.rank not in left_out
+                or (preferred_tool is not None and tool.matches(preferred_tool))
+            ]
+            if ToolRank.SPAWN_AGENT in left_out:
+                create_subagent = None
+                # The model reads no list of agents that it cannot start.
+                agent_types = ()
+            if ToolRank.QUESTION in left_out:
+                question_tool = None
+            if ToolRank.SCHEDULED_TASKS in left_out:
+                schedule_tools = None
         self.shows_command_approvals = shows_command_approvals
         self.renders_diagrams = renders_diagrams
         self.files_section = files_section
@@ -588,6 +666,36 @@ class ChatFeature(AgentFeature):
             )
             if self.sandbox_turn is not None and not is_subagent
             else frozenset()
+        )
+
+    def _fixed_prompt(self) -> list[str]:
+        """The instructions and tool definitions that every request of the
+        chat repeats. Text that changes during a chat (the date, the memory,
+        the skills catalog, the files) is not in it, so each turn of a chat
+        gets the same tools."""
+        persona = self.persona
+        return [
+            (persona.system_prompt or "")
+            if persona is not None and persona.replace_base_system_prompt
+            else self.base_system_prompt,
+            self.custom_agent_prompt or "",
+            self.agent_instructions or "",
+            *(
+                tool.model_tool_definition().model_dump_json()
+                for tool in self.application_tools
+            ),
+        ]
+
+    def fixed_prompt_tokens(self) -> int:
+        return sum(count_tokens(text) for text in self._fixed_prompt())
+
+    def leaves_conversation_room(self) -> bool:
+        limit = context_budget(self.llm).input_limit
+        allowed = limit - min(limit // 2, CONVERSATION_ROOM_TOKENS)
+        # A token is at least one byte, so most models need no token count.
+        return (
+            sum(len(text.encode()) for text in self._fixed_prompt()) <= allowed
+            or self.fixed_prompt_tokens() <= allowed
         )
 
     def agent(
@@ -1292,6 +1400,28 @@ class ChatFeature(AgentFeature):
         return self.code_cells.suspend(results)
 
 
+def fit_chat_feature(build: Callable[..., ChatFeature]) -> ChatFeature:
+    """The feature that `build`, a partial of ChatFeature, makes. When its
+    instructions and tools leave a small model no room for the conversation, it
+    goes without the extra tools, group by group, until they do. The last step
+    also goes without the code mode tools, so the tools that stay are direct
+    tools; it is taken only when it makes the prompt smaller."""
+    feature = build()
+    left_out: frozenset[ToolRank] = frozenset()
+    for ranks in EXTRA_TOOL_RANKS:
+        if feature.leaves_conversation_room():
+            return feature
+        if any(
+            tool.rank in ranks for tool in callable_tools(feature.application_tools)
+        ):
+            left_out |= ranks
+            feature = build(left_out=left_out)
+    if feature.code_mode and not feature.leaves_conversation_room():
+        direct = build(left_out=left_out, code_mode=False)
+        feature = min(direct, feature, key=ChatFeature.fixed_prompt_tokens)
+    return feature
+
+
 def build_chat_agent(
     state: AgentState,
     agent_id: str | None,
@@ -1374,7 +1504,8 @@ def build_chat_agent(
             mention_tool,
             EndTurnTool(names_agents=bool(setup.agent_mentions)),
         ]
-    feature = ChatFeature(
+    build = partial(
+        ChatFeature,
         create_subagent=create_subagent if with_subagents else None,
         agent_types=agent_types if with_subagents else (),
         typed_spawn=delegate is not None and setup.can_delegate,
@@ -1427,6 +1558,7 @@ def build_chat_agent(
         if mention_tool is not None and mention_tool.calls
         else None,
     )
+    feature = fit_chat_feature(build)
     agent = feature.agent(
         state,
         agent_id=agent_id,

@@ -15,6 +15,7 @@ from onyx.chat.agent import (
     ChatFeature,
     build_chat_agent,
     delegated_chat_agent,
+    fit_chat_feature,
     owned_subagents,
 )
 from onyx.chat.checkpoint import CheckpointVersionError
@@ -233,7 +234,8 @@ def restore_chat_agent(
     )
     if mentions is not None:
         tools = [*tools, mentions, EndTurnTool(names_agents=bool(mentions.calls))]
-    chat = ChatFeature(
+    build = partial(
+        ChatFeature,
         is_subagent=not is_root,
         # A named agent streams inside its root's response, which shows its
         # cards.
@@ -295,6 +297,7 @@ def restore_chat_agent(
         if mentions is not None and mentions.calls
         else None,
     )
+    chat = fit_chat_feature(build)
     if is_root and on_root_restored is not None:
         on_root_restored(chat)
     return chat.agent(

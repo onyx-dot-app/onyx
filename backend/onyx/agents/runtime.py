@@ -17,7 +17,6 @@ from pydantic import JsonValue, TypeAdapter
 
 from onyx.agents.compaction import (
     CheckpointMismatchError,
-    ContextLimitError,
     cached_request_tokens,
     checkpoint_covers_any,
     compact_history,
@@ -2456,8 +2455,14 @@ def _truncate_context(
         candidate_size = cached_request_tokens(candidate_request, token_counts)
         if candidate_size <= input_limit and candidate_size < original_size:
             return checkpoint, candidate_request, candidate_size
-    raise ContextLimitError(
-        "Required instructions and current turn exceed model input limit"
+    raise ClassifiedLLMError(
+        client_error_msg=(
+            "This message, with the agent's instructions and tools, does not fit in "
+            "the context window of this model. Send a shorter message, or use a "
+            "model with a larger context window."
+        ),
+        error_code="CONTEXT_TOO_LONG",
+        is_retryable=False,
     )
 
 

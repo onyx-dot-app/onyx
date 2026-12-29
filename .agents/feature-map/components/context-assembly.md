@@ -456,11 +456,14 @@ request again with those markers, and the rest of the run does the same.
    the question's attachments also stay. After a tool round, compaction can summarize this
    turn's earlier tool rounds and attachments, and truncation can drop the
    attachments ([[agent-runtime#run-input-protected]]).
-   `agents/runtime.py:_truncate_context` raises
-   `agents/compaction.py:ContextLimitError` when the rest does not fit. That
-   error is a `ValueError`, so `llm/exceptions.py:litellm_exception_to_safe_error`
-   reports it as `UNKNOWN_ERROR`, not `CONTEXT_TOO_LONG`. A new large fixed
-   element makes this error more frequent. In a chat with a sandbox, large
+   `agents/runtime.py:_truncate_context` raises a `ClassifiedLLMError` with the
+   code `CONTEXT_TOO_LONG`, which is not retryable, when the rest does not fit.
+   A new large fixed element makes this error more frequent. For a model with a
+   small context, `chat/agent.py:fit_chat_feature` leaves out the tools of
+   `EXTRA_TOOL_RANKS`, group by group, until the instructions and the tool
+   definitions leave room for the conversation. It measures only text that
+   stays the same during a chat, so each turn gets the same tools. A new tool
+   that Onyx adds to every agent belongs in `EXTRA_TOOL_RANKS`. In a chat with a sandbox, large
    tool results go to a file in the VM before they reach the history
    ([[code-execution]], `tools/tool_implementations/sandbox/spill.py`). This
    makes the error less likely but does not prevent it: the limits count
