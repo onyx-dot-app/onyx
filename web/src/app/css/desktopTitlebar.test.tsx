@@ -43,3 +43,19 @@ it("the rail stays visible in the macOS app, also when React builds the document
   root.removeAttribute("style");
   expect(railVisibility()).toBe("visible");
 });
+
+// The New Tab page (/nrf) shows the sidebar without the root layout. Its page has
+// its own title-bar inset, so the rail gets no empty row there.
+it("the rail leaves room for the traffic lights only in the root layout", () => {
+  const rail = `<div data-railed="true"><div class="opal-sidebar-rail"></div></div>`;
+  document.head.innerHTML = `<style id="onyx-desktop-chrome"></style><style>${CSS}</style>`;
+  document.body.innerHTML = `
+    <div class="opal-root-layout">${rail}</div>
+    <div>${rail}</div>`;
+
+  const [inLayout, alone] = [
+    ...document.querySelectorAll(".opal-sidebar-rail"),
+  ].map((element) => getComputedStyle(element).paddingTop);
+  expect(inLayout).toContain("30px");
+  expect(alone).toBe("");
+});

@@ -3,7 +3,7 @@ import path from "node:path";
 
 const WEB_DIR = path.join(__dirname, "../../..");
 const PAGE_ELEMENT =
-  /(^|[(,\s])(html|body|:root|\.dark|\*)(?![\w-])|\.opal-root-layout(__app|__main)?(?![\w-])/;
+  /(^|[(,\s\]])(html|body|:root|\.dark|\*)(?![\w-])|\.opal-root-layout(__app|__main)?(?![\w-])/;
 // `__main:has(> [data-bleed-bottom])` looks only at the area's first two levels.
 const ALLOWED = [".opal-root-layout__main"];
 
@@ -43,6 +43,7 @@ it("finds a page element that is the subject of :has()", () => {
     :is(html, body):has(.e) {}
     .opal-root-layout:has(.f) .g {}
     .dark:has(.g) .h {}
+    [data-a].dark:has(.g) .h {}
     .card:has(.h) {}
     :root:not([dir="rtl"]) > head:has(#b) ~ body .c {}
     html .card:is(:hover, :has(:focus-visible)) {}
@@ -53,6 +54,7 @@ it("finds a page element that is the subject of :has()", () => {
     ":is(html, body)",
     ".opal-root-layout",
     ".dark",
+    "[data-a].dark",
   ]);
 });
 

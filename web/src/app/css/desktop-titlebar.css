@@ -138,6 +138,7 @@ head:has(#onyx-desktop-chrome)
 :root:not([data-onyx-fullscreen="true"])
   > head:has(#onyx-desktop-chrome)
   ~ body
+  .opal-root-layout
   [data-railed]
   .opal-sidebar-rail {
   padding-top: calc(0.75rem + 30px / var(--onyx-desktop-zoom, 1)) !important;
@@ -145,6 +146,7 @@ head:has(#onyx-desktop-chrome)
 :root:not([data-onyx-fullscreen="true"])
   > head:has(#onyx-desktop-chrome)
   ~ body
+  .opal-root-layout
   [data-railed]
   .opal-sidebar-header__topbar {
   height: auto !important;
@@ -154,6 +156,7 @@ head:has(#onyx-desktop-chrome)
 :root[data-onyx-fullscreen="true"]
   > head:has(#onyx-desktop-chrome)
   ~ body
+  .opal-root-layout
   [data-railed]
   .opal-sidebar-header__topbar {
   height: auto !important;
