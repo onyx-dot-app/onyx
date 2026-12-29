@@ -566,7 +566,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
               `[data-published-preview="${CSS.escape(shownPreviewId)}"]`
             )
         : document.getElementById(panelTabDomId(shown));
-    target?.focus({ preventScroll: true });
+    if (!isTyping()) target?.focus({ preventScroll: true });
   }, [open, shown, browser.shown, shownFile, shownPinned, shownPreviewId]);
 
   const selectTab = (tabId: string) => {
@@ -1032,6 +1032,16 @@ function CloseOnNewRequest({
   return null;
 }
 
+/** An answer can open its file while the person writes the next message: the
+ * panel must not take the focus from the text. */
+function isTyping(): boolean {
+  return (
+    document.activeElement?.matches(
+      "input, textarea, [contenteditable]:not([contenteditable='false'])"
+    ) ?? false
+  );
+}
+
 /** Opens a published file in the open chat's right panel. */
 export function openPublishedFileInChat(
   file: PublishedFile,
@@ -1048,6 +1058,7 @@ export function openPublishedFileInChat(
   // The panel moves focus when it shows another file. A card of the file that
   // it shows already, such as one that opened when the answer made it, must
   // too: Escape in the preview closes its tab.
+  if (isTyping()) return;
   const { activeId } = currentRightPanel(useChatSessionStore.getState());
   document
     .getElementById(panelContentDomId(activeId))

@@ -1088,6 +1088,24 @@ test("a card of the file that the panel shows already takes focus to its preview
   expect(screen.getByRole("tab", { name: "Files" })).toBeInTheDocument();
 });
 
+test("a file that opens while the person types leaves focus in the text", async () => {
+  await renderChat([[REPORT, CHART]]);
+  const composer = document.createElement("div");
+  composer.setAttribute("contenteditable", "true");
+  composer.tabIndex = 0;
+  document.body.append(composer);
+  try {
+    composer.focus();
+    await act(async () => openPublishedFileInChat(REPORT));
+    await preview("Q3 report");
+    expect(composer).toHaveFocus();
+    await act(async () => openPublishedFileInChat(REPORT));
+    expect(composer).toHaveFocus();
+  } finally {
+    composer.remove();
+  }
+});
+
 test("a card that opens another version of the shown artifact takes focus to its preview; a new version that the tab follows does not", async () => {
   const older = reportVersion(1, "Draft report");
   const newer = reportVersion(2, "Final report");
