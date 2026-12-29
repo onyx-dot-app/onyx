@@ -36,23 +36,23 @@ const LONE_CARRIAGE_RETURN = /\r(?!\n)/;
 // The view of a page that follows the newest version stays mounted.
 const LIVE_VIEW_KEY = "live";
 
-/** A markdown document's title, and its body without the title line. */
+/** A markdown document's title line, and its body without that line. */
 interface MarkdownTitle {
   title: string | null;
   body: string;
 }
 
 /**
- * Splits off the first level-one heading. A heading inside a code fence does
- * not count. The title leaves an empty line, so the line numbers of the body
- * stay.
+ * Splits off the first level-one heading, as Markdown. A heading inside a
+ * code fence does not count. Empty lines stand in for what each part leaves
+ * out, so the line numbers of both stay.
  */
 export function splitMarkdownTitle(text: string): MarkdownTitle {
-  const match = /^#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/m.exec(text);
+  const match = /^#[ \t]+\S.*$/m.exec(text);
   if (!match || /```|~~~/.test(text.slice(0, match.index)))
     return { title: null, body: text };
   return {
-    title: match[1] ?? null,
+    title: text.slice(0, match.index).replace(/[^\n]+/g, "") + match[0],
     body:
       text.slice(0, match.index) + text.slice(match.index + match[0].length),
   };
@@ -75,29 +75,40 @@ function MarkdownView({ text, fileName, meta, marks }: MarkdownViewProps) {
       </DocumentPage>
     );
   const { title, body } = splitMarkdownTitle(text);
-  return (
-    <DocumentPage title={title ?? fileName} meta={meta}>
-      <MarkdownFilePreview
-        text={body}
-        variant="page"
-        rehypePlugins={
-          marks
-            ? [
-                [
-                  rehypeChangeMarks,
-                  {
-                    marks,
-                    labels: {
-                      added: tLive("changes.kind.added"),
-                      changed: tLive("changes.kind.changed"),
-                      removed: tLive("removedMark"),
-                    },
+  const markdown = (part: string, partMarks: LineMarks | null) => (
+    <MarkdownFilePreview
+      text={part}
+      variant="page"
+      rehypePlugins={
+        partMarks
+          ? [
+              [
+                rehypeChangeMarks,
+                {
+                  marks: partMarks,
+                  labels: {
+                    added: tLive("changes.kind.added"),
+                    changed: tLive("changes.kind.changed"),
+                    removed: tLive("removedMark"),
                   },
-                ],
-              ]
-            : undefined
-        }
-      />
+                },
+              ],
+            ]
+          : undefined
+      }
+    />
+  );
+  return (
+    <DocumentPage
+      title={
+        title === null
+          ? fileName
+          : // The body shows each place of removed text.
+            markdown(title, marks && { ...marks, removedBefore: [] })
+      }
+      meta={meta}
+    >
+      {markdown(body, marks)}
     </DocumentPage>
   );
 }

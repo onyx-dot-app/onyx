@@ -1,5 +1,12 @@
-import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import {
+  act,
+  render,
+  screen,
+  setupUser,
+  waitFor,
+} from "@tests/setup/test-utils";
 import { FetchError } from "@/lib/fetcher";
+import { LIBRARY_UPLOAD_CONCURRENCY } from "@/lib/library/constants";
 import type {
   LibraryFileView,
   LibraryVersionView,
@@ -361,4 +368,36 @@ test("refreshes the replaced file after a cancel", async () => {
   );
 
   await waitFor(() => expect(mockRevalidate).toHaveBeenCalledWith(["old"]));
+});
+
+test("an unmount stops the uploads, sent and queued", async () => {
+  const signals: AbortSignal[] = [];
+  mockUpload.mockImplementation(
+    (
+      _folderId: string,
+      _file: File,
+      _onConflict: OnConflict,
+      { signal }: { signal: AbortSignal }
+    ) => {
+      signals.push(signal);
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason));
+      });
+    }
+  );
+  const files = Array.from({ length: LIBRARY_UPLOAD_CONCURRENCY + 2 }, (_, i) =>
+    textFile(`${i}.txt`)
+  );
+  const user = setupUser();
+  const { unmount } = render(<Harness files={files} />, {
+    reactStrictMode: true,
+  });
+  await user.click(screen.getByRole("button", { name: "start" }));
+  expect(signals).toHaveLength(LIBRARY_UPLOAD_CONCURRENCY);
+
+  await act(async () => unmount());
+  expect(signals.map((signal) => signal.aborted)).toEqual(
+    signals.map(() => true)
+  );
+  expect(mockUpload).toHaveBeenCalledTimes(LIBRARY_UPLOAD_CONCURRENCY);
 });

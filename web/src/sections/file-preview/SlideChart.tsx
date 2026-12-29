@@ -54,8 +54,11 @@ function chartFrame(chart: ChartElement, accents: string[]): ChartFrame {
   };
 }
 
+/** The value to 10 digits, which drops the noise of binary fractions. */
 function formatValue(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(1);
+  return String(
+    Number.isInteger(value) ? value : Number(value.toPrecision(10))
+  );
 }
 
 function palette(accents: string[]): string[] {
@@ -191,14 +194,26 @@ function linePoints(chart: ChartElement): (LinePoint | null)[][] {
   );
 }
 
+/** The points between gaps, so nothing draws across a blank cell. */
+function runsOf<Point>(points: (Point | null)[]): Point[][] {
+  const runs: Point[][] = [];
+  points.forEach((point, index) => {
+    if (point === null) return;
+    const run = index > 0 && points[index - 1] !== null ? runs.at(-1) : null;
+    if (run) run.push(point);
+    else runs.push([point]);
+  });
+  return runs;
+}
+
 function lineNodes(plot: AxisPlot): ReactNode[] {
   const { chart, accents, font, top, plotH, min, max, left, band } = plot;
   const nodes: ReactNode[] = [];
   const yOf = (v: number) => top + plotH - ((v - min) / (max - min)) * plotH;
   linePoints(chart).forEach((series, si) => {
     const color = seriesColor(chart, accents, si);
-    const points = series
-      .map(
+    const runs = runsOf(
+      series.map(
         (point, ci) =>
           point && {
             x: left + band * (ci + 0.5),
@@ -207,42 +222,44 @@ function lineNodes(plot: AxisPlot): ReactNode[] {
             v: point.value,
           }
       )
-      .filter((p) => p !== null);
-    const path = points.map(({ x, y }) => `${x},${y}`).join(" ");
-    const [onlyPoint] = points.length === 1 ? points : [];
-    if (chart.chart_type === "area" && points.length > 0) {
-      const lower = points.map(({ x, baseY }) => `${x},${baseY}`).reverse();
-      nodes.push(
-        <polygon
-          key={`a${si}`}
-          points={`${path} ${lower.join(" ")}`}
-          fill={color}
-          opacity={0.35}
-        />
-      );
-    }
-    // A line through one point draws nothing.
-    if (onlyPoint)
-      nodes.push(
-        <circle
-          key={`p${si}`}
-          cx={onlyPoint.x}
-          cy={onlyPoint.y}
-          r={Math.max(3, font * 0.3)}
-          fill={color}
-        />
-      );
-    nodes.push(
-      <polyline
-        key={`s${si}`}
-        points={path}
-        fill="none"
-        stroke={color}
-        strokeWidth={Math.max(2, font * 0.18)}
-      />
     );
+    runs.forEach((points, ri) => {
+      const path = points.map(({ x, y }) => `${x},${y}`).join(" ");
+      const [onlyPoint] = points.length === 1 ? points : [];
+      if (chart.chart_type === "area") {
+        const lower = points.map(({ x, baseY }) => `${x},${baseY}`).reverse();
+        nodes.push(
+          <polygon
+            key={`a${si}-${ri}`}
+            points={`${path} ${lower.join(" ")}`}
+            fill={color}
+            opacity={0.35}
+          />
+        );
+      }
+      // A line through one point draws nothing.
+      nodes.push(
+        onlyPoint ? (
+          <circle
+            key={`p${si}-${ri}`}
+            cx={onlyPoint.x}
+            cy={onlyPoint.y}
+            r={Math.max(3, font * 0.3)}
+            fill={color}
+          />
+        ) : (
+          <polyline
+            key={`s${si}-${ri}`}
+            points={path}
+            fill="none"
+            stroke={color}
+            strokeWidth={Math.max(2, font * 0.18)}
+          />
+        )
+      );
+    });
     if (chart.data_labels)
-      points.forEach(({ x, y, v }, pi) => {
+      runs.flat().forEach(({ x, y, v }, pi) => {
         if (v === null) return;
         nodes.push(
           <text

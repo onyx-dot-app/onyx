@@ -25,7 +25,7 @@ function loaded(data: object) {
 describe("splitMarkdownTitle", () => {
   it("takes the first level-one heading out of the body", () => {
     expect(splitMarkdownTitle("intro\n# Title #\n\n## Part\ntext")).toEqual({
-      title: "Title",
+      title: "\n# Title #",
       body: "intro\n\n\n## Part\ntext",
     });
   });
@@ -37,14 +37,33 @@ describe("splitMarkdownTitle", () => {
     expect(splitMarkdownTitle(tildes)).toEqual({ title: null, body: tildes });
     expect(splitMarkdownTitle("## Part").title).toBeNull();
   });
-
-  it("keeps a hash that is part of the title", () => {
-    expect(splitMarkdownTitle("# C#").title).toBe("C#");
-    expect(splitMarkdownTitle("# C# ##").title).toBe("C#");
-  });
 });
 
 describe("LibraryFileContent", () => {
+  it.each([
+    ["# **Overview** of [Craft](https://onyx.app)", "Overview of Craft"],
+    ["# C#", "C#"],
+    ["# C# ##", "C#"],
+  ])("shows the title %s with its inline Markdown", (text, name) => {
+    mockPreview = loaded({
+      kind: "markdown",
+      name: "blog.md",
+      mimeType: "text/markdown",
+      text: `${text}\n\nBody`,
+      size: text.length,
+    });
+    render(
+      <LibraryFileContent
+        askOnyxLink={ASK_LINK}
+        fileName="blog.md"
+        mimeType="text/markdown"
+        storedFileId="blob-1"
+        meta={META}
+      />
+    );
+    expect(screen.getByRole("heading", { level: 1, name })).toBeVisible();
+  });
+
   it("shows markdown as a page with no paper, with its title and meta line", () => {
     mockPreview = loaded({
       kind: "markdown",

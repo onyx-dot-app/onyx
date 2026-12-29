@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@tests/setup/test-utils";
 import type { ChatArtifactFile } from "@/lib/chat/publishedFiles";
 import {
+  useLibraryChildren,
   useLibraryDrives,
   useLibrarySearch,
   useNewSessionLibraryFile,
@@ -79,6 +80,40 @@ describe("useLibrarySearch", () => {
     await waitFor(() =>
       expect(names(result.current.data)).toEqual(["budget-0"])
     );
+  });
+});
+
+describe("useLibraryChildren", () => {
+  it("shows the failure of a page, not the rows of the page before", async () => {
+    jest.spyOn(global, "fetch").mockImplementation(async (input) => {
+      const { searchParams } = new URL(String(input), "http://localhost");
+      const first = searchParams.get("page") === "0";
+      return new Response(
+        JSON.stringify(
+          first ? { items: [{ id: "a", name: "a" }], total_items: 60 } : {}
+        ),
+        {
+          status: first ? 200 : 500,
+          headers: { "Content-Type": "application/json" },
+        }
+      );
+    });
+    const { result, rerender } = renderHook(
+      ({ page }) =>
+        useLibraryChildren("folder", {
+          page,
+          pageSize: 50,
+          sort: "name",
+          order: "asc",
+        }),
+      { initialProps: { page: 0 } }
+    );
+    await waitFor(() => expect(result.current.data?.total_items).toBe(60));
+
+    rerender({ page: 1 });
+    expect(result.current.data?.total_items).toBe(60);
+    await waitFor(() => expect(result.current.error).toBeDefined());
+    expect(result.current.data).toBeUndefined();
   });
 });
 

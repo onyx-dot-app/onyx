@@ -134,12 +134,17 @@ export function LibraryUploadsProvider({
       void revalidateLibrary(ids);
     }, REFRESH_DELAY_MS);
   }, []);
-  useEffect(
-    () => () => {
+  // The app shell can unmount this (the Required integrations page). Nothing
+  // then shows an upload, cancels it or asks about a clash, so all stop.
+  useEffect(() => {
+    const allJobs = jobs.current;
+    return () => {
       if (refreshTimer.current !== null) clearTimeout(refreshTimer.current);
-    },
-    []
-  );
+      waiting.current = [];
+      pumpRef.current = () => {};
+      for (const job of allJobs.values()) job.controller?.abort();
+    };
+  }, []);
 
   const settleClash = useCallback(
     (id: string, choice: NameClashChoice, existing: LibraryFileView) => {

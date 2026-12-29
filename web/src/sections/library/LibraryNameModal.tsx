@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type Ref } from "react";
+import { useCallback, useState, type Ref } from "react";
 import { useTranslations } from "next-intl";
 import {
   BasicModalFooter,
@@ -16,6 +16,7 @@ import type { IconFunctionComponent } from "@opal/types";
 import { fetchErrorDetail } from "@/lib/fetcher";
 import { createFolder, patchItem, revalidateLibrary } from "@/lib/library/api";
 import type { LibraryItemRef } from "@/lib/library/types";
+import { useCloseDialog } from "@/sections/library/useCloseDialog";
 
 interface LibraryNameModalProps {
   field: string;
@@ -51,15 +52,7 @@ function LibraryNameModal({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const trimmed = name.trim();
-  // False once this dialog is gone: the owner's `toggle` then belongs to the
-  // dialog that opened after it.
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const closeDialog = useCloseDialog();
 
   async function submit() {
     if (!trimmed || submitting) return;
@@ -67,7 +60,7 @@ function LibraryNameModal({
     setError(null);
     try {
       await onSubmit(trimmed);
-      if (mounted.current) modal.toggle(false);
+      closeDialog();
     } catch (caught) {
       setError(fetchErrorDetail(caught) ?? errorLabel);
     } finally {

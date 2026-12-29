@@ -34,6 +34,7 @@ import {
 } from "@/lib/library/paths";
 import type { LibraryChild, LibraryItemRef } from "@/lib/library/types";
 import Breadcrumb from "@/refresh-components/Breadcrumb";
+import { useCloseDialog } from "@/sections/library/useCloseDialog";
 
 interface MoveDialogProps {
   /** The item to move. It is in `sourceFolderId`. */
@@ -56,6 +57,7 @@ export default function MoveDialog({
   const t = useTranslations("library.move");
   const { labelOf, crumbsOf } = useLibraryCrumbs(myRootId);
   const modal = useModal();
+  const closeDialog = useCloseDialog();
   const navigation = useNavigation();
   const [browseId, setBrowseId] = useState(sourceFolderId);
   const [page, setPage] = useState(0);
@@ -138,7 +140,7 @@ export default function MoveDialog({
     try {
       await moveItems([ref], targetId);
       await revalidateMoved(ref);
-      modal.toggle(false);
+      closeDialog();
       const toastId = toast.success(
         t("moved", { count: 1, folder: targetName }),
         {

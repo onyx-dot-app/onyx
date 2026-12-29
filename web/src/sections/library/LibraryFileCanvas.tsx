@@ -170,11 +170,17 @@ export function DocumentPaper({ title, meta, children }: DocumentPaperProps) {
   );
 }
 
+interface DocumentPageProps extends ChildrenProps {
+  /** Plain text, or the document's own rendered level-one heading. */
+  title: ReactNode;
+  meta: DocumentMeta;
+}
+
 /**
  * A Markdown document as the page itself, with no paper around it: Markdown
  * has no pages. Its title and meta line head one reading column.
  */
-export function DocumentPage({ title, meta, children }: DocumentPaperProps) {
+export function DocumentPage({ title, meta, children }: DocumentPageProps) {
   return (
     <ScrollCanvas plain>
       <div
@@ -187,9 +193,13 @@ export function DocumentPage({ title, meta, children }: DocumentPaperProps) {
           height="auto"
           className="mb-8 [overflow-wrap:anywhere]"
         >
-          <Text as="h1" font="heading-hero" color="text-05">
-            {title}
-          </Text>
+          {typeof title === "string" ? (
+            <Text as="h1" font="heading-hero" color="text-05">
+              {title}
+            </Text>
+          ) : (
+            <div className="w-full [&_h1]:mb-0!">{title}</div>
+          )}
           <Text as="p" font="secondary-body" color="text-03">
             {meta}
           </Text>

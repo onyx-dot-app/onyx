@@ -164,14 +164,11 @@ async function readTextPrefix(
 /** The first rows and columns of a CSV, without a row the read cut short. */
 function sheetRows(csv: string, cut: boolean): string[][] {
   const { rows } = parseCsv(csv, {
-    maxRows: FILE_HERO_LIMITS.sheetRows + 1,
+    maxRows: FILE_HERO_LIMITS.sheetRows,
     maxColumns: FILE_HERO_LIMITS.sheetColumns,
     cut,
   });
-  const whole = cut && rows.length > 1 ? rows.slice(0, -1) : rows;
-  return whole
-    .slice(0, FILE_HERO_LIMITS.sheetRows)
-    .filter((row) => row.some((cell) => cell.trim() !== ""));
+  return rows.filter((row) => row.some((cell) => cell.trim() !== ""));
 }
 
 /**

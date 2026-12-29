@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useCreateModal } from "@opal/components";
 import {
+  act,
   render,
   screen,
   setupUser,
@@ -161,9 +162,18 @@ function OpenMoveDialog({
   const { toggle } = modal;
   useEffect(() => toggle(true), [toggle]);
   return (
-    <modal.Provider>
-      <MoveDialog item={item} sourceFolderId={sourceFolderId} myRootId="root" />
-    </modal.Provider>
+    <>
+      <button type="button" onClick={() => toggle(true)}>
+        open again
+      </button>
+      <modal.Provider>
+        <MoveDialog
+          item={item}
+          sourceFolderId={sourceFolderId}
+          myRootId="root"
+        />
+      </modal.Provider>
+    </>
   );
 }
 
@@ -213,6 +223,30 @@ describe("MoveDialog", () => {
         "Pick a folder, or open one and select Move here."
       )
     ).toBeVisible();
+  });
+
+  it("leaves a dialog that opened after a slow move open", async () => {
+    let finish: () => void = () => {};
+    mockMoveItems.mockReturnValue(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      })
+    );
+    const user = setupUser();
+    render(<OpenMoveDialog />);
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByText("Plans"));
+    await user.click(
+      within(dialog).getByRole("button", { name: "Move into Plans" })
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(screen.getByRole("button", { name: "open again" }));
+    expect(await screen.findByRole("dialog")).toBeVisible();
+
+    await act(async () => finish());
+    expect(mockToastSuccess).toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeVisible();
   });
 
   it("picks a folder with a radio, one at a time", async () => {

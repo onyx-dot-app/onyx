@@ -17,7 +17,8 @@ interface CsvLimits {
   maxColumns?: number;
   maxCharacters?: number;
   maxCells?: number;
-  /** The content is only the start of a file, so a quote can stay open. */
+  /** The content is only the start of a file: a last record with no end is
+   * left out, unless it is the only one. */
   cut?: boolean;
 }
 
@@ -72,6 +73,7 @@ export function parseCsv(
   if (quoted && !cut && content.length <= maxCharacters)
     throw new Error("Malformed CSV: unterminated quoted field");
   if (cell || row.length || (source.length > 0 && !/[\r\n]$/.test(source))) {
+    if (cut && rows.length > 0) return { rows, truncated: true };
     if (row.length < maxColumns && cells < maxCells) {
       row.push(cell);
       cells++;

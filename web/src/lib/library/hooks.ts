@@ -112,7 +112,9 @@ function useLibraryQuery<T>(
     (held === null || held.data !== own || held.group !== group)
   )
     setHeld({ group, data: own });
-  const keepsHeld = paged && key !== null && held?.group === group;
+  // After a failure the held rows would pass for the ones that did not load.
+  const keepsHeld =
+    paged && key !== null && error === undefined && held?.group === group;
   const data = own ?? (keepsHeld && held ? held.data : undefined);
   // A key with no data and no error yet is loading, so a list never reads
   // as empty before its first page.

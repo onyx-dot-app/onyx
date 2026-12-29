@@ -100,6 +100,45 @@ describe("SlideChart", () => {
     expect(texts(container)).toEqual(["Q1", "Q2", "Q3", "10", "30"]);
   });
 
+  test.each([
+    ["line", 0],
+    ["area", 2],
+  ] as const)("a %s chart leaves a gap at a blank cell", (chartType, areas) => {
+    const { container } = render(
+      <SlideChart
+        chart={chart({
+          chart_type: chartType,
+          categories: ["Q1", "Q2", "Q3", "Q4", "Q5"],
+          series: [
+            { name: "Profit", values: [10, 20, null, 30, 40], color: null },
+          ],
+        })}
+        accents={[]}
+      />
+    );
+    const counts = (selector: string) =>
+      Array.from(container.querySelectorAll(selector)).map(
+        (node) => node.getAttribute("points")?.split(" ").length
+      );
+    expect(counts("polyline")).toEqual([2, 2]);
+    // Each area goes along the top, then back along the bottom.
+    expect(counts("polygon")).toEqual(Array(areas).fill(4));
+  });
+
+  test("a label keeps the digits of a small value, not binary noise", () => {
+    const { container } = render(
+      <SlideChart
+        chart={chart({
+          series: [
+            { name: "Rate", values: [0.01, 0.04, 0.1 + 0.2], color: null },
+          ],
+        })}
+        accents={[]}
+      />
+    );
+    expect(texts(container)).toEqual(["Q1", "Q2", "Q3", "0.01", "0.04", "0.3"]);
+  });
+
   test("a stacked area chart starts each series on the total before it", () => {
     const { container } = render(
       <SlideChart

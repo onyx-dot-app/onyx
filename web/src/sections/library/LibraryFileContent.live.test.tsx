@@ -236,6 +236,18 @@ describe("LibraryFileContent, change marks", () => {
     expect(marks()).toEqual(["Para two"]);
   });
 
+  it("marks a change of the title", async () => {
+    mockPreviews.set(
+      "blob-2",
+      Promise.resolve(markdown("Intro\n\n# New *title*\n\nPara"))
+    );
+    render(
+      view("Plan.md", "text/markdown", "blob-2", true, changedAt("lines:3+1"))
+    );
+    expect(await screen.findByText("Para")).toBeVisible();
+    expect(marks()).toEqual(["New title"]);
+  });
+
   it("marks nothing in a text with a lone CR, which the lines do not count", async () => {
     // The server counts 3 lines; the parser counts 4.
     mockPreviews.set("blob-2", Promise.resolve(markdown("a\rb\n## H1\n## H2")));

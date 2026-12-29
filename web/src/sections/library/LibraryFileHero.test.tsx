@@ -110,6 +110,15 @@ test("a large CSV cut inside a quoted field shows its whole rows", async () => {
   expect(screen.queryByText("last")).not.toBeInTheDocument();
 });
 
+test("a large CSV cut at the end of a row keeps that row", async () => {
+  const start = `name,note\nitem,"${"x".repeat(64 * 1024 - 18)}"\n`;
+  expect(start).toHaveLength(64 * 1024);
+  serve(`${start}after,row\n`);
+  render(<LibraryFileHero file={heroFile("notes.csv", { size: null })} />);
+  expect(await screen.findByText("item")).toBeInTheDocument();
+  expect(screen.queryByText("after")).not.toBeInTheDocument();
+});
+
 test("an SVG with no .svg in its name draws from its text", async () => {
   serve("<svg xmlns='http://www.w3.org/2000/svg' />");
   const { container } = render(
