@@ -312,7 +312,7 @@ covers new files that match it.
 
 | Path | Component(s) |
 |---|---|
-| `web/tools/prepare-public-assets.cjs` | chat-frontend |
+| `web/tools/prepare-public-assets.cjs`, `web/tools/dilFrame.ts` | chat-frontend |
 | `web/src/lib/docx/` | chat-frontend |
 | `web/src/lib/csv.ts` | chat-frontend |
 | `web/src/app/app/automations/`, `web/src/sections/scheduledTasks/`, `web/src/lib/scheduledTasks/`, `web/src/lib/timeline/chat/renderers/scheduledTasks/` | craft-scheduled-tasks |

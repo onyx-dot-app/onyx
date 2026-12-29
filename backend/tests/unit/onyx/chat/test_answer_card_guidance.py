@@ -1,6 +1,6 @@
 """The answer card guidance reaches only root agents of turns from a client
-that renders ```dil cards (the web app and the Chrome extension), and every
-token estimate."""
+that renders ```dil cards (the web app, the Chrome extension and the mobile
+app), and every token estimate."""
 
 from unittest.mock import MagicMock, patch
 
@@ -20,7 +20,8 @@ CARDS = ANSWER_CARD_GUIDANCE.strip()
     [
         (MessageOrigin.WEBAPP, True, False, True),
         (MessageOrigin.CHROME_EXTENSION, True, False, True),
-        (MessageOrigin.MOBILE, True, False, False),
+        (MessageOrigin.MOBILE, True, False, True),
+        (MessageOrigin.UNSET, True, False, False),
         (MessageOrigin.WEBAPP, True, True, False),
         (MessageOrigin.WEBAPP, False, False, False),
     ],

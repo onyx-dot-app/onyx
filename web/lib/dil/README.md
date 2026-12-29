@@ -12,7 +12,7 @@ QuickJS, which `web/package.json` installs.
 
 Import each module by its path, for example
 `import { createDilParser } from "@onyx-ai/dil/dilParser"`. There is no barrel:
-the sandbox loads QuickJS, and only the compute worker may import it.
+the sandbox loads QuickJS, and only the compute modules may import it.
 
 | Module                 | What it does                                                                   |
 | ---------------------- | ------------------------------------------------------------------------------ |
@@ -24,8 +24,10 @@ the sandbox loads QuickJS, and only the compute worker may import it.
 | `analysis`             | Chart layout (stacks, waterfalls, ticks) and CSV export                        |
 | `validation`           | Detects a dollar chart that is off by 1,000 or 1,000,000 against the question  |
 | `sandbox`              | Runs `<compute>` blocks in QuickJS with time, memory and output limits         |
-| `compute.worker`       | The Web Worker that runs the sandbox                                           |
+| `compute`              | Runs a card's compute job in one sandbox and keeps its first suspect verdict   |
+| `compute.worker`       | The Web Worker that runs `compute`                                             |
 | `computeClient`        | Sends compute jobs to one shared worker, keeps the latest job, and recovers    |
+| `inlineComputeClient`  | `computeClient` for a page without workers: runs jobs on the page, in order    |
 | `createComputeWorker`  | Starts the worker. Tests replace it                                            |
 
 ## Safety
@@ -33,8 +35,10 @@ the sandbox loads QuickJS, and only the compute worker may import it.
 - Expressions run in `expressions.ts`, never with `eval`. Each card has an
   evaluation budget, arrays hold at most 240 items, and strings at most 2,048
   characters.
-- `<compute>` code runs only in QuickJS in a worker. The guest has no host
-  bindings, and each run starts from an empty context.
+- `<compute>` code runs only in QuickJS: in a worker, or on the page in the
+  mobile card frame, whose policy blocks workers. The guest has no host
+  bindings, each run starts from an empty context, and a run stops after
+  150 ms.
 - Drawings accept only known shapes and attributes. Event, `style`, `href` and
   `src` attributes fail the card.
 

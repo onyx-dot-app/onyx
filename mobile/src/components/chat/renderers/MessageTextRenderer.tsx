@@ -1,4 +1,4 @@
-import { mermaidBlocks, splitMermaid } from "@/chat/splitMermaid";
+import { fenceBlocks, splitFences } from "@/chat/splitFences";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -9,6 +9,7 @@ import {
 } from "@/chat/streamingModels";
 import { openUrl } from "@/chat/openSource";
 import { StreamingMarkdown } from "@/components/chat/StreamingMarkdown";
+import { DilCard } from "@/components/chat/widgets/DilCard";
 import { MermaidCard } from "@/components/chat/widgets/MermaidCard";
 import { useTypewriter } from "@/hooks/useTypewriter";
 
@@ -67,8 +68,8 @@ export const MessageTextRenderer: MessageRenderer<Packet, FullChatState> = ({
     }
   }, [streamFullyDisplayed, onComplete]);
 
-  const blocks = useMemo(() => mermaidBlocks(content), [content]);
-  const segments = splitMermaid(displayed, blocks);
+  const blocks = useMemo(() => fenceBlocks(content), [content]);
+  const segments = splitFences(displayed, blocks, !isStreamFinished);
   const placement = packets[0]?.placement;
   return children([
     {
@@ -76,12 +77,21 @@ export const MessageTextRenderer: MessageRenderer<Packet, FullChatState> = ({
       status: null,
       content: (
         <>
-          {segments.map(({ kind, content }, index) =>
-            kind === "mermaid" ? (
+          {segments.map((segment, index) => {
+            const { kind, content } = segment;
+            const cacheKey = `${messageNodeId}-${kind}-${placement?.turn_index}-${placement?.tab_index ?? 0}-${index}`;
+            return kind === "mermaid" ? (
               <MermaidCard
                 key={`${index}:${content}`}
-                cacheKey={`${messageNodeId}-mermaid-${placement?.turn_index}-${placement?.tab_index ?? 0}-${index}`}
+                cacheKey={cacheKey}
                 code={content}
+              />
+            ) : kind === "dil" ? (
+              <DilCard
+                key={`${index}:${content}`}
+                cacheKey={cacheKey}
+                code={content}
+                pending={segment.pending}
               />
             ) : (
               <StreamingMarkdown
@@ -90,8 +100,8 @@ export const MessageTextRenderer: MessageRenderer<Packet, FullChatState> = ({
                 isStreaming={!isStreamFinished && index === segments.length - 1}
                 onLinkPress={openUrl}
               />
-            ),
-          )}
+            );
+          })}
         </>
       ),
     },

@@ -17,6 +17,7 @@ import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { randomUUID } from "expo-crypto";
 import { varsDark, varsLight } from "@onyx-ai/shared/native";
 import {
+  type WidgetDiagram,
   type WidgetTheme,
   buildWidgetDocument,
   compatibleWidgetCode,
@@ -55,6 +56,8 @@ const themes = { light: variables("light"), dark: variables("dark") };
 
 export type VisualProps = WidgetContent & {
   cacheKey: string;
+  /** The code is a Mermaid diagram or a DIL card, not HTML. */
+  diagram?: WidgetDiagram;
   onDiagramError?: () => void;
 };
 type FrameProps = VisualProps & {
@@ -97,6 +100,7 @@ function FrameDocument({
   title,
   cacheKey,
   zoom,
+  diagram,
   onDiagramError,
   onUnavailable,
   onPrompt,
@@ -140,7 +144,7 @@ function FrameDocument({
       theme,
       native: true,
       zoom,
-      diagram: !!onDiagramError,
+      diagram,
     });
     return { source: { html }, assetBase, secret, live, theme };
   });

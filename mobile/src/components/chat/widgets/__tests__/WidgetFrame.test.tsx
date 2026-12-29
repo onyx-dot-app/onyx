@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Alert } from "react-native";
 import { toast } from "@/hooks/useToast";
 import { openUrl } from "@/chat/openSource";
+import { DilCard } from "../DilCard";
 import { MermaidCard } from "../MermaidCard";
 import { VisualCard } from "../VisualCard";
 import { WidgetSendContext } from "../WidgetSendContext";
@@ -166,6 +167,29 @@ test("diagram errors and the code toggle expose the original source", () => {
   message({ type: "error" });
   expect(screen.getByText(/Could not display/)).toBeTruthy();
   expect(screen.getByText(/flowchart/)).toBeTruthy();
+});
+
+test("a card loads the card frame and shows its source when it cannot draw", async () => {
+  const code = '<card title="Loan"><metric label="Rate" value={5}/></card>';
+  render(<DilCard code={code} cacheKey="card" />);
+  expect(frame().props.accessibilityLabel).toBe("Loan");
+  const html = frame().props.source.html;
+  expect(html).toContain("/widget-libs/dil-frame.js");
+  expect(html).toContain("'wasm-unsafe-eval'");
+  message({ type: "error" });
+  expect(screen.getByText(/Could not display this card/)).toBeTruthy();
+  expect(screen.getByText(code)).toBeTruthy();
+  mockCopy.mockResolvedValueOnce(true);
+  await act(async () => {
+    fireEvent.press(screen.getByText("Copy"));
+  });
+  expect(mockCopy).toHaveBeenCalledWith(code);
+});
+
+test("a card that the model still writes shows no frame", () => {
+  render(<DilCard code="" cacheKey="card" pending />);
+  expect(screen.getByText("Drawing")).toBeTruthy();
+  expect(screen.queryByTestId("frame")).toBeNull();
 });
 
 test("expanding enables zoom and scrolling only in the viewer", () => {

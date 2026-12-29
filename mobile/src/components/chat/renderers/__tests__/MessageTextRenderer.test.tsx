@@ -218,3 +218,26 @@ it("replaces a completed diagram when the source changes at the same position", 
   view.rerender(answer(start.replace("A-->B", "A-->C")));
   expect(html().includes("A-->C")).toBe(true);
 });
+
+it("draws a closed dil fence as a card and an open one as pending", () => {
+  const answer = (content: string, stopPacketSeen: boolean) => (
+    <MessageTextRenderer
+      packets={[makePacket({ type: "message_start", id: "m", content })]}
+      state={{ agent: null }}
+      onComplete={() => {}}
+      renderType={RenderType.FULL}
+      animate={false}
+      stopPacketSeen={stopPacketSeen}
+    >
+      {renderResults}
+    </MessageTextRenderer>
+  );
+  const open = 'Here it is.\n```dil\n<card title="Loan">';
+  const view = render(answer(open, false));
+  expect(view.getByText("Drawing")).toBeTruthy();
+  expect(mockMarkdownProps?.content).toBe("Here it is.\n");
+  view.rerender(answer(open + "</card>\n```\nDone.", true));
+  const html = view.getByLabelText("Loan").props.source.html;
+  expect(html).toContain("/widget-libs/dil-frame.js");
+  expect(mockMarkdownProps?.content).toBe("Done.");
+});
