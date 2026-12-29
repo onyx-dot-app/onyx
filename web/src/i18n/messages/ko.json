@@ -17974,7 +17974,8 @@
       "builtinDescription": "Onyx에서 제공하는 스킬과 플러그인입니다."
     },
     "builtinNames": {
-      "pptx": "프레젠테이션"
+      "pptx": "프레젠테이션",
+      "hostedPage": "호스팅된 페이지"
     }
   },
   "scheduledTasks": {

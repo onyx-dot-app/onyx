@@ -474,6 +474,14 @@ describe("admin SkillsPage", () => {
     ).toBeVisible();
   });
 
+  it("shows the hosted-page built-in as Hosted pages", () => {
+    skillsData.builtins = [{ ...builtinSkill(), name: "hosted-page" }];
+    render(<SkillsPage />);
+    expect(
+      screen.getByRole("row", { name: "Open Hosted pages" })
+    ).toBeVisible();
+  });
+
   it("shows the empty state with no skill at all", () => {
     skillsData.builtins = [];
     skillsData.customs = [];

@@ -17974,7 +17974,8 @@
       "builtinDescription": "Onyx 提供的技能和插件。"
     },
     "builtinNames": {
-      "pptx": "演示文稿"
+      "pptx": "演示文稿",
+      "hostedPage": "托管页面"
     }
   },
   "scheduledTasks": {

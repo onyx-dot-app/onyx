@@ -17974,7 +17974,8 @@
       "builtinDescription": "Onyx が提供するスキルとプラグイン。"
     },
     "builtinNames": {
-      "pptx": "プレゼンテーション"
+      "pptx": "プレゼンテーション",
+      "hostedPage": "ホストされたページ"
     }
   },
   "scheduledTasks": {

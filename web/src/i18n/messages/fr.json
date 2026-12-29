@@ -17974,7 +17974,8 @@
       "builtinDescription": "Skills et plugins fournis par Onyx."
     },
     "builtinNames": {
-      "pptx": "Présentations"
+      "pptx": "Présentations",
+      "hostedPage": "Pages hébergées"
     }
   },
   "scheduledTasks": {

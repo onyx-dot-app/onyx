@@ -22,7 +22,7 @@ from uuid import UUID, uuid5
 from pydantic import BaseModel, ConfigDict, computed_field
 from sqlalchemy.orm import Session
 
-from onyx.server.settings.store import load_settings
+from onyx.server.settings.store import load_hosted_pages_enabled, load_settings
 from onyx.skills.metadata import (
     AGENTS_DIR,
     SKILLS_DIR,
@@ -34,6 +34,7 @@ from onyx.skills.naming import built_in_agent_address
 from onyx.tools.constants import (
     AGENT_DEFINITION_TOOL_NAMES,
     SEARCH_PLUGINS_TOOL_NAME,
+    SHOW_WIDGET_TOOL_NAME,
 )
 
 # On-disk root for built-in skill content (one ``<skill_id>/`` dir each). Pushed
@@ -61,6 +62,7 @@ def _always_available(_: Session) -> bool:
 
 DEEP_RESEARCH_SKILL_ID: Final = "deep-research"
 PLUGIN_MANAGEMENT_SKILL_ID: Final = "plugin-management"
+HOSTED_PAGE_SKILL_ID: Final = "hosted-page"
 # A built-in's id is derived from its skill id, so it is the same on every
 # tenant and deploy. Never change the namespace: saved chats hold the ids.
 _BUILT_IN_ID_NAMESPACE: Final = UUID("b7e46d04-7541-4c60-b638-49b09c59e70c")
@@ -78,6 +80,10 @@ def _is_deep_research_enabled(_: Session) -> bool:
     except Exception:
         return False
     return settings.deep_research_enabled is not False
+
+
+def _is_hosted_pages_enabled(_: Session) -> bool:
+    return load_hosted_pages_enabled()
 
 
 class BuiltInPluginSkill(BaseModel):
@@ -278,6 +284,17 @@ _REGISTRY: Final = BuiltInSkillRegistry(
             needs_sandbox=False,
             requires_tool=SEARCH_PLUGINS_TOOL_NAME,
         ),
+        PlainBuiltInProvider(
+            skill_id=HOSTED_PAGE_SKILL_ID,
+            is_available=_is_hosted_pages_enabled,
+            unavailable_reason=(
+                "Hosted Pages is turned off. An admin can turn it on at "
+                "/admin/chat-preferences."
+            ),
+            # The skill sends the agent to the visuals guide for the design
+            # system, and that guide comes with show_widget.
+            requires_tool=SHOW_WIDGET_TOOL_NAME,
+        ),
     )
 )
 
@@ -305,7 +322,7 @@ def built_in_skills_usage() -> SkillUsage:
 # Each must run in the chat VM without Onyx API access: every chat VM gets the
 # same files. One with `needs_sandbox` False is also in a chat that has no VM.
 CHAT_BUILT_IN_SKILL_IDS: Final[frozenset[str]] = frozenset(
-    {"pptx", DEEP_RESEARCH_SKILL_ID, PLUGIN_MANAGEMENT_SKILL_ID}
+    {"pptx", DEEP_RESEARCH_SKILL_ID, PLUGIN_MANAGEMENT_SKILL_ID, HOSTED_PAGE_SKILL_ID}
 )
 
 

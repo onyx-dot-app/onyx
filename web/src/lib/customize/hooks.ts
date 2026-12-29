@@ -69,10 +69,12 @@ export function useSkillName(): (
 ) => string {
   const t = useTranslations("customize.builtinNames");
   return useCallback(
-    (skill) =>
-      skill.source === "builtin" && skill.name === "pptx"
-        ? t("pptx")
-        : skill.name,
+    (skill) => {
+      if (skill.source !== "builtin") return skill.name;
+      if (skill.name === "pptx") return t("pptx");
+      if (skill.name === "hosted-page") return t("hostedPage");
+      return skill.name;
+    },
     [t]
   );
 }

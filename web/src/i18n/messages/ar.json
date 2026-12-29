@@ -17974,7 +17974,8 @@
       "builtinDescription": "المهارات والإضافات التي توفّرها Onyx."
     },
     "builtinNames": {
-      "pptx": "العروض التقديمية"
+      "pptx": "العروض التقديمية",
+      "hostedPage": "الصفحات المستضافة"
     }
   },
   "scheduledTasks": {
