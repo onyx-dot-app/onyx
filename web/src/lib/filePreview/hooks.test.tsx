@@ -37,6 +37,61 @@ beforeEach(() => {
   load.mockImplementation(async (fileId) => markdown(fileId));
 });
 
+describe("changing the file of a preview", () => {
+  it("keeps the URL with the previous file's data until the new file loads", async () => {
+    const next = Promise.withResolvers<ChatFilePreviewData>();
+    load
+      .mockResolvedValueOnce(markdown("url-v1"))
+      .mockReturnValueOnce(next.promise)
+      .mockRejectedValueOnce(new Error("Failed"));
+    const { result, rerender } = renderHook(
+      ({ fileId }) =>
+        useChatFilePreview(fileId, "Plan.md", { keepPreviousData: true }),
+      { initialProps: { fileId: "url-v1" } }
+    );
+    await waitFor(() => expect(result.current.data).toBeDefined());
+
+    rerender({ fileId: "url-v2" });
+    expect(result.current.data).toEqual(markdown("url-v1"));
+    expect(result.current.url).toBe("/api/chat/file/url-v1");
+    await act(async () => next.resolve(markdown("url-v2")));
+    expect(result.current.data).toEqual(markdown("url-v2"));
+    expect(result.current.url).toBe("/api/chat/file/url-v2");
+
+    // The error card offers the download of the file that failed.
+    rerender({ fileId: "url-v3" });
+    await waitFor(() => expect(result.current.error).toBeDefined());
+    expect(result.current.url).toBe("/api/chat/file/url-v3");
+  });
+
+  it("gives a conversion's result to the file it is of", async () => {
+    const converted = Promise.withResolvers<ChatFilePreviewData>();
+    convert.mockReturnValue(converted.promise);
+    const { result, rerender } = renderHook(
+      ({ fileId }) => useChatFilePreview(fileId, "Plan.md"),
+      { initialProps: { fileId: "convert-b" } }
+    );
+    await waitFor(() => expect(result.current.data).toBeDefined());
+    rerender({ fileId: "convert-a" });
+    await waitFor(() =>
+      expect(result.current.data).toEqual(markdown("convert-a"))
+    );
+
+    let conversion: Promise<void> | undefined;
+    act(() => {
+      conversion = result.current.convert();
+    });
+    rerender({ fileId: "convert-b" });
+    await act(async () => {
+      converted.resolve(markdown("the PDF of a"));
+      await conversion;
+    });
+    expect(result.current.data).toEqual(markdown("convert-b"));
+    rerender({ fileId: "convert-a" });
+    expect(result.current.data).toEqual(markdown("the PDF of a"));
+  });
+});
+
 describe("closing a preview", () => {
   it("stops each earlier download, not only the newest", async () => {
     load.mockImplementation(() => new Promise(() => undefined));

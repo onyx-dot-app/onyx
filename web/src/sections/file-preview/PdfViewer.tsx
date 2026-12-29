@@ -204,7 +204,7 @@ function SteadyPage({
             key={drawingKey(drawing)}
             aria-hidden={isFront ? undefined : true}
             className={cn(
-              "absolute start-0 top-0 origin-top-left",
+              "absolute start-0 top-0 origin-top-left rtl:origin-top-right",
               !isFront && "pointer-events-none"
             )}
             style={{ transform: `scale(${scale / drawing.scale})` }}
@@ -245,6 +245,12 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
   const format = useFormatter();
   const rtl = useDirection() === "rtl";
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
+  // Another file can replace this one while the viewer stays mounted.
+  const [pdfBlob, setPdfBlob] = useState(blob);
+  if (pdfBlob !== blob) {
+    setPdfBlob(blob);
+    setPdf(null);
+  }
   // The first page's width over height, the shape of a thumbnail whose page
   // has not loaded
   const [firstPageAspectRatio, setFirstPageAspectRatio] = useState(1);
@@ -336,6 +342,8 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
           });
           setFirstPageAspectRatio(viewport.width / viewport.height);
           setPdf(document);
+          // A new version of a file keeps the reader's page, if it has it.
+          setPageNumber((page) => Math.min(page, document.numPages));
         } catch {
           onError();
         }

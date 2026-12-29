@@ -35,12 +35,14 @@ const mockPdfLoad: {
   pageReady: Promise<void>;
   // A page loads but never finishes drawing
   holdRender: boolean;
+  numPages: number;
 } = {
   fail: false,
   pageFail: null,
   pageSizes: {},
   pageReady: Promise.resolve(),
   holdRender: false,
+  numPages: 3,
 };
 
 function mockPdfPage(pageNumber: number): MockPdfPage {
@@ -52,10 +54,12 @@ jest.mock("react-pdf", () => ({
   pdfjs: { version: "test", GlobalWorkerOptions: {} },
   Document: ({
     children,
+    file,
     onLoadSuccess,
     onLoadError,
   }: {
     children: ReactNode;
+    file: Blob;
     onLoadSuccess: (pdf: {
       numPages: number;
       getPage: (pageNumber: number) => Promise<MockPdfPage>;
@@ -66,13 +70,13 @@ jest.mock("react-pdf", () => ({
       if (mockPdfLoad.fail) onLoadError();
       else
         onLoadSuccess({
-          numPages: 3,
+          numPages: mockPdfLoad.numPages,
           getPage: async (pageNumber) => {
             await mockPdfLoad.pageReady;
             return mockPdfPage(pageNumber);
           },
         });
-    }, []);
+    }, [file]);
     return <div>{children}</div>;
   },
   Page: ({
@@ -156,6 +160,7 @@ beforeEach(() => {
   mockPdfLoad.pageSizes = {};
   mockPdfLoad.pageReady = Promise.resolve();
   mockPdfLoad.holdRender = false;
+  mockPdfLoad.numPages = 3;
 });
 
 describe("loading and failure", () => {
@@ -1089,6 +1094,40 @@ describe("page variant and host slots", () => {
     );
     expect(await screen.findByText("second")).toBeVisible();
   });
+
+  test("with keepPreviousData, a shorter PDF shows a page that it has", async () => {
+    function Versioned({ fileId }: { fileId: string }) {
+      const preview = useChatFilePreview(fileId, "report.pdf", {
+        keepPreviousData: true,
+      });
+      return <FilePreviewBody preview={preview} fileName="report.pdf" />;
+    }
+    jest
+      .mocked(fetchChatFile)
+      .mockResolvedValueOnce(
+        fileResponse("%PDF-1.4", "application/pdf", "report.pdf")
+      )
+      .mockResolvedValueOnce(
+        fileResponse("%PDF-1.7", "application/pdf", "report.pdf")
+      );
+    const view = render(
+      <FilePreviewScope>
+        <Versioned fileId="v1" />
+      </FilePreviewScope>
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Go to page 3" })
+    );
+    expect(screen.getByText("3 / 3")).toBeVisible();
+
+    mockPdfLoad.numPages = 1;
+    view.rerender(
+      <FilePreviewScope>
+        <Versioned fileId="v2" />
+      </FilePreviewScope>
+    );
+    expect(await screen.findByText("1 / 1")).toBeVisible();
+  });
 });
 
 describe("office files loaded without a conversion", () => {
@@ -1126,6 +1165,47 @@ describe("office files loaded without a conversion", () => {
       "convertPdf",
       expect.any(AbortSignal)
     );
+  });
+
+  test("a failed conversion marks only its own file", async () => {
+    jest
+      .mocked(fetchChatFile)
+      .mockRejectedValueOnce(notReady)
+      .mockRejectedValueOnce(
+        new FetchError("Failed to load document.", 503, null)
+      )
+      .mockRejectedValueOnce(notReady);
+    function Versioned({ fileId }: { fileId: string }) {
+      const preview = useChatFilePreview(fileId, "deck.pptx", {
+        autoConvert: false,
+        keepPreviousData: true,
+      });
+      return <FilePreviewBody preview={preview} fileName="deck.pptx" />;
+    }
+    const view = render(
+      <FilePreviewScope>
+        <Versioned fileId="v1" />
+      </FilePreviewScope>
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Make a preview" })
+    );
+    await screen.findByText("The preview could not be made. Try again.");
+
+    view.rerender(
+      <FilePreviewScope>
+        <Versioned fileId="v2" />
+      </FilePreviewScope>
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByText("The preview could not be made. Try again.")
+      ).toBeNull()
+    );
+    expect(screen.getByText("No preview yet")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Make a preview" })
+    ).toBeEnabled();
   });
 
   test("a conversion that fails says so and keeps the button", async () => {

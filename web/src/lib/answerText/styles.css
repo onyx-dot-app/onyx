@@ -271,7 +271,8 @@
   margin-block-start: 0;
 }
 
-.document-text.prose :where(p) {
+.document-text.prose
+  :where(p):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
   margin-block: 0 0.75rem;
 }
 

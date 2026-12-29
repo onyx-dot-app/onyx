@@ -156,19 +156,28 @@ export const FilePreviewBody = memo(function FilePreviewBody({
   const renderFailed = data !== undefined && failedData === data;
   const showSource = data !== undefined && sourceData === data;
   const failRender = useCallback(() => setFailedData(data ?? null), [data]);
-  const [converting, setConverting] = useState(false);
-  const [convertFailed, setConvertFailed] = useState(false);
+  const [conversion, setConversion] = useState<{
+    data: ChatFilePreviewData;
+    failed: boolean;
+  } | null>(null);
+  const shownConversion = conversion?.data === data ? conversion : null;
 
-  async function convert() {
-    setConverting(true);
-    setConvertFailed(false);
+  async function convert(target: ChatFilePreviewData) {
+    setConversion({ data: target, failed: false });
+    let failed = false;
     try {
       await preview.convert();
     } catch {
-      setConvertFailed(true);
-    } finally {
-      setConverting(false);
+      failed = true;
     }
+    // A conversion of another file can have started.
+    setConversion((current) =>
+      current?.data === target
+        ? failed
+          ? { data: target, failed }
+          : null
+        : current
+    );
   }
 
   function fallback(reason: FilePreviewFallbackReason, name: string) {
@@ -180,7 +189,7 @@ export const FilePreviewBody = memo(function FilePreviewBody({
         illustration={illustration}
         title={t(title)}
         description={
-          reason === "notReady" && convertFailed
+          reason === "notReady" && shownConversion?.failed
             ? t("notReady.error")
             : t(description, {
                 size: data?.kind === "tooLarge" ? data.limitMB : 0,
@@ -188,13 +197,14 @@ export const FilePreviewBody = memo(function FilePreviewBody({
         }
         onRetry={reason === "loadError" ? retry : undefined}
         action={
-          reason === "notReady" ? (
+          reason === "notReady" && data ? (
             <>
               <Button
                 prominence="secondary"
                 size="lg"
-                disabled={converting}
-                onClick={() => void convert()}
+                // `convert` is for the file that loads, not the one shown.
+                disabled={isLoading || shownConversion?.failed === false}
+                onClick={() => void convert(data)}
               >
                 {t("makePreviewButton.label")}
               </Button>
