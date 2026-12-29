@@ -12,6 +12,7 @@ from onyx.background.celery.tasks.hosted_pages.tasks import (
 )
 from onyx.configs.constants import DEFAULT_PERSONA_ID, NotificationType
 from onyx.db import chat as chat_db
+from onyx.db import hosted_page as hosted_page_db
 from onyx.db.chat import (
     delete_chat_artifact,
     get_chat_artifact_file,
@@ -26,6 +27,7 @@ from onyx.db.hosted_page import (
 )
 from onyx.db.models import (
     ChatArtifact,
+    ChatArtifactVersion,
     ChatSession,
     HostedPage,
     Notification,
@@ -490,3 +492,83 @@ def test_an_open_is_recorded_at_most_once_an_hour(
     db_session.commit()
     later = opened_at()
     assert later is not None and later >= first
+
+
+def _publish_versions(db_session: Session, artifact_id: UUID, count: int) -> None:
+    chat_id = db_session.scalar(
+        select(ChatArtifact.chat_session_id).where(ChatArtifact.id == artifact_id)
+    )
+    assert chat_id is not None
+    for number in range(count):
+        save_chat_artifact(
+            f"<h1>Report {number}</h1>".encode(),
+            name="report.html",
+            mime_type="text/html",
+            target=ArtifactAtPath(chat_session_id=chat_id, path="/w/report.html"),
+            title="Report",
+            thumbnail=None,
+            preview_pdf=None,
+        )
+
+
+def _versions(db_session: Session, artifact_id: UUID) -> list[int]:
+    db_session.expire_all()
+    return list(
+        db_session.scalars(
+            select(ChatArtifactVersion.version)
+            .where(ChatArtifactVersion.artifact_id == artifact_id)
+            .order_by(ChatArtifactVersion.version)
+        )
+    )
+
+
+def test_a_hosted_page_keeps_only_its_newest_versions(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+    owner: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(hosted_page_db, "HOSTED_PAGE_KEPT_VERSIONS", 2)
+    page = _hosted_page(db_session, owner, unused_days=1)
+    ordinary_file = _hosted_page(db_session, owner, unused_days=1)
+    stop_hosting_chat_artifact__no_commit(db_session, ordinary_file)
+    db_session.commit()
+    for artifact_id in (page, ordinary_file):
+        _publish_versions(db_session, artifact_id, 3)
+
+    _use_settings(monkeypatch, hosted_pages_enabled=False)
+    _run()
+    assert _versions(db_session, page) == [1, 2, 3, 4]
+
+    _use_settings(monkeypatch)
+    _run()
+
+    assert _versions(db_session, page) == [3, 4]
+    assert _versions(db_session, ordinary_file) == [1, 2, 3, 4]
+    found = get_chat_artifact_file(db_session, page, None)
+    assert found is not None and found[1].version == 4
+    # A later publish does not use the number of a deleted version again.
+    _publish_versions(db_session, page, 1)
+    assert _versions(db_session, page) == [3, 4, 5]
+
+
+def test_an_old_version_whose_delete_fails_goes_on_the_next_run(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+    owner: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(hosted_page_db, "HOSTED_PAGE_KEPT_VERSIONS", 1)
+    page = _hosted_page(db_session, owner, unused_days=1)
+    _publish_versions(db_session, page, 1)
+
+    def file_store_down(file_ids: Sequence[str]) -> None:  # noqa: ARG001
+        raise RuntimeError("file store down")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(page_tasks, "delete_chat_artifact_files", file_store_down)
+        _run()
+    assert _versions(db_session, page) == [1, 2]
+
+    _run()
+    assert _versions(db_session, page) == [2]

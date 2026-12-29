@@ -7,12 +7,13 @@ from sqlalchemy.orm import Session
 
 from onyx.background.celery.apps.app_base import task_logger
 from onyx.configs.constants import OnyxCeleryTask
-from onyx.db.chat import delete_chat_artifact
+from onyx.db.chat import delete_chat_artifact, delete_chat_artifact_files
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.hosted_page import (
     HOSTED_PAGE_EXPIRY_WARNING,
     end_all_expiry_warnings__no_commit,
     get_hosted_pages_to_delete,
+    get_old_page_version_files,
     lock_hosted_page_due_for_delete,
     notify_page_owner__no_commit,
     warn_unused_hosted_pages__no_commit,
@@ -41,6 +42,23 @@ def _warn_owner__no_commit(
         return False
 
 
+def _delete_old_page_versions(db_session: Session, tenant_id: str) -> int:
+    """Deletes the versions of hosted pages past the newest that a page keeps,
+    and returns how many it found. A version whose delete fails stays, so the
+    next run finds it again."""
+    old_files = get_old_page_version_files(db_session, _BATCH_SIZE)
+    # No transaction stays open over the file deletes.
+    db_session.rollback()
+    try:
+        delete_chat_artifact_files(old_files)
+    except Exception:
+        task_logger.exception(
+            f"Could not delete every old version of the hosted pages "
+            f"(tenant {tenant_id})."
+        )
+    return len(old_files)
+
+
 @shared_task(
     name=OnyxCeleryTask.CHECK_FOR_UNUSED_HOSTED_PAGES,
     ignore_result=True,
@@ -49,7 +67,8 @@ def _warn_owner__no_commit(
 def check_for_unused_hosted_pages(*, tenant_id: str) -> None:
     """Deletes each hosted page that no person opened for the retention
     period, a week after it warned the page's owner. The warning week comes
-    first in every case, so a shorter period deletes no page unannounced."""
+    first in every case, so a shorter period deletes no page unannounced. It
+    also deletes the versions of a hosted page past the newest that it keeps."""
     try:
         settings = load_settings(raise_on_error=True)
     except Exception:
@@ -112,8 +131,9 @@ def check_for_unused_hosted_pages(*, tenant_id: str) -> None:
         finally:
             # Also when a later page raised: no later run knows these pages.
             delete_chat_artifacts_from_index(deleted)
-    if warned or to_delete:
+        old_versions = _delete_old_page_versions(db_session, tenant_id)
+    if warned or to_delete or old_versions:
         task_logger.info(
             f"Unused hosted pages: warned {len(warned)}, deleted {len(deleted)} "
-            f"of {len(to_delete)} (tenant {tenant_id})."
+            f"of {len(to_delete)}, old versions {old_versions} (tenant {tenant_id})."
         )

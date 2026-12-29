@@ -18,7 +18,13 @@ from sqlalchemy.orm import Session
 
 from onyx.configs.constants import NotificationType
 from onyx.db.chat import get_chat_artifact_file
-from onyx.db.models import ChatArtifact, ChatSession, HostedPage, Notification
+from onyx.db.models import (
+    ChatArtifact,
+    ChatArtifactVersion,
+    ChatSession,
+    HostedPage,
+    Notification,
+)
 from onyx.db.notification import (
     create_notification,
     delete_notifications_by_data_value,
@@ -42,6 +48,8 @@ _WARNING_GRACE = timedelta(days=2)
 # An open is recorded at most this often, so that reading a page rarely
 # writes. It is far shorter than the shortest time before a warning, a day.
 _OPEN_RECORD_INTERVAL = timedelta(hours=1)
+# How many versions of a hosted page Onyx keeps, counted from the newest.
+HOSTED_PAGE_KEPT_VERSIONS = 20
 
 
 def get_own_page_file(
@@ -290,4 +298,32 @@ def lock_hosted_page_due_for_delete(
             .with_for_update(of=HostedPage)
         )
         is not None
+    )
+
+
+def get_old_page_version_files(db_session: Session, limit: int) -> list[str]:
+    """The files of the versions of hosted pages that are older than their
+    page's newest HOSTED_PAGE_KEPT_VERSIONS, oldest first."""
+    ranked = (
+        select(
+            ChatArtifactVersion.file_id,
+            ChatArtifactVersion.artifact_id,
+            ChatArtifactVersion.version,
+            func.row_number()
+            .over(
+                partition_by=ChatArtifactVersion.artifact_id,
+                order_by=ChatArtifactVersion.version.desc(),
+            )
+            .label("newest_rank"),
+        )
+        .join(HostedPage, HostedPage.artifact_id == ChatArtifactVersion.artifact_id)
+        .subquery()
+    )
+    return list(
+        db_session.scalars(
+            select(ranked.c.file_id)
+            .where(ranked.c.newest_rank > HOSTED_PAGE_KEPT_VERSIONS)
+            .order_by(ranked.c.artifact_id, ranked.c.version)
+            .limit(limit)
+        )
     )
