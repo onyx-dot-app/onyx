@@ -1,3 +1,4 @@
+import { DirectionProvider } from "@radix-ui/react-direction";
 import { fireEvent, render, screen, within } from "@tests/setup/test-utils";
 import {
   alignsEnd,
@@ -94,6 +95,35 @@ test("a formula past the last value still has its cell", () => {
   expect(screen.getByText("3 rows · 3 columns")).toBeInTheDocument();
 });
 
+test("a formula past a cut adds no empty rows", () => {
+  render(
+    <SpreadsheetPreview
+      sheets={[
+        {
+          name: "Long",
+          csv: "Region,Units\nNorth,1\n",
+          truncated: true,
+          formulas: { B9: "=B2" },
+        },
+      ]}
+      variant="page"
+    />
+  );
+  expect(screen.getByText("2 rows · 2 columns")).toBeInTheDocument();
+});
+
+test("a formula past the column limit marks the sheet as cut", () => {
+  render(
+    <SpreadsheetPreview
+      sheets={[
+        { name: "Far", csv: "", truncated: false, formulas: { CW1: "=1+1" } },
+      ]}
+      variant="page"
+    />
+  );
+  expect(screen.getByRole("status")).toHaveTextContent("Preview limited to");
+});
+
 test("a date at midnight shows without its time", () => {
   expect(displayValue("2026-07-01 00:00:00")).toBe("2026-07-01");
   expect(displayValue("2026-07-01 09:30:00")).toBe("2026-07-01 09:30:00");
@@ -134,6 +164,9 @@ test("a click selects a cell and the bar shows its address and value", () => {
 
   expect(bar.address).toHaveTextContent("D3");
   expect(bar.value).toHaveTextContent("Second");
+  // One live region holds both, so a move to an empty cell is announced too.
+  const live = bar.address.closest("[aria-live=polite]");
+  expect(live).toContainElement(bar.value);
 });
 
 test("the arrow keys, Enter and Tab move the selection within the sheet", () => {
@@ -156,6 +189,23 @@ test("the arrow keys, Enter and Tab move the selection within the sheet", () => 
   fireEvent.keyDown(grid, { key: "ArrowLeft" });
   fireEvent.keyDown(grid, { key: "ArrowLeft" });
   expect(bar.address).toHaveTextContent("A3");
+});
+
+test("the left arrow moves to the next column in a right-to-left layout", () => {
+  render(
+    <DirectionProvider dir="rtl">
+      <SpreadsheetPreview
+        sheets={[{ name: "Budget", csv: CSV, truncated: false }]}
+        variant="page"
+      />
+    </DirectionProvider>
+  );
+  const grid = screen.getByRole("grid", { name: "Budget" });
+
+  fireEvent.keyDown(grid, { key: "ArrowLeft" });
+  expect(addressBar().address).toHaveTextContent("B1");
+  fireEvent.keyDown(grid, { key: "ArrowRight" });
+  expect(addressBar().address).toHaveTextContent("A1");
 });
 
 test("copy gives the selected cell's value", () => {

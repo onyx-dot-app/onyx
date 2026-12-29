@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import {
   act,
   fireEvent,
@@ -104,6 +105,26 @@ describe("Table row context menu", () => {
       ROWS[1],
       expect.objectContaining({ type: "contextmenu" })
     );
+  });
+
+  it("ignores a right-click on content that a cell portals out", () => {
+    const onRowContextMenu = jest.fn();
+    renderTable({
+      columns: [
+        ...COLUMNS,
+        {
+          kind: "display",
+          id: "menu",
+          title: "Menu",
+          width: { weight: 20 },
+          cell: (row) =>
+            row.id === "a" && createPortal(<p>Row menu</p>, document.body),
+        },
+      ],
+      onRowContextMenu,
+    });
+    fireEvent.contextMenu(screen.getByText("Row menu"));
+    expect(onRowContextMenu).not.toHaveBeenCalled();
   });
 });
 
@@ -342,6 +363,57 @@ describe("Table sorting", () => {
     expect(
       screen.queryByRole("button", { name: "Sort by Name" })
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("Table with a server-side source", () => {
+  function serverTable(
+    query: string,
+    serverSide: Partial<
+      NonNullable<Parameters<typeof Table<Row>>[0]["serverSide"]>
+    >
+  ) {
+    return (
+      <Table
+        items={ROWS}
+        columns={COLUMNS}
+        getRowId={(row) => row.id}
+        pageSize={5}
+        query={query}
+        serverSide={{
+          totalItems: 15,
+          isLoading: false,
+          onSortingChange: jest.fn(),
+          onPaginationChange: jest.fn(),
+          onQueryChange: jest.fn(),
+          ...serverSide,
+        }}
+      />
+    );
+  }
+
+  it("starts a new query at the first page when the total also shrinks", () => {
+    const onPaginationChange = jest.fn();
+    const { rerender } = render(serverTable("", { onPaginationChange }));
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(onPaginationChange).toHaveBeenLastCalledWith(2, 5);
+
+    rerender(serverTable("plan", { onPaginationChange, totalItems: 10 }));
+    expect(onPaginationChange).toHaveBeenLastCalledWith(0, 5);
+  });
+
+  it("lets a sort be cleared once the source allows it", () => {
+    const { rerender } = render(
+      serverTable("", { enableSortingRemoval: false })
+    );
+    rerender(serverTable("", { enableSortingRemoval: true }));
+    const sort = screen.getByRole("button", { name: "Sort by Name" });
+    for (let click = 0; click < 3; click++) fireEvent.click(sort);
+    expect(screen.getByRole("columnheader", { name: "Name" })).toHaveAttribute(
+      "aria-sort",
+      "none"
+    );
   });
 });
 

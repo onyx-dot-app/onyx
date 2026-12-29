@@ -106,7 +106,7 @@ table.tbl[data-appearance="list"]
 /* The select-all checkbox and the row actions rest hidden. They show while
    their row is hovered or focused, a row menu is open, or a row is selected;
    touch screens always show them. */
-table.tbl[data-reveal-controls]:not([data-has-selection])
+table.tbl[data-reveal-controls]:where(:not([data-has-selection]))
   thead
   .tbl-qualifier
   > div,

@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from "react";
+import { useDirection } from "@radix-ui/react-direction";
 import { useTranslations } from "next-intl";
 import { Tabs, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
@@ -110,6 +111,8 @@ export function SpreadsheetPreview({
   const t = useTranslations("chat.filePreview");
   const [selected, setSelected] = useState(0);
   const [cell, setCell] = useState<Cell>({ row: 0, column: 0 });
+  // In a right-to-left layout the next column is on the left.
+  const forward = useDirection() === "rtl" ? -1 : 1;
   const sheet = sheets[selected] ?? sheets[0];
   const parsed = useMemo(() => {
     if (!sheet)
@@ -121,14 +124,22 @@ export function SpreadsheetPreview({
       );
       // A formula cell with no stored value can lie past the last value.
       let columns = Math.max(0, ...rows.map((row) => row.length));
+      let partial = truncated || sheet.truncated;
+      // Rows past a cut have values that the preview does not hold, so a
+      // formula there must not bring them back as empty rows.
+      const maxRows = partial
+        ? rows.length
+        : SPREADSHEET_PREVIEW_LIMITS.maxRows;
       for (const address of Object.keys(sheet.formulas ?? {})) {
         const position = cellPosition(address);
+        if (!position) continue;
         if (
-          !position ||
-          position.row >= SPREADSHEET_PREVIEW_LIMITS.maxRows ||
+          position.row >= maxRows ||
           position.column >= SPREADSHEET_PREVIEW_LIMITS.maxColumns
-        )
+        ) {
+          partial = true;
           continue;
+        }
         while (rows.length <= position.row) rows.push([]);
         columns = Math.max(columns, position.column + 1);
       }
@@ -142,7 +153,7 @@ export function SpreadsheetPreview({
       return {
         rows: cut ? rows.slice(0, shownRows) : rows,
         columns,
-        truncated: truncated || sheet.truncated || cut,
+        truncated: partial || cut,
         malformed: false,
       };
     } catch {
@@ -166,8 +177,8 @@ export function SpreadsheetPreview({
     const move = new Map<string, [number, number]>([
       ["ArrowUp", [-1, 0]],
       ["ArrowDown", [1, 0]],
-      ["ArrowLeft", [0, -1]],
-      ["ArrowRight", [0, 1]],
+      ["ArrowLeft", [0, -forward]],
+      ["ArrowRight", [0, forward]],
       ["Enter", [back, 0]],
       ["Tab", [0, back]],
     ]).get(event.key);
@@ -259,6 +270,8 @@ export function SpreadsheetPreview({
             alignItems="stretch"
             gap={0}
             className="shrink-0 border-b border-border-01"
+            aria-live="polite"
+            aria-atomic
           >
             <div
               aria-label={t("spreadsheet.cellAddress")}
@@ -270,7 +283,6 @@ export function SpreadsheetPreview({
             </div>
             <div
               aria-label={t("spreadsheet.cellValue")}
-              aria-live="polite"
               className="min-w-0 flex-1 px-2 py-1"
             >
               <Text

@@ -300,8 +300,13 @@ export default function useDataTable<TData extends RowData>(
   const serverIsLoading = !!serverSide?.isLoading;
   useEffect(() => {
     if (serverPageCount === undefined || serverIsLoading) return;
-    if (serverPageCount > 0 && pagination.pageIndex >= serverPageCount) {
-      setPagination((p) => ({ ...p, pageIndex: serverPageCount - 1 }));
+    if (serverPageCount > 0) {
+      // Reads the latest page: a new query in the same render resets it to 0.
+      setPagination((p) =>
+        p.pageIndex >= serverPageCount
+          ? { ...p, pageIndex: serverPageCount - 1 }
+          : p
+      );
     }
   }, [serverPageCount, serverIsLoading, pagination.pageIndex]);
 
@@ -346,9 +351,8 @@ export default function useDataTable<TData extends RowData>(
     tableOpts.manualSorting = true;
     tableOpts.manualFiltering = true;
     tableOpts.pageCount = serverPageCount;
-    if (serverSide!.enableSortingRemoval === false) {
-      tableOpts.enableSortingRemoval = false;
-    }
+    // Set on each render: TanStack keeps the last value of an omitted option.
+    tableOpts.enableSortingRemoval = serverSide!.enableSortingRemoval ?? true;
   } else {
     tableOpts.onGlobalFilterChange = setGlobalFilter;
     tableOpts.getSortedRowModel = getSortedRowModel();

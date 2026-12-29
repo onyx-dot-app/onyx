@@ -35,7 +35,7 @@ export default function Breadcrumb({
   const root = items[0];
   if (!root) return null;
 
-  const maxVisible = Math.max(2, maxVisibleSegments);
+  const maxVisible = Math.max(2, Math.floor(maxVisibleSegments));
   const tail = items.slice(1);
   const shouldCollapse = tail.length > maxVisible;
   const collapsedCount = shouldCollapse ? tail.length - maxVisible + 1 : 0;

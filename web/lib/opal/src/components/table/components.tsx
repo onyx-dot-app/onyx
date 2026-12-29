@@ -568,7 +568,16 @@ export function Table<TData>(props: DataTableProps<TData>) {
                     }}
                     onContextMenu={
                       onRowContextMenu
-                        ? (event) => onRowContextMenu(row.original, event)
+                        ? (event) => {
+                            // Content that a cell portals out keeps the
+                            // browser's own menu.
+                            if (
+                              event.currentTarget.contains(
+                                event.target as Element
+                              )
+                            )
+                              onRowContextMenu(row.original, event);
+                          }
                         : undefined
                     }
                     onClick={(event) => {
