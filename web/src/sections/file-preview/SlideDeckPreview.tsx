@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, SelectCard, Text } from "@opal/components";
 import { useElementWidth, useHotkey } from "@opal/hooks";
@@ -219,9 +219,13 @@ function SlideElementView({ element, fileId, accents }: SlideElementViewProps) {
       const [y1, y2] = element.flip_v ? [h, 0] : [0, h];
       return (
         <svg
-          style={{ ...boxStyle(element), overflow: "visible" }}
-          width={w}
-          height={h}
+          // At least 1px: an SVG with no width or height does not paint.
+          style={{
+            ...boxStyle(element),
+            width: w,
+            height: h,
+            overflow: "visible",
+          }}
           aria-hidden
         >
           <line
@@ -307,7 +311,8 @@ interface SlideDeckPreviewProps {
 
 /**
  * A deck as slides: the current slide large, a counter with previous and
- * next, and a strip of every slide. The arrow keys page through it.
+ * next, and a strip of every slide. The arrow keys page through it while
+ * the focus is in it or nowhere.
  */
 export default function SlideDeckPreview({
   deck,
@@ -329,18 +334,26 @@ export default function SlideDeckPreview({
     });
   }
 
-  useHotkey("ArrowRight", () => go(current + 1));
-  useHotkey("ArrowDown", () => go(current + 1));
-  useHotkey("PageDown", () => go(current + 1));
-  useHotkey("ArrowLeft", () => go(current - 1));
-  useHotkey("ArrowUp", () => go(current - 1));
-  useHotkey("PageUp", () => go(current - 1));
-  useHotkey("Home", () => go(0));
-  useHotkey("End", () => go(total - 1));
+  const regionRef = useRef<HTMLDivElement>(null);
+  const shouldHandle = useCallback(
+    ({ target }: KeyboardEvent) =>
+      target === document.body ||
+      (target instanceof Node && regionRef.current?.contains(target) === true),
+    []
+  );
+  useHotkey("ArrowRight", () => go(current + 1), { shouldHandle });
+  useHotkey("ArrowDown", () => go(current + 1), { shouldHandle });
+  useHotkey("PageDown", () => go(current + 1), { shouldHandle });
+  useHotkey("ArrowLeft", () => go(current - 1), { shouldHandle });
+  useHotkey("ArrowUp", () => go(current - 1), { shouldHandle });
+  useHotkey("PageUp", () => go(current - 1), { shouldHandle });
+  useHotkey("Home", () => go(0), { shouldHandle });
+  useHotkey("End", () => go(total - 1), { shouldHandle });
 
   const mainWidth = Math.min(frameWidth, MAIN_SLIDE_MAX_PX);
   return (
     <div
+      ref={regionRef}
       role="region"
       aria-label={t("label")}
       data-testid="library-file-slides"

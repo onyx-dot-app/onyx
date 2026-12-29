@@ -20,9 +20,15 @@ interface ChartFrame {
   height: number;
   font: number;
   titleH: number;
+  /** 0 with no legend. */
+  legendH: number;
   /** The top of the plot area. */
   top: number;
   plotH: number;
+}
+
+function isPie(chart: ChartElement): boolean {
+  return chart.chart_type === "pie" || chart.chart_type === "doughnut";
 }
 
 function chartFrame(chart: ChartElement, accents: string[]): ChartFrame {
@@ -30,11 +36,22 @@ function chartFrame(chart: ChartElement, accents: string[]): ChartFrame {
   const height = px(chart.h);
   const font = Math.max(10, Math.min(width, height) * 0.045);
   const titleH = chart.title ? font * 2 : 0;
-  const legendH = chart.legend && chart.series.length > 1 ? font * 1.8 : 0;
+  const hasLegend = chart.legend && (isPie(chart) || chart.series.length > 1);
+  const legendH = hasLegend ? font * 1.8 : 0;
   const top = titleH + legendH + font * 1.6;
   const bottom = font * 2;
   const plotH = Math.max(1, height - top - bottom);
-  return { chart, accents, width, height, font, titleH, top, plotH };
+  return {
+    chart,
+    accents,
+    width,
+    height,
+    font,
+    titleH,
+    legendH,
+    top,
+    plotH,
+  };
 }
 
 function formatValue(value: number): string {
@@ -54,6 +71,12 @@ function seriesColor(chart: ChartElement, accents: string[], index: number) {
   );
 }
 
+/** The color of a pie's slice, one for each category. */
+function sliceColor(accents: string[], index: number) {
+  const colors = palette(accents);
+  return colors[index % colors.length] ?? FALLBACK_SERIES[0];
+}
+
 /** A pie or doughnut of the first series. */
 function pieNodes({
   chart,
@@ -62,16 +85,17 @@ function pieNodes({
   height,
   font,
   titleH,
+  legendH,
 }: ChartFrame): ReactNode[] {
   const nodes: ReactNode[] = [];
+  const pieTop = titleH + legendH;
   const values = (chart.series[0]?.values ?? []).map((v) =>
     Math.max(0, v ?? 0)
   );
   const total = values.reduce((sum, v) => sum + v, 0) || 1;
-  const radius = Math.min(width, height - titleH) / 2 - font;
+  const radius = Math.min(width, height - pieTop) / 2 - font;
   const cx = width / 2;
-  const cy = titleH + (height - titleH) / 2;
-  const colors = palette(accents);
+  const cy = pieTop + (height - pieTop) / 2;
   let angle = -Math.PI / 2;
   values.forEach((value, index) => {
     const sweep = (value / total) * Math.PI * 2;
@@ -81,7 +105,7 @@ function pieNodes({
     const y1 = cy + radius * Math.sin(angle);
     const x2 = cx + radius * Math.cos(end);
     const y2 = cy + radius * Math.sin(end);
-    const color = colors[index % colors.length] ?? FALLBACK_SERIES[0];
+    const color = sliceColor(accents, index);
     nodes.push(
       sweep >= Math.PI * 2 - 1e-6 ? (
         <circle key={index} cx={cx} cy={cy} r={radius} fill={color} />
@@ -140,28 +164,72 @@ interface AxisPlot extends ChartFrame {
   band: number;
 }
 
+interface LinePoint {
+  /** The series' own value; null for a blank cell. */
+  value: number | null;
+  /** Where the point goes on the value axis, and where its area starts. */
+  at: number;
+  base: number;
+}
+
+/**
+ * The points of each series of a line or area chart, null for a gap. A
+ * stacked series starts at the total of the series before it. A stacked area
+ * takes a blank cell as 0, so the areas above it have no hole.
+ */
+function linePoints(chart: ChartElement): (LinePoint | null)[][] {
+  const fillsBlanks = chart.stacked && chart.chart_type === "area";
+  const totals: number[] = [];
+  return chart.series.map((series) =>
+    series.values.map((value, ci) => {
+      if (value === null && !fillsBlanks) return null;
+      const base = chart.stacked ? (totals[ci] ?? 0) : 0;
+      const at = base + (value ?? 0);
+      totals[ci] = at;
+      return { value, at, base };
+    })
+  );
+}
+
 function lineNodes(plot: AxisPlot): ReactNode[] {
   const { chart, accents, font, top, plotH, min, max, left, band } = plot;
   const nodes: ReactNode[] = [];
   const yOf = (v: number) => top + plotH - ((v - min) / (max - min)) * plotH;
-  const zeroY = yOf(0);
-  chart.series.forEach((series, si) => {
+  linePoints(chart).forEach((series, si) => {
     const color = seriesColor(chart, accents, si);
-    const points = series.values
-      .map((v, ci) =>
-        v === null ? null : { x: left + band * (ci + 0.5), y: yOf(v), v }
+    const points = series
+      .map(
+        (point, ci) =>
+          point && {
+            x: left + band * (ci + 0.5),
+            y: yOf(point.at),
+            baseY: yOf(point.base),
+            v: point.value,
+          }
       )
       .filter((p) => p !== null);
     const path = points.map(({ x, y }) => `${x},${y}`).join(" ");
-    const firstPoint = points[0];
-    const lastPoint = points[points.length - 1];
-    if (chart.chart_type === "area" && firstPoint && lastPoint)
+    const [onlyPoint] = points.length === 1 ? points : [];
+    if (chart.chart_type === "area" && points.length > 0) {
+      const lower = points.map(({ x, baseY }) => `${x},${baseY}`).reverse();
       nodes.push(
         <polygon
           key={`a${si}`}
-          points={`${firstPoint.x},${zeroY} ${path} ${lastPoint.x},${zeroY}`}
+          points={`${path} ${lower.join(" ")}`}
           fill={color}
           opacity={0.35}
+        />
+      );
+    }
+    // A line through one point draws nothing.
+    if (onlyPoint)
+      nodes.push(
+        <circle
+          key={`p${si}`}
+          cx={onlyPoint.x}
+          cy={onlyPoint.y}
+          r={Math.max(3, font * 0.3)}
+          fill={color}
         />
       );
     nodes.push(
@@ -174,7 +242,8 @@ function lineNodes(plot: AxisPlot): ReactNode[] {
       />
     );
     if (chart.data_labels)
-      points.forEach(({ x, y, v }, pi) =>
+      points.forEach(({ x, y, v }, pi) => {
+        if (v === null) return;
         nodes.push(
           <text
             key={`v${si}-${pi}`}
@@ -186,8 +255,8 @@ function lineNodes(plot: AxisPlot): ReactNode[] {
           >
             {formatValue(v)}
           </text>
-        )
-      );
+        );
+      });
   });
   return nodes;
 }
@@ -221,7 +290,8 @@ function barNodes(plot: AxisPlot): ReactNode[] {
     let above = 0;
     let below = 0;
     chart.series.forEach((series, si) => {
-      const value = series.values[ci] ?? 0;
+      const value = series.values[ci] ?? null;
+      if (value === null) return;
       const length = Math.abs(value) * scale;
       const base = !stacked ? 0 : value < 0 ? below : above;
       // The bar's low end, as a distance from the plot's left or bottom edge.
@@ -251,7 +321,21 @@ function barNodes(plot: AxisPlot): ReactNode[] {
           fill={seriesColor(chart, accents, si)}
         />
       );
-      if (chart.data_labels && !stacked)
+      if (chart.data_labels && stacked)
+        nodes.push(
+          <text
+            key={`v${si}-${ci}`}
+            x={rect.x + rect.width / 2}
+            y={rect.y + rect.height / 2}
+            fontSize={font * 0.9}
+            fill={DEFAULT_BACKGROUND}
+            textAnchor="middle"
+            dominantBaseline="middle"
+          >
+            {formatValue(value)}
+          </text>
+        );
+      else if (chart.data_labels)
         nodes.push(
           <text
             key={`v${si}-${ci}`}
@@ -299,11 +383,14 @@ function axisNodes(frame: ChartFrame): ReactNode[] {
     }, 0);
   const extremes = stacked
     ? categories.flatMap((_, ci) => [sumOf(ci, false), sumOf(ci, true)])
-    : chart.series.flatMap((s) =>
-        s.values.filter((v): v is number => v !== null)
-      );
-  const min = Math.min(...extremes, 0) * 1.1;
-  const max = Math.max(...extremes, 0) * 1.1 || (min < 0 ? 0 : 1);
+    : isLine
+      ? linePoints(chart).flatMap((points) => points.map((p) => p?.at ?? 0))
+      : chart.series.flatMap((s) => s.values.map((v) => v ?? 0));
+  // Not `Math.min(...extremes)`: a large chart has too many arguments.
+  const min = extremes.reduce((low, v) => Math.min(low, v), 0) * 1.1;
+  const max =
+    extremes.reduce((high, v) => Math.max(high, v), 0) * 1.1 ||
+    (min < 0 ? 0 : 1);
   const horizontal = chart.chart_type === "bar";
   const left = horizontal ? font * 6 : font;
   const plotW = Math.max(1, width - left - font);
@@ -341,7 +428,8 @@ function axisNodes(frame: ChartFrame): ReactNode[] {
   return [...nodes, ...(isLine ? lineNodes(plot) : barNodes(plot))];
 }
 
-/** The series names, right-aligned above the plot. */
+/** The names of the series, or of a pie's slices, right-aligned above the
+ * plot. Small enough to fit on one line. */
 function legendNodes({
   chart,
   accents,
@@ -349,36 +437,65 @@ function legendNodes({
   font,
   titleH,
 }: ChartFrame): ReactNode[] {
+  const entries = isPie(chart)
+    ? chart.categories.map((name, index) => ({
+        name,
+        color: sliceColor(accents, index),
+      }))
+    : chart.series.map(({ name }, index) => ({
+        name,
+        color: seriesColor(chart, accents, index),
+      }));
+  // An entry's text and its key, in font sizes.
+  const lineW = entries.reduce((sum, e) => sum + e.name.length * 0.55 + 2.2, 0);
+  const size = Math.min(font, (width - font * 2) / Math.max(lineW, 1));
+  const y = titleH + font;
   const nodes: ReactNode[] = [];
   let x = width - font;
-  [...chart.series].reverse().forEach((series, ri) => {
-    const si = chart.series.length - 1 - ri;
-    const labelW = series.name.length * font * 0.55;
-    x -= labelW;
+  entries.reverse().forEach(({ name, color }, index) => {
+    x -= name.length * size * 0.55;
     nodes.push(
       <text
-        key={`ln${si}`}
+        key={`ln${index}`}
         x={x}
-        y={titleH + font}
-        fontSize={font * 0.9}
+        y={y}
+        fontSize={size * 0.9}
         fill={CHART_MUTED}
         dominantBaseline="middle"
       >
-        {series.name}
+        {name}
       </text>,
       <rect
-        key={`lk${si}`}
-        x={x - font * 1.1}
-        y={titleH + font * 0.6}
-        width={font * 0.8}
-        height={font * 0.8}
+        key={`lk${index}`}
+        x={x - size * 1.1}
+        y={y - size * 0.4}
+        width={size * 0.8}
+        height={size * 0.8}
         rx={2}
-        fill={seriesColor(chart, accents, si)}
+        fill={color}
       />
     );
-    x -= font * 2.2;
+    x -= size * 2.2;
   });
   return nodes;
+}
+
+const MAX_DESCRIPTION_CHARACTERS = 2000;
+
+/** The chart's title and values as text, for a screen reader. */
+function chartDescription(chart: ChartElement): string {
+  const series = chart.series.map(({ name, values }) => {
+    const points = values.flatMap((value, ci) =>
+      value === null
+        ? []
+        : [`${chart.categories[ci] ?? ""} ${formatValue(value)}`.trim()]
+    );
+    return [name, points.join(", ")].filter(Boolean).join(": ");
+  });
+  return [chart.title, ...series]
+    .filter(Boolean)
+    .join(". ")
+    .slice(0, MAX_DESCRIPTION_CHARACTERS);
 }
 
 interface SlideChartProps {
@@ -391,16 +508,18 @@ interface SlideChartProps {
 export default function SlideChart({ chart, accents }: SlideChartProps) {
   const frame = chartFrame(chart, accents);
   const { width, height, font } = frame;
-  const isPie = chart.chart_type === "pie" || chart.chart_type === "doughnut";
+  const description = chartDescription(chart);
   return (
     <svg
       style={{ ...boxStyle(chart), overflow: "visible" }}
       viewBox={`0 0 ${width} ${height}`}
       fontFamily={fontFamily(null)}
-      aria-hidden
+      role={description ? "img" : undefined}
+      aria-label={description || undefined}
+      aria-hidden={!description}
     >
-      {isPie ? pieNodes(frame) : axisNodes(frame)}
-      {chart.legend && chart.series.length > 1 && legendNodes(frame)}
+      {isPie(chart) ? pieNodes(frame) : axisNodes(frame)}
+      {frame.legendH > 0 && legendNodes(frame)}
       {chart.title && (
         <text
           key="title"

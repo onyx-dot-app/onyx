@@ -1,4 +1,4 @@
-import { render } from "@tests/setup/test-utils";
+import { render, screen } from "@tests/setup/test-utils";
 import type { ChartElement } from "@/lib/filePreview/slides";
 import { EMU_PER_PX } from "@/lib/filePreview/slides";
 import SlideChart from "@/sections/file-preview/SlideChart";
@@ -98,5 +98,139 @@ describe("SlideChart", () => {
     );
 
     expect(texts(container)).toEqual(["Q1", "Q2", "Q3", "10", "30"]);
+  });
+
+  test("a stacked area chart starts each series on the total before it", () => {
+    const { container } = render(
+      <SlideChart
+        chart={chart({
+          chart_type: "area",
+          stacked: true,
+          categories: ["Q1", "Q2"],
+          series: [
+            { name: "A", values: [10, null], color: null },
+            { name: "B", values: [20, 20], color: null },
+          ],
+        })}
+        accents={[]}
+      />
+    );
+    const axis = container.querySelector("line");
+    const [lower, upper] = Array.from(
+      container.querySelectorAll("polygon")
+    ).map((node) =>
+      (node.getAttribute("points") ?? "")
+        .split(" ")
+        .map((point) => Number(point.split(",")[1]))
+    );
+    if (!axis || !lower || !upper) throw new Error("Expected the areas");
+    const zeroY = num(axis, "y1");
+    const ten = zeroY - lower[0]!;
+
+    // Along the top, then back along the bottom.
+    expect(lower[1]).toBeCloseTo(zeroY);
+    expect(upper[0]).toBeCloseTo(zeroY - 3 * ten);
+    expect(upper[1]).toBeCloseTo(zeroY - 2 * ten);
+    expect(upper[2]).toBeCloseTo(zeroY);
+    expect(upper[3]).toBeCloseTo(zeroY - ten);
+    // The scale holds the total, and a blank cell has no label.
+    expect(upper[0]).toBeGreaterThan(0);
+    expect(texts(container)).toEqual(["Q1", "Q2", "10", "20", "20"]);
+  });
+
+  test("a line with one point draws a marker", () => {
+    const { container } = render(
+      <SlideChart
+        chart={chart({
+          chart_type: "line",
+          series: [{ name: "Profit", values: [null, 10, null], color: null }],
+        })}
+        accents={[]}
+      />
+    );
+    expect(container.querySelectorAll("circle")).toHaveLength(1);
+  });
+
+  test("a blank bar has no label, and a zero has one", () => {
+    const { container } = render(
+      <SlideChart
+        chart={chart({
+          series: [{ name: "Profit", values: [10, null, 0], color: null }],
+        })}
+        accents={[]}
+      />
+    );
+    expect(texts(container)).toEqual(["Q1", "Q2", "Q3", "10", "0"]);
+  });
+
+  test("a stacked column chart labels each segment in its middle", () => {
+    const { container } = render(
+      <SlideChart
+        chart={chart({
+          stacked: true,
+          categories: ["Q1"],
+          series: [
+            { name: "A", values: [4], color: null },
+            { name: "B", values: [6], color: null },
+          ],
+        })}
+        accents={[]}
+      />
+    );
+    const rects = Array.from(container.querySelectorAll("rect"));
+    const labels = Array.from(container.querySelectorAll("text")).slice(1);
+    expect(labels.map((node) => node.textContent)).toEqual(["4", "6"]);
+    labels.forEach((label, index) => {
+      const rect = rects[index]!;
+      expect(num(label, "y")).toBeCloseTo(
+        num(rect, "y") + num(rect, "height") / 2
+      );
+    });
+  });
+
+  test("a pie's legend names its categories in the colors of the slices", () => {
+    const { container } = render(
+      <SlideChart
+        chart={chart({
+          chart_type: "pie",
+          legend: true,
+          categories: ["Search", "Craft"],
+          series: [{ name: "Share", values: [60, 40], color: null }],
+        })}
+        accents={["#111111", "#222222"]}
+      />
+    );
+    expect(texts(container)).toEqual(["60", "40", "Craft", "Search"]);
+    const fills = (selector: string) =>
+      Array.from(container.querySelectorAll(selector)).map((node) =>
+        node.getAttribute("fill")
+      );
+    expect(fills("path")).toEqual(["#111111", "#222222"]);
+    expect(fills("rect")).toEqual(["#222222", "#111111"]);
+  });
+
+  test("a chart of many points draws", () => {
+    const { container } = render(
+      <SlideChart
+        chart={chart({
+          chart_type: "line",
+          data_labels: false,
+          series: Array.from({ length: 300 }, (_, index) => ({
+            name: `S${index}`,
+            values: Array.from({ length: 500 }, () => index),
+            color: null,
+          })),
+        })}
+        accents={[]}
+      />
+    );
+    expect(container.querySelectorAll("polyline")).toHaveLength(300);
+  });
+
+  test("a chart tells a screen reader its title and values", () => {
+    render(<SlideChart chart={chart({ title: "Results" })} accents={[]} />);
+    expect(
+      screen.getByRole("img", { name: "Results. Profit: Q1 10, Q2 -5, Q3 20" })
+    ).toBeInTheDocument();
   });
 });
