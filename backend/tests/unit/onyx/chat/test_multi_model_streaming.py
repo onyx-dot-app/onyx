@@ -513,6 +513,7 @@ class TestRunModels:
             patch("onyx.chat.agent.ChatFeature") as answer,
             patch("onyx.chat.execution.construct_tools", return_value=[]) as tools,
         ):
+            answer.return_value.llm.config.max_input_tokens = 200_000
             create_chat_agent(
                 setup, MagicMock(), 0, CancellationSignal(), True, with_subagents=True
             )

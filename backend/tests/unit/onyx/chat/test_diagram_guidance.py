@@ -24,6 +24,7 @@ def test_only_a_root_agent_of_a_rich_answer_turn_gets_the_line(
     setup = MagicMock()
     setup.renders_rich_answers = renders_rich_answers
     with patch("onyx.chat.agent.ChatFeature") as chat_feature:
+        chat_feature.return_value.llm.config.max_input_tokens = 200_000
         build_chat_agent(
             MagicMock(),
             None,

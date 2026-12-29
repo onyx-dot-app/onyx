@@ -461,9 +461,14 @@ request again with those markers, and the rest of the run does the same.
    A new large fixed element makes this error more frequent. For a model with a
    small context, `chat/agent.py:fit_chat_feature` leaves out the tools of
    `EXTRA_TOOL_RANKS`, group by group, until the instructions and the tool
-   definitions leave room for the conversation. It measures only text that
-   stays the same during a chat, so each turn gets the same tools. A new tool
-   that Onyx adds to every agent belongs in `EXTRA_TOOL_RANKS`. In a chat with a sandbox, large
+   definitions leave room for the conversation. As its last step it also
+   leaves out the code mode tools. It runs for new, child and restored
+   agents. It measures the system prompt as it is sent, but no text that
+   changes during a chat, so each turn gets the same tools. Another model
+   limit or a preferred tool can change them.
+   `ChatFeature.configured_tools` keeps the tools that the model is not
+   offered, for the plugin hooks' sandbox and the restored children. A new
+   tool that Onyx adds to every agent belongs in `EXTRA_TOOL_RANKS`. In a chat with a sandbox, large
    tool results go to a file in the VM before they reach the history
    ([[code-execution]], `tools/tool_implementations/sandbox/spill.py`). This
    makes the error less likely but does not prevent it: the limits count

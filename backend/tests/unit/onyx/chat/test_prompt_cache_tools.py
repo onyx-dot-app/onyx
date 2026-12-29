@@ -13,20 +13,30 @@ from uuid import uuid4
 import pytest
 
 from onyx.agents.compaction import context_budget, count_tokens
+from onyx.agents.models import AgentState
 from onyx.chat import execution
 from onyx.chat.agent import ChatFeature
 from onyx.chat.files import determine_search_params
+from onyx.chat.plugin_hook_events import run_turn_start_hooks
 from onyx.chat.prompt_utils import callable_tools
 from onyx.configs.chat_configs import SESSION_FILE_LIST_MAX_FILES
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.models import User
+from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.models import ExtractedContextFiles, SessionFile, SessionFileSource
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
-from onyx.llm.models import ReasoningEffort
+from onyx.llm.model_response import Delta
+from onyx.llm.models import ReasoningEffort, UserMessage
 from onyx.prompts.chat_prompts import DEFAULT_SYSTEM_PROMPT
-from onyx.skills.models import AgentDefinition, ChatSkill
+from onyx.skills.models import (
+    ActivePluginHook,
+    AgentDefinition,
+    ChatSkill,
+    HookRun,
+    PluginHook,
+)
 from onyx.skills.naming import DELEGATED_AGENT_PREFIX
 from onyx.tools.constants import (
     EXECUTE_CODE_TOOL_NAME,
@@ -38,6 +48,7 @@ from onyx.tools.constants import (
 )
 from onyx.tools.interface import Tool
 from onyx.tools.models import CapabilityEntry, ToolPreference
+from onyx.tools.ordering import ToolRank
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
@@ -46,6 +57,7 @@ from onyx.tools.tool_implementations.knowledge_graph.knowledge_graph_tool import
 )
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
+from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tools.tool_implementations.subagents.subagent_tools import (
     AgentType,
@@ -54,7 +66,7 @@ from onyx.tools.tool_implementations.subagents.subagent_tools import (
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
 from onyx.tools.tool_implementations.widgets.shapes import WIDGET_SHAPES
 from shared_configs.enums import WebSearchProviderType
-from tests.unit.onyx.agents.fakes import ScriptedLLM
+from tests.unit.onyx.agents.fakes import ScriptedLLM, run_agent
 from tests.unit.onyx.tools.code_mode.fakes import FakeMCPTool, echo
 
 
@@ -429,11 +441,27 @@ def _direct(feature: ChatFeature) -> list[str]:
 
 @pytest.mark.parametrize("max_input_tokens", [4096, 8192, 10_000, 12_000])
 @pytest.mark.parametrize("sandbox", [False, True])
+@pytest.mark.parametrize("company", [None, "We make industrial pumps. " * 100])
 def test_a_small_model_keeps_room_for_the_conversation(
-    max_input_tokens: int, sandbox: bool
+    max_input_tokens: int, sandbox: bool, company: str | None
 ) -> None:
-    feature = _root_agent(max_input_tokens, sandbox=sandbox)
-    fixed = count_tokens(DEFAULT_SYSTEM_PROMPT) + sum(
+    """The system prompt that the model gets, with the workspace's
+    description and the tool guidance, and the tool definitions."""
+    with patch("onyx.chat.prompt_utils.get_company_context", return_value=company):
+        feature = _root_agent(max_input_tokens, sandbox=sandbox)
+        assert isinstance(feature.llm, ScriptedLLM)
+        feature.llm.steps = iter([Delta(content="done")])
+        run_agent(
+            feature.agent(AgentState()),
+            max_steps=1,
+            messages=[UserMessage(content="Hello")],
+        )
+    system = feature.llm.requests[0]["prompt"][0]
+    assert system.role == "system"
+    assert company is None or company.strip() in system.content
+    # The integrations of a chat change the namespace list that ends the prompt.
+    instructions, _, _ = system.content.partition("Deferred tool namespaces:")
+    fixed = count_tokens(instructions) + sum(
         count_tokens(definition) for definition in _direct(feature)
     )
     limit = context_budget(feature.llm).input_limit
@@ -445,6 +473,18 @@ def test_a_small_model_keeps_room_for_the_conversation(
         "open_url",
         "generate_image",
     } <= set(_offered(feature))
+
+
+def test_a_small_model_keeps_the_functions_that_take_no_room() -> None:
+    """The run tool does not list deferred functions, so to leave them out
+    saves nothing."""
+    feature = _root_agent(10_000, sandbox=True)
+    tools = {tool.rank for tool in callable_tools(feature.application_tools)}
+    assert {
+        ToolRank.SCHEDULED_TASKS,
+        ToolRank.CONNECTOR_SEARCH,
+        ToolRank.BROWSER,
+    } <= tools
 
 
 @pytest.mark.parametrize("max_input_tokens", [32_000, 200_000])
@@ -480,3 +520,55 @@ def test_a_small_model_keeps_the_tool_that_the_user_prefers() -> None:
         kept = _offered(_root_agent(8192, preferred=CapabilityEntry(tool_id=99)))
     assert "postgres_query" in kept
     assert "postgres_query" not in _offered(_root_agent(8192))
+
+
+@pytest.mark.parametrize("max_input_tokens", [4096, 200_000])
+def test_a_small_model_still_runs_the_turn_hooks_in_the_sandbox(
+    max_input_tokens: int,
+) -> None:
+    """A plugin hook can be a policy of the workspace, so it runs also when
+    the model gets no sandbox tool."""
+    feature = _root_agent(max_input_tokens, sandbox=True)
+    hooks = [
+        ActivePluginHook(
+            plugin_id=uuid4(),
+            plugin_name="rules",
+            version_id=uuid4(),
+            bundle_file_id="bundle",
+            hook=PluginHook(event=event, type="command", command="x"),
+        )
+        for event in ("SessionStart", "UserPromptSubmit", "Stop")
+    ]
+    ran: list[str] = []
+
+    def run_in_sandbox(
+        _sandbox: object,
+        _ref: object,
+        matching: list[ActivePluginHook],
+        event: str,
+        _payload: object,
+        *,
+        match: str | None,  # noqa: ARG001
+    ) -> list[HookRun]:
+        ran.append(event)
+        return [
+            HookRun(
+                hook=hook,
+                exit_code=0 if event == "SessionStart" else 2,
+                stderr="Not allowed.",
+            )
+            for hook in matching
+        ]
+
+    setup = MagicMock(messages=[], checkpoint=None, input_messages=[])
+    with (
+        patch("onyx.tools.plugin_hooks.run_plugin_hooks", run_in_sandbox),
+        patch.object(SandboxTurn, "sandbox", MagicMock()),
+        patch.object(SandboxTurn, "start_call"),
+        patch.object(SandboxTurn, "end") as ended,
+    ):
+        with pytest.raises(OnyxError, match="Not allowed."):
+            run_turn_start_hooks(setup, hooks, feature, CancellationSignal())
+        assert feature._stop_hooks_continue()
+    assert ran == ["SessionStart", "UserPromptSubmit", "Stop"]
+    ended.assert_called_once()
