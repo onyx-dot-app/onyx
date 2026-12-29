@@ -1,7 +1,7 @@
 """A change of an agent sends the check that syncs its files, and does not wait for beat."""
 
 from collections.abc import Callable, Generator
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from onyx.background.celery.versioned_apps.client import app as client_app
 from onyx.configs.constants import OnyxCeleryTask
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import UserFileStatus
 from onyx.db.models import Persona__UserFile, User, UserFile
 from onyx.server.features.persona import api as persona_api
@@ -21,11 +22,11 @@ pytestmark = pytest.mark.usefixtures("tenant_context")
 
 
 @pytest.fixture
-def send_task(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
-    sender = MagicMock()
+def send_task() -> Generator[MagicMock, None, None]:
     # The instance, because another test can leave its own attribute on it.
-    monkeypatch.setattr(client_app, "send_task", sender)
-    return sender
+    # patch.object removes the attribute that it adds.
+    with patch.object(client_app, "send_task") as sender:
+        yield sender
 
 
 @pytest.fixture
@@ -83,10 +84,26 @@ def test_each_agent_route_sends_one_check_for_its_files(
     reader = make_test_user("agent-sync-reader")
     user_file = _make_file(db_session, owner)
 
+    user_file_id = user_file.id
+    flags_at_send: list[bool | None] = []
+
+    def _read_flag_as_the_worker(*_: object, **__: object) -> None:
+        with get_session_with_current_tenant() as other_session:
+            flags_at_send.append(
+                other_session.scalar(
+                    select(UserFile.needs_persona_sync).where(
+                        UserFile.id == user_file_id
+                    )
+                )
+            )
+
+    send_task.side_effect = _read_flag_as_the_worker
+
     def _assert_one_check(action: Callable[[], object]) -> None:
         user_file.needs_persona_sync = False
         db_session.commit()
         send_task.reset_mock()
+        flags_at_send.clear()
         action()
         send_task.assert_called_once()
         assert send_task.call_args.args == (
@@ -95,10 +112,8 @@ def test_each_agent_route_sends_one_check_for_its_files(
         assert send_task.call_args.kwargs["kwargs"] == {
             "tenant_id": get_current_tenant_id()
         }
-        # The check reads this flag, so it must be committed when the check runs.
-        db_session.rollback()
+        assert flags_at_send == [True]
         db_session.refresh(user_file)
-        assert user_file.needs_persona_sync
 
     persona_id = persona_api.create_persona(
         _request([str(user_file.id)]), user=owner, db_session=db_session
