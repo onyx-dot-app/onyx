@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from onyx.db.models import LIBRARY_CHECKOUT_GENERATION, ChatArtifact, LibraryCheckout
 from onyx.server.features.sandbox.harness_base import (
     SandboxPathError,
+    onyx_vm_path,
     session_relative_path,
 )
 from onyx.utils.postgres_sanitization import sanitize_string
@@ -36,7 +37,7 @@ class Checkout(BaseModel):
 
     chat_session_id: UUID
     file_id: UUID
-    # Relative to the sandbox working directory of the chat.
+    # From `checkout_path`.
     vm_path: str
     base_version: int
     base_sha256: str
@@ -83,11 +84,12 @@ def _lock_file(db_session: Session, file_id: UUID) -> None:
 
 def checkout_path(chat_session_id: UUID, vm_path: str) -> str:
     """The stored form of `vm_path`: relative to the working directory of the
-    chat. Each write and each lookup uses it, so `a.md`, `./a.md` and the
-    absolute path address one row. Raises SandboxPathError for a path that
-    leaves the working directory, is the directory itself, is too long, or
-    has a character that Postgres cannot store."""
-    relative = session_relative_path(chat_session_id, vm_path)
+    chat, or absolute under ONYX_VM_FILES_ROOT, which the file calls of the
+    sandbox also reach. Each write and each lookup uses it, so `a.md`,
+    `./a.md` and the absolute path address one row. Raises SandboxPathError
+    for any other path, the working directory itself, and a path that is too
+    long or has a character that Postgres cannot store."""
+    relative = onyx_vm_path(vm_path) or session_relative_path(chat_session_id, vm_path)
     if not relative:
         raise SandboxPathError(f"{vm_path!r} is not a file path")
     if sanitize_string(relative) != relative:
@@ -278,6 +280,13 @@ def _upsert_checkout(
     ).one_or_none()
 
 
+class MarkedCopy(BaseModel):
+    """What `mark_copy_in_flight` wrote, and what it replaced."""
+
+    generation: int
+    before: Checkout | None
+
+
 def mark_copy_in_flight(
     db_session: Session,
     *,
@@ -286,13 +295,22 @@ def mark_copy_in_flight(
     vm_path: str,
     version: int,
     sha256: str,
-) -> int:
+) -> MarkedCopy:
     """Before a copy writes `version` of the file (hash `sha256`) to
-    `vm_path`: make the checkout there pending, with a new generation, which
-    it gives. The copy's `record_checkout` ends the state; a failed write, a
+    `vm_path`: make the checkout there pending, with a new generation. Gives
+    that generation and the checkout that the mark replaced, read under one
+    lock. The copy's `record_checkout` ends the state; a failed write, a
     failed record or a Stop leaves it. Commits."""
     _require_sha256(sha256)
     _lock_file(db_session, file_id)
+    before = db_session.execute(
+        select(*_CHECKOUT_COLUMNS)
+        .where(
+            LibraryCheckout.chat_session_id == chat_session_id,
+            LibraryCheckout.vm_path == checkout_path(chat_session_id, vm_path),
+        )
+        .with_for_update()
+    ).one_or_none()
     row = _upsert_checkout(
         db_session,
         chat_session_id=chat_session_id,
@@ -306,7 +324,10 @@ def mark_copy_in_flight(
     if row is None:
         raise RuntimeError("Bug: an upsert that replaces always returns its row")
     db_session.commit()
-    return Checkout.model_validate(row).generation
+    return MarkedCopy(
+        generation=Checkout.model_validate(row).generation,
+        before=None if before is None else Checkout.model_validate(before),
+    )
 
 
 def get_checkout(

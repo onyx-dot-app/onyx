@@ -43,9 +43,11 @@ from onyx.llm.models import (
     UserMessage,
 )
 from onyx.prompts.sandbox_tools import (
+    CODE_MODE_VM_GUIDANCE,
     ENVIRONMENT_SECTION,
     EXEC_CD_RULE,
     EXEC_WORKDIR_RULE,
+    SHELL_FILE_WRITE_GUIDANCE,
     SHELL_SEPARATOR_GUIDANCE,
 )
 from onyx.prompts.tool_prompts import (
@@ -70,11 +72,13 @@ from onyx.tools.constants import (
 )
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
+    DIRECT_CALL,
     CapabilityEntry,
     CodeModeExposure,
     CustomToolCallSummary,
     LlmPythonExecutionResult,
     PythonExecutionFile,
+    ToolCallStyle,
 )
 from onyx.tools.tool_implementations.code_mode.code_mode_tool import (
     CodeModeTool,
@@ -407,6 +411,39 @@ def test_code_mode_guidance_names_execute_code(family: ToolFamily) -> None:
 
 
 @pytest.mark.parametrize("family", list(ToolFamily))
+@pytest.mark.parametrize("code_mode", [False, True])
+def test_code_mode_says_that_only_the_command_tool_reaches_the_vm(
+    family: ToolFamily, code_mode: bool
+) -> None:
+    """The Environment section describes the VM; in code mode the tools section
+    says that a program cannot reach it, so the model does not open files."""
+    turn = _sandbox_turn(family)
+    tools: list[Tool] = [tool(turn) for tool in SANDBOX_TOOLS[family].tools]
+    offered = with_code_mode(tools, CODE_MODE_SHAPES[family])[0] if code_mode else tools
+    prompt = _code_mode_prompt(offered)
+    line = CODE_MODE_VM_GUIDANCE.format(
+        shell=f"`tools.{SANDBOX_TOOLS[family].shell.name}`", name="execute_code"
+    )
+    assert (line in prompt) is code_mode
+    without_shell = [tool for tool in tools if not isinstance(tool, ExecCommandTool)]
+    assert "VM in the Environment section" not in _code_mode_prompt(
+        with_code_mode(without_shell, CODE_MODE_SHAPES[family])[0]
+    )
+
+
+@pytest.mark.parametrize("family", list(ToolFamily))
+def test_a_code_mode_function_does_not_call_itself_a_tool(family: ToolFamily) -> None:
+    """In a program a tool is a function. A model that read "this tool" in a
+    function's text called the function outside a program."""
+    shell = SANDBOX_TOOLS[family].shell
+    for tool in SANDBOX_TOOLS[family].turn_tools:
+        direct = tool.describe_in(shell, DIRECT_CALL)
+        in_program = tool.describe_in(shell, ToolCallStyle(in_program=True))
+        assert "this function" not in direct
+        assert "this tool" not in in_program
+
+
+@pytest.mark.parametrize("family", list(ToolFamily))
 def test_code_mode_names_python_and_a_fresh_interpreter_first(
     family: ToolFamily,
 ) -> None:
@@ -595,13 +632,18 @@ def test_the_tools_section_has_the_edit_and_shell_lines_of_the_offered_tools(
     file_tools = {ApplyPatchTool, EditTool, WriteTool}
 
     every = tools_section(list(sandbox.tools))
-    assert f"{edit_line}{shell_use}\n\n{SHELL_SEPARATOR_GUIDANCE}\n" in every
+    assert (
+        f"{edit_line}{shell_use}\n\n{SHELL_SEPARATOR_GUIDANCE}\n\n"
+        f"{SHELL_FILE_WRITE_GUIDANCE}\n"
+    ) in every
     without_shell = tools_section(
         [tool for tool in sandbox.tools if tool is not ExecCommandTool]
     )
     assert f"{edit_line}\n" in without_shell
     assert [
-        text for text in (shell_use, SHELL_SEPARATOR_GUIDANCE) if text in without_shell
+        text
+        for text in (shell_use, SHELL_SEPARATOR_GUIDANCE, SHELL_FILE_WRITE_GUIDANCE)
+        if text in without_shell
     ] == []
     without_edit_tools = tools_section(
         [tool for tool in sandbox.tools if tool not in file_tools]
@@ -841,7 +883,8 @@ def test_tool_guidance_follows_the_tool_order_in_both_prompt_variants() -> None:
     )
 
     assert _guidance_headings(offered_prompt) == expected
-    assert _guidance_headings(estimate_prompt) == expected
+    # The estimate also counts the section of the co-editing document tool.
+    assert _guidance_headings(estimate_prompt) == [*expected, "Documents"]
 
 
 @pytest.mark.parametrize("family", list(ToolFamily))

@@ -11,6 +11,7 @@ from onyx.agents.tools import ToolInvocation
 from onyx.chat import execution
 from onyx.chat.mention_models import (
     IntegrationMention,
+    LibraryFileMention,
     RecordedIntegrationMention,
     RecordedSkillMention,
     SkillMention,
@@ -19,6 +20,7 @@ from onyx.chat.models import mention_messages
 from onyx.configs.constants import ANONYMOUS_USER_UUID
 from onyx.db.enums import IntegrationKind
 from onyx.db.models import User
+from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolResult
@@ -32,6 +34,7 @@ from onyx.skills.chat import (
     accept_picks,
     load_chat_skill_files,
     record_plugin_uses,
+    refuse_library_picks,
     render_skills_catalog,
 )
 from onyx.skills.models import ChatSkill
@@ -845,3 +848,10 @@ def test_a_loaded_skill_records_a_use_of_its_plugin() -> None:
         assert load_chat_skill_files(user.id, "kit:review") is files
 
     record.assert_called_once_with("tenant_a", user.id, [plugin_id])
+
+
+def test_a_turn_without_library_tools_refuses_library_picks() -> None:
+    """Its model could not read the file, and the user saw no reason."""
+    refuse_library_picks([SkillMention(name="deck")])
+    with pytest.raises(OnyxError, match="attached from the Library"):
+        refuse_library_picks([LibraryFileMention(artifact_id=uuid4())])

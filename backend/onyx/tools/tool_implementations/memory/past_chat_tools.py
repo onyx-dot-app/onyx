@@ -9,7 +9,7 @@ timeout."""
 
 import re
 import string
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import ClassVar
 from uuid import UUID
@@ -53,6 +53,7 @@ from onyx.tools.models import (
     ReadConversationArguments,
     RecentChatsArguments,
     ToolCallException,
+    ToolCallStyle,
     ToolContext,
 )
 from onyx.tools.ordering import ToolRank
@@ -155,14 +156,14 @@ class _PastChatTool(Tool):
 
     @property
     def description(self) -> str:
-        return self.describe(str)
+        return self.describe(self.call_style)
 
     @override
-    def describe(self, called_name: Callable[[str], str]) -> str:
+    def describe(self, call: ToolCallStyle) -> str:
         return self.DESCRIPTION.format(
-            recent=called_name(RecentChatsTool.NAME),
-            read=called_name(ReadConversationTool.NAME),
-            search=called_name(ConversationSearchTool.NAME),
+            recent=call.called_name(RecentChatsTool.NAME),
+            read=call.called_name(ReadConversationTool.NAME),
+            search=call.called_name(ConversationSearchTool.NAME),
         )
 
     @override

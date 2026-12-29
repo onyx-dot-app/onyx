@@ -122,6 +122,12 @@ class SubmitRequest(BaseModel):
     # None, or a text with no character to show, keeps the title of the newest
     # version. Clipped to TITLE_MAX_CHARS.
     title: str | None = None
+    # The new version has no title: a restore of a version with none. Not with
+    # `title`.
+    clear_title: bool = False
+    # Save only over this version: `submit` raises ArtifactVersionConflict when
+    # the newest version is a different one. None: merge over a newer version.
+    expected_newest_version: int | None = None
     # The version that a restore copies: the saved version records it.
     restored_from_version: int | None = None
 

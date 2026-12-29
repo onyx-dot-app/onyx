@@ -1028,7 +1028,7 @@ def test_failed_program_lists_each_call_and_warns_about_effects() -> None:
     )
     assert details.status == "failed"
     assert "[0] echo: ok\n[1] broken: error\n" in result.content
-    assert "may have had effects" in result.content
+    assert "can have had effects: [1] broken." in result.content
     completed, _, _ = _run(_make_tool(), "await tools.echo(value='a')\n")
     assert "[0] echo" not in completed.content
 

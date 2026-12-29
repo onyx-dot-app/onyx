@@ -187,7 +187,9 @@ response's call that started the agent, with `agent_name` set
 and on replay (`db/chat_response.py`), so the card reads "{action} in {app}".
 A shared view clears it (`backend/onyx/server/query_and_chat/chat_backend.py:_redact_shared_packet`,
 for `get_chat_session` and a shared `resume-stream`): the viewer may
-not have access to the integration.
+not have access to the integration. It also hides the text that the Library
+tools read (`FILE_TEXT_TOOL_NAMES`) and all output of code mode programs
+(`CodeModeDelta`), which can hold that text.
 `can_approve_for_chat` is false for an action that asks each time
 (`integrations/policy.py:always_asks`): the other-request action of an app,
 a new scheduled task of an agent (`onyx:scheduled_tasks.create`), and an
@@ -391,7 +393,7 @@ copies a stored file as a version (an update) and shows the generic card
 (`chat/renderer.py:publish_card_files`). It ends with
 `publish_files_end`:
 `files`, one `PublishedFile` per entry in the same order, or `error` and no
-files when the call published none (it publishes all or none). A
+files when the call published none (new files are all or none). A
 `PublishedFile` has `file_id` (download it from `/chat/file/{file_id}`; each
 publish gives a new one), `artifact_id` and `version` (every publish of one
 `path` in the chat is a version of one artifact, numbered from 1; both are

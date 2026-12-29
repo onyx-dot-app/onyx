@@ -2332,7 +2332,7 @@ def _listable_chat(user_id: UUID) -> ColumnElement[bool]:
 def _tool_reachable_file(
     user_id: UUID,
     *,
-    in_chat: UUID | None = None,
+    in_chat: UUID | None,
     library_owner: User | None = None,
 ) -> ColumnElement[bool]:
     """The enclosing query's ChatArtifact, outer-joined to its ChatSession,
@@ -2351,9 +2351,7 @@ def _tool_reachable_file(
         ChatSession.spawned_by_message_id.is_(None),
         or_(
             artifact_in_my_files(user_id),
-            ChatSession.deleted.is_(False)
-            if in_chat is None
-            else chat_file_of(in_chat),
+            false() if in_chat is None else chat_file_of(in_chat),
         ),
     )
     if library_owner is not None:
@@ -2400,7 +2398,7 @@ def _user_published_files(
     user_id: UUID,
     *,
     chat_session_id: UUID | None,
-    in_chat: UUID | None = None,
+    in_chat: UUID | None,
     filters: LibraryListFilters,
     library_owner: User | None = None,
 ) -> tuple[Select, LateralFromClause] | None:
@@ -2483,7 +2481,7 @@ def get_user_published_files(
     user_id: UUID,
     *,
     chat_session_id: UUID | None,
-    in_chat: UUID | None = None,
+    in_chat: UUID | None,
     filters: LibraryListFilters,
     sort: ArtifactSort,
     sort_order: SortOrder,
@@ -2557,7 +2555,7 @@ def get_user_artifact_search_candidates(
     user_id: UUID,
     *,
     chat_session_id: UUID | None,
-    in_chat: UUID | None = None,
+    in_chat: UUID | None,
     filters: LibraryListFilters,
     artifact_ids: Collection[UUID] | None,
     term_sets: Sequence[Sequence[str]],
@@ -2625,7 +2623,7 @@ def get_user_published_files_by_id(
     artifact_ids: Collection[UUID],
     *,
     chat_session_id: UUID | None,
-    in_chat: UUID | None = None,
+    in_chat: UUID | None,
     filters: LibraryListFilters,
     library_owner: User | None = None,
 ) -> dict[UUID, tuple[ListedArtifact, bool]]:
@@ -2663,7 +2661,7 @@ def get_user_published_file(
     file_id: str | None = None,
     artifact_id: UUID | None = None,
     version: int | None = None,
-    in_chat: UUID | None = None,
+    in_chat: UUID | None,
     library_owner: User | None = None,
 ) -> ListedArtifact | None:
     """The published file `file_id`, any version of its artifact, or else
@@ -2858,6 +2856,34 @@ def fetch_pending_chat_artifact_ids(db_session: Session, limit: int) -> list[UUI
             .order_by(ChatArtifact.id)
             .limit(limit)
         )
+    )
+
+
+def mark_old_chat_file_documents_for_removal(db_session: Session, limit: int) -> int:
+    """Make at most `limit` chat files PENDING that still have a search
+    document from before the Library, from ix_chat_artifact_chat_file_indexed,
+    so the beat sends them and their pickups remove the documents. Returns
+    how many. Does not commit."""
+    stale = and_(
+        ChatArtifact.root_id.is_(None),
+        ChatArtifact.index_status.in_(
+            [ChatArtifactIndexStatus.INDEXED, ChatArtifactIndexStatus.FAILED]
+        ),
+    )
+    batch = (
+        select(ChatArtifact.id)
+        .where(stale)
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+        .scalar_subquery()
+    )
+    return len(
+        db_session.scalars(
+            update(ChatArtifact)
+            .where(ChatArtifact.id.in_(batch), stale)
+            .values(**_INDEX_PENDING)
+            .returning(ChatArtifact.id)
+        ).all()
     )
 
 

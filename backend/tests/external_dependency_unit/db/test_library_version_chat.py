@@ -161,6 +161,7 @@ def test_a_deleted_chat_gives_no_title_match_and_takes_no_open(
             db_session,
             owner.id,
             chat_session_id=None,
+            in_chat=None,
             filters=LibraryListFilters(),
             artifact_ids=None,
             term_sets=[["osprey"], ["a.md"]],

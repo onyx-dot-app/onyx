@@ -74,6 +74,10 @@ class _FamilyTools(BaseModel):
     deferred_connectors: list[str]
 
 
+# Both families get the document tools. In code mode the edit tool is a function.
+_LIBRARY_EDIT = "library_edit"
+_LIBRARY_TOOLS = ["library_list", "library_read", "library_write"]
+
 _FAMILIES: dict[ToolFamily, _FamilyTools] = {
     ToolFamily.OPENAI: _FamilyTools(
         code_mode=["execute_code", "wait"],
@@ -226,7 +230,10 @@ def test_the_model_reads_the_tools_in_rank_order(
         if not CODE_MODE_ENABLED:
             # The OpenAPI tool is an integration, so it comes last.
             assert offered[:-1] == [
-                *family.built_ins,
+                family.built_ins[0],
+                _LIBRARY_EDIT,
+                *_LIBRARY_TOOLS,
+                *family.built_ins[1:],
                 *family.visuals,
                 *family.memory,
                 *family.deferred_memory,
@@ -243,6 +250,7 @@ def test_the_model_reads_the_tools_in_rank_order(
             return
         assert offered == [
             *family.code_mode,
+            *_LIBRARY_TOOLS,
             *family.visuals,
             *family.agents,
             family.question,

@@ -6433,9 +6433,8 @@ class LibraryCheckout(Base):
         ForeignKey("chat_artifact.id", ondelete="CASCADE"),
         nullable=False,
     )
-    # Path of the copy, relative to the sandbox working directory, in the
-    # form that session_relative_path (sandbox/harness_base.py) returns. The
-    # checkout store normalizes it on write and on lookup.
+    # Path of the copy in the form that checkout_path (db/library_checkouts.py)
+    # returns. The checkout store normalizes it on write and on lookup.
     vm_path: Mapped[str] = mapped_column(Text, nullable=False)
     base_version: Mapped[int] = mapped_column(Integer, nullable=False)
     # Hex SHA-256 of the bytes that were copied.

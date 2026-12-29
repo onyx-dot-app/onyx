@@ -460,7 +460,8 @@ def test_shorter_question_recovers_after_oversized_input(
     session.description = "Oversized input"
     db_session.commit()
     oversized = "Oversized input. " * 10000
-    model = ScriptedLLM([Delta(content="Hello")], max_input_tokens=8000)
+    # Holds the instructions and every tool, and not the oversized question.
+    model = ScriptedLLM([Delta(content="Hello")], max_input_tokens=16000)
     try:
         with (
             patch("onyx.chat.process_message.get_llm_for_persona", return_value=model),
@@ -563,7 +564,8 @@ def test_compacted_chat_reloads_continues_and_regenerates_selected_branch(
             )
             assert summarize.call_count == 0
 
-            model.max_input_tokens = 8000
+            # Holds the instructions and every tool, and not the first question.
+            model.max_input_tokens = 16000
             compacted = list(
                 submit_query("What is the project called?", session.id, user)
             )

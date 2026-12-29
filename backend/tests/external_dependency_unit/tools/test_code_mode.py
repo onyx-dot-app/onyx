@@ -536,7 +536,7 @@ def test_stop_keeps_the_calls_a_program_made(
     )
     text = last_tool_text(follow_up, "code")
     assert f"[0] {namespace}__hello: ok\n[1] {namespace}__slow: unfinished" in text
-    assert "may have had effects" in text
+    assert "can have had effects" in text
 
 
 def test_stop_during_computation_saves_the_cancelled_program(
@@ -845,8 +845,8 @@ def test_a_cell_running_at_the_answer_gets_a_closing_record(
     assert text.endswith(
         "Cell 1 stopped when the response ended.\n\nOutput:\nHello, alpha!\n\n"
         f"Tool calls:\n[0] {namespace}__hello: ok\n[1] {namespace}__slow: unfinished\n"
-        "All of these calls may have had effects, also unfinished calls. Check "
-        "before you retry."
+        "These calls started and did not end correctly, so they can have had "
+        f"effects: [1] {namespace}__slow. Check them before you make them again."
     )
 
 
@@ -913,7 +913,8 @@ def test_stop_during_wait_stops_the_cell(
     )
     assert "Tool calls:" not in last_tool_text(follow_up, "start")
     ended = last_tool_text(follow_up, "wait")
-    assert f"Tool calls:\n[0] {namespace}__hello: ok\n" in ended
+    # Every call ended, so no line asks the model to check one.
+    assert ended.endswith(f"Tool calls:\n[0] {namespace}__hello: ok")
 
 
 def test_an_unobserved_commit_after_a_later_one_keeps_the_live_store(

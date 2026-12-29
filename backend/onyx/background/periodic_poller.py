@@ -148,6 +148,15 @@ def _run_memory_dreaming() -> None:
     thread.start()
 
 
+def _run_library_move() -> None:
+    from onyx.background.celery.tasks.chat_artifact_indexing.tasks import (
+        move_chat_files_batch_to_library,
+    )
+    from shared_configs.contextvars import get_current_tenant_id
+
+    move_chat_files_batch_to_library(get_current_tenant_id())
+
+
 def _run_fleet_telemetry() -> None:
     from onyx.utils.fleet_telemetry_collector import collect_snapshots
     from shared_configs.contextvars import get_current_tenant_id
@@ -162,6 +171,7 @@ _OAUTH_PROVIDER_CLEANUP_INTERVAL_SECONDS = 24 * 3600
 _MEMORY_DREAMING_INTERVAL_SECONDS = 3600
 # The lead-up reclaim rate. No beat runs here, so this thread sets the cadence.
 _LICENSE_RECLAIM_INTERVAL_SECONDS = 6 * 3600
+_LIBRARY_MOVE_INTERVAL_SECONDS = 60
 
 
 def _build_periodic_tasks() -> list[_PeriodicTaskDef]:
@@ -229,6 +239,14 @@ def _build_periodic_tasks() -> list[_PeriodicTaskDef]:
             interval_seconds=_MEMORY_DREAMING_INTERVAL_SECONDS,
             lock_id=PERIODIC_TASK_LOCK_BASE + 6,
             run_fn=_run_memory_dreaming,
+        )
+    )
+    tasks.append(
+        _PeriodicTaskDef(
+            name="library-move",
+            interval_seconds=_LIBRARY_MOVE_INTERVAL_SECONDS,
+            lock_id=PERIODIC_TASK_LOCK_BASE + 7,
+            run_fn=_run_library_move,
         )
     )
     if not DISABLE_TELEMETRY:

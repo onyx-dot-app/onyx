@@ -61,10 +61,12 @@ from onyx.tools.models import (
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
+from onyx.tools.tool_implementations.sandbox.library_coedit import published_result
 from onyx.tools.tool_implementations.sandbox.models import PublishFileArgument
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     ArtifactTool,
     LibraryCreateLibraryFileTool,
+    LibraryWriteTool,
 )
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 
@@ -391,6 +393,50 @@ def test_an_artifact_publish_shows_the_publish_card_live_and_replayed(
             for packet in packets
             if isinstance(packet.obj, PublishFilesStart)
         ] == [PublishFilesStart(files=[PublishFileArgument(path="report.csv")])]
+
+
+def test_a_save_with_no_new_version_ends_its_card_live_and_replayed() -> None:
+    """A write that found its text saved already ends the card with no
+    file, not as a stopped call."""
+    call = ModelToolCall(
+        id="write",
+        name=LibraryWriteTool.NAME,
+        arguments={"file": "c2f1d3a4-0000-0000-0000-000000000000", "content": "x"},
+    )
+    written = published_result([], "No new version.")
+    result = ToolResultMessage(
+        tool_call_id=call.id,
+        tool_name=call.name,
+        content=written.content,
+        details=written.details,
+    )
+    renderer = ToolRenderer(call, Placement(turn_index=0), tool_id=1)
+    live = renderer.start() + renderer.complete(result)
+    response = response_record(
+        RunState(
+            run_id="run",
+            status=RunStatus.COMPLETE,
+            steps=[
+                StepRecord(
+                    message=AssistantMessage(id="run:0", content=[call]),
+                    generation_status=ExecutionStatus.COMPLETE,
+                    tools={
+                        call.id: ToolExecutionRecord(
+                            status=ExecutionStatus.COMPLETE, result=result
+                        )
+                    },
+                )
+            ],
+        )
+    )
+    replayed = replay_response(
+        response, {("run:0", call.id): ToolReplayData(tool_id=1)}, {}, {}
+    )
+
+    for packets in (live, replayed):
+        assert [
+            packet.obj for packet in packets if isinstance(packet.obj, PublishFilesEnd)
+        ] == [PublishFilesEnd(files=[])]
 
 
 def test_memory_failure_does_not_claim_access_was_denied() -> None:

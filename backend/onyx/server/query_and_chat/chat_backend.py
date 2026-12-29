@@ -210,13 +210,18 @@ from onyx.db.question_request import (
     get_response_question_requests,
     resolve_question_requests__no_commit,
 )
+from onyx.db.sandbox import get_sandbox_id_by_user_id
 from onyx.db.seeding import environment
 from onyx.db.seeding.mock_ids import is_mock_chat_id
 from onyx.db.usage import UsageType
 from onyx.db.user_file import get_file_id_by_user_file_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.file_processing.file_types import PDF_MIME_TYPE, PRESENTATION_MIME_TYPE
+from onyx.file_processing.file_types import (
+    PDF_MIME_TYPE,
+    PRESENTATION_MIME_TYPE,
+    guess_mime_type,
+)
 from onyx.file_processing.pptx_slides import (
     DECK_PICTURE_MIME_TYPES,
     PptxDeck,
@@ -257,6 +262,11 @@ from onyx.server.features.action_policies.models import ApprovalChoice
 from onyx.server.features.sandbox.firecracker.purge import (
     purge_deleted_chat_sessions,
 )
+from onyx.server.features.sandbox.harness_base import (
+    HarnessSandboxError,
+    SandboxFileTooLargeError,
+)
+from onyx.server.features.sandbox.models import HarnessSandboxRef
 from onyx.server.middleware.rate_limiting import get_feedback_rate_limiters
 from onyx.server.query_and_chat.acp_stream import ChatAcpTranslator
 from onyx.server.query_and_chat.chat_utils import (
@@ -311,6 +321,10 @@ from onyx.server.query_and_chat.session_loading import (
     translate_assistant_message_to_packets,
 )
 from onyx.server.query_and_chat.streaming_models import (
+    CodeModeDelta,
+    CustomToolDelta,
+    ExecEnd,
+    ExecOutputDelta,
     OverallStop,
     Packet,
     StreamCursor,
@@ -331,7 +345,14 @@ from onyx.server.utils import get_json_line
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.mcp.elicitation import elicitation_content
 from onyx.tools.tool_implementations.question.models import SWITCH_LABEL
-from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
+from onyx.tools.tool_implementations.sandbox.models import (
+    FILE_PLACE_TOOL_NAMES,
+    FILE_TEXT_RESULT_KEYS,
+    FILE_TEXT_TOOL_NAMES,
+    PUBLISH_FILES_MAX_BYTES,
+    BrowserTarget,
+    workspace_link_path,
+)
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.utils.audit import (
     AuditAction,
@@ -549,18 +570,101 @@ def update_chat_session_model(
     db_session.commit()
 
 
+SHARED_FILE_TEXT_NOTE = "A shared chat does not show the text of files."
+SHARED_PROGRAM_OUTPUT_NOTE = "A shared chat does not show the output of programs."
+SHARED_COMMAND_OUTPUT_NOTE = "A shared chat does not show the output of commands."
+
+
+def _without_file_text(data: JsonValue) -> JsonValue:
+    """`data` with no file text. A result comes as JSON text; one that is cut
+    (a spilled result) becomes a note."""
+    if isinstance(data, str):
+        try:
+            result: JsonValue = json.loads(data)
+        except ValueError:
+            return SHARED_FILE_TEXT_NOTE
+        if not isinstance(result, dict | list):
+            return SHARED_FILE_TEXT_NOTE
+        return json.dumps(_without_text_keys(result))
+    return _without_text_keys(data)
+
+
+def _without_text_keys(data: JsonValue) -> JsonValue:
+    if isinstance(data, dict):
+        return {
+            key: _without_text_keys(value)
+            for key, value in data.items()
+            if key not in FILE_TEXT_RESULT_KEYS
+        }
+    if isinstance(data, list):
+        return [_without_text_keys(value) for value in data]
+    return data
+
+
 def _redact_shared_packet(packet: Packet) -> Packet:
     """A shared view shows no skills the owner picked: not on questions and
     not on messages accepted during a response. It also names no integration
-    on an approval card, as the viewer may not have access."""
+    on an approval card, as the viewer may not have access, nor the other chats
+    and the folders of files that the card asks about, and shows no text
+    of a file that a step read: the version rule lets a viewer open only the
+    versions that the chat made. A program can print or return such text, also
+    from an earlier program, and a command can print a file that the chat copied
+    to its VM, so no output of a program or a command shows."""
+    if isinstance(packet.obj, CodeModeDelta):
+        output = packet.obj.stdout or packet.obj.result
+        return packet.model_copy(
+            update={
+                "obj": packet.obj.model_copy(
+                    update={
+                        "stdout": "",
+                        "result": SHARED_PROGRAM_OUTPUT_NOTE if output else None,
+                        "error": SHARED_PROGRAM_OUTPUT_NOTE
+                        if packet.obj.error
+                        else None,
+                    }
+                )
+            }
+        )
+    if isinstance(packet.obj, ExecOutputDelta):
+        return packet.model_copy(
+            update={"obj": packet.obj.model_copy(update={"text": ""})}
+        )
+    if isinstance(packet.obj, ExecEnd):
+        return packet.model_copy(
+            update={
+                "obj": packet.obj.model_copy(
+                    update={
+                        "output": SHARED_COMMAND_OUTPUT_NOTE
+                        if packet.obj.output
+                        else packet.obj.output,
+                        "error": SHARED_COMMAND_OUTPUT_NOTE
+                        if packet.obj.error
+                        else None,
+                    }
+                )
+            }
+        )
+    if (
+        isinstance(packet.obj, CustomToolDelta)
+        and packet.obj.tool_name in FILE_TEXT_TOOL_NAMES
+        and packet.obj.data is not None
+    ):
+        return packet.model_copy(
+            update={
+                "obj": packet.obj.model_copy(
+                    update={"data": _without_file_text(packet.obj.data)}
+                )
+            }
+        )
     if isinstance(packet.obj, UserMessagePacket):
         return packet.model_copy(
             update={"obj": packet.obj.model_copy(update={"mentions": []})}
         )
     if isinstance(packet.obj, ToolApprovalRequest):
-        return packet.model_copy(
-            update={"obj": packet.obj.model_copy(update={"app_name": None})}
-        )
+        update: dict[str, object] = {"app_name": None}
+        if packet.obj.tool_name in FILE_PLACE_TOOL_NAMES:
+            update["arguments"] = {}
+        return packet.model_copy(update={"obj": packet.obj.model_copy(update=update)})
     return packet
 
 
@@ -570,7 +674,14 @@ def _redact_shared_lines(block: str) -> str:
     names the turn's question and responses."""
     lines = block.splitlines(keepends=True)
     for index, line in enumerate(lines):
-        if '"mentions"' not in line and '"tool_approval_request"' not in line:
+        if (
+            '"mentions"' not in line
+            and '"tool_approval_request"' not in line
+            and '"custom_tool_delta"' not in line
+            and '"code_mode_delta"' not in line
+            and '"exec_output_delta"' not in line
+            and '"exec_end"' not in line
+        ):
             continue
         data = json.loads(line)
         if "obj" in data:
@@ -1509,6 +1620,64 @@ def get_chat_artifact(
         # The same 404, so callers cannot probe for artifacts of others.
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
     return found
+
+
+@router.get("/sessions/{chat_session_id}/vm-file")
+def get_chat_vm_file(
+    chat_session_id: UUID,
+    path: str = Query(..., max_length=4096),
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> Response:
+    """A file of the chat's working directory in the owner's VM, at a path
+    that an answer linked (`workspace_link_path`): a scratch file, which the
+    chat does not keep. Only the chat's owner reads it. A type that a browser
+    may run is an attachment. 404 when the path is outside the working
+    directory, or no file or VM is there."""
+    try:
+        get_chat_session_by_id(chat_session_id, user.id, db_session)
+    except ValueError:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")
+    vm_path = workspace_link_path(chat_session_id, path)
+    sandbox_id = get_sandbox_id_by_user_id(db_session, user.id)
+    if vm_path is None or sandbox_id is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")
+    # The sandbox client stack loads only when a VM file is read.
+    from onyx.server.features.sandbox.harness_factory import get_harness_sandbox
+
+    ref = HarnessSandboxRef(
+        tenant_id=get_current_tenant_id(),
+        sandbox_id=sandbox_id,
+        session_id=chat_session_id,
+    )
+    try:
+        data = get_harness_sandbox().read_file(
+            ref, vm_path, max_bytes=PUBLISH_FILES_MAX_BYTES
+        )
+    except SandboxFileTooLargeError:
+        raise OnyxError(
+            OnyxErrorCode.PAYLOAD_TOO_LARGE, "The file is too large to open"
+        )
+    except HarnessSandboxError:
+        logger.info("chat_vm_file_unreadable path=%s", vm_path, exc_info=True)
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")
+    name = posixpath.basename(vm_path)
+    guessed = guess_mime_type(name) or "application/octet-stream"
+    # Text, such as CSV, Markdown, JSON or code, shows as plain text.
+    if (
+        guessed.startswith("text/") and guessed != "text/html"
+    ) or guessed == "application/json":
+        guessed = "text/plain"
+    media_type, headers = resolve_inline_disposition(
+        guessed,
+        filename=name,
+        attachment_types=ATTACHMENT_SAFE_MIME_TYPES,
+    )
+    return Response(
+        content=data,
+        media_type=media_type,
+        headers={**headers, "Cache-Control": "private, no-store"},
+    )
 
 
 def chat_artifact_file(

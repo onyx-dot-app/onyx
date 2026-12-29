@@ -27,6 +27,7 @@ from onyx.tools.argument_overrides import (
 )
 from onyx.tools.models import (
     DEFAULT_CODE_MODE_RESULT,
+    DIRECT_CALL,
     CapabilityEntry,
     ChatMinimalTextMessage,
     CodeModeExposure,
@@ -37,6 +38,7 @@ from onyx.tools.models import (
     ToolApprovalDetails,
     ToolApprovalScope,
     ToolCallException,
+    ToolCallStyle,
     ToolContext,
     ToolExecutionError,
     ToolExecutionException,
@@ -298,6 +300,9 @@ class Tool(abc.ABC):
     # The arguments that the agent sets for this tool; the model does not
     # see them. See onyx/tools/argument_overrides.py.
     argument_overrides: ResolvedArgumentOverrides | None = None
+    # How `description` names the other tools. Code mode sets it on the DIRECT
+    # tools beside its programs, which name program functions as `tools.<name>`.
+    call_style: ToolCallStyle = DIRECT_CALL
     # The code mode namespace that groups the tool for the deferred functions'
     # list, and the line that describes the namespace there
     # (`code_mode_function_name`).
@@ -398,12 +403,12 @@ class Tool(abc.ABC):
     def display_name(self) -> str:
         raise NotImplementedError
 
-    def describe(self, called_name: Callable[[str], str]) -> str | None:  # noqa: ARG002
-        """The description, naming each other tool by the name that
-        `called_name` gives for its tool name, such as its code mode
-        function; None: the definition's description, which names no tool. A
-        tool whose description names other tools overrides it, and its
-        `description` names them as tools."""
+    def describe(self, call: ToolCallStyle) -> str | None:  # noqa: ARG002
+        """The description for the way that `call` gives: each other tool by
+        its called name, such as its code mode function, and the tool itself
+        as `call.this`. None: the definition's description, which names no
+        tool. A tool whose description names tools overrides it, and its
+        `description` is `describe(self.call_style)`."""
         return None
 
     @classmethod
