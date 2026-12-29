@@ -381,20 +381,22 @@ class NotionSourceOperations(SourceOperations):
         object_type: NotionSearchObjectType,
         sort_by_last_edited: bool = False,
         page_size: int = _NOTION_PAGE_SIZE,
+        start_cursor: str | None = None,
         fast: bool = False,
     ) -> Iterator[NotionSearchResponse]:
         """Yields the result pages of a search for every object of one type
         that is shared with the integration. ``sort_by_last_edited`` sorts the
-        newest first. Each page is fetched when the caller asks for it, and an
-        error leaves as ``NotionApiError`` from the iteration. A page is tried
-        3 times unless ``fast``."""
+        newest first. ``start_cursor`` continues an earlier search from its
+        ``next_cursor``. Each page is fetched when the caller asks for it, and
+        an error leaves as ``NotionApiError`` from the iteration. A page is
+        tried 3 times unless ``fast``."""
         query: dict[str, Any] = {
             "filter": {"property": "object", "value": object_type.value},
             "page_size": page_size,
         }
         if sort_by_last_edited:
             query["sort"] = {"timestamp": "last_edited_time", "direction": "descending"}
-        cursor: str | None = None
+        cursor = start_cursor
         while True:
             page_query: dict[str, Any] = (
                 {**query, "start_cursor": cursor} if cursor else query

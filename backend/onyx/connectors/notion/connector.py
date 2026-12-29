@@ -19,6 +19,7 @@ from onyx.connectors.exceptions import (
     UnexpectedValidationError,
 )
 from onyx.connectors.interfaces import (
+    CheckpointedSlimConnector,
     GenerateDocumentsOutput,
     GenerateSlimDocumentOutput,
     IntegrationTokenConnector,
@@ -26,6 +27,7 @@ from onyx.connectors.interfaces import (
     NormalizationResult,
     PollConnector,
     SecondsSinceUnixEpoch,
+    SlimCheckpointOutput,
     SlimConnector,
 )
 from onyx.connectors.models import (
@@ -34,10 +36,16 @@ from onyx.connectors.models import (
     HierarchyNode,
     ImageSection,
     SlimDocument,
+    SlimDocumentStub,
     TextSection,
 )
 from onyx.connectors.notion.config import page_id_from_url
-from onyx.connectors.notion.models import NotionSearchObjectType
+from onyx.connectors.notion.models import (
+    NotionListingCheckpoint,
+    NotionListingPhase,
+    NotionSearchObjectType,
+    NotionSearchResponse,
+)
 from onyx.connectors.notion.source_operations import (
     NotionApiError,
     NotionSourceOperations,
@@ -57,6 +65,16 @@ if TYPE_CHECKING:
 logger = setup_logger()
 
 _MAX_PAGES = 1000
+# The most blocks between a page and the page, database or workspace that
+# holds it. A deeper chain resolves to the workspace.
+_MAX_BLOCK_PARENT_DEPTH = 50
+# Notion answers 404 for an object that the token cannot read. A 403 that
+# is not restricted_resource (which raises CredentialInvalidError) also
+# refuses this one object.
+_NO_ACCESS_STATUSES = frozenset({403, 404})
+_BAD_REQUEST_STATUS = 400
+# Search results per listing call (the Notion maximum).
+_LISTING_PAGE_SIZE = 100
 
 
 # TODO: Pages need to have their metadata ingested
@@ -136,7 +154,11 @@ def _is_error_response(error: NotionApiError) -> bool:
 
 
 class NotionConnector(
-    LoadConnector, PollConnector, SlimConnector, IntegrationTokenConnector
+    LoadConnector,
+    PollConnector,
+    SlimConnector,
+    CheckpointedSlimConnector[NotionListingCheckpoint],
+    IntegrationTokenConnector,
 ):
     """Notion Page connector that reads all Notion pages
     this integration has been granted access to.
@@ -179,6 +201,11 @@ class NotionConnector(
         # node in _read_pages even if they have no block-detected children, so that the
         # STUB created for them during database upsert gets promoted.
         self._database_parent_page_ids: set[str] = set()
+        # The page, database or workspace that holds each block. Pages in a
+        # block (a column, a toggle) have a block parent.
+        self._block_parent_cache: dict[str, str | None] = {}
+        # Listing: parent pages that the user cannot read.
+        self._hidden_node_ids: set[str] = set()
 
     @property
     def source_operations(self) -> NotionSourceOperations:
@@ -387,7 +414,9 @@ class NotionConnector(
             # Inline page in a block - resolve to the containing page if we discovered it
             if page_id and page_id in self._child_page_parent_map:
                 return self._child_page_parent_map[page_id]
-            # Fallback to workspace if we don't know the parent
+            block_id = parent.get("block_id")
+            if block_id:
+                return self._resolve_block_parent(block_id)
             return self.workspace_id
         elif parent_type == "data_source_id":
             ds_id = parent.get("data_source_id")
@@ -397,6 +426,41 @@ class NotionConnector(
             return parent.get(parent_type)
 
         return self.workspace_id
+
+    def _resolve_block_parent(self, block_id: str) -> str | None:
+        """The page, database or workspace that holds a block: walks up the
+        block parents. The content pair and a user's listing resolve the same
+        parent this way, whatever order they read the pages in. A block that
+        Notion does not show resolves to the workspace."""
+        path: list[str] = []
+        current = block_id
+        resolved: str | None = self.workspace_id
+        for _ in range(_MAX_BLOCK_PARENT_DEPTH):
+            if current in self._block_parent_cache:
+                resolved = self._block_parent_cache[current]
+                break
+            path.append(current)
+            try:
+                block = self.source_operations.get_block(block_id=current)
+            except NotionApiError as error:
+                if error.is_rate_limited or not _is_error_response(error):
+                    raise
+                logger.warning(
+                    "Could not read block '%s' to find its page. Using the "
+                    "workspace. Error: %s",
+                    current,
+                    error,
+                )
+                break
+            parent = block.get("parent") or {}
+            if parent.get("type") == "block_id" and parent.get("block_id"):
+                current = parent["block_id"]
+                continue
+            resolved = self._get_parent_raw_id(parent)
+            break
+        for walked in path:
+            self._block_parent_cache[walked] = resolved
+        return resolved
 
     def _maybe_yield_hierarchy_node(
         self,
@@ -996,57 +1060,62 @@ class NotionConnector(
         )
         for db_res in islice(search_pages, _MAX_PAGES):
             for ds in db_res.results:
-                ds_parent = ds.get("parent", {})
-                db_id = ds_parent.get("database_id")
-                if not db_id:
-                    continue
-
-                # Populate the mapping so _get_parent_raw_id can resolve later
-                ds_id = ds.get("id")
-                if not ds_id:
-                    continue
-                self._data_source_to_database_map[ds_id] = db_id
-
-                try:
-                    db_page = self._fetch_database_as_page(db_id)
-                    db_name = db_page.database_name or f"Database {db_id}"
-                    parent_raw_id = self._get_parent_raw_id(db_page.parent)
-                    db_url = (
-                        db_page.url or f"https://notion.so/{db_id.replace('-', '')}"
-                    )
-                    # Track page parents so _read_pages can emit their hierarchy nodes
-                    # even when those pages have no block-detected children.
-                    db_parent = db_page.parent
-                    if (
-                        db_parent
-                        and db_parent.get("type") == "page_id"
-                        and parent_raw_id
-                    ):
-                        self._database_parent_page_ids.add(parent_raw_id)
-                except NotionApiError as e:
-                    if e.is_rate_limited:
-                        raise
-                    logger.warning(
-                        "Could not fetch database '%s', "
-                        "defaulting to workspace root. Error: %s",
-                        db_id,
-                        e,
-                    )
-                    db_name = f"Database {db_id}"
-                    parent_raw_id = self.workspace_id
-                    db_url = f"https://notion.so/{db_id.replace('-', '')}"
-
-                # _maybe_yield_hierarchy_node deduplicates by raw_node_id,
-                # so multiple data sources under one database produce one node.
-                node = self._maybe_yield_hierarchy_node(
-                    raw_node_id=db_id,
-                    raw_parent_id=parent_raw_id or self.workspace_id,
-                    display_name=db_name,
-                    link=db_url,
-                    node_type=HierarchyNodeType.DATABASE,
-                )
+                node = self._database_node_for_data_source(ds)
                 if node:
                     yield node
+
+    def _map_data_source(self, ds: dict[str, Any]) -> str | None:
+        """Maps a data source to its database, so a page in it resolves its
+        parent. Returns the database id."""
+        db_id = ds.get("parent", {}).get("database_id")
+        ds_id = ds.get("id")
+        if not db_id or not ds_id:
+            return None
+        self._data_source_to_database_map[ds_id] = db_id
+        return db_id
+
+    def _database_node_for_data_source(
+        self, ds: dict[str, Any]
+    ) -> HierarchyNode | None:
+        """The admin content pair's node of a data source's database, the
+        first time the run sees the database. A database that cannot be read
+        still gets a node under the workspace. A user's listing uses
+        ``_readable_nodes`` instead."""
+        db_id = self._map_data_source(ds)
+        if db_id is None:
+            return None
+
+        try:
+            db_page = self._fetch_database_as_page(db_id)
+            db_name = db_page.database_name or f"Database {db_id}"
+            parent_raw_id = self._get_parent_raw_id(db_page.parent)
+            db_url = db_page.url or f"https://notion.so/{db_id.replace('-', '')}"
+            # Track page parents so _read_pages can emit their hierarchy nodes
+            # even when those pages have no block-detected children.
+            db_parent = db_page.parent
+            if db_parent and db_parent.get("type") == "page_id" and parent_raw_id:
+                self._database_parent_page_ids.add(parent_raw_id)
+        except NotionApiError as e:
+            if e.is_rate_limited:
+                raise
+            logger.warning(
+                "Could not fetch database '%s', defaulting to workspace root. Error: %s",
+                db_id,
+                e,
+            )
+            db_name = f"Database {db_id}"
+            parent_raw_id = self.workspace_id
+            db_url = f"https://notion.so/{db_id.replace('-', '')}"
+
+        # _maybe_yield_hierarchy_node deduplicates by raw_node_id,
+        # so multiple data sources under one database produce one node.
+        return self._maybe_yield_hierarchy_node(
+            raw_node_id=db_id,
+            raw_parent_id=parent_raw_id or self.workspace_id,
+            display_name=db_name,
+            link=db_url,
+            node_type=HierarchyNodeType.DATABASE,
+        )
 
     def _filter_pages_by_time(
         self,
@@ -1169,7 +1238,13 @@ class NotionConnector(
         """Used by pruning to enumerate all live page IDs without retaining page
         content in memory. start/end are ignored: pruning needs the full
         universe — time-filtering would prune everything outside the window.
+
+        A personal index user pair lists with search only
+        (``retrieve_slim_docs_from_checkpoint``), and reads no blocks.
         """
+        if self.uses_user_token:
+            yield from self._full_listing()
+            return
         for batch in self._load_all_pages(is_slim=True):
             yield [
                 item
@@ -1181,6 +1256,213 @@ class NotionConnector(
                 )
                 for item in batch
             ]
+
+    def _full_listing(self) -> GenerateSlimDocumentOutput:
+        checkpoint = self.build_dummy_checkpoint()
+        while checkpoint.has_more:
+            batch: list[SlimDocument | HierarchyNode] = []
+            output = self.retrieve_slim_docs_from_checkpoint(0, 0, checkpoint)
+            while True:
+                try:
+                    item = next(output)
+                except StopIteration as stop:
+                    checkpoint = stop.value
+                    break
+                if isinstance(item, (SlimDocument, HierarchyNode)):
+                    batch.append(item)
+            if batch:
+                yield batch
+
+    @override
+    def build_dummy_checkpoint(self) -> NotionListingCheckpoint:
+        return NotionListingCheckpoint(has_more=True)
+
+    @override
+    def validate_checkpoint_json(self, checkpoint_json: str) -> NotionListingCheckpoint:
+        return NotionListingCheckpoint.model_validate_json(checkpoint_json)
+
+    @override
+    def retrieve_slim_docs_from_checkpoint(
+        self,
+        start: SecondsSinceUnixEpoch,  # noqa: ARG002
+        end: SecondsSinceUnixEpoch,  # noqa: ARG002
+        checkpoint: NotionListingCheckpoint,
+        include_permissions: bool = False,  # noqa: ARG002
+    ) -> SlimCheckpointOutput[NotionListingCheckpoint]:
+        """Lists what the token reads, with search only: the workspace, then
+        the databases (data source search), then the pages (page search). One
+        call reads one search page. A page is a stub with its last edit time.
+        A page's parent page gets a node only when the token reads it, so a
+        user never claims a node they cannot open.
+
+        Notion has no change feed for new access, so each listing is complete
+        and ``start``/``end`` do not filter it. Search is not a complete
+        inventory: a page it misses gives the user less access, never more.
+        """
+        # A resumed attempt can pass the base checkpoint: the listing then
+        # starts again.
+        if not isinstance(checkpoint, NotionListingCheckpoint):
+            checkpoint = self.build_dummy_checkpoint()
+        checkpoint = checkpoint.model_copy(deep=True)
+        if checkpoint.workspace_id is not None:
+            self.workspace_id = checkpoint.workspace_id
+        self._data_source_to_database_map.update(checkpoint.data_source_to_database)
+
+        if checkpoint.phase == NotionListingPhase.WORKSPACE:
+            workspace_node = self._get_workspace_hierarchy_node()
+            if workspace_node:
+                yield workspace_node
+            checkpoint.workspace_id = self.workspace_id
+            checkpoint.phase = NotionListingPhase.DATA_SOURCES
+            checkpoint.cursor = None
+            return checkpoint
+
+        if checkpoint.phase == NotionListingPhase.DATA_SOURCES:
+            response = self._listing_search_page(
+                NotionSearchObjectType.DATA_SOURCE, checkpoint
+            )
+            for ds in response.results:
+                db_id = self._map_data_source(ds)
+                if db_id is None:
+                    continue
+                nodes: list[HierarchyNode] = []
+                self._readable_nodes(db_id, nodes)
+                yield from nodes
+            checkpoint.data_source_to_database = dict(self._data_source_to_database_map)
+            self._next_listing_step(
+                checkpoint, response, next_phase=NotionListingPhase.PAGES
+            )
+            return checkpoint
+
+        if checkpoint.phase == NotionListingPhase.PAGES:
+            response = self._listing_search_page(
+                NotionSearchObjectType.PAGE, checkpoint
+            )
+            for result in response.results:
+                page = NotionPage(**result)
+                if page.in_trash:
+                    continue
+                parent_raw_id = self._get_parent_raw_id(page.parent, page_id=page.id)
+                page_nodes: list[HierarchyNode] = []
+                self._readable_nodes(parent_raw_id, page_nodes)
+                yield from page_nodes
+                # The stub keeps the parent that the content pair stores: a
+                # listing-only attempt resolves no stub parent, so it links
+                # the user to no node.
+                yield SlimDocumentStub(
+                    id=page.id,
+                    parent_hierarchy_raw_node_id=parent_raw_id,
+                    doc_created_at=datetime_to_utc(
+                        datetime.fromisoformat(page.created_time)
+                    ),
+                    doc_updated_at=datetime_to_utc(
+                        datetime.fromisoformat(page.last_edited_time)
+                    ),
+                )
+            self._next_listing_step(
+                checkpoint, response, next_phase=NotionListingPhase.DONE
+            )
+            return checkpoint
+
+        checkpoint.has_more = False
+        return checkpoint
+
+    def _listing_search_page(
+        self, object_type: NotionSearchObjectType, checkpoint: NotionListingCheckpoint
+    ) -> NotionSearchResponse:
+        """One search page from the checkpoint's cursor. Notion refuses a
+        cursor that is too old (400): the phase then starts again."""
+        try:
+            return next(
+                self.source_operations.iter_search(
+                    object_type=object_type,
+                    page_size=_LISTING_PAGE_SIZE,
+                    start_cursor=checkpoint.cursor,
+                )
+            )
+        except NotionApiError as error:
+            if checkpoint.cursor is None or error.status_code != _BAD_REQUEST_STATUS:
+                raise
+            logger.warning(
+                "Notion refused the search cursor of the %s listing. The phase "
+                "starts again. Error: %s",
+                object_type.value,
+                error,
+            )
+        checkpoint.cursor = None
+        return next(
+            self.source_operations.iter_search(
+                object_type=object_type, page_size=_LISTING_PAGE_SIZE
+            )
+        )
+
+    @staticmethod
+    def _next_listing_step(
+        checkpoint: NotionListingCheckpoint,
+        response: NotionSearchResponse,
+        *,
+        next_phase: NotionListingPhase,
+    ) -> None:
+        if response.has_more and response.next_cursor:
+            checkpoint.cursor = response.next_cursor
+            return
+        checkpoint.cursor = None
+        checkpoint.phase = next_phase
+        if next_phase == NotionListingPhase.DONE:
+            checkpoint.has_more = False
+
+    def _readable_nodes(
+        self, raw_id: str | None, nodes: list[HierarchyNode], depth: int = 0
+    ) -> None:
+        """A user's listing: adds to ``nodes`` the node of the page or
+        database ``raw_id`` and of each ancestor above it, up to the first
+        one that the token cannot read. Each node comes after its parent and
+        keeps its real parent id. The user never claims a node they cannot
+        open: a refusal (403, 404) or the trash hides a node, and any other
+        error raises, so the attempt retries."""
+        if (
+            raw_id is None
+            or raw_id == self.workspace_id
+            or depth >= _MAX_BLOCK_PARENT_DEPTH
+            or raw_id in self._hidden_node_ids
+            or raw_id in self.seen_hierarchy_node_raw_ids
+        ):
+            return
+        is_database = raw_id in self._data_source_to_database_map.values()
+        try:
+            obj = (
+                self._fetch_database_as_page(raw_id)
+                if is_database
+                else NotionPage(**self.source_operations.get_page(page_id=raw_id))
+            )
+        except NotionApiError as error:
+            if error.status_code not in _NO_ACCESS_STATUSES:
+                raise
+            # Not shared with the token (or a database that is not listed).
+            self._hidden_node_ids.add(raw_id)
+            return
+        if obj.in_trash:
+            self._hidden_node_ids.add(raw_id)
+            return
+        parent_id = self._get_parent_raw_id(obj.parent, page_id=obj.id)
+        self._readable_nodes(parent_id, nodes, depth + 1)
+        if is_database:
+            display_name = obj.database_name or f"Database {raw_id}"
+            node_type = HierarchyNodeType.DATABASE
+        else:
+            display_name = (
+                self._read_page_title(obj) or f"Untitled Page with ID {raw_id}"
+            )
+            node_type = HierarchyNodeType.PAGE
+        node = self._maybe_yield_hierarchy_node(
+            raw_node_id=raw_id,
+            raw_parent_id=parent_id or self.workspace_id,
+            display_name=display_name,
+            link=obj.url or f"https://notion.so/{raw_id.replace('-', '')}",
+            node_type=node_type,
+        )
+        if node:
+            nodes.append(node)
 
     def poll_source(
         self, start: SecondsSinceUnixEpoch, end: SecondsSinceUnixEpoch
