@@ -1126,6 +1126,45 @@ which keeps the page from the delete of unused pages
 ([[file-store-and-user-files]]). `useSetChatArtifactHosted` writes the state after it hosts or stops a
 page, and a refused read (the setting off, a deleted chat) reads as not
 hosted.
+A hosted page reads and writes its saved data ([[file-store-and-user-files]])
+through messages, as it does everything. The frame's bridge
+(`lib/widgets/bridge.ts`) gives a page, and not a visual, `window.onyx.data`
+with `list`, `get`, `set` and `delete`. Each call posts a request with an
+`id` (`listData`, `getData`, `setData`, `deleteData`), which
+`web/lib/shared/src/widgets/messages.ts:parseWidgetPayload` checks: the name
+against `PAGE_DATA_NAME`, which keeps a name from being a path segment such
+as `..`, and a value as JSON text of at most `PAGE_DATA_VALUE_MAX_CHARACTERS`.
+`sections/chat/WidgetCard.tsx` passes a page's request to the handler of
+`PageDataContext`, which both views of a page give it
+(`lib/hostedPages/hooks.ts:usePageData`,
+`lib/hostedPages/data.ts:answerPageData`), and posts the answer with the same
+`id` to the page's own frame, the one frame of the wrapper, because the
+wrapper passes nothing down. The page's code runs in the bridge's own
+window, where it can dispatch an event with any source and replace an
+event's getters. So the bridge takes an answer only from an event that the
+browser made (`isTrusted`), and reads its source and data through the
+getters that it took before any page code ran. A visual's request, and a
+page's with no handler, get no answer. A write needs a user action on both
+sides. The bridge uses the flag that allows a prompt: a trusted press sets
+it, and a write takes it within five seconds of the press
+(`DATA_ACTION_MS`), the time that a browser keeps a user activation, so a
+page can read a value and write it on one press. A native prompt keeps its
+one second. Only a `conflict` gives it back, counted from the answer, so one
+action allows one write that lands and a page can write again from the current value. `WidgetCard` refuses a write
+unless the frame has the focus and the page's user activation is active, the
+gate of a prompt and a link. It cannot count actions, and it does not take
+the focus from the frame as a prompt does. It runs a page's requests one at a
+time in the page's order and refuses those past `PAGE_DATA_MAX_QUEUED`, so a
+page loads the server no faster than its answers come. `answerPageData` never
+rejects. It names each refusal for the page's code (`conflict`, `read_only`,
+`too_large`, `invalid`, `unavailable`), and after a `CONFLICT` it reads the
+value again and gives it as `current`. The built-in skill
+`backend/onyx/skills/builtin/hosted-page/SKILL.md` teaches the calls, and
+tests run its example on the bridge and check that it names exactly the
+functions of `onyx.data` (`lib/widgets/hostedPageSkillExample.test.ts`,
+`lib/widgets/guidance.test.ts`). A test cannot dispatch a trusted event, so
+`web/tests/setup/pageBridgeTestUtils.ts` calls the bridge's own listeners,
+which it takes as the bridge adds them. The bridge has no path for tests.
 The right panel (`sections/chat/ChatRightPanel.tsx`)
 is built from the output-panel parts (`sections/output-panel/` and
 `lib/outputPanel/`): the presentational parts,

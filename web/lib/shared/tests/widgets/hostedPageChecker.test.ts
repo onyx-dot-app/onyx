@@ -2,7 +2,7 @@
  * @jest-environment node
  */
 import { spawnSync } from "child_process";
-import { mkdtempSync, writeFileSync } from "fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join, resolve } from "path";
 import {
@@ -42,6 +42,16 @@ describe("the hosted-page skill's checker", () => {
   test("passes the skill's own example page without a warning", () => {
     const { status, output } = check(join(SKILL, "template.html"));
     expect(output.trim()).toMatch(/^ok: template\.html is \d+ KB\.$/);
+    expect(status).toBe(0);
+  });
+
+  test("passes the skill's saved data example without a warning", () => {
+    const example = /## Saved data[\s\S]*?```html\n([\s\S]*?)```/.exec(
+      readFileSync(join(SKILL, "SKILL.md"), "utf8")
+    )?.[1];
+    expect(example).toContain("onyx.data.set(");
+    const { status, output } = checkPage(example ?? "");
+    expect(output.trim()).toMatch(/^ok: page\.html is \d+ KB\.$/);
     expect(status).toBe(0);
   });
 
@@ -109,7 +119,7 @@ describe("the hosted-page skill's checker", () => {
       "window.open opens nothing",
       "the JSON data does not parse",
       "fetch does not work in a hosted page",
-      "Browser storage throws in a hosted page",
+      "Browser storage throws in a hosted page. Keep state in script variables, or in the page's saved data with onyx.data.",
       "call onyx.applyChartTheme(Chart) once before the first chart",
       "A page that navigates stops",
       "sendPrompt does nothing in a hosted page",

@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
 import type {
@@ -7,6 +7,7 @@ import type {
   OwnHostedPage,
 } from "@onyx-ai/shared/api";
 import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
+import { answerPageData, type PageDataHandler } from "@/lib/hostedPages/data";
 import {
   fetchOwnHostedPages,
   recordHostedPageOpen,
@@ -61,6 +62,18 @@ export function useRecordHostedPageOpen(artifactId: string | null): void {
   useEffect(() => {
     if (artifactId !== null) recordHostedPageOpen(artifactId);
   }, [artifactId]);
+}
+
+/** Answers the saved data requests of the hosted page `artifactId`, for a
+ * `PageDataContext` around the page's frame. Null answers none. */
+export function usePageData(artifactId: string | null): PageDataHandler | null {
+  return useMemo(
+    () =>
+      artifactId === null
+        ? null
+        : (request) => answerPageData(artifactId, request),
+    [artifactId]
+  );
 }
 
 /** Reads the hosted state of each artifact in `artifactIds` again, when a

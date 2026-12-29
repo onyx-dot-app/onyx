@@ -14019,7 +14019,7 @@
       },
       "stopModal": {
         "title": "Parar de hospedar",
-        "description": "O link da página para de funcionar para todos, e os compartilhamentos dela são removidos. O arquivo continua no seu chat."
+        "description": "O link da página para de funcionar para todos, e os compartilhamentos dela são removidos. Os dados salvos da página são excluídos e não podem ser restaurados. O arquivo continua no seu chat."
       },
       "unavailable": {
         "title": "Esta página não está disponível",

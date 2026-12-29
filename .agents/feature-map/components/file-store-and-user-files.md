@@ -397,7 +397,11 @@ that the turn's user can edit. They call the same functions, so the agent's
 write follows the revision rule, and an automation writes as its owner.
 The chat of an automation run with a page has them beside `publish_page`,
 for that page only, and a write there makes the run a success
-([[craft-scheduled-tasks]]). A code mode program can pass at most 256 KiB of arguments to a write, and the write tool refuses a larger value from any call (`TOO_LARGE_ERROR`).
+([[craft-scheduled-tasks]]). A code mode program can pass at most 256 KiB of arguments to a write, and the write tool refuses a larger value from any call (`TOO_LARGE_ERROR`). The
+open page reaches the routes only through the Onyx page around its frame
+([[chat-frontend]]). A stop of the hosting deletes the saved data with the
+`hosted_page` row. The confirmation of the stop and the customer docs warn
+of it.
 
 **Published file text and search.** Each artifact is one search document,
 `str(chat_artifact.id)`, with source `DocumentSource.CHAT_ARTIFACT`, the

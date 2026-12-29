@@ -23,6 +23,11 @@ const { WIDGET_LIBRARIES, WIDGET_ICONS, widgetLibrarySource } =
     widgetLibrarySource: (name: string) => string;
   }>("../../../tools/prepare-public-assets.cjs");
 
+const HOSTED_PAGE_SKILL = path.join(
+  __dirname,
+  "../../../../backend/onyx/skills/builtin/hosted-page/SKILL.md"
+);
+
 function guidanceFiles(): string[] {
   return readdirSync(GUIDANCE_DIR)
     .filter((file) => file.endsWith(".md"))
@@ -183,11 +188,34 @@ test("the guidance names exactly the frame's window.onyx functions", () => {
     Array.from(guidanceText().matchAll(/\bonyx\.([a-zA-Z]+)/g), ([, n]) => n!)
   );
   expect(members.size).toBeGreaterThan(3);
-  expect([...named].sort()).toEqual([...members].sort());
+  // The hosted-page skill names the saved data, which only a page has.
+  expect([...named, "data"].sort()).toEqual([...members].sort());
   for (const global of ["sendPrompt", "openLink"]) {
     expect(guidanceText()).toContain(`${global}(`);
     expect(WIDGET_BRIDGE_SCRIPT).toContain(
       `Object.defineProperty(window, "${global}"`
     );
   }
+});
+
+test("the hosted-page skill names exactly the functions of a page's onyx.data", () => {
+  const declaration = WIDGET_BRIDGE_SCRIPT.slice(
+    WIDGET_BRIDGE_SCRIPT.indexOf("var pageData = Object.freeze({")
+  );
+  const members = Array.from(
+    declaration
+      .slice(0, declaration.indexOf("\n  });"))
+      .matchAll(/^ {4}([a-z]+): function/gm),
+    ([, name]) => name!
+  );
+  const named = new Set(
+    Array.from(
+      readFileSync(HOSTED_PAGE_SKILL, "utf8").matchAll(
+        /\bonyx\.data\.([a-zA-Z]+)/g
+      ),
+      ([, name]) => name!
+    )
+  );
+  expect(members.length).toBeGreaterThan(3);
+  expect([...named].sort()).toEqual([...members].sort());
 });

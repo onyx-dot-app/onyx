@@ -14019,7 +14019,7 @@
       },
       "stopModal": {
         "title": "Hosting beenden",
-        "description": "Der Link der Seite funktioniert dann für niemanden mehr, und ihre Freigaben werden entfernt. Die Datei bleibt in Ihrem Chat."
+        "description": "Der Link der Seite funktioniert dann für niemanden mehr, und ihre Freigaben werden entfernt. Die gespeicherten Daten der Seite werden gelöscht und lassen sich nicht wiederherstellen. Die Datei bleibt in Ihrem Chat."
       },
       "unavailable": {
         "title": "Diese Seite ist nicht verfügbar",

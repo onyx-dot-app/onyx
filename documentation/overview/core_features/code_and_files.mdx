@@ -46,6 +46,8 @@ An HTML artifact, such as a dashboard, can run with its scripts as a hosted page
 
 Ask for the page in plain language, for example "Make a dashboard page for our pipeline that I can keep open" or "Build me a loan calculator page". Onyx then builds the page in the Onyx look, for light and dark mode, with all of its data inside the file. To refresh a page's data or change the page, ask in the same chat: Onyx saves a new version of the same file, and the link shows it after a reload.
 
+A page can keep saved data, such as a task list that you add to in the page. Ask for it in plain language, for example "Make a task list page that saves my tasks". The saved data stays when Onyx saves a new version of the page. Onyx can also read and change a page's saved data when you ask in a chat, for example to refresh the numbers of a dashboard.
+
 Onyx hosts a page that it builds this way: open its file in the Output Panel and the page runs. If an HTML file shows as a static preview, host it yourself:
 
 <Steps>
@@ -66,13 +68,20 @@ A hosted page works as follows:
 - In the chat that created the file, the Output Panel also runs the newest version of a hosted page. An older version stays a static preview. So does the file in another chat or in a shared chat.
 - Only you and the people that you [share the page with](#share-a-hosted-page) can open it. A user without a share who opens the link sees **This page is not available**.
 - The page runs in a sandboxed frame. It cannot read your Onyx session or cookies, and it cannot use browser storage. Its content security policy blocks requests to other sites.
+- A page's saved data is in Onyx, not in your browser, so the page shows the same data on each of your devices. The page saves only after you click or press a key in it, and not in the background. A person that you shared the page with sees the saved data and cannot change it.
+- If the saved data changed after the page read it, for example in another tab or through Onyx in a chat, Onyx refuses the page's save. The page gets the newer data and can save again.
+- A page's saved data holds at most 100 MiB and 1000 named values. One value holds at most 5 MiB.
 - A page that loads Chart.js or D3 from cdnjs, jsDelivr, or unpkg gets the copy that Onyx bundles, whatever version the page names. Other external files do not load.
 - A link in the page opens only after you confirm its address.
 - If the page stops, Onyx shows **This page stopped working**. Select **Reload page** to start the same version again.
-- Onyx deletes a page, with its file, when nobody has opened it for 90 days, or for the period that your admin sets. An open by a person that you shared the page with counts. You get a notification a week before. Open the page to keep it.
+- Onyx deletes a page, with its file and its saved data, when nobody has opened it for 90 days, or for the period that your admin sets. An open by a person that you shared the page with counts. You get a notification a week before. Open the page to keep it.
 - A file larger than 5 MiB cannot be a page. If a newer version is larger, the link shows **This page is not available**.
 
 To end the hosting, open **Page options** on your page, select **Stop hosting**, and confirm. The link then shows **This page is not available** to everyone, and Onyx removes the page's shares. The file stays in your chat. If you host the file again, share the page again. The link shows the same message after you delete the file or its chat.
+
+<Warning>
+  **Stop hosting** deletes the page's saved data, and you cannot restore it. If you host the file again, the page starts with no saved data.
+</Warning>
 
 ### Share a hosted page
 

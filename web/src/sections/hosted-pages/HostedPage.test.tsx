@@ -116,6 +116,54 @@ describe("HostedPage", () => {
     expect(screen.queryByRole("menuitem", { name: "Stop hosting" })).toBeNull();
   });
 
+  test("answers the page's saved data requests from the server", async () => {
+    await renderPage(json(PAGE));
+    const frame = document.querySelector("iframe")!;
+    const answered = jest.fn();
+    // The page's own frame, which a test document's wrapper does not make
+    Object.defineProperty(frame.contentWindow, 0, {
+      value: { postMessage: answered },
+    });
+    const secret = /"secret\\?":\\?"([0-9a-f]+)/.exec(
+      frame.getAttribute("srcdoc")!
+    )![1];
+    // GET /api/chat/pages/{id}/data/{name}
+    fetchMock.mockResolvedValueOnce(
+      json({
+        name: "tasks",
+        value: ["a"],
+        revision: 2,
+        size: 5,
+        updated_at: "2026-12-29T18:00:00Z",
+      })
+    );
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { secret, type: "getData", id: 1, name: "tasks" },
+          origin: "null",
+          source: frame.contentWindow,
+        })
+      );
+    });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      `/api/chat/pages/${ARTIFACT_ID}/data/tasks`
+    );
+    expect(answered).toHaveBeenCalledWith(
+      {
+        type: "data",
+        id: 1,
+        ok: true,
+        result: {
+          value: ["a"],
+          revision: 2,
+          updatedAt: "2026-12-29T18:00:00Z",
+        },
+      },
+      "*"
+    );
+  });
+
   test("a page that is not hosted, or of another user, is not available", async () => {
     await renderPage(json({ detail: "Page not found" }, 404));
     // Only a page that runs counts as opened.
@@ -165,12 +213,12 @@ describe("HostedPage", () => {
     expect(document.title).toBe("Onyx");
   });
 
-  test("Stop hosting says that it removes the shares, and waits for the answer", async () => {
+  test("Stop hosting says that it removes the shares and the saved data, and waits for the answer", async () => {
     await renderPage(json(PAGE));
     const dialog = await askToStop();
     expect(
       dialog.getByText(
-        "The page's link stops working for everyone, and its shares are removed. The file stays in your chat."
+        "The page's link stops working for everyone, and its shares are removed. The page's saved data is deleted, and you cannot restore it. The file stays in your chat."
       )
     ).toBeVisible();
     // The page and its open: no stop goes out before the answer.

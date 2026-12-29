@@ -14019,7 +14019,7 @@
       },
       "stopModal": {
         "title": "Dejar de alojar",
-        "description": "El enlace de la página deja de funcionar para todos y se quitan sus usos compartidos. El archivo permanece en tu chat."
+        "description": "El enlace de la página deja de funcionar para todos y se quitan sus usos compartidos. Los datos guardados de la página se eliminan y no se pueden restaurar. El archivo permanece en tu chat."
       },
       "unavailable": {
         "title": "Esta página no está disponible",

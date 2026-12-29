@@ -39,6 +39,7 @@ import {
 import { getFileIcon } from "@/lib/utils";
 import { publishedFileLabel } from "@/lib/chat/publishedFiles";
 import {
+  usePageData,
   useRecordHostedPageOpen,
   useSetChatArtifactHosted,
 } from "@/lib/hostedPages/hooks";
@@ -47,7 +48,7 @@ import { routeWithQuery } from "@/lib/routes";
 import { useSettings } from "@/lib/settings/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { ArtifactUnavailable } from "@/sections/chat/ArtifactLinkPage";
-import { WidgetCard } from "@/sections/chat/WidgetCard";
+import { PageDataContext, WidgetCard } from "@/sections/chat/WidgetCard";
 import { FilePreviewScope } from "@/sections/file-preview/FilePreview";
 import SharePageModal from "@/sections/hosted-pages/SharePageModal";
 
@@ -130,6 +131,7 @@ function HostedPageContent({
   const { isMobile } = useScreenSize();
   const name = page && !stopped ? publishedFileLabel(page) : null;
   useRecordHostedPageOpen(name === null ? null : artifactId);
+  const pageData = usePageData(artifactId);
   // The tab reads as a chat's tab does: the page's name, then the app's.
   useLayoutEffect(() => {
     document.title = name ? `${name} | ${appName}` : appName;
@@ -273,7 +275,9 @@ function HostedPageContent({
           }
         />
       </HostedPageBar>
-      <WidgetCard page title={name} code={page.html} state="complete" />
+      <PageDataContext.Provider value={pageData}>
+        <WidgetCard page title={name} code={page.html} state="complete" />
+      </PageDataContext.Provider>
       <stopModal.Provider>
         <ConfirmationModalLayout
           icon={SvgStopCircle}

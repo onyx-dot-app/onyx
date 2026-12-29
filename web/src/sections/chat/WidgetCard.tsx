@@ -33,6 +33,11 @@ import {
   widgetThemeVariables,
   type WidgetThemeMode,
 } from "@onyx-ai/shared/widgets";
+import {
+  refusePageData,
+  type PageDataHandler,
+  type PageDataOutcome,
+} from "@/lib/hostedPages/data";
 import { parseWidgetMessage } from "@/lib/widgets/messages";
 import { readWidgetFontFaces } from "@/lib/widgets/theme";
 import type { WidgetState } from "@/lib/timeline/chat/hooks/packetProcessor";
@@ -44,6 +49,8 @@ const MOUNT_MARGIN = "800px 0px";
 export const WIDGET_READY_TIMEOUT_MS = 5000;
 /** A visual whose bridge has not said `alive` for this long is gone. */
 export const WIDGET_ALIVE_TIMEOUT_MS = 5000;
+/** The most saved data requests of one page that wait for their turn. */
+export const PAGE_DATA_MAX_QUEUED = 100;
 
 /**
  * Sends a visual's message as the user's next message; resolves to false
@@ -54,6 +61,13 @@ export const WIDGET_ALIVE_TIMEOUT_MS = 5000;
 export const WidgetSendContext = createContext<
   ((text: string) => Promise<boolean>) | null
 >(null);
+
+/**
+ * Answers the saved data requests of the hosted page in a `WidgetCard`. The
+ * page's view provides it. Without it, a page's requests get no answer. A
+ * visual has no saved data.
+ */
+export const PageDataContext = createContext<PageDataHandler | null>(null);
 
 interface WidgetCardProps {
   /** The visual's snake_case ID, or a hosted page's name. */
@@ -90,6 +104,7 @@ export const WidgetCard = memo(function WidgetCard({
   const mode: WidgetThemeMode =
     useTheme().resolvedTheme === "dark" ? "dark" : "light";
   const send = useContext(WidgetSendContext);
+  const pageData = useContext(PageDataContext);
   const observeNearViewport = useOptionalScrollContainer()?.observeNearViewport;
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const [near, setNear] = useState(state === "streaming" || page);
@@ -116,6 +131,10 @@ export const WidgetCard = memo(function WidgetCard({
   const shownHeight = useRef(WIDGET_MIN_HEIGHT);
   const lastPromptAt = useRef(-Infinity);
   const lastLinkAt = useRef(-Infinity);
+  // A page's saved data requests run one at a time, in the order it made
+  // them, so the page cannot load the server more than its answers allow.
+  const dataQueue = useRef(Promise.resolve());
+  const dataQueued = useRef(0);
   // What the live document last got, and whether that was the final code.
   const rendered = useRef<{ markup: string; final: boolean } | null>(null);
 
@@ -199,6 +218,12 @@ export const WidgetCard = memo(function WidgetCard({
   // cannot arrive before the listener.
   useLayoutEffect(() => {
     if (!frame || !mount) return;
+    // A frame acts only while it has the focus and the user has just acted on
+    // the page: a click or key press in the frame makes the page's user
+    // activation active. Its script can take the focus, but cannot make that.
+    const userActed = () =>
+      document.activeElement === frame &&
+      navigator.userActivation?.isActive === true;
     const onMessage = (event: MessageEvent) => {
       const parsed = parseWidgetMessage(
         event,
@@ -230,16 +255,7 @@ export const WidgetCard = memo(function WidgetCard({
           setRuntimeError(true);
           return;
         case "prompt": {
-          // A visual sends only while it has the focus and the user has just
-          // acted on the page. Its script can take the focus back, but it
-          // cannot make a user action: a click or key press in the frame is
-          // what makes the page's user activation active.
-          if (
-            !send ||
-            document.activeElement !== frame ||
-            !navigator.userActivation?.isActive
-          )
-            return;
+          if (!send || !userActed()) return;
           const now = Date.now();
           if (now - lastPromptAt.current < WIDGET_PROMPT_INTERVAL_MS) return;
           lastPromptAt.current = now;
@@ -255,11 +271,7 @@ export const WidgetCard = memo(function WidgetCard({
         case "link": {
           // A link opens only after the user confirms it here, also in a
           // shared chat; the same user action gate as a message applies.
-          if (
-            document.activeElement !== frame ||
-            !navigator.userActivation?.isActive
-          )
-            return;
+          if (!userActed()) return;
           const now = Date.now();
           if (now - lastLinkAt.current < WIDGET_PROMPT_INTERVAL_MS) return;
           lastLinkAt.current = now;
@@ -267,11 +279,50 @@ export const WidgetCard = memo(function WidgetCard({
           setLink(message.url);
           return;
         }
+        case "listData":
+        case "getData":
+        case "setData":
+        case "deleteData": {
+          if (!page || !pageData) return;
+          // The page's frame is the one frame of its wrapper, which passes
+          // no message down.
+          const answer = (outcome: PageDataOutcome) =>
+            frame.contentWindow?.[0]?.postMessage(
+              { type: "data", id: message.id, ...outcome },
+              "*"
+            );
+          // A write takes the user action gate of a message. The frame's
+          // bridge allows one write for each action, which only it can count.
+          if (
+            (message.type === "setData" || message.type === "deleteData") &&
+            !userActed()
+          ) {
+            answer(refusePageData("no_user_action"));
+            return;
+          }
+          if (dataQueued.current >= PAGE_DATA_MAX_QUEUED) {
+            answer(refusePageData("busy"));
+            return;
+          }
+          dataQueued.current += 1;
+          const run = async () => {
+            try {
+              answer(await pageData(message));
+            } catch {
+              answer(refusePageData("unavailable"));
+            } finally {
+              dataQueued.current -= 1;
+            }
+          };
+          // A request runs also after one that threw.
+          dataQueue.current = dataQueue.current.then(run, run);
+          return;
+        }
       }
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [frame, mount, send, page]);
+  }, [frame, mount, send, page, pageData]);
 
   // A hidden tab slows the frame's timers, so only a visible tab counts
   // the silence, from when it shows again.

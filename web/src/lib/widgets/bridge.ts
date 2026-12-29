@@ -10,7 +10,13 @@
  *   the content resizes, `alive` every second, `leaving` when the document
  *   unloads, `error` for an uncaught error or rejection, and
  *   `prompt {text}` from `window.onyx.sendPrompt`, once per user action
- *   in the frame.
+ *   in the frame. A hosted page also sends the requests of
+ *   `window.onyx.data` for its saved data, each with an `id`: `listData`,
+ *   `getData {name}`, and the writes `setData {name, json, revision}` and
+ *   `deleteData {name, revision}`. A write takes a user action of the last
+ *   five seconds in the frame: the time that a browser keeps a user
+ *   activation, which the Onyx page checks. So a page can read a value and
+ *   write it on one press.
  * - From the page, accepted only from the window that was its parent when
  *   the script ran: `theme {mode, variables, reducedMotion}` sets the
  *   variables on `:root` and `data-motion`
@@ -18,10 +24,18 @@
  *   final}` morphs the body to `code`, which a document built without the
  *   visual's code receives while the model writes it. New elements fade in.
  *   The final render then runs the scripts once, in document order.
+ * - To a hosted page, accepted only in an event that the browser made, from
+ *   the Onyx page, which is the parent of the page's wrapper: `data {id, ok,
+ *   result | error}` settles the request with that `id`. A `conflict` gives
+ *   the write's user action back, counted from the answer.
  *
  * It removes WebRTC, which the frame's `connect-src` does not cover.
  */
-import { WIDGET_MAX_HEIGHT } from "@onyx-ai/shared/widgets";
+import {
+  PAGE_DATA_NAME,
+  PAGE_DATA_VALUE_MAX_CHARACTERS,
+  WIDGET_MAX_HEIGHT,
+} from "@onyx-ai/shared/widgets";
 
 export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   "use strict";
@@ -1460,6 +1474,10 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   var action;
   var now = Date.now;
   var actedAt;
+  var ACTION_MS = 1000;
+  // A write of saved data can follow a read on the same press, so it gets
+  // the time that a browser keeps a user activation, which the Onyx page checks.
+  var DATA_ACTION_MS = 5000;
   ["pointerdown", "keydown"].forEach(function (type) {
     window.addEventListener(
       type,
@@ -1472,6 +1490,14 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     );
   });
   function receive(event) {
+    // The page's code shares this window. It can dispatch an event with any
+    // source and replace an event's getters, but the browser trusts only its
+    // own events, and these getters are from before that code ran.
+    if (hostWindow && event.isTrusted && messageSource(event) === hostWindow) {
+      var answer = messageData(event);
+      if (answer && answer.type === "data") settleData(answer);
+      return;
+    }
     var data = event.data;
     if (init.native) {
       if (typeof data !== "string") return;
@@ -1618,7 +1644,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   // web link asks for that; any other link stays in the frame.
   function requestAction(message) {
     if (init.native) {
-      if (!action || now() - actedAt > 1000) return;
+      if (!action || now() - actedAt > ACTION_MS) return;
       if (action === "keydown") message = { ...message, keyboard: true };
     }
     if (init.native || message.type === "prompt") action = undefined;
@@ -1649,6 +1675,103 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     if (!action) return;
     requestAction({ secret: secret, type: "prompt", text: String(text) });
   }
+  // A hosted page's saved data. The Onyx page answers each request by its
+  // id, straight to this frame: the page's wrapper passes nothing down.
+  var hostWindow = init.page ? parentWindow.parent : null;
+  var callGetter = Function.prototype.call;
+  function messageGetter(name) {
+    return callGetter.bind(Object.getOwnPropertyDescriptor(MessageEvent.prototype, name).get);
+  }
+  var messageSource = hostWindow && messageGetter("source");
+  var messageData = hostWindow && messageGetter("data");
+  var NativePromise = Promise;
+  var isCount = function (value) {
+    return Number.isSafeInteger(value) && value >= 0;
+  };
+  var dataRequests = Object.create(null);
+  var lastDataRequest = 0;
+  function dataError(code, message, current) {
+    var error = new Error(message);
+    error.code = code;
+    if (current !== undefined) error.current = current;
+    return error;
+  }
+  function refuseData(code, message) {
+    return NativePromise.reject(dataError(code, message));
+  }
+  // \`build\` gives the message as a literal, as every message is.
+  function requestData(write, build) {
+    return new NativePromise(function (resolve, reject) {
+      if (write && (!action || now() - actedAt > DATA_ACTION_MS)) {
+        reject(dataError("no_user_action", "A page can change its saved data only within five seconds after a click or a key press, one change for each."));
+        return;
+      }
+      var id = ++lastDataRequest;
+      dataRequests[id] = { resolve: resolve, reject: reject, action: write ? action : undefined };
+      if (write) action = undefined;
+      post(build(id));
+    });
+  }
+  function settleData(answer) {
+    var request = dataRequests[answer.id];
+    if (!request) return;
+    delete dataRequests[answer.id];
+    if (answer.ok === true) {
+      request.resolve(answer.result);
+      return;
+    }
+    var error = answer.error || {};
+    // A stale write did not land. Its user action counts again from now, so
+    // the page can write from the current value.
+    if (request.action && !action && error.code === "conflict") {
+      action = request.action;
+      actedAt = now();
+    }
+    request.reject(
+      dataError(String(error.code || "unavailable"), String(error.message || "The saved data is not available now."), error.current)
+    );
+  }
+  var DATA_NAME = ${PAGE_DATA_NAME};
+  var DATA_NAME_RULE = "A name has 1 to 128 characters: letters, digits and . _ : - after a first letter or digit.";
+  var DATA_REVISION_RULE = "A revision is the number that a read or a write of the value gave.";
+  function isDataName(name) {
+    return typeof name === "string" && DATA_NAME.test(name);
+  }
+  var pageData = Object.freeze({
+    list: function () {
+      return requestData(false, function (id) {
+        return { secret: secret, type: "listData", id: id };
+      });
+    },
+    get: function (name) {
+      if (!isDataName(name)) return refuseData("invalid", DATA_NAME_RULE);
+      return requestData(false, function (id) {
+        return { secret: secret, type: "getData", id: id, name: name };
+      });
+    },
+    set: function (name, value, revision) {
+      if (!isDataName(name)) return refuseData("invalid", DATA_NAME_RULE);
+      if (revision === undefined) revision = null;
+      if (revision !== null && !isCount(revision)) return refuseData("invalid", DATA_REVISION_RULE);
+      var json;
+      try {
+        json = stringify(value);
+      } catch (error) {}
+      if (typeof json !== "string") return refuseData("invalid", "A saved value must be JSON.");
+      if (json.length > ${PAGE_DATA_VALUE_MAX_CHARACTERS})
+        return refuseData("too_large", "A saved value can have at most ${PAGE_DATA_VALUE_MAX_CHARACTERS >> 20} MiB.");
+      return requestData(true, function (id) {
+        return { secret: secret, type: "setData", id: id, name: name, json: json, revision: revision };
+      });
+    },
+    delete: function (name, revision) {
+      if (!isDataName(name)) return refuseData("invalid", DATA_NAME_RULE);
+      if (!isCount(revision)) return refuseData("invalid", DATA_REVISION_RULE);
+      return requestData(true, function (id) {
+        return { secret: secret, type: "deleteData", id: id, name: name, revision: revision };
+      });
+    }
+  });
   Object.defineProperty(window, "onyx", {
     value: Object.freeze({
       get theme() {
@@ -1663,7 +1786,9 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       },
       applyChartTheme: applyChartTheme,
       sendPrompt: sendPrompt,
-      openLink: openLink
+      openLink: openLink,
+      // Only a hosted page has saved data.
+      data: init.page ? pageData : undefined
     })
   });
   // The plain globals, for compatibility with Claude models.

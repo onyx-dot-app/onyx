@@ -134,6 +134,10 @@ test("a prompt needs a user action: events that a script makes do not count", ()
   );
 });
 
+test("a visual has no saved data", () => {
+  expect((onyx() as unknown as { data: unknown }).data).toBeUndefined();
+});
+
 test("a web link asks the chat to open it, and the frame stays", () => {
   document.body.innerHTML =
     '<a id="web" href="https://example.com/docs">Docs</a>' +
