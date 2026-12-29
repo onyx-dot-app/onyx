@@ -162,7 +162,8 @@ export function rehypeChangeMarks({ marks, labels }: ChangeMarksOptions) {
     }
 
     // An added element takes the place of the one before it in the rules
-    // `> :first-child`, `h2 + *` and `> :last-child`.
+    // `> :first-child`, `h2 + *` and `> :last-child`. Important, as the
+    // unlayered `.document-text` margins beat a plain utility.
     const elements = elementsOf(tree);
     let before: Element | undefined;
     for (const [index, node] of elements.entries()) {
@@ -173,10 +174,10 @@ export function rehypeChangeMarks({ marks, labels }: ChangeMarksOptions) {
         added.has(previous) &&
         (!before || RESETS_NEXT_MARGIN.has(before.tagName))
       )
-        addClasses(node, ["mt-0"]);
+        addClasses(node, ["mt-0!"]);
       before = node;
     }
     const last = elements.at(-1);
-    if (last && added.has(last) && before) addClasses(before, ["mb-0"]);
+    if (last && added.has(last) && before) addClasses(before, ["mb-0!"]);
   };
 }

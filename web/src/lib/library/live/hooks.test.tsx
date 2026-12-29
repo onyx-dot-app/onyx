@@ -108,6 +108,16 @@ describe("useLibraryFeed", () => {
     expect(result.current.skipped).toBe(1);
   });
 
+  it("polls every second with SWR's own deduping window", async () => {
+    const requested = mockFetchByPath(() => ({ body: feedAnswer([]) }));
+    renderHook(() => useLibraryFeed(LIVE_FILE_ID, 3), {
+      swrConfig: { fallback: settingsFallback(), dedupingInterval: 2_000 },
+    });
+    await advance(0);
+    await advance(4 * FEED_POLL_INTERVAL_MS);
+    expect(requested).toHaveLength(5);
+  });
+
   it("polls less often after two minutes with no version and no input", async () => {
     const requested = mockFetchByPath(() => ({ body: feedAnswer([]) }));
     renderFeed();
@@ -238,9 +248,9 @@ function mockServer({ feed, record }: ServerOptions): string[] {
  * key, and the versions list is open. `requested` is the `?version` of the
  * URL.
  */
-function renderLive(file: LibraryFileView, requested: number | null) {
+function renderLive(file: LibraryFileView, initial: number | null) {
   return renderHook(
-    () => {
+    ({ requested }) => {
       const { mutate } = useSWRConfig();
       const cached = useSWR<LibraryFileView>(FILE_KEY, null).data;
       const current = cached ?? file;
@@ -251,7 +261,10 @@ function renderLive(file: LibraryFileView, requested: number | null) {
         mutate,
       };
     },
-    { swrConfig: { fallback: settingsFallback() } }
+    {
+      initialProps: { requested: initial },
+      swrConfig: { fallback: settingsFallback() },
+    }
   );
 }
 
@@ -364,6 +377,22 @@ describe("useLibraryLiveFile", () => {
     expect(requested).not.toContain(feedKey(4));
   });
 
+  it("gives no event to a person who opens the earlier version later", async () => {
+    mockServer({
+      feed: { 3: feedAnswer([feedEntry(4)]) },
+      record: () => fileAt(4),
+    });
+    const { result, rerender } = renderLive(LIVE_FILE, null);
+    await waitFor(() =>
+      expect(result.current.live.event?.entry.version).toBe(4)
+    );
+
+    rerender({ requested: 3 });
+    expect(result.current.live.event).toBeNull();
+    rerender({ requested: 4 });
+    expect(result.current.live.event?.entry.version).toBe(4);
+  });
+
   it("reads the file record when the newest version went away", async () => {
     const requested = mockServer({
       feed: { 3: { newest_version: 2, skipped: 0, entries: [] } },
@@ -472,7 +501,7 @@ describe("useLibraryLiveFile and the file record", () => {
       expect(requested.filter(recordsView)).toEqual([]);
     });
 
-    it("stops the feed when the file is deleted", async () => {
+    it("stops the feed and the record reads when the file is deleted", async () => {
       let deleted = false;
       const gone = { body: { detail: "Not found" }, status: 404 };
       const requested = mockFetchByPath((path) => {
@@ -487,16 +516,14 @@ describe("useLibraryLiveFile and the file record", () => {
       deleted = true;
       await advance(FILE_RECORD_REFRESH_MS);
       await advance(FEED_POLL_INTERVAL_MS);
-      const polls = requested.filter((path) => path === feedKey(3)).length;
-      await advance(10 * FEED_POLL_INTERVAL_MS);
-      expect(requested.filter((path) => path === feedKey(3))).toHaveLength(
-        polls
-      );
+      const requests = requested.length;
+      await advance(3 * FILE_RECORD_REFRESH_MS);
+      expect(requested).toHaveLength(requests);
     });
 
-    it("keeps the newer record when an older read ends last", async () => {
-      let records = 0;
-      let releaseOlder: () => void = () => {};
+    /** The file route: each read waits until the test answers it. */
+    function mockHeldRecord() {
+      const reads: ((record: LibraryFileView) => Promise<void>)[] = [];
       const json = (body: unknown) =>
         new Response(JSON.stringify(body), {
           status: 200,
@@ -507,26 +534,50 @@ describe("useLibraryLiveFile and the file record", () => {
         if (path === feedKey(3)) return json(feedAnswer([]));
         if (path !== FILE_KEY)
           throw new TypeError(`Unexpected request in test: ${path}`);
-        records += 1;
-        if (records === 2)
-          return new Promise<Response>((resolve) => {
-            releaseOlder = () =>
-              resolve(json({ ...LIVE_FILE, name: "Old name.md" }));
-          });
-        return json(
-          records === 1 ? LIVE_FILE : { ...LIVE_FILE, name: "New name.md" }
-        );
+        return new Promise<Response>((resolve) => {
+          reads.push((record) =>
+            act(async () => {
+              resolve(json(record));
+              await jest.advanceTimersByTimeAsync(0);
+            })
+          );
+        });
       });
+      return reads;
+    }
+
+    it("writes the answer of a read that takes longer than the interval", async () => {
+      const reads = mockHeldRecord();
       const { result } = renderFollowed();
       await advance(0);
+      await reads[0]!(LIVE_FILE);
 
-      // The first timer read does not answer before the second one.
       await advance(FILE_RECORD_REFRESH_MS);
-      await advance(FILE_RECORD_REFRESH_MS);
+      await advance(2 * FILE_RECORD_REFRESH_MS);
+      expect(reads).toHaveLength(2);
+      await reads[1]!({ ...LIVE_FILE, name: "New name.md" });
       expect(result.current.record.data?.name).toBe("New name.md");
+      await advance(FILE_RECORD_REFRESH_MS);
+      expect(reads).toHaveLength(3);
+    });
 
-      await act(async () => releaseOlder());
+    it("does not replace a newer answer of the page's own read", async () => {
+      const reads = mockHeldRecord();
+      const { result } = renderFollowed();
+      await advance(0);
+      await reads[0]!(LIVE_FILE);
+
+      await advance(FILE_RECORD_REFRESH_MS);
+      // A rename reads the record through SWR while the timer's read waits.
+      act(() => void result.current.record.refresh());
+      await advance(0);
+      const renamed = { ...LIVE_FILE, name: "New name.md" };
+      await reads[2]!(renamed);
+      await reads[1]!({ ...LIVE_FILE, name: "Old name.md" });
       expect(result.current.record.data?.name).toBe("New name.md");
+      // It reads once more, as its answer can also be the newer one.
+      await reads[3]!(renamed);
+      expect(reads).toHaveLength(4);
     });
 
     it("keeps the record on a server error", async () => {

@@ -14,6 +14,7 @@ import { resolveFilePreviewFormat } from "@/lib/filePreview/format";
 import {
   feedPollIntervalMs,
   FILE_RECORD_REFRESH_MS,
+  FEED_POLL_INTERVAL_MS,
   isFeedStopError,
   liveEventOf,
   type LibraryLiveEvent,
@@ -47,6 +48,8 @@ export interface LibraryFeed {
   entries: LibraryFeedEntryView[];
   /** Versions after `after` that `entries` leaves out. */
   skipped: number;
+  /** The file is gone, and the poll waits for the person to return. */
+  stopped: boolean;
 }
 
 const ACTIVITY_EVENTS = ["pointerdown", "keydown", "wheel", "focus"] as const;
@@ -117,6 +120,8 @@ export function useLibraryFeed(
     {
       refreshInterval: () =>
         feedPollIntervalMs(Date.now() - lastActive.current),
+      // SWR's default of 2 s would answer every other poll from the last one.
+      dedupingInterval: FEED_POLL_INTERVAL_MS / 2,
       onErrorRetry: retryFeed,
       onError: (error) => {
         if (!isFeedStopError(error) || fileId === null) return;
@@ -129,6 +134,7 @@ export function useLibraryFeed(
     newestVersion: data?.newest_version ?? null,
     entries: data?.entries ?? NO_ENTRIES,
     skipped: data?.skipped ?? 0,
+    stopped,
   };
 }
 
@@ -140,6 +146,12 @@ interface Baseline {
   version: number;
   /** False on a version that was not the newest when the person opened it. */
   follows: boolean;
+}
+
+interface Arrival {
+  event: LibraryLiveEvent;
+  /** The `Baseline.place` that the person was on. */
+  place: string;
 }
 
 export interface LibraryLiveFile {
@@ -165,8 +177,8 @@ export function useLibraryLiveFile(
   file: LibraryFileView | undefined,
   requestedVersion: number | null
 ): LibraryLiveFile {
-  const { mutate } = useSWRConfig();
-  const [event, setEvent] = useState<LibraryLiveEvent | null>(null);
+  const { cache, mutate } = useSWRConfig();
+  const [arrival, setArrival] = useState<Arrival | null>(null);
   const [baseline, setBaseline] = useState<Baseline | null>(null);
 
   const place = file ? `${file.id}:${requestedVersion ?? "newest"}` : null;
@@ -191,35 +203,40 @@ export function useLibraryLiveFile(
     follows ? baseline.version : null
   );
 
-  // Reads overlap (the timer and the feed); only the latest one writes, so
-  // an older answer cannot replace a newer record.
-  const latestRead = useRef(0);
+  // One read at a time, so each answer is written, however slow. A call
+  // during a read asks for one more after it.
+  const reading = useRef(false);
+  const readAgain = useRef(false);
   const readFileRecord = useCallback(
     async (fileId: string) => {
-      const read = ++latestRead.current;
-      try {
-        const fresh = await errorHandlingFetcher<LibraryFileView>(
-          SWR_KEYS.libraryFile(fileId)
-        );
-        if (read !== latestRead.current) return;
-        await mutate(SWR_KEYS.libraryFile(fileId), fresh, {
-          revalidate: false,
-        });
-      } catch (error) {
-        // The page's own read shows a file that is gone or hidden. Another
-        // failure keeps the page as it is.
-        if (read === latestRead.current && isLibraryItemGone(error))
-          void mutate(SWR_KEYS.libraryFile(fileId));
+      readAgain.current = true;
+      if (reading.current) return;
+      reading.current = true;
+      const key = SWR_KEYS.libraryFile(fileId);
+      while (readAgain.current) {
+        readAgain.current = false;
+        const before = cache.get(key)?.data;
+        try {
+          const fresh = await errorHandlingFetcher<LibraryFileView>(key);
+          // SWR wrote another answer first, which can be newer than this one.
+          if (cache.get(key)?.data !== before) readAgain.current = true;
+          else await mutate(key, fresh, { revalidate: false });
+        } catch (error) {
+          // The page's own read shows a file that is gone or hidden. Another
+          // failure keeps the page as it is.
+          if (isLibraryItemGone(error)) void mutate(key);
+        }
       }
+      reading.current = false;
     },
-    [mutate]
+    [cache, mutate]
   );
 
-  const followedId = follows ? baseline.fileId : null;
+  const followedId = follows && !feed.stopped ? baseline.fileId : null;
   useEffect(() => {
     if (followedId === null) return;
     const timer = window.setInterval(() => {
-      if (!document.hidden) void readFileRecord(followedId);
+      if (!document.hidden && !reading.current) void readFileRecord(followedId);
     }, FILE_RECORD_REFRESH_MS);
     return () => window.clearInterval(timer);
   }, [followedId, readFileRecord]);
@@ -246,7 +263,7 @@ export function useLibraryLiveFile(
     if (arrived) {
       if (previewName !== null)
         prefetchChatFilePreview(arrived.entry.file_id, previewName);
-      setEvent(arrived);
+      setArrival({ event: arrived, place: baseline.place });
       setBaseline({ ...baseline, version: arrived.entry.version });
     } else if (
       newestVersion !== null &&
@@ -270,8 +287,13 @@ export function useLibraryLiveFile(
     mutate,
   ]);
 
-  const dismiss = useCallback(() => setEvent(null), []);
-  return { event, dismiss };
+  const dismiss = useCallback(() => setArrival(null), []);
+  // The person who opens the earlier version later did not stay on it.
+  const openedEarlier =
+    arrival !== null &&
+    arrival.place !== place &&
+    arrival.event.seenFrom === requestedVersion;
+  return { event: openedEarlier ? null : (arrival?.event ?? null), dismiss };
 }
 
 /**

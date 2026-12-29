@@ -244,14 +244,14 @@ describe("rehypeChangeMarks", () => {
         const removed = renderMarked({ lines: [], removedBefore: [5] }, text);
         expect(
           removed.querySelector(`[${CHANGE_ATTRIBUTE}="removed"] + p`)
-        ).toHaveClass("mt-0");
+        ).toHaveClass("mt-0!");
 
         const labelled = renderMarked(
           { lines: [changed(5)], removedBefore: [] },
           text
         );
         expect(labelled.querySelector(`p[${CHANGE_ATTRIBUTE}]`)).toHaveClass(
-          "mt-0"
+          "mt-0!"
         );
       }
     );
@@ -262,24 +262,24 @@ describe("rehypeChangeMarks", () => {
         "One\n\nTwo\n"
       );
       expect(outline(root)).toEqual(["p", "removed", "sr:Changed", "p"]);
-      expect(root.children[3]).not.toHaveClass("mt-0");
+      expect(root.children[3]).not.toHaveClass("mt-0!");
     });
 
     it("gives the first block its zero top margin after an added element", () => {
       const marker = renderMarked({ lines: [], removedBefore: [1] });
-      expect(block(marker, "h1")).toHaveClass("mt-0");
+      expect(block(marker, "h1")).toHaveClass("mt-0!");
       const label = renderMarked({ lines: [changed(1)], removedBefore: [] });
-      expect(block(label, "h1")).toHaveClass("mt-0");
+      expect(block(label, "h1")).toHaveClass("mt-0!");
     });
 
     it("gives the last block its zero bottom margin before a marker", () => {
       const root = renderMarked({ lines: [], removedBefore: [22] });
-      expect(root.children[root.children.length - 2]).toHaveClass("mb-0");
+      expect(root.children[root.children.length - 2]).toHaveClass("mb-0!");
     });
 
     it("adds no margin class with no added element", () => {
       const root = renderMarked({ lines: [], removedBefore: [] });
-      expect(root.querySelector(".mt-0, .mb-0")).toBeNull();
+      expect(root.querySelector("[class*=mt-0], [class*=mb-0]")).toBeNull();
     });
   });
 
