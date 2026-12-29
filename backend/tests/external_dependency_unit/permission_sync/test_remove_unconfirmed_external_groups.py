@@ -2,6 +2,8 @@
 the memberships that it did confirm: one cc-pair can hold millions of them."""
 
 from collections.abc import Generator
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from typing import Any
 from uuid import uuid4
 
@@ -16,7 +18,9 @@ from ee.onyx.db.external_perm import (
     upsert_external_groups,
 )
 from onyx.configs.constants import DocumentSource
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import ConnectorCredentialPair, User, User__ExternalUserGroupId
+from tests.external_dependency_unit.conftest import wait_for_lock_waiter
 from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair,
     make_cc_pair,
@@ -136,12 +140,12 @@ def test_does_not_read_confirmed_memberships(
         ExternalUserGroup(id=f"group-{i}", user_emails=emails)
         for i in range(_CONFIRMED_ROWS // len(emails))
     ]
-    deletes: list[tuple[str, Any]] = []
+    statements: list[tuple[str, Any]] = []
 
     def capture(*args: Any) -> None:
         _, _, statement, parameters, _, _ = args
-        if statement.startswith("DELETE FROM user__external_user_group_id"):
-            deletes.append((statement, parameters))
+        if "FROM user__external_user_group_id" in statement:
+            statements.append((statement, parameters))
 
     engine = db_session.get_bind()
     with running_group_sync_attempt(db_session, cc_pair.id) as attempt_id:
@@ -152,11 +156,11 @@ def test_does_not_read_confirmed_memberships(
         finally:
             event.remove(engine, "before_cursor_execute", capture)
 
-        assert deletes
+        assert statements
         assert len(_member_emails(db_session, cc_pair.id)) == _CONFIRMED_ROWS
         # The test table is small enough for a sequential scan to be cheapest.
         db_session.execute(text("SET LOCAL enable_seqscan = off"))
-        for statement, parameters in deletes:
+        for statement, parameters in statements:
             plan = (
                 db_session.connection()
                 .exec_driver_sql(
@@ -167,3 +171,46 @@ def test_does_not_read_confirmed_memberships(
             )
             assert _rows_read(plan) == 0, plan
         db_session.rollback()
+
+
+def test_deletes_a_membership_that_another_transaction_rewrites(
+    db_session: Session,
+    cc_pair: ConnectorCredentialPair,
+    emails: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An email merge rewrites the memberships of a user (see
+    reconcile_user_email__no_commit), which gives the row a new ctid."""
+    monkeypatch.setattr(external_perm, "_DELETE_BATCH_SIZE", 2)
+    cc_pair_id = cc_pair.id
+    with running_group_sync_attempt(db_session, cc_pair_id) as attempt_id:
+        upsert_external_groups(
+            db_session,
+            cc_pair_id,
+            [ExternalUserGroup(id="group", user_emails=emails)],
+            SOURCE,
+            attempt_id,
+        )
+
+    def clean_up(attempt_id: int) -> None:
+        with get_session_with_current_tenant() as session:
+            remove_unconfirmed_external_groups(session, cc_pair_id, attempt_id)
+
+    with (
+        running_group_sync_attempt(db_session, cc_pair_id) as attempt_id,
+        get_session_with_current_tenant() as merge_session,
+        ThreadPoolExecutor(max_workers=1) as executor,
+    ):
+        merge_session.execute(
+            update(User__ExternalUserGroupId)
+            .where(User__ExternalUserGroupId.cc_pair_id == cc_pair_id)
+            .values(last_seen_attempt_id=User__ExternalUserGroupId.last_seen_attempt_id)
+        )
+        cleanup = executor.submit(copy_context().run, clean_up, attempt_id)
+        try:
+            wait_for_lock_waiter(merge_session)
+        finally:
+            merge_session.commit()
+        cleanup.result(timeout=30)
+
+    assert _member_emails(db_session, cc_pair_id) == []

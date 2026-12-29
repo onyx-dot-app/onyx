@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import (
     ColumnElement,
     any_,
+    cast,
     delete,
     func,
     literal_column,
@@ -13,8 +14,10 @@ from sqlalchemy import (
     select,
     union,
 )
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
+from sqlalchemy.types import UserDefinedType
 
 from onyx.access.utils import build_ext_group_name_for_onyx, resolve_email_aliases
 from onyx.configs.constants import DocumentSource
@@ -248,32 +251,43 @@ def _unconfirmed(
     )
 
 
+class _TID(UserDefinedType[str]):
+    """The type of ctid, the physical address of a row version."""
+
+    cache_ok = True
+
+    def get_col_spec(self, **kw: Any) -> str:  # noqa: ARG002
+        return "tid"
+
+
 def _delete_user_group_batch__no_commit(
     db_session: Session,
     cc_pair_id: int,
     condition: ColumnElement[bool],
 ) -> int:
     """Deletes up to _DELETE_BATCH_SIZE of the cc-pair's rows that match the
-    condition, and returns how many. ARRAY(...) makes Postgres find the batch
-    one time. With IN (...), a plan from statistics older than the sync's own
-    writes can find it again for each row of the cc-pair."""
-    ctid: ColumnElement[Any] = literal_column("ctid")
-    batch = (
+    condition, and returns how many.
+
+    The select and the delete are two statements for two reasons. A delete with
+    the select as a subquery can run it again for each row of the cc-pair, when
+    the table statistics are older than the sync's own writes. And the row
+    locks keep each ctid valid until the delete: a row that a concurrent email
+    merge rewrites is read again, not skipped."""
+    ctid = literal_column("ctid", _TID)
+    batch = db_session.scalars(
         select(ctid)
         .select_from(User__ExternalUserGroupId)
         .where(User__ExternalUserGroupId.cc_pair_id == cc_pair_id, condition)
         .limit(_DELETE_BATCH_SIZE)
-        .correlate(None)
-        .scalar_subquery()
-    )
-    return len(
-        db_session.scalars(
+        .with_for_update()
+    ).all()
+    if batch:
+        db_session.execute(
             delete(User__ExternalUserGroupId)
-            .where(ctid == any_(func.array(batch)))
-            .returning(User__ExternalUserGroupId.user_id)
+            .where(ctid == any_(cast(batch, ARRAY(_TID))))
             .execution_options(synchronize_session=False)
-        ).all()
-    )
+        )
+    return len(batch)
 
 
 def remove_unconfirmed_external_groups(

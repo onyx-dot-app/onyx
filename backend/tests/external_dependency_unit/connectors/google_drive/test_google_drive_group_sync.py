@@ -657,22 +657,16 @@ def test_cleanup_deletes_in_batches_and_never_touches_the_whole_cc_pair(
     group0_id = build_ext_group_name_for_onyx("group0", DocumentSource.GOOGLE_DRIVE)
     assert _memberships(db_session, cc_pair.id) == {(kept.id, group0_id)}
 
-    membership_writes = [
-        s
-        for s in statements
-        if s.startswith(
-            (
-                "UPDATE user__external_user_group_id",
-                "DELETE FROM user__external_user_group_id",
-            )
-        )
-    ]
-    assert not [s for s in membership_writes if s.startswith("UPDATE")]
-    deletes = [s for s in membership_writes if s.startswith("DELETE")]
+    table = "user__external_user_group_id"
+    assert not [s for s in statements if s.startswith(f"UPDATE {table}")]
+    batches = [s for s in statements if s.startswith(f"SELECT ctid FROM {table}")]
     # One that finds no row without an attempt. Then 4 rows in batches of 2:
     # two full batches, and one that finds nothing.
-    assert len(deletes) == 4
-    assert all("LIMIT" in s for s in deletes)
+    assert len(batches) == 4
+    assert all("LIMIT" in s for s in batches)
+    deletes = [s for s in statements if s.startswith(f"DELETE FROM {table}")]
+    assert len(deletes) == 2
+    assert all("WHERE ctid = ANY" in s for s in deletes)
 
 
 def test_source_crawl_starts_outside_a_transaction(db_session: Session) -> None:
