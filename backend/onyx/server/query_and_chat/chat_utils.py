@@ -1,4 +1,3 @@
-import csv
 import io
 import re
 from typing import IO, Any
@@ -18,6 +17,7 @@ from onyx.file_processing.file_types import (
 )
 from onyx.file_processing.zip_limits import ZipSizeLimitError
 from onyx.file_store.models import ChatFileType
+from onyx.utils.csv_utils import csv_reader
 
 # Per-sheet cap on CSV text returned for in-chat spreadsheet previews. Sheets are
 # truncated (at a row boundary) beyond this to keep preview payloads bounded.
@@ -25,6 +25,10 @@ MAX_PREVIEW_CHARS_PER_SHEET = 500_000
 # Cap on the CSV text of all sheets of one preview, so a workbook of many large
 # sheets also gets a bounded payload.
 MAX_PREVIEW_CHARS_TOTAL = 2_000_000
+# Caps on the grid of one sheet: empty rows and cells take few characters, but
+# the browser draws each one.
+MAX_PREVIEW_ROWS_PER_SHEET = 10_000
+MAX_PREVIEW_CELLS_PER_SHEET = 100_000
 # The form of the parsed preview, in its ETag and in the URL that the web app
 # asks for (web/src/lib/chat/svc.ts). Change both when the JSON changes: a
 # browser keeps an immutable response for its URL.
@@ -63,21 +67,36 @@ def is_spreadsheet_mime_type(mime_type: str | None) -> bool:
     )
 
 
-def _truncate_csv_at_row_boundary(csv_text: str, max_chars: int) -> str:
-    """Cut CSV text to at most max_chars, ending on a row boundary. Single
-    forward pass tracking quote parity: a newline only counts as a row boundary
+def _preview_row_limit(csv_text: str) -> int:
+    """The most rows of a sheet that a preview shows, by its column count."""
+    columns = len(next(csv_reader(io.StringIO(csv_text)), []))
+    return min(
+        MAX_PREVIEW_ROWS_PER_SHEET,
+        max(1, MAX_PREVIEW_CELLS_PER_SHEET // max(1, columns)),
+    )
+
+
+def _truncate_csv_at_row_boundary(csv_text: str, max_chars: int, max_rows: int) -> str:
+    """Cut CSV text to at most max_chars and max_rows, ending on a row boundary.
+    Single forward pass tracking quote parity: a newline only counts as a row boundary
     when it falls outside a quoted field. If no complete row fits within the
     cap, return an empty string rather than emitting malformed CSV."""
-    if len(csv_text) <= max_chars:
+    if len(csv_text) <= max_chars and csv_text.count("\n") < max_rows:
         return csv_text
-    last_boundary = 0
+    last_boundary = rows = 0
     in_quotes = False
-    for i in range(max_chars):
+    for i in range(min(max_chars, len(csv_text))):
         char = csv_text[i]
         if char == '"':
             in_quotes = not in_quotes
         elif char == "\n" and not in_quotes:
             last_boundary = i
+            rows += 1
+            if rows == max_rows:
+                break
+    else:
+        if len(csv_text) <= max_chars:
+            return csv_text
     return csv_text[:last_boundary]
 
 
@@ -98,7 +117,8 @@ def parse_spreadsheet_for_preview(
 ) -> SpreadsheetPreview:
     """Convert a stored xlsx file into per-sheet CSV text suitable for rendering
     a preview table in the frontend. Sheets larger than
-    MAX_PREVIEW_CHARS_PER_SHEET are truncated at a row boundary. Each sheet
+    MAX_PREVIEW_CHARS_PER_SHEET, or with more rows or cells than the grid
+    caps, are truncated at a row boundary. Each sheet
     uses the text it keeps of MAX_PREVIEW_CHARS_TOTAL, with its formulas.
     Once the sheets reach that total, the sheet that crosses it is truncated
     the same way, later sheets are left out, and the last sheet shown is
@@ -122,14 +142,17 @@ def parse_spreadsheet_for_preview(
         truncated = csv_text.endswith(XLSX_TRUNCATION_MARKER)
         if truncated:
             csv_text = csv_text.removesuffix(XLSX_TRUNCATION_MARKER).rstrip("\n")
-        # The total budget, not the sheet cap, cuts this sheet
-        budget_cut = len(csv_text) > budget and budget <= MAX_PREVIEW_CHARS_PER_SHEET
-        limit = min(MAX_PREVIEW_CHARS_PER_SHEET, budget)
-        if len(csv_text) > limit:
-            csv_text = _truncate_csv_at_row_boundary(csv_text, limit)
-            truncated = True
+        max_rows = _preview_row_limit(csv_text)
+        shown = _truncate_csv_at_row_boundary(
+            csv_text, MAX_PREVIEW_CHARS_PER_SHEET, max_rows
+        )
+        budget_cut = len(shown) > budget
+        if budget_cut:
+            shown = _truncate_csv_at_row_boundary(shown, budget, max_rows)
+        truncated = truncated or len(shown) < len(csv_text)
+        csv_text = shown
         if truncated:
-            rows = sum(1 for _ in csv.reader(io.StringIO(csv_text)))
+            rows = sum(1 for _ in csv_reader(io.StringIO(csv_text)))
             formulas = _formulas_in_rows(formulas, rows)
         budget -= len(csv_text)
         kept_formulas: dict[str, str] = {}

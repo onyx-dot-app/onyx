@@ -1,26 +1,20 @@
+import time
 from collections.abc import Callable, Iterator
-from unittest.mock import patch
 from uuid import UUID
 
 import pytest
 from sqlalchemy import delete, select, update
 
-from onyx.background.celery.tasks.chat_artifact_indexing.tasks import (
-    process_single_chat_artifact,
-)
 from onyx.db.chat import delete_chat_artifact_files, save_chat_artifact
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ChatArtifactIndexStatus
 from onyx.db.file_record import get_filerecord_by_file_id_optional
-from onyx.db.library_files import save_chat_file_to_library
 from onyx.db.models import ChatArtifact, LibraryFolder
 from onyx.db.search_settings import get_current_search_settings
-from onyx.db.users import fetch_user_by_id
 from onyx.document_index.factory import build_opensearch_document_index
 from onyx.file_store.file_store import get_default_file_store
 from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
 from onyx.tools.tool_implementations.sandbox.models import ArtifactAtPath
-from shared_configs.contextvars import get_current_tenant_id
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.chat import ChatSessionManager
@@ -28,6 +22,7 @@ from tests.integration.common_utils.reset import reset_all
 from tests.integration.common_utils.test_models import DATestLLMProvider, DATestUser
 
 MESSAGE = "Hi"
+INDEX_TIMEOUT_SECONDS = 120
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -335,6 +330,21 @@ def test_soft_vs_hard_delete_edge_cases(
     ), "Multi-message chat session should be confirmed as hard deleted"
 
 
+def _wait_until_indexed(artifact_id: UUID) -> None:
+    """Wait for the worker to run the indexing task of the save."""
+    deadline = time.monotonic() + INDEX_TIMEOUT_SECONDS
+    status: ChatArtifactIndexStatus | None = None
+    while time.monotonic() < deadline:
+        with get_session_with_current_tenant() as db_session:
+            status = db_session.scalar(
+                select(ChatArtifact.index_status).where(ChatArtifact.id == artifact_id)
+            )
+        if status == ChatArtifactIndexStatus.INDEXED:
+            return
+        time.sleep(1)  # test-flakes: allow polls the indexing worker
+    raise TimeoutError(f"File {artifact_id} is {status}, not indexed")
+
+
 def _publish_and_index(
     chat_session_id: UUID, path: str, owner: DATestUser
 ) -> tuple[UUID, str]:
@@ -351,18 +361,12 @@ def _publish_and_index(
     )
     if published.artifact_id is None:
         raise RuntimeError("save_chat_artifact always sets the artifact")
-    # The task runs below, not in the worker at the same time.
-    with (
-        patch("onyx.db.library_files.send_chat_artifact_index_tasks"),
-        get_session_with_current_tenant() as db_session,
-    ):
-        user = fetch_user_by_id(db_session, UUID(owner.id))
-        assert user is not None
-        assert save_chat_file_to_library(db_session, user, published.artifact_id, None)
-    process_single_chat_artifact.run(
-        artifact_id=str(published.artifact_id),  # ty: ignore[invalid-argument-type]
-        tenant_id=get_current_tenant_id(),  # ty: ignore[invalid-argument-type]
+    response = client.post(
+        f"{API_SERVER_URL}/library/files/{published.artifact_id}/save",
+        headers=owner.headers,
     )
+    response.raise_for_status()
+    _wait_until_indexed(published.artifact_id)
     # The check refreshes the index: a delete by query cannot see a write
     # that is not refreshed yet.
     assert _indexed([str(published.artifact_id)]) == {str(published.artifact_id)}

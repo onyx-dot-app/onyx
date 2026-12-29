@@ -652,9 +652,6 @@ def _sheet_to_csv(
     max_rows = (
         sys.maxsize if collapse_empty else MAX_XLSX_CELLS_PER_SHEET // len(keep_cols)
     )
-    last_row = non_empty_rows[-1][0] if non_empty_rows else -1
-    if not truncated and min_rows - 1 > last_row:
-        non_empty_rows.append((min_rows - 1, []))
     for row_idx, cells in non_empty_rows:
         if row_idx >= max_rows:
             truncated = True
@@ -668,6 +665,9 @@ def _sheet_to_csv(
             out_row[output_col[c]] = text
         writer.writerow(out_row)
         last_idx = row_idx
+    truncated = truncated or min_rows > max_rows
+    for _ in range(min(min_rows, max_rows) - last_idx - 1):
+        writer.writerow(blank_row)
 
     if truncated:
         writer.writerow([XLSX_TRUNCATION_MARKER])

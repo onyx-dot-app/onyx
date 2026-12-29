@@ -2,6 +2,7 @@
 
 import copy
 import io
+import struct
 import zipfile
 from collections.abc import Callable
 from typing import Any
@@ -9,6 +10,7 @@ from typing import Any
 import pytest
 from PIL import Image
 from pptx import Presentation
+from pptx.chart.chart import Chart
 from pptx.chart.data import CategoryChartData
 from pptx.dml.color import RGBColor
 from pptx.enum.chart import XL_CHART_TYPE
@@ -168,6 +170,83 @@ def test_chart_data(chart_type: XL_CHART_TYPE, kind: str, stacked: bool) -> None
     assert (chart.title, chart.legend) == ("Headcount", True)
 
 
+def _add_chart(slide: Slide, chart_type: XL_CHART_TYPE) -> Chart:
+    data = CategoryChartData()
+    data.categories = ["Search", "Craft"]
+    data.add_series("Engineers", (6, 7))
+    frame = slide.shapes.add_chart(
+        chart_type, Inches(1), Inches(1), Inches(4), Inches(3), data
+    )
+    return frame.chart
+
+
+def test_the_declared_number_of_chart_points_is_bounded() -> None:
+    def build(slide: Slide) -> None:
+        chart = _add_chart(slide, XL_CHART_TYPE.LINE)
+        for count in chart._chartSpace.iterfind(f".//{qn('c:ptCount')}"):
+            count.set("val", "4000000000")
+
+    (slide,) = _parse(build).slides
+
+    (chart,) = slide.elements
+    assert isinstance(chart, ChartElement)
+    no_points = pptx_slides.MAX_CHART_POINTS - 2
+    assert chart.categories == ["Search", "Craft", *[""] * no_points]
+    (series,) = chart.series
+    assert series.values == [6.0, 7.0, *[None] * no_points]
+
+
+def test_a_chart_that_cannot_be_read_does_not_lose_the_slide() -> None:
+    def build(slide: Slide) -> None:
+        empty = _add_chart(slide, XL_CHART_TYPE.LINE)._chartSpace
+        line = empty.find(f".//{qn('c:lineChart')}")
+        line.getparent().remove(line)
+        area = _add_chart(slide, XL_CHART_TYPE.AREA)._chartSpace
+        area.find(f".//{qn('c:areaChart')}").tag = qn("c:area3DChart")
+        slide.shapes.add_textbox(
+            Inches(1), Inches(1), Inches(1), Inches(1)
+        ).text_frame.text = "kept"
+
+    (slide,) = _parse(build).slides
+
+    assert isinstance(slide.elements[-1], ShapeElement)
+
+
+def test_a_table_is_bounded() -> None:
+    def build(slide: Slide) -> None:
+        tbl = slide.shapes.add_table(
+            1, 1, Inches(1), Inches(1), Inches(4), Inches(1)
+        ).table._tbl
+        for _ in range(pptx_slides.MAX_TABLE_ROWS + 50):
+            tbl.append(copy.deepcopy(tbl.tr_lst[0]))
+
+    (slide,) = _parse(build).slides
+
+    (table,) = slide.elements
+    assert isinstance(table, TableElement)
+    assert len(table.rows) == len(table.row_heights) == pptx_slides.MAX_TABLE_ROWS
+
+
+def test_shapes_of_a_turned_group_turn_around_its_center() -> None:
+    def build(slide: Slide) -> None:
+        group = slide.shapes.add_group_shape()
+        for left in (0, 300):
+            shape = group.shapes.add_shape(
+                MSO_AUTO_SHAPE_TYPE.RECTANGLE, Emu(left), Emu(0), Emu(100), Emu(100)
+            )
+            shape.fill.solid()
+            shape.fill.fore_color.rgb = RGBColor(0xFF, 0x00, 0x00)
+        group.rotation = 90
+
+    (slide,) = _parse(build).slides
+
+    # The group is 400 wide and 100 high, so its center is (200, 50).
+    assert [(e.x, e.y, e.w, e.h, e.rotation) for e in slide.elements] == [
+        (150, -150, 100, 100, 90),
+        (150, 150, 100, 100, 90),
+    ]
+
+
 def test_picture_media_and_hidden_slides() -> None:
     image = io.BytesIO()
     Image.new("RGB", (8, 8), (37, 99, 235)).save(image, format="PNG")
@@ -268,6 +347,28 @@ def test_the_placeholder_lookup_is_linear(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(pptx_slides, "_placeholder_key", counted)
     parse_pptx_deck(io.BytesIO(out.getvalue()))
     assert calls < 500
+
+
+def _with_damaged_member(content: bytes, name: str) -> io.BytesIO:
+    damaged = bytearray(content)
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        start = archive.getinfo(name).header_offset
+    name_size, extra_size = struct.unpack_from("<HH", content, start + 26)
+    data = start + 30 + name_size + extra_size
+    damaged[data : data + 3] = b"\x07\xff\xff"
+    return io.BytesIO(bytes(damaged))
+
+
+def test_damaged_compressed_data() -> None:
+    content = _deck_bytes(lambda _slide: None)
+    with pytest.raises(PptxParseError):
+        parse_pptx_deck(_with_damaged_member(content, "ppt/presentation.xml"))
+
+    media = io.BytesIO()
+    with zipfile.ZipFile(media, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("ppt/media/image1.png", b"image" * 100)
+    damaged = _with_damaged_member(media.getvalue(), "ppt/media/image1.png")
+    assert read_pptx_media(damaged, "image1.png") is None
 
 
 def test_malformed_files() -> None:

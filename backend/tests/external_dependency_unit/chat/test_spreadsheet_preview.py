@@ -204,6 +204,64 @@ def test_empty_cells_between_far_values_do_not_pass_the_cell_limit() -> None:
     assert len(list(csv.reader(io.StringIO(shown.csv)))) == 1
 
 
+def test_a_cut_sheet_with_no_stored_values_keeps_its_formula() -> None:
+    workbook = openpyxl.Workbook()
+    sheet = cast(Worksheet, workbook.active)
+    for row in range(1, 6):
+        sheet[f"A{row}"] = "=1+1"
+    buf = io.BytesIO()
+    workbook.save(buf)
+    buf.seek(0)
+
+    with patch("onyx.file_processing.extract_file_text.MAX_XLSX_CELLS_PER_SHEET", 3):
+        [shown] = parse_spreadsheet_for_preview(buf, "formula.xlsx").sheets
+
+    assert shown.truncated
+    assert shown.formulas == {"A1": "=1+1", "A2": "=1+1", "A3": "=1+1"}
+
+
+@pytest.mark.parametrize(
+    ("far_cell", "most_rows"), [("A400000", 10_000), ("CV5000", 1_000)]
+)
+def test_a_sparse_sheet_has_a_bounded_grid(far_cell: str, most_rows: int) -> None:
+    workbook = openpyxl.Workbook()
+    sheet = cast(Worksheet, workbook.active)
+    sheet["A1"] = "first"
+    sheet[far_cell] = "far"
+    workbook.create_sheet("Next").append(["next"])
+    buf = io.BytesIO()
+    workbook.save(buf)
+    buf.seek(0)
+
+    first, following = parse_spreadsheet_for_preview(buf, "sparse.xlsx").sheets
+
+    assert first.truncated
+    assert len(list(csv.reader(io.StringIO(first.csv)))) == most_rows
+    assert (following.csv, following.truncated) == ("next", False)
+
+
+def test_a_cell_larger_than_the_csv_field_limit_shows() -> None:
+    workbook = openpyxl.Workbook()
+    sheet = cast(Worksheet, workbook.active)
+    sheet.append(["short"])
+    sheet.append(["x" * 200])
+    sheet.append(["y" * 600])
+    buf = io.BytesIO()
+    workbook.save(buf)
+    buf.seek(0)
+    default_limit = csv.field_size_limit(100)
+    try:
+        with patch(
+            "onyx.server.query_and_chat.chat_utils.MAX_PREVIEW_CHARS_PER_SHEET", 500
+        ):
+            [shown] = parse_spreadsheet_for_preview(buf, "long.xlsx").sheets
+    finally:
+        csv.field_size_limit(default_limit)
+
+    assert shown.truncated
+    assert shown.csv == "short\n" + "x" * 200
+
+
 def test_a_cut_sheet_keeps_the_formulas_of_the_rows_that_it_shows() -> None:
     workbook = openpyxl.Workbook()
     sheet = cast(Worksheet, workbook.active)

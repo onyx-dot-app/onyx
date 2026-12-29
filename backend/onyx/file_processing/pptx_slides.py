@@ -2,10 +2,13 @@
 for the browser to draw each slide without a PDF conversion."""
 
 import colorsys
+import math
 import posixpath
 import re
 import zipfile
+import zlib
 from collections.abc import Iterator, Mapping
+from itertools import islice
 from typing import IO, Any, Literal, Protocol, overload
 
 from pptx import Presentation
@@ -32,6 +35,9 @@ MAX_SLIDES = 300
 MAX_SHAPES_PER_SLIDE = 400
 MAX_MEDIA_BYTES = 25 * 1024 * 1024
 MAX_CHART_POINTS = 500
+MAX_CHART_SERIES = 100
+MAX_TABLE_ROWS = 200
+MAX_TABLE_COLUMNS = 100
 
 DEFAULT_FONT_PT = 18.0
 EMU_PER_PT = 12700
@@ -84,6 +90,10 @@ class _Element(Protocol):
     def __len__(self) -> int: ...
 
     def __getitem__(self, index: int) -> "_Element": ...
+
+
+# What a read of a damaged, encrypted or unsupported zip member raises.
+_ZIP_READ_ERRORS = (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError)
 
 
 class PptxParseError(ValueError):
@@ -627,19 +637,50 @@ def _text_frame(
 
 
 class _Transform:
-    """Maps a group's child coordinates to slide coordinates."""
+    """Maps a group's child coordinates to slide coordinates. `rotation` is
+    the turn of the group in degrees, clockwise around `center`, which is in
+    the coordinates of `outer`."""
 
     def __init__(
-        self, sx: float = 1, sy: float = 1, dx: float = 0, dy: float = 0
+        self,
+        sx: float = 1,
+        sy: float = 1,
+        dx: float = 0,
+        dy: float = 0,
+        *,
+        rotation: float = 0,
+        center: tuple[float, float] = (0, 0),
+        outer: "_Transform | None" = None,
     ) -> None:
-        self.sx, self.sy, self.dx, self.dy = sx, sy, dx, dy
+        self._own = (sx, sy, dx, dy)
+        self._own_rotation, self._center, self._outer = rotation, center, outer
+        # The scale and the turn of this group and of the groups around it.
+        self.sx: float = sx * (outer.sx if outer else 1)
+        self.sy: float = sy * (outer.sy if outer else 1)
+        self.rotation: float = rotation + (outer.rotation if outer else 0)
+
+    def _center_of(self, x: float, y: float) -> tuple[float, float]:
+        sx, sy, dx, dy = self._own
+        x, y = x * sx + dx, y * sy + dy
+        if self._own_rotation:
+            cx, cy = self._center
+            angle = math.radians(self._own_rotation)
+            cos, sin = math.cos(angle), math.sin(angle)
+            x, y = (
+                cx + (x - cx) * cos - (y - cy) * sin,
+                cy + (x - cx) * sin + (y - cy) * cos,
+            )
+        return self._outer._center_of(x, y) if self._outer else (x, y)
 
     def box(self, x: int, y: int, w: int, h: int) -> tuple[int, int, int, int]:
+        """The box before its own turn: a box turns around its center."""
+        cx, cy = self._center_of(x + w / 2, y + h / 2)
+        w_out, h_out = w * self.sx, h * self.sy
         return (
-            round(x * self.sx + self.dx),
-            round(y * self.sy + self.dy),
-            round(w * self.sx),
-            round(h * self.sy),
+            round(cx - w_out / 2),
+            round(cy - h_out / 2),
+            round(w_out),
+            round(h_out),
         )
 
     def inner(self, group_el: _Element) -> "_Transform":
@@ -653,13 +694,15 @@ class _Transform:
         cw, ch = int(ch_ext.get("cx", "0")), int(ch_ext.get("cy", "0"))
         sx = int(ext.get("cx", "0")) / cw if cw else 1
         sy = int(ext.get("cy", "0")) / ch if ch else 1
-        ox = int(off.get("x", "0")) - int(ch_off.get("x", "0")) * sx
-        oy = int(off.get("y", "0")) - int(ch_off.get("y", "0")) * sy
+        x, y = int(off.get("x", "0")), int(off.get("y", "0"))
         return _Transform(
-            self.sx * sx,
-            self.sy * sy,
-            self.dx + ox * self.sx,
-            self.dy + oy * self.sy,
+            sx,
+            sy,
+            x - int(ch_off.get("x", "0")) * sx,
+            y - int(ch_off.get("y", "0")) * sy,
+            rotation=int(xfrm.get("rot", "0")) / 60000,
+            center=(x + int(ext.get("cx", "0")) / 2, y + int(ext.get("cy", "0")) / 2),
+            outer=self,
         )
 
 
@@ -731,6 +774,32 @@ def _chart_type_name(chart: Chart) -> str:
     return str(chart.chart_type).split(" ", 1)[0] if chart.chart_type else ""
 
 
+def _cached_points(source: _Element | None) -> list[str | None]:
+    """The first points that a chart stores; None for a point with no value.
+    python-pptx makes as many points as the file declares, which can be any
+    number."""
+    if source is None:
+        return []
+    count_el = source.find(f".//{qn('c:ptCount')}")
+    count = int(count_el.get("val", "0")) if count_el is not None else 0
+    points: list[str | None] = [None] * max(0, min(count, MAX_CHART_POINTS))
+    # The first level of the categories holds their own labels.
+    level = source.find(f".//{qn('c:lvl')}")
+    for point in (source if level is None else level).iterfind(f".//{qn('c:pt')}"):
+        index = int(point.get("idx", "-1"))
+        value = point.find(qn("c:v"))
+        if 0 <= index < len(points) and value is not None:
+            points[index] = value.text
+    return points
+
+
+def _series_values(series_el: _Element) -> list[float | None]:
+    source = series_el.find(qn("c:val"))
+    if source is None:
+        source = series_el.find(qn("c:yVal"))
+    return [float(value) if value else None for value in _cached_points(source)]
+
+
 def _chart(chart: Chart, theme: _Theme, box: _Box) -> ChartElement:
     type_name = _chart_type_name(chart).removeprefix("THREE_D_")
     kind: ChartKind = next(
@@ -742,23 +811,25 @@ def _chart(chart: Chart, theme: _Theme, box: _Box) -> ChartElement:
         "other",
     )
     plot = chart.plots[0] if len(chart.plots) else None
+    first_series = next(iter(plot.series), None) if plot is not None else None
     categories = (
-        [str(c) for c in plot.categories][:MAX_CHART_POINTS] if plot is not None else []
+        [
+            label or ""
+            for label in _cached_points(first_series._element.find(qn("c:cat")))
+        ]
+        if first_series is not None
+        else []
     )
     series: list[ChartSeries] = []
     for each_plot in chart.plots:
-        for s in each_plot.series:
-            values = [
-                None if v is None else float(v)
-                for v in list(s.values)[:MAX_CHART_POINTS]
-            ]
-            series.append(
-                ChartSeries(
-                    name=s.name or "",
-                    values=values,
-                    color=theme.solid_fill(s._element.find(qn("c:spPr"))),
-                )
+        series.extend(
+            ChartSeries(
+                name=s.name or "",
+                values=_series_values(s._element),
+                color=theme.solid_fill(s._element.find(qn("c:spPr"))),
             )
+            for s in islice(each_plot.series, MAX_CHART_SERIES - len(series))
+        )
     title: str | None = None
     if chart.has_title and chart.chart_title.has_text_frame:
         title = chart.chart_title.text_frame.text or None
@@ -796,7 +867,14 @@ class _Walker:
                 return
             try:
                 self._shape(shape, transform, skip_placeholders)
-            except (ValueError, KeyError, AttributeError, TypeError):
+            except (
+                ValueError,
+                LookupError,
+                AttributeError,
+                TypeError,
+                # A chart type that python-pptx does not read.
+                NotImplementedError,
+            ):
                 # One odd shape does not lose the slide.
                 continue
 
@@ -818,7 +896,7 @@ class _Walker:
         if skip_placeholders and _placeholder_type(el) is not None:
             return
         x, y, w, h = self._box(shape, transform)
-        rotation = float(shape.rotation or 0)
+        rotation = (float(shape.rotation or 0) + transform.rotation) % 360
         sp_pr = el.find("p:spPr", _NS)
         if tag == "cxnSp":
             color, width = _shape_line(sp_pr, el, self.theme)
@@ -894,13 +972,14 @@ class _Walker:
         h: int,
         transform: _Transform,
     ) -> TableElement:
-        table = shape.table
+        tbl = shape.table._tbl
+        # `table.rows[i]` finds each row again, so a loop over it is quadratic.
+        shown_rows = tbl.tr_lst[:MAX_TABLE_ROWS]
         styles = _TextStyles([])
         rows: list[list[TableCell]] = []
-        for row in table.rows:
+        for row in shown_rows:
             cells: list[TableCell] = []
-            for cell in row.cells:
-                tc = cell._tc
+            for tc in row.tc_lst[:MAX_TABLE_COLUMNS]:
                 text = _text_frame(
                     tc.find(qn("a:txBody")),
                     styles,
@@ -924,8 +1003,11 @@ class _Walker:
             y=y,
             w=w,
             h=h,
-            col_widths=[round(int(c.width) * transform.sx) for c in table.columns],
-            row_heights=[round(int(r.height) * transform.sy) for r in table.rows],
+            col_widths=[
+                round(int(column.w) * transform.sx)
+                for column in tbl.tblGrid.gridCol_lst[:MAX_TABLE_COLUMNS]
+            ],
+            row_heights=[round(int(row.h) * transform.sy) for row in shown_rows],
             rows=rows,
         )
 
@@ -962,11 +1044,11 @@ def parse_pptx_deck(file: IO[Any]) -> PptxDeck:
         return _parse_deck(file)
     except (
         PackageNotFoundError,
-        zipfile.BadZipFile,
+        *_ZIP_READ_ERRORS,
         # lxml's error for a part that is not XML.
         SyntaxError,
         # A part that is missing or has a different root element.
-        KeyError,
+        LookupError,
         AttributeError,
         TypeError,
         ValueError,
@@ -1033,5 +1115,5 @@ def read_pptx_media(file: IO[Any], name: str) -> tuple[bytes, str] | None:
             return read_zip_member(
                 archive, info, max_bytes=MAX_MEDIA_BYTES
             ), content_type
-    except (zipfile.BadZipFile, ZipSizeLimitError):
+    except (*_ZIP_READ_ERRORS, ZipSizeLimitError):
         return None
