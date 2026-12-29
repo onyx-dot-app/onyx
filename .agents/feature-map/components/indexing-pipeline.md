@@ -217,7 +217,8 @@ the orphan check at primary worker startup, use
 `db/index_attempt.py:mark_attempt_worker_lost`: `INTERRUPTED`, or `FAILED` when
 the two runs before it also did not finish. `should_index` makes a pair whose
 last attempt is `INTERRUPTED` due at once. An interrupted run from the beginning
-starts from the beginning again. An admin
+gives the pair its `REINDEX` trigger back, so the full run starts again, also after
+an index swap. An admin
 cancel sets `IndexAttempt.cancellation_requested`, which docfetching and the
 monitor poll. The watchdog kills the spawned process when its RSS passes
 `INDEXING_WORKER_MEMORY_LIMIT_MB` (before the kernel OOM killer takes the pod)

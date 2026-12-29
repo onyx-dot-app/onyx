@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from onyx.background.celery.tasks.docprocessing import tasks as docprocessing_tasks
 from onyx.background.celery.tasks.docprocessing.tasks import (
+    CONVERSION_RECOVERY_MAX_MISSES,
     _kickoff_indexing_tasks,
     validate_active_indexing_attempts,
 )
@@ -20,11 +21,19 @@ from onyx.background.indexing.checkpointing_utils import (
     get_latest_valid_checkpoint,
     save_checkpoint,
 )
+from onyx.background.indexing.conversion_recovery import ConversionChainState
 from onyx.connectors.mock_connector.connector import (
     MockConnector,
     MockConnectorCheckpoint,
 )
-from onyx.db.enums import ConnectorCredentialPairStatus, IndexingStatus
+from onyx.db.connector import mark_ccpair_with_indexing_trigger
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.enums import (
+    ConnectorCredentialPairStatus,
+    IndexingMode,
+    IndexingStatus,
+    IndexModelStatus,
+)
 from onyx.db.index_attempt import (
     mark_attempt_canceled,
     mark_attempt_failed,
@@ -33,13 +42,17 @@ from onyx.db.index_attempt import (
     mark_attempt_worker_lost,
 )
 from onyx.db.indexing_coordination import IndexingCoordination
-from onyx.db.models import ConnectorCredentialPair, IndexAttempt
-from onyx.db.search_settings import get_current_search_settings
+from onyx.db.models import ConnectorCredentialPair, IndexAttempt, SearchSettings
+from onyx.db.search_settings import (
+    get_current_search_settings,
+    port_reindex_in_progress,
+)
 from onyx.redis.redis_pool import get_redis_client
 from shared_configs.contextvars import get_current_tenant_id
 from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair_and_attempts,
     make_cc_pair,
+    make_future_search_settings,
 )
 
 _NOW = datetime.now(timezone.utc)
@@ -86,6 +99,7 @@ def _start_run(
         celery_task_id=f"docfetching_{uuid4().hex[:8]}",
         poll_range_start=_WINDOW[0],
         poll_range_end=_WINDOW[1],
+        time_started=_NOW - timedelta(hours=2),
         heartbeat_counter=5,
         last_heartbeat_value=5,
         last_heartbeat_time=_NOW - timedelta(hours=1),
@@ -180,6 +194,7 @@ def test_a_lost_task_that_never_started_is_not_a_crash(
         attempt = db_session.get(IndexAttempt, attempt_id)
         assert attempt is not None
         attempt.status = IndexingStatus.NOT_STARTED
+        attempt.time_started = None
         attempt.poll_range_start = attempt.poll_range_end = None
         db_session.commit()
         mark_attempt_worker_lost(attempt_id, db_session, "task lost")
@@ -190,32 +205,190 @@ def test_a_lost_task_that_never_started_is_not_a_crash(
     assert _run_that_loses_its_worker(db_session, pair) == IndexingStatus.INTERRUPTED
 
 
-@pytest.mark.parametrize("from_beginning", [False, True])
-def test_an_interrupted_full_run_starts_from_the_beginning_again(
-    db_session: Session, pair: ConnectorCredentialPair, from_beginning: bool
-) -> None:
-    """Its trigger is spent. A run of the changes only would succeed and hide the
-    documents that the full run did not reach."""
-    attempt_id = _start_run(db_session, pair, from_beginning=from_beginning)
-    mark_attempt_interrupted(attempt_id, db_session, "stopped")
-
+def _beat(
+    db_session: Session,
+    pair: ConnectorCredentialPair,
+    settings: SearchSettings | None = None,
+) -> list[bool]:
+    """Runs the real check for the pair. Returns the `from_beginning` of each run
+    that it creates."""
+    db_session.expire_all()
     with patch.object(
         docprocessing_tasks, "try_creating_docfetching_task", return_value=None
     ) as create:
         _kickoff_indexing_tasks(
             celery_app=MagicMock(),
             db_session=db_session,
-            search_settings=get_current_search_settings(db_session),
+            search_settings=settings or get_current_search_settings(db_session),
             cc_pair_ids=[pair.id],
             secondary_index_building=False,
             redis_client=get_redis_client(),
             lock_beat=MagicMock(),
             tenant_id=get_current_tenant_id(),
         )
-
-    create.assert_called_once()
     # celery_app, cc_pair, search_settings, reindex, ...
-    assert create.call_args.args[3] is from_beginning
+    return [call.args[3] for call in create.call_args_list]
+
+
+@pytest.mark.parametrize("killed", [False, True])
+@pytest.mark.parametrize("from_beginning", [False, True])
+def test_an_interrupted_full_run_starts_from_the_beginning_again(
+    db_session: Session,
+    pair: ConnectorCredentialPair,
+    from_beginning: bool,
+    killed: bool,
+) -> None:
+    """Its trigger is spent. A run of the changes only would succeed and hide the
+    documents that the full run did not reach."""
+    attempt_id = _start_run(db_session, pair, from_beginning=from_beginning)
+    if killed:
+        _check_heartbeats()
+    else:
+        mark_attempt_interrupted(attempt_id, db_session, "stopped")
+
+    assert _beat(db_session, pair) == [from_beginning]
+
+
+def test_a_session_with_a_stale_trigger_gives_it_back(
+    db_session: Session, pair: ConnectorCredentialPair
+) -> None:
+    pair.indexing_trigger = IndexingMode.REINDEX
+    db_session.commit()
+    attempt_id = _start_run(db_session, pair, from_beginning=True)
+    assert pair.indexing_trigger == IndexingMode.REINDEX
+    with get_session_with_current_tenant() as other_session:
+        mark_ccpair_with_indexing_trigger(pair.id, None, other_session)
+
+    mark_attempt_interrupted(attempt_id, db_session, "stopped")
+
+    assert _beat(db_session, pair) == [True]
+
+
+def test_a_full_run_is_owed_one_time(
+    db_session: Session, pair: ConnectorCredentialPair
+) -> None:
+    mark_attempt_interrupted(
+        _start_run(db_session, pair, from_beginning=True), db_session, "stopped"
+    )
+    assert _beat(db_session, pair) == [True]
+
+    mark_attempt_succeeded(
+        _start_run(db_session, pair, from_beginning=True), db_session
+    )
+    assert _beat(db_session, pair) == []
+
+
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_a_full_run_that_a_person_or_a_crash_loop_ended_is_not_owed(
+    db_session: Session, pair: ConnectorCredentialPair, cancelled: bool
+) -> None:
+    for _ in range(2):
+        _start_run(db_session, pair, from_beginning=True)
+        _check_heartbeats()
+        assert _beat(db_session, pair) == [True]
+
+    attempt_id = _start_run(db_session, pair, from_beginning=True)
+    if cancelled:
+        IndexingCoordination.request_cancellation__no_commit(db_session, attempt_id)
+        db_session.commit()
+    _check_heartbeats()
+
+    assert _status(db_session, attempt_id) == (
+        IndexingStatus.CANCELED if cancelled else IndexingStatus.FAILED
+    )
+    assert _beat(db_session, pair) == []
+
+
+def test_an_interrupted_full_run_is_still_owed_after_an_index_swap(
+    db_session: Session, pair: ConnectorCredentialPair
+) -> None:
+    present = get_current_search_settings(db_session)
+    present_id = present.id
+    # Settings of a new database can include a FUTURE row, which is not a port.
+    future = make_future_search_settings(db_session, use_port_flow=True)
+    future_id = future.id
+    try:
+        mark_attempt_interrupted(
+            _start_run(db_session, pair, from_beginning=True), db_session, "stopped"
+        )
+        assert port_reindex_in_progress(db_session)
+        assert _beat(db_session, pair) == []
+
+        # The swap promotes the new settings. They have a seed of the old progress.
+        for settings_id, status in (
+            (present_id, IndexModelStatus.PAST),
+            (future_id, IndexModelStatus.PRESENT),
+        ):
+            row = db_session.get(SearchSettings, settings_id)
+            assert row is not None
+            row.status = status
+            db_session.flush()
+        db_session.commit()
+        seed_id = _start_run(db_session, pair)
+        mark_attempt_succeeded(seed_id, db_session)
+
+        promoted = get_current_search_settings(db_session)
+        assert promoted.id == future_id
+        assert _beat(db_session, pair, promoted) == [True]
+    finally:
+        db_session.rollback()
+        db_session.query(IndexAttempt).filter_by(search_settings_id=future_id).delete()
+        db_session.query(SearchSettings).filter_by(id=future_id).delete()
+        old = db_session.get(SearchSettings, present_id)
+        assert old is not None
+        old.status = IndexModelStatus.PRESENT
+        db_session.commit()
+
+
+def test_a_run_that_kills_its_worker_before_it_has_a_window_stops(
+    db_session: Session, pair: ConnectorCredentialPair
+) -> None:
+    statuses = []
+    for _ in range(3):
+        attempt_id = _start_run(db_session, pair)
+        attempt = db_session.get(IndexAttempt, attempt_id)
+        assert attempt is not None
+        attempt.poll_range_start = attempt.poll_range_end = None
+        db_session.commit()
+        _check_heartbeats()
+        statuses.append(_status(db_session, attempt_id))
+    assert statuses == [
+        IndexingStatus.INTERRUPTED,
+        IndexingStatus.INTERRUPTED,
+        IndexingStatus.FAILED,
+    ]
+    assert not _is_due(db_session, pair)
+
+
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_a_cancel_wins_over_a_stuck_conversion_chain(
+    db_session: Session, pair: ConnectorCredentialPair, cancelled: bool
+) -> None:
+    attempt_id = _start_run(db_session, pair)
+    attempt = db_session.get(IndexAttempt, attempt_id)
+    assert attempt is not None
+    attempt.uses_conversion_stage = True
+    attempt.cancellation_requested = cancelled
+    db_session.commit()
+
+    with (
+        patch.object(
+            docprocessing_tasks,
+            "check_conversion_chain",
+            return_value=ConversionChainState.STUCK,
+        ),
+        patch.object(
+            docprocessing_tasks,
+            "incr_conversion_recovery_misses",
+            return_value=CONVERSION_RECOVERY_MAX_MISSES,
+        ),
+    ):
+        _check_heartbeats()
+
+    assert _status(db_session, attempt_id) == (
+        IndexingStatus.CANCELED if cancelled else IndexingStatus.FAILED
+    )
+    assert not _is_due(db_session, pair)
 
 
 def test_a_complete_run_resets_the_count(
