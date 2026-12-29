@@ -2,15 +2,25 @@
 
 import useSWR from "swr";
 import { useTranslations } from "next-intl";
-import { errorHandlingFetcher, RedirectError } from "@/lib/fetcher";
+import {
+  errorHandlingFetcher,
+  RedirectError,
+  retryUnlessAuthError,
+} from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { MessageCard, Text } from "@opal/components";
 import { useSettings } from "@/lib/settings/hooks";
 
+// The cover blocks the page, so it must go soon after the backend is back. The
+// spread keeps the tabs that lost it together from asking together.
+const retryHealth = retryUnlessAuthError(() => 3000 * (0.5 + Math.random()));
+
 export default function HealthBanner() {
   const t = useTranslations("chat.banners");
   const { appName } = useSettings();
-  const { error } = useSWR(SWR_KEYS.health, errorHandlingFetcher);
+  const { error } = useSWR(SWR_KEYS.health, errorHandlingFetcher, {
+    onErrorRetry: retryHealth,
+  });
 
   if (!error || error instanceof RedirectError) {
     return null;
