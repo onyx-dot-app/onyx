@@ -4,6 +4,7 @@
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import {
   contentTabId,
+  openCardFileAction,
   RIGHT_PANEL_FILES_TAB,
   RIGHT_PANEL_SOURCES_TAB,
   rightPanelFileTab,
@@ -43,6 +44,7 @@ function reload() {
 
 beforeEach(() => {
   useChatSessionStore.setState({ sessions: new Map(), currentSessionId: null });
+  useChatSessionStore.getState().takeNewChatRightPanel();
   window.sessionStorage.clear();
 });
 
@@ -246,6 +248,57 @@ describe("the right panel, per chat", () => {
     } finally {
       setItem.mockRestore();
     }
+  });
+});
+
+describe("the right panel of the new-chat page", () => {
+  test("opens with no session, and the first send's session takes it", () => {
+    useChatSessionStore.setState({ currentSessionId: null });
+    useChatSessionStore
+      .getState()
+      .updateCurrentRightPanel(openCardFileAction(FILE_A, []));
+    const opened = useChatSessionStore.getState().newChatRightPanel;
+    expect(opened.mode).not.toBe("closed");
+    expect(opened.activeId).toBe(rightPanelFileTab(FILE_A));
+
+    const taken = useChatSessionStore.getState().takeNewChatRightPanel();
+    expect(taken).toBe(opened);
+    expect(useChatSessionStore.getState().newChatRightPanel.mode).toBe(
+      "closed"
+    );
+    useChatSessionStore
+      .getState()
+      .createSession("chat-new", { incognito: false, rightPanel: taken });
+    useChatSessionStore.setState({ currentSessionId: "chat-new" });
+    expect(panel("chat-new")?.activeId).toBe(opened.activeId);
+  });
+
+  test.each([
+    ["a chat stores the panel it takes, for a reload", false],
+    ["an incognito chat never stores the panel it takes", true],
+  ])("%s", (_, incognito) => {
+    const store = useChatSessionStore.getState();
+    store.updateCurrentRightPanel(openCardFileAction(FILE_A, []));
+    store.updateCurrentRightPanel({ type: "closePanel" });
+    const taken = store.takeNewChatRightPanel();
+    expect(taken.tabs).not.toHaveLength(0);
+    store.createSession("chat-new", { incognito, rightPanel: taken });
+    expect(window.sessionStorage).toHaveLength(incognito ? 0 : 1);
+
+    reload();
+    openChat("chat-new");
+    expect(panel("chat-new")?.mode).toBe("closed");
+    expect(panel("chat-new")?.tabs).toEqual(incognito ? [] : taken.tabs);
+  });
+
+  test("a chat's panel change leaves the new-chat panel closed", () => {
+    openChat("chat-a");
+    useChatSessionStore
+      .getState()
+      .updateCurrentRightPanel(openCardFileAction(FILE_A, []));
+    expect(useChatSessionStore.getState().newChatRightPanel.mode).toBe(
+      "closed"
+    );
   });
 });
 

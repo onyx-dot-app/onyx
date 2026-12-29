@@ -145,7 +145,10 @@ import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { runStatus } from "@/lib/timeline/chat/transformers";
 import type { StepNote, TimelineEntryStatus } from "@/lib/timeline/types";
 import type { IconFunctionComponent } from "@opal/types";
-import { useAppPosition } from "@/lib/navigation/hooks";
+import {
+  subscribeNewSessionNavigation,
+  useAppPosition,
+} from "@/lib/navigation/hooks";
 import {
   type ChatRunStatus,
   endedRunStatus,
@@ -1565,15 +1568,42 @@ export function useChatSubagents(sessionId: string | null): ChatSubagents {
 }
 
 /**
+ * Closes the new-chat page's right panel when the user comes to the page,
+ * starts another new chat, or leaves the page, so that a file a link opened
+ * there does not follow the user to another composer.
+ */
+export function useNewChatRightPanelReset(onNewSession: boolean): void {
+  // A `KeptPage` that hides the page keeps its URL, so `onNewSession` stays
+  // true while another page shows.
+  const shown = useKeptPageShown();
+  const active = onNewSession && shown;
+  useEffect(() => {
+    if (!active) return;
+    const reset = () => {
+      useChatSessionStore.getState().takeNewChatRightPanel();
+    };
+    reset();
+    const unsubscribe = subscribeNewSessionNavigation(reset);
+    return () => {
+      unsubscribe();
+      reset();
+    };
+  }, [active]);
+}
+
+/**
  * Opens, with `openFile`, the artifact version that the URL names
  * (SEARCH_PARAM_NAMES.ARTIFACT_ID and ARTIFACT_VERSION, which the artifact
  * link page sets) once its chat is `loadedChatId`, the chat that the page
  * shows and has loaded, then drops the parameters so a reload does not open
- * it again. A URL that names a version pins the file's tab to it.
+ * it again. On a new session (`newSession`), and in the chat that its first
+ * send makes, the file opens whatever its chat is. A URL that names a version
+ * pins the file's tab to it.
  */
 export function useOpenArtifactFromUrl(
   loadedChatId: string | null,
-  openFile: (file: PublishedFile, pinVersion: boolean) => void
+  openFile: (file: PublishedFile, pinVersion: boolean) => void,
+  { newSession = false }: { newSession?: boolean } = {}
 ): void {
   const t = useTranslations("chat.messages");
   const searchParams = useSearchParams();
@@ -1598,13 +1628,22 @@ export function useOpenArtifactFromUrl(
   const pinVersion = link?.version != null;
   // A hidden page keeps its old query, which `go` would put on the shown page.
   const shown = useKeptPageShown();
+  // The link of a new session, whose first send can come before the file.
+  const newSessionLinkRef = useRef<string | null>(null);
   useEffect(() => {
+    if (newSession || !artifactId)
+      newSessionLinkRef.current = artifactId ?? null;
     if (!shown || !artifactId || isValidating || !searchParams) return;
     // A cached response of an earlier visit can name an older version, or a
     // file that is gone, which SWR keeps when its reload fails
     if (error) {
       toast.error(t("memoizedLink.artifactError.message"));
-    } else if (!file || file.chat_id !== loadedChatId) {
+    } else if (
+      !file ||
+      (!newSession &&
+        file.chat_id !== loadedChatId &&
+        (loadedChatId === null || newSessionLinkRef.current !== artifactId))
+    ) {
       return;
     } else {
       openFile(file, pinVersion);
@@ -1620,6 +1659,7 @@ export function useOpenArtifactFromUrl(
     isValidating,
     pinVersion,
     loadedChatId,
+    newSession,
     openFile,
     searchParams,
     navigation,

@@ -43,6 +43,7 @@ import { type ProjectFile, UserFileStatus } from "@/lib/projects/types";
 import { fileDescriptorToProjectFile } from "@/lib/projects/utils";
 import { subscribeUrl } from "@opal/navigation";
 import { useAppPosition } from "@/lib/navigation/hooks";
+import { openCardFileAction } from "@/lib/chat/rightPanel";
 import { StopReason } from "@/app/app/services/streamingModels";
 
 jest.mock("next/navigation", () => {
@@ -307,6 +308,58 @@ test.each([false, true])(
     expect(resetInputBar).not.toHaveBeenCalled();
   }
 );
+
+test("the first send's session keeps the files of a closed new-chat panel", async () => {
+  useChatSessionStore.setState({ sessions: new Map(), currentSessionId: null });
+  const store = useChatSessionStore.getState();
+  store.updateCurrentRightPanel(
+    openCardFileAction(
+      {
+        file_id: "linked-v1",
+        name: "linked.md",
+        title: null,
+        path: "/outputs/linked.md",
+        display_path: "linked.md",
+        size: 1,
+        mime_type: "text/markdown",
+        artifact_id: "linked",
+        version: 1,
+        thumbnail_file_id: null,
+      },
+      []
+    )
+  );
+  store.updateCurrentRightPanel({ type: "closePanel" });
+  const closed = useChatSessionStore.getState().newChatRightPanel;
+  expect(closed.mode).toBe("closed");
+  jest.mocked(createChatSession).mockResolvedValueOnce("session");
+  jest.mocked(sendMessage).mockImplementationOnce(async function* () {
+    yield sentTurn;
+    yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+  });
+  const { result } = renderHook(() =>
+    useChatController({
+      llmManager: createLlmManager(),
+      toolConfiguration,
+      activeAgent: undefined,
+      availableAgents: [],
+      existingChatSessionId: null,
+      searchParams: new ReadonlyURLSearchParams(),
+      resetInputBar: jest.fn(),
+      restoreInputBar: jest.fn(),
+    })
+  );
+  await act(() =>
+    result.current.onSubmit({
+      message: "Send with a closed panel",
+      mentions: [],
+      currentMessageFiles: [],
+    })
+  );
+  expect(
+    useChatSessionStore.getState().sessions.get("session")?.rightPanel
+  ).toBe(closed);
+});
 
 test("a private chat created for a replaced private session never opens", async () => {
   mockIncognitoEnabledRef.current = true;

@@ -8,8 +8,8 @@
  * picker or changes its query: typing or deleting, or the host matching the
  * last input again when entries arrive. The host ends the session on a paste,
  * a drop or a caret move.
- * An open session always has entries to show: a word that matches nothing ends
- * it.
+ * An open session always has entries to show: a word that matches nothing
+ * closes it, and only its `triggerIndex` stays.
  *
  * These reducers are pure (no DOM): the host reads the text around the caret
  * and the caret rect, then feeds the text in here and applies the result.
@@ -20,6 +20,7 @@ import {
   detectPickerTrigger,
   flattenSections,
   type PickerSections,
+  type PickerTrigger,
 } from "@/lib/skills/picker";
 
 export interface PickerSession {
@@ -50,15 +51,27 @@ function hidden(state: PickerSession): PickerSession {
   return state.open ? { ...state, open: false } : state;
 }
 
-/** Input: the only event that can open the picker. */
+/** Nothing matches the query: closes the picker but keeps its trigger, so a
+ * query that matches again opens at the same place. */
+export function closeUnmatched(state: PickerSession): PickerSession {
+  return state.open
+    ? { ...INITIAL_PICKER_SESSION, triggerIndex: state.triggerIndex }
+    : state;
+}
+
+/**
+ * Input: the only event that can open the picker. A host that already found
+ * the trigger in `text` passes it as `match`.
+ */
 export function reduceOnInput(
   state: PickerSession,
   text: CaretText | null,
   trigger: string,
-  search: (query: string) => PickerSections
+  search: (query: string) => PickerSections,
+  match: PickerTrigger | null = text === null
+    ? null
+    : detectPickerTrigger(text, trigger)
 ): PickerSession {
-  const match = text === null ? null : detectPickerTrigger(text, trigger);
-
   if (!match) {
     // No active trigger. Keep a dismissed session alive while its trigger
     // character survives (so deleting back into the token doesn't reopen it);
@@ -75,7 +88,10 @@ export function reduceOnInput(
   }
 
   const sections = search(match.query);
-  if (flattenSections(sections).length === 0) return INITIAL_PICKER_SESSION;
+  if (flattenSections(sections).length === 0)
+    return match.triggerIndex === state.triggerIndex
+      ? closeUnmatched(state)
+      : INITIAL_PICKER_SESSION;
 
   return {
     triggerIndex: match.triggerIndex,
