@@ -5,7 +5,11 @@ import { spawnSync } from "child_process";
 import { mkdtempSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join, resolve } from "path";
-import { compatibleWidgetCode } from "@onyx-ai/shared/widgets";
+import {
+  WIDGET_ICON_STYLES,
+  WIDGET_LIBRARY_PATH,
+  compatibleWidgetCode,
+} from "@onyx-ai/shared/widgets";
 
 // The agent's hosted-page skill checks a page before it publishes it. The
 // checker must agree with the frame that runs the page.
@@ -90,10 +94,12 @@ describe("the hosted-page skill's checker", () => {
         document.getElementById("total").textContent = "";
       </script>
       <script src="/widget-libs/d3.js">const unused = 1;</script>
-      <script>const broken = ;</script>`);
+      <script>const broken = ;</script>
+      <link rel="stylesheet" href="/widget-libs/tailwind.css">`);
     expect(status).toBe(1);
     for (const problem of [
       "the linked file https://cdn.example.com/app.css does not load",
+      "the linked file /widget-libs/tailwind.css does not load",
       "<img> cannot load https://example.com/logo.png",
       "<iframe> cannot load data:text/html,hello",
       "line 5: a form does not submit in a hosted page",
@@ -125,10 +131,10 @@ describe("the hosted-page skill's checker", () => {
         .page a { background: white; }
         .mine::before { background: url( "data:image/png;base64,AAAA" ); }
       </style>
-      <script type="application/json">{"note": "<!-- kept", "more": "-->"}</script>
+      <script type="application/json">{"note": "<!-- kept", "more": "-->", "html": "<img src='https://example.com/a.png'>"}</script>
       <p style="color:
 #00ff00">Two</p>
-      <link rel="stylesheet" href="/widget-libs/tabler-icons.css">
+      <link rel="stylesheet" href="${WIDGET_LIBRARY_PATH}${WIDGET_ICON_STYLES}">
       <form><img src="data:image/png;base64,AAAA" alt=""></form>
       <p id="note"></p>
       <script src="/widget-libs/chart.js"></script>
@@ -137,6 +143,7 @@ describe("the hosted-page skill's checker", () => {
         const importance = "Press OK to confirm (optional)";
         const markup = \`<p>Please confirm (once)
           and prompt (twice)</p>\`;
+        const picture = \`<img src="\${importance}">\`;
         const office = {};
         office.location = "Berlin";
         location.hash = "#notes";

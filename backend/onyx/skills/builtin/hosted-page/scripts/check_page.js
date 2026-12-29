@@ -12,6 +12,8 @@ const LIBRARIES = [
   "/widget-libs/chartjs-adapter-date-fns.js",
   "/widget-libs/d3.js",
 ];
+// The frame's own icon stylesheet, which a page already has.
+const ICON_STYLES = "/widget-libs/tabler-icons.css";
 // CDN addresses of the same libraries, which the frame points at its copies.
 const MAPPED_CDN =
   /^https?:\/\/(?:cdnjs\.cloudflare\.com\/ajax\/libs\/(?:Chart\.js|chartjs-adapter-date-fns|d3)\/|(?:cdn\.jsdelivr\.net\/npm|unpkg\.com)\/(?:chart\.js|chartjs-adapter-date-fns|d3)(?=[@/]|$))/i;
@@ -71,7 +73,7 @@ const warnings = [];
 const blank = (text) => text.replace(/[^\n]/g, " ");
 // A comment mark inside a script or a style is its text, so those stay whole.
 const source = html.replace(/<(script|style)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->/gi, (found) => (found.startsWith("<!--") ? blank(found) : found));
-// A script's code has its own checks, so the checks of markup leave it out.
+// A script's text is not markup, and its code has its own checks.
 const markup = source.replace(/(<script\b[^>]*>)([\s\S]*?)(?=<\/script>)/gi, (tag, open, code) => open + blank(code));
 const lineOf = (index) => source.slice(0, index).split("\n").length;
 
@@ -81,18 +83,17 @@ const bytes = Buffer.byteLength(html);
 if (bytes > MAX_BYTES)
   errors.push(`The file is ${(bytes / MIB).toFixed(1)} MiB. A hosted page can have at most ${MAX_BYTES / MIB} MiB.`);
 
-for (const match of source.matchAll(/<link\b[^>]*\bhref\s*=\s*["']?([^"'\s>]+)[^>]*>/gi)) {
-  // The frame's own icon stylesheet, which a page already has.
-  if (match[1].startsWith("/widget-libs/")) continue;
+for (const match of markup.matchAll(/<link\b[^>]*\bhref\s*=\s*["']?([^"'\s>]+)[^>]*>/gi)) {
+  if (match[1] === ICON_STYLES) continue;
   errors.push(`line ${lineOf(match.index)}: the linked file ${match[1]} does not load. Use the Onyx classes and a <style> element.`);
 }
-for (const match of source.matchAll(/<(img|video|audio|source|iframe|embed|object)\b[^>]*\b(?:src|data)\s*=\s*["']?([^"'\s>]+)/gi)) {
+for (const match of markup.matchAll(/<(img|video|audio|source|iframe|embed|object)\b[^>]*\b(?:src|data)\s*=\s*["']?([^"'\s>]+)/gi)) {
   const tag = match[1].toLowerCase();
   const frame = tag === "iframe" || tag === "embed" || tag === "object";
   if (!frame && /^(?:data:|blob:|#)/i.test(match[2])) continue;
   errors.push(`line ${lineOf(match.index)}: <${tag}> cannot load ${match[2]}. ${frame ? "A page is one document, with no frame in it." : "Use inline SVG or a data: URL."}`);
 }
-for (const match of source.matchAll(/<form\b[^>]*\b(?:action|onsubmit)\s*=/gi))
+for (const match of markup.matchAll(/<form\b[^>]*\b(?:action|onsubmit)\s*=/gi))
   errors.push(`line ${lineOf(match.index)}: ${NO_FORMS}`);
 
 function checkColors(text, start, where, css) {
