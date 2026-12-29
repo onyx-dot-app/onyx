@@ -22,7 +22,6 @@ import {
   Text,
 } from "@opal/components";
 import { Section } from "@opal/layouts";
-import { cn } from "@opal/utils";
 import {
   DocumentToolbar,
   PreviewSidebar,
@@ -191,7 +190,8 @@ function SteadyPage({
   const front = shown ?? wanted;
   return (
     <div
-      className="relative shrink-0 shadow-sm"
+      // Clipped: the drawing that stays can be larger than the new page
+      className="relative shrink-0 overflow-hidden shadow-sm"
       style={{ width: pageSize.width * scale, height: pageSize.height * scale }}
     >
       {drawings.map((drawing) => {
@@ -202,11 +202,9 @@ function SteadyPage({
         return (
           <div
             key={drawingKey(drawing)}
-            aria-hidden={isFront ? undefined : true}
-            className={cn(
-              "absolute start-0 top-0 origin-top-left rtl:origin-top-right",
-              !isFront && "pointer-events-none"
-            )}
+            // The links of a covered drawing take no focus or clicks
+            inert={!isFront}
+            className="absolute start-0 top-0 origin-top-left rtl:origin-top-right"
             style={{ transform: `scale(${scale / drawing.scale})` }}
           >
             <Page

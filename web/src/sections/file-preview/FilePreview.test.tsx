@@ -635,11 +635,15 @@ describe("documents", () => {
     expect(await screen.findByText("1 / 3")).toBeVisible();
 
     mockPdfLoad.holdRender = true;
+    // The next page is smaller than the drawing that stays.
+    mockPdfLoad.pageSizes = { 2: [306, 396] };
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     const pages = screen.getAllByTestId("pdf-page");
     expect(pages.map((page) => page.dataset.page)).toEqual(["2", "1"]);
-    expect(pages[0]!.closest("[aria-hidden]")).not.toBeNull();
-    expect(pages[1]!.closest("[aria-hidden]")).toBeNull();
+    expect(pages[0]!.closest("[inert]")).not.toBeNull();
+    expect(pages[1]!.closest("[inert]")).toBeNull();
+    const footprint = pages[1]!.parentElement!.parentElement!;
+    expect(footprint).toHaveClass("overflow-hidden");
   });
 
   test("a PDF shows its pages with page controls and a download", async () => {
