@@ -204,11 +204,11 @@ _DOCUMENT_STATE = "- A new document goes to the top of the user's My files in th
 # The urls that a tool takes as a file's ID.
 _FILE_URLS = "(an artifact url or the url of its Library page)"
 _URL_AS_FILE_ID = (
-    f"A url of a file that the user gives {_FILE_URLS} also works as `file_id`."
+    "A url of a file that the user gives {file_urls} also works as `file_id`."
 )
 
 
-LIBRARY_CREATE_LIBRARY_FILE_DESCRIPTION = f"""Publishes files from the VM to the user's Library: this is how a file you made reaches the user. Each file shows as a download card in your reply.
+LIBRARY_CREATE_LIBRARY_FILE_DESCRIPTION = f"""Publishes files from the VM to {{create_target}}: this is how a file you made reaches the user. Each file shows as a download card in your reply.
 
 Usage:
 - Write the file in the VM first, for example with {{shell}}. Memory notes are not files in the VM.
@@ -216,10 +216,10 @@ Usage:
 {{written_text_rule}}- Before you publish a file that a command or program made, check its content, for example with `wc -l` and `head`. The result gives each file's `size_bytes`, and `line_count` for a text file: compare them with what you wrote.
 - `file` is one file, with an optional `title`; `files` is up to {PUBLISH_FILES_MAX_FILES} files instead. Each must be a regular file of at most {PUBLISH_FILES_MAX_BYTES >> 20} MiB, in the working directory or under {ONYX_VM_FILES_ROOT}. Copy a file from elsewhere into the working directory first.
 - If one file fails, the call publishes no new file. New versions of files that were published before can stay: the error names them.
-- Publishing the same path again adds a new version of that file; earlier cards keep their version. To add a version to a file of the user's Library, use {{replace}}.
+- Publishing the same path again adds a new version of that file; earlier cards keep their version. To add a version to {{create_other_file}}, use {{replace}}.
 {{publish_save_rule}}- Do not paste the contents of a published file into your reply.
 - Do not tell the user that a file is available unless {{this}} succeeded or its error names the saved version.
-- The files of this chat and the user's Library files can be found with {{list}} and copied into the VM with {{materialize}}.
+- The files of this chat{{and_user_library_files}} can be found with {{list}} and copied into the VM with {{materialize}}.
 """
 
 LIBRARY_WRITE_DESCRIPTION = f"""Creates or rewrites a document for the user: a Markdown, text, CSV, HTML, SVG or JSON document that you write yourself. It needs no VM and no code. The user sees the document beside the chat while you write it, and it is saved in the user's Library with its versions.
@@ -248,11 +248,11 @@ LIBRARY_NAMESPACE_DESCRIPTION_WITHOUT_LIBRARY = (
     "documents (Markdown, docx, xlsx, pptx, PDF) here."
 )
 
-LIBRARY_LIST_DESCRIPTION = """Lists the user's files: the files of this chat and the files in the user's Library (My files). Each entry is the newest version of a file, and `in_library` says whether it is in the Library; a file of this chat that is not in the Library is not listed in other chats. By default, the files with the latest change (publish or rename) come first.
+LIBRARY_LIST_DESCRIPTION = """{list_summary} By default, the files with the latest change (publish or rename) come first.
 
 Usage:
 - `sort` orders by first publish (created_at), latest change, a publish or rename (modified_at), file name or size; `sort_order` is asc or desc.
-- `filters` keeps files by first publish, by latest change (publish or rename), by extension, or by category. `chat_id` lists the files of one chat of the user: of another chat, only those in the Library.{list_search}
+- `filters` keeps files by first publish, by latest change (publish or rename), by extension, or by category. {list_chat_id}{list_search}
 - Each entry has the file's `library_file_id`, which stays the same across versions, and the `file_id` of its newest version. A file of the user's chats also has its path relative to its chat's working directory, and its chat. A version_number over 1 means that older versions exist.
 - When more files exist, the result has a `next_cursor`. Send it with the same other arguments to get the next page.
 """
@@ -279,7 +279,7 @@ def _merge_results(after: str) -> str:
 - "could not be updated" or "copy the file again": copy the file again, make your change again in the new copy, then save it."""
 
 
-LIBRARY_PREPARE_MATERIALIZE_DESCRIPTION = f"""Copies files of this chat, and files in the user's Library, into this chat's working directory. The call ends when the copies are done, and gives each item's path and status.
+LIBRARY_PREPARE_MATERIALIZE_DESCRIPTION = f"""Copies files of this chat{{and_library_files_clause}} into this chat's working directory. The call ends when the copies are done, and gives each item's path and status.
 
 Usage:
 - Each item takes a `file_id` (that version) or a `library_file_id` (its newest version), from {{list}} or a {{create}} result. {_URL_AS_FILE_ID}
@@ -289,7 +289,7 @@ Usage:
 - To change a file: copy it to a directory outside {CHAT_FILES_DIR}/, change the copy, then save the copy as a new version with {{replace}}. Each copy records the version that it holds, so the replace merges the changes that the user or other chats saved after your copy.
 {{edit_without_copy}}"""
 
-LIBRARY_REPLACE_LIBRARY_FILE_DESCRIPTION = f"""Adds a version to a file of this chat or a file in the user's Library, from a file in the VM. The file keeps its name, type and place; earlier versions stay. The user and other chats can change the file at the same time: the replace merges their changes with yours.
+LIBRARY_REPLACE_LIBRARY_FILE_DESCRIPTION = f"""Adds a version to a file of this chat{{or_library_file}}, from a file in the VM. The file keeps its name, type and place; earlier versions stay. The user and other chats can change the file at the same time: the replace merges their changes with yours.
 
 Usage:
 - `library_file_id` is from {{list}}, a {{create}} result or a {{materialize}} result. `file` is the new content, at most {PUBLISH_FILES_MAX_BYTES >> 20} MiB, in the working directory or under {ONYX_VM_FILES_ROOT}, with the file's extension. For a file of another type, publish a new file instead.
@@ -311,7 +311,7 @@ Usage:
 - To rewrite most of a document, use {{library_write}} with the whole new text. For a Word, PowerPoint, Excel or PDF file, copy the file into the sandbox, change the copy, and save it as a new version.
 """
 
-LIBRARY_MANAGE_LIBRARY_DESCRIPTION = f"""Renames and deletes the files of this chat and of the user's Library, restores older versions, {{manage_summary_end}}.
+LIBRARY_MANAGE_LIBRARY_DESCRIPTION = f"""Renames and deletes the files of this chat{{and_of_library}}, restores older versions, {{manage_summary_end}}.
 
 Usage:
 - `operations` runs up to {MANAGE_LIBRARY_MAX_OPERATIONS} operations in order. Each gives one result; a failed operation does not stop the others.
@@ -328,6 +328,31 @@ Usage:
 # without it. SandboxTool.describe_in fills them; a part can name the tools as
 # a description does. A line part ends with its newline.
 LIBRARY_DESCRIPTION_PARTS: dict[str, tuple[str, str]] = {
+    "file_urls": (_FILE_URLS, "(an artifact url)"),
+    "create_target": ("the user's Library", "the user"),
+    "create_other_file": ("a file of the user's Library", "another file of this chat"),
+    "and_user_library_files": (" and the user's Library files", ""),
+    "and_library_files": (" and the files in the user's Library", ""),
+    "and_library_files_clause": (", and files in the user's Library,", ""),
+    "and_of_library_files_clause": (", and of files in the user's Library,", ""),
+    "and_in_library_files": (" and in files in the user's Library", ""),
+    "and_of_library": (" and of the user's Library", ""),
+    "or_library_file": (" or a file in the user's Library", ""),
+    "also_library_file": (", also a file in the user's Library", ""),
+    "also_library_page": (", also the url of a Library page", ""),
+    "list_summary": (
+        "Lists the user's files: the files of this chat and the files in the user's Library (My files). Each entry is the newest version of a file, and `in_library` says whether it is in the Library; a file of this chat that is not in the Library is not listed in other chats.",
+        "Lists the files of this chat. Each entry is the newest version of a file.",
+    ),
+    "list_chat_id": (
+        "`chat_id` lists the files of one chat of the user: of another chat, only those in the Library.",
+        "The files of another chat are not listed, also with `chat_id`.",
+    ),
+    "version_urls": (
+        "/v<N> at the end of an artifact url, or ?version=N on a Library page url,",
+        "/v<N> at the end of the url",
+    ),
+    "list_in_library": ("; `in_library` says which are in the Library", ""),
     "written_text_rule": (_WRITTEN_TEXT_RULE + "\n", ""),
     "file_states": (_FILE_STATES + "\n", ""),
     "publish_save_rule": (
@@ -371,7 +396,7 @@ LIBRARY_DESCRIPTION_PARTS: dict[str, tuple[str, str]] = {
 _TEXT_SCOPE = f"""- The text is extracted on the server, without starting the VM: PDF pages, slides and spreadsheet sheets (one page per sheet), Word, HTML, text and other document formats. Images have no text. A file larger than {ARTIFACT_TEXT_MAX_FILE_BYTES >> 20} MiB is not read here; copy it into the VM instead.
 - One call takes up to {ARTIFACT_TEXT_MAX_ITEMS} files. If any file is refused, the call fails with every reason."""
 
-LIBRARY_READ_DESCRIPTION = f"""Reads the text of files of this chat, and of files in the user's Library, by numbered lines or by pages.
+LIBRARY_READ_DESCRIPTION = f"""Reads the text of files of this chat{{and_of_library_files_clause}} by numbered lines or by pages.
 
 Usage:
 - Each item takes a `file_id` (that version) or a `library_file_id` (its newest version, or `version_number`). {_URL_AS_FILE_ID} Each result gives the version read and the file's latest_version_number.
@@ -380,7 +405,7 @@ Usage:
 {{edit_after_read}}{_TEXT_SCOPE}
 """
 
-LIBRARY_FIND_DESCRIPTION = f"""Finds the lines that contain a text or a regular expression in files of this chat and in files in the user's Library, like grep. Each match gives its line number and page; read the file from that line for more.
+LIBRARY_FIND_DESCRIPTION = f"""Finds the lines that contain a text or a regular expression in files of this chat{{and_in_library_files}}, like grep. Each match gives its line number and page; read the file from that line for more.
 
 Usage:
 - Each item takes a `file_id` (that version) or a `library_file_id` (its newest version, or `version_number`), and a `pattern`. {_URL_AS_FILE_ID}
@@ -392,15 +417,15 @@ Usage:
 
 # The artifact tool (sandbox_tools.ArtifactTool). The code mode program search
 # matches its first sentence.
-ARTIFACT_DESCRIPTION = f"""{{artifact_actions}} the files of this chat (artifacts) and the files in the user's Library. A published file shows as a download card in your reply, and its url opens it for the user.
+ARTIFACT_DESCRIPTION = f"""{{artifact_actions}} the files of this chat (artifacts){{and_library_files}}. A published file shows as a download card in your reply, and its url opens it for the user.
 
 Actions:
 - publish (the default): gives `file_path`, or up to {PUBLISH_FILES_MAX_FILES} `file_paths`, from the VM to the user in this chat. If one fails, no new file is published, but new versions of files that were published before can stay: the error names them. Each file is at most {PUBLISH_FILES_MAX_BYTES >> 20} MiB, in the working directory or under {ONYX_VM_FILES_ROOT}. Publishing the same path again adds a new version. Publish only finished deliverables, and do not paste their contents into your reply. When the user asks for a file, or to turn something into a file or an artifact, publish it in the same turn: a file that is only in the VM does not reach the user.
-{{written_text_rule}}{{file_states}}- publish with `url` and `file_path`: adds a version to that file, also a file in the user's Library. It keeps its name and type, so `file_path` needs its extension. First copy the file with read and `out_dir`, change the copy, then publish the copy with the url from your last result. The user and other chats can change the file at the same time: the publish merges their changes with yours. `force` replaces the newest version with no merge, so the changes saved after your copy are not in it; use force only when the user asks for it. `label` is a short note on why the version exists.
+{{written_text_rule}}{{file_states}}- publish with `url` and `file_path`: adds a version to that file{{also_library_file}}. It keeps its name and type, so `file_path` needs its extension. First copy the file with read and `out_dir`, change the copy, then publish the copy with the url from your last result. The user and other chats can change the file at the same time: the publish merges their changes with yours. `force` replaces the newest version with no merge, so the changes saved after your copy are not in it; use force only when the user asks for it. `label` is a short note on why the version exists.
 {_merge_results("After a publish with `url`")}
 - publish with `url` and `path`: adds a copy of the published file that `path` names (a file ID or a url), of the same type, as the url's newest version. The url must name the newest version.
-- list: the files of this chat and the files in the user's Library, newest first; `in_library` says which are in the Library. `type` keeps one type (image, sheet, slides, report, other); `after` takes the `next_cursor` of the previous page.{{list_query}}
-- read: shows the text of files as numbered lines, without starting the VM. Name them with `url` (a url from an earlier result, or a url that the user gives, also the url of a Library page; /v<N> at the end of an artifact url, or ?version=N on a Library page url, names that version), or with `path` or `paths`, each a url or a file ID, up to {ARTIFACT_TEXT_MAX_ITEMS} files. `offset` is the first line and `limit` the most lines ({READ_DEFAULT_LINES} by default); a long result gives `next_start_line`. `offset` takes one file: page one file at a time. Images and files over {ARTIFACT_TEXT_MAX_FILE_BYTES >> 20} MiB have no text here.
+- list: the files of this chat{{and_library_files}}, newest first{{list_in_library}}. `type` keeps one type (image, sheet, slides, report, other); `after` takes the `next_cursor` of the previous page.{{list_query}}
+- read: shows the text of files as numbered lines, without starting the VM. Name them with `url` (a url from an earlier result, or a url that the user gives{{also_library_page}}; {{version_urls}} names that version), or with `path` or `paths`, each a url or a file ID, up to {ARTIFACT_TEXT_MAX_ITEMS} files. `offset` is the first line and `limit` the most lines ({READ_DEFAULT_LINES} by default); a long result gives `next_start_line`. `offset` takes one file: page one file at a time. Images and files over {ARTIFACT_TEXT_MAX_FILE_BYTES >> 20} MiB have no text here.
 - read with `query`: finds the lines that contain the text, in any case, with their line and page numbers; `limit` caps the matches and `offset` skips matches (`next_match_offset`).
 - read with `out_dir`: copies up to {ARTIFACTS_MATERIALIZE_MAX_ITEMS} files into `out_dir`, in the working directory, outside {CHAT_FILES_DIR}/ or in {ARTIFACT_FILES_DIR}/, to work with them in the VM. Each copy records its version, so a publish of the copy with its url merges the changes that the user or other chats saved after the copy.
 {{edit_without_copy}}- rename: gives the file at `url` the file name `name`, not a path, with the current extension. Every version and later publishes keep it.

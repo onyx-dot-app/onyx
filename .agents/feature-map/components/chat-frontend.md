@@ -1067,7 +1067,8 @@ its `library` is set (the viewer owns the Library file), the card shows the file
 "Open in Library" link to its file page (`OpenInLibraryButton`; the
 Library parts of the card are in `sections/library/LibraryChatItems.tsx`); it falls
 back to the packet values. A file that only its chat holds (`library` null)
-shows **Save to Library** to the chat's owner (`access` `owner`) instead
+shows **Save to Library** to the chat's owner (`access` `owner`) instead,
+only with `LIBRARY_ENABLED` on ([[library#library-enabled-gates-all]])
 (`SaveToLibraryButton`): `POST /api/library/files/{id}/save` puts it at the
 top of My files, a toast names the saved file with an "Open in Library"
 action, and `revalidateLibrary` reads the card's file again, so the card
@@ -1866,7 +1867,7 @@ specific routes under `web/src/app/api/` take precedence over this one.
 
 **The rail and the sidebar.** The app shell is a thin rail of windows and a
 sidebar beside it. `web/src/sections/sidebar/AppRail.tsx:AppRail` is the rail:
-the fold control, then Chats, Agents, Scheduled, Library (always) and Customize, then the admin gear (admins only) and the account menu. On the playground, the workspace creator's getting-started card sits in the Chats panel's footer (`web/src/sections/playground-onboarding/GettingStartedFooter.tsx`), and a progress ring above the admin gear stands in for it wherever the card is out of view (`web/src/sections/playground-onboarding/GettingStartedRailTab.tsx`; [[multi-tenancy]]). `lib/sidebar/utils.ts:sidebarWindow`
+the fold control, then Chats, Agents, Scheduled, Library (only with `LIBRARY_ENABLED` on, [[library#library-enabled-gates-all]]) and Customize, then the admin gear (admins only) and the account menu. On the playground, the workspace creator's getting-started card sits in the Chats panel's footer (`web/src/sections/playground-onboarding/GettingStartedFooter.tsx`), and a progress ring above the admin gear stands in for it wherever the card is out of view (`web/src/sections/playground-onboarding/GettingStartedRailTab.tsx`; [[multi-tenancy]]). `lib/sidebar/utils.ts:sidebarWindow`
 maps the path to a window, and the sidebar shows that window's content:
 Chat (`/app`, `/nrf`), Agents (`/app/agents/**`, and an agent's welcome screen `/app?agentId=…` before
 its first message, via `useSidebarWindow`; pinned agents; a catalog row opens

@@ -436,7 +436,8 @@ load; decks, PDFs and sheets go back to the top. An explicit choice of
 version (the versions drawer, a `?version` link, "Open the newest version")
 shows the loader and the version from the top
 (`sections/library/LibraryFilePage.live.test.tsx`). The rules with no React are
-in `web/src/lib/library/live/feed.ts`. No switch turns the live page off
+in `web/src/lib/library/live/feed.ts`. The live page has no switch of its own:
+`LIBRARY_ENABLED` gates it with the rest of the Library
 ([[#library-enabled-gates-all]]). "Onyx for <user>" in the
 versions list and the meta line comes from the version data.
 
@@ -562,9 +563,10 @@ changes ([[#change-marks-layout]]).
     `chat/process_message.py:prepare_chat_turn` gives no `library_coedit`,
     `SandboxToolset.turn_tools` leaves out `LIBRARY_ONLY_TOOLS` (`library_edit`,
     `library_write`, `library_search`), `artifact_operations.run_operation`
-    refuses a save, an edit, a write and a Library search, the tool texts and
-    the system prompt drop the Library parts
+    refuses a save, an edit, a write and a Library search, the tool texts,
+    the tool arguments and the system prompt drop the Library parts
     (`prompts/sandbox_tools.py:LIBRARY_DESCRIPTION_PARTS`,
+    `_LibraryTool.ARGUMENTS_WITHOUT_LIBRARY`,
     `CODE_FILE_LIBRARY_GUIDANCE`), `skills/chat.py:accept_picks` drops Library
     picks, `GET /chat/artifacts/{id}` gives no `library`, and the web reads
     `UserSettings.library_enabled` (the rail tab, the pages' layout redirects to
@@ -572,7 +574,8 @@ changes ([[#change-marks-layout]]).
     migration runs, a publish makes a chat file, the beat does not move chat
     files into the Library, chat files stay out of search, and Library files saved before stay
     stored but out of reach: search, the tools and the views skip them
-    (`db/library_access.py:has_no_library_access`).
+    (`db/library_access.py:has_no_library_access`). Only the chat that published
+    such a file still lists and reads it (`db/chat.py:_tool_reachable_file`).
     A new Library surface checks the same constant. Do not add a switch to one
     surface only. A stored settings blob with the old `library_enabled` or
     `library_coedit_enabled` key still loads; the key is ignored. The sandbox tools reach a file by ID only when the user

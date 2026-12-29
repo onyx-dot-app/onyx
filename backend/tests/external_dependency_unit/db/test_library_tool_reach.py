@@ -19,9 +19,14 @@ from sqlalchemy.orm import Session
 from onyx.configs import app_configs
 from onyx.configs.app_configs import WEB_DOMAIN
 from onyx.configs.constants import DEFAULT_PERSONA_ID
-from onyx.db.chat import save_chat_artifact
+from onyx.db.chat import (
+    get_user_published_file,
+    get_user_published_files_by_id,
+    save_chat_artifact,
+)
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.library_access import library_findable
+from onyx.db.library_files import save_chat_file_to_library
 from onyx.db.library_folders import create_folder, move_items
 from onyx.db.library_names import effective_file_name
 from onyx.db.library_roots import get_or_create_my_files_root
@@ -46,6 +51,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     LibraryEditArguments,
     LibraryFindArguments,
     LibraryListArguments,
+    LibraryListFilters,
     LibraryPrepareMaterializeArguments,
     LibraryReadArguments,
     LibraryReplaceLibraryFileArguments,
@@ -326,6 +332,44 @@ def test_with_the_library_off_no_tool_or_search_reaches_a_library_file(
 
         monkeypatch.setattr(app_configs, "LIBRARY_ENABLED", True)
         assert library_findable(db_session, caller, [file_id]) == {file_id}
+
+
+def test_with_the_library_off_only_its_own_chat_reaches_a_published_file(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A file that a chat published and that is in My files is a Library file
+    for the other chats of the user."""
+    with _case(db_session, make_test_user, "own") as (caller, file_id, _o):
+        assert save_chat_file_to_library(db_session, caller, file_id, None)
+        own_chat = _calling_chat(db_session, caller, "own", file_id)
+        other_chat = _calling_chat(db_session, caller, "own_other_chat", file_id)
+
+        def reached(in_chat: UUID | None) -> bool:
+            listed = get_user_published_files_by_id(
+                db_session,
+                caller.id,
+                [file_id],
+                chat_session_id=None,
+                in_chat=in_chat,
+                filters=LibraryListFilters(),
+                library_owner=caller,
+            )
+            found = get_user_published_file(
+                db_session,
+                caller.id,
+                artifact_id=file_id,
+                in_chat=in_chat,
+                library_owner=caller,
+            )
+            assert (found is not None) is (file_id in listed)
+            return found is not None
+
+        chats = (own_chat, other_chat, None)
+        assert [reached(chat) for chat in chats] == [True, True, True]
+        monkeypatch.setattr(app_configs, "LIBRARY_ENABLED", False)
+        assert [reached(chat) for chat in chats] == [True, False, False]
 
 
 def test_a_delete_reaches_an_uploaded_file(

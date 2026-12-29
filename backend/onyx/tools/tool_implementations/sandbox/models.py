@@ -1173,6 +1173,28 @@ class ManageLibraryArguments(BaseModel):
     )
 
 
+class ManageChatFilesArguments(BaseModel):
+    """What library_manage_library offers with the Library off: the operations
+    without the save to the Library. A call is parsed with
+    ManageLibraryArguments."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    operations: list[
+        Annotated[
+            DeleteOperation
+            | RenameOperation
+            | RestoreVersionOperation
+            | UpdateOperation,
+            Field(discriminator="operation"),
+        ]
+    ] = Field(
+        min_length=1,
+        max_length=MANAGE_LIBRARY_MAX_OPERATIONS,
+        description="The operations, run in order.",
+    )
+
+
 class ManageResult(BaseModel):
     """The outcome of one library_manage_library operation, in the operations'
     order: the artifact as the operation left it, or the error."""

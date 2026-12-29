@@ -122,6 +122,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     LibrarySearchArguments,
     LibrarySearchResult,
     LibraryWriteArguments,
+    ManageChatFilesArguments,
     ManageLibraryArguments,
     ManageResults,
     MaterializedItems,
@@ -147,6 +148,7 @@ from onyx.tools.tool_implementations.sandbox.patch import (
 from onyx.tools.tool_implementations.sandbox.shapes import (
     SHELL_SHAPES,
     ArtifactArguments,
+    ChatArtifactArguments,
     ShellShape,
 )
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
@@ -888,6 +890,9 @@ class _LibraryTool(SandboxTool):
     code_mode_namespace_description = LIBRARY_NAMESPACE_DESCRIPTION
     code_mode_exposure = CodeModeExposure.DEFERRED
     RESULT: type[BaseModel]
+    # The arguments that the definition shows with the Library off, when they
+    # are not `arguments`, which parses each call.
+    ARGUMENTS_WITHOUT_LIBRARY: type[BaseModel] | None = None
 
     @property
     def code_mode_result(self) -> CodeModeResultSpec:
@@ -907,8 +912,9 @@ class _LibraryTool(SandboxTool):
         )
 
     def tool_definition(self) -> ToolDefinition:
+        shown = None if app_configs.LIBRARY_ENABLED else self.ARGUMENTS_WITHOUT_LIBRARY
         return tool_definition_from_arguments(
-            self.name, self.description, self.arguments
+            self.name, self.description, shown or self.arguments
         )
 
     def operation_request(self, arguments: dict[str, JsonValue]) -> LibraryRequest:
@@ -1056,6 +1062,7 @@ class LibraryManageLibraryTool(_LibraryTool, _FileTool):
     code_mode_function = "manage_library"
     DESCRIPTION = LIBRARY_MANAGE_LIBRARY_DESCRIPTION
     arguments = ManageLibraryArguments
+    ARGUMENTS_WITHOUT_LIBRARY = ManageChatFilesArguments
     RESULT = ManageResults
     display_name = "Manage Published Files"
     RUNS_AGAIN = False
@@ -1111,6 +1118,7 @@ class ArtifactTool(_LibraryTool, _FileTool):
     code_mode_function = "artifact"
     DESCRIPTION = ARTIFACT_DESCRIPTION
     arguments = ArtifactArguments
+    ARGUMENTS_WITHOUT_LIBRARY = ChatArtifactArguments
     # The generic card of list and read; publish has the publish card.
     display_name = "Published Files"
     RUNS_AGAIN = False
@@ -1129,7 +1137,10 @@ class ArtifactTool(_LibraryTool, _FileTool):
     @property
     def code_mode_result(self) -> CodeModeResultSpec:
         return CodeModeResultSpec(
-            kind=CodeModeResultKind.JSON_OBJECT, returns=ARTIFACT_RESULTS
+            kind=CodeModeResultKind.JSON_OBJECT,
+            returns=ARTIFACT_RESULTS
+            if app_configs.LIBRARY_ENABLED
+            else ARTIFACT_RESULTS.replace(", save_to_library and", " and"),
         )
 
 

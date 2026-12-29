@@ -17,7 +17,7 @@ import grpc
 import pptx
 import pytest
 from pydantic import BaseModel, JsonValue
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from onyx.configs import app_configs
@@ -779,6 +779,31 @@ def test_a_publish_with_no_library_keeps_a_chat_file(
         )
         is None
     )
+
+
+def test_with_no_library_a_replace_changes_only_chat_files(
+    db_session: Session, file: CoeditFile
+) -> None:
+    owner = _Agent(file.owner, file.chat_id)
+    owner.vm.files["out/saved.md"] = b"# R\n\none\n"
+    [saved] = _create(owner, "out/saved.md").files
+    owner.vm.files["out/saved.md"] = b"# R\n\ntwo\n"
+    with patch.object(app_configs, "LIBRARY_ENABLED", False):
+        refused = owner.replace_error(saved.library_file_id, "out/saved.md")
+        owner.vm.files["out/chat.md"] = b"# R\n\none\n"
+        [in_chat] = _create(owner, "out/chat.md").files
+        owner.vm.files["out/chat.md"] = b"# R\n\ntwo\n"
+        replaced = _published(owner.replace(in_chat.library_file_id, "out/chat.md"))
+    assert "that you can change" in refused
+    assert (
+        db_session.scalar(
+            select(func.max(ChatArtifactVersion.version)).where(
+                ChatArtifactVersion.artifact_id == saved.library_file_id
+            )
+        )
+        == 1
+    )
+    assert [f.version_number for f in replaced.files] == [2]
 
 
 def test_a_publish_records_its_file_as_a_copy_so_a_replace_has_a_base(

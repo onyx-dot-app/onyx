@@ -2,6 +2,7 @@
 off): no Library-only tool, no text that tells the model about a save to the
 Library, and a save or a Library search that a call asks for is refused."""
 
+import json
 from unittest.mock import MagicMock
 
 import pytest
@@ -22,7 +23,11 @@ from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     LibrarySearchTool,
     SandboxTool,
 )
-from onyx.tools.tool_implementations.sandbox.shapes import SHELL_SHAPES
+from onyx.tools.tool_implementations.sandbox.shapes import (
+    SHELL_SHAPES,
+    ArtifactArguments,
+    ChatArtifactArguments,
+)
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 
 _URL = "/app/artifacts/0b8f1c2e-5d4a-4c1b-9a7e-3f2d1c0b9a8e"
@@ -76,7 +81,31 @@ def test_no_tool_text_tells_of_a_save_to_the_library(family: ToolFamily) -> None
         for text in texts:
             for library_text in _LIBRARY_SAVE_TEXTS:
                 assert library_text not in text, (tool_class.NAME, library_text)
-        assert "Library" not in texts[1]
+            assert "Library" not in text, tool_class.NAME
+
+
+@pytest.mark.parametrize("family", [ToolFamily.CLAUDE, ToolFamily.OPENAI])
+def test_no_tool_offers_an_argument_that_only_the_library_has(
+    family: ToolFamily,
+) -> None:
+    turn = _turn(family)
+    for tool_class in SANDBOX_TOOLS[family].turn_tools:
+        tool: SandboxTool = tool_class(turn)
+        returns = tool.code_mode_result.returns or ""
+        shown = json.dumps(tool.tool_definition().model_dump(mode="json")) + returns
+        for text in ("save_to_library", "folder_id", "Library "):
+            assert text not in shown, (tool.name, text)
+
+
+def test_the_arguments_without_the_library_are_arguments_with_it() -> None:
+    """Each call is parsed with the full arguments, so these must take
+    everything that the definition offers."""
+    offered = ChatArtifactArguments.model_json_schema()["properties"]
+    full = ArtifactArguments.model_json_schema()["properties"]
+    assert set(full) - set(offered) == {"folder_id"}
+    assert set(full["action"]["enum"]) - set(offered["action"]["enum"]) == {
+        "save_to_library"
+    }
 
 
 def _run(tool: SandboxTool, arguments: dict[str, JsonValue]) -> ToolResult:

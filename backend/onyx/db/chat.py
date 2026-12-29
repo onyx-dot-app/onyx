@@ -61,6 +61,7 @@ from onyx.chat.models import (
     SessionAncestor,
     read_message_rendering,
 )
+from onyx.configs import app_configs
 from onyx.configs.chat_configs import HARD_DELETE_CHATS
 from onyx.configs.constants import (
     ANONYMOUS_USER_UUID,
@@ -2342,15 +2343,23 @@ def _tool_reachable_file(
     runs the tools. A chat file of another chat is out of reach. With
     `library_owner` (the same user), also each live Library file that the
     user owns. The anonymous user reaches none: all anonymous visitors share
-    its id."""
+    its id. With the Library off, the only files of My files that it reaches
+    are those that `in_chat` published."""
     if str(user_id) == ANONYMOUS_USER_UUID:
         return false()
+    in_my_files = artifact_in_my_files(user_id)
+    if not app_configs.LIBRARY_ENABLED:
+        in_my_files = (
+            false()
+            if in_chat is None
+            else and_(in_my_files, ChatArtifact.chat_session_id == in_chat)
+        )
     chat_rule = and_(
         ChatArtifact.user_id == user_id,
         ChatArtifact.path.is_not(None),
         ChatSession.spawned_by_message_id.is_(None),
         or_(
-            artifact_in_my_files(user_id),
+            in_my_files,
             false() if in_chat is None else chat_file_of(in_chat),
         ),
     )

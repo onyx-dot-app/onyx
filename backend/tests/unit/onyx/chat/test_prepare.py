@@ -347,7 +347,8 @@ def test_an_owned_turn_co_edits_only_with_the_library(
     # With the Library, a turn with no sandbox tools gets the document tools.
     assert (setup.sandbox_tools, setup.library_coedit) == (sandbox, library)
 
-    # Without BASIC_ACCESS the Library API refuses the user.
+    # Without BASIC_ACCESS the Library API refuses the user. With the Library
+    # off, the file tools reach only chat files, so the user keeps them.
     # permission-assignment: allow a user that is never saved
     user.effective_permissions = ["write:chat"]
     setup = prepare_chat_turn(
@@ -358,7 +359,7 @@ def test_an_owned_turn_co_edits_only_with_the_library(
     setup.admission.release()
     assert (setup.sandbox_tools, setup.library_access, setup.library_coedit) == (
         sandbox,
-        False,
+        not library,
         False,
     )
 
