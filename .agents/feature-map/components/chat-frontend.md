@@ -1805,7 +1805,10 @@ sidebar; a click while peeking docks the card in place. A window's tab returns
 to the page the user last had in that window, and the tab of the window shown
 goes to its home (Chats: a new session); folded, that click only opens the
 sidebar. `lib/sidebar/hooks.ts:useRecordWindowPlace`, mounted by the rail, records each window's last page
-in `sessionStorage` (`lib/sidebar/windowPlaces.ts`), per browser tab. It records
+in `sessionStorage` (`lib/sidebar/windowPlaces.ts`), per browser tab. For the
+Library it records only list and folder pages (`PLACE_PAGES`), and the Library's
+rail tab always opens the Library home (`HOME_ONLY_WINDOWS`): the place is for
+the Library tab of its tab strip. It records
 a chat once its load and its run lookup end, and skips incognito and shared chats; `app/app/services/lib.tsx:deleteChatSession` and
 `app/app/services/lib.tsx:deleteAllChatSessions` forget deleted chats, and a
 successful `lib/users/svc.ts:logout` forgets every place. The macOS app's injected `desktop/src-tauri/src/desktop_chrome.js` targets the single-column

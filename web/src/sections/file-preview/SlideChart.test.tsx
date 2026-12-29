@@ -248,6 +248,20 @@ describe("SlideChart", () => {
     expect(fills("rect")).toEqual(["#222222", "#111111"]);
   });
 
+  test("a blank cell of a pie has no label", () => {
+    const { container } = render(
+      <SlideChart
+        chart={chart({
+          chart_type: "pie",
+          categories: ["Search", "Craft", "Other"],
+          series: [{ name: "Share", values: [60, null, 40], color: null }],
+        })}
+        accents={["#111111", "#222222", "#333333"]}
+      />
+    );
+    expect(texts(container)).toEqual(["60", "40"]);
+  });
+
   test("a chart of many points draws", () => {
     const { container } = render(
       <SlideChart

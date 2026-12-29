@@ -44,6 +44,7 @@ describe("LibraryFileContent", () => {
     ["# **Overview** of [Craft](https://onyx.app)", "Overview of Craft"],
     ["# C#", "C#"],
     ["# C# ##", "C#"],
+    ["# Read [the docs][1]\n\n[1]: https://docs.onyx.app", "Read the docs"],
   ])("shows the title %s with its inline Markdown", (text, name) => {
     mockPreview = loaded({
       kind: "markdown",

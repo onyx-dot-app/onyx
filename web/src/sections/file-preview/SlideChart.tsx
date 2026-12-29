@@ -122,7 +122,9 @@ function pieNodes({
         />
       )
     );
-    if (chart.data_labels || chart.categories.length > 0) {
+    // A blank cell has no slice to name.
+    const isBlank = (chart.series[0]?.values[index] ?? null) === null;
+    if (!isBlank && (chart.data_labels || chart.categories.length > 0)) {
       const mid = angle + sweep / 2;
       const lr = radius * (chart.chart_type === "doughnut" ? 0.78 : 0.65);
       nodes.push(

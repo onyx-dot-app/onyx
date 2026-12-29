@@ -33,6 +33,9 @@ import LibraryOfficeView from "@/sections/library/LibraryOfficeView";
 
 // The parser takes a lone CR as a line break and the server does not
 const LONE_CARRIAGE_RETURN = /\r(?!\n)/;
+// `[name]: url`, which a link or image elsewhere in the text can name. A
+// footnote, `[^1]: text`, is not one.
+const LINK_DEFINITION = /^ {0,3}\[(?!\^)[^\]\n]+\]:[ \t]*\S.*$/gm;
 // The view of a page that follows the newest version stays mounted.
 const LIVE_VIEW_KEY = "live";
 
@@ -45,14 +48,19 @@ interface MarkdownTitle {
 /**
  * Splits off the first level-one heading, as Markdown. A heading inside a
  * code fence does not count. Empty lines stand in for what each part leaves
- * out, so the line numbers of both stay.
+ * out, so the line numbers of both stay. The title keeps the link definitions
+ * of the document after its line, where they render nothing.
  */
 export function splitMarkdownTitle(text: string): MarkdownTitle {
   const match = /^#[ \t]+\S.*$/m.exec(text);
   if (!match || /```|~~~/.test(text.slice(0, match.index)))
     return { title: null, body: text };
+  const definitions = text.match(LINK_DEFINITION) ?? [];
   return {
-    title: text.slice(0, match.index).replace(/[^\n]+/g, "") + match[0],
+    title: [
+      text.slice(0, match.index).replace(/[^\n]+/g, "") + match[0],
+      ...definitions,
+    ].join("\n"),
     body:
       text.slice(0, match.index) + text.slice(match.index + match[0].length),
   };

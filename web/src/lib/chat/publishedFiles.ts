@@ -7,7 +7,7 @@ import type { BackendChatSession } from "@/app/app/types";
 import type { MessageTreeState } from "@/app/app/services/messageTree";
 import { type CachedRead, readOnce } from "@/lib/chat/packetReads";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
-import type { LibraryFileView } from "@/lib/library/types";
+import type { ChatArtifactFile as ApiChatArtifactFile } from "@onyx-ai/shared/api";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { mutate } from "swr";
 
@@ -236,16 +236,16 @@ export function filesSharingALabel(
  * `chat_reader` in that chat's shared view, `file_only` as the file alone
  * (a version that a chat the user can read holds).
  */
-export type ChatArtifactAccess = "owner" | "chat_reader" | "file_only";
+export type ChatArtifactAccess = ApiChatArtifactFile["access"];
 
 /**
  * A version of a published file, with the chat that owns it. A file opened
  * alone can have no chat: its chat was deleted. `library` is the Library file
  * when the user can read it there.
  */
-export type ChatArtifactFile = PublishedFile & {
-  library: LibraryFileView | null;
-} & (
+export type ChatArtifactFile = PublishedFile &
+  Required<Pick<ApiChatArtifactFile, "library">> &
+  (
     | { access: Exclude<ChatArtifactAccess, "file_only">; chat_id: string }
     | { access: "file_only"; chat_id: string | null }
   );
