@@ -1,5 +1,6 @@
+import contextlib
 import time
-from collections.abc import Sequence
+from collections.abc import Generator, Sequence
 from uuid import uuid4
 
 from celery import Celery
@@ -16,11 +17,55 @@ from onyx.configs.constants import (
 from onyx.db.document import mark_document_ids_for_sync__no_commit
 from onyx.redis.tenant_redis_client import TenantRedisClient
 from onyx.utils.batching import batch_generator
+from onyx.utils.lease_heartbeat import LeaseHeartbeat
+
+_RUNNING_TASK_LEASE_S = 3 * 60
+_RUNNING_TASK_RENEW_INTERVAL_S = 60
+# A task whose thread hangs then stops to count as running.
+_RUNNING_TASK_MAX_DURATION_S = 2 * 60 * 60
 
 
 def metadata_sync_progress_key(taskset_key: str) -> str:
     """Where the monitor keeps the last change of the taskset."""
     return f"{taskset_key}_progress"
+
+
+def _running_task_key(task_id: str) -> str:
+    return f"metadata_sync_running:{task_id}"
+
+
+@contextlib.contextmanager
+def metadata_sync_task_running(
+    redis_client: TenantRedisClient, task_id: str
+) -> Generator[None, None, None]:
+    """Shows that the task still works, for as long as the block runs. A batch has
+    no upper time limit: it can need one index request for each document, and each
+    one can take up to the client timeout."""
+
+    def renew() -> bool:
+        redis_client.set(_running_task_key(task_id), 1, ex=_RUNNING_TASK_LEASE_S)
+        return True
+
+    renew()
+    with LeaseHeartbeat(
+        name=f"metadata sync task {task_id}",
+        renew=renew,
+        interval=_RUNNING_TASK_RENEW_INTERVAL_S,
+        max_silence=_RUNNING_TASK_LEASE_S,
+        max_duration=_RUNNING_TASK_MAX_DURATION_S,
+    ):
+        yield
+
+
+def has_running_metadata_sync_task(
+    redis_client: TenantRedisClient, taskset_key: str
+) -> bool:
+    task_ids = redis_client.smembers(taskset_key)
+    return bool(task_ids) and bool(
+        redis_client.exists(
+            *(_running_task_key(task_id.decode()) for task_id in task_ids)
+        )
+    )
 
 
 def send_metadata_sync_tasks(

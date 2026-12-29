@@ -141,7 +141,8 @@ A taskset also drains when a task fails, so the stale check is what recovers a
 document whose task failed or was lost.
 `backend/onyx/background/celery/tasks/vespa/document_sync.py:reset_stalled_metadata_sync`
 drops the fence of a
-sync whose tasks are lost: no progress for 10 minutes and an empty queue.
+sync whose tasks are lost: no progress for 10 minutes, an empty queue
+and no running task.
 A transaction that writes more than one document row calls
 `backend/onyx/db/document.py:lock_documents__no_commit` first, so it cannot
 deadlock with a batch.

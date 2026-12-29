@@ -16,6 +16,7 @@ from onyx.background.celery.tasks.vespa.document_sync import (
     DOCUMENT_SYNC_FENCE_KEY,
     get_document_sync_payload,
     get_document_sync_remaining,
+    get_metadata_sync_taskset_key,
     reset_document_sync,
     reset_stalled_metadata_sync,
     try_generate_stale_document_sync_tasks,
@@ -58,6 +59,7 @@ from onyx.document_index.interfaces import (
     SecondaryIndexDocumentMissingError,
 )
 from onyx.redis.redis_document_set import RedisDocumentSet
+from onyx.redis.redis_metadata_sync import metadata_sync_task_running
 from onyx.redis.redis_pool import (
     get_redis_client,
     get_redis_replica_client,
@@ -192,17 +194,12 @@ def check_for_vespa_sync_task(self: Task, *, tenant_id: str) -> bool | None:
             # NOTE: removing the "Redis*" classes, prefer to just have functions to
             # do these things going forward. In short, things should generally be like the doc
             # sync task rather than the others
-            if key_str.startswith(
-                (
-                    DOCUMENT_SYNC_FENCE_KEY,
-                    RedisDocumentSet.FENCE_PREFIX,
-                    RedisUserGroup.FENCE_PREFIX,
-                )
-            ) and reset_stalled_metadata_sync(
+            taskset_key = get_metadata_sync_taskset_key(key_str)
+            if taskset_key is not None and reset_stalled_metadata_sync(
                 r,
                 celery_get_broker_client(self.app),
                 fence_key=key_str,
-                taskset_key=key_str.replace("_fence", "_taskset", 1),
+                taskset_key=taskset_key,
                 lock=lock_beat,
             ):
                 continue
@@ -673,4 +670,7 @@ def document_index_metadata_sync_task(
     batch = document_ids or ([document_id] if document_id else [])
     if not batch:
         raise ValueError("A metadata sync task needs documents")
-    return _run_metadata_sync(self, batch, tenant_id)
+    with metadata_sync_task_running(
+        get_redis_client(tenant_id=tenant_id), str(self.request.id)
+    ):
+        return _run_metadata_sync(self, batch, tenant_id)
