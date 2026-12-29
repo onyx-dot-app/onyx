@@ -1064,39 +1064,44 @@ class GoogleDriveConnector(
                 return
 
     def get_all_drive_ids(self) -> set[str]:
-        return self._get_all_drives_for_user(self.primary_admin_email)
+        return set(self._get_all_drive_names())
 
-    def _get_all_drives_for_user(self, user_email: str) -> set[str]:
+    def _get_all_drive_names(self) -> dict[str, str]:
+        """Shared drive id -> name, for the drives the admin can list."""
         logger.info(
             "Getting all drives for user %s with service account: %s",
-            user_email,
+            self.primary_admin_email,
             self._is_service_account,
         )
-        all_drive_ids: set[str] = set(
-            self.ops.list_drives(
-                user_email=user_email,
+        names = {
+            drive.id: drive.name
+            for drive in self.ops.list_named_drives(
+                user_email=self.primary_admin_email,
                 use_domain_admin_access=self._is_service_account,
             )
-        )
+        }
 
-        if not all_drive_ids:
+        if not names:
             logger.warning(
                 "No drives found even though indexing shared drives was requested."
             )
 
-        return all_drive_ids
+        return names
 
-    def _run_inventory(self, checkpoint: GoogleDriveCheckpoint) -> None:
+    def _run_inventory(self, checkpoint: GoogleDriveCheckpoint) -> dict[str, str]:
+        """Records the users, drives and folders to list. Returns the names
+        of those drives by id."""
         checkpoint.user_emails = self._get_all_user_emails()
-        drive_ids, folder_ids = self._compute_retrieval_ids()
-        checkpoint.drive_ids_to_retrieve = drive_ids
+        drive_names, folder_ids = self._compute_retrieval_ids()
+        checkpoint.drive_ids_to_retrieve = list(drive_names)
         checkpoint.folder_ids_to_retrieve = folder_ids
         logger.info(
             "Listing inventory: %s users, %s drives, %s folders",
             len(checkpoint.user_emails),
-            len(drive_ids),
+            len(drive_names),
             len(folder_ids),
         )
+        return drive_names
 
     def _choose_drive_principal(
         self,
@@ -1218,9 +1223,9 @@ class GoogleDriveConnector(
         try:
             # The default retry runs ~17 minutes; a user without Drive access
             # should not cost that on every run.
-            retry_builder(tries=3, delay=1)(self.ops.get_root_folder_id)(
-                user_email=email
-            )
+            self._my_drive_root_id_cache[email] = retry_builder(tries=3, delay=1)(
+                self.ops.get_root_folder_id
+            )(user_email=email)
         except GoogleDriveHttpError as error:
             if error.status_code != 401:
                 raise
@@ -1320,21 +1325,24 @@ class GoogleDriveConnector(
                 )
         return True
 
-    def _compute_retrieval_ids(self) -> tuple[list[str], list[str]]:
-        """Sorted shared drive ids and folder ids this connector should list.
+    def _compute_retrieval_ids(self) -> tuple[dict[str, str], list[str]]:
+        """The shared drives (id -> name) and the folder ids this connector
+        should list, sorted by id.
 
         A requested drive id that drives.list does not return is treated as a
         folder, since the user may have pasted a folder URL as a drive.
         """
         if self._requested_shared_drive_ids or self._requested_folder_ids:
-            return _clean_requested_drive_ids(
+            all_names = self._get_all_drive_names()
+            drive_ids, folder_ids = _clean_requested_drive_ids(
                 requested_drive_ids=self._requested_shared_drive_ids,
                 requested_folder_ids=self._requested_folder_ids,
-                all_drive_ids_available=self.get_all_drive_ids(),
+                all_drive_ids_available=set(all_names),
             )
+            return {drive_id: all_names[drive_id] for drive_id in drive_ids}, folder_ids
         if self.include_shared_drives:
-            return sorted(self.get_all_drive_ids()), []
-        return [], []
+            return dict(sorted(self._get_all_drive_names().items())), []
+        return {}, []
 
     def _listing_skip_reason(self, drive_file: GoogleDriveFileType) -> str | None:
         """The metadata check for a listed file. Every listing applies it, so
@@ -2399,9 +2407,10 @@ class GoogleDriveConnector(
     ) -> list[str] | None:
         """The folder names from the root to the file's parent, in the form of
         `build_folder_path`, from the folders the listing returned. None when
-        a folder on the way is not listed yet. It reads each shared drive's
-        name until a user can see the drive, and each user's My Drive root id
-        once."""
+        a folder on the way is not listed yet. It runs on the thread that
+        hands out files, so it reads a shared drive's name or a user's My
+        Drive root id only when the inventory or the impersonation check did
+        not."""
         drive_file = file.drive_file
         drive_id = drive_file.get("driveId")
         if drive_id:
@@ -2926,7 +2935,7 @@ class GoogleDriveConnector(
                 extend_window(state, t1)
             return state
 
-        self._run_inventory(checkpoint)
+        drive_names = self._run_inventory(checkpoint)
         partitions = [
             ListingPartition(kind=ListingPartitionKind.SHARED_DRIVE, key=drive_id)
             for drive_id in checkpoint.drive_ids_to_retrieve or []
@@ -2953,7 +2962,12 @@ class GoogleDriveConnector(
             for folder_id in checkpoint.folder_ids_to_retrieve or []
         )
         state = DriveListingState(
-            window_t0=t0, window_t1=t1, pending_partitions=partitions
+            window_t0=t0,
+            window_t1=t1,
+            pending_partitions=partitions,
+            drive_names={
+                drive_id: name for drive_id, name in drive_names.items() if name
+            },
         )
         checkpoint.listing = state
         logger.info("Parallel listing: %s partitions planned", len(partitions))
