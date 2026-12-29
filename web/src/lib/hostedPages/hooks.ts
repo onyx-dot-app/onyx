@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import type { HostedPageState } from "@onyx-ai/shared/api";
 import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
@@ -27,6 +27,20 @@ export function useIsHostedPage(artifactId: string | null): boolean | null {
 /** Starts or stops the hosting of a chat artifact, then writes the state that
  * `useIsHostedPage` reads. Call it outside a `FilePreviewScope`, whose cache
  * the panel does not read. */
+/** Reads the hosted state of each artifact in `artifactIds` again, when a
+ * chat tool call hosts it. A message owns it, not the call's step, because a
+ * folded timeline does not mount its steps. */
+export function useRefreshHostedPages(artifactIds: readonly string[]): void {
+  const { mutate } = useSWRConfig();
+  const hostedKey = artifactIds.join(",");
+  useEffect(() => {
+    if (!hostedKey) return;
+    for (const artifactId of new Set(hostedKey.split(","))) {
+      void mutate(SWR_KEYS.hostedPageState(artifactId));
+    }
+  }, [hostedKey, mutate]);
+}
+
 export function useSetChatArtifactHosted(): (
   artifactId: string,
   hosted: boolean

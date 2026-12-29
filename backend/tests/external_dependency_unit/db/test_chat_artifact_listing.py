@@ -62,7 +62,7 @@ from onyx.server.query_and_chat.chat_backend import (
 )
 from onyx.server.query_and_chat.models import ChatArtifactFile, HostedPageView
 from onyx.tools.models import CustomToolCallSummary, ToolCallException, ToolContext
-from onyx.tools.tool_implementations.sandbox import artifact_operations
+from onyx.tools.tool_implementations.sandbox import artifact_operations, page_tools
 from onyx.tools.tool_implementations.sandbox.artifact_operations import replace_file
 from onyx.tools.tool_implementations.sandbox.models import (
     ARTIFACTS_CHAT_TITLE_MAX_CHARS,
@@ -836,26 +836,25 @@ def test_only_the_owner_hosts_an_html_artifact_as_a_page(
     assert is_hosted(owner) is False
 
 
-def test_the_agent_hosts_a_page_of_its_turns_user_only(
+def test_the_agent_hosts_a_page_of_its_turns_chat_only(
     db_session: Session,
     owner: User,
     other: User,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(chat_backend, "load_hosted_pages_enabled", lambda: True)
     chat = _chat(db_session, owner, "Mine")
     page_id = _publish(db_session, chat, "/w/report.html", "Report").artifact_id
-    note_id = _publish(db_session, chat, "/w/note.md").artifact_id
-    assert page_id is not None and note_id is not None
+    assert page_id is not None
 
-    def host(artifact_id: UUID, user: User) -> ToolResult:
+    def host(user: User, chat_session: ChatSession) -> ToolResult:
         turn = MagicMock(spec=SandboxTurn)
         turn.shell = SHELL_SHAPES[ToolFamily.OPENAI]
         turn.user_id = user.id
+        turn.chat_session_id = chat_session.id
         result = HostPageTool(turn).run(
             ToolInvocation(
                 call_id="host",
-                arguments={"library_file_id": str(artifact_id)},
+                arguments={"library_file_id": str(page_id)},
                 cancellation=CancellationSignal(),
                 update=lambda _progress: None,
             ),
@@ -864,28 +863,33 @@ def test_the_agent_hosts_a_page_of_its_turns_user_only(
         assert isinstance(result, ToolResult)
         return result
 
-    def is_hosted() -> bool:
-        return get_hosted_page_state(page_id, user=owner, db_session=db_session).hosted
+    monkeypatch.setattr(page_tools, "load_hosted_pages_enabled", lambda: False)
+    refused = host(owner, chat)
+    assert (refused.is_error, refused.content) == (True, "Hosted pages are turned off.")
+    monkeypatch.setattr(page_tools, "load_hosted_pages_enabled", lambda: True)
 
-    refused = host(note_id, owner)
+    refused = host(other, chat)
+    assert (refused.is_error, refused.content) == (True, "Page not found")
+    refused = host(owner, _chat(db_session, owner, "Another"))
     assert (refused.is_error, refused.content) == (
         True,
-        "Only an HTML file can be a hosted page.",
+        "Only a file of this chat can be hosted here.",
     )
-    refused = host(page_id, other)
-    assert (refused.is_error, refused.content) == (True, "Page not found")
-    assert not is_hosted()
+    assert not hosted_page.is_hosted_page(db_session, page_id)
 
-    for _ in range(2):
-        hosted = host(page_id, owner)
-        assert not hosted.is_error
-        assert str(hosted.content).endswith(f"/pages/{page_id}")
-        assert hosted.details == CustomToolCallSummary(
-            tool_name="host_page",
-            response_type="json",
-            tool_result={"library_file_id": str(page_id), "name": "Report"},
-        )
-    assert is_hosted()
+    hosted = host(owner, chat)
+    assert not hosted.is_error
+    assert str(hosted.content).endswith(f"/pages/{page_id}")
+    assert hosted.details == CustomToolCallSummary(
+        tool_name="host_page",
+        response_type="json",
+        tool_result={
+            "library_file_id": str(page_id),
+            "name": "report.html",
+            "title": "Report",
+        },
+    )
+    assert hosted_page.is_hosted_page(db_session, page_id)
 
 
 def test_concurrent_replaces_take_turns_and_a_stale_one_keeps_nothing(

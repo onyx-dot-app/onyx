@@ -12987,10 +12987,7 @@
             }
           },
           "hostPage": {
-            "status": "{phase, select, running {Alojando la página...} other {No se pudo alojar la página}}",
-            "named": {
-              "status": "**{name}** alojado como página"
-            }
+            "status": "{phase, select, running {Alojando la página...} failed {No se pudo alojar la página} other {**{name}** alojado como página}}"
           },
           "browser": {
             "open": {

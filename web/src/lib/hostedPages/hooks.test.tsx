@@ -1,6 +1,9 @@
 import { act, renderHook, waitFor } from "@tests/setup/test-utils";
 import { useSWRConfig } from "swr";
-import { useIsHostedPage } from "@/lib/hostedPages/hooks";
+import {
+  useIsHostedPage,
+  useRefreshHostedPages,
+} from "@/lib/hostedPages/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
 const ARTIFACT_ID = "5b1d2c3e-0000-4000-8000-000000000000";
@@ -8,6 +11,28 @@ const ARTIFACT_ID = "5b1d2c3e-0000-4000-8000-000000000000";
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status });
 }
+
+describe("useRefreshHostedPages", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  test("reads a file's state again when the agent hosts it", async () => {
+    const fetchMock = jest.spyOn(global, "fetch");
+    fetchMock.mockResolvedValueOnce(json({ hosted: false }));
+    const { result, rerender } = renderHook(
+      ({ hosted }: { hosted: string[] }) => {
+        useRefreshHostedPages(hosted);
+        return useIsHostedPage(ARTIFACT_ID);
+      },
+      { initialProps: { hosted: [] as string[] } }
+    );
+    await waitFor(() => expect(result.current).toBe(false));
+
+    fetchMock.mockResolvedValueOnce(json({ hosted: true }));
+    rerender({ hosted: [ARTIFACT_ID] });
+    await waitFor(() => expect(result.current).toBe(true));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe("useIsHostedPage", () => {
   let fetchMock: jest.SpiedFunction<typeof fetch>;

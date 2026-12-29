@@ -57,6 +57,7 @@ import { GeneratedImageGrid } from "@/lib/timeline/chat/message/messageComponent
 import { WidgetCard } from "@/sections/chat/WidgetCard";
 import { PublishedFileCards } from "@/sections/chat/PublishedFileCards";
 import { usePacketProcessor } from "@/lib/timeline/chat/hooks/usePacketProcessor";
+import { useRefreshHostedPages } from "@/lib/hostedPages/hooks";
 import { useRefreshSavedSkills } from "@/lib/skills/hooks";
 import { usePacedTurnGroups } from "@/lib/timeline/chat/hooks/usePacedTurnGroups";
 import MessageToolbar from "@/lib/timeline/chat/message/messageComponents/MessageToolbar";
@@ -219,6 +220,7 @@ const AgentMessage = React.memo(function AgentMessage({
     placedOutputs,
     publishedFiles,
     savedSkillIds,
+    hostedPageIds,
     isComplete,
     onRenderComplete,
     finalAnswerComing,
@@ -229,6 +231,8 @@ const AgentMessage = React.memo(function AgentMessage({
   const contextCompacted = savedContextCompacted || streamedContextCompacted;
   // A saved skill shows in the skill lists, the `@` menu and its page.
   useRefreshSavedSkills(isReplay ? [] : savedSkillIds);
+  // A page that the agent hosted runs in its file tab.
+  useRefreshHostedPages(isReplay ? [] : hostedPageIds);
 
   // Show preceding output in full before revealing an accepted user message.
   const visiblePacketCount = Math.max(restoredPacketCount, acceptedPacketCount);

@@ -1510,7 +1510,7 @@ def host_chat_artifact_as_page(
     db_session: Session = Depends(get_session),
 ) -> None:
     _require_hosted_pages()
-    host_own_chat_artifact__no_commit(db_session, artifact_id, user.id)
+    host_own_chat_artifact__no_commit(db_session, artifact_id, user.id, chat_id=None)
     db_session.commit()
 
 

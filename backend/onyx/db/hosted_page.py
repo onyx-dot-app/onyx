@@ -39,12 +39,17 @@ def check_page_size(file: PublishedFileView) -> None:
 
 
 def host_own_chat_artifact__no_commit(
-    db_session: Session, artifact_id: UUID, user_id: UUID
+    db_session: Session, artifact_id: UUID, user_id: UUID, *, chat_id: UUID | None
 ) -> PublishedFileView:
     """Hosts the user's own artifact as a page and returns its newest
-    version. A second call changes nothing. INVALID_INPUT for a file that is
-    not HTML or is too large."""
+    version. With `chat_id`, only an artifact of that chat. A second call
+    changes nothing. INVALID_INPUT for a file that is not HTML or is too
+    large."""
     file = get_own_page_file(db_session, artifact_id, user_id)
+    if chat_id is not None and file.chat_id != chat_id:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, "Only a file of this chat can be hosted here."
+        )
     if artifact_extension(file.name) not in _HTML_EXTENSIONS:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT, "Only an HTML file can be a hosted page."

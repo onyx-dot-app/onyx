@@ -12987,10 +12987,7 @@
             }
           },
           "hostPage": {
-            "status": "{phase, select, running {ページをホストしています...} other {ページをホストできませんでした}}",
-            "named": {
-              "status": "**{name}** をページとしてホストしました"
-            }
+            "status": "{phase, select, running {ページをホストしています...} failed {ページをホストできませんでした} other {**{name}** をページとしてホストしました}}"
           },
           "browser": {
             "open": {

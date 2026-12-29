@@ -5,7 +5,6 @@ import {
   type CustomToolPacket,
   PacketType,
 } from "@/app/app/services/streamingModels";
-import { useIsHostedPage } from "@/lib/hostedPages/hooks";
 import { runStepKind } from "@/lib/timeline/chat/message/messageComponents/renderMessageComponent";
 import { RenderType } from "@/lib/timeline/chat/message/messageComponents/types";
 import { HostPageToolRenderer } from "@/lib/timeline/chat/renderers/sandbox/HostPageToolRenderer";
@@ -21,108 +20,74 @@ const STARTED: CustomToolPacket[] = [
       display_name: "Host page",
     },
   },
-  {
-    placement,
-    obj: {
-      type: PacketType.CUSTOM_TOOL_ARGS,
-      tool_name: "host_page",
-      tool_args: { library_file_id: ARTIFACT_ID },
-    },
-  },
-];
-const HOSTED: CustomToolPacket[] = [
-  ...STARTED,
-  {
-    placement,
-    obj: {
-      type: PacketType.CUSTOM_TOOL_DELTA,
-      tool_name: "host_page",
-      response_type: "json",
-      data: { library_file_id: ARTIFACT_ID, name: "Pipeline review" },
-    },
-  },
-  { placement, obj: { type: PacketType.SECTION_END } },
-];
-const REFUSED: CustomToolPacket[] = [
-  ...STARTED,
-  {
-    placement,
-    obj: {
-      type: PacketType.CUSTOM_TOOL_DELTA,
-      tool_name: "host_page",
-      response_type: CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
-    },
-  },
-  { placement, obj: { type: PacketType.SECTION_END } },
 ];
 
-function FileTabState() {
-  return <span>{`hosted: ${useIsHostedPage(ARTIFACT_ID)}`}</span>;
+function ended(delta: {
+  response_type: string;
+  data?: Record<string, string | null>;
+}): CustomToolPacket[] {
+  return [
+    ...STARTED,
+    {
+      placement,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_DELTA,
+        tool_name: "host_page",
+        ...delta,
+      },
+    },
+    { placement, obj: { type: PacketType.SECTION_END } },
+  ];
 }
 
-/** The call's row title, beside a file tab's read of the hosted state. */
-function call(packets: CustomToolPacket[]) {
-  return (
-    <>
-      <FileTabState />
-      <HostPageToolRenderer
-        packets={packets}
-        nestedCalls={[]}
-        state={{}}
-        onComplete={jest.fn()}
-        renderType={RenderType.FULL}
-        animate={false}
-        stopPacketSeen
-      >
-        {(results) => (
-          <span>
-            {toPlainString(results[0]?.doneStatus ?? results[0]?.status ?? "")}
-          </span>
-        )}
-      </HostPageToolRenderer>
-    </>
+function hosted(title: string | null): CustomToolPacket[] {
+  return ended({
+    response_type: "json",
+    data: { library_file_id: ARTIFACT_ID, name: "pipeline-review.html", title },
+  });
+}
+
+function renderTitle(packets: CustomToolPacket[]) {
+  render(
+    <HostPageToolRenderer
+      packets={packets}
+      nestedCalls={[]}
+      state={{}}
+      onComplete={jest.fn()}
+      renderType={RenderType.FULL}
+      animate={false}
+      stopPacketSeen
+    >
+      {(results) => (
+        <span>
+          {toPlainString(results[0]?.doneStatus ?? results[0]?.status ?? "")}
+        </span>
+      )}
+    </HostPageToolRenderer>
   );
 }
 
-function json(body: unknown): Response {
-  return new Response(JSON.stringify(body), { status: 200 });
-}
+test("a call that hosted a page names it by its title, as part of the publish", () => {
+  renderTitle(hosted("Pipeline review"));
+  expect(
+    screen.getByText("Hosted Pipeline review as a page")
+  ).toBeInTheDocument();
+  expect(runStepKind(hosted("Pipeline review"))).toBe("publish");
+});
 
-describe("the agent's call that hosts a page", () => {
-  let fetchMock: jest.SpiedFunction<typeof fetch>;
+test("a page without a title goes by its file name", () => {
+  renderTitle(hosted(null));
+  expect(
+    screen.getByText("Hosted pipeline-review.html as a page")
+  ).toBeInTheDocument();
+});
 
-  beforeEach(() => {
-    fetchMock = jest.spyOn(global, "fetch");
-  });
+test("a call that still runs says so", () => {
+  renderTitle(STARTED);
+  expect(screen.getByText("Hosting the page...")).toBeInTheDocument();
+});
 
-  afterEach(() => jest.restoreAllMocks());
-
-  test("names the page, and counts as part of the publish", async () => {
-    fetchMock.mockImplementation(async () => json({ hosted: true }));
-    render(call(HOSTED));
-    expect(
-      screen.getByText("Hosted Pipeline review as a page")
-    ).toBeInTheDocument();
-    expect(runStepKind(HOSTED)).toBe("publish");
-    await screen.findByText("hosted: true");
-  });
-
-  test("reads the file tab's state again when it ends", async () => {
-    fetchMock.mockResolvedValueOnce(json({ hosted: false }));
-    const view = render(call(STARTED));
-    expect(screen.getByText("Hosting the page...")).toBeInTheDocument();
-    await screen.findByText("hosted: false");
-
-    fetchMock.mockResolvedValueOnce(json({ hosted: true }));
-    view.rerender(call(HOSTED));
-    await screen.findByText("hosted: true");
-  });
-
-  test("says that a refused call hosted nothing", async () => {
-    fetchMock.mockImplementation(async () => json({ hosted: false }));
-    render(call(REFUSED));
-    expect(screen.getByText("Could not host the page")).toBeInTheDocument();
-    await screen.findByText("hosted: false");
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
+test("a refused call says that it hosted nothing", () => {
+  renderTitle(ended({ response_type: CUSTOM_TOOL_ERROR_RESPONSE_TYPE }));
+  expect(screen.getByText("Could not host the page")).toBeInTheDocument();
 });
