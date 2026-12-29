@@ -101,6 +101,7 @@ the docfetching task module one time for each worker. So no module that this
 import reaches can start a thread or open a connection at import time. The process
 ends itself when the worker or the fork server dies. A fork server that does not
 reply is killed. An attempt that loses its fork server is `INTERRUPTED`, not failed.
+A worker that lost its fork server one time spawns its processes until it restarts.
 A fork server with no job for 10 minutes stops, and the next attempt starts a new
 one. macOS uses spawn.
 

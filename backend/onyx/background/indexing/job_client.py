@@ -52,9 +52,7 @@ logger = setup_logger()
 # A fork server imports the job's module once and forks each job from it. The fork
 # is safe because that process has no threads and no connections. macOS system
 # libraries are not safe to fork, and Windows has no fork server.
-_START_METHOD: Literal["forkserver", "spawn"] = (
-    "forkserver" if sys.platform == "linux" else "spawn"
-)
+_use_fork_server = sys.platform == "linux"
 _FORK_SERVER_MODULE = "onyx.background.indexing.fork_server"
 # The first reply comes after the import of the job's module, which can take many
 # seconds in a new container.
@@ -88,6 +86,16 @@ JobStatusType = (
 )
 
 
+def _give_up_fork_server() -> None:
+    """A server that died or hung once can do it again, and each time every running
+    attempt is lost. So this worker spawns its jobs until it restarts, as it does where
+    there is no fork server. The jobs only start slower."""
+    global _use_fork_server
+    if _use_fork_server:
+        _use_fork_server = False
+        logger.warning("The fork server failed. This worker now spawns its jobs.")
+
+
 def _find_fork_server() -> psutil.Process | None:
     for child in psutil.Process().children():
         try:
@@ -100,7 +108,7 @@ def _find_fork_server() -> psutil.Process | None:
 
 def _kill_fork_server(server: psutil.Process | None) -> None:
     """For a fork server that does not reply. Its death closes the pipes that the
-    worker waits on. Its other jobs end too, and the next job starts a new server."""
+    worker waits on. Its other jobs end too."""
     if server is None:
         return
     logger.error("The fork server does not reply. Killing it.")
@@ -357,6 +365,9 @@ class SimpleJob(BaseModel):
                 _kill_fork_server(server)
                 self.process.join(timeout=_EXIT_REPORT_SECONDS)
 
+        if self.lost_fork_server():
+            _give_up_fork_server()
+
     def cancel(self) -> bool:
         return self.release()
 
@@ -431,21 +442,20 @@ class SimpleJob(BaseModel):
         return (
             isinstance(self.process, ForkServerProcess)
             and self.process.exitcode == _NO_EXIT_CODE
-            and self._reported_exception() is None
+            and self._exception is None
+            and (self.queue is None or self.queue.empty())
         )
-
-    def _reported_exception(self) -> str | None:
-        """Retrieve exception from the multiprocessing queue if available."""
-        if self._exception is None and self.queue and not self.queue.empty():
-            self._exception = self.queue.get()  # Get exception from queue
-        return self._exception
 
     def exception(self) -> str:
         """Needed to match the Dask API, but not implemented since we don't currently
         have a way to get back the exception information from the child process."""
+
+        """Retrieve exception from the multiprocessing queue if available."""
+        if self._exception is None and self.queue and not self.queue.empty():
+            self._exception = self.queue.get()  # Get exception from queue
+
         return (
-            self._reported_exception()
-            or f"Job with ID '{self.id}' did not report an exception."
+            self._exception or f"Job with ID '{self.id}' did not report an exception."
         )
 
 
@@ -484,14 +494,14 @@ class SimpleJobClient:
         job_id = self.job_id_counter
         self.job_id_counter += 1
 
-        try:
-            process, queue = _start_process(_START_METHOD, func, args)
-        except (OSError, EOFError):
-            if _START_METHOD == "spawn":
-                raise
-            # The fork server died before it answered. The next job starts a new one.
-            logger.warning("The fork server failed. Spawning the job.", exc_info=True)
-            process, queue = _start_process("spawn", func, args)
+        started: tuple[BaseProcess, Queue] | None = None
+        if _use_fork_server:
+            try:
+                started = _start_process("forkserver", func, args)
+            except (OSError, EOFError):
+                logger.warning("The fork server did not start a job.", exc_info=True)
+                _give_up_fork_server()
+        process, queue = started or _start_process("spawn", func, args)
 
         job = SimpleJob(id=job_id, process=process, queue=queue)
         self.jobs[job_id] = job

@@ -171,6 +171,12 @@ def _stop_fork_server(server_pid: int) -> None:
     os.kill(server_pid, signal.SIGSTOP)
 
 
+@pytest.fixture(autouse=True)
+def fork_server_in_use(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A test that kills the server makes this process spawn its later jobs."""
+    monkeypatch.setattr(job_client, "_use_fork_server", True)
+
+
 def test_the_docfetching_import_starts_no_thread_and_opens_no_connection() -> None:
     """A fork copies only the calling thread, and it shares each open connection. An
     import that starts a thread or connects makes every docfetching process unsafe."""
@@ -280,8 +286,20 @@ def test_a_job_stops_when_the_fork_server_dies(tmp_path: Path) -> None:
 
     assert job.status == "error"
     _wait_until_dead(pid)
-    # The next job starts a new fork server.
-    assert _run(_report_state, str(tmp_path / "next")).status == "finished"
+
+
+def test_a_worker_spawns_its_jobs_after_it_lost_the_fork_server(tmp_path: Path) -> None:
+    """If the server dies after each fork, each attempt would be lost."""
+    lost = _submit(_write_pid_and_sleep, str(tmp_path / "pids"))
+    _, server_pid = _read_pids(tmp_path / "pids")
+    _kill_fork_server(server_pid)
+    lost.wait(timeout=_WAIT_SECONDS)
+    assert lost.lost_fork_server() is True
+
+    for name in ("second", "third"):
+        assert _run(_report_state, str(tmp_path / name)).status == "finished"
+        state = json.loads((tmp_path / name).read_text())
+        assert state["parent_pid"] == os.getpid()
 
 
 def test_a_job_stops_when_the_worker_dies(tmp_path: Path) -> None:
@@ -309,6 +327,7 @@ def test_a_job_is_spawned_when_the_fork_server_does_not_answer(
     assert _run(_report_state, str(tmp_path / "state")).status == "finished"
     state = json.loads((tmp_path / "state").read_text())
     assert state["parent_pid"] == os.getpid()
+    assert job_client._use_fork_server is False
 
 
 def test_a_job_does_not_run_when_the_fork_server_died_before_it_started(
@@ -342,6 +361,8 @@ def test_a_job_is_spawned_when_the_fork_server_hangs(
     _wait_until_dead(server_pid)
     _wait_until_dead(pid)
     assert running.status == "error"
+    # Another hang would cost the whole deadline again.
+    assert job_client._use_fork_server is False
 
 
 def test_a_job_that_ends_after_the_fork_server_hung_gives_its_slot_back(
