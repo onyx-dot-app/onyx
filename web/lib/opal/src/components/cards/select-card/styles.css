@@ -12,18 +12,6 @@
   border-color: var(--interactive-foreground);
 }
 
-.opal-select-card[data-border="none"] {
-  border: none;
-}
-
-.opal-select-card[data-border="dashed"] {
-  @apply border border-dashed;
-}
-
-.opal-select-card[data-border="solid"] {
-  @apply border;
-}
-
 .opal-select-card-expandable {
   @apply w-full flex flex-col;
 }
