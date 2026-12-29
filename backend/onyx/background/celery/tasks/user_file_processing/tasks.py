@@ -61,6 +61,7 @@ from onyx.db.user_file import (
     fetch_user_files_with_access_relationships,
     get_user_file_by_pk,
     lock_user_file_statuses,
+    mark_user_file_reconcile_pending,
 )
 from onyx.document_index.factory import get_default_document_index
 from onyx.document_index.interfaces import (
@@ -560,7 +561,7 @@ def _write_new_file_to_other_indexes(
     """Also index a freshly-processed file into the target of a running reindex port, and
     into PRESENT when a swap promoted it while the file was written for the old settings.
     Resolved fresh, after the file is COMPLETED. The commit that completed the file set the
-    reconcile flag. It is cleared here. A failure keeps it for the project sync, and does
+    reconcile flag. It is cleared here. A failure sets it for the project sync, and does
     not raise: the file is complete in the index that it was written for."""
     with get_session_with_current_tenant() as db_session:
         targets = get_search_settings_without_write(
@@ -578,6 +579,9 @@ def _write_new_file_to_other_indexes(
             f"_write_new_file_to_other_indexes - failed id={user_file_id}; "
             f"left for the reconcile - {e.__class__.__name__}"
         )
+        # A model change that started after the file was completed is not in its flag.
+        with get_session_with_current_tenant() as db_session:
+            mark_user_file_reconcile_pending(db_session, _as_uuid(user_file_id))
 
 
 def _supply_user_file_to_secondary(

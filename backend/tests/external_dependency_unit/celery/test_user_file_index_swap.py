@@ -29,6 +29,7 @@ from onyx.db.models import SearchSettings, UserFile
 from onyx.db.search_settings import (
     get_active_search_settings,
     get_current_search_settings,
+    get_search_settings_without_write,
 )
 from onyx.db.user_file import (
     any_user_file_reconcile_pending_for_users,
@@ -320,6 +321,36 @@ def test_a_flag_that_outlives_the_swap_keeps_until_the_file_is_written(
     db_session.refresh(user_file)
     assert user_file.secondary_reconcile_pending is False
     assert str(user_file.id) in indexes.files[new_index]
+
+
+def test_a_failed_write_for_a_change_that_just_started_flags_the_file(
+    db_session: Session,
+    indexes: _Indexes,
+    user_file: UserFile,
+    settings_ids: tuple[int, int],
+) -> None:
+    """The model change starts after the commit that completes the file, so that commit
+    did not set the flag."""
+    _set_status(settings_ids[1], IndexModelStatus.PAST)
+    new_index = _index_name(db_session, settings_ids[1])
+
+    def _start_the_change(session: Session, written_id: int) -> list[SearchSettings]:
+        _set_status(settings_ids[1], IndexModelStatus.FUTURE)
+        return get_search_settings_without_write(session, written_id)
+
+    def _fail(index_name: str) -> None:
+        if index_name == new_index:
+            raise ConnectionError("embedder is down")
+
+    indexes.before_write = _fail
+    with patch.object(
+        user_file_tasks, "get_search_settings_without_write", _start_the_change
+    ):
+        _process(user_file.id)
+
+    db_session.refresh(user_file)
+    assert user_file.status == UserFileStatus.COMPLETED
+    assert user_file.secondary_reconcile_pending is True
 
 
 def test_a_flagged_file_that_is_in_the_index_is_not_written_again(

@@ -402,6 +402,17 @@ def user_file_port_scope_active(db_session: Session, user_id: UUID) -> bool:
     return db_session.get(User, user_id) is not None
 
 
+def mark_user_file_reconcile_pending(db_session: Session, user_file_id: UUID) -> None:
+    """Flag an active index as stale or missing for this file. Owned by the sync/index
+    path, never the port."""
+    db_session.execute(
+        update(UserFile)
+        .where(UserFile.id == user_file_id)
+        .values(secondary_reconcile_pending=True)
+    )
+    db_session.commit()
+
+
 def clear_user_file_reconcile_pending(db_session: Session, user_file_id: UUID) -> None:
     """Clear the flag once FUTURE matches PRESENT. Owned by the reconciler."""
     db_session.execute(
