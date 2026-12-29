@@ -3,7 +3,18 @@ from collections.abc import Iterable
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Select, and_, delete, or_, select, tuple_
+from sqlalchemy import (
+    Integer,
+    Select,
+    and_,
+    any_,
+    delete,
+    literal,
+    or_,
+    select,
+    tuple_,
+)
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, aliased
 
@@ -164,14 +175,26 @@ def upsert_document_tags_batch(
     # the wait for the stale links, or the two can deadlock.
     db_session.commit()
 
-    stale_links = sorted(current_links - wanted_links)
-    for link_batch in batch_generator(stale_links, _TUPLE_IN_BATCH_SIZE):
+    stale_tag_ids: dict[str, list[int]] = defaultdict(list)
+    for document_id, tag_id in current_links - wanted_links:
+        stale_tag_ids[document_id].append(tag_id)
+    if stale_tag_ids:
         # A DELETE locks rows in scan order. The CTE locks them in key order,
         # and the DELETE removes only the rows it locked.
         locked = (
             select(Document__Tag.document_id, Document__Tag.tag_id)
             .where(
-                tuple_(Document__Tag.document_id, Document__Tag.tag_id).in_(link_batch)
+                # One array per document: a tuple IN list has one nested OR per
+                # link, and groups of links would need a commit each.
+                or_(
+                    *(
+                        and_(
+                            Document__Tag.document_id == document_id,
+                            Document__Tag.tag_id == any_(literal(ids, ARRAY(Integer))),
+                        )
+                        for document_id, ids in stale_tag_ids.items()
+                    )
+                )
             )
             .order_by(Document__Tag.document_id, Document__Tag.tag_id)
             .with_for_update()
@@ -185,9 +208,8 @@ def upsert_document_tags_batch(
             )
             .execution_options(synchronize_session=False)
         )
-        # Python and the Postgres collation can sort ids differently, so no
-        # batch may wait for a lock while it holds the locks of an earlier one.
-        db_session.commit()
+
+    db_session.commit()
 
 
 def find_tags(
