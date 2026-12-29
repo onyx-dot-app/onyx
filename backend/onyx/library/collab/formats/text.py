@@ -236,12 +236,19 @@ class TextFormat(FileFormat):
                 is_sure=is_sure_line,
             )
         ]
-        merged = [text for text in outcomes if isinstance(text, str)]
-        if len(merged) < len(outcomes):
-            return outcomes
-        merged_units = self.splitter.split("".join(merged))
-        if not _is_unit_count_of_changes(
-            len(base_units), len(newest_units), len(yours_units), len(merged_units)
+        # A writer starts again from the newest text at each conflict that stays.
+        merged_units = self.splitter.split(
+            "".join(
+                text.newest if isinstance(text, _Variants) else text
+                for text in outcomes
+            )
+        )
+        is_complete = not any(isinstance(text, _Variants) for text in outcomes)
+        if (
+            is_complete
+            and not _is_unit_count_of_changes(
+                len(base_units), len(newest_units), len(yours_units), len(merged_units)
+            )
         ) or not self._keeps_enclosed_lines(
             base_units, newest_units, yours_units, merged_units
         ):

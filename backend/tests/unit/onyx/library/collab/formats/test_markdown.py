@@ -152,6 +152,21 @@ def test_new_fences_that_cross_are_a_conflict() -> None:
     assert isinstance(apart, FormatMerged)
 
 
+def test_a_conflict_beside_crossed_fences_keeps_the_newest_text() -> None:
+    lines = [f"{letter}\n" for letter in "abcdefghijkl"]
+
+    def fenced(start: int, end: int, last: str) -> bytes:
+        text = [*lines[:start], "```\n", *lines[start:end], "```\n", *lines[end:-1]]
+        return "".join([*text, last]).encode()
+
+    newest = fenced(1, 7, "l of the newest\n")
+    result = MarkdownFormat().merge(
+        "".join(lines).encode(), newest, fenced(4, 10, "l of yours\n")
+    )
+    assert isinstance(result, FormatConflicted)
+    assert result.rebased == newest
+
+
 def test_edits_of_the_fence_and_of_a_line_in_it_merge() -> None:
     result = MarkdownFormat().merge(
         b"```\na\nb\nc\n```\n",
