@@ -1,7 +1,7 @@
 import json
 import time
 import uuid
-from collections.abc import Iterable
+from collections.abc import Generator, Iterable
 from typing import Any
 
 from opensearchpy.helpers.errors import BulkIndexError
@@ -118,6 +118,10 @@ _CONTENT_COUNT_PAGE_SIZE = 1000
 # only needs to happen at most once per process lifetime, since any changes to
 # an index should always be correlated with a redeploy.
 _verified_index_names_for_current_process: set[str] = set()
+
+
+# About 5 MB of chunk ids and maps.
+_MAX_CHUNKS_PER_UPDATE_GROUP = 10_000
 
 
 def generate_opensearch_filtered_access_control_list(
@@ -342,6 +346,25 @@ def _get_properties_to_update(update_request: MetadataUpdateRequest) -> dict[str
             datetime_to_utc(update_request.created_at).timestamp()
         )
     return properties_to_update
+
+
+def _group_by_chunk_count(
+    update_requests: list[MetadataUpdateRequest],
+) -> Generator[list[MetadataUpdateRequest], None, None]:
+    """Groups of at most _MAX_CHUNKS_PER_UPDATE_GROUP chunks, in the same order. A
+    request with more chunks gets its own group."""
+    group: list[MetadataUpdateRequest] = []
+    group_chunks = 0
+    for request in update_requests:
+        chunks = sum(max(0, count) for count in request.doc_id_to_chunk_cnt.values())
+        if group and group_chunks + chunks > _MAX_CHUNKS_PER_UPDATE_GROUP:
+            yield group
+            group = []
+            group_chunks = 0
+        group.append(request)
+        group_chunks += chunks
+    if group:
+        yield group
 
 
 def _with_stored_content(mappings: dict[str, Any]) -> dict[str, Any]:
@@ -804,7 +827,8 @@ class OpenSearchDocumentIndex(DocumentIndex):
         update_requests: list[MetadataUpdateRequest],
         surface_document_missing: bool = False,
     ) -> None:
-        """Updates some set of chunks, with all requests in one bulk operation.
+        """Updates some set of chunks in bulk operations. Each one holds a bounded
+        number of chunks, so the memory does not grow with the number of requests.
 
         NOTE: Documents whose chunk count is unknown (not yet indexed) or 0
         (e.g. concurrently deleted) are skipped with a warning rather than
@@ -829,6 +853,34 @@ class OpenSearchDocumentIndex(DocumentIndex):
             len(update_requests),
             self._index_name,
         )
+        missing_chunk_ids: list[str] = []
+        missing_document_ids: set[str] = set()
+        failed_document_ids: set[str] = set()
+        for group in _group_by_chunk_count(update_requests):
+            try:
+                self._update_group(group, surface_document_missing)
+            except OpenSearchDocumentMissingError as e:
+                missing_chunk_ids.extend(e.missing_chunk_ids)
+                missing_document_ids.update(e.missing_document_ids)
+            except DocumentUpdateFailedError as e:
+                failed_document_ids.update(e.failed_document_ids)
+                missing_document_ids.update(e.missing_document_ids)
+        if failed_document_ids:
+            raise DocumentUpdateFailedError(
+                sorted(failed_document_ids),
+                sorted(missing_document_ids - failed_document_ids),
+            )
+        if missing_chunk_ids:
+            raise OpenSearchDocumentMissingError(
+                missing_chunk_ids, sorted(missing_document_ids)
+            )
+
+    def _update_group(
+        self,
+        update_requests: list[MetadataUpdateRequest],
+        surface_document_missing: bool,
+    ) -> None:
+        """One bulk operation. Raises as `update` does, for these requests."""
         # Chunk ids drop some characters, so two documents can share one. The later
         # request wins, in one write, so a retry cannot change the order.
         chunk_updates: dict[str, dict[str, Any]] = {}

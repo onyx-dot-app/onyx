@@ -14,7 +14,7 @@ The underlying 404/409 behavior is covered for real against a live cluster in
 tests/external_dependency_unit/opensearch/test_opensearch_client.py.
 """
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -24,6 +24,7 @@ from onyx.document_index.interfaces import (
     SecondaryIndexDocumentMissingError,
     TenantState,
 )
+from onyx.document_index.opensearch import opensearch_document_index as index_module
 from onyx.document_index.opensearch.client import (
     OpenSearchDocumentMissingError,
     OpenSearchUpdateError,
@@ -121,6 +122,46 @@ def test_a_shared_chunk_id_names_every_document_that_has_it(missing: bool) -> No
     sent = client.bulk_update_documents.call_args.args[0]
     assert len(sent) == 2
     assert dict(sent)[chunk_id] == {"global_boost": 2, "hidden": True}
+
+
+def test_update_holds_a_bounded_number_of_chunks_at_one_time() -> None:
+    """Connector cleanup passes up to 500 documents of any length. Errors of one
+    group do not stop the next group, and all of them are reported."""
+    idx, ts, client = _make_index()
+
+    def _chunk_id(doc_id: str) -> str:
+        return get_opensearch_doc_chunk_id(
+            tenant_state=ts, document_id=doc_id, chunk_index=0
+        )
+
+    client.bulk_update_documents.side_effect = [
+        OpenSearchUpdateError("boom", failed_chunk_ids=[_chunk_id("doc-1")]),
+        OpenSearchDocumentMissingError([_chunk_id("doc-long")]),
+        None,
+    ]
+    requests = [
+        MetadataUpdateRequest(
+            document_ids=[doc_id], doc_id_to_chunk_cnt={doc_id: chunks}, boost=1
+        )
+        for doc_id, chunks in (
+            ("doc-1", 4),
+            ("doc-2", 6),
+            ("doc-long", 25),
+            ("doc-3", 1),
+            ("doc-unknown", -1),
+        )
+    ]
+
+    with (
+        patch.object(index_module, "_MAX_CHUNKS_PER_UPDATE_GROUP", 10),
+        pytest.raises(DocumentUpdateFailedError) as exc,
+    ):
+        idx.update(requests, surface_document_missing=True)
+
+    calls = client.bulk_update_documents.call_args_list
+    assert [len(call.args[0]) for call in calls] == [10, 25, 1]
+    assert exc.value.failed_document_ids == ["doc-1"]
+    assert exc.value.missing_document_ids == ["doc-long"]
 
 
 def test_pair_reports_failed_and_missing_documents_of_both_indices() -> None:
