@@ -4,9 +4,9 @@
     "Amazon-FMR/Ergo": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.0297,
+        "cache_read": 0.03,
         "input": 0.9,
-        "output": 2.7
+        "output": 2.1
       },
       "family": "ergo",
       "limit": {
@@ -465,6 +465,34 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-10-19",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "Motif-Technologies/Motif-3": {
+      "attachment": false,
+      "cost": {
+        "cache_read": 0.06,
+        "input": 0.3,
+        "output": 1.2
+      },
+      "family": "motif",
+      "limit": {
+        "context": 262144,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Motif 3",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-08-07",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -1364,7 +1392,7 @@
       },
       "family": "qwen",
       "limit": {
-        "context": 1000000,
+        "context": 262144,
         "output": 131072
       },
       "modalities": {
@@ -1696,9 +1724,9 @@
     "XiaomiMiMo/MiMo-V2.6-Pro-RL": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.00324,
-        "input": 0.387,
-        "output": 0.783
+        "cache_read": 0.00306,
+        "input": 0.3655,
+        "output": 0.7395
       },
       "family": "mimo-pro",
       "limit": {
@@ -2028,7 +2056,7 @@
     "deepseek-ai/DeepSeek-V4-Flash-Vision-Exp": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.00686,
+        "cache_read": 0.0069,
         "input": 0.2156,
         "output": 0.6468
       },
@@ -2058,8 +2086,8 @@
       "attachment": false,
       "cost": {
         "cache_read": 0.2,
-        "input": 0.888188,
-        "output": 1.5082
+        "input": 0.89,
+        "output": 1.5069
       },
       "family": "deepseek-pro",
       "limit": {
@@ -2085,9 +2113,9 @@
     "deepseek-ai/DeepSeek-V4-Pro-0813": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.3,
-        "input": 0.55,
-        "output": 2
+        "cache_read": 0.1,
+        "input": 1.3,
+        "output": 2.6
       },
       "family": "deepseek-pro",
       "limit": {
@@ -2113,9 +2141,9 @@
     "deepseek-ai/DeepSeek-V4.1-Flash": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.02,
-        "input": 0.15,
-        "output": 0.2
+        "cache_read": 0.018,
+        "input": 0.05,
+        "output": 0.24
       },
       "family": "deepseek-flash",
       "limit": {
@@ -2142,9 +2170,9 @@
     "deepseek-ai/DeepSeek-V4.1-Flash-1017": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.0021,
-        "input": 0.051,
-        "output": 0.25
+        "cache_read": 0.0025,
+        "input": 0.045,
+        "output": 0.27
       },
       "family": "deepseek-flash",
       "limit": {
@@ -2171,9 +2199,9 @@
     "deepseek-ai/DeepSeek-V4.1-Flash-1214": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.001,
-        "input": 0.035,
-        "output": 0.22
+        "cache_read": 0.018,
+        "input": 0.02,
+        "output": 0.1
       },
       "family": "deepseek-flash",
       "limit": {
@@ -2338,9 +2366,9 @@
     "google/gemma-4-26B-A4B-it": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.0375,
-        "input": 0.075,
-        "output": 0.225
+        "cache_read": 0.02275,
+        "input": 0.0455,
+        "output": 0.221
       },
       "family": "gemma",
       "limit": {
@@ -2367,9 +2395,9 @@
     "google/gemma-4-31B-it": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.09,
-        "input": 0.108,
-        "output": 0.324
+        "cache_read": 0.042,
+        "input": 0.085,
+        "output": 0.142
       },
       "family": "gemma",
       "limit": {
@@ -2779,9 +2807,9 @@
     "meta-models/Muse-Glimmer-1.5-30B": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.04,
-        "input": 0.3,
-        "output": 1.2
+        "cache_read": 0.036,
+        "input": 0.27,
+        "output": 1.08
       },
       "family": "muse-glimmer",
       "limit": {
@@ -3175,9 +3203,9 @@
     "moonshotai/Kimi-K3": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.1443,
-        "input": 0.30636,
-        "output": 10.656
+        "cache_read": 0.15,
+        "input": 1.5,
+        "output": 7.5
       },
       "family": "kimi",
       "limit": {
@@ -3204,9 +3232,9 @@
     "moonshotai/Kimi-K3.1-Pro": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.1,
-        "input": 1,
-        "output": 5
+        "cache_read": 0.059,
+        "input": 0.66,
+        "output": 4.01
       },
       "family": "kimi-pro",
       "limit": {
@@ -3679,6 +3707,36 @@
       "temperature": true,
       "tool_call": true
     },
+    "tencent/Hy4.1-flash": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.0024,
+        "input": 0.056,
+        "output": 0.2248
+      },
+      "family": "hy-flash",
+      "limit": {
+        "context": 1048576,
+        "input": 983040,
+        "output": 65536
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Hy4.1 flash",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-24",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "thinkingmachines/Inkling": {
       "attachment": true,
       "cost": {
@@ -4147,8 +4205,9 @@
     "zai-org/GLM-5.3": {
       "attachment": false,
       "cost": {
-        "input": 0.0698,
-        "output": 1.32
+        "cache_read": 0.0765,
+        "input": 0.0774,
+        "output": 1.554
       },
       "family": "glm",
       "limit": {
@@ -4196,6 +4255,34 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-08-26",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "zai-org/GLM-5.4": {
+      "attachment": false,
+      "cost": {
+        "cache_read": 0.19,
+        "input": 0.9,
+        "output": 2.4
+      },
+      "family": "glm",
+      "limit": {
+        "context": 1048576,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GLM-5.4",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-11-23",
       "structured_output": true,
       "temperature": true,
       "tool_call": true

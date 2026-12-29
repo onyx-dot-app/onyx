@@ -474,9 +474,13 @@ class ModelConfigurationUpsertRequest(EnabledModelFields):
     # The admin's name for the model; null shows its suggested name. Omitted
     # keeps a saved model's name.
     display_name: str | None = None
-    # Deprecated: Terraform providers before the display_name contract send
-    # the admin's name here. See `_accept_legacy_custom_display_name`.
-    custom_display_name: str | None = None
+    # Terraform providers before the display_name contract send the admin's
+    # name here. See `_accept_legacy_custom_display_name`.
+    custom_display_name: str | None = Field(
+        default=None,
+        description="Deprecated: send the name as display_name.",
+        json_schema_extra={"deprecated": True},
+    )
     is_router: bool = False
     reasoning_effort_max: ReasoningEffort | None = None
     reasoning_effort_default: ReasoningEffort | None = None
@@ -592,9 +596,12 @@ class ModelConfigurationView(EnabledModelFields):
     is_recommended_default: bool = False
     # The name an admin gave the model, or null to show the suggested name.
     display_name: str | None = None
-    # Deprecated: the name older Terraform providers last saved, which they
-    # read back. Newer clients use `display_name`.
-    custom_display_name: str | None = None
+    # The name older Terraform providers last saved, which they read back.
+    custom_display_name: str | None = Field(
+        default=None,
+        description="Deprecated: read display_name.",
+        json_schema_extra={"deprecated": True},
+    )
     # The suggested name (curated, else built from the id), which the model
     # shows while display_name is null. Computed when read, never stored.
     starter_display_name: str | None = None

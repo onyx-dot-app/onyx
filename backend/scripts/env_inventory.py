@@ -72,6 +72,7 @@ ENV_HELPER_FUNCS = {
     "_fc_env_float": "float",
     "_int_env_or_default": "int",
 }
+_ENV_READ_NAMES = ("environ", "getenv", *ENV_HELPER_FUNCS)
 
 ENV_TEMPLATES = [
     REPO_ROOT / "deployment" / "docker_compose" / "env.template",
@@ -390,8 +391,12 @@ def collect_reads() -> list[EnvRead]:
         for path in iter_python_files(root):
             rel = str(path.relative_to(REPO_ROOT))
             is_ee = "/ee/" in f"/{rel}" or rel.startswith("backend/ee/")
+            source = path.read_text(encoding="utf-8")
+            # Every read names one of these, so skip the parse without them.
+            if not any(name in source for name in _ENV_READ_NAMES):
+                continue
             try:
-                tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+                tree = ast.parse(source, filename=str(path))
             except SyntaxError:
                 continue
             environ_aliases, getenv_aliases = _scan_os_imports(tree)

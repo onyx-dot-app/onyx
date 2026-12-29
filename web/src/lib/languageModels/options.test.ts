@@ -160,12 +160,12 @@ describe("filterModelConfigurations", () => {
         },
         {
           id: 12,
-          name: "o3-mini",
+          name: "gpt-5.4-mini",
           is_enabled: false,
           max_input_tokens: null,
           supports_image_input: false,
           supports_reasoning: true,
-          display_name: "o3-mini",
+          display_name: "gpt-5.4-mini",
         },
       ],
     },
@@ -176,7 +176,7 @@ describe("filterModelConfigurations", () => {
       model_configurations: [
         {
           id: 21,
-          name: "claude-sonnet-4",
+          name: "claude-sonnet-4-6",
           is_enabled: true,
           max_input_tokens: null,
           supports_image_input: false,
@@ -231,12 +231,12 @@ describe("model select options", () => {
         },
         {
           id: 12,
-          name: "o3-mini",
+          name: "gpt-5.4-mini",
           is_enabled: false,
           max_input_tokens: null,
           supports_image_input: false,
           supports_reasoning: true,
-          display_name: "o3-mini",
+          display_name: "gpt-5.4-mini",
         },
         {
           name: "unsaved",
@@ -255,7 +255,7 @@ describe("model select options", () => {
       model_configurations: [
         {
           id: 21,
-          name: "claude-sonnet-4",
+          name: "claude-sonnet-4-6",
           is_enabled: true,
           max_input_tokens: null,
           supports_image_input: false,
@@ -271,7 +271,7 @@ describe("model select options", () => {
       expect(
         findDefaultModelDisplayName(providers, {
           provider_id: 2,
-          model_name: "claude-sonnet-4",
+          model_name: "claude-sonnet-4-6",
         })
       ).toBe("Claude Sonnet 4");
     });
@@ -302,7 +302,7 @@ describe("model select options", () => {
       expect(dividers.map((d) => d.title)).toEqual(["Claude", "OpenAI"]);
       expect(rowsOf(dividers[1]!).map((o) => [o.value, o.title])).toEqual([
         ["11", "GPT-6 Sol"],
-        ["12", "o3-mini"],
+        ["12", "gpt-5.4-mini"],
       ]);
     });
 

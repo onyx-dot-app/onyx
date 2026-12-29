@@ -753,7 +753,7 @@ def configure_default_api_keys(db_session: Session) -> None:
 
     if VERTEXAI_DEFAULT_CREDENTIALS:
         default_model_name = _default_model_name(
-            VERTEXAI_PROVIDER_NAME, recommendations, "gemini-2.5-pro"
+            VERTEXAI_PROVIDER_NAME, recommendations, "gemini-4-argon"
         )
 
         custom_config = {

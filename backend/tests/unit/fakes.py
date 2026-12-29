@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import builtins
-from collections.abc import Collection, Iterator
+from collections.abc import Callable, Collection, Iterator
 from contextlib import contextmanager
 
 import pytest
@@ -201,6 +201,11 @@ class FakeKvStore(KeyValueStore):
         if key not in self.data:
             raise KvKeyNotFoundError()
         return self.data[key]
+
+    def update(self, key: str, change: Callable[[JSON_ro | None], JSON_ro]) -> JSON_ro:
+        value = change(self.data.get(key))
+        self.store(key, value)
+        return value
 
     def delete(self, key: str) -> None:
         self.data.pop(key, None)

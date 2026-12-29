@@ -147,11 +147,11 @@ class TestComputeCostCents:
         assert cache_out == pytest.approx(0.5)
 
     def test_cache_creation_tokens_priced_at_the_write_premium(self) -> None:
-        # claude-sonnet-4-5 $3/Mtok in, $3.75/Mtok cache-write:
+        # claude-sonnet-4-6 $3/Mtok in, $3.75/Mtok cache-write:
         # 1000*3e-6 + 2000*3.75e-6 = $0.0105 = 1.05c. The plain input rate
         # would yield 0.9c.
         cents_in, _ = compute_cost_cents(
-            "claude-sonnet-4-5",
+            "claude-sonnet-4-6",
             "anthropic",
             prompt_tokens=3000,
             completion_tokens=0,
@@ -163,12 +163,12 @@ class TestComputeCostCents:
         """Asserts a direction, not exact cents, so a price-table refresh
         cannot break it."""
         write_cents, _ = compute_cost_cents(
-            "claude-sonnet-4-5", "anthropic", 1000, 0, cache_creation_tokens=1000
+            "claude-sonnet-4-6", "anthropic", 1000, 0, cache_creation_tokens=1000
         )
         read_cents, _ = compute_cost_cents(
-            "claude-sonnet-4-5", "anthropic", 1000, 0, cache_read_tokens=1000
+            "claude-sonnet-4-6", "anthropic", 1000, 0, cache_read_tokens=1000
         )
-        plain_cents, _ = compute_cost_cents("claude-sonnet-4-5", "anthropic", 1000, 0)
+        plain_cents, _ = compute_cost_cents("claude-sonnet-4-6", "anthropic", 1000, 0)
         assert write_cents > plain_cents > read_cents > 0
 
     def test_inconsistent_cache_counts_warn_instead_of_billing_silently(
@@ -176,7 +176,7 @@ class TestComputeCostCents:
     ) -> None:
         with caplog.at_level(logging.WARNING):
             compute_cost_cents(
-                "claude-sonnet-4-5",
+                "claude-sonnet-4-6",
                 "anthropic",
                 100,
                 0,
@@ -188,7 +188,7 @@ class TestComputeCostCents:
 
     def test_cache_inclusive_prompt_total_prices_each_segment(self) -> None:
         input_cents, output_cents = compute_cost_cents(
-            model="claude-sonnet-4-5",
+            model="claude-sonnet-4-6",
             provider="anthropic",
             prompt_tokens=4000,
             completion_tokens=0,

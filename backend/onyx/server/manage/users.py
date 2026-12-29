@@ -15,9 +15,9 @@ from sqlalchemy.orm import Session
 from onyx.auth.anonymous_user import fetch_anonymous_user_info
 from onyx.auth.email_utils import send_user_email_invite
 from onyx.auth.invited_users import (
+    add_invited_users,
     get_invited_users,
     remove_user_from_invited_users,
-    write_invited_users,
 )
 from onyx.auth.permissions import (
     RESOURCE_GRANTING_PERMISSIONS,
@@ -741,13 +741,7 @@ def bulk_invite_users(
                     or []
                 )
 
-            initial_invited_users = get_invited_users()
-
-            stored_identities = {e.lower() for e in initial_invited_users}
-            all_emails = list(initial_invited_users) + [
-                e for e in new_invited_emails if e.lower() not in stored_identities
-            ]
-            number_of_invited_users = write_invited_users(all_emails)
+            number_of_invited_users = add_invited_users(new_invited_emails)
         except Exception:
             # The invites did not reach the store, so the mappings this request
             # added and the budget it took go back.

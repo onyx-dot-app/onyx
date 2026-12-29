@@ -21135,7 +21135,11 @@ export interface components {
             supports_reasoning?: boolean | null;
             /** Display Name */
             display_name?: string | null;
-            /** Custom Display Name */
+            /**
+             * Custom Display Name
+             * @deprecated
+             * @description Deprecated: send the name as display_name.
+             */
             custom_display_name?: string | null;
             /**
              * Is Router
@@ -21214,7 +21218,11 @@ export interface components {
             is_recommended_default: boolean;
             /** Display Name */
             display_name?: string | null;
-            /** Custom Display Name */
+            /**
+             * Custom Display Name
+             * @deprecated
+             * @description Deprecated: read display_name.
+             */
             custom_display_name?: string | null;
             /** Starter Display Name */
             starter_display_name?: string | null;

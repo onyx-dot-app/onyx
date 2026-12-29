@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from onyx.auth.invited_users import get_invited_users, write_invited_users
+from onyx.auth.invited_users import add_invited_users, get_invited_users
 from onyx.configs.constants import KV_USER_STORE_KEY
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import PersonaSharePermission
@@ -151,7 +151,7 @@ def two_users(
             )
         )
     db_session.commit()
-    write_invited_users([*get_invited_users(), *(user.email for user in pair)])
+    add_invited_users(user.email for user in pair)
     return pair
 
 

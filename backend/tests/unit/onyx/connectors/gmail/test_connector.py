@@ -488,7 +488,7 @@ class _FakeGmail:
     def __init__(
         self,
         outcomes: dict[tuple[str, str], list[_ThreadOutcome]],
-        batch_errors: list[HttpError] | None = None,
+        batch_errors: list[HttpError | OSError] | None = None,
     ) -> None:
         self.outcomes = outcomes
         self.batch_errors = list(batch_errors or [])
@@ -547,7 +547,12 @@ def test_batch_get_threads_retries_rate_limits_and_server_errors() -> None:
 def test_batch_get_threads_retries_a_failed_batch_request() -> None:
     gmail = _FakeGmail(
         {(_MAILBOX, "a"): [{"id": "a"}]},
-        batch_errors=[_http_error(503), _http_error(429)],
+        # The last one is a connection that failed before Gmail answered.
+        batch_errors=[
+            _http_error(503),
+            _http_error(429),
+            TimeoutError("The handshake operation timed out"),
+        ],
     )
 
     found, errors = _batch_get(gmail, ["a"])

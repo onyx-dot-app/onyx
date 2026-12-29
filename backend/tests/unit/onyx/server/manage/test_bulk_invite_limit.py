@@ -73,7 +73,7 @@ def test_trial_tenant_cannot_exceed_invite_limit(*_mocks: None) -> None:
 @patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
 @patch("onyx.server.manage.users.get_invited_users", return_value=[])
 @patch("onyx.server.manage.users.get_all_user_emails", return_value=[])
-@patch("onyx.server.manage.users.write_invited_users", return_value=3)
+@patch("onyx.server.manage.users.add_invited_users", return_value=3)
 @patch("onyx.server.manage.users.enforce_seat_limit_locked")
 @patch("onyx.server.manage.users.NUM_FREE_TRIAL_USER_INVITES", 5)
 @patch(
@@ -117,7 +117,7 @@ class _TrialInvite:
         self.add_users = MagicMock(side_effect=lambda emails, _tenant: list(emails))
         self.remove_mapping = MagicMock()
         self.get_invited = MagicMock(return_value=[])
-        self.write_invited = MagicMock(return_value=3)
+        self.add_invited = MagicMock(return_value=3)
         self.sent = MagicMock(return_value=0)
 
     def invite(self, emails: list[str]) -> None:
@@ -138,7 +138,7 @@ class _TrialInvite:
                 }[name],
             ),
             patch(f"{users}.get_invited_users", self.get_invited),
-            patch(f"{users}.write_invited_users", self.write_invited),
+            patch(f"{users}.add_invited_users", self.add_invited),
         ]
         for p in patches:
             p.start()
@@ -206,10 +206,10 @@ def test_failed_reservation_commit_gives_the_daily_allowance_back() -> None:
 
     trial.refund.assert_called_once_with(trial.cache, trial.receipt)
     trial.release.assert_not_called()
-    trial.write_invited.assert_not_called()
+    trial.add_invited.assert_not_called()
 
 
-@pytest.mark.parametrize("failing_step", ["add_users", "get_invited", "write_invited"])
+@pytest.mark.parametrize("failing_step", ["add_users", "add_invited"])
 @pytest.mark.parametrize(
     "error",
     [OnyxError(OnyxErrorCode.SEAT_LIMIT_EXCEEDED, "declined"), RuntimeError("down")],
@@ -220,15 +220,9 @@ def test_failure_after_the_reservation_releases_both_budgets(
     """A batch that does not reach the invite store keeps no trial invites and
     no daily allowance. The failure reaches the caller."""
     trial = _TrialInvite()
-    step = {
-        "add_users": trial.add_users,
-        "write_invited": trial.write_invited,
-    }.get(failing_step)
-    if step is not None:
-        step.side_effect = error
-    else:
-        # The first read decides who is new. The second one fails.
-        trial.get_invited.side_effect = [[], error]
+    {"add_users": trial.add_users, "add_invited": trial.add_invited}[
+        failing_step
+    ].side_effect = error
 
     with pytest.raises(type(error)):
         trial.invite(_THREE)
@@ -255,7 +249,8 @@ def test_invited_address_in_another_letter_case_is_not_a_new_invite(
 
     assert trial.enforce.call_args.kwargs["num_invites"] == 0
     trial.get_session.assert_not_called()
-    assert trial.write_invited.call_args.args[0] == ["alice@example.com"]
+    # The store drops an address that it has in another letter case.
+    assert trial.add_invited.call_args.args[0] == emails[:1]
 
 
 def test_batch_both_limits_reject_gets_the_answer_of_the_cap() -> None:
@@ -286,7 +281,7 @@ def test_daily_rejection_stands_when_the_counter_cannot_be_read() -> None:
 def test_failed_store_write_removes_only_the_mappings_this_request_added() -> None:
     trial = _TrialInvite()
     trial.add_users.side_effect = lambda _emails, _tenant: _THREE[1:]
-    trial.write_invited.side_effect = RuntimeError("store down")
+    trial.add_invited.side_effect = RuntimeError("store down")
 
     with pytest.raises(RuntimeError, match="store down"):
         trial.invite(_THREE)
@@ -306,7 +301,7 @@ def test_repeated_address_is_one_invite() -> None:
     assert trial.enforce.call_args.kwargs["num_invites"] == 1
     assert trial.get_session.session.execute.call_count == 1
     assert trial.add_users.call_args.args[0] == ["new@example.com"]
-    assert trial.write_invited.call_args.args[0] == ["new@example.com"]
+    assert trial.add_invited.call_args.args[0] == ["new@example.com"]
 
 
 @patch("onyx.server.manage.users.get_session_with_shared_schema")
@@ -317,7 +312,7 @@ def test_repeated_address_is_one_invite() -> None:
 @patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
 @patch("onyx.server.manage.users.get_invited_users", return_value=[])
 @patch("onyx.server.manage.users.get_all_user_emails", return_value=[])
-@patch("onyx.server.manage.users.write_invited_users", return_value=3)
+@patch("onyx.server.manage.users.add_invited_users", return_value=3)
 @patch("onyx.server.manage.users.enforce_seat_limit_locked")
 @patch(
     "onyx.server.manage.users.fetch_ee_implementation_or_noop",
@@ -326,7 +321,7 @@ def test_repeated_address_is_one_invite() -> None:
 def test_paid_tenant_bypasses_invite_counter(
     _ee_fetch: MagicMock,
     _seat_limit: MagicMock,
-    _write_invited: MagicMock,
+    _add_invited: MagicMock,
     _get_all_user_emails: MagicMock,
     _get_invited_users: MagicMock,
     _get_tenant_id: MagicMock,
@@ -348,7 +343,7 @@ _COMMON_PATCHES = [
     patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant"),
     patch("onyx.server.manage.users.get_invited_users", return_value=[]),
     patch("onyx.server.manage.users.get_all_user_emails", return_value=[]),
-    patch("onyx.server.manage.users.write_invited_users", return_value=1),
+    patch("onyx.server.manage.users.add_invited_users", return_value=1),
     patch("onyx.server.manage.users.enforce_seat_limit_locked"),
     patch("onyx.server.manage.users.enforce_invite_rate_limit"),
 ]
@@ -366,7 +361,7 @@ def _with_common_patches(fn: object) -> object:
 def test_bulk_invite_emits_user_create(
     _rate_limit: MagicMock,
     _seat_limit: MagicMock,
-    _write_invited: MagicMock,
+    _add_invited: MagicMock,
     _get_all_user_emails: MagicMock,
     _get_invited_users: MagicMock,
     _get_tenant_id: MagicMock,
@@ -394,13 +389,13 @@ def test_bulk_invite_emits_user_create(
 @patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
 @patch("onyx.server.manage.users.get_invited_users", return_value=["known@example.com"])
 @patch("onyx.server.manage.users.get_all_user_emails", return_value=[])
-@patch("onyx.server.manage.users.write_invited_users", return_value=1)
+@patch("onyx.server.manage.users.add_invited_users", return_value=1)
 @patch("onyx.server.manage.users.enforce_seat_limit_locked")
 @patch("onyx.server.manage.users.enforce_invite_rate_limit")
 def test_bulk_invite_reinvite_emits_nothing(
     _rate_limit: MagicMock,
     _seat_limit: MagicMock,
-    _write_invited: MagicMock,
+    _add_invited: MagicMock,
     _get_all_user_emails: MagicMock,
     _get_invited_users: MagicMock,
     _get_tenant_id: MagicMock,
@@ -558,7 +553,7 @@ def test_trial_tenant_hits_remove_invited_rate_limit(
 @patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
 @patch("onyx.server.manage.users.get_invited_users", return_value=[])
 @patch("onyx.server.manage.users.get_all_user_emails", return_value=[])
-@patch("onyx.server.manage.users.write_invited_users", return_value=1)
+@patch("onyx.server.manage.users.add_invited_users", return_value=1)
 @patch(
     "onyx.server.manage.users.fetch_ee_implementation_or_noop",
     return_value=lambda *_args: None,
@@ -579,7 +574,7 @@ def test_cloud_invite_skips_request_session_seat_lock(
 @patch("onyx.server.manage.users.MULTI_TENANT", False)
 @patch("onyx.server.manage.users.get_invited_users", return_value=[])
 @patch("onyx.server.manage.users.get_all_user_emails", return_value=[])
-@patch("onyx.server.manage.users.write_invited_users", return_value=1)
+@patch("onyx.server.manage.users.add_invited_users", return_value=1)
 @patch("onyx.server.manage.users.enforce_seat_limit_locked")
 def test_self_hosted_invite_still_enforces_seat_limit(
     mock_enforce: MagicMock, *_mocks: MagicMock
@@ -629,7 +624,7 @@ def _record_ee_calls(calls: list[tuple[str, tuple[object, ...]]]) -> MagicMock:
 @patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
 @patch("onyx.server.manage.users.get_invited_users", return_value=[])
 @patch("onyx.server.manage.users.get_all_user_emails", return_value=[])
-@patch("onyx.server.manage.users.write_invited_users", return_value=1)
+@patch("onyx.server.manage.users.add_invited_users", return_value=1)
 def test_cloud_invite_makes_no_billing_call(*_mocks: MagicMock) -> None:
     """An invitation holds no seat. The seat is billed when the invited
     person signs up or accepts."""
@@ -700,9 +695,9 @@ def test_cloud_remove_invited_keeps_the_invitation_when_the_row_stays(
 @patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
 @patch("onyx.server.manage.users.get_invited_users", return_value=[])
 @patch("onyx.server.manage.users.get_all_user_emails", return_value=[])
-@patch("onyx.server.manage.users.write_invited_users")
+@patch("onyx.server.manage.users.add_invited_users")
 def test_cloud_invite_fails_when_the_membership_write_fails(
-    mock_write_invited: MagicMock, *_mocks: MagicMock
+    mock_add_invited: MagicMock, *_mocks: MagicMock
 ) -> None:
     """A Stripe or database error rolls the membership back. Writing the
     invitation anyway would invite someone who has no row and no seat."""
@@ -719,7 +714,7 @@ def test_cloud_invite_fails_when_the_membership_write_fails(
     ):
         bulk_invite_users(emails=["new@example.com"], current_user=MagicMock())
 
-    mock_write_invited.assert_not_called()
+    mock_add_invited.assert_not_called()
 
 
 @patch("onyx.server.manage.users.ENABLE_EMAIL_INVITES", False)
@@ -729,7 +724,7 @@ def test_cloud_invite_fails_when_the_membership_write_fails(
 @patch("onyx.server.manage.users.get_invited_users", return_value=[])
 @patch("onyx.server.manage.users.get_all_user_emails", return_value=[])
 @patch(
-    "onyx.server.manage.users.write_invited_users",
+    "onyx.server.manage.users.add_invited_users",
     side_effect=RuntimeError("store is down"),
 )
 def test_cloud_invite_takes_back_only_the_rows_it_added(*_mocks: MagicMock) -> None:

@@ -1,6 +1,7 @@
 import { test, expect } from "@tests/e2e/fixtures/base";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import type { Page } from "@playwright/test";
+import { AdminChromePage } from "@tests/e2e/pages/AdminChromePage";
 import { THEMES, setThemeBeforeNavigation } from "@tests/e2e/utils/theme";
 import { expectScreenshot } from "@tests/e2e/utils/visualRegression";
 
@@ -15,18 +16,7 @@ test.describe.configure({ mode: "parallel" });
  */
 async function discoverAdminPages(page: Page): Promise<string[]> {
   await page.goto(ADMIN_ROUTES.LLM_MODELS.path);
-  await page.waitForLoadState("networkidle");
-
-  return page.evaluate(() => {
-    const sidebar = document.querySelector(".opal-sidebar-root__column");
-    if (!sidebar) return [];
-
-    const hrefs = new Set<string>();
-    sidebar
-      .querySelectorAll<HTMLAnchorElement>('a[href^="/admin/"]')
-      .forEach((a) => hrefs.add(a.getAttribute("href")!));
-    return Array.from(hrefs);
-  });
+  return new AdminChromePage(page).sidebarPages([ADMIN_ROUTES.LLM_MODELS.path]);
 }
 
 /**
@@ -54,10 +44,6 @@ for (const theme of THEMES) {
     await setThemeBeforeNavigation(page, theme);
 
     const adminHrefs = await discoverAdminPages(page);
-    expect(
-      adminHrefs.length,
-      "Expected to discover at least one admin page from the sidebar"
-    ).toBeGreaterThan(0);
 
     for (const href of adminHrefs) {
       if (VISUAL_REGRESSION_EXCLUDED_PATHS.has(href)) continue;

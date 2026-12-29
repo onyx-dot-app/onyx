@@ -7,7 +7,7 @@ variable "NODE_IMAGE" {
 }
 
 variable "PYTHON_IMAGE" {
-  default = "library/python:3.13-slim@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534"
+  default = "library/python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f"
 }
 
 variable "UV_IMAGE" {

@@ -119,7 +119,7 @@ import { Badge, LineItemButton } from "@opal/components";
   selectVariant="select-heavy"
   state={isSelected ? "selected" : "empty"}
   onClick={handleClick}
-  title="claude-opus-4"
+  title="claude-opus-5-6"
   rightChildren={<Badge title="Default" color="info" />}
 />
 ```

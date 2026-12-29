@@ -1084,7 +1084,7 @@ visualTest(
       )
       .toEqual({ scrolls: true, overflow: "auto" });
     // The table view of twelve months shows at least ten of them.
-    await visual.frame.getByRole("button", { name: "Table" }).click();
+    await visual.showTable();
     await expect
       .poll(() =>
         visual.frameText(".onyx-chart-table").evaluate((view) => {

@@ -35,6 +35,10 @@ _SUPPLEMENT_PATH = _CATALOG_DIR / "_supplement.json"
 _ENRICHMENTS_PATH = Path(__file__).parent / "model_metadata_enrichments.json"
 # Supplement fields that override an entry the upstream feed still lists.
 _SUPPLEMENT_OVERRIDE_KEYS = ("supports_decisions", "status")
+# The vendor shut the model down. Its entry stays for past usage and for
+# providers that still serve it, but no list offers it. "deprecated" is not
+# enough: vendors serve a deprecated model until its shutdown date.
+_RETIRED_STATUS = "retired"
 
 # Bedrock cross-region inference-profile prefixes (us., eu., global., apac.,
 # ...). Matches the sync script's alias derivation.
@@ -321,16 +325,18 @@ def _catalog_mode(entry: dict[str, Any], model_name: str) -> str:
 
 
 def iter_models(provider: str, mode: str | None = None) -> list[str]:
-    """Real model ids under a provider (aliases excluded). Pass ``mode``
+    """Real model ids that a provider serves (aliases excluded). Pass ``mode``
     (e.g. "chat") to restrict to that kind; entries without a mode field
     count as chat unless the id looks non-chat."""
-    models = _catalog().get(provider, {}).get("models", {})
-    if mode is None:
-        return sorted(models)
+    return _served_models(_catalog().get(provider, {}).get("models", {}), mode)
+
+
+def _served_models(models: dict[str, Any], mode: str | None) -> list[str]:
     return sorted(
         model_id
         for model_id, entry in models.items()
-        if _catalog_mode(entry, model_id) == mode
+        if entry.get("status") != _RETIRED_STATUS
+        and (mode is None or _catalog_mode(entry, model_id) == mode)
     )
 
 
@@ -635,13 +641,12 @@ def iter_latest_models(provider: str, mode: str | None = None) -> list[str] | No
         return None
     models: dict[str, Any] = dict(section["models"])
     for model_id, entry in supplement_models.items():
-        if model_id not in models and not set(entry) <= set(_SUPPLEMENT_OVERRIDE_KEYS):
+        if model_id in models:
+            if "status" in entry:
+                models[model_id] = {**models[model_id], "status": entry["status"]}
+        elif not set(entry) <= set(_SUPPLEMENT_OVERRIDE_KEYS):
             models[model_id] = entry
-    return sorted(
-        model_id
-        for model_id, entry in models.items()
-        if mode is None or _catalog_mode(entry, model_id) == mode
-    )
+    return _served_models(models, mode)
 
 
 def reset_remote_cache() -> None:

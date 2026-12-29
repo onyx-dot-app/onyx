@@ -147,7 +147,7 @@ Every provider dialog has a **Models** section. Use it to control what users see
 
 - Select the models to enable. Users can pick enabled chat models in chat. Enabled image models are not in the chat model picker. A model that you clear stays configured but does not appear in the model picker.
 - Click **Fetch models** to load the list from a provider that publishes one, and **Refresh models** to reload it. Type a name and click **Add Model** to add one by hand.
-- **Auto Update** (OpenAI, Anthropic, Vertex AI) adds and selects new chat models when the vendor releases them, and removes chat models the vendor retires. It does not change image models. A retired model that an agent uses is hidden instead. It does not change your selection of the other models or the **Chat Model**.
+- **Auto Update** (OpenAI, Anthropic, Vertex AI) adds and selects new chat models when the vendor releases them, and removes chat models the vendor retires. It does not change image models. A retired model that an agent uses is hidden instead. A provider with a custom API base URL keeps its retired models, because your endpoint can still serve them. It does not change your selection of the other models or the **Chat Model**.
 - The list also shows the provider's recommended image models and the image models you saved. Select an image model to use it, as for a chat model. See [Image Generation](/admins/actions/image_generation).
 - Changes in the dialog save together when you click **Update**. **Cancel** discards them.
 - Tags beside a model's name show the defaults it holds, for example **Default Chat** or **Default Image**. Set the defaults on the **Default Models** page.

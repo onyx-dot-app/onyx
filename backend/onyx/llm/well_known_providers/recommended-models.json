@@ -1,6 +1,6 @@
 {
-  "version": "1.41",
-  "updated_at": "2026-12-22T00:00:00Z",
+  "version": "1.42",
+  "updated_at": "2026-12-28T00:00:00Z",
   "providers": {
     "openai": {
       "default_model": "gpt-6.2-sol",
@@ -85,8 +85,8 @@
           "display_name": "Qwen4 Max"
         },
         {
-          "name": "moonshotai/kimi-k3.1-pro",
-          "display_name": "Kimi K3.1 Pro"
+          "name": "moonshotai/kimi-k3.2-flash",
+          "display_name": "Kimi K3.2 Flash"
         }
       ]
     }

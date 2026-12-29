@@ -1,6 +1,17 @@
 {
   "aliases": {},
   "models": {
+    "guardian-1-decider": {
+      "cost": {
+        "input": 0.02,
+        "output": 0.0
+      },
+      "limit": {
+        "context": 262144
+      },
+      "mode": "decisions",
+      "name": "guardian-1-decider"
+    },
     "pplx-decider-flash-latest": {
       "cost": {
         "input": 0.01,

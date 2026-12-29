@@ -328,7 +328,7 @@ class TestLLMConfigurationEndpoint:
             captured_llms.append(llm)
             return None
 
-        test_models = ["gpt-4", "gpt-6-sol", "gpt-6-luna", "gpt-3.5-turbo"]
+        test_models = ["gpt-6.2-sol", "gpt-6-sol", "gpt-6-luna", "gpt-5.4-mini"]
 
         try:
             with patch(
@@ -385,7 +385,7 @@ class TestDefaultProviderEndpoint:
         provider_1_api_key = "sk-provider1-key-000000000000000000000000000"
         provider_2_api_key = "sk-provider2-key-000000000000000000000000000"
 
-        provider_1_initial_model = "gpt-4"
+        provider_1_initial_model = "gpt-6.2-sol"
         provider_1_updated_model = "gpt-6-sol"
         provider_2_default_model = "gpt-6-luna"
 
@@ -405,7 +405,9 @@ class TestDefaultProviderEndpoint:
                     api_key=provider_1_api_key,
                     api_key_changed=True,
                     model_configurations=[
-                        ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True),
+                        ModelConfigurationUpsertRequest(
+                            name="gpt-6.2-sol", is_enabled=True
+                        ),
                         ModelConfigurationUpsertRequest(
                             name="gpt-6-sol", is_enabled=True
                         ),
@@ -442,7 +444,7 @@ class TestDefaultProviderEndpoint:
                             name="gpt-6-luna", is_enabled=True
                         ),
                         ModelConfigurationUpsertRequest(
-                            name="gpt-3.5-turbo", is_enabled=True
+                            name="gpt-5.4-mini", is_enabled=True
                         ),
                     ],
                 ),
@@ -467,7 +469,9 @@ class TestDefaultProviderEndpoint:
                     api_key=provider_1_api_key,
                     api_key_changed=True,
                     model_configurations=[
-                        ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True),
+                        ModelConfigurationUpsertRequest(
+                            name="gpt-6.2-sol", is_enabled=True
+                        ),
                         ModelConfigurationUpsertRequest(
                             name="gpt-6-sol", is_enabled=True
                         ),

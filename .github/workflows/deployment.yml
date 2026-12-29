@@ -58,6 +58,9 @@ jobs:
       is-test-run: ${{ steps.check.outputs.is-test-run }}
       sanitized-tag: ${{ steps.check.outputs.sanitized-tag }}
       firecracker-test-tag: ${{ steps.check.outputs.firecracker-test-tag }}
+      # The sandbox image jobs label their images with this ID. A re-run of
+      # one failed job keeps it, so the images still match at promotion.
+      sandbox-build-id: ${{ github.run_id }}-${{ github.run_attempt }}
       short-sha: ${{ steps.check.outputs.short-sha }}
       commit-date: ${{ steps.commit-date.outputs.commit-date }}
       edge-candidate: ${{ steps.edge.outputs.edge-candidate }}
@@ -291,6 +294,7 @@ jobs:
         id: sandbox-build
         env:
           IMAGE_VERSION: ${{ github.ref_name }}
+          SANDBOX_BUILD_ID: ${{ needs.determine-builds.outputs.sandbox-build-id }}
           TEST_RUN: ${{ needs.determine-builds.outputs.is-test-run }}
           NO_CACHE: ${{ vars.DOCKER_NO_CACHE == 'true' }}
         run: |
@@ -303,7 +307,7 @@ jobs:
             --metadata-file "$metadata" --no-cache="$NO_CACHE" --provenance=false \
             --set '*.tags=' \
             --set "*.output=type=image,name=$repo,push-by-digest=true,name-canonical=true,push=true" \
-            --set "*.labels.app.onyx.sandbox-build=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            --set "*.labels.app.onyx.sandbox-build=${SANDBOX_BUILD_ID:?}" \
             --set '*.cache-to=type=inline' \
             --set "runtime.cache-from=type=registry,ref=$cache:edge" \
             --set "runtime.cache-from+=type=registry,ref=$cache:latest" \
@@ -317,6 +321,112 @@ jobs:
             fi
             echo "$target=$digest" >> "$GITHUB_OUTPUT"
           done
+
+  # The runtime image only feeds the Firecracker root drive, which Onyx builds
+  # for amd64, so it has no arm64 release build.
+  build-sandbox-container-arm64:
+    needs: [determine-builds]
+    if: needs.determine-builds.outputs.build-sandbox == 'true'
+    runs-on:
+      - runs-on
+      - runner=8cpu-linux-arm64
+      - volume=80gb
+      - run-id=${{ github.run_id }}-build-sandbox-container-arm64
+      - extras=ecr-cache
+    environment: release
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      digest: ${{ steps.sandbox-build.outputs.digest }}
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-release-registry
+        with:
+          aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
+
+      - name: Stage the arm64 sandbox container image by digest
+        id: sandbox-build
+        env:
+          IMAGE_VERSION: ${{ github.ref_name }}
+          SANDBOX_BUILD_ID: ${{ needs.determine-builds.outputs.sandbox-build-id }}
+          TEST_RUN: ${{ needs.determine-builds.outputs.is-test-run }}
+          NO_CACHE: ${{ vars.DOCKER_NO_CACHE == 'true' }}
+        run: |
+          set -euo pipefail
+          source .github/scripts/runtime-tags.sh
+          repo="$(runtime_repository "$TEST_RUN")"
+          cache="${BASE_IMAGE_REGISTRY}/onyxdotapp/craft-runtime"
+          metadata="${RUNNER_TEMP}/container.json"
+          docker buildx bake -f deployment/craft-runtime/docker-bake.hcl container \
+            --metadata-file "$metadata" --no-cache="$NO_CACHE" --provenance=false \
+            --set 'container.platform=linux/arm64' \
+            --set '*.tags=' \
+            --set "*.output=type=image,name=$repo,push-by-digest=true,name-canonical=true,push=true" \
+            --set "*.labels.app.onyx.sandbox-build=${SANDBOX_BUILD_ID:?}" \
+            --set '*.cache-to=type=inline' \
+            --set "container.cache-from=type=registry,ref=$cache:edge-container" \
+            --set "container.cache-from+=type=registry,ref=$cache:latest-container"
+          digest="$(jq -er '.container["containerimage.digest"]' "$metadata")"
+          if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Invalid container digest from Bake"
+            exit 1
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+  # The publish job checks the amd64 image. This check needs an arm64 host. Like
+  # the amd64 check, it blocks only the sandbox images, not the audit gate.
+  check-sandbox-container-arm64:
+    needs: [determine-builds, build-sandbox-container-arm64]
+    if: needs.determine-builds.outputs.build-sandbox == 'true'
+    runs-on:
+      - runs-on
+      - runner=4cpu-linux-arm64
+      - volume=80gb
+      - run-id=${{ github.run_id }}-check-sandbox-container-arm64
+      - extras=ecr-cache
+    environment: release
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-release-registry
+        with:
+          aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
+        with:
+          go-version-file: microvm/go.mod
+          cache: false
+      - name: Check sandbox container isolation
+        env:
+          TEST_RUN: ${{ needs.determine-builds.outputs.is-test-run }}
+          CONTAINER_ARM64_DIGEST: ${{ needs.build-sandbox-container-arm64.outputs.digest }}
+        run: |
+          set -euo pipefail
+          source .github/scripts/runtime-tags.sh
+          repo="$(runtime_repository "$TEST_RUN")"
+          image="$repo@${CONTAINER_ARM64_DIGEST:?}"
+          docker pull --platform linux/arm64 "$image"
+          bash deployment/craft-runtime/check-container.sh "$image"
 
   build-sandbox-host-agent:
     needs: [determine-builds]
@@ -393,7 +503,7 @@ jobs:
           test-run: ${{ needs.determine-builds.outputs.is-test-run == 'true' }}
 
   audit-sandbox-runtime:
-    needs: [determine-builds, build-audit, build-sandbox-runtime]
+    needs: [determine-builds, build-audit, build-sandbox-runtime, build-sandbox-container-arm64]
     if: needs.determine-builds.outputs.build-sandbox == 'true'
     runs-on:
       - runs-on
@@ -431,16 +541,22 @@ jobs:
           TEST_RUN: ${{ needs.determine-builds.outputs.is-test-run }}
           RUNTIME_DIGEST: ${{ needs.build-sandbox-runtime.outputs.runtime-digest }}
           CONTAINER_DIGEST: ${{ needs.build-sandbox-runtime.outputs.container-digest }}
+          CONTAINER_ARM64_DIGEST: ${{ needs.build-sandbox-container-arm64.outputs.digest }}
         run: |
           set -euo pipefail
           source .github/scripts/runtime-tags.sh
           repo="$(runtime_repository "$TEST_RUN")"
           RUNTIME_IMAGE="$repo@${RUNTIME_DIGEST:?}"
           CONTAINER_IMAGE="$repo@${CONTAINER_DIGEST:?}"
+          CONTAINER_ARM64_IMAGE="$repo@${CONTAINER_ARM64_DIGEST:?}"
           docker pull --platform linux/amd64 "${RUNTIME_IMAGE}"
           docker pull --platform linux/amd64 "${CONTAINER_IMAGE}"
+          docker pull --platform linux/arm64 "${CONTAINER_ARM64_IMAGE}"
           status=0
           "${RUNNER_TEMP}/ods-audit" image "${RUNTIME_IMAGE}" --fail-on=critical --strict || status=1
+          "${RUNNER_TEMP}/ods-audit" image "${CONTAINER_ARM64_IMAGE}" \
+            --sandbox-npm --sbom /opt/chrome/browser.cdx.json --update-policy s3://onyx-internal-tools/audit/updates.json \
+            --fail-on=critical --strict || status=1
           "${RUNNER_TEMP}/ods-audit" image "${CONTAINER_IMAGE}" \
             --sandbox-npm --sbom /opt/chrome/browser.cdx.json --update-policy s3://onyx-internal-tools/audit/updates.json \
             --fail-on=critical --strict --format=sarif,text > image-audit-sandbox.sarif || status=1
@@ -2431,12 +2547,14 @@ jobs:
           echo "edge is now ${COMMIT} (${TAG})."
 
   publish-sandbox-runtime:
-    needs: [determine-builds, audit-gate, build-sandbox-runtime]
+    needs: [determine-builds, audit-gate, build-sandbox-runtime, build-sandbox-container-arm64, check-sandbox-container-arm64]
     if: >-
       !cancelled() &&
       needs.determine-builds.result == 'success' &&
       needs.audit-gate.result == 'success' &&
-      needs.build-sandbox-runtime.result == 'success'
+      needs.build-sandbox-runtime.result == 'success' &&
+      needs.build-sandbox-container-arm64.result == 'success' &&
+      needs.check-sandbox-container-arm64.result == 'success'
     runs-on:
       - runs-on
       - runner=8cpu-linux-x64
@@ -2451,6 +2569,7 @@ jobs:
     env:
       RUNTIME_DIGEST: ${{ needs.build-sandbox-runtime.outputs.runtime-digest }}
       CONTAINER_DIGEST: ${{ needs.build-sandbox-runtime.outputs.container-digest }}
+      CONTAINER_ARM64_DIGEST: ${{ needs.build-sandbox-container-arm64.outputs.digest }}
     steps:
       - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
       - name: Checkout
@@ -2518,7 +2637,7 @@ jobs:
             exit 1
           fi
           source .github/scripts/runtime-tags.sh
-          publish_runtime "$RUNTIME_DIGEST" "$CONTAINER_DIGEST" "${tags[@]}"
+          publish_runtime "$RUNTIME_DIGEST" "$CONTAINER_DIGEST" "$CONTAINER_ARM64_DIGEST" "${tags[@]}"
 
   publish-sandbox-host-agent:
     needs: [determine-builds, audit-gate, build-sandbox-host-agent]
@@ -2669,6 +2788,8 @@ jobs:
       - determine-builds
       - build-audit
       - build-sandbox-runtime
+      - build-sandbox-container-arm64
+      - check-sandbox-container-arm64
       - build-sandbox-host-agent
       - build-sandbox-rootfs
       - audit-dependencies

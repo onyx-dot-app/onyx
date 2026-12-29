@@ -46,7 +46,7 @@ def test_gateway_anthropic_model_gets_anthropic_adapter() -> None:
 
 def test_gateway_prefixed_anthropic_model_gets_anthropic_adapter() -> None:
     adapter: PromptCacheProvider = get_provider_adapter(
-        _config("bifrost", "anthropic/claude-sonnet-4-5")
+        _config("bifrost", "anthropic/claude-sonnet-4-6")
     )
     assert isinstance(adapter, AnthropicPromptCacheProvider)
 
