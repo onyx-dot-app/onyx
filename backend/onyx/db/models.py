@@ -6198,8 +6198,8 @@ class HostedPage(Base):
     last_opened_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
-    # When its owner was warned that the unused page will be deleted. An open
-    # clears it.
+    # When its owner was warned that the unused page will be deleted. NULL:
+    # no warning stands.
     expiry_warned_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

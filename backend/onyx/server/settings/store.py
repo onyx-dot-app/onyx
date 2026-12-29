@@ -1,6 +1,5 @@
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
-from datetime import timedelta
 
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.locks import cache_shared_lock
@@ -175,19 +174,6 @@ def load_hosted_pages_enabled() -> bool:
     except Exception:
         logger.exception("Could not load the hosted pages setting; pages are off")
         return False
-
-
-def load_hosted_page_retention() -> timedelta | None:
-    """How long an unused hosted page is kept. None while hosted pages are off
-    or the settings cannot be read, so that neither deletes a page."""
-    try:
-        settings = load_settings(raise_on_error=True)
-    except Exception:
-        logger.exception("Could not load the hosted page retention; no page is deleted")
-        return None
-    if not settings.hosted_pages_enabled:
-        return None
-    return timedelta(days=settings.hosted_page_retention_days)
 
 
 def clear_chat_retention() -> None:

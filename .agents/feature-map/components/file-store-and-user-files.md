@@ -237,17 +237,26 @@ for an artifact of another user. [[chat-frontend]] has the page's view and
 the action that hosts a file.
 
 An unused page is deleted: the page route and, for a hosted artifact, the
-state route record an open at most once a day
-(`db/hosted_page.py:record_page_open__no_commit`), and the hourly task
+state route record an open at most once an hour
+(`db/hosted_page.py:record_page_open__no_commit`). The task
 `background/celery/tasks/hosted_pages/tasks.py:check_for_unused_hosted_pages`
-notifies the owner of a page that nobody opened for the retention period
-less a week (`NotificationType.HOSTED_PAGE_EXPIRING`, with a link to the
-page), then a week later stops hosting the page and deletes its artifact with
-every version (`db/chat.py:delete_chat_artifact`). An open withdraws the
-warning. The period is the setting `hosted_page_retention_days` (90 by
-default, `server/settings/store.py:load_hosted_page_retention`), and the task
-does nothing while hosted pages are off or the settings cannot be read. A
-deployment without background workers runs no retention.
+starts a warning week for each page that nobody opened for the retention
+period less a week, and notifies the page's owner
+(`notify_page_owner__no_commit`, `NotificationType.HOSTED_PAGE_EXPIRING`,
+with a link to the page). After the week it deletes the page's artifact with
+every version (`db/chat.py:delete_chat_artifact`), one page at a time, and
+the next run tries a failed delete again. It deletes only a page whose owner
+has the notification. An open or a stop of the hosting ends the warning at
+once. Each run ends the warning of a page that a longer period made not due
+and of a page whose chat was deleted, and it removes the notification of a
+page that has no warning or is gone. A warning lapses when no run deleted
+the page within two days after its week (the workers were down, the tenant
+was paused, or the delete failed), and the page gets a new week. While
+hosted pages are off, the task ends every warning and deletes nothing. It
+does nothing while the settings cannot be read. A page of a deleted chat
+gets no warning, so this task does not delete it. The period is the setting
+`hosted_page_retention_days` (90 by default). A deployment without
+background workers runs no retention.
 
 **Published file text and search.** Each artifact is one search document,
 `str(chat_artifact.id)`, with source `DocumentSource.CHAT_ARTIFACT`, the
