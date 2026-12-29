@@ -1613,7 +1613,7 @@ describe("useNewChatRightPanelReset", () => {
     useChatSessionStore.getState().newChatRightPanel.mode;
 
   /** Opens `FILE` on the new-chat page, as a link to it does. */
-  function openLinkedFile() {
+  function expectLinkedFileToOpen() {
     act(() =>
       useChatSessionStore
         .getState()
@@ -1635,7 +1635,7 @@ describe("useNewChatRightPanelReset", () => {
       ({ onNewSession }) => useNewChatRightPanelReset(onNewSession),
       { initialProps: { onNewSession: true } }
     );
-    openLinkedFile();
+    expectLinkedFileToOpen();
     // An agent or project page also has no session, and shows this panel.
     rerender({ onNewSession: false });
     expect(newChatPanelMode()).toBe("closed");
@@ -1646,7 +1646,7 @@ describe("useNewChatRightPanelReset", () => {
       useNewChatRightPanelReset(true);
       return useAppPosition();
     });
-    openLinkedFile();
+    expectLinkedFileToOpen();
     act(() => result.current.openNewSession());
     expect(newChatPanelMode()).toBe("closed");
   });
@@ -1659,7 +1659,7 @@ describe("useNewChatRightPanelReset", () => {
     const { rerender } = renderHook(() => useNewChatRightPanelReset(true), {
       wrapper,
     });
-    openLinkedFile();
+    expectLinkedFileToOpen();
     // Settings shows; the hidden page keeps its new-chat URL.
     shown = false;
     rerender();
