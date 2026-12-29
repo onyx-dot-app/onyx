@@ -17,10 +17,15 @@ from onyx.db.connector_edit_requests import (
     create_pending_backfill_attempt__no_commit,
 )
 from onyx.db.document import has_secondary_only_sync_pending_documents
-from onyx.db.enums import ConnectorCredentialPairStatus, IndexModelStatus
+from onyx.db.enums import (
+    ConnectorCredentialPairStatus,
+    IndexingMode,
+    IndexModelStatus,
+)
 from onyx.db.index_attempt import (
     claim_waiting_index_attempt,
     mark_attempt_failed,
+    mark_attempt_worker_lost,
 )
 from onyx.db.indexing_coordination import IndexingCoordination
 from onyx.db.models import ConnectorCredentialPair, SearchSettings
@@ -131,12 +136,17 @@ def try_creating_docfetching_task(
     db_session: Session,
     r: TenantRedisClient,
     tenant_id: str,
+    trigger: IndexingMode | None = None,
 ) -> int | None:
     """Checks for any conditions that should block the indexing task from being
     created, then creates the task.
 
     Does not check for scheduling related conditions as this function
     is used to trigger indexing immediately.
+
+    ``trigger`` is the pair's indexing trigger that this run serves. It is cleared in
+    the transaction that creates the attempt, so it is spent exactly when the run
+    exists.
 
     Now uses database-based coordination instead of Redis fencing.
     """
@@ -148,6 +158,7 @@ def try_creating_docfetching_task(
         r,
         tenant_id,
         from_beginning=reindex,
+        trigger=trigger,
     )
 
 
@@ -232,6 +243,7 @@ def _try_creating_attempt(
     tenant_id: str,
     *,
     from_beginning: bool,
+    trigger: IndexingMode | None,
 ) -> int | None:
     # we need to serialize any attempt to trigger indexing since it can be triggered
     # either via celery beat or manually (API call)
@@ -261,6 +273,10 @@ def _try_creating_attempt(
             None if held else _new_docfetching_task_id(cc_pair, search_settings)
         )
 
+        # A newer request that replaced the trigger stays for its own run.
+        if trigger is not None and locked.indexing_trigger == trigger:
+            locked.indexing_trigger = None
+
         index_attempt_id = IndexingCoordination.try_create_index_attempt(
             db_session=db_session,
             cc_pair_id=cc_pair.id,
@@ -270,6 +286,8 @@ def _try_creating_attempt(
         )
 
         if index_attempt_id is None:
+            # _release_locks commits, and the trigger is not spent without a run.
+            db_session.rollback()
             return None
 
         if custom_task_id is None:
@@ -299,7 +317,10 @@ def _try_creating_attempt(
 
         db_session.rollback()
         if index_attempt_id is not None:
-            mark_attempt_failed(index_attempt_id, db_session)
+            # Gives a full run its trigger back, and the next check tries again.
+            mark_attempt_worker_lost(
+                index_attempt_id, db_session, "The docfetching task was not sent"
+            )
 
         return None
     finally:

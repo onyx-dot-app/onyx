@@ -219,7 +219,8 @@ the two runs before it, clean stops left out, also lost their worker or failed. 
 lost run keeps its `celery_task_id`, a cleanly stopped one does not. `should_index` makes a pair whose
 last attempt is `INTERRUPTED` due at once. An interrupted run from the beginning
 gives the pair its `REINDEX` trigger back, so the full run starts again, also after
-an index swap. An admin
+an index swap. The transaction that creates an attempt spends the trigger, so a
+check that creates none leaves it. An admin
 cancel sets `IndexAttempt.cancellation_requested`, which docfetching and the
 monitor poll. The watchdog kills the spawned process when its RSS passes
 `INDEXING_WORKER_MEMORY_LIMIT_MB` (before the kernel OOM killer takes the pod)

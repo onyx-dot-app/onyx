@@ -4,12 +4,14 @@ that kills its worker each time, do not."""
 
 from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
+from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
 from sqlalchemy.orm import Session
 
+from onyx.background.celery.tasks.docfetching import task_creation_utils
 from onyx.background.celery.tasks.docprocessing import tasks as docprocessing_tasks
 from onyx.background.celery.tasks.docprocessing.tasks import (
     CONVERSION_RECOVERY_MAX_MISSES,
@@ -209,25 +211,106 @@ def _beat(
     db_session: Session,
     pair: ConnectorCredentialPair,
     settings: SearchSettings | None = None,
+    app: MagicMock | None = None,
 ) -> list[bool]:
     """Runs the real check for the pair. Returns the `from_beginning` of each run
-    that it creates."""
+    that it creates and sends, and removes the run."""
     db_session.expire_all()
-    with patch.object(
-        docprocessing_tasks, "try_creating_docfetching_task", return_value=None
-    ) as create:
-        _kickoff_indexing_tasks(
-            celery_app=MagicMock(),
-            db_session=db_session,
-            search_settings=settings or get_current_search_settings(db_session),
-            cc_pair_ids=[pair.id],
-            secondary_index_building=False,
-            redis_client=get_redis_client(),
-            lock_beat=MagicMock(),
-            tenant_id=get_current_tenant_id(),
+    _kickoff_indexing_tasks(
+        celery_app=app or MagicMock(),
+        db_session=db_session,
+        search_settings=settings or get_current_search_settings(db_session),
+        cc_pair_ids=[pair.id],
+        secondary_index_building=False,
+        redis_client=get_redis_client(),
+        lock_beat=MagicMock(),
+        tenant_id=get_current_tenant_id(),
+    )
+    created = (
+        db_session.query(IndexAttempt)
+        .filter_by(
+            connector_credential_pair_id=pair.id, status=IndexingStatus.NOT_STARTED
         )
-    # celery_app, cc_pair, search_settings, reindex, ...
-    return [call.args[3] for call in create.call_args_list]
+        .all()
+    )
+    modes = [attempt.from_beginning for attempt in created]
+    for attempt in created:
+        db_session.delete(attempt)
+    db_session.commit()
+    return modes
+
+
+def test_an_owed_full_run_survives_a_check_that_creates_no_run(
+    db_session: Session, pair: ConnectorCredentialPair
+) -> None:
+    mark_attempt_interrupted(
+        _start_run(db_session, pair, from_beginning=True), db_session, "stopped"
+    )
+
+    # Another check or an API call creates a run.
+    with patch.object(task_creation_utils, "_LOCK_TIMEOUT", 1):
+        lock = get_redis_client().lock(
+            task_creation_utils._CREATION_LOCK_NAME, timeout=30
+        )
+        assert lock.acquire(blocking=False)
+        try:
+            assert _beat(db_session, pair) == []
+        finally:
+            lock.release()
+    # The database fails before the attempt is committed.
+    with patch.object(
+        IndexingCoordination, "try_create_index_attempt", side_effect=RuntimeError
+    ):
+        assert _beat(db_session, pair) == []
+    # The attempt is committed, but the broker does not take its task.
+    broker_down = MagicMock()
+    broker_down.send_task.side_effect = ConnectionError("refused")
+    assert _beat(db_session, pair, app=broker_down) == []
+
+    assert _beat(db_session, pair) == [True]
+    db_session.refresh(pair)
+    assert pair.indexing_trigger is None
+
+
+def test_a_run_that_is_active_already_does_not_spend_the_trigger(
+    db_session: Session, pair: ConnectorCredentialPair
+) -> None:
+    """Two checks at once create one run."""
+    mark_ccpair_with_indexing_trigger(pair.id, IndexingMode.REINDEX, db_session)
+    _start_run(db_session, pair)
+
+    created = task_creation_utils.try_creating_docfetching_task(
+        MagicMock(),
+        pair,
+        get_current_search_settings(db_session),
+        True,
+        db_session,
+        get_redis_client(),
+        get_current_tenant_id(),
+        trigger=IndexingMode.REINDEX,
+    )
+
+    assert created is None
+    db_session.expire_all()
+    assert pair.indexing_trigger == IndexingMode.REINDEX
+
+
+def test_a_request_during_the_creation_keeps_its_own_run(
+    db_session: Session, pair: ConnectorCredentialPair
+) -> None:
+    mark_ccpair_with_indexing_trigger(pair.id, IndexingMode.UPDATE, db_session)
+    hold = task_creation_utils._skips_indexing
+
+    def request_then_check(*args: Any) -> bool:
+        # The pair's row is locked now, so the request came just before it.
+        locked = args[0]
+        locked.indexing_trigger = IndexingMode.REINDEX
+        return hold(*args)
+
+    with patch.object(task_creation_utils, "_skips_indexing", request_then_check):
+        assert _beat(db_session, pair) == [False]
+
+    assert _beat(db_session, pair) == [True]
 
 
 @pytest.mark.parametrize("killed", [False, True])

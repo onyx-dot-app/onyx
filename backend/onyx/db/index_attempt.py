@@ -17,7 +17,7 @@ from sqlalchemy import (
     select,
     update,
 )
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, aliased, joinedload
 
 from onyx.connectors.config_hash import compute_connector_config_hash
 from onyx.connectors.models import ConnectorFailure
@@ -743,31 +743,36 @@ def replace_interrupted_full_run__no_commit(
     db_session: Session, cc_pair_id: int
 ) -> None:
     """For a new request for a full re-index, which starts from zero. The next run
-    would resume an interrupted full run, so that run becomes CANCELED."""
-    latest_id = (
-        select(IndexAttempt.id)
-        .join(SearchSettings, SearchSettings.id == IndexAttempt.search_settings_id)
-        .where(
-            IndexAttempt.connector_credential_pair_id == cc_pair_id,
-            IndexAttempt.targeted_reindex_job_id.is_(None),
-            IndexAttempt.is_backfill.is_(False),
-            SearchSettings.status == IndexModelStatus.PRESENT,
-        )
-        .order_by(IndexAttempt.time_created.desc())
-        .limit(1)
-        .scalar_subquery()
-    )
+    would resume an interrupted full run, so each one since the last success becomes
+    CANCELED. Not only the latest: docfetching looks past a run without a window."""
+    later = aliased(IndexAttempt)
     db_session.execute(
         update(IndexAttempt)
         .where(
-            IndexAttempt.id == latest_id,
+            IndexAttempt.connector_credential_pair_id == cc_pair_id,
             IndexAttempt.from_beginning.is_(True),
             IndexAttempt.status == IndexingStatus.INTERRUPTED,
+            IndexAttempt.search_settings_id.in_(
+                select(SearchSettings.id).where(
+                    SearchSettings.status == IndexModelStatus.PRESENT
+                )
+            ),
+            ~exists().where(
+                later.connector_credential_pair_id == cc_pair_id,
+                later.search_settings_id == IndexAttempt.search_settings_id,
+                later.targeted_reindex_job_id.is_(None),
+                later.is_backfill.is_(False),
+                later.status.in_(
+                    [IndexingStatus.SUCCESS, IndexingStatus.COMPLETED_WITH_ERRORS]
+                ),
+                later.time_created > IndexAttempt.time_created,
+            ),
         )
         .values(
             status=IndexingStatus.CANCELED,
             error_msg="A new full re-index request replaced this interrupted run.",
         )
+        .execution_options(synchronize_session=False)
     )
 
 

@@ -82,7 +82,6 @@ from onyx.db.backfill_models import PendingBackfill
 from onyx.db.cc_pair_run_resolution import (
     clear_resolved_repeated_error_states__no_commit,
 )
-from onyx.db.connector import mark_ccpair_with_indexing_trigger
 from onyx.db.connector_alerts import (
     clear_connector_alerts__no_commit,
     notify_admins_of_connector_alert,
@@ -1166,20 +1165,18 @@ def _kickoff_indexing_tasks(
             result.skipped_waiting_for_swap += 1
             continue
 
-        reindex = False
         # the indexing trigger is only checked and cleared with the current search settings
-        if search_settings.status.is_current() and cc_pair.indexing_trigger is not None:
-            if cc_pair.indexing_trigger == IndexingMode.REINDEX:
-                reindex = True
-
+        trigger = (
+            cc_pair.indexing_trigger if search_settings.status.is_current() else None
+        )
+        reindex = trigger == IndexingMode.REINDEX
+        if trigger is not None:
             task_logger.info(
                 f"_kickoff_indexing_tasks - Connector indexing manual trigger detected: "
                 f"cc_pair={cc_pair.id} "
                 f"search_settings={search_settings.id} "
-                f"indexing_mode={cc_pair.indexing_trigger}"
+                f"indexing_mode={trigger}"
             )
-
-            mark_ccpair_with_indexing_trigger(cc_pair.id, None, db_session)
 
         # Until a full re-index succeeds, each run serves the pending request
         # for one, or to prune after one.
@@ -1199,6 +1196,7 @@ def _kickoff_indexing_tasks(
             db_session,
             redis_client,
             tenant_id,
+            trigger=trigger,
         )
 
         if attempt_id is not None:

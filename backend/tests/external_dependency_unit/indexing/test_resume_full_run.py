@@ -28,6 +28,7 @@ from onyx.db.enums import IndexingMode, IndexingStatus
 from onyx.db.index_attempt import (
     mark_attempt_interrupted,
     mark_attempt_succeeded,
+    mark_attempt_worker_lost,
     transition_attempt_to_in_progress,
 )
 from onyx.db.models import ConnectorCredentialPair, IndexAttempt
@@ -227,6 +228,21 @@ def test_a_new_request_starts_from_zero(
     assert pair.run(stop_before=0) == []
     assert pair.run(stop_before=3) == [0, 1, 2]
     assert pair.run() == [3, 4, 5]
+
+
+def test_a_new_request_looks_past_a_run_without_a_window(pair: _Pair) -> None:
+    """Docfetching ignores a run that lost its worker before it had a window, and
+    takes the one before it."""
+    pair.request()
+    assert pair.run(stop_before=2) == [0, 1]
+    attempt_id = pair.start()
+    assert attempt_id is not None
+    transition_attempt_to_in_progress(attempt_id, pair.db_session)
+    mark_attempt_worker_lost(attempt_id, pair.db_session, "killed")
+
+    pair.request()
+
+    assert pair.run() == [0, 1, 2, 3, 4, 5]
 
 
 def test_a_changed_config_starts_from_zero(pair: _Pair) -> None:
