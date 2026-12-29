@@ -1588,3 +1588,58 @@ def test_a_read_past_the_end_does_not_count_as_a_read_of_the_version(
     assert seen() == 1
     read(1)
     assert seen() == 2
+
+
+def test_a_copy_to_a_new_name_does_not_take_a_later_copys_bytes_as_its_own(
+    db_session: Session, file: CoeditFile, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The copy of version 2 makes the file, and a copy of version 1 writes
+    over it before the record: with the base 2, a replace from the path would
+    undo version 2."""
+    editor = _editor(db_session, file)
+    save_version(file, _V1.replace(b"gamma", b"gamma by the owner"))
+    path = f"{_DIR}/{file.name}"
+    real_record = library_coedit.record_copy
+    overlapped = False
+
+    def copy_version_1_first(*args: object, **kwargs: object) -> None:
+        nonlocal overlapped
+        if not overlapped:
+            overlapped = True
+            editor.run(
+                LibraryPrepareMaterializeArguments,
+                {
+                    "items": [
+                        {"library_file_id": str(file.file_id), "version_number": 1}
+                    ],
+                    "destination": {"directory": _DIR, "conflict_policy": "overwrite"},
+                },
+            )
+        real_record(*args, **kwargs)  # ty: ignore[invalid-argument-type]
+
+    monkeypatch.setattr(library_coedit, "record_copy", copy_version_1_first)
+    message = editor.error(
+        LibraryPrepareMaterializeArguments,
+        {
+            "items": [{"library_file_id": str(file.file_id)}],
+            "destination": {"directory": _DIR, "conflict_policy": "error"},
+        },
+    )
+    assert library_coedit.COPY_OVERLAPPED.format(path=path) in message
+    checkout = editor.checkout(path)
+    assert checkout is not None and checkout.base_version == 1
+    editor.edit(path, b"alpha", b"alpha by the editor")
+    editor.replace(file.file_id, path)
+    newest = _content(db_session, file.file_id, 3)
+    assert b"alpha by the editor" in newest and b"gamma by the owner" in newest
+
+
+def test_a_publish_that_names_a_file_twice_changes_nothing(file: CoeditFile) -> None:
+    owner = _Agent(file.owner, file.chat_id)
+    owner.vm.files |= {"out/a.md": b"a", "out/b.md": b"b"}
+    message = owner.error(
+        LibraryCreateLibraryFileArguments,
+        {"files": ["out/b.md", "out/a.md", "./out/a.md"]},
+    )
+    assert message.startswith("Nothing changed: the call names a.md more than once")
+    assert _create(owner, "out/b.md").files[0].version_number == 1

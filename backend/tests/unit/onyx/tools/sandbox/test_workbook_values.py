@@ -69,10 +69,11 @@ def test_only_an_xlsx_file_is_filled_and_a_failure_keeps_the_file() -> None:
     ]
 
 
+@pytest.mark.parametrize("name", ["report.xlsx", "Report.XLSX"])
 def test_a_fill_keeps_the_files_beside_the_workbook(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
-    path = _workbook(tmp_path / "report.xlsx", formula=True)
+    path = _workbook(tmp_path / "book.xlsx", formula=True).rename(tmp_path / name)
     sibling = tmp_path / "report.xlsx.values"
     sibling.write_bytes(b"mine")
     path.chmod(0o640)
@@ -80,7 +81,8 @@ def test_a_fill_keeps_the_files_beside_the_workbook(
     def convert(command: list[str], **_kwargs: object) -> None:
         out = Path(command[command.index("--outdir") + 1])
         out.mkdir()
-        (out / path.name).write_bytes(b"filled")
+        # LibreOffice names the output with the extension of --convert-to.
+        (out / f"{path.stem}.xlsx").write_bytes(b"filled")
 
     monkeypatch.setattr(vm_fill_formula_values.sys, "argv", ["-", str(path)])
     monkeypatch.setattr(vm_fill_formula_values.subprocess, "run", convert)

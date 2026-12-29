@@ -289,6 +289,10 @@ def build_chat_files_prompt(
     )
 
 
+# The VM copies that the line of one Library file names.
+MAX_LISTED_COPIES = 5
+
+
 def _library_files_section(
     db_session: Session, chat_session_id: UUID, *, vm: bool
 ) -> _LibraryFilesSection | None:
@@ -304,10 +308,12 @@ def _library_files_section(
     ]
     checkouts = list_checkouts_for_chat(db_session, chat_session_id=chat_session_id)
     working = list_chat_files(db_session, chat_session_id)
-    copied = {checkout.file_id for checkout in checkouts}
+    copies: dict[UUID, list[Checkout]] = {}
+    for checkout in checkouts:
+        copies.setdefault(checkout.file_id, []).append(checkout)
     newest = get_newest_published_files(
         db_session,
-        copied
+        set(copies)
         | {file.file_id for file in working}
         | {file.artifact_id for file in published if file.artifact_id is not None},
     )
@@ -317,15 +323,27 @@ def _library_files_section(
             file.artifact_id,
             _library_file_line(
                 file,
-                # The model can read a newer version than its copy holds.
-                max(checkout.base_version, seen.get(checkout.file_id) or 0),
-                copy=checkout if vm else None,
+                # The model can read a newer version than its copies hold.
+                max(
+                    (
+                        version
+                        for version in (
+                            seen.get(file_id),
+                            *(copy.base_version for copy in confirmed),
+                        )
+                        if version is not None
+                    ),
+                    default=None,
+                ),
+                copies=confirmed if vm else [],
             ),
         )
-        for checkout in checkouts
-        if (file := newest.get(checkout.file_id)) is not None
+        for file_id, file_copies in copies.items()
+        if (file := newest.get(file_id)) is not None
+        # Nobody knows which bytes a pending copy holds.
+        for confirmed in [[copy for copy in file_copies if not copy.is_pending]]
     ]
-    listed = set(copied)
+    listed = set(copies)
     for chat_file in working:
         file = newest.get(chat_file.file_id)
         if file is None or chat_file.file_id in listed:
@@ -334,11 +352,11 @@ def _library_files_section(
         entries.append(
             (
                 file.artifact_id,
-                _library_file_line(file, chat_file.seen_version, copy=None),
+                _library_file_line(file, chat_file.seen_version, copies=[]),
             )
         )
     entries += [
-        (file.artifact_id, _library_file_line(file, made.version, copy=None))
+        (file.artifact_id, _library_file_line(file, made.version, copies=[]))
         for made in reversed(published)
         if made.artifact_id is not None
         and made.artifact_id not in listed
@@ -371,21 +389,24 @@ def _newer(file: PublishedFileView, version: int | None) -> str:
 
 
 def _library_file_line(
-    file: PublishedFileView, version: int | None, *, copy: Checkout | None
+    file: PublishedFileView, version: int | None, *, copies: Sequence[Checkout]
 ) -> str:
+    """`copies`: the confirmed VM copies, the latest first."""
+    shown = "; ".join(
+        LIBRARY_FILE_COPY.format(
+            path=copy.vm_path,
+            version=""
+            if copy.base_version == version
+            else LIBRARY_FILE_COPY_VERSION.format(version=copy.base_version),
+        )
+        for copy in copies[:MAX_LISTED_COPIES]
+    )
     return LIBRARY_FILE_LINE.format(
         name=file.name,
         file_id=file.artifact_id,
         version=LIBRARY_FILE_NOT_READ if version is None else f"version {version}",
         newer=_newer(file, version),
-        copy=""
-        if copy is None
-        else LIBRARY_FILE_COPY.format(
-            path=copy.vm_path,
-            version=""
-            if copy.base_version == version
-            else LIBRARY_FILE_COPY_VERSION.format(version=copy.base_version),
-        ),
+        copy=f": {shown}" if shown else "",
     )
 
 

@@ -488,6 +488,21 @@ def test_conflicts_that_a_result_cannot_give_in_full_are_stale(
         assert clipped.reason is not None and "too long" in clipped.reason
         assert _written(db_session, long)[0] == [1, 2]
 
+    # Each conflict is short enough, and together they are over a tool result.
+    def three(mark: bytes) -> bytes:
+        return b"\n\nkept\n\n".join(
+            b"%d " % number + b"x" * 15_000 + mark for number in range(3)
+        )
+
+    with coedit_file(db_session, owner, content=three(b" base")) as large:
+        _check_out(db_session, large, content=three(b" base"))
+        assert save_version(large, three(b" theirs")) == 2
+        over = submit(_request(large, three(b" mine"), vm_path=_COPY))
+        assert isinstance(over, Stale)
+        # The copy keeps the changes: nothing asks the caller to write over it.
+        assert _checkout(db_session, large).base_version == 1
+        assert not _checkout(db_session, large).is_pending
+
 
 def test_a_submit_after_a_merge_that_was_not_confirmed_is_refused(
     db_session: Session, file: CoeditFile

@@ -75,8 +75,10 @@ def main() -> None:
             stderr=subprocess.DEVNULL,
             check=True,
         )
+        # The output's extension is .xlsx, also for a source named .XLSX.
         # LibreOffice exits 0 when it cannot load the source.
-        converted = f"{scratch}/out/{os.path.basename(path)}"
+        stem = os.path.splitext(os.path.basename(path))[0]
+        converted = f"{scratch}/out/{stem}.xlsx"
         if not os.path.isfile(converted) or os.path.getsize(converted) == 0:
             sys.exit("LibreOffice wrote no workbook")
         # In the workbook's directory, so the replace is atomic.

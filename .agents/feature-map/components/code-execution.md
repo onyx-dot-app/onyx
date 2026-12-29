@@ -650,7 +650,8 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         (the root chat's: subagents share the turn), with
                                         the title, in one commit.
                                         A failure, or a Stop during or after the copies,
-                                        deletes the new files that the call saved.
+                                        deletes the new files that the call saved. A call
+                                        that names one path twice is refused first.
                                         A file whose chat path
                                         (db/library_placement.chat_file_at_path) has a
                                         file goes through the submit function from its
@@ -832,7 +833,12 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         marked the path during the write, the row has a
                                         new generation, nobody knows which bytes the copy
                                         holds, and the record marks the path pending
-                                        again and fails the item with COPY_OVERLAPPED). So a
+                                        again and fails the item with COPY_OVERLAPPED). A
+                                        copy that must not replace a file reads the
+                                        checkout's generation before the write
+                                        (library_coedit.copy_state) and records only over
+                                        that generation; it marks a path that is already
+                                        pending. So a
                                         failed write or record, or a Stop between them,
                                         leaves the mark: the next replace from the path
                                         is refused (COPY_NOT_CONFIRMED, or NO_BASE for

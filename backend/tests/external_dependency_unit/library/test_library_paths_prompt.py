@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from onyx.chat.files import build_chat_files_prompt
 from onyx.db.chat import save_chat_artifact
 from onyx.db.library_chat_files import note_chat_files
-from onyx.db.library_checkouts import record_checkout
+from onyx.db.library_checkouts import mark_copy_in_flight, record_checkout
 from onyx.db.library_files import save_chat_file_to_library
 from onyx.db.models import ChatArtifactVersion
 from onyx.file_store.models import SessionFile, SessionFileSource
@@ -197,3 +197,46 @@ def test_the_chat_files_prompt_names_a_library_file_once(
     )
     assert without is not None
     assert all(stored in without for stored in versions)
+
+
+def test_a_file_with_more_copies_has_one_line(
+    db_session: Session, file: CoeditFile
+) -> None:
+    save_version(file, b"version 2")
+    for path, version in (("a.txt", 1), ("b.txt", 2)):
+        record_checkout(
+            db_session,
+            chat_session_id=file.chat_id,
+            file_id=file.file_id,
+            vm_path=path,
+            base_version=version,
+            base_sha256="a" * 64,
+        )
+    prompt = build_chat_files_prompt(
+        db_session, file.chat_id, [], library=True, vm=True
+    )
+    assert prompt is not None
+    assert prompt.count(str(file.file_id)) == 1
+    assert (
+        "version 2): copy in the VM at b.txt; copy of version 1 in the VM at a.txt"
+        in prompt
+    )
+
+
+def test_a_copy_that_did_not_finish_is_not_a_read_or_a_copy(
+    db_session: Session, file: CoeditFile
+) -> None:
+    mark_copy_in_flight(
+        db_session,
+        chat_session_id=file.chat_id,
+        file_id=file.file_id,
+        vm_path="poems/duck.txt",
+        version=1,
+        sha256="a" * 64,
+    )
+    prompt = build_chat_files_prompt(
+        db_session, file.chat_id, [], library=True, vm=True
+    )
+    assert prompt is not None
+    assert f"(library_file_id {file.file_id}, not read yet" in prompt
+    assert "poems/duck.txt" not in prompt

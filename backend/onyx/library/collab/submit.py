@@ -258,7 +258,7 @@ class _Attempt:
             # leaves conflicts or text out.
             return self.stale(
                 f"The file has {merge.total} conflicts with the newest "
-                "version, or a conflict is too long to show.",
+                "version, or the conflicts are too long to show.",
                 (base_bytes, newest_bytes),
             )
         return merge

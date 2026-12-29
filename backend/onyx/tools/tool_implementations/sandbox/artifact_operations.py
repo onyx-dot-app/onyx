@@ -6,7 +6,7 @@ on are ToolCallExceptions (errors.py:artifact_errors)."""
 
 import base64
 import posixpath
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future
 from datetime import datetime
@@ -594,6 +594,15 @@ def publish(
     first version (library_coedit.record_publish)."""
     sandbox = turn.sandbox
     version_reason = _short_text(version_reason, VERSION_REASON_MAX_CHARS)
+    paths = Counter(
+        _workspace_path(turn.chat_session_id, requested.path) for requested in files
+    )
+    repeated = [posixpath.basename(path) for path, times in paths.items() if times > 1]
+    if repeated:
+        raise tool_error(
+            f"Nothing changed: the call names {', '.join(repeated)} more than "
+            "once. Make the call again with each file one time."
+        )
     published: list[PublishedFile] = []
     shown: list[PublishedFile] = []
     notes: list[str] = []
@@ -988,13 +997,20 @@ def materialize(
                 path = posixpath.join(item_directory, name)
                 tries = 0
                 mark: library_coedit.CopyMark | None = None
+                read_generation: int | None = None
+                pending = True
                 while True:
                     tries += 1
                     cancellation.check()
+                    if no_replace:
+                        # A write that finds a file must leave its checkout,
+                        # but a pending one is no base to keep.
+                        with artifact_errors("The copy"):
+                            pending, read_generation = library_coedit.copy_state(
+                                turn, path
+                            )
                     mark = (
-                        None
-                        if no_replace
-                        else library_coedit.mark_copy(turn, file, path)
+                        library_coedit.mark_copy(turn, file, path) if pending else None
                     )
                     written: Future[file_copies.CopyFailure | None] = Future()
                     file_copies.FileWrites(
@@ -1046,7 +1062,9 @@ def materialize(
                         )
                     name = next(free_names)
                     path = posixpath.join(item_directory, name)
-                library_coedit.record_copy(turn, file, path, mark=mark)
+                library_coedit.record_copy(
+                    turn, file, path, mark=mark, read_generation=read_generation
+                )
             except ToolCallException as error:
                 results[index].error = error.llm_facing_message
                 continue

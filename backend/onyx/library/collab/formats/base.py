@@ -21,6 +21,9 @@ MAX_UNIT_CHANGES = 200
 # Budget for the `before` and `after` texts of one change list.
 MAX_CHANGES_TOTAL_CHARS = 200_000
 MAX_UNIT_CONFLICTS = 50
+# Budget for the `yours` texts, labels and keys of one conflict list. A tool
+# result holds them all (ARTIFACT_RESULT_MAX_CHARS, sandbox/models.py).
+MAX_CONFLICTS_TOTAL_CHARS = 35_000
 # Key of the one conflict that a format reports when it cannot name the units.
 WHOLE_FILE_KEY = "file"
 
@@ -173,8 +176,15 @@ class FormatConflicted(BaseModel):
     @property
     def incomplete(self) -> bool:
         """True when `conflicts` does not give each conflict in full: the cap left
-        some out, or a variant text was clipped. A writer cannot make each of its
-        changes again from such a list."""
+        some out, a variant text was clipped, or the list is over
+        `MAX_CONFLICTS_TOTAL_CHARS`, so a result cannot show it whole. A writer
+        cannot make each of its changes again from such a list."""
+        shown = sum(
+            len(conflict.yours or "") + len(conflict.label or conflict.key)
+            for conflict in self.conflicts
+        )
+        if shown > MAX_CONFLICTS_TOTAL_CHARS:
+            return True
         return self.total > len(self.conflicts) or any(
             _is_clipped(text, CONFLICT_TEXT_MAX_CHARS)
             for conflict in self.conflicts
