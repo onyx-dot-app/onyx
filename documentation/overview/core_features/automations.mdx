@@ -77,7 +77,7 @@ If the integration is connected and turned on in **Customize → Integrations**,
     Select a **Frequency**: **Every hour**, **Every day**, **Every weekday**, **On chosen days**, **Custom interval**, or **Cron expression**. The form then shows only the fields that the frequency needs: a time, the days of the week, a number of hours, or a five-field cron expression. A line under the fields shows the next three runs and the time zone that the times are in. If Onyx cannot run the schedule, for example a cron expression with a day of week of `8`, the line shows the reason, and **Save** stays off until you correct it. A new automation starts with **Every weekday** at 09:00.
   </Step>
   <Step title="Choose a hosted page (optional)">
-    To keep one of your hosted pages up to date, select the page under **Hosted Page**. Keep **None** for an automation that updates no page. See [Refresh a hosted page](#refresh-a-hosted-page).
+    To keep a hosted page up to date, select the page under **Hosted Page**. The list has your own pages and the pages that another user shared with you as an editor. Keep **None** for an automation that updates no page. See [Refresh a hosted page](#refresh-a-hosted-page).
   </Step>
   <Step title="Choose integrations">
     Under **Integrations**, keep on only the integrations the automation needs to run unattended. New automations start with every connected integration you have enabled in **Customize → Integrations** turned on.
@@ -150,7 +150,7 @@ Your admin can change this limit with the `SCHEDULED_TASK_MIN_INTERVAL_MINUTES` 
 
 ## Refresh a hosted page
 
-An automation can keep one of your [hosted pages](/overview/core_features/code_and_files#open-an-html-artifact-as-a-page) up to date. The **Hosted Page** field of the automation form lists your own hosted pages. The field shows while your admin has **Hosted Pages** on.
+An automation can keep one of your [hosted pages](/overview/core_features/code_and_files#open-an-html-artifact-as-a-page) up to date. The **Hosted Page** field of the automation form lists your own hosted pages and the pages that another user shared with you as an editor. The field shows while your admin has **Hosted Pages** on.
 
 <Steps>
   <Step title="Build the page in a chat">
@@ -175,7 +175,7 @@ An automation with a hosted page works as follows:
 - A run cannot change the [data requests](/overview/core_features/code_and_files#data-requests-of-a-page) of a page, in a page that it refreshes or in a page that it hosts. A new version keeps the data requests that the page has. To change them, ask Onyx in a chat that you start yourself, and approve the new list.
 - A refresh is not an open of the page. Onyx deletes a hosted page that nobody opens for the period that your admin set, so open the page from time to time.
 
-Onyx pauses the automation when its page is gone. This happens when you stop the hosting of the page, when you or Onyx delete its file or its chat, or when an admin deletes the page. The automation shows **Paused: page is gone**, and you get a notification. While the page is gone, **Run once** and **Resume** are off. To use the automation again, select **Edit**, then select another page or **None** under **Hosted Page**, save, and select **Resume**.
+Onyx pauses the automation when its page is gone. This happens when the owner of the page stops its hosting, when the owner or Onyx deletes its file or its chat, or when an admin deletes the page. For a page that another user shared with you, it also happens when you are no longer an editor of the page. The automation shows **Paused: page is gone**, and you get a notification. While the page is gone, **Run once** and **Resume** are off. To use the automation again, select **Edit**, then select another page or **None** under **Hosted Page**, save, and select **Resume**.
 
 <Note>
   Scheduled runs need the background workers of a full deployment. Onyx Lite has no background workers, so it runs no automations. A hosted page still opens on Onyx Lite.

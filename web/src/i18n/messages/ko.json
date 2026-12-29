@@ -13121,6 +13121,12 @@
             "named": {
               "status": "{phase, select, running {**{name}** 게시 중...} failed {**{name}** 을(를) 게시할 수 없음} other {**{name}** 게시됨}}"
             },
+            "page": {
+              "status": "**{name}**의 버전 {version}을 게시했습니다",
+              "openButton": {
+                "label": "페이지 열기"
+              }
+            },
             "failed": {
               "status": "파일을 게시할 수 없음"
             }

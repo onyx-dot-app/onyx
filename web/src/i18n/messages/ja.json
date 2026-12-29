@@ -13121,6 +13121,12 @@
             "named": {
               "status": "{phase, select, running {**{name}** を公開しています...} failed {**{name}** を公開できませんでした} other {**{name}** を公開しました}}"
             },
+            "page": {
+              "status": "**{name}** のバージョン {version} を公開しました",
+              "openButton": {
+                "label": "ページを開く"
+              }
+            },
             "failed": {
               "status": "ファイルを公開できませんでした"
             }

@@ -1,11 +1,12 @@
 import type {
   AdminHostedPage,
+  EditableHostedPage,
   HostedPageGroupShare,
   HostedPageHandOver,
   HostedPageShareRequest,
   HostedPageUserShare,
-  OwnHostedPage,
   PageRequestsReview,
+  PageRequestsTurnOn,
   PaginatedReturnAdminHostedPage,
 } from "@onyx-ai/shared/api";
 import {
@@ -62,7 +63,7 @@ export function recordHostedPageOpen(artifactId: string): void {
  * the list in batches until it has all of it. A failed response throws a
  * `FetchError`. */
 async function fetchEveryHostedPage<
-  Page extends AdminHostedPage | OwnHostedPage,
+  Page extends AdminHostedPage | EditableHostedPage,
 >(listPath: string): Promise<Page[]> {
   const pages = new Map<string, Page>();
   for (let batch = 0; ; batch++) {
@@ -83,7 +84,7 @@ export function fetchHostedPagesAsAdmin(): Promise<AdminHostedPage[]> {
 }
 
 /** Every hosted page of the user's own. */
-export function fetchOwnHostedPages(): Promise<OwnHostedPage[]> {
+export function fetchOwnHostedPages(): Promise<EditableHostedPage[]> {
   return fetchEveryHostedPage(SWR_KEYS.ownHostedPages);
 }
 
@@ -119,15 +120,22 @@ export async function handOverHostedPageAsAdmin(
     throw await fetchErrorFrom(response, "Failed to hand over the page.");
 }
 
-/** The owner of a hosted page turns its data requests on for the owner's own
- * login. The answer is the review after the call: `waits_for_owner` is still
- * true when a request cannot run. A failed response throws a `FetchError`. */
+/** The owner of a hosted page turns the data requests of `version`, the one
+ * that the owner reviewed, on for the owner's own login. The answer is the
+ * review after the call: `waits_for_owner` is still true when a request
+ * cannot run. A failed response throws a `FetchError`. */
 export function turnOnHostedPageRequests(
-  artifactId: string
+  artifactId: string,
+  version: number
 ): Promise<PageRequestsReview> {
+  const body: PageRequestsTurnOn = { version };
   return errorHandlingFetchWith<PageRequestsReview>(
     `${SWR_KEYS.hostedPageRequests(artifactId)}/turn-on`,
-    { method: "POST" }
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }
   );
 }
 

@@ -16,7 +16,11 @@ from onyx.db.enums import (
     ScheduledTaskRunStatus,
     ScheduledTaskTriggerSource,
 )
-from onyx.db.hosted_page import get_hosted_page_role, is_hosted_page
+from onyx.db.hosted_page import (
+    get_hosted_page_role,
+    is_hosted_page,
+    set_page_user_share__no_commit,
+)
 from onyx.db.hosted_page_data import get_page_data_value, write_page_data__no_commit
 from onyx.db.hosted_page_request import (
     page_requests_wait_for_owner,
@@ -240,20 +244,19 @@ def test_a_new_owner_gets_no_data_until_that_owner_publishes_the_list(
     ]
 
 
-def test_a_list_that_waits_for_its_owner_still_waits_after_a_publish_of_another_user(
-    db_session: Session,
-    owner: User,
-    other: User,
-    server: _Server,
-    monkeypatch: pytest.MonkeyPatch,
+def _editor(db_session: Session, page: _Page, user: User) -> None:
+    set_page_user_share__no_commit(db_session, page.id, user.id, HostedPageRole.EDITOR)
+    db_session.commit()
+
+
+def test_a_list_that_waits_for_its_owner_still_waits_after_a_publish_of_an_editor(
+    db_session: Session, owner: User, other: User, server: _Server
 ) -> None:
-    """No user but the owner publishes a list today. An editor will: until
-    the page's owner approves a list, an editor's list reads nothing."""
     dashboard = _Dashboard(db_session, owner, server)
     page = dashboard.page
     unpin_page_requests_owner__no_commit(db_session, page.id)
     db_session.commit()
-    monkeypatch.setattr(page_requests, "user_can_edit_hosted_page", lambda *_args: True)
+    _editor(db_session, page, other)
 
     card = plan_page_requests(db_session, page.id, other, [_spec(dashboard.app)])
     assert card is not None
@@ -281,16 +284,12 @@ def test_a_list_that_waits_for_its_owner_still_waits_after_a_publish_of_another_
     assert dashboard.run().result == {"open": 3}
 
 
-def test_a_publish_of_another_user_keeps_the_pin_of_the_pages_owner(
-    db_session: Session,
-    owner: User,
-    other: User,
-    server: _Server,
-    monkeypatch: pytest.MonkeyPatch,
+def test_a_list_that_an_editor_publishes_runs_on_the_login_of_the_pages_owner(
+    db_session: Session, owner: User, other: User, server: _Server
 ) -> None:
     dashboard = _Dashboard(db_session, owner, server)
     page = dashboard.page
-    monkeypatch.setattr(page_requests, "user_can_edit_hosted_page", lambda *_args: True)
+    _editor(db_session, page, other)
 
     card = plan_page_requests(
         db_session, page.id, other, [_spec(dashboard.app, name="closed_issues")]
@@ -299,8 +298,15 @@ def test_a_publish_of_another_user_keeps_the_pin_of_the_pages_owner(
     publish_page_requests__no_commit(db_session, card, approver=other)
     db_session.commit()
     assert _stored(db_session, page).owner_id == owner.id
+    assert not page_requests_wait_for_owner(db_session, page.id, 1, owner.id)
     assert dashboard.run(name="closed_issues").result == {"open": 3}
     assert [call["authorization"] for call in server.calls] == ["Bearer owner-key"]
+
+    # While nothing waits, an editor also removes the list.
+    no_requests = card.model_copy(update={"requests": []})
+    publish_page_requests__no_commit(db_session, no_requests, approver=other)
+    db_session.commit()
+    assert page.requests(db_session) == []
 
 
 def test_a_request_with_no_pinned_owner_does_not_run(

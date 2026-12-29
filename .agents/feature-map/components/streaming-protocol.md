@@ -384,15 +384,21 @@ that the model got (cut to its character budget), which replaces the streamed
 preview. When the output went to a file in the sandbox VM, it is the head and
 tail of the output with a plain note instead ([[code-execution]]); `session_id` is set while the command runs, and `error` (with no
 output) when the call failed. A replayed call sends the start and `exec_end`
-only (`chat/renderer.py:ToolRenderer._sandbox_packets`). A `library_create_library_file`, `library_replace_library_file` or `publish_page`
-call, or an `artifact` publish without `path` (its `file_path` and `title`, or each of its
+only (`chat/renderer.py:ToolRenderer._sandbox_packets`). A `library_create_library_file`, `library_replace_library_file`, `publish_page` or
+`publish_page_version` call, or an `artifact` publish without `path` (its `file_path` and `title`, or each of its
 `file_paths`, as the entries), starts with `publish_files_start`: `files`, the `{path, title}` entries
 as the model wrote them, and `description`. An `artifact` publish with `path`
 copies a stored file as a version (an update) and shows the generic card
 (`chat/renderer.py:publish_card_files`). It ends with
 `publish_files_end`:
 `files`, one `PublishedFile` per entry in the same order, or `error` and no
-files when the call published none (it publishes all or none). A
+files when the call published none (it publishes all or none). A publish to
+a hosted page (`publish_page`, `publish_page_version`) also sets `page`, the
+version that it made: `page_id`, `name`, `title`, `version_number` and `url`
+(`tools/tool_implementations/sandbox/models.py:PublishedPageVersion`). `page`
+is null for every other publish. An editor's publish of another user's page
+has `page` and no files, because the file stays in the owner's chat, so a
+client that reads only `files` shows a publish of nothing. A
 `PublishedFile` has `file_id` (download it from `/chat/file/{file_id}`; each
 publish gives a new one), `artifact_id` and `version` (every publish of one
 `path` in the chat is a version of one artifact, numbered from 1; both are

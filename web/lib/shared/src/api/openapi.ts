@@ -540,11 +540,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Own Hosted Pages
-         * @description The user's own hosted pages, latest change first: the pages that an
-         *     automation of the user can refresh.
+         * List Editable Hosted Pages
+         * @description The hosted pages that the user can edit, their own and those that
+         *     another user shares with them as editor, latest change first: the pages
+         *     that an automation of the user can refresh.
          */
-        get: operations["list_own_hosted_pages"];
+        get: operations["list_editable_hosted_pages"];
         put?: never;
         post?: never;
         delete?: never;
@@ -884,9 +885,9 @@ export interface paths {
         put?: never;
         /**
          * Turn On Hosted Page Requests
-         * @description The owner of a hosted page approves its data requests as they are, when
-         *     they wait for this owner and each can run on this owner's login. The
-         *     answer is the review after the call.
+         * @description The owner of a hosted page approves the data requests of the version
+         *     that the owner reviewed, when they wait for this owner and each can run
+         *     on this owner's login. The answer is the review after the call.
          */
         post: operations["turn_on_hosted_page_requests"];
         delete?: never;
@@ -17994,6 +17995,24 @@ export interface components {
          */
         EditStepReason: "identity_changed" | "behavior_changed" | "scope_widened" | "scope_narrowed" | "items_added_or_changed" | "items_removed" | "opaque_scope_choice" | "indexing_start_earlier" | "indexing_start_later" | "credential_full_path" | "access_changed" | "permissions_fetched_during_indexing" | "attempt_running" | "scoped_backfill_superseded" | "admin_added";
         /**
+         * EditableHostedPage
+         * @description A hosted page that the user can edit (GET /chat/pages).
+         */
+        EditableHostedPage: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /** Name */
+            name: string;
+            /** Title */
+            title: string | null;
+            /** Owner Email */
+            owner_email: string;
+            role: components["schemas"]["HostedPageRole"];
+        };
+        /**
          * EditorState
          * @description The editor mode and payload of a stored rule.
          */
@@ -19278,6 +19297,8 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Published By Email */
+            published_by_email: string | null;
             /** Html */
             html: string;
             /** Owner Email */
@@ -21996,7 +22017,7 @@ export interface components {
          * NotificationType
          * @enum {string}
          */
-        NotificationType: "reindex" | "persona_shared" | "two_day_trial_ending" | "release_notes" | "assistant_files_ready" | "feature_announcement" | "system_announcement" | "connector_repeated_errors" | "connector_invalid" | "license_expiry_warning" | "scheduled_task_failed" | "scheduled_task_awaiting_approval" | "scheduled_task_pre_approved_action" | "scheduled_task_needs_sign_in" | "scheduled_task_integration_removed" | "scheduled_task_paused" | "opensearch_cluster_issue" | "skill_review_denied" | "spending_limit_alert" | "hosted_page_expiring" | "hosted_page_handed_over";
+        NotificationType: "reindex" | "persona_shared" | "two_day_trial_ending" | "release_notes" | "assistant_files_ready" | "feature_announcement" | "system_announcement" | "connector_repeated_errors" | "connector_invalid" | "license_expiry_warning" | "scheduled_task_failed" | "scheduled_task_awaiting_approval" | "scheduled_task_pre_approved_action" | "scheduled_task_needs_sign_in" | "scheduled_task_integration_removed" | "scheduled_task_paused" | "opensearch_cluster_issue" | "skill_review_denied" | "spending_limit_alert" | "hosted_page_expiring" | "hosted_page_handed_over" | "hosted_page_requests_changed";
         /** OAuth2AuthorizeResponse */
         OAuth2AuthorizeResponse: {
             /** Authorization Url */
@@ -22476,21 +22497,6 @@ export interface components {
             /** Stop Reason */
             stop_reason?: string | null;
         };
-        /**
-         * OwnHostedPage
-         * @description A hosted page of the user's own (GET /chat/pages).
-         */
-        OwnHostedPage: {
-            /**
-             * Artifact Id
-             * Format: uuid
-             */
-            artifact_id: string;
-            /** Name */
-            name: string;
-            /** Title */
-            title: string | null;
-        };
         /** Packet */
         Packet: {
             placement: components["schemas"]["Placement"];
@@ -22561,11 +22567,22 @@ export interface components {
          *     the page (GET /chat/pages/{artifact_id}/requests).
          */
         PageRequestsReview: {
+            /** Version */
+            version: number;
             shares: components["schemas"]["HostedPageShares"];
             /** Requests */
             requests: components["schemas"]["PageRequestReview"][];
             /** Waits For Owner */
             waits_for_owner: boolean;
+        };
+        /**
+         * PageRequestsTurnOn
+         * @description The owner's approval of a hosted page's data requests
+         *     (POST /chat/pages/{artifact_id}/requests/turn-on).
+         */
+        PageRequestsTurnOn: {
+            /** Version */
+            version: number;
         };
         /** PaginatedNotifications */
         PaginatedNotifications: {
@@ -22596,6 +22613,13 @@ export interface components {
             /** Total Items */
             total_items: number;
         };
+        /** PaginatedReturn[EditableHostedPage] */
+        PaginatedReturn_EditableHostedPage_: {
+            /** Items */
+            items: components["schemas"]["EditableHostedPage"][];
+            /** Total Items */
+            total_items: number;
+        };
         /** PaginatedReturn[FullUserSnapshot] */
         PaginatedReturn_FullUserSnapshot_: {
             /** Items */
@@ -22621,13 +22645,6 @@ export interface components {
         PaginatedReturn_MinimalPersonaSnapshot_: {
             /** Items */
             items: components["schemas"]["MinimalPersonaSnapshot"][];
-            /** Total Items */
-            total_items: number;
-        };
-        /** PaginatedReturn[OwnHostedPage] */
-        PaginatedReturn_OwnHostedPage_: {
-            /** Items */
-            items: components["schemas"]["OwnHostedPage"][];
             /** Total Items */
             total_items: number;
         };
@@ -23651,6 +23668,7 @@ export interface components {
              * @default []
              */
             files: components["schemas"]["PublishedFileView"][];
+            page?: components["schemas"]["PublishedPageVersion"] | null;
             /** Error */
             error?: string | null;
         };
@@ -23724,6 +23742,26 @@ export interface components {
             thumbnail_file_id?: string | null;
             /** Display Path */
             readonly display_path: string;
+        };
+        /**
+         * PublishedPageVersion
+         * @description The version that a publish to a hosted page made, for the model and
+         *     the publish card. It names no file and no chat: an editor gets neither.
+         */
+        PublishedPageVersion: {
+            /**
+             * Page Id
+             * Format: uuid
+             */
+            page_id: string;
+            /** Name */
+            name: string;
+            /** Title */
+            title: string | null;
+            /** Version Number */
+            version_number: number;
+            /** Url */
+            url: string;
         };
         /** PythonToolDelta */
         PythonToolDelta: {
@@ -30290,6 +30328,7 @@ export type EditPlan = components['schemas']['EditPlan'];
 export type EditStep = components['schemas']['EditStep'];
 export type EditStepKind = components['schemas']['EditStepKind'];
 export type EditStepReason = components['schemas']['EditStepReason'];
+export type EditableHostedPage = components['schemas']['EditableHostedPage'];
 export type EditorState = components['schemas']['EditorState'];
 export type EffectivePolicy = components['schemas']['EffectivePolicy'];
 export type EffectiveSpendingLimit = components['schemas']['EffectiveSpendingLimit'];
@@ -30604,7 +30643,6 @@ export type OpenUrlsToolResponse = components['schemas']['OpenUrlsToolResponse']
 export type OptionsFinding = components['schemas']['OptionsFinding'];
 export type OrganizationLibraryDefaultAccess = components['schemas']['OrganizationLibraryDefaultAccess'];
 export type OverallStop = components['schemas']['OverallStop'];
-export type OwnHostedPage = components['schemas']['OwnHostedPage'];
 export type Packet = components['schemas']['Packet'];
 export type PacketException = components['schemas']['PacketException'];
 export type PageRequestResult = components['schemas']['PageRequestResult'];
@@ -30612,14 +30650,15 @@ export type PageRequestReview = components['schemas']['PageRequestReview'];
 export type PageRequestRun = components['schemas']['PageRequestRun'];
 export type PageRequestStopCause = components['schemas']['PageRequestStopCause'];
 export type PageRequestsReview = components['schemas']['PageRequestsReview'];
+export type PageRequestsTurnOn = components['schemas']['PageRequestsTurnOn'];
 export type PaginatedNotifications = components['schemas']['PaginatedNotifications'];
 export type PaginatedReturnAdminHostedPage = components['schemas']['PaginatedReturn_AdminHostedPage_'];
 export type PaginatedReturnChatSessionMinimal = components['schemas']['PaginatedReturn_ChatSessionMinimal_'];
+export type PaginatedReturnEditableHostedPage = components['schemas']['PaginatedReturn_EditableHostedPage_'];
 export type PaginatedReturnFullUserSnapshot = components['schemas']['PaginatedReturn_FullUserSnapshot_'];
 export type PaginatedReturnIndexAttemptErrorPydantic = components['schemas']['PaginatedReturn_IndexAttemptErrorPydantic_'];
 export type PaginatedReturnIndexAttemptSnapshot = components['schemas']['PaginatedReturn_IndexAttemptSnapshot_'];
 export type PaginatedReturnMinimalPersonaSnapshot = components['schemas']['PaginatedReturn_MinimalPersonaSnapshot_'];
-export type PaginatedReturnOwnHostedPage = components['schemas']['PaginatedReturn_OwnHostedPage_'];
 export type PaginatedReturnPersonaSnapshot = components['schemas']['PaginatedReturn_PersonaSnapshot_'];
 export type PaginatedReturnSharedHostedPage = components['schemas']['PaginatedReturn_SharedHostedPage_'];
 export type PaginatedReturnSyncAttemptErrorSnapshot = components['schemas']['PaginatedReturn_SyncAttemptErrorSnapshot_'];
@@ -30699,6 +30738,7 @@ export type PublishFilesEnd = components['schemas']['PublishFilesEnd'];
 export type PublishFilesStart = components['schemas']['PublishFilesStart'];
 export type PublishedFile = components['schemas']['PublishedFile'];
 export type PublishedFileView = components['schemas']['PublishedFileView'];
+export type PublishedPageVersion = components['schemas']['PublishedPageVersion'];
 export type PythonToolDelta = components['schemas']['PythonToolDelta'];
 export type PythonToolStart = components['schemas']['PythonToolStart'];
 export type QaFeedbackType = components['schemas']['QAFeedbackType'];
@@ -32010,7 +32050,7 @@ export interface operations {
             };
         };
     };
-    list_own_hosted_pages: {
+    list_editable_hosted_pages: {
         parameters: {
             query?: {
                 page_num?: number;
@@ -32028,7 +32068,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PaginatedReturn_OwnHostedPage_"];
+                    "application/json": components["schemas"]["PaginatedReturn_EditableHostedPage_"];
                 };
             };
             /** @description Validation Error */
@@ -32638,7 +32678,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageRequestsTurnOn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

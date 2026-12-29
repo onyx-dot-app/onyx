@@ -480,6 +480,20 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         ("Page data requests" there). It does not start the
                                         VM. A run that began with a page
                                         (scheduled_task_run.page_id) does not get it.
+  PublishPageVersionTool                the publish_page_version tool (page_tools.py; code
+                                        mode DEFERRED as pages.publish_version; in a turn
+                                        that has host_page): publishes a file of the VM as
+                                        the next version of a page that the user can edit,
+                                        their own or one shared with them as EDITOR. With
+                                        `data_requests`, it publishes the page's data
+                                        requests after the user approved their list
+                                        ([[file-store-and-user-files]] "Hosted pages").
+  CopyPageTool                          the copy_page tool (page_tools.py; code mode
+                                        DEFERRED as pages.copy; in a turn that has
+                                        host_page, and in a page run beside
+                                        publish_page): writes the newest version of a page
+                                        that the user can edit to pages/<page id>/<file
+                                        name> in the working directory.
   PublishPageTool                       the publish_page tool (page_tools.py; code mode
                                         DEFERRED in the pages namespace; only in a run that
                                         began with a page, kept on the run at its start, with

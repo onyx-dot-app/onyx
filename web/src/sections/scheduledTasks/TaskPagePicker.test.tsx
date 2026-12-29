@@ -1,6 +1,6 @@
 import type {
-  OwnHostedPage,
-  PaginatedReturnOwnHostedPage,
+  EditableHostedPage,
+  PaginatedReturnEditableHostedPage,
   TaskPage,
 } from "@onyx-ai/shared/api";
 import { render, screen, setupUser } from "@tests/setup/test-utils";
@@ -11,22 +11,29 @@ import TaskPagePicker from "@/sections/scheduledTasks/TaskPagePicker";
 
 const REPORT = "11111111-0000-4000-8000-000000000000";
 const TRACKER = "22222222-0000-4000-8000-000000000000";
-const TRACKER_PAGE: OwnHostedPage = {
+const TRACKER_PAGE: EditableHostedPage = {
   artifact_id: TRACKER,
   name: "tracker.html",
   title: null,
+  owner_email: "ana@example.com",
+  role: "OWNER",
 };
-const PAGES: OwnHostedPage[] = [
-  { artifact_id: REPORT, name: "report.html", title: "Pipeline review" },
+const PAGES: EditableHostedPage[] = [
+  {
+    ...TRACKER_PAGE,
+    artifact_id: REPORT,
+    name: "report.html",
+    title: "Pipeline review",
+  },
   TRACKER_PAGE,
 ];
 const batchUrl = (batch: number) =>
   `${SWR_KEYS.ownHostedPages}?page_num=${batch}&page_size=100`;
 const LIST = batchUrl(0);
 const listOf = (
-  items: OwnHostedPage[],
+  items: EditableHostedPage[],
   total = items.length
-): PaginatedReturnOwnHostedPage => ({ items, total_items: total });
+): PaginatedReturnEditableHostedPage => ({ items, total_items: total });
 const GONE: TaskPage = { artifact_id: REPORT, name: null, available: false };
 
 const picker = () => screen.getByRole("combobox", { name: "Hosted Page" });
@@ -78,11 +85,14 @@ it("offers the user's own pages and none, and starts with none", async () => {
 
 it("offers every page of a user with more pages than one response holds", async () => {
   const user = setupUser();
-  const first: OwnHostedPage[] = Array.from({ length: 100 }, (_, index) => ({
-    artifact_id: `page-${index}`,
-    name: `page-${index}.html`,
-    title: null,
-  }));
+  const first: EditableHostedPage[] = Array.from(
+    { length: 100 },
+    (_, index) => ({
+      ...TRACKER_PAGE,
+      artifact_id: `page-${index}`,
+      name: `page-${index}.html`,
+    })
+  );
   const fetchMock = mockFetch({
     [LIST]: listOf(first, 101),
     [batchUrl(1)]: listOf([TRACKER_PAGE], 101),

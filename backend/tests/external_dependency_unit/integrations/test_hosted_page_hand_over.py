@@ -27,7 +27,7 @@ from onyx.db.hosted_page import (
     get_hosted_page_role,
     is_hosted_page,
     list_hosted_pages,
-    list_pages_owned_by_user,
+    list_pages_editable_by_user,
     stop_hosting_chat_artifact__no_commit,
 )
 from onyx.db.hosted_page_data import get_page_data_value, write_page_data__no_commit
@@ -68,6 +68,7 @@ from onyx.server.query_and_chat.chat_backend import (
 from onyx.server.query_and_chat.models import (
     HostedPageHandOver,
     HostedPageShareRequest,
+    PageRequestsTurnOn,
 )
 from onyx.tools.tool_implementations.sandbox import page_tools
 from onyx.tools.tool_implementations.sandbox.models import ArtifactById
@@ -206,6 +207,15 @@ def _review(db_session: Session, page_id: UUID, user: User) -> PageRequestsRevie
     return review_hosted_page_requests(page_id, user=user, db_session=db_session)
 
 
+def _turn_on(
+    db_session: Session, page_id: UUID, user: User, version: int = 1
+) -> PageRequestsReview:
+    """The turn-on of the list that the user reviewed at `version`."""
+    return turn_on_hosted_page_requests(
+        page_id, PageRequestsTurnOn(version=version), user=user, db_session=db_session
+    )
+
+
 def _connect(db_session: Session, dashboard: _Dashboard, user: User) -> None:
     give_access(db_session, [dashboard.app], turned_on_for=[user.id])
     add_connection(db_session, dashboard.app, user.id, _key("heir-key"))
@@ -321,12 +331,12 @@ def test_the_old_owner_loses_the_pages_files_and_the_new_owner_gets_them(
     # The library of each user, which the agent's file tools read.
     assert get_user_published_file(db_session, owner.id, artifact_id=page.id) is None
     assert get_user_published_file(db_session, heir.id, artifact_id=page.id) is not None
-    assert list_pages_owned_by_user(db_session, owner.id, offset=0, limit=10)[1] == 0
+    assert list_pages_editable_by_user(db_session, owner.id, offset=0, limit=10)[1] == 0
     assert [
         listed.artifact_id
-        for listed in list_pages_owned_by_user(db_session, heir.id, offset=0, limit=10)[
-            0
-        ]
+        for listed in list_pages_editable_by_user(
+            db_session, heir.id, offset=0, limit=10
+        )[0]
     ] == [page.id]
 
 
@@ -556,13 +566,13 @@ def test_data_requests_stay_off_after_a_hand_over_until_the_new_owner_turns_them
         {"state": "open"},
     )
     assert request.cause is Cause.NO_ACCESS
-    after = turn_on_hosted_page_requests(page_id, user=heir, db_session=db_session)
+    after = _turn_on(db_session, page_id, heir)
     assert after.waits_for_owner and after.requests[0].cause is Cause.NO_ACCESS
     assert dashboard.refused(heir) == _stopped(Cause.OWNER_CHANGED)
 
     _connect(db_session, dashboard, heir)
     assert _review(db_session, page_id, heir).requests[0].cause is Cause.OWNER_CHANGED
-    after = turn_on_hosted_page_requests(page_id, user=heir, db_session=db_session)
+    after = _turn_on(db_session, page_id, heir)
     assert not after.waits_for_owner and after.requests[0].cause is None
     assert not get_hosted_page(page_id, Response(), user=heir).requests_wait_for_owner
     # On the new owner's login, with a new call: never the old owner's result.
@@ -587,7 +597,7 @@ def test_only_the_pages_owner_reviews_its_data_requests_and_turns_them_on(
     _hand_over(db_session, admin, page_id, heir.id)
     _connect(db_session, dashboard, heir)
 
-    for route in (review_hosted_page_requests, turn_on_hosted_page_requests):
+    for route in (_review, _turn_on):
         for user, code in (
             (viewer, OnyxErrorCode.INSUFFICIENT_PERMISSIONS),
             (owner, OnyxErrorCode.NOT_FOUND),
@@ -595,9 +605,7 @@ def test_only_the_pages_owner_reviews_its_data_requests_and_turns_them_on(
         ):
             _refused(
                 db_session,
-                lambda route=route, user=user: route(
-                    page_id, user=user, db_session=db_session
-                ),
+                lambda route=route, user=user: route(db_session, page_id, user),
                 code,
             )
     assert dashboard.refused(heir) == _stopped(Cause.OWNER_CHANGED)
@@ -618,10 +626,10 @@ def test_a_turn_on_is_no_way_around_the_setting_or_a_changed_action(
 
     # The admin's setting is off: nothing turns on.
     monkeypatch.setattr(page_requests, "load_page_data_requests_enabled", lambda: False)
-    after = turn_on_hosted_page_requests(page_id, user=heir, db_session=db_session)
+    after = _turn_on(db_session, page_id, heir)
     assert after.waits_for_owner and after.requests[0].cause is Cause.TURNED_OFF
     monkeypatch.setattr(page_requests, "load_page_data_requests_enabled", lambda: True)
-    after = turn_on_hosted_page_requests(page_id, user=heir, db_session=db_session)
+    after = _turn_on(db_session, page_id, heir)
     assert not after.waits_for_owner and after.requests[0].cause is None
 
     # The list is this owner's now. Its action changes: a turn-on pins
@@ -633,7 +641,7 @@ def test_a_turn_on_is_no_way_around_the_setting_or_a_changed_action(
         input_schema={**schema, "required": []},
         description="The same words.",
     )
-    again = turn_on_hosted_page_requests(page_id, user=heir, db_session=db_session)
+    again = _turn_on(db_session, page_id, heir)
     assert not again.waits_for_owner
     assert again.requests[0].cause is Cause.DEFINITION_CHANGED
     assert dashboard.refused(heir) == _stopped(Cause.DEFINITION_CHANGED)
@@ -680,7 +688,14 @@ def test_a_hand_over_back_to_an_earlier_owner_leaves_the_data_off_until_a_turn_o
     assert [share.user_id for share in review.shares.users] == [viewer.id]
     assert len(server.calls) == 1
 
-    after = turn_on_hosted_page_requests(page_id, user=owner, db_session=db_session)
+    # A turn-on names the version that the owner reviewed.
+    assert review.version == 2
+    _refused(
+        db_session,
+        lambda: _turn_on(db_session, page_id, owner, version=1),
+        OnyxErrorCode.CONFLICT,
+    )
+    after = _turn_on(db_session, page_id, owner, version=2)
     assert not after.waits_for_owner and after.requests[0].cause is None
     assert dashboard.run(viewer, version=2).result == {"open": 3}
 

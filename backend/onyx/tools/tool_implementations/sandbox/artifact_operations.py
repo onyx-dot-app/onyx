@@ -40,15 +40,18 @@ from onyx.db.chat import (
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.hosted_page import (
     HOSTED_PAGE_MAX_BYTES,
+    check_page_size,
     is_hosted_page,
-    user_can_edit_hosted_page,
+    user_id_can_edit_hosted_page,
 )
+from onyx.db.models import ChatSession
 from onyx.db.scheduled_task import get_page_of_run_chat
 from onyx.db.search_settings import get_current_search_settings
-from onyx.db.users import fetch_user_by_id
 from onyx.document_index.factory import get_default_document_index
 from onyx.document_index.interfaces import DocumentIndex
+from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.constants import ARTIFACT_TEXT_MAX_FILE_BYTES
+from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.models import ArtifactText
 from onyx.file_store.utils import (
     chat_output_file_type,
@@ -112,6 +115,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     ArtifactsFound,
     ArtifactsRead,
     ArtifactVersionConflict,
+    CopiedPage,
     DeleteOperation,
     FoundText,
     KeptTitle,
@@ -137,6 +141,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     MaterializedItems,
     PublishedFile,
     PublishedFiles,
+    PublishedFileView,
     PublishFileArgument,
     ReadItem,
     ReadText,
@@ -285,14 +290,16 @@ def publish(
     expected_version: int | None = None,
     version_reason: str | None = None,
     max_bytes: int | None = None,
+    check: Callable[[Session], None] | None = None,
 ) -> list[PublishedFile]:
     """Copy files from the VM to the file store, each of at most `max_bytes`
     (PUBLISH_FILES_MAX_BYTES when None),
     as the next version of an artifact (`db/chat.py:save_chat_artifact`): the
     root chat's artifact at the file's path, or `artifact`, whose name stays,
     and whose newest version's title stays unless the file gives one, with
-    the `expected_version` check. Everyone who can read the artifact's chat can
-    download them (`access/access.py:user_can_access_chat_file`). The
+    the `expected_version` check and the save's `check`. Everyone who can
+    read the artifact's chat can download them
+    (`access/access.py:user_can_access_chat_file`). The
     response's save attaches them to its message
     (`db/chat_response.py:save_chat_turn`), and a hard chat delete of the
     artifact's chat deletes them, saved or not
@@ -369,6 +376,8 @@ def publish(
                         version_reason=_short_text(
                             version_reason, VERSION_REASON_MAX_CHARS
                         ),
+                        published_by=turn.user_id,
+                        check=check,
                     )
                 )
             cancellation.check()
@@ -447,6 +456,30 @@ PAGE_GONE_ERROR = (
 )
 
 
+def _editable_page(
+    db_session: Session, user_id: UUID, page_id: UUID, refusal: str
+) -> tuple[ChatSession, PublishedFileView]:
+    """The chat and the newest version of a hosted page that the user can
+    edit (`db/hosted_page.py:user_can_edit_hosted_page`), also in another
+    user's chat. Else a tool error with `refusal`, as for no such page."""
+    found = get_chat_artifact_file(db_session, page_id, None)
+    if found is None or not user_id_can_edit_hosted_page(db_session, page_id, user_id):
+        raise tool_error(refusal)
+    return found
+
+
+# Where a copy of a hosted page goes in the working directory: a folder for
+# each page, so two pages with one file name do not meet.
+PAGE_COPIES_DIR = "pages"
+
+
+class PagePublish(NamedTuple):
+    file: PublishedFile
+    # False: the page is in another user's chat. The publisher's chat then
+    # keeps no file of it, which would show that chat and outlast the share.
+    by_owner: bool
+
+
 def publish_page(
     turn: SandboxTurn,
     cancellation: CancellationSignal,
@@ -456,39 +489,67 @@ def publish_page(
     title: str | None,
     expected_version: int,
     version_reason: str | None,
-) -> PublishedFile:
-    """Publish a file from the VM, of at most HOSTED_PAGE_MAX_BYTES, as the
-    next version of the hosted page `page_id` (`publish`), with the page's
-    name, and its newest version's title unless `title` gives one. The
-    turn's user must be able to edit the page
-    (`db/hosted_page.py:user_can_edit_hosted_page`); no other check of the
-    user applies, so the page can be in another user's chat. The checks come
-    first, so a refused publish never starts the VM. A page publish always
-    names the version that it was built from: it raises
-    ArtifactVersionConflict when `expected_version` is not the newest
-    available version, and the tool words it."""
+) -> PagePublish:
+    """Publish a file from the VM as the next version of the hosted page
+    `page_id`, for its owner or an editor (`_editable_page`). The save checks
+    the user again, so a share that ended meanwhile publishes nothing."""
     with artifact_errors("The publish"):
         with get_session_with_current_tenant() as db_session:
-            user = fetch_user_by_id(db_session, turn.user_id)
-            found = get_chat_artifact_file(db_session, page_id, None)
-            if (
-                user is None
-                or found is None
-                or not user_can_edit_hosted_page(db_session, page_id, user)
-            ):
-                raise tool_error(PAGE_GONE_ERROR)
-        page_name = found[1].name
-        _check_same_type(page_name, file)
+            chat, newest = _editable_page(
+                db_session, turn.user_id, page_id, PAGE_GONE_ERROR
+            )
+        _check_same_type(newest.name, file)
+
+    def still_editable(db_session: Session) -> None:
+        if not user_id_can_edit_hosted_page(db_session, page_id, turn.user_id):
+            raise tool_error(PAGE_GONE_ERROR)
+
     [published] = publish(
         turn,
         cancellation,
         [PublishFileArgument(path=file, title=title)],
-        artifact=_VersionOf(page_id, page_name),
+        artifact=_VersionOf(page_id, newest.name),
         expected_version=expected_version,
         version_reason=version_reason,
         max_bytes=HOSTED_PAGE_MAX_BYTES,
+        check=still_editable,
     )
-    return published
+    return PagePublish(file=published, by_owner=chat.user_id == turn.user_id)
+
+
+def copy_page(turn: SandboxTurn, page_id: UUID) -> CopiedPage:
+    """Copy the newest version of a hosted page that the turn's user can
+    edit (`_editable_page`) to PAGE_COPIES_DIR/<page id>/<the page's file
+    name> in the VM, in place of an earlier copy of that page."""
+    with artifact_errors("The copy"):
+        with get_session_with_current_tenant() as db_session:
+            _, file = _editable_page(
+                db_session,
+                turn.user_id,
+                page_id,
+                f"No hosted page {page_id} that you can edit; nothing was copied",
+            )
+        if file.version is None:
+            raise RuntimeError("Bug: a hosted page has no version number")
+        try:
+            check_page_size(file)
+        except OnyxError as error:
+            raise tool_error(error.detail) from error
+        data = get_default_file_store().read_file(file.file_id, mode="b").read()
+        path = posixpath.join(
+            PAGE_COPIES_DIR, str(page_id), safe_file_name((file.name, "page.html"))
+        )
+        ref = turn.start_call()
+        turn.sandbox.write_file(
+            ref, posixpath.join(session_workspace(ref.session_id), path), data
+        )
+    return CopiedPage(
+        page_id=page_id,
+        name=file.name,
+        title=file.title,
+        version_number=file.version,
+        path=path,
+    )
 
 
 _SEARCH_CURSOR = TypeAdapter(LibrarySearchCursor)
@@ -1005,6 +1066,7 @@ def manage(
                                     else KeptTitle.NEWEST,
                                     expected_version=operation.expected_current_version,
                                     version_reason=version_reason,
+                                    published_by=user_id,
                                 )
                             ]
                         ).files

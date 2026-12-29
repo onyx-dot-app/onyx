@@ -6179,6 +6179,11 @@ class ChatArtifactVersion(Base):
         nullable=True,
         unique=True,
     )
+    # The user who published it, with no foreign key: the id of a deleted
+    # account stays. NULL for a version of an earlier release.
+    published_by: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), nullable=True
+    )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

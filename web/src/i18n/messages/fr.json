@@ -13121,6 +13121,12 @@
             "named": {
               "status": "{phase, select, running {Publication de **{name}**...} failed {Impossible de publier **{name}**} other {**{name}** publié}}"
             },
+            "page": {
+              "status": "Version {version} de **{name}** publiée",
+              "openButton": {
+                "label": "Ouvrir la page"
+              }
+            },
             "failed": {
               "status": "Impossible de publier les fichiers"
             }

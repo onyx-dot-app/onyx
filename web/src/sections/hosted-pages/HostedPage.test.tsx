@@ -24,6 +24,7 @@ const PAGE: HostedPageView = {
   title: "Sales dashboard",
   version: 3,
   updated_at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+  published_by_email: "ana@example.com",
   html: "<!DOCTYPE html><h1>Sales</h1>",
   owner_email: "ana@example.com",
   role: "OWNER",
@@ -310,6 +311,7 @@ describe("HostedPage", () => {
     requests_wait_for_owner: true,
   };
   const REVIEW: PageRequestsReview = {
+    version: 3,
     waits_for_owner: true,
     shares: {
       users: [{ user_id: "ben-id", email: "ben@example.com", role: "VIEWER" }],
@@ -393,14 +395,47 @@ describe("HostedPage", () => {
     await waitFor(() =>
       expect(screen.queryByText("Data requests are off")).toBeNull()
     );
+    // The version that the owner reviewed.
     expect(fetchMock).toHaveBeenCalledWith(`${REQUESTS}/turn-on`, {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ version: 3 }),
     });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     // The same version in a new frame, which reads its data again.
     const again = document.querySelector("iframe")!;
     expect(again).not.toBe(frame);
     expect(again.getAttribute("srcdoc")).toContain("Sales");
+  });
+
+  test("a turn-on of a list that has a newer version shows that version's review", async () => {
+    const dialog = await openReview();
+    // POST /api/chat/pages/{id}/requests/turn-on
+    fetchMock.mockResolvedValueOnce(
+      json(
+        {
+          error_code: "CONFLICT",
+          detail:
+            "The page has a newer version. Review its data requests again.",
+        },
+        409
+      )
+    );
+    // GET /api/chat/pages/{id}/requests
+    fetchMock.mockResolvedValueOnce(
+      json({
+        ...REVIEW,
+        version: 4,
+        requests: [{ ...REVIEW.requests[0]!, name: "closed_issues" }],
+      })
+    );
+    await setupUser().click(
+      await dialog.findByRole("button", { name: "Turn On Data Requests" })
+    );
+
+    expect(await dialog.findByText("closed_issues")).toBeVisible();
+    expect(dialog.queryByText("open_issues")).toBeNull();
+    expect(screen.getByText("Data requests are off")).toBeVisible();
   });
 
   test("a request that cannot run on the owner's login keeps the data off and says why", async () => {

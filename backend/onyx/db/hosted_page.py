@@ -2,6 +2,7 @@ from collections.abc import Collection, Sequence
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
+from pydantic import JsonValue
 from sqlalchemy import (
     ColumnElement,
     CompoundSelect,
@@ -32,11 +33,13 @@ from onyx.db.chat import (
     move_chat_artifact__no_commit,
     select_hosted_pages,
 )
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import HostedPageRole, HostedPageShareRole
 from onyx.db.hosted_page_request import (
     delete_page_requests__no_commit,
     get_page_integration_names,
     get_page_owner_id,
+    list_page_requests,
     unpin_page_requests_owner__no_commit,
 )
 from onyx.db.models import (
@@ -60,10 +63,10 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.query_and_chat.models import (
     AdminHostedPage,
+    EditableHostedPage,
     HostedPageGroupShare,
     HostedPageShares,
     HostedPageUserShare,
-    OwnHostedPage,
     SharedHostedPage,
 )
 from onyx.server.settings.store import load_hosted_pages_enabled
@@ -87,6 +90,8 @@ _WARNING_GRACE = timedelta(days=2)
 _OPEN_RECORD_INTERVAL = timedelta(hours=1)
 # How many versions of a hosted page Onyx keeps, counted from the newest.
 HOSTED_PAGE_KEPT_VERSIONS = 20
+# The roles that publish a version of a page.
+_EDIT_ROLES = [role for role in HostedPageRole if role >= HostedPageRole.EDITOR]
 GROUP_SHARES_NEED_ENTERPRISE = (
     "Sharing a page with a group requires the Enterprise plan."
 )
@@ -338,6 +343,89 @@ def notify_page_owner__no_commit(db_session: Session, artifact_id: UUID) -> bool
     return True
 
 
+def _listed_requests(
+    db_session: Session, artifact_id: UUID, version: int
+) -> dict[str, tuple[int | None, dict[str, JsonValue]]]:
+    return {
+        request.name: (request.integration_action_id, request.arguments)
+        for request in list_page_requests(db_session, artifact_id, version)
+    }
+
+
+def notify_owner_of_changed_requests__no_commit(
+    db_session: Session,
+    artifact_id: UUID,
+    publisher_id: UUID,
+    old_version: int,
+    new_version: int,
+) -> bool:
+    """Tells the page's owner that another user published `new_version` with
+    other data requests than `old_version` has. False: the owner published
+    it, or the requests are the same."""
+    found = get_chat_artifact_file(db_session, artifact_id, None)
+    if found is None:
+        return False
+    chat, file = found
+    if chat.user_id is None or chat.user_id == publisher_id:
+        return False
+    if _listed_requests(db_session, artifact_id, old_version) == _listed_requests(
+        db_session, artifact_id, new_version
+    ):
+        return False
+    publisher = (
+        get_page_publisher_email(db_session, artifact_id, new_version) or "An editor"
+    )
+    create_notification(
+        user_id=chat.user_id,
+        notif_type=NotificationType.HOSTED_PAGE_REQUESTS_CHANGED,
+        db_session=db_session,
+        title=f'The data requests of your page "{file.title or file.name}" changed',
+        description=(
+            f"{publisher} published version {new_version} with other data "
+            "requests. They read data on your login for everyone who can "
+            "open the page. Open the page to check it."
+        ),
+        additional_data={
+            "artifact_id": str(artifact_id),
+            "link": f"/pages/{artifact_id}",
+            "version": new_version,
+        },
+        autocommit=False,
+    )
+    return True
+
+
+def note_page_version_published(
+    artifact_id: UUID, publisher_id: UUID, old_version: int, new_version: int
+) -> None:
+    """Runs after each publish of a page version, by the owner or an editor.
+    `old_version` is the version that the publish named."""
+    with get_session_with_current_tenant() as db_session:
+        if notify_owner_of_changed_requests__no_commit(
+            db_session, artifact_id, publisher_id, old_version, new_version
+        ):
+            db_session.commit()
+
+
+def get_page_publisher_email(
+    db_session: Session, artifact_id: UUID, version: int
+) -> str | None:
+    """The email of the user who published `version` of the page. None for a
+    version of an earlier release and for a deleted account."""
+    email: KeyedColumnElement[str] = User.__table__.c.email
+    return db_session.scalar(
+        select(email)
+        .join(
+            ChatArtifactVersion,
+            ChatArtifactVersion.published_by == User.__table__.c.id,
+        )
+        .where(
+            ChatArtifactVersion.artifact_id == artifact_id,
+            ChatArtifactVersion.version == version,
+        )
+    )
+
+
 def end_all_expiry_warnings__no_commit(db_session: Session) -> None:
     """Ends every warning week, for the time in which nobody can open a
     page."""
@@ -429,6 +517,11 @@ def group_shares_apply() -> bool:
     return False
 
 
+def _group_shares_apply() -> bool:
+    # A license can go without the downgrade that removes the group shares.
+    return fetch_versioned_implementation("onyx.db.hosted_page", "group_shares_apply")()
+
+
 def _shared_roles(user_id: UUID) -> CompoundSelect:
     """One row for each share that gives the user a role on a page: the
     user's own shares, and the shares of the groups that the user is in."""
@@ -440,10 +533,7 @@ def _shared_roles(user_id: UUID) -> CompoundSelect:
         )
         .where(User__UserGroup.user_id == user_id)
     )
-    # A license can go without the downgrade that removes the group shares.
-    if not fetch_versioned_implementation(
-        "onyx.db.hosted_page", "group_shares_apply"
-    )():
+    if not _group_shares_apply():
         group_shares = group_shares.where(false())
     return (
         select(HostedPage__User.artifact_id, HostedPage__User.role)
@@ -458,6 +548,12 @@ def get_hosted_page_role(
     """OWNER for the page's owner, else the highest role of the user's shares
     (`_shared_roles`), else None. Also None for a file that is not hosted, for
     a deleted chat and while hosted pages are off."""
+    return _hosted_page_role(db_session, artifact_id, user.id)
+
+
+def _hosted_page_role(
+    db_session: Session, artifact_id: UUID, user_id: UUID
+) -> HostedPageRole | None:
     if not load_hosted_pages_enabled():
         return None
     owner_id = db_session.scalar(
@@ -468,9 +564,9 @@ def get_hosted_page_role(
     )
     if owner_id is None:
         return None
-    if owner_id == user.id:
+    if owner_id == user_id:
         return HostedPageRole.OWNER
-    shared = _shared_roles(user.id).subquery()
+    shared = _shared_roles(user_id).subquery()
     return max(
         db_session.scalars(
             select(shared.c.role).where(shared.c.artifact_id == artifact_id)
@@ -482,20 +578,62 @@ def get_hosted_page_role(
 def user_can_edit_hosted_page(
     db_session: Session, artifact_id: UUID, user: User
 ) -> bool:
-    """Whether `user` may publish a version of the hosted page `artifact_id`
-    and write its saved data. Every check of who may edit one page goes through here. False while
-    hosted pages are off, as the role is."""
-    return get_hosted_page_role(db_session, artifact_id, user) is HostedPageRole.OWNER
+    """Whether `user` may publish a version of the hosted page and write its
+    saved data: its owner or an editor. Every check of who may edit one page
+    goes through here. False while hosted pages are off, as the role is."""
+    return user_id_can_edit_hosted_page(db_session, artifact_id, user.id)
 
 
-def select_own_hosted_pages(user_id: UUID | SQLColumnExpression[UUID]) -> Select:
-    """`select_hosted_pages` for the pages that the user owns: the pages that
-    `user_can_edit_hosted_page` accepts while hosted pages are on and that
-    have a version to open, as SQL for a list and for a check of many pages
-    in one statement. `user_id` is a value, or a column of an enclosing
-    query. It does not read the setting. A change of who may edit a page
-    changes both."""
-    return select_hosted_pages().where(ChatArtifact.user_id == user_id)
+def user_id_can_edit_hosted_page(
+    db_session: Session, artifact_id: UUID, user_id: UUID
+) -> bool:
+    """`user_can_edit_hosted_page` for a caller that has no User row."""
+    role = _hosted_page_role(db_session, artifact_id, user_id)
+    return role is not None and role in _EDIT_ROLES
+
+
+def _user_can_edit(
+    user_id: UUID | SQLColumnExpression[UUID], *, group_shares: bool
+) -> ColumnElement[bool]:
+    """`user_can_edit_hosted_page` for the ChatArtifact row of a statement
+    over hosted pages, with the group shares or without them. It does not
+    read the setting."""
+    can_edit = [
+        ChatArtifact.user_id == user_id,
+        exists().where(
+            HostedPage__User.artifact_id == ChatArtifact.id,
+            HostedPage__User.user_id == user_id,
+            HostedPage__User.role.in_(_EDIT_ROLES),
+        ),
+    ]
+    if group_shares:
+        can_edit.append(
+            exists().where(
+                HostedPage__UserGroup.artifact_id == ChatArtifact.id,
+                HostedPage__UserGroup.role.in_(_EDIT_ROLES),
+                User__UserGroup.user_group_id == HostedPage__UserGroup.user_group_id,
+                User__UserGroup.user_id == user_id,
+            )
+        )
+    return or_(*can_edit)
+
+
+def select_editable_hosted_pages(user_id: UUID) -> Select:
+    """`select_hosted_pages` for the pages that `user_can_edit_hosted_page`
+    accepts while hosted pages are on. It does not read the setting. A change
+    of who may edit a page changes both."""
+    return select_hosted_pages().where(
+        _user_can_edit(user_id, group_shares=_group_shares_apply())
+    )
+
+
+def select_pages_kept_by_automations(
+    user_id: UUID | SQLColumnExpression[UUID],
+) -> Select:
+    """The pages that an automation of the user keeps: the editable pages,
+    with each group share as its row has it, whatever the tier. A tier that
+    reads wrong for a time must pause no automation, as nothing resumes one."""
+    return select_hosted_pages().where(_user_can_edit(user_id, group_shares=True))
 
 
 def upsert_page_share__no_commit(
@@ -669,32 +807,46 @@ def list_pages_shared_with_user(
     ], total
 
 
-def list_pages_owned_by_user(
+def list_pages_editable_by_user(
     db_session: Session, user_id: UUID, *, offset: int, limit: int
-) -> tuple[list[OwnHostedPage], int]:
-    """The user's own hosted pages (`select_own_hosted_pages`), latest change
-    first, and how many there are."""
+) -> tuple[list[EditableHostedPage], int]:
+    """The hosted pages that the user can edit
+    (`select_editable_hosted_pages`), their own and those of other users,
+    latest change first, and how many there are."""
     rows, total = _listed_rows(
-        db_session, select_own_hosted_pages(user_id), offset, limit
+        db_session,
+        select_editable_hosted_pages(user_id).add_columns(
+            ChatArtifact.user_id.label("owner_id")
+        ),
+        offset,
+        limit,
     )
     return [
-        OwnHostedPage(artifact_id=row.id, name=row.name, title=row.title)
+        EditableHostedPage(
+            artifact_id=row.id,
+            name=row.name,
+            title=row.title,
+            owner_email=row.email,
+            role=HostedPageRole.OWNER
+            if row.owner_id == user_id
+            else HostedPageRole.EDITOR,
+        )
         for row in rows
     ], total
 
 
-def get_own_page_names(
+def get_automation_page_names(
     db_session: Session, user_id: UUID, artifact_ids: Collection[UUID]
 ) -> dict[UUID, str]:
-    """The name of each page of `artifact_ids` that the user owns
-    (`select_own_hosted_pages`): its newest version's title, else its file
-    name. A page that is gone, or that another user owns, has no entry."""
+    """The name of each page of `artifact_ids` that an automation of the user
+    keeps (`select_pages_kept_by_automations`): its newest version's title,
+    else its file name. A page that is gone has no entry."""
     if not artifact_ids:
         return {}
     return {
         row.id: row.title or row.name
         for row in db_session.execute(
-            select_own_hosted_pages(user_id).where(
+            select_pages_kept_by_automations(user_id).where(
                 ChatArtifact.id.in_(list(artifact_ids))
             )
         )

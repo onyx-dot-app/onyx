@@ -28,6 +28,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     ChangedSkill,
     FileToolName,
     PublishedFileView,
+    PublishedPageVersion,
     PublishFileArgument,
 )
 
@@ -591,6 +592,8 @@ class PublishFilesEnd(BaseObj):
     type: Literal["publish_files_end"] = StreamingType.PUBLISH_FILES_END.value
     # In the order of the start's files; each downloads from /chat/file/{file_id}.
     files: list[PublishedFileView] = []
+    # Set by a publish to a hosted page. An editor's publish has no files.
+    page: PublishedPageVersion | None = None
     # Set when the call failed; it published no file then.
     error: str | None = None
 

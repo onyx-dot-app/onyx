@@ -1036,6 +1036,17 @@ describe("A publish of a hosted page's data requests", () => {
     expect(screen.queryByText(approval.artifact_id)).toBeNull();
   });
 
+  it("shows the same card for a list that comes with a version of a page", () => {
+    renderPublish(approval, "publish_page_version");
+
+    expect(
+      screen.getByText(
+        "Onyx wants to publish data requests for Sales dashboard"
+      )
+    ).toBeVisible();
+    expect(screen.getByRole("list", { name: "Data requests" })).toBeVisible();
+  });
+
   it("shows an argument that is null, which each run sends", () => {
     renderPublish({
       ...approval,

@@ -32,9 +32,10 @@ BUILTIN_ACTION_PREFIX = "onyx:"
 SCHEDULED_TASK_CREATE_ACTION = f"{BUILTIN_ACTION_PREFIX}scheduled_tasks.create"
 SCHEDULED_TASK_RESUME_ACTION = f"{BUILTIN_ACTION_PREFIX}scheduled_tasks.resume"
 PAGE_HOST_ACTION = f"{BUILTIN_ACTION_PREFIX}pages.host"
+PAGE_PUBLISH_VERSION_ACTION = f"{BUILTIN_ACTION_PREFIX}pages.publish_version"
 # Only the card that Onyx makes for a publish of a hosted page's data
 # requests has this action. A card that a hook opens on the same tool has
-# PAGE_HOST_ACTION, so its approval never publishes a list.
+# the tool's own action, so its approval never publishes a list.
 PAGE_REQUESTS_ACTION = f"{BUILTIN_ACTION_PREFIX}pages.data_requests"
 ALWAYS_ASK_BUILTIN_ACTIONS = frozenset(
     {SCHEDULED_TASK_CREATE_ACTION, SCHEDULED_TASK_RESUME_ACTION, PAGE_REQUESTS_ACTION}

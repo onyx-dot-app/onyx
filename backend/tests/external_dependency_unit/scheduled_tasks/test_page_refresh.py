@@ -17,12 +17,8 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from onyx.agents.models import RunStatus
-from onyx.agents.tools import ToolInvocation
-from onyx.background.celery.tasks.scheduled_tasks import tasks as dispatch_tasks
-from onyx.configs.constants import DEFAULT_PERSONA_ID, NotificationType
-from onyx.db import hosted_page
-from onyx.db import scheduled_task as scheduled_task_db
-from onyx.db.chat import delete_chat_session, save_chat_artifact
+from onyx.configs.constants import NotificationType
+from onyx.db.chat import delete_chat_session
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     HostedPageRole,
@@ -35,15 +31,10 @@ from onyx.db.enums import (
 from onyx.db.hosted_page import (
     HOSTED_PAGE_MAX_BYTES,
     get_hosted_page_role,
-    host_own_chat_artifact__no_commit,
     set_page_user_share__no_commit,
     user_can_edit_hosted_page,
 )
 from onyx.db.models import (
-    ChatArtifact,
-    ChatArtifactVersion,
-    ChatMessage,
-    ChatSession,
     HostedPageData,
     Notification,
     ScheduledTask,
@@ -63,34 +54,29 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolResult
-from onyx.scheduled_tasks import executor, operations
+from onyx.scheduled_tasks import operations
 from onyx.scheduled_tasks.executor import _page_context, _start_run
-from onyx.scheduled_tasks.models import TaskCreate, TaskPage, TaskUpdate
+from onyx.scheduled_tasks.models import TaskPage, TaskUpdate
 from onyx.scheduled_tasks.operations import (
     PAGE_GONE_MESSAGE,
     PAGE_NOT_FOUND_MESSAGE,
     PAGES_OFF_MESSAGE,
 )
-from onyx.server.features.sandbox.models import HarnessSandboxRef
 from onyx.server.features.scheduled_tasks.api import ScheduledTaskPatch, patch_task
 from onyx.server.query_and_chat.chat_backend import (
     delete_hosted_page_as_admin,
     host_chat_artifact_as_page,
-    list_own_hosted_pages,
+    list_editable_hosted_pages,
     stop_hosting_chat_artifact,
 )
-from onyx.tools.models import ToolContext
 from onyx.tools.tool_implementations.sandbox import (
     artifact_operations,
-    page_data_tools,
-    page_tools,
 )
 from onyx.tools.tool_implementations.sandbox.artifact_operations import (
     PAGE_GONE_ERROR,
     PAGE_RUN_ERROR,
 )
 from onyx.tools.tool_implementations.sandbox.models import (
-    ArtifactAtPath,
     DeleteOperation,
     LibraryFileTarget,
     ManageLibraryArguments,
@@ -109,8 +95,10 @@ from onyx.tools.tool_implementations.sandbox.page_data_tools import (
 from onyx.tools.tool_implementations.sandbox.page_tools import (
     NO_PAGE_ERROR,
     PAGE_CHANGED_ERROR,
+    CopyPageTool,
     HostPageTool,
     PublishPageTool,
+    PublishPageVersionTool,
     build_page_tools,
 )
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
@@ -129,6 +117,20 @@ from tests.external_dependency_unit.background.test_hosted_page_retention import
     _use_settings,
 )
 from tests.external_dependency_unit.conftest import MakeTestUser
+from tests.external_dependency_unit.hosted_page_helpers import (
+    _RRULE,
+    _call,
+    _chat,
+    _chat_of,
+    _create,
+    _page,
+    _page_run,
+    _refusal,
+    _refused,
+    _set_hosted_pages,
+    _turn,
+    _versions,
+)
 from tests.external_dependency_unit.scheduled_tasks.test_chat_runs import (
     _connect_card,
     _dispatch_with_fake_broker,
@@ -136,23 +138,6 @@ from tests.external_dependency_unit.scheduled_tasks.test_chat_runs import (
 )
 
 pytestmark = pytest.mark.usefixtures("tenant_context", "initialize_file_store")
-
-# Each module that reads the setting for a task with a page.
-_SETTING_READERS = (
-    hosted_page,
-    scheduled_task_db,
-    operations,
-    executor,
-    dispatch_tasks,
-    page_tools,
-    page_data_tools,
-)
-_RRULE = "DTSTART:20260101T000000\nRRULE:FREQ=DAILY;BYHOUR=9;BYMINUTE=0"
-
-
-def _set_hosted_pages(monkeypatch: pytest.MonkeyPatch, enabled: bool) -> None:
-    for module in _SETTING_READERS:
-        monkeypatch.setattr(module, "load_hosted_pages_enabled", lambda: enabled)
 
 
 @pytest.fixture
@@ -183,45 +168,6 @@ def cleanup(db_session: Session, owner: User) -> Generator[None, None, None]:
         db_session.commit()
 
 
-def _chat(db_session: Session, user: User) -> ChatSession:
-    chat = ChatSession(id=uuid4(), user_id=user.id, persona_id=DEFAULT_PERSONA_ID)
-    db_session.add(chat)
-    db_session.commit()
-    return chat
-
-
-def _page(
-    db_session: Session, user: User, name: str = "report.html", *, hosted: bool = True
-) -> UUID:
-    """An HTML file that the user published in a new chat, hosted as a page
-    unless `hosted` is false."""
-    chat = _chat(db_session, user)
-    artifact_id = save_chat_artifact(
-        b"<h1>v1</h1>",
-        name=name,
-        mime_type="text/html",
-        target=ArtifactAtPath(chat_session_id=chat.id, path=f"/w/{name}"),
-        title="Report",
-        thumbnail=None,
-        preview_pdf=None,
-    ).artifact_id
-    assert artifact_id is not None
-    if hosted:
-        host_own_chat_artifact__no_commit(
-            db_session, artifact_id, user.id, chat_id=None
-        )
-        db_session.commit()
-    return artifact_id
-
-
-def _chat_of(db_session: Session, artifact_id: UUID) -> ChatSession:
-    artifact = db_session.get(ChatArtifact, artifact_id)
-    assert artifact is not None
-    chat = db_session.get(ChatSession, artifact.chat_session_id)
-    assert chat is not None
-    return chat
-
-
 def _task(
     db_session: Session,
     owner: User,
@@ -247,41 +193,6 @@ def _task(
     return task
 
 
-def _create(db_session: Session, owner: User, page_id: UUID | None) -> UUID:
-    """A task that the create operation makes, with its checks."""
-    return UUID(
-        operations.create_task(
-            db_session,
-            owner,
-            TaskCreate(
-                name="Daily digest",
-                prompt="Refresh the report",
-                rrule=_RRULE,
-                timezone="UTC",
-                editor_mode="advanced",
-                page_id=page_id,
-            ),
-        ).id
-    )
-
-
-def _page_run(
-    db_session: Session,
-    task: ScheduledTask,
-    response_status: RunStatus,
-    *,
-    message: str = "",
-) -> tuple[ScheduledTaskRun, ChatMessage]:
-    """`_run_with_response` for a run that started while the task named the
-    page that it names now, as the executor starts one."""
-    run, response = _run_with_response(
-        db_session, task, response_status, message=message
-    )
-    run.page_id = task.page_id
-    db_session.commit()
-    return run, response
-
-
 def _publish(turn: MagicMock, expected_current_version: int = 1) -> ToolResult:
     return _call(
         PublishPageTool(turn),
@@ -289,66 +200,6 @@ def _publish(turn: MagicMock, expected_current_version: int = 1) -> ToolResult:
             "file": "report.html",
             "expected_current_version": expected_current_version,
         },
-    )
-
-
-def _refused(
-    db_session: Session,
-    attempt: Callable[[], object],
-    error_code: OnyxErrorCode,
-    detail: str,
-) -> bool:
-    """Whether the operation raised this error. Any other error fails."""
-    try:
-        attempt()
-    except OnyxError as error:
-        db_session.rollback()
-        assert (error.error_code, error.detail) == (error_code, detail)
-        return True
-    return False
-
-
-def _turn(owner: User, chat_session_id: UUID | None) -> MagicMock:
-    """A sandbox turn of the chat whose VM holds each file that a call
-    reads."""
-    assert chat_session_id is not None
-    turn = MagicMock(spec=SandboxTurn)
-    turn.shell = SHELL_SHAPES[ToolFamily.OPENAI]
-    turn.user_id = owner.id
-    turn.chat_session_id = chat_session_id
-    turn.start_call.return_value = HarnessSandboxRef(
-        tenant_id="tenant", sandbox_id=uuid4(), session_id=chat_session_id
-    )
-    turn.sandbox.read_file.return_value = b"<h1>new</h1>"
-    return turn
-
-
-def _call(tool: SandboxTool, arguments: dict[str, JsonValue]) -> ToolResult:
-    result = tool.run(
-        ToolInvocation(
-            call_id="call",
-            arguments=arguments,
-            cancellation=CancellationSignal(),
-            update=lambda _progress: None,
-        ),
-        ToolContext(),
-    )
-    assert isinstance(result, ToolResult)
-    return result
-
-
-def _refusal(result: ToolResult) -> str:
-    assert result.is_error
-    return str(result.content)
-
-
-def _versions(db_session: Session, artifact_id: UUID) -> list[int]:
-    return list(
-        db_session.scalars(
-            select(ChatArtifactVersion.version)
-            .where(ChatArtifactVersion.artifact_id == artifact_id)
-            .order_by(ChatArtifactVersion.version)
-        )
     )
 
 
@@ -368,7 +219,7 @@ def _runs(db_session: Session, task: ScheduledTask) -> list[ScheduledTaskRun]:
     )
 
 
-def test_only_the_owner_of_a_hosted_page_can_edit_it(
+def test_the_owner_and_an_editor_of_a_hosted_page_can_edit_it(
     db_session: Session, owner: User, other: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     page = _page(db_session, owner)
@@ -384,15 +235,20 @@ def test_only_the_owner_of_a_hosted_page_can_edit_it(
     assert not user_can_edit_hosted_page(db_session, plain, owner)
     assert not user_can_edit_hosted_page(db_session, in_deleted_chat, owner)
     assert not user_can_edit_hosted_page(db_session, uuid4(), owner)
-    # A share gives no edit, also not the highest one.
     assert get_hosted_page_role(db_session, shared, owner) is HostedPageRole.EDITOR
+    assert user_can_edit_hosted_page(db_session, shared, owner)
+    # A lower share gives no edit.
+    set_page_user_share__no_commit(
+        db_session, shared, owner.id, HostedPageRole.COMMENTER
+    )
+    db_session.commit()
     assert not user_can_edit_hosted_page(db_session, shared, owner)
 
     _set_hosted_pages(monkeypatch, False)
     assert not user_can_edit_hosted_page(db_session, page, owner)
 
 
-def test_the_page_list_has_the_users_own_hosted_pages(
+def test_the_page_list_has_the_hosted_pages_that_the_user_can_edit(
     db_session: Session,
     owner: User,
     other: User,
@@ -402,11 +258,13 @@ def test_the_page_list_has_the_users_own_hosted_pages(
     newer = _page(db_session, owner, "newer.html")
     _page(db_session, owner, "plain.html", hosted=False)
     shared = _page(db_session, other, "theirs.html")
-    set_page_user_share__no_commit(db_session, shared, owner.id, HostedPageRole.EDITOR)
+    set_page_user_share__no_commit(
+        db_session, shared, owner.id, HostedPageRole.COMMENTER
+    )
     db_session.commit()
 
     def listed(page_num: int, page_size: int) -> tuple[list[tuple[UUID, str]], int]:
-        pages = list_own_hosted_pages(
+        pages = list_editable_hosted_pages(
             page_num=page_num, page_size=page_size, user=owner, db_session=db_session
         )
         names = [(page.artifact_id, page.name) for page in pages.items]
@@ -456,7 +314,7 @@ def test_a_task_names_only_a_page_that_its_owner_can_edit(
 
 
 @pytest.mark.parametrize(
-    "page_of", ["another user", "a share as editor", "a file", "nothing"]
+    "page_of", ["another user", "a share as commenter", "a file", "nothing"]
 )
 def test_an_update_gives_a_task_no_page_that_its_owner_cannot_edit(
     db_session: Session, owner: User, other: User, page_of: str
@@ -470,9 +328,9 @@ def test_an_update_gives_a_task_no_page_that_its_owner_cannot_edit(
         refused_page = uuid4()
     else:
         refused_page = _page(db_session, other, "theirs.html")
-    if page_of == "a share as editor":
+    if page_of == "a share as commenter":
         set_page_user_share__no_commit(
-            db_session, refused_page, owner.id, HostedPageRole.EDITOR
+            db_session, refused_page, owner.id, HostedPageRole.COMMENTER
         )
         db_session.commit()
 
@@ -659,7 +517,9 @@ def test_a_run_publishes_nothing_to_a_page_that_its_owner_cannot_edit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     theirs = _page(db_session, other)
-    set_page_user_share__no_commit(db_session, theirs, owner.id, HostedPageRole.EDITOR)
+    set_page_user_share__no_commit(
+        db_session, theirs, owner.id, HostedPageRole.COMMENTER
+    )
     db_session.commit()
     mine = _page(db_session, owner)
     of_their_page, _ = _page_run(
@@ -669,7 +529,7 @@ def test_a_run_publishes_nothing_to_a_page_that_its_owner_cannot_edit(
     their_turn = _turn(owner, of_their_page.chat_session_id)
     turn = _turn(owner, run.chat_session_id)
 
-    # A share as editor does not let a run publish.
+    # A share below editor does not let a run publish.
     assert _refusal(_publish(their_turn)) == PAGE_GONE_ERROR
     assert _versions(db_session, theirs) == [1]
 
@@ -809,8 +669,10 @@ def test_a_run_of_a_page_task_succeeds_only_when_it_published_the_page(
     changed, _ = _page_run(
         db_session, task, response_status, message="The report has today's data."
     )
-    assert changed.chat_session_id is not None
-    record_page_publish__no_commit(db_session, changed.chat_session_id, 2)
+    assert changed.chat_session_id is not None and changed.page_id is not None
+    record_page_publish__no_commit(
+        db_session, changed.chat_session_id, changed.page_id, 2
+    )
     sync_chat_run__no_commit(db_session, changed)
     db_session.commit()
 
@@ -953,7 +815,10 @@ def test_an_automation_pauses_and_cannot_run_while_its_page_is_gone(
         for note in _notifications(db_session, owner)
         if note.notif_type == NotificationType.SCHEDULED_TASK_PAUSED
     ]
-    assert paused.title == 'Automation "Daily digest" is paused: its page is gone'
+    assert paused.title == (
+        'Automation "Daily digest" is paused: its page is gone or you can no '
+        "longer edit it"
+    )
     assert (paused.additional_data or {})["link"] == f"/app/automations/{task.id}"
     view = operations.get_task(db_session, owner, task.id)
     assert (view.status, view.page) == (
@@ -1337,8 +1202,14 @@ def test_the_chat_of_a_page_run_gets_the_saved_data_tools_and_not_the_host_tool(
         }
 
     data_tools = {ReadPageDataTool, WritePageDataTool}
-    assert offered(host=False, publish=True) == {PublishPageTool} | data_tools
-    assert offered(host=True, publish=False) == {HostPageTool} | data_tools
+    assert (
+        offered(host=False, publish=True)
+        == {PublishPageTool, CopyPageTool} | data_tools
+    )
+    assert (
+        offered(host=True, publish=False)
+        == {HostPageTool, PublishPageVersionTool, CopyPageTool} | data_tools
+    )
     # Hosted pages are off, or the turn has no sandbox tools.
     assert offered(host=False, publish=False) == set()
 
@@ -1431,7 +1302,9 @@ def test_a_page_run_gets_no_saved_data_of_a_page_that_its_owner_cannot_edit(
     db_session: Session, owner: User, other: User
 ) -> None:
     theirs = _page(db_session, other)
-    set_page_user_share__no_commit(db_session, theirs, owner.id, HostedPageRole.EDITOR)
+    set_page_user_share__no_commit(
+        db_session, theirs, owner.id, HostedPageRole.COMMENTER
+    )
     db_session.commit()
     mine = _page(db_session, owner)
     of_their_page, _ = _page_run(
@@ -1442,7 +1315,7 @@ def test_a_page_run_gets_no_saved_data_of_a_page_that_its_owner_cannot_edit(
     turn = _turn(owner, run.chat_session_id)
     stop_hosting_chat_artifact(mine, user=owner, db_session=db_session)
 
-    # A share as editor does not let a run read or write, and a page whose
+    # A share below editor does not let a run read or write, and a page whose
     # hosting stopped has no data.
     for refused in (
         _read_data(their_turn, theirs),
@@ -1458,6 +1331,48 @@ def test_a_page_run_gets_no_saved_data_of_a_page_that_its_owner_cannot_edit(
             ScheduledTaskErrorClass.PAGE_NOT_UPDATED,
         )
         assert ended.page_data_revision is None
+
+
+def test_a_page_run_of_an_editor_writes_the_saved_data_of_the_shared_page(
+    db_session: Session, owner: User, other: User
+) -> None:
+    theirs = _page(db_session, other)
+    set_page_user_share__no_commit(db_session, theirs, owner.id, HostedPageRole.EDITOR)
+    db_session.commit()
+    run, _ = _page_run(db_session, _task(db_session, owner, theirs), RunStatus.COMPLETE)
+    turn = _turn(owner, run.chat_session_id)
+
+    assert not _write_data(turn, theirs).is_error
+    assert not _read_data(turn, theirs).is_error
+    assert _saved_names(db_session, theirs) == ["metrics"]
+    assert _ended(db_session, run) == (ScheduledTaskRunStatus.SUCCEEDED, None)
+
+
+def test_a_publish_in_the_chat_of_a_finished_page_run_does_not_change_the_run(
+    db_session: Session, owner: User
+) -> None:
+    """The owner can go on in the chat of a run that ended. A publish there
+    lands, and the run keeps what it ended with."""
+    page = _page(db_session, owner)
+    task = _task(db_session, owner, page)
+    failed, _ = _page_run(db_session, task, RunStatus.COMPLETE)
+    assert _ended(db_session, failed)[0] is ScheduledTaskRunStatus.FAILED
+    succeeded, _ = _page_run(db_session, task, RunStatus.COMPLETE)
+    assert not _publish(_turn(owner, succeeded.chat_session_id)).is_error
+    assert _ended(db_session, succeeded)[0] is ScheduledTaskRunStatus.SUCCEEDED
+
+    for version, run in enumerate((failed, succeeded), start=2):
+        later = _publish(_turn(owner, run.chat_session_id), version)
+        assert not later.is_error, later.content
+    assert _versions(db_session, page) == [1, 2, 3, 4]
+
+    for run in (failed, succeeded):
+        db_session.refresh(run)
+    assert (failed.published_page_version, succeeded.published_page_version) == (
+        None,
+        2,
+    )
+    assert failed.status is ScheduledTaskRunStatus.FAILED
 
 
 def test_a_write_in_the_chat_of_a_finished_page_run_does_not_change_the_run(

@@ -244,7 +244,8 @@ view and the action that hosts a file.
 A page starts private. Its owner shares it with users, and on the Enterprise
 tier with user groups, each as `VIEWER`, `COMMENTER` or `EDITOR`
 (`db/enums.py:HostedPageRole`, tables `hosted_page__user` and
-`hosted_page__user_group`). Each of these roles only opens the page.
+`hosted_page__user_group`). Each of these roles opens the page, and `EDITOR`
+also publishes versions of it.
 `backend/onyx/db/hosted_page.py:get_hosted_page_role` gives a user's role: `OWNER` for the
 owner, else the highest role of the user's own share and of the shares of
 the user's groups, else none. It also gives none for an artifact that is not
@@ -279,20 +280,59 @@ shared pages.
 
 Who can publish a version of a page is one function,
 `backend/onyx/db/hosted_page.py:user_can_edit_hosted_page`: the user whose role on the
-page is OWNER (`get_hosted_page_role`). No share gives it, also not an EDITOR
-share, and nobody has it while hosted pages are off. `publish_page`
+page is OWNER or EDITOR (`get_hosted_page_role`), and nobody while hosted
+pages are off. `publish_page`
 (`tools/tool_implementations/sandbox/artifact_operations.py`) is the publish
 of a page: a file of the VM as the page's next version, of at most
 `HOSTED_PAGE_MAX_BYTES` bytes. The caller names the version that the file
 was built from, and a newer version refuses the publish. It asks only that
 function about the user, so it does not need the page to be in the user's
-own chat, as a replace does. Its one caller is the tool of an automation run
-with a page ([[craft-scheduled-tasks]] "Hosted page").
-`select_own_hosted_pages` is `select_hosted_pages` for the pages that a user
-owns, and it does not read the setting: the automation checks use it for a
-page that is gone. `GET /chat/pages?page_num=0&page_size=25`
-(`list_own_hosted_pages`, `list_pages_owned_by_user`) lists the user's own
-hosted pages, paged as the shared list is, for the page picker of the
+own chat, as a replace does. It asks again in the transaction of the save
+(`db/chat.py:save_chat_artifact`, `check`), before the version check, so a
+share that ends while the VM works publishes nothing and the refusal names
+no version. Its callers are the tool of an automation run
+with a page ([[craft-scheduled-tasks]] "Hosted page") and the
+`publish_page_version` tool
+(`tools/tool_implementations/sandbox/page_tools.py:PublishPageVersionTool`),
+which a chat with the `host_page` tool gets and which takes the page's ID.
+The `copy_page` tool (`CopyPageTool`,
+`tools/tool_implementations/sandbox/artifact_operations.py:copy_page`)
+writes the newest version of a page that the user can edit into the VM, at
+`pages/<page id>/<the page's file name>` of the working directory: the
+tools over a user's published files reach only the user's own chats. A
+second copy of a page replaces the first.
+
+An editor's version is a version of the owner's artifact. Its file is in the
+owner's chat, and the owner's chat, file list and deletes own it. The
+editor's chat holds no file of it, because a file there would name the
+owner's chat and stay readable after the share ends. Every page publish
+ends the publish card with the page's version and link
+(`tools/tool_implementations/sandbox/page_tools.py:_publish_result`,
+`PublishedFiles.page`, `PublishFilesEnd.page`), with the file for the owner
+and with no file for an editor. So a delete of
+the editor's chat or account, or the end of the share, changes nothing on
+the page. Each version records its publisher
+(`chat_artifact_version.published_by`, with no foreign key), and
+`get_hosted_page` gives the email of the newest version's publisher. Each
+page publish calls
+`backend/onyx/db/hosted_page.py:note_page_version_published` with the page,
+the publisher and the old and new version. It notifies the owner
+(`NotificationType.HOSTED_PAGE_REQUESTS_CHANGED`) when another user's
+version has other data requests than the version before it. `publish_page_version`
+takes `data_requests` as `host_page` does, with the same publish card, and
+stores the approved list for the new version after the file's publish. Its
+own action is `onyx:pages.publish_version`. Sharing, the stop of the hosting, the file's restore and
+delete, and the chat stay the owner's: those routes and tools read the
+owner's chat, not the role.
+
+`select_editable_hosted_pages` is `select_hosted_pages` for the pages that a
+user can edit, and it does not read the setting.
+`select_pages_kept_by_automations` is the same with each group share as its
+row has it, whatever the tier: the automation checks use it for a page that
+is gone, so a tier that reads wrong for a time pauses no automation. `GET /chat/pages?page_num=0&page_size=25`
+(`list_editable_hosted_pages`, `list_pages_editable_by_user`) lists the
+hosted pages that the user can edit, each with its owner's email and the
+user's role, paged as the shared list is, for the page picker of the
 automation form.
 
 An unused page is deleted. The web app reports an open when it starts to
@@ -423,7 +463,10 @@ asks it with no pins. A run asks it with the stored pins, so a request also
 stops when its action or the owner's own sign-in is not what the publish saw.
 A stop from a rule or from lost access ends when its cause ends. A pin that
 differs needs a new publish. `PageRequestStopCause` names each cause.
-The agent publishes a list with the `data_requests` argument of `host_page`.
+The agent publishes a list with the `data_requests` argument of `host_page`,
+or of `publish_page_version`
+(`tools/tool_implementations/sandbox/page_tools.py:PublishPageVersionTool`)
+for a new version of a page that the user can edit.
 The argument is the whole list: an empty list removes every request, and no
 argument keeps the list. A list that the page does not have, or that has a
 stopped request,
@@ -432,24 +475,28 @@ waits for the user's approval under the built-in action
 (`integrations/models.py:ALWAYS_ASK_BUILTIN_ACTIONS`): no Auto approval and no
 chat grant covers it, and a run with nobody to ask is refused. A turn that
 runs without asking (`ApprovalMode.RUN_WITHOUT_ASKING`, evals) hosts the page
-and publishes no new list: the page keeps the list that it has, and the
+or publishes the version, and publishes no new list: the page keeps the list that it has, and the
 tool's result says so. The page's list and the card's list are compared with
 `integrations/page_requests.py:same_json`, which keeps `true` and `false`
 apart from 1 and 0. Only the card
-that `HostPageTool.approval_details` makes has that action, and that card
-always shows the list. When a plugin hook also asks about such a call, the
+that `tools/tool_implementations/sandbox/page_tools.py:_requests_card` makes
+has that action, for
+`HostPageTool.approval_details` and `PublishPageVersionTool.approval_details`,
+and that card always shows the list. When a plugin hook also asks about such a call, the
 user gets the same card with the hook's reason on it, and its approval
 publishes the list. A hook's card for a call with no new list has the tool's
-own action, `onyx:pages.host`, and shows no list, so it never publishes one.
+own action, `onyx:pages.host` or `onyx:pages.publish_version`, and shows no
+list, so it never publishes one.
 The approved call resolves its
 list again and stores it only when the approved card is the publish card of
 exactly this page, this version and this list
-(`tools/tool_implementations/sandbox/page_tools.py:HostPageTool`). The tool
-refuses a call with unknown arguments. The store
+(`tools/tool_implementations/sandbox/page_tools.py:_approved_requests`). Each
+tool refuses a call with unknown arguments. The store
 (`integrations/page_requests.py:publish_page_requests__no_commit`) locks the
 page's row and the artifact's row, and refuses a list whose version is no
 longer the newest one. Who may publish a list is
-`backend/onyx/db/hosted_page.py:user_can_edit_hosted_page` (the owner). For a file that
+`backend/onyx/db/hosted_page.py:user_can_edit_hosted_page` (the owner, and a
+user with an `EDITOR` share). For a file that
 the same call hosts, it is the file's owner, because the file has no role
 yet. A new file version
 copies the list of the version that the page showed before it, in the
@@ -480,8 +527,8 @@ the approver). Else a publish pins the page's owner, whoever approves. The
 migration gives each row from before it the owner of its page. The pin is in
 the key of the kept result, and a new file version copies it. A page whose owner is not active stays open
 for its shares, with each request stopped (`owner_inactive`). The chat of an
-automation's run never changes a list: `HostPageTool` gives no card there and
-refuses a call that names `data_requests`, also with an approval from before
+automation's run never changes a list: `_requests_card` gives no card there and
+`_approved_requests` refuses a call that names `data_requests`, also with an approval from before
 the run, and that call hosts nothing (`db/scheduled_task.py:get_run_of_chat_session`,
 `RUN_REQUESTS_ERROR`). This is also so in a later turn that the owner sends
 in that chat. A run's `publish_page` copies the list as every new version does.
@@ -524,7 +571,11 @@ their roles, and each request of the newest version with the cause that
 stops it on this owner's login. `POST /chat/pages/{artifact_id}/requests/turn-on`
 (`turn_on_page_requests__no_commit`) pins the list to the owner, only for a
 list that waits for its owner, and only when the rule lists every
-request on this owner's login now. Both routes are for the page's owner
+request on this owner's login now. The call names the version that the
+owner reviewed and is refused when the page has a newer one. A list that an
+editor publishes (`publish_page_requests__no_commit`) is pinned to the
+page's owner and runs at once, except while the page's list waits for its
+owner after a hand-over: it then waits too, and an editor cannot empty it. Both routes are for the page's owner
 only. `HostedPageView.requests_wait_for_owner` tells the owner's page view.
 The admin's list (`AdminHostedPage`) also has the integrations that a page
 reads (`db/hosted_page_request.py:get_page_integration_names`) and the time

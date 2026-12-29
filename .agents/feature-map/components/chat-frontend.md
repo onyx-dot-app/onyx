@@ -1106,7 +1106,10 @@ page and its second row use `background-tint-00`, which the frame gets as
 `--color-background`. Share reads Shared while the page's
 `has_shares` is true, and a save in the dialog reads the page again. Any other reader gets the owner's
 email in the second row and no link to the chat, whatever `chat_id` the server
-sends, because a share of a page is no share of its chat.
+sends, because a share of a page is no share of its chat. The publish card
+of a chat (`lib/timeline/chat/renderers/sandbox/PublishFilesToolRenderer.tsx`)
+shows the page's version and a link that opens the page in a new tab, from
+the end packet's `page`, also when the packet has no file, as for an editor.
 `sections/hosted-pages/SharePageModal.tsx` is the owner's share dialog. It is
 mounted outside the page's own SWR cache, so it reads the app's users and
 groups. It lists the shares ([[file-store-and-user-files]] has the routes) in
@@ -1220,7 +1223,7 @@ does not load again: it shows the version that the chat has.
 The approval card of a publish of data requests
 (`lib/timeline/chat/message/messageComponents/ToolApprovalCard.tsx`) is
 `sections/hosted-pages/PageRequestsApprovalCard.tsx` when the request is of
-`host_page` and its arguments are the server's `PageRequestsApproval`
+`host_page` or `publish_page_version` and its arguments are the server's `PageRequestsApproval`
 (`lib/hostedPages/approval.ts:isPageRequestsApproval`). It shows the page's
 name and each request with its app, action and arguments on the shared
 `ApprovalCard`, with Publish and Reject and no approval for the chat. Any

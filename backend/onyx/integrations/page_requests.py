@@ -583,6 +583,8 @@ class PageRequestsReview(BaseModel):
     """What a page's owner reviews before the owner's login reads data for
     the page (GET /chat/pages/{artifact_id}/requests)."""
 
+    # The version that has these requests. A turn-on names it.
+    version: int
     shares: HostedPageShares
     requests: list[PageRequestReview]
     # The page got this owner after the list was approved.
@@ -614,6 +616,7 @@ def review_page_requests(
             )
         )
     return PageRequestsReview(
+        version=page.version,
         shares=get_page_shares(db_session, [artifact_id])[artifact_id],
         requests=requests,
         waits_for_owner=page_requests_wait_for_owner(
@@ -623,16 +626,22 @@ def review_page_requests(
 
 
 def turn_on_page_requests__no_commit(
-    db_session: Session, artifact_id: UUID, owner: User
+    db_session: Session, artifact_id: UUID, owner: User, *, version: int
 ) -> bool:
-    """`owner` approves the newest version's list as it is. It pins a list
-    that waits for its owner, and only when the rule lists each request on
-    this owner's login now. False: it changed nothing."""
+    """`owner` approves the list of `version`, the one that the owner
+    reviewed. It pins a list that waits for its owner, and only when the rule
+    lists each request on this owner's login now. False: it changed nothing.
+    CONFLICT when the page has a newer version, whose list can differ."""
     if page_owner(db_session, artifact_id, lock=True).id != owner.id:
         raise _page_not_found()
     page = _editable_page(db_session, artifact_id, owner)
     if page.version is None:
         raise _page_not_found()
+    if page.version != version:
+        raise OnyxError(
+            OnyxErrorCode.CONFLICT,
+            "The page has a newer version. Review its data requests again.",
+        )
     rows = list_page_requests(db_session, artifact_id, page.version)
     if all(row.owner_id == owner.id for row in rows):
         return False

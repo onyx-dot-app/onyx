@@ -45,7 +45,10 @@ from onyx.db.enums import (
     ScheduledTaskStatus,
     ScheduledTaskTriggerSource,
 )
-from onyx.db.hosted_page import get_own_page_names, select_own_hosted_pages
+from onyx.db.hosted_page import (
+    get_automation_page_names,
+    select_pages_kept_by_automations,
+)
 from onyx.db.integration_policy import list_task_link_settings
 from onyx.db.models import (
     ApprovalRequest,
@@ -361,18 +364,17 @@ PAGE_GONE_DETAIL = "The automation's page is gone"
 
 
 def page_is_gone(db_session: Session, user_id: UUID, page_id: UUID) -> bool:
-    """Whether the page that a task of the user names is gone: no hosted page
-    of the user now (`select_own_hosted_pages`). It does not read the
-    setting, so a page is not gone while hosted pages are off. A task whose
-    page is gone does not run, by a fire or by hand."""
-    return page_id not in get_own_page_names(db_session, user_id, [page_id])
+    """Whether the page that a task of the user names is gone
+    (`select_pages_kept_by_automations`), so the task does not run. It does
+    not read the setting: no page is gone while hosted pages are off."""
+    return page_id not in get_automation_page_names(db_session, user_id, [page_id])
 
 
 def _task_page_is_gone() -> ColumnElement[bool]:
     """`page_is_gone` for the task rows of a statement."""
     return and_(
         ScheduledTask.page_id.is_not(None),
-        ~select_own_hosted_pages(ScheduledTask.user_id)
+        ~select_pages_kept_by_automations(ScheduledTask.user_id)
         .where(ChatArtifact.id == ScheduledTask.page_id)
         .exists(),
     )
@@ -397,7 +399,8 @@ def pause_for_gone_page__no_commit(db_session: Session, task: ScheduledTask) -> 
         db_session,
         task,
         NotificationType.SCHEDULED_TASK_PAUSED,
-        f'Automation "{task.name}" is paused: its page is gone',
+        f'Automation "{task.name}" is paused: its page is gone or you can no '
+        "longer edit it",
         {
             "task_id": str(task.id),
             "page_id": str(task.page_id),
@@ -1467,13 +1470,18 @@ def get_page_of_run_chat(db_session: Session, chat_session_id: UUID) -> RunPage 
 
 
 def record_page_publish__no_commit(
-    db_session: Session, chat_session_id: UUID, version: int
+    db_session: Session, chat_session_id: UUID, page_id: UUID, version: int
 ) -> None:
     """Record that the run of the chat `chat_session_id` published `version`
-    of its page, which makes the run a success when its response ends."""
+    of its page `page_id`, which makes the run a success when its response
+    ends. It changes nothing for a run of another page and for a run that ended."""
     db_session.execute(
         update(ScheduledTaskRun)
-        .where(ScheduledTaskRun.chat_session_id == chat_session_id)
+        .where(
+            ScheduledTaskRun.chat_session_id == chat_session_id,
+            ScheduledTaskRun.page_id == page_id,
+            ScheduledTaskRun.status.in_(_CHAT_IN_FLIGHT),
+        )
         .values(published_page_version=version)
     )
 

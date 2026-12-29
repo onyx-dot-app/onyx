@@ -58,11 +58,11 @@ export default function PageRequestsReviewModal({
   const [turningOn, setTurningOn] = useState(false);
   const [refused, setRefused] = useState(false);
 
-  async function turnOn() {
+  async function turnOn(version: number) {
     setTurningOn(true);
     setRefused(false);
     try {
-      const after = await turnOnHostedPageRequests(artifactId);
+      const after = await turnOnHostedPageRequests(artifactId, version);
       await mutate(after, { revalidate: false });
       if (after.waits_for_owner) {
         setRefused(true);
@@ -73,6 +73,8 @@ export default function PageRequestsReviewModal({
       onTurnedOn();
     } catch (cause) {
       toast.error(fetchErrorDetail(cause) ?? t("turnOnError"));
+      // A newer version can have another list: the owner reviews that one.
+      void mutate();
     } finally {
       setTurningOn(false);
     }
@@ -160,7 +162,7 @@ export default function PageRequestsReviewModal({
           </Button>
           <Button
             disabled={!review?.waits_for_owner || turningOn}
-            onClick={() => void turnOn()}
+            onClick={() => review && void turnOn(review.version)}
           >
             {t("turnOnButton.label")}
           </Button>

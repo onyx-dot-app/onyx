@@ -31,12 +31,25 @@ An automation can name one hosted page, and each of its runs refreshes that page
 
 When the page shows its data from its [saved data](#saved-data), get the new data, read the value, and write the new data with the revision that the read gave. That is the whole refresh: publish no version. Else publish a new version:
 
-1. Copy the newest version of the page's library file into the working directory.
+1. Copy the newest version of the page into the working directory, with the operation that copies a hosted page. The copy is at `pages/<page id>/<file name>`.
 2. Get the new data, then change the data block and the date in the header line. Keep the layout and the file name.
 3. Run the checker, as in step 4 above.
 4. Publish the file as the page's new version, with the operation that publishes the automation's page. Give it the version that you copied as the expected current version.
 
 Do not publish the file as a new file: the automation's page stays as it was. Such a run cannot host a page. It cannot add a version to another hosted page, or read or write the saved data of another one. No run of an automation can change a page's data requests: a new version keeps the list that the page has, and only the user changes the list, in a chat that is not a run's. The run is a success only when it writes its page's saved data or publishes a new version of its page. When you cannot get the new data, write and publish nothing and say why.
+
+## A page of another user
+
+A user who is an editor of another user's page can ask you to change it. The page's file is not among the user's own files, so the operations on those files do not reach it.
+
+1. Copy the page into the working directory, with the operation that copies a hosted page. Give it the page's id, which is the last part of the page's link. The copy has the page's own file name, in a folder for that page: `pages/<page id>/<file name>`. Two pages with one file name get two folders.
+2. Make the change in that copy, in place. Keep the layout and the file name. Do not copy the page again before you publish: a second copy of the same page replaces the first, with your change.
+3. Run the checker, as in step 4 above.
+4. Publish the file with the operation that publishes a version of a hosted page. Give it the page's id and the version that you copied as the expected current version.
+
+To change the page's data requests, give the whole new list as `data_requests` with that publish. The user approves the list on a card. The requests run on the login of the page's owner at once, also when the user is an editor, and Onyx tells the owner of the change.
+
+Everyone who opens the page sees the new version at once. Do not publish the file as a new file and do not host it: that makes a new page of the user's own, and the shared page stays as it was.
 
 ## A page is not a visual
 

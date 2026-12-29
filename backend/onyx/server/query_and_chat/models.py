@@ -724,6 +724,9 @@ class HostedPageView(BaseModel):
     title: str | None
     version: int
     updated_at: datetime
+    # Who published this version. None for a version of an earlier release
+    # and for a deleted account.
+    published_by_email: str | None
     html: str
     owner_email: str
     # What the user who reads the page may do with it.
@@ -787,12 +790,15 @@ class SharedHostedPage(BaseModel):
     updated_at: datetime
 
 
-class OwnHostedPage(BaseModel):
-    """A hosted page of the user's own (GET /chat/pages)."""
+class EditableHostedPage(BaseModel):
+    """A hosted page that the user can edit (GET /chat/pages)."""
 
     artifact_id: UUID
     name: str
     title: str | None
+    owner_email: str
+    # OWNER for the user's own page, else EDITOR.
+    role: HostedPageRole
 
 
 class AdminHostedPage(BaseModel):
@@ -856,6 +862,14 @@ class PageRequestRun(BaseModel):
 
     # The version that the page shows. Only a request of the newest version
     # runs.
+    version: int
+
+
+class PageRequestsTurnOn(BaseModel):
+    """The owner's approval of a hosted page's data requests
+    (POST /chat/pages/{artifact_id}/requests/turn-on)."""
+
+    # The version whose requests the owner reviewed.
     version: int
 
 

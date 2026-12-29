@@ -1392,6 +1392,8 @@ def save_chat_artifact(
     expected_version: int | None = None,
     version_reason: str | None = None,
     rename: bool = False,
+    published_by: UUID | None = None,
+    check: Callable[[Session], None] | None = None,
 ) -> PublishedFile:
     """Save a file that the model published as the next version of the
     artifact `target`: the root chat's artifact at a path, or an existing
@@ -1399,7 +1401,9 @@ def save_chat_artifact(
     With `expected_version`, the save raises ArtifactVersionConflict, and
     keeps nothing, unless that is the artifact's newest available version
     (`_newest_available_version`) when the save holds the artifact's row
-    lock; the new version is still the highest number plus one.
+    lock; the new version is still the highest number plus one. `check` runs
+    in the transaction that holds that lock, and the save keeps nothing when
+    it raises. `published_by` is the user who publishes the version.
     An artifact that is gone, or whose chat is deleted, raises
     ArtifactNotFound. KeptTitle.NEWEST takes the title of that newest
     available version. `thumbnail` is a JPEG of the file's first page, and
@@ -1514,6 +1518,9 @@ def save_chat_artifact(
             ).one_or_none()
             if locked is None:
                 raise ArtifactNotFound(target.artifact_id)
+        # Before the version check, whose error names the newest version.
+        if check is not None:
+            check(db_session)
         newest = _newest_available_version()
         current = db_session.scalar(
             select(newest.c.version)
@@ -1534,6 +1541,7 @@ def save_chat_artifact(
                     "thumbnail_file_id",
                     "preview_file_id",
                     "version_reason",
+                    "published_by",
                 ],
                 select(
                     literal(locked.id),
@@ -1549,6 +1557,7 @@ def save_chat_artifact(
                     literal(thumbnail_file_id, String()),
                     literal(preview_file_id, String()),
                     literal(version_reason, Text()),
+                    literal(published_by, postgresql.UUID(as_uuid=True)),
                 ).where(ChatArtifactVersion.artifact_id == locked.id),
             )
             .returning(ChatArtifactVersion.version, ChatArtifactVersion.title)
@@ -1624,6 +1633,7 @@ def append_copied_artifact_version(
     title: str | None | KeptTitle,
     expected_version: int | None,
     version_reason: str | None,
+    published_by: UUID,
 ) -> PublishedFile:
     """Copy the published file `source`, and its thumbnail and preview when
     it has them, into new file records, saved as the next version of the
@@ -1671,6 +1681,7 @@ def append_copied_artifact_version(
             expected_version=expected_version,
             version_reason=version_reason,
             rename=rename,
+            published_by=published_by,
         )
     finally:
         for rendered in (thumbnail, preview):

@@ -72,7 +72,9 @@ the pause missed
 
 The form has **Hosted Page**
 (`web/src/sections/scheduledTasks/TaskPagePicker.tsx`): a select of the
-user's own hosted pages (`GET /chat/pages`, read in batches of 100 until it
+hosted pages that the user can edit, their own and those that another user
+shares with them as editor (`GET /chat/pages`, which gives each page's owner
+and the user's role, read in batches of 100 until it
 has all of them,
 `web/src/lib/hostedPages/hooks.ts:useOwnHostedPages`) with **None**, which a
 new task starts with. It shows while hosted pages are on, and for a task that
@@ -293,9 +295,15 @@ body has the field, and null removes it. A save that gives a task a page
 refuses a page that the task's owner cannot edit
 (`operations._require_editable_page`). Who can edit a page is one function,
 `backend/onyx/db/hosted_page.py:user_can_edit_hosted_page`: the user whose role on the
-page is OWNER ([[file-store-and-user-files]]), so no share gives it, and
-nobody while hosted pages are off. The same pages as SQL are
-`backend/onyx/db/hosted_page.py:select_own_hosted_pages`, which does not read the setting.
+page is OWNER or EDITOR ([[file-store-and-user-files]]), and nobody while
+hosted pages are off. So an editor's automation refreshes a page of another
+user, and it pauses when the share ends. The pages that keep a task from the
+pause are `backend/onyx/db/hosted_page.py:select_pages_kept_by_automations`: the editable
+pages, with each group share as its row has it, whatever the tier, and
+without a read of the setting. A tier that reads Community for a time
+therefore pauses no task. A run of such a task does not start: it fails
+with `page_not_updated` (`executor._start_run`), and a run that is under way
+publishes nothing.
 A page is gone when that select does not have it
 (`db/scheduled_task.py:page_is_gone`).
 
@@ -304,7 +312,7 @@ A run keeps the page that its task named when the run started
 page is a page run for its whole life, and a run that started before its
 task got a page is not one. The chat of a page run gets the `publish_page`
 tool (`tools/tool_implementations/sandbox/page_tools.py:PublishPageTool`) in
-place of `host_page`, when the turn has the sandbox tools and hosted pages
+place of `host_page`, with `copy_page` (`CopyPageTool`) to read the page's newest version, when the turn has the sandbox tools and hosted pages
 are on (`chat/process_message.py`, `ChatTurnSetup.publish_page`), also in a
 later turn that the owner sends in that chat. The tool takes no page. Each
 call reads the run's page and whether the task still names it
@@ -314,7 +322,8 @@ version of the run's page
 (`tools/tool_implementations/sandbox/artifact_operations.py:publish_page`,
 with the page size limit), and records the version on the run
 (`ScheduledTaskRun.published_page_version`,
-`record_page_publish__no_commit`). The record is a second transaction,
+`record_page_publish__no_commit`, only while the run is in flight, so a
+later turn in the chat of a run that ended changes nothing on it). The record is a second transaction,
 because the shared save of a version commits (`db/chat.py:save_chat_artifact`).
 Each call must name the version that its file was built from
 (`expected_current_version`), and a page with a newer version refuses it, so
@@ -606,7 +615,7 @@ desktop launcher's Ask send none (UTC).
     (`resume_needs_integration_run__no_commit`) locks the task first too.
 13. `page-run-one-door` **A page run changes a hosted page only through
     `publish_page` and the saved data tools, and only its own page.** In the chat of such a run, the
-    turn gets no `host_page` tool, and the tools over the
+    turn gets no `host_page` and no `publish_page_version` tool, and the tools over the
     user's files refuse to add a version to any hosted page
     (`tools/tool_implementations/sandbox/artifact_operations.py:_refuse_page_version_in_page_run`),
     so untrusted text that the run reads cannot make it replace another page

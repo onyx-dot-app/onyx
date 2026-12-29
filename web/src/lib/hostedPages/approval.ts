@@ -1,4 +1,13 @@
-import { HOST_PAGE_TOOL_NAME } from "@/lib/hostedPages/stream";
+import {
+  HOST_PAGE_TOOL_NAME,
+  PUBLISH_PAGE_VERSION_TOOL_NAME,
+} from "@/lib/hostedPages/stream";
+
+// The tools whose call can publish a page's data requests.
+const PAGE_REQUEST_TOOL_NAMES: readonly string[] = [
+  HOST_PAGE_TOOL_NAME,
+  PUBLISH_PAGE_VERSION_TOOL_NAME,
+];
 
 /** One data request of the list, as the server resolved it. */
 export interface PageRequestApprovalItem {
@@ -43,7 +52,7 @@ export function isPageRequestsApproval(
   value: unknown
 ): value is PageRequestsApproval {
   return (
-    toolName === HOST_PAGE_TOOL_NAME &&
+    PAGE_REQUEST_TOOL_NAMES.includes(toolName) &&
     isRecord(value) &&
     value.kind === "hosted_page_requests" &&
     typeof value.page === "string" &&

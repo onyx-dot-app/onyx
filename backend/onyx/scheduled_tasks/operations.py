@@ -22,7 +22,7 @@ from onyx.db.enums import (
     ScheduledTaskTriggerSource,
 )
 from onyx.db.hosted_page import (
-    get_own_page_names,
+    get_automation_page_names,
     require_hosted_pages,
     user_can_edit_hosted_page,
 )
@@ -103,10 +103,12 @@ logger = setup_logger()
 
 NEXT_RUNS_PREVIEW_COUNT = 3
 
-PAGE_NOT_FOUND_MESSAGE = "The page was not found. Choose one of your hosted pages."
+PAGE_NOT_FOUND_MESSAGE = (
+    "The page was not found. Choose a hosted page that you can edit."
+)
 PAGE_GONE_MESSAGE = (
-    "This automation's page is gone. Choose another page, or remove the page "
-    "from the automation, and try again."
+    "This automation's page is gone, or you can no longer edit it. Choose "
+    "another page, or remove the page from the automation, and try again."
 )
 PAGES_OFF_MESSAGE = (
     "Hosted pages are turned off, so this automation cannot run. It runs "
@@ -151,7 +153,7 @@ def _task_pages(
     for task in tasks:
         if task.page_id is not None:
             page_ids[task.id] = task.page_id
-    names = get_own_page_names(db_session, user_id, set(page_ids.values()))
+    names = get_automation_page_names(db_session, user_id, set(page_ids.values()))
     return {
         task_id: TaskPage(
             artifact_id=page_id, name=names.get(page_id), available=page_id in names

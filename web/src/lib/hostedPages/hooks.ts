@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
 import type {
+  EditableHostedPage,
   HostedPageRole,
   HostedPageState,
-  OwnHostedPage,
   PageRequestStopCause,
 } from "@onyx-ai/shared/api";
 import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
@@ -55,7 +55,7 @@ export function useIsHostedPage(artifactId: string | null): boolean | null {
 /** The user's own hosted pages, latest change first. No request while
  * `enabled` is false: the server refuses it while hosted pages are off. */
 export function useOwnHostedPages(enabled: boolean) {
-  return useSWR<OwnHostedPage[], Error>(
+  return useSWR<EditableHostedPage[], Error>(
     enabled ? SWR_KEYS.ownHostedPages : null,
     fetchOwnHostedPages
   );

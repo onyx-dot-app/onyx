@@ -193,12 +193,13 @@ from onyx.db.hosted_page import (
     get_hosted_page_role,
     get_listed_hosted_page,
     get_own_page_file,
+    get_page_publisher_email,
     get_page_shares,
     hand_over_hosted_page__no_commit,
     host_own_chat_artifact__no_commit,
     is_hosted_page,
     list_hosted_pages,
-    list_pages_owned_by_user,
+    list_pages_editable_by_user,
     list_pages_shared_with_user,
     lock_hosted_page_for_delete__no_commit,
     page_has_shares,
@@ -319,6 +320,7 @@ from onyx.server.query_and_chat.models import (
     ChatSubagent,
     ChatSubagentHistory,
     CurrentStreamInfo,
+    EditableHostedPage,
     HostedPageDataEntry,
     HostedPageDataValue,
     HostedPageDataWrite,
@@ -329,9 +331,9 @@ from onyx.server.query_and_chat.models import (
     HostedPageState,
     HostedPageView,
     MessageOrigin,
-    OwnHostedPage,
     PageRequestResult,
     PageRequestRun,
+    PageRequestsTurnOn,
     PendingChatMessageRequest,
     QuestionAnswersResponse,
     RenameChatSessionResponse,
@@ -1617,16 +1619,17 @@ def get_hosted_page_state(
 
 
 @router.get("/pages")
-def list_own_hosted_pages(
+def list_editable_hosted_pages(
     page_num: int = Query(default=0, ge=0),
     page_size: int = Query(default=25, ge=1, le=100),
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
-) -> PaginatedReturn[OwnHostedPage]:
-    """The user's own hosted pages, latest change first: the pages that an
-    automation of the user can refresh."""
+) -> PaginatedReturn[EditableHostedPage]:
+    """The hosted pages that the user can edit, their own and those that
+    another user shares with them as editor, latest change first: the pages
+    that an automation of the user can refresh."""
     require_hosted_pages()
-    pages, total = list_pages_owned_by_user(
+    pages, total = list_pages_editable_by_user(
         db_session, user.id, offset=page_num * page_size, limit=page_size
     )
     return PaginatedReturn(items=pages, total_items=total)
@@ -1918,6 +1921,9 @@ def get_hosted_page(
                 db_session, artifact_id, file.version, page.owner_id
             )
         )
+        published_by_email = get_page_publisher_email(
+            db_session, artifact_id, file.version
+        )
     if owner_email is None:
         raise RuntimeError("Bug: a hosted page has no owner")
     # A newer version can be larger than the one that was hosted.
@@ -1932,6 +1938,7 @@ def get_hosted_page(
         title=file.title,
         version=file.version,
         updated_at=updated_at,
+        published_by_email=published_by_email,
         html=html.decode("utf-8", errors="replace"),
         owner_email=owner_email,
         role=page.role,
@@ -2048,14 +2055,17 @@ def review_hosted_page_requests(
 @router.post("/pages/{artifact_id}/requests/turn-on")
 def turn_on_hosted_page_requests(
     artifact_id: UUID,
+    body: PageRequestsTurnOn,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> PageRequestsReview:
-    """The owner of a hosted page approves its data requests as they are, when
-    they wait for this owner and each can run on this owner's login. The
-    answer is the review after the call."""
+    """The owner of a hosted page approves the data requests of the version
+    that the owner reviewed, when they wait for this owner and each can run
+    on this owner's login. The answer is the review after the call."""
     _own_hosted_page(artifact_id, user, db_session)
-    turn_on_page_requests__no_commit(db_session, artifact_id, user)
+    turn_on_page_requests__no_commit(
+        db_session, artifact_id, user, version=body.version
+    )
     db_session.commit()
     return review_page_requests(db_session, artifact_id, user)
 

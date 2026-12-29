@@ -13121,6 +13121,12 @@
             "named": {
               "status": "{phase, select, running {جارٍ نشر **{name}**...} failed {تعذّر نشر **{name}**} other {تم نشر **{name}**}}"
             },
+            "page": {
+              "status": "تم نشر الإصدار {version} من **{name}**",
+              "openButton": {
+                "label": "فتح الصفحة"
+              }
+            },
             "failed": {
               "status": "تعذّر نشر الملفات"
             }
