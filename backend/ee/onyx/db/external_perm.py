@@ -1,19 +1,23 @@
 from collections.abc import Collection, Mapping, Sequence
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel
 from sqlalchemy import (
     ColumnElement,
-    and_,
+    any_,
+    cast,
     delete,
     func,
+    literal_column,
     or_,
     select,
-    tuple_,
     union,
 )
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
+from sqlalchemy.types import UserDefinedType
 
 from onyx.access.utils import build_ext_group_name_for_onyx, resolve_email_aliases
 from onyx.configs.constants import DocumentSource
@@ -236,16 +240,54 @@ def upsert_external_groups(
 
 def _unconfirmed(
     model: type[User__ExternalUserGroupId] | type[PublicExternalUserGroup],
-    cc_pair_id: int,
     attempt_id: int,
-) -> ColumnElement[bool]:
-    return and_(
-        model.cc_pair_id == cc_pair_id,
-        or_(
-            model.last_seen_attempt_id.is_(None),
-            model.last_seen_attempt_id < attempt_id,
-        ),
+) -> tuple[ColumnElement[bool], ColumnElement[bool]]:
+    """The two kinds of rows that attempt_id did not confirm. Use one per
+    statement: each is a range of the (cc_pair_id, last_seen_attempt_id) index,
+    but Postgres can read every row of the cc-pair for an OR of them."""
+    return (
+        model.last_seen_attempt_id.is_(None),
+        model.last_seen_attempt_id < attempt_id,
     )
+
+
+class _TID(UserDefinedType[str]):
+    """The type of ctid, the physical address of a row version."""
+
+    cache_ok = True
+
+    def get_col_spec(self, **kw: Any) -> str:  # noqa: ARG002
+        return "tid"
+
+
+def _delete_user_group_batch__no_commit(
+    db_session: Session,
+    cc_pair_id: int,
+    condition: ColumnElement[bool],
+) -> int:
+    """Deletes up to _DELETE_BATCH_SIZE of the cc-pair's rows that match the
+    condition, and returns how many.
+
+    The select and the delete are two statements for two reasons. A delete with
+    the select as a subquery can run it again for each row of the cc-pair, when
+    the table statistics are older than the sync's own writes. And the row
+    locks keep each ctid valid until the delete: a row that a concurrent email
+    merge rewrites is read again, not skipped."""
+    ctid = literal_column("ctid", _TID)
+    batch = db_session.scalars(
+        select(ctid)
+        .select_from(User__ExternalUserGroupId)
+        .where(User__ExternalUserGroupId.cc_pair_id == cc_pair_id, condition)
+        .limit(_DELETE_BATCH_SIZE)
+        .with_for_update()
+    ).all()
+    if batch:
+        db_session.execute(
+            delete(User__ExternalUserGroupId)
+            .where(ctid == any_(cast(batch, ARRAY(_TID))))
+            .execution_options(synchronize_session=False)
+        )
+    return len(batch)
 
 
 def remove_unconfirmed_external_groups(
@@ -257,36 +299,23 @@ def remove_unconfirmed_external_groups(
     after the attempt read every group: a row it did not confirm is then a
     membership the source no longer has. Commits after each batch, and deletes
     only while the attempt is IN_PROGRESS."""
-    while True:
-        lock_external_group_sync_attempt_if_owned(attempt_id, db_session)
-        batch = (
-            select(
-                User__ExternalUserGroupId.user_id,
-                User__ExternalUserGroupId.external_user_group_id,
+    for condition in _unconfirmed(User__ExternalUserGroupId, attempt_id):
+        deleted = _DELETE_BATCH_SIZE
+        while deleted == _DELETE_BATCH_SIZE:
+            lock_external_group_sync_attempt_if_owned(attempt_id, db_session)
+            deleted = _delete_user_group_batch__no_commit(
+                db_session, cc_pair_id, condition
             )
-            .where(_unconfirmed(User__ExternalUserGroupId, cc_pair_id, attempt_id))
-            .limit(_DELETE_BATCH_SIZE)
-        )
-        deleted_user_ids = db_session.scalars(
-            delete(User__ExternalUserGroupId)
-            .where(
-                User__ExternalUserGroupId.cc_pair_id == cc_pair_id,
-                tuple_(
-                    User__ExternalUserGroupId.user_id,
-                    User__ExternalUserGroupId.external_user_group_id,
-                ).in_(batch),
-            )
-            .returning(User__ExternalUserGroupId.user_id)
-        ).all()
-        db_session.commit()
-        if len(deleted_user_ids) < _DELETE_BATCH_SIZE:
-            break
+            db_session.commit()
 
     # One row per public group, so one statement is small enough.
     lock_external_group_sync_attempt_if_owned(attempt_id, db_session)
     no_longer_public_group_ids = db_session.scalars(
         delete(PublicExternalUserGroup)
-        .where(_unconfirmed(PublicExternalUserGroup, cc_pair_id, attempt_id))
+        .where(
+            PublicExternalUserGroup.cc_pair_id == cc_pair_id,
+            or_(*_unconfirmed(PublicExternalUserGroup, attempt_id)),
+        )
         .returning(PublicExternalUserGroup.external_user_group_id)
     ).all()
     _mark_group_documents_for_sync__no_commit(
