@@ -35,6 +35,7 @@ from onyx.db.models import (
     ChatMessage,
     ChatSession,
     FileRecord,
+    HostedPage,
     User,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -821,6 +822,9 @@ def test_only_the_owner_hosts_an_html_artifact_as_a_page(
     )
     assert hosted.chat_id == chat.id
     assert response.headers["Cache-Control"] == "private, no-store"
+    db_session.expire_all()
+    opened = db_session.get(HostedPage, page_id)
+    assert opened is not None and opened.last_opened_at is not None
     assert page(other) is OnyxErrorCode.NOT_FOUND
 
     _publish(db_session, chat, "/w/report.html", "Second")

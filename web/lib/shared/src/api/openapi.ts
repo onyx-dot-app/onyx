@@ -21464,7 +21464,7 @@ export interface components {
          * NotificationType
          * @enum {string}
          */
-        NotificationType: "reindex" | "persona_shared" | "two_day_trial_ending" | "release_notes" | "assistant_files_ready" | "feature_announcement" | "system_announcement" | "connector_repeated_errors" | "connector_invalid" | "license_expiry_warning" | "scheduled_task_failed" | "scheduled_task_awaiting_approval" | "scheduled_task_pre_approved_action" | "scheduled_task_needs_sign_in" | "scheduled_task_integration_removed" | "scheduled_task_paused" | "opensearch_cluster_issue" | "skill_review_denied" | "spending_limit_alert";
+        NotificationType: "reindex" | "persona_shared" | "two_day_trial_ending" | "release_notes" | "assistant_files_ready" | "feature_announcement" | "system_announcement" | "connector_repeated_errors" | "connector_invalid" | "license_expiry_warning" | "scheduled_task_failed" | "scheduled_task_awaiting_approval" | "scheduled_task_pre_approved_action" | "scheduled_task_needs_sign_in" | "scheduled_task_integration_removed" | "scheduled_task_paused" | "opensearch_cluster_issue" | "skill_review_denied" | "spending_limit_alert" | "hosted_page_expiring";
         /** OAuth2AuthorizeResponse */
         OAuth2AuthorizeResponse: {
             /** Authorization Url */
@@ -25202,6 +25202,11 @@ export interface components {
              * @default false
              */
             hosted_pages_enabled: boolean;
+            /**
+             * Hosted Page Retention Days
+             * @default 90
+             */
+            hosted_page_retention_days: number;
             /** @default OPEN */
             plugin_publishing: components["schemas"]["PluginPublishingPolicy"];
             /** @default ALL */
@@ -28238,6 +28243,11 @@ export interface components {
              * @default false
              */
             hosted_pages_enabled: boolean;
+            /**
+             * Hosted Page Retention Days
+             * @default 90
+             */
+            hosted_page_retention_days: number;
             /** @default OPEN */
             plugin_publishing: components["schemas"]["PluginPublishingPolicy"];
             /** @default ALL */

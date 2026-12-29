@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import JSON, cast, select, update
+from sqlalchemy import JSON, cast, delete, select, update
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -125,6 +125,24 @@ def delete_notifications_by_additional_data(
         Notification.notif_type == notif_type,
         _notification_additional_data_key() == additional_data_normalized,
     ).delete(synchronize_session=False)
+
+
+def delete_notifications_by_data_value(
+    notif_type: NotificationType,
+    key: str,
+    value: str,
+    db_session: Session,
+) -> None:
+    """Delete, for every user, notifications of this type whose
+    additional_data holds ``value`` at ``key``. Does not commit."""
+    db_session.execute(
+        delete(Notification)
+        .where(
+            Notification.notif_type == notif_type,
+            Notification.additional_data[key].astext == value,
+        )
+        .execution_options(synchronize_session=False)
+    )
 
 
 def delete_notifications_by_type(

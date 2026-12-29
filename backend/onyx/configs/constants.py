@@ -426,6 +426,8 @@ class NotificationType(str, Enum):
     SKILL_REVIEW_DENIED = "skill_review_denied"
     # An ALERT_ONLY spending limit was reached, for admins and group managers.
     SPENDING_LIMIT_ALERT = "spending_limit_alert"
+    # A hosted page that nobody opens will be deleted in a week, for its owner.
+    HOSTED_PAGE_EXPIRING = "hosted_page_expiring"
 
 
 class BlobType(str, Enum):
@@ -957,6 +959,9 @@ class OnyxCeleryTask:
     # Draft credentials of connector forms that were never submitted
     CLEANUP_STALE_DRAFT_CREDENTIALS = "cleanup_stale_draft_credentials"
     CLEANUP_OLD_CAPABILITY_CHECK_RUNS = "cleanup_old_capability_check_runs"
+
+    # Hosted pages that no person opened for the retention period
+    CHECK_FOR_UNUSED_HOSTED_PAGES = "check_for_unused_hosted_pages"
 
     # Files uploaded for a connector edit that no applied plan claimed
     CHECK_FOR_STAGED_CONNECTOR_FILE_CLEANUP = "check_for_staged_connector_file_cleanup"

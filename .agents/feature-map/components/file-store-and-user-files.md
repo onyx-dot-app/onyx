@@ -236,6 +236,19 @@ the admin setting `hosted_pages_enabled` is off, which is the default
 for an artifact of another user. [[chat-frontend]] has the page's view and
 the action that hosts a file.
 
+An unused page is deleted: the page route and, for a hosted artifact, the
+state route record an open at most once a day
+(`db/hosted_page.py:record_page_open__no_commit`), and the hourly task
+`background/celery/tasks/hosted_pages/tasks.py:check_for_unused_hosted_pages`
+notifies the owner of a page that nobody opened for the retention period
+less a week (`NotificationType.HOSTED_PAGE_EXPIRING`, with a link to the
+page), then a week later stops hosting the page and deletes its artifact with
+every version (`db/chat.py:delete_chat_artifact`). An open withdraws the
+warning. The period is the setting `hosted_page_retention_days` (90 by
+default, `server/settings/store.py:load_hosted_page_retention`), and the task
+does nothing while hosted pages are off or the settings cannot be read. A
+deployment without background workers runs no retention.
+
 **Published file text and search.** Each artifact is one search document,
 `str(chat_artifact.id)`, with source `DocumentSource.CHAT_ARTIFACT`, the
 owner's current email as its only ACL entry, no projects, personas or document

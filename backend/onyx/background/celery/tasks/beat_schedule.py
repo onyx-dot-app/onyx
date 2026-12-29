@@ -220,6 +220,19 @@ beat_task_templates: list[dict] = [
         },
     },
     {
+        # Hourly: each run handles one batch, and a page is due by the day.
+        "name": "check-for-unused-hosted-pages",
+        "task": OnyxCeleryTask.CHECK_FOR_UNUSED_HOSTED_PAGES,
+        "schedule": timedelta(hours=1),
+        "options": {
+            "queue": OnyxCeleryQueues.PRIMARY,
+            "priority": OnyxCeleryPriority.LOW,
+            "expires": BEAT_EXPIRES_DEFAULT,
+            "skip_gated": False,
+            "work_gated": True,
+        },
+    },
+    {
         "name": "check-for-stale-capability-runs",
         "task": OnyxCeleryTask.CHECK_FOR_STALE_CAPABILITY_RUNS,
         "schedule": timedelta(minutes=10),
