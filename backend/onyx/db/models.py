@@ -6194,6 +6194,15 @@ class HostedPage(Base):
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # When a person last opened the page. NULL: nobody has since it was hosted.
+    last_opened_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # When its owner was warned that the unused page will be deleted. An open
+    # clears it.
+    expiry_warned_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 class Skill(Base):

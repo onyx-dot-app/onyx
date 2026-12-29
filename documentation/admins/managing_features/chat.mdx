@@ -127,7 +127,8 @@ Use the **Browser**, **Memory**, and **Hosted Pages** cards to set these options
 - The page runs in a sandboxed frame. It cannot read the user's Onyx session or cookies, and it cannot use browser storage. Its content security policy blocks requests to other sites.
 - A hosted page also runs in the Output Panel of the chat that created the file.
 - A page holds at most 5 MiB of HTML.
-- With **Hosted Pages** off, no hosted page opens, and users cannot host files. The pages open again when you turn the setting on.
+- Onyx deletes a hosted page, with its file and every version, when nobody has opened it for 90 days. The owner gets a notification a week before, and opening the page keeps it. Onyx Lite has no background workers, so it deletes no pages.
+- With **Hosted Pages** off, no hosted page opens, users cannot host files, and no page is deleted. The pages open again when you turn the setting on.
 
 ### Default chat tools
 

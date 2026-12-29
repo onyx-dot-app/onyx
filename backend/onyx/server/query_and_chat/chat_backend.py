@@ -187,6 +187,7 @@ from onyx.db.hosted_page import (
     get_own_page_file,
     host_own_chat_artifact__no_commit,
     is_hosted_page,
+    record_page_open__no_commit,
     stop_hosting_chat_artifact__no_commit,
 )
 from onyx.db.incognito import (
@@ -1534,7 +1535,12 @@ def get_hosted_page_state(
     db_session: Session = Depends(get_session),
 ) -> HostedPageState:
     _own_artifact_for_page(artifact_id, user, db_session)
-    return HostedPageState(hosted=is_hosted_page(db_session, artifact_id))
+    hosted = is_hosted_page(db_session, artifact_id)
+    if hosted:
+        # The chat's panel runs a hosted page, which is an open of the page.
+        record_page_open__no_commit(db_session, artifact_id)
+        db_session.commit()
+    return HostedPageState(hosted=hosted)
 
 
 @router.get("/pages/{artifact_id}")
@@ -1550,6 +1556,8 @@ def get_hosted_page(
         file = _own_artifact_for_page(artifact_id, user, db_session)
         if not is_hosted_page(db_session, artifact_id):
             raise OnyxError(OnyxErrorCode.NOT_FOUND, "Page not found")
+        record_page_open__no_commit(db_session, artifact_id)
+        db_session.commit()
     if file.version is None or file.chat_id is None:
         raise RuntimeError("Bug: a chat artifact has no version number or no chat")
     # A newer version can be larger than the one that was hosted.

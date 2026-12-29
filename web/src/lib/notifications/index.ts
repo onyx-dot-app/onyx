@@ -44,6 +44,7 @@ export function getNotificationIcon(
     case NotificationType.SCHEDULED_TASK_PAUSED:
     case NotificationType.OPENSEARCH_CLUSTER_ISSUE:
     case NotificationType.SPENDING_LIMIT_ALERT:
+    case NotificationType.HOSTED_PAGE_EXPIRING:
       return SvgAlertTriangle;
 
     case NotificationType.RELEASE_NOTES:
