@@ -37,6 +37,11 @@ describe("splitMarkdownTitle", () => {
     expect(splitMarkdownTitle(tildes)).toEqual({ title: null, body: tildes });
     expect(splitMarkdownTitle("## Part").title).toBeNull();
   });
+
+  it("keeps a heading with a footnote beside its note", () => {
+    const text = "# Revenue[^1]\n\n[^1]: Not audited.\n";
+    expect(splitMarkdownTitle(text)).toEqual({ title: null, body: text });
+  });
 });
 
 describe("LibraryFileContent", () => {

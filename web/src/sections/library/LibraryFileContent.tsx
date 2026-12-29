@@ -47,13 +47,18 @@ interface MarkdownTitle {
 
 /**
  * Splits off the first level-one heading, as Markdown. A heading inside a
- * code fence does not count. Empty lines stand in for what each part leaves
+ * code fence does not count, and one with a footnote stays in the body, beside
+ * its note. Empty lines stand in for what each part leaves
  * out, so the line numbers of both stay. The title keeps the link definitions
  * of the document after its line, where they render nothing.
  */
 export function splitMarkdownTitle(text: string): MarkdownTitle {
   const match = /^#[ \t]+\S.*$/m.exec(text);
-  if (!match || /```|~~~/.test(text.slice(0, match.index)))
+  if (
+    !match ||
+    /```|~~~/.test(text.slice(0, match.index)) ||
+    match[0].includes("[^")
+  )
     return { title: null, body: text };
   const definitions = text.match(LINK_DEFINITION) ?? [];
   return {

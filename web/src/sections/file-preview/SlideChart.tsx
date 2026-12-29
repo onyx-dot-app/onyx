@@ -36,8 +36,7 @@ function chartFrame(chart: ChartElement, accents: string[]): ChartFrame {
   const height = px(chart.h);
   const font = Math.max(10, Math.min(width, height) * 0.045);
   const titleH = chart.title ? font * 2 : 0;
-  const hasLegend = chart.legend && (isPie(chart) || chart.series.length > 1);
-  const legendH = hasLegend ? font * 1.8 : 0;
+  const legendH = chart.legend ? font * 1.8 : 0;
   const top = titleH + legendH + font * 1.6;
   const bottom = font * 2;
   const plotH = Math.max(1, height - top - bottom);
@@ -124,7 +123,7 @@ function pieNodes({
     );
     // A blank cell has no slice to name.
     const isBlank = (chart.series[0]?.values[index] ?? null) === null;
-    if (!isBlank && (chart.data_labels || chart.categories.length > 0)) {
+    if (!isBlank && chart.data_labels) {
       const mid = angle + sweep / 2;
       const lr = radius * (chart.chart_type === "doughnut" ? 0.78 : 0.65);
       nodes.push(
@@ -137,9 +136,7 @@ function pieNodes({
           textAnchor="middle"
           dominantBaseline="middle"
         >
-          {chart.data_labels
-            ? formatValue(value)
-            : (chart.categories[index] ?? "")}
+          {formatValue(value)}
         </text>
       );
     }

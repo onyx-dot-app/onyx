@@ -248,6 +248,37 @@ describe("SlideChart", () => {
     expect(fills("rect")).toEqual(["#222222", "#111111"]);
   });
 
+  test("a pie with no data labels has no text in its slices", () => {
+    const { container } = render(
+      <SlideChart
+        chart={chart({
+          chart_type: "pie",
+          data_labels: false,
+          categories: ["Search", "Craft"],
+          series: [{ name: "Share", values: [60, 40], color: null }],
+        })}
+        accents={["#111111", "#222222"]}
+      />
+    );
+    expect(texts(container)).toEqual([]);
+  });
+
+  test("a chart of one series shows its legend", () => {
+    const { container } = render(
+      <SlideChart
+        chart={chart({
+          chart_type: "column",
+          data_labels: false,
+          legend: true,
+          categories: ["Search"],
+          series: [{ name: "Engineers", values: [6], color: null }],
+        })}
+        accents={[]}
+      />
+    );
+    expect(texts(container)).toContain("Engineers");
+  });
+
   test("a blank cell of a pie has no label", () => {
     const { container } = render(
       <SlideChart

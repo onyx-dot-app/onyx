@@ -168,6 +168,27 @@ const nextConfig = {
         destination: "/app/:path*",
         permanent: true,
       },
+      // Removed Library views; tabs and the rail can still hold these paths.
+      {
+        source: "/app/library/all",
+        destination: "/app/library",
+        permanent: false,
+      },
+      {
+        source: "/app/library/recent",
+        destination: "/app/library",
+        permanent: false,
+      },
+      {
+        source: "/app/library/trash",
+        destination: "/app/library",
+        permanent: false,
+      },
+      {
+        source: "/app/library/shared",
+        destination: "/app/library",
+        permanent: false,
+      },
       {
         source: "/app/settings/general",
         destination: "/app/settings/account",
