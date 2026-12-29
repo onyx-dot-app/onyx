@@ -228,6 +228,13 @@ def _install(patches: dict[str, _ModulePatch]) -> None:
         sys.meta_path.insert(0, _PatchOnImport(pending))
 
 
+def process_env_for_mock(mock_url: str) -> dict[str, str]:
+    """The environment that sends the Google calls of a new Python process
+    to the mock: ``MOCK_GDRIVE_URL``, and ``PYTHONPATH`` with the directory
+    of sitecustomize.py to put in front of the process's own path."""
+    return {"MOCK_GDRIVE_URL": mock_url, "PYTHONPATH": str(MOCK_SERVER_DIR)}
+
+
 def route_new_processes_through_switch(switch_path: str) -> None:
     """Every Python process that this process starts from now on sends its
     Google calls to the mock while ``mock_switch_on`` holds the switch, and
