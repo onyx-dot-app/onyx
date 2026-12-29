@@ -1474,14 +1474,17 @@ redis:
     redisSecret:
       secretName: onyx-redis
       secretKey: redis_password
-  # Redis configuration
+  # Redis configuration. A change here applies at the next restart of the Redis pod.
   externalConfig:
     enabled: true
+    # Keep the memory limit of redisStandalone at least 25% above maxmemory. Do not
+    # use an allkeys-* policy: queued tasks and saved sandbox sessions have no TTL,
+    # and Redis would delete them without an error when it is full.
     data: |
       appendonly no
       save ""
       maxmemory 400mb
-      maxmemory-policy allkeys-lru
+      maxmemory-policy volatile-lru
       timeout 0
       tcp-keepalive 300
   storageSpec:

@@ -339,7 +339,7 @@ The agent runs the VMs; the api_server makes sure that each sandbox has at most 
 | Dead node | Dead node (registration expired, or no report within `SANDBOX_FC_NODE_REPORT_TIMEOUT_SECONDS`): records stay; wake starts the next attempt on a live node, and the old VM is an orphan if it reports again. |
 
 Keys without a TTL need a Redis eviction policy that never evicts them (`volatile-*` or `noeviction`), or the
-Postgres cache backend. The chart's bundled Redis uses `allkeys-lru`.
+Postgres cache backend. The chart's bundled Redis uses `volatile-lru`.
 
 ### Node requirements
 
