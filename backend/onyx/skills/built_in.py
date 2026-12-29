@@ -34,7 +34,6 @@ from onyx.skills.naming import built_in_agent_address
 from onyx.tools.constants import (
     AGENT_DEFINITION_TOOL_NAMES,
     SEARCH_PLUGINS_TOOL_NAME,
-    SHOW_WIDGET_TOOL_NAME,
 )
 
 # On-disk root for built-in skill content (one ``<skill_id>/`` dir each). Pushed
@@ -291,9 +290,6 @@ _REGISTRY: Final = BuiltInSkillRegistry(
                 "Hosted Pages is turned off. An admin can turn it on at "
                 "/admin/chat-preferences."
             ),
-            # The skill sends the agent to the visuals guide for the design
-            # system, and that guide comes with show_widget.
-            requires_tool=SHOW_WIDGET_TOOL_NAME,
         ),
     )
 )

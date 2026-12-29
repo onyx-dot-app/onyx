@@ -25,7 +25,7 @@
   <header class="page-head">
     <div>
       <h1 class="page-title">Pipeline review</h1>
-      <div class="label">Open deals as of Nov 28, 2026, in USD thousands. Illustrative values.</div>
+      <div class="label">Open deals as of <span id="as-of"></span>. Illustrative values.</div>
     </div>
     <label class="field">
       <span class="label">Region</span>
@@ -48,13 +48,13 @@
   <section class="columns">
     <div class="card">
       <h3>Pipeline by stage</h3>
-      <div class="label">Open deals</div>
-      <div class="chart"><canvas id="by-stage" role="img" aria-label="Bar chart of open pipeline by stage"></canvas></div>
+      <div class="label">Open deals, USD thousands</div>
+      <div class="chart"><canvas id="by-stage" role="img" aria-label="Open pipeline by stage"></canvas></div>
     </div>
     <div class="card">
       <h3>New pipeline by week</h3>
-      <div class="label">Last 8 weeks</div>
-      <div class="chart"><canvas id="by-week" role="img" aria-label="Line chart of new pipeline by week"></canvas></div>
+      <div class="label">Last 8 weeks, USD thousands</div>
+      <div class="chart"><canvas id="by-week" role="img" aria-label="New pipeline by week"></canvas></div>
     </div>
   </section>
 
@@ -71,6 +71,7 @@
 
 <script type="application/json" id="data">
 {
+  "asOf": "2026-11-28",
   "stages": ["Discovery", "Qualified", "Proposal", "Negotiation"],
   "weeks": ["Oct 6", "Oct 13", "Oct 20", "Oct 27", "Nov 3", "Nov 10", "Nov 17", "Nov 24"],
   "newByWeek": {
@@ -97,10 +98,13 @@
 <script>
   const data = JSON.parse(document.getElementById("data").textContent);
   const regions = Object.keys(data.newByWeek);
-  const usd = (thousands) => "$" + Math.round(thousands).toLocaleString() + "k";
+  const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+  const usd = (thousands) => dollars.format(thousands) + "k";
   const sum = (values) => values.reduce((total, value) => total + value, 0);
   const STAGE_TONE = { Discovery: "tone-1", Qualified: "tone-2", Proposal: "tone-6", Negotiation: "tone-3" };
   const moneyAxis = { y: { ticks: { callback: (value) => usd(value) } } };
+
+  document.getElementById("as-of").textContent = new Date(data.asOf + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
   onyx.applyChartTheme(Chart);
   const byStage = new Chart(document.getElementById("by-stage"), {
@@ -144,14 +148,24 @@
     delta.className = "delta " + (change >= 0 ? "good" : "bad");
     delta.textContent = (change >= 0 ? "+" : "") + change.toFixed(1) + "% against Q3";
 
-    byStage.data.datasets[0].data = data.stages.map((stage) =>
+    const byStageValues = data.stages.map((stage) =>
       sum(deals.filter((deal) => deal.stage === stage).map((deal) => deal.amount))
     );
+    byStage.data.datasets[0].data = byStageValues;
     byStage.update();
-    byWeek.data.datasets[0].data = data.weeks.map((week, index) =>
+    byStage.canvas.setAttribute(
+      "aria-label",
+      "Open pipeline by stage: " + data.stages.map((stage, index) => stage + " " + usd(byStageValues[index])).join(", ")
+    );
+    const byWeekValues = data.weeks.map((week, index) =>
       sum(shown.map((name) => data.newByWeek[name][index]))
     );
+    byWeek.data.datasets[0].data = byWeekValues;
     byWeek.update();
+    byWeek.canvas.setAttribute(
+      "aria-label",
+      "New pipeline by week: " + usd(byWeekValues[0]) + " in the week of " + data.weeks[0] + ", " + usd(byWeekValues.at(-1)) + " in the week of " + data.weeks.at(-1)
+    );
 
     document.getElementById("deals").replaceChildren(
       ...deals.map((deal) => {

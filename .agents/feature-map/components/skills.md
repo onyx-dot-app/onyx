@@ -84,9 +84,9 @@
   to what it listed or the file it read. A failed call opens to nothing.
 - **Built-in skills** are on for every user while their availability gate is
   on (Deep research needs Deep Research in Chat Preferences, and `hosted-page`
-  needs Hosted Pages there and the `show_widget` tool, whose guide it sends
-  the agent to; its checker `skills/builtin/hosted-page/scripts/check_page.js`
-  must accept what the page frame runs, which
+  needs Hosted Pages there; its checker
+  `skills/builtin/hosted-page/scripts/check_page.js` must accept the library
+  addresses that the page frame loads, which
   `web/lib/shared/tests/widgets/hostedPageChecker.test.ts` holds it to). A custom skill written for an app is an
   ordinary custom skill: it loads before the user connects the app.
 - **Authoring.** A user writes a skill in the browser editor, or uploads a

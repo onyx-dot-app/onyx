@@ -70,6 +70,8 @@ describe("the hosted-page skill's checker", () => {
     const { status, output } = checkPage(`
       <link rel="stylesheet" href="https://cdn.example.com/app.css">
       <img src="https://example.com/logo.png">
+      <iframe src="data:text/html,hello"></iframe>
+      <form action="/save"><button>Save</button></form>
       <script type="application/json">{"a": 1,}</script>
       <script src="/widget-libs/chart.js"></script>
       <script>
@@ -79,18 +81,30 @@ describe("the hosted-page skill's checker", () => {
         onyx.applyChartTheme(Chart);
         location.href = "https://example.com";
         sendPrompt("more");
+        const glob = "src/*.js"; import("./more.js");
+        document.getElementById("missing").textContent = "";
+        window.open("https://example.com");
+        document.body.addEventListener("submit", () => {});
       </script>
+      <script src="/widget-libs/d3.js">const unused = 1;</script>
       <script>const broken = ;</script>`);
     expect(status).toBe(1);
     for (const problem of [
       "the linked file https://cdn.example.com/app.css does not load",
       "<img> cannot load https://example.com/logo.png",
+      "<iframe> cannot load data:text/html,hello",
+      "line 5: a form does not submit in a hosted page",
+      "line 18: a form does not submit in a hosted page",
+      "window.open opens nothing",
       "the JSON data does not parse",
       "fetch does not work in a hosted page",
       "Browser storage throws in a hosted page",
       "call onyx.applyChartTheme(Chart) once before the first chart",
       "A page that navigates stops",
       "sendPrompt does nothing in a hosted page",
+      "import does not load another",
+      'no element has the id "missing"',
+      "the code inside a script that has src does not run",
       "the script has a syntax error",
     ])
       expect(output).toContain(problem);
@@ -102,18 +116,32 @@ describe("the hosted-page skill's checker", () => {
         #feed { margin: 0; }
         .deal-table { width: 100%; }
         .page table { color: #ff0000; }
-        .mine { color: light-dark(#111111, #eeeeee); }
+        .mine { color: light-dark(rgb(1 2 3), rgb(4 5 6)); white-space: nowrap; }
+        .page a { background: white; }
       </style>
+      <link rel="stylesheet" href="/widget-libs/tabler-icons.css">
+      <form><img src="data:image/png;base64,AAAA" alt=""></form>
+      <p id="note"></p>
+      <script src="/widget-libs/chart.js"></script>
       <script>
         // no fetch here, and no alert (all data is inline)
-        const note = "Press OK to confirm (optional)";
+        const importance = "Press OK to confirm (optional)";
+        const markup = \`<p>Please confirm (once)
+          and prompt (twice)</p>\`;
+        const office = {};
+        office.location = "Berlin";
+        location.hash = "#notes";
+        window.onyx?.applyChartTheme?.(Chart);
+        new Chart(document.getElementById("note"), {});
+        document.getElementById("note").textContent = importance;
       </script>`);
     expect(status).toBe(0);
     expect(output).toContain(
       'the rule for ".page table" changes the Onyx look'
     );
     expect(output).toContain("the fixed color #ff0000 in a style rule");
-    expect(output.match(/^warning:/gm)).toHaveLength(2);
+    expect(output).toContain("the fixed color white in a style rule");
+    expect(output.match(/^warning:/gm)).toHaveLength(3);
     expect(output).not.toContain("error:");
   });
 });

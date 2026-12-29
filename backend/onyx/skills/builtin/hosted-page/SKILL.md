@@ -13,12 +13,12 @@ A hosted page runs in the same sandboxed frame as a `show_widget` visual, with t
 
 ## Steps
 
-1. **Read the design guide.** This chat has one visuals guide tool, named `read_me` or `read_widget_guide`. Call it with the `modules` that the page uses: `chart` for charts, stat tiles and dashboards, `interactive` for filters, calculators and other controls, `data_viz` for custom data visuals with D3. Add `mockup` only for a page that imitates an application screen. The whole guide applies to a page, except the rows of [A page is not a visual](#a-page-is-not-a-visual).
+1. **Read the design guide.** Call the visuals guide tool, which is named `read_me` or `read_widget_guide`, with the `modules` that the page uses: `chart` for charts, stat tiles and dashboards, `interactive` for filters, calculators and other controls, `data_viz` for custom data visuals with D3. Add `mockup` only for a page that imitates an application screen. The whole guide applies to a page, except the rows of [A page is not a visual](#a-page-is-not-a-visual). In a chat that has no such tool, keep to the classes and patterns of `template.html`.
 2. **Get the content.** For real data, read the files, run the searches and call the tools first, then put the values in the page: a hosted page cannot load anything when it runs. For made-up data, write one data block and derive every number, chart and table from it, so they agree under every filter. A tool with no data, such as a calculator, skips this step.
 3. **Write the file.** Copy `${CLAUDE_SKILL_DIR}/template.html` to `<name>.html` in the working directory and change it. The name is lowercase with hyphens, such as `pipeline-review.html`.
 4. **Check it.** Run `node ${CLAUDE_SKILL_DIR}/scripts/check_page.js <name>.html`. Fix every error. Fix every warning too, unless it is a false alarm. The checker reads the file and does not run it, so read your script once more for a crash on empty or missing data.
 5. **Publish the file** with your publish tool (`artifact` or `library_create_library_file`), with a `title` in sentence case, such as "Pipeline review". The title is the page's name in Onyx.
-6. **Tell the user**, in two or three sentences: what the page shows, that they select **Open as page** on the file to run it (first version only), and the limit that matters for this page: a data page is a snapshot that you can refresh on request, and a tool does not save entries. Do not paste the page's code into the reply.
+6. **Tell the user**, in two or three sentences: what the page shows, that they select **Open as page** on the file to run it (first version only), and the limits that matter for this page: a data page is a snapshot that you can refresh on request, made-up values are illustrative, and a tool does not save entries. Do not paste the page's code into the reply.
 
 To change a page, edit the same file and publish the same path again. That adds a version, and the user's link shows it after a reload. A new file name makes a new page with a new link, so keep the name.
 
@@ -32,9 +32,9 @@ When the request leaves out something that the page must show, such as a currenc
 | Document | Onyx supplies all of it | Onyx still supplies the head: the charset, the viewport, the fonts and the theme. From your `<head>`, only `<style>` and `<script>` elements have an effect |
 | Text | The reply explains the visual, which holds no prose | The page explains itself: a title, a line with its scope and date, section headings, and short notes where a reader needs them |
 | Title | A snake_case ID | A sentence case title on publish, and a lowercase file name with hyphens |
-| Width | The chat column, 340 to 760px | The window, from a 360px phone to a wide desktop |
+| Width | The chat column, 340 to 760px | The window, from a 360px phone to a wide desktop. The guide's advice for a narrow column, and its expanded view, do not apply |
 | Height | At most 1600px | Any height. The page scrolls |
-| Streaming | Draws in as you write it | Loads complete. A script may fill in values and build table rows. Labels, headings and controls stay in the markup |
+| Streaming | Draws in as you write it | Loads complete, so a script may fill in values and build table rows, in place of the guide's rule that every row and value is in the markup. Labels, headings and controls stay in the markup. A script changes a label's text only when a control changes what its value means |
 | `sendPrompt` | Sends a message to the chat | Does nothing. A page cannot talk to the chat. Leave out every `sendPrompt` call and "ask the chat" button that the guide's examples show, and the message length rules |
 | Theme switch | Updates in place | The page loads again in the new theme, so it needs no `onyx.onThemeChange` |
 | Data | Shown once, in the answer | A snapshot that people open later. See [Data that ages](#data-that-ages) |
@@ -46,16 +46,16 @@ Everything else is the same: the helper classes (`card`, `grid`, `tile`, `stat`,
 The frame blocks these. The checker finds the ones it can see in the text.
 
 - **No network.** `fetch`, `XMLHttpRequest`, `WebSocket` and `EventSource` fail. Put all data in the file, as JSON in a `<script type="application/json">` element.
-- **No external files.** Stylesheets, fonts, images, scripts and frames from other addresses do not load. Use the Onyx classes in place of Tailwind or Bootstrap, the Tabler icons in place of other icon sets, and inline SVG or `data:` URLs for images. The only scripts that load are `/widget-libs/chart.js`, `/widget-libs/chartjs-adapter-date-fns.js` and `/widget-libs/d3.js`, with the exact tags that the guide gives.
-- **Nothing is saved.** `localStorage`, `sessionStorage`, `indexedDB` and cookies throw an error, and the page has no address of its own, so `location.hash` and `history` do not keep state either. State lives in script variables and starts over on a reload and on a theme switch. A page that takes the user's entries says so near the fields: "Your entries are not saved."
-- **No dialogs or navigation.** `alert`, `confirm` and `prompt` show nothing. A page that navigates (`location.href = …`, `location.reload()`, `window.open`) stops, and the user must reload it. A form that submits does nothing. Show messages in the page, and handle a form in a `submit` handler that calls `preventDefault()`.
+- **No external files.** Stylesheets, fonts, images and scripts from other addresses do not load, and an `<iframe>` cannot load an address. Use the Onyx classes in place of Tailwind or Bootstrap, the Tabler icons in place of other icon sets, and inline SVG or `data:` URLs for images. Onyx serves three libraries for a page: `/widget-libs/chart.js`, `/widget-libs/chartjs-adapter-date-fns.js` and `/widget-libs/d3.js`. Load them with the exact tags that the guide gives.
+- **Nothing is saved.** `localStorage`, `sessionStorage`, `indexedDB` and cookies throw an error, and the page has no address of its own, so `location.hash` and `history` do not keep state either. State lives in script variables and starts over on a reload and on a theme switch. A page that takes typed entries, such as amounts or names, says so near the fields: "Your entries are not saved." A filter or a slider needs no such line.
+- **No dialogs, navigation or forms.** `alert`, `confirm` and `prompt` show nothing, and `window.open` opens nothing. A page that navigates (`location.href = …`, `location.reload()`) stops, and the user must reload it. A form does not submit, and its `submit` event never fires. Show messages in the page, and run each action from a click handler on a `<button type="button">`, as the guide says.
 - **Links ask first.** A link to a web address opens after the user confirms it.
 - **One file.** No second page, no imports.
 
 ## Data that ages
 
-- The header line gives the date of the data: "Open deals as of Nov 28, 2026".
-- Compute ages and "days open" from that date, which you keep in the data block, and not from `new Date()`. The counts stay as they were on that date, so the ages must too.
+- The header line gives the date of the data: "Open deals as of Nov 28, 2026". Keep that date in the data block, as the template does. Made-up data gets a date too.
+- Compute ages and "days open" from that date, and not from `new Date()`. The counts stay as they were on that date, so the ages must too.
 - When the values are estimates or made up, the header line says so: "Illustrative values".
 - A page does not refresh by itself. To refresh it, the user asks you, and you publish a new version of the same file.
 
@@ -63,16 +63,16 @@ The frame blocks these. The checker finds the ones it can see in the text.
 
 `template.html` is a complete dashboard that follows these rules. Start from it.
 
-- **Container.** One `<main class="page">` with `max-width: 1080px`, centered, with 24px padding. A table-heavy page may go to 1280px.
-- **Header.** An `h1` with the page's subject, and a `label` line under it with the scope, the unit and the date of the data.
-- **A dashboard or report.** Page-wide filters sit at the end of the header row. Then key numbers as a `grid` of `tile`, then charts, then tables. Each chart and each table sits in a `card` with an `h3` and a `label` line.
-- **A tool** (a calculator, a converter, a planner). The controls come first, in their own section under the header and without a card around the page, and the results sit right under them, as the `interactive` module says. Each field has its label above it and room for an error line under it.
-- **Columns.** Put two charts side by side with `grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr))` and a 12px gap, so they stack on a phone. A chart beside a long table stretches, so stack those.
+- **Container.** One `<main class="page">` with `max-width: 1080px`, centered, with 24px padding and 32px at the bottom. A table-heavy page may go to 1280px.
+- **Header.** An `h1` with the page's subject, and a `label` line under it with the scope and the date of the data.
+- **A dashboard or report.** Page-wide filters sit at the end of the header row. A control that changes the numbers, such as a what-if slider, gets its own `card` under the header. Then key numbers as a `grid` of `tile`, then charts, then tables. Each chart and each table sits in a `card` with an `h3` and a `label` line.
+- **A tool** (a calculator, a converter, a planner). The controls come first, in their own section under the header and without a card around the page, and the results sit right under them, as the `interactive` module says. Each field has a visible label, above it or at its start, and room for an error line under it.
+- **Columns.** Put two charts side by side with `grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr))` and a 12px gap, so they stack on a phone. This is the guide's column rule with `min()` added, so that a column is never wider than a phone. A chart beside a long table stretches, so stack those.
 - **Narrow screens.** You cannot preview the page, so rely on rules that wrap. Give a table at most four columns at 360px: hide the others under 560px with a media query, as the template does.
 - **Background.** Leave `html` and `body` alone. Onyx supplies the background, the font and the text color.
 - **Your CSS.** A rule styles your own class names: `.page-title`, `.deal-table`. A rule that ends in a base element or an Onyx class, such as `table`, `.page table` or `.card`, changes the Onyx look of that element, so give the element a class of your own. Spacing follows the guide's scale: 4, 8, 12, 16, 24 and 32px.
-- **Units.** State the unit once where it covers a whole chart or column: in the header line, a `label` line, an axis or a column heading. A currency amount keeps its symbol.
-- **Controls.** Every filter and field has a visible label, and the first view already shows a result. One `render()` function updates every number, chart and table from the state, and controls call it on `input`.
+- **Units.** Each chart's `label` line states its unit, as the guide says, because the chart's table view shows plain numbers. A table column states its unit in its heading or in each value. A currency amount keeps its symbol.
+- **Controls.** Every filter and field has a visible label, and the first view already shows a result. One `render()` function updates every number, chart and table from the state, and each chart's `aria-label` with its key values. Controls call it on `input`. A slider or a text field is at most 560px wide, also on a wide page.
 - **Invalid and empty states.** For invalid input, show the message by the field, keep the last valid result and dim it. A filter that matches nothing hides the table and shows a sentence.
 - **No comments** in the code, as in a visual.
 
