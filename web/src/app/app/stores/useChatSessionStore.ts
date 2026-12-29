@@ -355,13 +355,22 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     sessionId: string,
     initialData?: Partial<ChatSessionData>
   ) => {
+    const newSession = createInitialSessionData(sessionId, initialData);
     set((state) => {
-      const newSession = createInitialSessionData(sessionId, initialData);
       const newSessions = new Map(state.sessions);
       newSessions.set(sessionId, newSession);
 
       return { sessions: newSessions };
     });
+    // The new-chat page's panel is not stored, so the chat that takes it
+    // stores it. An incognito chat stores nothing.
+    const taken = initialData?.rightPanel;
+    if (
+      newSession.incognito === false &&
+      taken !== undefined &&
+      taken !== INITIAL_RIGHT_PANEL
+    )
+      saveRightPanel(sessionId, newSession);
   },
 
   applyLoadedSession: (

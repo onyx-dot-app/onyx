@@ -273,6 +273,24 @@ describe("the right panel of the new-chat page", () => {
     expect(panel("chat-new")?.activeId).toBe(opened.activeId);
   });
 
+  test.each([
+    ["a chat stores the panel it takes, for a reload", false],
+    ["an incognito chat never stores the panel it takes", true],
+  ])("%s", (_, incognito) => {
+    const store = useChatSessionStore.getState();
+    store.updateCurrentRightPanel(openCardFileAction(FILE_A, []));
+    store.updateCurrentRightPanel({ type: "closePanel" });
+    const taken = store.takeNewChatRightPanel();
+    expect(taken.tabs).not.toHaveLength(0);
+    store.createSession("chat-new", { incognito, rightPanel: taken });
+    expect(window.sessionStorage).toHaveLength(incognito ? 0 : 1);
+
+    reload();
+    openChat("chat-new");
+    expect(panel("chat-new")?.mode).toBe("closed");
+    expect(panel("chat-new")?.tabs).toEqual(incognito ? [] : taken.tabs);
+  });
+
   test("a chat's panel change leaves the new-chat panel closed", () => {
     openChat("chat-a");
     useChatSessionStore
