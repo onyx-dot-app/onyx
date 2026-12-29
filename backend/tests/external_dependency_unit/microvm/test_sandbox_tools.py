@@ -2408,7 +2408,7 @@ def test_published_files_stream_replay_belong_to_the_message_and_outlive_the_cha
             tool_step(
                 LibraryCreateLibraryFileTool.NAME,
                 "again",
-                {"file": report, "title": "Report"},
+                {"file": report},
             ),
             Delta(content="Done."),
         ]
@@ -2441,9 +2441,7 @@ def test_published_files_stream_replay_belong_to_the_message_and_outlive_the_cha
         ),
         ends[0],
         packets.SectionEnd(),
-        packets.PublishFilesStart(
-            files=[PublishFileArgument(path=report, title="Report")]
-        ),
+        packets.PublishFilesStart(files=[PublishFileArgument(path=report)]),
         ends[1],
         packets.SectionEnd(),
     ]
@@ -2988,7 +2986,7 @@ def test_a_publish_that_fails_on_one_file_publishes_none(
 
 
 @pytest.mark.usefixtures("node", "initialize_file_store")
-def test_a_publish_sends_no_indexing_task_until_the_save(
+def test_a_publish_sends_the_indexing_tasks_of_its_files(
     monkeypatch: pytest.MonkeyPatch,
     db_session: Session,
     sandbox: FirecrackerHarnessSandbox,
@@ -3010,11 +3008,7 @@ def test_a_publish_sends_no_indexing_task_until_the_save(
     assert isinstance(result.details, PublishedFiles)
     artifact_ids = [file.artifact_id for file in result.details.files]
     try:
-        # Chat files have nothing to index.
-        assert send_task.mock_calls == []
-        for artifact_id in artifact_ids:
-            assert artifact_id is not None
-            save_chat_file_to_library(db_session, user, artifact_id, None)
+        # A publish puts its files in the Library, which search covers.
         assert send_task.mock_calls == [
             call(
                 OnyxCeleryTask.PROCESS_SINGLE_CHAT_ARTIFACT,
@@ -3104,14 +3098,14 @@ def test_a_paged_chat_load_lists_the_latest_version_of_each_artifact(
     db_session: Session, sandbox: FirecrackerHarnessSandbox, chat: SandboxChat
 ) -> None:
     """A first answer publishes a report and a chart. A later answer's code
-    mode program publishes the report's path again. A load of only the latest
+    mode program replaces the report. A load of only the latest
     message lists the report's second version and the chart, by first
     publish, each with its path and title."""
     try:
         ref = chat.ref(db_session)
         sandbox.write_file(ref, "report.md", b"# Draft\n")
         sandbox.write_file(ref, "chart.svg", b"<svg/>")
-        chat.send(
+        first_parts = chat.send(
             ChatLLM(
                 [
                     tool_step(
@@ -3123,6 +3117,12 @@ def test_a_paged_chat_load_lists_the_latest_version_of_each_artifact(
                 ]
             )
         )
+        [first_end] = [
+            obj
+            for obj in _sandbox_packets(first_parts)
+            if isinstance(obj, packets.PublishFilesEnd)
+        ]
+        report_id = first_end.files[0].artifact_id
         sandbox.write_file(ref, "report.md", b"# Final report\n")
         parts = chat.send(
             ChatLLM(
@@ -3130,7 +3130,8 @@ def test_a_paged_chat_load_lists_the_latest_version_of_each_artifact(
                     code_step(
                         OPENAI_CODE_MODE,
                         "code",
-                        "print(await tools.library__create_library_file(file='report.md'))\n",
+                        "print(await tools.library__replace_library_file("
+                        f"library_file_id='{report_id}', file='report.md'))\n",
                     ),
                     Delta(content="Done."),
                 ]
@@ -3195,13 +3196,28 @@ def test_a_paged_chat_load_lists_the_latest_version_of_each_artifact(
 def test_a_program_publishes_files_that_belong_to_the_message(
     db_session: Session, sandbox: FirecrackerHarnessSandbox, chat: SandboxChat
 ) -> None:
-    sandbox.write_file(chat.ref(db_session), "report.md", b"# Report\n")
+    ref = chat.ref(db_session)
+    sandbox.write_file(ref, "report.md", b"# Report\n")
+    publish = ChatLLM(
+        [
+            tool_step(
+                LibraryCreateLibraryFileTool.NAME, "publish", {"file": "report.md"}
+            ),
+            Delta(content="Done."),
+        ]
+    )
+    chat.send(publish)
+    [made] = ArtifactPublished.model_validate_json(
+        last_tool_text(publish, "publish")
+    ).files
+    sandbox.write_file(ref, "report.md", b"# Final report\n")
     llm = ChatLLM(
         [
             code_step(
                 OPENAI_CODE_MODE,
                 "code",
-                "print(await tools.library__create_library_file(file='report.md'))\n",
+                "print(await tools.library__replace_library_file("
+                f"library_file_id='{made.library_file_id}', file='report.md'))\n",
             ),
             Delta(content="Done."),
         ]
@@ -3213,7 +3229,17 @@ def test_a_program_publishes_files_that_belong_to_the_message(
     [call] = cell.calls
     assert isinstance(call.details, PublishedFiles)
     [file] = call.details.files
-    assert _answer_file_ids(db_session, chat.chat_session_id) == [file.file_id]
+    assert (file.artifact_id, file.version) == (made.library_file_id, 2)
+    last_answer = db_session.scalars(
+        select(ChatMessage)
+        .where(
+            ChatMessage.chat_session_id == chat.chat_session_id,
+            ChatMessage.message_type == MessageType.ASSISTANT,
+        )
+        .order_by(ChatMessage.id.desc())
+    ).first()
+    assert last_answer is not None
+    assert [f["id"] for f in last_answer.files or []] == [file.file_id]
     delete_chat_session_by_id(chat.chat_session_id, hard_delete=True, user=chat.user)
 
 

@@ -460,7 +460,8 @@ def test_shorter_question_recovers_after_oversized_input(
     session.description = "Oversized input"
     db_session.commit()
     oversized = "Oversized input. " * 10000
-    model = ScriptedLLM([Delta(content="Hello")], max_input_tokens=8000)
+    # Holds the instructions and every tool, and not the oversized question.
+    model = ScriptedLLM([Delta(content="Hello")], max_input_tokens=16000)
     try:
         with (
             patch("onyx.chat.process_message.get_llm_for_persona", return_value=model),

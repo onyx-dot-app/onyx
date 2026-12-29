@@ -1476,7 +1476,6 @@ def test_a_program_finds_the_artifact_tools_with_tool_search(
     assert f"\n- library: {LibraryListTool.code_mode_namespace_description}" in system
     # Not listed; another listed function's docstring may name it.
     assert "async def library__prepare_materialize(" not in description
-    assert "async def library__create_library_file(" in description
     text = last_tool_text(llm, "code")
     assert "'library__prepare_materialize'" in text
     path = _landed(file_id, "report.csv")
@@ -1485,12 +1484,12 @@ def test_a_program_finds_the_artifact_tools_with_tool_search(
 
 
 @pytest.mark.usefixtures("sandbox", "node")
-def test_the_publish_tool_is_listed_so_tool_search_leaves_it_out(
+def test_the_publish_tool_is_a_direct_tool_so_programs_do_not_have_it(
     db_session: Session, user: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """library_create_library_file is IMMEDIATE: a model that did not search
-    said that a file was in the Library. tool_search finds only the deferred
-    functions, so it offers the other Library functions instead."""
+    """library_create_library_file is DIRECT: a model with publish only in
+    programs did not find it. tool_search finds only the deferred functions,
+    so it offers the other Library functions instead."""
     chat = _sandbox_chat(db_session, user, monkeypatch, "Today")
     llm = ChatLLM(
         [
@@ -1505,12 +1504,15 @@ def test_the_publish_tool_is_listed_so_tool_search_leaves_it_out(
     )
     chat.send(llm, code_mode=True)
 
-    [description] = [
-        tool["function"]["description"]
+    offered = {
+        tool["function"]["name"]: tool["function"]["description"]
         for tool in llm.requests[0]["tools"]
-        if tool["function"]["name"] == OPENAI_CODE_MODE.run_name
-    ]
-    assert "async def library__create_library_file(" in description
+    }
+    assert LibraryCreateLibraryFileTool.NAME in offered
+    assert (
+        "async def library__create_library_file("
+        not in (offered[OPENAI_CODE_MODE.run_name])
+    )
     text = last_tool_text(llm, "code")
     assert "'library__create_library_file'" not in text
     assert "'library__replace_library_file'" in text

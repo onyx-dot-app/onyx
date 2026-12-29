@@ -913,7 +913,8 @@ def test_stop_during_wait_stops_the_cell(
     )
     assert "Tool calls:" not in last_tool_text(follow_up, "start")
     ended = last_tool_text(follow_up, "wait")
-    assert f"Tool calls:\n[0] {namespace}__hello: ok\n" in ended
+    # Every call ended, so no line asks the model to check one.
+    assert ended.endswith(f"Tool calls:\n[0] {namespace}__hello: ok")
 
 
 def test_an_unobserved_commit_after_a_later_one_keeps_the_live_store(
