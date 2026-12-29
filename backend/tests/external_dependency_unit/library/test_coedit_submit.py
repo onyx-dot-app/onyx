@@ -764,8 +764,14 @@ def test_the_named_version_is_the_base_when_the_path_has_no_checkout_of_the_file
         assert (after.base_source, after.base_version) == ("checkout", 3)
 
 
+@pytest.mark.parametrize("content", [_V1, _V1 + b"more\n"], ids=["same", "changed"])
+@pytest.mark.parametrize("force", [False, True])
 def test_a_submit_is_refused_while_a_copy_of_a_different_file_is_in_flight(
-    db_session: Session, make_test_user: MakeTestUser, file: CoeditFile
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    file: CoeditFile,
+    content: bytes,
+    force: bool,
 ) -> None:
     with coedit_file(db_session, make_test_user("library_submit_other")) as other:
         mark_copy_in_flight(
@@ -780,7 +786,15 @@ def test_a_submit_is_refused_while_a_copy_of_a_different_file_is_in_flight(
         marked = _checkout(db_session, file)
 
         with pytest.raises(SubmitRefused) as refused:
-            submit(_request(file, _V1 + b"more\n", vm_path=_COPY, base_version=1))
+            submit(
+                _request(
+                    file,
+                    content,
+                    vm_path=_COPY,
+                    base_version=None if force else 1,
+                    force=force,
+                )
+            )
 
         assert refused.value.code == SubmitRefusal.COPY_NOT_CONFIRMED
         assert _written(db_session, file) == before
