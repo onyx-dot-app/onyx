@@ -54,6 +54,12 @@ def list_page_requests(
     )
 
 
+def get_page_request(
+    db_session: Session, artifact_id: UUID, version: int, name: str
+) -> HostedPageRequest | None:
+    return db_session.get(HostedPageRequest, (artifact_id, version, name))
+
+
 def replace_page_requests__no_commit(
     db_session: Session,
     artifact_id: UUID,

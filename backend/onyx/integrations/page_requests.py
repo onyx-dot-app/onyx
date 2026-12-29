@@ -5,16 +5,26 @@ published the list."""
 
 import hashlib
 import json
+import time
 from collections.abc import Sequence
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, InstanceOf, JsonValue
 from sqlalchemy.orm import Session
 
+from onyx.agents.tools import ToolOutcome
+from onyx.cache.factory import get_cache_backend
+from onyx.cache.interface import CacheBackend
 from onyx.db.chat import get_chat_artifact_file
-from onyx.db.enums import IntegrationActionPolicyValue, IntegrationAuthMode
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.enums import (
+    IntegrationActionPolicyValue,
+    IntegrationAuthMode,
+    IntegrationKind,
+)
 from onyx.db.hosted_page import (
     is_hosted_page,
     lock_hosted_page__no_commit,
@@ -25,6 +35,7 @@ from onyx.db.hosted_page_request import (
     NewPageRequest,
     PageRequestPins,
     get_page_owner_id,
+    get_page_request,
     list_page_requests,
     replace_page_requests__no_commit,
 )
@@ -39,6 +50,7 @@ from onyx.db.models import HostedPageRequest, IntegrationAction, User
 from onyx.db.users import fetch_user_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations.action_call import build_action_tool, run_action_tool
 from onyx.integrations.call_credentials import resolve_call_credentials
 from onyx.integrations.connections import ConnectionProblem
 from onyx.integrations.models import (
@@ -49,11 +61,41 @@ from onyx.integrations.models import (
     PolicyRows,
 )
 from onyx.integrations.policy import resolve_action_policies
+from onyx.llm.cancellation import AgentCancelled, CancellationSignal
+from onyx.llm.models import ToolResult
+from onyx.tools.interface import Tool
+from onyx.tools.models import (
+    CustomToolCallSummary,
+    CustomToolUserFileSnapshot,
+    ToolCallLimits,
+)
+from onyx.tools.tool_implementations.mcp.results import own_output
 from onyx.tools.tool_implementations.sandbox.models import PublishedFileView
+from onyx.utils.logger import setup_logger
 from onyx.utils.postgres_sanitization import sanitize_json_like
+from onyx.utils.threadpool_concurrency import call_later
+
+logger = setup_logger()
 
 PAGE_REQUESTS_MAX = 20
 PAGE_REQUEST_ARGUMENTS_MAX_BYTES = 16 * 1024
+# The limit of a kept result, as its stored JSON, and of the body of an
+# HTTP response that gives one.
+PAGE_REQUEST_RESULT_MAX_BYTES = 1024 * 1024
+PAGE_REQUEST_CALL_TIMEOUT_S = 60
+# How long every viewer of a page gets the result of one call, or the answer
+# that its result is too large.
+PAGE_REQUEST_KEPT_S = 15 * 60
+# How long every viewer gets the failure of one call, so that a request that
+# fails does not call the app again for each run.
+PAGE_REQUEST_FAILURE_KEPT_S = 60
+# How long a run waits for the call of another run of the same request
+# before it answers `in_progress`. A run that waits holds its thread, and a
+# database connection only for each short read.
+PAGE_REQUEST_WAIT_S = 3
+_WAIT_POLL_S = 0.5
+# The claim of a call outlasts the call's time limit and a slow connection.
+_CALL_CLAIM_S = PAGE_REQUEST_CALL_TIMEOUT_S + 15
 _NAME_PATTERN = r"^[a-z][a-z0-9_]{0,63}$"
 # How many action names an error lists for the model to pick from.
 _LISTED_ACTIONS = 30
@@ -490,3 +532,325 @@ def publish_page_requests__no_commit(
     replace_page_requests__no_commit(
         db_session, approval.artifact_id, approval.version, requests
     )
+
+
+class PageRequestErrorReason(str, Enum):
+    """Why a run of a data request gave no result: the `reason` of its error.
+    The error of a stopped request also has a `cause`, a
+    PageRequestStopCause. After `in_progress` the caller asks again."""
+
+    UNKNOWN_REQUEST = "unknown_request"
+    STALE_VERSION = "stale_version"
+    STOPPED = "stopped"
+    FAILED = "failed"
+    TOO_LARGE = "too_large"
+    IN_PROGRESS = "in_progress"
+
+
+class PageRequestData(BaseModel):
+    """The result of one call of a data request."""
+
+    result: JsonValue
+    fetched_at: datetime
+
+
+class _CallFailure(str, Enum):
+    FAILED = "failed"
+    TIMED_OUT = "timed_out"
+    TOO_LARGE = "too_large"
+
+
+_FAILURE_ERRORS: dict[_CallFailure, tuple[OnyxErrorCode, PageRequestErrorReason]] = {
+    _CallFailure.FAILED: (OnyxErrorCode.BAD_GATEWAY, PageRequestErrorReason.FAILED),
+    _CallFailure.TIMED_OUT: (
+        OnyxErrorCode.GATEWAY_TIMEOUT,
+        PageRequestErrorReason.FAILED,
+    ),
+    _CallFailure.TOO_LARGE: (
+        OnyxErrorCode.BAD_GATEWAY,
+        PageRequestErrorReason.TOO_LARGE,
+    ),
+}
+
+
+class _CallOutcome(BaseModel):
+    """What Onyx keeps of one call: its result, or its failure with the
+    text of the error."""
+
+    data: PageRequestData | None = None
+    failure: _CallFailure | None = None
+    detail: str = ""
+
+    @property
+    def kept_seconds(self) -> int:
+        # A call that failed can work the next time. A result that is too
+        # large stays too large.
+        if self.failure in (_CallFailure.FAILED, _CallFailure.TIMED_OUT):
+            return PAGE_REQUEST_FAILURE_KEPT_S
+        return PAGE_REQUEST_KEPT_S
+
+
+class _CheckedRequest(BaseModel):
+    """A stored request that the rule passed, with what its call needs."""
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    request: InstanceOf[HostedPageRequest]
+    owner: InstanceOf[User]
+    action: InstanceOf[IntegrationAction]
+
+
+def _run_error(
+    code: OnyxErrorCode,
+    reason: PageRequestErrorReason,
+    detail: str,
+    cause: PageRequestStopCause | None = None,
+) -> OnyxError:
+    extra: dict[str, object] = {"reason": reason.value}
+    if cause is not None:
+        extra["cause"] = cause.value
+    return OnyxError(code, detail, extra=extra)
+
+
+def _stopped(cause: PageRequestStopCause) -> OnyxError:
+    return _run_error(
+        OnyxErrorCode.CONFLICT,
+        PageRequestErrorReason.STOPPED,
+        f"This data request is stopped. {STOP_CAUSE_DETAIL[cause]}",
+        cause,
+    )
+
+
+def _in_progress() -> OnyxError:
+    return _run_error(
+        OnyxErrorCode.CONFLICT,
+        PageRequestErrorReason.IN_PROGRESS,
+        "Another run of this data request still waits for its answer. Ask again.",
+    )
+
+
+def _checked_request(
+    db_session: Session, artifact_id: UUID, version: int, name: str
+) -> _CheckedRequest:
+    """The request `name` of the page's version, after the rule passed it
+    with the pins of its publish."""
+    request = get_page_request(db_session, artifact_id, version, name)
+    if request is None:
+        raise _run_error(
+            OnyxErrorCode.NOT_FOUND,
+            PageRequestErrorReason.UNKNOWN_REQUEST,
+            f"The page has no data request {name!r}.",
+        )
+    owner = page_owner(db_session, artifact_id)
+    action = (
+        get_integration_action(request.integration_action_id, db_session)
+        if request.integration_action_id is not None
+        else None
+    )
+    cause = page_request_problem(db_session, owner, action, stored_pins(request))
+    if cause is not None:
+        raise _stopped(cause)
+    if action is None:
+        raise RuntimeError("Bug: the rule passed a data request with no action")
+    return _CheckedRequest(request=request, owner=owner, action=action)
+
+
+def kept_result_key(request: HostedPageRequest) -> str:
+    """The cache key of what Onyx keeps of the request's call. It names what
+    a call sends and the pins of the publish, so a request that a publish
+    changed never gets the result of the request before it."""
+    digest = hashlib.sha256(
+        json.dumps(
+            [
+                request.integration_action_id,
+                request.arguments,
+                stored_pins(request).model_dump(mode="json"),
+            ],
+            sort_keys=True,
+        ).encode()
+    ).hexdigest()
+    return f"hosted_page_request:{request.artifact_id}:{digest}"
+
+
+def _kept_outcome(cache: CacheBackend, key: str) -> _CallOutcome | None:
+    kept = cache.get(key)
+    return None if kept is None else _CallOutcome.model_validate_json(kept)
+
+
+def _answer(outcome: _CallOutcome) -> PageRequestData:
+    if outcome.data is not None:
+        return outcome.data
+    if outcome.failure is None:
+        raise RuntimeError("Bug: a kept call has no result and no failure")
+    code, reason = _FAILURE_ERRORS[outcome.failure]
+    raise _run_error(code, reason, outcome.detail)
+
+
+def _run_within_limit(
+    tool: Tool, arguments: dict[str, JsonValue], call_id: str
+) -> ToolOutcome | None:
+    """The outcome of the call, or None when it did not end within
+    PAGE_REQUEST_CALL_TIMEOUT_S. The call runs in the caller's thread. At the
+    limit it is cancelled, and an HTTP request ends, because its waits and
+    the read of its response stop there."""
+    deadline = time.monotonic() + PAGE_REQUEST_CALL_TIMEOUT_S
+    cancellation = CancellationSignal()
+    stop_timer = call_later(
+        PAGE_REQUEST_CALL_TIMEOUT_S, lambda: cancellation.cancel("deadline")
+    )
+    try:
+        outcome = run_action_tool(
+            tool,
+            arguments,
+            call_id=call_id,
+            cancellation=cancellation,
+            limits=ToolCallLimits(
+                max_response_bytes=PAGE_REQUEST_RESULT_MAX_BYTES, deadline=deadline
+            ),
+        )
+    except AgentCancelled:
+        return None
+    finally:
+        stop_timer()
+    failed = not isinstance(outcome, ToolResult) or outcome.is_error
+    return None if failed and time.monotonic() >= deadline else outcome
+
+
+def _failed_call(app: str) -> _CallOutcome:
+    return _CallOutcome(
+        failure=_CallFailure.FAILED, detail=f"The call to {app} failed."
+    )
+
+
+def _call_outcome(outcome: ToolOutcome | None, app: str) -> _CallOutcome:
+    if outcome is None:
+        return _CallOutcome(
+            failure=_CallFailure.TIMED_OUT, detail=f"{app} did not answer in time."
+        )
+    too_large = _CallOutcome(
+        failure=_CallFailure.TOO_LARGE,
+        detail=f"The result of {app} is larger than "
+        f"{PAGE_REQUEST_RESULT_MAX_BYTES >> 20} MiB.",
+    )
+    details = outcome.details if isinstance(outcome, ToolResult) else None
+    if isinstance(details, CustomToolCallSummary) and details.response_too_large:
+        return too_large
+    if (
+        not isinstance(outcome, ToolResult)
+        or outcome.is_error
+        or not isinstance(details, CustomToolCallSummary)
+        # A page reads JSON: a file that the call returned is no result.
+        or isinstance(details.tool_result, CustomToolUserFileSnapshot)
+    ):
+        return _failed_call(app)
+    result = details.tool_result
+    if details.integration_kind is IntegrationKind.MCP and isinstance(result, dict):
+        result = own_output(result)
+    data = PageRequestData(result=result, fetched_at=datetime.now(timezone.utc))
+    if len(data.model_dump_json().encode()) > PAGE_REQUEST_RESULT_MAX_BYTES:
+        return too_large
+    return _CallOutcome(data=data)
+
+
+def _call(artifact_id: UUID, version: int, name: str, key: str) -> _CallOutcome:
+    """Checks the request again and makes its one call on the owner's
+    login. Raises the error of a stopped request."""
+    # A short session: the call to the integration holds no database
+    # connection.
+    with get_session_with_current_tenant() as db_session:
+        checked = _checked_request(db_session, artifact_id, version, name)
+        # A publish changed the request after the caller read it. The next
+        # run reads the new request.
+        if kept_result_key(checked.request) != key:
+            raise _in_progress()
+        integration = checked.action.integration
+        app = integration.name
+        credentials = resolve_call_credentials(integration, checked.owner, db_session)
+        if isinstance(credentials, ConnectionProblem):
+            raise _stopped(PageRequestStopCause.NOT_CONNECTED)
+        try:
+            tool = build_action_tool(
+                checked.owner, integration, checked.action, credentials, db_session
+            )
+        except OnyxError:
+            # The text names settings of the integration, which a viewer of
+            # the page must not get.
+            logger.warning(
+                "Data request %s of page %s has no tool for its call",
+                name,
+                artifact_id,
+                exc_info=True,
+            )
+            return _failed_call(app)
+        if tool is None:
+            raise _stopped(PageRequestStopCause.ACTION_UNAVAILABLE)
+        arguments = dict(checked.request.arguments)
+    outcome = _call_outcome(
+        _run_within_limit(tool, arguments, f"page-request-{artifact_id}-{name}"), app
+    )
+    if outcome.failure is not None:
+        logger.warning(
+            "Data request %s of page %s got no result: %s",
+            name,
+            artifact_id,
+            outcome.failure.value,
+        )
+    return outcome
+
+
+def _checked_key(artifact_id: UUID, version: int, name: str) -> str:
+    """The key of what Onyx keeps of the request, after the rule passed the
+    request. Raises the error of a stopped request."""
+    with get_session_with_current_tenant() as db_session:
+        return kept_result_key(
+            _checked_request(db_session, artifact_id, version, name).request
+        )
+
+
+def run_page_request(
+    artifact_id: UUID, name: str, *, version: int, newest_version: int
+) -> PageRequestData:
+    """The result of the data request `name` of a hosted page, for a caller
+    who may open the page and whose page shows `version`. Only a request of
+    the newest version runs, and only while the rule passes it. Onyx keeps
+    what one call gave, also its failure, and every caller gets it. Callers
+    of a request with nothing kept make one call between them: one caller
+    makes it, and the others wait PAGE_REQUEST_WAIT_S for its answer and
+    then get `in_progress`. Raises OnyxError with a `reason`, a
+    PageRequestErrorReason."""
+    if version != newest_version:
+        raise _run_error(
+            OnyxErrorCode.CONFLICT,
+            PageRequestErrorReason.STALE_VERSION,
+            "The page has a newer version. Load the page again.",
+        )
+    key = _checked_key(artifact_id, version, name)
+    cache = get_cache_backend()
+    claim = f"{key}:call"
+    claimant = uuid4().hex
+    wait_until = time.monotonic() + PAGE_REQUEST_WAIT_S
+    waited = False
+    while True:
+        kept = _kept_outcome(cache, key)
+        if kept is not None:
+            # The request can stop, or a publish can change it, during a
+            # wait: the rule runs again right before the answer.
+            if waited and _checked_key(artifact_id, version, name) != key:
+                raise _in_progress()
+            return _answer(kept)
+        # A key with an expiry, not a lock: on the PostgreSQL cache a lock
+        # holds a database connection for the length of the call.
+        if cache.set_if_absent(claim, claimant, ex=_CALL_CLAIM_S):
+            try:
+                # Another run can end its call between the read and the claim.
+                if not cache.exists(key):
+                    outcome = _call(artifact_id, version, name, key)
+                    cache.set(key, outcome.model_dump_json(), ex=outcome.kept_seconds)
+                    return _answer(outcome)
+            finally:
+                cache.delete_if_value(claim, claimant.encode())
+        elif time.monotonic() >= wait_until:
+            raise _in_progress()
+        else:
+            time.sleep(_WAIT_POLL_S)
+        waited = True

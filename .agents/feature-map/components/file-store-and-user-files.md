@@ -463,6 +463,42 @@ the version, and a deleted action leaves its row with no action, which is a
 stopped request. The `hosted-page` built-in skill tells the agent how to
 declare a list.
 
+A page runs a request with
+`POST /chat/pages/{artifact_id}/requests/{name}/run`
+(`server/query_and_chat/chat_backend.py:run_hosted_page_request`) and the
+version that it shows. The route resolves the page for the caller once with
+`_page_for_reader`, as the other routes of a reader do: the owner and every
+user that the page is shared with run its requests, and a user with no role
+gets the 404 of no page. `integrations/page_requests.py:run_page_request`
+takes no user: each call is the owner's, so a viewer gets the data that the
+owner's login reads. Only a request of the newest version runs. The rule runs before
+a kept result is returned and again before the call. The API server makes
+the call, with no sandbox: `integrations/action_call.py` builds the chat tool
+of the action and runs it, as the admin connection test does, in the thread
+of the run. The call has two limits (`tools/models.py:ToolCallLimits`): it
+ends at `PAGE_REQUEST_CALL_TIMEOUT_S`, and an HTTP response is read as a
+stream and only up to `PAGE_REQUEST_RESULT_MAX_BYTES`
+(`tools/tool_implementations/http_request.py:send_tool_request`). A chat call
+has no such limits. The result is the action's own output: the response body
+of an API, or `tools/tool_implementations/mcp/results.py:own_output` of an
+MCP tool. Onyx keeps every outcome of a call in the cache backend, under a
+key of the page and a digest of the request's action, arguments and pins, so
+a request that a publish changed never gets an old outcome. It keeps a
+result, and the answer that a result is over the size limit, for 15 minutes
+(`PAGE_REQUEST_KEPT_S`). It keeps a failed call and a call past the time
+limit for one minute (`PAGE_REQUEST_FAILURE_KEPT_S`), so a request that fails
+calls the app one time a minute, whatever the number of viewers. A stopped
+request is not an outcome of a call and is not kept. Runs of a request with
+nothing kept make one call between them: the run that sets the claim key
+makes the call, and the claim is a cache key with an expiry, not a lock, so
+no run holds a database connection for the length of a call on the
+PostgreSQL cache. A run that finds the claim of another run reads the cache
+again for at most `PAGE_REQUEST_WAIT_S`, runs the rule again before it
+returns what the other run kept, and else answers `in_progress`. The page's
+host asks again after `in_progress`. The JSON body of each error has a
+`reason` (`PageRequestErrorReason`: `unknown_request`, `stale_version`,
+`stopped` with a `cause`, `failed`, `too_large`, `in_progress`).
+
 **Published file text and search.** Each artifact is one search document,
 `str(chat_artifact.id)`, with source `DocumentSource.CHAT_ARTIFACT`, the
 owner's current email as its only ACL entry, no projects, personas or document

@@ -250,6 +250,7 @@ from onyx.file_store.serving import (
 from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
 from onyx.integrations.actions import resolve_action_names
 from onyx.integrations.models import ApprovalMode
+from onyx.integrations.page_requests import run_page_request
 from onyx.integrations.policy import action_always_asks
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.factory import (
@@ -316,6 +317,8 @@ from onyx.server.query_and_chat.models import (
     HostedPageView,
     MessageOrigin,
     OwnHostedPage,
+    PageRequestResult,
+    PageRequestRun,
     PendingChatMessageRequest,
     QuestionAnswersResponse,
     RenameChatSessionResponse,
@@ -1963,6 +1966,38 @@ def delete_hosted_page_data(
     _page_for_writer(artifact_id, user, db_session)
     delete_page_data__no_commit(db_session, artifact_id, name, revision=revision)
     db_session.commit()
+
+
+@router.post("/pages/{artifact_id}/requests/{name}/run")
+def run_hosted_page_request(
+    artifact_id: UUID,
+    name: str,
+    body: PageRequestRun,
+    response: Response,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+) -> PageRequestResult:
+    """Runs a data request of a hosted page that the user can open, by its
+    name, on the login of the page's owner. A user that the page is shared
+    with gets the data that the owner's login reads. The error of a request
+    that gives no result has a `reason`: `unknown_request`, `stale_version`
+    (the page reloads), `stopped` (with a `cause`), `failed`, `too_large` or
+    `in_progress` (another run makes the call now, and the caller asks
+    again)."""
+    # A short session: the call to the integration holds no database connection.
+    with get_session_with_current_tenant() as db_session:
+        file = _page_for_reader(artifact_id, user, db_session).file
+    if file.version is None:
+        raise RuntimeError("Bug: a chat artifact has no version number")
+    data = run_page_request(
+        artifact_id, name, version=body.version, newest_version=file.version
+    )
+    response.headers.update(NO_STORE_HEADERS)
+    return PageRequestResult(
+        name=name,
+        version=file.version,
+        result=data.result,
+        fetched_at=data.fetched_at,
+    )
 
 
 def _readable_chat_file_record(

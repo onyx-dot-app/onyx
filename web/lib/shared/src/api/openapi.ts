@@ -830,6 +830,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/pages/{artifact_id}/requests/{name}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Hosted Page Request
+         * @description Runs a data request of a hosted page that the user can open, by its
+         *     name, on the login of the page's owner. A user that the page is shared
+         *     with gets the data that the owner's login reads. The error of a request
+         *     that gives no result has a `reason`: `unknown_request`, `stale_version`
+         *     (the page reloads), `stopped` (with a `cause`), `failed`, `too_large` or
+         *     `in_progress` (another run makes the call now, and the caller asks
+         *     again).
+         */
+        post: operations["run_hosted_page_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/file/{file_id}": {
         parameters: {
             query?: never;
@@ -22390,6 +22416,32 @@ export interface components {
              */
             type: "error";
         };
+        /**
+         * PageRequestResult
+         * @description The result of a data request of a hosted page: the output of its
+         *     action.
+         */
+        PageRequestResult: {
+            /** Name */
+            name: string;
+            /** Version */
+            version: number;
+            result: components["schemas"]["JsonValue"];
+            /**
+             * Fetched At
+             * Format: date-time
+             */
+            fetched_at: string;
+        };
+        /**
+         * PageRequestRun
+         * @description A run of a data request of a hosted page
+         *     (POST /chat/pages/{artifact_id}/requests/{name}/run).
+         */
+        PageRequestRun: {
+            /** Version */
+            version: number;
+        };
         /** PaginatedNotifications */
         PaginatedNotifications: {
             /** Notifications */
@@ -30419,6 +30471,8 @@ export type OverallStop = components['schemas']['OverallStop'];
 export type OwnHostedPage = components['schemas']['OwnHostedPage'];
 export type Packet = components['schemas']['Packet'];
 export type PacketException = components['schemas']['PacketException'];
+export type PageRequestResult = components['schemas']['PageRequestResult'];
+export type PageRequestRun = components['schemas']['PageRequestRun'];
 export type PaginatedNotifications = components['schemas']['PaginatedNotifications'];
 export type PaginatedReturnAdminHostedPage = components['schemas']['PaginatedReturn_AdminHostedPage_'];
 export type PaginatedReturnChatSessionMinimal = components['schemas']['PaginatedReturn_ChatSessionMinimal_'];
@@ -32357,6 +32411,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_hosted_page_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageRequestRun"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageRequestResult"];
                 };
             };
             /** @description Validation Error */

@@ -836,6 +836,26 @@ class HostedPageDataWrite(BaseModel):
     revision: int | None
 
 
+class PageRequestRun(BaseModel):
+    """A run of a data request of a hosted page
+    (POST /chat/pages/{artifact_id}/requests/{name}/run)."""
+
+    # The version that the page shows. Only a request of the newest version
+    # runs.
+    version: int
+
+
+class PageRequestResult(BaseModel):
+    """The result of a data request of a hosted page: the output of its
+    action."""
+
+    name: str
+    version: int
+    result: JsonValue
+    # When Onyx made the call. Every viewer gets this result for 15 minutes.
+    fetched_at: datetime
+
+
 # The Onyx extension's socket and the chat's Chrome state (chrome_browser.py).
 
 
