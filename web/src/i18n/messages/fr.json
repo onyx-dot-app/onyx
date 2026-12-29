@@ -12448,10 +12448,10 @@
         },
         "pageStopped": {
           "title": "Cette page a cessé de fonctionner",
-          "description": "Actualisez la page pour la rouvrir."
+          "description": "Rechargez la page pour la rouvrir."
         },
         "pageReloadButton": {
-          "label": "Actualiser la page"
+          "label": "Recharger la page"
         }
       },
       "messageSwitcher": {
@@ -13914,12 +13914,15 @@
       },
       "copyLinkItem": {
         "title": "Copier le lien",
-        "copied": "Lien copié"
+        "copied": "Lien copié",
+        "error": "Impossible de copier le lien."
       },
       "openChatButton": {
         "label": "Ouvrir le chat"
       },
-      "version": "Version {version}"
+      "version": {
+        "label": "Version {version}"
+      }
     },
     "rightPanel": {
       "filesTab": {

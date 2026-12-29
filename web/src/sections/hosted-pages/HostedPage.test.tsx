@@ -104,6 +104,24 @@ describe("HostedPage", () => {
     expect(toastSuccess).toHaveBeenCalledWith("Link copied");
   });
 
+  test("a copy that the browser refuses says so", async () => {
+    const toastError = jest.spyOn(toast, "error");
+    jest.mocked(copyText).mockRejectedValueOnce(new Error("denied"));
+    await renderPage(json(PAGE));
+    await selectOption("Copy link");
+    await act(async () => {});
+    expect(toastError).toHaveBeenCalledWith("Could not copy the link.");
+  });
+
+  test("names the browser tab after the page, until its hosting stops", async () => {
+    await renderPage(json(PAGE));
+    expect(document.title).toBe("Sales dashboard | Onyx");
+    fetchMock.mockResolvedValueOnce(json(null));
+    await selectOption("Stop hosting");
+    expect(await screen.findByText(UNAVAILABLE)).toBeVisible();
+    expect(document.title).toBe("Onyx");
+  });
+
   test("Stop hosting ends the hosting and closes the page", async () => {
     await renderPage(json(PAGE));
     fetchMock.mockResolvedValueOnce(json(null));

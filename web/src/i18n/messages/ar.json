@@ -13914,12 +13914,15 @@
       },
       "copyLinkItem": {
         "title": "نسخ الرابط",
-        "copied": "تم نسخ الرابط"
+        "copied": "تم نسخ الرابط",
+        "error": "تعذّر نسخ الرابط."
       },
       "openChatButton": {
         "label": "فتح المحادثة"
       },
-      "version": "الإصدار {version}"
+      "version": {
+        "label": "الإصدار {version}"
+      }
     },
     "rightPanel": {
       "filesTab": {

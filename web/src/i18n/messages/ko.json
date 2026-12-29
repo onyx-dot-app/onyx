@@ -13914,12 +13914,15 @@
       },
       "copyLinkItem": {
         "title": "링크 복사",
-        "copied": "링크가 복사되었습니다"
+        "copied": "링크가 복사되었습니다",
+        "error": "링크를 복사하지 못했습니다."
       },
       "openChatButton": {
         "label": "채팅 열기"
       },
-      "version": "버전 {version}"
+      "version": {
+        "label": "버전 {version}"
+      }
     },
     "rightPanel": {
       "filesTab": {

@@ -556,15 +556,23 @@ pre[class*="language-"] {
   flex: 1 1 0;
   min-height: 0;
 }
-/* A page's loader, and what stands in for a page that stopped. */
-.answer-widget-page-state {
+/* A page's loader covers its frame until the page shows. */
+.answer-widget-page-loader {
   position: absolute;
   inset: 0;
   display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* What stands in for a page that stopped, in the frame's place. */
+.answer-widget-page-stopped {
+  display: flex;
+  flex: 1 1 0;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 0.75rem;
+  min-height: 0;
 }
 /* The view clips a ring outside the page. */
 .answer-widget[data-page]:focus-visible {

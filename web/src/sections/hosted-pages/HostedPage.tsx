@@ -4,7 +4,7 @@ import { useLayoutEffect, useState, type ReactNode } from "react";
 import useSWR from "swr";
 import { useTranslations } from "next-intl";
 import type { HostedPageView } from "@onyx-ai/shared/api";
-import { Button, Dropdown, Text } from "@opal/components";
+import { Button, Dropdown, OnyxLoader, Text } from "@opal/components";
 import {
   SvgBubbleText,
   SvgHome,
@@ -13,7 +13,6 @@ import {
   SvgStopCircle,
 } from "@opal/icons";
 import { ContentAction, Section, toast } from "@opal/layouts";
-import { PageLoader } from "@opal/loaders";
 import { useNavigation } from "@opal/navigation";
 import { copyText } from "@opal/utils";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
@@ -40,37 +39,34 @@ const HOSTED_PAGE_SWR_OPTIONS = {
 };
 
 interface HostedPageBarProps {
-  // The page's own part of the bar, after the way back to the app
   children?: ReactNode;
 }
 
-/** The bar over a hosted page. Onyx draws it outside the frame, where the page
- * cannot change it. */
+/** The bar above a hosted page. Onyx draws it outside the frame, where the
+ * page cannot change it. */
 function HostedPageBar({ children }: HostedPageBarProps) {
   const t = useTranslations("chat.hostedPage");
   const navigation = useNavigation();
   return (
-    <div
+    <Section
       data-testid="hosted-page-bar"
-      className="shrink-0 border-b border-border-01"
+      className="border-b border-border-01"
+      flexDirection="row"
+      justifyContent="start"
+      height="fit"
+      shrink={false}
+      gap={0.5}
+      padding={[1, 2]}
     >
-      <Section
-        flexDirection="row"
-        justifyContent="start"
-        height="fit"
-        gap={0.5}
-        padding={[1, 2]}
-      >
-        <Button
-          {...navigation.linkTo("/app")}
-          icon={SvgHome}
-          prominence="tertiary"
-          tooltip={t("homeButton.tooltip")}
-          aria-label={t("homeButton.tooltip")}
-        />
-        {children}
-      </Section>
-    </div>
+      <Button
+        {...navigation.linkTo("/app")}
+        icon={SvgHome}
+        prominence="tertiary"
+        tooltip={t("homeButton.tooltip")}
+        aria-label={t("homeButton.tooltip")}
+      />
+      {children}
+    </Section>
   );
 }
 
@@ -78,7 +74,11 @@ interface HostedPageProps {
   artifactId: string;
 }
 
-function HostedPageContent({ artifactId }: HostedPageProps) {
+interface HostedPageContentProps extends HostedPageProps {
+  appName: string;
+}
+
+function HostedPageContent({ artifactId, appName }: HostedPageContentProps) {
   const t = useTranslations("chat.hostedPage");
   const navigation = useNavigation();
   const { data: page, error } = useSWR<HostedPageView, Error>(
@@ -88,12 +88,11 @@ function HostedPageContent({ artifactId }: HostedPageProps) {
   );
   const [stopping, setStopping] = useState(false);
   const [stopped, setStopped] = useState(false);
-  const { appName } = useSettings();
-  const name = page ? publishedFileLabel(page) : null;
+  const name = page && !stopped ? publishedFileLabel(page) : null;
   // The tab reads as a chat's tab does: the page's name, then the app's.
   useLayoutEffect(() => {
-    document.title = name && !stopped ? `${name} | ${appName}` : appName;
-  }, [name, stopped, appName]);
+    document.title = name ? `${name} | ${appName}` : appName;
+  }, [name, appName]);
 
   if (error || stopped) {
     // The server gives one 404 for a page that is not hosted and for another
@@ -110,13 +109,24 @@ function HostedPageContent({ artifactId }: HostedPageProps) {
       </>
     );
   }
-  if (!page || name === null) return <PageLoader />;
+  if (!page || name === null)
+    return (
+      <>
+        <HostedPageBar />
+        {/* Where the page's own loader shows next */}
+        <Section>
+          <OnyxLoader />
+        </Section>
+      </>
+    );
 
   const copyLink = async () => {
-    await copyText(
-      new URL(hostedPagePath(artifactId), window.location.origin).href
-    );
-    toast.success(t("copyLinkItem.copied"));
+    try {
+      await copyText(`${window.location.origin}${hostedPagePath(artifactId)}`);
+      toast.success(t("copyLinkItem.copied"));
+    } catch {
+      toast.error(t("copyLinkItem.error"));
+    }
   };
   const stop = async () => {
     setStopping(true);
@@ -135,26 +145,26 @@ function HostedPageContent({ artifactId }: HostedPageProps) {
           font="main-ui-action"
           icon={getFileIcon(page.name)}
           title={name}
+          titleMaxLines={1}
+          headingLevel={1}
           padding={2}
           rightChildren={
             <Section flexDirection="row" width="fit" gap={2}>
               <Text font="secondary-body" color="text-03">
-                {t("version", { version: page.version })}
+                {t("version.label", { version: page.version })}
               </Text>
-              {page.chat_id && (
-                <Button
-                  {...navigation.linkTo(
-                    routeWithQuery("/app", {
-                      [SEARCH_PARAM_NAMES.CHAT_ID]: page.chat_id,
-                      [SEARCH_PARAM_NAMES.ARTIFACT_ID]: artifactId,
-                    })
-                  )}
-                  icon={SvgBubbleText}
-                  prominence="secondary"
-                >
-                  {t("openChatButton.label")}
-                </Button>
-              )}
+              <Button
+                {...navigation.linkTo(
+                  routeWithQuery("/app", {
+                    [SEARCH_PARAM_NAMES.CHAT_ID]: page.chat_id,
+                    [SEARCH_PARAM_NAMES.ARTIFACT_ID]: artifactId,
+                  })
+                )}
+                icon={SvgBubbleText}
+                prominence="secondary"
+              >
+                {t("openChatButton.label")}
+              </Button>
               <Dropdown>
                 <Dropdown.Trigger asChild>
                   <Button
@@ -195,10 +205,12 @@ function HostedPageContent({ artifactId }: HostedPageProps) {
   );
 }
 
-/** A hosted page at its link, in the whole window: the newest version of its
- * owner's HTML chat file, with its scripts on, in the isolated frame of a chat
- * visual. Its own SWR cache goes with the view, so each visit loads it again. */
+/** A hosted page at its link: the newest version of its owner's HTML chat
+ * file, with its scripts on, in the isolated frame of a chat visual. Its own
+ * SWR cache goes with the view, so each visit loads the page again. */
 export default function HostedPage({ artifactId }: HostedPageProps) {
+  // Read outside the page's own cache, which starts empty on each visit.
+  const { appName } = useSettings();
   return (
     <FilePreviewScope>
       <Section
@@ -207,7 +219,7 @@ export default function HostedPage({ artifactId }: HostedPageProps) {
         alignItems="stretch"
         height="full"
       >
-        <HostedPageContent artifactId={artifactId} />
+        <HostedPageContent artifactId={artifactId} appName={appName} />
       </Section>
     </FilePreviewScope>
   );

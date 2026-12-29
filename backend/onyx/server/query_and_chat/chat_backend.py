@@ -1556,8 +1556,8 @@ def get_hosted_page(
         file = _own_artifact_for_page(artifact_id, user, db_session)
         if not is_hosted_page(db_session, artifact_id):
             raise OnyxError(OnyxErrorCode.NOT_FOUND, "Page not found")
-    if file.version is None:
-        raise RuntimeError("Bug: the newest version of a chat artifact has no number")
+    if file.version is None or file.chat_id is None:
+        raise RuntimeError("Bug: a chat artifact has no version number or no chat")
     # A newer version can be larger than the one that was hosted.
     _check_page_size(file)
     html = get_default_file_store().read_file(file.file_id, mode="b").read()

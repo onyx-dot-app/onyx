@@ -700,7 +700,7 @@ class HostedPageView(BaseModel):
 
     artifact_id: UUID
     # The chat that owns the file, where its owner asks for changes.
-    chat_id: UUID | None
+    chat_id: UUID
     name: str
     title: str | None
     version: int

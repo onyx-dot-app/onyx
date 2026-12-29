@@ -3,6 +3,7 @@
 import {
   createContext,
   memo,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -307,6 +308,14 @@ export const WidgetCard = memo(function WidgetCard({
     );
   }, [mount, ready, lost, state, code, frame]);
 
+  // Starts a new document from the same code, with two new tries to load.
+  const restart = useCallback(() => {
+    setReady(false);
+    setRetried(false);
+    setRuntimeError(false);
+    setMount(null);
+  }, []);
+
   // A theme change goes to a visual as a message, so it keeps its state. A
   // hosted page loads again.
   useEffect(() => {
@@ -316,11 +325,8 @@ export const WidgetCard = memo(function WidgetCard({
     const request = requestAnimationFrame(() => {
       frameTheme.current = key;
       if (page) {
-        // A page's wrapper passes no message down: a new document starts.
-        setReady(false);
-        setRetried(false);
-        setRuntimeError(false);
-        setMount(null);
+        // A page's wrapper passes no message down.
+        restart();
         return;
       }
       frame.contentWindow?.postMessage(
@@ -334,31 +340,23 @@ export const WidgetCard = memo(function WidgetCard({
       );
     });
     return () => cancelAnimationFrame(request);
-  }, [frame, ready, mode, reducedMotion, page]);
+  }, [frame, ready, mode, reducedMotion, page, restart]);
 
-  // A page that stopped says so in the page's place, with a way to load it
-  // again.
   const stoppedPage = page && lost;
   const reloadPage = () => {
     setLost(false);
-    setRetried(false);
-    setRuntimeError(false);
-    setReady(false);
     setLink(null);
-    setMount(null);
+    restart();
   };
 
-  const notice = stoppedPage
-    ? null
-    : lost
-      ? t("notice.unavailable")
-      : state === "failed"
-        ? t("notice.failed")
-        : state === "stopped"
-          ? t("notice.stopped")
-          : runtimeError
-            ? t(page ? "notice.pageRuntimeError" : "notice.runtimeError")
-            : null;
+  function noticeText(): string | null {
+    if (lost) return page ? null : t("notice.unavailable");
+    if (state === "failed") return t("notice.failed");
+    if (state === "stopped") return t("notice.stopped");
+    if (!runtimeError) return null;
+    return t(page ? "notice.pageRuntimeError" : "notice.runtimeError");
+  }
+  const notice = noticeText();
 
   // While the model writes a visual that shows nothing yet, such as an
   // empty element that a script fills at the end, a placeholder stands in.
@@ -375,13 +373,13 @@ export const WidgetCard = memo(function WidgetCard({
       className="answer-widget"
     >
       {drawing && <BlockLoader label={t("drawing")} />}
-      {page && !ready && !lost && (
-        <div className="answer-widget-page-state">
+      {page && hasCode && !ready && !lost && (
+        <div className="answer-widget-page-loader">
           <OnyxLoader />
         </div>
       )}
       {stoppedPage && (
-        <div role="status" className="answer-widget-page-state">
+        <div role="status" className="answer-widget-page-stopped">
           <IllustrationContent
             illustration={SvgPlugBroken}
             title={t("pageStopped.title")}

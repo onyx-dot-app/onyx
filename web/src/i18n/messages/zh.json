@@ -13914,12 +13914,15 @@
       },
       "copyLinkItem": {
         "title": "复制链接",
-        "copied": "链接已复制"
+        "copied": "链接已复制",
+        "error": "无法复制链接。"
       },
       "openChatButton": {
         "label": "打开聊天"
       },
-      "version": "版本 {version}"
+      "version": {
+        "label": "版本 {version}"
+      }
     },
     "rightPanel": {
       "filesTab": {

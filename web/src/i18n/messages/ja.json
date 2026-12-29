@@ -13914,12 +13914,15 @@
       },
       "copyLinkItem": {
         "title": "リンクをコピー",
-        "copied": "リンクをコピーしました"
+        "copied": "リンクをコピーしました",
+        "error": "リンクをコピーできませんでした。"
       },
       "openChatButton": {
         "label": "チャットを開く"
       },
-      "version": "バージョン {version}"
+      "version": {
+        "label": "バージョン {version}"
+      }
     },
     "rightPanel": {
       "filesTab": {

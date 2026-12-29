@@ -13914,12 +13914,15 @@
       },
       "copyLinkItem": {
         "title": "Link kopieren",
-        "copied": "Link kopiert"
+        "copied": "Link kopiert",
+        "error": "Der Link konnte nicht kopiert werden."
       },
       "openChatButton": {
         "label": "Chat öffnen"
       },
-      "version": "Version {version}"
+      "version": {
+        "label": "Version {version}"
+      }
     },
     "rightPanel": {
       "filesTab": {
