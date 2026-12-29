@@ -17,7 +17,7 @@ from onyx.db.library_changes import (
     version_change,
 )
 from onyx.db.library_on_behalf import OnBehalfSave
-from onyx.db.library_roots import get_or_create_my_files_root
+from onyx.db.library_roots import get_or_create_my_files_root, my_files_root_id
 from onyx.db.library_types import OnConflict
 from onyx.db.models import (
     ChatArtifact,
@@ -100,6 +100,7 @@ def coedit_file(
     mime_type: str | None = None,
 ) -> Generator[CoeditFile, None, None]:
     """A file with version 1 in the owner's My files, and a chat of the owner."""
+    makes_root = db_session.get(LibraryFolder, my_files_root_id(owner.id)) is None
     root_id = get_or_create_my_files_root(db_session, owner.id).id
     chat = ChatSession(id=uuid4(), user_id=owner.id, persona_id=DEFAULT_PERSONA_ID)
     db_session.add(chat)
@@ -124,15 +125,23 @@ def coedit_file(
         )
     finally:
         db_session.rollback()
+        # An outer coedit_file of the owner removes the root that it made,
+        # with every file in it; an inner one removes its own file.
+        removed = (
+            ChatArtifact.root_id == root_id
+            if makes_root
+            else ChatArtifact.id == saved.artifact_id
+        )
         stored_file_ids = db_session.scalars(
             select(ChatArtifactVersion.file_id)
             .join(ChatArtifact, ChatArtifact.id == ChatArtifactVersion.artifact_id)
-            .where(ChatArtifact.root_id == root_id)
+            .where(removed)
         ).all()
         if stored_file_ids:
             delete_chat_artifact_files(stored_file_ids)
-        db_session.execute(delete(ChatArtifact).where(ChatArtifact.root_id == root_id))
-        db_session.execute(delete(LibraryFolder).where(LibraryFolder.id == root_id))
+        db_session.execute(delete(ChatArtifact).where(removed))
+        if makes_root:
+            db_session.execute(delete(LibraryFolder).where(LibraryFolder.id == root_id))
         db_session.execute(delete(ChatSession).where(ChatSession.id == chat_id))
         db_session.commit()
 

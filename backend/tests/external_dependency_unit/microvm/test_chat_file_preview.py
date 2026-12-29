@@ -43,6 +43,7 @@ from onyx.db.enums import ChatSessionSharedStatus, UserFileStatus
 from onyx.db.library_roots import get_or_create_my_files_root
 from onyx.db.library_types import OnConflict
 from onyx.db.models import (
+    ChatArtifact,
     ChatArtifactVersion,
     FileRecord,
     LibraryFolder,
@@ -322,12 +323,22 @@ def test_a_library_upload_without_a_chat_converts_in_the_owners_sandbox(
         actor_user_id=user.id,
     )
 
-    assert _body(_make(user, uploaded.file_id)) == b"%PDF-memo"
-    assert _body(_open(user, uploaded.file_id)) == b"%PDF-memo"
+    try:
+        assert _body(_make(user, uploaded.file_id)) == b"%PDF-memo"
+        assert _body(_open(user, uploaded.file_id)) == b"%PDF-memo"
 
-    owner_sandbox = str(get_or_create_sandbox(db_session, user.id).id)
-    assert list(node.agent.executions) == [owner_sandbox]
-    assert len(_conversions(node)) == 1
+        owner_sandbox = str(get_or_create_sandbox(db_session, user.id).id)
+        assert list(node.agent.executions) == [owner_sandbox]
+        assert len(_conversions(node)) == 1
+    finally:
+        # The user's teardown finds files by their chat's user; an upload has
+        # none.
+        delete_chat_artifact_files([uploaded.file_id])
+        db_session.rollback()
+        db_session.execute(
+            delete(ChatArtifact).where(ChatArtifact.id == uploaded.artifact_id)
+        )
+        db_session.commit()
 
 
 @pytest.mark.usefixtures("sandbox")

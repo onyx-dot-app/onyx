@@ -220,7 +220,10 @@ def test_of_two_saves_that_expect_one_version_one_wins(
     db_session: Session, file: CoeditFile
 ) -> None:
     before = _Written(db_session, file)
+    # Detached with its ID loaded, so no thread reads through this session.
     owner = file.owner
+    db_session.refresh(owner)
+    db_session.expunge(owner)
     barrier = threading.Barrier(2)
     outcomes: list[int | str] = []
 

@@ -779,10 +779,11 @@ def test_a_publish_over_a_stopped_delete_removes_the_old_document(
         real_delete_files(file_ids)
         raise RuntimeError("The pod stopped")
 
-    monkeypatch.setattr(chat_db, "delete_chat_artifact_files", delete_then_stop)
-    with pytest.raises(RuntimeError):
-        delete_chat_artifact(artifact_id)
-    monkeypatch.undo()
+    # A scope of its own, so its end keeps the patch of `no_save_sends`.
+    with monkeypatch.context() as failing:
+        failing.setattr(chat_db, "delete_chat_artifact_files", delete_then_stop)
+        with pytest.raises(RuntimeError):
+            delete_chat_artifact(artifact_id)
 
     new_id = _artifact_id(_publish(chat, b"Report on the ibises\n"))
     indexed_artifacts.append(new_id)

@@ -44,6 +44,7 @@ from onyx.document_index.factory import build_opensearch_document_index
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.constants import ARTIFACT_TEXT_FILE_PREFIX
+from onyx.file_store.file_store import get_default_file_store
 from onyx.tools.models import ToolCallException
 from onyx.tools.tool_implementations.sandbox.errors import artifact_errors
 from onyx.tools.tool_implementations.sandbox.models import (
@@ -54,7 +55,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.conftest import MakeTestUser
 
-pytestmark = pytest.mark.usefixtures("tenant_context")
+pytestmark = pytest.mark.usefixtures("tenant_context", "initialize_file_store")
 
 
 @pytest.fixture
@@ -77,18 +78,9 @@ def _file(db_session: Session, folder: LibraryFolder, file_name: str) -> UUID:
         index_status=ChatArtifactIndexStatus.INDEXED,
     )
     db_session.add(artifact)
-    file_id = f"library-lifecycle-{uuid4()}"
-    db_session.add(
-        FileRecord(
-            file_id=file_id,
-            display_name=file_name,
-            file_origin=FileOrigin.CHAT_ARTIFACT,
-            bucket_name="test",
-            object_key=file_id,
-            file_size=1,
-        )
+    file_id = get_default_file_store().save_file(
+        BytesIO(b"x"), file_name, FileOrigin.CHAT_ARTIFACT, "application/pdf"
     )
-    db_session.flush()
     db_session.add(
         ChatArtifactVersion(artifact_id=artifact.id, version=1, file_id=file_id)
     )

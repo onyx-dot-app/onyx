@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from onyx.auth.users import UserManager
@@ -18,11 +18,18 @@ from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.context.search.models import ChunkSearchRequest, PersonaSearchInfo
 from onyx.context.search.pipeline import search_pipeline
 from onyx.db.api_key import remove_all_api_keys__no_commit
-from onyx.db.chat import save_chat_artifact
+from onyx.db.chat import delete_chat_artifact_files, save_chat_artifact
 from onyx.db.engine.async_sql_engine import get_async_session_context_manager
 from onyx.db.enums import ChatArtifactIndexStatus
 from onyx.db.library_files import save_chat_file_to_library
-from onyx.db.models import ApiKey, ChatArtifact, ChatSession, LibraryFolder, User
+from onyx.db.models import (
+    ApiKey,
+    ChatArtifact,
+    ChatArtifactVersion,
+    ChatSession,
+    LibraryFolder,
+    User,
+)
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.users import delete_user_from_db, finish_user_delete
 from onyx.document_index.factory import (
@@ -265,6 +272,13 @@ async def test_a_deleted_user_leaves_no_files_for_the_next_holder_of_the_email(
         # The file outlives its owner with user_id NULL, so the teardown
         # misses it.
         db_session.rollback()
+        delete_chat_artifact_files(
+            db_session.scalars(
+                select(ChatArtifactVersion.file_id).where(
+                    ChatArtifactVersion.artifact_id == artifact_id
+                )
+            ).all()
+        )
         db_session.execute(delete(ChatArtifact).where(ChatArtifact.id == artifact_id))
         db_session.execute(delete(LibraryFolder).where(LibraryFolder.id == root_id))
         db_session.commit()
