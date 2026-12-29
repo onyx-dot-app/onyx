@@ -1,7 +1,16 @@
 import "@opal/components/buttons/attachment-item-button/styles.css";
 import type React from "react";
-import { Interactive, type InteractiveStatefulProps } from "@opal/core";
-import type { IconFunctionComponent, RichStr, Spacing } from "@opal/types";
+import {
+  Interactive,
+  type BorderColor,
+  type InteractiveStatefulProps,
+} from "@opal/core";
+import type {
+  BorderVariants,
+  IconFunctionComponent,
+  RichStr,
+  Spacing,
+} from "@opal/types";
 import { InputCheckbox, Tooltip, type TooltipSide } from "@opal/components";
 import {
   composeKeyHandler,
@@ -94,12 +103,18 @@ type AttachmentItemButtonOwnProps = Pick<
   prominence?: "primary" | "secondary" | "tertiary";
 
   /**
-   * Draws a 1px border inside the row. The padding gives up that 1px, so
-   * the tile keeps its place and the row stays 44px tall.
+   * The line of a 1px border inside the row. The padding gives up that 1px,
+   * so the tile keeps its place and the row stays 44px tall.
    *
-   * @default false
+   * @default "none"
    */
-  border?: boolean;
+  border?: BorderVariants;
+
+  /**
+   * The colour of the border, for a row with a status: `"error"` for a file
+   * that failed. Unset, the surface gives the colour.
+   */
+  borderColor?: BorderColor;
 
   /** Tooltip text shown on hover. */
   tooltip?: string;
@@ -152,7 +167,8 @@ function AttachmentItemButton({
   ref,
   disabled,
 
-  border = false,
+  border = "none",
+  borderColor,
   tooltip,
   tooltipSide = "top",
 
@@ -214,12 +230,13 @@ function AttachmentItemButton({
         size="fit"
         rounding={3}
         border={border}
+        borderColor={borderColor}
         {...rowProps}
         {...rowButtonProps}
       >
         <div
           className="opal-attachment-item-button"
-          data-border={border ? "true" : undefined}
+          data-inside-border={border !== "none" || undefined}
         >
           <div className="opal-attachment-item-button-title">
             <div className="opal-attachment-item-button-tile">

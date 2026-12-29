@@ -12,14 +12,15 @@ Structural container shared by both `Interactive.Stateless` and `Interactive.Sta
 | `rounding`       | `Rounding`                        | `3`        | Corner radius, `N / 4` rem (`0.5`–`5`, `"full"`) |
 | `width`          | `WidthVariant`                    | —          | Width preset (`"auto"`, `"fit"`, `"full"`)       |
 | `justifyContent` | `"center" \| "start"`             | `"center"` | Where the content sits along the row             |
-| `border`         | `boolean`                         | `false`    | Renders a 1px border                             |
+| `border`         | `"none" \| "solid" \| "dashed"`   | `"none"`   | The line of a 1px border                         |
+| `borderColor`    | `StatusColor \| "selected"`       | —          | The colour of the border. Unset, the surface gives it |
 | `type`           | `"submit" \| "button" \| "reset"` | —          | When set, renders a `<button>` element           |
 
 ## Usage
 
 ```tsx
 <Interactive.Stateless variant="default" prominence="primary">
-  <Interactive.Container size="sm" rounding={2} border>
+  <Interactive.Container size="sm" rounding={2} border="solid">
     <span>Content</span>
   </Interactive.Container>
 </Interactive.Stateless>

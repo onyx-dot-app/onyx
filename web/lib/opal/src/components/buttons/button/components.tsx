@@ -113,7 +113,7 @@ function Button({
     >
       <Interactive.Container
         type={type}
-        border={interactiveProps.prominence === "secondary"}
+        border={interactiveProps.prominence === "secondary" ? "solid" : "none"}
         size={size}
         width={width}
         rounding={rounding ?? (isLarge ? 3 : size === "2xs" ? 1 : 2)}

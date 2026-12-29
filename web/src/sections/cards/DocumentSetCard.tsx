@@ -24,7 +24,7 @@ export default function DocumentSetCard({
 
   return (
     <div className="max-w-48">
-      <Interactive.Container border size="fit" width="full">
+      <Interactive.Container border="solid" size="fit" width="full">
         <AttachmentItemButton
           data-testid={`document-set-card-${documentSet.id}`}
           icon={SvgFiles}
