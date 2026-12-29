@@ -130,6 +130,8 @@ def version_chat_id() -> ColumnElement[UUID | None]:
     file_chat = (
         select(file.chat_session_id)
         .where(file.id == ChatArtifactVersion.artifact_id)
+        # Named: a caller can have the version two queries out.
+        .correlate(ChatArtifactVersion)
         .scalar_subquery()
     )
     return func.coalesce(

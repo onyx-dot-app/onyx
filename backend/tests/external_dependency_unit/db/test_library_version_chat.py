@@ -78,6 +78,8 @@ def test_a_version_from_before_the_chat_tag_belongs_to_its_files_chat(
     owner = make_test_user("version_chat_owner")
     reader = make_test_user("version_chat_reader")
     chat = _chat(db_session, owner, shared=True)
+    # The file of another chat: a lookup that is not tied to its version finds it.
+    _publish(_chat(db_session, make_test_user("other_file_owner")))
     file = _publish(chat)
     artifact_id = file.artifact_id
     assert artifact_id is not None
