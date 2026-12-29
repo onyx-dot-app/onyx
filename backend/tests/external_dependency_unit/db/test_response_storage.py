@@ -85,6 +85,7 @@ from onyx.chat.run_store import ChatRunStore
 from onyx.chat.tool_results import tool_result_sources
 from onyx.configs.constants import DEFAULT_PERSONA_ID, DocumentSource, MessageType
 from onyx.context.search.models import SavedSearchDoc, SearchDoc, SearchDocsResponse
+from onyx.db import chat as chat_module
 from onyx.db import chat_response as chat_response_module
 from onyx.db import chat_subagents
 from onyx.db.approval_request import create_approval_request__no_commit
@@ -2841,6 +2842,20 @@ def test_new_summary_replaces_previous_summary_on_selected_branch(
         db_session, conversation.id, visible_message_ids(db_session, base)
     )
     assert baseline is not None and baseline.id == previous_summary.id
+
+
+def test_a_chat_over_the_message_limit_asks_for_a_new_chat(
+    db_session: Session, conversation: ChatSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    response = _response(db_session, conversation)
+    message_count = len(visible_message_ids(db_session, response))
+
+    # The limit counts the parents of the message.
+    monkeypatch.setattr(chat_module, "MAX_CONVERSATION_MESSAGES", message_count - 1)
+    assert len(visible_message_ids(db_session, response)) == message_count
+    monkeypatch.setattr(chat_module, "MAX_CONVERSATION_MESSAGES", message_count - 2)
+    with pytest.raises(OnyxError, match="Start a new chat"):
+        visible_message_ids(db_session, response)
 
 
 def test_session_delete_removes_reused_child_history_and_tool_items(
