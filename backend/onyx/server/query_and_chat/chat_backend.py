@@ -576,9 +576,16 @@ SHARED_COMMAND_OUTPUT_NOTE = "A shared chat does not show the output of commands
 
 
 def _without_file_text(data: JsonValue) -> JsonValue:
-    """`data` with no file text: a spilled result (a string) becomes a note."""
+    """`data` with no file text. A result comes as JSON text; one that is cut
+    (a spilled result) becomes a note."""
     if isinstance(data, str):
-        return SHARED_FILE_TEXT_NOTE
+        try:
+            result: JsonValue = json.loads(data)
+        except ValueError:
+            return SHARED_FILE_TEXT_NOTE
+        if not isinstance(result, dict | list):
+            return SHARED_FILE_TEXT_NOTE
+        return json.dumps(_without_text_keys(result))
     return _without_text_keys(data)
 
 

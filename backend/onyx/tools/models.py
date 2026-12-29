@@ -942,8 +942,9 @@ class CodeModeExposure(str, Enum):
 
     Only the code mode operations and the tools that suspend the turn for the
     user, control child agents, or render their arguments to the user as the
-    model writes them are DIRECT; every other tool is an IMMEDIATE
-    or DEFERRED function. Tool definitions open the cached prompt, so the
+    model writes them are DIRECT, and the Library list, read and publish tools
+    beside `library_write`; every other tool is an IMMEDIATE or DEFERRED
+    function. Tool definitions open the cached prompt, so the
     DIRECT tools and the IMMEDIATE set stay the same for the whole chat, and a
     tool that can appear during a chat is DEFERRED. The rule: backend/AGENTS.md,
     "Tool exposure and the prompt cache"."""

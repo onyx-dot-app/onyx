@@ -13,6 +13,7 @@ from typing import IO
 from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
+import grpc
 import pptx
 import pytest
 from pydantic import BaseModel, JsonValue
@@ -37,6 +38,7 @@ from onyx.library.collab import submit as submit_module
 from onyx.library.collab.submit_models import SubmitRequest
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolResult
+from onyx.microvm.daemon_client import SandboxDaemonError, SandboxDaemonErrorReason
 from onyx.microvm.models import FileEntry, FileListing, FileType
 from onyx.server.features.sandbox.harness_base import (
     ONYX_VM_FILES_ROOT,
@@ -54,6 +56,7 @@ from onyx.tools.tool_implementations.sandbox import (
     file_copies,
     library_coedit,
 )
+from onyx.tools.tool_implementations.sandbox.errors import tool_error
 from onyx.tools.tool_implementations.sandbox.models import (
     ArtifactAtPath,
     ArtifactById,
@@ -97,9 +100,18 @@ class _SessionFiles:
     def write(
         self, path: str, data: IO[bytes], *, timeout_seconds: float, overwrite: bool
     ) -> None:
-        del timeout_seconds, overwrite
+        del timeout_seconds
         if self.vm.fail_copies:
             raise RuntimeError("the disk is full")
+        hook, self.vm.before_write = self.vm.before_write, None
+        if hook is not None:
+            hook()
+        if not overwrite and path in self.vm.files:
+            raise SandboxDaemonError(
+                grpc.StatusCode.ALREADY_EXISTS,
+                path,
+                SandboxDaemonErrorReason.FILE_EXISTS,
+            )
         self.vm.files[path] = data.read()
 
     def list_files(
@@ -139,6 +151,8 @@ class _Vm:
         self.garble_write_back = False
         # Runs once at the next read of a file, before the read.
         self.before_read: Callable[[], None] | None = None
+        # Runs once at the next copy into the VM, before the write.
+        self.before_write: Callable[[], None] | None = None
         self.renders = 0
         # The converter rejects every file, as it does a damaged one.
         self.reject_renders = False
@@ -1632,6 +1646,75 @@ def test_a_copy_to_a_new_name_does_not_take_a_later_copys_bytes_as_its_own(
     editor.replace(file.file_id, path)
     newest = _content(db_session, file.file_id, 3)
     assert b"alpha by the editor" in newest and b"gamma by the owner" in newest
+
+
+def _copy_with_no_replace(editor: _Agent, file: CoeditFile) -> str:
+    return editor.error(
+        LibraryPrepareMaterializeArguments,
+        {
+            "items": [{"library_file_id": str(file.file_id), "version_number": 1}],
+            "destination": {"directory": _DIR, "conflict_policy": "error"},
+        },
+    )
+
+
+def test_a_copy_to_a_removed_path_that_is_not_recorded_leaves_no_base(
+    db_session: Session, file: CoeditFile, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The path still has the checkout of version 2, whose file is gone. With
+    that base, a save of the new bytes of version 1 would undo version 2."""
+    editor = _editor(db_session, file)
+    save_version(file, _V1.replace(b"gamma", b"gamma by the owner"))
+    path = editor.copy(file.file_id)
+    del editor.vm.files[path]
+
+    def stop(*_args: object, **_kwargs: object) -> None:
+        raise tool_error("the turn stopped")
+
+    monkeypatch.setattr(library_coedit, "record_copy", stop)
+    assert "the turn stopped" in _copy_with_no_replace(editor, file)
+    assert editor.vm.files[path] == _V1
+    checkout = editor.checkout(path)
+    assert checkout is not None and checkout.is_pending
+    assert editor.replace_error(file.file_id, path) == (
+        library_coedit.COPY_AGAIN.format(path=path)
+    )
+
+
+def test_a_copy_that_finds_a_file_in_place_keeps_its_base(
+    db_session: Session, file: CoeditFile
+) -> None:
+    editor = _editor(db_session, file)
+    save_version(file, _V1.replace(b"gamma", b"gamma by the owner"))
+    path = editor.copy(file.file_id)
+    content = editor.vm.files.pop(path)
+
+    def put_back() -> None:
+        editor.vm.files[path] = content
+
+    editor.vm.before_write = put_back
+    assert "already exists" in _copy_with_no_replace(editor, file)
+    checkout = editor.checkout(path)
+    assert checkout is not None and not checkout.is_pending
+    assert checkout.base_version == 2
+
+
+def test_a_save_that_the_newest_version_already_holds_names_the_other_changes(
+    db_session: Session, file: CoeditFile
+) -> None:
+    editor = _editor(db_session, file)
+    path = editor.copy(file.file_id)
+    save_version(
+        file,
+        _V1.replace(b"alpha", b"alpha 2").replace(b"gamma", b"gamma by the owner"),
+    )
+    editor.edit(path, b"alpha", b"alpha 2")
+    note = ArtifactPublished.model_validate_json(
+        editor.replace(file.file_id, path).content
+    ).note
+    assert note is not None
+    assert "version 2 already has your changes, and also other changes" in note
+    assert _versions(db_session, file.file_id) == [1, 2]
 
 
 def test_a_publish_that_names_a_file_twice_changes_nothing(file: CoeditFile) -> None:

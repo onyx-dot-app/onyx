@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from onyx.chat import files
 from onyx.chat.files import build_chat_files_prompt
 from onyx.db.chat import save_chat_artifact
 from onyx.db.library_chat_files import note_chat_files
@@ -221,6 +222,29 @@ def test_a_file_with_more_copies_has_one_line(
         "version 2): copy in the VM at b.txt; copy of version 1 in the VM at a.txt"
         in prompt
     )
+
+
+def test_long_copy_paths_do_not_fill_the_prompt(
+    db_session: Session, file: CoeditFile, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with coedit_file(db_session, file.owner, name="other.txt") as other:
+        for each in (file, other):
+            record_checkout(
+                db_session,
+                chat_session_id=file.chat_id,
+                file_id=each.file_id,
+                vm_path=f"{'d' * 200}/{each.file_id}.txt",
+                base_version=1,
+                base_sha256="a" * 64,
+            )
+        monkeypatch.setattr(files, "SESSION_FILE_LIST_MAX_CHARS", 600)
+        prompt = build_chat_files_prompt(
+            db_session, file.chat_id, [], library=True, vm=True
+        )
+    assert prompt is not None
+    # The latest copy is first.
+    assert str(other.file_id) in prompt and str(file.file_id) not in prompt
+    assert "- and 1 more files; library_list finds them" in prompt
 
 
 def test_a_copy_that_did_not_finish_is_not_a_read_or_a_copy(

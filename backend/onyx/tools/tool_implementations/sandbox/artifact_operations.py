@@ -997,20 +997,13 @@ def materialize(
                 path = posixpath.join(item_directory, name)
                 tries = 0
                 mark: library_coedit.CopyMark | None = None
-                read_generation: int | None = None
-                pending = True
                 while True:
                     tries += 1
                     cancellation.check()
-                    if no_replace:
-                        # A write that finds a file must leave its checkout,
-                        # but a pending one is no base to keep.
-                        with artifact_errors("The copy"):
-                            pending, read_generation = library_coedit.copy_state(
-                                turn, path
-                            )
-                    mark = (
-                        library_coedit.mark_copy(turn, file, path) if pending else None
+                    # The mark comes before the write, so that a copy that
+                    # stops after it leaves no base for other bytes.
+                    mark = library_coedit.mark_copy(
+                        turn, file, path, only_checkout=no_replace
                     )
                     written: Future[file_copies.CopyFailure | None] = Future()
                     file_copies.FileWrites(
@@ -1051,6 +1044,7 @@ def materialize(
                     names[name] = file.file_size_bytes if failure is None else None
                     if failure is None:
                         break
+                    library_coedit.unmark_copy(turn, mark)
                     if (
                         destination.conflict_policy == "error"
                         or tries == _MATERIALIZE_NAME_TRIES
@@ -1062,9 +1056,7 @@ def materialize(
                         )
                     name = next(free_names)
                     path = posixpath.join(item_directory, name)
-                library_coedit.record_copy(
-                    turn, file, path, mark=mark, read_generation=read_generation
-                )
+                library_coedit.record_copy(turn, file, path, mark=mark)
             except ToolCallException as error:
                 results[index].error = error.llm_facing_message
                 continue

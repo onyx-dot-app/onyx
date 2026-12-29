@@ -83,13 +83,16 @@ def test_the_names_and_keys_match_the_tools_and_results() -> None:
 
 
 def test_a_shared_view_shows_no_text_of_a_read_file() -> None:
-    for tool_name, data in _RESULTS.items():
-        redacted = chat_backend._redact_shared_packet(_packet(tool_name, data))
-        assert isinstance(redacted.obj, CustomToolDelta)
-        shown = json.dumps(redacted.obj.data)
-        assert _SECRET not in shown, tool_name
-        # The step still names the file it read.
-        assert "plan.md" in shown, tool_name
+    for tool_name, result in _RESULTS.items():
+        # The timeline gives a tool's result as its JSON text.
+        for data in (result, json.dumps(result)):
+            redacted = chat_backend._redact_shared_packet(_packet(tool_name, data))
+            assert isinstance(redacted.obj, CustomToolDelta)
+            assert isinstance(redacted.obj.data, type(data))
+            shown = json.dumps(redacted.obj.data)
+            assert _SECRET not in shown, tool_name
+            # The step still names the file it read.
+            assert "plan.md" in shown, tool_name
 
 
 def test_a_spilled_result_and_a_live_stream_hide_the_text_too() -> None:

@@ -564,7 +564,8 @@ def test_compacted_chat_reloads_continues_and_regenerates_selected_branch(
             )
             assert summarize.call_count == 0
 
-            model.max_input_tokens = 8000
+            # Holds the instructions and every tool, and not the first question.
+            model.max_input_tokens = 16000
             compacted = list(
                 submit_query("What is the project called?", session.id, user)
             )

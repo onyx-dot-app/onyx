@@ -64,6 +64,7 @@ from onyx.prompts.chat_prompts import (
     LIBRARY_FILE_NOT_READ,
     LIBRARY_FILES_COPY_FIELD,
     LIBRARY_FILES_COPY_RULE,
+    LIBRARY_FILES_MORE_LINE,
     LIBRARY_FILES_PROMPT,
     LIBRARY_PATH_NEWER,
     SESSION_FILES_OVER_LIMIT_PROMPT,
@@ -362,12 +363,16 @@ def _library_files_section(
         and made.artifact_id not in listed
         and (file := newest.get(made.artifact_id)) is not None
     ]
-    entries = entries[:SESSION_FILE_LIST_MAX_FILES]
     if not entries:
         return None
+    found = len(entries)
+    entries = _within_list_limits(entries)
+    lines = [line for _, line in entries]
+    if len(entries) < found:
+        lines.append(LIBRARY_FILES_MORE_LINE.format(count=found - len(entries)))
     return _LibraryFilesSection(
         prompt=LIBRARY_FILES_PROMPT.format(
-            lines="\n".join(line for _, line in entries),
+            lines="\n".join(lines),
             copy_field=LIBRARY_FILES_COPY_FIELD if vm else "",
             copy_rule=LIBRARY_FILES_COPY_RULE if vm else "",
         ),
@@ -378,6 +383,20 @@ def _library_files_section(
             )
         ),
     )
+
+
+def _within_list_limits(
+    entries: Sequence[tuple[UUID | None, str]],
+) -> list[tuple[UUID | None, str]]:
+    """The first entries that the file count and character limits hold."""
+    kept: list[tuple[UUID | None, str]] = []
+    chars = 0
+    for entry in entries[:SESSION_FILE_LIST_MAX_FILES]:
+        chars += len(entry[1]) + 1
+        if chars > SESSION_FILE_LIST_MAX_CHARS:
+            break
+        kept.append(entry)
+    return kept
 
 
 def _newer(file: PublishedFileView, version: int | None) -> str:

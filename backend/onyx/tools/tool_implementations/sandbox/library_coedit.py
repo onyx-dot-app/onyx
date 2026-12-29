@@ -28,6 +28,7 @@ from onyx.db.chat import (
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.library_chat_files import note_chat_files as record_chat_files
 from onyx.db.library_checkouts import (
+    Checkout,
     checkout_path,
     get_checkout,
     mark_copy_in_flight,
@@ -150,6 +151,8 @@ class CopyMark(BaseModel):
 
     sha256: str
     generation: int
+    # The checkout that the mark replaced.
+    before: Checkout | None
 
 
 def _stored_sha256(stored_file_id: str) -> str:
@@ -168,15 +171,13 @@ def record_copy(
     path: str,
     *,
     mark: CopyMark | None,
-    read_generation: int | None = None,
 ) -> None:
     """Record that the sandbox copy at `path`, which the caller wrote, holds
     `file`'s version: the base of the next replace from it. `mark` is what
-    `mark_copy` gave before the write. None: a copy that made a new file; the
-    checkout at the path must still have `read_generation`, read before the
-    write (None: no checkout). A tool error when the record fails, or when
-    another copy changed the checkout during the write: the agent copies
-    again, as the path can hold the bytes of either copy."""
+    `mark_copy` gave before the write. None: the path had no checkout before
+    the write, and must still have none. A tool error when the record fails,
+    or when another copy changed the checkout during the write: the agent
+    copies again, as the path can hold the bytes of either copy."""
     try:
         sha256 = _stored_sha256(file.file_id) if mark is None else mark.sha256
         with get_session_with_current_tenant() as db_session:
@@ -188,7 +189,7 @@ def record_copy(
                     vm_path=path,
                     base_version=file.version_number,
                     base_sha256=sha256,
-                    read_generation=read_generation,
+                    read_generation=None,
                 )
                 if mark is None
                 else record_marked_copy(
@@ -259,6 +260,12 @@ TELL_USER_OF_MERGE = (
 
 
 def _unchanged_note(result: Unchanged) -> str:
+    if result.content is not None:
+        return (
+            f"No new version: version {result.newest_version} already has your "
+            "changes, and also other changes that your text does not have. Read "
+            "that version before you change the file again."
+        )
     return f"No new version: version {result.newest_version} already has this content."
 
 
@@ -587,13 +594,19 @@ def copy_path_of(chat_session_id: UUID, vm_path: str) -> str:
         raise tool_error(OUTSIDE.format(path=vm_path, reason=error)) from error
 
 
-def mark_copy(turn: SandboxTurn, file: ListedArtifact, path: str) -> CopyMark:
+def mark_copy(
+    turn: SandboxTurn, file: ListedArtifact, path: str, *, only_checkout: bool
+) -> CopyMark | None:
     """Mark the checkout at `path` pending for `file`'s version, in its own
     transaction, before a copy writes there (`mark_copy_in_flight`): a write
     or a record that fails, or a Stop between them, then leaves no base,
     and a publish does not record over the path. The record of the copy
-    checks the generation of the mark."""
+    checks the generation of the mark. With `only_checkout`, a path with no
+    checkout gets no mark (None): there is no base that could be wrong."""
     try:
+        before = checkout_at(turn, path)
+        if only_checkout and before is None:
+            return None
         sha256 = _stored_sha256(file.file_id)
         with get_session_with_current_tenant() as db_session:
             generation = mark_copy_in_flight(
@@ -609,19 +622,36 @@ def mark_copy(turn: SandboxTurn, file: ListedArtifact, path: str) -> CopyMark:
         raise tool_error(
             f"The copy failed: {path} could not be made ready; try again"
         ) from error
-    return CopyMark(sha256=sha256, generation=generation)
+    return CopyMark(sha256=sha256, generation=generation, before=before)
 
 
-def copy_state(turn: SandboxTurn, path: str) -> tuple[bool, int | None]:
-    """Whether the checkout at `path` is pending, and its generation (None:
-    no checkout)."""
+def checkout_at(turn: SandboxTurn, path: str) -> Checkout | None:
     with get_session_with_current_tenant() as db_session:
-        checkout = get_checkout(
+        return get_checkout(
             db_session, chat_session_id=turn.chat_session_id, vm_path=path
         )
-    if checkout is None:
-        return False, None
-    return checkout.is_pending, checkout.generation
+
+
+def unmark_copy(turn: SandboxTurn, mark: CopyMark | None) -> None:
+    """Put back the confirmed checkout that `mark` replaced, for a copy that
+    wrote nothing, as a file was in place. When this fails or another copy
+    marked the path, it stays pending: the agent copies again."""
+    if mark is None or mark.before is None or mark.before.is_pending:
+        return
+    before = mark.before
+    try:
+        with get_session_with_current_tenant() as db_session:
+            record_marked_copy(
+                db_session,
+                chat_session_id=turn.chat_session_id,
+                file_id=before.file_id,
+                vm_path=before.vm_path,
+                base_version=before.base_version,
+                base_sha256=before.base_sha256,
+                marked_generation=mark.generation,
+            )
+    except Exception:
+        logger.warning("library_copy_unmark_failed", exc_info=True)
 
 
 def copy_state_before_read(
@@ -635,8 +665,8 @@ def copy_state_before_read(
         path = checkout_path(turn.chat_session_id, vm_path)
     except SandboxPathError:
         return None
-    _, generation = copy_state(turn, path)
-    return path, generation
+    checkout = checkout_at(turn, path)
+    return path, None if checkout is None else checkout.generation
 
 
 def record_publish(

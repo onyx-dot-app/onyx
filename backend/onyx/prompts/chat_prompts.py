@@ -146,6 +146,8 @@ To change one of these files, save a new version of it: use library_edit for a p
 {lines}
 """.strip()
 LIBRARY_FILE_LINE = "- {name} (library_file_id {file_id}, {version}{newer}){copy}"
+# When the list is over its limit.
+LIBRARY_FILES_MORE_LINE = "- and {count} more files; library_list finds them"
 LIBRARY_FILE_NOT_READ = "not read yet"
 LIBRARY_FILE_COPY = "copy{version} in the VM at {path}"
 LIBRARY_FILE_COPY_VERSION = " of version {version}"
