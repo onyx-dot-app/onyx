@@ -1,7 +1,7 @@
 "use client";
 
 import "@opal/components/cards/fold/styles.css";
-import { Fold } from "@opal/components/fold/components";
+import { Fold } from "@opal/components/animations/fold/components";
 import { Border } from "@opal/core/interactive/border/components";
 import type { BorderVariants, StatusColor } from "@opal/types";
 

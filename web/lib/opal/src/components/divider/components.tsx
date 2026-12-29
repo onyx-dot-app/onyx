@@ -2,7 +2,7 @@
 
 import "@opal/components/divider/styles.css";
 import { useState, useCallback } from "react";
-import { Fold } from "@opal/components/fold/components";
+import { Fold } from "@opal/components/animations/fold/components";
 import type { OrientationVariants, RichStr } from "@opal/types";
 import { Button, FoldButton, Text } from "@opal/components";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
