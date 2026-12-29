@@ -12437,7 +12437,7 @@
           "failed": "Impossible de dessiner ce visuel",
           "unavailable": "Impossible d’afficher ce visuel",
           "runtimeError": "Ce visuel contient une erreur",
-          "pageUnavailable": "Cette page s'est arrêtée. Rechargez pour la rouvrir.",
+          "pageUnavailable": "Cette page a cessé de fonctionner. Rechargez pour la rouvrir.",
           "pageRuntimeError": "Cette page contient une erreur"
         },
         "sendFailed": "Impossible d’envoyer le message du visuel",

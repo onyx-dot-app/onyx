@@ -7,6 +7,7 @@ import { useNavigation, usePathname } from "@opal/navigation";
 import { PageLoader } from "@opal/loaders";
 import { ContentAction, IllustrationContent, Section } from "@opal/layouts";
 import SvgNoResult from "@opal/illustrations/no-result";
+import type { RichStr } from "@opal/types";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { buildImgUrl } from "@/app/app/components/files/images/utils";
 import { routeWithQuery } from "@/lib/routes";
@@ -103,18 +104,27 @@ export default function ArtifactLinkPage({
   );
 }
 
+interface ArtifactUnavailableProps {
+  // A hosted page's wording, in place of a file's
+  title?: string | RichStr;
+  description?: string | RichStr;
+}
+
 /**
  * The page of an artifact link that opens nothing: the same for a file that
  * is gone and one of another user, so the page cannot probe for files.
  */
-export function ArtifactUnavailable() {
+export function ArtifactUnavailable({
+  title,
+  description,
+}: ArtifactUnavailableProps) {
   const t = useTranslations("chat.publishedFiles.unavailable");
   return (
     <Section height="full">
       <IllustrationContent
         illustration={SvgNoResult}
-        title={t("title")}
-        description={t("description")}
+        title={title ?? t("title")}
+        description={description ?? t("description")}
       />
     </Section>
   );

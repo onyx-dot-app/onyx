@@ -12437,7 +12437,7 @@
           "failed": "이 시각 자료를 그릴 수 없습니다",
           "unavailable": "이 시각 자료를 표시할 수 없습니다",
           "runtimeError": "이 시각 자료에 오류가 있습니다",
-          "pageUnavailable": "이 페이지가 중지되었습니다. 다시 열려면 새로 고침하세요.",
+          "pageUnavailable": "이 페이지가 작동을 멈췄습니다. 다시 열려면 새로 고침하세요.",
           "pageRuntimeError": "이 페이지에 오류가 있습니다"
         },
         "sendFailed": "시각 자료의 메시지를 보낼 수 없습니다",

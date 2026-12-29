@@ -42,13 +42,25 @@ describe("HostedPage", () => {
     const frame = document.querySelector("iframe");
     expect(frame).toHaveAttribute("title", "Sales dashboard");
     expect(frame).toHaveAttribute("sandbox", "allow-scripts");
-    expect(frame?.getAttribute("srcdoc")).toContain("frame-src 'none'");
+    // The wrapper that only a page's document has
+    expect(frame?.getAttribute("srcdoc")).toContain("frame.srcdoc = page");
   });
 
   test("a page that is not hosted, or of another user, is not available", async () => {
     await renderPage(json({ detail: "Page not found" }, 404));
     expect(screen.getByText(UNAVAILABLE)).toBeVisible();
+    expect(
+      screen.getByText("It is not hosted, or you do not have access to it.")
+    ).toBeVisible();
+    expect(screen.queryByText("Page not found")).toBeNull();
     expect(document.querySelector("iframe")).toBeNull();
+  });
+
+  test("a refusal that only the owner gets says why", async () => {
+    const detail = "A hosted page can have at most 5 MiB.";
+    await renderPage(json({ detail }, 400));
+    expect(screen.getByText(UNAVAILABLE)).toBeVisible();
+    expect(screen.getByText(detail)).toBeVisible();
   });
 
   test("Stop hosting ends the hosting and closes the page", async () => {

@@ -44,18 +44,25 @@ Use the panel toolbar to work with files:
 
 An HTML artifact, such as a dashboard, can run with its scripts as a hosted page with its own link. Your admin turns this on with **Hosted Pages** in [Chat Preferences](/admins/managing_features/chat#hosted-pages).
 
-1. Open the HTML file in the Output Panel of your chat.
-2. Select **Open as page** in the panel toolbar. Onyx hosts the file and opens the page in a new tab.
+<Steps>
+  <Step title="Open the HTML file">
+    Open the HTML file in the Output Panel of your chat.
+  </Step>
+  <Step title="Open the file as a page">
+    Select **Open as page** in the panel toolbar. Onyx hosts the file and opens the page in a new tab.
+  </Step>
+</Steps>
 
 A hosted page works as follows:
 
 - The link shows the newest version of the file. Reload the page to see a version that Onyx saved after you opened it.
 - Only you can open the page. Another user who opens the link sees **This page is not available**.
-- The page runs in a sandboxed frame with no access to your Onyx session, cookies, storage, or external networks. A page that loads Chart.js or D3 from a public CDN gets the copy that Onyx bundles. Other external files do not load.
+- The page runs in a sandboxed frame. It cannot read your Onyx session or cookies, and it cannot use browser storage. Its content security policy blocks requests to other sites.
+- A page that loads Chart.js or D3 from cdnjs, jsDelivr, or unpkg gets the copy that Onyx bundles, whatever version the page names. Other external files do not load.
 - A link in the page opens only after you confirm its address.
-- A file larger than 5 MiB cannot be a page.
+- A file larger than 5 MiB cannot be a page. If a newer version is larger, the link shows **This page is not available**.
 
-To end the hosting, select **Stop hosting** on the page. The link then shows **This page is not available**. The link shows the same after you delete the chat.
+To end the hosting, select **Stop hosting** on the page. The link then shows **This page is not available**. The link shows the same after you delete the file or its chat.
 
 ## Your File Library
 

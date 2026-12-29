@@ -12437,7 +12437,7 @@
           "failed": "Could not draw this visual",
           "unavailable": "This visual could not be shown",
           "runtimeError": "This visual has an error",
-          "pageUnavailable": "This page stopped. Reload to open it again.",
+          "pageUnavailable": "This page stopped working. Reload to open it again.",
           "pageRuntimeError": "This page has an error"
         },
         "sendFailed": "Could not send the visual's message",

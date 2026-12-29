@@ -12437,7 +12437,7 @@
           "failed": "Diese Visualisierung konnte nicht gezeichnet werden",
           "unavailable": "Diese Visualisierung konnte nicht angezeigt werden",
           "runtimeError": "Diese Visualisierung hat einen Fehler",
-          "pageUnavailable": "Diese Seite wurde angehalten. Laden Sie sie neu, um sie wieder zu öffnen.",
+          "pageUnavailable": "Diese Seite funktioniert nicht mehr. Laden Sie sie neu, um sie wieder zu öffnen.",
           "pageRuntimeError": "Diese Seite hat einen Fehler"
         },
         "sendFailed": "Die Nachricht der Visualisierung konnte nicht gesendet werden",

@@ -12437,7 +12437,7 @@
           "failed": "Não foi possível desenhar este visual",
           "unavailable": "Não foi possível mostrar este visual",
           "runtimeError": "Este visual tem um erro",
-          "pageUnavailable": "Esta página parou. Recarregue para abri-la novamente.",
+          "pageUnavailable": "Esta página parou de funcionar. Recarregue para abri-la novamente.",
           "pageRuntimeError": "Esta página tem um erro"
         },
         "sendFailed": "Não foi possível enviar a mensagem do visual",

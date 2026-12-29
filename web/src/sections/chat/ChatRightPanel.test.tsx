@@ -1473,6 +1473,16 @@ describe("an HTML file's tab", () => {
     expect(openAsPage()).toBeNull();
   });
 
+  test("offers nothing for a file of another chat, which a link can open", async () => {
+    mockHostedPages = true;
+    await renderChat([[REPORT]]);
+    await act(async () =>
+      openPublishedFileInChat({ ...DASHBOARD, chat_id: "another-chat" })
+    );
+    await preview("Dashboard");
+    expect(openAsPage()).toBeNull();
+  });
+
   test("offers nothing while hosted pages are off", async () => {
     await renderChat([[DASHBOARD]]);
     await act(async () => {

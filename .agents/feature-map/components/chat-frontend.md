@@ -1072,14 +1072,15 @@ a version, then drops the parameters. Any other user gets not-found. `parseArtif
 backend's `parse_artifact_url` read the same example links
 (`backend/tests/unit/onyx/tools/sandbox/artifact_links.json`).
 While the admin setting `hosted_pages_enabled` is on, the open chat's panel
-(not the shared view's) shows `sections/hosted-pages/OpenAsPageButton.tsx` in
-the URL bar of an HTML file's tab. It hosts the artifact
+(not the shared view's, and not in incognito) shows
+`sections/hosted-pages/OpenAsPageButton.tsx` in the URL bar of the tab of an
+HTML file that belongs to the chat (`belongsToChat`). It hosts the artifact
 (`lib/hostedPages/svc.ts:setChatArtifactHosted`; [[file-store-and-user-files]]
 has the routes) and opens `/app/pages/{artifact_id}` in a tab that it opened
 before the request. That route (`sections/hosted-pages/HostedPage.tsx`) loads
 the page's newest version once per visit and runs it in `WidgetCard` with
 `page`: `web/lib/shared/src/widgets/page.ts:buildPageFrameDocument` puts the
-visual's document in a wrapper frame whose policy stops the page from
+page's document in a wrapper frame whose policy stops the page from
 navigating, `toPageMessage` drops its size and prompt messages, and a theme
 change loads the page again, because the wrapper passes no message down. The
 page's name and the Stop hosting button sit outside the frame.

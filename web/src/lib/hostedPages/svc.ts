@@ -1,6 +1,6 @@
 import { fetchErrorFrom } from "@/lib/fetcher";
 
-/** The link of the hosted page of the chat artifact `artifactId`, a UUID. */
+/** `artifactId` is a UUID, so the path needs no encoding. */
 export function hostedPagePath<Id extends string>(
   artifactId: Id
 ): `/app/pages/${Id}` {
@@ -13,7 +13,8 @@ export function canBeHostedPage(fileName: string): boolean {
 }
 
 /** Starts or stops the hosting of the user's own HTML chat file as a page.
- * Hosting a hosted page changes nothing. Throws a `FetchError`. */
+ * Hosting a hosted page changes nothing. A failed response throws a
+ * `FetchError`. */
 export async function setChatArtifactHosted(
   artifactId: string,
   hosted: boolean

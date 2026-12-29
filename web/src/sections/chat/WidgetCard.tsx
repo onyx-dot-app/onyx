@@ -57,7 +57,8 @@ interface WidgetCardProps {
   title: string;
   code: string;
   state: WidgetState;
-  /** A hosted page: `code` is a whole HTML document that fills its view. */
+  /** A hosted page: `code` is a whole HTML document that fills its view, in a
+   * wrapper that stops it from navigating. It sends no chat message. */
   page?: boolean;
 }
 
@@ -74,8 +75,7 @@ interface WidgetMount {
  * in as the model writes it; its scripts run once the code is complete.
  * Other visuals mount near the view with their code. The frame goes away
  * when its document does: a navigation, a bridge that stops answering, or
- * a document that does not load twice. A hosted page runs the same way, in
- * a wrapper that stops it from navigating, and sends no chat message.
+ * a document that does not load twice.
  */
 export const WidgetCard = memo(function WidgetCard({
   title,
@@ -197,8 +197,12 @@ export const WidgetCard = memo(function WidgetCard({
   useLayoutEffect(() => {
     if (!frame || !mount) return;
     const onMessage = (event: MessageEvent) => {
-      const sent = parseWidgetMessage(event, frame.contentWindow, mount.secret);
-      const message = page ? toPageMessage(sent) : sent;
+      const parsed = parseWidgetMessage(
+        event,
+        frame.contentWindow,
+        mount.secret
+      );
+      const message = page ? toPageMessage(parsed) : parsed;
       if (!message) return;
       switch (message.type) {
         case "ready":
@@ -266,7 +270,7 @@ export const WidgetCard = memo(function WidgetCard({
     return () => window.removeEventListener("message", onMessage);
   }, [frame, mount, send, page]);
 
-  // A hidden page slows the frame's timers, so only a visible page counts
+  // A hidden tab slows the frame's timers, so only a visible tab counts
   // the silence, from when it shows again.
   useEffect(() => {
     if (!ready || lost) return;
@@ -301,7 +305,8 @@ export const WidgetCard = memo(function WidgetCard({
     );
   }, [mount, ready, lost, state, code, frame]);
 
-  // A theme change goes to the visual as a message, so it keeps its state.
+  // A theme change goes to a visual as a message, so it keeps its state. A
+  // hosted page loads again.
   useEffect(() => {
     const key = `${mode} ${reducedMotion}`;
     if (!frame || !ready || frameTheme.current === key) return;
@@ -309,8 +314,10 @@ export const WidgetCard = memo(function WidgetCard({
     const request = requestAnimationFrame(() => {
       frameTheme.current = key;
       if (page) {
-        // A page's wrapper passes no message down, so the page loads again.
+        // A page's wrapper passes no message down: a new document starts.
         setReady(false);
+        setRetried(false);
+        setRuntimeError(false);
         setMount(null);
         return;
       }

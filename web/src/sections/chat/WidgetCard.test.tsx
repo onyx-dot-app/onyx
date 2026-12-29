@@ -565,13 +565,32 @@ describe("a hosted page", () => {
     expect(frame()).toHaveAttribute("data-ready");
   });
 
+  test("a page that loads again drops the old page's error and gets a second try", () => {
+    const { rerenderWith } = renderCard({ code: PAGE, page: true });
+    // The first document loads on its second try, then has an error.
+    advance(WIDGET_READY_TIMEOUT_MS);
+    fromBridge({ type: "ready" });
+    fromBridge({ type: "error" });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "This page has an error"
+    );
+
+    rerenderWith({ theme: "dark" });
+    advance(50);
+    expect(screen.queryByRole("status")).toBeNull();
+    advance(WIDGET_READY_TIMEOUT_MS);
+    expect(frame()).not.toBeNull();
+    fromBridge({ type: "ready" });
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   test("a page that leaves says how to open it again", () => {
     renderCard({ code: PAGE, page: true });
     fromBridge({ type: "ready" });
     fromBridge({ type: "leaving" });
     expect(frame()).toBeNull();
     expect(screen.getByRole("status")).toHaveTextContent(
-      "This page stopped. Reload to open it again."
+      "This page stopped working. Reload to open it again."
     );
   });
 

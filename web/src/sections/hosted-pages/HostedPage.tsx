@@ -5,23 +5,22 @@ import useSWR from "swr";
 import { useTranslations } from "next-intl";
 import type { HostedPageView } from "@onyx-ai/shared/api";
 import { Button } from "@opal/components";
-import {
-  ContentAction,
-  IllustrationContent,
-  Section,
-  toast,
-} from "@opal/layouts";
+import { ContentAction, Section, toast } from "@opal/layouts";
 import { PageLoader } from "@opal/loaders";
-import SvgNoResult from "@opal/illustrations/no-result";
-import { errorHandlingFetcher, fetchErrorDetail } from "@/lib/fetcher";
+import {
+  errorHandlingFetcher,
+  fetchErrorDetail,
+  isNotFoundError,
+} from "@/lib/fetcher";
 import { getFileIcon } from "@/lib/utils";
 import { publishedFileLabel } from "@/lib/chat/publishedFiles";
 import { setChatArtifactHosted } from "@/lib/hostedPages/svc";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { ArtifactUnavailable } from "@/sections/chat/ArtifactLinkPage";
 import { WidgetCard } from "@/sections/chat/WidgetCard";
 import { FilePreviewScope } from "@/sections/file-preview/FilePreview";
 
-// The page loads once per visit. A new version shows on the next visit.
+// A revalidation would load a page that is in use again, and lose its state.
 const HOSTED_PAGE_SWR_OPTIONS = {
   revalidateOnFocus: false,
   revalidateOnReconnect: false,
@@ -42,18 +41,18 @@ function HostedPageContent({ artifactId }: HostedPageProps) {
   const [stopping, setStopping] = useState(false);
   const [stopped, setStopped] = useState(false);
 
-  // The same for a page that is not hosted and one of another user, so the
-  // link cannot probe for files.
-  if (error || stopped)
+  if (error || stopped) {
+    // The server gives one 404 for a page that is not hosted and for another
+    // user's, so the link cannot probe. Its other refusals say why.
+    const reason =
+      stopped || isNotFoundError(error) ? null : fetchErrorDetail(error);
     return (
-      <Section height="full">
-        <IllustrationContent
-          illustration={SvgNoResult}
-          title={t("unavailable.title")}
-          description={t("unavailable.description")}
-        />
-      </Section>
+      <ArtifactUnavailable
+        title={t("unavailable.title")}
+        description={reason ?? t("unavailable.description")}
+      />
     );
+  }
   if (!page) return <PageLoader />;
 
   const name = publishedFileLabel(page);
@@ -87,20 +86,14 @@ function HostedPageContent({ artifactId }: HostedPageProps) {
           }
         />
       </div>
-      <WidgetCard
-        key={page.version}
-        page
-        title={name}
-        code={page.html}
-        state="complete"
-      />
+      <WidgetCard page title={name} code={page.html} state="complete" />
     </Section>
   );
 }
 
 /** A hosted page at its link: the newest version of its owner's HTML chat
- * file, with its scripts on, in the isolated frame of a chat visual. Each
- * visit loads the page again: no cache of the app keeps it. */
+ * file, with its scripts on, in the isolated frame of a chat visual. Its own
+ * SWR cache goes with the view, so each visit loads the page again. */
 export default function HostedPage({ artifactId }: HostedPageProps) {
   return (
     <FilePreviewScope>

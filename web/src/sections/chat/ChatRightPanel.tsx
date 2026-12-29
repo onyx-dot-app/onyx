@@ -39,6 +39,7 @@ import {
 import { reloadChatPublishedFiles } from "@/lib/chat/pagedSession";
 import {
   artifactKey,
+  belongsToChat,
   filesSharingALabel,
   newestVersion,
   publishedFileLabel,
@@ -119,7 +120,7 @@ interface ChatRightPanelProps {
   lastUserNodeId?: number | null;
   // A new approval or question of the chat closes a panel that covers it
   closesForNewRequests?: boolean;
-  // The user owns the chat's files and can host an HTML one as a page
+  // The chat is the user's own: an HTML file of the chat opens as a page
   canHostPages?: boolean;
 }
 
@@ -742,6 +743,8 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                 >
                   {canHostPages &&
                     shownFile?.artifact_id &&
+                    // A link can open a file of another user's chat here.
+                    belongsToChat(shownFile, sessionId) &&
                     canBeHostedPage(shownFile.name) && (
                       <OpenAsPageButton artifactId={shownFile.artifact_id} />
                     )}
@@ -945,7 +948,9 @@ export function CurrentChatRightPanel(props: CurrentChatRightPanelProps) {
       turnPending={chatState === "loading"}
       lastUserNodeId={lastUserNodeId}
       closesForNewRequests
-      canHostPages={settings.hosted_pages_enabled ?? false}
+      canHostPages={
+        (settings.hosted_pages_enabled ?? false) && !incognitoEnabled
+      }
     />
   );
 }

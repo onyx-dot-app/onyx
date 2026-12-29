@@ -12437,7 +12437,7 @@
           "failed": "无法绘制此可视化",
           "unavailable": "无法显示此可视化",
           "runtimeError": "此可视化有错误",
-          "pageUnavailable": "此页面已停止。重新加载即可再次打开。",
+          "pageUnavailable": "此页面已停止工作。重新加载即可再次打开。",
           "pageRuntimeError": "此页面有错误"
         },
         "sendFailed": "无法发送可视化的消息",
