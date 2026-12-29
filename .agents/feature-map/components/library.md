@@ -65,7 +65,8 @@
   Nothing stores it. A chat file (`root_id` NULL) comes only from a publish
   with the Library off, or from before the Library: only its chat shows,
   opens and changes it, search does not index it, and a hard chat delete
-  deletes it. While the Library is on, the chat artifact indexing beat moves
+  deletes it. While the Library is on, the chat artifact indexing beat (on
+  Lite, the poller in the API server, `background/periodic_poller.py`) moves
   chat files into My files (`db/library_backfill.py:move_chat_files_to_library`,
   500 a tick, oldest first; only a file with a version in a live root chat of
   its owner, not of an anonymous user or service account; index
