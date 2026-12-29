@@ -410,37 +410,41 @@ def _placeholder_key(shape_el: _Element) -> tuple[str | None, str | None]:
     return ph.get("type", "body"), ph.get("idx")
 
 
-def _find_placeholder(
-    tree: _Element, ph_type: str | None, idx: str | None
-) -> _Element | None:
-    shapes = tree.findall(".//p:sp", _NS)
-    if idx is not None:
-        for sp in shapes:
-            key = _placeholder_key(sp)
-            if key[1] == idx and key[0] is not None:
-                return sp
-    same_type = {"ctrTitle": "title", "subTitle": "body"}
-    for wanted in (ph_type, same_type.get(ph_type or "")):
-        if wanted is None:
-            continue
-        for sp in shapes:
-            if _placeholder_key(sp)[0] == wanted:
-                return sp
-    return None
+class _Placeholders:
+    """The first placeholder of a layout or master by its index and by its type."""
+
+    def __init__(self, tree: _Element) -> None:
+        self._by_idx: dict[str, _Element] = {}
+        self._by_type: dict[str, _Element] = {}
+        for sp in tree.iterfind(".//p:sp", _NS):
+            ph_type, idx = _placeholder_key(sp)
+            if ph_type is None:
+                continue
+            self._by_type.setdefault(ph_type, sp)
+            if idx is not None:
+                self._by_idx.setdefault(idx, sp)
+
+    def find(self, ph_type: str, idx: str | None) -> _Element | None:
+        found = None if idx is None else self._by_idx.get(idx)
+        if found is None:
+            found = self._by_type.get(ph_type)
+        if found is None:
+            same_type = {"ctrTitle": "title", "subTitle": "body"}
+            found = self._by_type.get(same_type.get(ph_type, ""))
+        return found
 
 
 def _shape_styles(
-    shape_el: _Element, layout: SlideLayout | None, master: SlideMaster
+    shape_el: _Element, owners: list[_Placeholders], master: SlideMaster
 ) -> tuple[_TextStyles, list[_Element]]:
-    """The text styles a shape inherits, and the shapes it inherits from."""
+    """The text styles a shape inherits, and the shapes it inherits from.
+    `owners` are the placeholders of the layout, then of the master."""
     lists: list[_Element | None] = [shape_el.find("p:txBody/a:lstStyle", _NS)]
     sources: list[_Element] = []
     ph_type, idx = _placeholder_key(shape_el)
     if ph_type is not None:
-        for owner in (layout, master):
-            if owner is None:
-                continue
-            found = _find_placeholder(owner._element, ph_type, idx)
+        for owner in owners:
+            found = owner.find(ph_type, idx)
             if found is not None:
                 lists.append(found.find("p:txBody/a:lstStyle", _NS))
                 sources.append(found)
@@ -775,8 +779,12 @@ class _Walker:
         self, theme: _Theme, layout: SlideLayout | None, master: SlideMaster
     ) -> None:
         self.theme = theme
-        self.layout = layout
         self.master = master
+        self.placeholders = [
+            _Placeholders(owner._element)
+            for owner in (layout, master)
+            if owner is not None
+        ]
         self.elements: list[SlideElement] = []
 
     def full(self) -> bool:
@@ -846,7 +854,7 @@ class _Walker:
             return
         if tag != "sp":
             return
-        styles, sources = _shape_styles(el, self.layout, self.master)
+        styles, sources = _shape_styles(el, self.placeholders, self.master)
         font_color = _style_color(el, "fontRef", self.theme) or self.theme.mapped("tx1")
         text = _text_frame(
             el.find("p:txBody", _NS), styles, self.theme, font_color, sources
@@ -951,9 +959,23 @@ def parse_pptx_deck(file: IO[Any]) -> PptxDeck:
         file, max_total_bytes=MAX_DECK_DECOMPRESSED_BYTES
     )
     try:
-        presentation = Presentation(file)
-    except (PackageNotFoundError, zipfile.BadZipFile, KeyError, ValueError) as e:
+        return _parse_deck(file)
+    except (
+        PackageNotFoundError,
+        zipfile.BadZipFile,
+        # lxml's error for a part that is not XML.
+        SyntaxError,
+        # A part that is missing or has a different root element.
+        KeyError,
+        AttributeError,
+        TypeError,
+        ValueError,
+    ) as e:
         raise PptxParseError(str(e)) from e
+
+
+def _parse_deck(file: IO[Any]) -> PptxDeck:
+    presentation = Presentation(file)
     width = int(presentation.slide_width or 12192000)
     height = int(presentation.slide_height or 6858000)
     themes: dict[int, _Theme] = {}

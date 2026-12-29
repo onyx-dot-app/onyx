@@ -163,6 +163,47 @@ def test_each_cell_keeps_its_address_and_a_formula_cell_gives_its_formula() -> N
     assert analysis.formulas == {"E5": "=SUM(B2:B4)", "B6": '=A2&"!"'}
 
 
+@pytest.mark.parametrize("label", ["label", None])
+def test_the_grid_covers_a_formula_with_no_stored_value(
+    label: str | None,
+) -> None:
+    workbook = openpyxl.Workbook()
+    sheet = cast(Worksheet, workbook.active)
+    if label is not None:
+        sheet["A1"] = label
+    sheet["E5"] = "=1+1"
+    buf = io.BytesIO()
+    workbook.save(buf)
+    buf.seek(0)
+
+    [shown] = parse_spreadsheet_for_preview(buf, "formula.xlsx").sheets
+
+    rows = list(csv.reader(io.StringIO(shown.csv)))
+    assert [len(row) for row in rows] == [5] * 5
+    assert rows[0][0] == (label or "")
+    assert shown.formulas == {"E5": "=1+1"}
+    assert not shown.truncated
+
+
+def test_empty_cells_between_far_values_do_not_pass_the_cell_limit() -> None:
+    workbook = openpyxl.Workbook()
+    sheet = cast(Worksheet, workbook.active)
+    sheet["A1"] = "first"
+    sheet["CV1"] = "far column"
+    sheet["A200"] = "far row"
+    buf = io.BytesIO()
+    workbook.save(buf)
+    buf.seek(0)
+
+    with patch(
+        "onyx.file_processing.extract_file_text.MAX_XLSX_CELLS_PER_SHEET", 1_000
+    ):
+        [shown] = parse_spreadsheet_for_preview(buf, "sparse.xlsx").sheets
+
+    assert shown.truncated
+    assert len(list(csv.reader(io.StringIO(shown.csv)))) == 1
+
+
 def test_a_cut_sheet_keeps_the_formulas_of_the_rows_that_it_shows() -> None:
     workbook = openpyxl.Workbook()
     sheet = cast(Worksheet, workbook.active)

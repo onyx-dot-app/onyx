@@ -582,7 +582,11 @@ XLSX_TRUNCATION_MARKER = "[truncated: sheet exceeded cell limit]"
 
 
 def _sheet_to_csv(
-    rows: Iterator[tuple[Any, ...]], *, collapse_empty: bool = True
+    rows: Iterator[tuple[Any, ...]],
+    *,
+    collapse_empty: bool = True,
+    min_rows: int = 0,
+    min_columns: int = 0,
 ) -> str:
     """Stream worksheet rows into CSV text without materializing a dense matrix.
 
@@ -590,7 +594,9 @@ def _sheet_to_csv(
     bitmap so column trimming needs no transpose or copy. Runs of empty
     rows/columns longer than 2 are collapsed; shorter runs are preserved.
     Without ``collapse_empty``, every cell keeps its place: only the empty
-    rows and columns after the last value are left out.
+    rows and columns after the last value are left out, down to ``min_rows``
+    and ``min_columns``, and the output stops before it has more than
+    ``MAX_XLSX_CELLS_PER_SHEET`` cells.
 
     Rows are stored as sparse ``(column, value)`` pairs. Scanning stops once
     ``MAX_XLSX_CELLS_PER_SHEET`` cell positions (padding included) have been
@@ -628,7 +634,10 @@ def _sheet_to_csv(
             truncated = True
             break
 
-    if not non_empty_rows:
+    if min_columns > len(col_has_data):
+        col_has_data.extend(b"\x00" * (min_columns - len(col_has_data)))
+        col_has_data[-1] = 1
+    if not non_empty_rows and not min_rows:
         return ""
 
     keep_cols = _columns_to_keep(col_has_data, MAX_EMPTY_COLS_IN_OUTPUT)
@@ -640,7 +649,16 @@ def _sheet_to_csv(
     blank_row = [""] * len(keep_cols)
     output_col = {c: i for i, c in enumerate(keep_cols)}
     last_idx = -1
+    max_rows = (
+        sys.maxsize if collapse_empty else MAX_XLSX_CELLS_PER_SHEET // len(keep_cols)
+    )
+    last_row = non_empty_rows[-1][0] if non_empty_rows else -1
+    if not truncated and min_rows - 1 > last_row:
+        non_empty_rows.append((min_rows - 1, []))
     for row_idx, cells in non_empty_rows:
+        if row_idx >= max_rows:
+            truncated = True
+            break
         gap = row_idx - last_idx - 1
         if gap > 0:
             for _ in range(min(gap, MAX_EMPTY_ROWS_IN_OUTPUT)):
@@ -725,17 +743,25 @@ class XlsxPreviewSheet(NamedTuple):
     formulas: dict[str, str]
 
 
-def _sheet_formulas(sheet: ReadOnlyWorksheet) -> dict[str, str]:
+class _SheetFormulas(NamedTuple):
+    by_address: dict[str, str]
+    # The number of rows and columns from A1 that hold every formula.
+    rows: int
+    columns: int
+
+
+def _sheet_formulas(sheet: ReadOnlyWorksheet) -> _SheetFormulas:
     formulas: dict[str, str] = {}
-    cells = 0
+    cells = rows = columns = 0
     for row in sheet.iter_rows():
         cells += len(row)
         for cell in row:
             if cell.data_type == "f" and isinstance(cell.value, str):
                 formulas[cell.coordinate] = cell.value
+                rows, columns = max(rows, cell.row), max(columns, cell.column)
         if cells > MAX_XLSX_CELLS_PER_SHEET:
             break
-    return formulas
+    return _SheetFormulas(formulas, rows, columns)
 
 
 def xlsx_preview_sheets(
@@ -744,7 +770,8 @@ def xlsx_preview_sheets(
     """Each worksheet as CSV text of the values that the file stores, with
     each cell at its own place: the first CSV row is row 1 and the first
     column is column A, so a cell's address in the grid is its address in
-    the workbook. Each sheet also gives its formulas."""
+    the workbook. Each sheet also gives its formulas, and its grid covers
+    their cells, also when the file stores no value for them."""
     workbook = _load_readonly_workbook(file, file_name, max_decompressed_bytes)
     if workbook is None:
         return []
@@ -759,15 +786,20 @@ def xlsx_preview_sheets(
         for index, sheet in enumerate(workbook.worksheets):
             ro_sheet = cast(ReadOnlyWorksheet, sheet)
             ro_sheet.reset_dimensions()
-            csv_text = _sheet_to_csv(
-                ro_sheet.iter_rows(values_only=True), collapse_empty=False
-            )
-            formulas: dict[str, str] = {}
+            formulas = _SheetFormulas({}, 0, 0)
             if index < len(formula_sheets):
                 formula_sheet = cast(ReadOnlyWorksheet, formula_sheets[index])
                 formula_sheet.reset_dimensions()
                 formulas = _sheet_formulas(formula_sheet)
-            sheets.append(XlsxPreviewSheet(ro_sheet.title, csv_text, formulas))
+            csv_text = _sheet_to_csv(
+                ro_sheet.iter_rows(values_only=True),
+                collapse_empty=False,
+                min_rows=formulas.rows,
+                min_columns=formulas.columns,
+            )
+            sheets.append(
+                XlsxPreviewSheet(ro_sheet.title, csv_text, formulas.by_address)
+            )
         return sheets
     finally:
         workbook.close()

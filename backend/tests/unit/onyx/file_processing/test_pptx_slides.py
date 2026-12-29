@@ -1,8 +1,10 @@
 """parse_pptx_deck and read_pptx_media on small decks built with python-pptx."""
 
+import copy
 import io
 import zipfile
 from collections.abc import Callable
+from typing import Any
 
 import pytest
 from PIL import Image
@@ -12,10 +14,12 @@ from pptx.dml.color import RGBColor
 from pptx.enum.chart import XL_CHART_TYPE
 from pptx.enum.shapes import MSO_AUTO_SHAPE_TYPE, MSO_CONNECTOR_TYPE
 from pptx.enum.text import PP_PARAGRAPH_ALIGNMENT
+from pptx.oxml.ns import qn
 from pptx.presentation import Presentation as PresentationType
 from pptx.slide import Slide
 from pptx.util import Emu, Inches, Pt
 
+from onyx.file_processing import pptx_slides
 from onyx.file_processing.pptx_slides import (
     ChartElement,
     LineElement,
@@ -192,6 +196,78 @@ def test_picture_media_and_hidden_slides() -> None:
     assert Image.open(io.BytesIO(data)).size == (8, 8)
     assert read_pptx_media(io.BytesIO(content), "missing.png") is None
     assert read_pptx_media(io.BytesIO(content), "../../[Content_Types].xml") is None
+
+
+@pytest.mark.parametrize(
+    "part",
+    [
+        "[Content_Types].xml",
+        "ppt/presentation.xml",
+        "ppt/slides/slide1.xml",
+        "ppt/slides/_rels/slide1.xml.rels",
+        "ppt/slideMasters/slideMaster1.xml",
+        "ppt/theme/theme1.xml",
+    ],
+)
+@pytest.mark.parametrize("xml", [b"<", b"<a/>", None])
+def test_a_deck_with_a_bad_part_is_not_readable(part: str, xml: bytes | None) -> None:
+    if part == "ppt/theme/theme1.xml" and xml != b"<":
+        # A deck with no colors and fonts of its own is readable.
+        return
+    damaged = io.BytesIO()
+    with (
+        zipfile.ZipFile(io.BytesIO(_deck_bytes(lambda _slide: None))) as deck,
+        zipfile.ZipFile(damaged, "w") as archive,
+    ):
+        for name in deck.namelist():
+            data = xml if name == part else deck.read(name)
+            if data is not None:
+                archive.writestr(name, data)
+    damaged.seek(0)
+    with pytest.raises(PptxParseError):
+        parse_pptx_deck(damaged)
+
+
+def test_a_placeholder_takes_the_style_of_its_layout() -> None:
+    prs: PresentationType = Presentation()
+    layout = prs.slide_layouts[0]
+    level = layout.placeholders[1]._element.find(f".//{qn('a:lvl1pPr')}")
+    level.find(qn("a:defRPr")).set("sz", "5100")
+    slide = prs.slides.add_slide(layout)
+    slide.placeholders[1].text_frame.text = "Subtitle"
+    out = io.BytesIO()
+    prs.save(out)
+
+    (parsed,) = parse_pptx_deck(io.BytesIO(out.getvalue())).slides
+
+    (shape,) = parsed.elements
+    assert isinstance(shape, ShapeElement) and shape.text is not None
+    assert shape.text.paragraphs[0].runs[0].size_pt == 51
+
+
+def test_the_placeholder_lookup_is_linear(monkeypatch: pytest.MonkeyPatch) -> None:
+    prs: PresentationType = Presentation()
+    layout = prs.slide_layouts[_BLANK_LAYOUT]
+    slide = prs.slides.add_slide(layout)
+    title = prs.slide_layouts[0].placeholders[0]._element
+    for shapes, first_idx in ((layout.shapes, 1000), (slide.shapes, 5000)):
+        for number in range(100):
+            shape = copy.deepcopy(title)
+            shape.find(f".//{qn('p:ph')}").set("idx", str(first_idx + number))
+            shapes._spTree.append(shape)
+    out = io.BytesIO()
+    prs.save(out)
+    calls = 0
+    real_key = pptx_slides._placeholder_key
+
+    def counted(shape_el: Any) -> tuple[str | None, str | None]:
+        nonlocal calls
+        calls += 1
+        return real_key(shape_el)
+
+    monkeypatch.setattr(pptx_slides, "_placeholder_key", counted)
+    parse_pptx_deck(io.BytesIO(out.getvalue()))
+    assert calls < 500
 
 
 def test_malformed_files() -> None:

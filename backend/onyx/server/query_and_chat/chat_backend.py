@@ -1605,7 +1605,16 @@ def _read_deck(file_id: str) -> PptxDeck:
 
 
 # Registered before GET /file/{file_id:path}, which would match this path too.
-@router.get("/file/{file_id:path}/slides/media/{media_name}", tags=PUBLIC_API_TAGS)
+@router.get(
+    "/file/{file_id:path}/slides/media/{media_name}",
+    tags=PUBLIC_API_TAGS,
+    response_class=Response,
+    responses={
+        200: {
+            "content": {"image/*": {"schema": {"type": "string", "format": "binary"}}}
+        }
+    },
+)
 def fetch_chat_file_slide_media(
     file_id: str,
     media_name: str,

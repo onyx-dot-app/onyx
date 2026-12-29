@@ -1,4 +1,5 @@
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from unittest.mock import patch
 from uuid import UUID
 
 import pytest
@@ -11,8 +12,10 @@ from onyx.db.chat import delete_chat_artifact_files, save_chat_artifact
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ChatArtifactIndexStatus
 from onyx.db.file_record import get_filerecord_by_file_id_optional
+from onyx.db.library_files import save_chat_file_to_library
 from onyx.db.models import ChatArtifact, LibraryFolder
 from onyx.db.search_settings import get_current_search_settings
+from onyx.db.users import fetch_user_by_id
 from onyx.document_index.factory import build_opensearch_document_index
 from onyx.file_store.file_store import get_default_file_store
 from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
@@ -332,9 +335,11 @@ def test_soft_vs_hard_delete_edge_cases(
     ), "Multi-message chat session should be confirmed as hard deleted"
 
 
-def _publish_and_index(chat_session_id: UUID, path: str) -> tuple[UUID, str]:
+def _publish_and_index(
+    chat_session_id: UUID, path: str, owner: DATestUser
+) -> tuple[UUID, str]:
     """(artifact id, file id) of a file published into the chat at `path`,
-    which the publish puts in the owner's root, and indexed by its task."""
+    saved to the owner's Library, and indexed by its task."""
     published = save_chat_artifact(
         f"# Notes\n\nSaved at {path}.\n".encode(),
         name=path.rsplit("/", 1)[-1],
@@ -346,6 +351,14 @@ def _publish_and_index(chat_session_id: UUID, path: str) -> tuple[UUID, str]:
     )
     if published.artifact_id is None:
         raise RuntimeError("save_chat_artifact always sets the artifact")
+    # The task runs below, not in the worker at the same time.
+    with (
+        patch("onyx.db.library_files.send_chat_artifact_index_tasks"),
+        get_session_with_current_tenant() as db_session,
+    ):
+        user = fetch_user_by_id(db_session, UUID(owner.id))
+        assert user is not None
+        assert save_chat_file_to_library(db_session, user, published.artifact_id, None)
     process_single_chat_artifact.run(
         artifact_id=str(published.artifact_id),  # ty: ignore[invalid-argument-type]
         tenant_id=get_current_tenant_id(),  # ty: ignore[invalid-argument-type]
@@ -417,13 +430,14 @@ def library_cleanup() -> Iterator[list[tuple[UUID, str]]]:
 
 
 def test_hard_delete_keeps_library_file(
-    basic_user: DATestUser,
+    user_factory: Callable[[], DATestUser],
     llm_provider: DATestLLMProvider,  # noqa: ARG001
     library_cleanup: list[tuple[UUID, str]],
 ) -> None:
-    chat = ChatSessionManager.create(user_performing_action=basic_user)
-    kept_id, kept_file_id = _publish_and_index(chat.id, "/workspace/kept.md")
-    gone_id, gone_file_id = _publish_and_index(chat.id, "/workspace/gone.md")
+    user = user_factory()
+    chat = ChatSessionManager.create(user_performing_action=user)
+    kept_id, kept_file_id = _publish_and_index(chat.id, "/workspace/kept.md", user)
+    gone_id, gone_file_id = _publish_and_index(chat.id, "/workspace/gone.md", user)
     library_cleanup.extend([(kept_id, kept_file_id), (gone_id, gone_file_id)])
     with get_session_with_current_tenant() as db_session:
         # An old pod's file: not in the Library, so the delete removes it.
@@ -434,10 +448,10 @@ def test_hard_delete_keeps_library_file(
         )
         db_session.commit()
 
-    assert ChatSessionManager.hard_delete(chat, basic_user)
-    assert ChatSessionManager.verify_hard_deleted(chat, basic_user)
+    assert ChatSessionManager.hard_delete(chat, user)
+    assert ChatSessionManager.verify_hard_deleted(chat, user)
 
-    _assert_library_file_kept(kept_id, kept_file_id, basic_user, hard=True)
+    _assert_library_file_kept(kept_id, kept_file_id, user, hard=True)
     with get_session_with_current_tenant() as db_session:
         assert db_session.get(ChatArtifact, gone_id) is None
         assert get_filerecord_by_file_id_optional(gone_file_id, db_session) is None
@@ -446,15 +460,16 @@ def test_hard_delete_keeps_library_file(
 
 
 def test_soft_delete_keeps_library_file(
-    basic_user: DATestUser,
+    user_factory: Callable[[], DATestUser],
     llm_provider: DATestLLMProvider,  # noqa: ARG001
     library_cleanup: list[tuple[UUID, str]],
 ) -> None:
-    chat = ChatSessionManager.create(user_performing_action=basic_user)
-    artifact_id, file_id = _publish_and_index(chat.id, "/workspace/kept.md")
+    user = user_factory()
+    chat = ChatSessionManager.create(user_performing_action=user)
+    artifact_id, file_id = _publish_and_index(chat.id, "/workspace/kept.md", user)
     library_cleanup.append((artifact_id, file_id))
 
-    assert ChatSessionManager.soft_delete(chat, basic_user)
-    assert ChatSessionManager.verify_soft_deleted(chat, basic_user)
+    assert ChatSessionManager.soft_delete(chat, user)
+    assert ChatSessionManager.verify_soft_deleted(chat, user)
 
-    _assert_library_file_kept(artifact_id, file_id, basic_user, hard=False)
+    _assert_library_file_kept(artifact_id, file_id, user, hard=False)
