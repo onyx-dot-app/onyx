@@ -1977,6 +1977,22 @@ def _record_docprocessing_failure_persistent(
         )
 
 
+def _delete_counted_batch(
+    storage: DocumentBatchStorage, batch_num: int, index_attempt_id: int
+) -> None:
+    """An error is only logged, because the batch is already counted. The attempt's
+    cleanup removes a batch that stays."""
+    try:
+        storage.delete_batch_by_num(batch_num)
+    except Exception:
+        task_logger.warning(
+            "Could not delete the counted batch %s of attempt %s",
+            batch_num,
+            index_attempt_id,
+            exc_info=True,
+        )
+
+
 def _docprocessing_task(
     index_attempt_id: int,
     cc_pair_id: int,
@@ -2041,6 +2057,8 @@ def _docprocessing_task(
     # Hoisted so the except block can safely reference it under
     # PERSISTENT_INDEXING when the failure happens mid-try.
     documents: list[Document] | None = None
+    # Set when the count of this batch is committed, for the except block too.
+    counted_in_storage: DocumentBatchStorage | None = None
 
     try:
         # Inside the try so a failed first-use import still marks the attempt failed.
@@ -2093,15 +2111,7 @@ def _docprocessing_task(
                     new_docs_indexed=0,
                     total_chunks=0,
                 )
-            try:
-                storage.delete_batch_by_num(batch_num)
-            except Exception:
-                task_logger.warning(
-                    "Could not delete the empty batch %s of attempt %s",
-                    batch_num,
-                    index_attempt_id,
-                    exc_info=True,
-                )
+            _delete_counted_batch(storage, batch_num, index_attempt_id)
             return
         if not documents:
             task_logger.error(f"No documents found for batch {batch_num}")
@@ -2285,6 +2295,7 @@ def _docprocessing_task(
                     new_docs_indexed=index_pipeline_result.new_docs,
                     total_chunks=index_pipeline_result.total_chunks,
                 )
+                counted_in_storage = storage
 
             failed_document_ids = {
                 failure.failed_document.document_id
@@ -2380,6 +2391,12 @@ def _docprocessing_task(
 
         if not PERSISTENT_INDEXING:
             raise
+
+        if counted_in_storage is not None:
+            # The documents are indexed and their errors are stored. A second count
+            # could end the run while another batch still works.
+            _delete_counted_batch(counted_in_storage, batch_num, index_attempt_id)
+            return
 
         _record_docprocessing_failure_persistent(
             exc=e,

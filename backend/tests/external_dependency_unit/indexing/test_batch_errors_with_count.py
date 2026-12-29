@@ -31,7 +31,10 @@ from onyx.db.index_attempt import count_error_rows_for_index_attempt
 from onyx.db.indexing_coordination import IndexingCoordination
 from onyx.db.models import ConnectorCredentialPair, IndexAttempt, IndexAttemptError
 from onyx.db.search_settings import get_current_search_settings
-from onyx.file_store.document_batch_storage import get_document_batch_storage
+from onyx.file_store.document_batch_storage import (
+    FileStoreDocumentBatchStorage,
+    get_document_batch_storage,
+)
 from onyx.indexing.indexing_pipeline import IndexingPipelineResult
 from shared_configs.contextvars import get_current_tenant_id
 from tests.external_dependency_unit.indexing_helpers import (
@@ -318,3 +321,74 @@ def test_a_failed_count_rolls_back_the_errors_and_keeps_the_batch(
     assert IndexingCoordination.get_completed_batches(db_session, attempt_id) == 0
     storage = get_document_batch_storage(cc_pair.id, attempt_id, is_backfill=False)
     assert storage.get_batch(_BATCH_A)
+
+
+def _fail_at_the_count() -> contextlib.AbstractContextManager[Any]:
+    """Only the first count fails, so the recovery can count."""
+    failed = threading.Event()
+
+    def _fail_once() -> None:
+        if not failed.is_set():
+            failed.set()
+            raise RuntimeError("database down")
+
+    return _on_statement("before_cursor_execute", _is_count_lock, _fail_once)
+
+
+def _fail_at_the_old_errors() -> contextlib.AbstractContextManager[Any]:
+    return patch.object(
+        docprocessing_tasks,
+        "resolve_index_attempt_errors_for_documents",
+        side_effect=RuntimeError("database down"),
+    )
+
+
+def _fail_at_the_batch_delete() -> contextlib.AbstractContextManager[Any]:
+    return patch.object(
+        FileStoreDocumentBatchStorage,
+        "delete_batch_by_num",
+        side_effect=OSError("store down"),
+    )
+
+
+@pytest.mark.parametrize(
+    "failure, recorded_errors, batch_is_deleted",
+    [
+        (_fail_at_the_count, 1, False),
+        (_fail_at_the_old_errors, 0, True),
+        (_fail_at_the_batch_delete, 0, False),
+    ],
+)
+def test_persistent_indexing_counts_a_batch_once(
+    failure: Callable[[], contextlib.AbstractContextManager[Any]],
+    recorded_errors: int,
+    batch_is_deleted: bool,
+    db_session: Session,
+    attempt_id: int,
+    cc_pair: ConnectorCredentialPair,
+    pipeline: Pipeline,  # noqa: ARG001
+) -> None:
+    """An error before the commit of the count records the document as failed. After it,
+    the document is indexed, so it is not a failure. The run waits for the other batch in
+    both cases."""
+    with patch.object(docprocessing_tasks, "PERSISTENT_INDEXING", True):
+        with failure():
+            _run_batch(attempt_id, cc_pair.id, _BATCH_A)
+
+        assert IndexingCoordination.get_completed_batches(db_session, attempt_id) == 1
+        assert (
+            count_error_rows_for_index_attempt(attempt_id, db_session)
+            == recorded_errors
+        )
+        storage = get_document_batch_storage(cc_pair.id, attempt_id, is_backfill=False)
+        assert (storage.get_batch(_BATCH_A) is None) is batch_is_deleted
+        db_session.rollback()
+        assert _check(attempt_id) == IndexingStatus.IN_PROGRESS
+
+        _run_batch(attempt_id, cc_pair.id, _BATCH_B)
+
+    assert _check(attempt_id) == (
+        IndexingStatus.COMPLETED_WITH_ERRORS
+        if recorded_errors
+        else IndexingStatus.SUCCESS
+    )
