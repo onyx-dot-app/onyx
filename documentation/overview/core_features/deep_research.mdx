@@ -1,0 +1,74 @@
+---
+title: "Deep Research"
+description: "Run multi-step research with parallel agents and generate long, cited reports"
+icon: "microscope"
+---
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/deep_research.webp"
+  alt="Deep Research workflow in Onyx Chat"
+/>
+
+**Deep Research** is a built-in Onyx plugin and skill (`onyx:deep-research:run`) for complex questions that need thorough investigation across many sources. Instead of giving a fast single-pass answer, Onyx clarifies your goal, builds a research plan, runs parallel researcher agents across your connected sources and the web, and writes a detailed report with inline citations.
+
+Deep Research needs no chat sandbox. You can inspect its read-only instructions on **Customize → Plugins** under **Your plugins** (labeled **Always on** and **From Onyx**).
+
+## Start a Deep Research run
+
+<Steps>
+  <Step title="Open a regular chat session">
+    Start a new session or open an existing chat. Deep Research does not run in Incognito Chats, Project chats, or multi-model chats. See [Limits and Controls](#limits-and-controls).
+  </Step>
+  <Step title="Select the Deep Research skill">
+    Type **/** in the input bar and select **onyx:deep-research:run** (typing `/deep`, `/run`, or `/onyx:deep` matches it). You can also ask in plain language for a deep research report.
+  </Step>
+  <Step title="Describe your research question">
+    Include the topic, time period, audience, and whether you want internal documents, web sources, or both, then press **Enter**.
+  </Step>
+  <Step title="Answer any clarifying questions">
+    If your request is brief or ambiguous, answer the clarifying questions in the prompt card so Onyx can begin researching.
+  </Step>
+</Steps>
+
+## The four-stage workflow
+
+Deep Research always follows four stages in order:
+
+<AccordionGroup>
+  <Accordion title="1. Clarify">
+    When a request is short or ambiguous, Onyx asks up to 3 clarifying questions in a single round (for example, scope, time range, or preferred sources). If your prompt is already detailed, Onyx skips this stage. Onyx never asks a second round of questions and states any assumptions at the top of the report.
+  </Accordion>
+
+  <Accordion title="2. Plan">
+    Onyx writes a numbered research plan of up to 6 standalone questions or topics in the language of your request, shows it to you, and starts researching immediately without waiting for approval.
+  </Accordion>
+
+  <Accordion title="3. Research">
+    Onyx delegates standalone tasks to parallel researcher agents (`onyx:deep-research:researcher`). Up to 3 researcher agents run at the same time, with a maximum of 8 agent runs across rounds. After each round, Onyx reviews coverage, checks where sources disagree, and runs follow-up rounds only for remaining gaps or new leads.
+  </Accordion>
+
+  <Accordion title="4. Report">
+    Onyx synthesizes all findings into a structured, multi-section report with inline numbered citations (`[1]`, `[2]`). The report highlights conflicting evidence between sources and ends with a short section explaining what could not be established.
+  </Accordion>
+</AccordionGroup>
+
+## Track progress and inspect citations
+
+While researcher agents run, open the **Activity** dropdown in the chat header to:
+
+- See how many agents are running and how long each has worked.
+- Select any researcher agent card to watch its live searches and findings in place of the chat, then select **Open parent** or the chat title to return.
+- Hover over a running agent and select **Stop** to cancel that agent while letting other agents finish.
+
+When the report arrives, select any inline citation number or open the [Sources Panel](/overview/core_features/chat#sources-panel) to browse every cited and retrieved internal document and web page.
+
+## Limits and controls
+
+<Warning>
+  Deep Research can take several minutes and can use more than 10x the tokens of a standard chat answer. Reserve it for complex, multi-source questions.
+</Warning>
+
+- **Unavailable contexts**: Deep Research is disabled and rejected in **Incognito Chats**, **Project** chats, and **multi-model** turns.
+- **API support**: The Chat API's `deep_research` request option maps to the `onyx:deep-research:run` skill and follows the same availability rules.
+- **Admin toggle**: Admins can enable or disable Deep Research for the entire workspace at **Admin Panel → Chat Preferences**.
