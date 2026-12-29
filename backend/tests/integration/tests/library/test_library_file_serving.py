@@ -96,6 +96,9 @@ def library_file(
     artifact_id, v1_file_id = _publish(
         ArtifactAtPath(chat_session_id=chat_a.id, path="/workspace/report.md"), b"v1"
     )
+    client.post(
+        f"{API_SERVER_URL}/library/files/{artifact_id}/save", headers=owner.headers
+    ).raise_for_status()
     _, v2_file_id = _publish(ArtifactById(artifact_id=artifact_id), b"v2")
     with get_session_with_current_tenant() as db_session:
         db_session.execute(
