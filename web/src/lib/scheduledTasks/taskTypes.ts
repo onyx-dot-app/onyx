@@ -1,9 +1,13 @@
 import type {
   AdvancedPayload,
+  RunSummary,
+  ScheduledTaskCreate,
   ScheduledTaskListItem as TaskListView,
+  ScheduledTaskPatch,
   SchedulePreviewRequest,
   ActionSettings,
   TaskActionView,
+  TaskPage,
 } from "@onyx-ai/shared/api";
 import type {
   ConnectionState,
@@ -68,6 +72,9 @@ export interface ScheduledRunSummary {
   error_class: string | null;
   revision: number;
   viewed_revision: number | null;
+  /** The version of the task's page that the run published; null for a run
+   * that did not update the page, and for a task without a page. */
+  published_page_version?: RunSummary["published_page_version"];
 }
 
 /** Why a run cannot use an integration of the task now. Sign-in problems
@@ -107,6 +114,8 @@ export interface ScheduledTaskListItem {
   status: ScheduledTaskStatus;
   next_run_at: string | null;
   last_run: ScheduledRunSummary | null;
+  /** The hosted page that the task refreshes; null for none. */
+  page?: TaskPage | null;
   unviewed_run_count: number;
   created_at: string;
   updated_at: string;
@@ -134,6 +143,8 @@ export interface ScheduledTaskDetail {
   /** When the dispatcher starts the next run; null when none is pending. */
   pending_dispatch_at: string | null;
   last_run: ScheduledRunSummary | null;
+  /** The hosted page that the task refreshes; null for none. */
+  page?: TaskPage | null;
   integration_problems: TaskIntegrationProblem[];
   integrations: TaskIntegrationLink[];
   created_at: string;
@@ -149,6 +160,8 @@ export interface ScheduledTaskCreateBody {
   status?: Exclude<ScheduledTaskStatus, "COMPLETED">;
   run_immediately?: boolean;
   integrations?: TaskIntegrationLink[];
+  /** The hosted page that the task refreshes. */
+  page_id?: ScheduledTaskCreate["page_id"];
 }
 
 export type SchedulePreviewBody = Omit<
@@ -164,6 +177,8 @@ export interface ScheduledTaskPatchBody {
   timezone?: string;
   status?: Exclude<ScheduledTaskStatus, "COMPLETED">;
   integrations?: TaskIntegrationLink[];
+  /** Changes the page only when present: null removes it. */
+  page_id?: ScheduledTaskPatch["page_id"];
 }
 
 export interface ScheduledTaskListResponse {

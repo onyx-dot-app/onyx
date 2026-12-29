@@ -16,6 +16,7 @@ Use automations for work that has a predictable cadence and a clear definition o
 | **Monitor for changes** | Check an inbox, project, or data source regularly and report only material changes that need attention. |
 | **Build a recurring report** | Gather the latest numbers each week, update a standard report, and save it to the right destination. |
 | **Maintain a workflow** | Review open work on a schedule, identify stale items, and add an approved comment or follow-up. |
+| **Keep a page current** | Get the latest numbers each morning and publish them to a [hosted page](#refresh-a-hosted-page) that keeps its link. |
 
 <Tip>
   Test the prompt in a normal chat with the default Agent first. Schedule it only after it reliably finds the right information, produces the output you want, and handles missing data cleanly.
@@ -47,7 +48,7 @@ Select **Automations** in the rail at the left of the app. The **Automations** p
 
 To start from an example, select an automation under **Suggested Automations** on the **Automations** page, such as **Industry News** in **Research and Reporting** or **Slack Channel Digest** in **Daily Briefings**. The form opens with a name, a prompt, and a schedule filled in. Replace the text in square brackets, such as `[your industry]` or `[owner/repository]`, before you save. A line under **Prompt** names each bracketed phrase that is still in the prompt. Each run sends the phrase as written.
 
-To copy one of your automations, select **Duplicate** in its actions menu. The form opens with the original name (with **Copy of** in front), prompt, schedule, and integrations. The copy uses your browser's time zone and starts on the day you save it. Check the schedule before you save the copy.
+To copy one of your automations, select **Duplicate** in its actions menu. The form opens with the original name (with **Copy of** in front), prompt, schedule, integrations, and hosted page. The copy uses your browser's time zone and starts on the day you save it. Check the schedule before you save the copy.
 
 Some suggestions use an integration from the Onyx catalog:
 
@@ -74,6 +75,9 @@ If the integration is connected and turned on in **Customize → Integrations**,
   </Step>
   <Step title="Choose a schedule">
     Select a **Frequency**: **Every hour**, **Every day**, **Every weekday**, **On chosen days**, **Custom interval**, or **Cron expression**. The form then shows only the fields that the frequency needs: a time, the days of the week, a number of hours, or a five-field cron expression. A line under the fields shows the next three runs and the time zone that the times are in. If Onyx cannot run the schedule, for example a cron expression with a day of week of `8`, the line shows the reason, and **Save** stays off until you correct it. A new automation starts with **Every weekday** at 09:00.
+  </Step>
+  <Step title="Choose a hosted page (optional)">
+    To keep one of your hosted pages up to date, select the page under **Hosted Page**. Keep **None** for an automation that updates no page. See [Refresh a hosted page](#refresh-a-hosted-page).
   </Step>
   <Step title="Choose integrations">
     Under **Integrations**, keep on only the integrations the automation needs to run unattended. New automations start with every connected integration you have enabled in **Customize → Integrations** turned on.
@@ -144,6 +148,38 @@ An automation can run at most one time every hour. You cannot save a schedule wi
 
 Your admin can change this limit with the `SCHEDULED_TASK_MIN_INTERVAL_MINUTES` [environment variable](/deployment/configuration/configuration#onyx-environment-variables).
 
+## Refresh a hosted page
+
+An automation can keep one of your [hosted pages](/overview/core_features/code_and_files#open-an-html-artifact-as-a-page) up to date. The **Hosted Page** field of the automation form lists your own hosted pages. The field shows while your admin has **Hosted Pages** on.
+
+<Steps>
+  <Step title="Build the page in a chat">
+    Ask Onyx for the page in a chat, and check that the page shows what you want.
+  </Step>
+  <Step title="Select the page in the automation">
+    Create or edit an automation and select the page under **Hosted Page**.
+  </Step>
+  <Step title="Say which data to get">
+    In **Prompt**, name the data that each run gets and the integrations that it reads. Turn on those integrations for the automation.
+  </Step>
+</Steps>
+
+Each run starts in a new chat. Onyx tells the Agent which page the automation refreshes. The Agent copies the newest version of the page, puts the new data in it, and publishes the result as the next version. The link of the page stays the same, and the page shows the new version after a reload.
+
+An automation with a hosted page works as follows:
+
+- A run publishes only to the page of its automation. It cannot add a version to another hosted page.
+- A run names the version of the page that it started from. If the page has a newer version by then, Onyx refuses the publish, so a run never replaces a version that it did not start from.
+- A run is a success only when it publishes a new version of the page. The run then shows **Page updated**. A run that ends without a new version shows **Failed**, also when the Agent gave an answer. Open the run chat to see the reason.
+- A run that waits for your approval shows **Awaiting approval**. A run that needs an integration sign-in shows **Failed**, as for each automation. See [When an integration stops working](#when-an-integration-stops-working).
+- A refresh is not an open of the page. Onyx deletes a hosted page that nobody opens for the period that your admin set, so open the page from time to time.
+
+Onyx pauses the automation when its page is gone. This happens when you stop the hosting of the page, when you or Onyx delete its file or its chat, or when an admin deletes the page. The automation shows **Paused: page is gone**, and you get a notification. While the page is gone, **Run once** and **Resume** are off. To use the automation again, select **Edit**, then select another page or **None** under **Hosted Page**, save, and select **Resume**.
+
+<Note>
+  Scheduled runs need the background workers of a full deployment. Onyx Lite has no background workers, so it runs no automations. A hosted page still opens on Onyx Lite.
+</Note>
+
 ## Set automation action settings carefully
 
 Each automation has its own **Integrations** configuration. A run can call only integrations enabled on that automation; all other integrations are blocked. Changes apply only to that automation.
@@ -213,10 +249,11 @@ You can send follow-up messages in a run chat. Follow-up messages use the integr
 | **Running** | The default agent works on the prompt in the run chat. |
 | **Awaiting approval** | The run reached an action set to **Ask** and waits for you in the run chat. |
 | **Succeeded** | The run completed normally. |
+| **Page updated** | The run published a new version of the automation's [hosted page](#refresh-a-hosted-page). |
 | **Stopped early** | The agent used all its steps before it finished. The result can be incomplete. Open the run chat to read it and send a follow-up message to continue. |
-| **Failed** | The run had an error, used an integration that does not work, or reached the one-hour limit of a chat turn. Open its chat to investigate. |
+| **Failed** | The run had an error, used an integration that does not work, or reached the one-hour limit of a chat turn. A run of an automation with a hosted page also fails when it ends without a new version of the page. Open its chat to investigate. |
 | **Dropped** | A worker problem stopped the run. The run history gives the reason: no worker started the run in 3 hours, or the run got no response in 15 minutes. |
-| **Cancelled** | You stopped the run, you paused or deleted the automation before the run ended, or nobody answered an approval in time. |
+| **Cancelled** | You stopped the run, you paused or deleted the automation before the run ended, nobody answered an approval in time, or the hosted page of the automation was gone before the run started. |
 | **Skipped** | The run did not start because the previous run of the automation was still running. |
 
 A failed run sends you an Onyx notification. A dropped run does not send a notification. Onyx does not retry failed, dropped or cancelled runs. When the last 5 runs of an automation fail, Onyx pauses the automation and sends you a notification. Skipped and dropped runs do not count. A run that failed because the AI model provider was not available, or because you reached your usage limit, does not count either. Select **Resume** to start the automation again.
@@ -229,11 +266,11 @@ Use the actions menu on an automation card, in the **Automations** sidebar, or i
 
 | Action | What it does |
 | --- | --- |
-| **Run once** | Starts a one-off run without changing the recurring schedule. This also works while the automation is paused. Select **View run** in the message to open the run. While a run is queued or running, Onyx does not start another run and tells you. |
+| **Run once** | Starts a one-off run without changing the recurring schedule. This also works while the automation is paused, but not while its [hosted page is gone](#refresh-a-hosted-page). Select **View run** in the message to open the run. While a run is queued or running, Onyx does not start another run and tells you. |
 | **Pause** | Stops future scheduled runs. It cancels a scheduled run that is queued or that waits for approval. A run that is running continues to its end. A **Run once** run continues. |
-| **Resume** | Turns the schedule on again and computes the next run from the current time. Missed runs do not run. |
-| **Edit** | Changes the name, prompt, schedule, or integrations of the automation. Select **Save and run now** to save the changes and start a run. |
-| **Duplicate** | Opens a new automation form with a copy of the name, prompt, schedule, and integrations. Check the schedule of the copy. Nothing is saved until you select **Save**. |
+| **Resume** | Turns the schedule on again and computes the next run from the current time. Missed runs do not run. **Resume** is off while the hosted page of the automation is gone. |
+| **Edit** | Changes the name, prompt, schedule, hosted page, or integrations of the automation. Select **Save and run now** to save the changes and start a run. |
+| **Duplicate** | Opens a new automation form with a copy of the name, prompt, schedule, integrations, and hosted page. A page that is gone is not copied. Check the schedule of the copy. Nothing is saved until you select **Save**. |
 | **Delete** | Removes the automation and its run history from Automations and stops future runs. |
 
 While a run is queued, running, or waiting for approval, the row on the **Automations** page shows its status.
@@ -268,10 +305,13 @@ On an automation's detail page, the header provides the gear icon (**Edit**), tr
 
     - **5 consecutive runs failed**: Inspect the error on each failed run (runs blocked before starting, such as at a usage limit, have no chat). Fix the cause and select **Resume**.
     - **You can no longer chat**: Ask an admin to restore your chat access, then select **Resume**.
+    - **Its hosted page is gone**: The automation shows **Paused: page is gone**. Select **Edit**, select another page or **None** under **Hosted Page**, save, and select **Resume**.
   </Accordion>
 
   <Accordion title="A run failed">
     Open the run chat. If the run needs an integration sign-in, connect it from the card above the composer to resume the run. Otherwise, verify that required integrations are connected and enabled, and that the prompt completes within one chat turn, then select **Run once**.
+
+    A run of an automation with a hosted page also fails when it publishes no new version of the page. The run chat gives the reason, for example data that the Agent could not read. Correct the prompt or the integration, then select **Run once**.
   </Accordion>
 </AccordionGroup>
 

@@ -18190,7 +18190,10 @@
     "runStoppedEarlyTooltip": "La ejecución usó todos sus pasos antes de terminar. Abre el chat para ver el resultado y continuar.",
     "runDropped": "Descartada",
     "runDroppedTooltip": "Un problema del worker detuvo esta ejecución. Una ejecución descartada no cuenta como un fallo de la automatización.",
+    "runPageUpdated": "Página actualizada",
     "taskStatus": "{status, select, ACTIVE {Activa} COMPLETED {Completada} other {En pausa}}",
+    "taskPageGone": "En pausa: la página ya no existe",
+    "taskPageGoneTooltip": "Esta automatización no puede ejecutarse mientras falte su página. Edítala para elegir otra página o ninguna y luego reanúdala.",
     "schedule": {
       "everyMinutes": "{count, plural, one {Cada minuto} other {Cada # minutos}}",
       "everyHours": "{count, plural, one {Cada hora} other {Cada # horas}}",
@@ -18252,7 +18255,7 @@
       "markAllViewed": "Marcar todo como visto",
       "markAllViewedFailed": "No se pudieron marcar las ejecuciones como vistas. Inténtalo de nuevo.",
       "trigger": "{source, select, MANUAL_RUN_NOW {Manual} other {Programada}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelada: la siguiente ejecución programada la reemplazó mientras esperaba aprobación.} approval_timeout {Cancelada: nadie respondió la aprobación en 24 horas. Para omitir la aprobación, configura la acción como Permitir en Ajustes de aprobación. Si Permitir no está disponible, responde la próxima aprobación en 24 horas.} user_cancelled {Detenida por ti.} agent_permission_required {Una acción necesitaba aprobación. Revisa los ajustes de aprobación y vuelve a ejecutar la automatización.} agent_exception {{hasChat, select, true {Error: la ejecución encontró un error. Abre el chat para ver qué pasó o usa Ejecutar una vez para intentarlo de nuevo.} other {Error: la ejecución encontró un error. Usa Ejecutar una vez para intentarlo de nuevo.}}} stuck {Descartada: un problema del worker detuvo esta ejecución. Usa «Ejecutar una vez» para intentarlo de nuevo.} no_worker {Descartada: ningún worker inició esta ejecución. Pide a tu admin que revise los workers de automatización.} worker_stopped {Descartada: la ejecución no recibió respuesta en 15 minutos. Usa «Ejecutar una vez» para intentarlo de nuevo.} timeout {Error: la ejecución alcanzó el límite de tiempo de un turno de chat. Divide el prompt en automatizaciones más pequeñas.} chat_deleted {Cancelada: se eliminó el chat de esta ejecución.} owner_cannot_chat {Fallida: ya no puedes chatear. Pide acceso al chat a un administrador y luego reanuda la automatización si está en pausa.} rate_limited {Fallida: se alcanzó el límite de uso. Usa Ejecutar una vez cuando se restablezca el límite.} provider_unavailable {Fallida: el proveedor del modelo de IA no estaba disponible. Más tarde, usa Ejecutar una vez para intentarlo de nuevo.} integration_wait_timeout {Cancelada: una integración no funcionó durante 7 días, así que la automatización se pausó. Corrige la integración en Personalizar y luego reanuda la automatización.} needs_integration {{hasChat, select, true {Error: una integración requiere iniciar sesión. Abre el chat para conectarla.} other {Error: una integración requiere iniciar sesión. Conéctala en Personalizar y luego usa Ejecutar una vez.}}} step_limit {Detenida antes de terminar: la ejecución usó todos sus pasos antes de terminar.} other {{hasChat, select, true {La ejecución no terminó. Abre el chat para ver qué pasó.} other {La ejecución no terminó. Usa Ejecutar una vez para intentarlo de nuevo.}}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelada: la siguiente ejecución programada la reemplazó mientras esperaba aprobación.} approval_timeout {Cancelada: nadie respondió la aprobación en 24 horas. Para omitir la aprobación, configura la acción como Permitir en Ajustes de aprobación. Si Permitir no está disponible, responde la próxima aprobación en 24 horas.} user_cancelled {Detenida por ti.} agent_permission_required {Una acción necesitaba aprobación. Revisa los ajustes de aprobación y vuelve a ejecutar la automatización.} agent_exception {{hasChat, select, true {Error: la ejecución encontró un error. Abre el chat para ver qué pasó o usa Ejecutar una vez para intentarlo de nuevo.} other {Error: la ejecución encontró un error. Usa Ejecutar una vez para intentarlo de nuevo.}}} stuck {Descartada: un problema del worker detuvo esta ejecución. Usa «Ejecutar una vez» para intentarlo de nuevo.} no_worker {Descartada: ningún worker inició esta ejecución. Pide a tu admin que revise los workers de automatización.} worker_stopped {Descartada: la ejecución no recibió respuesta en 15 minutos. Usa «Ejecutar una vez» para intentarlo de nuevo.} timeout {Error: la ejecución alcanzó el límite de tiempo de un turno de chat. Divide el prompt en automatizaciones más pequeñas.} chat_deleted {Cancelada: se eliminó el chat de esta ejecución.} owner_cannot_chat {Fallida: ya no puedes chatear. Pide acceso al chat a un administrador y luego reanuda la automatización si está en pausa.} rate_limited {Fallida: se alcanzó el límite de uso. Usa Ejecutar una vez cuando se restablezca el límite.} provider_unavailable {Fallida: el proveedor del modelo de IA no estaba disponible. Más tarde, usa Ejecutar una vez para intentarlo de nuevo.} integration_wait_timeout {Cancelada: una integración no funcionó durante 7 días, así que la automatización se pausó. Corrige la integración en Personalizar y luego reanuda la automatización.} needs_integration {{hasChat, select, true {Error: una integración requiere iniciar sesión. Abre el chat para conectarla.} other {Error: una integración requiere iniciar sesión. Conéctala en Personalizar y luego usa Ejecutar una vez.}}} step_limit {Detenida antes de terminar: la ejecución usó todos sus pasos antes de terminar.} page_not_updated {{hasChat, select, true {Fallida: la ejecución terminó sin actualizar la página. Abre el chat para ver por qué.} other {Fallida: la ejecución terminó sin actualizar la página. Usa Ejecutar una vez para intentarlo de nuevo.}}} page_gone {Cancelada: la página de esta automatización ya no existe. Edita la automatización para elegir otra página o ninguna y luego reanúdala.} other {{hasChat, select, true {La ejecución no terminó. Abre el chat para ver qué pasó.} other {La ejecución no terminó. Usa Ejecutar una vez para intentarlo de nuevo.}}}}",
       "skipReason": "{reason, select, needs_sign_in {Omitida: una ejecución anterior esperaba el inicio de sesión de una integración.} prior_in_flight {Omitida: la ejecución anterior seguía en curso. Para recuperar esta ejecución, usa «Ejecutar una vez» cuando termine la ejecución anterior.} other {Omitida: la ejecución no empezó. Usa «Ejecutar una vez» para intentarlo de nuevo.}}",
       "retiredDetail": "Esta ejecución es de antes de que las automatizaciones pasaran al chat, así que no se puede abrir.",
       "errorDetail": "{hasChat, select, true {Error: {detail}. Abre el chat para ver qué pasó o usa Ejecutar una vez para intentarlo de nuevo.} other {Error: {detail}. Usa Ejecutar una vez para intentarlo de nuevo.}}",
@@ -18292,7 +18295,9 @@
         "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "Sin programar",
         "lastRun": "Última ejecución",
-        "never": "Nunca"
+        "never": "Nunca",
+        "page": "Página",
+        "pageGone": "Ya no está disponible"
       },
       "menu": "Más acciones",
       "notFound": "Esta automatización se eliminó o pertenece a otro usuario."
@@ -18339,6 +18344,16 @@
           "readOnly": "El editor no puede mostrar esta programación. Al guardar, se conserva.",
           "completed": "Esta automatización está completada. Su programación no tiene más ejecuciones.",
           "nextRuns": "Próximas ejecuciones en {timeZone}: {runs}"
+        },
+        "page": {
+          "label": "Página alojada",
+          "description": "Cada ejecución publica una nueva versión de esta página. Una ejecución solo se completa si actualiza la página.",
+          "placeholder": "Elige una página",
+          "none": "Ninguna",
+          "empty": "Aún no tienes páginas alojadas. Crea una página en un chat y luego elígela aquí.",
+          "gone": "Esta página ya no existe. Elige otra página o Ninguna y luego guarda.",
+          "loadFailed": "No se pudieron cargar tus páginas alojadas.",
+          "off": "Las páginas alojadas están desactivadas, así que las ejecuciones no pueden actualizar esta página."
         }
       },
       "detailsTitle": "Detalles"

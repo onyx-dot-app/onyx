@@ -300,6 +300,44 @@ it("names why a run failed on, skipped for or waited for an integration", async 
   ).toBeInTheDocument();
 });
 
+it("shows which runs updated the automation's page, and why a run did not", async () => {
+  serverRuns = [
+    run("updated", { published_page_version: 3, summary: "Refreshed." }),
+    run("unchanged", { status: "FAILED", error_class: "page_not_updated" }),
+    run("no-chat", {
+      status: "FAILED",
+      error_class: "page_not_updated",
+      chat_session_id: null,
+    }),
+    run("gone", {
+      status: "CANCELLED",
+      error_class: "page_gone",
+      chat_session_id: null,
+    }),
+    // A run from before the automation named a page.
+    run("earlier", { summary: "Done." }),
+  ];
+  render(<ScheduledRunHistory taskId="task" />);
+
+  expect(await screen.findByText("Page updated")).toBeVisible();
+  expect(screen.getAllByText("Succeeded")).toHaveLength(1);
+  expect(
+    screen.getByText(
+      "Failed: the run ended without updating the page. Open the chat to see why."
+    )
+  ).toBeVisible();
+  expect(
+    screen.getByText(
+      "Failed: the run ended without updating the page. Use Run once to try again."
+    )
+  ).toBeVisible();
+  expect(
+    screen.getByText(
+      "Cancelled: the page of this automation is gone. Edit the automation to choose another page or no page, then resume it."
+    )
+  ).toBeVisible();
+});
+
 it("marks a run that used all its steps as stopped early, not succeeded", async () => {
   serverRuns = [
     run("limit", {

@@ -70,6 +70,28 @@ run of a deleted task, and a parked fire of a paused task, that the delete or
 the pause missed
 (`scheduled_tasks/cancel.py:cancel_parked_runs_of_stopped_tasks__no_commit`).
 
+The form has **Hosted Page**
+(`web/src/sections/scheduledTasks/TaskPagePicker.tsx`): a select of the
+user's own hosted pages (`GET /chat/pages`, read in batches of 100 until it
+has all of them,
+`web/src/lib/hostedPages/hooks.ts:useOwnHostedPages`) with **None**, which a
+new task starts with. It shows while hosted pages are on, and for a task that
+names a page, so that its owner can take the page off while they are off. A
+save sends `page_id` only when the user changed the page; null removes it.
+Duplicate copies a page that is still there. A new task sends no page while
+hosted pages are off, when the form has no field for it. A task that names a page shows
+the result of its last refresh where a task shows its last run
+(`sections/scheduledTasks/StatusBadges.tsx`): **Page updated** for a
+succeeded run that published a version (`published_page_version`), Awaiting
+approval, and Failed, whose run history detail says that the run did not
+update the page (`page_not_updated`). A task whose page is gone
+(`lib/scheduledTasks/utils.ts:isTaskPageGone`, from `page.available` of the
+task views) shows **Paused: page is gone** on its row and on its page, with
+no next run, also in the seconds before the dispatcher pauses it. A
+completed task stays **Completed** (`isPausedForGonePage`). Run once,
+and Resume of a paused task, are off for it, with the reason as their
+tooltip; Pause and Edit stay. The Overview tab links to the page.
+
 Each fire adds a row to the task's run history. A run opens at
 `/app?chatId=<chat_session_id>&scheduledTask=<task_id>`, with a banner that
 names the task and the trigger of the run (scheduled or manual, from its

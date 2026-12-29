@@ -56,14 +56,18 @@ interface RunStatusDisplay {
   tooltip?: string;
 }
 
-/** The icon, color and words of a run status. A dropped run and a run that
- * stopped early show their own state, not the stored status. */
-function useRunStatusDisplay(): (
-  status: ScheduledRunStatus,
-  errorClass: string | null
-) => RunStatusDisplay {
+type ShownRun = Pick<
+  ScheduledRunSummary,
+  "status" | "error_class" | "published_page_version"
+>;
+
+/** The icon, color and words of a run status. A dropped run, a run that
+ * stopped early and a run that updated its automation's page show their own
+ * state, not the stored status. */
+function useRunStatusDisplay(): (run: ShownRun) => RunStatusDisplay {
   const t = useTranslations("scheduledTasks");
-  return (status, errorClass) => {
+  return (run) => {
+    const { status, error_class: errorClass } = run;
     if (isDroppedRun(status, errorClass)) {
       return {
         icon: SvgXCircle,
@@ -80,17 +84,21 @@ function useRunStatusDisplay(): (
         tooltip: t("runStoppedEarlyTooltip"),
       };
     }
+    if (
+      status === "SUCCEEDED" &&
+      typeof run.published_page_version === "number"
+    )
+      return { ...RUN_STATUS_DISPLAY[status], label: t("runPageUpdated") };
     return { ...RUN_STATUS_DISPLAY[status], label: t("runStatus", { status }) };
   };
 }
 
 interface RunStatusBadgeProps {
-  status: ScheduledRunStatus;
-  errorClass: string | null;
+  run: ShownRun;
 }
 
-export function RunStatusBadge({ status, errorClass }: RunStatusBadgeProps) {
-  const display = useRunStatusDisplay()(status, errorClass);
+export function RunStatusBadge({ run }: RunStatusBadgeProps) {
+  const display = useRunStatusDisplay()(run);
   return (
     <Badge
       icon={display.icon}
@@ -102,10 +110,7 @@ export function RunStatusBadge({ status, errorClass }: RunStatusBadgeProps) {
 }
 
 interface LastRunBadgeProps {
-  run: Pick<
-    ScheduledRunSummary,
-    "status" | "error_class" | "started_at" | "finished_at"
-  >;
+  run: ShownRun & Pick<ScheduledRunSummary, "started_at" | "finished_at">;
 }
 
 /** The status of a task's last run and how long ago it ended (or started,
@@ -114,7 +119,7 @@ export function LastRunBadge({ run }: LastRunBadgeProps) {
   const t = useTranslations("scheduledTasks.home.row");
   const fmt = useScheduledTaskFormat();
   const now = useNowMinute();
-  const display = useRunStatusDisplay()(run.status, run.error_class);
+  const display = useRunStatusDisplay()(run);
   const time = run.finished_at ?? run.started_at;
   return (
     <Badge
@@ -141,10 +146,25 @@ const TASK_STATUS_DISPLAY = {
 
 interface TaskStatusBadgeProps {
   status: ScheduledTaskStatus;
+  /** The task's page is gone (`isPausedForGonePage`), which is why the task is
+   * paused. */
+  pageGone?: boolean;
 }
 
-export function TaskStatusBadge({ status }: TaskStatusBadgeProps) {
+export function TaskStatusBadge({
+  status,
+  pageGone = false,
+}: TaskStatusBadgeProps) {
   const t = useTranslations("scheduledTasks");
+  if (pageGone)
+    return (
+      <Badge
+        icon={SvgAlertTriangle}
+        color="warning"
+        title={t("taskPageGone")}
+        tooltip={t("taskPageGoneTooltip")}
+      />
+    );
   const display = TASK_STATUS_DISPLAY[status];
   return (
     <Badge

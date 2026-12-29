@@ -3,6 +3,7 @@ import type {
   HostedPageGroupShare,
   HostedPageShareRequest,
   HostedPageUserShare,
+  OwnHostedPage,
   PaginatedReturnAdminHostedPage,
 } from "@onyx-ai/shared/api";
 import { errorHandlingFetcher, fetchErrorFrom } from "@/lib/fetcher";
@@ -10,8 +11,8 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 
 export const ADMIN_HOSTED_PAGES_PATH = "/admin/chat-preferences/hosted-pages";
 export const SHARED_PAGES_PATH = "/pages";
-// The most that the list route gives in one response.
-const ADMIN_LIST_BATCH = 100;
+// The most that a list route gives in one response.
+const LIST_BATCH = 100;
 
 /** `artifactId` is a UUID, so the path needs no encoding. */
 export function hostedPagePath<Id extends string>(
@@ -51,22 +52,33 @@ export function recordHostedPageOpen(artifactId: string): void {
   );
 }
 
-/** Every hosted page of the workspace, for an admin, latest change first.
- * It reads the list in batches until it has all of it. A failed response
- * throws a `FetchError`. */
-export async function fetchHostedPagesAsAdmin(): Promise<AdminHostedPage[]> {
-  const pages = new Map<string, AdminHostedPage>();
+/** Every page of the list route `listPath`, latest change first. It reads
+ * the list in batches until it has all of it. A failed response throws a
+ * `FetchError`. */
+async function fetchEveryHostedPage<
+  Page extends AdminHostedPage | OwnHostedPage,
+>(listPath: string): Promise<Page[]> {
+  const pages = new Map<string, Page>();
   for (let batch = 0; ; batch++) {
-    const { items, total_items } =
-      await errorHandlingFetcher<PaginatedReturnAdminHostedPage>(
-        `${SWR_KEYS.adminHostedPages}?page_num=${batch}&page_size=${ADMIN_LIST_BATCH}`
-      );
+    const { items, total_items } = await errorHandlingFetcher<
+      Pick<PaginatedReturnAdminHostedPage, "total_items"> & { items: Page[] }
+    >(`${listPath}?page_num=${batch}&page_size=${LIST_BATCH}`);
     // A page that changes between two batches moves to the front of the
     // order, so one page can come twice.
     for (const page of items) pages.set(page.artifact_id, page);
-    if (items.length < ADMIN_LIST_BATCH || pages.size >= total_items)
+    if (items.length < LIST_BATCH || pages.size >= total_items)
       return [...pages.values()];
   }
+}
+
+/** Every hosted page of the workspace, for an admin. */
+export function fetchHostedPagesAsAdmin(): Promise<AdminHostedPage[]> {
+  return fetchEveryHostedPage(SWR_KEYS.adminHostedPages);
+}
+
+/** Every hosted page of the user's own. */
+export function fetchOwnHostedPages(): Promise<OwnHostedPage[]> {
+  return fetchEveryHostedPage(SWR_KEYS.ownHostedPages);
 }
 
 /** Deletes a hosted page of any user as an admin: its file with every

@@ -28,15 +28,19 @@ import {
   updateScheduledTask,
 } from "@/lib/scheduledTasks/svc";
 import type { ScheduledTaskListItem } from "@/lib/scheduledTasks/types";
+import { isTaskPageGone } from "@/lib/scheduledTasks/utils";
 import { useNavigation } from "@opal/navigation";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
 /** Run once, Pause or Resume, and Delete with its confirmation. */
 export function useScheduledTaskActions(
-  task: Pick<ScheduledTaskListItem, "id" | "name" | "status"> | undefined,
+  task:
+    | Pick<ScheduledTaskListItem, "id" | "name" | "status" | "page">
+    | undefined,
   onDeleted?: () => void
 ) {
   const t = useTranslations("scheduledTasks.actions");
+  const tStatus = useTranslations("scheduledTasks");
   const [busy, setBusy] = useState(false);
   const deleteModal = useCreateModal();
   const { workspace, executeDemo } = useSeeds();
@@ -47,8 +51,12 @@ export function useScheduledTaskActions(
     !!task &&
     workspace?.ids.automations?.includes(task.id);
   const toggleAction = task?.status === "ACTIVE" ? "pause" : "resume";
-  const canRun = !demo || !!enabled;
-  const canToggle = canRun;
+  // A task whose page is gone does not run or resume. It still pauses.
+  const pageGone = !!task && isTaskPageGone(task);
+  const allowed = !demo || !!enabled;
+  const canRun = allowed && !pageGone;
+  const canToggle = allowed && (!pageGone || task?.status === "ACTIVE");
+  const pageGoneTooltip = pageGone ? tStatus("taskPageGoneTooltip") : undefined;
   const startRun = useStartScheduledRun();
 
   async function act(work: () => Promise<string>, failure: string) {
@@ -162,6 +170,8 @@ export function useScheduledTaskActions(
     demo,
     canRun,
     canToggle,
+    /** Why Run once, and Resume of a paused task, are off; else undefined. */
+    pageGoneTooltip,
     runNow: () => void runNow(),
     toggleStatus,
     requestDelete: () => deleteModal.toggle(true),
@@ -212,6 +222,7 @@ export default function ScheduledTaskMenu({
               icon: SvgZap,
               title: t("runNow"),
               disabled: actions.busy || !actions.canRun,
+              tooltip: actions.pageGoneTooltip,
               onSelect: actions.runNow,
             },
             ...(task.status === "COMPLETED"
@@ -224,6 +235,9 @@ export default function ScheduledTaskMenu({
                       task.status === "ACTIVE" ? SvgPauseCircle : SvgPlayCircle,
                     title: t(task.status === "ACTIVE" ? "pause" : "resume"),
                     disabled: actions.busy || !actions.canToggle,
+                    tooltip: actions.canToggle
+                      ? undefined
+                      : actions.pageGoneTooltip,
                     onSelect: actions.toggleStatus,
                   },
                 ]),
