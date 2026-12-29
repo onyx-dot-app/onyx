@@ -107,9 +107,14 @@ class _Pair:
             self.attempt_ids.append(attempt_id)
         return attempt_id
 
-    def run(self, stop_before: int | None = None) -> list[int]:
+    def run(
+        self,
+        stop_before: int | None = None,
+        before_stop: Callable[[], None] = lambda: None,
+    ) -> list[int]:
         """The next run. Returns the pages that it reads. A worker stops it before
-        it reads page `stop_before`. Else it succeeds."""
+        it reads page `stop_before`. Else it succeeds. `before_stop` happens while
+        the run is still in work."""
         attempt_id = self.start()
         assert attempt_id is not None
         transition_attempt_to_in_progress(attempt_id, self.db_session)
@@ -154,6 +159,7 @@ class _Pair:
             else:
                 with pytest.raises(SystemExit):
                     extract()
+                before_stop()
                 mark_attempt_interrupted(attempt_id, self.db_session, "stopped")
         return read
 
@@ -228,6 +234,29 @@ def test_a_new_request_starts_from_zero(
     assert pair.run(stop_before=0) == []
     assert pair.run(stop_before=3) == [0, 1, 2]
     assert pair.run() == [3, 4, 5]
+
+
+@pytest.mark.parametrize(
+    "request_full_run",
+    [request_full_reindex__no_commit, request_prune_after_reindex__no_commit],
+    ids=["edit", "prune after"],
+)
+def test_a_request_during_a_full_run_starts_from_zero(
+    pair: _Pair, request_full_run: Callable[[Session, int], None]
+) -> None:
+    """The edit does not restart the run, for example when it changes the access. The
+    pages that were read before it do not serve it."""
+
+    def edit() -> None:
+        request_full_run(pair.db_session, pair.id)
+        pair.db_session.commit()
+
+    pair.request()
+    assert pair.run(stop_before=3, before_stop=edit) == [0, 1, 2]
+
+    # The run that serves the request starts from zero, and then resumes its own.
+    assert pair.run(stop_before=2) == [0, 1]
+    assert pair.run() == [2, 3, 4, 5]
 
 
 def test_a_new_request_looks_past_a_run_without_a_window(pair: _Pair) -> None:

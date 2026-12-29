@@ -1114,13 +1114,19 @@ def connector_document_extraction(
 
         # A full run starts from zero, except after a stopped worker interrupted one.
         # A new request for a full run cancels the interrupted run, so it never
-        # gets here (replace_interrupted_full_run__no_commit).
+        # gets here (replace_interrupted_full_run__no_commit). A request that came
+        # while that run was in work is only on this attempt: what the run had read
+        # before does not serve it.
         resumes_full_run = (
             from_beginning
             and most_recent_attempt is not None
             and most_recent_attempt.from_beginning
             and most_recent_attempt.status == IndexingStatus.INTERRUPTED
             and not config_changed_since_last_attempt
+            and most_recent_attempt.full_reindex_requested_at
+            == index_attempt.full_reindex_requested_at
+            and most_recent_attempt.prune_after_reindex_requested_at
+            == index_attempt.prune_after_reindex_requested_at
         )
 
         if index_attempt.is_backfill:

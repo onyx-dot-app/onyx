@@ -230,7 +230,8 @@ worker shutdown, or `CANCELED` when an admin had asked for a cancel.
 **Checkpoints and reissue.** `background/indexing/checkpointing_utils.py:get_latest_valid_checkpoint`
 reuses the checkpoint of a recent failed, canceled or interrupted attempt with
 the same poll window. Docfetching starts fresh when the attempt is from the
-beginning and does not follow an `INTERRUPTED` run from the beginning, is a backfill, follows a success, or the connector config hash
+beginning and does not follow an `INTERRUPTED` run from the beginning that served
+the same requests, is a backfill, follows a success, or the connector config hash
 changed. A new request for a full re-index makes such an interrupted run `CANCELED`
 (`db/index_attempt.py:replace_interrupted_full_run__no_commit`), so it starts from
 zero. `background/indexing/run_docfetching.py:reissue_old_batches` sends every
