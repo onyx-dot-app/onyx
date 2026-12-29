@@ -532,6 +532,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/pages/{artifact_id}/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Hosted Page Open
+         * @description Records that the user opened their hosted page, which keeps the page
+         *     from the delete of unused pages. The web app calls it when it runs the
+         *     page.
+         */
+        post: operations["record_hosted_page_open"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/pages/{artifact_id}": {
         parameters: {
             query?: never;
@@ -31212,6 +31234,37 @@ export interface operations {
         };
     };
     stop_hosting_chat_artifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_hosted_page_open: {
         parameters: {
             query?: never;
             header?: never;

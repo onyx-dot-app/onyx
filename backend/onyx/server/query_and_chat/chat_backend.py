@@ -1535,13 +1535,25 @@ def get_hosted_page_state(
     db_session: Session = Depends(get_session),
 ) -> HostedPageState:
     _own_artifact_for_page(artifact_id, user, db_session)
-    hosted = is_hosted_page(db_session, artifact_id)
-    if hosted:
-        # The chat's panel reads this for each file tab that it holds, which
-        # counts as an open of the page.
-        record_page_open__no_commit(db_session, artifact_id)
-        db_session.commit()
-    return HostedPageState(hosted=hosted)
+    return HostedPageState(hosted=is_hosted_page(db_session, artifact_id))
+
+
+@router.post("/pages/{artifact_id}/open")
+def record_hosted_page_open(
+    artifact_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """Records that the user opened their hosted page, which keeps the page
+    from the delete of unused pages. The web app calls it when it runs the
+    page."""
+    _own_artifact_for_page(artifact_id, user, db_session)
+    # The record waits for a delete of the page that runs now, so the check
+    # comes after it.
+    record_page_open__no_commit(db_session, artifact_id)
+    if not is_hosted_page(db_session, artifact_id):
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Page not found")
+    db_session.commit()
 
 
 @router.get("/pages/{artifact_id}")
@@ -1557,8 +1569,6 @@ def get_hosted_page(
         file = _own_artifact_for_page(artifact_id, user, db_session)
         if not is_hosted_page(db_session, artifact_id):
             raise OnyxError(OnyxErrorCode.NOT_FOUND, "Page not found")
-        record_page_open__no_commit(db_session, artifact_id)
-        db_session.commit()
     if file.version is None or file.chat_id is None:
         raise RuntimeError("Bug: a chat artifact has no version number or no chat")
     # A newer version can be larger than the one that was hosted.
