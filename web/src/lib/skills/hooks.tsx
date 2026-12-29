@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -24,6 +25,7 @@ import {
   type PickerTrigger,
 } from "@/lib/skills/picker";
 import {
+  closeUnmatched,
   INITIAL_PICKER_SESSION,
   reduceOnEscape,
   reduceOnInput,
@@ -298,7 +300,7 @@ function readCaret(input: HTMLElement): { node: Node; offset: number } | null {
  * position. Typing or deleting opens the picker or changes its query, and so
  * can entries that arrive later (see below); a paste or drop ends the
  * session. When `entries` change while open, the query is matched again,
- * and a query that matches nothing ends the session. When they change
+ * and a query that matches nothing closes the picker. When they change
  * without a session, the last input is matched again until a picker opens
  * or is dismissed, so a trigger typed before the entries load opens the
  * picker. Any selection change that leaves the caret elsewhere than the last
@@ -455,7 +457,7 @@ export function useEntryPicker({
       ) {
         pendingRef.current = false;
         reportQuery(null);
-        if (sessionRef.current.open) commit(INITIAL_PICKER_SESSION);
+        if (!sessionRef.current.suppressed) commit(INITIAL_PICKER_SESSION);
         return;
       }
       const input = event.currentTarget;
@@ -489,6 +491,11 @@ export function useEntryPicker({
     ]
   );
 
+  const dropPendingMatch = useEffectEvent(() => {
+    pendingRef.current = false;
+    reportQuery(null);
+  });
+
   // Entries can arrive after the user typed the trigger. New entries match
   // the last input while it opened no picker, was not dismissed, and its
   // input keeps the focus and the caret where it left it.
@@ -499,15 +506,17 @@ export function useEntryPicker({
       commit(
         flattenSections(sections).length > 0
           ? { ...current, sections }
-          : INITIAL_PICKER_SESSION
+          : closeUnmatched(current)
       );
+      // A host that loads entries per query has none while it loads.
+      pendingRef.current = !sessionRef.current.open;
       return;
     }
     if (!hasEntries || !pendingRef.current) return;
     const last = caretRef.current;
     const caret = last && readCaret(last.input);
     if (!caret || caret.node !== last?.node || caret.offset !== last.offset) {
-      pendingRef.current = false;
+      dropPendingMatch();
       return;
     }
     matchAtCaret(last.input, caret);
@@ -523,8 +532,12 @@ export function useEntryPicker({
   useEffect(() => {
     function handleFocusOut(event: FocusEvent) {
       const input = caretRef.current?.input;
-      if (event.target instanceof Node && input?.contains(event.target))
-        pendingRef.current = false;
+      if (
+        !pendingRef.current ||
+        !(event.target instanceof Node && input?.contains(event.target))
+      )
+        return;
+      dropPendingMatch();
     }
     function handleSelectionChange() {
       if (!sessionRef.current.open && !pendingRef.current) return;
@@ -532,9 +545,8 @@ export function useEntryPicker({
       const caret = last && readCaret(last.input);
       if (caret && caret.node === last?.node && caret.offset === last.offset)
         return;
-      pendingRef.current = false;
-      reportQuery(null);
-      if (sessionRef.current.open) commit(INITIAL_PICKER_SESSION);
+      dropPendingMatch();
+      if (!sessionRef.current.suppressed) commit(INITIAL_PICKER_SESSION);
     }
     document.addEventListener("selectionchange", handleSelectionChange, true);
     document.addEventListener("focusout", handleFocusOut, true);
@@ -546,7 +558,7 @@ export function useEntryPicker({
       );
       document.removeEventListener("focusout", handleFocusOut, true);
     };
-  }, [commit, reportQuery]);
+  }, [commit]);
 
   const handleSelect = useCallback(
     (entry: PickerEntry) => {

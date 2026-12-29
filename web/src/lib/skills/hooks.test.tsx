@@ -372,4 +372,69 @@ describe("useEntryPicker", () => {
     expect(result.current.open).toBe(true);
     expect(result.current.anchorRect).toBe(anchor);
   });
+
+  test("the menu keeps its anchor when a query that matched nothing matches again", () => {
+    const { result } = renderHook(() =>
+      useEntryPicker({
+        trigger: "/",
+        entries: SKILLS,
+        filter: byName,
+        onSelect: jest.fn(),
+      })
+    );
+    type(result, "/p");
+    const anchor = result.current.anchorRect;
+    type(result, "/pdfx");
+    expect(result.current.open).toBe(false);
+    type(result, "/pdf");
+    expect(result.current.open).toBe(true);
+    expect(result.current.anchorRect).toBe(anchor);
+  });
+
+  test("a query opens again when its results replace the entries that a load cleared", () => {
+    const { result, rerender } = renderHook(
+      ({ entries }) =>
+        useEntryPicker({
+          trigger: "@",
+          entries,
+          filter: byName,
+          onSelect: jest.fn(),
+          onQueryChange: jest.fn(),
+        }),
+      { initialProps: { entries: SKILLS } }
+    );
+    type(result, "@p");
+    type(result, "@pd");
+    rerender({ entries: NONE });
+    expect(result.current.open).toBe(false);
+    rerender({ entries: { ...SKILLS } });
+    expect(result.current.open).toBe(true);
+    expect(result.current.query).toBe("pd");
+  });
+
+  test("onQueryChange reports null when a pending match is given up", () => {
+    const onQueryChange = jest.fn();
+    const { result, rerender } = renderHook(
+      ({ entries }) =>
+        useEntryPicker({
+          trigger: "@",
+          entries,
+          filter: byName,
+          onSelect: jest.fn(),
+          onQueryChange,
+        }),
+      { initialProps: { entries: NONE } }
+    );
+    type(result, "@la");
+    act(() => input.blur());
+    expect(onQueryChange.mock.calls).toEqual([["la"], [null]]);
+
+    input.focus();
+    type(result, "@la");
+    // The caret moved, but its `selectionchange` has not come yet.
+    input.setSelectionRange(0, 0);
+    rerender({ entries: SKILLS });
+    expect(result.current.open).toBe(false);
+    expect(onQueryChange.mock.calls.slice(2)).toEqual([["la"], [null]]);
+  });
 });

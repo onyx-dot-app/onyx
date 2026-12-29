@@ -61,12 +61,12 @@ describe("reduceOnInput", () => {
     });
   });
 
-  it("ends the session when the word matches nothing", () => {
+  it("closes when the word matches nothing, and keeps only an opened trigger", () => {
     const hasMatches = (query: string): PickerSections =>
       "foo".startsWith(query) ? SECTIONS : { skills: [], integrations: [] };
     expect(
       reduceOnInput(open(0, "foo", "@"), atEnd("@foox"), "@", hasMatches)
-    ).toBe(INITIAL_PICKER_SESSION);
+    ).toEqual({ ...INITIAL_PICKER_SESSION, triggerIndex: 0 });
     expect(
       reduceOnInput(
         INITIAL_PICKER_SESSION,
