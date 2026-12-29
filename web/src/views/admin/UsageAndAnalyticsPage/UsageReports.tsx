@@ -449,13 +449,25 @@ export default function UsageReports() {
   const allTimeLabel = t("reports.period.allTime.label");
   const systemLabel = t("reports.row.systemRequestor.label");
   // A report matches on its period, its requestor or the time that it finished.
-  const matchingReports = orderedReports.filter((report) =>
-    [
-      periodLabel(report, allTimeLabel, locale),
-      requestorOf(report, systemLabel),
-      humanReadableFormatWithTime(report.time_created, locale),
-    ].some((text) => text.toLowerCase().includes(query))
+  // The text is made one time for each list, not at each key that is typed.
+  // A query has no line break, so it cannot match across two fields.
+  const searchableReports = useMemo(
+    () =>
+      orderedReports.map((report) => ({
+        report,
+        text: [
+          periodLabel(report, allTimeLabel, locale),
+          requestorOf(report, systemLabel),
+          humanReadableFormatWithTime(report.time_created, locale),
+        ]
+          .join("\n")
+          .toLowerCase(),
+      })),
+    [orderedReports, allTimeLabel, systemLabel, locale]
   );
+  const matchingReports = searchableReports
+    .filter(({ text }) => text.includes(query))
+    .map(({ report }) => report);
   // Jobs are not reports, so they show only when no search is typed.
   const shownJobs =
     query === ""
