@@ -298,6 +298,8 @@ export function SpreadsheetPreview({
           </Section>
         )}
         <div
+          // A new sheet starts at its first cell, not at the old scroll.
+          key={selected}
           // The grid takes focus so the arrow keys move the selected cell.
           role="grid"
           aria-label={stripBidiControls(sheet?.name ?? "")}

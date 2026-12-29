@@ -228,10 +228,11 @@ test("another sheet starts with its first cell selected", () => {
     />
   );
   fireEvent.mouseDown(screen.getByText("Second"));
+  screen.getByRole("grid", { name: "Budget" }).scrollLeft = 200;
 
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Summary" }));
 
-  expect(screen.getByRole("grid", { name: "Summary" })).toBeInTheDocument();
+  expect(screen.getByRole("grid", { name: "Summary" }).scrollLeft).toBe(0);
   expect(addressBar().address).toHaveTextContent("A1");
   expect(addressBar().value).toHaveTextContent("Metric");
 });
