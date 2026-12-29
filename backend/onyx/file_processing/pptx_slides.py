@@ -428,7 +428,8 @@ def _placeholder_key(shape_el: _Element) -> tuple[str | None, str | None]:
 class _Placeholders:
     """The first placeholder of a layout or master by its index and by its type."""
 
-    def __init__(self, tree: _Element) -> None:
+    def __init__(self, tree: _Element, *, is_master: bool) -> None:
+        self.is_master = is_master
         self._by_idx: dict[str, _Element] = {}
         self._by_type: dict[str, _Element] = {}
         for sp in tree.iterfind(".//p:sp", _NS):
@@ -459,7 +460,8 @@ def _shape_styles(
     ph_type, idx = _placeholder_key(shape_el)
     if ph_type is not None:
         for owner in owners:
-            found = owner.find(ph_type, idx)
+            # An index links a slide to its layout only.
+            found = owner.find(ph_type, None if owner.is_master else idx)
             if found is not None:
                 lists.append(found.find("p:txBody/a:lstStyle", _NS))
                 sources.append(found)
@@ -905,7 +907,7 @@ class _Walker:
         self.theme = theme
         self.master = master
         self.placeholders = [
-            _Placeholders(owner._element)
+            _Placeholders(owner._element, is_master=owner is master)
             for owner in (layout, master)
             if owner is not None
         ]
@@ -1095,8 +1097,13 @@ def _background(
     return theme.mapped("bg1")
 
 
+def _is_false(flag: str | None) -> bool:
+    """Whether an XML boolean, which has two spellings, is there and false."""
+    return flag in ("0", "false")
+
+
 def _shows_master_shapes(owner: Slide | SlideLayout) -> bool:
-    return owner._element.get("showMasterSp") != "0"
+    return not _is_false(owner._element.get("showMasterSp"))
 
 
 def parse_pptx_deck(file: IO[Any]) -> PptxDeck:
@@ -1132,7 +1139,7 @@ def _parse_deck(file: IO[Any]) -> PptxDeck:
     for number, slide in enumerate(presentation.slides, start=1):
         if len(slides) >= MAX_SLIDES:
             break
-        if slide._element.get("show") == "0":
+        if _is_false(slide._element.get("show")):
             continue
         layout = slide.slide_layout
         master = layout.slide_master

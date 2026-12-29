@@ -14,7 +14,11 @@ from pptx.chart.chart import Chart
 from pptx.chart.data import CategoryChartData
 from pptx.dml.color import RGBColor
 from pptx.enum.chart import XL_CHART_TYPE
-from pptx.enum.shapes import MSO_AUTO_SHAPE_TYPE, MSO_CONNECTOR_TYPE
+from pptx.enum.shapes import (
+    MSO_AUTO_SHAPE_TYPE,
+    MSO_CONNECTOR_TYPE,
+    PP_PLACEHOLDER_TYPE,
+)
 from pptx.enum.text import PP_PARAGRAPH_ALIGNMENT
 from pptx.oxml.ns import qn
 from pptx.presentation import Presentation as PresentationType
@@ -299,7 +303,8 @@ def test_shapes_of_a_turned_group_turn_around_its_center() -> None:
     ]
 
 
-def test_picture_media_and_hidden_slides() -> None:
+@pytest.mark.parametrize("show", ["0", "false"])
+def test_picture_media_and_hidden_slides(show: str) -> None:
     image = io.BytesIO()
     Image.new("RGB", (8, 8), (37, 99, 235)).save(image, format="PNG")
 
@@ -311,7 +316,7 @@ def test_picture_media_and_hidden_slides() -> None:
         slide.shapes.add_textbox(
             Inches(1), Inches(1), Inches(1), Inches(1)
         ).text = "hidden"
-        slide._element.set("show", "0")
+        slide._element.set("show", show)
 
     content = _deck_bytes(hidden, picture)
     deck = parse_pptx_deck(io.BytesIO(content))
@@ -374,6 +379,29 @@ def test_a_placeholder_takes_the_style_of_its_layout() -> None:
     (shape,) = parsed.elements
     assert isinstance(shape, ShapeElement) and shape.text is not None
     assert shape.text.paragraphs[0].runs[0].size_pt == 51
+
+
+def test_a_placeholder_takes_no_style_of_another_master_placeholder() -> None:
+    """The index of a layout placeholder names nothing in the master."""
+    prs: PresentationType = Presentation()
+    layout = prs.slide_layouts[0]
+    masters = {
+        shape.placeholder_format.type: shape
+        for shape in layout.slide_master.placeholders
+    }
+    footer = masters[PP_PLACEHOLDER_TYPE.FOOTER]
+    masters[PP_PLACEHOLDER_TYPE.BODY]._element.find(f".//{qn('p:ph')}").set("idx", "9")
+    footer._element.find(f".//{qn('p:ph')}").set("idx", "1")
+    footer._element.find(f".//{qn('a:bodyPr')}").set("lIns", "777")
+    slide = prs.slides.add_slide(layout)
+    slide.placeholders[1].text_frame.text = "Subtitle"
+    out = io.BytesIO()
+    prs.save(out)
+
+    (parsed,) = parse_pptx_deck(io.BytesIO(out.getvalue())).slides
+    [shape] = [e for e in parsed.elements if isinstance(e, ShapeElement)]
+    assert shape.text is not None
+    assert shape.text.inset_emu[0] != 777
 
 
 def test_the_placeholder_lookup_is_linear(monkeypatch: pytest.MonkeyPatch) -> None:
