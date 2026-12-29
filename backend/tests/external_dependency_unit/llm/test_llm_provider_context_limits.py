@@ -6,9 +6,12 @@ number pins the model to whatever LiteLLM knew at the time, because
 `get_max_input_tokens_from_llm_provider` always prefers the stored value.
 """
 
+import threading
 import uuid
-from collections.abc import Generator
+from collections.abc import Generator, Iterable
+from unittest.mock import patch
 
+import httpx
 import pytest
 from sqlalchemy.orm import Session
 
@@ -22,13 +25,20 @@ from onyx.db.llm import (
     upsert_llm_provider,
 )
 from onyx.db.models import ModelConfiguration
+from onyx.llm import model_catalog
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.model_capabilities import get_max_input_tokens
+from onyx.llm.well_known_providers import llm_provider_options
+from onyx.server.manage.llm import api as llm_api
 from onyx.server.manage.llm.models import (
     LLMProviderUpsertRequest,
     ModelConfigurationUpsertRequest,
+    ModelConfigurationView,
 )
+from onyx.utils import background_refresh
+from tests.external_dependency_unit.conftest import create_test_user
 
+_CATALOG_MODEL = "gpt-4o"
 # A deployment name LiteLLM does not know, so the lookup lands on the fallback.
 _UNKNOWN_MODEL = "gpt-6.1-sol-not-a-real-deployment"
 _FALLBACK_RESOLVED = (
@@ -251,3 +261,98 @@ def test_source_api_providers_keep_their_reported_limit(
     _upsert(db_session, provider_name, provider, model, resolved)
 
     assert _stored(db_session, provider_name, model) == resolved
+
+
+class _Clock:
+    now = 0.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+
+def test_old_catalog_copy_does_not_become_an_override(
+    db_session: Session, provider_name: str
+) -> None:
+    """A process without traffic has a copy that is days old. The forms and the
+    save must not use it: the save would keep the old limit as an override."""
+    clock = _Clock()
+    context = 100_000
+    waits_in_transaction: list[bool] = []
+
+    def fetch(name: str) -> httpx.Response:
+        # Long enough that a caller which does not wait reads the old copy.
+        threading.Event().wait(0.2)
+        if name != LlmProviderNames.OPENAI:
+            return httpx.Response(404)
+        entry = {"mode": "chat", "limit": {"context": context, "output": 8_000}}
+        return httpx.Response(200, json={"models": {_CATALOG_MODEL: entry}})
+
+    def wait(provider_types: Iterable[str]) -> None:
+        waits_in_transaction.append(db_session.in_transaction())
+        model_catalog.wait_for_remote_refresh(provider_types)
+
+    def new_catalog(new_context: int) -> int:
+        """Days pass, then GitHub has a new limit. Returns what a form shows."""
+        nonlocal context
+        clock.now += 3 * 24 * 3600
+        context = new_context
+        return new_context - GEN_AI_NUM_RESERVED_OUTPUT_TOKENS
+
+    admin = create_test_user(db_session, "context-limits", is_admin=True)
+    model_catalog.reset_remote_cache()
+    with (
+        patch.object(background_refresh, "time", clock),
+        patch.object(model_catalog, "_fetch_provider_file", fetch),
+        patch.object(llm_api, "wait_for_remote_refresh", wait),
+        patch.object(
+            llm_provider_options,
+            "fetch_llm_recommendations_from_github",
+            return_value=None,
+        ),
+    ):
+        model_catalog.wait_for_remote_refresh([LlmProviderNames.OPENAI])
+        try:
+            shown = new_catalog(200_000)
+            options = llm_api.fetch_llm_provider_options(LlmProviderNames.OPENAI, admin)
+            assert _limit(options.known_models) == shown
+
+            # Another process gave the form a newer limit than this one has.
+            shown = new_catalog(300_000)
+            db_session.commit()
+            view = llm_api.put_llm_provider(
+                LLMProviderUpsertRequest(
+                    name=provider_name,
+                    provider=LlmProviderNames.OPENAI,
+                    api_key="sk-test-key-00000000000000000000000000000000000",
+                    api_key_changed=True,
+                    model_configurations=[
+                        ModelConfigurationUpsertRequest(
+                            name=_CATALOG_MODEL, is_enabled=True, max_input_tokens=shown
+                        )
+                    ],
+                ),
+                is_creation=True,
+                user=admin,
+                db_session=db_session,
+            )
+            assert _stored(db_session, provider_name, _CATALOG_MODEL) is None
+
+            shown = new_catalog(400_000)
+            view = llm_api.get_llm_provider(view.id, False, admin, db_session)
+            assert _limit(view.model_configurations) == shown
+
+            shown = new_catalog(500_000)
+            providers = llm_api.list_llm_providers(
+                False, False, admin, db_session
+            ).providers
+            view = next(p for p in providers if p.id == view.id)
+            assert _limit(view.model_configurations) == shown
+
+            # A wait must not hold a database connection.
+            assert waits_in_transaction == [False, False, False]
+        finally:
+            model_catalog.reset_remote_cache()
+
+
+def _limit(models: list[ModelConfigurationView]) -> int | None:
+    return next(m.max_input_tokens for m in models if m.name == _CATALOG_MODEL)

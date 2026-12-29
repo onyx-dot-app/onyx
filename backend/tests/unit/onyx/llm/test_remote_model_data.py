@@ -82,7 +82,7 @@ def test_prices_do_not_wait_for_github(answer: threading.Event) -> None:
         assert first == {"input": 1.0, "output": 1.0}
 
         answer.set()
-        model_catalog.wait_for_remote_refresh("wandb")
+        model_catalog.wait_for_remote_refresh(["wandb"])
         assert model_catalog.find_model_cost("wandb", "m") == {
             "input": 2.0,
             "output": 2.0,

@@ -84,6 +84,8 @@ _usage_limit_overrides: RemoteCopy[dict[str, TenantUsageLimitOverrides]] = Remot
     fetch=fetch_usage_limit_overrides,
     cache_duration=_FETCH_INTERVAL,
     retry_after=_ERROR_FETCH_INTERVAL,
+    # No copy means no limits, so a caller waits until the fetch ends.
+    wait_limit=None,
 )
 
 

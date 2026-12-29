@@ -1,4 +1,5 @@
 from collections import defaultdict
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from typing import Any
 
@@ -25,6 +26,7 @@ from onyx.db.llm import (
     fetch_existing_llm_provider_by_id,
     fetch_existing_llm_providers,
     fetch_existing_models,
+    fetch_llm_provider_types,
     fetch_llm_providers_with_router_models,
     fetch_model_configuration_by_id,
     fetch_model_configurations_page,
@@ -88,6 +90,7 @@ from onyx.llm.model_catalog import (
     model_supports_tts,
     resolve_model_mode,
     voice_catalog_model,
+    wait_for_remote_refresh,
 )
 from onyx.llm.utils import (
     get_llm_contextual_cost,
@@ -115,6 +118,7 @@ from onyx.llm.well_known_providers.constants import (
 from onyx.llm.well_known_providers.llm_provider_options import (
     WellKnownLLMProviderDescriptor,
     fetch_available_well_known_llms,
+    wait_for_remote_model_data,
 )
 from onyx.llm.well_known_providers.typesafe import (
     fetch_typesafe_models,
@@ -592,10 +596,29 @@ def fetch_catalog_capabilities(
     return results
 
 
+def _wait_for_catalog_limits(provider_types: Iterable[str]) -> None:
+    """The admin forms send back the context limits that they got, and a save
+    keeps a limit that differs from the catalog as an override. So the forms
+    and the save must not read an old copy of the catalog."""
+    types = set(provider_types)
+    if LlmProviderNames.AZURE in types:
+        # resolve_serving_provider: Claude deployments use this catalog.
+        types.add(LlmProviderNames.ANTHROPIC)
+    wait_for_remote_refresh(types)
+
+
+def _wait_for_saved_provider_limits(db_session: Session) -> None:
+    provider_types = fetch_llm_provider_types(db_session)
+    # Gives the connection back before the wait.
+    db_session.rollback()
+    _wait_for_catalog_limits(provider_types)
+
+
 @admin_router.get("/built-in/options")
 def fetch_llm_options(
     _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
 ) -> list[WellKnownLLMProviderDescriptor]:
+    wait_for_remote_model_data()
     return fetch_available_well_known_llms()
 
 
@@ -604,6 +627,7 @@ def fetch_llm_provider_options(
     provider_name: str,
     _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
 ) -> WellKnownLLMProviderDescriptor:
+    wait_for_remote_model_data()
     well_known_llms = fetch_available_well_known_llms()
     for well_known_llm in well_known_llms:
         if well_known_llm.name == provider_name:
@@ -914,6 +938,7 @@ def list_llm_providers(
     start_time = datetime.now(timezone.utc)
     logger.debug("Starting to fetch LLM providers")
 
+    _wait_for_saved_provider_limits(db_session)
     providers = fetch_existing_llm_providers(
         db_session=db_session,
         flow_type_filter=[],
@@ -1021,6 +1046,7 @@ def get_llm_provider(
     db_session: Session = Depends(get_session),
 ) -> LLMProviderView:
     """Read one provider without listing (and decrypting) every provider."""
+    _wait_for_saved_provider_limits(db_session)
     llm_provider_model = fetch_existing_llm_provider_by_id(provider_id, db_session)
     if llm_provider_model is None:
         raise OnyxError(
@@ -1383,6 +1409,8 @@ def put_llm_provider(
     user: User = Depends(require_permission(Permission.MANAGE_LLMS)),
     db_session: Session = Depends(get_session),
 ) -> LLMProviderView:
+    _wait_for_catalog_limits([llm_provider_upsert_request.provider])
+
     # validate request (e.g. if we're intending to create but the name already exists we should throw an error)
     # NOTE: may involve duplicate fetching to Postgres, but we're assuming SQLAlchemy is smart enough to cache
     # the result

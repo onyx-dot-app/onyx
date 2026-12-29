@@ -306,7 +306,7 @@ def test_remote_catalog_resolves_missing_models() -> None:
         patch.object(model_catalog, "_fetch_provider_file", side_effect=fake_get),
     ):
         model_catalog.reset_remote_cache()
-        model_catalog._remote_file("wandb").get_current()
+        model_catalog.wait_for_remote_refresh(["wandb"])
         model_map = _fresh_model_map()
         try:
             obj = find_model_obj(model_map, "wandb", "vendor/new-model")
@@ -367,7 +367,7 @@ def test_remote_catalog_overrides_vendored() -> None:
         patch.object(model_catalog, "_fetch_provider_file", side_effect=fake_get),
     ):
         model_catalog.reset_remote_cache()
-        model_catalog._remote_file("wandb").get_current()
+        model_catalog.wait_for_remote_refresh(["wandb"])
         model_map = _fresh_model_map()
         try:
             obj = find_model_obj(model_map, "wandb", "vendor/m")
@@ -397,7 +397,7 @@ def test_remote_catalog_fails_closed() -> None:
         patch.object(model_catalog, "_fetch_provider_file", side_effect=failing_get),
     ):
         model_catalog.reset_remote_cache()
-        model_catalog._remote_file("wandb").get_current()
+        model_catalog.wait_for_remote_refresh(["wandb"])
         model_map = _fresh_model_map()
         try:
             assert find_model_obj(model_map, "wandb", "vendor/x") is None
@@ -450,7 +450,7 @@ def test_remote_catalog_respects_chat_only() -> None:
         patch.object(model_catalog, "_fetch_provider_file", side_effect=fake_get),
     ):
         model_catalog.reset_remote_cache()
-        model_catalog._remote_file("wandb").get_current()
+        model_catalog.wait_for_remote_refresh(["wandb"])
         model_map = _fresh_model_map()
         try:
             assert find_model_obj(model_map, "wandb", "vendor/new-image") is not None
@@ -603,7 +603,7 @@ def test_remote_catalog_malformed_entry_falls_back_to_vendored() -> None:
         ),
     ):
         model_catalog.reset_remote_cache()
-        model_catalog._remote_file("wandb").get_current()
+        model_catalog.wait_for_remote_refresh(["wandb"])
         model_map = _fresh_model_map()
         try:
             obj = find_model_obj(model_map, "wandb", "vendor/model")

@@ -121,7 +121,7 @@ def sync_auto_update_providers() -> dict[str, int]:
         has_catalog = provider.provider in AUTO_UPDATE_PROVIDERS
         if IS_PLAYGROUND:
             # The price rule disables a model that has no price.
-            model_catalog.wait_for_remote_refresh(provider.provider)
+            model_catalog.wait_for_remote_refresh([provider.provider])
         catalog = (
             fetch_latest_models_for_provider(provider.provider) if has_catalog else None
         )

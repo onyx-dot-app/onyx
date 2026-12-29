@@ -165,12 +165,16 @@ def ensure_release_notes_fresh_and_notify() -> None:
     if not _refresh_running.acquire(blocking=False):
         return
 
-    threading.Thread(
-        target=contextvars.copy_context().run,
-        args=(_run_refresh,),
-        name="release-notes-refresh",
-        daemon=True,
-    ).start()
+    try:
+        threading.Thread(
+            target=contextvars.copy_context().run,
+            args=(_run_refresh,),
+            name="release-notes-refresh",
+            daemon=True,
+        ).start()
+    except RuntimeError:
+        _refresh_running.release()
+        raise
 
 
 def _run_refresh() -> None:

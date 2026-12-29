@@ -23,7 +23,11 @@ import httpx
 
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.models import VoiceCatalogModel
-from onyx.utils.background_refresh import RemoteCopy, fetch_within_deadline
+from onyx.utils.background_refresh import (
+    RemoteCopy,
+    fetch_within_deadline,
+    refresh_old_copies,
+)
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import ThreadSafeDict
 from shared_configs.configs import AUTO_LLM_UPDATE_INTERVAL_SECONDS, ONYX_AIRGAPPED
@@ -576,10 +580,17 @@ def start_remote_refresh(providers: Iterable[str]) -> None:
             _remote_section(provider)
 
 
-def wait_for_remote_refresh(provider: str) -> None:
-    """For jobs that save what the catalog says: refresh an old copy first."""
-    if provider in _catalog() and _has_remote_file(provider):
-        _remote_file(provider).get_current()
+def remote_files(providers: Iterable[str]) -> list[RemoteCopy[dict[str, Any]]]:
+    return [
+        _remote_file(provider) for provider in providers if _has_remote_file(provider)
+    ]
+
+
+def wait_for_remote_refresh(providers: Iterable[str]) -> None:
+    """For code that saves what the catalog says, or gives it to a form that
+    sends it back: refresh old copies first. A quiet process can have a copy
+    that is days old. Do not hold a database connection here."""
+    refresh_old_copies(remote_files(providers))
 
 
 def find_remote_model_obj(

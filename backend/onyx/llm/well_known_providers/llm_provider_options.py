@@ -18,10 +18,10 @@ from onyx.llm.model_catalog import (
     iter_models,
     model_supports_chat,
     model_supports_decisions,
+    remote_files,
     start_remote_refresh,
     voice_catalog_model,
     voice_models_for_provider,
-    wait_for_remote_refresh,
 )
 from onyx.llm.utils import model_supports_image_input
 from onyx.llm.well_known_providers.auto_update_models import LLMRecommendations
@@ -47,7 +47,7 @@ from onyx.llm.well_known_providers.constants import (
 )
 from onyx.llm.well_known_providers.models import WellKnownLLMProviderDescriptor
 from onyx.server.manage.llm.models import ModelConfigurationView
-from onyx.utils.background_refresh import RemoteCopy
+from onyx.utils.background_refresh import RemoteCopy, refresh_old_copies
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -118,12 +118,11 @@ def start_remote_model_data_refresh() -> None:
 
 
 def wait_for_remote_model_data() -> None:
-    """For a job that saves models for a tenant. The fetches run at the same
-    time, so this takes FETCH_TIMEOUT_S at most when GitHub does not answer."""
-    start_remote_model_data_refresh()
-    get_current_recommendations()
-    for provider in WELL_KNOWN_PROVIDER_NAMES:
-        wait_for_remote_refresh(provider)
+    """For code that saves the models of new providers, and for the form that
+    does so. Do not hold a database connection here."""
+    refresh_old_copies(
+        [_remote_recommendations, *remote_files(WELL_KNOWN_PROVIDER_NAMES)]
+    )
 
 
 def get_openai_model_names(chat_models: list[str] | None = None) -> list[str]:
