@@ -162,7 +162,10 @@ kubectl exec -n <namespace> onyx-0 -- sh -c \
   'redis-cli --no-auth-warning -a "$REDIS_PASSWORD" config set maxmemory-policy volatile-lru'
 ```
 
-If your values file sets `redis.externalConfig.data`, the upgrade keeps your text. Change the `maxmemory-policy` line yourself.
+An upgrade keeps the old policy in two cases:
+
+- Your values file sets `redis.externalConfig.data`. Change the `maxmemory-policy` line yourself.
+- You upgrade with `--reuse-values`, which also keeps the old chart defaults. Use `--reset-then-reuse-values` (Helm 3.14 or later), or add the `redis.externalConfig.data` text above to your values with the `maxmemory` that you use now.
 
 ## Who owns what
 
