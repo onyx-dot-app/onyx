@@ -24,7 +24,7 @@ import CommandMenu, {
 } from "@/refresh-components/commandmenu/CommandMenu";
 import { Text } from "@opal/components";
 import { timeAgo } from "@opal/time";
-import { highlightMatch } from "@/lib/sidebar/utils";
+import { highlightQueryWordNodes } from "@/lib/highlight";
 import useChatSearchOptimistic, {
   useChatPanelShown,
 } from "@/lib/sidebar/hooks";
@@ -358,7 +358,11 @@ export default function ChatSearchCommandMenu({
                     }
                     onSelect={() => handleChatSelect(chat.id)}
                   >
-                    {highlightMatch(chat.label, searchValue)}
+                    {highlightQueryWordNodes(
+                      chat.label,
+                      searchValue,
+                      "text-text-05"
+                    )}
                   </CommandMenu.Item>
                 ))}
                 {activeFilter === "chats" && hasMore && (

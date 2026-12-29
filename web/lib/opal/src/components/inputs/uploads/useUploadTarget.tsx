@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { useDropzone } from "react-dropzone";
-import useWindowFileDrag from "@opal/hooks/useWindowFileDrag";
+import useFilePicker from "@opal/hooks/useFilePicker";
 
 /** Whether `file` matches an HTML `accept` list: extensions, MIME types or `type/*`. */
 function matchesAccept(file: File, accept: string | undefined): boolean {
@@ -87,14 +86,14 @@ export default function useUploadTarget({
 
   // Drag and drop only: a click focuses the control, so a copied file can
   // be pasted; a double click opens the picker. The dropzone's own paste is
-  // off, see the paste listener below.
-  const { getRootProps, isDragActive, rootRef } = useDropzone({
-    onDrop: takeFiles,
+  // off, see the paste listener below. The picker is the input below, which
+  // tracks focus while it is open.
+  const { getRootProps, rootRef, drag } = useFilePicker({
+    onFiles: takeFiles,
     multiple,
     disabled,
-    noClick: true,
-    noKeyboard: true,
-    noPaste: true,
+    paste: false,
+    trackPageDrag: true,
   });
 
   // A paste goes to the focused control. Browsers send `paste` to the text
@@ -126,12 +125,6 @@ export default function useUploadTarget({
     document.addEventListener("paste", onPaste);
     return () => document.removeEventListener("paste", onPaste);
   }, []);
-  const filesDragged = useWindowFileDrag(!disabled);
-  const drag: "page" | "over" | null = isDragActive
-    ? "over"
-    : filesDragged
-      ? "page"
-      : null;
 
   function closePicker() {
     if (!pickerOpenRef.current) return;

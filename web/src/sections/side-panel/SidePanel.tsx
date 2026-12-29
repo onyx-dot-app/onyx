@@ -10,18 +10,25 @@ import {
 import { cn } from "@opal/utils";
 import { useEscapeInterrupt } from "@/hooks/useEscapeInterrupt";
 
-// Without a reserve, the open panel is 25rem wide where its host places it.
+// Without a reserve, the open panel is `width` rem wide where its host places it.
 // With one, the panel sits over the end of the nearest positioned ancestor,
 // such as the app's workspace row, and a change of width never moves it.
-type ChatSidePanelPlacement =
-  | { reserve?: undefined; covers?: undefined; className?: string }
+type SidePanelPlacement =
+  | {
+      reserve?: undefined;
+      covers?: undefined;
+      // The open width in rem. Default 25.
+      width?: number;
+      className?: string;
+    }
   | {
       reserve: number;
       covers: boolean;
+      width?: undefined;
       className?: undefined;
     };
 
-type ChatSidePanelProps = ChatSidePanelPlacement & {
+type SidePanelProps = SidePanelPlacement & {
   open: boolean;
   // Escape in the panel: closes it, or steps back inside it
   onEscape: () => void;
@@ -35,7 +42,7 @@ type ChatSidePanelProps = ChatSidePanelPlacement & {
 type PanelShape = "closed" | "beside" | "covers";
 
 /**
- * A chat side panel (Sources, Files). A closed panel is inert and hidden
+ * A side panel, such as chat's Sources and Files. A closed panel is inert and hidden
  * once it has shut: not focusable and not announced.
  * Escape in it calls `onEscape`, and closing returns focus to the element
  * that had it when the panel opened, or that last switched what it shows.
@@ -43,16 +50,17 @@ type PanelShape = "closed" | "beside" | "covers";
  * page, at the sidebar's fold duration. A change of reserve alone, such as a
  * window resize, applies in one frame.
  */
-export function ChatSidePanel({
+export function SidePanel({
   open,
   onEscape,
   reserve,
   covers,
+  width,
   focusOnOpen = true,
   shows,
   className,
   children,
-}: ChatSidePanelProps) {
+}: SidePanelProps) {
   const shape: PanelShape = !open ? "closed" : covers ? "covers" : "beside";
   const [slidShape, setSlidShape] = useState(shape);
   const [sliding, setSliding] = useState(false);
@@ -130,7 +138,7 @@ export function ChatSidePanel({
               "visible",
               sliding &&
                 "transition-[width] ease-in-out duration-(--duration-sidebar-fold) motion-reduce:transition-none",
-              reserve === undefined && "w-100"
+              reserve === undefined && width === undefined && "w-100"
             )
           : cn(
               "w-0 invisible",
@@ -140,9 +148,13 @@ export function ChatSidePanel({
         className
       )}
       style={
-        open && reserve !== undefined
-          ? { width: covers ? "100%" : reserve }
-          : undefined
+        !open
+          ? undefined
+          : reserve !== undefined
+            ? { width: covers ? "100%" : reserve }
+            : width !== undefined
+              ? { width: `${width}rem` }
+              : undefined
       }
     >
       {reserve !== undefined ? (

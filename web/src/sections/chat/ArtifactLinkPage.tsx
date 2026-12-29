@@ -5,8 +5,7 @@ import useSWR from "swr";
 import { useTranslations } from "next-intl";
 import { useNavigation, usePathname } from "@opal/navigation";
 import { PageLoader } from "@opal/loaders";
-import { ContentAction, IllustrationContent, Section } from "@opal/layouts";
-import SvgNoResult from "@opal/illustrations/no-result";
+import { ContentAction, Section } from "@opal/layouts";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { buildImgUrl } from "@/app/app/components/files/images/utils";
 import { routeWithQuery } from "@/lib/routes";
@@ -18,6 +17,7 @@ import {
   publishedFileLabel,
 } from "@/lib/chat/publishedFiles";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { MissingState } from "@/lib/common/components";
 import { DownloadButton } from "@/sections/file-preview/DownloadButton";
 import { PublishedFilePreview } from "@/sections/chat/PublishedFileViews";
 
@@ -109,13 +109,5 @@ export default function ArtifactLinkPage({
  */
 export function ArtifactUnavailable() {
   const t = useTranslations("chat.publishedFiles.unavailable");
-  return (
-    <Section height="full">
-      <IllustrationContent
-        illustration={SvgNoResult}
-        title={t("title")}
-        description={t("description")}
-      />
-    </Section>
-  );
+  return <MissingState title={t("title")} description={t("description")} />;
 }

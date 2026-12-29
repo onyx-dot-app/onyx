@@ -1,11 +1,15 @@
 "use client";
 
+import type { ComponentProps, ReactNode } from "react";
+import type { Route } from "next";
 import { useTranslations } from "next-intl";
-import { InputTypeIn, Text } from "@opal/components";
+import { Button, InputTypeIn, Text } from "@opal/components";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import type { RichStr } from "@opal/types";
 import { escapeMarkdown, markdown } from "@opal/utils";
-import { IllustrationContent, PageCenter } from "@opal/layouts";
+import { IllustrationContent, PageCenter, Section } from "@opal/layouts";
+import { useNavigation } from "@opal/navigation";
+import type { IconFunctionComponent } from "@opal/types";
 import SvgNoResult from "@opal/illustrations/no-result";
 import SvgEmpty from "@opal/illustrations/empty";
 import type { UseSearchableGridReturn } from "@opal/hooks";
@@ -32,6 +36,41 @@ function titleWithSubject(
   );
 }
 
+/**
+ * The illustrated state, with `action` under it when given. `fill` centers it
+ * in the page body, fills its parent's height, or renders it in place.
+ */
+function IllustratedState({
+  content,
+  action,
+  fill,
+  gap = 1,
+  testId,
+}: {
+  content: ReactNode;
+  action: ReactNode;
+  fill: "page" | "parent" | "none";
+  gap?: ComponentProps<typeof Section>["gap"];
+  testId?: string;
+}) {
+  if (fill === "parent")
+    return (
+      <Section height="full" gap={gap} data-testid={testId}>
+        {content}
+        {action}
+      </Section>
+    );
+  const body = action ? (
+    <Section gap={gap} height="auto">
+      {content}
+      {action}
+    </Section>
+  ) : (
+    content
+  );
+  return fill === "page" ? <PageCenter>{body}</PageCenter> : body;
+}
+
 /** The quiet empty state: one muted, centered line with no graphic, for a
  *  list inside a form or card. */
 function QuietState({ text }: { text: string | RichStr }) {
@@ -47,6 +86,12 @@ function QuietState({ text }: { text: string | RichStr }) {
 export interface NoResultsProps {
   /** What the list holds, as a plural noun ("agents"): "No agents found". */
   item?: string | RichStr;
+  /** Replaces the title that `item` builds. */
+  title?: string | RichStr;
+  /** Replaces the default description. */
+  description?: string | RichStr;
+  /** Under the message, such as a button that widens the search. Not shown when `quiet`. */
+  action?: ReactNode;
   /**
    * Fills the page body (`PageCenter`). Pass false to render in place, e.g.
    * inside a card. @default true
@@ -63,32 +108,46 @@ export interface NoResultsProps {
  */
 export function NoResults({
   item,
+  title,
+  description,
+  action,
   fillPage = true,
   quiet = false,
 }: NoResultsProps) {
   const t = useTranslations("common.states.noResults");
-  if (quiet) return <QuietState text={t("description")} />;
-  const content = (
-    <IllustrationContent
-      illustration={SvgNoResult}
-      title={
-        item === undefined
-          ? t("title")
-          : titleWithSubject(item, (subject) =>
-              t("itemTitle", { item: subject })
-            )
+  const text = description ?? t("description");
+  if (quiet) return <QuietState text={text} />;
+  return (
+    <IllustratedState
+      content={
+        <IllustrationContent
+          illustration={SvgNoResult}
+          title={
+            title ??
+            (item === undefined
+              ? t("title")
+              : titleWithSubject(item, (subject) =>
+                  t("itemTitle", { item: subject })
+                ))
+          }
+          description={text}
+        />
       }
-      description={t("description")}
+      action={action}
+      fill={fillPage ? "page" : "none"}
     />
   );
-  return fillPage ? <PageCenter>{content}</PageCenter> : content;
 }
 
 export interface NoItemsProps {
   /** What the list holds, as a plural noun ("agents"): "No agents". */
   item?: string | RichStr;
+  /** Replaces the title that `item` builds. */
+  title?: string | RichStr;
   /** Below the title: what the list would hold, or how to add the first item. */
-  description: string | RichStr;
+  description?: string | RichStr;
+  /** Under the message, such as a button that adds the first item. Not shown when `quiet`. */
+  action?: ReactNode;
   /**
    * Fills the page body (`PageCenter`). Pass false to render in place, e.g.
    * inside a card. @default true
@@ -101,26 +160,77 @@ export interface NoItemsProps {
 /** A list with no items at all, and no search typed. */
 export function NoItems({
   item,
+  title,
   description,
+  action,
   fillPage = true,
   quiet = false,
 }: NoItemsProps) {
   const t = useTranslations("common.states.noItems");
-  if (quiet) return <QuietState text={description} />;
-  const content = (
-    <IllustrationContent
-      illustration={SvgEmpty}
-      title={
-        item === undefined
-          ? t("title")
-          : titleWithSubject(item, (subject) =>
-              t("itemTitle", { item: subject })
-            )
+  const heading =
+    title ??
+    (item === undefined
+      ? t("title")
+      : titleWithSubject(item, (subject) => t("itemTitle", { item: subject })));
+  if (quiet) return <QuietState text={description ?? heading} />;
+  return (
+    <IllustratedState
+      content={
+        <IllustrationContent
+          illustration={SvgEmpty}
+          title={heading}
+          description={description}
+        />
       }
-      description={description}
+      action={action}
+      fill={fillPage ? "page" : "none"}
     />
   );
-  return fillPage ? <PageCenter>{content}</PageCenter> : content;
+}
+
+export interface MissingStateProps<T extends string> {
+  /** @default the no-result illustration */
+  illustration?: IconFunctionComponent;
+  title: string | RichStr;
+  description: string | RichStr;
+  /** A way out, under the message. */
+  action?: { label: string; href: Route<T> };
+  /** @default 1 */
+  gap?: ComponentProps<typeof Section>["gap"];
+  testId?: string;
+}
+
+/** A page or item that is not there, with an optional way out. Fills its parent's height. */
+export function MissingState<T extends string>({
+  illustration = SvgNoResult,
+  title,
+  description,
+  action,
+  gap = 1,
+  testId,
+}: MissingStateProps<T>) {
+  const navigation = useNavigation();
+  return (
+    <IllustratedState
+      content={
+        <IllustrationContent
+          illustration={illustration}
+          title={title}
+          description={description}
+        />
+      }
+      action={
+        action && (
+          <Button prominence="secondary" {...navigation.linkTo(action.href)}>
+            {action.label}
+          </Button>
+        )
+      }
+      fill="parent"
+      gap={gap}
+      testId={testId}
+    />
+  );
 }
 
 export interface GridSearchInputProps {

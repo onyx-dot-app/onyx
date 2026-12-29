@@ -12,8 +12,18 @@
 
 export { default as createSharedHook } from "@opal/hooks/createSharedHook";
 export { default as useContainerCenter } from "@opal/hooks/useContainerCenter";
+export {
+  default as useContextMenuAnchor,
+  type UseContextMenuAnchorReturn,
+} from "@opal/hooks/useContextMenuAnchor";
 export { default as useDeadline } from "@opal/hooks/useDeadline";
 export { default as useDebouncedValue } from "@opal/hooks/useDebouncedValue";
+export {
+  default as useFilePicker,
+  type FileDragState,
+  type UseFilePickerOptions,
+  type UseFilePickerReturn,
+} from "@opal/hooks/useFilePicker";
 export { default as useFocusOnMount } from "@opal/hooks/useFocusOnMount";
 export { default as useHeldValue } from "@opal/hooks/useHeldValue";
 export { default as useHoverPopover } from "@opal/hooks/useHoverPopover";
@@ -44,6 +54,10 @@ export {
 export { default as useNowMinute } from "@opal/hooks/useNowMinute";
 export { default as useOnMount } from "@opal/hooks/useOnMount";
 export { default as useOverflow } from "@opal/hooks/useOverflow";
+export {
+  default as useScrollEdges,
+  scrollEdgeFadeClass,
+} from "@opal/hooks/useScrollEdges";
 export {
   default as useScreenSize,
   type ScreenSize,
