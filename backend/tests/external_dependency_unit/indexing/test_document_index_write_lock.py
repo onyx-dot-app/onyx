@@ -501,6 +501,24 @@ def test_a_nested_lock_reuses_the_locks_its_context_holds(
     assert cache.get(outer_key) is None
 
 
+def test_the_confirm_of_a_context_covers_its_nested_locks(
+    tenant_context: None,  # noqa: ARG001
+) -> None:
+    """The document index confirms with no lock object at hand."""
+    outer, inner = f"outer-{uuid4().hex}", f"inner-{uuid4().hex}"
+    tenant_id = POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+    document_write_lock.confirm_document_write_locks()
+    with document_write_lock.document_write_lock(tenant_id, [outer]):
+        with document_write_lock.document_write_lock(tenant_id, [outer, inner]):
+            document_write_lock.confirm_document_write_locks()
+            get_cache_backend().delete(f"document_index_write_lock:{outer}")
+            with pytest.raises(CacheLockLostError):
+                document_write_lock.confirm_document_write_locks()
+        with pytest.raises(CacheLockLostError):
+            document_write_lock.confirm_document_write_locks()
+    document_write_lock.confirm_document_write_locks()
+
+
 def test_a_lease_stays_held_while_the_batch_waits_for_another(
     pair_ids: tuple[int, int], observed_cache: _ObservedCache
 ) -> None:

@@ -4,6 +4,7 @@ A worker that is frozen for longer than its leases wakes up in the middle of its
 index write, after another worker took the file over.
 """
 
+import contextlib
 import contextvars
 import threading
 from collections.abc import Callable, Generator
@@ -118,15 +119,11 @@ def _process(user_file_id: UUID) -> None:
     )
 
 
-def _process_frozen_during_write(
+def _freeze(
     index: OpenSearchDocumentIndex, user_file_id: UUID, while_frozen: Callable[[], None]
 ) -> None:
-    """Process the file. Before the second request of its index write, both of its
-    leases end and `while_frozen` runs, as other processes would run it."""
-    client = index._client
-    write = client.bulk_index_documents
-    worker = threading.get_ident()
-    requests = 0
+    """The worker that calls this is frozen: its leases end, and `while_frozen` runs
+    as other processes would run it."""
     errors: list[BaseException] = []
 
     def other_processes() -> None:
@@ -135,29 +132,40 @@ def _process_frozen_during_write(
         except BaseException as error:
             errors.append(error)
 
+    cache = get_cache_backend(tenant_id=_TENANT)
+    cache.delete(_user_file_lock_key(user_file_id))
+    cache.delete(f"document_index_write_lock:{user_file_id}")
+    index._client.refresh_index()
+    # A context of its own: the others do not hold the write locks of this worker.
+    context = contextvars.Context()
+    context.run(CURRENT_TENANT_ID_CONTEXTVAR.set, _TENANT)
+    thread = threading.Thread(target=context.run, args=(other_processes,))
+    thread.start()
+    thread.join(timeout=60)
+    assert not thread.is_alive()
+    index._client.refresh_index()
+    assert errors == []
+
+
+def _process_frozen_during_write(
+    index: OpenSearchDocumentIndex, user_file_id: UUID, while_frozen: Callable[[], None]
+) -> None:
+    """Process the file, frozen before the second request of its index write."""
+    client = index._client
+    write = client.bulk_index_documents
+    worker = threading.get_ident()
+    requests = 0
+
     def write_or_freeze(*args: Any, **kwargs: Any) -> None:
         nonlocal requests
         if threading.get_ident() == worker:
             requests += 1
             if requests == 2:
-                cache = get_cache_backend(tenant_id=_TENANT)
-                cache.delete(_user_file_lock_key(user_file_id))
-                cache.delete(f"document_index_write_lock:{user_file_id}")
-                client.refresh_index()
-                # A context of its own: the write locks that this worker holds
-                # are not held by the others.
-                context = contextvars.Context()
-                context.run(CURRENT_TENANT_ID_CONTEXTVAR.set, _TENANT)
-                thread = threading.Thread(target=context.run, args=(other_processes,))
-                thread.start()
-                thread.join(timeout=60)
-                assert not thread.is_alive()
-                client.refresh_index()
+                _freeze(index, user_file_id, while_frozen)
         write(*args, **kwargs)
 
     with patch.object(client, "bulk_index_documents", write_or_freeze):
         _process(user_file_id)
-    assert errors == []
     assert requests > 2
 
 
@@ -265,6 +273,61 @@ def test_a_worker_that_thaws_before_its_write_leaves_the_file_alone(
     # Only the successor deleted and wrote chunks.
     assert write.call_count == 1
     assert _locks_left(file_id) == []
+
+
+@pytest.mark.parametrize("dies", [False, True])
+@pytest.mark.parametrize("frozen", ["before the delete", "after the delete"])
+def test_a_worker_that_wakes_at_its_delete_leaves_every_chunk(
+    db_session: Session,
+    index: OpenSearchDocumentIndex,
+    user_file: UserFile,
+    frozen: str,
+    dies: bool,
+) -> None:
+    """The write first deletes the chunks of the file. A worker that wakes up there
+    and then stops, or cannot write, must not leave the file without chunks."""
+    file_id = user_file.id
+    client = index._client
+    delete, write = client.delete_by_query, client.bulk_index_documents
+    start_write = index.index
+    worker = threading.get_ident()
+    froze = False
+
+    def freeze_once() -> None:
+        nonlocal froze
+        if threading.get_ident() == worker and not froze:
+            froze = True
+            _freeze(index, file_id, lambda: _process(file_id))
+
+    def start_write_or_freeze(*args: Any, **kwargs: Any) -> Any:
+        if frozen == "before the delete":
+            freeze_once()
+        return start_write(*args, **kwargs)
+
+    def delete_or_freeze(*args: Any, **kwargs: Any) -> int:
+        deleted = delete(*args, **kwargs)
+        freeze_once()
+        return deleted
+
+    def write_or_stop(*args: Any, **kwargs: Any) -> None:
+        if threading.get_ident() == worker:
+            # SystemExit passes each `except Exception`, as a kill would.
+            raise SystemExit if dies else ConnectionError("dead after the freeze")
+        write(*args, **kwargs)
+
+    with (
+        patch.object(index, "index", start_write_or_freeze),
+        patch.object(client, "delete_by_query", delete_or_freeze),
+        patch.object(client, "bulk_index_documents", write_or_stop),
+        contextlib.suppress(SystemExit),
+    ):
+        _process(file_id)
+
+    assert froze
+    db_session.refresh(user_file)
+    assert user_file.status == UserFileStatus.COMPLETED
+    chunks = _chunks(index, file_id)
+    assert user_file.chunk_count == len(chunks) > 0
 
 
 def test_project_change_during_the_freeze_reaches_every_chunk(

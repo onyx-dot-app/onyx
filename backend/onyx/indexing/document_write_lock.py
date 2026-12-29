@@ -25,6 +25,19 @@ _WRITE_LOCK_POLL_S = 0.2
 _held_locks: contextvars.ContextVar[frozenset[tuple[str, str]]] = (
     contextvars.ContextVar("document_write_locks_held", default=frozenset())
 )
+_confirm_held: contextvars.ContextVar[Callable[[], None] | None] = (
+    contextvars.ContextVar("document_write_locks_confirm", default=None)
+)
+
+
+def confirm_document_write_locks() -> None:
+    """Raise CacheLockLostError when a write lock that this context holds is gone.
+    Does nothing without a lock. The document index calls it just before it deletes
+    the chunks that it replaces: a worker that was frozen would delete those of the
+    writer that took over."""
+    confirm = _confirm_held.get()
+    if confirm is not None:
+        confirm()
 
 
 @contextlib.contextmanager
@@ -90,6 +103,13 @@ def document_write_lock(
         if one_lost.is_set() or heartbeat.is_lost():
             raise CacheLockLostError("A document write lock expired")
 
+    confirm_outer = _confirm_held.get()
+
+    def confirm_all_held() -> None:
+        if confirm_outer is not None:
+            confirm_outer()
+        confirm_held()
+
     acquire_start = time.monotonic()
     try:
         with heartbeat:
@@ -110,9 +130,11 @@ def document_write_lock(
             context_token = _held_locks.set(
                 held_by_context | {(tenant_id, key) for key in held}
             )
+            confirm_token = _confirm_held.set(confirm_all_held)
             try:
                 yield confirm_held
             finally:
+                _confirm_held.reset(confirm_token)
                 _held_locks.reset(context_token)
     finally:
         for key in held:

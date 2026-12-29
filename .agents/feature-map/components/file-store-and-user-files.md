@@ -145,8 +145,9 @@ worker is free after one lease. A worker that was frozen for longer can run
 next to its successor. `UserFile.processing_attempts` numbers the pickups: an
 older pickup does not start its index write and does not mark the file `FAILED`
 (`UserFilePickupSupersededSkip`, `db/user_file.py:mark_user_file_failed`). A
-write that already runs is safe, because its commit checks the document write
-lock. A user-file worker that lost that lock leaves the file's status
+write that already runs checks the document write lock twice: just before it
+deletes the old chunks (`indexing/document_write_lock.py:confirm_document_write_locks`,
+in the OpenSearch `index` call, for every document) and before its commit. A user-file worker that lost that lock leaves the file's status
 alone and sets `needs_project_sync`, because its chunks may carry older
 project and access metadata than those of the successor.
 

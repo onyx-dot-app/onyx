@@ -84,6 +84,7 @@ from onyx.document_index.opensearch.search import (
     get_normalization_pipeline_name_and_config,
     get_zscore_normalization_pipeline_name_and_config,
 )
+from onyx.indexing.document_write_lock import confirm_document_write_locks
 from onyx.indexing.models import DocMetadataAwareIndexChunk
 from onyx.natural_language_processing.english_stopwords import strip_stopwords
 from onyx.utils.datetime import datetime_to_utc
@@ -520,6 +521,8 @@ class OpenSearchDocumentIndex(DocumentIndex):
                 cleaning / updating.
 
         Raises:
+            CacheLockLostError: The caller lost the write lock of a document.
+                Its chunks are not deleted.
             Exception: Failed to index some or all of the chunks for the
                 specified documents.
 
@@ -559,6 +562,7 @@ class OpenSearchDocumentIndex(DocumentIndex):
                 )
             )
             if docs_to_delete:
+                confirm_document_write_locks()
                 num_chunks_deleted = self._client.delete_by_query(
                     DocumentQuery.delete_from_document_ids_query(
                         document_ids=docs_to_delete,
