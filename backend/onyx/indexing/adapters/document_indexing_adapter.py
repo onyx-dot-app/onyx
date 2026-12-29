@@ -14,6 +14,7 @@ from onyx.db.document import (
     filter_existing_document_ids,
     get_cc_pair_ids_for_documents,
     get_document_source_types,
+    lock_documents__no_commit,
     mark_document_as_indexed_for_cc_pair__no_commit,
     mark_documents_as_modified__no_commit,
     update_docs_chunk_count__no_commit,
@@ -311,6 +312,9 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
             # sweep keys off doc_created_at IS NULL).
             if doc.doc_created_at is not None:
                 ids_to_new_created_at[doc.id] = doc.doc_created_at
+
+        # For all the row writes below, and those of the caller.
+        lock_documents__no_commit(db_session, updatable_ids)
 
         update_docs_updated_at__no_commit(
             ids_to_new_updated_at=ids_to_new_updated_at, db_session=db_session

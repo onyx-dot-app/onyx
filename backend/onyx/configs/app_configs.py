@@ -1260,8 +1260,8 @@ SCHEDULED_TASK_MIN_INTERVAL_MINUTES = min(
     24 * 60, max(0, _int_env("SCHEDULED_TASK_MIN_INTERVAL_MINUTES", 60) or 0)
 )
 
-# The maximum number of tasks that can be queued up to sync to the document index
-# in a single pass. Connector deletion queues cleanup for at most this many
+# The maximum number of stale documents queued to sync to the document index in a
+# single pass. Connector deletion queues cleanup for at most this many
 # documents per pass, so the broker holds at most one pass per cc_pair.
 DOCUMENT_INDEX_SYNC_MAX_TASKS = 8192
 

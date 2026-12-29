@@ -755,23 +755,6 @@ def construct_document_id_select_by_docset(
     return stmt
 
 
-def fetch_document_sets_for_document(
-    document_id: str,
-    db_session: Session,
-) -> list[str]:
-    """
-    Fetches the document set names for a single document ID.
-
-    :param document_id: The ID of the document to fetch sets for.
-    :param db_session: The SQLAlchemy session to use for the query.
-    :return: A list of document set names, or None if no result is found.
-    """
-    result = fetch_document_sets_for_documents([document_id], db_session)
-    if not result:
-        return []
-    return result[0][1]
-
-
 def fetch_document_sets_for_documents(
     document_ids: list[str],
     db_session: Session,

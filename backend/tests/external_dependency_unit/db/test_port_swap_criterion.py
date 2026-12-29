@@ -43,7 +43,6 @@ from onyx.configs.constants import DocumentSource, OnyxCeleryQueues, OnyxCeleryT
 from onyx.db import swap_index
 from onyx.db.document import (
     PortedScope,
-    mark_document_synced_secondary_pending,
     sample_ported_document_ids,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
@@ -111,6 +110,7 @@ from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair_and_future,
     make_cc_pair,
     make_future_search_settings,
+    mark_document_synced,
     seed_cc_pair_documents,
 )
 
@@ -258,7 +258,7 @@ def test_pending_sync_flag_does_not_hold_the_swap_and_becomes_needs_sync(
     (doc_id,) = seed_cc_pair_documents(
         db_session, cc_pair, 1, prefix=_VERIFY_DOC_PREFIX, chunk_count=3
     )
-    mark_document_synced_secondary_pending(doc_id, db_session)
+    mark_document_synced(db_session, doc_id, secondary_pending=True)
     _clear_verification_backoff(future_id)
     with patch.object(swap_index, "find_documents_missing_from_index", return_value=[]):
         assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is True

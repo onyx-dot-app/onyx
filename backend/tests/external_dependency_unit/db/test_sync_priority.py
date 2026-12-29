@@ -25,7 +25,6 @@ from onyx.db.document import (
     count_documents_by_needs_sync,
     count_documents_by_needs_sync_or_secondary_pending,
     mark_document_as_modified,
-    mark_document_synced_secondary_pending,
 )
 from onyx.db.enums import PortAttemptStatus
 from onyx.db.models import ConnectorCredentialPair
@@ -41,6 +40,7 @@ from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair_and_future,
     make_cc_pair,
     make_future_search_settings,
+    mark_document_synced,
 )
 
 _DOC_PREFIX = "syncdoc-"
@@ -73,7 +73,7 @@ def _run_generate(db_session: Session) -> dict[str, dict[str, int]]:
     celery_app = MagicMock()
     generate_document_sync_tasks(
         MagicMock(),  # redis client
-        10**9,  # max_tasks (process everything)
+        10**9,  # max_docs (process everything)
         celery_app,
         db_session,
         MagicMock(),  # lock
@@ -81,12 +81,12 @@ def _run_generate(db_session: Session) -> dict[str, dict[str, int]]:
     )
     captured: dict[str, dict[str, int]] = {}
     for call in celery_app.send_task.call_args_list:
-        doc_id = call.kwargs["kwargs"]["document_id"]
-        if doc_id.startswith(_DOC_PREFIX):
-            captured[doc_id] = {
-                "priority": call.kwargs["priority"],
-                "expires": call.kwargs["expires"],
-            }
+        for doc_id in call.kwargs["kwargs"]["document_ids"]:
+            if doc_id.startswith(_DOC_PREFIX):
+                captured[doc_id] = {
+                    "priority": call.kwargs["priority"],
+                    "expires": call.kwargs["expires"],
+                }
     return captured
 
 
@@ -96,7 +96,9 @@ def test_select_needs_sync_or_secondary_pending_surfaces_both(
 ) -> None:
     _make_doc(db_session, f"{_DOC_PREFIX}A")  # needs_sync
     _make_doc(db_session, f"{_DOC_PREFIX}B")
-    mark_document_synced_secondary_pending(f"{_DOC_PREFIX}B", db_session)  # deferred
+    mark_document_synced(
+        db_session, f"{_DOC_PREFIX}B", secondary_pending=True
+    )  # deferred
 
     stmt = construct_document_id_select_by_needs_sync_or_secondary_pending()
     rows = {
@@ -114,8 +116,8 @@ def test_needs_sync_and_deferred_doc_tags_false(db_session: Session) -> None:
     leg (tag False) -> real work wins, never under-prioritized to LOW."""
     doc_id = f"{_DOC_PREFIX}C"
     _make_doc(db_session, doc_id)  # needs_sync
-    mark_document_synced_secondary_pending(
-        doc_id, db_session
+    mark_document_synced(
+        db_session, doc_id, secondary_pending=True
     )  # deferred (needs_sync cleared)
     mark_document_as_modified(doc_id, db_session)  # re-dirty -> needs_sync AND deferred
 
@@ -133,7 +135,9 @@ def test_count_or_includes_deferred_only(
     before_needs_sync = count_documents_by_needs_sync(db_session)
 
     _make_doc(db_session, f"{_DOC_PREFIX}B")
-    mark_document_synced_secondary_pending(f"{_DOC_PREFIX}B", db_session)  # deferred
+    mark_document_synced(
+        db_session, f"{_DOC_PREFIX}B", secondary_pending=True
+    )  # deferred
 
     # the OR-count sees the deferred doc; the plain needs_sync count does not
     assert (
@@ -208,7 +212,9 @@ def test_sync_priority_across_three_states(
     cc_pair, future_id = cc_pair_and_future
     _make_doc(db_session, f"{_DOC_PREFIX}A")  # needs_sync
     _make_doc(db_session, f"{_DOC_PREFIX}B")
-    mark_document_synced_secondary_pending(f"{_DOC_PREFIX}B", db_session)  # deferred
+    mark_document_synced(
+        db_session, f"{_DOC_PREFIX}B", secondary_pending=True
+    )  # deferred
 
     # port running: needs_sync stays MEDIUM, deferred drops to LOW
     attempt = create_port_attempt(db_session, cc_pair.id, future_id)

@@ -97,38 +97,32 @@ def _clear_port_orphan_candidates_for_live_docs(
     clear_port_orphan_candidates(db_session, target_settings_id, cc_pair.id, live_ids)
 
 
-def _build_update_requests(
+def build_metadata_update_requests(
     db_session: Session, docs: list[DbDocument]
 ) -> list[MetadataUpdateRequest]:
-    """Index metadata for docs whose links were just changed in this transaction."""
+    """The current index metadata of each document, one request for each."""
     document_ids = [doc.id for doc in docs]
     access_by_id = get_access_for_documents(document_ids, db_session)
     doc_sets_by_id = dict(fetch_document_sets_for_documents(document_ids, db_session))
     source_types_by_id = get_document_source_types(db_session, document_ids)
     cc_pair_ids_by_id = get_cc_pair_ids_for_documents(db_session, document_ids)
 
-    update_requests: list[MetadataUpdateRequest] = []
-    for doc in docs:
-        source_types = source_types_by_id.get(doc.id)
-        if not source_types:
-            raise RuntimeError(
-                f"Document {doc.id} has no source after relationship cleanup"
-            )
-        update_requests.append(
-            MetadataUpdateRequest(
-                document_ids=[doc.id],
-                doc_id_to_chunk_cnt={
-                    doc.id: doc.chunk_count if doc.chunk_count is not None else -1
-                },
-                access=access_by_id.get(doc.id) or get_null_document_access(),
-                cc_pair_ids=set(cc_pair_ids_by_id.get(doc.id, [])),
-                document_sets=set(doc_sets_by_id.get(doc.id, [])),
-                boost=doc.boost,
-                hidden=doc.hidden,
-                source_types=source_types,
-            )
+    return [
+        MetadataUpdateRequest(
+            document_ids=[doc.id],
+            doc_id_to_chunk_cnt={
+                doc.id: doc.chunk_count if doc.chunk_count is not None else -1
+            },
+            access=access_by_id.get(doc.id) or get_null_document_access(),
+            cc_pair_ids=set(cc_pair_ids_by_id.get(doc.id, [])),
+            document_sets=set(doc_sets_by_id.get(doc.id, [])),
+            boost=doc.boost,
+            hidden=doc.hidden,
+            source_types=source_types_by_id.get(doc.id),
+            created_at=doc.doc_created_at,
         )
-    return update_requests
+        for doc in docs
+    ]
 
 
 def _plan_cleanup_batch__no_commit(
@@ -181,9 +175,15 @@ def _plan_cleanup_batch__no_commit(
             plan.update_ids, db_session
         )
         update_ids = set(plan.update_ids)
-        plan.update_requests = _build_update_requests(
+        plan.update_requests = build_metadata_update_requests(
             db_session, [doc for doc in docs if doc.id in update_ids]
         )
+        for request in plan.update_requests:
+            if not request.source_types:
+                raise RuntimeError(
+                    f"Document {request.document_ids[0]} has no source after "
+                    "relationship cleanup"
+                )
 
     if plan.delete_ids:
         # If a port is filling a target index, record these deletes so the cc_pair's
@@ -314,9 +314,8 @@ def _cleanup_documents(
                 with get_session_with_current_tenant() as db_session:
                     # The phase-1 watermark keeps a concurrently-modified doc stale.
                     mark_documents_as_synced__no_commit(
-                        plan.update_ids,
                         db_session,
-                        synced_as_of=plan.update_modified_at,
+                        dict.fromkeys(plan.update_ids, plan.update_modified_at),
                     )
                     # re-link -> docs stay live under another cc_pair; drop stale candidates
                     _clear_port_orphan_candidates_for_live_docs(

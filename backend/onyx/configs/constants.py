@@ -284,8 +284,11 @@ CELERY_USER_FILE_PROJECT_SYNC_LOCK_TIMEOUT = 5 * 60  # 5 minutes (in seconds)
 # files are stuck in DELETING status and the beat keeps re-enqueuing them.
 CELERY_USER_FILE_DELETE_TASK_EXPIRES = 60  # 1 minute (in seconds)
 
-# Per-doc metadata-sync task expiry: bounds queue growth if consumers stall. An
-# expired task's doc stays needs_sync / secondary_only_sync_pending and is
+# Documents in one metadata sync task, which reads and writes them together.
+DOCUMENT_METADATA_SYNC_BATCH_SIZE = 500
+
+# Metadata-sync task expiry: bounds queue growth if consumers stall. The docs of
+# an expired task stay needs_sync / secondary_only_sync_pending and is
 # re-enqueued on the next document index sync beat pass, so dropping it is safe.
 CELERY_DOCUMENT_SYNC_TASK_EXPIRES = 60 * 60  # 1 hour (in seconds)
 
