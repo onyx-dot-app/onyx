@@ -1,5 +1,5 @@
 """Guards the batched metadata sync against real Postgres, Redis and OpenSearch:
-a batch costs a fixed number of SQL statements, each
+a batch costs one bulk request and a fixed number of SQL statements, each
 document keeps its own watermark, and only the documents that fail are retried."""
 
 import threading
@@ -55,6 +55,7 @@ from onyx.db.models import (
 from onyx.db.models import Document as DbDocument
 from onyx.document_index.document_metadata import DocumentMetadata
 from onyx.document_index.interfaces import (
+    DocumentUpdateFailedError,
     MetadataUpdateRequest,
     TenantState,
 )
@@ -200,7 +201,7 @@ def _fail_chunks_of(
     return patch.object(client_module, "bulk", _bulk)
 
 
-def test_a_batch_costs_a_fixed_number_of_statements(
+def test_a_batch_costs_one_bulk_and_a_fixed_number_of_statements(
     db_session: Session,
     doc_ids: list[str],
     opensearch_index: OpenSearchDocumentIndex,
@@ -225,8 +226,7 @@ def test_a_batch_costs_a_fixed_number_of_statements(
     finally:
         event.remove(engine, "before_cursor_execute", _record)
 
-    # One for each document of the two runs.
-    assert bulk.call_count == 1 + len(doc_ids)
+    assert bulk.call_count == 2
     assert counts[0] == counts[1]
     for doc_id, row in _rows(db_session, doc_ids).items():
         assert _boosts(test_index_name, doc_id) == [5] * CHUNKS_PER_DOC
@@ -290,30 +290,44 @@ def test_one_document_that_raises_does_not_block_the_batch(
     )
 
 
+def test_a_batch_that_recovers_one_by_one_succeeds(
+    db_session: Session, doc_ids: list[str], opensearch_index: OpenSearchDocumentIndex
+) -> None:
+    real_update = opensearch_index.update
+
+    def _update(requests: Any, **kwargs: Any) -> None:
+        if len(requests) > 1:
+            raise ConnectionError("no index")
+        real_update(requests, **kwargs)
+
+    with patch.object(opensearch_index, "update", side_effect=_update):
+        result = _sync(opensearch_index, doc_ids)
+
+    assert result.successful(), result.traceback
+    assert all(
+        row.last_synced == row.last_modified
+        for row in _rows(db_session, doc_ids).values()
+    )
+
+
 def test_bad_documents_in_a_row_do_not_hold_back_the_others() -> None:
     """The bad documents come first in the batch on every pass, and there are
     enough of them to look like an outage."""
     bad_ids = [f"bad-{i}" for i in range(sync_tasks.METADATA_SYNC_MAX_FAILURES_IN_ROW)]
     synced: set[str] = set()
 
-    def _update(requests: list[MetadataUpdateRequest]) -> None:
-        if requests[0].document_ids[0] in bad_ids:
-            raise ValueError("bad document")
-        synced.update(requests[0].document_ids)
+    def _sync_one(document_ids: list[str]) -> list[str]:
+        synced.update(set(document_ids) - set(bad_ids))
+        return [doc_id for doc_id in document_ids if doc_id in bad_ids]
 
-    index = MagicMock()
-    index.update.side_effect = _update
-    requests = [
-        MetadataUpdateRequest(document_ids=[doc_id], doc_id_to_chunk_cnt={doc_id: 1})
-        for doc_id in [*bad_ids, "good"]
-    ]
-    # A pass misses the good document with a chance of 1 in 4.
-    for _ in range(100):
-        sync_tasks._write_documents(index, requests)
+    with patch.object(sync_tasks, "_sync_documents_metadata", side_effect=_sync_one):
+        # A pass misses the good document with a chance of 1 in 4.
+        for _ in range(100):
+            sync_tasks._sync_documents_one_by_one([*bad_ids, "good"])
     assert synced == {"good"}
 
 
-def test_an_outage_stops_each_try_early_and_leaves_all_stale(
+def test_an_outage_stops_the_one_by_one_try_and_leaves_all_stale(
     db_session: Session, doc_ids: list[str], opensearch_index: OpenSearchDocumentIndex
 ) -> None:
     update_mock = MagicMock(side_effect=ConnectionError("no index"))
@@ -323,7 +337,7 @@ def test_an_outage_stops_each_try_early_and_leaves_all_stale(
     assert result.failed()
     assert (
         update_mock.call_count
-        == MAX_TRIES * sync_tasks.METADATA_SYNC_MAX_FAILURES_IN_ROW
+        == MAX_TRIES + sync_tasks.METADATA_SYNC_MAX_FAILURES_IN_ROW
     )
     assert all(row.last_synced is None for row in _rows(db_session, doc_ids).values())
 
@@ -448,8 +462,9 @@ def test_overlapping_syncs_end_with_the_database_state(
         assert _boosts(test_index_name, doc_id) == [row.boost] * CHUNKS_PER_DOC
 
 
+@pytest.mark.parametrize("names_the_document", [True, False])
 def test_a_sync_that_gives_up_leaves_the_document_stale(
-    db_session: Session, doc_ids: list[str]
+    db_session: Session, doc_ids: list[str], names_the_document: bool
 ) -> None:
     """The failed write can have changed some chunks after another sync wrote and
     stamped the document."""
@@ -459,6 +474,8 @@ def test_a_sync_that_gives_up_leaves_the_document_stale(
     def _other_sync_then_fail(_requests: Any) -> None:
         with patch.object(sync_tasks, "get_default_document_index", return_value=index):
             sync_tasks._sync_documents_metadata([doc_id])
+        if names_the_document:
+            raise DocumentUpdateFailedError([doc_id], [])
         raise ConnectionError("no index")
 
     failing = MagicMock()
@@ -472,19 +489,25 @@ def test_a_sync_that_gives_up_leaves_the_document_stale(
     assert _is_stale(db_session, doc_id)
 
 
+@pytest.mark.parametrize("names_the_document", [True, False])
 def test_each_failed_try_marks_the_document_before_its_retry(
-    db_session: Session, doc_ids: list[str]
+    db_session: Session, doc_ids: list[str], names_the_document: bool
 ) -> None:
     """The failed write can have changed some chunks after another sync stamped the
     document, and the retry can be lost. A retry that succeeds clears the mark."""
     doc_id = doc_ids[0]
     index = _StubIndex()
+    error = (
+        DocumentUpdateFailedError([doc_id], [])
+        if names_the_document
+        else ConnectionError("no index")
+    )
 
     def _other_sync_then_fail(_requests: Any) -> None:
         with patch.object(sync_tasks, "get_default_document_index", return_value=index):
             sync_tasks._sync_documents_metadata([doc_id])
         assert not _is_stale(db_session, doc_id)
-        raise ConnectionError("no index")
+        raise error
 
     failing = MagicMock()
     failing.update.side_effect = _other_sync_then_fail

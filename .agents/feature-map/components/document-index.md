@@ -130,7 +130,7 @@ beat: check_for_vespa_sync_task                 tasks/vespa/tasks.py
        DOCUMENT_INDEX_SYNC_MAX_TASKS documents, behind one tenant fence
 document_index_metadata_sync_task               vespa_metadata_sync queue (light worker)
   read the documents and build_metadata_update_requests
-  OpenSearchIndexPair.update (primary and secondary) for each document, no re-embed
+  OpenSearchIndexPair.update (primary and secondary) in bulk, no re-embed
   mark_documents_as_synced__no_commit(each document's last_modified from step 1)
   retry only the documents that failed
 ```

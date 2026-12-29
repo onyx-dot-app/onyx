@@ -54,8 +54,7 @@ from onyx.db.sync_record import (
 )
 from onyx.document_index.factory import get_default_document_index
 from onyx.document_index.interfaces import (
-    DocumentIndex,
-    MetadataUpdateRequest,
+    DocumentUpdateFailedError,
     SecondaryIndexDocumentMissingError,
 )
 from onyx.redis.redis_document_set import RedisDocumentSet
@@ -506,43 +505,6 @@ def _sync_documents_metadata(document_ids: list[str]) -> list[str]:
     ]
 
 
-def _write_documents(
-    document_index: DocumentIndex, update_requests: list[MetadataUpdateRequest]
-) -> tuple[list[str], list[str]]:
-    """Writes each document in its own request, so an error belongs to one
-    document. Returns the documents that failed, and those that a reindex port did
-    not copy yet.
-
-    Stops when several fail in a row, because then the index is probably down. The
-    order is random, so bad documents next to each other cannot hold back the same
-    documents on each pass."""
-    failed_ids: list[str] = []
-    port_missing_ids: list[str] = []
-    failures_in_row = 0
-    requests = random.sample(update_requests, len(update_requests))
-    for position, request in enumerate(requests):
-        try:
-            document_index.update([request])
-        except SecondaryIndexDocumentMissingError as e:
-            # Missing from a still-populating index (FUTURE, or the INSTANT-promoted
-            # primary) — defer rather than fail; the fully-populated index's write
-            # already committed in the pair.
-            port_missing_ids.extend(e.document_ids)
-        except Exception:
-            task_logger.exception(
-                f"Metadata write exceptioned: doc={request.document_ids[0]}"
-            )
-            failed_ids.extend(request.document_ids)
-            failures_in_row += 1
-            if failures_in_row < METADATA_SYNC_MAX_FAILURES_IN_ROW:
-                continue
-            for untried in requests[position + 1 :]:
-                failed_ids.extend(untried.document_ids)
-            break
-        failures_in_row = 0
-    return failed_ids, port_missing_ids
-
-
 def _sync_part(document_ids: list[str]) -> list[str]:
     """Writes the current metadata of the documents to the index and marks the
     written ones synced. Returns the documents whose index write failed."""
@@ -577,7 +539,18 @@ def _sync_part(document_ids: list[str]) -> list[str]:
     )
 
     # Phase 2: document-index I/O — no DB connection held.
-    failed_ids, port_missing_ids = _write_documents(document_index, update_requests)
+    # Reindex-port: doc missing from a still-populating index (FUTURE, or the
+    # INSTANT-promoted primary) — defer rather than fail; the fully-populated
+    # index's write already committed in the pair.
+    failed_ids: list[str] = []
+    port_missing_ids: list[str] = []
+    try:
+        document_index.update(update_requests)
+    except SecondaryIndexDocumentMissingError as e:
+        port_missing_ids = e.document_ids
+    except DocumentUpdateFailedError as e:
+        failed_ids = e.failed_document_ids
+        port_missing_ids = e.missing_document_ids
 
     # Phase 3: write back to PG in a fresh transaction.
     # update db last. Worst case = we crash right before this and
@@ -599,6 +572,30 @@ def _sync_part(document_ids: list[str]) -> list[str]:
     return failed_ids
 
 
+def _sync_documents_one_by_one(document_ids: list[str]) -> list[str]:
+    """Returns the documents that failed. Stops when several fail in a row,
+    because then the cause is probably not in the documents. The order is random,
+    so bad documents next to each other cannot hold back the same documents on
+    each pass."""
+    document_ids = random.sample(document_ids, len(document_ids))
+    failed_ids: list[str] = []
+    failures_in_row = 0
+    for position, document_id in enumerate(document_ids):
+        try:
+            failed = bool(_sync_documents_metadata([document_id]))
+        except Exception:
+            task_logger.exception(f"Metadata sync exceptioned: doc={document_id}")
+            failed = True
+        if not failed:
+            failures_in_row = 0
+            continue
+        failed_ids.append(document_id)
+        failures_in_row += 1
+        if failures_in_row >= METADATA_SYNC_MAX_FAILURES_IN_ROW:
+            return failed_ids + document_ids[position + 1 :]
+    return failed_ids
+
+
 def _run_metadata_sync(task: Task, document_ids: list[str], tenant_id: str) -> bool:
     """Syncs the documents and retries the ones that fail. Each failed try marks
     them, so the check for stale documents sends them again if the retry is lost or
@@ -611,12 +608,22 @@ def _run_metadata_sync(task: Task, document_ids: list[str], tenant_id: str) -> b
     try:
         failed_ids = _sync_documents_metadata(document_ids)
         if failed_ids:
-            raise RuntimeError(f"{len(failed_ids)} documents failed to sync")
+            raise DocumentUpdateFailedError(failed_ids, [])
     except Exception as e:
         task_logger.exception(
             f"Metadata sync exceptioned: failed={len(failed_ids)} "
             f"docs={len(document_ids)} first_failed={failed_ids[0]}"
         )
+        # An error that names no document can come from one bad document.
+        if (
+            is_last_try
+            and not isinstance(e, DocumentUpdateFailedError)
+            and len(document_ids) > 1
+        ):
+            failed_ids = _sync_documents_one_by_one(document_ids)
+            if not failed_ids:
+                return True
+
         # A failed write can have changed some chunks after an overlapping sync
         # wrote and stamped the document.
         try:

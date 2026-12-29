@@ -808,8 +808,7 @@ class TestOpenSearchClient:
 
         # 2) Live ACL sync REVOKES the victim (internal partial update).
         test_client.bulk_update_documents(
-            document_chunk_ids=[chunk_id],
-            properties_to_update={ACCESS_CONTROL_LIST_FIELD_NAME: []},
+            chunk_updates=[(chunk_id, {ACCESS_CONTROL_LIST_FIELD_NAME: []})],
         )
         revoked = test_client.get_document(chunk_id)
         assert revoked.content == "live-fresh"
@@ -904,15 +903,13 @@ class TestOpenSearchClient:
         # Default: a missing doc is fatal.
         with pytest.raises(OpenSearchUpdateError):
             test_client.bulk_update_documents(
-                document_chunk_ids=[missing_id],
-                properties_to_update={"hidden": True},
+                chunk_updates=[(missing_id, {"hidden": True})],
             )
 
         # Opted-in: surfaced as OpenSearchDocumentMissingError instead.
         with pytest.raises(OpenSearchDocumentMissingError) as exc:
             test_client.bulk_update_documents(
-                document_chunk_ids=[missing_id],
-                properties_to_update={"hidden": True},
+                chunk_updates=[(missing_id, {"hidden": True})],
                 surface_document_missing=True,
             )
         assert missing_id in exc.value.missing_chunk_ids
@@ -1238,8 +1235,9 @@ class TestOpenSearchClient:
             "global_boost": 7,
         }
         test_client.bulk_update_documents(
-            document_chunk_ids=doc_chunk_ids,
-            properties_to_update=properties_to_update,
+            chunk_updates=[
+                (chunk_id, properties_to_update) for chunk_id in doc_chunk_ids
+            ],
         )
 
         # Postcondition.
@@ -1291,8 +1289,10 @@ class TestOpenSearchClient:
             for boost in range(20):
                 barrier.wait(timeout=30)
                 test_client.bulk_update_documents(
-                    document_chunk_ids=chunk_ids,
-                    properties_to_update={"global_boost": 100 * writer + boost},
+                    chunk_updates=[
+                        (chunk_id, {"global_boost": 100 * writer + boost})
+                        for chunk_id in chunk_ids
+                    ],
                 )
 
         with ThreadPoolExecutor(max_workers=3) as executor:
@@ -1320,8 +1320,7 @@ class TestOpenSearchClient:
         # Under test and postcondition.
         # Should not raise.
         test_client.bulk_update_documents(
-            document_chunk_ids=[],
-            properties_to_update={"hidden": True},
+            chunk_updates=[],
         )
 
     def test_bulk_update_nonexistent_documents(
@@ -1348,11 +1347,10 @@ class TestOpenSearchClient:
         # Try to bulk update document chunks that do not exist.
         with pytest.raises(OpenSearchUpdateError, match="fatal error"):
             test_client.bulk_update_documents(
-                document_chunk_ids=[
-                    "test_source__nonexistent-1__512__0",
-                    "test_source__nonexistent-2__512__0",
+                chunk_updates=[
+                    ("test_source__nonexistent-1__512__0", {"hidden": True}),
+                    ("test_source__nonexistent-2__512__0", {"hidden": True}),
                 ],
-                properties_to_update={"hidden": True},
             )
 
     def test_bulk_update_nonexistent_documents_ignore_missing(
@@ -1389,12 +1387,17 @@ class TestOpenSearchClient:
         # Under test.
         # Mix of one existing chunk and two nonexistent ones.
         test_client.bulk_update_documents(
-            document_chunk_ids=[
-                existing_id,
-                "test_source__nonexistent-1__512__0",
-                "test_source__nonexistent-2__512__0",
+            chunk_updates=[
+                (existing_id, {"hidden": True, "global_boost": 9}),
+                (
+                    "test_source__nonexistent-1__512__0",
+                    {"hidden": True, "global_boost": 9},
+                ),
+                (
+                    "test_source__nonexistent-2__512__0",
+                    {"hidden": True, "global_boost": 9},
+                ),
             ],
-            properties_to_update={"hidden": True, "global_boost": 9},
             ignore_missing=True,
         )
 
@@ -1406,11 +1409,10 @@ class TestOpenSearchClient:
 
         # All-missing is also a no-op when ignore_missing is set.
         test_client.bulk_update_documents(
-            document_chunk_ids=[
-                "test_source__nonexistent-3__512__0",
-                "test_source__nonexistent-4__512__0",
+            chunk_updates=[
+                ("test_source__nonexistent-3__512__0", {"hidden": True}),
+                ("test_source__nonexistent-4__512__0", {"hidden": True}),
             ],
-            properties_to_update={"hidden": True},
             ignore_missing=True,
         )
 
@@ -1488,8 +1490,7 @@ class TestOpenSearchClient:
         # Should not raise — fake_bulk reports a retryable failure first, then
         # the retry runs against the real OpenSearch and succeeds.
         test_client.bulk_update_documents(
-            document_chunk_ids=[doc_chunk_id],
-            properties_to_update={"hidden": True, "global_boost": 9},
+            chunk_updates=[(doc_chunk_id, {"hidden": True, "global_boost": 9})],
         )
 
         # Postcondition.
@@ -1532,12 +1533,11 @@ class TestOpenSearchClient:
         # Under test and postcondition.
         with pytest.raises(OpenSearchUpdateError, match="does not match"):
             test_client.bulk_update_documents(
-                document_chunk_ids=[
-                    "test_source__doc-1__512__0",
-                    "test_source__doc-2__512__0",
-                    "test_source__doc-3__512__0",
+                chunk_updates=[
+                    ("test_source__doc-1__512__0", {"hidden": True}),
+                    ("test_source__doc-2__512__0", {"hidden": True}),
+                    ("test_source__doc-3__512__0", {"hidden": True}),
                 ],
-                properties_to_update={"hidden": True},
             )
 
     def test_hybrid_search_pipelines(

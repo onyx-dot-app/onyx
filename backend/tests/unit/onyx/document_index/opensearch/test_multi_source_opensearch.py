@@ -127,9 +127,8 @@ def test_metadata_update_writes_multiple_source_types() -> None:
         ]
     )
 
-    assert index._client.bulk_update_documents.call_args.kwargs[
-        "properties_to_update"
-    ] == {
+    [(_, properties)] = index._client.bulk_update_documents.call_args.args[0]
+    assert properties == {
         "source_type": [
             DocumentSource.GOOGLE_DRIVE.value,
             DocumentSource.WEB.value,
