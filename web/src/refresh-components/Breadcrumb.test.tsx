@@ -76,7 +76,7 @@ test("maxVisibleSegments collapses sooner and keeps the last segment", () => {
   expect(screen.getByText("Item 3")).toBeInTheDocument();
 });
 
-test("a rich label renders as markdown and its title is plain text", () => {
+test("a rich label renders as markdown, with no browser tooltip", () => {
   render(
     <Breadcrumb
       items={[
@@ -89,5 +89,6 @@ test("a rich label renders as markdown and its title is plain text", () => {
   expect(screen.getByRole("button", { name: "Root" })).toBeInTheDocument();
   expect(screen.getByText("Root").tagName).toBe("STRONG");
   const last = screen.getByText("Last").closest("[aria-current='page']");
-  expect(last).toHaveAttribute("title", "Last item");
+  expect(last).toHaveTextContent("Last item");
+  expect(last).not.toHaveAttribute("title");
 });

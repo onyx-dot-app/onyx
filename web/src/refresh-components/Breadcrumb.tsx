@@ -2,7 +2,6 @@ import React from "react";
 import { Section } from "@opal/layouts";
 import { Button, Text } from "@opal/components";
 import { SvgChevronRight } from "@opal/icons";
-import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import type { RichStr } from "@opal/types";
 
 export interface BreadcrumbItem {
@@ -49,7 +48,7 @@ export default function Breadcrumb({
           as="p"
           color="text-03"
           maxLines={1}
-          title={toPlainString(item.label)}
+          overflowTooltip
           aria-current="page"
         >
           {item.label}
