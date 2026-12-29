@@ -1269,8 +1269,8 @@ dispatch: ChatInbox.resumable_runs (db/chat_checkpoint.py:resumable_parked_runs)
   resume turn and agent host: the parked run's own model, tools and filters
      (db/chat_checkpoint.py:parked_response_settings)
   a resume turn that fails before its run exists -> fail_suspended_response,
-     except a transient error (RETRYABLE_START_ERRORS): dispatch retries it
-     after RESUME_RETRY_DELAYS_S
+     except a transient error (RETRYABLE_RESUME_ERRORS): dispatch retries it
+     after RESUME_RETRY_DELAYS_S; a user Stop there -> cancel_parked_response
   an agent host that cannot start -> fail_suspended_response for the agents
      it would resume, except a transient error, a conflict or a rate limit,
      which keep them parked for a later dispatch
@@ -1752,7 +1752,9 @@ default agent, is Blocked.
     resume turn before its run exists, such as a gone model or saved state,
     ends the response through `chat/run_store.py:fail_suspended_response`:
     failed, its rows ended, its checkpoint and its parked programs' dumps
-    deleted, so no retry repeats it. `chat/run_store.py:resume_failure` picks
+    deleted, so no retry repeats it. A user Stop at that moment is no failure:
+    `chat/run_store.py:cancel_parked_response` saves the response as stopped, and
+    `chat/persistence.py:report_stopped` tells the stream. `chat/run_store.py:resume_failure` picks
     the failure that the response is saved with and that the stream shows:
     saved data that the running code cannot read gets `RESUME_UPDATED_MESSAGE`,
     which says that Onyx was updated; other failures get
@@ -1761,7 +1763,8 @@ default agent, is Blocked.
     `db/chat_checkpoint.py:claim_checkpoint__no_commit`,
     `chat/checkpoint.py:deserialize_checkpoint` and
     `chat/restoration.py:restore_chat_agent` (feature state). A transient error
-    (`RETRYABLE_START_ERRORS`) keeps the response suspended; the turn does not
+    (`RETRYABLE_RESUME_ERRORS`, which has a lost admission too) keeps the
+    response suspended; the turn does not
     hand off, and its release asks dispatch for `retry_resume`, which
     dispatches again after the next of
     `chat/process_message.py:RESUME_RETRY_DELAYS_S` (on the shared
