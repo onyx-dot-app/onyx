@@ -8,6 +8,8 @@ from onyx.server.query_and_chat import chat_backend
 from onyx.server.query_and_chat.streaming_models import (
     CodeModeDelta,
     CustomToolDelta,
+    ExecEnd,
+    ExecOutputDelta,
     Packet,
     Placement,
     ToolApprovalRequest,
@@ -142,3 +144,21 @@ def test_a_shared_view_shows_no_folder_or_chat_of_an_approval_card() -> None:
         assert _SECRET not in redacted.model_dump_json()
         line = json.dumps(packet.model_dump()) + "\n"
         assert _SECRET not in chat_backend._redact_shared_lines(line)
+
+
+def test_a_shared_view_shows_no_output_of_a_command() -> None:
+    """A command can print a Library file that the chat copied to its VM."""
+    for obj in (
+        ExecOutputDelta(text=_SECRET),
+        ExecEnd(output=_SECRET, exit_code=0),
+        ExecEnd(error=_SECRET),
+    ):
+        packet = Packet(placement=Placement(turn_index=0), obj=obj)
+        redacted = chat_backend._redact_shared_packet(packet)
+        assert _SECRET not in redacted.model_dump_json()
+        line = json.dumps(packet.model_dump()) + "\n"
+        assert _SECRET not in chat_backend._redact_shared_lines(line)
+        if isinstance(obj, ExecEnd) and isinstance(redacted.obj, ExecEnd):
+            assert redacted.obj.exit_code == obj.exit_code
+            shown = redacted.obj.output or redacted.obj.error
+            assert shown == chat_backend.SHARED_COMMAND_OUTPUT_NOTE

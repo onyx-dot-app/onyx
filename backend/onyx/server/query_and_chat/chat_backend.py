@@ -323,6 +323,8 @@ from onyx.server.query_and_chat.session_loading import (
 from onyx.server.query_and_chat.streaming_models import (
     CodeModeDelta,
     CustomToolDelta,
+    ExecEnd,
+    ExecOutputDelta,
     OverallStop,
     Packet,
     StreamCursor,
@@ -570,6 +572,7 @@ def update_chat_session_model(
 
 SHARED_FILE_TEXT_NOTE = "A shared chat does not show the text of files."
 SHARED_PROGRAM_OUTPUT_NOTE = "A shared chat does not show the output of programs."
+SHARED_COMMAND_OUTPUT_NOTE = "A shared chat does not show the output of commands."
 
 
 def _without_file_text(data: JsonValue) -> JsonValue:
@@ -598,7 +601,8 @@ def _redact_shared_packet(packet: Packet) -> Packet:
     and the folders of files that the card asks about, and shows no text
     of a file that a step read: the version rule lets a viewer open only the
     versions that the chat made. A program can print or return such text, also
-    from an earlier program, so no program's output shows."""
+    from an earlier program, and a command can print a file that the chat copied
+    to its VM, so no output of a program or a command shows."""
     if isinstance(packet.obj, CodeModeDelta):
         output = packet.obj.stdout or packet.obj.result
         return packet.model_copy(
@@ -608,6 +612,25 @@ def _redact_shared_packet(packet: Packet) -> Packet:
                         "stdout": "",
                         "result": SHARED_PROGRAM_OUTPUT_NOTE if output else None,
                         "error": SHARED_PROGRAM_OUTPUT_NOTE
+                        if packet.obj.error
+                        else None,
+                    }
+                )
+            }
+        )
+    if isinstance(packet.obj, ExecOutputDelta):
+        return packet.model_copy(
+            update={"obj": packet.obj.model_copy(update={"text": ""})}
+        )
+    if isinstance(packet.obj, ExecEnd):
+        return packet.model_copy(
+            update={
+                "obj": packet.obj.model_copy(
+                    update={
+                        "output": SHARED_COMMAND_OUTPUT_NOTE
+                        if packet.obj.output
+                        else packet.obj.output,
+                        "error": SHARED_COMMAND_OUTPUT_NOTE
                         if packet.obj.error
                         else None,
                     }
@@ -649,6 +672,8 @@ def _redact_shared_lines(block: str) -> str:
             and '"tool_approval_request"' not in line
             and '"custom_tool_delta"' not in line
             and '"code_mode_delta"' not in line
+            and '"exec_output_delta"' not in line
+            and '"exec_end"' not in line
         ):
             continue
         data = json.loads(line)
