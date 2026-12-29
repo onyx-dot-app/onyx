@@ -27,46 +27,19 @@ def _mock_session_returning_none() -> MagicMock:
 
 class TestProcessUserFileImpl:
     @patch(f"{TASKS_MODULE}.get_session_with_current_tenant")
+    @patch(f"{TASKS_MODULE}.get_cache_backend")
     @patch(f"{TASKS_MODULE}.get_redis_client")
     def test_redis_locking_true_acquires_and_releases_lock(
         self,
         mock_get_redis: MagicMock,
+        mock_get_cache: MagicMock,
         mock_get_session: MagicMock,
     ) -> None:
-        redis_client = MagicMock()
-        lock = MagicMock()
-        lock.acquire.return_value = True
-        lock.owned.return_value = True
-        redis_client.lock.return_value = lock
-        mock_get_redis.return_value = redis_client
-
-        session = _mock_session_returning_none()
-        mock_get_session.return_value.__enter__.return_value = session
-
-        user_file_id = str(uuid4())
-        process_user_file_impl(
-            user_file_id=user_file_id,
-            tenant_id="test-tenant",
-            redis_locking=True,
+        cache = mock_get_cache.return_value
+        cache.set_if_absent.return_value = True
+        mock_get_session.return_value.__enter__.return_value = (
+            _mock_session_returning_none()
         )
-
-        mock_get_redis.assert_called_once_with(tenant_id="test-tenant")
-        redis_client.delete.assert_called_once()
-        lock.acquire.assert_called_once_with(blocking=False)
-        lock.release.assert_called_once()
-
-    @patch(f"{TASKS_MODULE}.get_session_with_current_tenant")
-    @patch(f"{TASKS_MODULE}.get_redis_client")
-    def test_redis_locking_true_skips_when_lock_held(
-        self,
-        mock_get_redis: MagicMock,
-        mock_get_session: MagicMock,
-    ) -> None:
-        redis_client = MagicMock()
-        lock = MagicMock()
-        lock.acquire.return_value = False
-        redis_client.lock.return_value = lock
-        mock_get_redis.return_value = redis_client
 
         process_user_file_impl(
             user_file_id=str(uuid4()),
@@ -74,7 +47,32 @@ class TestProcessUserFileImpl:
             redis_locking=True,
         )
 
-        lock.acquire.assert_called_once()
+        mock_get_redis.assert_called_once_with(tenant_id="test-tenant")
+        mock_get_redis.return_value.delete.assert_called_once()
+        mock_get_cache.assert_called_once_with(tenant_id="test-tenant")
+        (key, token), _ = cache.set_if_absent.call_args
+        cache.delete_if_value.assert_called_once_with(key, token)
+
+    @patch(f"{TASKS_MODULE}.get_session_with_current_tenant")
+    @patch(f"{TASKS_MODULE}.get_cache_backend")
+    @patch(f"{TASKS_MODULE}.get_redis_client")
+    def test_redis_locking_true_skips_when_lock_held(
+        self,
+        mock_get_redis: MagicMock,  # noqa: ARG002
+        mock_get_cache: MagicMock,
+        mock_get_session: MagicMock,
+    ) -> None:
+        cache = mock_get_cache.return_value
+        cache.set_if_absent.return_value = False
+
+        process_user_file_impl(
+            user_file_id=str(uuid4()),
+            tenant_id="test-tenant",
+            redis_locking=True,
+        )
+
+        cache.set_if_absent.assert_called_once()
+        cache.delete_if_value.assert_not_called()
         mock_get_session.assert_not_called()
 
     @patch(f"{TASKS_MODULE}.get_session_with_current_tenant")
@@ -97,19 +95,16 @@ class TestProcessUserFileImpl:
         mock_get_session.assert_called_once()
 
     @patch(f"{TASKS_MODULE}.get_session_with_current_tenant")
+    @patch(f"{TASKS_MODULE}.get_cache_backend")
     @patch(f"{TASKS_MODULE}.get_redis_client")
     def test_both_paths_call_db_get(
         self,
-        mock_get_redis: MagicMock,
+        mock_get_redis: MagicMock,  # noqa: ARG002
+        mock_get_cache: MagicMock,
         mock_get_session: MagicMock,
     ) -> None:
         """Both redis_locking=True and False should call db_session.get(UserFile, ...)."""
-        redis_client = MagicMock()
-        lock = MagicMock()
-        lock.acquire.return_value = True
-        lock.owned.return_value = True
-        redis_client.lock.return_value = lock
-        mock_get_redis.return_value = redis_client
+        mock_get_cache.return_value.set_if_absent.return_value = True
 
         session = _mock_session_returning_none()
         mock_get_session.return_value.__enter__.return_value = session

@@ -77,6 +77,7 @@ POST /user/projects/file/upload             server/features/projects/api.py:uplo
       UserFile rows                         PROCESSING or SKIPPED, project link
     enqueue PROCESS_SINGLE_USER_FILE        or BackgroundTasks when DISABLE_VECTOR_DB
 process_user_file_impl                      user_file_processing/tasks.py
+  cache_lease                               cache/lease.py; one worker for each file
   consume_user_file_processing_attempt      db/user_file.py; FAILED past USER_FILE_PROCESSING_MAX_ATTEMPTS pickups
   _load_user_file_documents                 LocalFileConnector; document id = str(UserFile.id)
   incognito or DISABLE_VECTOR_DB -> _process_user_file_without_vector_db (plaintext, no chunks)
@@ -137,6 +138,14 @@ the task re-reads the file and, if it is gone or `DELETING`, deletes its
 chunks (and, on the primary pass, its plaintext) again. This re-read also
 recovers most writes that landed after a lost lock. On a secondary-index write `post_index` changes no status and sends
 no notification; the primary pass does them ([[indexing-pipeline]]).
+
+**Leases.** A pickup of a user file or a published file holds a short lease
+(`cache/lease.py:cache_lease`) that a thread renews, so the file of a killed
+worker is free after one lease. A worker that was frozen for longer can run
+next to its successor. The index write is safe: its commit checks the document
+write lock. A user-file worker that lost that lock leaves the file's status
+alone and sets `needs_project_sync`, because its chunks may carry older
+project and access metadata than those of the successor.
 
 **Generated files.** The image tool (through
 `file_store/utils.py:save_files`) saves blobs with

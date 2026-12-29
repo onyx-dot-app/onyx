@@ -246,8 +246,6 @@ PRUNING_GENERATOR_TASK_EXPIRES = 10 * 60  # seconds
 # if we can get callbacks as object bytes download, we could lower this a lot.
 CELERY_PRUNING_LOCK_TIMEOUT = 3600  # 1 hour (in seconds)
 
-CELERY_USER_FILE_PROCESSING_LOCK_TIMEOUT = 30 * 60  # 30 minutes (in seconds)
-
 # How long a queued user-file task is valid before workers discard it.
 # Should be longer than the beat interval (20 s) but short enough to prevent
 # indefinite queue growth.  Workers drop tasks older than this without touching

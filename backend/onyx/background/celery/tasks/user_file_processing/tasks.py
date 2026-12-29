@@ -13,7 +13,9 @@ from onyx.background.celery.celery_redis import (
     celery_get_queue_length,
 )
 from onyx.background.task_utils import send_user_file_delete_task
-from onyx.cache.interface import CacheLockAcquisitionError
+from onyx.cache.factory import get_cache_backend
+from onyx.cache.interface import CacheLockAcquisitionError, CacheLockLostError
+from onyx.cache.lease import cache_lease
 from onyx.chat.incognito import (
     sweep_incognito_generated_files,
     sweep_stale_incognito_user_files,
@@ -23,7 +25,6 @@ from onyx.configs.app_configs import DISABLE_VECTOR_DB
 from onyx.configs.constants import (
     CELERY_GENERIC_BEAT_LOCK_TIMEOUT,
     CELERY_USER_FILE_DELETE_TASK_EXPIRES,
-    CELERY_USER_FILE_PROCESSING_LOCK_TIMEOUT,
     CELERY_USER_FILE_PROCESSING_TASK_EXPIRES,
     CELERY_USER_FILE_PROJECT_SYNC_LOCK_TIMEOUT,
     CELERY_USER_FILE_PROJECT_SYNC_TASK_EXPIRES,
@@ -58,6 +59,7 @@ from onyx.db.user_file import (
     fetch_user_files_with_access_relationships,
     get_user_file_by_pk,
     lock_user_file_statuses,
+    mark_user_file_needs_project_sync,
     mark_user_file_reconcile_pending,
 )
 from onyx.document_index.factory import get_default_document_index
@@ -454,6 +456,9 @@ def _process_user_file_with_indexing(
         or index_pipeline_result.total_docs != len(documents)
         or index_pipeline_result.total_chunks == 0
     ):
+        for failure in index_pipeline_result.failures:
+            if isinstance(failure.exception, CacheLockLostError):
+                raise failure.exception
         task_logger.error(
             f"_process_user_file_with_indexing - Indexing pipeline failed id={user_file_id}"
         )
@@ -626,27 +631,29 @@ def process_user_file_impl(
 ) -> None:
     """Core implementation for processing a single user file.
 
-    When redis_locking=True, acquires a per-file Redis lock and clears the
+    When redis_locking=True, holds a per-file lease and clears the
     queued-key guard (Celery path).  When redis_locking=False, skips all Redis
     operations (BackgroundTask path).
     """
     task_logger.info(f"process_user_file_impl - Starting id={user_file_id}")
-    start = time.monotonic()
+    if not redis_locking:
+        _process_user_file(user_file_id, tenant_id)
+        return
 
-    file_lock: RedisLock | None = None
-    if redis_locking:
-        redis_client = get_redis_client(tenant_id=tenant_id)
-        redis_client.delete(_user_file_queued_key(user_file_id))
-        file_lock = redis_client.lock(
-            _user_file_lock_key(user_file_id),
-            timeout=CELERY_USER_FILE_PROCESSING_LOCK_TIMEOUT,
-        )
-        if file_lock is not None and not file_lock.acquire(blocking=False):
+    get_redis_client(tenant_id=tenant_id).delete(_user_file_queued_key(user_file_id))
+    with cache_lease(
+        get_cache_backend(tenant_id=tenant_id), _user_file_lock_key(user_file_id)
+    ) as held:
+        if not held:
             task_logger.info(
                 f"process_user_file_impl - Lock held, skipping user_file_id={user_file_id}"
             )
             return
+        _process_user_file(user_file_id, tenant_id)
 
+
+def _process_user_file(user_file_id: str, tenant_id: str) -> None:
+    start = time.monotonic()
     documents: list[Document] = []
     try:
         # Short session: count the pickup and read what we need, then release
@@ -703,6 +710,16 @@ def process_user_file_impl(
                     staged_csv_ids,
                     context=f"user-file tabular staging cleanup uf={user_file_id}",
                 )
+        except CacheLockLostError:
+            # This worker was frozen, or the cache was down, during the index write.
+            # Another pickup can own the file now, so its status stays. This write may
+            # have put older project and access metadata over newer.
+            task_logger.warning(
+                f"process_user_file_impl - Lost the write lock, id={user_file_id}"
+            )
+            with get_session_with_current_tenant() as db_session:
+                mark_user_file_needs_project_sync(db_session, _as_uuid(user_file_id))
+            return
         except Exception as e:
             task_logger.exception(
                 f"process_user_file_impl - Error processing file id={user_file_id} - {e.__class__.__name__}"
@@ -737,9 +754,6 @@ def process_user_file_impl(
             f"process_user_file_impl - Error processing file id={user_file_id} - {e.__class__.__name__}"
         )
         raise
-    finally:
-        if file_lock is not None and file_lock.owned():
-            file_lock.release()
 
 
 @shared_task(  # ty: ignore[invalid-argument-type]

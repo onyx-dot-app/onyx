@@ -423,6 +423,17 @@ def clear_user_file_reconcile_pending(db_session: Session, user_file_id: UUID) -
     db_session.commit()
 
 
+def mark_user_file_needs_project_sync(db_session: Session, user_file_id: UUID) -> None:
+    """Have the project sync write the file's metadata to its chunks again, once
+    the file is COMPLETED."""
+    db_session.execute(
+        update(UserFile)
+        .where(UserFile.id == user_file_id)
+        .values(needs_project_sync=True)
+    )
+    db_session.commit()
+
+
 def count_user_files_reconcile_pending(db_session: Session) -> int:
     """Count of user files whose FUTURE copy hasn't reconciled yet (swap progress)."""
     return db_session.execute(

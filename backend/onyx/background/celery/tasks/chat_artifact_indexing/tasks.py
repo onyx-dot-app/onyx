@@ -13,9 +13,9 @@ from onyx.background.celery.celery_redis import (
     celery_get_queue_length,
 )
 from onyx.cache.factory import get_cache_backend
+from onyx.cache.lease import cache_lease
 from onyx.configs.constants import (
     CELERY_GENERIC_BEAT_LOCK_TIMEOUT,
-    CELERY_USER_FILE_PROCESSING_LOCK_TIMEOUT,
     USER_FILE_PROCESSING_MAX_QUEUE_DEPTH,
     DocumentSource,
     OnyxCeleryPriority,
@@ -109,71 +109,67 @@ def process_single_chat_artifact(
     artifact_uuid = UUID(artifact_id)
     cache = get_cache_backend(tenant_id=tenant_id)
     cache.delete(chat_artifact_queued_key(artifact_uuid))
-    lock = cache.lock(
-        f"{OnyxRedisLocks.CHAT_ARTIFACT_INDEXING_LOCK_PREFIX}:{artifact_id}",
-        timeout=CELERY_USER_FILE_PROCESSING_LOCK_TIMEOUT,
-    )
-    if not lock.acquire(blocking=False):
+    with cache_lease(
+        cache, f"{OnyxRedisLocks.CHAT_ARTIFACT_INDEXING_LOCK_PREFIX}:{artifact_id}"
+    ) as held:
+        if held:
+            _index_chat_artifact(artifact_uuid, tenant_id)
+
+
+def _index_chat_artifact(artifact_uuid: UUID, tenant_id: str) -> None:
+    with get_session_with_current_tenant() as db_session:
+        indexed = start_chat_artifact_indexing(db_session, artifact_uuid)
+    if indexed == "remove":
+        delete_chat_artifacts_from_index([artifact_uuid])
         return
-    try:
-        with get_session_with_current_tenant() as db_session:
-            indexed = start_chat_artifact_indexing(db_session, artifact_uuid)
-        if indexed == "remove":
-            delete_chat_artifacts_from_index([artifact_uuid])
-            return
-        if indexed == "skip":
-            return
+    if indexed == "skip":
+        return
 
-        text = get_or_extract_artifact_text(
-            indexed.file_id, indexed.file_name, indexed.file_size
-        )
-        name = (
-            f"{indexed.file_name} - {indexed.title}"
-            if indexed.title
-            else indexed.file_name
-        )
-        document = Document(
-            id=artifact_id,
-            source=DocumentSource.CHAT_ARTIFACT,
-            semantic_identifier=name,
-            title=name,
-            sections=[
-                TextSection(text=page, link=indexed.link)
-                for page in (text.pages if text is not None else [""])
-            ],
-            metadata={},
-            doc_updated_at=indexed.updated_at,
-            doc_created_at=indexed.created_at,
-        )
+    text = get_or_extract_artifact_text(
+        indexed.file_id, indexed.file_name, indexed.file_size
+    )
+    name = (
+        f"{indexed.file_name} - {indexed.title}" if indexed.title else indexed.file_name
+    )
+    document = Document(
+        id=str(artifact_uuid),
+        source=DocumentSource.CHAT_ARTIFACT,
+        semantic_identifier=name,
+        title=name,
+        sections=[
+            TextSection(text=page, link=indexed.link)
+            for page in (text.pages if text is not None else [""])
+        ],
+        metadata={},
+        doc_updated_at=indexed.updated_at,
+        doc_created_at=indexed.created_at,
+    )
 
-        with get_session_with_current_tenant() as db_session:
-            search_settings = get_current_search_settings(db_session)
-            try:
-                result = run_indexing_pipeline(
-                    embedder=DefaultIndexingEmbedder.from_db_search_settings(
-                        search_settings=search_settings
-                    ),
-                    document_index=get_default_document_index(search_settings, None),
-                    ignore_time_skip=True,
-                    db_session=db_session,
-                    tenant_id=tenant_id,
-                    document_batch=[document],
-                    adapter=ChatArtifactIndexingAdapter(
-                        tenant_id=tenant_id, db_session=db_session, indexed=indexed
-                    ),
-                    skip_document_row_writes=True,
-                    stamp_content_hash=False,
-                    written_search_settings_id=search_settings.id,
-                )
-            except ChatArtifactIndexSkip as skip:
-                task_logger.info(
-                    "process_single_chat_artifact - skipped %s: %s", artifact_id, skip
-                )
-                return
-        if result.failures or result.total_docs != 1:
-            raise RuntimeError(
-                f"Indexing published file {artifact_id} failed: {result.failures}"
+    with get_session_with_current_tenant() as db_session:
+        search_settings = get_current_search_settings(db_session)
+        try:
+            result = run_indexing_pipeline(
+                embedder=DefaultIndexingEmbedder.from_db_search_settings(
+                    search_settings=search_settings
+                ),
+                document_index=get_default_document_index(search_settings, None),
+                ignore_time_skip=True,
+                db_session=db_session,
+                tenant_id=tenant_id,
+                document_batch=[document],
+                adapter=ChatArtifactIndexingAdapter(
+                    tenant_id=tenant_id, db_session=db_session, indexed=indexed
+                ),
+                skip_document_row_writes=True,
+                stamp_content_hash=False,
+                written_search_settings_id=search_settings.id,
             )
-    finally:
-        if lock.owned():
-            lock.release()
+        except ChatArtifactIndexSkip as skip:
+            task_logger.info(
+                "process_single_chat_artifact - skipped %s: %s", artifact_uuid, skip
+            )
+            return
+    if result.failures or result.total_docs != 1:
+        raise RuntimeError(
+            f"Indexing published file {artifact_uuid} failed: {result.failures}"
+        )

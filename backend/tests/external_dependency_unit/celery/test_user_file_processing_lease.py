@@ -1,0 +1,296 @@
+"""Two workers on one user file of many chunks (real Postgres, Redis, OpenSearch).
+
+A worker that is frozen for longer than its leases wakes up in the middle of its
+index write, after another worker took the file over.
+"""
+
+import contextvars
+import threading
+from collections.abc import Callable, Generator
+from typing import Any
+from unittest.mock import patch
+from uuid import UUID, uuid4
+
+import pytest
+from sqlalchemy.orm import Session
+
+from onyx.background.celery.tasks.user_file_processing import tasks as user_file_tasks
+from onyx.background.celery.tasks.user_file_processing.tasks import (
+    _user_file_lock_key,
+    delete_user_file_impl,
+    process_user_file_impl,
+    project_sync_user_file_impl,
+)
+from onyx.cache.factory import get_cache_backend
+from onyx.configs.constants import DocumentSource
+from onyx.connectors.models import Document, TextSection
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.enums import UserFileStatus, VectorQuantization
+from onyx.db.models import Project__UserFile, UserFile, UserProject
+from onyx.db.search_settings import get_current_search_settings
+from onyx.document_index.interfaces import TenantState
+from onyx.document_index.opensearch import opensearch_document_index
+from onyx.document_index.opensearch.client import wait_for_opensearch_with_timeout
+from onyx.document_index.opensearch.opensearch_document_index import (
+    OpenSearchDocumentIndex,
+)
+from onyx.natural_language_processing.search_nlp_models import EmbeddingModel
+from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
+from shared_configs.model_server_models import EmbedRequest, EmbedResponse
+from tests.external_dependency_unit.conftest import (
+    create_processing_user_file,
+    create_test_user,
+    delete_test_users_and_owned_rows,
+)
+
+_TENANT = POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+_CHUNKS_PER_REQUEST = 2
+
+
+@pytest.fixture
+def index(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+) -> Generator[OpenSearchDocumentIndex, None, None]:
+    if not wait_for_opensearch_with_timeout():
+        pytest.fail("OpenSearch is not available.")
+    dim = get_current_search_settings(db_session).final_embedding_dim
+    db_session.rollback()
+    own_index = OpenSearchDocumentIndex(
+        tenant_state=TenantState(tenant_id=_TENANT, multitenant=False),
+        index_name=f"test_user_file_lease_{uuid4().hex[:8]}",
+        embedding_dim=dim,
+        vector_quantization=VectorQuantization.NONE,
+    )
+    own_index.verify_and_create_index_if_necessary(embedding_dim=dim)
+
+    def _embed(
+        _self: EmbeddingModel, request: EmbedRequest, *_: Any, **__: Any
+    ) -> EmbedResponse:
+        return EmbedResponse(
+            embeddings=[[1.0] + [0.0] * (dim - 1)] * len(request.texts)
+        )
+
+    def _load(user_file_id: str, *_: Any) -> tuple[list[Document], list[str]]:
+        text = " ".join(f"Sentence {i} is about topic {i}." for i in range(600))
+        document = Document(
+            id=user_file_id,
+            source=DocumentSource.USER_FILE,
+            semantic_identifier="long.txt",
+            sections=[TextSection(text=text, link=None)],
+            metadata={},
+        )
+        return [document], []
+
+    with (
+        patch.object(EmbeddingModel, "_make_model_server_request", _embed),
+        patch.object(user_file_tasks, "_load_user_file_documents", _load),
+        patch.object(
+            user_file_tasks, "get_default_document_index", lambda *_, **__: own_index
+        ),
+        patch.object(
+            opensearch_document_index, "MAX_CHUNKS_PER_DOC_BATCH", _CHUNKS_PER_REQUEST
+        ),
+    ):
+        try:
+            yield own_index
+        finally:
+            own_index._client.delete_index()
+
+
+@pytest.fixture
+def user_file(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+) -> Generator[UserFile, None, None]:
+    user = create_test_user(db_session, "uf_lease")
+    try:
+        yield create_processing_user_file(db_session, user.id)
+    finally:
+        db_session.rollback()
+        delete_test_users_and_owned_rows(db_session, [user.id], [user.email])
+
+
+def _process(user_file_id: UUID) -> None:
+    process_user_file_impl(
+        user_file_id=str(user_file_id), tenant_id=_TENANT, redis_locking=True
+    )
+
+
+def _process_frozen_during_write(
+    index: OpenSearchDocumentIndex, user_file_id: UUID, while_frozen: Callable[[], None]
+) -> None:
+    """Process the file. Before the second request of its index write, both of its
+    leases end and `while_frozen` runs, as other processes would run it."""
+    client = index._client
+    write = client.bulk_index_documents
+    worker = threading.get_ident()
+    requests = 0
+    errors: list[BaseException] = []
+
+    def other_processes() -> None:
+        try:
+            while_frozen()
+        except BaseException as error:
+            errors.append(error)
+
+    def write_or_freeze(*args: Any, **kwargs: Any) -> None:
+        nonlocal requests
+        if threading.get_ident() == worker:
+            requests += 1
+            if requests == 2:
+                cache = get_cache_backend(tenant_id=_TENANT)
+                cache.delete(_user_file_lock_key(user_file_id))
+                cache.delete(f"document_index_write_lock:{user_file_id}")
+                client.refresh_index()
+                # A context of its own: the write locks that this worker holds
+                # are not held by the others.
+                context = contextvars.Context()
+                context.run(CURRENT_TENANT_ID_CONTEXTVAR.set, _TENANT)
+                thread = threading.Thread(target=context.run, args=(other_processes,))
+                thread.start()
+                thread.join(timeout=60)
+                assert not thread.is_alive()
+                client.refresh_index()
+        write(*args, **kwargs)
+
+    with patch.object(client, "bulk_index_documents", write_or_freeze):
+        _process(user_file_id)
+    assert errors == []
+    assert requests > 2
+
+
+def _chunks(
+    index: OpenSearchDocumentIndex, user_file_id: UUID
+) -> dict[int, tuple[str, tuple[int, ...]]]:
+    """The content and the project ids of each chunk in the index."""
+    index._client.refresh_index()
+    chunks = [
+        chunk
+        for page in index._client.iter_chunks_for_doc_ids(
+            [str(user_file_id)], tenant_state=index._tenant_state
+        )
+        for chunk in page
+    ]
+    by_index = {
+        chunk.chunk_index: (chunk.content, tuple(chunk.user_projects or []))
+        for chunk in chunks
+    }
+    assert len(by_index) == len(chunks)
+    return by_index
+
+
+def _locks_left(user_file_id: UUID) -> list[str]:
+    cache = get_cache_backend(tenant_id=_TENANT)
+    keys = [
+        _user_file_lock_key(user_file_id),
+        f"document_index_write_lock:{user_file_id}",
+    ]
+    return [key for key in keys if cache.exists(key)]
+
+
+def _link_new_project(user_file_id: UUID) -> int:
+    with get_session_with_current_tenant() as session:
+        row = session.get(UserFile, user_file_id)
+        assert row is not None
+        project = UserProject(user_id=row.user_id, name="late", instructions="")
+        session.add(project)
+        session.flush()
+        session.add(Project__UserFile(project_id=project.id, user_file_id=user_file_id))
+        row.needs_project_sync = True
+        project_id = project.id
+        session.commit()
+    return project_id
+
+
+def _sync(user_file_id: UUID) -> None:
+    project_sync_user_file_impl(
+        user_file_id=str(user_file_id), tenant_id=_TENANT, redis_locking=True
+    )
+
+
+def test_thawed_worker_keeps_the_file_of_its_successor(
+    db_session: Session, index: OpenSearchDocumentIndex, user_file: UserFile
+) -> None:
+    file_id = user_file.id
+    written: dict[int, tuple[str, tuple[int, ...]]] = {}
+
+    def successor() -> None:
+        _process(file_id)
+        written.update(_chunks(index, file_id))
+
+    _process_frozen_during_write(index, file_id, successor)
+
+    db_session.refresh(user_file)
+    assert user_file.status == UserFileStatus.COMPLETED
+    assert user_file.processing_attempts == 2
+    assert user_file.chunk_count == len(written) > 2 * _CHUNKS_PER_REQUEST
+    assert sorted(written) == list(range(len(written)))
+    assert _chunks(index, file_id) == written
+    assert _locks_left(file_id) == []
+
+
+def test_project_change_during_the_freeze_reaches_every_chunk(
+    db_session: Session, index: OpenSearchDocumentIndex, user_file: UserFile
+) -> None:
+    file_id = user_file.id
+    project_ids: list[int] = []
+
+    def successor() -> None:
+        _process(file_id)
+        project_ids.append(_link_new_project(file_id))
+        _sync(file_id)
+
+    _process_frozen_during_write(index, file_id, successor)
+    # The thawed worker put its older metadata on the chunks it wrote last.
+    assert {projects for _, projects in _chunks(index, file_id).values()} == {
+        (),
+        tuple(project_ids),
+    }
+
+    db_session.refresh(user_file)
+    assert user_file.needs_project_sync
+    _sync(file_id)
+    assert {projects for _, projects in _chunks(index, file_id).values()} == {
+        tuple(project_ids)
+    }
+    db_session.refresh(user_file)
+    assert not user_file.needs_project_sync
+
+
+def test_delete_during_the_freeze_leaves_no_chunks(
+    db_session: Session, index: OpenSearchDocumentIndex, user_file: UserFile
+) -> None:
+    file_id = user_file.id
+
+    def delete() -> None:
+        with get_session_with_current_tenant() as session:
+            row = session.get(UserFile, file_id)
+            assert row is not None
+            row.status = UserFileStatus.DELETING
+            session.commit()
+        delete_user_file_impl(
+            user_file_id=str(file_id), tenant_id=_TENANT, redis_locking=True
+        )
+
+    with patch.object(user_file_tasks, "get_default_file_store"):
+        _process_frozen_during_write(index, file_id, delete)
+
+    db_session.expire_all()
+    assert db_session.get(UserFile, file_id) is None
+    assert _chunks(index, file_id) == {}
+    assert _locks_left(file_id) == []
+
+
+def test_lost_write_lock_without_a_successor_leaves_the_file_for_a_pickup(
+    db_session: Session, index: OpenSearchDocumentIndex, user_file: UserFile
+) -> None:
+    _process_frozen_during_write(index, user_file.id, lambda: None)
+    db_session.refresh(user_file)
+    assert user_file.status == UserFileStatus.PROCESSING
+
+    _process(user_file.id)
+    db_session.refresh(user_file)
+    assert user_file.status == UserFileStatus.COMPLETED
+    assert user_file.chunk_count == len(_chunks(index, user_file.id))
