@@ -7,10 +7,10 @@ icon: "server"
 import NavigateToAiModels from "/snippets/navigate-to-ai-models.mdx";
 import StandardAiModelConfigs from "/snippets/standard-ai-model-configs.mdx";
 
-If Onyx does not list your provider, you can still connect it. Onyx offers two options under **Self-hosted & Custom** on the **Language Models** page:
+If Onyx does not list your provider, open **Admin Panel → AI Providers**. Under **Self-hosted & Custom**, two cards have the title **Custom Models**. Use the text below the title to choose a card.
 
-- **OpenAI-Compatible**: for any endpoint that implements the OpenAI Chat Completions API. Onyx reads the model list from the endpoint. Use this option when possible.
-- **Custom Models**: for any provider that [LiteLLM](https://docs.litellm.ai/docs/providers) supports. You enter the LiteLLM provider ID and list the models by hand.
+- Choose **OpenAI-compatible endpoints** to fetch models from a provider that supports the OpenAI Chat Completions API.
+- Choose **LiteLLM-compatible providers** to enter a [LiteLLM provider ID](https://docs.litellm.ai/docs/providers) and add models by hand.
 
 ## OpenAI-compatible
 
@@ -18,13 +18,14 @@ If Onyx does not list your provider, you can still connect it. Onyx offers two o
   <Step title="Find Your Endpoint">
     Determine the base URL of your provider. It looks like `https://yourprovider.com/v1` or `http://localhost:12345/v1`.
 
+    If you have a full Chat Completions URL, remove the final `/chat/completions`.
     Onyx adds `/v1` to the URL if it is missing.
   </Step>
 
   <NavigateToAiModels />
 
   <Step title="Connect the Endpoint">
-    Under **Self-hosted & Custom**, click **Connect** on the **OpenAI-Compatible** card.
+    Under **Self-hosted & Custom**, click **Set Up** on the card labeled **OpenAI-compatible endpoints**.
 
     Enter the **API Base URL**.
 
@@ -33,6 +34,13 @@ If Onyx does not list your provider, you can still connect it. Onyx offers two o
 
   <Step title="Load Your Models">
     In the **Models** section, click **Fetch models**. Onyx reads the models from the endpoint's `/v1/models` route.
+
+    Some providers list chat and media models together.
+    Start with one model that supports Chat Completions so Onyx can test the connection.
+
+    For example, [SparkRay](https://sparkray.ai/developers/openai-compatible) uses `https://api.sparkray.ai/v1` as the base URL.
+    If your list includes `deepseek/v4.1-flash/chat`, select the full ID.
+    The final `/chat` is part of the model ID.
   </Step>
 
   <StandardAiModelConfigs />
@@ -50,7 +58,7 @@ Use this option for a provider that is not OpenAI-compatible but that LiteLLM su
   <NavigateToAiModels />
 
   <Step title="Set Up a Custom Provider">
-    Under **Self-hosted & Custom**, click **Set Up** on the **Custom Models** card.
+    Under **Self-hosted & Custom**, click **Set Up** on the card labeled **LiteLLM-compatible providers**.
 
     Give the provider a **Display Name**.
 
