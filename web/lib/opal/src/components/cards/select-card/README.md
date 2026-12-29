@@ -128,10 +128,9 @@ uses. So `padding={2}` is the same distance as `p-2`, and the default `4` is `1r
 
 ## CSS
 
-SelectCard's stylesheet (`styles.css`) provides:
+The border line comes from `Border` in `@opal/core`. SelectCard's stylesheet (`styles.css`) provides:
 
 - `w-full overflow-clip` base styles
-- Border style via `data-border` (`none` / `dashed` / `solid`)
 - Border color tied to state: `border-01` for `empty`/`filled`, `var(--interactive-foreground)` for `selected`
 - In expandable mode: the wrapper's flex column, the header's border-radius transition, and the `border-01` bottom border that separates an open header from its fold
 

@@ -1,9 +1,8 @@
-import "@opal/components/cards/shared.css";
 import "@opal/components/cards/select-card/styles.css";
 import type { BorderVariants, Rounding, Spacing } from "@opal/types";
 import { roundingToRem, spacingToRem } from "@opal/shared";
 import { cn } from "@opal/utils";
-import { Interactive, type InteractiveStatefulProps } from "@opal/core";
+import { Border, Interactive, type InteractiveStatefulProps } from "@opal/core";
 import {
   CardFold,
   type CardFoldHeight,
@@ -269,15 +268,15 @@ function SelectCardShell({
       disabled={disabled}
       variant="select-card"
     >
-      <div
-        ref={expandable ? undefined : ref}
-        className={cn("opal-select-card", height === "full" && "h-full")}
-        style={headerStyle}
-        data-border={border}
-        data-opal-status-border="default"
-      >
-        {children}
-      </div>
+      <Border border={border} borderColor="default">
+        <div
+          ref={expandable ? undefined : ref}
+          className={cn("opal-select-card", height === "full" && "h-full")}
+          style={headerStyle}
+        >
+          {children}
+        </div>
+      </Border>
     </Interactive.Stateful>
   );
 

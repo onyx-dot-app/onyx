@@ -76,9 +76,9 @@ This supports composition with `Interactive.Simple`, which supplies click handle
 and hover classes. Callers must supply keyboard handlers, `role`, and `tabIndex`
 when they make a card interactive. Card does not add button behavior on its own.
 
-The card's own `data-color`, `data-border`, `data-shadow`, and
-`data-opal-status-border` are written after the forwarded attributes, so a caller
-cannot repurpose them to drive the stylesheet.
+The card's own `data-color` and `data-shadow` are written after the forwarded
+attributes, so a caller cannot repurpose them to drive the stylesheet. The
+border comes from `Border` in `@opal/core`.
 
 ### Padding scale
 

@@ -119,7 +119,7 @@ describe("Card disabled", () => {
     const card = screen.getByText("Body").parentElement;
     expect(card).toHaveAttribute("data-disabled");
     expect(card).toHaveAttribute("data-color", "transparent");
-    expect(card).toHaveAttribute("data-border", "dashed");
+    expect(card).toHaveAttribute("data-opal-border", "dashed");
   });
 
   it("dims the whole card in expandable mode, not just the header", () => {
