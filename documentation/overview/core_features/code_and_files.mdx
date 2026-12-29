@@ -49,20 +49,21 @@ An HTML artifact, such as a dashboard, can run with its scripts as a hosted page
     Open the HTML file in the Output Panel of your chat.
   </Step>
   <Step title="Open the file as a page">
-    Select **Open as page** in the panel toolbar. Onyx hosts the file and opens the page in a new tab.
+    Select **Open as page** in the panel toolbar. Onyx hosts the file and opens the page in a new tab, where it has the whole window.
   </Step>
 </Steps>
 
 A hosted page works as follows:
 
 - The link shows the newest version of the file. Reload the page to see a version that Onyx saved after you opened it.
+- The bar over the page shows its name and version. **Open chat** goes to the chat that created the file, where you ask Onyx for changes. **Page options** has **Copy link**.
 - Only you can open the page. Another user who opens the link sees **This page is not available**.
 - The page runs in a sandboxed frame. It cannot read your Onyx session or cookies, and it cannot use browser storage. Its content security policy blocks requests to other sites.
 - A page that loads Chart.js or D3 from cdnjs, jsDelivr, or unpkg gets the copy that Onyx bundles, whatever version the page names. Other external files do not load.
 - A link in the page opens only after you confirm its address.
 - A file larger than 5 MiB cannot be a page. If a newer version is larger, the link shows **This page is not available**.
 
-To end the hosting, select **Stop hosting** on the page. The link then shows **This page is not available**. The link shows the same after you delete the file or its chat.
+To end the hosting, open **Page options** on the page and select **Stop hosting**. The link then shows **This page is not available**. The link shows the same after you delete the file or its chat.
 
 ## Your File Library
 

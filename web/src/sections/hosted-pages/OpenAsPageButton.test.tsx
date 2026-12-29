@@ -3,7 +3,7 @@ import { toast } from "@opal/layouts";
 import { OpenAsPageButton } from "@/sections/hosted-pages/OpenAsPageButton";
 
 const ARTIFACT_ID = "5b1d2c3e-0000-4000-8000-000000000000";
-const PAGE_LINK = `/app/pages/${ARTIFACT_ID}`;
+const PAGE_LINK = `/pages/${ARTIFACT_ID}`;
 
 const mockGo = jest.fn();
 const mockNavigation = { go: mockGo };

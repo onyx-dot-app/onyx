@@ -12437,7 +12437,6 @@
           "failed": "无法绘制此可视化",
           "unavailable": "无法显示此可视化",
           "runtimeError": "此可视化有错误",
-          "pageUnavailable": "此页面已停止工作。重新加载即可再次打开。",
           "pageRuntimeError": "此页面有错误"
         },
         "sendFailed": "无法发送可视化的消息",
@@ -12446,6 +12445,13 @@
           "title": "打开此链接？",
           "open": "打开链接",
           "cancel": "取消"
+        },
+        "pageStopped": {
+          "title": "此页面已停止工作",
+          "description": "重新加载页面即可再次打开。"
+        },
+        "pageReloadButton": {
+          "label": "重新加载页面"
         }
       },
       "messageSwitcher": {
@@ -13899,7 +13905,21 @@
       "unavailable": {
         "title": "此页面不可用",
         "description": "它未被托管，或者您没有访问权限。"
-      }
+      },
+      "homeButton": {
+        "tooltip": "主页"
+      },
+      "optionsMenu": {
+        "label": "页面选项"
+      },
+      "copyLinkItem": {
+        "title": "复制链接",
+        "copied": "链接已复制"
+      },
+      "openChatButton": {
+        "label": "打开聊天"
+      },
+      "version": "版本 {version}"
     },
     "rightPanel": {
       "filesTab": {

@@ -3,8 +3,8 @@ import { fetchErrorFrom } from "@/lib/fetcher";
 /** `artifactId` is a UUID, so the path needs no encoding. */
 export function hostedPagePath<Id extends string>(
   artifactId: Id
-): `/app/pages/${Id}` {
-  return `/app/pages/${artifactId}`;
+): `/pages/${Id}` {
+  return `/pages/${artifactId}`;
 }
 
 /** Whether a file of this name can be a hosted page, as the server checks. */

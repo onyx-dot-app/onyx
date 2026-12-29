@@ -1565,6 +1565,7 @@ def get_hosted_page(
     response.headers["Vary"] = "Cookie"
     return HostedPageView(
         artifact_id=artifact_id,
+        chat_id=file.chat_id,
         name=file.name,
         title=file.title,
         version=file.version,

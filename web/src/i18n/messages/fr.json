@@ -12437,7 +12437,6 @@
           "failed": "Impossible de dessiner ce visuel",
           "unavailable": "Impossible d’afficher ce visuel",
           "runtimeError": "Ce visuel contient une erreur",
-          "pageUnavailable": "Cette page a cessé de fonctionner. Rechargez pour la rouvrir.",
           "pageRuntimeError": "Cette page contient une erreur"
         },
         "sendFailed": "Impossible d’envoyer le message du visuel",
@@ -12446,6 +12445,13 @@
           "title": "Ouvrir ce lien ?",
           "open": "Ouvrir le lien",
           "cancel": "Annuler"
+        },
+        "pageStopped": {
+          "title": "Cette page a cessé de fonctionner",
+          "description": "Actualisez la page pour la rouvrir."
+        },
+        "pageReloadButton": {
+          "label": "Actualiser la page"
         }
       },
       "messageSwitcher": {
@@ -13899,7 +13905,21 @@
       "unavailable": {
         "title": "Cette page n'est pas disponible",
         "description": "Elle n'est pas hébergée, ou vous n'y avez pas accès."
-      }
+      },
+      "homeButton": {
+        "tooltip": "Accueil"
+      },
+      "optionsMenu": {
+        "label": "Options de la page"
+      },
+      "copyLinkItem": {
+        "title": "Copier le lien",
+        "copied": "Lien copié"
+      },
+      "openChatButton": {
+        "label": "Ouvrir le chat"
+      },
+      "version": "Version {version}"
     },
     "rightPanel": {
       "filesTab": {

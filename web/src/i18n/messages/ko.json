@@ -12437,7 +12437,6 @@
           "failed": "이 시각 자료를 그릴 수 없습니다",
           "unavailable": "이 시각 자료를 표시할 수 없습니다",
           "runtimeError": "이 시각 자료에 오류가 있습니다",
-          "pageUnavailable": "이 페이지가 작동을 멈췄습니다. 다시 열려면 새로 고침하세요.",
           "pageRuntimeError": "이 페이지에 오류가 있습니다"
         },
         "sendFailed": "시각 자료의 메시지를 보낼 수 없습니다",
@@ -12446,6 +12445,13 @@
           "title": "이 링크를 여시겠습니까?",
           "open": "링크 열기",
           "cancel": "취소"
+        },
+        "pageStopped": {
+          "title": "이 페이지가 작동을 멈췄습니다",
+          "description": "다시 열려면 페이지를 새로고침하세요."
+        },
+        "pageReloadButton": {
+          "label": "페이지 새로고침"
         }
       },
       "messageSwitcher": {
@@ -13899,7 +13905,21 @@
       "unavailable": {
         "title": "이 페이지를 사용할 수 없습니다",
         "description": "호스팅되지 않았거나 액세스 권한이 없습니다."
-      }
+      },
+      "homeButton": {
+        "tooltip": "홈"
+      },
+      "optionsMenu": {
+        "label": "페이지 옵션"
+      },
+      "copyLinkItem": {
+        "title": "링크 복사",
+        "copied": "링크가 복사되었습니다"
+      },
+      "openChatButton": {
+        "label": "채팅 열기"
+      },
+      "version": "버전 {version}"
     },
     "rightPanel": {
       "filesTab": {

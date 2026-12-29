@@ -699,6 +699,8 @@ class HostedPageView(BaseModel):
     """The newest version of a hosted page (GET /chat/pages/{artifact_id})."""
 
     artifact_id: UUID
+    # The chat that owns the file, where its owner asks for changes.
+    chat_id: UUID | None
     name: str
     title: str | None
     version: int

@@ -801,6 +801,7 @@ def test_only_the_owner_hosts_an_html_artifact_as_a_page(
         1,
         "report.html",
     )
+    assert hosted.chat_id == chat.id
     assert response.headers["Cache-Control"] == "private, no-store"
     assert page(other) is OnyxErrorCode.NOT_FOUND
 

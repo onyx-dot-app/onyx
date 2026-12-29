@@ -12,8 +12,10 @@ import {
 } from "react";
 import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
-import { Button, Text } from "@opal/components";
+import { Button, OnyxLoader, Text } from "@opal/components";
 import { SvgAlertCircle } from "@opal/icons";
+import { SvgPlugBroken } from "@opal/illustrations";
+import { IllustrationContent } from "@opal/layouts";
 import { BlockLoader } from "@opal/loaders";
 import { prefersReducedMotion, subscribeReducedMotion } from "@opal/utils";
 import { useOptionalScrollContainer } from "@/lib/chatScroll/components/ScrollContainerContext";
@@ -334,15 +336,29 @@ export const WidgetCard = memo(function WidgetCard({
     return () => cancelAnimationFrame(request);
   }, [frame, ready, mode, reducedMotion, page]);
 
-  const notice = lost
-    ? t(page ? "notice.pageUnavailable" : "notice.unavailable")
-    : state === "failed"
-      ? t("notice.failed")
-      : state === "stopped"
-        ? t("notice.stopped")
-        : runtimeError
-          ? t(page ? "notice.pageRuntimeError" : "notice.runtimeError")
-          : null;
+  // A page that stopped says so in the page's place, with a way to load it
+  // again.
+  const stoppedPage = page && lost;
+  const reloadPage = () => {
+    setLost(false);
+    setRetried(false);
+    setRuntimeError(false);
+    setReady(false);
+    setLink(null);
+    setMount(null);
+  };
+
+  const notice = stoppedPage
+    ? null
+    : lost
+      ? t("notice.unavailable")
+      : state === "failed"
+        ? t("notice.failed")
+        : state === "stopped"
+          ? t("notice.stopped")
+          : runtimeError
+            ? t(page ? "notice.pageRuntimeError" : "notice.runtimeError")
+            : null;
 
   // While the model writes a visual that shows nothing yet, such as an
   // empty element that a script fills at the end, a placeholder stands in.
@@ -359,6 +375,23 @@ export const WidgetCard = memo(function WidgetCard({
       className="answer-widget"
     >
       {drawing && <BlockLoader label={t("drawing")} />}
+      {page && !ready && !lost && (
+        <div className="answer-widget-page-state">
+          <OnyxLoader />
+        </div>
+      )}
+      {stoppedPage && (
+        <div role="status" className="answer-widget-page-state">
+          <IllustrationContent
+            illustration={SvgPlugBroken}
+            title={t("pageStopped.title")}
+            description={t("pageStopped.description")}
+          />
+          <Button prominence="secondary" onClick={reloadPage}>
+            {t("pageReloadButton.label")}
+          </Button>
+        </div>
+      )}
       {!lost &&
         (mount ? (
           <iframe

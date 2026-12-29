@@ -12437,7 +12437,6 @@
           "failed": "Não foi possível desenhar este visual",
           "unavailable": "Não foi possível mostrar este visual",
           "runtimeError": "Este visual tem um erro",
-          "pageUnavailable": "Esta página parou de funcionar. Recarregue para abri-la novamente.",
           "pageRuntimeError": "Esta página tem um erro"
         },
         "sendFailed": "Não foi possível enviar a mensagem do visual",
@@ -12446,6 +12445,13 @@
           "title": "Abrir este link?",
           "open": "Abrir link",
           "cancel": "Cancelar"
+        },
+        "pageStopped": {
+          "title": "Esta página parou de funcionar",
+          "description": "Recarregue a página para abri-la novamente."
+        },
+        "pageReloadButton": {
+          "label": "Recarregar página"
         }
       },
       "messageSwitcher": {
@@ -13899,7 +13905,21 @@
       "unavailable": {
         "title": "Esta página não está disponível",
         "description": "Ela não está hospedada ou você não tem acesso a ela."
-      }
+      },
+      "homeButton": {
+        "tooltip": "Início"
+      },
+      "optionsMenu": {
+        "label": "Opções da página"
+      },
+      "copyLinkItem": {
+        "title": "Copiar link",
+        "copied": "Link copiado"
+      },
+      "openChatButton": {
+        "label": "Abrir chat"
+      },
+      "version": "Versão {version}"
     },
     "rightPanel": {
       "filesTab": {

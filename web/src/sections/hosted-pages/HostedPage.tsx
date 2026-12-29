@@ -1,12 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import useSWR from "swr";
 import { useTranslations } from "next-intl";
 import type { HostedPageView } from "@onyx-ai/shared/api";
-import { Button } from "@opal/components";
+import { Button, Dropdown, Text } from "@opal/components";
+import {
+  SvgBubbleText,
+  SvgHome,
+  SvgLink,
+  SvgMoreHorizontal,
+  SvgStopCircle,
+} from "@opal/icons";
 import { ContentAction, Section, toast } from "@opal/layouts";
 import { PageLoader } from "@opal/loaders";
+import { useNavigation } from "@opal/navigation";
+import { copyText } from "@opal/utils";
+import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import {
   errorHandlingFetcher,
   fetchErrorDetail,
@@ -14,7 +24,9 @@ import {
 } from "@/lib/fetcher";
 import { getFileIcon } from "@/lib/utils";
 import { publishedFileLabel } from "@/lib/chat/publishedFiles";
-import { setChatArtifactHosted } from "@/lib/hostedPages/svc";
+import { hostedPagePath, setChatArtifactHosted } from "@/lib/hostedPages/svc";
+import { routeWithQuery } from "@/lib/routes";
+import { useSettings } from "@/lib/settings/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { ArtifactUnavailable } from "@/sections/chat/ArtifactLinkPage";
 import { WidgetCard } from "@/sections/chat/WidgetCard";
@@ -27,12 +39,48 @@ const HOSTED_PAGE_SWR_OPTIONS = {
   shouldRetryOnError: false,
 };
 
+interface HostedPageBarProps {
+  // The page's own part of the bar, after the way back to the app
+  children?: ReactNode;
+}
+
+/** The bar over a hosted page. Onyx draws it outside the frame, where the page
+ * cannot change it. */
+function HostedPageBar({ children }: HostedPageBarProps) {
+  const t = useTranslations("chat.hostedPage");
+  const navigation = useNavigation();
+  return (
+    <div
+      data-testid="hosted-page-bar"
+      className="shrink-0 border-b border-border-01"
+    >
+      <Section
+        flexDirection="row"
+        justifyContent="start"
+        height="fit"
+        gap={0.5}
+        padding={[1, 2]}
+      >
+        <Button
+          {...navigation.linkTo("/app")}
+          icon={SvgHome}
+          prominence="tertiary"
+          tooltip={t("homeButton.tooltip")}
+          aria-label={t("homeButton.tooltip")}
+        />
+        {children}
+      </Section>
+    </div>
+  );
+}
+
 interface HostedPageProps {
   artifactId: string;
 }
 
 function HostedPageContent({ artifactId }: HostedPageProps) {
   const t = useTranslations("chat.hostedPage");
+  const navigation = useNavigation();
   const { data: page, error } = useSWR<HostedPageView, Error>(
     SWR_KEYS.hostedPage(artifactId),
     errorHandlingFetcher,
@@ -40,6 +88,12 @@ function HostedPageContent({ artifactId }: HostedPageProps) {
   );
   const [stopping, setStopping] = useState(false);
   const [stopped, setStopped] = useState(false);
+  const { appName } = useSettings();
+  const name = page ? publishedFileLabel(page) : null;
+  // The tab reads as a chat's tab does: the page's name, then the app's.
+  useLayoutEffect(() => {
+    document.title = name && !stopped ? `${name} | ${appName}` : appName;
+  }, [name, stopped, appName]);
 
   if (error || stopped) {
     // The server gives one 404 for a page that is not hosted and for another
@@ -47,15 +101,23 @@ function HostedPageContent({ artifactId }: HostedPageProps) {
     const reason =
       stopped || isNotFoundError(error) ? null : fetchErrorDetail(error);
     return (
-      <ArtifactUnavailable
-        title={t("unavailable.title")}
-        description={reason ?? t("unavailable.description")}
-      />
+      <>
+        <HostedPageBar />
+        <ArtifactUnavailable
+          title={t("unavailable.title")}
+          description={reason ?? t("unavailable.description")}
+        />
+      </>
     );
   }
-  if (!page) return <PageLoader />;
+  if (!page || name === null) return <PageLoader />;
 
-  const name = publishedFileLabel(page);
+  const copyLink = async () => {
+    await copyText(
+      new URL(hostedPagePath(artifactId), window.location.origin).href
+    );
+    toast.success(t("copyLinkItem.copied"));
+  };
   const stop = async () => {
     setStopping(true);
     try {
@@ -67,37 +129,86 @@ function HostedPageContent({ artifactId }: HostedPageProps) {
     }
   };
   return (
-    <Section gap={0} justifyContent="start" alignItems="stretch" height="full">
-      {/* The name sits outside the frame, where the page cannot change it. */}
-      <div data-testid="hosted-page-header">
+    <>
+      <HostedPageBar>
         <ContentAction
-          font="main-content-emphasis"
+          font="main-ui-action"
           icon={getFileIcon(page.name)}
           title={name}
           padding={2}
           rightChildren={
-            <Button
-              prominence="secondary"
-              disabled={stopping}
-              onClick={() => void stop()}
-            >
-              {t("stopButton.label")}
-            </Button>
+            <Section flexDirection="row" width="fit" gap={2}>
+              <Text font="secondary-body" color="text-03">
+                {t("version", { version: page.version })}
+              </Text>
+              {page.chat_id && (
+                <Button
+                  {...navigation.linkTo(
+                    routeWithQuery("/app", {
+                      [SEARCH_PARAM_NAMES.CHAT_ID]: page.chat_id,
+                      [SEARCH_PARAM_NAMES.ARTIFACT_ID]: artifactId,
+                    })
+                  )}
+                  icon={SvgBubbleText}
+                  prominence="secondary"
+                >
+                  {t("openChatButton.label")}
+                </Button>
+              )}
+              <Dropdown>
+                <Dropdown.Trigger asChild>
+                  <Button
+                    icon={SvgMoreHorizontal}
+                    prominence="tertiary"
+                    disabled={stopping}
+                    tooltip={t("optionsMenu.label")}
+                    aria-label={t("optionsMenu.label")}
+                  />
+                </Dropdown.Trigger>
+                <Dropdown.Data
+                  label={t("optionsMenu.label")}
+                  items={[
+                    {
+                      kind: "action",
+                      id: "copy-link",
+                      title: t("copyLinkItem.title"),
+                      icon: SvgLink,
+                      onSelect: () => void copyLink(),
+                    },
+                    {
+                      kind: "action",
+                      id: "stop-hosting",
+                      title: t("stopButton.label"),
+                      icon: SvgStopCircle,
+                      danger: true,
+                      onSelect: () => void stop(),
+                    },
+                  ]}
+                />
+              </Dropdown>
+            </Section>
           }
         />
-      </div>
+      </HostedPageBar>
       <WidgetCard page title={name} code={page.html} state="complete" />
-    </Section>
+    </>
   );
 }
 
-/** A hosted page at its link: the newest version of its owner's HTML chat
- * file, with its scripts on, in the isolated frame of a chat visual. Its own
- * SWR cache goes with the view, so each visit loads the page again. */
+/** A hosted page at its link, in the whole window: the newest version of its
+ * owner's HTML chat file, with its scripts on, in the isolated frame of a chat
+ * visual. Its own SWR cache goes with the view, so each visit loads it again. */
 export default function HostedPage({ artifactId }: HostedPageProps) {
   return (
     <FilePreviewScope>
-      <HostedPageContent artifactId={artifactId} />
+      <Section
+        gap={0}
+        justifyContent="start"
+        alignItems="stretch"
+        height="full"
+      >
+        <HostedPageContent artifactId={artifactId} />
+      </Section>
     </FilePreviewScope>
   );
 }

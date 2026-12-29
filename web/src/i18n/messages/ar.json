@@ -12437,7 +12437,6 @@
           "failed": "تعذّر رسم هذا العنصر المرئي",
           "unavailable": "تعذّر عرض هذا العنصر المرئي",
           "runtimeError": "يحتوي هذا العنصر المرئي على خطأ",
-          "pageUnavailable": "توقفت هذه الصفحة عن العمل. أعد التحميل لفتحها مرة أخرى.",
           "pageRuntimeError": "تحتوي هذه الصفحة على خطأ"
         },
         "sendFailed": "تعذّر إرسال رسالة العنصر المرئي",
@@ -12446,6 +12445,13 @@
           "title": "هل تريد فتح هذا الرابط؟",
           "open": "فتح الرابط",
           "cancel": "إلغاء"
+        },
+        "pageStopped": {
+          "title": "توقفت هذه الصفحة عن العمل",
+          "description": "أعد تحميل الصفحة لفتحها مرة أخرى."
+        },
+        "pageReloadButton": {
+          "label": "إعادة تحميل الصفحة"
         }
       },
       "messageSwitcher": {
@@ -13899,7 +13905,21 @@
       "unavailable": {
         "title": "هذه الصفحة غير متاحة",
         "description": "ليست مستضافة، أو ليس لديك صلاحية الوصول إليها."
-      }
+      },
+      "homeButton": {
+        "tooltip": "الرئيسية"
+      },
+      "optionsMenu": {
+        "label": "خيارات الصفحة"
+      },
+      "copyLinkItem": {
+        "title": "نسخ الرابط",
+        "copied": "تم نسخ الرابط"
+      },
+      "openChatButton": {
+        "label": "فتح المحادثة"
+      },
+      "version": "الإصدار {version}"
     },
     "rightPanel": {
       "filesTab": {

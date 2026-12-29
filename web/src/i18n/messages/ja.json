@@ -12437,7 +12437,6 @@
           "failed": "このビジュアルを描画できませんでした",
           "unavailable": "このビジュアルを表示できませんでした",
           "runtimeError": "このビジュアルにエラーがあります",
-          "pageUnavailable": "このページは動作を停止しました。再読み込みすると、もう一度開けます。",
           "pageRuntimeError": "このページにエラーがあります"
         },
         "sendFailed": "ビジュアルのメッセージを送信できませんでした",
@@ -12446,6 +12445,13 @@
           "title": "このリンクを開きますか？",
           "open": "リンクを開く",
           "cancel": "キャンセル"
+        },
+        "pageStopped": {
+          "title": "このページは動作を停止しました",
+          "description": "ページを再読み込みすると、もう一度開けます。"
+        },
+        "pageReloadButton": {
+          "label": "ページを再読み込み"
         }
       },
       "messageSwitcher": {
@@ -13899,7 +13905,21 @@
       "unavailable": {
         "title": "このページは利用できません",
         "description": "ホストされていないか、アクセス権がありません。"
-      }
+      },
+      "homeButton": {
+        "tooltip": "ホーム"
+      },
+      "optionsMenu": {
+        "label": "ページのオプション"
+      },
+      "copyLinkItem": {
+        "title": "リンクをコピー",
+        "copied": "リンクをコピーしました"
+      },
+      "openChatButton": {
+        "label": "チャットを開く"
+      },
+      "version": "バージョン {version}"
     },
     "rightPanel": {
       "filesTab": {

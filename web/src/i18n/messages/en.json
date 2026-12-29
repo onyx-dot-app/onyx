@@ -12437,7 +12437,6 @@
           "failed": "Could not draw this visual",
           "unavailable": "This visual could not be shown",
           "runtimeError": "This visual has an error",
-          "pageUnavailable": "This page stopped working. Reload to open it again.",
           "pageRuntimeError": "This page has an error"
         },
         "sendFailed": "Could not send the visual's message",
@@ -12446,6 +12445,13 @@
           "title": "Open this link?",
           "open": "Open link",
           "cancel": "Cancel"
+        },
+        "pageStopped": {
+          "title": "This page stopped working",
+          "description": "Reload the page to open it again."
+        },
+        "pageReloadButton": {
+          "label": "Reload page"
         }
       },
       "messageSwitcher": {
@@ -13899,7 +13905,21 @@
       "unavailable": {
         "title": "This page is not available",
         "description": "It is not hosted, or you do not have access to it."
-      }
+      },
+      "homeButton": {
+        "tooltip": "Home"
+      },
+      "optionsMenu": {
+        "label": "Page options"
+      },
+      "copyLinkItem": {
+        "title": "Copy link",
+        "copied": "Link copied"
+      },
+      "openChatButton": {
+        "label": "Open chat"
+      },
+      "version": "Version {version}"
     },
     "rightPanel": {
       "filesTab": {

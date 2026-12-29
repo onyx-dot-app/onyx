@@ -577,21 +577,35 @@ describe("a hosted page", () => {
 
     rerenderWith({ theme: "dark" });
     advance(50);
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText("This page has an error")).toBeNull();
     advance(WIDGET_READY_TIMEOUT_MS);
     expect(frame()).not.toBeNull();
     fromBridge({ type: "ready" });
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  test("a page that leaves says how to open it again", () => {
+  test("shows a loader until the page's document is ready", () => {
     renderCard({ code: PAGE, page: true });
+    expect(screen.getByRole("status")).toHaveAccessibleName(/loading/i);
+    fromBridge({ type: "ready" });
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  test("a page that leaves says so, and Reload page loads it again", () => {
+    renderCard({ code: PAGE, page: true });
+    const first = secret();
     fromBridge({ type: "ready" });
     fromBridge({ type: "leaving" });
     expect(frame()).toBeNull();
     expect(screen.getByRole("status")).toHaveTextContent(
-      "This page stopped working. Reload to open it again."
+      "This page stopped working"
     );
+
+    fireEvent.click(screen.getByRole("button", { name: "Reload page" }));
+    expect(secret()).not.toBe(first);
+    expect(screen.queryByText("This page stopped working")).toBeNull();
+    fromBridge({ type: "ready" });
+    expect(frame()).toHaveAttribute("data-ready");
   });
 
   test("a link opens only after the user confirms it", () => {

@@ -18713,6 +18713,8 @@ export interface components {
              * Format: uuid
              */
             artifact_id: string;
+            /** Chat Id */
+            chat_id: string | null;
             /** Name */
             name: string;
             /** Title */

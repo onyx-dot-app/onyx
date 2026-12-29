@@ -1076,14 +1076,19 @@ While the admin setting `hosted_pages_enabled` is on, the open chat's panel
 `sections/hosted-pages/OpenAsPageButton.tsx` in the URL bar of the tab of an
 HTML file that belongs to the chat (`belongsToChat`). It hosts the artifact
 (`lib/hostedPages/svc.ts:setChatArtifactHosted`; [[file-store-and-user-files]]
-has the routes) and opens `/app/pages/{artifact_id}` in a tab that it opened
-before the request. That route (`sections/hosted-pages/HostedPage.tsx`) loads
-the page's newest version once per visit and runs it in `WidgetCard` with
-`page`: `web/lib/shared/src/widgets/page.ts:buildPageFrameDocument` puts the
-page's document in a wrapper frame whose policy stops the page from
-navigating, `toPageMessage` drops its size and prompt messages, and a theme
-change loads the page again, because the wrapper passes no message down. The
-page's name and the Stop hosting button sit outside the frame.
+has the routes) and opens `/pages/{artifact_id}` in a tab that it opened
+before the request. That route is outside `/app`, so the page has the whole
+window, with no rail, sidebar or app header (`app/pages/layout.tsx` checks the
+sign-in). `sections/hosted-pages/HostedPage.tsx` loads the page's newest
+version once per visit and runs it in `WidgetCard` with `page`:
+`web/lib/shared/src/widgets/page.ts:buildPageFrameDocument` puts the page's
+document in a wrapper frame whose policy stops the page from navigating,
+`toPageMessage` drops its size and prompt messages, and a theme change loads
+the page again, because the wrapper passes no message down. In page mode the
+card shows a loader until the document is ready, and a page that stopped gets
+a Reload page button in its place. The bar over the frame (the way home, the
+page's name and version, Open chat, and a menu with Copy link and Stop
+hosting) sits outside the frame, where the page cannot change it.
 The right panel (`sections/chat/ChatRightPanel.tsx`)
 is built from the output-panel parts (`sections/output-panel/` and
 `lib/outputPanel/`): the presentational parts,
