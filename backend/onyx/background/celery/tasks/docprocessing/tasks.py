@@ -118,7 +118,7 @@ from onyx.db.enums import (
 from onyx.db.hierarchy import remove_unfilled_stub_hierarchy_nodes_for_cc_pair
 from onyx.db.index_attempt import (
     cc_pair_has_dispatched_index_attempts,
-    create_index_attempt_error,
+    create_batch_errors__no_commit,
     get_active_index_attempts,
     get_active_index_attempts_without_task,
     get_in_progress_index_attempts_with_task,
@@ -2268,21 +2268,16 @@ def _docprocessing_task(
                 # Log but don't fail indexing if usage tracking fails
                 task_logger.warning(f"Failed to track chunk indexing usage: {e}")
 
-        # Before the count: once all batches are counted, the check can end the run,
-        # and it reads the errors to choose the status. A stop between the two keeps
-        # the stored batch, so the next attempt sends it again.
-        if index_pipeline_result.failures:
-            with get_session_with_current_tenant() as db_session:
-                for failure in index_pipeline_result.failures:
-                    create_index_attempt_error(
-                        index_attempt_id,
-                        cc_pair_id,
-                        failure,
-                        db_session,
-                    )
-
         with get_session_with_current_tenant() as db_session:
             with time_stage(IndexAttemptStage.COORDINATION_UPDATE, index_attempt_id):
+                # One transaction with the count. The check that ends the run and the
+                # failure threshold read both, and must not see one without the other.
+                create_batch_errors__no_commit(
+                    db_session,
+                    index_attempt_id,
+                    cc_pair_id,
+                    index_pipeline_result.failures,
+                )
                 IndexingCoordination.update_batch_completion_and_docs(
                     db_session=db_session,
                     index_attempt_id=index_attempt_id,

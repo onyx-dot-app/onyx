@@ -79,8 +79,8 @@ docprocessing_task, one per batch                  docprocessing/tasks.py
        prepare: upsert Document rows, dedup gate   get_docs_to_update
        chunk -> [contextual RAG] -> embed          ChunkBatchStore spills to local disk
        lock docs -> enrich (ACL, sets, boost) -> write_chunks_to_vector_db_with_backoff
-  -> create_index_attempt_error per failure                  before the count: the check reads both
-  -> IndexingCoordination.update_batch_completion_and_docs   attempt row lock
+  -> create_batch_errors__no_commit                          one transaction with the count
+  -> IndexingCoordination.update_batch_completion_and_docs   attempt row lock, commits both
   -> resolve_index_attempt_errors_for_documents              one UPDATE, no lock
 the last batch, or a listing that ends after it -> request_check   background/celery/check_requests.py
 check_for_indexing (requested, or next tick): completed_batches >= total_batches -> mark done
@@ -327,7 +327,10 @@ the error type on purpose in auth code.
 6. `batch-completion-row-lock` **Batch completion takes only the attempt row
    lock.** `db/indexing_coordination.py:IndexingCoordination.update_batch_completion_and_docs`,
    called from `background/celery/tasks/docprocessing/tasks.py:_docprocessing_task`,
-   increments the counters under `SELECT ... FOR UPDATE` on the `IndexAttempt` row.
+   increments the counters under `SELECT ... FOR NO KEY UPDATE` on the `IndexAttempt` row.
+   The transaction first stores the errors of the batch, because
+   `get_coordination_status` readers need the errors and the count of the same
+   batches. It locks the failed documents in id order and the attempt row last.
    Postgres serializes concurrent batches and releases the lock when a worker's
    connection dies. Do not add a Redis or other cross-process lock around this
    section: a lock that outlives a holder killed mid-section stops completions

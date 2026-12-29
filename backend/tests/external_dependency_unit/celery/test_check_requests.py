@@ -21,7 +21,7 @@ from ee.onyx.server.user_group.models import (
     UserGroupRename,
     UserGroupUpdate,
 )
-from onyx.background.celery import check_requests
+from onyx.background.celery import beat_tenants
 from onyx.background.celery.apps.app_base import on_task_postrun, on_task_revoked
 from onyx.background.celery.check_requests import (
     clear_check_request,
@@ -159,18 +159,21 @@ def test_request_after_a_broker_error_sends_the_check(sent: list[str]) -> None:
     assert sent == [check]
 
 
+@pytest.mark.parametrize("multi_tenant", [False, True])
 @pytest.mark.parametrize(
-    "rule, sent_checks",
+    "rule, cloud_checks",
     [
         ("is_tenant_gated", [OnyxCeleryTask.CHECK_FOR_CONNECTOR_DELETION]),
         ("is_tenant_read_only", [OnyxCeleryTask.CHECK_FOR_CONNECTOR_DELETION]),
         ("get_deleting_tenants", []),
+        ("ignored", []),
     ],
 )
 def test_request_follows_the_tenant_rules_of_beat(
-    rule: str, sent_checks: list[str], sent: list[str]
+    rule: str, cloud_checks: list[str], multi_tenant: bool, sent: list[str]
 ) -> None:
-    """A run that ends after a tenant was paused must not start other runs."""
+    """A run that ends after a tenant was paused must not start other runs. The
+    operator's ignore list also applies to a single tenant."""
     tenant_id = get_current_tenant_id()
 
     def _rules(_module: str, name: str, _noop: object) -> Any:
@@ -178,13 +181,16 @@ def test_request_follows_the_tenant_rules_of_beat(
             return lambda: {tenant_id} if name == rule else set()
         return lambda _tenant_id: name == rule
 
+    ignored = [tenant_id] if rule == "ignored" else []
     with (
-        patch.object(check_requests, "MULTI_TENANT", True),
-        patch.object(check_requests, "fetch_ee_implementation_or_noop", _rules),
+        patch.object(beat_tenants, "MULTI_TENANT", multi_tenant),
+        patch.object(beat_tenants, "IGNORED_SYNCING_TENANT_LIST", ignored),
+        patch.object(beat_tenants, "fetch_ee_implementation_or_noop", _rules),
     ):
         for check in _CHECKS:
             request_check(client_app, check, tenant_id)
-    assert sent == sent_checks
+    expected = cloud_checks if multi_tenant or ignored else list(_CHECKS)
+    assert sent == expected
 
 
 def test_request_during_a_check_repeats_it(

@@ -8,11 +8,10 @@ from sqlalchemy.orm import Session
 from onyx.db.backfill_models import BackfillSpec
 from onyx.db.enums import IndexingStatus
 from onyx.db.index_attempt import (
-    count_error_rows_for_index_attempt,
     create_index_attempt,
     get_index_attempt,
 )
-from onyx.db.models import IndexAttempt
+from onyx.db.models import IndexAttempt, IndexAttemptError
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -207,13 +206,18 @@ class IndexingCoordination:
     ) -> tuple[int, int | None]:
         """
         Update batch completion and document counts atomically.
-        Returns (completed_batches, total_batches).
+        Returns (completed_batches, total_batches). Commits, together with the
+        errors of the batch that the caller added to the session; an error rolls
+        back both.
         """
         try:
+            # NO KEY: an insert of an error for the attempt holds a key share lock on
+            # this row until its commit. Two batches that insert errors and then
+            # count would deadlock on a full row lock.
             attempt = db_session.execute(
                 select(IndexAttempt)
                 .where(IndexAttempt.id == index_attempt_id)
-                .with_for_update()
+                .with_for_update(key_share=True)
             ).scalar_one()
 
             attempt.total_docs_indexed = (
@@ -495,9 +499,26 @@ class IndexingCoordination:
         """
         Get the current coordination status for an indexing attempt.
         This replaces reading FileStore state files.
+
+        One statement, so the counts and the errors are of the same batches.
         """
-        attempt = get_index_attempt(db_session, index_attempt_id)
-        if not attempt:
+        row = db_session.execute(
+            select(
+                IndexAttempt.total_batches,
+                IndexAttempt.completed_batches,
+                IndexAttempt.total_docs_indexed,
+                IndexAttempt.total_chunks,
+                IndexAttempt.status,
+                IndexAttempt.cancellation_requested,
+                select(func.count())
+                .select_from(IndexAttemptError)
+                .where(IndexAttemptError.index_attempt_id == IndexAttempt.id)
+                .correlate(IndexAttempt)
+                .scalar_subquery()
+                .label("total_failures"),
+            ).where(IndexAttempt.id == index_attempt_id)
+        ).one_or_none()
+        if row is None:
             return CoordinationStatus(
                 found=False,
                 total_batches=None,
@@ -511,15 +532,13 @@ class IndexingCoordination:
 
         return CoordinationStatus(
             found=True,
-            total_batches=attempt.total_batches,
-            completed_batches=attempt.completed_batches,
-            total_failures=count_error_rows_for_index_attempt(
-                index_attempt_id, db_session
-            ),
-            total_docs=attempt.total_docs_indexed or 0,
-            total_chunks=attempt.total_chunks,
-            status=attempt.status,
-            cancellation_requested=attempt.cancellation_requested,
+            total_batches=row.total_batches,
+            completed_batches=row.completed_batches,
+            total_failures=row.total_failures,
+            total_docs=row.total_docs_indexed or 0,
+            total_chunks=row.total_chunks,
+            status=row.status,
+            cancellation_requested=row.cancellation_requested,
         )
 
     @staticmethod
