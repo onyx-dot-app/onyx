@@ -1300,7 +1300,8 @@ class TestOpenSearchClient:
                 run.result(timeout=120)
 
         assert {
-            test_client.get_document(chunk_id).global_boost for chunk_id in chunk_ids[:20]
+            test_client.get_document(chunk_id).global_boost
+            for chunk_id in chunk_ids[:20]
         } <= {19, 119, 219}
 
     def test_bulk_update_documents_empty_list(
