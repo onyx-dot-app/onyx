@@ -39,8 +39,13 @@ from onyx.connectors.exceptions import (
     CredentialInvalidError,
     SourceApiError,
 )
+from onyx.connectors.interfaces import SourceApiLimiter
 from onyx.connectors.models import ConnectorMissingCredentialError
-from onyx.connectors.notion.models import NotionSearchObjectType, NotionSearchResponse
+from onyx.connectors.notion.models import (
+    NOTION_LIMITER_API,
+    NotionSearchObjectType,
+    NotionSearchResponse,
+)
 from onyx.connectors.source_operations import (
     OperationConsumes,
     SourceOperations,
@@ -72,6 +77,13 @@ _TOKEN_REUSE_SECONDS = 300.0
 # A token is read again this long before its expiry.
 _TOKEN_EXPIRY_MARGIN_SECONDS = 60.0
 _TOKEN_SOURCE_ATTRIBUTE = "_integration_token_source"
+_LIMITER_ATTRIBUTE = "_source_api_limiter"
+# Notion's overload answer, which callers treat as a 429.
+_OVERLOADED_STATUS = 529
+# Tries of one request through the limiter. Each 429 holds the workspace for
+# its Retry-After before the next try.
+_LIMITED_TRIES = 5
+_DEFAULT_RETRY_AFTER_SECONDS = 1.0
 
 
 class NotionApiError(SourceApiError):
@@ -151,6 +163,15 @@ def attach_integration_token_source(
     vars(ops)[_TOKEN_SOURCE_ATTRIBUTE] = token_source
 
 
+def attach_source_api_limiter(
+    ops: "NotionSourceOperations", limiter: SourceApiLimiter
+) -> None:
+    """Makes the gateway spend from ``limiter`` before each request that is
+    not ``fast``. A fast request (a capability check, a re-check) never
+    waits for the budget."""
+    vars(ops)[_LIMITER_ATTRIBUTE] = limiter
+
+
 def uses_user_token(ops: "NotionSourceOperations") -> bool:
     """Whether the gateway calls Notion with a personal index user's token."""
     return _TOKEN_SOURCE_ATTRIBUTE in vars(ops)
@@ -171,6 +192,44 @@ def _raise_if_capability_missing(error: NotionApiError) -> None:
             "restricted_resource). An admin must turn on Read content in the "
             "integration's settings, and the user must reconnect."
         ) from error
+
+
+def _send_limited(
+    limiter: SourceApiLimiter,
+    method: str,
+    url: str,
+    headers: dict[str, str],
+    params: dict[str, Any] | None,
+    json_body: dict[str, Any] | None,
+) -> requests.Response:
+    """Sends one request within the limiter's budget. A 429 (or 529) cuts the
+    shared window and holds every caller for its Retry-After, then the
+    request goes again. Returns the last answer."""
+    response: requests.Response | None = None
+    for _ in range(_LIMITED_TRIES):
+        limiter.acquire(NOTION_LIMITER_API, 1)
+        response = requests.request(
+            method,
+            url,
+            headers=headers,
+            params=params,
+            json=json_body,
+            timeout=_NOTION_CALL_TIMEOUT,
+        )
+        if response.status_code not in (_RATE_LIMITED_STATUS, _OVERLOADED_STATUS):
+            return response
+        # Notion does not say which limit refused: the connection window is
+        # under Notion's per-connection limit, so the workspace is the likely
+        # one.
+        limiter.report_rate_limit(NOTION_LIMITER_API, None, user_scope=False)
+        retry_after = parse_retry_after_seconds(response.headers.get("Retry-After"))
+        limiter.report_retry_after(
+            NOTION_LIMITER_API,
+            retry_after if retry_after is not None else _DEFAULT_RETRY_AFTER_SECONDS,
+        )
+    if response is None:
+        raise RuntimeError("Bug: no Notion request was sent.")
+    return response
 
 
 class NotionSourceOperations(SourceOperations):
@@ -292,9 +351,14 @@ class NotionSourceOperations(SourceOperations):
     ) -> dict[str, Any]:
         url: str = f"{_NOTION_API_URL}/{path}"
         headers: dict[str, str] = self._headers(token)
+        limiter: SourceApiLimiter | None = vars(self).get(_LIMITER_ATTRIBUTE)
         try:
-            if fast:
-                response: requests.Response = requests.request(
+            if limiter is not None and not fast:
+                response: requests.Response = _send_limited(
+                    limiter, method, url, headers, params, json_body
+                )
+            elif fast:
+                response = requests.request(
                     method,
                     url,
                     headers=headers,

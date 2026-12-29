@@ -5,6 +5,10 @@ from pydantic import BaseModel, Field
 
 from onyx.connectors.models import ConnectorCheckpoint
 
+# The source API limiter's name for Notion's request budget. Notion counts
+# requests: every call costs 1.
+NOTION_LIMITER_API = "notion"
+
 
 class NotionSearchObjectType(str, Enum):
     """The object type a search returns (the ``filter.value`` of ``search``)."""

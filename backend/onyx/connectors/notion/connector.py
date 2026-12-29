@@ -29,6 +29,7 @@ from onyx.connectors.interfaces import (
     SecondsSinceUnixEpoch,
     SlimCheckpointOutput,
     SlimConnector,
+    SourceApiLimiter,
 )
 from onyx.connectors.models import (
     ConnectorMissingCredentialError,
@@ -50,6 +51,7 @@ from onyx.connectors.notion.source_operations import (
     NotionApiError,
     NotionSourceOperations,
     attach_integration_token_source,
+    attach_source_api_limiter,
     uses_user_token,
 )
 from onyx.db.enums import HierarchyNodeType
@@ -1183,6 +1185,16 @@ class NotionConnector(
             )
         )
         attach_integration_token_source(self._source_operations, token_source)
+        if self.source_api_limiter is not None:
+            attach_source_api_limiter(self._source_operations, self.source_api_limiter)
+
+    @override
+    def set_source_api_limiter(self, limiter: SourceApiLimiter) -> None:
+        """Only a personal index user pair gets a Notion limiter
+        (``build_source_api_limiter``)."""
+        self.source_api_limiter = limiter
+        if self._source_operations is not None:
+            attach_source_api_limiter(self._source_operations, limiter)
 
     @property
     def uses_user_token(self) -> bool:

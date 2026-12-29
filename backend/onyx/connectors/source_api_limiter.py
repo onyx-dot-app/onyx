@@ -82,6 +82,7 @@ from onyx.connectors.microsoft_utils.request_pacer import (
     GRAPH_LIMITER_API,
 )
 from onyx.connectors.models import ConnectorStopSignal
+from onyx.connectors.notion.models import NOTION_LIMITER_API
 
 # no-direct-redis: allow the budget is shared by every indexing and sync worker
 from onyx.redis.redis_pool import get_redis_client
@@ -714,6 +715,84 @@ def microsoft_connector_budgets(ru_per_minute: int) -> dict[str, SourceApiBudget
     }
 
 
+# Notion limits each connection (one sign-in of one user) to 3 requests per
+# second on average, and each workspace to a number it does not publish. A
+# personal index listing takes at most 2 per second of its connection, so the
+# user's re-checks, which have no limiter, keep room.
+NOTION_CONNECTION_REQUESTS_PER_MINUTE = 120
+# The ceiling of the workspace window that every user pair of an integration
+# shares. The window starts at a share of it and learns the limit from 429s.
+NOTION_WORKSPACE_REQUESTS_PER_MINUTE = 1_800
+NOTION_START_SHARE = 0.2
+_NOTION_WINDOW_SECONDS = 10.0
+NOTION_BUDGETS: dict[str, SourceApiBudget] = {
+    NOTION_LIMITER_API: SourceApiBudget(
+        per_credential=NOTION_WORKSPACE_REQUESTS_PER_MINUTE,
+        per_user=NOTION_CONNECTION_REQUESTS_PER_MINUTE,
+        window_seconds=_NOTION_WINDOW_SECONDS,
+        count_requests=True,
+        start_share=NOTION_START_SHARE,
+    )
+}
+
+
+class NotionConnectionLimiter(SourceApiLimiter):
+    """The Notion limiter of one personal index user pair. The key window is
+    the integration's (the workspace limit), and the user window is the
+    pair's own connection, so the gateway passes no user."""
+
+    def __init__(self, shared: SourceApiLimiter, connection_key: str) -> None:
+        self._shared = shared
+        self._connection_key = connection_key
+
+    @override
+    def acquire(
+        self,
+        api: str,
+        cost: int,
+        user: str | None = None,  # noqa: ARG002
+        request_count: int = 1,
+        *,
+        bulk: bool = False,
+    ) -> None:
+        self._shared.acquire(api, cost, self._connection_key, request_count, bulk=bulk)
+
+    @override
+    def report_rate_limit(
+        self,
+        api: str,
+        user: str | None,  # noqa: ARG002
+        user_scope: bool,
+        count: int = 1,
+    ) -> None:
+        self._shared.report_rate_limit(api, self._connection_key, user_scope, count)
+
+    @override
+    def report_retry_after(self, api: str, seconds: float) -> None:
+        self._shared.report_retry_after(api, seconds)
+
+
+def _notion_limiter(
+    budget_key: str,
+    cc_pair_id: int | None,
+    should_stop: Callable[[], bool] | None,
+    bulk: bool,
+) -> SourceApiLimiter:
+    shared = RedisSourceApiLimiter(
+        tenant_id=get_current_tenant_id(),
+        credential_key=budget_key,
+        budgets=NOTION_BUDGETS,
+        should_stop=should_stop,
+        source=DocumentSource.NOTION,
+        bulk=bulk,
+        # A Retry-After holds every pair of the workspace.
+        pause_key=budget_key,
+    )
+    if cc_pair_id is None:
+        return shared
+    return NotionConnectionLimiter(shared, f"cc_pair:{cc_pair_id}")
+
+
 def build_source_api_limiter(
     source: DocumentSource,
     credential_id: int,
@@ -741,9 +820,18 @@ def build_source_api_limiter(
     user pair of the integration shares one budget
     (``IntegrationTokenConnector.source_api_budget_key``). The integration
     is one app registration, so for a Microsoft source it is also the app
-    key."""
+    key.
+
+    Notion has a budget only for a personal index user pair (a
+    ``budget_key``): a window for the integration, and a window for the
+    pair's connection, keyed by ``cc_pair_id``. Other Notion connectors keep
+    no budget."""
     if not SOURCE_API_LIMITER_ENABLED:
         return None
+    if source == DocumentSource.NOTION:
+        if budget_key is None:
+            return None
+        return _notion_limiter(budget_key, cc_pair_id, should_stop, bulk)
     if source in MICROSOFT_GRAPH_SOURCES:
         if budget_key is not None:
             app_key: str | None = budget_key
