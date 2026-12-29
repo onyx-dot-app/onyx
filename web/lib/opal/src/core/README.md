@@ -9,4 +9,5 @@ End-users _can_ use these components directly when needed, but in most cases the
 | Primitive                     | Description                                                                                 | Docs                              |
 | ----------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------- |
 | [Interactive](./interactive/) | Foundational interactive surface styling (`Stateless`, `Stateful`, `Container`, `Foldable`) | [README](./interactive/README.md) |
+| [Border](./interactive/border/) | The border of a framed surface: line, colour and rounding, merged onto one child | [README](./interactive/border/README.md) |
 | [Animations](./animations/)   | Coordinated hover-state animations across grouped elements (`Hoverable`)                    | [README](./animations/README.md)  |
