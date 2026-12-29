@@ -27,6 +27,7 @@ from onyx.db.access import (
     user_can_read_chat_session,
     user_owns_user_file,
 )
+from onyx.db.access_models import ChatOutputFileRow
 from onyx.db.connector_credential_pair import (
     get_cc_pair_access_sets_for_user,
     has_guarded_cc_pairs,
@@ -337,6 +338,23 @@ def collect_user_file_access(user_file: UserFile) -> tuple[set[str], bool]:
     return emails, is_public
 
 
+def is_published_file(row: ChatOutputFileRow) -> bool:
+    """A published file or its thumbnail, not another chat output file."""
+    return row.origin in CHAT_ARTIFACT_FILE_ORIGINS
+
+
+def can_read_published_file(
+    db_session: Session, user: User, row: ChatOutputFileRow
+) -> bool:
+    """The owner of the Library file, or the version rule
+    (`can_read_library_version`). A file without an artifact is denied."""
+    return (
+        row.artifact_id is not None
+        and row.version is not None
+        and can_read_library_version(db_session, user, row.artifact_id, row.version)
+    )
+
+
 def user_can_access_chat_file(file_id: str, user: User, db_session: Session) -> bool:
     """Return True if `user` can read `file_id` via `GET /chat/file/{file_id}`.
 
@@ -368,14 +386,8 @@ def user_can_access_chat_file(file_id: str, user: User, db_session: Session) -> 
 
     # A PK lookup, so previews skip the connector branch.
     record = get_chat_output_file_row(db_session, file_id)
-    if record is not None and record.origin in CHAT_ARTIFACT_FILE_ORIGINS:
-        return (
-            record.artifact_id is not None
-            and record.version is not None
-            and can_read_library_version(
-                db_session, user, record.artifact_id, record.version
-            )
-        )
+    if record is not None and is_published_file(record):
+        return can_read_published_file(db_session, user, record)
 
     if user_can_access_chat_message_file(db_session, file_id, user.id):
         return True

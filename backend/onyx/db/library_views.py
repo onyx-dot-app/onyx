@@ -32,7 +32,7 @@ def breadcrumbs(
     db_session: Session, user: User, folders: Sequence[LibraryFolder]
 ) -> dict[UUID, list[LibraryCrumb]]:
     """`breadcrumb` of each of `folders`, in one owner query and one name
-    query."""
+    query. Empty for a folder that a concurrent delete removed."""
     owned = owned_items(
         db_session,
         user,
@@ -55,6 +55,8 @@ def breadcrumbs(
     }
     return {
         folder_id: [LibraryCrumb(id=id_, name=names[id_]) for id_ in path]
+        if names.keys() >= set(path)
+        else []
         for folder_id, path in paths.items()
     }
 
@@ -180,7 +182,13 @@ def owned_file_view(
     artifact = db_session.get(ChatArtifact, artifact_id)
     if artifact is None or artifact.folder_id is None or artifact.root_id is None:
         return None
-    return file_view(db_session, user, artifact)
+    try:
+        return file_view(db_session, user, artifact)
+    except OnyxError as e:
+        # A concurrent delete removed the file or its folder.
+        if e.error_code == OnyxErrorCode.NOT_FOUND:
+            return None
+        raise
 
 
 def list_drives(db_session: Session, user: User) -> list[LibraryFolderView]:

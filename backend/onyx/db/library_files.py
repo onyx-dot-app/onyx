@@ -12,7 +12,11 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from onyx.db.chat import append_copied_artifact_version, save_chat_artifact
-from onyx.db.chat_artifact_sql import artifact_has_version, select_newest_version
+from onyx.db.chat_artifact_sql import (
+    ARTIFACT_CHANGED_AT,
+    artifact_has_version,
+    select_newest_version,
+)
 from onyx.db.enums import ChatArtifactIndexStatus
 from onyx.db.library_access import (
     has_no_library_access,
@@ -99,7 +103,7 @@ def save_chat_file_to_library(
             root_id=folder.root_id,
             ancestor_ids=[*folder.ancestor_ids, folder.id],
             name=next_free_name(db_session, folder.id, name, kind=ItemKind.FILE),
-            updated_at=func.now(),
+            updated_at=ARTIFACT_CHANGED_AT,
             index_status=ChatArtifactIndexStatus.PENDING,
             index_attempts=0,
         )
@@ -112,15 +116,20 @@ def save_chat_file_to_library(
 def record_view(db_session: Session, user_id: UUID, artifact_id: UUID) -> None:
     """Set when the user last opened the file (Recent). Does not commit or
     check access."""
-    stmt = (
-        pg_insert(LibraryView)
-        .values(user_id=user_id, file_id=artifact_id, last_opened_at=func.now())
-        .on_conflict_do_update(
+    # Not now(): a transaction that started earlier must not move the time back.
+    stmt = pg_insert(LibraryView).values(
+        user_id=user_id, file_id=artifact_id, last_opened_at=func.clock_timestamp()
+    )
+    db_session.execute(
+        stmt.on_conflict_do_update(
             index_elements=[LibraryView.user_id, LibraryView.file_id],
-            set_={"last_opened_at": func.now()},
+            set_={
+                "last_opened_at": func.greatest(
+                    LibraryView.last_opened_at, stmt.excluded.last_opened_at
+                )
+            },
         )
     )
-    db_session.execute(stmt)
 
 
 def restore_version(
@@ -165,26 +174,32 @@ def restore_version(
             restored_from_version=version,
         )
     except ArtifactVersionConflict as conflict:
-        raise stale_version_error(
-            db_session, user, artifact_id, conflict.current_version
-        ) from conflict
+        raise stale_version_error(db_session, user, artifact_id) from conflict
 
 
 def stale_version_error(
-    db_session: Session, user: User, artifact_id: UUID, current_version: int
+    db_session: Session, user: User, artifact_id: UUID
 ) -> OnyxError:
     """The CONFLICT of a version write that named a version that is not the
     newest ("Changed since you opened it"). Its fields: `current_version`,
     `current` (the file) and `newest` (the newest version, so the web can
-    name its author)."""
+    name its author). All three describe one version, also when a save or a
+    delete runs meanwhile."""
     db_session.expire_all()
     current = get_owned_file_view(db_session, user, artifact_id)
-    newest = next(iter(list_versions(db_session, artifact_id, limit=1)), None)
+    newest = next(
+        (
+            version
+            for version in list_versions(db_session, artifact_id)
+            if version.version == current.newest_version
+        ),
+        None,
+    )
     return OnyxError(
         OnyxErrorCode.CONFLICT,
         "The file changed since you opened it",
         extra={
-            "current_version": current_version,
+            "current_version": current.newest_version,
             "current": current.model_dump(mode="json"),
             "newest": None
             if newest is None
@@ -360,9 +375,7 @@ def upload_version(
             actor_user_id=user.id,
         )
     except ArtifactVersionConflict as conflict:
-        raise stale_version_error(
-            db_session, user, artifact_id, conflict.current_version
-        ) from conflict
+        raise stale_version_error(db_session, user, artifact_id) from conflict
     except ArtifactNotFound as error:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, str(error)) from error
     db_session.expire_all()

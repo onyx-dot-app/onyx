@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from onyx.db.engine.sql_engine import SqlEngine
 from onyx.db.library_files import record_view
 from onyx.db.models import ChatArtifact, LibraryView
 from tests.external_dependency_unit.conftest import MakeTestUser
@@ -25,10 +26,12 @@ def test_record_view_twice_keeps_one_row_with_the_later_time(
         LibraryView.user_id == user.id, LibraryView.file_id == artifact_id
     )
     try:
-        # now() is the transaction start time, so each call needs its own commit.
-        record_view(db_session, user.id, artifact_id)
-        db_session.commit()
-        first = db_session.scalars(view_times).one()
+        # This transaction starts first and writes last.
+        db_session.execute(select(1))
+        with Session(SqlEngine.get_engine()) as later:
+            record_view(later, user.id, artifact_id)
+            later.commit()
+            first = later.scalars(view_times).one()
 
         record_view(db_session, user.id, artifact_id)
         db_session.commit()

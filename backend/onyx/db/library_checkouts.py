@@ -376,28 +376,40 @@ def move_checkout_after_submit(
     """Move the checkout of `copy` to the base `new_base_version` with the
     bytes `copy.new_sha256`; pending until `confirm_checkout_write` when the
     copy does not hold them yet. Gives the new generation, drawn in this
-    transaction. A row that is not the one the submit read raises
-    CheckoutChanged, or with `refuse_changed` False gives None with no
-    change. Does not commit."""
+    transaction. A row that is not the one the submit read, also one that a
+    concurrent copy or save inserts, raises CheckoutChanged, or with
+    `refuse_changed` False gives None with no change. Does not commit."""
     _lock_file(db_session, file_id)
-    row = db_session.execute(
+    locked_row = (
         select(LibraryCheckout)
         .where(
             LibraryCheckout.chat_session_id == chat_session_id,
             LibraryCheckout.vm_path == copy.stored_path,
         )
         .with_for_update()
-    ).scalar_one_or_none()
-    if (None if row is None else row.generation) != copy.read_generation:
+    )
+    row = db_session.execute(locked_row).scalar_one_or_none()
+    unchanged = (None if row is None else row.generation) == copy.read_generation
+    if unchanged and row is None:
+        # No row to lock, so a concurrent insert at the path wins.
+        inserted = _upsert_checkout(
+            db_session,
+            chat_session_id=chat_session_id,
+            file_id=file_id,
+            stored_path=copy.stored_path,
+            base_version=copy.base_version,
+            base_sha256=copy.submitted_sha256,
+            replace=False,
+        )
+        if inserted is not None:
+            row = db_session.execute(locked_row).scalar_one()
+    if not unchanged or row is None:
         if copy.refuse_changed:
             raise CheckoutChanged()
         return None
-    if row is None:
-        row = LibraryCheckout(chat_session_id=chat_session_id, vm_path=copy.stored_path)
-        db_session.add(row)
     if row.file_id != file_id:
-        # A first row for the copy, or one that was of a different file: the
-        # base is what the submit named, and the copy holds what it submitted.
+        # The row was of a different file: the base is what the submit named,
+        # and the copy holds what it submitted.
         row.file_id = file_id
         row.base_version = copy.base_version
         row.base_sha256 = copy.submitted_sha256

@@ -18,6 +18,7 @@ from onyx.db.chat_artifact_sql import (
     available_versions,
     library_version,
     select_newest_version,
+    version_chat_id,
 )
 from onyx.db.library_access import owns_item
 from onyx.db.library_types import ItemKind, LibraryItemRef, LibraryVersion
@@ -52,7 +53,7 @@ def chat_reader_can_read_version(
         return False
     version_chat = or_(
         and_(
-            ChatSession.id == ChatArtifactVersion.chat_session_id,
+            ChatSession.id == version_chat_id(),
             artifact_in_my_files(ChatSession.user_id),
         ),
         and_(

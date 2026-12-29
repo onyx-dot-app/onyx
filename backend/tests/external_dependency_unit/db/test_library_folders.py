@@ -41,7 +41,7 @@ from onyx.server.features.library.models import (
     LibraryCrumb,
     LibrarySort,
 )
-from tests.external_dependency_unit.conftest import MakeTestUser
+from tests.external_dependency_unit.conftest import MakeTestUser, wait_for_lock_waiter
 
 # Nothing commits: each test's rows go with the db_session rollback.
 pytestmark = pytest.mark.usefixtures("tenant_context")
@@ -483,8 +483,7 @@ def test_folder_created_during_a_move_gets_the_new_ancestors(
                 session.get_one(LibraryFolder, target.id),
             )
         )
-        mover.join(timeout=1)
-        assert mover.is_alive(), "the move did not wait for the create"
+        wait_for_lock_waiter(creating)
         creating.commit()
     mover.join(timeout=10)
     assert not mover.is_alive()
@@ -515,8 +514,7 @@ def test_rename_of_an_item_that_moves_meanwhile_is_a_conflict(
         renamer, errors = _in_thread(
             lambda session: rename_item(session, _folder_ref(plans), "Renamed")
         )
-        renamer.join(timeout=1)
-        assert renamer.is_alive(), "the rename did not wait for the move"
+        wait_for_lock_waiter(moving)
         moving.commit()
     renamer.join(timeout=10)
     assert not renamer.is_alive()

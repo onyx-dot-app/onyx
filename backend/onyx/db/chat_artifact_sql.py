@@ -121,6 +121,36 @@ def version_is_available() -> ColumnElement[bool]:
     )
 
 
+def version_chat_id() -> ColumnElement[UUID | None]:
+    """The chat that made the enclosing query's ChatArtifactVersion. A
+    version without a chat tag that Onyx made for nobody is from before the
+    Library, or from a pod of that time: the chat of its file made it."""
+    # An alias, so the subquery never correlates to a ChatArtifact outside.
+    file = aliased(ChatArtifact)
+    file_chat = (
+        select(file.chat_session_id)
+        .where(file.id == ChatArtifactVersion.artifact_id)
+        .scalar_subquery()
+    )
+    return func.coalesce(
+        ChatArtifactVersion.chat_session_id,
+        case(
+            (
+                and_(
+                    ChatArtifactVersion.created_by_user_id.is_(None),
+                    ChatArtifactVersion.on_behalf_of_user_id.is_(None),
+                ),
+                file_chat,
+            )
+        ),
+    )
+
+
+# A file's updated_at after a change: a change that waited on the row lock can
+# have started before the one it waited for, so it never moves the time back.
+ARTIFACT_CHANGED_AT = func.greatest(ChatArtifact.updated_at, func.clock_timestamp())
+
+
 def newest_available_version(
     version: int | None = None,
     *,
@@ -151,9 +181,7 @@ def newest_available_version(
             version_is_available(),
             true() if version is None else ChatArtifactVersion.version == version,
             true() if file_id is None else ChatArtifactVersion.file_id == file_id,
-            true()
-            if made_in_chat is None
-            else ChatArtifactVersion.chat_session_id == made_in_chat,
+            true() if made_in_chat is None else version_chat_id() == made_in_chat,
         )
         .order_by(ChatArtifactVersion.version.desc())
         .limit(1)
@@ -179,7 +207,7 @@ def _acted_for_user_id() -> ColumnElement[UUID | None]:
     for a version that Onyx published from a chat, the chat's user."""
     chat_user = (
         select(ChatSession.user_id)
-        .where(ChatSession.id == ChatArtifactVersion.chat_session_id)
+        .where(ChatSession.id == version_chat_id())
         .scalar_subquery()
     )
     return func.coalesce(
@@ -210,7 +238,7 @@ def available_versions(artifact_id: UUID) -> Select:
                 "author_name"
             ),
             acted_for_user_id.label("on_behalf_of_user_id"),
-            ChatArtifactVersion.chat_session_id,
+            version_chat_id().label("chat_session_id"),
             for_user.c.email.label("for_user_email"),
             func.coalesce(for_user.c.preferred_name, for_user.c.personal_name).label(
                 "for_user_name"

@@ -71,6 +71,7 @@ from onyx.configs.constants import (
 from onyx.context.search.models import SavedSearchDoc
 from onyx.context.search.models import SearchDoc as ServerSearchDoc
 from onyx.db.chat_artifact_sql import (
+    ARTIFACT_CHANGED_AT,
     artifact_has_version,
     artifact_in_my_files,
     chat_file_of,
@@ -630,6 +631,17 @@ def delete_messages_and_files_from_chat_session(
     # The index module imports this one.
     from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
 
+    # The locks keep a save to the Library from moving a file in while its
+    # versions go. They last until the commit that deletes the rows.
+    chat_file_ids = db_session.scalars(
+        select(ChatArtifact.id)
+        .where(
+            ChatArtifact.chat_session_id == chat_session_id,
+            ChatArtifact.folder_id.is_(None),
+        )
+        .order_by(ChatArtifact.id)
+        .with_for_update()
+    ).all()
     # The chat's published files, thumbnails and previews go before the
     # message files: a saved message lists a published file, whose delete
     # would drop the links to its thumbnail and preview. A failure stops the
@@ -637,11 +649,8 @@ def delete_messages_and_files_from_chat_session(
     # folder outlives its chat, so its blobs stay.
     delete_chat_artifact_files(
         db_session.scalars(
-            select(ChatArtifactVersion.file_id)
-            .join(ChatArtifact, ChatArtifact.id == ChatArtifactVersion.artifact_id)
-            .where(
-                ChatArtifact.chat_session_id == chat_session_id,
-                ChatArtifact.folder_id.is_(None),
+            select(ChatArtifactVersion.file_id).where(
+                ChatArtifactVersion.artifact_id.in_(chat_file_ids)
             )
         ).all()
     )
@@ -1371,10 +1380,6 @@ def get_chat_message_page_ids(
     return page_ids, start > 0
 
 
-# An artifact's updated_at after a change: a change that waited on the row
-# lock can have started before the one it waited for, so it never moves the
-# time back.
-_ARTIFACT_CHANGED_AT = func.greatest(ChatArtifact.updated_at, func.clock_timestamp())
 _INDEX_PENDING = {"index_status": ChatArtifactIndexStatus.PENDING, "index_attempts": 0}
 # After a change: a Library file waits for its indexing task; a chat file
 # has no search document.
@@ -1558,7 +1563,7 @@ def save_chat_artifact(
                 artifact_has_version(),
             )
             .values(
-                updated_at=_ARTIFACT_CHANGED_AT,
+                updated_at=ARTIFACT_CHANGED_AT,
                 **_INDEX_AFTER_CHANGE,
                 **({"name": name} if rename else {}),
             )
@@ -1632,7 +1637,7 @@ def save_chat_artifact(
                 )
                 .on_conflict_do_update(
                     index_elements=[ChatArtifact.chat_session_id, ChatArtifact.path],
-                    set_={"updated_at": _ARTIFACT_CHANGED_AT, **_INDEX_AFTER_CHANGE},
+                    set_={"updated_at": ARTIFACT_CHANGED_AT, **_INDEX_AFTER_CHANGE},
                 )
                 .returning(
                     ChatArtifact.id,
@@ -2184,7 +2189,7 @@ def rename_chat_artifact(db_session: Session, artifact_id: UUID, name: str) -> N
     db_session.execute(
         update(ChatArtifact)
         .where(ChatArtifact.id == artifact_id)
-        .values(name=name, updated_at=_ARTIFACT_CHANGED_AT, **_INDEX_AFTER_CHANGE)
+        .values(name=name, updated_at=ARTIFACT_CHANGED_AT, **_INDEX_AFTER_CHANGE)
     )
 
 
@@ -2197,9 +2202,16 @@ def get_chat_published_files(
     chat's own chat files, which the version rule lets a reader of the chat
     open."""
     newest = newest_available_version(made_in_chat=chat_session_id)
+    # The union reads both chat_session_id indexes; the join keeps only the
+    # files with a version of this chat.
+    published_here = aliased(ChatArtifact)
     made_here = ChatArtifact.id.in_(
-        select(ChatArtifactVersion.artifact_id).where(
-            ChatArtifactVersion.chat_session_id == chat_session_id
+        select(ChatArtifactVersion.artifact_id)
+        .where(ChatArtifactVersion.chat_session_id == chat_session_id)
+        .union_all(
+            select(published_here.id).where(
+                published_here.chat_session_id == chat_session_id
+            )
         )
     )
     in_owner_files = (
@@ -2557,8 +2569,8 @@ def get_user_artifact_search_candidates(
     (publish or rename) first from ix_chat_artifact_user_id_updated_at: the ID of each, and for
     each of `term_sets` whether every term is in the file's name, its title
     or its chat's title, in any case; an empty term set matches no file.
-    Only files that the chat rule reaches match by chat title, because a
-    result shows the chat only for them (`_listed_artifact`).
+    A file matches by chat title only when a result shows the title: the chat
+    rule reaches it (`_listed_artifact`) and the chat is not deleted.
     None when `chat_session_id` is not a listable chat of the user."""
     found = _user_published_files(
         db_session,
@@ -2583,6 +2595,7 @@ def get_user_artifact_search_candidates(
                                 holds_terms(newest.c.title, [term]),
                                 and_(
                                     _tool_reachable_file(user_id, in_chat=in_chat),
+                                    ChatSession.deleted.is_(False),
                                     holds_terms(ChatSession.description, [term]),
                                 ),
                             )

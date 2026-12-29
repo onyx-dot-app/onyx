@@ -20,7 +20,11 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, JsonValue
 from sqlalchemy.orm import Session
 
-from onyx.access.access import user_can_access_chat_file
+from onyx.access.access import (
+    can_read_published_file,
+    is_published_file,
+    user_can_access_chat_file,
+)
 from onyx.agents.models import MessageDelivery, RunFailureKind, RunStatus
 from onyx.auth.api_key import get_api_key_from_request
 from onyx.auth.pat import get_hashed_pat_from_request
@@ -132,6 +136,7 @@ from onyx.db.chat import (
     get_latest_chat_message_id,
     get_owned_chat_session,
     get_selected_branch,
+    is_live_chat_of_user,
     lock_agent,
     lock_chat_session_for_edit,
     response_invocation_chain,
@@ -189,7 +194,6 @@ from onyx.db.library_access import owns_chat_file, require_owned_item
 from onyx.db.library_chat_files import note_chat_files
 from onyx.db.library_types import ItemKind, LibraryItemRef
 from onyx.db.library_versions import (
-    can_read_library_version,
     resolve_readable_artifact_version,
 )
 from onyx.db.library_views import owned_file_view
@@ -1525,7 +1529,9 @@ def open_library_file_in_chat(
 ) -> None:
     """Records a Library file of the user, or a chat file of this chat, that
     the chat's panel opened, so the chat's next turns name it to the model."""
-    if get_owned_chat_session(chat_session_id, user.id, db_session) is None:
+    if not is_live_chat_of_user(
+        db_session, chat_session_id=chat_session_id, user_id=user.id
+    ):
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Chat not found")
     if not owns_chat_file(db_session, user, artifact_id, chat_session_id):
         require_owned_item(
@@ -1643,24 +1649,21 @@ def _chat_session_file_record(
     else:
         raise not_found
     stored_file_id = get_file_id_by_user_file_id(file_id, db_session) or file_id
+    output = get_chat_output_file_row(db_session, stored_file_id)
+    # A tool output file of the chat is in no message until its turn ends.
     if stored_file_id not in chat_session_stored_file_ids(
         chat_session, db_session, attachments_only=attachments_only
+    ) and (output is None or output.owner().chat_session_id != chat_session.id):
+        raise not_found
+    # A reader of the chat gets only the versions of a published file that the
+    # version rule allows, as from `/chat/file`, also when a message lists it.
+    if (
+        attachments_only
+        and output is not None
+        and is_published_file(output)
+        and not can_read_published_file(db_session, user, output)
     ):
-        # A tool output file of the chat is in no message until its turn ends.
-        output = get_chat_output_file_row(db_session, stored_file_id)
-        if output is None or output.owner().chat_session_id != chat_session.id:
-            raise not_found
-        # A reader of the chat gets only the versions of a published file
-        # that the version rule allows, as from `/chat/file`.
-        if (
-            attachments_only
-            and output.artifact_id is not None
-            and output.version is not None
-            and not can_read_library_version(
-                db_session, user, output.artifact_id, output.version
-            )
-        ):
-            raise not_found
+        raise not_found
     try:
         file_record = get_default_file_store().read_file_record(
             stored_file_id, db_session

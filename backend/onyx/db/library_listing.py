@@ -127,24 +127,31 @@ def with_row_details(
             ChatArtifact.id,
             ChatArtifact.folder_id.label("parent_id"),
             ChatArtifact.ancestor_ids,
+            (~hidden_from_search()).label("searchable"),
         ).where(ChatArtifact.id.in_(file_ids)),
         select(
-            LibraryFolder.id, LibraryFolder.parent_id, LibraryFolder.ancestor_ids
+            LibraryFolder.id,
+            LibraryFolder.parent_id,
+            LibraryFolder.ancestor_ids,
+            (~hidden_from_search(ItemKind.FOLDER)).label("searchable"),
         ).where(LibraryFolder.id.in_(folder_ids)),
     )
     parent_of: dict[UUID, UUID | None] = {}
     ancestors_of: dict[UUID, list[UUID]] = {}
+    # Read with the location, so a move after the page query changes both.
+    searchable_of: dict[UUID, bool] = {}
     for row in db_session.execute(places):
         parent_of[row.id] = row.parent_id
         ancestors_of[row.id] = list(row.ancestor_ids or [])
+        searchable_of[row.id] = row.searchable
     # Only a row that search cannot find can have a folder that hides it.
     hidden = hidden_folder_names(
         db_session,
         {
             folder_id
-            for child in children
-            if not child.searchable
-            for folder_id in ancestors_of.get(child.id, [])
+            for item_id, searchable in searchable_of.items()
+            if not searchable
+            for folder_id in ancestors_of[item_id]
         },
     )
     parent_ids = {parent for parent in parent_of.values() if parent is not None}
@@ -181,7 +188,8 @@ def with_row_details(
         row = child.model_copy()
         parent_id = parent_of.get(child.id)
         row.location = locations.get(parent_id, []) if parent_id else []
-        if not child.searchable:
+        row.searchable = searchable_of.get(child.id, child.searchable)
+        if not row.searchable:
             row.searchable_off_by_folder = nearest_hidden(
                 ancestors_of.get(child.id, []), hidden
             )
