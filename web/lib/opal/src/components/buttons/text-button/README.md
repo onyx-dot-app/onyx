@@ -3,7 +3,7 @@
 **Import:** `import { TextButton, type TextButtonProps } from "@opal/components";`
 
 A clickable [`Text`](../../text/README.md): the same hover/active color animation as
-[`Button`](../button/README.md), driven by `Interactive.Stateless`, but with **no
+[`Button`](../button/README.md), driven by `Surface`, but with **no
 background, border, padding, or rounding**. Props are shaped like `Text` (`font`,
 `wordWrap`, required `children`), not `Button` — there's no `icon`/`rightIcon`,
 `variant`, `prominence`, `tooltip`, or `size`. Use it wherever a `Button` would be too
@@ -14,7 +14,7 @@ slots).
 ## Architecture
 
 ```
-Interactive.Stateless              <- always variant="default" / prominence="tertiary"; disabled, href, onClick
+Surface              <- always variant="default" / prominence="tertiary"; disabled, href, onClick
   └─ <NavLink> / <button>          <- .opal-text-label.interactive-foreground, no height/rounding/padding/border
        └─ <Text font={font} color="inherit" as="p">
 ```
@@ -23,10 +23,10 @@ Interactive.Stateless              <- always variant="default" / prominence="ter
   has to _discover_ `href`/`disabled`/etc. from Radix `Slot`-injected props (it's a
   generic primitive reused by many callers). `TextButton` already has `href`/`target`/
   `disabled` in scope as its own props, so it renders `<NavLink>`/`<button>` directly as
-  `Interactive.Stateless`'s single child. Radix `Slot` auto-merges `className` (joins
+  `Surface`'s single child. Radix `Slot` auto-merges `className` (joins
   both), `style` (merges objects), and event handlers (chains them) onto that element —
   everything else falls through untouched — so no manual prop-merging is needed.
-- **Colors are not in `TextButton`.** Same as `Button`: `Interactive.Stateless` sets
+- **Colors are not in `TextButton`.** Same as `Button`: `Surface` sets
   `--interactive-foreground` per state. `TextButton` opts into it via
   `.interactive-foreground`, and the label reads it via `Text`'s `color="inherit"`.
 - **`variant`/`prominence` are always `"default"`/`"tertiary"`** internally and aren't
@@ -34,7 +34,7 @@ Interactive.Stateless              <- always variant="default" / prominence="ter
   color-family and prominence tiers `Button` offers don't apply. `TextButton` is a
   single, fixed subtle color animation (`text-03` → `text-04` on hover → `text-05` on
   active), same as `Button`'s default+tertiary combination.
-- **`Interactive.Stateless` still paints a background-color** for `prominence="tertiary"`
+- **`Surface` still paints a background-color** for `prominence="tertiary"`
   on hover/active (that's normally shown by `Interactive.Container`). `TextButton`
   force-clears it in `styles.css` (`background-color: transparent !important`) since it
   never renders a `Container` — only the foreground color transition survives.

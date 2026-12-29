@@ -6,7 +6,7 @@ import "@opal/components/inputs/numbers/input-number/styles.css";
 import { cn } from "@opal/utils";
 import { Button } from "@opal/components/buttons/button/components";
 import { Text } from "@opal/components";
-import { Interactive } from "@opal/core";
+import { Surface, Interactive } from "@opal/core";
 import { SvgChevronUp, SvgChevronDown, SvgRevert } from "@opal/icons";
 import type { RichStr } from "@opal/types";
 import {
@@ -351,7 +351,7 @@ export default function InputNumber({
             // toward the other, so the chevrons sit 8px apart.
             <div className="flex flex-col h-6">
               <div className="flex flex-1 items-end justify-center translate-y-[0.5px]">
-                <Interactive.Stateless
+                <Surface
                   prominence="tertiary"
                   disabled={!canIncrement || isDisabled}
                   onClick={handleIncrement}
@@ -362,10 +362,10 @@ export default function InputNumber({
                       className="interactive-foreground-icon"
                     />
                   </Interactive.Container>
-                </Interactive.Stateless>
+                </Surface>
               </div>
               <div className="flex flex-1 items-start justify-center -translate-y-[0.5px]">
-                <Interactive.Stateless
+                <Surface
                   prominence="tertiary"
                   disabled={!canDecrement || isDisabled}
                   onClick={handleDecrement}
@@ -376,7 +376,7 @@ export default function InputNumber({
                       className="interactive-foreground-icon"
                     />
                   </Interactive.Container>
-                </Interactive.Stateless>
+                </Surface>
               </div>
             </div>
           )}

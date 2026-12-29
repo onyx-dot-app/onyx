@@ -2,12 +2,12 @@
 
 **Import:** `import { LineItemButton, type LineItemButtonProps } from "@opal/components";`
 
-A composite component that wraps `Interactive.Stateful > Interactive.Container > ContentAction` into a single API. Use it for selectable list rows such as model pickers, menu items, or any row that acts like a button.
+A composite component that wraps `Surface > Interactive.Container > ContentAction` into a single API. Use it for selectable list rows such as model pickers, menu items, or any row that acts like a button.
 
 ## Architecture
 
 ```
-Interactive.Stateful         <- selectVariant, state, interaction, onClick, href, ref
+Surface         <- selectVariant, state, interaction, onClick, href, ref
   └─ Interactive.Container   <- width, rounding
        └─ ContentAction      <- padding
             ├─ Content       <- icon, title, description, font, ...
@@ -33,8 +33,8 @@ row's label lines up with an adjacent button. A step outside that set is a type 
 | Prop             | Type                               | Default          | Description                                                                                                                                                                                                                            |
 | ---------------- | ---------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `selectVariant`  | `"select-light" \| "select-heavy"` | `"select-light"` | Interactive select variant                                                                                                                                                                                                             |
-| `state`          | `InteractiveStatefulState`         | `"empty"`        | Value state (`"empty"`, `"filled"`, `"selected"`)                                                                                                                                                                                      |
-| `interaction`    | `InteractiveStatefulInteraction`   | `"rest"`         | JS-controlled interaction state override                                                                                                                                                                                               |
+| `state`          | `SurfaceState`         | `"empty"`        | Value state (`"empty"`, `"filled"`, `"selected"`)                                                                                                                                                                                      |
+| `interaction`    | `SurfaceInteraction`   | `"rest"`         | JS-controlled interaction state override                                                                                                                                                                                               |
 | `onClick`        | `MouseEventHandler<HTMLElement>`   | —                | Click handler                                                                                                                                                                                                                          |
 | `href`           | `string`                           | —                | Renders an anchor instead of a div                                                                                                                                                                                                     |
 | `target`         | `string`                           | —                | Anchor target (e.g. `"_blank"`)                                                                                                                                                                                                        |

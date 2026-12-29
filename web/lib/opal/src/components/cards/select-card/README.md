@@ -2,7 +2,7 @@
 
 **Import:** `import { SelectCard, type SelectCardProps } from "@opal/components";`
 
-A stateful interactive card — the card counterpart to [`SelectButton`](../../buttons/select-button/README.md). Built on `Interactive.Stateful` (Slot) with a structural `<div>` that owns padding, rounding, border, and overflow. Always uses the `select-card` Interactive.Stateful variant internally.
+A stateful interactive card — the card counterpart to [`SelectButton`](../../buttons/select-button/README.md). Built on `Surface` (Slot) with a structural `<div>` that owns padding, rounding, border, and overflow. Always uses the `select-card` Surface variant internally.
 
 Two mutually-exclusive modes:
 
@@ -11,14 +11,14 @@ Two mutually-exclusive modes:
 
 ## Relationship to Card
 
-`Card` is a plain, non-interactive container. `SelectCard` adds stateful interactivity (hover, active, disabled, state-driven colors) by wrapping its root div with `Interactive.Stateful`. Both share the same independent `padding` / `rounding` API.
+`Card` is a plain, non-interactive container. `SelectCard` adds stateful interactivity (hover, active, disabled, state-driven colors) by wrapping its root div with `Surface`. Both share the same independent `padding` / `rounding` API.
 
 ## Relationship to SelectButton
 
 SelectCard and SelectButton share the same call stack:
 
 ```
-Interactive.Stateful → structural element → content
+Surface → structural element → content
 ```
 
 The key differences:
@@ -36,16 +36,16 @@ The card takes no ARIA role of its own. A role such as `button` would fold every
 ## Architecture
 
 ```
-Interactive.Stateful (variant="select-card")  <- state, interaction, disabled, onClick
+Surface (variant="select-card")  <- state, interaction, disabled, onClick
   └─ div.opal-select-card                    <- padding, rounding, border, overflow
        └─ children (composable)
 ```
 
-The `Interactive.Stateful` Slot merges onto the div, producing a single DOM element with both `.opal-select-card` and `.interactive` classes plus `data-interactive-*` attributes. This activates the Stateful color matrix for backgrounds and `--interactive-foreground` / `--interactive-foreground-icon` CSS properties for descendants.
+The `Surface` Slot merges onto the div, producing a single DOM element with both `.opal-select-card` and `.interactive` classes plus `data-interactive-*` attributes. This activates the Stateful color matrix for backgrounds and `--interactive-foreground` / `--interactive-foreground-icon` CSS properties for descendants.
 
 ## Props
 
-Inherits **all** props from `InteractiveStatefulProps` (except `variant`, which is hardcoded to `select-card`) plus:
+Inherits **all** props from `SurfaceSelectProps` (except `variant`, which is hardcoded to `select-card`) plus:
 
 | Prop          | Type                        | Default   | Description                                                                                                |
 | ------------- | --------------------------- | --------- | ---------------------------------------------------------------------------------------------------------- |
@@ -71,7 +71,7 @@ Everything above, **plus**:
 
 ### Expandable behaviour
 
-- **Only the header is interactive.** `Interactive.Stateful` wraps the header alone, so `onClick`, hover and the state colours stay there. A form inside `expandedContent` keeps its own clicks instead of toggling the card.
+- **Only the header is interactive.** `Surface` wraps the header alone, so `onClick`, hover and the state colours stay there. A form inside `expandedContent` keeps its own clicks instead of toggling the card.
 - **Always controlled.** `expanded` is a one-way visual prop. There is no `defaultExpanded` and no `onExpandChange` — the caller owns the state and the trigger, exactly as with [`Card`](../card/README.md).
 - **Rounding adapts.** Expanded, the header rounds only at the top and the fold only at the bottom, so they read as one card. The corners square as the fold expands and round as it collapses, over the same 150ms.
 - **`state` is the caller's, open or closed.** The card paints whatever state it is given and never rewrites it. A card that should stop looking selected once it opens does that at the call site, with `state={open ? "filled" : "selected"}` — which is also what decides whether a `Content` inside it, set to `color="interactive"`, picks up the selection colour.
@@ -134,7 +134,7 @@ The border line comes from `Border` in `@opal/core`. SelectCard's stylesheet (`s
 - Border color tied to state: `border-01` for `empty`/`filled`, `var(--interactive-foreground)` for `selected`
 - In expandable mode: the wrapper's flex column, the header's border-radius transition, and the `border-01` bottom border that separates an open header from its fold
 
-All background and foreground colors come from the Interactive.Stateful CSS, not from SelectCard.
+All background and foreground colors come from the Surface CSS, not from SelectCard.
 
 ## Usage
 

@@ -1,4 +1,4 @@
-import { Interactive, type InteractiveStatelessProps } from "@opal/core";
+import { Surface, Interactive, type SurfacePlainProps } from "@opal/core";
 import type {
   ContainerSizeVariants,
   DistributiveOmit,
@@ -32,7 +32,7 @@ type ButtonLinkProps =
   | { href: string; download?: string | true }
   | { href?: string; download?: never };
 
-type ButtonProps = DistributiveOmit<InteractiveStatelessProps, "children"> &
+type ButtonProps = DistributiveOmit<SurfacePlainProps, "children"> &
   ButtonContentProps &
   ButtonLinkProps & {
     /**
@@ -105,7 +105,7 @@ function Button({
   ) : null;
 
   const button = (
-    <Interactive.Stateless
+    <Surface
       type={type}
       disabled={disabled}
       interaction={resolvedInteraction}
@@ -136,7 +136,7 @@ function Button({
           )}
         </div>
       </Interactive.Container>
-    </Interactive.Stateless>
+    </Surface>
   );
 
   return (

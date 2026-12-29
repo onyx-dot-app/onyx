@@ -3,7 +3,7 @@
 import "@opal/components/inputs/booleans/input-checkbox/styles.css";
 import React, { useEffect, useRef, useState } from "react";
 import { SvgCheck, SvgMinus } from "@opal/icons";
-import type { InteractiveStatelessInteraction } from "@opal/core";
+import type { SurfaceInteraction } from "@opal/core";
 import type { RichStr, WithoutStyles } from "@opal/types";
 import {
   InputTooltip,
@@ -47,7 +47,7 @@ type InputCheckboxProps = WithoutStyles<
   focusableWhenDisabled?: boolean;
   /** Shows the hover look without the pointer, such as for a checkbox in
    * selected text. */
-  interaction?: Extract<InteractiveStatelessInteraction, "rest" | "hover">;
+  interaction?: Extract<SurfaceInteraction, "rest" | "hover">;
   /** Ref to the hidden `<input>`. */
   ref?: React.Ref<HTMLInputElement>;
 };

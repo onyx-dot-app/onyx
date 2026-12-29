@@ -1,5 +1,5 @@
 import type React from "react";
-import { Interactive, type InteractiveStatefulProps } from "@opal/core";
+import { Surface, Interactive, type SurfaceSelectProps } from "@opal/core";
 import type {
   ExtremaSizeVariants,
   IconFunctionComponent,
@@ -104,13 +104,10 @@ type LineItemButtonModeProps =
       href?: never;
       target?: never;
     }
-  | ({ presentational?: false } & Pick<
-      InteractiveStatefulProps,
-      "href" | "target"
-    >);
+  | ({ presentational?: false } & Pick<SurfaceSelectProps, "href" | "target">);
 
 type LineItemButtonOwnProps = Pick<
-  InteractiveStatefulProps,
+  SurfaceSelectProps,
   "state" | "interaction" | "onClick" | "group" | "ref" | "disabled"
 > &
   LineItemButtonModeProps & {
@@ -226,7 +223,7 @@ function LineItemButton({
         };
 
   const item = (
-    <Interactive.Stateful
+    <Surface
       variant={selectVariant}
       state={state}
       interaction={interaction}
@@ -266,7 +263,7 @@ function LineItemButton({
           />
         </div>
       </Interactive.Container>
-    </Interactive.Stateful>
+    </Surface>
   );
 
   return (

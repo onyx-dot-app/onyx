@@ -237,6 +237,7 @@ export default function MessageToolbar({
               {/* A read-only model label where regenerate is unavailable. */}
               {readOnlyModelName && (
                 <SelectButton
+                  variant="select-heavy"
                   chevron
                   disabled
                   size="md"

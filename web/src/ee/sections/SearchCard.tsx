@@ -9,7 +9,7 @@ import { buildDocumentSummaryDisplay } from "@/components/search/DocumentDisplay
 import { ValidSources } from "@/lib/connectors/types/source";
 import { MinimalOnyxDocument } from "@/lib/search/types";
 import { hasDocumentPreview } from "@/lib/search/utils";
-import { Interactive } from "@opal/core";
+import { Surface, Interactive } from "@opal/core";
 import { richNodes } from "@opal/utils";
 import { timeAgo } from "@opal/time";
 import { useMemo } from "react";
@@ -61,7 +61,7 @@ export default function SearchCard({
   );
 
   return (
-    <Interactive.Stateless onClick={handleClick} prominence="secondary">
+    <Surface onClick={handleClick} prominence="secondary">
       <Interactive.Container size="fit" width="full">
         <Section alignItems="start" gap={0} padding={1}>
           <Section
@@ -116,6 +116,6 @@ export default function SearchCard({
           </div>
         </Section>
       </Interactive.Container>
-    </Interactive.Stateless>
+    </Surface>
   );
 }

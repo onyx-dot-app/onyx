@@ -2,7 +2,7 @@ import "@opal/components/cards/select-card/styles.css";
 import type { BorderVariants, Rounding, Spacing } from "@opal/types";
 import { roundingToRem, spacingToRem } from "@opal/shared";
 import { cn } from "@opal/utils";
-import { Border, Interactive, type InteractiveStatefulProps } from "@opal/core";
+import { Border, Surface, type SurfaceFixedSelectProps } from "@opal/core";
 import {
   CardFold,
   type CardFoldHeight,
@@ -11,7 +11,7 @@ import {
 /**
  * Props shared by both plain and expandable SelectCard modes.
  */
-type SelectCardBaseProps = Omit<InteractiveStatefulProps, "variant"> & {
+type SelectCardBaseProps = Omit<SurfaceFixedSelectProps, "variant"> & {
   /**
    * Padding.
    *
@@ -139,8 +139,8 @@ type SelectCardProps = SelectCardPlainProps | SelectCardExpandableProps;
 /**
  * A stateful interactive card — the card counterpart to `SelectButton`.
  *
- * Built on `Interactive.Stateful` (Slot) → a structural `<div>`. The
- * Stateful system owns background and foreground colors; the card owns
+ * Built on `Surface` (Slot) → a structural `<div>`. The
+ * Surface owns background and foreground colors; the card owns
  * padding, rounding, border, and overflow.
  *
  * The root stays a `<div>` so children can be buttons and links, which HTML
@@ -261,7 +261,7 @@ function SelectCardShell({
     : { onKeyDown };
 
   const header = (
-    <Interactive.Stateful
+    <Surface
       {...statefulProps}
       {...controlProps}
       onClick={onClick}
@@ -277,7 +277,7 @@ function SelectCardShell({
           {children}
         </div>
       </Border>
-    </Interactive.Stateful>
+    </Surface>
   );
 
   if (!expandable) return header;

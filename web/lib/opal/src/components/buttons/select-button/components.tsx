@@ -1,7 +1,7 @@
 "use client";
 
 import "@opal/components/buttons/select-button/styles.css";
-import { Interactive, type InteractiveStatefulProps } from "@opal/core";
+import { Surface, Interactive, type SurfaceSelectProps } from "@opal/core";
 import type {
   ContainerSizeVariants,
   IconFunctionComponent,
@@ -76,7 +76,7 @@ type SelectButtonTrailingProps =
       onClear?: () => void;
     };
 
-type SelectButtonProps = InteractiveStatefulProps &
+type SelectButtonProps = SurfaceSelectProps &
   SelectButtonContentProps &
   SelectButtonTrailingProps & {
     /**
@@ -166,7 +166,7 @@ function SelectButton({
   const isBetween = justifyContent === "between";
 
   const button = (
-    <Interactive.Stateful
+    <Surface
       // The type tells the surface that it has an action with no handler.
       type={type}
       disabled={disabled}
@@ -225,7 +225,7 @@ function SelectButton({
           </div>
         )}
       </Interactive.Container>
-    </Interactive.Stateful>
+    </Surface>
   );
 
   const withClear = onClear ? (

@@ -33,6 +33,7 @@ export default function SourcesButton({
 
   return (
     <SelectButton
+      variant="select-heavy"
       size="md"
       labelFont="secondary-action"
       icon={documentIcon(lead)}

@@ -6,7 +6,7 @@ A gray, 1.5rem-tall `Interactive` pill around a `Content` (`secondary` preset): 
 
 - **Static** (no `onClick` or `onRemove`): the tag look without the hover, such as a tag field's locked tag.
 - **Removable** (`onRemove`): a remove `Button` after the title, marked with `TAG_REMOVE_ATTR` for tag-field keyboard flows. Tag fields select a tag by focusing its remove button: the tag turns into a dark pill with an outer ring (Figma State=Focus). Removable titles are always capped.
-- **Clickable** (`onClick`): a button (`Interactive.Stateless`, default + secondary). As a popover or dropdown trigger (`aria-haspopup`) it shows the hover look while open, as `Button` does. With `aria-pressed` it is a filter toggle (`Interactive.Stateful`, `select-filter`), inverted while pressed.
+- **Clickable** (`onClick`): a button (`Surface`, default + secondary). As a popover or dropdown trigger (`aria-haspopup`) it shows the hover look while open, as `Button` does. With `aria-pressed` it is a filter toggle (`Surface`, `select-filter`), inverted while pressed.
 - **Clickable and removable** (`onClick` and `onRemove`): the title is the button and the remove button follows it, such as a group whose setting opens from the tag. Wrap it in `Dropdown.Trigger asChild`; the trigger props and `ref` go to the title button. A click leaves no selected look; keyboard focus on either button gives the Focus look.
 
 A clickable tag cannot be disabled. A disabled tag is wrapped in `Disabled`: it dims as a whole, hides its remove button, and its `tooltip` shows the reason.

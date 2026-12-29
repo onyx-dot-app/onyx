@@ -12,7 +12,7 @@ import {
   type BadgeProps,
   type DropdownItem,
 } from "@opal/components";
-import { Hoverable, Interactive } from "@opal/core";
+import { Surface, Hoverable, Interactive } from "@opal/core";
 import { SvgFilter } from "@opal/icons";
 import { LineLoader } from "@opal/loaders";
 import { ContentAction, InputHorizontal, Section } from "@opal/layouts";
@@ -215,7 +215,7 @@ export interface SelectableModelRowProps {
  * The row is a `<div role="button">`, not a `<button>`: it hosts real buttons
  * (rename, settings), and a `<button>` inside a `<button>` is invalid HTML
  * that triggers a React hydration error. It mirrors `LineItemButton`'s
- * internals (Stateful → Container → ContentAction) with a typeless
+ * internals (Surface → Container → ContentAction) with a typeless
  * `Interactive.Container`, which renders a `<div>`.
  */
 export function SelectableModelRow({
@@ -255,7 +255,7 @@ export function SelectableModelRow({
       interaction={interaction}
       data-model-name={modelName}
     >
-      <Interactive.Stateful
+      <Surface
         variant="select-heavy"
         state={checked ? "selected" : "empty"}
         onPointerDownCapture={(e: React.PointerEvent) => {
@@ -304,7 +304,7 @@ export function SelectableModelRow({
             {tags && <CapabilityTags badges={tags} />}
           </Section>
         </Interactive.Container>
-      </Interactive.Stateful>
+      </Surface>
     </Hoverable.Root>
   );
 }
