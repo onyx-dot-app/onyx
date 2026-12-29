@@ -316,14 +316,29 @@ export function useNewSessionLibraryFile(
   openPanelFile: (file: PublishedFile, pinVersion: boolean) => void
 ): {
   mention: LibraryFileMention | null;
+  /** The link's file opened or failed to load. The composer stays the
+   * link's, so the text typed meanwhile stays too. */
+  linkDone: boolean;
   openFile: (file: ChatArtifactFile, pinVersion: boolean) => void;
+  onFailed: () => void;
 } {
   const [mention, setMention] = useState<LibraryFileMention | null>(null);
+  const [linkDone, setLinkDone] = useState(false);
   if (!onNewSession && mention !== null) setMention(null);
-  useEffect(() => subscribeNewSessionNavigation(() => setMention(null)), []);
+  if (!onNewSession && linkDone) setLinkDone(false);
+  useEffect(
+    () =>
+      subscribeNewSessionNavigation(() => {
+        setMention(null);
+        setLinkDone(false);
+      }),
+    []
+  );
+  const onFailed = useCallback(() => setLinkDone(fromLink), [fromLink]);
   const openFile = useCallback(
     (file: ChatArtifactFile, pinVersion: boolean) => {
       openPanelFile(file, pinVersion);
+      setLinkDone(fromLink);
       if (fromLink && file.library)
         setMention({
           type: "library_file",
@@ -333,7 +348,7 @@ export function useNewSessionLibraryFile(
     },
     [fromLink, openPanelFile]
   );
-  return { mention, openFile };
+  return { mention, linkDone, openFile, onFailed };
 }
 
 /** The viewer as the Library names a person: the owner of each item. */

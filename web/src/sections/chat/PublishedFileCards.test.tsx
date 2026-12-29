@@ -6,6 +6,9 @@ import {
   waitFor,
   within,
 } from "@tests/setup/test-utils";
+import { mutate } from "swr";
+import { SWR_KEYS } from "@/lib/swr-keys";
+
 import { PublishedFileCards } from "@/sections/chat/PublishedFileCards";
 import { PublishedFilesPanelContext } from "@/lib/chat/filesPanel";
 import { fetchChatFile } from "@/lib/chat/svc";
@@ -13,6 +16,8 @@ import type { LibraryFileView } from "@/lib/library/types";
 import {
   cacheLoadedArtifactFiles,
   type ChatArtifactFile,
+  NO_LOADED_PUBLISHED_FILES,
+  startChatLoad,
 } from "@/lib/chat/publishedFiles";
 
 jest.mock("@/lib/chat/svc", () => ({
@@ -145,7 +150,11 @@ test("a card reads its Library file from the chat's load, with no request of its
   };
   const reads = artifactReads();
   jest.useFakeTimers();
-  cacheLoadedArtifactFiles({ artifact_files: [loaded] });
+  cacheLoadedArtifactFiles(
+    { artifact_files: [loaded] },
+    NO_LOADED_PUBLISHED_FILES,
+    startChatLoad(undefined)
+  );
   // The app's cache, which the chat load fills.
   render(<PublishedFileCards files={[libraryCardFile(id)]} />, {
     swrConfig: { provider: undefined },
@@ -212,6 +221,40 @@ test("a card falls back to the chat's values without a Library file", async () =
     ).toBeNull();
   }
   expect(reads).toEqual([`/api/chat/artifacts/${ARTIFACT_ID}`]);
+});
+
+test("a Library file's card shows the size of the version that it downloads", async () => {
+  mockLibraryFiles.set(ARTIFACT_ID, {
+    ...libraryFile("final.csv"),
+    size: 9_000_000,
+  });
+  artifactReads();
+  render(<PublishedFileCards files={[libraryCardFile(ARTIFACT_ID)]} />);
+
+  const card = await screen.findByRole("button", { name: "Preview final.csv" });
+  expect(within(card).getByText(/CSV · 2/)).toBeInTheDocument();
+});
+
+test("a card whose Library file was deleted meanwhile falls back to the chat's values", async () => {
+  const id = "7d1e2f3a-2b1f-4c7e-8d6a-9f1e2d3c4b5a";
+  mockLibraryFiles.set(id, { ...libraryFile("gone.csv"), id });
+  artifactReads();
+  render(<PublishedFileCards files={[libraryCardFile(id)]} />, {
+    swrConfig: { provider: undefined },
+  });
+  await screen.findByRole("button", { name: "Preview gone.csv" });
+
+  jest
+    .spyOn(global, "fetch")
+    .mockImplementation(async () => new Response("{}", { status: 404 }));
+  await act(async () => {
+    await mutate(SWR_KEYS.chatArtifact(id, null)).catch(() => {});
+  });
+
+  expect(
+    await screen.findByRole("button", { name: "Preview draft.csv" })
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Open in Library" })).toBeNull();
 });
 
 /**

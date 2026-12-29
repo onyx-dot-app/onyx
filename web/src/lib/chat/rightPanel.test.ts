@@ -123,6 +123,32 @@ describe("rightPanelReducer", () => {
     expect(settled.activeId).toBe(FILE_A);
   });
 
+  test("a saved draft on view replaces the pinned older version in its file's tab", () => {
+    const settled = apply(
+      openFile("a", 1, true),
+      { type: "openDraft", draft: { id: "d1", name: "a.md" } },
+      { type: "settleDraft", draftId: "d1", file: file("a", 2) }
+    );
+    expect(fileTabs(settled)).toEqual([{ file: file("a", 2), pinned: false }]);
+    expect(settled.seenFileIds).toContain(file("a", 2).file_id);
+  });
+
+  test("a draft saved in the background stays new and leaves a pinned tab as it is", () => {
+    const settled = apply(
+      openFile("a", 1, true),
+      openFile("b"),
+      {
+        type: "openDraft",
+        draft: { id: "d1", name: "a.md" },
+        background: true,
+      },
+      { type: "settleDraft", draftId: "d1", file: file("a", 2) }
+    );
+    expect(settled.activeId).toBe(FILE_B);
+    expect(fileTabs(settled)[0]).toEqual({ file: file("a"), pinned: true });
+    expect(settled.seenFileIds).not.toContain(file("a", 2).file_id);
+  });
+
   test("a draft whose write saved no file closes its tab", () => {
     const state = apply(
       openFile("a"),

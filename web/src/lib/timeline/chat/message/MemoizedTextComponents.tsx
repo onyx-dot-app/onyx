@@ -21,11 +21,11 @@ import {
   getDisplayNameForSource,
 } from "@/refresh-components/buttons/source-tag/sourceTagUtils";
 import { openDocument } from "@/lib/search/utils";
-import { ensureHrefProtocol, isBareRelativeHref } from "@/lib/utils";
+import { ensureHrefProtocol } from "@/lib/utils";
 import { extractTextFromReactNode } from "@/lib/timeline/chat/message/codeUtils";
 import { parseArtifactLink } from "@/lib/chat/artifactLink";
-import { answerVmFileUrl } from "@/lib/chat/answerVmFile";
-import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
+import { answerVmFileUrl, isRelativeFileHref } from "@/lib/chat/answerVmFile";
+import { useVmFileChatId } from "@/lib/chat/hooks";
 import { useOpenLibraryItem } from "@/lib/library/hooks";
 
 const CITATION_LABEL_PATTERN: RegExp = /^\[(D|Q)?\d+\]$/;
@@ -200,12 +200,10 @@ export const MemoizedLink = memo(
     ]);
 
     // A VM file that the answer linked opens from the VM in a new tab.
-    const currentSessionId = useChatSessionStore(
-      (state) => state.currentSessionId
-    );
+    const vmChatId = useVmFileChatId();
     const trimmedHref = href?.trim() ?? "";
-    const vmFile = answerVmFileUrl(trimmedHref, currentSessionId);
-    const isVmPath: boolean = !!trimmedHref && isBareRelativeHref(trimmedHref);
+    const vmFile = answerVmFileUrl(trimmedHref, vmChatId);
+    const isVmPath: boolean = !!trimmedHref && isRelativeFileHref(trimmedHref);
     const url: string | undefined = ensureHrefProtocol(href);
     const isChatFile: boolean = !!url?.includes("/api/chat/file/");
     const plainLabel: string | null = getPlainLabel(value);

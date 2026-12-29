@@ -22,14 +22,23 @@ import {
 import { useEntryPicker } from "@/lib/skills/hooks";
 import type { PickerEntry } from "@/lib/skills/picker";
 
-/** `current` with each of `added` that it does not hold yet. */
+/** `current` with each of `added` that it does not hold yet, while the
+ * distinct mentions, with the text's `tiles`, stay within the limit: a
+ * request sends no more. */
 function addLibraryMentions(
   current: LibraryMention[],
-  added: readonly LibraryMention[]
+  added: readonly LibraryMention[],
+  tiles: readonly Mention[]
 ): LibraryMention[] {
-  const held = new Set(current.map(mentionKey));
-  const next = added.filter((mention) => !held.has(mentionKey(mention)));
-  return next.length > 0 ? [...current, ...next] : current;
+  const held = new Set([...tiles, ...current].map(mentionKey));
+  const next = [...current];
+  for (const mention of added) {
+    const key = mentionKey(mention);
+    if (held.has(key) || held.size >= MAX_MENTIONS_PER_MESSAGE) continue;
+    held.add(key);
+    next.push(mention);
+  }
+  return next.length > current.length ? next : current;
 }
 
 interface LibraryAttachmentsOptions {
@@ -57,6 +66,10 @@ export function useLibraryAttachments({
   useEffect(() => {
     attachedRef.current = attached;
   }, [attached]);
+  const tilesRef = useRef(mentions);
+  useEffect(() => {
+    tilesRef.current = mentions;
+  }, [mentions]);
   // Each distinct mention counts toward the limit, attached ones too.
   const pickedMentions = useMemo(
     () => new Set([...mentions, ...attached].map(mentionKey)),
@@ -85,7 +98,11 @@ export function useLibraryAttachments({
     (entry: PickerEntry, token: CaretText) => {
       if (entry.kind !== "library" || !deleteToken(token)) return;
       setAttached((current) =>
-        addLibraryMentions(current, [libraryItemMention(entry.item)])
+        addLibraryMentions(
+          current,
+          [libraryItemMention(entry.item)],
+          tilesRef.current
+        )
       );
     },
     [deleteToken]
@@ -102,12 +119,22 @@ export function useLibraryAttachments({
     if (!message) picker.reset();
   }, [message, picker.reset]);
 
-  /** Attaches each of `added` not attached yet; `replace` drops the rest. */
+  /** Attaches each of `added` not attached yet. A link that replaces the
+   * composer's text gives the keys of the items that go with that text. */
   const attach = useCallback(
-    (added: readonly LibraryMention[], replace = false) =>
-      setAttached((current) =>
-        addLibraryMentions(replace ? [] : current, added)
-      ),
+    (added: readonly LibraryMention[], replaced?: ReadonlySet<string>) => {
+      const tiles = replaced ? [] : tilesRef.current;
+      setAttached((current) => {
+        const kept = current.filter(
+          (mention) => !replaced?.has(mentionKey(mention))
+        );
+        return addLibraryMentions(
+          kept.length < current.length ? kept : current,
+          added,
+          tiles
+        );
+      });
+    },
     []
   );
   const detach = useCallback(

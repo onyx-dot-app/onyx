@@ -23,6 +23,11 @@ const STOPWORDS = new Set(
 const SEARCH_WORD =
   /(?:(?!_)[\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}])+/gu;
 
+/** `word` without the marks at its ends, as `strip_stopwords` looks it up. */
+function stopwordCore(word: string): string {
+  return word.replace(/^[^\p{L}\p{N}_']+|[^\p{L}\p{N}_']+$/gu, "");
+}
+
 /**
  * The terms that a Library name search matches, as the server's
  * `search_terms` (`backend/onyx/db/chat_artifact_sql.py`), in lower case: the
@@ -35,6 +40,6 @@ export function librarySearchTerms(query: string): string[] {
     const stripped = query.trim().toLowerCase();
     return stripped ? [stripped] : [];
   }
-  const terms = words.filter((word) => !STOPWORDS.has(word));
+  const terms = words.filter((word) => !STOPWORDS.has(stopwordCore(word)));
   return terms.length > 0 ? terms : words;
 }

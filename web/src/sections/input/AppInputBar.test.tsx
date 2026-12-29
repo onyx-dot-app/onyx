@@ -77,7 +77,10 @@ const storedMcpTool = memberTool({
 });
 
 jest.mock("@/lib/hooks", () => ({
-  useLlmManager: () => ({ isLoadingProviders: true }),
+  useLlmManager: () => ({
+    isLoadingProviders: true,
+    currentLlm: { name: "OpenAI", modelName: "gpt" },
+  }),
 }));
 let mockUser: {
   id: string;
@@ -251,6 +254,7 @@ function Composer({
   lockedTooltip,
   setPresentingDocument,
   optionsLoaded,
+  initialContentLoading,
 }: {
   agentId?: number;
   tools?: MinimalAgent["tools"];
@@ -263,6 +267,7 @@ function Composer({
   lockedTooltip?: string;
   setPresentingDocument?: AppInputBarProps["setPresentingDocument"];
   optionsLoaded?: boolean;
+  initialContentLoading?: boolean;
 }) {
   const configuration = useToolConfiguration(agentId);
   const llmManager = useLlmManager();
@@ -296,6 +301,7 @@ function Composer({
         disabled={disabled}
         queue={queue}
         initialContent={initialContent}
+        initialContentLoading={initialContentLoading}
         lockedTooltip={lockedTooltip}
         setPresentingDocument={setPresentingDocument}
       />
@@ -396,6 +402,87 @@ test("text typed while a link's Library file loads stays, and the file attaches"
   expect(await screen.findByText("Duck.pptx")).toBeInTheDocument();
   expect(screen.getByRole("textbox")).toHaveTextContent(/^my question$/);
   expect(mockProjectsContext.setCurrentMessageFiles).not.toHaveBeenCalled();
+});
+
+const DUCK = {
+  type: "library_file" as const,
+  artifact_id: "lib-1",
+  name: "Duck.pptx",
+};
+
+test("a send waits while the link's Library file loads", async () => {
+  const onSubmit = jest.fn();
+  const { rerender } = render(
+    <Composer
+      onSubmit={onSubmit}
+      initialContent={{ message: "", mentions: [] }}
+      initialContentLoading
+    />
+  );
+  const user = setupUser();
+  await user.type(screen.getByRole("textbox"), "my question{Enter}");
+  expect(onSubmit).not.toHaveBeenCalled();
+  expect(document.getElementById("onyx-chat-input-send-button")).toBeDisabled();
+
+  rerender(
+    <Composer
+      onSubmit={onSubmit}
+      initialContent={{ message: "", mentions: [DUCK] }}
+    />
+  );
+  await user.type(screen.getByRole("textbox"), "{Enter}");
+  expect(onSubmit).toHaveBeenCalledWith({
+    message: "my question",
+    mentions: [DUCK],
+  });
+});
+
+test("an edit of a link's text stays when the user loads", async () => {
+  mockUser = null;
+  const initialContent = { message: "Summarize", mentions: [DUCK] };
+  const { rerender } = render(<Composer initialContent={initialContent} />);
+  await setupUser().type(screen.getByRole("textbox"), " this file");
+
+  mockUser = { id: "test-user", preferences: {} };
+  rerender(<Composer initialContent={initialContent} />);
+
+  expect(screen.getByRole("textbox")).toHaveTextContent(
+    /^Summarize this file$/
+  );
+  expect(screen.getAllByText("Duck.pptx")).toHaveLength(1);
+});
+
+test("text returned to a chat that the user left keeps its newer Library-only draft", async () => {
+  const store = useChatSessionStore.getState();
+  store.createSession("left-session");
+  store.setCurrentSession("left-session");
+  mockChatId = "left-session";
+  const submitted = deferred<boolean>();
+  const queue: ChatSessionQueue = {
+    enabled: true,
+    messages: [],
+    error: null,
+    busy: false,
+    needsResponseSelection: false,
+    submit: () => submitted.promise,
+    withdraw: jest.fn(),
+    interrupt: jest.fn(),
+  };
+  const { unmount } = render(
+    <Composer chatState="streaming" queueOverride={queue} />
+  );
+  await setupUser().type(screen.getByRole("textbox"), "queued text{Enter}");
+  unmount();
+  const key = draftKey("chat", ":test-user:left-session");
+  localStorage.setItem(key, JSON.stringify({ message: "", mentions: [DUCK] }));
+
+  await act(async () => submitted.resolve(false));
+
+  expect(JSON.parse(localStorage.getItem(key) ?? "null")).toMatchObject({
+    message: "queued text",
+    mentions: [DUCK],
+  });
+  act(() => store.setCurrentSession(null));
 });
 
 function libraryChild(
@@ -715,6 +802,52 @@ describe("a held send of files with no text", () => {
       ).toEqual(files);
       if (hasDraft)
         expect(screen.getByRole("textbox")).toHaveTextContent("unsent draft");
+    }
+  );
+
+  test("a Library file alone ends it too when the user loads, and stays", async () => {
+    mockUser = null;
+    const onSubmit = jest.fn();
+    const props = {
+      onSubmit,
+      initialContent: { message: "", mentions: [DUCK] },
+    };
+    const { rerender } = render(<Composer {...props} optionsLoaded={false} />);
+    await screen.findByText("Duck.pptx");
+    await sendFiles();
+
+    mockUser = { id: "test-user", preferences: {} };
+    rerender(<Composer {...props} optionsLoaded />);
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByText("Duck.pptx")).toBeInTheDocument();
+  });
+
+  test.each(["", "with text"])(
+    "a held send of a Library file goes with the file (text: %p)",
+    async (text) => {
+      if (text) mockUser = null;
+      const onSubmit = jest.fn();
+      const props = {
+        onSubmit,
+        initialContent: { message: "", mentions: [DUCK] },
+      };
+      const { rerender } = render(
+        <Composer {...props} optionsLoaded={false} />
+      );
+      await screen.findByText("Duck.pptx");
+      if (text) await setupUser().type(screen.getByRole("textbox"), text);
+      await sendFiles();
+      expect(onSubmit).not.toHaveBeenCalled();
+
+      mockUser = { id: "test-user", preferences: {} };
+      rerender(<Composer {...props} optionsLoaded />);
+
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+      expect(onSubmit).toHaveBeenCalledWith({
+        message: text,
+        mentions: [DUCK],
+      });
     }
   );
 
@@ -1685,6 +1818,13 @@ describe("`/` skill mentions", () => {
     expect(input).toHaveTextContent(/^read\s*$/);
     expect(screen.getByText("Launch plan.md")).toBeInTheDocument();
     expect(screen.queryByText("Old plan.md")).toBeNull();
+
+    // A removed item makes the recalled message the draft.
+    act(() => inputBarRef.current?.recall("previous"));
+    await setupUser().click(screen.getByRole("button", { name: "Remove" }));
+    act(() => inputBarRef.current?.recall("next"));
+    expect(input).toHaveTextContent("old question");
+    expect(screen.queryByText("Launch plan.md")).toBeNull();
     // The caret moves to the end of the draft after the next frame.
     await act(
       () =>
@@ -2260,6 +2400,70 @@ describe("`/` skill mentions", () => {
       message: "use /code-review now",
       mentions: [{ type: "skill", name: "code-review", index: 4 }],
     });
+  });
+
+  test("a link replaces an attachment-only draft and keeps what the user attached later", async () => {
+    mockLibraryItems = [libraryChild("folder", "d-1", "Plans")];
+    mockProjectsContext.currentMessageFiles = [projectFile("draft-file")];
+    mockChatSkills = NO_SKILLS;
+    const { rerender } = render(<Composer />);
+    await setupUser().type(screen.getByRole("textbox"), "@plans");
+    fireEvent.mouseDown(await screen.findByTestId("library-picker-row-d-1"));
+    await screen.findByText("Plans");
+    mockProjectsContext.setCurrentMessageFiles.mockClear();
+
+    rerender(<Composer initialContent={{ message: "", mentions: [DUCK] }} />);
+
+    expect(await screen.findByText("Duck.pptx")).toBeInTheDocument();
+    expect(screen.queryByText("Plans")).toBeNull();
+    const update =
+      mockProjectsContext.setCurrentMessageFiles.mock.lastCall?.[0];
+    expect(
+      update([projectFile("draft-file"), projectFile("later-file")])
+    ).toEqual([projectFile("later-file")]);
+    mockLibraryItems = [];
+  });
+
+  test("Search mode opens no `@` menu and sends no hidden Library file", async () => {
+    mockLibraryItems = [libraryChild("folder", "d-1", "Plans")];
+    const onSubmit = jest.fn();
+    const { rerender } = render(<Composer onSubmit={onSubmit} />);
+    const user = setupUser();
+    const input = screen.getByRole("textbox");
+    await user.type(input, "@plans");
+    fireEvent.mouseDown(await screen.findByTestId("library-picker-row-d-1"));
+    await screen.findByText("Plans");
+
+    mockSearchResults = true;
+    rerender(<Composer onSubmit={onSubmit} />);
+    await user.type(input, "q @plans");
+    expect(screen.queryByTestId("library-picker-row-d-1")).toBeNull();
+    await user.type(input, "{Enter}");
+
+    expect(onSubmit).toHaveBeenCalledWith({
+      message: "q @plans",
+      mentions: [],
+    });
+    mockLibraryItems = [];
+  });
+
+  test("a pointer over a row highlights that row", async () => {
+    mockLibraryItems = [
+      libraryChild("file", "f-1", "Plan a.md"),
+      libraryChild("file", "f-2", "Plan b.md"),
+    ];
+    const scrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = jest.fn();
+    render(<Composer />);
+    await setupUser().type(screen.getByRole("textbox"), "@plan");
+    const second = await screen.findByTestId("library-picker-row-f-2");
+    fireEvent.mouseOver(second);
+    fireEvent.keyDown(document, { key: "Enter" });
+    expect(await screen.findByRole("button", { name: "Remove" })).toBeVisible();
+    expect(screen.getByText("Plan b.md")).toBeInTheDocument();
+    expect(screen.queryByText("Plan a.md")).toBeNull();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    mockLibraryItems = [];
   });
 
   test("the arrow keys reach Manage skills, and Enter opens the Skills tab", async () => {

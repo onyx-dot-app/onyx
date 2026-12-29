@@ -330,7 +330,8 @@ const HumanMessage = React.memo(function HumanMessage({
     onMessageSelection?.(sibling);
   };
 
-  const hasText = Boolean(content.trim()) || !files?.length;
+  const hasText =
+    Boolean(content.trim()) || !(files?.length || libraryItems.length);
   const canSwitch =
     siblingIndex >= 0 &&
     !shared &&

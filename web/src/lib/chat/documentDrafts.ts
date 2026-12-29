@@ -19,6 +19,25 @@ import type { PublishedFilesPanel } from "@/lib/chat/filesPanel";
  * restart in each message, so a draft id holds the message too. */
 export const DocumentDraftMessageContext = createContext<number | null>(null);
 
+// The node under which this page first showed each response, by message ID
+const firstNodes = new Map<number, number>();
+
+/**
+ * The node ID that names a message's drafts: the one the message first showed
+ * under. A saved page gives a live message its database ID as its node, and
+ * the draft's tab must still settle.
+ */
+export function documentDraftNodeId(
+  nodeId: number,
+  messageId: number | undefined
+): number {
+  if (messageId === undefined) return nodeId;
+  const first = firstNodes.get(messageId);
+  if (first !== undefined) return first;
+  if (nodeId !== messageId) firstNodes.set(messageId, nodeId);
+  return nodeId;
+}
+
 export interface DocumentDraft {
   name: string;
   text: string;
@@ -148,7 +167,7 @@ export function useDocumentDraftInPanel(
   packets: PublishFilesToolPacket[],
   { written, end }: PublishCall,
   ended: boolean,
-  stopPacketSeen: boolean
+  saved: boolean
 ) {
   const messageNodeId = useContext(DocumentDraftMessageContext);
   const firstPlacement = packets[0]?.placement;
@@ -165,13 +184,17 @@ export function useDocumentDraftInPanel(
     const name = written.name.trim() || written.title.trim() || null;
     const fileId = written.file.trim() || null;
     if (name === null && fileId === null) return;
+    // The tab opens once: the name or file ID is whole when the text starts.
+    if (!written.content) return;
     setDocumentDraft(draftId, { name: name ?? "", text: written.content });
     if (draftShown.current !== null) return;
     const focus = !focusedTurns.has(turn);
     draftShown.current = showDraft({ id: draftId, name, fileId, focus });
     if (draftShown.current && focus) focusedTurns.add(turn);
   }, [ended, written, showDraft, draftId, turn]);
-  const savedFile = end?.files[0] ?? null;
+  // A document write saves one file; a publish can save more.
+  const savedFiles = end?.files;
+  const savedFile = savedFiles?.[0] ?? null;
   const savedShown = useRef(false);
   const openFile = panel?.openFile;
   const addFile = panel?.addFile;
@@ -186,7 +209,7 @@ export function useDocumentDraftInPanel(
     // a new version of a file that the panel cannot name show no draft: a
     // live turn then opens the saved file.
     if (
-      stopPacketSeen ||
+      saved ||
       savedShown.current ||
       savedFile === null ||
       !showDraft ||
@@ -196,16 +219,18 @@ export function useDocumentDraftInPanel(
     savedShown.current = true;
     if (focusedTurns.has(turn)) {
       addFile?.(savedFile);
-      return;
+    } else {
+      focusedTurns.add(turn);
+      openFile(savedFile);
     }
-    focusedTurns.add(turn);
-    openFile(savedFile);
+    for (const file of savedFiles?.slice(1) ?? []) addFile?.(file);
   }, [
     ended,
     savedFile,
+    savedFiles,
     settleDraft,
     draftId,
-    stopPacketSeen,
+    saved,
     showDraft,
     openFile,
     addFile,

@@ -380,13 +380,15 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     chatLoad: ChatLoad,
     updates: Partial<ChatSessionData>
   ) => {
-    cacheLoadedArtifactFiles(loaded);
+    const publishedFiles =
+      get().sessions.get(sessionId)?.loadedPublishedFiles ??
+      NO_LOADED_PUBLISHED_FILES;
+    cacheLoadedArtifactFiles(loaded, publishedFiles, chatLoad);
     get().updateSessionData(sessionId, {
       approvalsVersion: loaded.approvals_version,
       savedStateAt: Date.now(),
       loadedPublishedFiles: addLoadedPublishedFiles(
-        get().sessions.get(sessionId)?.loadedPublishedFiles ??
-          NO_LOADED_PUBLISHED_FILES,
+        publishedFiles,
         loaded,
         chatLoad
       ),

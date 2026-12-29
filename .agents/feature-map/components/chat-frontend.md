@@ -1115,13 +1115,15 @@ below (`lib/library/paths.ts:libraryOpensVersion`). Else it routes by the
 metadata route's `access`: the `owner` goes with `artifactId` and
 `artifactVersion` to the owning chat, a `chat_reader` (a public share) to
 the chat's shared view (`/app?sharedChatId={id}`), and `file_only` (a
-Library file's owner who cannot read the owning chat) shows the file alone
+reader who cannot read the owning chat: the Library file's owner, or a
+reader of another chat that made the version) shows the file alone
 with `PublishedFilePreview` and `DownloadButton`, with no chat. A response
 that arrives after the user left the link's URL sends the user nowhere.
 `lib/chat/hooks.ts:useOpenArtifactFromUrl` (on the chat page and the shared
 view) opens the version once the chat has loaded, pinned when the URL names
 a version, then drops the parameters. On the new-chat page
-(`linkToNewSession(prompt, artifactId)`) it opens the file in that page's own
+(`linkToNewSession(prompt, artifactId)`) it attaches the user's Library file to the composer, whose send
+waits while the file loads, and opens the file in that page's own
 panel (`useChatSessionStore`'s `newChatRightPanel`), whatever its chat is; the
 first send hands that panel to the new chat (`takeNewChatRightPanel`). The
 panel closes when the user leaves the new-chat page, also when a `KeptPage`
@@ -1237,14 +1239,17 @@ logic lived in the publish card, a deck turn's file never opened.
 `lib/chat/documentDrafts.ts:readPublishCall` reads only the packets that are new since the
 last read, and `lib/chat/documentDrafts.ts:useDocumentDraftInPanel` keeps the text in
 `lib/chat/documentDrafts.ts` (a store outside the chat store, read with
-`lib/chat/hooks.ts:useDocumentDraft`) and opens the tab once through
-`PublishedFilesPanel.showDraft` (`openDraft`); a publish opens its saved file when it
-ends. Only a live call does, not a saved chat or a replay. Only the turn's first file
-(by chat and message node) opens the panel and takes focus; later files add their
+`lib/chat/hooks.ts:useDocumentDraft`) and opens the tab once, when the
+text starts and the name is whole, through
+`PublishedFilesPanel.showDraft` (`openDraft`); a publish opens its first saved file when it
+ends and adds a tab for each other one. Only a live turn does, also when its last call
+and the turn end in one render, not a saved chat or a replay. Only the turn's first file
+(by chat and by the message's first node, `documentDraftNodeId`) opens the panel and takes focus; later files add their
 tabs with `background` (`showDraft` with `focus: false`, or `addFile`), so the panel
 does not jump and a panel the user closed stays closed. When the call ends,
-`settleDraft` puts the saved file's tab in the draft's place (or drops the draft when
-that file's tab is open); a call that saved no file (no new version, a failure or a
+`settleDraft` puts the saved file's tab in the draft's place. When that file's tab is
+open, the draft goes, and the tab shows the saved version if the draft was on view. A
+file that settles out of view stays marked as new. A call that saved no file (no new version, a failure or a
 Stop) closes the draft's tab. The text goes only when the call ends: a message that
 unmounts leaves it, and one that mounts again continues it and settles a call that
 ended meanwhile. Draft tabs are

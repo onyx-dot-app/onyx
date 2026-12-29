@@ -583,16 +583,22 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const onNewSession = appPosition.isNewSession();
   useNewChatRightPanelReset(onNewSession);
   const newSessionFromLink = onNewSession && storeSessionId === null;
-  const { mention: linkedLibraryFile, openFile: openLinkedFile } =
-    useNewSessionLibraryFile(
-      onNewSession,
-      newSessionFromLink,
-      CHAT_FILES_PANEL.openFile
-    );
+  const {
+    mention: linkedLibraryFile,
+    linkDone: linkedFileDone,
+    openFile: openLinkedFile,
+    onFailed: onLinkedFileFailed,
+  } = useNewSessionLibraryFile(
+    onNewSession,
+    newSessionFromLink,
+    CHAT_FILES_PANEL.openFile
+  );
   // A chat left for the new-chat page is still current for a moment.
-  useOpenArtifactFromUrl(onNewSession ? null : loadedChatId, openLinkedFile, {
-    newSession: newSessionFromLink,
-  });
+  const linkedFileLoading = useOpenArtifactFromUrl(
+    onNewSession ? null : loadedChatId,
+    openLinkedFile,
+    { newSession: newSessionFromLink, onFailed: onLinkedFileFailed }
+  );
   const filesPanel = useMemo(
     () => ({ ...CHAT_FILES_PANEL, chatId: storeSessionId }),
     [storeSessionId]
@@ -720,16 +726,18 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       handedOffChatPrompt(searchParams?.get(SEARCH_PARAM_NAMES.PROMPT_HANDOFF));
     // A Library file alone (Ask Onyx) attaches it under an empty prompt.
     // The link holds the composer while the file loads, so text typed then
-    // is not taken for a draft that gives way to the link.
-    const fileLoading =
+    // is not taken for a draft that gives way to the link, and after the file
+    // failed to load, so that text stays.
+    const fileLink =
       newSessionFromLink &&
-      Boolean(searchParams?.get(SEARCH_PARAM_NAMES.ARTIFACT_ID));
-    if (!prompt && !linkedLibraryFile && !fileLoading) return null;
+      (linkedFileDone ||
+        Boolean(searchParams?.get(SEARCH_PARAM_NAMES.ARTIFACT_ID)));
+    if (!prompt && !linkedLibraryFile && !fileLink) return null;
     return {
       message: prompt ?? "",
       mentions: linkedLibraryFile ? [linkedLibraryFile] : [],
     };
-  }, [searchParams, linkedLibraryFile, newSessionFromLink]);
+  }, [searchParams, linkedLibraryFile, newSessionFromLink, linkedFileDone]);
 
   // A link that fills the composer (a request such as a memory edit, or a
   // skill) asks the assistant, so it opens in chat mode, also over search
@@ -1330,6 +1338,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                             isMultiModelActive={multiModel.isMultiModelActive}
                             llmManager={llmManager}
                             initialContent={linkContent}
+                            initialContentLoading={
+                              newSessionFromLink && linkedFileLoading
+                            }
                             stopGenerating={stopGenerating}
                             onSubmit={handleAppInputBarSubmit}
                             chatState={currentChatState}

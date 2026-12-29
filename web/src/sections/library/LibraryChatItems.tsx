@@ -60,9 +60,11 @@ function useArtifactOf(
   file: Pick<PublishedFile, "artifact_id">
 ): ChatArtifactFile | undefined {
   const id = file.artifact_id;
-  return useChatArtifact(id && isUuid(id) ? id : null, null, {
+  // SWR keeps the last data after a failed read, such as of a deleted file.
+  const { data, error } = useChatArtifact(id && isUuid(id) ? id : null, null, {
     cachedFirst: true,
-  }).data;
+  });
+  return error ? undefined : data;
 }
 
 /**
@@ -241,7 +243,8 @@ export function LibraryFileCard({
   // The location is escaped text, and the path's code span is an LTR
   // isolate: neither can reorder the type and size.
   const place = location ? escapeMarkdown(location) : fallbackPlace;
-  const bytes = library?.size ?? size;
+  // The size is of the file that the card opens and downloads.
+  const bytes = size ?? library?.size;
 
   return (
     <Card padding={0}>
@@ -249,7 +252,6 @@ export function LibraryFileCard({
         border
         icon={getFileIcon(name)}
         title={library ? name : title}
-        // A Library file shows its current version's size, as its name.
         description={markdown(
           [place, fileTypeLabel(name), bytes != null ? formatBytes(bytes) : ""]
             .filter(Boolean)

@@ -158,9 +158,15 @@ interface DocumentDraftPreviewProps {
  * A document that the model writes, while its text streams: the preview of
  * a stored file of its name, from the text so far.
  */
-export function DocumentDraftPreview({ id, name }: DocumentDraftPreviewProps) {
+export function DocumentDraftPreview({
+  id,
+  name: tabName,
+}: DocumentDraftPreviewProps) {
   const t = useTranslations("chat.publishedFiles");
-  const text = useDocumentDraft(id)?.text ?? "";
+  const draft = useDocumentDraft(id);
+  const text = draft?.text ?? "";
+  // The name can still stream after the tab opened.
+  const name = draft?.name || tabName;
   const preview = useMemo(
     () => ({
       data: textFilePreview(name, text),

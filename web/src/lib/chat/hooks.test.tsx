@@ -1133,6 +1133,24 @@ describe("useOpenArtifactFromUrl", () => {
     await waitFor(() => expect(openFile).toHaveBeenCalledWith(FILE, false));
   });
 
+  test("a file that does not load reports the failure and stops loading", async () => {
+    jest
+      .spyOn(global, "fetch")
+      .mockImplementation(async () => new Response("{}", { status: 404 }));
+    mockSearchParams = new URLSearchParams({
+      [SEARCH_PARAM_NAMES.ARTIFACT_ID]: "5c1e2f3a-2b1f-4c7e-8d6a-9f1e2d3c4b5a",
+    });
+    const openFile = jest.fn();
+    const onFailed = jest.fn();
+    const { result } = renderHook(() =>
+      useOpenArtifactFromUrl(null, openFile, { newSession: true, onFailed })
+    );
+    expect(result.current).toBe(true);
+    await waitFor(() => expect(onFailed).toHaveBeenCalled());
+    expect(result.current).toBe(false);
+    expect(openFile).not.toHaveBeenCalled();
+  });
+
   test("a page that is not a new session waits for the file's chat", async () => {
     mockSearchParams = new URLSearchParams({
       [SEARCH_PARAM_NAMES.ARTIFACT_ID]: ARTIFACT_ID,

@@ -182,10 +182,10 @@ export async function reloadChatPublishedFiles(
     useChatSessionStore.getState().sessions.get(sessionId)?.messageTree
   );
   const page = await fetchSettledChatSession(sessionId);
-  cacheLoadedArtifactFiles(page);
   const store = useChatSessionStore.getState();
   const session = store.sessions.get(sessionId);
   if (!session) return;
+  cacheLoadedArtifactFiles(page, session.loadedPublishedFiles, chatLoad);
   store.updateSessionData(sessionId, {
     loadedPublishedFiles: addLoadedPublishedFiles(
       session.loadedPublishedFiles,

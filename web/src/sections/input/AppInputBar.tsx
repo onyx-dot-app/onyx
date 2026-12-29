@@ -156,6 +156,9 @@ export interface AppInputBarProps {
    * takes input and the menu offers each picked skill, unless the user typed
    * first. It never loads or saves the chat's draft. */
   initialContent?: ComposedMessage | null;
+  /** A file that the link attaches still loads: the composer takes input and
+   * holds the send, as while a file uploads. */
+  initialContentLoading?: boolean;
   stopGenerating: () => void;
   onSubmit: (submission: ComposerSubmission) => void;
   llmManager: LlmManager;
@@ -261,6 +264,7 @@ const keepFiles: React.Dispatch<React.SetStateAction<ProjectFile[]>> = () => {};
 
 const AppInputBar = React.memo(function AppInputBar({
   initialContent = null,
+  initialContentLoading = false,
   persistDraft = true,
   stopGenerating,
   onSubmit,
@@ -657,58 +661,79 @@ const AppInputBar = React.memo(function AppInputBar({
   // after the scope reset above, so a composer that stays mounted fills
   // for the new chat. Text the user typed while it waited stays, and the
   // link fills nothing. A draft that was there when the link came gives way
-  // with its files, as on a page load: a kept page still shows its draft.
+  // with its attachments, as on a page load: a kept page still shows its
+  // draft. What the user attached after the link came stays.
   // A Library file of the link can come after its text, when its request
   // ends: it joins the attachments and changes no text.
-  const seededContent = useRef<string | null>(null);
-  const textAtLink = useRef<{
+  const seededContent = useRef<{ scope: string; key: string } | null>(null);
+  const composerAtLink = useRef<{
+    scope: string;
     key: string;
     text: string;
+    fileIds: ReadonlySet<string>;
+    libraryKeys: ReadonlySet<string>;
     filled: boolean;
   } | null>(null);
   useEffect(() => {
     if (!initialContent) {
       seededContent.current = null;
-      textAtLink.current = null;
+      composerAtLink.current = null;
       return;
     }
-    const key = JSON.stringify([editorScope, initialContent]);
-    if (seededContent.current === key) return;
+    // The composer stays the same one when its user loads.
+    for (const link of [seededContent.current, composerAtLink.current])
+      if (link?.scope === scopeBeforeUser) link.scope = editorScope;
+    const key = JSON.stringify(initialContent);
+    const seeded = { scope: editorScope, key };
+    if (
+      seededContent.current?.scope === editorScope &&
+      seededContent.current.key === key
+    )
+      return;
     // The editor's own text: `message` can still hold the text the scope
     // reset above just cleared.
     const text = inputRef.current?.textContent?.trim() ?? "";
     const linkKey = JSON.stringify([
-      editorScope,
       initialContent.message,
       initialContent.mentions.filter((mention) => !isLibraryMention(mention)),
     ]);
-    if (textAtLink.current?.key !== linkKey)
-      textAtLink.current = { key: linkKey, text, filled: false };
+    if (
+      composerAtLink.current?.scope !== editorScope ||
+      composerAtLink.current.key !== linkKey
+    )
+      composerAtLink.current = {
+        scope: editorScope,
+        key: linkKey,
+        text,
+        fileIds: new Set(currentMessageFiles.map((file) => file.id)),
+        libraryKeys: new Set(libraryMentions.map(mentionKey)),
+        filled: false,
+      };
+    const atLink = composerAtLink.current;
     if (disabled) return;
     const attached = initialContent.mentions.filter(isLibraryMention);
-    if (
-      textAtLink.current.filled ||
-      (text && text !== textAtLink.current.text)
-    ) {
-      seededContent.current = key;
+    if (atLink.filled || (text && text !== atLink.text)) {
+      seededContent.current = seeded;
       attachLibraryMentions(attached);
       return;
     }
-    const replacesDraft = Boolean(text);
     const offered = initialContent.mentions.every(
       (mention) =>
         mention.type !== "skill" ||
         chatSkills.entries.skills.some((skill) => skill.name === mention.name)
     );
     if (!offered) return;
-    seededContent.current = key;
+    seededContent.current = seeded;
     // The user did not send the link's text, so a held send of files alone ends.
     setHeldSendKey(null);
-    textAtLink.current.filled = true;
+    atLink.filled = true;
+    if (atLink.fileIds.size > 0)
+      setCurrentMessageFiles((files) =>
+        files.filter((file) => !atLink.fileIds.has(file.id))
+      );
     // A Library file or folder the link attaches joins the attachments, as an
     // upload does.
-    if (replacesDraft) setCurrentMessageFiles([]);
-    attachLibraryMentions(attached, replacesDraft);
+    attachLibraryMentions(attached, atLink.libraryKeys);
     setMessage(
       initialContent.message,
       initialContent.mentions.filter((mention) => !isLibraryMention(mention))
@@ -717,7 +742,10 @@ const AppInputBar = React.memo(function AppInputBar({
     disabled,
     initialContent,
     editorScope,
+    scopeBeforeUser,
     chatSkills.entries,
+    currentMessageFiles,
+    libraryMentions,
     setMessage,
     setCurrentMessageFiles,
     attachLibraryMentions,
@@ -948,7 +976,8 @@ const AppInputBar = React.memo(function AppInputBar({
     }
     void userText.submit(submitted, {
       send: async (composed) => {
-        onSubmit(withLibraryMentions(composed));
+        // Search mode shows no attachments, so its message takes none.
+        onSubmit(isSearchMode ? composed : withLibraryMentions(composed));
         clearChatDraft();
         return true;
       },
@@ -1049,8 +1078,10 @@ const AppInputBar = React.memo(function AppInputBar({
 
   // A file isn't queryable until processing completes, so gate send on it.
   const hasPendingFiles = useMemo(
-    () => currentMessageFiles.some((file) => isFilePending(file.status)),
-    [currentMessageFiles]
+    () =>
+      initialContentLoading ||
+      currentMessageFiles.some((file) => isFilePending(file.status)),
+    [currentMessageFiles, initialContentLoading]
   );
 
   // The composer sends a normal message; tests read this as idle.
@@ -1128,19 +1159,20 @@ const AppInputBar = React.memo(function AppInputBar({
         }
       : toChatDraft((key && readDraft<StoredChatDraft>(key, "local")) || "");
     const offset = returned.message.length + 2;
-    const combined: ComposedMessage = newer.message.trim()
-      ? {
-          message: `${returned.message}\n\n${newer.message}`,
-          mentions: [
-            ...returned.mentions,
-            ...newer.mentions.map((mention) =>
-              mention.index === undefined
-                ? mention
-                : { ...mention, index: mention.index + offset }
-            ),
-          ],
-        }
-      : returned;
+    // With no newer text, the newer mentions are its attached Library items.
+    const combined: ComposedMessage = {
+      message: newer.message.trim()
+        ? `${returned.message}\n\n${newer.message}`
+        : returned.message,
+      mentions: [
+        ...returned.mentions,
+        ...newer.mentions.map((mention) =>
+          mention.index === undefined
+            ? mention
+            : { ...mention, index: mention.index + offset }
+        ),
+      ],
+    };
     const restoreKey = isOpen ? composerScope : key;
     if (restoreKey) {
       writeDraft(
@@ -1309,9 +1341,9 @@ const AppInputBar = React.memo(function AppInputBar({
     (event: React.SyntheticEvent<HTMLDivElement>) => {
       handleInput(event);
       mentionPicker.onInput(event);
-      libraryPicker.onInput(event);
+      if (!isSearchMode) libraryPicker.onInput(event);
     },
-    [handleInput, mentionPicker.onInput, libraryPicker.onInput]
+    [handleInput, isSearchMode, mentionPicker.onInput, libraryPicker.onInput]
   );
 
   const shouldCompactImages = useMemo(() => {
@@ -1765,7 +1797,11 @@ const AppInputBar = React.memo(function AppInputBar({
                     key={mentionKey(mention)}
                     attachment={mention}
                     onOpen={() => openLibraryAttachment(mention)}
-                    onRemove={() => detachLibraryMention(mention)}
+                    onRemove={() => {
+                      // The recalled message with an item less is a new draft.
+                      composerHistory.markEdited();
+                      detachLibraryMention(mention);
+                    }}
                   />
                 ))}
               </div>

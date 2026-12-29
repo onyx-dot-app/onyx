@@ -301,20 +301,23 @@ export function rightPanelReducer(
         return rightPanelReducer(state, { type: "closeTab", tabId: draftId });
       const settled: ChatFileTab = { file: action.file, pinned: false };
       const fileId = idOf(settled);
-      // A file tab open already keeps its place; the draft's tab goes
+      const active = state.activeId === draftId;
+      // A file tab open already keeps its place, and the draft's tab goes. It
+      // then shows the saved version when the draft was the tab on view, also
+      // if it was pinned to an older one.
       const tabs = openTab(fileId)
-        ? state.tabs.filter((tab) => idOf(tab) !== draftId)
+        ? state.tabs
+            .filter((tab) => idOf(tab) !== draftId)
+            .map((tab) => (active && idOf(tab) === fileId ? settled : tab))
         : state.tabs.map((tab) => (idOf(tab) === draftId ? settled : tab));
       const swap = (id: string) => (id === draftId ? fileId : id);
-      return markSeen(
-        {
-          ...state,
-          tabs,
-          activeId: swap(state.activeId),
-          history: [...new Set(state.history.map(swap))],
-        },
-        [action.file.file_id]
-      );
+      const next = {
+        ...state,
+        tabs,
+        activeId: swap(state.activeId),
+        history: [...new Set(state.history.map(swap))],
+      };
+      return open && active ? markSeen(next, [action.file.file_id]) : next;
     }
     case "closeTab": {
       if (openTab(action.tabId) === undefined) return state;

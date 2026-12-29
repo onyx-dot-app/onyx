@@ -20,7 +20,8 @@ import {
 import { integrationLogo } from "@/sections/integrations/integrationLogo";
 import { SvgFileText, SvgFolder, SvgSettings } from "@opal/icons";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
-import { highlightQueryWords } from "@/lib/highlight";
+import { highlightWords } from "@/lib/highlight";
+import { librarySearchTerms } from "@/lib/library/searchTerms";
 
 interface EntryPickerPopoverProps {
   open: boolean;
@@ -251,11 +252,12 @@ function buildMenuChildren({
       <SectionHeader key={`${group.key}-header`} label={group.label} />
     );
     for (const entry of group.entries) {
+      const rowIndex = idx;
       const rowProps = {
-        selected: idx === selectedIndex,
-        onHover: () => onHover(idx),
+        selected: rowIndex === selectedIndex,
+        onHover: () => onHover(rowIndex),
         onPick: () => onSelect(entry),
-        rowIndex: idx,
+        rowIndex,
       };
       children.push(
         entry.kind === "skill" ? (
@@ -272,7 +274,7 @@ function buildMenuChildren({
             key={pickerEntryKey(entry)}
             {...rowProps}
             icon={entry.item.kind === "folder" ? SvgFolder : SvgFileText}
-            title={highlightQueryWords(entry.item.name, query)}
+            title={highlightWords(entry.item.name, librarySearchTerms(query))}
             description={null}
             // The folder it is in, past the drive's root.
             source={

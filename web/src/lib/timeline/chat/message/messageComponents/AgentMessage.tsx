@@ -76,7 +76,10 @@ import {
   type ResponseItem,
 } from "@/lib/timeline/components/Response";
 import { useVoiceMode } from "@/providers/VoiceModeProvider";
-import { DocumentDraftMessageContext } from "@/lib/chat/documentDrafts";
+import {
+  DocumentDraftMessageContext,
+  documentDraftNodeId,
+} from "@/lib/chat/documentDrafts";
 import { TurnFilesInPanel } from "@/lib/timeline/chat/renderers/sandbox/TurnFilesInPanel";
 import { getTextContent } from "@/app/app/services/packetUtils";
 import { removeThinkingTokens } from "@/app/app/services/thinkingTokens";
@@ -714,7 +717,9 @@ const AgentMessage = React.memo(function AgentMessage({
   );
 
   return (
-    <DocumentDraftMessageContext.Provider value={nodeId}>
+    <DocumentDraftMessageContext.Provider
+      value={documentDraftNodeId(nodeId, messageId)}
+    >
       <TurnFilesInPanel
         groups={toolGroups}
         saved={stopPacketSeen || !!isReplay}

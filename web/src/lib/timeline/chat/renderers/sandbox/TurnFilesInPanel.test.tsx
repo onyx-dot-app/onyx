@@ -13,6 +13,7 @@ import {
 } from "@/lib/chat/filesPanel";
 import {
   DocumentDraftMessageContext,
+  documentDraftNodeId,
   getDocumentDraft,
 } from "@/lib/chat/documentDrafts";
 
@@ -309,4 +310,58 @@ test("a file that a program publishes shows", () => {
     },
   ]);
   expect(value.openFile).toHaveBeenCalledWith(OTHER);
+});
+
+test("a live turn that publishes and ends in one render still shows its file", () => {
+  const value = panel();
+  const { update } = renderCard(value, []);
+  update(SAVED_PACKETS, true);
+  expect(value.openFile).toHaveBeenCalledTimes(1);
+  expect(value.openFile).toHaveBeenCalledWith(SAVED);
+});
+
+test("each file of one publish gets a tab, and the first shows", () => {
+  const value = panel();
+  renderCard(value, [
+    {
+      placement,
+      obj: {
+        type: PacketType.PUBLISH_FILES_START,
+        files: [
+          { path: "duck.md", title: null },
+          { path: "goose.md", title: null },
+        ],
+        description: null,
+      },
+    },
+    {
+      placement,
+      obj: {
+        type: PacketType.PUBLISH_FILES_END,
+        files: [SAVED, OTHER],
+        error: null,
+      },
+    },
+  ]);
+  expect(value.openFile).toHaveBeenCalledTimes(1);
+  expect(value.openFile).toHaveBeenCalledWith(SAVED);
+  expect(value.addFile).toHaveBeenCalledTimes(1);
+  expect(value.addFile).toHaveBeenCalledWith(OTHER);
+});
+
+test("a document's tab opens once its name is whole", () => {
+  const value = panel();
+  const { update } = renderCard(value, [delta({ name: "du" })]);
+  expect(value.showDraft).not.toHaveBeenCalled();
+  update([delta({ name: "du" }), delta({ name: "ck.md", content: "# Du" })]);
+  expect(value.showDraft).toHaveBeenCalledWith(
+    expect.objectContaining({ name: "duck.md" })
+  );
+});
+
+test("a message keeps its draft node when a saved page gives it its database ID", () => {
+  expect(documentDraftNodeId(-5, undefined)).toBe(-5);
+  expect(documentDraftNodeId(-5, 9001)).toBe(-5);
+  expect(documentDraftNodeId(9001, 9001)).toBe(-5);
+  expect(documentDraftNodeId(9002, 9002)).toBe(9002);
 });

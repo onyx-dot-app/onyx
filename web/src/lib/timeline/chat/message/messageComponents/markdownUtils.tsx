@@ -41,7 +41,7 @@ import {
 } from "@/app/app/components/files/images/gallery";
 import { extractChatImageFileId } from "@/app/app/components/files/images/utils";
 import { answerVmFileUrl } from "@/lib/chat/answerVmFile";
-import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
+import { useVmFileChatId } from "@/lib/chat/hooks";
 import { useTranslations } from "next-intl";
 import { createCitationResolver } from "@/lib/timeline/chat/message/tableCopyUtils";
 import {
@@ -77,12 +77,10 @@ function MarkdownImageContent({
   title,
 }: MarkdownImageProps) {
   // An image of the chat's VM, such as `chart.png`, loads from the VM.
-  const currentSessionId = useChatSessionStore(
-    (state) => state.currentSessionId
-  );
+  const vmChatId = useVmFileChatId();
   const src =
     typeof markdownSrc === "string"
-      ? (answerVmFileUrl(markdownSrc, currentSessionId) ?? markdownSrc)
+      ? (answerVmFileUrl(markdownSrc, vmChatId) ?? markdownSrc)
       : markdownSrc;
   const linked = useContext(LinkedMarkdownImage);
   const t = useTranslations("chat.messages");

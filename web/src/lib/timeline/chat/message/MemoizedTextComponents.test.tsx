@@ -6,6 +6,7 @@ import { MemoizedAnchor } from "@/lib/timeline/chat/message/MemoizedTextComponen
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import type { ChatArtifactFile } from "@/lib/chat/publishedFiles";
 import { CHAT_FILES_PANEL } from "@/sections/chat/ChatRightPanel";
+import { SharedChatContext } from "@/lib/chat/sharedChat";
 import { PublishedFilesPanelContext } from "@/lib/chat/filesPanel";
 import { OnyxDocument } from "@/lib/search/types";
 import { ValidSources } from "@/lib/connectors/types/source";
@@ -233,7 +234,7 @@ describe("artifact link", () => {
     expect(fileTabs("a")).toEqual([{ file: ARTIFACT_V1, pinned: true }]);
   });
 
-  test.each(["outputs/report.md", "report.md"])(
+  test.each(["outputs/report.md", "report.md", "report.pdf#page=2"])(
     "a VM file that the answer linked as %s opens from the VM in a new tab",
     (href) => {
       render(
@@ -250,6 +251,21 @@ describe("artifact link", () => {
         vmFileUrl({ chatSessionId: "a", path: href })
       );
       expect(link.getAttribute("target")).toBe("_blank");
+    }
+  );
+
+  test.each(["outputs/report.md", "report.md"])(
+    "a shared chat's answer links no VM file of the reader's own chat (%s)",
+    (href) => {
+      render(
+        <SharedChatContext.Provider value>
+          <MemoizedAnchor href={href} updatePresentingDocument={jest.fn()}>
+            the report
+          </MemoizedAnchor>
+        </SharedChatContext.Provider>
+      );
+      expect(screen.getByText("the report")).toBeInTheDocument();
+      expect(screen.queryByRole("link")).toBeNull();
     }
   );
 

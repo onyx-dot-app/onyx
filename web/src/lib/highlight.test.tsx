@@ -1,7 +1,7 @@
 import { render } from "@tests/setup/test-utils";
 import {
   highlightQueryWordNodes,
-  highlightQueryWords,
+  highlightWords,
   matchQueryWords,
 } from "@/lib/highlight";
 
@@ -23,16 +23,20 @@ describe("matchQueryWords", () => {
   });
 });
 
-describe("highlightQueryWords", () => {
+describe("highlightWords", () => {
   it("bolds each word as escaped markdown", () => {
-    expect(highlightQueryWords("Q*3 plan", "plan")).toEqual({
+    expect(highlightWords("Q*3 plan", ["plan"])).toEqual({
       __brand: "RichStr",
       raw: "Q&#42;3 **plan**",
     });
   });
 
   it("returns the text unchanged without a match", () => {
-    expect(highlightQueryWords("Notes", "zzz")).toBe("Notes");
+    expect(highlightWords("Notes", ["zzz"])).toBe("Notes");
+  });
+
+  it("leaves a word of punctuation plain", () => {
+    expect(highlightWords("C++Guide.md", ["++"])).toBe("C++Guide.md");
   });
 });
 

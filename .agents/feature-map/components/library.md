@@ -1,6 +1,6 @@
 # Library
 
-> Each user's My files drive: folders and files (the chat files that the user saves to the Library and the files the user uploads), with versions and a Searchable switch, reachable only by the owner and the owner's chats and agents. This component owns the folder tree, the owner check, the delete of items, and the `/library` API and pages; the file rows, blobs and their search documents belong to [[file-store-and-user-files]].
+> Each user's My files drive: folders and files (the chat files that the user saves to the Library and the files the user uploads), with versions and a Searchable switch, reachable only by the owner and the owner's chats and agents; a reader of a chat can also read the versions that the chat made. This component owns the folder tree, the owner check, the delete of items, and the `/library` API and pages; the file rows, blobs and their search documents belong to [[file-store-and-user-files]].
 
 **Verified against:** `9508dd0b0c` (2026-12-03)
 **Edition:** CE.
@@ -145,7 +145,8 @@
   with a radio (Opal Table single-select); its toast has Open folder and
   Undo, and Undo moves the item back to the source folder (`MoveDialog`).
 - **Searchable** (on by default) on a file or folder decides whether search
-  and chat find the file. Each view gives the effective value: `searchable`
+  and chat find the file's content. When it is off, `library_search` can
+  still give the owner's file by its name. Each view gives the effective value: `searchable`
   is off when the item's own flag or a folder above it is off
   (`hidden_from_search`, `folder_hidden_from_search` in list rows). The
   file and folder views and each list row name the nearest such folder in
@@ -158,7 +159,10 @@
   folder's name, and the Details tab (`LibraryFileDrawer`) names the folder.
 - **Another user** who opens a link gets "Not found", the same answer as
   for an item that does not exist ([[#denial-shape]]). Admins get no
-  access. There is no sharing.
+  access. There is no sharing. This is the rule of the `/library` routes. An
+  artifact link also opens for a signed-in user who does not own the file,
+  when they can read the chat that made that version
+  (`db/library_versions.py:can_read_library_version`).
 - **An admin who deletes a user** deletes the user's drives.
 
 ---

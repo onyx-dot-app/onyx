@@ -185,6 +185,18 @@ describe("useNewSessionLibraryFile", () => {
     expect(result.current.mention).toBeNull();
   });
 
+  it("keeps the composer the link's when its file fails to load", () => {
+    const { result } = renderHook(() =>
+      useNewSessionLibraryFile(true, true, jest.fn())
+    );
+    expect(result.current.linkDone).toBe(false);
+
+    act(() => result.current.onFailed());
+
+    expect(result.current.linkDone).toBe(true);
+    expect(result.current.mention).toBeNull();
+  });
+
   it("drops the mention when the page leaves the new session", () => {
     const { result, rerender } = renderHook(
       ({ onNewSession }) =>
@@ -220,6 +232,7 @@ describe("filterLibraryPickerEntries", () => {
       "plan 2026.md",
     ]);
     expect(names("what's new", "new hires.md")).toEqual(["new hires.md"]);
+    expect(names("a\u0300 plan", "plan.md")).toEqual(["plan.md"]);
   });
 
   test("keeps the stopwords of a query that has only stopwords", () => {

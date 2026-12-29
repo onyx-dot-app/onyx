@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useMemo } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import type { PublishFilesToolPacket } from "@/app/app/services/streamingModels";
 import {
   readPublishCall,
@@ -41,14 +41,16 @@ const NO_OP = () => {};
 
 function PublishCallInPanel({
   packets,
+  ended,
   saved,
 }: {
   packets: PublishFilesToolPacket[];
+  ended: boolean;
   saved: boolean;
 }) {
   const panel = useContext(PublishedFilesPanelContext);
   const call = useMemo(() => readPublishCall(packets), [packets]);
-  const { isComplete } = useSandboxCallStatus(packets, call.end, saved, NO_OP);
+  const { isComplete } = useSandboxCallStatus(packets, call.end, ended, NO_OP);
   useDocumentDraftInPanel(panel, packets, call, isComplete, saved);
   return null;
 }
@@ -67,7 +69,16 @@ export function TurnFilesInPanel({
   saved: boolean;
 }) {
   const calls = useMemo(() => publishCalls(groups), [groups]);
+  // Follows `saved` a render later, so the last file of a live turn still
+  // comes to the panel when its call and the turn end in one render.
+  const [settled, setSettled] = useState(saved);
+  useEffect(() => setSettled(saved), [saved]);
   return calls.map((call) => (
-    <PublishCallInPanel key={call.key} packets={call.packets} saved={saved} />
+    <PublishCallInPanel
+      key={call.key}
+      packets={call.packets}
+      ended={saved}
+      saved={settled}
+    />
   ));
 }
