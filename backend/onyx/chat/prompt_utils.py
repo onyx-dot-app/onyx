@@ -25,6 +25,7 @@ from onyx.chat.prompt_formatting import (
     prompt_metadata,
 )
 from onyx.chat.tool_results import tool_result_parts
+from onyx.configs import app_configs
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import SearchDocsResponse
 from onyx.db.enums import SUPPORTED_LANGUAGE_ENGLISH_NAMES, SupportedLanguage
@@ -64,6 +65,7 @@ from onyx.prompts.prompt_utils import (
 )
 from onyx.prompts.sandbox_tools import (
     CODE_FILE_GUIDANCE,
+    CODE_FILE_LIBRARY_GUIDANCE,
     CODE_MODE_VM_GUIDANCE,
     ENVIRONMENT_SECTION,
     FILE_EDIT_GUIDANCE,
@@ -711,7 +713,8 @@ def build_system_prompt(
             workdir = session_workspace(UUID(int=0))
         # The estimate counts the document tools' section with or without
         # the sandbox tools.
-        write_name = f"`{LibraryWriteTool.NAME}`"
+        if app_configs.LIBRARY_ENABLED:
+            write_name = f"`{LibraryWriteTool.NAME}`"
     elif tools:
         tools = callable_tools(tools)
         if any(isinstance(tool, (SearchTool, WebSearchTool)) for tool in tools):
@@ -776,7 +779,9 @@ def build_system_prompt(
         leading.append(SHELL_FILE_WRITE_GUIDANCE + "\n")
         if publish_name is not None:
             leading.append(
-                CODE_FILE_GUIDANCE.format(shell=shell_name, publish=publish_name) + "\n"
+                CODE_FILE_GUIDANCE.format(shell=shell_name, publish=publish_name)
+                + (CODE_FILE_LIBRARY_GUIDANCE if app_configs.LIBRARY_ENABLED else "")
+                + "\n"
             )
     if code_mode_run_name is not None:
         leading.append(CODE_MODE_GUIDANCE.format(name=code_mode_run_name))
@@ -787,7 +792,9 @@ def build_system_prompt(
     if write_name is not None:
         leading.append(DOCUMENTS_GUIDANCE.format(write=write_name))
     if library_without_sandbox or (
-        all_guidance_family is not None and not all_guidance_sandbox
+        all_guidance_family is not None
+        and not all_guidance_sandbox
+        and app_configs.LIBRARY_ENABLED
     ):
         leading.append(
             LIBRARY_WITHOUT_TOOLS_GUIDANCE

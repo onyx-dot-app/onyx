@@ -16,6 +16,7 @@ from onyx.background.celery.celery_redis import (
     celery_get_queue_length,
 )
 from onyx.cache.factory import get_cache_backend
+from onyx.configs import app_configs
 from onyx.configs.constants import (
     CELERY_GENERIC_BEAT_LOCK_TIMEOUT,
     CELERY_USER_FILE_PROCESSING_LOCK_TIMEOUT,
@@ -56,8 +57,10 @@ OLD_DOCUMENT_REMOVAL_BATCH_SIZE = 500
 
 
 def move_chat_files_batch_to_library(tenant_id: str) -> None:
-    """Move one batch of chat files into the Library. A failure only logs:
-    the next tick tries again."""
+    """While the Library is on, move one batch of chat files into it. A
+    failure only logs: the next tick tries again."""
+    if not app_configs.LIBRARY_ENABLED:
+        return
     try:
         with get_session_with_current_tenant() as db_session:
             moved = move_chat_files_to_library(db_session, LIBRARY_MOVE_BATCH_SIZE)

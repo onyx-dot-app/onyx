@@ -5,6 +5,8 @@ from collections.abc import Generator
 
 import pytest
 
+from onyx.configs import app_configs
+
 
 @pytest.fixture(autouse=True)
 def _capture_audit_logger(
@@ -20,3 +22,9 @@ def _capture_audit_logger(
         yield
     finally:
         audit_logger.removeHandler(caplog.handler)
+
+
+@pytest.fixture
+def library_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Turn the Library on (LIBRARY_ENABLED, off by default)."""
+    monkeypatch.setattr(app_configs, "LIBRARY_ENABLED", True)

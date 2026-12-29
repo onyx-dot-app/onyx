@@ -7,6 +7,7 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, Select, and_, any_, exists, false, or_, select
 from sqlalchemy.orm import InstrumentedAttribute, Session, aliased
 
+from onyx.configs import app_configs
 from onyx.db.chat_artifact_sql import artifact_in_my_files, chat_file_of, in_drive_of
 from onyx.db.library_roots import my_files_root_id
 from onyx.db.library_types import ItemKind, LibraryItemRef
@@ -22,7 +23,9 @@ def item_not_found(item: LibraryItemRef) -> OnyxError:
 
 
 def has_no_library_access(user: User) -> bool:
-    return user.is_anonymous or is_limited_user(user)
+    """With the Library off, nobody reaches a Library file: search, the
+    tools and the views skip them. Chat files stay reachable."""
+    return not app_configs.LIBRARY_ENABLED or user.is_anonymous or is_limited_user(user)
 
 
 def _select_owned(user: User, kind: ItemKind, ids: Collection[UUID]) -> Select:

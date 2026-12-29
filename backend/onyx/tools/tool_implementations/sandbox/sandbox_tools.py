@@ -23,6 +23,7 @@ from onyx.agents.tools import (
     ToolInvocation,
     ToolProgress,
 )
+from onyx.configs import app_configs
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.prompts.sandbox_tools import (
@@ -35,11 +36,13 @@ from onyx.prompts.sandbox_tools import (
     EXEC_COMMAND_DESCRIPTION,
     EXEC_WORKDIR_RULE,
     LIBRARY_CREATE_LIBRARY_FILE_DESCRIPTION,
+    LIBRARY_DESCRIPTION_PARTS,
     LIBRARY_EDIT_DESCRIPTION,
     LIBRARY_FIND_DESCRIPTION,
     LIBRARY_LIST_DESCRIPTION,
     LIBRARY_MANAGE_LIBRARY_DESCRIPTION,
     LIBRARY_NAMESPACE_DESCRIPTION,
+    LIBRARY_NAMESPACE_DESCRIPTION_WITHOUT_LIBRARY,
     LIBRARY_PREPARE_MATERIALIZE_DESCRIPTION,
     LIBRARY_READ_DESCRIPTION,
     LIBRARY_REPLACE_LIBRARY_FILE_DESCRIPTION,
@@ -74,6 +77,7 @@ from onyx.tools.interface import (
 )
 from onyx.tools.models import (
     CodeModeExposure,
+    CodeModeFunctionName,
     CodeModeResultKind,
     CodeModeResultSpec,
     CustomToolCallSummary,
@@ -118,6 +122,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     LibrarySearchArguments,
     LibrarySearchResult,
     LibraryWriteArguments,
+    ManageChatFilesArguments,
     ManageLibraryArguments,
     ManageResults,
     MaterializedItems,
@@ -143,6 +148,7 @@ from onyx.tools.tool_implementations.sandbox.patch import (
 from onyx.tools.tool_implementations.sandbox.shapes import (
     SHELL_SHAPES,
     ArtifactArguments,
+    ChatArtifactArguments,
     ShellShape,
 )
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
@@ -355,22 +361,29 @@ class SandboxTool(Tool):
         `call` gives. It holds nothing of one chat, so every chat's tool
         definitions are the same."""
         called_name = call.called_name
-        return cls.DESCRIPTION.format(
-            this=call.this,
-            shell=called_name(shell.name),
-            write_stdin=called_name(WriteStdinTool.NAME),
-            start_rule=EXEC_CD_RULE
+        names = {
+            "this": call.this,
+            "shell": called_name(shell.name),
+            "write_stdin": called_name(WriteStdinTool.NAME),
+            "start_rule": EXEC_CD_RULE
             if shell.workdir_argument is None
             else EXEC_WORKDIR_RULE,
-            edit=called_name(EditTool.NAME),
-            create=called_name(LibraryCreateLibraryFileTool.NAME),
-            list=called_name(LibraryListTool.NAME),
-            materialize=called_name(LibraryPrepareMaterializeTool.NAME),
-            replace=called_name(LibraryReplaceLibraryFileTool.NAME),
-            library_edit=called_name(LibraryEditTool.NAME),
-            library_write=called_name(LibraryWriteTool.NAME),
-            manage=called_name(LibraryManageLibraryTool.NAME),
-        )
+            "edit": called_name(EditTool.NAME),
+            "create": called_name(LibraryCreateLibraryFileTool.NAME),
+            "list": called_name(LibraryListTool.NAME),
+            "materialize": called_name(LibraryPrepareMaterializeTool.NAME),
+            "replace": called_name(LibraryReplaceLibraryFileTool.NAME),
+            "library_edit": called_name(LibraryEditTool.NAME),
+            "library_write": called_name(LibraryWriteTool.NAME),
+            "manage": called_name(LibraryManageLibraryTool.NAME),
+        }
+        parts = {
+            key: (with_library if app_configs.LIBRARY_ENABLED else without).format(
+                **names
+            )
+            for key, (with_library, without) in LIBRARY_DESCRIPTION_PARTS.items()
+        }
+        return cls.DESCRIPTION.format(**names, **parts)
 
     code_mode_exposure = CodeModeExposure.IMMEDIATE
 
@@ -877,6 +890,9 @@ class _LibraryTool(SandboxTool):
     code_mode_namespace_description = LIBRARY_NAMESPACE_DESCRIPTION
     code_mode_exposure = CodeModeExposure.DEFERRED
     RESULT: type[BaseModel]
+    # The arguments that the definition shows with the Library off, when they
+    # are not `arguments`, which parses each call.
+    ARGUMENTS_WITHOUT_LIBRARY: type[BaseModel] | None = None
 
     @property
     def code_mode_result(self) -> CodeModeResultSpec:
@@ -884,9 +900,21 @@ class _LibraryTool(SandboxTool):
             kind=CodeModeResultKind.JSON_OBJECT, model=self.RESULT
         )
 
+    @property
+    def code_mode_function_name(self) -> CodeModeFunctionName:
+        named = super().code_mode_function_name
+        if app_configs.LIBRARY_ENABLED:
+            return named
+        return named.model_copy(
+            update={
+                "namespace_description": LIBRARY_NAMESPACE_DESCRIPTION_WITHOUT_LIBRARY
+            }
+        )
+
     def tool_definition(self) -> ToolDefinition:
+        shown = None if app_configs.LIBRARY_ENABLED else self.ARGUMENTS_WITHOUT_LIBRARY
         return tool_definition_from_arguments(
-            self.name, self.description, self.arguments
+            self.name, self.description, shown or self.arguments
         )
 
     def operation_request(self, arguments: dict[str, JsonValue]) -> LibraryRequest:
@@ -1034,6 +1062,7 @@ class LibraryManageLibraryTool(_LibraryTool, _FileTool):
     code_mode_function = "manage_library"
     DESCRIPTION = LIBRARY_MANAGE_LIBRARY_DESCRIPTION
     arguments = ManageLibraryArguments
+    ARGUMENTS_WITHOUT_LIBRARY = ManageChatFilesArguments
     RESULT = ManageResults
     display_name = "Manage Published Files"
     RUNS_AGAIN = False
@@ -1089,6 +1118,7 @@ class ArtifactTool(_LibraryTool, _FileTool):
     code_mode_function = "artifact"
     DESCRIPTION = ARTIFACT_DESCRIPTION
     arguments = ArtifactArguments
+    ARGUMENTS_WITHOUT_LIBRARY = ChatArtifactArguments
     # The generic card of list and read; publish has the publish card.
     display_name = "Published Files"
     RUNS_AGAIN = False
@@ -1107,7 +1137,10 @@ class ArtifactTool(_LibraryTool, _FileTool):
     @property
     def code_mode_result(self) -> CodeModeResultSpec:
         return CodeModeResultSpec(
-            kind=CodeModeResultKind.JSON_OBJECT, returns=ARTIFACT_RESULTS
+            kind=CodeModeResultKind.JSON_OBJECT,
+            returns=ARTIFACT_RESULTS
+            if app_configs.LIBRARY_ENABLED
+            else ARTIFACT_RESULTS.replace(", save_to_library and", " and"),
         )
 
 
@@ -1149,13 +1182,19 @@ class LoadSkillTool(SandboxTool):
         )
 
 
-# The Library tools that need no VM. Every owned turn gets them, with a VM or
-# without one, so the DIRECT ones stay for the whole chat.
+# The Library tools that need no VM. With the Library on, every owned turn
+# gets them, with a VM or without one, so the DIRECT ones stay for the whole
+# chat.
 DOCUMENT_TOOLS: tuple[type[SandboxTool], ...] = (
     LibraryListTool,
     LibraryReadTool,
     LibraryEditTool,
     LibraryWriteTool,
+)
+# The tools that only a deployment with the Library offers
+# (LIBRARY_ENABLED). The others reach the files of the chat.
+LIBRARY_ONLY_TOOLS: frozenset[type[SandboxTool]] = frozenset(
+    {LibraryEditTool, LibraryWriteTool, LibrarySearchTool}
 )
 
 
@@ -1169,7 +1208,10 @@ class SandboxToolset(NamedTuple):
 
     @property
     def turn_tools(self) -> tuple[type[SandboxTool], ...]:
-        return (*self.tools, *DOCUMENT_TOOLS)
+        tools = (*self.tools, *DOCUMENT_TOOLS)
+        if app_configs.LIBRARY_ENABLED:
+            return tools
+        return tuple(tool for tool in tools if tool not in LIBRARY_ONLY_TOOLS)
 
 
 SANDBOX_TOOLS: Mapping[ToolFamily, SandboxToolset] = {

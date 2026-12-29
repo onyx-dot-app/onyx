@@ -252,6 +252,16 @@ ARTIFACT_ACTION_ARGUMENTS: dict[ArtifactAction, frozenset[str]] = {
 _URL_ACTIONS = ("delete", "rename", "restore", "save_to_library")
 
 
+_ARTIFACT_URL_DESCRIPTION = (
+    "read: the url of a published file from an earlier result; "
+    "one that ends in /v<N> names that version. publish with file_path: "
+    "the file to add a version to, by the url of the version you last saw. "
+    "delete: the file to delete for good, with all its versions, by any of "
+    "its urls. rename: the file to rename. restore: the version to "
+    "restore, ending in /v<N>."
+)
+
+
 class ArtifactArguments(ToolArguments[LibraryRequest]):
     """The arguments of the artifact tool, in the shape of the Artifact tool
     that Claude models are trained on, where Onyx has the operation: an
@@ -297,12 +307,7 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
     )
     url: EchoedText | None = Field(
         default=None,
-        description="read: the url of a published file from an earlier result; "
-        "one that ends in /v<N> names that version. publish with file_path: "
-        "the file to add a version to, by the url of the version you last saw. "
-        "delete: the file to delete for good, with all its versions, by any of "
-        "its urls. rename: the file to rename. restore: the version to "
-        "restore, ending in /v<N>. save_to_library: the file to save.",
+        description=f"{_ARTIFACT_URL_DESCRIPTION} save_to_library: the file to save.",
     )
     name: EchoedText | None = Field(
         default=None,
@@ -653,3 +658,30 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
         if self.query is None:
             return LibraryReadArguments.model_validate({"read": items})
         return LibraryFindArguments.model_validate({"find": items})
+
+
+class ChatArtifactArguments(ArtifactArguments):
+    """What the artifact tool offers with the Library off: the arguments
+    without the save to the Library and the Library search. A call is parsed
+    with ArtifactArguments, so a call that still gives them gets the refusal."""
+
+    action: Literal["publish", "list", "read", "delete", "rename", "restore"] = Field(
+        default="publish",
+        description="publish (the default) gives files from the VM to the user "
+        "in this chat; list finds this chat's files; read shows their text, "
+        "finds text in them with query, or copies them into the VM with out_dir; "
+        "delete deletes a file for good, after the user approves; rename renames "
+        "a file; restore makes an older version the newest.",
+    )
+    url: EchoedText | None = Field(default=None, description=_ARTIFACT_URL_DESCRIPTION)
+    folder_id: SkipJsonSchema[UUID | None] = None
+    query: str | None = Field(
+        default=None,
+        description="read: text to find in the files' lines, in any case.",
+    )
+    limit: int | None = Field(
+        default=None,
+        description=f"list: the most files, from 1 to {ARTIFACTS_LIST_MAX_LIMIT}. "
+        f"read: the most lines, at most {READ_MAX_LINES}; with query, the most "
+        f"matches, at most {FIND_MAX_MATCHES}.",
+    )

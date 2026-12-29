@@ -152,7 +152,8 @@ artifact: `db/models.py:ChatArtifact` is one VM path in one root chat
 session, with the chat's owner (`user_id`, set from the chat when the
 artifact is created). An upload to the Library (`db/library_files.py:upload_file`)
 has no chat, no path and no `user_id`: the owner of its drive (`root_id`) is
-its owner. A new artifact goes in that owner's My files root,
+its owner. While `LIBRARY_ENABLED` is on, a new artifact goes in that owner's
+My files root (while it is off, it stays a chat file with no folder),
 with " (2)" on a name clash (a scheduled-task run's chat too),
 and `ChatArtifactVersion` numbers its files from 1 and holds each
 file's title and `version_reason` (a replace's, update's or restore's note).
@@ -217,7 +218,7 @@ the newest that the owning chat made. Otherwise 404. A file whose chat is
 deleted opens as `file_only` with no `chat_id`
 (`db/chat.py:get_chat_artifact_file`). Its `library` field is the Library
 file view (`db/library_views.py:owned_file_view`, current name included)
-for the owner, else null. The web opens an artifact link (`{WEB_DOMAIN}/app/artifacts/<artifact_id>/v<N>`)
+for the owner while `LIBRARY_ENABLED` is on, else null. The web opens an artifact link (`{WEB_DOMAIN}/app/artifacts/<artifact_id>/v<N>`)
 with it. A chat delete (soft, hard or the retention task) keeps a Library
 file: its row, blobs and search document stay. A hard chat delete deletes a
 published file that is not in a Library folder, and its

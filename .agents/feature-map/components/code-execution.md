@@ -72,7 +72,9 @@
   `library_create_library_file` the model gives files from the VM to the user
   as download cards; with `content` it gives text that it wrote in the same
   call, which the publish writes to the path in the VM first; owners and viewers of a shared chat can download them.
-  A publish and a new `library_write` document go to the top of My files.
+  While `LIBRARY_ENABLED` is on, a publish and a new `library_write` document
+  go to the top of My files; while it is off, a publish stays a chat file and
+  the tools reach only the files of this chat.
   A VM file that an answer only links stays scratch: the link reads it from
   the owner's VM (`GET /chat/sessions/{id}/vm-file`) and nothing stores it. A
   chat file from a publish with the Library off, or from before the Library,
@@ -93,8 +95,8 @@
   lines or pages of any version of them and finds lines in them, on the
   server, without the VM, and with `library_search` it finds them by
   content, name and title, with snippets. `library_list`, `library_read`
-  and `library_write` are tools of their own in every owned turn, with or
-  without a VM (`tools/tool_implementations/sandbox/sandbox_tools.py:DOCUMENT_TOOLS`): a model that saw only
+  and `library_write` are tools of their own in every owned turn while
+  `LIBRARY_ENABLED` is on, with or without a VM (`tools/tool_implementations/sandbox/sandbox_tools.py:DOCUMENT_TOOLS`): a model that saw only
   `library_write` by name called it to "read" an attached file and
   overwrote it. `library_create_library_file` (publish) is a tool of its
   own in code mode too: with publish only in programs, a model that had
@@ -355,7 +357,10 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         families also get LibraryListTool, LibraryReadTool,
                                         LibraryEditTool and LibraryWriteTool
                                         (DOCUMENT_TOOLS; SandboxToolset.turn_tools
-                                        gives tools + DOCUMENT_TOOLS). Every turn with sandbox
+                                        gives tools + DOCUMENT_TOOLS, without
+                                        LIBRARY_ONLY_TOOLS when LIBRARY_ENABLED is
+                                        off, [[library#library-enabled-gates-all]]).
+                                        With the Library on, every turn with sandbox
                                         tools co-edits: sandbox tools and
                                         ChatTurnSetup.library_coedit both need owned_turn
                                         (prepare_chat_turn). library_coedit also needs

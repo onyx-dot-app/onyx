@@ -24,6 +24,8 @@ from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     SandboxTool,
 )
 
+pytestmark = pytest.mark.usefixtures("library_enabled")
+
 
 def _setup(
     monkeypatch: pytest.MonkeyPatch,
