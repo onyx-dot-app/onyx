@@ -50,7 +50,6 @@ from onyx.connectors.exceptions import (
 )
 from onyx.connectors.jira.models import JiraIssueIdPage, JiraSampledIssue
 from onyx.connectors.jsm.config import JsmConnectorConfig
-from onyx.connectors.jsm.connector import build_jql_query
 from onyx.connectors.jsm.models import JsmServiceDeskPage
 from onyx.connectors.jsm.source_operations import (
     JsmApiError,
@@ -108,15 +107,30 @@ def _jql(config: JsmConnectorConfig) -> str:
     return (config.jql_query or "").strip()
 
 
-def _scope_jql(config: JsmConnectorConfig) -> str:
+def _scope_jql(gateway: JsmSourceOperations, config: JsmConnectorConfig) -> str:
     """The query of a full indexing run: the configured scope, from the epoch
-    to now."""
-    return build_jql_query(
-        project_key=_project_key(config) or None,
-        jql_query=_jql(config) or None,
-        start=0,
-        end=time.time(),
-    )
+    to now. Mirrors the connector's resolution, so the sample probes the
+    scope indexing would search: JQL query, then project, then every
+    project behind a service desk the credential can see."""
+    end: int = int(time.time() * 1000)
+    time_jql: str = f"updated >= 0 AND updated <= {end}"
+    jql: str = _jql(config)
+    if jql:
+        return f"({jql}) AND {time_jql}"
+    project_key: str = _project_key(config)
+    if project_key:
+        return f'project = "{project_key}" AND {time_jql}'
+    # No scope field configured: the same project list the connector
+    # resolves from the service desks.
+    project_keys: list[str] = gateway.list_service_desk_project_keys(fast=True)
+    if not project_keys:
+        # No desk is visible, so the indexing scope is empty; the time
+        # filter alone is the best a sample can probe.
+        return time_jql
+    if len(project_keys) == 1:
+        return f'project = "{project_keys[0]}" AND {time_jql}'
+    quoted = ", ".join(f'"{k}"' for k in project_keys)
+    return f"project in ({quoted}) AND {time_jql}"
 
 
 def _is_cloud_site(config: JsmConnectorConfig) -> bool:
@@ -509,9 +523,10 @@ class _JqlQueryCheck(_JsmCheck):
 
     def run(self, context: CapabilityCheckContext) -> CheckOutput:
         config: JsmConnectorConfig = self.config(context)
+        gateway: JsmSourceOperations = _gateway(context)
         try:
             sample: JiraSampledIssue | None = _search_one_issue(
-                _gateway(context), _scope_jql(config)
+                gateway, _scope_jql(gateway, config)
             )
         except JsmApiError as e:
             _raise_for_api_error(
@@ -567,7 +582,9 @@ class _JsmRequestContentCheck(_JsmCheck):
         gateway: JsmSourceOperations = _gateway(context)
         try:
             sample: JiraSampledIssue | None = gateway.sample_issue(
-                jql=_scope_jql(config), max_results=_SAMPLE_ISSUE_IDS, fast=True
+                jql=_scope_jql(gateway, config),
+                max_results=_SAMPLE_ISSUE_IDS,
+                fast=True,
             )
         except JsmApiError as e:
             _raise_for_api_error(
@@ -615,8 +632,15 @@ class _JsmRequestContentCheck(_JsmCheck):
             comments = gateway.list_request_comments(
                 request_key=request_key, start=0, limit=1, fast=True
             )
-            attachments = gateway.list_request_attachments(
-                request_key=request_key, start=0, limit=1, fast=True
+            # The attachment probe runs only when indexing reads
+            # attachments: its endpoint can refuse a token that indexes
+            # requests without attachments.
+            attachments = (
+                gateway.list_request_attachments(
+                    request_key=request_key, start=0, limit=1, fast=True
+                )
+                if config.include_attachments
+                else None
             )
         except JsmApiError as e:
             _raise_for_api_error(
@@ -670,12 +694,14 @@ class _JsmRequestContentCheck(_JsmCheck):
                     )
                 )
             )
+        counts = counted(len(comments.comments), "comment", "comments")
+        if attachments is not None:
+            counts += ", " + counted(
+                len(attachments.attachments), "attachment", "attachments"
+            )
         return CheckOutput(
             summary=fit_summary("Read request ", request_key),
-            description=(
-                f"{counted(len(comments.comments), 'comment', 'comments')}, "
-                f"{counted(len(attachments.attachments), 'attachment', 'attachments')}"
-            ),
+            description=counts,
             advisories=advisories,
         )
 

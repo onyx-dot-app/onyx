@@ -1288,7 +1288,10 @@ export const connectorConfigs: Record<
           "connectors.jsm.fields.comment_email_blacklist.description",
         optional: true,
       },
-      buildIncludeAttachmentsOption(false),
+      buildIncludeAttachmentsOption(
+        false,
+        "connectors.jsm.fields.include_attachments.description"
+      ),
     ],
     advanced_values: [],
   },

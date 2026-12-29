@@ -321,11 +321,52 @@ def test_request_content_passes() -> None:
 
     assert result.status == CapabilityCheckStatus.PASSED
     assert result.summary == "Read request IT-1"
-    assert result.description == "1 comment, 0 attachments"
+    assert result.description == "1 comment"
     gateway.list_request_comments.assert_called_once_with(
         request_key="IT-1", start=0, limit=1, fast=True
     )
     gateway.list_request_types.assert_called_once_with(service_desk_id="1", fast=True)
+
+
+def test_request_content_probes_the_attachment_endpoint_only_when_enabled() -> None:
+    gateway: MagicMock = _gateway(is_cloud=True)
+    gateway.list_request_attachments.side_effect = _api_error(403)
+
+    result: CapabilityCheckResult = _run("jsm_request_content", gateway)
+
+    assert result.status == CapabilityCheckStatus.PASSED
+    gateway.list_request_attachments.assert_not_called()
+
+    gateway.list_request_attachments.reset_mock()
+    gateway.list_request_attachments.side_effect = None
+    result = _run("jsm_request_content", gateway, _config(include_attachments=True))
+
+    assert result.status == CapabilityCheckStatus.PASSED
+    assert result.description == "1 comment, 0 attachments"
+    gateway.list_request_attachments.assert_called_once_with(
+        request_key="IT-1", start=0, limit=1, fast=True
+    )
+
+
+@pytest.mark.parametrize(
+    ("keys", "expected"),
+    [
+        (["IT"], 'project = "IT" AND updated >= 0'),
+        (["IT", "DEV"], 'project in ("IT", "DEV") AND updated >= 0'),
+    ],
+    ids=["one-desk", "many-desks"],
+)
+def test_request_content_probes_the_desk_scope(keys: list[str], expected: str) -> None:
+    """An empty scope probes the projects the service desks resolve, the
+    same scope indexing searches -- not the whole site."""
+    gateway: MagicMock = _gateway(is_cloud=True)
+    gateway.list_service_desk_project_keys.return_value = keys
+
+    result: CapabilityCheckResult = _run("jsm_request_content", gateway)
+
+    assert result.status == CapabilityCheckStatus.PASSED
+    jql = gateway.sample_issue.call_args.kwargs["jql"]
+    assert jql.startswith(expected)
 
 
 def test_request_content_fails_without_an_issue_in_scope() -> None:

@@ -12,8 +12,8 @@ For every Jira Service Management request, this connector pulls:
 - Title
 - Description
 - [Common fields](#indexed-metadata)
-- Comments (public and internal, each marked)
-- Attachments (file names, links, and extracted text)
+- Comments (public and internal)
+- Attachments (file names, listed one line per file when **Include Attachments** is on)
 
 The connector can index only the content that its Jira account can access. An API token does not give its owner additional Jira permissions.
 
@@ -42,7 +42,7 @@ Create an API token from the connector account. Follow Atlassian's [API token in
 
 If you create a token with scopes, enable **Scoped API Token** when you configure the connector in Onyx.
 
-For indexing, grant the token the `read:jira-work` scope. Grant `read:jira-work` and `read:servicedesk-request` when you index with attachments or internal comments. Alternatively, grant the complete granular read scopes listed for these JSM APIs:
+For indexing, grant the token the `read:jira-work` and `read:servicedesk-request` scopes. Alternatively, grant the complete granular read scopes listed for these JSM APIs:
 
 - [Issue search and fetch](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/)
 - [Customer-facing service desk requests](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-servicedesk-requests/)
@@ -90,7 +90,7 @@ The token has the same access as its Jira account. Jira Data Center personal acc
 
     To exclude comments from specified accounts, add their email addresses to **Comment Email Blacklist**.
 
-    To index the attachments of requests, enable **Include Attachments**. It is off by default.
+    To index the attachment file names of requests, enable **Include Attachments**. It is off by default. JSM lists one line per attachment; the connector does not download the files or index their contents.
   </Step>
   <Step title="Create the connector">
     Select **Create Connector**. It is enabled when the required checks pass.

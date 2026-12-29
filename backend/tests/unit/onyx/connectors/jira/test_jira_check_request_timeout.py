@@ -1,7 +1,8 @@
 """The Jira checks' request timeout: checks call the gateway with
 ``fast=True``, whose client times out each request and does not retry, and a
-timeout gives the timed-out row. The default client that indexing uses keeps
-the SDK's defaults (no timeout, 3 retries)."""
+timeout gives the timed-out row. The default client that indexing uses holds
+a longer request timeout and 3 retries, so a request that never answers does
+not hold an indexing worker thread."""
 
 from collections.abc import Mapping
 from typing import Any
@@ -93,12 +94,13 @@ def test_the_fast_client_times_out_requests_and_does_not_retry() -> None:
     assert kwargs["max_retries"] == 0
 
 
-def test_the_indexing_client_keeps_the_sdk_defaults() -> None:
+def test_the_indexing_client_holds_a_request_timeout() -> None:
     with patch.object(jira_source_operations, "JIRA") as jira_class:
         _real_gateway().get_myself()
 
     kwargs: Mapping[str, Any] = jira_class.call_args.kwargs
-    assert kwargs["timeout"] is None
+    assert kwargs["timeout"] == jira_source_operations._INDEXING_TIMEOUT_SECONDS
+    assert kwargs["timeout"] is not None
     assert kwargs["max_retries"] == 3
 
 

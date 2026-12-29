@@ -3133,11 +3133,15 @@
             },
             "jql_query": {
               "label": "JQL-Abfrage",
-              "description": "Eine benutzerdefinierte JQL-Abfrage zum Filtern von Anfragen.\n\nWICHTIG: Nehmen Sie keine zeitbasierten Filter in die JQL-Abfrage auf, sonst widersprechen sie der Logik des Konnektors. Nehmen Sie auch keine ORDER BY–Klauseln auf.\n\nSiehe Atlassians [JQL–Dokumentation] für Details zur Syntax."
+              "description": "Eine benutzerdefinierte JQL-Abfrage zum Filtern von Anfragen.\n\nWICHTIG: Nehmen Sie keine zeitbasierten Filter in die JQL-Abfrage auf, sonst widersprechen sie der Logik des Konnektors. Nehmen Sie auch keine ORDER BY–Klauseln auf.\n\nSiehe Atlassians [JQL–Dokumentation](https://support.atlassian.com/jira-software-cloud/docs/advanced-search-reference-jql-fields/) für Details zur Syntax.",
+              "required": "Fügen Sie eine JQL-Abfrage hinzu."
             },
             "comment_email_blacklist": {
               "label": "E-Mail-Ausschlussliste für Kommentare",
               "description": "Nützlich, um bestimmte Bots zu ignorieren. Fügen Sie E-Mail-Adressen von Nutzern hinzu, deren Kommentare NICHT indexiert werden sollen."
+            },
+            "include_attachments": {
+              "description": "Indexiert die Dateinamen der Anfrageanhänge, eine Zeile pro Datei. Jira Service Management listet die Dateinamen auf; der Konnektor lädt die Dateien nicht herunter und indexiert nicht ihren Inhalt."
             }
           }
         },

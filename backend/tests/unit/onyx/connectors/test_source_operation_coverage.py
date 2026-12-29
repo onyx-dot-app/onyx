@@ -688,12 +688,14 @@ _CONNECTOR_CONFIGS: dict[DocumentSource, list[dict[str, Any]]] = {
     ],
     # The root page check reads a page only when a root page is set.
     DocumentSource.NOTION: [{"root_page_id": "17ab3186873d418fb899c3f6a43f68de"}],
-    # The project check reads a project only when one is set, and the JQL
-    # check only when a query is set.
+    # The project check reads a project only when one is set, the JQL check
+    # only when a query is set, and the attachment probe only when
+    # attachments are on.
     DocumentSource.JSM: [
         {},
         {"project_key": "IT"},
         {"jql_query": "project = IT"},
+        {"include_attachments": True},
     ],
     # The selected-scope checks read teams and projects only when some are set.
     DocumentSource.LINEAR: [{"team_keys": ["ENG"], "projects": ["Roadmap"]}],

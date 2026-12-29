@@ -2,7 +2,10 @@ from typing import Annotated, ClassVar
 
 from pydantic import field_validator
 
-from onyx.configs.app_configs import INDEX_BATCH_SIZE
+from onyx.configs.app_configs import (
+    INDEX_BATCH_SIZE,
+    JIRA_CONNECTOR_LABELS_TO_SKIP,
+)
 from onyx.connectors.atlassian_query import has_order_by
 from onyx.connectors.connector_config import (
     ConnectorConfig,
@@ -52,7 +55,7 @@ class JsmConnectorConfig(JsmCredentialBinding, ConnectorConfig):
     batch_size: Annotated[int, FieldPolicy(FieldClass.COSMETIC)] = INDEX_BATCH_SIZE
     labels_to_skip: Annotated[
         list[str], FieldPolicy(FieldClass.SCOPE, scope=ScopeExclude())
-    ] = []
+    ] = JIRA_CONNECTOR_LABELS_TO_SKIP
     jql_query: Annotated[
         str | None, FieldPolicy(FieldClass.SCOPE, scope=ScopeOpaque())
     ] = None
@@ -69,10 +72,15 @@ class JsmConnectorConfig(JsmCredentialBinding, ConnectorConfig):
         return value
 
 
+def _normalized_jql(jql: str | None) -> str | None:
+    return (jql or "").strip() or None
+
+
 def jsm_planning_rule(
     old: JsmConnectorConfig, new: JsmConnectorConfig
 ) -> ConnectorChangeOverride | None:
-    if old.jql_query and new.jql_query:
+    # A whitespace-only JQL is no JQL: the override must not fire on it.
+    if _normalized_jql(old.jql_query) and _normalized_jql(new.jql_query):
         return ConnectorChangeOverride(
             scope_directions={_PROJECT_KEY: ScopeDirection.NONE}
         )

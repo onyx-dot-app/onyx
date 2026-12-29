@@ -11,11 +11,13 @@ import requests
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.credentials_provider import OnyxStaticCredentialsProvider
 from onyx.connectors.jira.models import JiraIssueIdPage
+from onyx.connectors.jira.source_operations import JiraApiError, JiraTimeoutError
 from onyx.connectors.jsm.models import JsmAttachmentPage, JsmCommentPage
 from onyx.connectors.jsm.source_operations import (
     JsmApiError,
     JsmSourceOperations,
     JsmTimeoutError,
+    JsmUnencryptedSiteError,
 )
 
 _SITE = "https://jsm.example.com"
@@ -27,12 +29,16 @@ def _gateway(
     *,
     scoped_token: bool = False,
     credentials: dict[str, Any] | None = None,
+    base_url: str = _SITE,
 ) -> JsmSourceOperations:
     return JsmSourceOperations(
         credentials_provider=OnyxStaticCredentialsProvider(
             None, DocumentSource.JSM.value, credentials or _CLOUD_CREDENTIAL
         ),
-        connector_specific_config={"jsm_base_url": _SITE, "scoped_token": scoped_token},
+        connector_specific_config={
+            "jsm_base_url": base_url,
+            "scoped_token": scoped_token,
+        },
     )
 
 
@@ -393,3 +399,93 @@ def test_build_lock_stays_callable_after_the_first_build() -> None:
     second = gateway._build_lock()
 
     assert first is second
+
+
+# --- the HTTPS gate ----------------------------------------------------------
+
+
+def test_a_http_site_stops_before_the_request_is_sent() -> None:
+    """A non-HTTPS site would send the credential in the clear: the request
+    stops before it attaches the auth."""
+    gateway = _gateway(base_url="http://jsm.example.com")
+    session = _session()
+
+    with (
+        patch.object(gateway, "_session", return_value=session),
+        pytest.raises(JsmUnencryptedSiteError) as excinfo,
+    ):
+        gateway.list_service_desks()
+
+    assert "not HTTPS" in str(excinfo.value)
+    session.get.assert_not_called()
+
+
+def test_a_delegated_operation_refuses_a_http_site() -> None:
+    """The Jira-delegating operations check the site before the composed
+    gateway builds a client that carries the credential."""
+    gateway = _gateway(base_url="http://jsm.example.com")
+    fake = _fake_jira_gateway(is_cloud=True)
+    gateway._cached_jira = fake
+
+    with pytest.raises(JsmUnencryptedSiteError):
+        gateway.search_issue_ids(jql="project = IT")
+
+    fake.search_issue_ids.assert_not_called()
+
+
+# --- the delegated Jira errors --------------------------------------------------
+
+
+def test_a_delegated_jira_error_becomes_its_jsm_twin() -> None:
+    """The JSM connector catches JsmApiError, not JiraApiError: the
+    delegation keeps the status, method, URL, and body."""
+    gateway = _gateway()
+    fake = _fake_jira_gateway(is_cloud=True)
+    fake.search_issue_ids.side_effect = JiraApiError(
+        "boom",
+        status_code=403,
+        method="POST",
+        url="https://api.atlassian.com/ex/jira/cloud1/rest/api/3/search/jql",
+        body='{"errorMessages":["forbidden"]}',
+    )
+    gateway._cached_jira = fake
+
+    with pytest.raises(JsmApiError) as excinfo:
+        gateway.search_issue_ids(jql="project = IT")
+
+    error = excinfo.value
+    assert not isinstance(error, JiraApiError)
+    assert error.status_code == 403
+    assert error.method == "POST"
+    assert error.url == "https://api.atlassian.com/ex/jira/cloud1/rest/api/3/search/jql"
+    assert error.body == '{"errorMessages":["forbidden"]}'
+
+
+def test_a_delegated_jira_timeout_keeps_its_subtype() -> None:
+    gateway = _gateway()
+    fake = _fake_jira_gateway(is_cloud=True)
+    fake.bulk_fetch_issues.side_effect = JiraTimeoutError(
+        "slow", status_code=None, method="GET"
+    )
+    gateway._cached_jira = fake
+
+    with pytest.raises(JsmTimeoutError) as excinfo:
+        gateway.bulk_fetch_issues(issue_ids=["1"])
+
+    assert excinfo.value.status_code is None
+
+
+def test_sample_issue_carries_the_delegated_error_translation() -> None:
+    """sample_issue delegates through the other operations, so its errors
+    are already JSM types when it returns."""
+    gateway = _gateway()
+    fake = _fake_jira_gateway(is_cloud=True)
+    fake.search_issue_ids.side_effect = JiraApiError(
+        "boom", status_code=429, method="POST"
+    )
+    gateway._cached_jira = fake
+
+    with pytest.raises(JsmApiError) as excinfo:
+        gateway.sample_issue(jql="project = IT")
+
+    assert excinfo.value.status_code == 429

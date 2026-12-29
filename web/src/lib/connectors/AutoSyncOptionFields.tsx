@@ -19,7 +19,6 @@ export const autoSyncConfigBySource: Record<
   box: {},
   confluence: {},
   jira: {},
-  jsm: {},
   google_drive: {},
   gmail: {},
   github: {},

@@ -3133,11 +3133,15 @@
             },
             "jql_query": {
               "label": "JQL クエリ",
-              "description": "リクエストを絞り込むカスタム JQL クエリ。\n\n重要: コネクターのロジックと競合するため、JQL クエリに時間ベースのフィルターを含めないでください。また、ORDER BY 句も含めないでください。\n\n構文の詳細は Atlassian の [JQL ドキュメント] を参照してください。"
+              "description": "リクエストを絞り込むカスタム JQL クエリ。\n\n重要: コネクターのロジックと競合するため、JQL クエリに時間ベースのフィルターを含めないでください。また、ORDER BY 句も含めないでください。\n\n構文の詳細は Atlassian の [JQL ドキュメント](https://support.atlassian.com/jira-software-cloud/docs/advanced-search-reference-jql-fields/) を参照してください。",
+              "required": "JQL クエリを追加してください。"
             },
             "comment_email_blacklist": {
               "label": "コメントメールブラックリスト",
               "description": "特定のボットを無視する場合に便利です。コメントをインデックスしないユーザーのメールアドレスを追加してください。"
+            },
+            "include_attachments": {
+              "description": "リクエストの添付ファイルのファイル名をインデックスします (1 ファイルにつき 1 行)。Jira Service Management がファイル名を列挙しますが、コネクターはファイルをダウンロードしたり、その内容をインデックスしたりはしません。"
             }
           }
         },

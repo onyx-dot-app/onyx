@@ -67,7 +67,7 @@ def test_get_jql_query_with_project(jsm_connector: JSMConnector) -> None:
     [
         (["IT"], 'project = "IT"'),
         (["IT", "HR"], 'project in ("IT", "HR")'),
-        ([], 'project = "JSM_NO_DESKS"'),
+        ([], None),
     ],
     ids=["one-desk", "many-desks", "no-desks"],
 )
@@ -75,15 +75,21 @@ def test_get_jql_query_without_project_resolves_service_desks(
     jsm_connector: JSMConnector,
     mock_source_operations: MagicMock,
     keys: list[str],
-    expected: str,
+    expected: str | None,
 ) -> None:
     jsm_connector.jsm_project = None
     mock_source_operations.list_service_desk_project_keys.return_value = keys
 
     jql = jsm_connector._get_jql_query(0, 100)
 
-    assert jql.startswith(expected)
-    assert "updated >= 0" in jql
+    if expected is None:
+        # No desk is visible: the scope is empty, and JQL cannot express
+        # it as a project list.
+        assert jql is None
+    else:
+        assert jql is not None
+        assert jql.startswith(expected)
+        assert "updated >= 0" in jql
 
 
 def test_jql_query_overrides_the_project(jsm_connector: JSMConnector) -> None:
@@ -245,6 +251,43 @@ def test_load_retries_a_window_start_jira_rejects(
     assert f"updated >= {1_700_000_000 * 1000}" in first_jql
 
 
+def test_load_without_visible_desks_completes_empty(
+    jsm_connector: JSMConnector,
+    mock_source_operations: MagicMock,
+) -> None:
+    """No project key, no JQL, and no service desk visible: the checkpoint
+    completes without a search."""
+    jsm_connector.jsm_project = None
+    mock_source_operations.list_service_desk_project_keys.return_value = []
+
+    outputs = load_everything_from_checkpoint_connector(jsm_connector, 0, time.time())
+
+    items = [item for output in outputs for item in output.items]
+    assert items == []
+    checkpoint = outputs[-1].next_checkpoint
+    assert isinstance(checkpoint, JsmConnectorCheckpoint)
+    assert not checkpoint.has_more
+    assert checkpoint.ids_done
+    assert checkpoint.all_issue_ids == []
+    mock_source_operations.search_issue_ids.assert_not_called()
+    mock_source_operations.search_issues.assert_not_called()
+
+
+def test_slim_without_visible_desks_yields_no_batches(
+    jsm_connector: JSMConnector,
+    mock_source_operations: MagicMock,
+) -> None:
+    """The slim listing has the same empty scope and yields no batches."""
+    jsm_connector.jsm_project = None
+    mock_source_operations.list_service_desk_project_keys.return_value = []
+
+    batches = list(jsm_connector.retrieve_all_slim_docs(0, time.time()))
+
+    assert batches == []
+    mock_source_operations.search_issue_ids.assert_not_called()
+    mock_source_operations.search_issues.assert_not_called()
+
+
 # --- servicedeskapi content ----------------------------------------------------
 
 
@@ -326,13 +369,13 @@ def test_attachments_are_gated_on_include_attachments(
     )
 
 
-def test_servicedeskapi_failure_still_indexes_the_request(
+def test_servicedeskapi_failure_fails_one_request(
     jsm_connector: JSMConnector,
     mock_source_operations: MagicMock,
     create_mock_issue: RawIssueFactory,
 ) -> None:
-    """A refused comment listing degrades the document, it does not fail the
-    run."""
+    """A refused comment listing fails that request as a ConnectorFailure;
+    the document no longer indexes silently without its comments."""
     mock_source_operations.search_issues.return_value = [
         create_mock_issue(key="TEST-123")
     ]
@@ -343,9 +386,12 @@ def test_servicedeskapi_failure_still_indexes_the_request(
     outputs = load_everything_from_checkpoint_connector(jsm_connector, 0, time.time())
 
     items = [item for output in outputs for item in output.items]
-    assert len(items) == 1
-    assert isinstance(items[0], Document)
-    assert "Comment:" not in (items[0].sections[0].text or "")
+    (failure,) = [item for item in items if isinstance(item, ConnectorFailure)]
+    assert failure.failed_document is not None
+    assert failure.failed_document.document_id == (
+        f"{jsm_connector.jsm_base}/browse/TEST-123"
+    )
+    assert "Failed to process Jira issue" in failure.failure_message
 
 
 def test_issue_processing_error_fails_one_document(

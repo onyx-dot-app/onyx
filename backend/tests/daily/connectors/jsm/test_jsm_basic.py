@@ -23,11 +23,12 @@ _PROJECT = "AS"
 def _make_connector(
     test_secrets: dict[TestSecret, str],
     scoped_token: bool = False,
+    project_key: str | None = _PROJECT,
     **kwargs: Any,
 ) -> JSMConnector:
     connector = JSMConnector(
         jsm_base_url=_SITE,
-        project_key=_PROJECT,
+        project_key=project_key,
         comment_email_blacklist=[],
         scoped_token=scoped_token,
         **kwargs,
@@ -175,11 +176,14 @@ def test_jsm_connector_without_project_resolves_service_desks(
 
     jql = connector._get_jql_query(0, time.time())
 
-    assert "project" in jql
-    assert "updated >=" in jql
     project_keys = connector.source_operations.list_service_desk_project_keys()
     if project_keys:
+        assert jql is not None
+        assert "project" in jql
+        assert "updated >=" in jql
         for key in project_keys:
             assert key in jql
     else:
-        assert "JSM_NO_DESKS" in jql
+        # No desk is visible: the scope is empty and JQL cannot express
+        # it as a project list.
+        assert jql is None

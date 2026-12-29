@@ -7,13 +7,16 @@ servicedeskapi endpoints (service desks, request comments, attachments) are
 plain REST calls with the same basic or bearer auth.
 
 Operations return the raw JSON of the API. They raise ``JsmApiError`` for an
-error response, so callers never handle ``requests`` exceptions.
+error response, so callers never handle ``requests`` exceptions. A Jira
+delegating operation raises the JSM twin of the Jira gateway's error, keeping
+the status, method, URL, and body.
 """
 
 import contextlib
 import threading
 from collections.abc import Iterator, Mapping
 from typing import Any
+from urllib.parse import urlparse
 
 import requests
 
@@ -23,7 +26,9 @@ from onyx.connectors.cross_connector_utils.miscellaneous_utils import scoped_url
 from onyx.connectors.exceptions import SourceApiError
 from onyx.connectors.jira.models import JiraIssueIdPage, JiraSampledIssue
 from onyx.connectors.jira.source_operations import (
+    JiraApiError,
     JiraSourceOperations,
+    JiraTimeoutError,
     is_cloud_gateway,
 )
 from onyx.connectors.jsm.config import JsmCredentialBinding
@@ -62,13 +67,42 @@ _FAST_TIMEOUT_SECONDS = 10
 
 
 class JsmApiError(SourceApiError):
-    """A servicedeskapi call returned an error response. ``status_code`` is
-    None when the error has no HTTP status, and ``body`` when it has no
-    body."""
+    """A Jira Service Management call returned an error response.
+    ``status_code`` is None when the error has no HTTP status, and ``body``
+    when it has no body."""
 
 
 class JsmTimeoutError(JsmApiError):
     """A ``fast=True`` call got no answer within its request timeout."""
+
+
+class JsmUnencryptedSiteError(JsmApiError):
+    """The site URL is not HTTPS, so the credential would travel in the
+    clear. The request stops before it attaches the authentication."""
+
+
+def _unencrypted_site_error(jsm_base_url: str) -> JsmUnencryptedSiteError:
+    return JsmUnencryptedSiteError(
+        f"Jira Service Management site URL is not HTTPS, so the credential "
+        f"would be sent in the clear: {jsm_base_url}. Use an HTTPS site URL.",
+        status_code=None,
+        url=jsm_base_url,
+    )
+
+
+def _translate_jira_error(error: JiraApiError) -> JsmApiError:
+    """Re-raises a delegated Jira error as its JSM twin, keeping the status,
+    method, URL, body, and the timeout subtype."""
+    jsm_error: type[JsmApiError] = (
+        JsmTimeoutError if isinstance(error, JiraTimeoutError) else JsmApiError
+    )
+    raise jsm_error(
+        str(error),
+        status_code=error.status_code,
+        method=error.method,
+        url=error.url,
+        body=error.body,
+    ) from error
 
 
 def _error_text(error: Exception) -> str | None:
@@ -107,6 +141,17 @@ def _translate_errors(*, fast: bool = False) -> Iterator[None]:
         ) from e
 
 
+@contextlib.contextmanager
+def _translate_jira_errors() -> Iterator[None]:
+    """Raises the JSM twin of a delegated Jira API error: ``JsmApiError``,
+    or ``JsmTimeoutError`` for the timeout subtype, keeping the status,
+    method, URL, and body."""
+    try:
+        yield
+    except JiraApiError as e:
+        _translate_jira_error(e)
+
+
 class JsmSourceOperations(SourceOperations):
     source = DocumentSource.JSM
     # The gateway composes the Jira gateway, which owns the ``jira`` SDK.
@@ -121,7 +166,7 @@ class JsmSourceOperations(SourceOperations):
     def _build_lock(self) -> threading.Lock:
         """This gateway's lock against duplicate builds. The instance key
         differs from the method name: ``vars`` shadows the method when both
-        share a name."""
+        share the name."""
         return vars(self).setdefault("_build_guard", threading.Lock())
 
     def _binding(self) -> JsmCredentialBinding:
@@ -134,9 +179,12 @@ class JsmSourceOperations(SourceOperations):
         """The URL the servicedeskapi calls use. Scoped tokens go through
         ``api.atlassian.com``; resolving its cloud id raises
         ``requests.HTTPError`` on an error response and ``ValueError`` on an
-        answer that is not JSON."""
+        answer that is not JSON. A non-HTTPS site stops here: the credential
+        would travel in the clear."""
         binding: JsmCredentialBinding = self._binding()
         jsm_base: str = binding.jsm_base_url.rstrip("/")
+        if urlparse(jsm_base).scheme != "https":
+            raise _unencrypted_site_error(jsm_base)
         if not binding.scoped_token:
             return jsm_base
         return scoped_url(jsm_base, "jira", connector_http_session())
@@ -158,7 +206,6 @@ class JsmSourceOperations(SourceOperations):
     ) -> dict[str, Any]:
         """GET ``{api_url}/rest/servicedeskapi/{path}`` with the credential's
         auth and return the JSON body."""
-        url = f"{self._api_url()}/rest/servicedeskapi/{path.lstrip('/')}"
         credentials: dict[str, Any] = self._credentials()
         api_token: str = credentials[JIRA_API_TOKEN_KEY]
         # Basic auth for a Cloud credential (account email), bearer token for
@@ -177,6 +224,9 @@ class JsmSourceOperations(SourceOperations):
         else:
             request_kwargs["headers"] = {"Authorization": f"Bearer {api_token}"}
         with _translate_errors(fast=fast):
+            # The URL resolves inside the translation context: a scoped
+            # token's cloud-id lookup can raise an HTTP error response.
+            url = f"{self._api_url()}/rest/servicedeskapi/{path.lstrip('/')}"
             response: requests.Response = self._session().get(url, **request_kwargs)
             response.raise_for_status()
             body: dict[str, Any] = response.json()
@@ -208,6 +258,15 @@ class JsmSourceOperations(SourceOperations):
                 )
                 self._cached_jira = cached
         return cached
+
+    def _delegated(self) -> JiraSourceOperations:
+        """The composed Jira gateway for the Jira REST operations. A
+        non-HTTPS site stops here: the credential would travel in the clear,
+        before the gateway builds its client."""
+        jsm_base: str = self._binding().jsm_base_url
+        if urlparse(jsm_base).scheme != "https":
+            raise _unencrypted_site_error(jsm_base)
+        return self._jira_operations()
 
     @source_operation(
         capabilities={CredentialCapability.INDEXING},
@@ -353,12 +412,14 @@ class JsmSourceOperations(SourceOperations):
     ) -> JiraIssueIdPage:
         """One page of issue ids from the Cloud enhanced JQL search
         (``search/jql``), through the composed Jira gateway."""
-        return self._jira_operations().search_issue_ids(
-            jql=jql,
-            next_page_token=next_page_token,
-            max_results=max_results,
-            fast=fast,
-        )
+        jira: JiraSourceOperations = self._delegated()
+        with _translate_jira_errors():
+            return jira.search_issue_ids(
+                jql=jql,
+                next_page_token=next_page_token,
+                max_results=max_results,
+                fast=fast,
+            )
 
     @source_operation(
         capabilities={CredentialCapability.INDEXING},
@@ -401,9 +462,9 @@ class JsmSourceOperations(SourceOperations):
     ) -> list[dict[str, Any]]:
         """The raw issues for these ids (``issue/bulkfetch``), through the
         composed Jira gateway."""
-        return self._jira_operations().bulk_fetch_issues(
-            issue_ids=issue_ids, fields=fields, fast=fast
-        )
+        jira: JiraSourceOperations = self._delegated()
+        with _translate_jira_errors():
+            return jira.bulk_fetch_issues(issue_ids=issue_ids, fields=fields, fast=fast)
 
     @source_operation(
         capabilities={CredentialCapability.INDEXING},
@@ -420,13 +481,15 @@ class JsmSourceOperations(SourceOperations):
     ) -> list[dict[str, Any]]:
         """One offset page of raw issues from the v2 JQL search (Server /
         Data Center), through the composed Jira gateway."""
-        return self._jira_operations().search_issues(
-            jql=jql,
-            start_at=start_at,
-            max_results=max_results,
-            fields=fields,
-            fast=fast,
-        )
+        jira: JiraSourceOperations = self._delegated()
+        with _translate_jira_errors():
+            return jira.search_issues(
+                jql=jql,
+                start_at=start_at,
+                max_results=max_results,
+                fields=fields,
+                fast=fast,
+            )
 
     @source_operation(
         capabilities={CredentialCapability.INDEXING},
@@ -434,7 +497,9 @@ class JsmSourceOperations(SourceOperations):
     )
     def get_project(self, *, project_key: str, fast: bool = False) -> dict[str, Any]:
         """One project, through the composed Jira gateway."""
-        return self._jira_operations().get_project(project_key=project_key, fast=fast)
+        jira: JiraSourceOperations = self._delegated()
+        with _translate_jira_errors():
+            return jira.get_project(project_key=project_key, fast=fast)
 
     @source_operation(
         capabilities={CredentialCapability.INDEXING},
@@ -443,4 +508,6 @@ class JsmSourceOperations(SourceOperations):
     def list_projects(self, *, fast: bool = False) -> list[dict[str, Any]]:
         """The projects the credential can browse, through the composed Jira
         gateway."""
-        return self._jira_operations().list_projects(fast=fast)
+        jira: JiraSourceOperations = self._delegated()
+        with _translate_jira_errors():
+            return jira.list_projects(fast=fast)

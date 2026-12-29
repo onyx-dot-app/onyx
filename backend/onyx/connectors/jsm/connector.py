@@ -96,11 +96,6 @@ def _issue_key(issue: JiraIssue) -> str:
     return str(issue[_FIELD_KEY])
 
 
-# When no project key is configured and no service desk is visible, JQL
-# cannot use an empty project list, so the query matches this key instead.
-_NO_DESKS_SENTINEL = "JSM_NO_DESKS"
-
-
 def _perform_jsm_search(
     source_operations: JsmSourceOperations,
     jql: str,
@@ -448,7 +443,10 @@ class JSMConnector(
 
     def _get_jql_query(
         self, start: SecondsSinceUnixEpoch, end: SecondsSinceUnixEpoch
-    ) -> str:
+    ) -> str | None:
+        """The sync's JQL, or None when no project key and no JQL is
+        configured and no service desk is visible: the indexing scope is
+        empty, and Jira cannot express it as a project list."""
         time_jql: str = (
             f"updated >= {int(start * 1000)} AND updated <= {int(end * 1000)}"
         )
@@ -464,7 +462,7 @@ class JSMConnector(
             logger.warning(
                 "No service desks found for this JSM credential. Indexing no documents."
             )
-            return f'project = "{_NO_DESKS_SENTINEL}" AND {time_jql}'
+            return None
         if len(project_keys) == 1:
             return f'project = "{project_keys[0]}" AND {time_jql}'
         quoted = ", ".join(f'"{k}"' for k in project_keys)
@@ -486,8 +484,19 @@ class JSMConnector(
     ) -> CheckpointOutput[JsmConnectorCheckpoint]:
         """Retries once with the window start one hour earlier when Jira
         rejects the date of the time filter."""
+        jql: str | None = self._get_jql_query(start, end)
+        if jql is None:
+            # No project key, no JQL, and no service desk visible: the
+            # scope is empty, and the checkpoint completes without a search.
+            new_checkpoint = copy.deepcopy(checkpoint)
+            new_checkpoint.all_issue_ids = []
+            new_checkpoint.cursor = None
+            new_checkpoint.ids_done = True
+            new_checkpoint.offset = 0
+            new_checkpoint.has_more = False
+            return new_checkpoint
         output: CheckpointOutput[JsmConnectorCheckpoint] = self._load_from_checkpoint(
-            self._get_jql_query(start, end),
+            jql,
             checkpoint,
         )
         try:
@@ -498,10 +507,7 @@ class JSMConnector(
             if not is_atlassian_date_error(e):
                 raise
             return (
-                yield from self._load_from_checkpoint(
-                    self._get_jql_query(start - ONE_HOUR, end),
-                    checkpoint,
-                )
+                yield from self._load_with_date_retry(start - ONE_HOUR, end, checkpoint)
             )
         yield first_item
         return (yield from output)
@@ -553,28 +559,23 @@ class JSMConnector(
         issue_key = _issue_key(issue)
         gateway = self.source_operations
 
-        comment_strs: list[str] = []
+        # A fetch error propagates: the caller turns it into a per-issue
+        # ConnectorFailure, so a broken request is reported instead of
+        # silently indexed without its comments.
+        comments = get_all_request_comments(
+            fetch_page=gateway.list_request_comments,
+            request_key=issue_key,
+        )
+        comment_strs: list[str] = get_jsm_comment_strs(
+            comments, comment_email_blacklist=self.comment_email_blacklist
+        )
         attachment_lines: list[str] = []
-        try:
-            comments = get_all_request_comments(
-                fetch_page=gateway.list_request_comments,
+        if self.include_attachments:
+            attachments = get_all_request_attachments(
+                fetch_page=gateway.list_request_attachments,
                 request_key=issue_key,
             )
-            comment_strs = get_jsm_comment_strs(
-                comments, comment_email_blacklist=self.comment_email_blacklist
-            )
-            if self.include_attachments:
-                attachments = get_all_request_attachments(
-                    fetch_page=gateway.list_request_attachments,
-                    request_key=issue_key,
-                )
-                attachment_lines = format_attachment_lines(attachments)
-        except Exception as e:
-            logger.warning(
-                "Failed to fetch servicedeskapi data for %s: %s",
-                issue_key,
-                e,
-            )
+            attachment_lines = format_attachment_lines(attachments)
 
         if document := process_jsm_issue(
             jsm_base_url=self.jsm_base,
@@ -612,6 +613,10 @@ class JSMConnector(
         end = end or time.time() + one_day
 
         jql = self._get_jql_query(start, end)
+        if jql is None:
+            # No project key, no JQL, and no service desk visible: the
+            # scope is empty and there are no documents to list.
+            return
         checkpoint = self.build_dummy_checkpoint()
         checkpoint_callback = make_checkpoint_callback(checkpoint)
         prev_offset = 0

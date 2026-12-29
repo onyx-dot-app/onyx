@@ -19,6 +19,9 @@ _SOURCE_IMAGE_FILENAMES: Mapping[DocumentSource, str] = {
     DocumentSource.OUTLINE: "Outline.png",
     DocumentSource.CONFLUENCE: "Confluence.png",
     DocumentSource.JIRA: "Jira.png",
+    # No JSM icon asset exists in slackbot-source-icons; JSM has no
+    # standalone icon in web either
+    DocumentSource.JSM: _DEFAULT_SOURCE_IMAGE_FILENAME,
     DocumentSource.SLAB: "Slab.png",
     DocumentSource.PRODUCTBOARD: "Productboard.png",
     DocumentSource.FILE: _DEFAULT_SOURCE_IMAGE_FILENAME,

@@ -3133,11 +3133,15 @@
             },
             "jql_query": {
               "label": "Consulta JQL",
-              "description": "Una consulta JQL personalizada para filtrar solicitudes.\n\nIMPORTANTE: No incluyas filtros basados en tiempo en la consulta JQL, porque entrarán en conflicto con la lógica del conector. Tampoco incluyas cláusulas ORDER BY.\n\nConsulta la [documentación de JQL] de Atlassian para conocer la sintaxis."
+              "description": "Una consulta JQL personalizada para filtrar solicitudes.\n\nIMPORTANTE: No incluyas filtros basados en tiempo en la consulta JQL, porque entrarán en conflicto con la lógica del conector. Tampoco incluyas cláusulas ORDER BY.\n\nConsulta la [documentación de JQL](https://support.atlassian.com/jira-software-cloud/docs/advanced-search-reference-jql-fields/) de Atlassian para conocer la sintaxis.",
+              "required": "Agrega una consulta JQL."
             },
             "comment_email_blacklist": {
               "label": "Lista de exclusión de correos de comentarios",
               "description": "Suele ser útil para ignorar ciertos bots. Añade los correos de los usuarios cuyos comentarios NO deben indexarse."
+            },
+            "include_attachments": {
+              "description": "Indexa los nombres de archivo de los adjuntos de las solicitudes, una línea por archivo. Jira Service Management lista los nombres de archivo; el conector no descarga los archivos ni indexa su contenido."
             }
           }
         },

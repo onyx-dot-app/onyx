@@ -3133,11 +3133,15 @@
             },
             "jql_query": {
               "label": "Requête JQL",
-              "description": "Une requête JQL personnalisée pour filtrer les demandes.\n\nIMPORTANT : n'incluez aucun filtre temporel dans la requête JQL, car il entre en conflit avec la logique du connecteur. N'incluez pas non plus de clauses ORDER BY.\n\nConsultez la [documentation JQL] d'Atlassian pour connaître la syntaxe."
+              "description": "Une requête JQL personnalisée pour filtrer les demandes.\n\nIMPORTANT : n'incluez aucun filtre temporel dans la requête JQL, car il entre en conflit avec la logique du connecteur. N'incluez pas non plus de clauses ORDER BY.\n\nConsultez la [documentation JQL](https://support.atlassian.com/jira-software-cloud/docs/advanced-search-reference-jql-fields/) d'Atlassian pour connaître la syntaxe.",
+              "required": "Ajoutez une requête JQL."
             },
             "comment_email_blacklist": {
               "label": "Liste d'exclusion d'e-mails de commentaires",
               "description": "Utile en général pour ignorer certains bots. Ajoutez les e-mails des utilisateurs dont les commentaires ne doivent PAS être indexés."
+            },
+            "include_attachments": {
+              "description": "Indexe les noms de fichier des pièces jointes des demandes, une ligne par fichier. Jira Service Management liste les noms de fichier ; le connecteur ne télécharge pas les fichiers et n'indexe pas leur contenu."
             }
           }
         },

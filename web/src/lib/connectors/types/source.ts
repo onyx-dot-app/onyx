@@ -94,7 +94,6 @@ export const federatedSourceToRegularSource = (
 export const validAutoSyncSources = [
   ValidSources.Confluence,
   ValidSources.Jira,
-  ValidSources.Jsm,
   ValidSources.GoogleDrive,
   ValidSources.Gmail,
   ValidSources.Slack,
