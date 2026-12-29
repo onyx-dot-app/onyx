@@ -428,3 +428,17 @@ def test_path_templates_differ_by_more_than_parameter_names(app: FastAPI) -> Non
             route.path
         )
     assert {shape: paths for shape, paths in templates.items() if len(paths) > 1} == {}
+
+
+def test_no_sync_route_needs_a_second_thread(app: FastAPI) -> None:
+    """A router that skips ``validate_responses_in_handler_thread`` brings back
+    the stall of a burst: the request waits for a thread to validate its
+    response while it holds a database connection."""
+    sync_routes = [
+        route.path
+        for route in app.routes
+        if isinstance(route, APIRoute)
+        and route.response_field is not None
+        and not route.dependant.is_coroutine_callable
+    ]
+    assert not sync_routes

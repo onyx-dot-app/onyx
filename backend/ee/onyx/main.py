@@ -56,6 +56,7 @@ from onyx.main import (
 )
 from onyx.main import lifespan as lifespan_base
 from onyx.server.query_and_chat.query_backend import basic_router as query_router
+from onyx.server.route_threads import validate_responses_in_handler_thread
 from onyx.utils.logger import setup_logger
 from onyx.utils.variable_functionality import global_version
 from shared_configs.configs import IS_PLAYGROUND, MULTI_TENANT
@@ -155,7 +156,7 @@ def get_application() -> FastAPI:
     # SCIM 2.0 — protocol endpoints (unauthenticated by Onyx session auth;
     # they use their own SCIM bearer token auth).
     # Not behind APP_API_PREFIX because IdPs expect /scim/v2/... directly.
-    application.include_router(scim_router)
+    application.include_router(validate_responses_in_handler_thread(scim_router))
     register_scim_exception_handlers(application)
 
     # Ensure all routes have auth enabled or are explicitly marked as public
