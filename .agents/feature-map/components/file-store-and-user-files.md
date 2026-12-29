@@ -243,10 +243,13 @@ state route record an open at most once an hour
 starts a warning week for each page that nobody opened for the retention
 period less a week, and notifies the page's owner
 (`notify_page_owner__no_commit`, `NotificationType.HOSTED_PAGE_EXPIRING`,
-with a link to the page). After the week it deletes the page's artifact with
-every version (`db/chat.py:delete_chat_artifact`), one page at a time, and
-the next run tries a failed delete again. It deletes only a page whose owner
-has the notification. An open or a stop of the hosting ends the warning at
+with a link to the page). After the week it stops hosting the page and
+deletes its artifact with every version (`db/chat.py:delete_chat_artifact`),
+one page at a time. The stop is one statement that also checks that the page
+is still due (`claim_hosted_page_for_delete`), so an open that comes first
+keeps the page. A failed delete hosts the page again with its times, and the
+next run tries again. The task deletes only a page whose owner has the
+notification. An open or a stop of the hosting ends the warning at
 once. Each run ends the warning of a page that a longer period made not due
 and of a page whose chat was deleted, and it removes the notification of a
 page that has no warning or is gone. A warning lapses when no run deleted
