@@ -5,6 +5,7 @@ import time
 from collections.abc import Callable, Generator
 from concurrent.futures import Future
 from datetime import timedelta
+from functools import partial
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -119,6 +120,7 @@ from onyx.db.chat import (
     agent_subtree_ids,
     compacted_response_ids,
     delete_all_chat_sessions_for_user,
+    delete_chat_artifact,
     delete_chat_session,
     duplicate_chat_session_for_user_from_slack,
     foreground_tree_response_ids,
@@ -133,6 +135,7 @@ from onyx.db.chat import (
     get_latest_chat_message_id,
     get_owned_chat_session,
     get_selected_branch,
+    list_hosted_pages,
     lock_agent,
     lock_chat_session_for_edit,
     response_invocation_chain,
@@ -187,8 +190,10 @@ from onyx.db.hosted_page import (
     get_own_page_file,
     host_own_chat_artifact__no_commit,
     is_hosted_page,
+    lock_hosted_page,
     record_page_open__no_commit,
     stop_hosting_chat_artifact__no_commit,
+    withdraw_expiry_warning__no_commit,
 )
 from onyx.db.incognito import (
     is_incognito_teardown_target,
@@ -241,6 +246,7 @@ from onyx.secondary_llm_flows.chat_session_naming import (
     DEFAULT_CHAT_SESSION_NAME,
 )
 from onyx.server.api_key_usage import check_api_key_usage
+from onyx.server.documents.models import PaginatedReturn
 from onyx.server.features.action_policies.models import ApprovalChoice
 from onyx.server.features.sandbox.firecracker.purge import (
     purge_deleted_chat_sessions,
@@ -257,6 +263,7 @@ from onyx.server.query_and_chat.command_approvals import (
 )
 from onyx.server.query_and_chat.dev_examples import add_example_steps
 from onyx.server.query_and_chat.models import (
+    AdminHostedPage,
     ApprovalDecisionResponse,
     ChatApprovalDecisionRequest,
     ChatArtifactAccess,
@@ -1536,6 +1543,46 @@ def get_hosted_page_state(
 ) -> HostedPageState:
     _own_artifact_for_page(artifact_id, user, db_session)
     return HostedPageState(hosted=is_hosted_page(db_session, artifact_id))
+
+
+@router.get("/admin/pages")
+def list_hosted_pages_as_admin(
+    page_num: int = Query(default=0, ge=0),
+    page_size: int = Query(default=25, ge=1, le=100),
+    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> PaginatedReturn[AdminHostedPage]:
+    """The hosted pages of every user, latest change first. It also answers
+    while hosted pages are off, so that an admin can still delete a page."""
+    pages, total = list_hosted_pages(
+        db_session, offset=page_num * page_size, limit=page_size
+    )
+    return PaginatedReturn(items=pages, total_items=total)
+
+
+@router.delete("/admin/pages/{artifact_id}")
+def delete_hosted_page_as_admin(
+    artifact_id: UUID,
+    user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """Deletes a hosted page of any user: its file with every version.
+    NOT_FOUND for a file that is not a hosted page."""
+    # The lock makes a stop of the hosting that comes first keep the file.
+    if not delete_chat_artifact(
+        artifact_id, only_if=partial(lock_hosted_page, artifact_id=artifact_id)
+    ):
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Page not found")
+    withdraw_expiry_warning__no_commit(db_session, artifact_id)
+    db_session.commit()
+    delete_chat_artifacts_from_index([artifact_id])
+    emit_audit_event(
+        AuditAction.HOSTED_PAGE_DELETE,
+        AuditOutcome.SUCCESS,
+        actor=actor_from_user(user),
+        resource_type="hosted_page",
+        resource_id=str(artifact_id),
+    )
 
 
 @router.post("/pages/{artifact_id}/open")

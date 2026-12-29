@@ -1445,11 +1445,69 @@
           "title": "未使用页面的保留时间",
           "description": "如果在这段时间内无人打开托管页面，Onyx 会删除该页面及其文件。所有者会提前一周收到通知。",
           "days": "{days, plural, other {# 天}}"
+        },
+        "manage": {
+          "title": "所有托管页面",
+          "description": "查看工作区中的所有托管页面，并可删除页面。",
+          "button": "查看页面"
         }
       },
       "memoryDreamingModel": {
         "description": "每天整理一次每位用户的记忆。请使用 Claude Haiku 或 GPT-6 Luna 等小型模型。前沿模型的成本高出 40 到 80 倍。",
         "title": "记忆模型"
+      }
+    },
+    "hostedPages": {
+      "page": {
+        "title": "托管页面",
+        "description": "工作区中的所有托管页面。管理员无法打开其他用户的页面。",
+        "error": {
+          "description": "无法加载托管页面。"
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "搜索页面或所有者..."
+        },
+        "empty": {
+          "description": "还没有托管页面。用户托管聊天中的 HTML 文件后，页面会显示在这里。"
+        }
+      },
+      "table": {
+        "columns": {
+          "page": {
+            "header": "页面"
+          },
+          "owner": {
+            "header": "所有者"
+          },
+          "updated": {
+            "header": "上次更新"
+          },
+          "lastOpened": {
+            "header": "上次打开"
+          }
+        },
+        "neverOpened": "从未",
+        "deleteButton": {
+          "tooltip": "删除页面",
+          "label": "删除 {name}"
+        },
+        "noMatch": {
+          "title": "未找到页面",
+          "description": "没有与搜索匹配的页面或所有者。"
+        }
+      },
+      "deleteModal": {
+        "title": "删除页面",
+        "description": "要删除 <strong>{owner}</strong> 的 <strong>{name}</strong> 吗？文件及其所有版本都会被删除，所有者无法恢复。",
+        "submit": {
+          "label": "删除"
+        }
+      },
+      "toasts": {
+        "deleted": "已删除 {name}。",
+        "deleteFailed": "无法删除页面。"
       }
     },
     "connector": {

@@ -79,6 +79,7 @@ from onyx.db.models import (
     ChatSession,
     ChatSessionSharedStatus,
     FileRecord,
+    HostedPage,
     Persona,
     ScheduledTaskRun,
     ToolCall,
@@ -106,6 +107,7 @@ from onyx.llm.models import GenerationRequestParams, TextContent, ThinkingConten
 from onyx.llm.override_models import LLMOverride, PromptOverride
 from onyx.server.query_and_chat.models import (
     AUTO_PLACE_AFTER_LATEST_MESSAGE,
+    AdminHostedPage,
     ChatMessageDetail,
 )
 from onyx.server.query_and_chat.streaming_models import StreamingError
@@ -1968,6 +1970,52 @@ def get_chat_artifact_file(
         .where(ChatArtifact.id == artifact_id, ChatSession.deleted.is_(False))
     ).one_or_none()
     return None if row is None else (row.ChatSession, _published_file_view(row))
+
+
+def list_hosted_pages(
+    db_session: Session, *, offset: int, limit: int
+) -> tuple[list[AdminHostedPage], int]:
+    """The hosted pages of every user whose chat is not deleted, each with
+    its owner and its newest available version, latest change first, and how
+    many there are. The caller checks that the user is an admin."""
+    newest = _newest_available_version()
+    pages = (
+        # User.email is mistyped by ty, breaking the select() overload match.
+        select(  # ty: ignore[no-matching-overload]
+            ChatArtifact.id,
+            ChatArtifact.updated_at,
+            User.email,
+            HostedPage.created_at.label("hosted_at"),
+            HostedPage.last_opened_at,
+            newest.c.name,
+            newest.c.title,
+            newest.c.version,
+        )
+        .join(HostedPage, HostedPage.artifact_id == ChatArtifact.id)
+        .join(ChatSession, ChatSession.id == ChatArtifact.chat_session_id)
+        .join(User, User.id == ChatArtifact.user_id)
+        .join(newest, true())
+        .where(ChatSession.deleted.is_(False))
+    )
+    total = db_session.scalar(select(func.count()).select_from(pages.subquery()))
+    rows = db_session.execute(
+        pages.order_by(ChatArtifact.updated_at.desc(), ChatArtifact.id)
+        .offset(offset)
+        .limit(limit)
+    ).all()
+    return [
+        AdminHostedPage(
+            artifact_id=row.id,
+            name=row.name,
+            title=row.title,
+            version=row.version,
+            owner_email=row.email,
+            updated_at=row.updated_at,
+            hosted_at=row.hosted_at,
+            last_opened_at=row.last_opened_at,
+        )
+        for row in rows
+    ], total or 0
 
 
 def _listable_chat(user_id: UUID) -> ColumnElement[bool]:

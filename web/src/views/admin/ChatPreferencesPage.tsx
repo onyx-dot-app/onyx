@@ -25,6 +25,7 @@ import {
   InputHorizontal,
   InputVertical,
 } from "@opal/layouts";
+import { ADMIN_HOSTED_PAGES_PATH } from "@/lib/hostedPages/svc";
 import { useSettings } from "@/lib/settings/hooks";
 import useCCPairs from "@/hooks/useCCPairs";
 import type { Settings } from "@/lib/settings/types";
@@ -756,6 +757,21 @@ export default function ChatPreferencesPage() {
                                 options={hostedPageRetentionOptions}
                               />
                             </div>
+                          </InputHorizontal>
+                        </ContentIndent>
+                      )}
+                      {(s.hosted_pages_enabled ?? false) && (
+                        <ContentIndent font="main-ui-action">
+                          <InputHorizontal
+                            title={t("hostedPages.manage.title")}
+                            description={t("hostedPages.manage.description")}
+                          >
+                            <Button
+                              {...navigation.linkTo(ADMIN_HOSTED_PAGES_PATH)}
+                              prominence="secondary"
+                            >
+                              {t("hostedPages.manage.button")}
+                            </Button>
                           </InputHorizontal>
                         </ContentIndent>
                       )}

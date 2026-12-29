@@ -1445,11 +1445,69 @@
           "title": "Manter páginas não usadas por",
           "description": "O Onyx exclui uma página hospedada, com o arquivo, quando ninguém a abre durante esse tempo. O proprietário recebe uma notificação uma semana antes.",
           "days": "{days, plural, one {# dia} other {# dias}}"
+        },
+        "manage": {
+          "title": "Todas as páginas hospedadas",
+          "description": "Veja todas as páginas hospedadas do espaço de trabalho e exclua uma página.",
+          "button": "Ver páginas"
         }
       },
       "memoryDreamingModel": {
         "description": "Organiza a memória de cada usuário uma vez por dia. Use um modelo pequeno, como Claude Haiku ou GPT-6 Luna. Um modelo de ponta custa de 40 a 80 vezes mais.",
         "title": "Modelo de memória"
+      }
+    },
+    "hostedPages": {
+      "page": {
+        "title": "Páginas hospedadas",
+        "description": "Todas as páginas hospedadas do espaço de trabalho. Um administrador não pode abrir a página de outro usuário.",
+        "error": {
+          "description": "Não foi possível carregar as páginas hospedadas."
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "Pesquisar páginas ou proprietários..."
+        },
+        "empty": {
+          "description": "Ainda não há páginas hospedadas. Uma página aparece aqui depois que um usuário hospeda um arquivo HTML de um chat."
+        }
+      },
+      "table": {
+        "columns": {
+          "page": {
+            "header": "Página"
+          },
+          "owner": {
+            "header": "Proprietário"
+          },
+          "updated": {
+            "header": "Última atualização"
+          },
+          "lastOpened": {
+            "header": "Última abertura"
+          }
+        },
+        "neverOpened": "Nunca",
+        "deleteButton": {
+          "tooltip": "Excluir página",
+          "label": "Excluir {name}"
+        },
+        "noMatch": {
+          "title": "Nenhuma página encontrada",
+          "description": "Nenhuma página ou proprietário corresponde à sua pesquisa."
+        }
+      },
+      "deleteModal": {
+        "title": "Excluir página",
+        "description": "Excluir <strong>{name}</strong> de <strong>{owner}</strong>? O arquivo é excluído com todas as versões, e o proprietário não pode restaurá-lo.",
+        "submit": {
+          "label": "Excluir"
+        }
+      },
+      "toasts": {
+        "deleted": "{name} foi excluído.",
+        "deleteFailed": "Não foi possível excluir a página."
       }
     },
     "connector": {

@@ -55,14 +55,20 @@ from onyx.server.features.sandbox.models import (
 )
 from onyx.server.query_and_chat import chat_backend
 from onyx.server.query_and_chat.chat_backend import (
+    delete_hosted_page_as_admin,
     get_chat_artifact,
     get_hosted_page,
     get_hosted_page_state,
     host_chat_artifact_as_page,
+    list_hosted_pages_as_admin,
     record_hosted_page_open,
     stop_hosting_chat_artifact,
 )
-from onyx.server.query_and_chat.models import ChatArtifactFile, HostedPageView
+from onyx.server.query_and_chat.models import (
+    AdminHostedPage,
+    ChatArtifactFile,
+    HostedPageView,
+)
 from onyx.tools.models import CustomToolCallSummary, ToolCallException, ToolContext
 from onyx.tools.tool_implementations.sandbox import artifact_operations, page_tools
 from onyx.tools.tool_implementations.sandbox.artifact_operations import replace_file
@@ -1204,3 +1210,96 @@ def test_a_readable_file_whose_record_is_gone_is_not_found(
     with pytest.raises(OnyxError) as error:
         chat_backend._readable_chat_file_record(str(uuid4()), owner, db_session)
     assert error.value.error_code is OnyxErrorCode.NOT_FOUND
+
+
+def _all_hosted_pages(db_session: Session, admin: User) -> list[AdminHostedPage]:
+    """Every page of the admin's list, read in pages of two."""
+    pages: list[AdminHostedPage] = []
+    while True:
+        result = list_hosted_pages_as_admin(
+            page_num=len(pages) // 2, page_size=2, _=admin, db_session=db_session
+        )
+        pages.extend(result.items)
+        if len(result.items) < 2:
+            assert result.total_items == len(pages)
+            return pages
+
+
+def test_an_admin_lists_the_hosted_pages_of_every_user(
+    db_session: Session,
+    owner: User,
+    other: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(chat_backend, "load_hosted_pages_enabled", lambda: True)
+    mine = _chat(db_session, owner, "Mine")
+    theirs = _chat(db_session, other, "Theirs")
+    deleted = _chat(db_session, owner, "Deleted")
+    older = _publish(db_session, theirs, "/w/older.html").artifact_id
+    newer = _publish(db_session, mine, "/w/newer.html", "First").artifact_id
+    plain = _publish(db_session, mine, "/w/plain.html").artifact_id
+    gone = _publish(db_session, deleted, "/w/gone.html").artifact_id
+    assert older and newer and plain and gone
+    host_chat_artifact_as_page(older, user=other, db_session=db_session)
+    host_chat_artifact_as_page(newer, user=owner, db_session=db_session)
+    host_chat_artifact_as_page(gone, user=owner, db_session=db_session)
+    _publish(db_session, mine, "/w/newer.html", "Second")
+    record_hosted_page_open(older, user=other, db_session=db_session)
+    deleted.deleted = True
+    db_session.commit()
+
+    # The setting does not gate the list: an admin cleans up while it is off.
+    monkeypatch.setattr(chat_backend, "load_hosted_pages_enabled", lambda: False)
+    listed = {page.artifact_id: page for page in _all_hosted_pages(db_session, owner)}
+
+    assert plain not in listed and gone not in listed
+    assert list(listed).index(newer) < list(listed).index(older)
+    assert (
+        listed[newer].name,
+        listed[newer].title,
+        listed[newer].version,
+        listed[newer].owner_email,
+        listed[newer].last_opened_at,
+    ) == ("newer.html", "Second", 2, owner.email, None)
+    assert listed[older].owner_email == other.email
+    assert listed[older].last_opened_at is not None
+
+
+def test_an_admin_deletes_a_hosted_page_of_another_user(
+    db_session: Session,
+    owner: User,
+    other: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(chat_backend, "load_hosted_pages_enabled", lambda: True)
+    chat = _chat(db_session, owner, "Mine")
+    page = _publish(db_session, chat, "/w/page.html").artifact_id
+    plain = _publish(db_session, chat, "/w/plain.html").artifact_id
+    assert page and plain
+    _publish(db_session, chat, "/w/page.html", "Second")
+    host_chat_artifact_as_page(page, user=owner, db_session=db_session)
+
+    def delete(artifact_id: UUID) -> OnyxErrorCode | None:
+        try:
+            delete_hosted_page_as_admin(artifact_id, user=other, db_session=db_session)
+        except OnyxError as error:
+            return error.error_code
+        return None
+
+    # A file that is not hosted is not the admin's to delete here.
+    assert delete(plain) is OnyxErrorCode.NOT_FOUND
+    assert delete(page) is None
+
+    db_session.expire_all()
+    assert db_session.get(HostedPage, page) is None
+    assert db_session.get(ChatArtifact, page) is None
+    assert (
+        db_session.scalar(
+            select(func.count())
+            .select_from(ChatArtifactVersion)
+            .where(ChatArtifactVersion.artifact_id == page)
+        )
+        == 0
+    )
+    assert db_session.get(ChatArtifact, plain) is not None
+    assert delete(page) is OnyxErrorCode.NOT_FOUND

@@ -116,6 +116,19 @@ def is_hosted_page(db_session: Session, artifact_id: UUID) -> bool:
     return db_session.get(HostedPage, artifact_id) is not None
 
 
+def lock_hosted_page(db_session: Session, artifact_id: UUID) -> bool:
+    """Whether the artifact is a hosted page. The page's row stays locked
+    until the transaction ends, so a stop of the hosting waits."""
+    return (
+        db_session.scalar(
+            select(HostedPage.artifact_id)
+            .where(HostedPage.artifact_id == artifact_id)
+            .with_for_update()
+        )
+        is not None
+    )
+
+
 def record_page_open__no_commit(db_session: Session, artifact_id: UUID) -> None:
     """Records that a person opened the hosted page now, which also withdraws
     a warning that the page will be deleted. Writes nothing for a page with a

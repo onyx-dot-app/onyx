@@ -1445,11 +1445,69 @@
           "title": "Conservar las páginas sin uso durante",
           "description": "Onyx elimina una página alojada, con su archivo, cuando nadie la abre durante este tiempo. El propietario recibe una notificación una semana antes.",
           "days": "{days, plural, one {# día} other {# días}}"
+        },
+        "manage": {
+          "title": "Todas las páginas alojadas",
+          "description": "Vea todas las páginas alojadas del espacio de trabajo y elimine una página.",
+          "button": "Ver páginas"
         }
       },
       "memoryDreamingModel": {
         "description": "Ordena la memoria de cada usuario una vez al día. Usa un modelo pequeño, como Claude Haiku o GPT-6 Luna. Un modelo de frontera cuesta entre 40 y 80 veces más.",
         "title": "Modelo de memoria"
+      }
+    },
+    "hostedPages": {
+      "page": {
+        "title": "Páginas alojadas",
+        "description": "Todas las páginas alojadas del espacio de trabajo. Un administrador no puede abrir la página de otro usuario.",
+        "error": {
+          "description": "No se pudieron cargar las páginas alojadas."
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "Buscar páginas o propietarios..."
+        },
+        "empty": {
+          "description": "Todavía no hay páginas alojadas. Una página aparece aquí cuando un usuario aloja un archivo HTML de un chat."
+        }
+      },
+      "table": {
+        "columns": {
+          "page": {
+            "header": "Página"
+          },
+          "owner": {
+            "header": "Propietario"
+          },
+          "updated": {
+            "header": "Última actualización"
+          },
+          "lastOpened": {
+            "header": "Última apertura"
+          }
+        },
+        "neverOpened": "Nunca",
+        "deleteButton": {
+          "tooltip": "Eliminar página",
+          "label": "Eliminar {name}"
+        },
+        "noMatch": {
+          "title": "No se encontraron páginas",
+          "description": "Ninguna página ni propietario coincide con su búsqueda."
+        }
+      },
+      "deleteModal": {
+        "title": "Eliminar página",
+        "description": "¿Eliminar <strong>{name}</strong> de <strong>{owner}</strong>? Se elimina el archivo con todas sus versiones, y el propietario no puede restaurarlo.",
+        "submit": {
+          "label": "Eliminar"
+        }
+      },
+      "toasts": {
+        "deleted": "Se eliminó {name}.",
+        "deleteFailed": "No se pudo eliminar la página."
       }
     },
     "connector": {

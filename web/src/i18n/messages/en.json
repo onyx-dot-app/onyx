@@ -1445,11 +1445,69 @@
           "title": "Keep Unused Pages For",
           "description": "Onyx deletes a hosted page, with its file, when nobody opens it for this long. The owner gets a notification a week before.",
           "days": "{days, plural, one {# day} other {# days}}"
+        },
+        "manage": {
+          "title": "All Hosted Pages",
+          "description": "See every hosted page in the workspace, and delete a page.",
+          "button": "View Pages"
         }
       },
       "memoryDreamingModel": {
         "description": "Tidies each user's memory once a day. Use a small model, such as Claude Haiku or GPT-6 Luna. A frontier model costs 40 to 80 times more.",
         "title": "Memory Model"
+      }
+    },
+    "hostedPages": {
+      "page": {
+        "title": "Hosted Pages",
+        "description": "Every hosted page in the workspace. An admin cannot open a page of another user.",
+        "error": {
+          "description": "Could not load the hosted pages."
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "Search pages or owners..."
+        },
+        "empty": {
+          "description": "No hosted pages yet. A page shows here after a user hosts an HTML file from a chat."
+        }
+      },
+      "table": {
+        "columns": {
+          "page": {
+            "header": "Page"
+          },
+          "owner": {
+            "header": "Owner"
+          },
+          "updated": {
+            "header": "Last Updated"
+          },
+          "lastOpened": {
+            "header": "Last Opened"
+          }
+        },
+        "neverOpened": "Never",
+        "deleteButton": {
+          "tooltip": "Delete page",
+          "label": "Delete {name}"
+        },
+        "noMatch": {
+          "title": "No pages found",
+          "description": "No page or owner matches your search."
+        }
+      },
+      "deleteModal": {
+        "title": "Delete Page",
+        "description": "Delete <strong>{name}</strong> of <strong>{owner}</strong>? This deletes the file with every version, and the owner cannot restore it.",
+        "submit": {
+          "label": "Delete"
+        }
+      },
+      "toasts": {
+        "deleted": "Deleted {name}.",
+        "deleteFailed": "Could not delete the page."
       }
     },
     "connector": {

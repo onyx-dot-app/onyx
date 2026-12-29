@@ -1445,11 +1445,69 @@
           "title": "未使用のページを保持する期間",
           "description": "この期間だれも開かなかったホストされたページを、Onyx はファイルごと削除します。所有者には 1 週間前に通知が届きます。",
           "days": "{days, plural, other {# 日}}"
+        },
+        "manage": {
+          "title": "すべてのホストされたページ",
+          "description": "ワークスペースのホストされたページをすべて表示し、ページを削除します。",
+          "button": "ページを表示"
         }
       },
       "memoryDreamingModel": {
         "description": "1 日に 1 回、各ユーザーのメモリを整理します。Claude Haiku や GPT-6 Luna などの小さなモデルを使ってください。最先端モデルは 40〜80 倍のコストがかかります。",
         "title": "メモリモデル"
+      }
+    },
+    "hostedPages": {
+      "page": {
+        "title": "ホストされたページ",
+        "description": "ワークスペースのホストされたページの一覧です。管理者は他のユーザーのページを開けません。",
+        "error": {
+          "description": "ホストされたページを読み込めませんでした。"
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "ページまたは所有者を検索..."
+        },
+        "empty": {
+          "description": "ホストされたページはまだありません。ユーザーがチャットの HTML ファイルをホストすると、ここに表示されます。"
+        }
+      },
+      "table": {
+        "columns": {
+          "page": {
+            "header": "ページ"
+          },
+          "owner": {
+            "header": "所有者"
+          },
+          "updated": {
+            "header": "最終更新"
+          },
+          "lastOpened": {
+            "header": "最後に開いた日時"
+          }
+        },
+        "neverOpened": "なし",
+        "deleteButton": {
+          "tooltip": "ページを削除",
+          "label": "{name} を削除"
+        },
+        "noMatch": {
+          "title": "ページが見つかりません",
+          "description": "検索に一致するページまたは所有者がありません。"
+        }
+      },
+      "deleteModal": {
+        "title": "ページを削除",
+        "description": "<strong>{owner}</strong> の <strong>{name}</strong> を削除しますか？ファイルがすべてのバージョンごと削除され、所有者は復元できません。",
+        "submit": {
+          "label": "削除"
+        }
+      },
+      "toasts": {
+        "deleted": "{name} を削除しました。",
+        "deleteFailed": "ページを削除できませんでした。"
       }
     },
     "connector": {

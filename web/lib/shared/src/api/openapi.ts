@@ -532,6 +532,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/admin/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Hosted Pages As Admin
+         * @description The hosted pages of every user, latest change first. It also answers
+         *     while hosted pages are off, so that an admin can still delete a page.
+         */
+        get: operations["list_hosted_pages_as_admin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/admin/pages/{artifact_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Hosted Page As Admin
+         * @description Deletes a hosted page of any user: its file with every version.
+         *     NOT_FOUND for a file that is not a hosted page.
+         */
+        delete: operations["delete_hosted_page_as_admin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/pages/{artifact_id}/open": {
         parameters: {
             query?: never;
@@ -13003,6 +13045,37 @@ export interface components {
              */
             show_as_popup: boolean;
         };
+        /**
+         * AdminHostedPage
+         * @description A hosted page of any user, for an admin (GET /chat/admin/pages).
+         */
+        AdminHostedPage: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /** Name */
+            name: string;
+            /** Title */
+            title: string | null;
+            /** Version */
+            version: number;
+            /** Owner Email */
+            owner_email: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Hosted At
+             * Format: date-time
+             */
+            hosted_at: string;
+            /** Last Opened At */
+            last_opened_at: string | null;
+        };
         /** AdminIntegration */
         AdminIntegration: {
             /** Id */
@@ -21965,6 +22038,13 @@ export interface components {
             /** Has More */
             has_more: boolean;
         };
+        /** PaginatedReturn[AdminHostedPage] */
+        PaginatedReturn_AdminHostedPage_: {
+            /** Items */
+            items: components["schemas"]["AdminHostedPage"][];
+            /** Total Items */
+            total_items: number;
+        };
         /** PaginatedReturn[ChatSessionMinimal] */
         PaginatedReturn_ChatSessionMinimal_: {
             /** Items */
@@ -29243,6 +29323,7 @@ export type ActionSettings = components['schemas']['ActionSettings'];
 export type AddUsersToUserGroupRequest = components['schemas']['AddUsersToUserGroupRequest'];
 export type AdminBanner = components['schemas']['AdminBanner'];
 export type AdminBannerUpdateRequest = components['schemas']['AdminBannerUpdateRequest'];
+export type AdminHostedPage = components['schemas']['AdminHostedPage'];
 export type AdminIntegration = components['schemas']['AdminIntegration'];
 export type AdminIntegrationDetail = components['schemas']['AdminIntegrationDetail'];
 export type AdminSearchRequest = components['schemas']['AdminSearchRequest'];
@@ -29874,6 +29955,7 @@ export type OverallStop = components['schemas']['OverallStop'];
 export type Packet = components['schemas']['Packet'];
 export type PacketException = components['schemas']['PacketException'];
 export type PaginatedNotifications = components['schemas']['PaginatedNotifications'];
+export type PaginatedReturnAdminHostedPage = components['schemas']['PaginatedReturn_AdminHostedPage_'];
 export type PaginatedReturnChatSessionMinimal = components['schemas']['PaginatedReturn_ChatSessionMinimal_'];
 export type PaginatedReturnFullUserSnapshot = components['schemas']['PaginatedReturn_FullUserSnapshot_'];
 export type PaginatedReturnIndexAttemptErrorPydantic = components['schemas']['PaginatedReturn_IndexAttemptErrorPydantic_'];
@@ -31234,6 +31316,69 @@ export interface operations {
         };
     };
     stop_hosting_chat_artifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_hosted_pages_as_admin: {
+        parameters: {
+            query?: {
+                page_num?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedReturn_AdminHostedPage_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_hosted_page_as_admin: {
         parameters: {
             query?: never;
             header?: never;

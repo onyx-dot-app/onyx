@@ -714,6 +714,21 @@ class HostedPageView(BaseModel):
     html: str
 
 
+class AdminHostedPage(BaseModel):
+    """A hosted page of any user, for an admin (GET /chat/admin/pages)."""
+
+    artifact_id: UUID
+    name: str
+    title: str | None
+    version: int
+    owner_email: str
+    # The latest publish or rename of the file.
+    updated_at: datetime
+    hosted_at: datetime
+    # None: nobody has opened the page since it was hosted.
+    last_opened_at: datetime | None
+
+
 # The Onyx extension's socket and the chat's Chrome state (chrome_browser.py).
 
 

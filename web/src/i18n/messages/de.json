@@ -1445,11 +1445,69 @@
           "title": "Ungenutzte Seiten aufbewahren für",
           "description": "Onyx löscht eine gehostete Seite mit ihrer Datei, wenn sie so lange niemand öffnet. Der Eigentümer erhält eine Woche vorher eine Benachrichtigung.",
           "days": "{days, plural, one {# Tag} other {# Tage}}"
+        },
+        "manage": {
+          "title": "Alle gehosteten Seiten",
+          "description": "Alle gehosteten Seiten des Arbeitsbereichs ansehen und eine Seite löschen.",
+          "button": "Seiten ansehen"
         }
       },
       "memoryDreamingModel": {
         "description": "Räumt einmal am Tag das Gedächtnis jedes Benutzers auf. Verwenden Sie ein kleines Modell wie Claude Haiku oder GPT-6 Luna. Ein Frontier-Modell kostet 40- bis 80-mal mehr.",
         "title": "Gedächtnismodell"
+      }
+    },
+    "hostedPages": {
+      "page": {
+        "title": "Gehostete Seiten",
+        "description": "Alle gehosteten Seiten des Arbeitsbereichs. Ein Admin kann die Seite eines anderen Benutzers nicht öffnen.",
+        "error": {
+          "description": "Die gehosteten Seiten konnten nicht geladen werden."
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "Seiten oder Eigentümer suchen..."
+        },
+        "empty": {
+          "description": "Noch keine gehosteten Seiten. Eine Seite erscheint hier, nachdem ein Benutzer eine HTML-Datei aus einem Chat gehostet hat."
+        }
+      },
+      "table": {
+        "columns": {
+          "page": {
+            "header": "Seite"
+          },
+          "owner": {
+            "header": "Eigentümer"
+          },
+          "updated": {
+            "header": "Zuletzt geändert"
+          },
+          "lastOpened": {
+            "header": "Zuletzt geöffnet"
+          }
+        },
+        "neverOpened": "Nie",
+        "deleteButton": {
+          "tooltip": "Seite löschen",
+          "label": "{name} löschen"
+        },
+        "noMatch": {
+          "title": "Keine Seiten gefunden",
+          "description": "Keine Seite und kein Eigentümer passt zu Ihrer Suche."
+        }
+      },
+      "deleteModal": {
+        "title": "Seite löschen",
+        "description": "<strong>{name}</strong> von <strong>{owner}</strong> löschen? Dadurch wird die Datei mit allen Versionen gelöscht, und der Eigentümer kann sie nicht wiederherstellen.",
+        "submit": {
+          "label": "Löschen"
+        }
+      },
+      "toasts": {
+        "deleted": "{name} wurde gelöscht.",
+        "deleteFailed": "Die Seite konnte nicht gelöscht werden."
       }
     },
     "connector": {

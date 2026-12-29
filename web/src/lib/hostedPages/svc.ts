@@ -1,5 +1,13 @@
-import { fetchErrorFrom } from "@/lib/fetcher";
+import type {
+  AdminHostedPage,
+  PaginatedReturnAdminHostedPage,
+} from "@onyx-ai/shared/api";
+import { errorHandlingFetcher, fetchErrorFrom } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
+
+export const ADMIN_HOSTED_PAGES_PATH = "/admin/chat-preferences/hosted-pages";
+// The most that the list route gives in one response.
+const ADMIN_LIST_BATCH = 100;
 
 /** `artifactId` is a UUID, so the path needs no encoding. */
 export function hostedPagePath<Id extends string>(
@@ -37,4 +45,35 @@ export function recordHostedPageOpen(artifactId: string): void {
   fetch(`${SWR_KEYS.hostedPage(artifactId)}/open`, { method: "POST" }).catch(
     () => undefined
   );
+}
+
+/** Every hosted page of the workspace, for an admin, latest change first.
+ * It reads the list in batches until it has all of it. A failed response
+ * throws a `FetchError`. */
+export async function fetchHostedPagesAsAdmin(): Promise<AdminHostedPage[]> {
+  const pages = new Map<string, AdminHostedPage>();
+  for (let batch = 0; ; batch++) {
+    const { items, total_items } =
+      await errorHandlingFetcher<PaginatedReturnAdminHostedPage>(
+        `${SWR_KEYS.adminHostedPages}?page_num=${batch}&page_size=${ADMIN_LIST_BATCH}`
+      );
+    // A page that another admin deletes between two batches moves the rest,
+    // so one page can come twice.
+    for (const page of items) pages.set(page.artifact_id, page);
+    if (items.length < ADMIN_LIST_BATCH || pages.size >= total_items)
+      return [...pages.values()];
+  }
+}
+
+/** Deletes a hosted page of any user as an admin: its file with every
+ * version. A failed response throws a `FetchError`. */
+export async function deleteHostedPageAsAdmin(
+  artifactId: string
+): Promise<void> {
+  const response = await fetch(
+    `${SWR_KEYS.adminHostedPages}/${encodeURIComponent(artifactId)}`,
+    { method: "DELETE" }
+  );
+  if (!response.ok)
+    throw await fetchErrorFrom(response, "Failed to delete the page.");
 }

@@ -1445,11 +1445,69 @@
           "title": "Conserver les pages inutilisées pendant",
           "description": "Onyx supprime une page hébergée, avec son fichier, quand personne ne l'ouvre pendant cette durée. Le propriétaire reçoit une notification une semaine avant.",
           "days": "{days, plural, one {# jour} other {# jours}}"
+        },
+        "manage": {
+          "title": "Toutes les pages hébergées",
+          "description": "Consultez toutes les pages hébergées de l'espace de travail et supprimez une page.",
+          "button": "Voir les pages"
         }
       },
       "memoryDreamingModel": {
         "description": "Range une fois par jour la mémoire de chaque utilisateur. Utilisez un petit modèle, comme Claude Haiku ou GPT-6 Luna. Un modèle de pointe coûte 40 à 80 fois plus.",
         "title": "Modèle de mémoire"
+      }
+    },
+    "hostedPages": {
+      "page": {
+        "title": "Pages hébergées",
+        "description": "Toutes les pages hébergées de l'espace de travail. Un administrateur ne peut pas ouvrir la page d'un autre utilisateur.",
+        "error": {
+          "description": "Impossible de charger les pages hébergées."
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "Rechercher des pages ou des propriétaires..."
+        },
+        "empty": {
+          "description": "Aucune page hébergée pour le moment. Une page apparaît ici après qu'un utilisateur a hébergé un fichier HTML d'un chat."
+        }
+      },
+      "table": {
+        "columns": {
+          "page": {
+            "header": "Page"
+          },
+          "owner": {
+            "header": "Propriétaire"
+          },
+          "updated": {
+            "header": "Dernière modification"
+          },
+          "lastOpened": {
+            "header": "Dernière ouverture"
+          }
+        },
+        "neverOpened": "Jamais",
+        "deleteButton": {
+          "tooltip": "Supprimer la page",
+          "label": "Supprimer {name}"
+        },
+        "noMatch": {
+          "title": "Aucune page trouvée",
+          "description": "Aucune page ni aucun propriétaire ne correspond à votre recherche."
+        }
+      },
+      "deleteModal": {
+        "title": "Supprimer la page",
+        "description": "Supprimer <strong>{name}</strong> de <strong>{owner}</strong> ? Le fichier est supprimé avec toutes ses versions, et le propriétaire ne peut pas le restaurer.",
+        "submit": {
+          "label": "Supprimer"
+        }
+      },
+      "toasts": {
+        "deleted": "{name} a été supprimé.",
+        "deleteFailed": "Impossible de supprimer la page."
       }
     },
     "connector": {
