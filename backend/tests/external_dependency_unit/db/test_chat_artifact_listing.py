@@ -896,6 +896,34 @@ def test_a_replace_without_a_title_keeps_a_title_published_during_it(
     )
 
 
+def test_a_replace_writes_its_content_to_the_file_first(
+    db_session: Session, owner: User
+) -> None:
+    first = _publish(db_session, _chat(db_session, owner), "/w/a.md")
+    assert first.artifact_id is not None
+    files = {"a.md": b"old bytes in the VM"}
+    turn = MagicMock(spec=SandboxTurn)
+    turn.user_id = owner.id
+    turn.start_call.return_value = HarnessSandboxRef(
+        tenant_id="tenant",
+        sandbox_id=uuid4(),
+        session_id=_chat(db_session, owner).id,
+    )
+    turn.sandbox.write_file.side_effect = lambda _ref, path, data: files.update(
+        {path: data}
+    )
+    turn.sandbox.read_file.side_effect = lambda _ref, path, **_: files[path]
+    replaced = replace_file(
+        turn,
+        CancellationSignal(),
+        LibraryReplaceLibraryFileArguments(
+            library_file_id=first.artifact_id, file="a.md", content="new text"
+        ),
+    )
+    stored = get_default_file_store().read_file(replaced.file_id)
+    assert stored.read() == b"new text"
+
+
 def test_an_update_keeps_a_title_published_after_its_lookup(
     db_session: Session, owner: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:

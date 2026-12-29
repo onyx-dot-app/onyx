@@ -7,13 +7,20 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import FileOrigin
 from onyx.db.engine.sql_engine import SqlEngine
+from onyx.db.enums import ChatArtifactIndexStatus
+from onyx.db.library_files import (
+    attachable_files,
+    attachable_folders,
+    upload_version,
+)
 from onyx.db.library_folders import (
     MAX_FOLDER_DEPTH,
+    change_searchable,
     create_folder,
     get_owned_folder,
     move_items,
@@ -25,6 +32,7 @@ from onyx.db.library_roots import get_or_create_my_files_root
 from onyx.db.library_types import (
     ItemKind,
     LibraryItemRef,
+    SearchableChange,
 )
 from onyx.db.library_views import breadcrumb, file_view, folder_view
 from onyx.db.models import (
@@ -37,13 +45,15 @@ from onyx.db.models import (
 from onyx.db.utils import SortOrder
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.indexing import chat_artifact_index
 from onyx.server.features.library.models import (
     LibraryCrumb,
     LibrarySort,
 )
 from tests.external_dependency_unit.conftest import MakeTestUser, wait_for_lock_waiter
 
-# Nothing commits: each test's rows go with the db_session rollback.
+# Few tests commit: the other rows go with the db_session rollback, and these
+# with their owner.
 pytestmark = pytest.mark.usefixtures("tenant_context")
 
 
@@ -717,3 +727,77 @@ def test_set_searchable_on_gone_or_unplaced_items_is_not_found(
     assert db_session.scalar(
         select(ChatArtifact.searchable).where(ChatArtifact.id == unplaced)
     )
+
+
+def test_attachments_leave_out_a_file_with_no_available_version(
+    db_session: Session, owner: User, root: LibraryFolder
+) -> None:
+    """An interrupted delete leaves a file with no version, which nobody can
+    open."""
+    opens = _file(db_session, root, "opens.md")
+    empty = _file(db_session, root, "empty.md")
+    db_session.execute(
+        delete(ChatArtifactVersion).where(ChatArtifactVersion.artifact_id == empty)
+    )
+    db_session.flush()
+    assert attachable_files(db_session, owner, [opens, empty]) == {opens: "opens.md"}
+    folder = attachable_folders(db_session, owner, [root.id], 1)[root.id]
+    assert (folder.files, folder.more) == ([(opens, "opens.md")], 0)
+
+
+def test_a_refused_version_upload_does_not_name_another_users_file(
+    db_session: Session, make_test_user: MakeTestUser, root: LibraryFolder
+) -> None:
+    file_id = _file(db_session, root, "secret plan.md")
+    with pytest.raises(OnyxError) as refused:
+        upload_version(
+            db_session,
+            make_test_user("library_folders_other"),
+            file_id,
+            b"x",
+            upload_name="x.pdf",
+            expected_version=1,
+        )
+    assert refused.value.error_code == OnyxErrorCode.NOT_FOUND
+    assert "secret plan" not in refused.value.detail
+
+
+def test_a_late_removal_indexes_a_file_that_is_back_in_search(
+    db_session: Session, root: LibraryFolder, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Searchable goes off, and on again before the removal of the documents
+    runs: the removal can take the new documents."""
+    back = _file(db_session, root, "back.md")
+    still_off = _file(db_session, root, "off.md")
+    removed = change_searchable(db_session, _file_ref(back), False).removed_ids
+    removed += change_searchable(db_session, _file_ref(still_off), False).removed_ids
+    change_searchable(db_session, _file_ref(back), True)
+    db_session.execute(
+        update(ChatArtifact)
+        .where(ChatArtifact.id == back)
+        .values(index_status=ChatArtifactIndexStatus.INDEXED)
+    )
+    db_session.commit()
+    deleted: list[UUID] = []
+    sent: list[UUID] = []
+    monkeypatch.setattr(
+        chat_artifact_index, "delete_chat_artifacts_from_index", deleted.extend
+    )
+    monkeypatch.setattr(
+        chat_artifact_index, "send_chat_artifact_index_tasks", sent.extend
+    )
+    chat_artifact_index.apply_searchable_change(SearchableChange(removed_ids=removed))
+    assert (deleted, sent) == ([back, still_off], [back])
+    db_session.expire_all()
+    statuses = {
+        row.id: row.index_status
+        for row in db_session.execute(
+            select(ChatArtifact.id, ChatArtifact.index_status).where(
+                ChatArtifact.id.in_(removed)
+            )
+        )
+    }
+    assert statuses == {
+        back: ChatArtifactIndexStatus.PENDING,
+        still_off: ChatArtifactIndexStatus.REMOVED,
+    }

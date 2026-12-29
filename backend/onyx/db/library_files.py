@@ -222,7 +222,7 @@ def attachable_files(
     db_session: Session, user: User, artifact_ids: Collection[UUID]
 ) -> dict[UUID, str]:
     """The name of each of these Library files that the user owns, by id. A
-    file not yet in the Library is left out."""
+    file not yet in the Library, or with no available version, is left out."""
     refs = [LibraryItemRef(kind=ItemKind.FILE, id=item) for item in artifact_ids]
     owned = [ref.id for ref in owned_items(db_session, user, refs)]
     if not owned:
@@ -231,6 +231,7 @@ def attachable_files(
         select(ChatArtifact.id, ChatArtifact.name).where(
             ChatArtifact.id.in_(owned),
             ChatArtifact.folder_id.is_not(None),
+            artifact_has_version(),
         )
     )
     return {row.id: row.name for row in rows}
@@ -247,7 +248,8 @@ def attachable_folders(
     db_session: Session, user: User, folder_ids: Collection[UUID], max_files: int
 ) -> dict[UUID, AttachableFolder]:
     """Each of these folders that the user owns, by id, with up to
-    `max_files` of the files at any depth under it."""
+    `max_files` of the files at any depth under it that have an available
+    version."""
     refs = [LibraryItemRef(kind=ItemKind.FOLDER, id=item) for item in folder_ids]
     owned = [ref.id for ref in owned_items(db_session, user, refs)]
     if not owned:
@@ -284,6 +286,7 @@ def attachable_folders(
             ChatArtifact,
             ChatArtifact.ancestor_ids.contains(array([folder.c.id])),
         )
+        .where(artifact_has_version())
         .subquery("ranked")
     )
     for row in db_session.execute(
@@ -349,6 +352,10 @@ def upload_version(
     an upload with another extension is Rejected. CONFLICT
     (`stale_version_error`) when `expected_version` is not the newest.
     Commits in its own session; the caller sends the file's indexing task."""
+    # First, as the refusals below give the file's name.
+    require_owned_item(
+        db_session, user, LibraryItemRef(kind=ItemKind.FILE, id=artifact_id)
+    )
     name = effective_file_name(db_session, artifact_id)
     if name is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")

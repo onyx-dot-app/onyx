@@ -593,8 +593,8 @@ class LibraryReplaceLibraryFileArguments(BaseModel):
     content: str | None = Field(default=None, description=_CONTENT)
     expected_current_version: int | None = Field(
         default=None,
-        description="The version_number that you copied or read. A copy "
-        "records its version, so a replace from a copy does not need it.",
+        description="The version_number that you copied or read. Give it, so "
+        "that the replace does not undo a newer version.",
     )
     title: str | None = Field(
         default=None,

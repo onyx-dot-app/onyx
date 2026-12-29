@@ -26,6 +26,7 @@ from onyx.db.engine.sql_engine import (
     get_session_with_current_tenant,
     get_session_with_tenant,
 )
+from onyx.db.library_folders import requeue_files_back_in_search
 from onyx.db.library_types import SearchableChange
 from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.factory import build_opensearch_document_index
@@ -119,6 +120,22 @@ def delete_chat_artifacts_from_index(artifact_ids: Sequence[UUID]) -> None:
         )
 
 
+def _back_in_search(removed_ids: Sequence[UUID]) -> list[UUID]:
+    """The files among `removed_ids` that a later change put back in search,
+    made PENDING again: the delete of their documents can have removed what
+    that change wrote. Best effort, as the delete."""
+    if DISABLE_VECTOR_DB or not removed_ids:
+        return []
+    try:
+        with get_session_with_current_tenant() as db_session:
+            back = requeue_files_back_in_search(db_session, removed_ids)
+            db_session.commit()
+            return back
+    except Exception:
+        logger.exception("chat_artifact_requeue_failed")
+        return []
+
+
 def apply_searchable_change(
     change: SearchableChange | None = None, *, renamed_file_id: UUID | None = None
 ) -> None:
@@ -128,7 +145,7 @@ def apply_searchable_change(
     (its documents carry the name)."""
     change = change or SearchableChange()
     delete_chat_artifacts_from_index(change.removed_ids)
-    pending = list(change.pending_ids)
+    pending = [*change.pending_ids, *_back_in_search(change.removed_ids)]
     if renamed_file_id is not None and renamed_file_id not in change.removed_ids:
         pending.append(renamed_file_id)
     send_chat_artifact_index_tasks(list(dict.fromkeys(pending)))

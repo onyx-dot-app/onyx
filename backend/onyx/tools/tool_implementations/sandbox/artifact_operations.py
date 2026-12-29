@@ -421,7 +421,8 @@ def replace_file(
 ) -> PublishedFile:
     """Publish a file from the VM as the next version of an artifact in any
     listable chat of the user (`publish`), with its name, and its newest
-    version's title unless the arguments give one. The lookup and the type
+    version's title unless the arguments give one, after a write of
+    `content` to the file. The lookup and the type
     check come first, so a refused replace never starts the VM. Raises
     ArtifactVersionConflict when `expected_current_version` is not the
     newest available version; each tool words it."""
@@ -433,6 +434,11 @@ def replace_file(
                 ArtifactFileReference(library_file_id=arguments.library_file_id),
             )
     check_same_type(artifact, arguments.file)
+    if arguments.content is not None:
+        with artifact_errors("The replace"):
+            turn.sandbox.write_file(
+                turn.start_call(), arguments.file, arguments.content.encode()
+            )
     [published] = publish(
         turn,
         cancellation,

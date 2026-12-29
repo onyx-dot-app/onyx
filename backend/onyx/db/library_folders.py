@@ -307,6 +307,21 @@ def _return_to_search(db_session: Session, *where: ColumnElement[bool]) -> list[
     )
 
 
+def requeue_files_back_in_search(
+    db_session: Session, file_ids: Sequence[UUID]
+) -> list[UUID]:
+    """Mark the files among `file_ids` that are not REMOVED PENDING, and give
+    their ids: a later change put them back in search. The update waits for a
+    document write that holds the row, and the reset pickups stop one that
+    did not start. Does not commit."""
+    return _set_index_status(
+        db_session,
+        ChatArtifactIndexStatus.PENDING,
+        ChatArtifact.id.in_(file_ids),
+        ChatArtifact.index_status != ChatArtifactIndexStatus.REMOVED,
+    )
+
+
 def _set_index_status(
     db_session: Session,
     status: ChatArtifactIndexStatus,
