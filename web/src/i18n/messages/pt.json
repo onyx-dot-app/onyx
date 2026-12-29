@@ -1440,7 +1440,12 @@
       },
       "hostedPages": {
         "title": "Páginas hospedadas",
-        "description": "Permite que os usuários hospedem um arquivo HTML de um chat como uma página com link próprio. Uma página executa seus scripts, e só o proprietário pode abri-la."
+        "description": "Permite que os usuários hospedem um arquivo HTML de um chat como uma página com link próprio. Uma página executa seus scripts, e só o proprietário pode abri-la.",
+        "retention": {
+          "title": "Manter páginas não usadas por",
+          "description": "O Onyx exclui uma página hospedada, com o arquivo, quando ninguém a abre durante esse tempo. O proprietário recebe uma notificação uma semana antes.",
+          "days": "{days, plural, one {# dia} other {# dias}}"
+        }
       },
       "memoryDreamingModel": {
         "description": "Organiza a memória de cada usuário uma vez por dia. Use um modelo pequeno, como Claude Haiku ou GPT-6 Luna. Um modelo de ponta custa de 40 a 80 vezes mais.",

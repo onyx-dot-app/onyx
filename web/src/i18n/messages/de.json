@@ -1440,7 +1440,12 @@
       },
       "hostedPages": {
         "title": "Gehostete Seiten",
-        "description": "Erlauben Sie Benutzern, eine HTML-Datei aus einem Chat als Seite mit eigenem Link zu hosten. Eine Seite führt ihre Skripte aus, und nur ihr Eigentümer kann sie öffnen."
+        "description": "Erlauben Sie Benutzern, eine HTML-Datei aus einem Chat als Seite mit eigenem Link zu hosten. Eine Seite führt ihre Skripte aus, und nur ihr Eigentümer kann sie öffnen.",
+        "retention": {
+          "title": "Ungenutzte Seiten aufbewahren für",
+          "description": "Onyx löscht eine gehostete Seite mit ihrer Datei, wenn sie so lange niemand öffnet. Der Eigentümer erhält eine Woche vorher eine Benachrichtigung.",
+          "days": "{days, plural, one {# Tag} other {# Tage}}"
+        }
       },
       "memoryDreamingModel": {
         "description": "Räumt einmal am Tag das Gedächtnis jedes Benutzers auf. Verwenden Sie ein kleines Modell wie Claude Haiku oder GPT-6 Luna. Ein Frontier-Modell kostet 40- bis 80-mal mehr.",

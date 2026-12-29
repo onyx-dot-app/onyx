@@ -262,7 +262,9 @@ was paused, or the delete failed), and the page gets a new week. While
 hosted pages are off, the task ends every warning and deletes nothing. It
 does nothing while the settings cannot be read. A page of a deleted chat
 gets no warning, so this task does not delete it. The period is the setting
-`hosted_page_retention_days` (90 by default). The same task deletes the
+`hosted_page_retention_days` (90 by default), which an admin selects in the
+Hosted Pages card of Chat Preferences while hosted pages are on
+(`web/src/views/admin/ChatPreferencesPage.tsx`). The same task deletes the
 versions of a hosted page past its newest 20
 (`db/hosted_page.py:HOSTED_PAGE_KEPT_VERSIONS`, `get_old_page_version_files`),
 with `db/chat.py:delete_chat_artifact_files`. A file that is not hosted keeps

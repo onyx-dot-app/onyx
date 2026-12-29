@@ -1440,7 +1440,12 @@
       },
       "hostedPages": {
         "title": "托管页面",
-        "description": "允许用户将聊天中的 HTML 文件托管为带有专属链接的页面。页面会运行其脚本，并且只有所有者可以打开。"
+        "description": "允许用户将聊天中的 HTML 文件托管为带有专属链接的页面。页面会运行其脚本，并且只有所有者可以打开。",
+        "retention": {
+          "title": "未使用页面的保留时间",
+          "description": "如果在这段时间内无人打开托管页面，Onyx 会删除该页面及其文件。所有者会提前一周收到通知。",
+          "days": "{days, plural, other {# 天}}"
+        }
       },
       "memoryDreamingModel": {
         "description": "每天整理一次每位用户的记忆。请使用 Claude Haiku 或 GPT-6 Luna 等小型模型。前沿模型的成本高出 40 到 80 倍。",

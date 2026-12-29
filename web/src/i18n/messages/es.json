@@ -1440,7 +1440,12 @@
       },
       "hostedPages": {
         "title": "Páginas alojadas",
-        "description": "Permite que los usuarios alojen un archivo HTML de un chat como una página con su propio enlace. Una página ejecuta sus scripts, y solo su propietario puede abrirla."
+        "description": "Permite que los usuarios alojen un archivo HTML de un chat como una página con su propio enlace. Una página ejecuta sus scripts, y solo su propietario puede abrirla.",
+        "retention": {
+          "title": "Conservar las páginas sin uso durante",
+          "description": "Onyx elimina una página alojada, con su archivo, cuando nadie la abre durante este tiempo. El propietario recibe una notificación una semana antes.",
+          "days": "{days, plural, one {# día} other {# días}}"
+        }
       },
       "memoryDreamingModel": {
         "description": "Ordena la memoria de cada usuario una vez al día. Usa un modelo pequeño, como Claude Haiku o GPT-6 Luna. Un modelo de frontera cuesta entre 40 y 80 veces más.",

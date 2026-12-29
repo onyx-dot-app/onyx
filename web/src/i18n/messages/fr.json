@@ -1440,7 +1440,12 @@
       },
       "hostedPages": {
         "title": "Pages hébergées",
-        "description": "Autorisez les utilisateurs à héberger un fichier HTML d'un chat en tant que page avec son propre lien. Une page exécute ses scripts, et seul son propriétaire peut l'ouvrir."
+        "description": "Autorisez les utilisateurs à héberger un fichier HTML d'un chat en tant que page avec son propre lien. Une page exécute ses scripts, et seul son propriétaire peut l'ouvrir.",
+        "retention": {
+          "title": "Conserver les pages inutilisées pendant",
+          "description": "Onyx supprime une page hébergée, avec son fichier, quand personne ne l'ouvre pendant cette durée. Le propriétaire reçoit une notification une semaine avant.",
+          "days": "{days, plural, one {# jour} other {# jours}}"
+        }
       },
       "memoryDreamingModel": {
         "description": "Range une fois par jour la mémoire de chaque utilisateur. Utilisez un petit modèle, comme Claude Haiku ou GPT-6 Luna. Un modèle de pointe coûte 40 à 80 fois plus.",

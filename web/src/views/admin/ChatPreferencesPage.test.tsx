@@ -211,6 +211,79 @@ describe("ChatPreferencesPage", () => {
     );
   });
 
+  describe("the Hosted Pages card", () => {
+    afterEach(() => {
+      delete settings.hosted_pages_enabled;
+      delete settings.hosted_page_retention_days;
+    });
+
+    const period = () =>
+      screen.queryByRole("combobox", { name: "Keep Unused Pages For" });
+
+    // The page's own reads end after the first render.
+    const pageLoads = () =>
+      waitFor(() =>
+        expect(global.fetch).toHaveBeenCalledWith(
+          SWR_KEYS.defaultAssistantConfig
+        )
+      );
+
+    test("offers no period while hosted pages are off", async () => {
+      render(<ChatPreferencesPage />);
+      expect(
+        screen.getByRole("switch", { name: /^Hosted Pages / })
+      ).toBeVisible();
+      expect(period()).toBeNull();
+      await pageLoads();
+    });
+
+    test("shows the period while hosted pages are on", async () => {
+      settings.hosted_pages_enabled = true;
+      render(<ChatPreferencesPage />);
+      expect(period()).toHaveValue("90 days");
+      await pageLoads();
+    });
+
+    test("saves a period that the admin selects", async () => {
+      settings.hosted_pages_enabled = true;
+      const user = setupUser();
+      render(<ChatPreferencesPage />);
+
+      await user.click(period()!);
+      await user.click(await screen.findByRole("option", { name: "30 days" }));
+
+      await waitFor(() =>
+        expect(global.fetch).toHaveBeenCalledWith("/api/admin/settings", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ hosted_page_retention_days: 30 }),
+        })
+      );
+    });
+
+    test("shows a period that is not one of the choices", async () => {
+      settings.hosted_pages_enabled = true;
+      settings.hosted_page_retention_days = 45;
+      const user = setupUser();
+      render(<ChatPreferencesPage />);
+
+      expect(period()).toHaveValue("45 days");
+      await user.click(period()!);
+      expect(
+        (await screen.findAllByRole("option")).map(
+          (option) => option.textContent
+        )
+      ).toEqual([
+        "30 days",
+        "45 days",
+        "60 days",
+        "90 days",
+        "180 days",
+        "365 days",
+      ]);
+    });
+  });
+
   test.each([[/^Memory /, "memory_enabled"]])(
     "the %s switch turns its feature off for everyone",
     async (name, field) => {
