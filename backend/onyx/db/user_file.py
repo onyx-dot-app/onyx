@@ -423,6 +423,17 @@ def clear_user_file_reconcile_pending(db_session: Session, user_file_id: UUID) -
     db_session.commit()
 
 
+def set_user_file_chunk_count(
+    db_session: Session, user_file_id: UUID, chunk_count: int
+) -> None:
+    db_session.execute(
+        update(UserFile)
+        .where(UserFile.id == user_file_id)
+        .values(chunk_count=chunk_count)
+    )
+    db_session.commit()
+
+
 def count_user_files_reconcile_pending(db_session: Session) -> int:
     """Count of user files whose FUTURE copy hasn't reconciled yet (swap progress)."""
     return db_session.execute(

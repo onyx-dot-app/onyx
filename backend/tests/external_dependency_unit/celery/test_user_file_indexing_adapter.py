@@ -25,11 +25,16 @@ from onyx.db.models import (
     UserFile,
     UserProject,
 )
+from onyx.db.search_settings import get_current_search_settings
 from onyx.indexing.adapters.user_file_indexing_adapter import UserFileIndexingAdapter
 from onyx.indexing.indexing_pipeline import DocumentBatchPrepareContext
 from onyx.indexing.models import ChunkEmbedding, IndexChunk
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.conftest import create_test_user
+
+
+def _present_id(db_session: Session) -> int:
+    return get_current_search_settings(db_session).id
 
 
 def _create_user_file(db_session: Session, user: User) -> UserFile:
@@ -136,7 +141,8 @@ class TestAdapterWritesBothMetadataFields:
         db_session.commit()
 
         adapter = UserFileIndexingAdapter(
-            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+            written_search_settings_id=_present_id(db_session),
         )
         chunk = _make_index_chunk(uf)
         doc = chunk.source_document
@@ -171,7 +177,8 @@ class TestAdapterWritesBothMetadataFields:
         db_session.commit()
 
         adapter = UserFileIndexingAdapter(
-            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+            written_search_settings_id=_present_id(db_session),
         )
         chunk = _make_index_chunk(uf)
         context = DocumentBatchPrepareContext(
@@ -209,7 +216,8 @@ class TestAdapterWritesBothMetadataFields:
         db_session.commit()
 
         adapter = UserFileIndexingAdapter(
-            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+            written_search_settings_id=_present_id(db_session),
         )
         chunk = _make_index_chunk(uf)
         context = DocumentBatchPrepareContext(
@@ -241,7 +249,8 @@ class TestAdapterWritesBothMetadataFields:
         uf = _create_user_file(db_session, user)
 
         adapter = UserFileIndexingAdapter(
-            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+            written_search_settings_id=_present_id(db_session),
         )
         chunk = _make_index_chunk(uf)
         context = DocumentBatchPrepareContext(
@@ -280,7 +289,8 @@ class TestAdapterWritesBothMetadataFields:
         db_session.commit()
 
         adapter = UserFileIndexingAdapter(
-            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+            written_search_settings_id=_present_id(db_session),
         )
         chunk = _make_index_chunk(uf)
         context = DocumentBatchPrepareContext(

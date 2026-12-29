@@ -279,6 +279,31 @@ def active_secondary_port_target(db_session: Session) -> SearchSettings | None:
     return None
 
 
+def get_search_settings_without_write(
+    db_session: Session, written_search_settings_id: int
+) -> list[SearchSettings]:
+    """The settings whose index still needs a user file that was only written for
+    `written_search_settings_id`: the target of a running reindex port, and PRESENT when
+    a swap retired the written settings meanwhile. One statement, so a swap between two
+    reads cannot hide the promoted settings from both."""
+    active = db_session.scalars(
+        select(SearchSettings)
+        .where(
+            SearchSettings.status.in_(
+                [IndexModelStatus.PRESENT, IndexModelStatus.FUTURE]
+            )
+        )
+        .order_by(SearchSettings.id.desc())
+    ).all()
+    present = next((s for s in active if s.status == IndexModelStatus.PRESENT), None)
+    future = next((s for s in active if s.status == IndexModelStatus.FUTURE), None)
+    return [
+        settings
+        for settings in (present, future if future and future.use_port_flow else None)
+        if settings is not None and settings.id != written_search_settings_id
+    ]
+
+
 def get_active_search_settings(db_session: Session) -> ActiveSearchSettings:
     """Returns active search settings. Secondary search settings may be None."""
 

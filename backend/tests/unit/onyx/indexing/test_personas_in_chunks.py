@@ -125,7 +125,9 @@ def _run_adapter_build(
         id_to_boost_map={},
     )
 
-    adapter = UserFileIndexingAdapter(tenant_id="test_tenant")
+    adapter = UserFileIndexingAdapter(
+        tenant_id="test_tenant", written_search_settings_id=1
+    )
 
     with (
         patch(

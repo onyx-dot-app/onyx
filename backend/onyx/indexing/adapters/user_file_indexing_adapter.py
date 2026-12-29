@@ -18,6 +18,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import UserFileStatus
 from onyx.db.models import UserFile
 from onyx.db.notification import create_notification
+from onyx.db.search_settings import get_search_settings_without_write
 from onyx.db.user_file import (
     fetch_chunk_counts_for_user_files,
     fetch_persona_ids_for_user_files,
@@ -76,8 +77,9 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
     connector_id: int | None = None
     credential_id: int | None = None
 
-    def __init__(self, tenant_id: str):
+    def __init__(self, tenant_id: str, written_search_settings_id: int):
         self.tenant_id = tenant_id
+        self.written_search_settings_id = written_search_settings_id
 
     def prepare(
         self,
@@ -292,8 +294,16 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
             if doc.id not in failed_document_ids
         ]
         user_files = fetch_user_files_with_assistant_files(db_session, indexed_ids)
+        # In the commit that completes the file, so that a worker that stops before the
+        # other write leaves a flag. The project sync then writes the file.
+        needs_other_write = bool(
+            get_search_settings_without_write(
+                db_session, self.written_search_settings_id
+            )
+        )
         for user_file in user_files:
             user_file.status = UserFileStatus.COMPLETED
+            user_file.secondary_reconcile_pending = needs_other_write
             user_file.last_project_sync_at = datetime.datetime.now(
                 datetime.timezone.utc
             )

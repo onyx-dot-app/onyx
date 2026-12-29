@@ -47,10 +47,13 @@ from onyx.db.search_settings import (
     active_secondary_port_target,
     get_active_search_settings,
     get_active_search_settings_list,
+    get_current_search_settings,
     get_search_settings_by_id,
+    get_search_settings_without_write,
 )
 from onyx.db.user_file import (
     add_user_file__no_commit,
+    clear_user_file_reconcile_pending,
     consume_user_file_processing_attempt,
     delete_user_file__no_commit,
     fetch_user_file_ids_by_status,
@@ -59,6 +62,7 @@ from onyx.db.user_file import (
     get_user_file_by_pk,
     lock_user_file_statuses,
     mark_user_file_reconcile_pending,
+    set_user_file_chunk_count,
 )
 from onyx.document_index.factory import get_default_document_index
 from onyx.document_index.interfaces import (
@@ -423,7 +427,10 @@ def _process_user_file_with_indexing(
             ignore_time_skip=True,
             tenant_id=tenant_id,
             document_batch=documents,
-            adapter=UserFileIndexingAdapter(tenant_id=tenant_id),
+            adapter=UserFileIndexingAdapter(
+                tenant_id=tenant_id,
+                written_search_settings_id=written_search_settings_id,
+            ),
             written_search_settings_id=written_search_settings_id,
         )
     except UserFileDeletingSkip:
@@ -466,7 +473,9 @@ def _process_user_file_with_indexing(
         raise RuntimeError(f"Indexing pipeline failed for user file {user_file_id}")
 
     request_refresh_for_new_documents(tenant_id)
-    _dual_write_new_file_to_secondary(user_file_id, documents, tenant_id)
+    _write_new_file_to_other_indexes(
+        user_file_id, documents, written_search_settings_id, tenant_id
+    )
 
 
 def _index_user_file_to_secondary(
@@ -514,7 +523,9 @@ def _index_user_file_to_secondary(
             index_to_secondary=True,
             tenant_id=tenant_id,
             document_batch=documents,
-            adapter=UserFileIndexingAdapter(tenant_id=tenant_id),
+            adapter=UserFileIndexingAdapter(
+                tenant_id=tenant_id, written_search_settings_id=secondary.id
+            ),
             written_search_settings_id=secondary.id,
         )
     except UserFileDeletingSkip:
@@ -540,36 +551,63 @@ def _index_user_file_to_secondary(
         raise RuntimeError(
             f"secondary index write incomplete for user file {user_file_id}: {result}"
         )
-
-
-def _dual_write_new_file_to_secondary(
-    user_file_id: str, documents: list[Document], tenant_id: str
-) -> None:
-    """During a reindex-port, also index a freshly-processed file into the secondary target so
-    it isn't missing at swap. Target resolved fresh (catches a file crossing kickoff). Isolated:
-    a failure only flags the file for the reconciler, never touching live status."""
+    # The other model can cut the file into another number of chunks. Metadata updates
+    # address the chunks of PRESENT by this count.
     with get_session_with_current_tenant() as db_session:
-        secondary = active_secondary_port_target(db_session)
-    if secondary is None:
+        if get_current_search_settings(db_session).id == secondary.id:
+            set_user_file_chunk_count(
+                db_session, _as_uuid(user_file_id), result.total_chunks
+            )
+
+
+def _write_new_file_to_other_indexes(
+    user_file_id: str,
+    documents: list[Document],
+    written_search_settings_id: int,
+    tenant_id: str,
+) -> None:
+    """Also index a freshly-processed file into the target of a running reindex port, and
+    into PRESENT when a swap promoted it while the file was written for the old settings.
+    Resolved fresh, after the file is COMPLETED. The commit that completed the file set the
+    reconcile flag. It is cleared here, and a failure keeps it for the project sync."""
+    with get_session_with_current_tenant() as db_session:
+        targets = get_search_settings_without_write(
+            db_session, written_search_settings_id
+        )
+    if not targets:
         return
     try:
-        _index_user_file_to_secondary(user_file_id, documents, secondary, tenant_id)
+        for target in targets:
+            _index_user_file_to_secondary(user_file_id, documents, target, tenant_id)
     except Exception as e:
         task_logger.exception(
-            f"_dual_write_new_file_to_secondary - failed id={user_file_id}; "
+            f"_write_new_file_to_other_indexes - failed id={user_file_id}; "
             f"flagging for reconcile - {e.__class__.__name__}"
         )
         with get_session_with_current_tenant() as db_session:
             mark_user_file_reconcile_pending(db_session, _as_uuid(user_file_id))
-
-
-def _supply_user_file_to_secondary(user_file_id: str, tenant_id: str) -> bool:
-    """The reconciler's 404 fallback: (re)supply a user file's content to the secondary target
-    when a metadata update() found it missing. Returns True if the content landed (flag can
-    clear), False to keep the flag — no target (INSTANT self-heals via the port) or the write
-    failed (retried next scan)."""
+        return
     with get_session_with_current_tenant() as db_session:
-        secondary = active_secondary_port_target(db_session)
+        clear_user_file_reconcile_pending(db_session, _as_uuid(user_file_id))
+
+
+def _supply_user_file_to_secondary(
+    user_file_id: str, tenant_id: str, *, include_present: bool
+) -> bool:
+    """The reconciler's 404 fallback: (re)supply a user file's content to the secondary target
+    when a metadata update() found it missing, and with `include_present` to PRESENT, which a
+    swap promoted before the file was written for it. Returns True if the content landed (flag
+    can clear), False to keep the flag — no target (INSTANT self-heals via the port) or the
+    write failed (retried next scan)."""
+    with get_session_with_current_tenant() as db_session:
+        targets = [
+            settings
+            for settings in (
+                active_secondary_port_target(db_session),
+                get_current_search_settings(db_session) if include_present else None,
+            )
+            if settings is not None
+        ]
         user_file = get_user_file_by_pk(db_session, _as_uuid(user_file_id))
         file_id = user_file.file_id if user_file is not None else None
         file_name = user_file.name if user_file is not None else None
@@ -577,7 +615,7 @@ def _supply_user_file_to_secondary(user_file_id: str, tenant_id: str) -> bool:
     # Incognito files never enter any index, so the flag clears with no write.
     if incognito:
         return True
-    if secondary is None or file_id is None:
+    if not targets or file_id is None:
         return False
 
     # Fully isolated: any failure keeps the flag and never propagates into the sync task.
@@ -587,7 +625,8 @@ def _supply_user_file_to_secondary(user_file_id: str, tenant_id: str) -> bool:
         documents, staged_csv_ids = _load_user_file_documents(
             user_file_id, file_id, file_name, tenant_id
         )
-        _index_user_file_to_secondary(user_file_id, documents, secondary, tenant_id)
+        for target in targets:
+            _index_user_file_to_secondary(user_file_id, documents, target, tenant_id)
         return True
     except Exception as e:
         task_logger.exception(
@@ -607,6 +646,8 @@ def _sync_metadata_and_reconcile_secondary(
     update_request: MetadataUpdateRequest,
     user_file_id: str,
     tenant_id: str,
+    *,
+    present_may_lack_file: bool,
 ) -> bool:
     """Apply the metadata update to the index; if the secondary is still porting and lacks
     the doc, supply its content instead. Returns whether the secondary now matches PRESENT."""
@@ -617,7 +658,9 @@ def _sync_metadata_and_reconcile_secondary(
             f"user_file={user_file_id} missing from a still-porting index; "
             "supplying content."
         )
-        return _supply_user_file_to_secondary(user_file_id, tenant_id)
+        return _supply_user_file_to_secondary(
+            user_file_id, tenant_id, include_present=present_may_lack_file
+        )
     return True
 
 
@@ -1096,6 +1139,7 @@ def project_sync_user_file_impl(
             # Phase 1: short read session — extract all data needed for the document
             # index, then release the connection before the network-bound update calls.
             document_index: DocumentIndex | None = None
+            present_may_lack_file = False
             synced_metadata: tuple[set[int], set[int], DocumentAccess | None] | None = (
                 None
             )
@@ -1126,10 +1170,18 @@ def project_sync_user_file_impl(
                             db_session, active_search_settings.primary.id
                         )
                     )
+                    # A flag that outlived the swap: only the old index may hold the
+                    # file. Without this, the update skips the missing chunks.
+                    present_may_lack_file = (
+                        user_file.secondary_reconcile_pending
+                        and not primary_backfill_in_progress
+                    )
                     document_index = get_default_document_index(
                         search_settings=active_search_settings.primary,
                         secondary_search_settings=active_search_settings.secondary,
-                        primary_backfill_in_progress=primary_backfill_in_progress,
+                        primary_backfill_in_progress=(
+                            primary_backfill_in_progress or present_may_lack_file
+                        ),
                     )
 
                     file_id_str = str(user_file.id)
@@ -1150,7 +1202,11 @@ def project_sync_user_file_impl(
                     persona_ids=persona_ids,
                 )
                 secondary_consistent = _sync_metadata_and_reconcile_secondary(
-                    document_index, update_request, user_file_id, tenant_id
+                    document_index,
+                    update_request,
+                    user_file_id,
+                    tenant_id,
+                    present_may_lack_file=present_may_lack_file,
                 )
 
             task_logger.info(
