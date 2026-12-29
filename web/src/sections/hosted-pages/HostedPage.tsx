@@ -23,7 +23,8 @@ import {
 } from "@/lib/fetcher";
 import { getFileIcon } from "@/lib/utils";
 import { publishedFileLabel } from "@/lib/chat/publishedFiles";
-import { hostedPagePath, setChatArtifactHosted } from "@/lib/hostedPages/svc";
+import { useSetChatArtifactHosted } from "@/lib/hostedPages/hooks";
+import { hostedPagePath } from "@/lib/hostedPages/svc";
 import { routeWithQuery } from "@/lib/routes";
 import { useSettings } from "@/lib/settings/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -75,10 +76,15 @@ interface HostedPageProps {
 }
 
 interface HostedPageContentProps extends HostedPageProps {
+  setHosted: ReturnType<typeof useSetChatArtifactHosted>;
   appName: string;
 }
 
-function HostedPageContent({ artifactId, appName }: HostedPageContentProps) {
+function HostedPageContent({
+  artifactId,
+  appName,
+  setHosted,
+}: HostedPageContentProps) {
   const t = useTranslations("chat.hostedPage");
   const navigation = useNavigation();
   const { data: page, error } = useSWR<HostedPageView, Error>(
@@ -131,7 +137,7 @@ function HostedPageContent({ artifactId, appName }: HostedPageContentProps) {
   const stop = async () => {
     setStopping(true);
     try {
-      await setChatArtifactHosted(artifactId, false);
+      await setHosted(artifactId, false);
       setStopped(true);
     } catch (cause) {
       toast.error(fetchErrorDetail(cause) ?? t("stopButton.error"));
@@ -209,8 +215,10 @@ function HostedPageContent({ artifactId, appName }: HostedPageContentProps) {
  * file, with its scripts on, in the isolated frame of a chat visual. Its own
  * SWR cache goes with the view, so each visit loads the page again. */
 export default function HostedPage({ artifactId }: HostedPageProps) {
-  // Read outside the page's own cache, which starts empty on each visit.
+  // Both use the app's cache: the page's own starts empty on each visit, and
+  // the chat panel reads the hosted state from the app's.
   const { appName } = useSettings();
+  const setHosted = useSetChatArtifactHosted();
   return (
     <FilePreviewScope>
       <Section
@@ -219,7 +227,11 @@ export default function HostedPage({ artifactId }: HostedPageProps) {
         alignItems="stretch"
         height="full"
       >
-        <HostedPageContent artifactId={artifactId} appName={appName} />
+        <HostedPageContent
+          artifactId={artifactId}
+          appName={appName}
+          setHosted={setHosted}
+        />
       </Section>
     </FilePreviewScope>
   );

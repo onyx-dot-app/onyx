@@ -223,7 +223,7 @@ export const PublishedFilesGrid = memo(function PublishedFilesGrid({
 
 interface PublishedFilePreviewContentProps {
   file: Pick<PublishedFile, "file_id" | "name" | "title">;
-  runsAsPage: boolean;
+  runsAsPage: boolean | null;
 }
 
 function PublishedFilePreviewContent({
@@ -249,7 +249,7 @@ function PublishedFilePreviewContent({
       <FilePreviewBody
         preview={preview}
         fileName={file.name}
-        runHtml={runsAsPage}
+        runsAsPage={runsAsPage}
       />
     </Section>
   );

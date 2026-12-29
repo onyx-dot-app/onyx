@@ -120,7 +120,8 @@ interface ChatRightPanelProps {
   lastUserNodeId?: number | null;
   // A new approval or question of the chat closes a panel that covers it
   closesForNewRequests?: boolean;
-  // The chat is the user's own: an HTML file of the chat opens as a page
+  // The chat is the user's own: an HTML file of the chat opens as a page,
+  // and its newest version runs in its tab once hosted
   canHostPages?: boolean;
 }
 
@@ -194,7 +195,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
         preview: Pick<PublishedFile, "file_id" | "name" | "title">;
         file?: PublishedFile;
         pinned: boolean;
-        // The tab shows its artifact's newest version
+        // Also true for a pinned tab while its version is the newest
         showsNewest: boolean;
       }[] => {
         if (typeof tab === "string") return [];
@@ -219,6 +220,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
         const fileTab = fileTabs.get(id);
         if (!fileTab) return [];
         const { file, newest, pinned } = fileTab;
+        const showsNewest = newest.file_id === file.file_id;
         const name = sharingALabel.has(file.file_id)
           ? publishedFilePath(file)
           : publishedFileLabel(file);
@@ -234,7 +236,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
               id,
               icon: getFileIcon(file.name),
               movable: true,
-              ...(newest.file_id === file.file_id
+              ...(showsNewest
                 ? { label: name }
                 : {
                     label: t.markup("fileTab.olderVersion", {
@@ -252,15 +254,16 @@ export const ChatRightPanel = memo(function ChatRightPanel({
             preview: file,
             file,
             pinned,
-            showsNewest: newest.file_id === file.file_id,
+            showsNewest,
           },
         ];
       }
     );
   }, [state.tabs, files, t]);
   const contentById = new Map(contentTabs.map((tab) => [tab.id, tab]));
-  // The artifact that `file` can be a hosted page of. A link can open a file
-  // of another user's chat here, which the user cannot host.
+  // The artifact that `file` can be a hosted page of. Only a file of this
+  // chat counts: a link or a reply card can open a file of another chat
+  // here, also another user's, which the user cannot host.
   const hostableArtifactId = (file: PublishedFile | undefined) =>
     canHostPages &&
     file?.artifact_id &&
@@ -825,7 +828,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                         >
                           <PublishedFilePreview
                             file={tab.preview}
-                            // Only the newest version is the hosted page
                             pageArtifactId={
                               tab.showsNewest
                                 ? hostableArtifactId(tab.file)

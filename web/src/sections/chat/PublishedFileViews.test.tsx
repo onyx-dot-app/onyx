@@ -317,7 +317,7 @@ test("a text tile whose preview fails loads nothing again when it mounts again",
 describe("a file that the user can host as a page", () => {
   const STATE = "/api/chat/artifacts/artifact-2/page";
 
-  async function frameOf(hosted: boolean) {
+  async function expectPreviewFrame(hosted: boolean) {
     jest
       .mocked(fetchChatFile)
       .mockResolvedValue(fileResponse(HTML, "text/html", "report.html"));
@@ -340,14 +340,16 @@ describe("a file that the user can host as a page", () => {
   afterEach(() => jest.restoreAllMocks());
 
   test("runs in its preview once it is a hosted page", async () => {
-    const frame = await frameOf(true);
+    const frame = await expectPreviewFrame(true);
     expect(frame).toHaveAttribute("sandbox", "allow-scripts");
-    // The wrapper that only a page's document has
-    expect(frame.getAttribute("srcdoc")).toContain("frame.srcdoc = page");
+    expect(frame.closest("[data-testid='widget-card']")).toHaveAttribute(
+      "data-page",
+      "true"
+    );
   });
 
   test("stays a static preview while it is not hosted", async () => {
-    const frame = await frameOf(false);
+    const frame = await expectPreviewFrame(false);
     expect(frame).toHaveAttribute("sandbox", "");
   });
 });
