@@ -9,22 +9,28 @@ number pins the model to whatever LiteLLM knew at the time, because
 import threading
 import uuid
 from collections.abc import Generator, Iterable
-from unittest.mock import patch
+from typing import Any, cast
 
 import httpx
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import QueuePool
 
+from onyx.auth.users import current_user
 from onyx.configs.model_configs import (
     GEN_AI_MODEL_FALLBACK_MAX_TOKENS,
     GEN_AI_NUM_RESERVED_OUTPUT_TOKENS,
 )
+from onyx.db.engine import sql_engine
 from onyx.db.llm import (
     fetch_existing_llm_provider,
     remove_llm_provider,
     upsert_llm_provider,
 )
 from onyx.db.models import ModelConfiguration
+from onyx.error_handling.exceptions import register_onyx_exception_handlers
 from onyx.llm import model_catalog
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.model_capabilities import get_max_input_tokens
@@ -33,7 +39,6 @@ from onyx.server.manage.llm import api as llm_api
 from onyx.server.manage.llm.models import (
     LLMProviderUpsertRequest,
     ModelConfigurationUpsertRequest,
-    ModelConfigurationView,
 )
 from onyx.utils import background_refresh
 from tests.external_dependency_unit.conftest import create_test_user
@@ -271,13 +276,13 @@ class _Clock:
 
 
 def test_old_catalog_copy_does_not_become_an_override(
-    db_session: Session, provider_name: str
+    db_session: Session, provider_name: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A process without traffic has a copy that is days old. The forms and the
     save must not use it: the save would keep the old limit as an override."""
     clock = _Clock()
     context = 100_000
-    waits_in_transaction: list[bool] = []
+    connections_in_wait: list[int] = []
 
     def fetch(name: str) -> httpx.Response:
         # Long enough that a caller which does not wait reads the old copy.
@@ -288,7 +293,7 @@ def test_old_catalog_copy_does_not_become_an_override(
         return httpx.Response(200, json={"models": {_CATALOG_MODEL: entry}})
 
     def wait(provider_types: Iterable[str]) -> None:
-        waits_in_transaction.append(db_session.in_transaction())
+        connections_in_wait.append(pool.checkedout() - baseline)
         model_catalog.wait_for_remote_refresh(provider_types)
 
     def new_catalog(new_context: int) -> int:
@@ -298,61 +303,73 @@ def test_old_catalog_copy_does_not_become_an_override(
         context = new_context
         return new_context - GEN_AI_NUM_RESERVED_OUTPUT_TOKENS
 
-    admin = create_test_user(db_session, "context-limits", is_admin=True)
+    caller = create_test_user(db_session, "context-limits", is_admin=True)
+    app = FastAPI()
+    register_onyx_exception_handlers(app)
+    app.include_router(llm_api.admin_router)
+    app.dependency_overrides[current_user] = lambda: caller
+
+    monkeypatch.setattr(background_refresh, "time", clock)
+    monkeypatch.setattr(model_catalog, "_fetch_provider_file", fetch)
+    monkeypatch.setattr(llm_api, "wait_for_remote_refresh", wait)
+    monkeypatch.setattr(
+        llm_provider_options, "fetch_llm_recommendations_from_github", lambda: None
+    )
+    # As in multi-tenant mode: a session holds a connection from its start.
+    monkeypatch.setattr(sql_engine, "requires_schema_translation", lambda _schema: True)
+
     model_catalog.reset_remote_cache()
-    with (
-        patch.object(background_refresh, "time", clock),
-        patch.object(model_catalog, "_fetch_provider_file", fetch),
-        patch.object(llm_api, "wait_for_remote_refresh", wait),
-        patch.object(
-            llm_provider_options,
-            "fetch_llm_recommendations_from_github",
-            return_value=None,
-        ),
-    ):
-        model_catalog.wait_for_remote_refresh([LlmProviderNames.OPENAI])
-        try:
+    model_catalog.wait_for_remote_refresh([LlmProviderNames.OPENAI])
+    db_session.commit()
+    pool = cast(QueuePool, sql_engine.SqlEngine.get_engine().pool)
+    baseline = pool.checkedout()
+    try:
+        with TestClient(app) as client:
             shown = new_catalog(200_000)
-            options = llm_api.fetch_llm_provider_options(LlmProviderNames.OPENAI, admin)
-            assert _limit(options.known_models) == shown
+            options = client.get("/admin/llm/built-in/options/openai").json()
+            assert _limit(options["known_models"]) == shown
 
             # Another process gave the form a newer limit than this one has.
             shown = new_catalog(300_000)
-            db_session.commit()
-            view = llm_api.put_llm_provider(
-                LLMProviderUpsertRequest(
-                    name=provider_name,
-                    provider=LlmProviderNames.OPENAI,
-                    api_key="sk-test-key-00000000000000000000000000000000000",
-                    api_key_changed=True,
-                    model_configurations=[
-                        ModelConfigurationUpsertRequest(
-                            name=_CATALOG_MODEL, is_enabled=True, max_input_tokens=shown
-                        )
+            response = client.put(
+                "/admin/llm/provider?is_creation=true",
+                json={
+                    "name": provider_name,
+                    "provider": LlmProviderNames.OPENAI,
+                    "api_key": "sk-test-key-00000000000000000000000000000000000",
+                    "api_key_changed": True,
+                    "model_configurations": [
+                        {
+                            "name": _CATALOG_MODEL,
+                            "is_enabled": True,
+                            "max_input_tokens": shown,
+                        }
                     ],
-                ),
-                is_creation=True,
-                user=admin,
-                db_session=db_session,
+                },
             )
+            assert response.status_code == 200, response.text
+            provider_id = response.json()["id"]
             assert _stored(db_session, provider_name, _CATALOG_MODEL) is None
+            db_session.commit()
 
             shown = new_catalog(400_000)
-            view = llm_api.get_llm_provider(view.id, False, admin, db_session)
-            assert _limit(view.model_configurations) == shown
+            view = client.get(f"/admin/llm/provider/{provider_id}").json()
+            assert _limit(view["model_configurations"]) == shown
 
             shown = new_catalog(500_000)
-            providers = llm_api.list_llm_providers(
-                False, False, admin, db_session
-            ).providers
-            view = next(p for p in providers if p.id == view.id)
-            assert _limit(view.model_configurations) == shown
+            providers = client.get("/admin/llm/provider").json()["providers"]
+            view = next(p for p in providers if p["id"] == provider_id)
+            assert _limit(view["model_configurations"]) == shown
 
-            # A wait must not hold a database connection.
-            assert waits_in_transaction == [False, False, False]
-        finally:
-            model_catalog.reset_remote_cache()
+            assert connections_in_wait == [0, 0, 0]
+
+            # The permission check comes first.
+            caller = create_test_user(db_session, "context-limits-basic")
+            assert client.get("/admin/llm/provider").status_code == 403
+            assert len(connections_in_wait) == 3
+    finally:
+        model_catalog.reset_remote_cache()
 
 
-def _limit(models: list[ModelConfigurationView]) -> int | None:
-    return next(m.max_input_tokens for m in models if m.name == _CATALOG_MODEL)
+def _limit(models: list[dict[str, Any]]) -> int:
+    return next(m["max_input_tokens"] for m in models if m["name"] == _CATALOG_MODEL)

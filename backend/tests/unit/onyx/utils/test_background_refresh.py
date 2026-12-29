@@ -144,7 +144,7 @@ def test_forked_child_starts_its_own_refresh(answer: threading.Event) -> None:
     assert os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]) == 0
 
 
-def test_caller_can_wait_until_a_slow_fetch_ends() -> None:
+def test_a_copy_can_wait_longer_than_the_default_limit() -> None:
     """The tenant limits: no answer yet must not read as "no limits"."""
     release = threading.Event()
 
@@ -152,7 +152,7 @@ def test_caller_can_wait_until_a_slow_fetch_ends() -> None:
         release.wait(5)
         return "limits"
 
-    copy = RemoteCopy(name="test", fetch=fetch, cache_duration=1000, wait_limit=None)
+    copy = RemoteCopy(name="test", fetch=fetch, cache_duration=1000, wait_limit=5)
     threading.Timer(0.1, release.set).start()
     with patch.object(background_refresh, "FETCH_TIMEOUT_S", 0.01):
         assert copy.get_current() == "limits"

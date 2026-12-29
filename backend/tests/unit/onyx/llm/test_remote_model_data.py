@@ -38,9 +38,11 @@ def fresh_process() -> Generator[None, None, None]:
 def test_recommendations_do_not_wait_for_github(answer: threading.Event) -> None:
     bundled = llm_provider_options._load_bundled_recommendations()
     remote = bundled.model_copy(update={"version": "from-github"})
+    started = threading.Event()
     finished_in_request = threading.Event()
 
     def fetch() -> LLMRecommendations:
+        started.set()
         if not answer.wait(_WAIT_S):
             finished_in_request.set()
         return remote
@@ -52,6 +54,7 @@ def test_recommendations_do_not_wait_for_github(answer: threading.Event) -> None
         assert not finished_in_request.is_set()
         assert first.version == bundled.version
 
+        assert started.wait(_WAIT_S)
         answer.set()
         assert llm_provider_options.get_current_recommendations() is remote
         assert llm_provider_options.get_recommendations() is remote
@@ -64,9 +67,11 @@ def test_prices_do_not_wait_for_github(answer: threading.Event) -> None:
             "aliases": {},
         }
     }
+    started = threading.Event()
     finished_in_request = threading.Event()
 
     def fetch(_name: str) -> httpx.Response:
+        started.set()
         if not answer.wait(_WAIT_S):
             finished_in_request.set()
         return httpx.Response(
@@ -81,6 +86,7 @@ def test_prices_do_not_wait_for_github(answer: threading.Event) -> None:
         assert not finished_in_request.is_set()
         assert first == {"input": 1.0, "output": 1.0}
 
+        assert started.wait(_WAIT_S)
         answer.set()
         model_catalog.wait_for_remote_refresh(["wandb"])
         assert model_catalog.find_model_cost("wandb", "m") == {

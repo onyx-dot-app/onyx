@@ -176,7 +176,7 @@ class RemoteCopy(BackgroundRefresh, Generic[T]):
         fetch: Callable[[], T | None],
         cache_duration: float,
         retry_after: float | None = None,
-        wait_limit: float | None = FETCH_TIMEOUT_S,
+        wait_limit: float = FETCH_TIMEOUT_S,
     ) -> None:
         super().__init__(name=name, cache_duration=cache_duration)
         self._fetch = fetch

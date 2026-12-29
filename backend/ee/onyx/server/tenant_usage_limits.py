@@ -15,6 +15,7 @@ logger = setup_logger()
 
 _FETCH_INTERVAL = 60 * 60 * 24
 _ERROR_FETCH_INTERVAL = 30 * 60
+_FETCH_TIMEOUT_S = 30
 
 # Short, because a cache miss waits for this call inside a user request.
 _TENANT_FETCH_TIMEOUT_S = 5
@@ -50,7 +51,7 @@ def fetch_usage_limit_overrides() -> dict[str, TenantUsageLimitOverrides] | None
             "Content-Type": "application/json",
         }
         url = f"{CONTROL_PLANE_API_BASE_URL}/usage-limit-overrides"
-        response = requests.get(url, headers=headers, timeout=30)
+        response = requests.get(url, headers=headers, timeout=_FETCH_TIMEOUT_S)
         response.raise_for_status()
 
         tenant_overrides = response.json()
@@ -84,8 +85,8 @@ _usage_limit_overrides: RemoteCopy[dict[str, TenantUsageLimitOverrides]] = Remot
     fetch=fetch_usage_limit_overrides,
     cache_duration=_FETCH_INTERVAL,
     retry_after=_ERROR_FETCH_INTERVAL,
-    # No copy means no limits, so a caller waits until the fetch ends.
-    wait_limit=None,
+    # No copy means no limits, so a caller waits longer than a normal fetch.
+    wait_limit=_FETCH_TIMEOUT_S + 5,
 )
 
 

@@ -1,5 +1,4 @@
 from collections import defaultdict
-from collections.abc import Iterable
 from datetime import datetime, timezone
 from typing import Any
 
@@ -15,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import has_global_permission, require_permission
 from onyx.auth.users import current_chat_accessible_user, scope_exempt
-from onyx.db.engine.sql_engine import get_session
+from onyx.db.engine.sql_engine import get_session, get_session_with_current_tenant
 from onyx.db.enums import LLMModelFlowType, LLMProviderPurpose, ModelRole, Permission
 from onyx.db.llm import (
     VOICE_FLOW_TYPES,
@@ -596,22 +595,17 @@ def fetch_catalog_capabilities(
     return results
 
 
-def _wait_for_catalog_limits(provider_types: Iterable[str]) -> None:
+def _wait_for_catalog_limits() -> None:
     """The admin forms send back the context limits that they got, and a save
     keeps a limit that differs from the catalog as an override. So the forms
-    and the save must not read an old copy of the catalog."""
-    types = set(provider_types)
-    if LlmProviderNames.AZURE in types:
-        # resolve_serving_provider: Claude deployments use this catalog.
-        types.add(LlmProviderNames.ANTHROPIC)
-    wait_for_remote_refresh(types)
+    and the save must not read an old copy of the catalog.
 
-
-def _wait_for_saved_provider_limits(db_session: Session) -> None:
-    provider_types = fetch_llm_provider_types(db_session)
-    # Gives the connection back before the wait.
-    db_session.rollback()
-    _wait_for_catalog_limits(provider_types)
+    Declare this dependency after the permission check and before the session
+    of the route: in multi-tenant mode a session holds a connection from its
+    start."""
+    with get_session_with_current_tenant() as db_session:
+        saved_types = fetch_llm_provider_types(db_session)
+    wait_for_remote_refresh({*WELL_KNOWN_PROVIDER_NAMES, *saved_types})
 
 
 @admin_router.get("/built-in/options")
@@ -933,12 +927,12 @@ def list_llm_providers(
         "every model",
     ),
     _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
+    _catalog: None = Depends(_wait_for_catalog_limits),
     db_session: Session = Depends(get_session),
 ) -> LLMProviderResponse[LLMProviderView]:
     start_time = datetime.now(timezone.utc)
     logger.debug("Starting to fetch LLM providers")
 
-    _wait_for_saved_provider_limits(db_session)
     providers = fetch_existing_llm_providers(
         db_session=db_session,
         flow_type_filter=[],
@@ -1043,10 +1037,10 @@ def get_llm_provider(
     provider_id: int,
     include_image_gen: bool = Query(False),
     _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
+    _catalog: None = Depends(_wait_for_catalog_limits),
     db_session: Session = Depends(get_session),
 ) -> LLMProviderView:
     """Read one provider without listing (and decrypting) every provider."""
-    _wait_for_saved_provider_limits(db_session)
     llm_provider_model = fetch_existing_llm_provider_by_id(provider_id, db_session)
     if llm_provider_model is None:
         raise OnyxError(
@@ -1407,10 +1401,9 @@ def put_llm_provider(
         description="True if creating a new one, False if updating an existing provider",
     ),
     user: User = Depends(require_permission(Permission.MANAGE_LLMS)),
+    _catalog: None = Depends(_wait_for_catalog_limits),
     db_session: Session = Depends(get_session),
 ) -> LLMProviderView:
-    _wait_for_catalog_limits([llm_provider_upsert_request.provider])
-
     # validate request (e.g. if we're intending to create but the name already exists we should throw an error)
     # NOTE: may involve duplicate fetching to Postgres, but we're assuming SQLAlchemy is smart enough to cache
     # the result
