@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import openpyxl
 import pytest
+from openpyxl.cell.cell import Cell
 from openpyxl.worksheet.worksheet import Worksheet
 
 from onyx.configs.constants import FileOrigin
@@ -128,6 +129,159 @@ def test_truncation_skips_newlines_inside_quoted_cells() -> None:
     # Only the complete header row survives; no partial quoted field leaks out
     rows = list(csv.reader(io.StringIO(quoted_sheet.csv)))
     assert rows == [["col_a", "col_b"]]
+
+
+def test_each_cell_keeps_its_address_and_a_formula_cell_gives_its_formula() -> None:
+    """The grid labels columns A, B, C and rows 1, 2, 3, so empty rows and
+    columns between values stay. Text that starts with "=" is no formula."""
+    workbook = openpyxl.Workbook()
+    sheet = cast(Worksheet, workbook.active)
+    sheet.title = "Analysis"
+    sheet["A1"] = "Region"
+    sheet["E1"] = "Total"
+    sheet["A2"] = "North"
+    sheet["E5"] = "=SUM(B2:B4)"
+    sheet["B6"] = '=A2&"!"'
+    text = cast(Cell, sheet["C6"])
+    text.value = "=text"
+    text.data_type = "s"
+    buf = io.BytesIO()
+    workbook.save(buf)
+    buf.seek(0)
+
+    preview = parse_spreadsheet_for_preview(buf, "analysis.xlsx")
+
+    [analysis] = preview.sheets
+    assert list(csv.reader(io.StringIO(analysis.csv))) == [
+        ["Region", "", "", "", "Total"],
+        ["North", "", "", "", ""],
+        ["", "", "", "", ""],
+        ["", "", "", "", ""],
+        ["", "", "", "", ""],
+        ["", "", "=text", "", ""],
+    ]
+    assert analysis.formulas == {"E5": "=SUM(B2:B4)", "B6": '=A2&"!"'}
+
+
+@pytest.mark.parametrize("label", ["label", None])
+def test_the_grid_covers_a_formula_with_no_stored_value(
+    label: str | None,
+) -> None:
+    workbook = openpyxl.Workbook()
+    sheet = cast(Worksheet, workbook.active)
+    if label is not None:
+        sheet["A1"] = label
+    sheet["E5"] = "=1+1"
+    buf = io.BytesIO()
+    workbook.save(buf)
+    buf.seek(0)
+
+    [shown] = parse_spreadsheet_for_preview(buf, "formula.xlsx").sheets
+
+    rows = list(csv.reader(io.StringIO(shown.csv)))
+    assert [len(row) for row in rows] == [5] * 5
+    assert rows[0][0] == (label or "")
+    assert shown.formulas == {"E5": "=1+1"}
+    assert not shown.truncated
+
+
+def test_empty_cells_between_far_values_do_not_pass_the_cell_limit() -> None:
+    workbook = openpyxl.Workbook()
+    sheet = cast(Worksheet, workbook.active)
+    sheet["A1"] = "first"
+    sheet["CV1"] = "far column"
+    sheet["A200"] = "far row"
+    buf = io.BytesIO()
+    workbook.save(buf)
+    buf.seek(0)
+
+    with patch(
+        "onyx.file_processing.extract_file_text.MAX_XLSX_CELLS_PER_SHEET", 1_000
+    ):
+        [shown] = parse_spreadsheet_for_preview(buf, "sparse.xlsx").sheets
+
+    assert shown.truncated
+    assert len(list(csv.reader(io.StringIO(shown.csv)))) == 1
+
+
+def test_a_cut_sheet_with_no_stored_values_keeps_its_formula() -> None:
+    workbook = openpyxl.Workbook()
+    sheet = cast(Worksheet, workbook.active)
+    for row in range(1, 6):
+        sheet[f"A{row}"] = "=1+1"
+    buf = io.BytesIO()
+    workbook.save(buf)
+    buf.seek(0)
+
+    with patch("onyx.file_processing.extract_file_text.MAX_XLSX_CELLS_PER_SHEET", 3):
+        [shown] = parse_spreadsheet_for_preview(buf, "formula.xlsx").sheets
+
+    assert shown.truncated
+    assert shown.formulas == {"A1": "=1+1", "A2": "=1+1", "A3": "=1+1"}
+
+
+@pytest.mark.parametrize(
+    ("far_cell", "most_rows"), [("A400000", 10_000), ("CV5000", 1_000)]
+)
+def test_a_sparse_sheet_has_a_bounded_grid(far_cell: str, most_rows: int) -> None:
+    workbook = openpyxl.Workbook()
+    sheet = cast(Worksheet, workbook.active)
+    sheet["A1"] = "first"
+    sheet[far_cell] = "far"
+    workbook.create_sheet("Next").append(["next"])
+    buf = io.BytesIO()
+    workbook.save(buf)
+    buf.seek(0)
+
+    first, following = parse_spreadsheet_for_preview(buf, "sparse.xlsx").sheets
+
+    assert first.truncated
+    assert len(list(csv.reader(io.StringIO(first.csv)))) == most_rows
+    assert (following.csv, following.truncated) == ("next", False)
+
+
+def test_a_cell_larger_than_the_csv_field_limit_shows() -> None:
+    workbook = openpyxl.Workbook()
+    sheet = cast(Worksheet, workbook.active)
+    sheet.append(["short"])
+    sheet.append(["x" * 200])
+    sheet.append(["y" * 600])
+    buf = io.BytesIO()
+    workbook.save(buf)
+    buf.seek(0)
+    default_limit = csv.field_size_limit(100)
+    try:
+        with patch(
+            "onyx.server.query_and_chat.chat_utils.MAX_PREVIEW_CHARS_PER_SHEET", 500
+        ):
+            [shown] = parse_spreadsheet_for_preview(buf, "long.xlsx").sheets
+    finally:
+        csv.field_size_limit(default_limit)
+
+    assert shown.truncated
+    assert shown.csv == "short\n" + "x" * 200
+
+
+def test_a_cut_sheet_keeps_the_formulas_of_the_rows_that_it_shows() -> None:
+    workbook = openpyxl.Workbook()
+    sheet = cast(Worksheet, workbook.active)
+    sheet.title = "Big"
+    for row in range(1, 51):
+        sheet.append([f"row-{row}", "x" * 20, f"=LEN(B{row})"])
+    buf = io.BytesIO()
+    workbook.save(buf)
+    buf.seek(0)
+
+    with patch(
+        "onyx.server.query_and_chat.chat_utils.MAX_PREVIEW_CHARS_PER_SHEET", 200
+    ):
+        preview = parse_spreadsheet_for_preview(buf, "big.xlsx")
+
+    [big] = preview.sheets
+    shown = len(list(csv.reader(io.StringIO(big.csv))))
+    assert big.truncated
+    assert 0 < shown < 50
+    assert big.formulas == {f"C{row}": f"=LEN(B{row})" for row in range(1, shown + 1)}
 
 
 def test_xlsm_mime_type_classifies_as_tabular() -> None:

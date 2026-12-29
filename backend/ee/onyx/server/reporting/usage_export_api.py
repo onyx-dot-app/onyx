@@ -1,4 +1,3 @@
-from collections.abc import Generator
 from datetime import datetime
 from uuid import UUID, uuid4
 
@@ -31,7 +30,7 @@ from onyx.db.tasks import fail_task_with_id, get_all_tasks_with_prefix
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.constants import STANDARD_CHUNK_SIZE
-from onyx.file_store.serving import build_content_disposition
+from onyx.file_store.serving import build_content_disposition, iter_file_chunks
 from onyx.utils.audit import (
     AuditAction,
     AuditOutcome,
@@ -128,15 +127,8 @@ def read_usage_report(
         resource_id=report_name,
     )
 
-    def iterfile() -> Generator[bytes, None, None]:
-        while True:
-            chunk = file.read(STANDARD_CHUNK_SIZE)
-            if not chunk:
-                break
-            yield chunk
-
     return StreamingResponse(
-        content=iterfile(),
+        content=iter_file_chunks(file, STANDARD_CHUNK_SIZE),
         media_type=USAGE_REPORT_MEDIA_TYPE,
         headers={
             "Content-Disposition": build_content_disposition("attachment", report_name)

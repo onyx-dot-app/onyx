@@ -276,7 +276,8 @@ def test_xlsx_preview_flags_cell_cap_truncation(
     buffer.seek(0)
     preview = chat_utils.parse_spreadsheet_for_preview(buffer, "wide.xlsx")
     assert preview.sheets[0].truncated
-    assert preview.sheets[0].csv == "x,0\nx,1\nx,2"
+    # Two rows of two cells are the four cells of the cap.
+    assert preview.sheets[0].csv == "x,0\nx,1"
 
 
 def test_connector_checks_limits_when_storing_zip_as_is(

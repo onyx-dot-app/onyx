@@ -111,6 +111,7 @@ from onyx.server.features.integrations.api import router as integrations_router
 from onyx.server.features.integrations.connections_api import (
     router as integration_connections_router,
 )
+from onyx.server.features.library.api import router as library_router
 from onyx.server.features.lifecycle_emails.api import (
     router as lifecycle_email_router,
 )
@@ -727,6 +728,7 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     include_router_with_global_prefix_prepended(application, connector_edit_router)
     include_router_with_global_prefix_prepended(application, targeted_reindex_router)
     include_router_with_global_prefix_prepended(application, projects_router)
+    include_router_with_global_prefix_prepended(application, library_router)
     # The chat page's suggested questions, the onboarding and Talk to sales
     # exist only on the playground.
     if IS_PLAYGROUND:

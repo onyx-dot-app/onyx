@@ -261,6 +261,26 @@ def test_categorize_no_token_limit_when_threshold_k_is_zero(
     assert len(result.acceptable) == 1
 
 
+def test_categorize_skips_token_limit_when_not_checked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Library uploads keep the size limit but skip the token limit."""
+    _patch_common_dependencies(monkeypatch, upload_size_mb=1, token_threshold_k=5)
+    monkeypatch.setattr(utils, "estimate_image_tokens_for_upload", lambda _upload: 6000)
+
+    result = utils.categorize_uploaded_files(
+        [
+            _make_upload("big_image.png", size=100),
+            _make_upload("huge_file.png", size=2 * 1024 * 1024),
+        ],
+        MagicMock(),
+        check_token_limit=False,
+    )
+
+    assert [upload.filename for upload in result.acceptable] == ["big_image.png"]
+    assert [rejected.filename for rejected in result.rejected] == ["huge_file.png"]
+
+
 def test_categorize_both_limits_enforced(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -626,3 +646,31 @@ def test_an_empty_text_file_is_rejected_as_empty(
     assert [(r.filename, r.reason) for r in result.rejected] == [
         ("empty.txt", "File is empty")
     ]
+
+
+@pytest.mark.parametrize("filename", ["notes.md", "script.py"])
+@pytest.mark.parametrize("check_token_limit", [True, False])
+def test_text_is_tokenized_only_when_the_token_limit_is_checked(
+    monkeypatch: pytest.MonkeyPatch, filename: str, check_token_limit: bool
+) -> None:
+    """Library uploads skip the token limit, so a full tokenizer pass over
+    the file is wasted work."""
+    _patch_common_dependencies(monkeypatch, upload_size_mb=1000, token_threshold_k=1)
+    monkeypatch.setattr(utils, "extract_file_text", lambda **_kwargs: "some text")
+    count_mock = MagicMock(return_value=9)
+    monkeypatch.setattr(utils, "count_tokens", count_mock)
+
+    upload = _make_upload(filename, size=9, content=b"some text")
+    result = utils.categorize_uploaded_files(
+        [upload], MagicMock(), check_token_limit=check_token_limit
+    )
+
+    assert [f.filename for f in result.acceptable] == [filename]
+    assert result.rejected == []
+    assert upload.file.tell() == 0
+    if check_token_limit:
+        count_mock.assert_called_once()
+        assert result.acceptable_token_counts == [9]
+    else:
+        count_mock.assert_not_called()
+        assert result.acceptable_token_counts == [0]

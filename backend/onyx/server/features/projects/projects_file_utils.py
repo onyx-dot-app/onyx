@@ -86,8 +86,9 @@ class RejectedFile(BaseModel):
 class CategorizedFiles(BaseModel):
     acceptable: list[UploadFile] = Field(default_factory=list)
     rejected: list[RejectedFile] = Field(default_factory=list)
-    # The token count of each file of `acceptable`, and whether it is
-    # stored but not indexed, in order (files of one name keep their own).
+    # The token count of each file of `acceptable` (0 for a text file when
+    # the token limit is not checked), and whether it is stored but not
+    # indexed, in order (files of one name keep their own).
     acceptable_token_counts: list[int] = Field(default_factory=list)
     acceptable_skip_indexing: list[bool] = Field(default_factory=list)
 
@@ -173,7 +174,7 @@ def estimate_image_tokens_for_upload(
 def _categorize_sandbox_only_file(
     upload: UploadFile,
     filename: str,
-    tokenizer: BaseTokenizer,
+    tokenizer: BaseTokenizer | None,
     token_threshold_k: int | None,
     results: CategorizedFiles,
 ) -> None:
@@ -183,6 +184,10 @@ def _categorize_sandbox_only_file(
         results.rejected.append(
             RejectedFile(filename=filename, reason="Unsupported file contents")
         )
+        return
+    if tokenizer is None:
+        upload.file.seek(0)
+        results.accept(upload, 0, skip_indexing=True)
         return
     token_threshold = token_threshold_k * 1000 if token_threshold_k else None
     token_count = count_tokens(
@@ -212,7 +217,7 @@ def _no_text_reason(upload: UploadFile, extension: str, images_disabled: bool) -
 
 
 def categorize_uploaded_files(
-    files: list[UploadFile], db_session: Session
+    files: list[UploadFile], db_session: Session, *, check_token_limit: bool = True
 ) -> CategorizedFiles:
     """
     Categorize uploaded files based on text extractability and tokenized length.
@@ -224,18 +229,21 @@ def categorize_uploaded_files(
       document formats (.pdf, .docx, …) and falls back to a text-detection
       heuristic for unknown extensions.
     - Uses default tokenizer to compute token length.
-    - If token length exceeds the admin-configured threshold, reject file.
+    - If token length exceeds the admin-configured threshold, reject file
+      (unless `check_token_limit` is False: Library files are chunked, so
+      text files are not tokenized and their token count is 0).
     - If extension unsupported or text cannot be extracted, reject file.
     - A file with no name is rejected.
     - Otherwise marked as acceptable.
     """
 
     results = CategorizedFiles()
-    default_model = fetch_role_model(db_session, ModelRole.CHAT)
-
-    model_name = default_model.name if default_model else None
-    provider_type = default_model.llm_provider.provider if default_model else None
-    tokenizer = get_tokenizer(model_name=model_name, provider_type=provider_type)
+    tokenizer: BaseTokenizer | None = None
+    if check_token_limit:
+        default_model = fetch_role_model(db_session, ModelRole.CHAT)
+        model_name = default_model.name if default_model else None
+        provider_type = default_model.llm_provider.provider if default_model else None
+        tokenizer = get_tokenizer(model_name=model_name, provider_type=provider_type)
 
     # Derive limits from admin-configurable settings.
     # For upload size: load_settings() resolves 0/None to a positive default.
@@ -245,7 +253,9 @@ def categorize_uploaded_files(
     max_upload_size_bytes = (
         max_upload_size_mb * 1024 * 1024 if max_upload_size_mb else None
     )
-    token_threshold_k = settings.file_token_count_threshold_k
+    token_threshold_k = (
+        settings.file_token_count_threshold_k if check_token_limit else 0
+    )
     token_threshold = token_threshold_k * 1000 if token_threshold_k else None
 
     # Running total of embedded images across PDFs in this batch. Once the
@@ -411,8 +421,12 @@ def categorize_uploaded_files(
                     )
                     continue
 
-                token_count = count_tokens(
-                    text_content, tokenizer, token_limit=token_threshold
+                token_count = (
+                    0
+                    if tokenizer is None
+                    else count_tokens(
+                        text_content, tokenizer, token_limit=token_threshold
+                    )
                 )
                 exceeds_threshold = (
                     token_threshold is not None and token_count > token_threshold
