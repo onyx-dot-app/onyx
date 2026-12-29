@@ -7,12 +7,15 @@ session to the browser that started sign-in, assertion replay rejection, the per
 email-domain gate, and email extraction from SAML attributes. No DB or live IdP."""
 
 import base64
+from collections.abc import AsyncIterator
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
+import httpx
 import pytest
+from fastapi import FastAPI
 from fastapi_users.authentication import Strategy
 from onelogin.saml2.auth import OneLogin_Saml2_Auth
 from onelogin.saml2.utils import OneLogin_Saml2_Utils
@@ -21,6 +24,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from onyx.auth.users import UserManager
+from onyx.db.engine.sql_engine import get_connected_session
 from onyx.db.enums import SSOProviderType
 from onyx.db.models import SSOProvider, User
 from onyx.db.sso_provider import SAMLProviderConfig
@@ -645,3 +649,30 @@ async def test_complete_runs_the_default_password_lockdown(
     await _run_complete(ticket)
 
     lockdown.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_callback_takes_no_connection_while_the_body_arrives() -> None:
+    sessions: list[Session] = []
+
+    def open_session() -> Session:
+        sessions.append(_DB)
+        return _DB
+
+    async def slow_body() -> AsyncIterator[bytes]:
+        for chunk in (b"RelayState=", b"%2Fapp"):
+            assert not sessions
+            yield chunk
+
+    app = FastAPI()
+    app.include_router(saml_multi.router)
+    app.dependency_overrides[get_connected_session] = open_session
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://onyx"
+    ) as client:
+        await client.post(
+            "/auth/saml/callback",
+            content=slow_body(),
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+    assert len(sessions) == 1

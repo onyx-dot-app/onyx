@@ -113,6 +113,9 @@ def verify_scim_token(
         raise ScimAuthError(401, "Missing or invalid SCIM bearer token")
 
     token = dal.get_token_by_hash(hashed)
+    # Gives the connection back, so the request does not hold it while the
+    # endpoint waits for a thread.
+    dal.commit()
 
     if not token:
         raise ScimAuthError(401, "Invalid SCIM bearer token")

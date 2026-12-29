@@ -24,7 +24,7 @@ from onyx.auth.users import (
 )
 from onyx.cache.factory import get_cache_backend
 from onyx.configs.app_configs import REQUIRE_EMAIL_VERIFICATION, WEB_DOMAIN
-from onyx.db.engine.sql_engine import get_session
+from onyx.db.engine.sql_engine import get_connected_session
 from onyx.db.enums import SSOProviderType
 from onyx.db.models import SSOProvider, User
 from onyx.db.sso_provider import (
@@ -383,7 +383,7 @@ def _enforce_allowed_email_domain(provider: SSOProvider, email: str) -> None:
 @router.get("/authorize")
 async def saml_login(
     request: Request,
-    db_session: Session = Depends(get_session),
+    db_session: Session = Depends(get_connected_session),
 ) -> Response:
     _provider, config = _resolve_saml_provider(db_session, "saml")
     return await _start_saml_login(request, config)
@@ -414,11 +414,17 @@ async def _start_saml_login(request: Request, config: SAMLProviderConfig) -> Res
     return response
 
 
-@router.post("/callback")
+async def _receive_form(request: Request) -> None:
+    """Reads the body before the request takes a database connection, so a slow
+    client holds none. The request keeps the parsed form."""
+    await request.form()
+
+
+@router.post("/callback", dependencies=[Depends(_receive_form)])
 @redirect_sso_errors_to_web(LoginFailure.SAML)
 async def saml_login_callback_post(
     request: Request,
-    db_session: Session = Depends(get_session),
+    db_session: Session = Depends(get_connected_session),
 ) -> Response:
     return await _process_saml_callback(request, db_session)
 
@@ -428,9 +434,9 @@ async def saml_login_callback_post(
 async def saml_login_complete(
     request: Request,
     ticket: str,
-    db_session: Session = Depends(get_session),
     strategy: Strategy[User, uuid.UUID] = Depends(auth_backend.get_strategy),
     user_manager: UserManager = Depends(get_user_manager),
+    db_session: Session = Depends(get_connected_session),
 ) -> Response:
     return await _complete_saml_login(
         request, ticket, db_session, strategy, user_manager
@@ -441,7 +447,7 @@ async def saml_login_complete(
 async def saml_login_for_provider(
     provider_name: str,
     request: Request,
-    db_session: Session = Depends(get_session),
+    db_session: Session = Depends(get_connected_session),
 ) -> Response:
     _provider, config = _resolve_saml_provider(db_session, provider_name)
     return await _start_saml_login(request, config)

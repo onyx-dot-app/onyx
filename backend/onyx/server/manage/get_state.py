@@ -232,7 +232,7 @@ async def get_auth_type(response: Response) -> AuthConfigResponse:
         "public, max-age=60" if has_users else "no-store"
     )
 
-    security = get_security_settings()
+    security = await run_in_threadpool(get_security_settings)
     return AuthConfigResponse(
         multi_tenant=MULTI_TENANT,
         requires_verification=user_needs_to_be_verified(),

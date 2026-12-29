@@ -34,7 +34,7 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
 from onyx.auth.scoped_permissions import assert_global
-from onyx.db.engine.sql_engine import get_session
+from onyx.db.engine.sql_engine import get_connected_session, get_session
 from onyx.db.enums import Permission
 from onyx.db.integration_connection import delete_connection__no_commit
 from onyx.db.models import User
@@ -442,3 +442,61 @@ def test_no_sync_route_needs_a_second_thread(app: FastAPI) -> None:
         and not route.dependant.is_coroutine_callable
     ]
     assert not sync_routes
+
+
+def test_async_routes_take_their_connection_in_a_thread(app: FastAPI) -> None:
+    """The first query of a ``get_session`` session takes the connection. In an
+    async route that query runs on the event loop, and stops all requests while
+    the pool is empty."""
+    routes = [
+        route.key
+        for route in iter_routes(app)
+        if inspect.iscoroutinefunction(inspect.unwrap(route.endpoint))
+        and get_session in route.dependency_calls
+    ]
+    assert not routes
+
+
+def _solved_dependencies(
+    dependant: Dependant, solved: list[Dependant] | None = None
+) -> list[Dependant]:
+    """The dependencies in the order in which FastAPI runs them."""
+    solved = [] if solved is None else solved
+    for dependency in dependant.dependencies:
+        _solved_dependencies(dependency, solved)
+        if not dependency.use_cache or all(
+            dependency.cache_key != earlier.cache_key for earlier in solved
+        ):
+            solved.append(dependency)
+    return solved
+
+
+def test_no_dependency_runs_after_the_connection_is_taken(app: FastAPI) -> None:
+    """A dependency that runs after ``get_connected_session`` can wait for a
+    thread while the request holds a connection. When all threads wait for a
+    connection, nothing moves until the pool timeout."""
+    late: dict[str, list[str]] = {}
+    for route in app.routes:
+        if not isinstance(route, (APIRoute, APIWebSocketRoute)):
+            continue
+        calls = [d.call for d in _solved_dependencies(route.dependant)]
+        if get_connected_session in calls:
+            after = calls[calls.index(get_connected_session) + 1 :]
+            if after:
+                late[route.path] = [str(_attr(c, "__qualname__")) for c in after]
+    assert not late, f"Make get_connected_session the last dependency: {late}"
+
+
+def test_dependencies_that_use_the_request_session_are_reviewed(app: FastAPI) -> None:
+    """A ``get_session`` session holds a connection after its first query. A
+    dependency that queries it must commit, so that the request does not hold the
+    connection while the route waits for a thread. Add a name here only when it
+    does that."""
+    users = {
+        str(_attr(dependency.call, "__qualname__"))
+        for route in app.routes
+        if isinstance(route, (APIRoute, APIWebSocketRoute))
+        for dependency in _solved_dependencies(route.dependant)
+        if any(nested.call is get_session for nested in dependency.dependencies)
+    }
+    assert users == {"_get_scim_dal", "check_api_key_usage"}

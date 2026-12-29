@@ -14,7 +14,7 @@ from onyx.auth.invited_users import remove_user_from_invited_users
 from onyx.auth.permissions import require_permission
 from onyx.auth.users import User
 from onyx.db.auth import get_user_count
-from onyx.db.engine.sql_engine import get_session
+from onyx.db.engine.sql_engine import get_connected_session
 from onyx.db.enums import Permission
 from onyx.db.sandbox import get_sandbox_purge_targets
 from onyx.db.users import (
@@ -43,7 +43,7 @@ async def leave_organization(
     current_user: User = Depends(
         require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)
     ),
-    db_session: Session = Depends(get_session),
+    db_session: Session = Depends(get_connected_session),
 ) -> None:
     tenant_id = get_current_tenant_id()
 

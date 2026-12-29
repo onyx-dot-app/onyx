@@ -8,7 +8,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import event, pool
-from sqlalchemy.engine import Engine, create_engine
+from sqlalchemy.engine import Connection, Engine, create_engine
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
@@ -531,32 +531,57 @@ def requires_schema_translation(schema_name: str) -> bool:
 
 
 @contextmanager
+def _open_session(bind: Engine | Connection) -> Generator[Session, None, None]:
+    session = Session(bind=bind, expire_on_commit=False)
+    try:
+        yield session
+    finally:
+        _safe_close_session(session)
+
+
+@contextmanager
 def _session_on_schema(
     engine: Engine, schema_name: str
 ) -> Generator[Session, None, None]:
     if not requires_schema_translation(schema_name):
-        session = Session(bind=engine, expire_on_commit=False)
-        try:
+        with _open_session(engine) as session:
             yield session
-        finally:
-            _safe_close_session(session)
         return
 
     schema_translate_map = {None: schema_name}
-    with engine.connect().execution_options(
-        schema_translate_map=schema_translate_map
-    ) as connection:
-        session = Session(bind=connection, expire_on_commit=False)
-        try:
-            yield session
-        finally:
-            _safe_close_session(session)
+    with (
+        engine.connect().execution_options(
+            schema_translate_map=schema_translate_map
+        ) as connection,
+        _open_session(connection) as session,
+    ):
+        yield session
 
 
 def get_session() -> Generator[Session, None, None]:
-    """FastAPI dependency for a workspace session."""
-    with get_session_with_current_tenant() as db_session:
-        yield db_session
+    """FastAPI dependency for a workspace session in a sync route. An async route
+    uses `get_connected_session`."""
+    tenant_id = require_tenant_schema(get_optional_tenant_id())
+    engine = get_engine_for_tenant(tenant_id)
+    # An engine-bound session takes its connection with the first query. A
+    # connection taken here would stay with a request that waits for a thread.
+    if requires_schema_translation(tenant_id):
+        engine = engine.execution_options(schema_translate_map={None: tenant_id})
+    with _open_session(engine) as session:
+        yield session
+
+
+def get_connected_session() -> Generator[Session, None, None]:
+    """FastAPI dependency for a workspace session in an async route. FastAPI runs
+    it in a thread, so the wait for a connection does not stop the event loop. The
+    first query of the route would wait on the event loop.
+
+    Make it the last dependency of the route, and do not use the shared thread
+    pool in the route. The request holds a connection from here on, and all threads
+    can be waiting for one."""
+    with get_session_with_current_tenant() as session:
+        session.connection()
+        yield session
 
 
 @contextmanager

@@ -44,7 +44,7 @@ from onyx.configs.app_configs import (
     STRIPE_PUBLISHABLE_KEY_URL,
     WEB_DOMAIN,
 )
-from onyx.db.engine.sql_engine import get_session
+from onyx.db.engine.sql_engine import get_connected_session
 from onyx.db.enums import Permission
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -77,7 +77,7 @@ def billing_information(
 async def update_seats(
     request: SeatUpdateRequest,
     user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
-    db_session: Session = Depends(get_session),
+    db_session: Session = Depends(get_connected_session),
 ) -> SeatUpdateResponse:
     """Cloud alias for /admin/billing/seats/update (ENG-3533 migration)."""
     return await _admin_update_seats(request, user, db_session)

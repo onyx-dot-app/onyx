@@ -64,6 +64,8 @@ _CACHE_LOCK = threading.RLock()
 _CACHE: TTLCache[str, SecuritySettings] = TTLCache(
     maxsize=10_000, ttl=_CACHE_TTL_SECONDS, timer=time.monotonic
 )
+# A read that started before an invalidation must not cache the old settings.
+_CACHE_INVALIDATIONS = 0
 
 
 # Lock lifetime; held during a single read+merge+write.
@@ -524,7 +526,9 @@ def _current_tenant_id_or_default() -> str:
 
 
 def invalidate_security_cache(tenant_id: str) -> None:
+    global _CACHE_INVALIDATIONS
     with _CACHE_LOCK:
+        _CACHE_INVALIDATIONS += 1
         _CACHE.pop(tenant_id, None)
 
 
@@ -536,6 +540,8 @@ def get_security_settings(*, allow_fallback: bool = True) -> SecuritySettings:
     Postgres outage never bricks the auth path. Returned ``SecuritySettings``
     is frozen. Set ``allow_fallback=False`` for authorization decisions that
     must reject missing tenant context or failed settings reads.
+
+    A cache miss reads the database, so call it in a thread from async code.
     """
     tenant_id = CURRENT_TENANT_ID_CONTEXTVAR.get()
     # In multi-tenant the shared/default schema carries no per-tenant
@@ -553,15 +559,20 @@ def get_security_settings(*, allow_fallback: bool = True) -> SecuritySettings:
         cached = _CACHE.get(tenant_id)
         if cached is not None:
             return cached
-        try:
-            effective = merge_with_env(_load_raw_overrides_unlocked())
-        except Exception as e:
-            if not allow_fallback:
-                raise
-            logger.error("Failed to load security settings, using env defaults: %s", e)
-            return _build_env_defaults()
-        _CACHE[tenant_id] = effective
-        return effective
+        invalidations = _CACHE_INVALIDATIONS
+    # The read can wait for a database connection for a long time, so it holds
+    # no lock.
+    try:
+        effective = merge_with_env(_load_raw_overrides_unlocked())
+    except Exception as e:
+        if not allow_fallback:
+            raise
+        logger.error("Failed to load security settings, using env defaults: %s", e)
+        return _build_env_defaults()
+    with _CACHE_LOCK:
+        if invalidations == _CACHE_INVALIDATIONS:
+            _CACHE[tenant_id] = effective
+    return effective
 
 
 def llm_custom_config_env_injection_enabled() -> bool:
