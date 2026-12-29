@@ -6450,7 +6450,6 @@ class LibraryCheckout(Base):
     generation: Mapped[int] = mapped_column(
         BigInteger,
         LIBRARY_CHECKOUT_GENERATION,
-        server_default=LIBRARY_CHECKOUT_GENERATION.next_value(),
         nullable=False,
     )
     created_at: Mapped[datetime.datetime] = mapped_column(
