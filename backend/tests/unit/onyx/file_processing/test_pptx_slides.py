@@ -196,6 +196,21 @@ def test_the_declared_number_of_chart_points_is_bounded() -> None:
     assert series.values == [6.0, 7.0, *[None] * no_points]
 
 
+@pytest.mark.parametrize("value", ["#N/A", "inf", "nan"])
+def test_a_chart_point_with_no_number_is_a_gap(value: str) -> None:
+    def build(slide: Slide) -> None:
+        values = _add_chart(slide, XL_CHART_TYPE.LINE)._chartSpace.find(
+            f".//{qn('c:val')}"
+        )
+        values.find(f".//{qn('c:v')}").text = value
+
+    (slide,) = _parse(build).slides
+
+    (chart,) = slide.elements
+    assert isinstance(chart, ChartElement)
+    assert chart.series[0].values == [None, 7.0]
+
+
 def test_a_chart_that_cannot_be_read_does_not_lose_the_slide() -> None:
     def build(slide: Slide) -> None:
         empty = _add_chart(slide, XL_CHART_TYPE.LINE)._chartSpace
@@ -238,7 +253,30 @@ def test_the_shapes_of_all_slides_together_are_bounded(
     monkeypatch.setattr(pptx_slides, "MAX_DECK_JSON_CHARS", one + 1)
     deck = _parse(table, table, table, table)
     # The slides stay, so their numbers do.
-    assert [len(slide.elements) for slide in deck.slides] == [1, 1, 0, 0]
+    assert [len(slide.elements) for slide in deck.slides] == [1, 0, 0, 0]
+
+
+def test_a_shape_over_the_budget_of_the_deck_is_not_built(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    made = 0
+    real_run = pptx_slides.SlideRun
+
+    def count_run(**fields: Any) -> pptx_slides.SlideRun:
+        nonlocal made
+        made += 1
+        return real_run(**fields)
+
+    def many_runs(slide: Slide) -> None:
+        box = slide.shapes.add_textbox(0, 0, Inches(4), Inches(2))
+        for _ in range(500):
+            box.text_frame.paragraphs[0].add_run().text = "word"
+
+    monkeypatch.setattr(pptx_slides, "SlideRun", count_run)
+    monkeypatch.setattr(pptx_slides, "MAX_DECK_JSON_CHARS", 5_000)
+    (slide,) = _parse(many_runs).slides
+    assert slide.elements == []
+    assert made < 50
 
 
 def test_shapes_of_a_turned_group_turn_around_its_center() -> None:

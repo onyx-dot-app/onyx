@@ -7,7 +7,7 @@ import posixpath
 import re
 import zipfile
 import zlib
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from itertools import islice
 from typing import IO, Any, Literal, Protocol, overload
 
@@ -41,6 +41,8 @@ MAX_TABLE_COLUMNS = 100
 # Cap on the JSON of all elements of a deck: each slide draws the shapes of its
 # layout again, so the caps of one slide do not bound a deck.
 MAX_DECK_JSON_CHARS = 10_000_000
+# About what the JSON of a paragraph or a run takes beside its text and font.
+_TEXT_PART_JSON_CHARS = 100
 
 DEFAULT_FONT_PT = 18.0
 EMU_PER_PT = 12700
@@ -534,7 +536,10 @@ def _text_frame(
     theme: _Theme,
     font_color: str | None,
     sources: list[_Element],
+    spend: Callable[[int], None],
 ) -> SlideText | None:
+    """`spend` gets the size of each paragraph and run before the next one is
+    made, and raises when the deck has no room for it."""
     if tx_body is None:
         return None
     body_prs: list[_Element | None] = [tx_body.find("a:bodyPr", _NS)] + [
@@ -548,6 +553,7 @@ def _text_frame(
     paragraphs: list[SlideParagraph] = []
     has_text = False
     for p in tx_body.findall("a:p", _NS):
+        spend(_TEXT_PART_JSON_CHARS)
         ppr = p.find("a:pPr", _NS)
         level = int(ppr.get("lvl", "0")) if ppr is not None else 0
         chain = ([ppr] if ppr is not None else []) + styles.chain(level)
@@ -556,6 +562,7 @@ def _text_frame(
         for child in p:
             tag = child.tag.split("}")[-1]
             if tag == "br":
+                spend(_TEXT_PART_JSON_CHARS)
                 runs.append(SlideRun(text="\n", size_pt=DEFAULT_FONT_PT * font_scale))
                 continue
             if tag not in ("r", "fld"):
@@ -567,6 +574,7 @@ def _text_frame(
             size, bold, italic, underline, color, font = _run_props(
                 child.find("a:rPr", _NS), chain, None, theme, font_color, font_scale
             )
+            spend(_TEXT_PART_JSON_CHARS + len(text) + len(font or ""))
             runs.append(
                 SlideRun(
                     text=text,
@@ -800,7 +808,17 @@ def _series_values(series_el: _Element) -> list[float | None]:
     source = series_el.find(qn("c:val"))
     if source is None:
         source = series_el.find(qn("c:yVal"))
-    return [float(value) if value else None for value in _cached_points(source)]
+    return [_chart_value(value) for value in _cached_points(source)]
+
+
+def _chart_value(text: str | None) -> float | None:
+    """A chart point's number; None, a gap, for a blank or an Excel error
+    such as `#N/A`."""
+    try:
+        value = float(text) if text else None
+    except ValueError:
+        return None
+    return value if value is not None and math.isfinite(value) else None
 
 
 def _chart(chart: Chart, theme: _Theme, box: _Box) -> ChartElement:
@@ -848,11 +866,31 @@ def _chart(chart: Chart, theme: _Theme, box: _Box) -> ChartElement:
     )
 
 
+class _DeckFull(Exception):
+    """The next element would go over the deck's budget."""
+
+
 class _DeckBudget:
     """The JSON characters that the elements of a deck can still take."""
 
     def __init__(self) -> None:
         self.left = MAX_DECK_JSON_CHARS
+        self._element_left = self.left
+
+    def start_element(self) -> None:
+        self._element_left = self.left
+
+    def spend_in_element(self, chars: int) -> None:
+        """Counts a part of an element while it is built, so that one element
+        cannot fill the memory before `add` gets it."""
+        self._element_left -= chars
+        if self._element_left < 0:
+            raise _DeckFull
+
+    def add(self, chars: int) -> None:
+        if chars > self.left:
+            raise _DeckFull
+        self.left -= chars
 
 
 class _Walker:
@@ -877,15 +915,19 @@ class _Walker:
         return len(self.elements) >= MAX_SHAPES_PER_SLIDE or self.budget.left <= 0
 
     def _add(self, element: SlideElement) -> None:
-        self.budget.left -= len(element.model_dump_json())
+        self.budget.add(len(element.model_dump_json()))
         self.elements.append(element)
 
     def walk(self, shapes: Any, transform: _Transform, skip_placeholders: bool) -> None:
         for shape in shapes:
             if self.full():
                 return
+            self.budget.start_element()
             try:
                 self._shape(shape, transform, skip_placeholders)
+            except _DeckFull:
+                self.budget.left = 0
+                return
             except (
                 ValueError,
                 LookupError,
@@ -952,7 +994,12 @@ class _Walker:
         styles, sources = _shape_styles(el, self.placeholders, self.master)
         font_color = _style_color(el, "fontRef", self.theme) or self.theme.mapped("tx1")
         text = _text_frame(
-            el.find("p:txBody", _NS), styles, self.theme, font_color, sources
+            el.find("p:txBody", _NS),
+            styles,
+            self.theme,
+            font_color,
+            sources,
+            self.budget.spend_in_element,
         )
         fill = _shape_fill(sp_pr, el, self.theme)
         line, line_width = _shape_line(sp_pr, el, self.theme)
@@ -1003,6 +1050,7 @@ class _Walker:
                     self.theme,
                     self.theme.mapped("tx1"),
                     [],
+                    self.budget.spend_in_element,
                 ) or SlideText(paragraphs=[])
                 tc_pr = tc.find(qn("a:tcPr"))
                 cells.append(
