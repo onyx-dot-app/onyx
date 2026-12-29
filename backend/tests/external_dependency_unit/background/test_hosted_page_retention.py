@@ -17,8 +17,10 @@ from onyx.db.chat import (
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.hosted_page import (
+    HostedPageTimes,
+    claim_hosted_page_for_delete,
     host_own_chat_artifact__no_commit,
-    is_hosted_page_due_for_delete,
+    is_hosted_page,
     notify_page_owner__no_commit,
     record_page_open__no_commit,
     stop_hosting_chat_artifact__no_commit,
@@ -319,13 +321,20 @@ def test_a_delete_that_fails_is_tried_again_on_the_next_run(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     [page] = _pages_past_their_warning_week(db_session, owner, 1)
+    hosted_during_the_delete: list[bool] = []
 
-    def file_store_down(artifact_id: UUID) -> int:  # noqa: ARG001
+    def file_store_down(artifact_id: UUID) -> int:
+        with get_session_with_current_tenant() as other_session:
+            hosted_during_the_delete.append(is_hosted_page(other_session, artifact_id))
         raise RuntimeError("file store down")
 
     monkeypatch.setattr(page_tasks, "delete_chat_artifact", file_store_down)
     _run()
+    # An open during the delete finds no page, so it cannot lose a page that
+    # it seemed to keep.
+    assert hosted_during_the_delete == [False]
     assert _warned_days_ago(db_session, page) == 8
+    assert len(_warnings(db_session, owner)) == 1
     assert get_chat_artifact_file(db_session, page, None) is not None
 
     monkeypatch.setattr(page_tasks, "delete_chat_artifact", delete_chat_artifact)
@@ -344,6 +353,31 @@ def test_a_page_that_its_owner_cannot_open_gets_no_warning_week(
 
     assert _warned_days_ago(db_session, page) is None
     assert _warnings(db_session, owner) == []
+
+
+def test_a_hosting_that_the_owner_starts_during_a_failed_delete_stays(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+    owner: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    [page] = _pages_past_their_warning_week(db_session, owner, 1)
+
+    def host_again_then_fail(artifact_id: UUID) -> int:
+        with get_session_with_current_tenant() as other_session:
+            host_own_chat_artifact__no_commit(
+                other_session, artifact_id, owner.id, chat_id=None
+            )
+            other_session.commit()
+        raise RuntimeError("file store down")
+
+    monkeypatch.setattr(page_tasks, "delete_chat_artifact", host_again_then_fail)
+    _run()
+
+    assert _warned_days_ago(db_session, page) is None
+    monkeypatch.setattr(page_tasks, "delete_chat_artifact", delete_chat_artifact)
+    _run()
+    assert _page(db_session, page) is not None
 
 
 def test_a_page_whose_chat_is_deleted_in_the_warning_week_is_left_alone(
@@ -446,21 +480,21 @@ def test_the_search_document_of_a_deleted_page_goes_when_a_later_page_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _pages_past_their_warning_week(db_session, owner, 2)
-    checked: list[UUID] = []
+    claims: list[UUID] = []
     removed_from_index: list[UUID] = []
 
-    def due_then_database_down(
+    def claim_then_database_down(
         db_session: Session, artifact_id: UUID, *, unused_since: datetime, now: datetime
-    ) -> bool:
-        checked.append(artifact_id)
-        if len(checked) > 1:
+    ) -> HostedPageTimes | None:
+        claims.append(artifact_id)
+        if len(claims) > 1:
             raise RuntimeError("database down")
-        return is_hosted_page_due_for_delete(
+        return claim_hosted_page_for_delete(
             db_session, artifact_id, unused_since=unused_since, now=now
         )
 
     monkeypatch.setattr(
-        page_tasks, "is_hosted_page_due_for_delete", due_then_database_down
+        page_tasks, "claim_hosted_page_for_delete", claim_then_database_down
     )
     monkeypatch.setattr(
         page_tasks, "delete_chat_artifacts_from_index", removed_from_index.extend
@@ -468,8 +502,8 @@ def test_the_search_document_of_a_deleted_page_goes_when_a_later_page_fails(
     with pytest.raises(RuntimeError, match="database down"):
         _run()
 
-    assert _page(db_session, checked[0]) is None
-    assert removed_from_index == checked[:1]
+    assert _page(db_session, claims[0]) is None
+    assert removed_from_index == claims[:1]
 
 
 def test_an_open_is_recorded_at_most_once_an_hour(
