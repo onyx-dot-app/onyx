@@ -223,7 +223,7 @@ export function LibraryUploadsProvider({
         } else if (isUploadCancelled(error)) {
           next = { kind: "cancelled" };
           // The server can still save a file whose body was fully sent.
-          refreshSoon();
+          refreshSoon(job.replace?.fileId);
         } else {
           next = {
             kind: "failed",

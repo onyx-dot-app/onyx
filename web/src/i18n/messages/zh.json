@@ -18587,6 +18587,7 @@
           "diffTitle": "v{from} → v{to}",
           "same": "两个版本的文本相同。",
           "notText": "这些版本无法作为文本比较。",
+          "truncated": "显示前 {count, number} 行。",
           "loadError": "无法加载这些版本。",
           "retry": "重试"
         }

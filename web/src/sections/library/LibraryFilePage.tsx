@@ -323,6 +323,8 @@ export default function LibraryFilePage({ fileId }: LibraryFilePageProps) {
       return [item];
     });
 
+  // The full-screen drawer covers the page.
+  const covered = isMobile && drawer.tab !== null;
   let content: React.ReactNode;
   if (versionsFailed)
     content = (
@@ -356,16 +358,18 @@ export default function LibraryFilePage({ fileId }: LibraryFilePageProps) {
 
   return (
     <Section gap={0} justifyContent="start" alignItems="stretch" height="full">
-      <LibraryFileHeader
-        trail={trail}
-        myRootId={myRootId}
-        chipRef={chipRef}
-        newest={file.newest_version}
-        olderVersion={olderVersion}
-        onOpenVersions={() => drawer.open("versions")}
-        askOnyxLink={isMobile ? undefined : askOnyxLink}
-        menu={menu}
-      />
+      <div className="contents" inert={covered}>
+        <LibraryFileHeader
+          trail={trail}
+          myRootId={myRootId}
+          chipRef={chipRef}
+          newest={file.newest_version}
+          olderVersion={olderVersion}
+          onOpenVersions={() => drawer.open("versions")}
+          askOnyxLink={isMobile ? undefined : askOnyxLink}
+          menu={menu}
+        />
+      </div>
       <Section
         flexDirection="row"
         gap={0}
@@ -378,6 +382,7 @@ export default function LibraryFilePage({ fileId }: LibraryFilePageProps) {
           gap={0}
           justifyContent="start"
           alignItems="stretch"
+          inert={covered}
           className="relative min-h-0 min-w-0"
         >
           <LibraryLiveNotice

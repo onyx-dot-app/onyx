@@ -35,7 +35,9 @@ function commonSuffix(
   return n;
 }
 
+/** 0 for equal lines, which have no place that differs. */
 function firstDifferentChar(a: string, b: string): number {
+  if (a === b) return 0;
   let n = 0;
   while (n < a.length && n < b.length && a[n] === b[n]) n++;
   return n;

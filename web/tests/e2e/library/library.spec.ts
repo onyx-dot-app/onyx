@@ -335,6 +335,7 @@ test.describe("Library", () => {
       );
       // An old artifact link stays on the link page, with no file name.
       await otherPage.goto(`/app/artifacts/${fileId}`);
+      await expect(other.fileUnavailable).toBeVisible();
       await expect(otherPage).toHaveURL(
         new RegExp(`/app/artifacts/${fileId}$`)
       );

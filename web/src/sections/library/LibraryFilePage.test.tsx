@@ -56,6 +56,12 @@ jest.mock("@/lib/library/live/hooks", () => ({
   useLibraryLiveFile: () => ({ event: null, dismiss: () => {} }),
 }));
 
+let mockIsMobile = false;
+jest.mock("@/hooks/useScreenSize", () => ({
+  __esModule: true,
+  default: () => ({ isMobile: mockIsMobile }),
+}));
+
 jest.mock("@/lib/download", () => ({
   downloadFile: (...args: unknown[]) => mockDownloadFile(...args),
 }));
@@ -139,6 +145,7 @@ jest.mock("@/lib/library/hooks", () => ({
 
 beforeEach(() => {
   mockSearch = "";
+  mockIsMobile = false;
   mockGo.mockReset();
   mockRestoreVersion.mockReset();
   mockPatchItem.mockReset().mockResolvedValue({});
@@ -352,6 +359,21 @@ describe("LibraryFilePage", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByTestId("library-file-panel")).toBeNull();
     expect(chip).toHaveFocus();
+  });
+
+  it("makes the page under a full-screen drawer inert", async () => {
+    mockIsMobile = true;
+    const user = setupUser();
+    render(<LibraryFilePage fileId={FILE_ID} />);
+
+    const header = screen.getByTestId("library-file-header");
+    expect(header.closest("[inert]")).toBeNull();
+    await user.click(screen.getByTestId("library-version-chip"));
+    expect(header.closest("[inert]")).not.toBeNull();
+    const panel = screen.getByTestId("library-file-panel");
+    expect(panel.closest("[inert]")).toBeNull();
+    await user.click(within(panel).getByRole("button", { name: "Close" }));
+    expect(header.closest("[inert]")).toBeNull();
   });
 
   it("offers a retry when the versions fail to load", () => {

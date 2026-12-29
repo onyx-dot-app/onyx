@@ -144,10 +144,8 @@ export default function LibraryFileDrawer({
           alignItems="stretch"
           gap={0}
           className={cn(
-            "bg-background-neutral-00",
-            fullScreen
-              ? "fixed inset-0 z-50"
-              : "border-s border-border-01 overflow-y-auto"
+            "bg-background-neutral-00 overflow-y-auto",
+            fullScreen ? "fixed inset-0 z-50" : "border-s border-border-01"
           )}
         >
           <Tabs

@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Modal, Text, useModal } from "@opal/components";
 import { ErrorState, Section } from "@opal/layouts";
@@ -10,6 +11,11 @@ import {
   type ChatFilePreviewState,
 } from "@/lib/filePreview/hooks";
 import { DiffBody } from "@/lib/timeline/components/bodies/DiffBody";
+import {
+  collapseUnchanged,
+  computeDiff,
+  countDiffLines,
+} from "@/lib/timeline/components/bodies/diffLines";
 import { FilePreviewScope } from "@/sections/file-preview/FilePreview";
 
 /** One side of a compare: a version number and its stored file. */
@@ -23,6 +29,50 @@ function textOf(preview: ChatFilePreviewState): string | null {
   const { data } = preview;
   if (data?.kind === "markdown" || data?.kind === "code") return data.text;
   return null;
+}
+
+// Each line is a mounted row. The limit is for each kind of line, so a large
+// rewrite shows both its removed and its added lines.
+const MAX_SHOWN_LINES = 2000;
+
+interface TextCompareProps {
+  title: string;
+  oldText: string;
+  newText: string;
+}
+
+/** The lines that differ, to `MAX_SHOWN_LINES`; the counts are of the whole
+ * change. */
+function TextCompare({ title, oldText, newText }: TextCompareProps) {
+  const t = useTranslations("library.file.versions.compare");
+  const tDiff = useTranslations("chat.toolCards.diff");
+  const { lines, counts, cut } = useMemo(() => {
+    const all = collapseUnchanged(computeDiff(oldText, newText), (count) =>
+      tDiff("unchangedLines.label", { count })
+    );
+    const seen = { added: 0, removed: 0, unchanged: 0, header: 0 };
+    const shown = all.filter(({ type }) => ++seen[type] <= MAX_SHOWN_LINES);
+    return {
+      lines: shown,
+      counts: countDiffLines(all),
+      cut: shown.length < all.length,
+    };
+  }, [oldText, newText, tDiff]);
+  return (
+    <div data-testid="library-version-compare">
+      <DiffBody
+        title={title}
+        copyText={newText}
+        lines={lines}
+        counts={counts}
+      />
+      {cut && (
+        <Text as="p" font="secondary-body" color="text-03">
+          {t("truncated", { count: MAX_SHOWN_LINES })}
+        </Text>
+      )}
+    </div>
+  );
 }
 
 interface CompareBodyProps {
@@ -74,13 +124,11 @@ function CompareBody({ fileName, older, newer }: CompareBodyProps) {
       </Text>
     );
   return (
-    <div data-testid="library-version-compare">
-      <DiffBody
-        title={t("diffTitle", { from: older.version, to: newer.version })}
-        oldText={oldText}
-        newText={newText}
-      />
-    </div>
+    <TextCompare
+      title={t("diffTitle", { from: older.version, to: newer.version })}
+      oldText={oldText}
+      newText={newText}
+    />
   );
 }
 

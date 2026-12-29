@@ -446,6 +446,30 @@ describe("LibraryFolderPage item actions", () => {
       { kind: "file", id: "f1" },
       { searchable: false }
     );
+    await waitFor(() =>
+      expect(mockRevalidate).toHaveBeenCalledWith(["f1"], { allFiles: false })
+    );
+  });
+
+  it("reads the files under a folder again after its Searchable change", async () => {
+    mockFolder = SUB;
+    mockChildren = {
+      items: [{ ...childFile("d1", "Plans"), kind: "folder", file_id: null }],
+      total_items: 1,
+    };
+    mockPatchItem.mockResolvedValue({});
+    const user = setupUser();
+    render(<LibraryFolderPage folderId={SUB_ID} />);
+
+    await user.click(
+      await screen.findByRole("button", { name: "More for Plans" })
+    );
+    await user.click(
+      await screen.findByRole("menuitemcheckbox", { name: /Searchable/ })
+    );
+    await waitFor(() =>
+      expect(mockRevalidate).toHaveBeenCalledWith([], { allFiles: true })
+    );
   });
 
   it("deletes a file from its row menu after a confirmation, with no Undo", async () => {

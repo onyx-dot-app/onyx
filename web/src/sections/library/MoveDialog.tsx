@@ -195,6 +195,8 @@ export default function MoveDialog({
       weight: 100,
       truncate: true,
       hideable: false,
+      // The folders always come in name order.
+      sortable: false,
       cell: (name, row) => (
         <Section
           flexDirection="row"

@@ -331,3 +331,34 @@ test("refreshes the list after a cancel and closes only when done", async () => 
   await user.click(screen.getByRole("button", { name: "Close" }));
   expect(screen.queryByTestId("library-upload-tray")).toBeNull();
 });
+
+test("refreshes the replaced file after a cancel", async () => {
+  mockUpload.mockResolvedValue({
+    status: "name_taken",
+    existing: fileView("old", "plan.md", 2),
+  });
+  mockUploadVersion.mockImplementation(
+    (
+      _fileId: string,
+      _file: File,
+      _version: number,
+      options: { signal: AbortSignal }
+    ) =>
+      new Promise<UploadOutcome>((_resolve, reject) => {
+        options.signal.addEventListener("abort", () => {
+          const error = new Error("Upload cancelled");
+          error.name = "AbortError";
+          reject(error);
+        });
+      })
+  );
+  const user = setupUser();
+  render(<Harness files={[textFile("plan.md")]} />);
+  await user.click(screen.getByRole("button", { name: "start" }));
+  await user.click(await screen.findByRole("button", { name: "Replace" }));
+  await user.click(
+    await screen.findByRole("button", { name: "Cancel the upload of plan.md" })
+  );
+
+  await waitFor(() => expect(mockRevalidate).toHaveBeenCalledWith(["old"]));
+});

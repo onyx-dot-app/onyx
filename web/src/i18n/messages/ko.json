@@ -18587,6 +18587,7 @@
           "diffTitle": "v{from} → v{to}",
           "same": "두 버전의 텍스트가 같습니다.",
           "notText": "이 버전들은 텍스트로 비교할 수 없습니다.",
+          "truncated": "처음 {count, number}줄을 표시합니다.",
           "loadError": "버전을 불러올 수 없습니다.",
           "retry": "다시 시도"
         }

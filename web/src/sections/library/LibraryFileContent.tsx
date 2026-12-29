@@ -48,8 +48,8 @@ interface MarkdownTitle {
  * stay.
  */
 export function splitMarkdownTitle(text: string): MarkdownTitle {
-  const match = /^#[ \t]+(.+?)[ \t]*#*[ \t]*$/m.exec(text);
-  if (!match || text.slice(0, match.index).includes("```"))
+  const match = /^#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/m.exec(text);
+  if (!match || /```|~~~/.test(text.slice(0, match.index)))
     return { title: null, body: text };
   return {
     title: match[1] ?? null,

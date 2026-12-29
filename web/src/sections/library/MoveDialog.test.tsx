@@ -189,6 +189,10 @@ describe("MoveDialog", () => {
     expect(
       within(dialog).getByRole("table", { name: "Folders" })
     ).toBeInTheDocument();
+    // The list has one order, so no column offers a sort.
+    expect(
+      within(dialog).queryByRole("button", { name: /sort/i })
+    ).not.toBeInTheDocument();
     // The moved folder cannot be opened, so its subtree is out of reach.
     expect(
       within(dialog).queryByRole("button", { name: "Open Drafts" })

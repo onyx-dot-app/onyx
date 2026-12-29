@@ -147,7 +147,10 @@ export function useLibraryItemActions({
         } catch (caught) {
           toast.error(fetchErrorDetail(caught) ?? t("searchableError"));
         }
-        await revalidateLibrary(fileIds(ref));
+        // A folder's setting also applies to each file under it.
+        await revalidateLibrary(fileIds(ref), {
+          allFiles: ref.kind === "folder",
+        });
       }),
     [t, serial]
   );

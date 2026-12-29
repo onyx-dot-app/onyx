@@ -18587,6 +18587,7 @@
           "diffTitle": "v{from} → v{to}",
           "same": "Die beiden Versionen haben denselben Text.",
           "notText": "Diese Versionen können nicht als Text verglichen werden.",
+          "truncated": "Die ersten {count, number} Zeilen werden angezeigt.",
           "loadError": "Die Versionen konnten nicht geladen werden.",
           "retry": "Erneut versuchen"
         }

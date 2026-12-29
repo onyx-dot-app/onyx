@@ -46,6 +46,11 @@ describe("changeExcerpts", () => {
     });
   });
 
+  it("shows the start of a long line that is the same", () => {
+    const line = `start ${"x".repeat(400)}`;
+    expect(changeExcerpts(line, line).after).toMatch(/^start x/);
+  });
+
   it("shows the start of texts that are the same", () => {
     expect(changeExcerpts("a\nb", "a\nb")).toEqual({
       before: "a\nb",

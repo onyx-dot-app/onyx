@@ -11,10 +11,12 @@ test("reads the file or folder of a Library page", () => {
     kind: "file",
     id: ID,
   });
-  expect(parseLibraryItemPath(`/app/library/folders/${ID}/x`)).toEqual({
+  expect(parseLibraryItemPath(`/app/library/folders/${ID}/`)).toEqual({
     kind: "folder",
     id: ID,
   });
+  // The path of the not-found page.
+  expect(parseLibraryItemPath(`/app/library/folders/${ID}/x`)).toBeNull();
   expect(parseLibraryItemPath("/app/library/files/not-an-id")).toBeNull();
   expect(parseLibraryItemPath("/app/library/all")).toBeNull();
 });

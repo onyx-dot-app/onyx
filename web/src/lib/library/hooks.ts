@@ -352,9 +352,9 @@ export interface LibraryVersionRestore {
  * Restore of an older version as a new, newest version. `newest` is the
  * newest version the caller knows (`newestKnownVersion`); `requestedVersion`
  * is the `?version` on screen, and after a restore the page opens the
- * newest. `isStale`: the file got a newer version first, so `reload` must
- * run before a new restore. The file page holds one for all its restore
- * controls, so they agree.
+ * newest. `isStale`: the file got a newer version first, until a read of the
+ * file or its versions (`reload`) finds it. The file page holds one for all
+ * its restore controls, so they agree.
  */
 export function useRestoreLibraryVersion(
   fileId: string,
@@ -364,7 +364,16 @@ export function useRestoreLibraryVersion(
   const t = useTranslations("library.file.versions");
   const navigation = useNavigation();
   const [busy, setBusy] = useState(false);
-  const [isStale, setIsStale] = useState(false);
+  // The newest version that a refused restore named.
+  const [staleNewest, setStaleNewest] = useState<number | null>(null);
+  // The version on screen; undefined after the user leaves the page.
+  const onScreen = useRef<number | null | undefined>(undefined);
+  useEffect(() => {
+    onScreen.current = requestedVersion;
+    return () => {
+      onScreen.current = undefined;
+    };
+  }, [requestedVersion]);
 
   async function restore(version: number) {
     if (busy) return;
@@ -378,9 +387,10 @@ export function useRestoreLibraryVersion(
         })
       );
       await revalidateLibrary([fileId]);
-      if (requestedVersion !== null) navigation.go(libraryFileHref(fileId));
+      if (requestedVersion !== null && onScreen.current === requestedVersion)
+        navigation.go(libraryFileHref(fileId));
     } catch (error) {
-      if (isStaleVersionError(error)) setIsStale(true);
+      if (isStaleVersionError(error)) setStaleNewest(newest);
       else toast.error(fetchErrorDetail(error) ?? t("restore.failedToast"));
     } finally {
       setBusy(false);
@@ -389,10 +399,9 @@ export function useRestoreLibraryVersion(
 
   async function reload() {
     await revalidateLibrary([fileId]);
-    setIsStale(false);
   }
 
-  return { busy, isStale, restore, reload };
+  return { busy, isStale: staleNewest === newest, restore, reload };
 }
 
 /** A tab of the file page's drawer. */

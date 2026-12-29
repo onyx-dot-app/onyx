@@ -190,7 +190,7 @@ export default function LibraryVersionsPanel({
   const author = useLibraryVersionAuthor(useLibraryViewer());
   const versions = useLibraryVersions(file.id);
   const newest = newestKnownVersion(file, versions.data);
-  const shownVersion = requestedVersion ?? newest;
+  const shownVersion = requestedVersion ?? file.newest_version;
   const compareModal = useCreateModal();
   const [compared, setCompared] = useState<ComparePair | null>(null);
   const canCompare = isLibraryTextFile(file);

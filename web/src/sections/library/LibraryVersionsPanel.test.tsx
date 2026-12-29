@@ -1,4 +1,11 @@
-import { render, screen, waitFor, within } from "@tests/setup/test-utils";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@tests/setup/test-utils";
 import userEvent from "@testing-library/user-event";
 import { type ComponentProps } from "react";
 import LibraryVersionsPanel from "@/sections/library/LibraryVersionsPanel";
@@ -27,14 +34,15 @@ jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({ user: { id: "viewer-1", email: "me@example.com" } }),
 }));
 
-// Each stored file's text is "line one" and then its id.
+// Each stored file's text is "line one" and then its id, or `mockTextOf`.
+let mockTextOf: ((fileId: string) => string) | null = null;
 jest.mock("@/lib/filePreview/hooks", () => ({
   useChatFilePreview: (fileId: string) => ({
     data: {
       kind: "markdown",
       name: "plan.md",
       mimeType: "text/markdown",
-      text: `line one\n${fileId}\n`,
+      text: mockTextOf?.(fileId) ?? `line one\n${fileId}\n`,
       size: 20,
     },
     error: undefined,
@@ -131,6 +139,7 @@ function Panel(
 
 beforeEach(() => {
   mockVersionsState = { data: VERSIONS, error: undefined };
+  mockTextOf = null;
   mockRefresh.mockReset();
   mockGo.mockReset();
   mockRestoreVersion.mockReset();
@@ -243,7 +252,7 @@ describe("LibraryVersionsPanel", () => {
       })
     );
     const user = userEvent.setup();
-    render(<Panel file={FILE} requestedVersion={null} />);
+    const { rerender } = render(<Panel file={FILE} requestedVersion={null} />);
 
     await user.click(screen.getByRole("button", { name: "Restore version 1" }));
 
@@ -254,11 +263,40 @@ describe("LibraryVersionsPanel", () => {
       screen.getByRole("button", { name: "Restore version 1" })
     ).toBeDisabled();
 
+    // A reload that does not find the new version keeps the message.
+    await user.click(screen.getByRole("button", { name: "Reload" }));
+    expect(screen.getByText("Changed since you opened it")).toBeVisible();
+
+    mockRevalidate.mockImplementation(async () => {
+      mockVersionsState = {
+        data: [{ ...VERSIONS[0]!, version: 3 }, ...VERSIONS],
+        error: undefined,
+      };
+      rerender(<Panel file={FILE} requestedVersion={null} />);
+      return [];
+    });
     await user.click(screen.getByRole("button", { name: "Reload" }));
     await waitFor(() =>
       expect(screen.queryByText("Changed since you opened it")).toBeNull()
     );
     expect(mockRevalidate).toHaveBeenCalledWith([FILE_ID]);
+  });
+
+  it("does not go back to the file after the user left its page", async () => {
+    let finish: () => void = () => {};
+    mockRestoreVersion.mockReturnValue(
+      new Promise((resolve) => {
+        finish = () => resolve({ ...FILE, newest_version: 3 });
+      })
+    );
+    const user = userEvent.setup();
+    const { unmount } = render(<Panel file={FILE} requestedVersion={1} />);
+    await user.click(screen.getByRole("button", { name: "Restore version 1" }));
+    unmount();
+
+    await act(async () => finish());
+    expect(mockRevalidate).toHaveBeenCalledWith([FILE_ID]);
+    expect(mockGo).not.toHaveBeenCalled();
   });
 
   it("moves to the plain page after a restore from ?version=<newest>", async () => {
@@ -283,6 +321,9 @@ describe("LibraryVersionsPanel", () => {
     const rows = screen.getAllByTestId("library-version-row");
     expect(rows[0]).toHaveTextContent("Newest");
     expect(rows[1]).not.toHaveTextContent("Newest");
+    // The page still shows v2.
+    expect(rows[1]).toHaveTextContent("Shown");
+    expect(screen.getByRole("link", { name: "Open version 3" })).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Restore version 2" })
     ).toBeInTheDocument();
@@ -338,6 +379,29 @@ describe("LibraryVersionsPanel", () => {
     expect(diff.querySelector('tr[data-kind="context"]')).toHaveTextContent(
       "line one"
     );
+  });
+
+  it("shows the first lines of a very large compare", async () => {
+    mockTextOf = (fileId) =>
+      Array.from({ length: 2500 }, (_, n) => `${fileId} ${n}\n`).join("");
+    render(
+      <Panel
+        file={{ ...FILE, name: "plan.md", mime_type: "text/markdown" }}
+        requestedVersion={null}
+      />
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Compare version 1 with version 2" })
+    );
+
+    const diff = await screen.findByTestId("library-version-compare");
+    expect(
+      within(diff).getByText("Showing the first 2,000 lines.")
+    ).toBeVisible();
+    expect(diff.querySelectorAll('tr[data-kind="removed"]')).toHaveLength(2000);
+    expect(diff.querySelectorAll('tr[data-kind="added"]')).toHaveLength(2000);
+    // The counts are of the whole change.
+    expect(within(diff).getByText("+2.5K")).toBeVisible();
   });
 
   it("compares the version on screen with the newest one", () => {

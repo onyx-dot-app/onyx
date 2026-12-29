@@ -82,13 +82,23 @@ export function fileHeroFamily(
   return "other";
 }
 
-/** Which hero a file shows, before anything loads. */
-export function fileHeroSource(file: FileHeroFile): FileHeroSource {
-  if (file.thumbnailFileId) return "thumbnail";
-  const format = resolveFilePreviewFormat(
+function previewFormatOf(file: FileHeroFile) {
+  return resolveFilePreviewFormat(
     file.name,
     file.mimeType ?? "application/octet-stream"
   );
+}
+
+/** An SVG by its name or its type. */
+function isSvg(file: FileHeroFile): boolean {
+  const format = previewFormatOf(file);
+  return format.kind === "code" && format.render === "svg";
+}
+
+/** Which hero a file shows, before anything loads. */
+export function fileHeroSource(file: FileHeroFile): FileHeroSource {
+  if (file.thumbnailFileId) return "thumbnail";
+  const format = previewFormatOf(file);
   const withinDocumentLimit =
     file.size !== null && file.size <= FILE_HERO_LIMITS.documentBytes;
   switch (format.kind) {
@@ -114,22 +124,33 @@ export function fileHeroSource(file: FileHeroFile): FileHeroSource {
   }
 }
 
+interface TextPrefix {
+  text: string;
+  /** The response has more than the text holds. */
+  cut: boolean;
+}
+
 /** The first `maxBytes` of a response, decoded; the rest is not read. */
 async function readTextPrefix(
   response: Response,
   maxBytes: number
-): Promise<string> {
+): Promise<TextPrefix> {
   const reader = response.body?.getReader();
   // A response without a stream reads whole
-  if (!reader) return (await response.text()).slice(0, maxBytes);
+  if (!reader) {
+    const whole = await response.text();
+    return { text: whole.slice(0, maxBytes), cut: whole.length > maxBytes };
+  }
   const decoder = new TextDecoder();
   let text = "";
   let size = 0;
+  let cut = false;
   try {
-    while (size < maxBytes) {
+    while (!cut) {
       const { done, value } = await reader.read();
       if (done) break;
       const chunk = value.subarray(0, maxBytes - size);
+      cut = chunk.byteLength < value.byteLength;
       size += chunk.byteLength;
       text += decoder.decode(chunk, { stream: true });
     }
@@ -137,7 +158,7 @@ async function readTextPrefix(
   } finally {
     reader.releaseLock();
   }
-  return text + decoder.decode();
+  return { text: text + decoder.decode(), cut };
 }
 
 /** The first rows and columns of a CSV, without a row the read cut short. */
@@ -145,6 +166,7 @@ function sheetRows(csv: string, cut: boolean): string[][] {
   const { rows } = parseCsv(csv, {
     maxRows: FILE_HERO_LIMITS.sheetRows + 1,
     maxColumns: FILE_HERO_LIMITS.sheetColumns,
+    cut,
   });
   const whole = cut && rows.length > 1 ? rows.slice(0, -1) : rows;
   return whole
@@ -164,12 +186,10 @@ export async function loadFileHero(
   switch (source) {
     case "sheet": {
       const response = await fetchChatFile(file.fileId, "original", signal);
-      const text = await readTextPrefix(
+      const { text, cut } = await readTextPrefix(
         response,
         FILE_HERO_LIMITS.textPrefixBytes
       );
-      const cut =
-        file.size === null || file.size > FILE_HERO_LIMITS.textPrefixBytes;
       const rows = sheetRows(text, cut);
       return rows.length ? { kind: "sheet", rows } : null;
     }
@@ -190,9 +210,9 @@ export async function loadFileHero(
     case "markdown":
     case "image": {
       // A raster image draws from its URL; only an SVG's text loads
-      if (source === "image" && fileExtension(file.name) !== "svg") return null;
+      if (source === "image" && !isSvg(file)) return null;
       const response = await fetchChatFile(file.fileId, "original", signal);
-      const text = await readTextPrefix(
+      const { text } = await readTextPrefix(
         response,
         FILE_HERO_LIMITS.textPrefixBytes
       );

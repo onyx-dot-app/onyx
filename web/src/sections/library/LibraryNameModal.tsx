@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 import { useTranslations } from "next-intl";
 import {
   BasicModalFooter,
@@ -51,6 +51,15 @@ function LibraryNameModal({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const trimmed = name.trim();
+  // False once this dialog is gone: the owner's `toggle` then belongs to the
+  // dialog that opened after it.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   async function submit() {
     if (!trimmed || submitting) return;
@@ -58,7 +67,7 @@ function LibraryNameModal({
     setError(null);
     try {
       await onSubmit(trimmed);
-      modal.toggle(false);
+      if (mounted.current) modal.toggle(false);
     } catch (caught) {
       setError(fetchErrorDetail(caught) ?? errorLabel);
     } finally {
@@ -92,10 +101,10 @@ function LibraryNameModal({
                   setError(null);
                 }}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    void submit();
-                  }
+                  if (event.key !== "Enter" || event.nativeEvent.isComposing)
+                    return;
+                  event.preventDefault();
+                  void submit();
                 }}
               />
             </InputVertical>
@@ -127,11 +136,12 @@ interface RenameModalProps {
   item: LibraryItemRef & { name: string };
 }
 
-/** The length of a file name before its extension, as the backend splits it. */
+/** The length of a file name before its extension, as the backend splits it:
+ * 0 for ".env", whose extension is "env". */
 function stemLength(item: RenameModalProps["item"]): number {
   if (item.kind === "folder") return item.name.length;
   const dot = item.name.lastIndexOf(".");
-  return dot > 0 ? dot : item.name.length;
+  return dot < 0 ? item.name.length : dot;
 }
 
 /** Renames a Library file or folder. */

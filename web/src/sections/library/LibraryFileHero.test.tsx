@@ -94,6 +94,34 @@ test("a CSV shows its first rows as a sheet", async () => {
   );
 });
 
+test("a CSV of unknown size keeps its last row", async () => {
+  serve("name,value\nitem,42\n");
+  render(<LibraryFileHero file={heroFile("small.csv", { size: null })} />);
+  expect(await screen.findByText("42")).toBeInTheDocument();
+});
+
+test("a large CSV cut inside a quoted field shows its whole rows", async () => {
+  const body = `name,note\nitem,short\nlast,"${"x".repeat(70 * 1024)}"\n`;
+  serve(body);
+  render(
+    <LibraryFileHero file={heroFile("notes.csv", { size: body.length })} />
+  );
+  expect(await screen.findByText("short")).toBeInTheDocument();
+  expect(screen.queryByText("last")).not.toBeInTheDocument();
+});
+
+test("an SVG with no .svg in its name draws from its text", async () => {
+  serve("<svg xmlns='http://www.w3.org/2000/svg' />");
+  const { container } = render(
+    <LibraryFileHero file={heroFile("logo", { mimeType: "image/svg+xml" })} />
+  );
+  await waitFor(() =>
+    expect(container.querySelector("img")?.getAttribute("src")).toMatch(
+      /^data:image\/svg/
+    )
+  );
+});
+
 test("a workbook shows the first parsed sheet", async () => {
   serve(
     JSON.stringify({

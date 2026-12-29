@@ -45,7 +45,7 @@ export function libraryFileVersionsHref(
 
 /** The file or folder a Library page shows, from its path; else null. */
 export function parseLibraryItemPath(pathname: string): LibraryItemRef | null {
-  const match = /^\/app\/library\/(files|folders)\/([^/]+)/.exec(pathname);
+  const match = /^\/app\/library\/(files|folders)\/([^/]+)\/?$/.exec(pathname);
   const id = match?.[2];
   if (!match || !id || !isLibraryId(id)) return null;
   return { kind: match[1] === "files" ? "file" : "folder", id };

@@ -33,7 +33,14 @@ describe("splitMarkdownTitle", () => {
   it("ignores a heading inside a code fence and deeper headings", () => {
     const text = "```\n# not a title\n```\n";
     expect(splitMarkdownTitle(text)).toEqual({ title: null, body: text });
+    const tildes = "~~~\n# not a title\n~~~\n";
+    expect(splitMarkdownTitle(tildes)).toEqual({ title: null, body: tildes });
     expect(splitMarkdownTitle("## Part").title).toBeNull();
+  });
+
+  it("keeps a hash that is part of the title", () => {
+    expect(splitMarkdownTitle("# C#").title).toBe("C#");
+    expect(splitMarkdownTitle("# C# ##").title).toBe("C#");
   });
 });
 
