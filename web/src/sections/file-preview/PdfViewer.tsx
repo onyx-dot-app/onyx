@@ -6,6 +6,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type ReactNode,
   type RefObject,
 } from "react";
 import { Document, Page } from "react-pdf";
@@ -128,6 +129,115 @@ const PdfThumbnail = memo(function PdfThumbnail({
   );
 });
 
+/** Wait after the last scale change before a page is drawn at it. */
+const REDRAW_DELAY_MS = 120;
+
+const DEFAULT_PAGE_SIZE: PageSize = { width: 612, height: 792 };
+
+interface PageDrawing {
+  page: number;
+  scale: number;
+}
+
+/** A page's size at scale 1, in PDF points. */
+interface PageSize {
+  width: number;
+  height: number;
+}
+
+const drawingKey = (drawing: PageDrawing) => `${drawing.page}:${drawing.scale}`;
+
+interface SteadyPageProps {
+  pageNumber: number;
+  scale: number;
+  pageSize: PageSize;
+  onPageSize: (page: number, size: PageSize) => void;
+  onError: () => void;
+  loader: ReactNode;
+  error: ReactNode;
+}
+
+/**
+ * A page that never shows blank while its scale or page changes. PDF.js
+ * clears a canvas before it draws it again, so a resize would flash the page
+ * on each step. The drawn page stays, stretched to the new size, and a
+ * drawing at the new scale replaces it when it is done.
+ */
+function SteadyPage({
+  pageNumber,
+  scale,
+  pageSize,
+  onPageSize,
+  onError,
+  loader,
+  error,
+}: SteadyPageProps) {
+  const [shown, setShown] = useState<PageDrawing | null>(null);
+  const [wanted, setWanted] = useState<PageDrawing>({
+    page: pageNumber,
+    scale,
+  });
+  // A new page, or the first drawing, starts at once; a resize waits until
+  // it settles, so the steps between are not drawn.
+  if (wanted.page !== pageNumber || (shown === null && wanted.scale !== scale))
+    setWanted({ page: pageNumber, scale });
+  useEffect(() => {
+    if (wanted.scale === scale) return;
+    const timer = setTimeout(
+      () => setWanted((current) => ({ ...current, scale })),
+      REDRAW_DELAY_MS
+    );
+    return () => clearTimeout(timer);
+  }, [scale, wanted.scale]);
+
+  const drawings =
+    shown === null || drawingKey(shown) === drawingKey(wanted)
+      ? [wanted]
+      : [wanted, shown];
+  const front = shown ?? wanted;
+  return (
+    <div
+      // Clipped: the drawing that stays can be larger than the new page
+      className="relative shrink-0 overflow-hidden shadow-sm"
+      style={{ width: pageSize.width * scale, height: pageSize.height * scale }}
+    >
+      {drawings.map((drawing) => {
+        const isFront = drawingKey(drawing) === drawingKey(front);
+        // Only an error of the drawing to show fails the page.
+        const failPage =
+          drawingKey(drawing) === drawingKey(wanted) ? onError : undefined;
+        return (
+          <div
+            key={drawingKey(drawing)}
+            // The links of a covered drawing take no focus or clicks
+            inert={!isFront}
+            className="absolute start-0 top-0 origin-top-left rtl:origin-top-right"
+            style={{ transform: `scale(${scale / drawing.scale})` }}
+          >
+            <Page
+              pageNumber={drawing.page}
+              scale={drawing.scale}
+              suspense={false}
+              onLoadSuccess={(page) => {
+                const viewport = page.getViewport({ scale: 1 });
+                onPageSize(drawing.page, {
+                  width: viewport.width,
+                  height: viewport.height,
+                });
+              }}
+              onRenderSuccess={() => setShown(drawing)}
+              onLoadError={failPage}
+              onRenderError={failPage}
+              loading={isFront ? loader : null}
+              error={isFront ? error : null}
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 interface PdfViewerProps {
   blob: Blob;
   onError: () => void;
@@ -143,11 +253,24 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
   const format = useFormatter();
   const rtl = useDirection() === "rtl";
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
+  // A page that stays drawn loads once, so its size is kept for a return to it.
+  const [pageSizes, setPageSizes] = useState<Record<number, PageSize>>({});
+  // Another file can replace this one while the viewer stays mounted.
+  const [pdfBlob, setPdfBlob] = useState(blob);
+  if (pdfBlob !== blob) {
+    setPdfBlob(blob);
+    setPdf(null);
+    setPageSizes({});
+  }
   // The first page's width over height, the shape of a thumbnail whose page
   // has not loaded
   const [firstPageAspectRatio, setFirstPageAspectRatio] = useState(1);
   const [pageNumber, setPageNumber] = useState(1);
-  const [pageSize, setPageSize] = useState({ width: 612, height: 792 });
+  // Until a page loads, it takes the size of the page before it.
+  const [sizedPage, setSizedPage] = useState(pageNumber);
+  if (sizedPage !== pageNumber && pageSizes[pageNumber])
+    setSizedPage(pageNumber);
+  const pageSize = pageSizes[sizedPage] ?? DEFAULT_PAGE_SIZE;
   const [zoom, setZoom] = useState<Zoom>("width");
   const {
     observePreview,
@@ -234,6 +357,8 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
           });
           setFirstPageAspectRatio(viewport.width / viewport.height);
           setPdf(document);
+          // A new version of a file keeps the reader's page, if it has it.
+          setPageNumber((page) => Math.min(page, document.numPages));
         } catch {
           onError();
         }
@@ -388,28 +513,20 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
                 height="auto"
                 className="min-w-full"
               >
-                <Page
+                <SteadyPage
                   pageNumber={pageNumber}
                   scale={scale}
-                  suspense={false}
-                  onLoadSuccess={(page) => {
-                    const viewport = page.getViewport({ scale: 1 });
-                    setPageSize((current) =>
-                      current.width === viewport.width &&
-                      current.height === viewport.height
-                        ? current
-                        : { width: viewport.width, height: viewport.height }
-                    );
-                  }}
-                  onLoadError={onError}
-                  onRenderError={onError}
-                  loading={loader}
+                  pageSize={pageSize}
+                  onPageSize={(page, size) =>
+                    setPageSizes((current) => ({ ...current, [page]: size }))
+                  }
+                  onError={onError}
+                  loader={loader}
                   error={
                     <Text as="p" font="secondary-body" color="text-03">
                       {t("pdf.error.description")}
                     </Text>
                   }
-                  className="shrink-0 shadow-sm"
                 />
               </Section>
             </div>

@@ -1,31 +1,70 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import useSWR from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { buildImgUrl } from "@/app/app/components/files/images/utils";
 import {
+  convertChatFilePreview,
   loadChatFilePreview,
   type ChatFilePreviewData,
+  type ChatFilePreviewOptions,
 } from "@/lib/filePreview/loadChatFilePreview";
+
+/** A preview's cached data, with the file it is of. */
+interface LoadedPreview {
+  fileId: string;
+  data: ChatFilePreviewData;
+}
 
 export interface ChatFilePreviewState {
   data: ChatFilePreviewData | undefined;
   error: Error | undefined;
   // True until the first load ends, and again while a retry runs
   isLoading: boolean;
+  /** The file that `data` is of, which can be the previous file. */
   url: string;
+  /** The previous file's `data` stays while a new file loads. */
+  keepPrevious: boolean;
   retry: () => void;
+  /**
+   * For `notReady`: the server converts the file now and the preview shows
+   * its PDF. Rejects when the conversion fails; the data stays.
+   */
+  convert: () => Promise<void>;
+}
+
+/** The part of a preview's SWR key that its options change. */
+function optionsKey({
+  office = "pdf",
+  autoConvert = true,
+}: ChatFilePreviewOptions) {
+  return office === "pdf" && autoConvert
+    ? undefined
+    : `${office}:${autoConvert}`;
+}
+
+export interface UseChatFilePreviewOptions extends ChatFilePreviewOptions {
+  /**
+   * While a new `fileId` loads, `data` stays the previous file's, so the old
+   * preview stays on screen; `isLoading` is true meanwhile.
+   */
+  keepPreviousData?: boolean;
 }
 
 /**
  * Loads a chat file for its preview. The caller scopes the SWR cache to the
  * preview (`FilePreviewScope`), so its bytes go when the preview closes, and
- * a download still running stops. A chat file never changes, so the data is
- * not revalidated; a failed load loads again on `retry`.
+ * a download or conversion still running stops. A chat file never changes,
+ * so the data is not revalidated; a failed load loads again on `retry`.
+ * `options` also picks how a Word or PowerPoint file loads
+ * (`ChatFilePreviewOptions`).
  */
 export function useChatFilePreview(
   fileId: string,
-  displayName: string
+  displayName: string,
+  { keepPreviousData = false, ...options }: UseChatFilePreviewOptions = {}
 ): ChatFilePreviewState {
+  const key = SWR_KEYS.chatFilePreview(fileId, optionsKey(options));
+  const { mutate: mutateCache } = useSWRConfig();
   const download = useRef<AbortController | null>(null);
   const pendingAbort = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
@@ -35,28 +74,75 @@ export function useChatFilePreview(
       pendingAbort.current = setTimeout(() => download.current?.abort());
     };
   }, []);
-  const { data, error, isLoading, mutate } = useSWR<ChatFilePreviewData, Error>(
-    SWR_KEYS.chatFilePreview(fileId),
-    () => {
-      download.current = new AbortController();
-      return loadChatFilePreview(fileId, displayName, download.current.signal);
-    },
+  // The newest request replaces an older one that can still run, as with
+  // `keepPreviousData` while the file changes.
+  const startDownload = useCallback((next: AbortController) => {
+    download.current?.abort();
+    download.current = next;
+    return next.signal;
+  }, []);
+  const {
+    data: loaded,
+    error,
+    isLoading,
+    mutate,
+  } = useSWR<LoadedPreview, Error>(
+    key,
+    async () => ({
+      fileId,
+      data: await loadChatFilePreview(
+        fileId,
+        displayName,
+        startDownload(new AbortController()),
+        options
+      ),
+    }),
     {
       revalidateOnFocus: false,
       revalidateOnReconnect: false,
       revalidateIfStale: false,
       shouldRetryOnError: false,
+      keepPreviousData,
     }
   );
+  const data = loaded?.data;
+  // A failed load shows its own card, not the previous file.
+  const shownFileId = error && !isLoading ? fileId : loaded?.fileId;
   return useMemo(
     () => ({
       data,
       error,
       isLoading,
-      url: buildImgUrl(fileId),
+      url: buildImgUrl(shownFileId ?? fileId),
+      keepPrevious: keepPreviousData,
       retry: () => void mutate(),
+      convert: async () => {
+        const converted = await convertChatFilePreview(
+          fileId,
+          displayName,
+          startDownload(new AbortController())
+        );
+        // The hook can show another file by now, so not its own `mutate`.
+        await mutateCache<LoadedPreview>(
+          key,
+          { fileId, data: converted },
+          { revalidate: false }
+        );
+      },
     }),
-    [data, error, isLoading, fileId, mutate]
+    [
+      data,
+      error,
+      isLoading,
+      fileId,
+      shownFileId,
+      displayName,
+      keepPreviousData,
+      key,
+      mutate,
+      mutateCache,
+      startDownload,
+    ]
   );
 }
 

@@ -1,13 +1,10 @@
 "use client";
 
 import type { RichStr } from "@opal/types";
-import { memo, useMemo, useRef, type ReactNode } from "react";
-import useSWR from "swr";
-import { useInView } from "motion/react";
+import { memo, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Text } from "@opal/components";
 import { CardGrid, Section } from "@opal/layouts";
-import { cn } from "@opal/utils";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
 import { buildImgUrl } from "@/app/app/components/files/images/utils";
 import { getFileIcon } from "@/lib/utils";
@@ -19,106 +16,13 @@ import {
   publishedFilePath,
 } from "@/lib/chat/publishedFiles";
 import { WorkspaceHome } from "@/sections/output-panel/WorkspaceHome";
-import {
-  OutputImageThumbnail,
-  OutputTileFrame,
-} from "@/sections/output-panel/OutputTile";
+import { OutputTileFrame } from "@/sections/output-panel/OutputTile";
 import { useChatFilePreview } from "@/lib/filePreview/hooks";
-import { resolveFilePreviewFormat, svgDataUrl } from "@/lib/filePreview/format";
-import { loadChatFilePreview } from "@/lib/filePreview/loadChatFilePreview";
-import { SWR_KEYS } from "@/lib/swr-keys";
-import { MarkdownFilePreview } from "@/sections/file-preview/MarkdownFilePreview";
 import {
   FilePreviewBody,
   FilePreviewScope,
 } from "@/sections/file-preview/FilePreview";
-
-const TILE_TEXT_MAX_BYTES = 256 * 1024;
-const TILE_TEXT_CHARACTERS = 4000;
-// A chat file never changes, so a tile's preview loads once per session. A
-// fetcher returns null for a preview that fails: SWR keeps no errors in its
-// cache, so a tile that mounts again would fetch the whole file again.
-const TILE_PREVIEW_SWR_OPTIONS = {
-  revalidateOnFocus: false,
-  revalidateOnReconnect: false,
-  revalidateIfStale: false,
-  shouldRetryOnError: false,
-};
-
-interface TextTilePreviewProps {
-  file: PublishedFile;
-  format: "text" | "markdown" | "svg";
-  fallback: ReactNode;
-}
-
-/**
- * The start of a text, markdown or CSV file as its tile's preview, scaled
- * down, or an SVG's image. It loads once the tile nears the view.
- */
-function TextTilePreview({ file, format, fallback }: TextTilePreviewProps) {
-  const ref = useRef<HTMLDivElement>(null);
-  const near = useInView(ref, { margin: "200px", once: true });
-  const { data } = useSWR(
-    near ? SWR_KEYS.chatFileTileText(file.file_id) : null,
-    async () => {
-      try {
-        // The preview's loader, which reads at most its format's limit
-        const preview = await loadChatFilePreview(file.file_id, file.name);
-        if (preview.kind === "code" && preview.render === "svg")
-          return preview.text;
-        if (preview.kind === "code" || preview.kind === "markdown")
-          return preview.text.slice(0, TILE_TEXT_CHARACTERS);
-        if (preview.kind === "csv")
-          return preview.sheets[0].csv.slice(0, TILE_TEXT_CHARACTERS);
-        return null;
-      } catch {
-        return null;
-      }
-    },
-    TILE_PREVIEW_SWR_OPTIONS
-  );
-  return (
-    <div
-      ref={ref}
-      inert
-      className={cn(
-        "relative h-full w-full overflow-hidden text-start pointer-events-none",
-        // The text sits on a page; the icon on the tile's own background
-        typeof data === "string" && "bg-background-neutral-00"
-      )}
-    >
-      {typeof data === "string" && format === "svg" ? (
-        <div className="h-full w-full p-4">
-          <OutputImageThumbnail
-            src={svgDataUrl(data)}
-            fallback={<Section>{fallback}</Section>}
-          />
-        </div>
-      ) : typeof data === "string" ? (
-        <div className="absolute start-0 top-0 w-[222%] origin-top-left scale-45 p-5 rtl:origin-top-right">
-          {format === "markdown" ? (
-            <MarkdownFilePreview text={data} thumbnail />
-          ) : (
-            <div className="whitespace-pre-wrap">
-              <Text
-                as="p"
-                font="secondary-mono"
-                color="text-04"
-                wordWrap="wrap-anywhere"
-              >
-                {data}
-              </Text>
-            </div>
-          )}
-        </div>
-      ) : data === null ? (
-        <Section>{fallback}</Section>
-      ) : (
-        <div className="h-full w-full bg-background-neutral-02" />
-      )}
-    </div>
-  );
-}
+import { FileThumbnail } from "@/sections/file-preview/FileThumbnail";
 
 interface PublishedFilesGridProps {
   // The newest version of each artifact, newest artifact first
@@ -157,15 +61,6 @@ export const PublishedFilesGrid = memo(function PublishedFilesGrid({
             ? publishedFilePath(file)
             : publishedFileLabel(file);
           const FileIcon = getFileIcon(file.name);
-          const format = resolveFilePreviewFormat(file.name, file.mime_type);
-          const tileFormat =
-            format.kind === "markdown"
-              ? "markdown"
-              : format.kind === "code" && format.render === "svg"
-                ? "svg"
-                : format.kind === "code" || format.kind === "csv"
-                  ? "text"
-                  : null;
           const icon = (
             <FileIcon
               size={32}
@@ -186,30 +81,18 @@ export const PublishedFilesGrid = memo(function PublishedFilesGrid({
                   downloadFile(file.name, { url: buildImgUrl(file.file_id) })
                 }
                 preview={
-                  format.kind === "image" ? (
-                    <OutputImageThumbnail
-                      src={buildImgUrl(file.file_id)}
-                      fallback={icon}
-                      lazy
-                    />
-                  ) : file.thumbnail_file_id ? (
-                    // The first page of a PDF, deck or Word file, drawn when
-                    // it was published
-                    <OutputImageThumbnail
-                      src={buildImgUrl(file.thumbnail_file_id)}
-                      fallback={icon}
-                      lazy
-                    />
-                  ) : tileFormat !== null &&
-                    file.size <= TILE_TEXT_MAX_BYTES ? (
-                    <TextTilePreview
-                      file={file}
-                      format={tileFormat}
-                      fallback={icon}
-                    />
-                  ) : (
-                    icon
-                  )
+                  <FileThumbnail
+                    file={{
+                      fileId: file.file_id,
+                      name: file.name,
+                      mimeType: file.mime_type,
+                      // The first page of a PDF, deck or Word file, drawn
+                      // when it was published
+                      thumbnailFileId: file.thumbnail_file_id,
+                      size: file.size,
+                    }}
+                    fallback={icon}
+                  />
                 }
               />
             </div>

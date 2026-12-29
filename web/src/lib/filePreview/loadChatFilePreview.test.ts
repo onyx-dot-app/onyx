@@ -1,6 +1,9 @@
 import { fetchChatFile } from "@/lib/chat/svc";
 import { FetchError } from "@/lib/fetcher";
-import { loadChatFilePreview } from "@/lib/filePreview/loadChatFilePreview";
+import {
+  convertChatFilePreview,
+  loadChatFilePreview,
+} from "@/lib/filePreview/loadChatFilePreview";
 
 jest.mock("@/lib/chat/svc", () => ({
   fetchChatFile: jest.fn(),
@@ -208,6 +211,88 @@ test("a conversion that fails for another reason fails the load, for a retry", a
     "convertPdf",
     signal
   );
+});
+
+describe("office options", () => {
+  const DOCX_TYPE =
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+  test("without autoConvert, a file with no stored PDF is not ready and nothing converts", async () => {
+    jest.mocked(fetchChatFile).mockRejectedValueOnce(NOT_READY);
+
+    const data = await loadChatFilePreview("file-1", "deck.pptx", signal, {
+      autoConvert: false,
+    });
+
+    expect(data).toMatchObject({ kind: "notReady", name: "deck.pptx" });
+    expect(jest.mocked(fetchChatFile).mock.calls).toEqual([
+      ["file-1", "pdf", signal],
+    ]);
+  });
+
+  test("convertChatFilePreview converts now and loads the PDF", async () => {
+    jest
+      .mocked(fetchChatFile)
+      .mockResolvedValueOnce(
+        fileResponse("%PDF-1.4", "application/pdf", "preview.pdf")
+      );
+
+    const data = await convertChatFilePreview("file-1", "deck.pptx", signal);
+
+    expect(fetchChatFile).toHaveBeenCalledWith("file-1", "convertPdf", signal);
+    expect(data).toMatchObject({ kind: "pdf", name: "deck.pptx" });
+  });
+
+  test("in the browser, a Word file loads its own bytes", async () => {
+    jest
+      .mocked(fetchChatFile)
+      .mockResolvedValueOnce(fileResponse("PK-docx", DOCX_TYPE, "plan.docx"));
+
+    const data = await loadChatFilePreview("file-1", "plan.docx", signal, {
+      office: "browser",
+    });
+
+    if (data.kind !== "docx")
+      throw new Error(`Expected docx, got ${data.kind}`);
+    expect(new TextDecoder().decode(data.buffer)).toBe("PK-docx");
+    expect(fetchChatFile).toHaveBeenCalledWith("file-1", "original", signal);
+  });
+
+  test("in the browser, a Word file over the limit loads its stored PDF", async () => {
+    const big = fileResponse("x", DOCX_TYPE, "plan.docx");
+    big.headers.set("Content-Length", String(21 * MB));
+    jest
+      .mocked(fetchChatFile)
+      .mockResolvedValueOnce(big)
+      .mockResolvedValueOnce(
+        fileResponse("%PDF-1.4", "application/pdf", "preview.pdf")
+      );
+
+    const data = await loadChatFilePreview("file-1", "plan.docx", signal, {
+      office: "browser",
+      autoConvert: false,
+    });
+
+    expect(data).toMatchObject({ kind: "pdf", name: "plan.docx" });
+    expect(fetchChatFile).toHaveBeenLastCalledWith("file-1", "pdf", signal);
+  });
+
+  test("in the browser, a deck loads its PDF", async () => {
+    jest
+      .mocked(fetchChatFile)
+      .mockResolvedValueOnce(
+        fileResponse("%PDF-1.4", "application/pdf", "preview.pdf")
+      );
+
+    const data = await loadChatFilePreview("file-1", "deck.pptx", signal, {
+      office: "browser",
+    });
+
+    expect(data).toMatchObject({ kind: "pdf" });
+    expect(jest.mocked(fetchChatFile).mock.calls).toEqual([
+      ["file-1", "pdf", signal],
+    ]);
+  });
 });
 
 test("a malformed sheets payload fails the load", async () => {

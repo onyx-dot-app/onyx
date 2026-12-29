@@ -8,6 +8,8 @@ import { Section } from "@opal/layouts";
 
 interface PanelUrlBarProps {
   displayUrl?: string;
+  // Shown in the pill in place of `displayUrl`, such as a link
+  location?: ReactNode;
   searchValue?: string;
   onSearchChange?: (value: string) => void;
   placeholder?: string;
@@ -30,6 +32,7 @@ interface PanelUrlBarProps {
 /** The row under an output panel's tabs: the location or a search field. */
 export function PanelUrlBar({
   displayUrl,
+  location,
   searchValue,
   onSearchChange,
   placeholder,
@@ -91,25 +94,27 @@ export function PanelUrlBar({
             className="h-7 min-w-0 flex-1 overflow-hidden rounded-08 border border-transparent bg-background-neutral-00 px-1.25"
           >
             <Section flexDirection="row" justifyContent="start" gap={0}>
-              {displayUrl !== undefined && (
-                <Tooltip tooltip={displayUrl} side="bottom">
-                  <div
-                    className="min-w-0 flex-1"
-                    data-testid="url-text-wrapper"
-                  >
-                    <Text
-                      as="p"
-                      dir="ltr"
-                      // A browser bar's 14px, as the search field's
-                      font="main-ui-body"
-                      color="text-03"
-                      maxLines={1}
-                    >
-                      {displayUrl}
-                    </Text>
-                  </div>
-                </Tooltip>
-              )}
+              {location !== undefined
+                ? location
+                : displayUrl !== undefined && (
+                    <Tooltip tooltip={displayUrl} side="bottom">
+                      <div
+                        className="min-w-0 flex-1"
+                        data-testid="url-text-wrapper"
+                      >
+                        <Text
+                          as="p"
+                          dir="ltr"
+                          // A browser bar's 14px, as the search field's
+                          font="main-ui-body"
+                          color="text-03"
+                          maxLines={1}
+                        >
+                          {displayUrl}
+                        </Text>
+                      </div>
+                    </Tooltip>
+                  )}
             </Section>
           </div>
         )}

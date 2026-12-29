@@ -40,3 +40,32 @@ export async function readBoundedResponseChunks(
     reader.releaseLock();
   }
 }
+
+/** Joins the chunks that `readBoundedResponseChunks` read into one array. */
+export function joinChunks(
+  chunks: Uint8Array<ArrayBuffer>[],
+  size: number
+): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
+/** Reads a whole response up to `maxBytes`; null when it is larger. */
+export async function readBoundedBytes(
+  response: Response,
+  maxBytes: number
+): Promise<Uint8Array<ArrayBuffer> | null> {
+  const body = await readBoundedResponseChunks(response, maxBytes);
+  if (body.kind === "tooLarge") return null;
+  if (body.kind === "noBody") {
+    // A response without a stream reads whole
+    const whole = new Uint8Array(await response.arrayBuffer());
+    return whole.byteLength > maxBytes ? null : whole;
+  }
+  return joinChunks(body.chunks, body.size);
+}

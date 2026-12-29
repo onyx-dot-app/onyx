@@ -1426,12 +1426,11 @@ test("a file tab's URL bar shows its path and the preview's actions", async () =
   expect(
     await within(bar).findByRole("link", { name: "Download" })
   ).toBeVisible();
+  // Every file type has the same actions: a download, and no copy or source.
   expect(
-    within(bar).getByRole("button", { name: "Copy content" })
-  ).toBeVisible();
-  expect(
-    within(bar).getByRole("button", { name: "Show source" })
-  ).toBeVisible();
+    within(bar).queryByRole("button", { name: "Copy content" })
+  ).toBeNull();
+  expect(within(bar).queryByRole("button", { name: "Show source" })).toBeNull();
   expect(within(shown).queryByRole("link", { name: "Download" })).toBeNull();
 });
 
