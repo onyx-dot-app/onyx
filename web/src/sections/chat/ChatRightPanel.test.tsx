@@ -1072,6 +1072,22 @@ test("a card opened after a tab moves takes focus to its preview", async () => {
   expect(await preview("Q3 report")).toHaveFocus();
 });
 
+test("a card of the file that the panel shows already takes focus to its preview, and Escape closes the tab", async () => {
+  await renderChat([[REPORT]]);
+  await act(async () => openPublishedFileInChat(REPORT));
+  const region = await preview("Q3 report");
+
+  const card = screen.getByRole("button", { name: "Preview report.md" });
+  await act(async () => {
+    card.focus();
+    card.click();
+  });
+  expect(region).toHaveFocus();
+  fireEvent.keyDown(region, { key: "Escape" });
+  expect(screen.queryByRole("tab", { name: "Q3 report" })).toBeNull();
+  expect(screen.getByRole("tab", { name: "Files" })).toBeInTheDocument();
+});
+
 test("a card that opens another version of the shown artifact takes focus to its preview; a new version that the tab follows does not", async () => {
   const older = reportVersion(1, "Draft report");
   const newer = reportVersion(2, "Final report");

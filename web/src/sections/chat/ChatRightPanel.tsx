@@ -26,6 +26,7 @@ import {
 import { cn, richNodes } from "@opal/utils";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
 import {
+  currentRightPanel,
   useChatSessionStore,
   useCurrentChatState,
   useCurrentRightPanelState,
@@ -1044,6 +1045,16 @@ export function openPublishedFileInChat(
       pinVersion
     )
   );
+  // The panel moves focus when it shows another file. A card of the file that
+  // it shows already, such as one that opened when the answer made it, must
+  // too: Escape in the preview closes its tab.
+  const { activeId } = currentRightPanel(useChatSessionStore.getState());
+  document
+    .getElementById(panelContentDomId(activeId))
+    ?.querySelector<HTMLElement>(
+      `[data-published-preview="${CSS.escape(file.file_id)}"]`
+    )
+    ?.focus({ preventScroll: true });
 }
 
 /** The open chat's right panel, for a reply's file cards. */

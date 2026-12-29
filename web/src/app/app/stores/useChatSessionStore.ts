@@ -873,7 +873,9 @@ export const useIsFetchingChatMessages = () =>
   });
 
 /** The open chat's right panel, or the new-chat page's (lib/chat/rightPanel.ts). */
-function currentRightPanel(state: ChatSessionStore): ChatRightPanelState {
+export function currentRightPanel(
+  state: ChatSessionStore
+): ChatRightPanelState {
   if (state.currentSessionId === null) return state.newChatRightPanel;
   return (
     state.sessions.get(state.currentSessionId)?.rightPanel ??
