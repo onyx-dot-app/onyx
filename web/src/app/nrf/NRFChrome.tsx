@@ -107,6 +107,7 @@ export default function NRFChrome() {
             <Dropdown open={modePopoverOpen} onOpenChange={setModePopoverOpen}>
               <Dropdown.Trigger asChild>
                 <SelectButton
+                  variant="select-heavy"
                   chevron
                   aria-label={t("appChrome.modeButton.ariaLabel")}
                   icon={

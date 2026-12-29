@@ -1,7 +1,7 @@
 @reference "#reference.css";
 
 /* ============================================================================
-   Stateless — variant x prominence color matrix
+   Surface, the default, action and danger variants — variant x prominence color matrix
 
    Each combination sets:
      - background-color (via @apply)

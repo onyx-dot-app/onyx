@@ -21,33 +21,31 @@ export {
   type BorderColor,
 } from "@opal/core/interactive/border/components";
 
+/* Surface */
+export {
+  Surface,
+  type SurfaceProps,
+  type SurfacePlainProps,
+  type SurfaceSelectProps,
+  type SurfaceProminentSelectProps,
+  type SurfaceFixedSelectProps,
+  type SurfaceVariant,
+  type SurfacePlainVariant,
+  type SurfaceSelectVariant,
+  type SurfaceProminence,
+  type SurfaceSelectProminence,
+  type SurfaceState,
+  type SurfaceInteraction,
+} from "@opal/core/interactive/surface/components";
+
 /* Interactive — compound component */
-import { InteractiveStateless } from "@opal/core/interactive/stateless/components";
-import { InteractiveStateful } from "@opal/core/interactive/stateful/components";
 import { InteractiveContainer } from "@opal/core/interactive/container/components";
 
 const Interactive = {
-  Stateless: InteractiveStateless,
-  Stateful: InteractiveStateful,
   Container: InteractiveContainer,
 };
 
 export { Interactive };
 
 /* Interactive — types */
-export type {
-  InteractiveStatelessProps,
-  InteractiveStatelessVariant,
-  InteractiveStatelessProminence,
-  InteractiveStatelessInteraction,
-} from "@opal/core/interactive/stateless/components";
-
-export type {
-  InteractiveStatefulProps,
-  InteractiveStatefulVariant,
-  InteractiveStatefulProminence,
-  InteractiveStatefulState,
-  InteractiveStatefulInteraction,
-} from "@opal/core/interactive/stateful/components";
-
 export type { InteractiveContainerProps } from "@opal/core/interactive/container/components";

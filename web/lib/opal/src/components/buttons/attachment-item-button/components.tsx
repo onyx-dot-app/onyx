@@ -1,9 +1,10 @@
 import "@opal/components/buttons/attachment-item-button/styles.css";
 import type React from "react";
 import {
+  Surface,
   Interactive,
   type BorderColor,
-  type InteractiveStatefulProps,
+  type SurfaceSelectProps,
 } from "@opal/core";
 import type {
   BorderVariants,
@@ -80,7 +81,7 @@ type AttachmentItemButtonContentProps = {
 };
 
 type AttachmentItemButtonOwnProps = Pick<
-  InteractiveStatefulProps,
+  SurfaceSelectProps,
   | "state"
   | "interaction"
   | "onClick"
@@ -194,7 +195,7 @@ function AttachmentItemButton({
   ...rowProps
 }: AttachmentItemButtonProps) {
   // A row with no action is passive: no control semantics and, from
-  // Interactive.Stateful, no hover.
+  // Surface, no hover.
   const hasNoAction = !onClick && !href;
   // See row-interaction.ts: the row is a focusable div (role="button") so
   // interactive `rightChildren` don't nest a <button> inside a <button>.
@@ -213,7 +214,7 @@ function AttachmentItemButton({
         };
 
   const item = (
-    <Interactive.Stateful
+    <Surface
       variant="select-heavy"
       prominence={prominence}
       state={state}
@@ -279,7 +280,7 @@ function AttachmentItemButton({
           </div>
         </div>
       </Interactive.Container>
-    </Interactive.Stateful>
+    </Surface>
   );
 
   return (

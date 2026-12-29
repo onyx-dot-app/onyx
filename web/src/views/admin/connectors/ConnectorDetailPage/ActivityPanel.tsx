@@ -827,6 +827,7 @@ export default function ActivityPanel({
                     errors={errorCount ?? 0}
                   />
                   <SelectButton
+                    variant="select-heavy"
                     icon={SvgFilter}
                     state={filterToggleState()}
                     tooltip={filterToggleLabel}

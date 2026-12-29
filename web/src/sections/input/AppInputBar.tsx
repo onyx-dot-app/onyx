@@ -1264,6 +1264,7 @@ const AppInputBar = React.memo(function AppInputBar({
             )}
           {onToggleTabReading && (
             <SelectButton
+              variant="select-heavy"
               disabled={disabled}
               icon={SvgGlobe}
               onClick={onToggleTabReading}

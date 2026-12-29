@@ -10,7 +10,7 @@ rounding (`--radius-12`).
 ## Structure
 
 ```
-root                      Interactive.Stateful + Interactive.Container
+root                      Surface + Interactive.Container
 ├─ title                  tile + icon-less Content (main-ui / section, frozen)
 │   ├─ tile               icon on tint, or image cover-filling; InputCheckbox when selected
 │   └─ Content            title, description, optional inline editing
@@ -40,12 +40,12 @@ A row that reacts to hover is a row that a click acts on:
 - **Anchor** — pass `href` (+ `target`).
 - **Passive** — pass neither. The row has no hover, focus or pressed state,
   no button role and no tab stop. The buttons in `rightChildren` stay active.
-  This is the rule of `Interactive.Stateful` for every surface with no action.
+  This is the rule of `Surface` for every surface with no action.
 
 `prominence` sets the intensity at rest: `"primary"` rests on
 `background-tint-00`, `"secondary"` on `background-tint-01`, and
 `"tertiary"` (default) is transparent. Hover / selected / disabled palettes
-come from `Interactive.Stateful` and are shared across all three.
+come from `Surface` and are shared across all three.
 
 `border` (`"none"` by default, `"solid"` or `"dashed"`) draws a 1px border inside
 the row. The padding gives up that 1px, so the tile keeps its place and a

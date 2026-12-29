@@ -7,7 +7,7 @@ import { DEFAULT_AGENT_ID } from "@/lib/constants";
 import { useSuggestedQuestions } from "@/lib/suggestedQuestions/hooks";
 import { markSuggestedQuestionUsed } from "@/lib/suggestedQuestions/svc";
 import type { ShownQuestion } from "@/lib/suggestedQuestions/types";
-import { Interactive } from "@opal/core";
+import { Surface, Interactive } from "@opal/core";
 import { Content } from "@opal/layouts";
 
 export interface SuggestionsProps {
@@ -107,7 +107,7 @@ function SuggestionList({ items }: SuggestionListProps) {
   return (
     <div className="max-w-(--app-page-main-content-width) flex flex-col w-full p-1">
       {items.map(({ key, message, onClick }) => (
-        <Interactive.Stateless
+        <Surface
           key={key}
           variant="default"
           prominence="tertiary"
@@ -121,7 +121,7 @@ function SuggestionList({ items }: SuggestionListProps) {
               titleColor="text-03"
             />
           </Interactive.Container>
-        </Interactive.Stateless>
+        </Surface>
       ))}
     </div>
   );

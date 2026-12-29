@@ -2,7 +2,7 @@
 
 import "@opal/components/lines/line-base/styles.css";
 import { Section } from "@opal/layouts/general/components";
-import { Interactive } from "@opal/core";
+import { Surface, Interactive } from "@opal/core";
 import type { IconFunctionComponent, StatusColor } from "@opal/types";
 import { CONTENT_STATUS_COLORS } from "@opal/layouts/content/colors";
 
@@ -170,7 +170,7 @@ interface LineSurfaceProps {
  */
 function LineSurface({ onClick, children }: LineSurfaceProps) {
   return (
-    <Interactive.Stateless
+    <Surface
       variant="default"
       prominence="tertiary"
       onClick={(event: React.MouseEvent) => {
@@ -187,7 +187,7 @@ function LineSurface({ onClick, children }: LineSurfaceProps) {
       <Interactive.Container rounding={2} size="fit" width="full">
         <div className="w-full min-w-0">{children}</div>
       </Interactive.Container>
-    </Interactive.Stateless>
+    </Surface>
   );
 }
 

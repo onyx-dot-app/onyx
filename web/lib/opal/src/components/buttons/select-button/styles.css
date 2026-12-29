@@ -1,6 +1,6 @@
 @reference "#reference.css";
 
-/* SelectButton — layout only; colors handled by Interactive.Stateful */
+/* SelectButton — layout only; colors handled by Surface */
 
 .opal-select-content {
   @apply flex flex-row items-center gap-1;

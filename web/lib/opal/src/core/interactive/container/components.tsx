@@ -91,8 +91,7 @@ interface InteractiveContainerProps extends WithoutStyles<
 }
 
 /**
- * Structural container for use inside `Interactive.Stateless` or
- * `Interactive.Stateful`.
+ * Structural container for use inside a `Surface`.
  *
  * Provides a `<div>` with design-system-controlled border, padding, rounding,
  * and height. When nested under a Radix Slot-based parent, correctly extracts

@@ -2,7 +2,7 @@
 
 import { Badge, type BadgeProps } from "@opal/components/badge/components";
 import { Tooltip } from "@opal/components/tooltip/components";
-import { Interactive } from "@opal/core";
+import { Surface, Interactive } from "@opal/core";
 
 type BadgeButtonProps = Omit<BadgeProps, "ref"> & {
   onClick: () => void;
@@ -37,15 +37,11 @@ function BadgeButton({
   return (
     <Tooltip tooltip={tooltip} side="top">
       {pressed === undefined ? (
-        <Interactive.Stateless
-          prominence="tertiary"
-          aria-label={tooltip}
-          onClick={onClick}
-        >
+        <Surface prominence="tertiary" aria-label={tooltip} onClick={onClick}>
           {container}
-        </Interactive.Stateless>
+        </Surface>
       ) : (
-        <Interactive.Stateful
+        <Surface
           variant="select-light"
           state={pressed ? "selected" : "empty"}
           aria-label={tooltip}
@@ -53,7 +49,7 @@ function BadgeButton({
           onClick={onClick}
         >
           {container}
-        </Interactive.Stateful>
+        </Surface>
       )}
     </Tooltip>
   );

@@ -6,7 +6,7 @@ A compact, anchor-styled link with an underlined label and an optional trailing 
 
 ## Architecture
 
-Deliberately **does not** use `Interactive.Stateless` / `Interactive.Container`. Those primitives come with height, rounding, padding, and a colour matrix designed for clickable surfaces — all wrong for an inline text link.
+Deliberately **does not** use `Surface` / `Interactive.Container`. Those primitives come with height, rounding, padding, and a colour matrix designed for clickable surfaces — all wrong for an inline text link.
 
 The component renders a plain `<a>` (when given `href`) or `<button>` (when given `onClick`) with:
 

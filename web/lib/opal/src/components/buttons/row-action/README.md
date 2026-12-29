@@ -2,7 +2,7 @@
 
 **Import:** `import { RowAction, type RowActionProps } from "@opal/components";`
 
-The value or action at the end of a row: icon and title on the left, a `rightIcon` or `chevron` at the right edge. Built on `Interactive.Stateless` > `Interactive.Container` with the `internal` prominence and the `lg` size: no border, transparent at rest. Every mode renders the same box, so a column of `RowAction`s lines up: icons start at the same x, and right icons and chevrons end at the same x.
+The value or action at the end of a row: icon and title on the left, a `rightIcon` or `chevron` at the right edge. Built on `Surface` > `Interactive.Container` with the `internal` prominence and the `lg` size: no border, transparent at rest. Every mode renders the same box, so a column of `RowAction`s lines up: icons start at the same x, and right icons and chevrons end at the same x.
 
 ## Modes
 
