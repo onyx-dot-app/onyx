@@ -1,7 +1,11 @@
-from collections.abc import Generator
+import hashlib
+import threading
+import time
+from collections.abc import Generator, Sequence
+from concurrent.futures import FIRST_EXCEPTION, Future, ThreadPoolExecutor, wait
 from datetime import datetime
 from itertools import islice
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from pydantic import BaseModel
 from typing_extensions import override
@@ -22,9 +26,9 @@ from onyx.connectors.interfaces import (
     CheckpointedSlimConnector,
     GenerateDocumentsOutput,
     GenerateSlimDocumentOutput,
-    IntegrationTokenConnector,
     LoadConnector,
     NormalizationResult,
+    PermissionRecheckConnector,
     PollConnector,
     SecondsSinceUnixEpoch,
     SlimCheckpointOutput,
@@ -52,8 +56,10 @@ from onyx.connectors.notion.source_operations import (
     NotionSourceOperations,
     attach_integration_token_source,
     attach_source_api_limiter,
+    connection_key,
     uses_user_token,
 )
+from onyx.connectors.personal_index.models import AccessResult, DocumentAccessCheck
 from onyx.db.enums import HierarchyNodeType
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.batching import batch_generator
@@ -75,6 +81,22 @@ _MAX_BLOCK_PARENT_DEPTH = 50
 # refuses this one object.
 _NO_ACCESS_STATUSES = frozenset({403, 404})
 _BAD_REQUEST_STATUS = 400
+# The re-check: requests at a time for one user, the socket timeout of one
+# request, and the time to answer when the framework gives no deadline. The
+# framework abandons a call after PERSONAL_INDEX_RECHECK_BUDGET_S (1.5 s).
+_RECHECK_CONCURRENCY = 6
+_RECHECK_CALL_TIMEOUT_S = 1.0
+_RECHECK_DEFAULT_BUDGET_S = 1.2
+# The re-check returns this long before the framework's deadline, so its
+# answers arrive in time.
+_RECHECK_DEADLINE_MARGIN_S = 0.1
+_RATE_LIMIT_STATUSES = frozenset({429, 529})
+_REFUSED_ROUTE_STATUSES = frozenset({400, 403, 404})
+# After a 429, no re-check of the same connection in this process calls
+# Notion until the Retry-After ends. Keyed by a hash of the access token.
+_recheck_pauses: dict[str, float] = {}
+_recheck_pauses_lock = threading.Lock()
+
 # Search results per listing call (the Notion maximum).
 _LISTING_PAGE_SIZE = 100
 
@@ -160,7 +182,7 @@ class NotionConnector(
     PollConnector,
     SlimConnector,
     CheckpointedSlimConnector[NotionListingCheckpoint],
-    IntegrationTokenConnector,
+    PermissionRecheckConnector,
 ):
     """Notion Page connector that reads all Notion pages
     this integration has been granted access to.
@@ -1512,6 +1534,159 @@ class NotionConnector(
                 break
             yield from batch_generator(self._read_pages(pages), self.batch_size)
 
+    # ---------------------------------------------------------- re-check
+
+    # A user pair lists with search only (retrieve_slim_docs_from_checkpoint).
+    supports_listing_only: ClassVar[bool] = True
+    recheck_batch_size: ClassVar[int] = 100
+
+    @override
+    def check_document_access(
+        self,
+        checks: Sequence[DocumentAccessCheck],
+        *,
+        deadline_monotonic: float | None = None,
+    ) -> dict[str, AccessResult]:
+        """Asks Notion, with the user's token, whether the user still reads
+        each page (a database read as a page too). One GET for each: Notion
+        has no batch read. See ``_check_objects``."""
+        return self._check_objects(
+            [check.document_id for check in checks], deadline_monotonic
+        )
+
+    @override
+    def check_hierarchy_node_access(
+        self,
+        raw_node_ids: Sequence[str],
+        *,
+        deadline_monotonic: float | None = None,
+    ) -> dict[str, AccessResult]:
+        """A page or database node is checked as a document. The workspace
+        node is GRANTED when the token's workspace is that workspace."""
+        return self._check_objects(
+            list(raw_node_ids), deadline_monotonic, include_workspace=True
+        )
+
+    def _check_objects(
+        self,
+        object_ids: list[str],
+        deadline_monotonic: float | None,
+        *,
+        include_workspace: bool = False,
+    ) -> dict[str, AccessResult]:
+        """Up to ``_RECHECK_CONCURRENCY`` requests at a time, each with a short
+        timeout, no retry and no limiter wait. Returns before the deadline
+        with the answers it has: a missing id counts as UNKNOWN. The first
+        429 stops new requests and pauses this connection in the process for
+        the Retry-After. A refused token raises CredentialExpiredError or
+        CredentialInvalidError. Nothing is GRANTED unless Notion returns the
+        object to this token, not in the trash."""
+        deadline = (
+            deadline_monotonic - _RECHECK_DEADLINE_MARGIN_S
+            if deadline_monotonic is not None
+            else time.monotonic() + _RECHECK_DEFAULT_BUDGET_S
+        )
+        unique_ids = list(dict.fromkeys(object_ids))
+        if not unique_ids:
+            return {}
+        pause_key = self._recheck_pause_key()
+        if _paused(pause_key):
+            return {}
+        workspace_id = self._recheck_workspace_id() if include_workspace else None
+
+        results: dict[str, AccessResult] = {}
+        stop = threading.Event()
+
+        def check_one(object_id: str) -> None:
+            if stop.is_set() or time.monotonic() >= deadline:
+                return
+            if object_id == workspace_id:
+                results[object_id] = AccessResult.GRANTED
+                return
+            try:
+                results[object_id] = self._object_access(object_id, deadline)
+            except NotionApiError as error:
+                if error.status_code in _RATE_LIMIT_STATUSES:
+                    stop.set()
+                    _pause(pause_key, error.retry_after_seconds)
+                    return
+                results[object_id] = _access_from_error(object_id, error)
+
+        executor = ThreadPoolExecutor(
+            max_workers=min(_RECHECK_CONCURRENCY, len(unique_ids)),
+            thread_name_prefix="notion-recheck",
+        )
+        try:
+            futures: list[Future[None]] = [
+                executor.submit(check_one, object_id) for object_id in unique_ids
+            ]
+            done, _ = wait(
+                futures,
+                timeout=max(0.0, deadline - time.monotonic()),
+                return_when=FIRST_EXCEPTION,
+            )
+            for future in done:
+                # A refused token: the pair shows Reconnect.
+                error = future.exception()
+                if error is not None:
+                    raise error
+        finally:
+            stop.set()
+            executor.shutdown(wait=False, cancel_futures=True)
+        # Copy under the GIL: threads past the deadline may still write.
+        return dict(results)
+
+    def _object_access(self, object_id: str, deadline: float) -> AccessResult:
+        """GET the object as a block: a page is a ``child_page`` block and a
+        database a ``child_database`` block. If the blocks route refuses the
+        id (400, 403, 404), the page route and then the database route answer
+        before the object counts as REVOKED [unverified: whether the blocks
+        route takes every page and database, live check L6]. Other errors
+        raise to the caller."""
+        ops = self.source_operations
+        routes = (
+            lambda timeout: ops.get_block(
+                block_id=object_id, fast=True, timeout_s=timeout
+            ),
+            lambda timeout: ops.get_page(
+                page_id=object_id, fast=True, timeout_s=timeout
+            ),
+            lambda timeout: ops.get_database(
+                database_id=object_id, fast=True, timeout_s=timeout
+            ),
+        )
+        for index, read in enumerate(routes):
+            try:
+                obj = read(_call_timeout(deadline))
+            except NotionApiError as error:
+                refused = error.status_code in _REFUSED_ROUTE_STATUSES
+                if refused and index < len(routes) - 1:
+                    continue
+                raise
+            if obj.get("in_trash") or obj.get("archived"):
+                return AccessResult.REVOKED
+            return AccessResult.GRANTED
+        raise RuntimeError("Bug: the re-check read no route.")
+
+    def _recheck_workspace_id(self) -> str | None:
+        """The token's workspace (``users/me``), for the workspace node. None
+        when Notion does not answer in time: the node stays UNKNOWN."""
+        if self.workspace_id is not None:
+            return self.workspace_id
+        try:
+            me = self.source_operations.get_bot_user(fast=True)
+        except NotionApiError as error:
+            logger.warning("Could not read the Notion workspace: %s", error)
+            return None
+        workspace_id = (me.get("bot") or {}).get("workspace_id")
+        self.workspace_id = workspace_id if isinstance(workspace_id, str) else None
+        return self.workspace_id
+
+    def _recheck_pause_key(self) -> str:
+        return hashlib.sha256(
+            connection_key(self.source_operations).encode()
+        ).hexdigest()
+
     def validate_connector_settings(self) -> None:
         if self._source_operations is None:
             raise ConnectorMissingCredentialError("Notion credentials not loaded.")
@@ -1574,3 +1749,43 @@ if __name__ == "__main__":
     for doc_batch in document_batches:
         for doc in doc_batch:
             print(doc)
+
+
+def _access_from_error(object_id: str, error: NotionApiError) -> AccessResult:
+    """A refusal of one object (403 that is not restricted_resource, 404) is
+    REVOKED: Notion answers 404 both for a deleted page and for one that is
+    not shared with the token. Anything else is UNKNOWN."""
+    if error.status_code in _NO_ACCESS_STATUSES:
+        return AccessResult.REVOKED
+    logger.info(
+        "Notion re-check of '%s' has no answer (HTTP %s, %s).",
+        object_id,
+        error.status_code,
+        error.code,
+    )
+    return AccessResult.UNKNOWN
+
+
+def _paused(key: str) -> bool:
+    with _recheck_pauses_lock:
+        until = _recheck_pauses.get(key)
+        if until is None:
+            return False
+        if time.monotonic() >= until:
+            del _recheck_pauses[key]
+            return False
+        return True
+
+
+def _pause(key: str, retry_after_seconds: float | None) -> None:
+    seconds = retry_after_seconds if retry_after_seconds is not None else 1.0
+    with _recheck_pauses_lock:
+        _recheck_pauses[key] = max(
+            _recheck_pauses.get(key, 0.0), time.monotonic() + seconds
+        )
+
+
+def _call_timeout(deadline: float) -> float:
+    """The socket timeout of one re-check request. A request past the
+    deadline gets the shortest one: its answer is not used."""
+    return max(0.05, min(_RECHECK_CALL_TIMEOUT_S, deadline - time.monotonic()))

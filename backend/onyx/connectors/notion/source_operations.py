@@ -172,6 +172,12 @@ def attach_source_api_limiter(
     vars(ops)[_LIMITER_ATTRIBUTE] = limiter
 
 
+def connection_key(ops: "NotionSourceOperations") -> str:
+    """The bearer token of the gateway, which names its Notion connection.
+    Hash it before it leaves the process or a log."""
+    return ops._bearer_token()
+
+
 def uses_user_token(ops: "NotionSourceOperations") -> bool:
     """Whether the gateway calls Notion with a personal index user's token."""
     return _TOKEN_SOURCE_ATTRIBUTE in vars(ops)
@@ -295,8 +301,10 @@ class NotionSourceOperations(SourceOperations):
         fast: bool,
         params: dict[str, Any] | None = None,
         json_body: dict[str, Any] | None = None,
+        timeout_s: float | None = None,
     ) -> dict[str, Any]:
         """One API request. Returns the JSON body; raises ``NotionApiError``.
+        ``timeout_s`` replaces the socket timeout of a ``fast`` request.
 
         With a personal index token, a 401 reads the token again and tries
         once more, because another worker can have refreshed it (Notion
@@ -306,12 +314,23 @@ class NotionSourceOperations(SourceOperations):
         token_source = self._token_source()
         if token_source is None:
             return self._send_once(
-                method, path, fast=fast, params=params, json_body=json_body
+                method,
+                path,
+                fast=fast,
+                params=params,
+                json_body=json_body,
+                timeout_s=timeout_s,
             )
         token = self._user_token(token_source)
         try:
             return self._send_once(
-                method, path, fast=fast, params=params, json_body=json_body, token=token
+                method,
+                path,
+                fast=fast,
+                params=params,
+                json_body=json_body,
+                token=token,
+                timeout_s=timeout_s,
             )
         except NotionApiError as error:
             if error.status_code != _UNAUTHORIZED_STATUS:
@@ -330,6 +349,7 @@ class NotionSourceOperations(SourceOperations):
                 params=params,
                 json_body=json_body,
                 token=retry_token,
+                timeout_s=timeout_s,
             )
         except NotionApiError as error:
             if error.status_code == _UNAUTHORIZED_STATUS:
@@ -348,6 +368,7 @@ class NotionSourceOperations(SourceOperations):
         params: dict[str, Any] | None = None,
         json_body: dict[str, Any] | None = None,
         token: str | None = None,
+        timeout_s: float | None = None,
     ) -> dict[str, Any]:
         url: str = f"{_NOTION_API_URL}/{path}"
         headers: dict[str, str] = self._headers(token)
@@ -364,7 +385,7 @@ class NotionSourceOperations(SourceOperations):
                     headers=headers,
                     params=params,
                     json=json_body,
-                    timeout=_NOTION_CALL_TIMEOUT,
+                    timeout=timeout_s or _NOTION_CALL_TIMEOUT,
                 )
             elif method == "GET":
                 response = rl_requests.get(
@@ -479,21 +500,27 @@ class NotionSourceOperations(SourceOperations):
         capabilities={CredentialCapability.INDEXING},
         consumes=OperationConsumes.BOTH,
     )
-    def get_page(self, *, page_id: str, fast: bool = False) -> dict[str, Any]:
+    def get_page(
+        self, *, page_id: str, fast: bool = False, timeout_s: float | None = None
+    ) -> dict[str, Any]:
         """Returns one page. A page that became a wiki is a database: Notion
         then answers 404."""
         logger.debug("Fetching page for ID '%s'", page_id)
-        return self._send("GET", f"pages/{page_id}", fast=fast)
+        return self._send("GET", f"pages/{page_id}", fast=fast, timeout_s=timeout_s)
 
     @source_operation(
         capabilities={CredentialCapability.INDEXING},
         consumes=OperationConsumes.CREDENTIAL,
     )
-    def get_database(self, *, database_id: str, fast: bool = False) -> dict[str, Any]:
+    def get_database(
+        self, *, database_id: str, fast: bool = False, timeout_s: float | None = None
+    ) -> dict[str, Any]:
         """Returns one database with its ``data_sources``. Since API version
         2025-09-03, the property schema is on the data sources."""
         logger.debug("Fetching database for ID '%s'", database_id)
-        return self._send("GET", f"databases/{database_id}", fast=fast)
+        return self._send(
+            "GET", f"databases/{database_id}", fast=fast, timeout_s=timeout_s
+        )
 
     @source_operation(
         capabilities={CredentialCapability.INDEXING},
@@ -503,12 +530,14 @@ class NotionSourceOperations(SourceOperations):
             "Capability checks run with the admin credential."
         ),
     )
-    def get_block(self, *, block_id: str, fast: bool = False) -> dict[str, Any]:
+    def get_block(
+        self, *, block_id: str, fast: bool = False, timeout_s: float | None = None
+    ) -> dict[str, Any]:
         """Returns one block. A page answers as a ``child_page`` block and a
         database as a ``child_database`` block, so one call reads the parent
         and the trash state of either."""
         logger.debug("Fetching block with ID '%s'", block_id)
-        return self._send("GET", f"blocks/{block_id}", fast=fast)
+        return self._send("GET", f"blocks/{block_id}", fast=fast, timeout_s=timeout_s)
 
     @source_operation(
         capabilities={CredentialCapability.INDEXING},
