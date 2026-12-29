@@ -82,8 +82,10 @@ from onyx.llm.model_capabilities import (
     is_claude_model,
     is_mistral_family_name,
     is_true_openai_model,
+    kimi_lowest_reasoning_level_is_low,
     model_is_reasoning_model,
     model_prefers_auto_tool_choice,
+    model_supports_named_tool_choice,
     model_supports_none_tool_choice,
     openai_chat_tools_require_reasoning_none,
     openai_chat_variant_rejects_reasoning,
@@ -1386,6 +1388,7 @@ class LitellmLLM(LLM):
             and any(
                 gemini_lowest_thinking_level_is_low(name)
                 or glm_lowest_reasoning_level_is_low(name)
+                or kimi_lowest_reasoning_level_is_low(name)
                 for name in model_identity_names
             )
         ):
@@ -1570,8 +1573,13 @@ class LitellmLLM(LLM):
             # Additionally, tool_choice is not supported by Ollama and causes warnings if included.
             # See also, https://github.com/ollama/ollama/issues/11171
             allowed_openai_params.append("tool_choice")
-            if is_openai_compatible_proxy and "reasoning_effort" in optional_kwargs:
-                allowed_openai_params.append("reasoning_effort")
+        if "reasoning_effort" in optional_kwargs and (
+            is_openai_compatible_proxy
+            or self.config.model_provider == LlmProviderNames.OPENROUTER
+        ):
+            # LiteLLM gates reasoning_effort on its own model_cost lookup and
+            # drops it under drop_params=True for newer OpenRouter models.
+            allowed_openai_params.append("reasoning_effort")
         if "thinking" in optional_kwargs:
             # Thinking support follows the model's identity. LiteLLM checks the
             # routed name, and drops thinking for an aliased deployment.
@@ -2410,6 +2418,9 @@ class LitellmLLM(LLM):
             if model_prefers_auto_tool_choice(model_names):
                 tools = [tool for tool in tools if tool.name == choice.name]
                 choice = ToolChoiceOptions.AUTO
+            elif not model_supports_named_tool_choice(model_names):
+                tools = [tool for tool in tools if tool.name == choice.name]
+                choice = ToolChoiceOptions.REQUIRED
         # Tools stay declared so the cached prefix and the history's calls stay
         # valid. Where NONE cannot be sent, the agent runtime denies any call.
         if choice == ToolChoiceOptions.NONE and not model_supports_none_tool_choice(

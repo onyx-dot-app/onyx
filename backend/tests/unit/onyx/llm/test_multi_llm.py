@@ -794,6 +794,48 @@ def test_reasoning_off_for_openrouter_glm_uses_lowest_accepted_level(
         )
 
 
+@pytest.mark.parametrize(
+    "model_name, expected_effort",
+    [
+        ("moonshotai/kimi-k3.2-flash", "low"),
+        ("moonshotai/kimi-k3.1-pro", None),
+    ],
+)
+def test_reasoning_off_for_openrouter_kimi_uses_lowest_accepted_level(
+    model_name: str, expected_effort: str | None
+) -> None:
+    llm = LitellmLLM(
+        api_key="test_key",
+        model_provider=LlmProviderNames.OPENROUTER,
+        model_name=model_name,
+        max_input_tokens=get_max_input_tokens(
+            model_provider=LlmProviderNames.OPENROUTER,
+            model_name=model_name,
+        ),
+    )
+    with (
+        patch("litellm.completion") as mock_completion,
+        patch("onyx.llm.multi_llm.model_is_reasoning_model", return_value=True),
+    ):
+        mock_completion.return_value = []
+        messages: list[ChatCompletionMessage] = [UserMessage(content="Hi")]
+        list(llm.stream_raw(messages, reasoning_effort=ReasoningEffort.OFF))
+        kwargs = mock_completion.call_args.kwargs
+        assert kwargs.get("reasoning_effort") == expected_effort
+        if expected_effort is not None:
+            assert "reasoning_effort" in kwargs["allowed_openai_params"]
+            optional_params = litellm.utils.get_optional_params(
+                model=model_name,
+                custom_llm_provider=LlmProviderNames.OPENROUTER,
+                reasoning_effort=kwargs["reasoning_effort"],
+                allowed_openai_params=kwargs["allowed_openai_params"],
+                drop_params=True,
+            )
+            assert optional_params.get("reasoning_effort") == expected_effort
+        else:
+            assert "reasoning_effort" not in kwargs.get("allowed_openai_params", [])
+
+
 def test_keeps_temperature_for_other_models(
     default_multi_llm: LitellmLLM,
 ) -> None:
