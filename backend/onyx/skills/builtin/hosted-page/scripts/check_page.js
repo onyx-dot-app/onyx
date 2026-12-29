@@ -69,7 +69,10 @@ const errors = [];
 const warnings = [];
 // Keeps the length and the line breaks, so positions still give line numbers.
 const blank = (text) => text.replace(/[^\n]/g, " ");
-const source = html.replace(/<!--[\s\S]*?-->/g, blank);
+// A comment mark inside a script or a style is its text, so those stay whole.
+const source = html.replace(/<(script|style)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->/gi, (found) => (found.startsWith("<!--") ? blank(found) : found));
+// A script's code has its own checks, so the checks of markup leave it out.
+const markup = source.replace(/(<script\b[^>]*>)([\s\S]*?)(?=<\/script>)/gi, (tag, open, code) => open + blank(code));
 const lineOf = (index) => source.slice(0, index).split("\n").length;
 
 if (!/\.html?$/i.test(path.basename(file)))
@@ -100,7 +103,33 @@ function checkColors(text, start, where, css) {
 }
 
 // Markup that a script writes counts: an id in a string is an element's id.
-const ids = new Set([...source.matchAll(/\bid\s*=\s*["']?([^"'\s>]+)/gi)].map((found) => found[1]));
+const ids = new Set(
+  [...source.matchAll(/(?<![-\w])id\s*=\s*["']?([^"'\s>]+)|\bsetAttribute\(\s*(["'])id\2\s*,\s*(["'])([^"']+)\3/gi)].map((found) => found[1] ?? found[4])
+);
+// The rules for script code, in a script element or an event handler attribute.
+function checkCode(code, start) {
+  const bare = code.replace(TOKEN, (token, quote, offset) => {
+    if (token[0] === "/") return blank(token);
+    checkColors(token.slice(1, -1), start + offset + 1, "a script", false);
+    return token[0] + blank(token.slice(1, -1)) + token[0];
+  });
+  for (const [pattern, message] of SCRIPT_RULES) {
+    const found = pattern.exec(bare);
+    if (found) errors.push(`line ${lineOf(start + found.index)}: ${message}`);
+  }
+  // These two read a string argument, so they match the code as written.
+  for (const call of code.matchAll(/\b(?:getElementById\(\s*(["'])([^"'\\]+)\1\s*\)|addEventListener\(\s*(["'])submit\3)/g)) {
+    if (bare[call.index] === " ") continue;
+    const line = lineOf(start + call.index);
+    if (call[2] === undefined) errors.push(`line ${line}: ${NO_FORMS}`);
+    else if (!ids.has(call[2]))
+      errors.push(`line ${line}: no element has the id "${call[2]}", so this lookup gives null and the script stops.`);
+  }
+  return bare;
+}
+
+// The offset of an attribute's value, from a match that ends at its closing quote.
+const valueStart = (match, value) => match.index + match[0].length - value.length - 1;
 let chartLibrary = -1;
 let firstChart = -1;
 let chartTheme = -1;
@@ -132,28 +161,14 @@ for (const match of source.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) 
       errors.push(`line ${lineOf(start)}: the script has a syntax error: ${cause.message}`);
     }
   }
-  const bare = code.replace(TOKEN, (token, quote, offset) => {
-    if (token[0] === "/") return blank(token);
-    checkColors(token.slice(1, -1), start + offset + 1, "a script", false);
-    return token[0] + blank(token.slice(1, -1)) + token[0];
-  });
+  const bare = checkCode(code, start);
   const chart = bare.search(/\bnew\s+Chart\s*\(/);
   if (chart >= 0 && firstChart < 0) firstChart = start + chart;
   const theme = bare.search(/\bapplyChartTheme\s*(?:\?\.\s*)?\(/);
   if (theme >= 0 && chartTheme < 0) chartTheme = start + theme;
-  for (const [pattern, message] of SCRIPT_RULES) {
-    const found = pattern.exec(bare);
-    if (found) errors.push(`line ${lineOf(start + found.index)}: ${message}`);
-  }
-  // These two read a string argument, so they match the code as written.
-  for (const call of code.matchAll(/\b(?:getElementById\(\s*(["'])([^"'\\]+)\1\s*\)|addEventListener\(\s*(["'])submit\3)/g)) {
-    if (bare[call.index] === " ") continue;
-    const line = lineOf(start + call.index);
-    if (call[2] === undefined) errors.push(`line ${line}: ${NO_FORMS}`);
-    else if (!ids.has(call[2]))
-      errors.push(`line ${line}: no element has the id "${call[2]}", so this lookup gives null and the script stops.`);
-  }
 }
+for (const match of markup.matchAll(/\son[a-z]+\s*=\s*(["'])([\s\S]*?)\1/gi))
+  checkCode(match[2], valueStart(match, match[2]));
 if (firstChart >= 0 && (chartTheme < 0 || chartTheme > firstChart))
   errors.push(`line ${lineOf(firstChart)}: call onyx.applyChartTheme(Chart) once before the first chart, so charts take the Onyx look.`);
 if (firstChart >= 0 && (chartLibrary < 0 || chartLibrary > firstChart))
@@ -162,8 +177,10 @@ if (firstChart >= 0 && (chartLibrary < 0 || chartLibrary > firstChart))
 for (const match of source.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) {
   const css = match[1].replace(/\/\*[\s\S]*?\*\//g, blank);
   const start = match.index + match[0].indexOf(">") + 1;
-  for (const found of css.matchAll(/@import\b|url\(\s*["']?(?!data:|#)[^)"']+/gi))
+  for (const found of css.matchAll(/@import\b|url\(\s*["']?([^)"']*)/gi)) {
+    if (found[1] !== undefined && /^(?:data:|#)/i.test(found[1])) continue;
     errors.push(`line ${lineOf(start + found.index)}: CSS cannot load another file (${found[0].trim()}).`);
+  }
   for (const rule of css.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
     const selectors = rule[1].trim();
     checkColors(rule[2], start + rule.index + rule[1].length + 1, "a style rule", true);
@@ -180,10 +197,8 @@ for (const match of source.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) {
     }
   }
 }
-// A script's strings have their own color check, so its code is left out here.
-const markup = source.replace(/(<script\b[^>]*>)([\s\S]*?)(?=<\/script>)/gi, (tag, open, code) => open + blank(code));
 for (const match of markup.matchAll(/\bstyle\s*=\s*(["'])([\s\S]*?)\1/gi))
-  checkColors(match[2], match.index, "a style attribute", true);
+  checkColors(match[2], valueStart(match, match[2]), "a style attribute", true);
 
 if (!/<h1\b/i.test(source)) warnings.push("The page has no <h1> that names its subject.");
 if (!/<main\b/i.test(source)) warnings.push('The page has no <main class="page"> container.');

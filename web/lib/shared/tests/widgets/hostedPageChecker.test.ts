@@ -72,6 +72,8 @@ describe("the hosted-page skill's checker", () => {
       <img src="https://example.com/logo.png">
       <iframe src="data:text/html,hello"></iframe>
       <form action="/save"><button>Save</button></form>
+      <p data-id="total"></p>
+      <button type="button" onclick="fetch('/more')">More</button>
       <script type="application/json">{"a": 1,}</script>
       <script src="/widget-libs/chart.js"></script>
       <script>
@@ -85,6 +87,7 @@ describe("the hosted-page skill's checker", () => {
         document.getElementById("missing").textContent = "";
         window.open("https://example.com");
         document.body.addEventListener("submit", () => {});
+        document.getElementById("total").textContent = "";
       </script>
       <script src="/widget-libs/d3.js">const unused = 1;</script>
       <script>const broken = ;</script>`);
@@ -94,7 +97,9 @@ describe("the hosted-page skill's checker", () => {
       "<img> cannot load https://example.com/logo.png",
       "<iframe> cannot load data:text/html,hello",
       "line 5: a form does not submit in a hosted page",
-      "line 18: a form does not submit in a hosted page",
+      "line 7: fetch does not work in a hosted page",
+      "line 20: a form does not submit in a hosted page",
+      'no element has the id "total"',
       "window.open opens nothing",
       "the JSON data does not parse",
       "fetch does not work in a hosted page",
@@ -118,7 +123,11 @@ describe("the hosted-page skill's checker", () => {
         .page table { color: #ff0000; }
         .mine { color: light-dark(rgb(1 2 3), rgb(4 5 6)); white-space: nowrap; }
         .page a { background: white; }
+        .mine::before { background: url( "data:image/png;base64,AAAA" ); }
       </style>
+      <script type="application/json">{"note": "<!-- kept", "more": "-->"}</script>
+      <p style="color:
+#00ff00">Two</p>
       <link rel="stylesheet" href="/widget-libs/tabler-icons.css">
       <form><img src="data:image/png;base64,AAAA" alt=""></form>
       <p id="note"></p>
@@ -134,6 +143,8 @@ describe("the hosted-page skill's checker", () => {
         window.onyx?.applyChartTheme?.(Chart);
         new Chart(document.getElementById("note"), {});
         document.getElementById("note").textContent = importance;
+        document.body.append(document.createElement("p")).setAttribute("id", "made");
+        document.getElementById("made").textContent = importance;
       </script>`);
     expect(status).toBe(0);
     expect(output).toContain(
@@ -141,7 +152,10 @@ describe("the hosted-page skill's checker", () => {
     );
     expect(output).toContain("the fixed color #ff0000 in a style rule");
     expect(output).toContain("the fixed color white in a style rule");
-    expect(output.match(/^warning:/gm)).toHaveLength(3);
+    expect(output).toContain(
+      "line 12: the fixed color #00ff00 in a style attribute"
+    );
+    expect(output.match(/^warning:/gm)).toHaveLength(4);
     expect(output).not.toContain("error:");
   });
 });
