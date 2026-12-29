@@ -47,9 +47,10 @@ A row that reacts to hover is a row that a click acts on:
 `"tertiary"` (default) is transparent. Hover / selected / disabled palettes
 come from `Interactive.Stateful` and are shared across all three.
 
-`border` draws a 1px border inside the row. The padding gives up that 1px, so
-the tile keeps its place and a bordered row is 44px tall, the same as one
-without a border.
+`border` (`"none"` by default, `"solid"` or `"dashed"`) draws a 1px border inside
+the row. The padding gives up that 1px, so the tile keeps its place and a
+bordered row is 44px tall, the same as one without a border. `borderColor` gives
+the border a status colour, for example `"error"` for a file that failed.
 
 ## Content
 

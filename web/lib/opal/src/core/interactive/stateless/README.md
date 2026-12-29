@@ -33,7 +33,7 @@ Sets `--interactive-foreground` and `--interactive-foreground-icon` per variant/
   prominence="primary"
   onClick={handleClick}
 >
-  <Interactive.Container border>
+  <Interactive.Container border="solid">
     <span className="interactive-foreground">Click me</span>
   </Interactive.Container>
 </Interactive.Stateless>

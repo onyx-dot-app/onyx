@@ -227,7 +227,7 @@ export function FileCard({
       onRemove={removeFile && removable ? () => removeFile(file.id) : undefined}
     >
       <div className="min-w-0 max-w-48">
-        <Interactive.Container border size="fit" width="full">
+        <Interactive.Container border="solid" size="fit" width="full">
           <AttachmentItemButton
             // A card that cannot open its file is not a control.
             onClick={

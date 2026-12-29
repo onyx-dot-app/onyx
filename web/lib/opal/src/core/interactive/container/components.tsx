@@ -3,7 +3,16 @@ import type { Route } from "next";
 import "@opal/core/interactive/shared.css";
 import React from "react";
 import { cn } from "@opal/utils";
-import type { ButtonType, Rounding, WithoutStyles } from "@opal/types";
+import type {
+  BorderVariants,
+  ButtonType,
+  Rounding,
+  WithoutStyles,
+} from "@opal/types";
+import {
+  borderAttributes,
+  type BorderColor,
+} from "@opal/core/interactive/border/components";
 import {
   containerSizeVariants,
   roundingToRem,
@@ -40,11 +49,14 @@ interface InteractiveContainerProps extends WithoutStyles<
   form?: string;
 
   /**
-   * When `true`, applies a 1px border using the theme's border color.
+   * The line of the container's border.
    *
-   * @default false
+   * @default "none"
    */
-  border?: boolean;
+  border?: BorderVariants;
+
+  /** The colour of the border. Unset, the surface gives the colour. */
+  borderColor?: BorderColor;
 
   /**
    * Corner radius, on the same scale as `Spacing`: `N` is `N / 4` rem, so
@@ -90,7 +102,8 @@ function InteractiveContainer({
   ref,
   type,
   form,
-  border,
+  border = "none",
+  borderColor,
   rounding = 3,
   size = "lg",
   width = "fit",
@@ -124,7 +137,7 @@ function InteractiveContainer({
       typeof width === "number" ? "shrink-0" : widthVariants[width],
       slotClassName
     ),
-    "data-border": border ? ("true" as const) : undefined,
+    ...(border !== "none" && borderAttributes(border, borderColor)),
     // Radius is written straight in rather than looked up as a class, so the
     // step can come from a runtime value. A Slot-injected radius still wins.
     style: {
