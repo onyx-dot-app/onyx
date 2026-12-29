@@ -1972,14 +1972,11 @@ def get_chat_artifact_file(
     return None if row is None else (row.ChatSession, _published_file_view(row))
 
 
-def list_hosted_pages(
-    db_session: Session, *, offset: int, limit: int
-) -> tuple[list[AdminHostedPage], int]:
-    """The hosted pages of every user whose chat is not deleted, each with
-    its owner and its newest available version, latest change first, and how
-    many there are. The caller checks that the user is an admin."""
+def _hosted_pages() -> Select:
+    """One row for each hosted page of a chat that is not deleted, with its
+    owner and its newest available version."""
     newest = _newest_available_version()
-    pages = (
+    return (
         # User.email is mistyped by ty, breaking the select() overload match.
         select(  # ty: ignore[no-matching-overload]
             ChatArtifact.id,
@@ -1997,25 +1994,45 @@ def list_hosted_pages(
         .join(newest, true())
         .where(ChatSession.deleted.is_(False))
     )
+
+
+def _admin_hosted_page(row: Row) -> AdminHostedPage:
+    return AdminHostedPage(
+        artifact_id=row.id,
+        name=row.name,
+        title=row.title,
+        version=row.version,
+        owner_email=row.email,
+        updated_at=row.updated_at,
+        hosted_at=row.hosted_at,
+        last_opened_at=row.last_opened_at,
+    )
+
+
+def list_hosted_pages(
+    db_session: Session, *, offset: int, limit: int
+) -> tuple[list[AdminHostedPage], int]:
+    """The hosted pages of every user (`_hosted_pages`), latest change first,
+    and how many there are. The caller checks that the user is an admin."""
+    pages = _hosted_pages()
     total = db_session.scalar(select(func.count()).select_from(pages.subquery()))
     rows = db_session.execute(
         pages.order_by(ChatArtifact.updated_at.desc(), ChatArtifact.id)
         .offset(offset)
         .limit(limit)
     ).all()
-    return [
-        AdminHostedPage(
-            artifact_id=row.id,
-            name=row.name,
-            title=row.title,
-            version=row.version,
-            owner_email=row.email,
-            updated_at=row.updated_at,
-            hosted_at=row.hosted_at,
-            last_opened_at=row.last_opened_at,
-        )
-        for row in rows
-    ], total or 0
+    return [_admin_hosted_page(row) for row in rows], total or 0
+
+
+def get_listed_hosted_page(
+    db_session: Session, artifact_id: UUID
+) -> AdminHostedPage | None:
+    """The hosted page `artifact_id` as the admin's list has it, or None for
+    an artifact that the list does not have."""
+    row = db_session.execute(
+        _hosted_pages().where(ChatArtifact.id == artifact_id)
+    ).one_or_none()
+    return None if row is None else _admin_hosted_page(row)
 
 
 def _listable_chat(user_id: UUID) -> ColumnElement[bool]:

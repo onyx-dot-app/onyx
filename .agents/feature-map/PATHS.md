@@ -32,6 +32,7 @@ covers new files that match it.
 | `backend/onyx/tools/tool_implementations/skills/` | skills, tools-framework |
 | `backend/onyx/chat/files.py` | context-assembly, projects |
 | `backend/onyx/chat/file_preview.py` | file-store-and-user-files, code-execution |
+| `backend/onyx/db/hosted_page.py` | file-store-and-user-files |
 | `backend/onyx/chat/README.md` | core-chat-loop, context-assembly |
 | `backend/onyx/chat/models.py` | core-chat-loop, streaming-protocol |
 | `backend/onyx/chat/mention_models.py` | skills, streaming-protocol, chat-persistence |
@@ -349,6 +350,7 @@ covers new files that match it.
 | `web/src/app/admin/agents/`, `web/src/lib/agents/`, `web/src/views/admin/AgentsPage.tsx`, `web/src/views/admin/AgentsPage/`, `web/src/app/ee/agents/stats/` | agents-personas |
 | `web/src/sections/modals/SharePeoplePicker.tsx`, `web/src/sections/modals/TransferOwnershipView.tsx`, `web/src/sections/modals/ShareAccessTable.tsx` | agents-personas, skills, plugins |
 | `web/src/app/admin/chat-preferences/` | chat-preferences |
+| `web/src/lib/hostedPages/`, `web/src/sections/hosted-pages/`, `web/src/app/pages/`, `web/src/views/admin/HostedPagesPage.tsx` | file-store-and-user-files, chat-frontend |
 | `web/src/views/admin/ChatPreferencesPage.tsx`, `web/src/views/admin/ChatTaskModelSettings.tsx` | chat-preferences, llm-providers |
 | `web/src/app/admin/default-models/`, `web/src/app/admin/ai-providers/`, `web/src/views/admin/LanguageModelsPage.tsx`, `web/src/views/admin/AIProvidersPage.tsx`, `web/src/sections/modals/languageModels/`, `web/src/lib/languageModels/`, `web/src/lib/hooks/useLLMProviderOptions.ts` | llm-providers |
 | `backend/onyx/llm/decisions/` | llm-providers |

@@ -760,21 +760,20 @@ export default function ChatPreferencesPage() {
                           </InputHorizontal>
                         </ContentIndent>
                       )}
-                      {(s.hosted_pages_enabled ?? false) && (
-                        <ContentIndent font="main-ui-action">
-                          <InputHorizontal
-                            title={t("hostedPages.manage.title")}
-                            description={t("hostedPages.manage.description")}
+                      {/* Also while off: an admin can still delete a page. */}
+                      <ContentIndent font="main-ui-action">
+                        <InputHorizontal
+                          title={t("hostedPages.manage.title")}
+                          description={t("hostedPages.manage.description")}
+                        >
+                          <Button
+                            {...navigation.linkTo(ADMIN_HOSTED_PAGES_PATH)}
+                            prominence="secondary"
                           >
-                            <Button
-                              {...navigation.linkTo(ADMIN_HOSTED_PAGES_PATH)}
-                              prominence="secondary"
-                            >
-                              {t("hostedPages.manage.button")}
-                            </Button>
-                          </InputHorizontal>
-                        </ContentIndent>
-                      )}
+                            {t("hostedPages.manage.button")}
+                          </Button>
+                        </InputHorizontal>
+                      </ContentIndent>
                     </Section>
                   </Card>
                 </Section>

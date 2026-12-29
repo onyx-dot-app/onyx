@@ -57,8 +57,8 @@ export async function fetchHostedPagesAsAdmin(): Promise<AdminHostedPage[]> {
       await errorHandlingFetcher<PaginatedReturnAdminHostedPage>(
         `${SWR_KEYS.adminHostedPages}?page_num=${batch}&page_size=${ADMIN_LIST_BATCH}`
       );
-    // A page that another admin deletes between two batches moves the rest,
-    // so one page can come twice.
+    // A page that changes between two batches moves to the front of the
+    // order, so one page can come twice.
     for (const page of items) pages.set(page.artifact_id, page);
     if (items.length < ADMIN_LIST_BATCH || pages.size >= total_items)
       return [...pages.values()];
