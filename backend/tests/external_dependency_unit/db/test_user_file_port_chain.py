@@ -37,11 +37,11 @@ from onyx.db.enums import (
 )
 from onyx.db.models import PortAttempt, SearchSettings, User, UserFile
 from onyx.db.port_attempt import (
+    PortScope,
     cancel_active_port_attempts,
     create_port_attempt,
     create_port_attempt_below_cap,
     get_port_attempts_for_future,
-    has_active_port_attempts,
     mark_port_in_progress,
     mark_port_terminal,
 )
@@ -311,7 +311,7 @@ def test_a_cancel_during_the_start_of_a_unit_leaves_no_active_attempt(
         db_session, None, future_id, port_user_id=user_ids[0]
     ).id
     mark_port_terminal(db_session, finished, PortAttemptStatus.SUCCESS)
-    real_max_id = port_task.get_max_user_file_id_for_user
+    real_count = port_attempt_db.count_active_port_attempts
 
     with ThreadPoolExecutor(1) as pool:
         canceled: list[Future[object]] = []
@@ -324,23 +324,29 @@ def test_a_cancel_during_the_start_of_a_unit_leaves_no_active_attempt(
                 other_session.commit()
                 return cancel_active_port_attempts(other_session, future_id)
 
-        def _cancel_meanwhile(session: Session, user_id: UUID) -> str | None:
-            # The chain has read the target and holds the lock, so the cancel waits.
+        def _cancel_meanwhile(
+            session: Session, settings_id: int, scope: PortScope
+        ) -> int:
+            # The last read before the insert: the unit has seen that the settings still
+            # take attempts. The cancel must wait for the insert to commit.
             context = copy_context()
             canceled.append(pool.submit(lambda: context.run(_cancel)))
             wait(canceled, timeout=1)
-            return real_max_id(session, user_id)
+            return real_count(session, settings_id, scope=scope)
 
         with patch.object(
-            port_task, "get_max_user_file_id_for_user", _cancel_meanwhile
+            port_attempt_db, "count_active_port_attempts", _cancel_meanwhile
         ):
             port_task.start_next_user_file_port(
                 MagicMock(), finished, get_current_tenant_id()
             )
         canceled[0].result(timeout=30)
 
-    db_session.rollback()
-    assert not has_active_port_attempts(db_session, future_id)
+    attempts = _attempts(db_session, future_id, user_ids)
+    assert [a.status for a in attempts] == [
+        PortAttemptStatus.SUCCESS,
+        PortAttemptStatus.CANCELED,
+    ]
 
 
 def test_paused_tenant_does_not_continue(
