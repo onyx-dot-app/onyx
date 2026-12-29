@@ -234,6 +234,17 @@ describe("ChatPreferencesPage", () => {
         screen.getByRole("switch", { name: /^Hosted Pages / })
       ).toBeVisible();
       expect(period()).toBeNull();
+      expect(screen.queryByRole("link", { name: "View Pages" })).toBeNull();
+      await pageLoads();
+    });
+
+    test("links to the list of every hosted page while they are on", async () => {
+      settings.hosted_pages_enabled = true;
+      render(<ChatPreferencesPage />);
+      expect(screen.getByRole("link", { name: "View Pages" })).toHaveAttribute(
+        "href",
+        "/admin/chat-preferences/hosted-pages"
+      );
       await pageLoads();
     });
 

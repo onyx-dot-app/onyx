@@ -273,6 +273,19 @@ a file whose hosting stops during a run can still lose the versions that the
 run listed. A deployment without
 background workers runs no retention.
 
+An admin sees the hosted pages of every user and can delete one: the
+sub-page `/admin/chat-preferences/hosted-pages` of Chat Preferences
+(`web/src/views/admin/HostedPagesPage.tsx`), which the Hosted Pages card
+links to, reads `GET /chat/admin/pages` in batches
+(`db/chat.py:list_hosted_pages`: pages of chats that are not deleted, with
+their owner and newest available version) and pages, sorts and searches in
+the browser. `DELETE /chat/admin/pages/{artifact_id}` deletes the artifact
+with every version under the same lock as the retention task
+(`db/hosted_page.py:lock_hosted_page`), and emits the audit event
+`hosted_page.delete` ([[observability]]). Both routes need full admin
+access and answer while hosted pages are off. An admin cannot open a page
+of another user.
+
 **Published file text and search.** Each artifact is one search document,
 `str(chat_artifact.id)`, with source `DocumentSource.CHAT_ARTIFACT`, the
 owner's current email as its only ACL entry, no projects, personas or document
