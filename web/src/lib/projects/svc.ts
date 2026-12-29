@@ -156,7 +156,19 @@ function uploadFileGroup(
       reject(new Error("Upload files failed"))
     );
     xhr.addEventListener("abort", () => reject(cancelled()));
-    signal?.addEventListener("abort", () => xhr.abort(), { once: true });
+    // The server saves the files of a body it has in full, and the caller needs
+    // their IDs to delete them. An abort then only stops the later requests.
+    let sent = false;
+    xhr.upload.addEventListener("load", () => {
+      sent = true;
+    });
+    signal?.addEventListener(
+      "abort",
+      () => {
+        if (!sent) xhr.abort();
+      },
+      { once: true }
+    );
     xhr.send(formData);
   });
 }

@@ -1,5 +1,6 @@
 import { submitFiles } from "@/lib/connectors/svc";
 import { stageEditFiles } from "@/lib/connectors/edit/svc";
+import { groupConnectorFiles } from "@/lib/uploadGroups";
 
 const textFiles = (count: number) =>
   Array.from({ length: count }, (_, i) => new File(["x"], `${i}.txt`));
@@ -64,6 +65,38 @@ describe("a file connector with more files than one request takes", () => {
       new Set(["/api/manage/admin/connector/file/upload"])
     );
   });
+});
+
+it("sends two zip files together when gzip and EPUB files come first", () => {
+  const others = Array.from({ length: 999 }, (_, i) =>
+    i % 2
+      ? new File(["x"], `${i}.gz`, { type: "application/gzip" })
+      : new File(["x"], `${i}.epub`, { type: "application/epub+zip" })
+  );
+  const [first] = groupConnectorFiles([
+    ...others,
+    new File(["z"], "a.zip"),
+    new File(["z"], "b", { type: "application/x-zip-compressed" }),
+  ]);
+  expect(first?.slice(0, 2).map((file) => file.name)).toEqual(["a.zip", "b"]);
+});
+
+it("creates a connector from a zip with 200,000 files", async () => {
+  const { urls } = mockUploads();
+  const answer = jest.mocked(global.fetch).getMockImplementation()!;
+  const ids = Array.from({ length: 200_000 }, (_, i) => `id-${i}`);
+  jest
+    .mocked(global.fetch)
+    .mockImplementation(async (url, init) =>
+      init?.body instanceof FormData
+        ? Response.json({ file_paths: ids, file_names: ids })
+        : answer(url, init)
+    );
+  const zip = [new File(["z"], "a.zip")];
+
+  await submitFiles(zip, "Files", "public");
+  expect(urls).toContain("/api/manage/admin/connector");
+  expect((await stageEditFiles(3, zip, null)).file_paths).toHaveLength(200_000);
 });
 
 it("stages an edit in groups that share the zip metadata", async () => {

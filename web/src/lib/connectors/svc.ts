@@ -140,8 +140,8 @@ export const submitFiles = async (
   /** The manage groups with their roles; given, it replaces `groups`. */
   manageAccess?: ManageAccessEntry[]
 ): Promise<CreatedConnector> => {
-  const filePaths: string[] = [];
-  const fileNames: string[] = [];
+  let filePaths: string[] = [];
+  let fileNames: string[] = [];
   let zipMetadataFileId: string | null = null;
   for (const group of groupConnectorFiles(selectedFiles)) {
     const formData = new FormData();
@@ -158,8 +158,9 @@ export const submitFiles = async (
     if (!response.ok) {
       throw requestError("Unable to upload files", response, responseJson);
     }
-    filePaths.push(...(responseJson.file_paths ?? []));
-    fileNames.push(...(responseJson.file_names ?? []));
+    // A zip can hold more files than `push(...)` takes as arguments.
+    filePaths = filePaths.concat(responseJson.file_paths ?? []);
+    fileNames = fileNames.concat(responseJson.file_names ?? []);
     zipMetadataFileId ??= responseJson.zip_metadata_file_id ?? null;
   }
 

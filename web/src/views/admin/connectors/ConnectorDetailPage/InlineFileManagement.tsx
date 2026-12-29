@@ -151,13 +151,20 @@ export default function InlineFileManagement({
           addedCount += added.length;
           const saved = new Set(added);
           setFilesToAdd((prev) => prev.filter((file) => !saved.has(file)));
-          setSelectedFilesToRemove(new Set());
+          setSelectedFilesToRemove(
+            (prev) =>
+              new Set(
+                Array.from(prev).filter((id) => !selectedFilesToRemove.has(id))
+              )
+          );
         }
       );
 
       toast.success(t("fileManagement.toasts.filesUpdated"));
 
       setIsEditing(false);
+      setSelectedFilesToRemove(new Set());
+      setFilesToAdd([]);
 
       await refreshFileList();
       onRefresh();

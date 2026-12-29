@@ -662,7 +662,7 @@ describe("ProjectsContext beginUpload cancel", () => {
     act(() => uploadOptions.onProgress?.(1));
     act(() => cancelUpload(tempId));
 
-    expect(uploadOptions.signal?.aborted).toBe(false);
+    expect(uploadOptions.signal?.aborted).toBe(true);
     await act(async () => {
       finishUpload({
         user_files: [
@@ -740,7 +740,7 @@ describe("ProjectsContext beginUpload cancel", () => {
     act(() => uploadOptions.onProgress?.(1));
     act(() => cancelUpload(tempId));
 
-    expect(uploadOptions.signal?.aborted).toBe(false);
+    expect(uploadOptions.signal?.aborted).toBe(true);
     await act(async () => {
       finishUpload({
         user_files: [

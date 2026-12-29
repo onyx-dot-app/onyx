@@ -10,8 +10,10 @@ export function groupFiles(files: File[]): File[][] {
   return files.length === 0 ? [[]] : chunk(files, MAX_FILES_PER_REQUEST);
 }
 
+/** The same rule as `is_zip_file` of the server. */
 const isZip = (file: File) =>
-  file.type.includes("zip") || file.name.toLowerCase().endsWith(".zip");
+  /^(application\/(zip|x-zip)|multipart\/x-zip)/.test(file.type) ||
+  file.name.toLowerCase().endsWith(".zip");
 
 /** Like `groupFiles`, but several groups start with the zip files. The server
  * allows one zip for each request, so it still refuses a second one. */

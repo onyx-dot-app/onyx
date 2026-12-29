@@ -38,7 +38,7 @@ export async function stageEditFiles(
   files: File[],
   draftZipMetadataFileId: string | null
 ): Promise<FileUploadResponse> {
-  const staged: FileUploadResponse = {
+  let staged: FileUploadResponse = {
     file_paths: [],
     file_names: [],
     zip_metadata_file_id: draftZipMetadataFileId,
@@ -58,9 +58,12 @@ export async function stageEditFiles(
     });
     if (!response.ok) throw await editErrorFrom(response);
     const result: FileUploadResponse = await response.json();
-    staged.file_paths.push(...result.file_paths);
-    staged.file_names.push(...result.file_names);
-    staged.zip_metadata_file_id = result.zip_metadata_file_id;
+    // A zip can hold more files than `push(...)` takes as arguments.
+    staged = {
+      file_paths: staged.file_paths.concat(result.file_paths),
+      file_names: staged.file_names.concat(result.file_names),
+      zip_metadata_file_id: result.zip_metadata_file_id,
+    };
   }
   return staged;
 }

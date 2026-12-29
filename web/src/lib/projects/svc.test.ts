@@ -163,6 +163,25 @@ describe("more files than one request takes", () => {
     });
   });
 
+  test("an abort waits for the IDs of a sent request, then stops", async () => {
+    const controller = new AbortController();
+    const result = uploadFiles(files, 3, tempIds, null, {
+      signal: controller.signal,
+    });
+    const first = lastXhr();
+    first.upload.dispatchEvent(new Event("load"));
+    controller.abort();
+    expect(first.aborted).toBe(false);
+    first.respond(200, { user_files: [{ id: "a" }], rejected_files: [] });
+
+    await expect(result).resolves.toEqual({
+      user_files: [{ id: "a" }],
+      rejected_files: [],
+      interrupted: true,
+    });
+    expect(lastXhr()).toBe(first);
+  });
+
   test("sends no more requests when the first one fails", async () => {
     const result = uploadFiles(files, 3, tempIds);
     const first = lastXhr();

@@ -13,12 +13,10 @@ export const useUploadProgressStore = create<UploadProgressStore>(() => ({
   heldSettled: 0,
 }));
 
-/** One request uploads a batch of files, so its files share one controller. */
+/** One upload sends a batch of files, so its files share one controller. */
 interface UploadBatch {
   controller: AbortController;
   pending: Set<string>;
-  /** The server has the whole body, so it stores the files even if aborted. */
-  sent: boolean;
 }
 
 const batchByTempId = new Map<string, UploadBatch>();
@@ -48,14 +46,12 @@ export function trackUpload(tempIds: string[]): {
   const batch: UploadBatch = {
     controller: new AbortController(),
     pending: new Set(tempIds),
-    sent: false,
   };
   tempIds.forEach((id) => batchByTempId.set(id, batch));
   return {
     options: {
       signal: batch.controller.signal,
       onProgress: (progress) => {
-        if (progress >= 1) batch.sent = true;
         useUploadProgressStore.setState((state) => {
           const progressByTempId = { ...state.progressByTempId };
           batch.pending.forEach((id) => {
@@ -86,9 +82,9 @@ export function trackUpload(tempIds: string[]): {
 }
 
 /**
- * Stops waiting for the file's upload. The request is aborted when no other
- * file in its batch still waits for it and its body is not fully sent;
- * otherwise the upload finishes and the cancelled files are deleted.
+ * Stops waiting for the file's upload. The upload is aborted when no other
+ * file in its batch still waits for it. The files that the server saves
+ * anyway are deleted when the upload finishes.
  */
 export function cancelUpload(tempId: string): void {
   const batch = batchByTempId.get(tempId);
@@ -96,7 +92,7 @@ export function cancelUpload(tempId: string): void {
   batchByTempId.delete(tempId);
   batch.pending.delete(tempId);
   clearProgress([tempId]);
-  if (batch.pending.size === 0 && !batch.sent) batch.controller.abort();
+  if (batch.pending.size === 0) batch.controller.abort();
 }
 
 /** Keeps the results of these files' running uploads for `releaseUploads`. */
