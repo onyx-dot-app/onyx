@@ -1,7 +1,7 @@
 """The Library files that a chat works with, and the newest version of each
 that the chat's model read or wrote: the default base of its next change."""
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
@@ -68,6 +68,20 @@ def list_chat_files(db_session: Session, chat_session_id: UUID) -> list[ChatFile
         .limit(MAX_LISTED_CHAT_FILES)
     ).all()
     return [ChatFile.model_validate(row) for row in rows]
+
+
+def seen_versions(
+    db_session: Session, chat_session_id: UUID, file_ids: Collection[UUID]
+) -> dict[UUID, int | None]:
+    return {
+        row.file_id: row.seen_version
+        for row in db_session.execute(
+            select(LibraryChatFile.file_id, LibraryChatFile.seen_version).where(
+                LibraryChatFile.chat_session_id == chat_session_id,
+                LibraryChatFile.file_id.in_(file_ids),
+            )
+        )
+    }
 
 
 def seen_version(

@@ -280,6 +280,13 @@ def _upsert_checkout(
     ).one_or_none()
 
 
+class MarkedCopy(BaseModel):
+    """What `mark_copy_in_flight` wrote, and what it replaced."""
+
+    generation: int
+    before: Checkout | None
+
+
 def mark_copy_in_flight(
     db_session: Session,
     *,
@@ -288,13 +295,22 @@ def mark_copy_in_flight(
     vm_path: str,
     version: int,
     sha256: str,
-) -> int:
+) -> MarkedCopy:
     """Before a copy writes `version` of the file (hash `sha256`) to
-    `vm_path`: make the checkout there pending, with a new generation, which
-    it gives. The copy's `record_checkout` ends the state; a failed write, a
+    `vm_path`: make the checkout there pending, with a new generation. Gives
+    that generation and the checkout that the mark replaced, read under one
+    lock. The copy's `record_checkout` ends the state; a failed write, a
     failed record or a Stop leaves it. Commits."""
     _require_sha256(sha256)
     _lock_file(db_session, file_id)
+    before = db_session.execute(
+        select(*_CHECKOUT_COLUMNS)
+        .where(
+            LibraryCheckout.chat_session_id == chat_session_id,
+            LibraryCheckout.vm_path == checkout_path(chat_session_id, vm_path),
+        )
+        .with_for_update()
+    ).one_or_none()
     row = _upsert_checkout(
         db_session,
         chat_session_id=chat_session_id,
@@ -308,7 +324,10 @@ def mark_copy_in_flight(
     if row is None:
         raise RuntimeError("Bug: an upsert that replaces always returns its row")
     db_session.commit()
-    return Checkout.model_validate(row).generation
+    return MarkedCopy(
+        generation=Checkout.model_validate(row).generation,
+        before=None if before is None else Checkout.model_validate(before),
+    )
 
 
 def get_checkout(

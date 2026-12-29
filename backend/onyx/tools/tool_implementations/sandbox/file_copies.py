@@ -327,7 +327,7 @@ class CopyFailure(NamedTuple):
     ends_copy: bool = False
 
 
-_SUPERSEDED = CopyFailure("the copy stopped", ends_copy=True)
+SUPERSEDED = CopyFailure("the copy stopped", ends_copy=True)
 NO_RESPONSE = CopyFailure("the sandbox did not respond", ends_copy=True)
 _NO_START = CopyFailure("the sandbox did not start")
 _ERROR = CopyFailure("the copy stopped on an error")
@@ -655,7 +655,7 @@ class FileWrites:
                     return NO_RESPONSE
                 if content is None:
                     if self._pool.stopped.is_set() or self._superseded():
-                        return _SUPERSEDED
+                        return SUPERSEDED
                     # The download, at the write's rate, and then the write.
                     self._renew_busy_mark(2 * timeout)
                     try:
@@ -675,11 +675,11 @@ class FileWrites:
                 # the flags last, just before the write.
                 self._renew_busy_mark(timeout)
                 if self._superseded():
-                    return _SUPERSEDED
+                    return SUPERSEDED
                 if self._no_response:
                     return NO_RESPONSE
                 if self._pool.stopped.is_set():
-                    return _SUPERSEDED
+                    return SUPERSEDED
                 try:
                     self._files.write(
                         file.path,
@@ -765,7 +765,7 @@ class TurnFileCopies:
         try:
             # Before the session setup, the listing and the size lookups.
             if self._superseded() or self._pool.stopped.is_set():
-                self.status.settle(_SUPERSEDED.reason)
+                self.status.settle(SUPERSEDED.reason)
             else:
                 self._take_in()
         except Exception:
@@ -861,7 +861,7 @@ class TurnFileCopies:
         for path in stale:
             # The cache call can block; check the stop after it.
             if self._superseded() or self._pool.stopped.is_set():
-                self.status.settle(_SUPERSEDED.reason)
+                self.status.settle(SUPERSEDED.reason)
                 return
             try:
                 files.delete(path)

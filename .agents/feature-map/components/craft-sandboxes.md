@@ -614,8 +614,9 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   background file copies stop (`.../sandbox/file_copy_state.py`; the
   Generations rule in `tools/tool_implementations/sandbox/file_copies.py`).
   A chat's
-  published files are chat files, not sandbox state: a hard chat delete
-  deletes them, and a soft delete keeps them ([[chat-persistence]]).
+  published files are not sandbox state. Each one is in its owner's Library,
+  so a chat delete, hard or soft, keeps it. Only a chat file that is not in a
+  Library folder goes with a hard chat delete ([[chat-persistence]]).
 
 ---
 

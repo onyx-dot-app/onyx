@@ -9,7 +9,7 @@ import posixpath
 import threading
 from collections.abc import Callable, Generator, Mapping
 from io import BytesIO
-from typing import IO
+from typing import IO, Any
 from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
@@ -36,7 +36,7 @@ from onyx.file_store.file_store import get_default_file_store
 from onyx.integrations.models import LIBRARY_FORCED_WRITE_ACTION
 from onyx.library.collab import submit as submit_module
 from onyx.library.collab.submit_models import SubmitRequest
-from onyx.llm.cancellation import CancellationSignal
+from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.models import ToolResult
 from onyx.microvm.daemon_client import SandboxDaemonError, SandboxDaemonErrorReason
 from onyx.microvm.models import FileEntry, FileListing, FileType
@@ -1697,6 +1697,71 @@ def test_a_copy_that_finds_a_file_in_place_keeps_its_base(
     checkout = editor.checkout(path)
     assert checkout is not None and not checkout.is_pending
     assert checkout.base_version == 2
+
+
+def test_a_failed_copy_does_not_restore_a_checkout_from_before_another_copy(
+    db_session: Session, file: CoeditFile, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Another copy records version 2 just before this copy marks the path."""
+    editor = _editor(db_session, file)
+    path = editor.copy(file.file_id)
+    save_version(file, _V1.replace(b"gamma", b"gamma by the owner"))
+    content = editor.vm.files.pop(path)
+    real_mark = library_coedit.mark_copy_in_flight
+    overlapped = False
+
+    def copy_version_2_first(db_session: Session, **kwargs: object) -> object:
+        nonlocal overlapped
+        if not overlapped:
+            overlapped = True
+            editor.copy(file.file_id)
+            # The listing of the first copy has no file here.
+        return real_mark(db_session, **kwargs)  # ty: ignore[invalid-argument-type]
+
+    monkeypatch.setattr(library_coedit, "mark_copy_in_flight", copy_version_2_first)
+    assert "already exists" in _copy_with_no_replace(editor, file)
+    assert editor.vm.files[path] != content
+    checkout = editor.checkout(path)
+    assert checkout is not None and not checkout.is_pending
+    assert checkout.base_version == 2
+
+
+def test_a_stopped_copy_that_lands_late_leaves_no_base(
+    db_session: Session, file: CoeditFile, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    editor = _editor(db_session, file)
+    cancellation = CancellationSignal()
+    release, marked = threading.Event(), threading.Event()
+    real_mark = library_coedit.mark_late_write
+
+    def mark_late_write(*args: Any) -> None:
+        real_mark(*args)
+        marked.set()
+
+    def stop_the_turn() -> None:
+        cancellation.cancel()
+        assert release.wait(30)
+
+    monkeypatch.setattr(library_coedit, "mark_late_write", mark_late_write)
+    editor.vm.before_write = stop_the_turn
+    with pytest.raises(AgentCancelled):
+        editor.run(
+            LibraryPrepareMaterializeArguments,
+            {
+                "items": [{"library_file_id": str(file.file_id)}],
+                "destination": {"directory": _DIR, "conflict_policy": "overwrite"},
+            },
+            cancellation=cancellation,
+        )
+    save_version(file, _V1.replace(b"gamma", b"gamma by the owner"))
+    path = editor.copy(file.file_id)
+    release.set()
+    assert marked.wait(30)
+    # The bytes of version 1 landed over the copy of version 2.
+    assert editor.vm.files[path] == _V1
+    assert editor.replace_error(file.file_id, path) == (
+        library_coedit.COPY_AGAIN.format(path=path)
+    )
 
 
 def test_a_save_that_the_newest_version_already_holds_names_the_other_changes(

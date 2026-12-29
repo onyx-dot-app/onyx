@@ -9,6 +9,7 @@ import posixpath
 from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future
+from contextvars import copy_context
 from datetime import datetime
 from enum import Enum
 from functools import partial
@@ -1035,6 +1036,18 @@ def materialize(
                                 raise tool_error(
                                     f"The copy stopped: {stopped}; try again"
                                 ) from None
+                        except BaseException:
+                            # A started write still lands on its own.
+                            written.add_done_callback(
+                                partial(
+                                    library_coedit.mark_late_write,
+                                    copy_context(),
+                                    turn,
+                                    file,
+                                    path,
+                                )
+                            )
+                            raise
                     if failure is not None and failure != file_copies.EXISTS:
                         stopped = failure.reason if failure.ends_copy else None
                         raise tool_error(

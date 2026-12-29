@@ -55,7 +55,7 @@ LIBRARY_MOVE_BATCH_SIZE = 500
 OLD_DOCUMENT_REMOVAL_BATCH_SIZE = 500
 
 
-def _move_chat_files_to_library(tenant_id: str) -> None:
+def move_chat_files_batch_to_library(tenant_id: str) -> None:
     """Move one batch of chat files into the Library. A failure only logs:
     the next tick tries again."""
     try:
@@ -96,7 +96,7 @@ def check_for_chat_artifact_indexing(self: Task, *, tenant_id: str) -> None:
     if not lock.acquire(blocking=False):
         return
     try:
-        _move_chat_files_to_library(tenant_id)
+        move_chat_files_batch_to_library(tenant_id)
         queue_length = celery_get_queue_length(
             OnyxCeleryQueues.USER_FILE_PROCESSING, celery_get_broker_client(self.app)
         )

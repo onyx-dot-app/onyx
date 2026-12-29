@@ -28,7 +28,7 @@ from onyx.db.chat import (
 )
 from onyx.db.enums import UserFileStatus
 from onyx.db.file_record import FileRecordNotFoundError
-from onyx.db.library_chat_files import list_chat_files
+from onyx.db.library_chat_files import list_chat_files, seen_versions
 from onyx.db.library_checkouts import Checkout, list_checkouts_for_chat
 from onyx.db.models import ChatMessage, ChatSession, Persona, UserFile
 from onyx.db.persona import user_can_access_persona
@@ -318,7 +318,8 @@ def _library_files_section(
         | {file.file_id for file in working}
         | {file.artifact_id for file in published if file.artifact_id is not None},
     )
-    seen = {file.file_id: file.seen_version for file in working}
+    # `working` is cut to the files of the list.
+    seen = seen_versions(db_session, chat_session_id, set(copies))
     entries = [
         (
             file.artifact_id,

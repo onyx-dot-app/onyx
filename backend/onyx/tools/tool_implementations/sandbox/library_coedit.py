@@ -14,6 +14,8 @@ import hashlib
 import posixpath
 import time
 from collections.abc import Mapping, Sequence
+from concurrent.futures import Future
+from contextvars import Context
 from io import BytesIO
 from typing import Literal
 from uuid import UUID
@@ -83,6 +85,7 @@ from onyx.server.features.sandbox.models import (
     RenderSessionFile,
     session_workspace,
 )
+from onyx.tools.tool_implementations.sandbox import file_copies
 from onyx.tools.tool_implementations.sandbox.errors import artifact_errors, tool_error
 from onyx.tools.tool_implementations.sandbox.models import (
     ARTIFACT_RESULT_MAX_CHARS,
@@ -604,12 +607,11 @@ def mark_copy(
     checks the generation of the mark. With `only_checkout`, a path with no
     checkout gets no mark (None): there is no base that could be wrong."""
     try:
-        before = checkout_at(turn, path)
-        if only_checkout and before is None:
+        if only_checkout and checkout_at(turn, path) is None:
             return None
         sha256 = _stored_sha256(file.file_id)
         with get_session_with_current_tenant() as db_session:
-            generation = mark_copy_in_flight(
+            marked = mark_copy_in_flight(
                 db_session,
                 chat_session_id=turn.chat_session_id,
                 file_id=file.library_file_id,
@@ -622,7 +624,7 @@ def mark_copy(
         raise tool_error(
             f"The copy failed: {path} could not be made ready; try again"
         ) from error
-    return CopyMark(sha256=sha256, generation=generation, before=before)
+    return CopyMark(sha256=sha256, generation=marked.generation, before=marked.before)
 
 
 def checkout_at(turn: SandboxTurn, path: str) -> Checkout | None:
@@ -630,6 +632,25 @@ def checkout_at(turn: SandboxTurn, path: str) -> Checkout | None:
         return get_checkout(
             db_session, chat_session_id=turn.chat_session_id, vm_path=path
         )
+
+
+def mark_late_write(
+    context: Context,
+    turn: SandboxTurn,
+    file: ListedArtifact,
+    path: str,
+    written: Future[file_copies.CopyFailure | None],
+) -> None:
+    """At the end of a copy that nobody waits for any more: a checkout at
+    `path` is no base now, as a copy that came later can have recorded it
+    before these bytes landed. `context` has the caller's tenant."""
+    failure = written.result()
+    if failure in (file_copies.EXISTS, file_copies.SUPERSEDED):
+        return
+    try:
+        context.run(mark_copy, turn, file, path, only_checkout=True)
+    except Exception:
+        logger.warning("library_late_write_mark_failed", exc_info=True)
 
 
 def unmark_copy(turn: SandboxTurn, mark: CopyMark | None) -> None:

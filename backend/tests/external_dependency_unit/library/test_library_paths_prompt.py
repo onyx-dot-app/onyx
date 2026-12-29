@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from onyx.chat import files
 from onyx.chat.files import build_chat_files_prompt
+from onyx.db import library_chat_files
 from onyx.db.chat import save_chat_artifact
 from onyx.db.library_chat_files import note_chat_files
 from onyx.db.library_checkouts import mark_copy_in_flight, record_checkout
@@ -222,6 +223,31 @@ def test_a_file_with_more_copies_has_one_line(
         "version 2): copy in the VM at b.txt; copy of version 1 in the VM at a.txt"
         in prompt
     )
+
+
+def test_a_copy_keeps_the_read_version_when_the_chat_works_with_more_files(
+    db_session: Session, file: CoeditFile, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(library_chat_files, "MAX_LISTED_CHAT_FILES", 1)
+    save_version(file, b"version 2\n")
+    with coedit_file(db_session, file.owner, name="other.txt") as other:
+        record_checkout(
+            db_session,
+            chat_session_id=file.chat_id,
+            file_id=file.file_id,
+            vm_path="poems/duck.txt",
+            base_version=1,
+            base_sha256="a" * 64,
+        )
+        for each, version in ((file, 2), (other, 1)):
+            note_chat_files(db_session, file.chat_id, [(each.file_id, version)])
+            db_session.commit()
+        prompt = build_chat_files_prompt(
+            db_session, file.chat_id, [], library=True, vm=True
+        )
+    assert prompt is not None
+    [line] = [line for line in prompt.splitlines() if "poems/duck.txt" in line]
+    assert "the newest version is" not in line, line
 
 
 def test_long_copy_paths_do_not_fill_the_prompt(
