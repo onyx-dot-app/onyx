@@ -1,6 +1,6 @@
 "use client";
 
-import "@opal/components/hoverable/styles.css";
+import "@opal/components/animations/hoverable/styles.css";
 import React from "react";
 import { cn } from "@opal/utils";
 import type { WithoutStyles, ExtremaSizeVariants } from "@opal/types";
