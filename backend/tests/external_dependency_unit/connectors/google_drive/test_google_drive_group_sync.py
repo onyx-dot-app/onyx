@@ -669,8 +669,9 @@ def test_cleanup_deletes_in_batches_and_never_touches_the_whole_cc_pair(
     ]
     assert not [s for s in membership_writes if s.startswith("UPDATE")]
     deletes = [s for s in membership_writes if s.startswith("DELETE")]
-    # 4 rows in batches of 2: two full batches, then one that finds nothing.
-    assert len(deletes) == 3
+    # One that finds no row without an attempt. Then 4 rows in batches of 2:
+    # two full batches, and one that finds nothing.
+    assert len(deletes) == 4
     assert all("LIMIT" in s for s in deletes)
 
 
