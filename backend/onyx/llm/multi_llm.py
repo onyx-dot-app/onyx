@@ -434,7 +434,7 @@ RATE_LIMIT_BACKOFF_BASE_S = 2.0
 RATE_LIMIT_BACKOFF_MAX_S = 30.0
 
 
-def _rate_limit_backoff_s(rate_limit: LLMRateLimitError, attempt: int) -> float:
+def rate_limit_backoff_s(rate_limit: LLMRateLimitError, attempt: int) -> float:
     """The provider's Retry-After in seconds, or an exponential backoff."""
     import httpx
     from litellm.exceptions import RateLimitError
@@ -457,7 +457,7 @@ def _rate_limit_backoff_s(rate_limit: LLMRateLimitError, attempt: int) -> float:
     return min(delay, RATE_LIMIT_BACKOFF_MAX_S)
 
 
-def _is_quota_error(rate_limit: LLMRateLimitError) -> bool:
+def is_quota_error(rate_limit: LLMRateLimitError) -> bool:
     """A 429 for an exhausted quota fails the same way on each try."""
     # A display override of the message must not hide the quota code.
     code = litellm_exception_to_error_msg(
@@ -2364,7 +2364,7 @@ class LitellmLLM(LLM):
                 if (
                     yielded_any
                     or attempt >= max_attempts - 1
-                    or (rate_limit is not None and _is_quota_error(rate_limit))
+                    or (rate_limit is not None and is_quota_error(rate_limit))
                 ):
                     raise mapped
                 logger.warning(
@@ -2375,7 +2375,7 @@ class LitellmLLM(LLM):
                     max_attempts,
                 )
                 if rate_limit is not None:
-                    wait_before_retry(_rate_limit_backoff_s(rate_limit, attempt))
+                    wait_before_retry(rate_limit_backoff_s(rate_limit, attempt))
             finally:
                 close_litellm_responses(opened)
                 if client is not None:

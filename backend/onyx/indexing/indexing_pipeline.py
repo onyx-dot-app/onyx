@@ -87,6 +87,7 @@ from onyx.hooks.points.document_ingestion import (
 )
 from onyx.indexing.chunk_batch_store import ChunkBatchStore
 from onyx.indexing.chunker import Chunker
+from onyx.indexing.contextual_rag_calls import contextual_rag_calls
 from onyx.indexing.document_push import (
     DocumentPushPayload,
     DocumentPushResponse,
@@ -131,7 +132,10 @@ from onyx.utils.batching import batch_generator
 from onyx.utils.fleet_telemetry import emit_stage_counter
 from onyx.utils.logger import setup_logger
 from onyx.utils.postgres_sanitization import sanitize_documents_for_postgres
-from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
+from onyx.utils.threadpool_concurrency import (
+    BoundedParallelRunner,
+    run_functions_tuples_in_parallel,
+)
 from onyx.utils.timing import log_function_time
 from shared_configs.configs import MULTI_TENANT
 
@@ -1153,119 +1157,128 @@ def process_image_sections(documents: list[Document]) -> list[IndexingDocument]:
     return _process_image_sections(documents, llm)
 
 
+def _ask_for_context(prompt: UserMessage, llm: LLM, flow: LLMFlow) -> str:
+    """One contextual-RAG answer. A failed call raises so the document fails on
+    its own after the per-document retry: Contextual Retrieval on never means
+    documents silently indexed without it."""
+    request = GenerationRequest(
+        messages=[prompt],
+        options=GenerationOptions(
+            max_tokens=MAX_CONTEXT_TOKENS,
+            reasoning_effort=CONTEXTUAL_RAG_REASONING_EFFORT,
+        ),
+    )
+    context = GenerationContext(
+        flow=flow,
+        content_mode=TraceContentMode.METADATA_ONLY,
+        total_timeout_s=CONTEXTUAL_RAG_LLM_TIMEOUT,
+    )
+    return contextual_rag_calls.send(lambda: llm.invoke(request, context=context)).text
+
+
 def _summarize_document(doc_content: str, llm: LLM) -> str:
-    """The LLM's summary of a document. A failed call raises so the document
-    fails on its own after the per-document retry: Contextual Retrieval on
-    never means documents silently indexed without it."""
     # The document changes on every call, so there is no prefix to cache.
-    prompt_msg = UserMessage(
-        content=DOCUMENT_SUMMARY_PROMPT.format(document=doc_content)
+    return _ask_for_context(
+        UserMessage(content=DOCUMENT_SUMMARY_PROMPT.format(document=doc_content)),
+        llm,
+        LLMFlow.CONTEXTUAL_RAG_DOC_SUMMARY,
     )
-    response = llm.invoke(
-        GenerationRequest(
-            messages=[prompt_msg],
-            options=GenerationOptions(
-                max_tokens=MAX_CONTEXT_TOKENS,
-                reasoning_effort=CONTEXTUAL_RAG_REASONING_EFFORT,
-            ),
-        ),
-        context=GenerationContext(
-            flow=LLMFlow.CONTEXTUAL_RAG_DOC_SUMMARY,
-            content_mode=TraceContentMode.METADATA_ONLY,
-            total_timeout_s=CONTEXTUAL_RAG_LLM_TIMEOUT,
-        ),
-    )
-    return response.text
 
 
-def add_document_summaries(
-    chunks_by_doc: list[DocAwareChunk],
+def _add_document_summaries(
+    docs: list[list[DocAwareChunk]],
     llm: LLM,
     tokenizer: BaseTokenizer,
-    trunc_doc_tokens: int,
-) -> list[int] | None:
-    """
-    Adds a document summary to a list of chunks from the same document.
-    Returns the number of tokens in the document.
-    """
-
-    doc_tokens = []
-    # this is value is the same for each chunk in the document; 0 indicates
-    # There is not enough space for contextual RAG (the chunk content
-    # and possibly metadata took up too much space)
-    if chunks_by_doc[0].contextual_rag_reserved_tokens == 0:
-        return None
-
-    doc_tokens = tokenizer.encode(chunks_by_doc[0].source_document.get_text_content())
-    doc_content = tokenizer_trim_middle(doc_tokens, trunc_doc_tokens, tokenizer)
-    doc_summary = _summarize_document(doc_content, llm)
-
-    for chunk in chunks_by_doc:
-        chunk.doc_summary = doc_summary
-
-    return doc_tokens
-
-
-def add_chunk_summaries(
-    chunks_by_doc: list[DocAwareChunk],
-    llm: LLM,
-    tokenizer: BaseTokenizer,
+    trunc_doc_summary_tokens: int,
     trunc_doc_chunk_tokens: int,
-    doc_tokens: list[int] | None,
+) -> list[str]:
+    """Adds the document summary to the chunks of each document. Returns what
+    the chunk calls of each document read about it: the entire document, or a
+    summary if the document is too long."""
+    doc_infos = [""] * len(docs)
+
+    def summarize(index: int, summary_input: str | None, full_text: str) -> None:
+        chunks_by_doc = docs[index]
+        if summary_input is not None:
+            doc_summary = _summarize_document(summary_input, llm)
+            for chunk in chunks_by_doc:
+                chunk.doc_summary = doc_summary
+        if USE_CHUNK_SUMMARY:
+            doc_infos[index] = (
+                full_text
+                or chunks_by_doc[0].doc_summary
+                or _summarize_document(
+                    tokenizer_trim_middle(
+                        tokenizer.encode(
+                            chunks_by_doc[0].source_document.get_text_content()
+                        ),
+                        trunc_doc_chunk_tokens,
+                        tokenizer,
+                    ),
+                    llm,
+                )
+            )
+
+    with BoundedParallelRunner[None](contextual_rag_calls.calls_per_batch()) as runner:
+        for index, chunks_by_doc in enumerate(docs):
+            # Encoded here, not in the call's thread: the tokens of a large
+            # document take several times the memory of its text.
+            doc_tokens = tokenizer.encode(
+                chunks_by_doc[0].source_document.get_text_content()
+            )
+            summary_input = (
+                tokenizer_trim_middle(doc_tokens, trunc_doc_summary_tokens, tokenizer)
+                if USE_DOCUMENT_SUMMARY
+                else None
+            )
+            full_text = (
+                tokenizer_trim_middle(doc_tokens, trunc_doc_chunk_tokens, tokenizer)
+                if len(doc_tokens) <= MAX_TOKENS_FOR_FULL_INCLUSION
+                else ""
+            )
+            del doc_tokens
+            runner.submit(summarize, index, summary_input, full_text)
+        for _ in runner.drain():
+            pass
+    return doc_infos
+
+
+def _add_chunk_contexts(
+    docs: list[list[DocAwareChunk]], doc_infos: list[str], llm: LLM
 ) -> None:
-    """
-    Adds chunk summaries to the chunks grouped by document id.
-    Chunk summaries look at the chunk as well as the entire document (or a summary,
-    if the document is too long) and describe how the chunk relates to the document.
-    """
-    if chunks_by_doc[0].contextual_rag_reserved_tokens == 0:
-        return
-
-    doc_tokens = doc_tokens or tokenizer.encode(
-        chunks_by_doc[0].source_document.get_text_content()
-    )
-    doc_content = tokenizer_trim_middle(doc_tokens, trunc_doc_chunk_tokens, tokenizer)
-
-    # only compute doc summary if needed
-    doc_info = (
-        doc_content
-        if len(doc_tokens) <= MAX_TOKENS_FOR_FULL_INCLUSION
-        else chunks_by_doc[0].doc_summary
-    )
-    if not doc_info:
-        doc_info = _summarize_document(doc_content, llm)
-
+    """Adds to each chunk how it relates to its document."""
     from onyx.llm.prompt_cache.processor import cached_user_message
 
-    context_prompt1 = CONTEXTUAL_RAG_PROMPT1.format(document=doc_info)
-
-    def assign_context(chunk: DocAwareChunk) -> None:
-        context_prompt2 = CONTEXTUAL_RAG_PROMPT2.format(chunk=chunk.content)
+    def assign_context(chunk: DocAwareChunk, context_prompt1: str) -> None:
         # Apply prompt caching: cache the document context (prompt1), chunk content is the suffix
-        processed_prompt = cached_user_message(
-            llm.config, prefix=context_prompt1, suffix=context_prompt2
+        prompt = cached_user_message(
+            llm.config,
+            prefix=context_prompt1,
+            suffix=CONTEXTUAL_RAG_PROMPT2.format(chunk=chunk.content),
+        )
+        chunk.chunk_context = _ask_for_context(
+            prompt, llm, LLMFlow.CONTEXTUAL_RAG_CHUNK_CONTEXT
         )
 
-        response = llm.invoke(
-            GenerationRequest(
-                messages=[processed_prompt],
-                options=GenerationOptions(
-                    max_tokens=MAX_CONTEXT_TOKENS,
-                    reasoning_effort=CONTEXTUAL_RAG_REASONING_EFFORT,
-                ),
-            ),
-            context=GenerationContext(
-                flow=LLMFlow.CONTEXTUAL_RAG_CHUNK_CONTEXT,
-                content_mode=TraceContentMode.METADATA_ONLY,
-                total_timeout_s=CONTEXTUAL_RAG_LLM_TIMEOUT,
-            ),
+    start = 0
+    while start < len(docs):
+        # A document with more chunks than the batch's share runs alone.
+        end = start + 1
+        calls = len(docs[start])
+        max_calls = contextual_rag_calls.calls_per_batch()
+        while end < len(docs) and calls + len(docs[end]) <= max_calls:
+            calls += len(docs[end])
+            end += 1
+        functions_with_args = []
+        for index in range(start, end):
+            context_prompt1 = CONTEXTUAL_RAG_PROMPT1.format(document=doc_infos[index])
+            functions_with_args.extend(
+                (assign_context, (chunk, context_prompt1)) for chunk in docs[index]
+            )
+        run_functions_tuples_in_parallel(
+            functions_with_args, max_workers=MAX_CONTEXTUAL_RAG_WORKERS
         )
-        chunk.chunk_context = response.text
-
-    run_functions_tuples_in_parallel(
-        functions_with_args=[(assign_context, (chunk,)) for chunk in chunks_by_doc],
-        max_workers=MAX_CONTEXTUAL_RAG_WORKERS,
-    )
+        start = end
 
 
 def add_contextual_summaries(
@@ -1278,31 +1291,29 @@ def add_contextual_summaries(
     Adds Document summary and chunk-within-document context to the chunks
     based on which environment variables are set.
     """
-    doc2chunks = defaultdict(list)
+    doc2chunks: dict[str, list[DocAwareChunk]] = defaultdict(list)
     for chunk in chunks:
-        doc2chunks[chunk.source_document.id].append(chunk)
+        # The value is the same for each chunk of a document. 0 means that the
+        # chunk content and the metadata leave no space for contextual RAG.
+        if chunk.contextual_rag_reserved_tokens > 0:
+            doc2chunks[chunk.source_document.id].append(chunk)
+    docs = list(doc2chunks.values())
 
     trunc_doc_summary_tokens = llm.config.max_input_tokens - len(
         tokenizer.encode(DOCUMENT_SUMMARY_PROMPT)
     )
-
     prompt_tokens = len(
         tokenizer.encode(CONTEXTUAL_RAG_PROMPT1 + CONTEXTUAL_RAG_PROMPT2)
     )
     trunc_doc_chunk_tokens = (
         llm.config.max_input_tokens - prompt_tokens - chunk_token_limit
     )
-    for chunks_by_doc in doc2chunks.values():
-        doc_tokens = None
-        if USE_DOCUMENT_SUMMARY:
-            doc_tokens = add_document_summaries(
-                chunks_by_doc, llm, tokenizer, trunc_doc_summary_tokens
-            )
 
-        if USE_CHUNK_SUMMARY:
-            add_chunk_summaries(
-                chunks_by_doc, llm, tokenizer, trunc_doc_chunk_tokens, doc_tokens
-            )
+    doc_infos = _add_document_summaries(
+        docs, llm, tokenizer, trunc_doc_summary_tokens, trunc_doc_chunk_tokens
+    )
+    if USE_CHUNK_SUMMARY:
+        _add_chunk_contexts(docs, doc_infos, llm)
 
     return chunks
 
