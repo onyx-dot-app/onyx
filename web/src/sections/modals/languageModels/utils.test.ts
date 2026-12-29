@@ -1,6 +1,7 @@
 import {
   mergeFetchedModelConfigurations,
   withFetchedModels,
+  modelConfigurationRequest,
   type ImageModelCandidate,
   type ImageModelChange,
 } from "@/sections/modals/languageModels/utils";
@@ -40,6 +41,37 @@ describe("mergeFetchedModelConfigurations", () => {
     );
 
     expect(merged[0]?.max_input_tokens).toBe(64000);
+  });
+});
+
+describe("modelConfigurationRequest", () => {
+  it("sends the fields a save takes and none that only the API returns", () => {
+    const request = modelConfigurationRequest({
+      ...chatModel,
+      id: 7,
+      display_name: "My Model",
+      starter_display_name: "GPT-6 Luna",
+      vendor: "OpenAI",
+    });
+
+    expect(request.display_name).toBe("My Model");
+    expect(Object.keys(request).sort()).toEqual([
+      "base_model",
+      "display_name",
+      "is_enabled",
+      "is_router",
+      "max_input_tokens",
+      "name",
+      "reasoning_effort_default",
+      "reasoning_effort_max",
+      "supports_chat",
+      "supports_decisions",
+      "supports_image_input",
+      "supports_reasoning",
+      "supports_stt",
+      "supports_tts",
+      "temperature_default",
+    ]);
   });
 });
 

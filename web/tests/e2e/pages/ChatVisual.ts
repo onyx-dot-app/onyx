@@ -61,7 +61,19 @@ export class ChatVisual {
   }
 
   async clickInFrame(name: string): Promise<void> {
+    await expect(this.frameButton(name)).toBeVisible();
+    await this.expectAnswerDone();
     await this.frameButton(name).click();
+  }
+
+  /** The transcript follows an answer that streams, so the frame moves in the
+   * page. Playwright checks that a button is still in its own frame only, and
+   * a click at such a moment lands beside the button. */
+  private async expectAnswerDone(): Promise<void> {
+    await expect(this.page.locator("#onyx-chat-input")).toHaveAttribute(
+      "data-chat-state",
+      "input"
+    );
   }
 
   /** The visual's document element, to read its layout. */
@@ -90,11 +102,17 @@ export class ChatVisual {
   }
 
   async showTable(): Promise<void> {
-    await this.viewToggle.getByRole("button", { name: "Table" }).click();
+    await this.pressViewToggle("Table");
   }
 
   async showChart(): Promise<void> {
-    await this.viewToggle.getByRole("button", { name: "Chart" }).click();
+    await this.pressViewToggle("Chart");
+  }
+
+  /** Uses the keyboard: the table and the chart have different heights, so
+   * the frame moves in the page at each switch, and a click can miss. */
+  private async pressViewToggle(name: "Table" | "Chart"): Promise<void> {
+    await this.viewToggle.getByRole("button", { name }).press("Enter");
   }
 
   /** The diagram node's texts, as one block, sit centered inside its box. */

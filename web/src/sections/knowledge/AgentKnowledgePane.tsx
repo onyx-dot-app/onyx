@@ -54,7 +54,7 @@ interface AgentKnowledgePaneProps {
   selectedFolderIds: number[];
   onFolderIdsChange: (ids: number[]) => void;
   selectedFileIds: string[];
-  onFileIdsChange: (ids: string[]) => void;
+  onFileToggle: (fileId: string) => void;
   allRecentFiles: ProjectFile[];
   onFileClick?: (file: ProjectFile) => void;
   onUploadChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
@@ -76,7 +76,7 @@ export default function AgentKnowledgePane({
   selectedFolderIds,
   onFolderIdsChange,
   selectedFileIds,
-  onFileIdsChange,
+  onFileToggle,
   allRecentFiles,
   onUploadChange,
   hasProcessingFiles,
@@ -306,16 +306,6 @@ export default function AgentKnowledgePane({
     [selectedDocumentSetIds, onDocumentSetIdsChange]
   );
 
-  const handleFileToggle = useCallback(
-    (fileId: string) => {
-      const newIds = selectedFileIds.includes(fileId)
-        ? selectedFileIds.filter((id) => id !== fileId)
-        : [...selectedFileIds, fileId];
-      onFileIdsChange(newIds);
-    },
-    [selectedFileIds, onFileIdsChange]
-  );
-
   const handleDocumentToggle = useCallback(
     (documentId: string) => {
       const newIds = selectedDocumentIds.includes(documentId)
@@ -435,7 +425,7 @@ export default function AgentKnowledgePane({
             onNavigateToDocumentSets={handleNavigateToDocumentSets}
             onNavigateToSource={handleNavigateToSource}
             onDocumentSetToggle={handleDocumentSetToggle}
-            onFileToggle={handleFileToggle}
+            onFileToggle={onFileToggle}
             onToggleDocument={handleDocumentToggle}
             onToggleFolder={handleFolderToggle}
             onSetDocumentIds={onDocumentIdsChange}
@@ -502,7 +492,7 @@ export default function AgentKnowledgePane({
     handleNavigateToRecent,
     handleNavigateToSource,
     handleDocumentSetToggle,
-    handleFileToggle,
+    onFileToggle,
     handleDocumentToggle,
     handleFolderToggle,
     handleDeselectAllDocuments,

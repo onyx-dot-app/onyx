@@ -28,11 +28,9 @@ class RedliningValidator:
             return False
 
         try:
-            import xml.etree.ElementTree as ET
+            import defusedxml.ElementTree as ET
 
-            # TODO(security): switch to defusedxml.ElementTree to harden against
-            # XXE / billion-laughs in user-supplied .docx files.
-            tree = ET.parse(modified_file)  # noqa: S314
+            tree = ET.parse(modified_file)
             root = tree.getroot()
 
             del_elements = root.findall(".//w:del", self.namespaces)
@@ -74,16 +72,15 @@ class RedliningValidator:
                 )
                 return False
 
-            import xml.etree.ElementTree as ET
+            import defusedxml.ElementTree as ET
+            from defusedxml import DefusedXmlException
 
             try:
-                # TODO(security): switch to defusedxml.ElementTree to harden
-                # against XXE / billion-laughs in user-supplied .docx files.
-                modified_tree = ET.parse(modified_file)  # noqa: S314
+                modified_tree = ET.parse(modified_file)
                 modified_root = modified_tree.getroot()
-                original_tree = ET.parse(original_file)  # noqa: S314
+                original_tree = ET.parse(original_file)
                 original_root = original_tree.getroot()
-            except ET.ParseError as e:
+            except (ET.ParseError, DefusedXmlException) as e:
                 print(f"FAILED - Error parsing XML files: {e}")
                 return False
 

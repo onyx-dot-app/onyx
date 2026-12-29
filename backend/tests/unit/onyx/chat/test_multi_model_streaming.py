@@ -163,7 +163,9 @@ def _make_request(**kwargs: Any) -> SendMessageRequest:
     return SendMessageRequest(**defaults)
 
 
-def _make_override(provider: str = "openai", version: str = "gpt-4") -> LLMOverride:
+def _make_override(
+    provider: str = "openai", version: str = "gpt-6.2-sol"
+) -> LLMOverride:
     return LLMOverride(model_provider=provider, model_version=version)
 
 
@@ -193,8 +195,8 @@ class TestRunMultiModelStreamValidation:
         result = _first_from_stream(
             req,
             [
-                _make_override("openai", "gpt-4"),
-                _make_override("anthropic", "claude-3"),
+                _make_override("openai", "gpt-6.2-sol"),
+                _make_override("anthropic", "claude-opus-4-8"),
                 _make_override("google", "gemini-pro"),
                 _make_override("cohere", "command-r"),
             ],
@@ -213,7 +215,7 @@ class TestRunMultiModelStreamValidation:
         """deep_research=True is incompatible with multi-model — yields StreamingError."""
         req = _make_request(deep_research=True)
         result = _first_from_stream(
-            req, [_make_override(), _make_override("anthropic", "claude-3")]
+            req, [_make_override(), _make_override("anthropic", "claude-opus-4-8")]
         )
         assert isinstance(result, StreamingError)
         assert "not supported" in result.error
@@ -230,7 +232,7 @@ class TestRunMultiModelStreamValidation:
         # missing session, that's OK — validation itself passed)
         try:
             result2 = _first_from_stream(
-                req, [_make_override(), _make_override("anthropic", "claude-3")]
+                req, [_make_override(), _make_override("anthropic", "claude-opus-4-8")]
             )
             if isinstance(result2, StreamingError) and "2-3" in result2.error:
                 pytest.fail(
@@ -351,13 +353,13 @@ class TestSetPreferredResponseValidation:
 
 class TestLLMOverrideDisplayName:
     def test_display_name_defaults_none(self) -> None:
-        override = LLMOverride(model_provider="openai", model_version="gpt-4")
+        override = LLMOverride(model_provider="openai", model_version="gpt-6.2-sol")
         assert override.display_name is None
 
     def test_display_name_set(self) -> None:
         override = LLMOverride(
             model_provider="openai",
-            model_version="gpt-4",
+            model_version="gpt-6.2-sol",
             display_name="GPT-4 Turbo",
         )
         assert override.display_name == "GPT-4 Turbo"
@@ -941,7 +943,7 @@ class TestRunModels:
         def overflow(**_kwargs: Any) -> None:
             raise ContextWindowExceededError(
                 "This model's maximum context length is 8192 tokens",
-                model="gpt-4",
+                model="gpt-6.2-sol",
                 llm_provider="openai",
             )
 
@@ -1975,6 +1977,7 @@ def test_stop_reaches_other_model_before_blocked_storage_resumes(
                 stream_buffer=buffer,
             )
             try:
+                assert provider_started.wait(2)
                 assert storage_started.wait(2)
                 stop_requested.set()
                 cancelled_before_release = provider_cancelled.wait(2)

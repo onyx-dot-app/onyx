@@ -926,14 +926,14 @@ ods type-coverage <checker> [flags]
 The only checker is `typescript` (alias `ts`), which measures `web/`. Python is
 not supported yet, because `ty` does not report types.
 
-`ods web types:check` type-checks `web/` with the TypeScript 7 API. From the
-same program, it counts the identifiers in each file. A type error fails the
-command before the coverage is compared. The count does not include tests:
-`tests/` and `__tests__/` directories, and `*.test.*` and `*.spec.*` files.
-Tests are still type-checked. This command groups the files into directories
-three levels deep, such as `src/app/admin`, and compares each directory with its
-floor in `web/.type-coverage-baseline.yaml`. The flags and the baseline format
-are the same as for `ods coverage`.
+This command type-checks `web/` with TypeScript 7 and counts the identifiers in
+each file. A type error fails the command before the coverage is compared.
+`ods web types:check` does only the type check, which is faster. The count does not
+include tests: `tests/` and `__tests__/` directories, and `*.test.*` and
+`*.spec.*` files. Tests are still type-checked. This command groups the files
+into directories three levels deep, such as `src/app/admin`, and compares each
+directory with its floor in `web/.type-coverage-baseline.yaml`. The flags and
+the baseline format are the same as for `ods coverage`.
 
 The default tolerance is `0`, because the measurement does not change between
 runs. The TypeScript 7 API is marked unstable, so a TypeScript upgrade can move

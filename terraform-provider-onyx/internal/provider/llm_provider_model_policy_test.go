@@ -30,7 +30,6 @@ func nullModelConfig(name string) modelConfigurationModel {
 		SupportsImageInput:     types.BoolNull(),
 		SupportsReasoning:      types.BoolNull(),
 		DisplayName:            types.StringNull(),
-		CustomDisplayName:      types.StringNull(),
 		ReasoningEffortMax:     types.StringNull(),
 		ReasoningEffortDefault: types.StringNull(),
 		TemperatureDefault:     types.Float64Null(),

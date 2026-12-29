@@ -189,7 +189,7 @@ def test_returns_only_callers_rows_and_aggregates(
     _seed_usage(
         db_session,
         caller,
-        "claude-3",
+        "claude-opus-4-8",
         "CHAT",
         "anthropic",
         200,
@@ -213,11 +213,11 @@ def test_returns_only_callers_rows_and_aggregates(
     body = resp.json()
 
     models = {r["model"]: r for r in body["per_day_by_model"]}
-    assert set(models) == {"gpt-6-sol", "claude-3"}
+    assert set(models) == {"gpt-6-sol", "claude-opus-4-8"}
     assert models["gpt-6-sol"]["input_tokens"] == 100
-    assert models["claude-3"]["output_tokens"] == 60
-    assert models["claude-3"]["cache_read_tokens"] == 5
-    assert models["claude-3"]["cache_creation_tokens"] == 7
+    assert models["claude-opus-4-8"]["output_tokens"] == 60
+    assert models["claude-opus-4-8"]["cache_read_tokens"] == 5
+    assert models["claude-opus-4-8"]["cache_creation_tokens"] == 7
     assert all(r["input_tokens"] != 999 for r in body["per_day_by_model"])
 
     assert body["window_cost_cents"] == pytest.approx(3.25)  # 1.25 + 2.0

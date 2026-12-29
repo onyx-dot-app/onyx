@@ -304,7 +304,7 @@
       "name": "Gemini 2.5 Flash Preview TTS",
       "open_weights": false,
       "reasoning": false,
-      "release_date": "2025-05-01",
+      "release_date": "2025-05-20",
       "status": "beta",
       "temperature": true,
       "tool_call": false
@@ -314,6 +314,7 @@
       "cost": {
         "cache_read": 0.15,
         "input": 1.5,
+        "input_audio": 1.5,
         "output": 7.5
       },
       "family": "gemini-pro",
@@ -367,7 +368,7 @@
       "name": "Gemini 2.5 Pro Preview TTS",
       "open_weights": false,
       "reasoning": false,
-      "release_date": "2025-05-01",
+      "release_date": "2025-05-20",
       "status": "beta",
       "temperature": true,
       "tool_call": false
@@ -773,7 +774,7 @@
         "cache_read": 0.15,
         "input": 1.5,
         "input_audio": 1.5,
-        "output": 9
+        "output": 7.5
       },
       "family": "gemini-flash",
       "limit": {
@@ -1053,7 +1054,7 @@
       "family": "gemini",
       "limit": {
         "context": 1048576,
-        "output": 32768
+        "output": 65536
       },
       "modalities": {
         "input": [
@@ -1088,7 +1089,7 @@
       "family": "gemini",
       "limit": {
         "context": 1048576,
-        "output": 32768
+        "output": 65536
       },
       "modalities": {
         "input": [

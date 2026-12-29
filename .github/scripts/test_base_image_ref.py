@@ -146,6 +146,7 @@ class ImageResolverTests(unittest.TestCase):
         self.assertIn("needs.audit-gate.result == 'failure'", workflow)
         runtime_ref = "onyxdotapp/craft-runtime@sha256:" + "a" * 64
         container_ref = "onyxdotapp/craft-runtime@sha256:" + "b" * 64
+        container_arm64_ref = "onyxdotapp/craft-runtime@sha256:" + "c" * 64
         for step, images in (
             (
                 "Run base image audit",
@@ -155,6 +156,7 @@ class ImageResolverTests(unittest.TestCase):
                 "Audit sandbox images",
                 [
                     runtime_ref,
+                    container_arm64_ref,
                     container_ref,
                 ],
             ),
@@ -198,6 +200,7 @@ echo '{"version":"2.1.0","runs":[{"results":[{"locations":[{"physicalLocation":{
                             "TEST_RUN": "false",
                             "RUNTIME_DIGEST": runtime_ref.split("@")[1],
                             "CONTAINER_DIGEST": container_ref.split("@")[1],
+                            "CONTAINER_ARM64_DIGEST": container_arm64_ref.split("@")[1],
                             "CONTAINER_IMAGE": container_ref,
                             "DHI_NODE_BUILD_ARGS": "NODE_RUNTIME_IMAGE=web:fixture",
                             "DHI_PYTHON_BUILD_ARGS": "PYTHON_RUNTIME_IMAGE=model:fixture",
@@ -214,13 +217,14 @@ echo '{"version":"2.1.0","runs":[{"results":[{"locations":[{"physicalLocation":{
                         self.assertIn("--strict", call)
                     if step == "Audit sandbox images":
                         self.assertNotIn("--sandbox-npm", calls[0])
-                        self.assertIn("--sandbox-npm", calls[1])
                         self.assertNotIn("--sbom", calls[0])
-                        self.assertIn("--sbom /opt/chrome/browser.cdx.json", calls[1])
-                        self.assertIn(
-                            "--update-policy s3://onyx-internal-tools/audit/updates.json",
-                            calls[1],
-                        )
+                        for call in calls[1:]:
+                            self.assertIn("--sandbox-npm", call)
+                            self.assertIn("--sbom /opt/chrome/browser.cdx.json", call)
+                            self.assertIn(
+                                "--update-policy s3://onyx-internal-tools/audit/updates.json",
+                                call,
+                            )
                         if failure == "empty-report":
                             continue
                         report = json.loads(

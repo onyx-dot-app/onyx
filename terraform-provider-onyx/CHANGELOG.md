@@ -21,8 +21,8 @@ BREAKING CHANGES:
   `enabled` out (so true) can plan an existing custom tool from Available to Required:
   review the plan, and set `enabled = false` to keep a tool Available.
 * resource/onyx_llm_provider: `model_configurations.display_name` is now the name the model
-  shows, and an unset one keeps the name Onyx saved. `custom_display_name` is deprecated and
-  sets the same name; move it to `display_name`.
+  shows, and an unset one keeps the name Onyx saved. `custom_display_name` is removed; move
+  its value to `display_name`.
 * resource/onyx_connector: `refresh_freq` below 60 and `prune_freq` below 300 now fail at
   plan time. Onyx already rejected these values on write.
 

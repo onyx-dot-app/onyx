@@ -613,7 +613,6 @@
         "tests/e2e/admin/connector/ConnectorCatalogPage.ts",
         "tests/e2e/admin/connector/IndexingStatusPage.ts",
         "tests/e2e/admin/connector/web_connector_setup_visual.spec.ts",
-        "tests/e2e/admin/group-manager/page-access.spec.ts",
         "tests/e2e/admin/index-settings/IndexSettingsPage.ts",
         "tests/e2e/admin/index-settings/index_settings.spec.ts",
         "tests/e2e/admin/llm_provider_setup.spec.ts",

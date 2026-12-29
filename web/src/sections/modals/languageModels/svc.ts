@@ -6,6 +6,7 @@ import {
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { toast } from "@opal/layouts";
 import isEqual from "lodash/isEqual";
+import type { ModelConfigurationUpsertRequest } from "@onyx-ai/shared/api";
 import {
   track,
   AnalyticsEvent,
@@ -18,6 +19,7 @@ import {
   ImageModelChange,
   LlmModalsTranslator,
   TestApiKeyResult,
+  modelConfigurationRequest,
 } from "@/sections/modals/languageModels/utils";
 
 /** The staged image model changes, and each fetched image model with a
@@ -109,7 +111,7 @@ export interface ProviderConnectionRequest {
   api_secret?: string;
   api_secret_changed?: boolean;
   api_base: string | undefined;
-  model_configurations: ModelConfiguration[];
+  model_configurations: ModelConfigurationUpsertRequest[];
 }
 
 /**
@@ -276,6 +278,9 @@ export async function submitProvider<T extends BaseLLMFormValues>({
     }),
     custom_config_changed: customConfigChanged,
   };
+  const modelConfigurations = values.model_configurations.map(
+    modelConfigurationRequest
+  );
   const connection: ProviderConnectionRequest = {
     provider: providerName,
     id: existingLlmProvider?.id,
@@ -287,7 +292,7 @@ export async function submitProvider<T extends BaseLLMFormValues>({
       api_secret_changed: apiSecretForRequest !== undefined,
     }),
     api_base: normalizedApiBase,
-    model_configurations: values.model_configurations,
+    model_configurations: modelConfigurations,
   };
 
   // Skip test on updates where api_key is absent (credentials not changing)
@@ -348,6 +353,7 @@ export async function submitProvider<T extends BaseLLMFormValues>({
             {
               provider: providerName,
               ...finalValues,
+              model_configurations: modelConfigurations,
               model: effectiveTestModelName,
               base_model:
                 values.model_configurations.find(
@@ -388,6 +394,7 @@ export async function submitProvider<T extends BaseLLMFormValues>({
             body: JSON.stringify({
               provider: providerName,
               ...finalValues,
+              model_configurations: modelConfigurations,
               id: existingLlmProvider?.id,
               default_changes: defaultChanges ?? {},
               chat_default_candidate: chatDefaultCandidate,

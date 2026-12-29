@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Generator
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 from typing import Any
 from uuid import UUID, uuid4
@@ -483,6 +483,9 @@ def test_patch_task_recomputes_next_run_at_on_schedule_change(
     before = _get_task_row(task_id)
     assert before is not None
     before_next = before.next_run_at
+    assert before_next is not None
+    # Far from the hourly run, which any fixed time equals at one minute a day.
+    new_time = (before_next + timedelta(hours=12)).astimezone(UTC)
 
     patch = _patch_task(
         admin_user,
@@ -492,7 +495,7 @@ def test_patch_task_recomputes_next_run_at_on_schedule_change(
             "editor_payload": {
                 "unit": "days",
                 "every": 1,
-                "time_of_day": "03:17",
+                "time_of_day": f"{new_time:%H:%M}",
             },
         },
     )
