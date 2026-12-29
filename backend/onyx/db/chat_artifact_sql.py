@@ -153,6 +153,19 @@ def version_chat_id() -> ColumnElement[UUID | None]:
 ARTIFACT_CHANGED_AT = func.greatest(ChatArtifact.updated_at, func.clock_timestamp())
 
 
+def artifact_has_available_version() -> ColumnElement[bool]:
+    """The enclosing query's ChatArtifact has a version that opens."""
+    return (
+        select(ChatArtifactVersion.artifact_id)
+        .join(FileRecord, FileRecord.file_id == ChatArtifactVersion.file_id)
+        .where(
+            ChatArtifactVersion.artifact_id == ChatArtifact.id, version_is_available()
+        )
+        .correlate(ChatArtifact)
+        .exists()
+    )
+
+
 def newest_available_version(
     version: int | None = None,
     *,

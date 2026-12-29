@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from onyx.db.chat import append_copied_artifact_version, save_chat_artifact
 from onyx.db.chat_artifact_sql import (
     ARTIFACT_CHANGED_AT,
+    artifact_has_available_version,
     artifact_has_version,
     select_newest_version,
 )
@@ -231,7 +232,7 @@ def attachable_files(
         select(ChatArtifact.id, ChatArtifact.name).where(
             ChatArtifact.id.in_(owned),
             ChatArtifact.folder_id.is_not(None),
-            artifact_has_version(),
+            artifact_has_available_version(),
         )
     )
     return {row.id: row.name for row in rows}
@@ -286,7 +287,7 @@ def attachable_folders(
             ChatArtifact,
             ChatArtifact.ancestor_ids.contains(array([folder.c.id])),
         )
-        .where(artifact_has_version())
+        .where(artifact_has_available_version())
         .subquery("ranked")
     )
     for row in db_session.execute(

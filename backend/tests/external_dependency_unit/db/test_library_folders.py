@@ -45,6 +45,7 @@ from onyx.db.models import (
 from onyx.db.utils import SortOrder
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.file_store.file_store import FILE_SIZE_MISSING_SENTINEL
 from onyx.indexing import chat_artifact_index
 from onyx.server.features.library.models import (
     LibraryCrumb,
@@ -732,15 +733,29 @@ def test_set_searchable_on_gone_or_unplaced_items_is_not_found(
 def test_attachments_leave_out_a_file_with_no_available_version(
     db_session: Session, owner: User, root: LibraryFolder
 ) -> None:
-    """An interrupted delete leaves a file with no version, which nobody can
-    open."""
+    """An interrupted delete leaves a file with no version, and a file can lose
+    its stored object. Nobody can open either."""
     opens = _file(db_session, root, "opens.md")
     empty = _file(db_session, root, "empty.md")
+    lost = _file(db_session, root, "lost.md")
+    db_session.execute(
+        update(FileRecord)
+        .where(
+            FileRecord.file_id.in_(
+                select(ChatArtifactVersion.file_id).where(
+                    ChatArtifactVersion.artifact_id == lost
+                )
+            )
+        )
+        .values(file_size=FILE_SIZE_MISSING_SENTINEL)
+    )
     db_session.execute(
         delete(ChatArtifactVersion).where(ChatArtifactVersion.artifact_id == empty)
     )
     db_session.flush()
-    assert attachable_files(db_session, owner, [opens, empty]) == {opens: "opens.md"}
+    assert attachable_files(db_session, owner, [opens, empty, lost]) == {
+        opens: "opens.md"
+    }
     folder = attachable_folders(db_session, owner, [root.id], 1)[root.id]
     assert (folder.files, folder.more) == ([(opens, "opens.md")], 0)
 
