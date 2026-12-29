@@ -20,10 +20,10 @@ import {
 const placement = { turn_index: 2, tab_index: 0 };
 // The panel gives focus once per turn, so each test has its own message
 let NODE_ID = 7;
-let DRAFT_ID = `chat-1:${NODE_ID}:2:0:`;
+let DRAFT_ID = `chat-1:${NODE_ID}:2-0`;
 beforeEach(() => {
   NODE_ID += 10;
-  DRAFT_ID = `chat-1:${NODE_ID}:2:0:`;
+  DRAFT_ID = `chat-1:${NODE_ID}:2-0`;
 });
 
 const SAVED: PublishedFile = {
@@ -230,7 +230,7 @@ test("a message that mounts after its write ended settles the draft tab an earli
 test("an older message with a call at the same place leaves the draft of a newer message", () => {
   const value = panel();
   renderCard(value, STREAMED, false, NODE_ID + 1);
-  const liveId = `chat-1:${NODE_ID + 1}:2:0:`;
+  const liveId = `chat-1:${NODE_ID + 1}:2-0`;
   expect(getDocumentDraft(liveId)?.text).toBe("# Duck\n\nA duck.");
 
   renderCard(value, [...STREAMED, ...SAVED_PACKETS], true);
@@ -364,4 +364,52 @@ test("a message keeps its draft node when a saved page gives it its database ID"
   expect(documentDraftNodeId(-5, 9001)).toBe(-5);
   expect(documentDraftNodeId(9001, 9001)).toBe(-5);
   expect(documentDraftNodeId(9002, 9002)).toBe(9002);
+});
+
+test("two document writes of one program each keep their own draft", () => {
+  const value = panel();
+  const nested = (subTurnIndex: number, packets: PublishFilesToolPacket[]) => ({
+    subTurnIndex,
+    packets,
+    complete: false,
+  });
+  const program = (first: PublishFilesToolPacket[]) => (
+    <PublishedFilesPanelContext.Provider value={value}>
+      <DocumentDraftMessageContext.Provider value={NODE_ID}>
+        <TurnFilesInPanel
+          groups={[
+            {
+              ...groupOf([]),
+              nestedCalls: [
+                nested(0, first),
+                nested(1, [delta({ name: "goose.md", content: "# Goose" })]),
+              ],
+            },
+          ]}
+          saved={false}
+        />
+      </DocumentDraftMessageContext.Provider>
+    </PublishedFilesPanelContext.Provider>
+  );
+  const duck = [delta({ name: "duck.md", content: "# Duck" })];
+  const { rerender } = render(program(duck));
+  expect(getDocumentDraft(`${DRAFT_ID}-0`)?.text).toBe("# Duck");
+  expect(getDocumentDraft(`${DRAFT_ID}-1`)?.text).toBe("# Goose");
+
+  rerender(
+    program([
+      ...duck,
+      {
+        placement,
+        obj: {
+          type: PacketType.PUBLISH_FILES_END,
+          files: [SAVED],
+          error: null,
+        },
+      },
+    ])
+  );
+  expect(value.settleDraft).toHaveBeenCalledTimes(1);
+  expect(value.settleDraft).toHaveBeenCalledWith(`${DRAFT_ID}-0`, SAVED);
+  expect(getDocumentDraft(`${DRAFT_ID}-1`)?.text).toBe("# Goose");
 });

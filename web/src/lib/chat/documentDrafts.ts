@@ -161,19 +161,18 @@ const focusedTurns = new Set<string>();
  * panel does not jump, and a panel that the user closed stays closed. A
  * saved chat opens nothing. The message keeps one of these per call
  * (TurnFilesInPanel), whether or not the timeline shows the call's card.
+ * `callKey` names the call in its message; the packets of a nested call do
+ * not, as they are placed at their program's level.
  */
 export function useDocumentDraftInPanel(
   panel: PublishedFilesPanel | null,
-  packets: PublishFilesToolPacket[],
+  callKey: string,
   { written, end }: PublishCall,
   ended: boolean,
   saved: boolean
 ) {
   const messageNodeId = useContext(DocumentDraftMessageContext);
-  const firstPlacement = packets[0]?.placement;
-  const draftId = `${panel?.chatId ?? ""}:${messageNodeId ?? ""}:${
-    firstPlacement?.turn_index ?? 0
-  }:${firstPlacement?.tab_index ?? 0}:${firstPlacement?.sub_turn_index ?? ""}`;
+  const draftId = `${panel?.chatId ?? ""}:${messageNodeId ?? ""}:${callKey}`;
   // null: this card has not shown the draft, though an earlier mount can have.
   const draftShown = useRef<boolean | null>(null);
   const turn = `${panel?.chatId ?? ""}:${messageNodeId ?? ""}`;

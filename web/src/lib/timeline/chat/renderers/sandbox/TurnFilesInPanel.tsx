@@ -40,10 +40,12 @@ function publishCalls(groups: GroupedPacket[]): PublishCallPackets[] {
 const NO_OP = () => {};
 
 function PublishCallInPanel({
+  callKey,
   packets,
   ended,
   saved,
 }: {
+  callKey: string;
   packets: PublishFilesToolPacket[];
   ended: boolean;
   saved: boolean;
@@ -51,7 +53,7 @@ function PublishCallInPanel({
   const panel = useContext(PublishedFilesPanelContext);
   const call = useMemo(() => readPublishCall(packets), [packets]);
   const { isComplete } = useSandboxCallStatus(packets, call.end, ended, NO_OP);
-  useDocumentDraftInPanel(panel, packets, call, isComplete, saved);
+  useDocumentDraftInPanel(panel, callKey, call, isComplete, saved);
   return null;
 }
 
@@ -76,6 +78,7 @@ export function TurnFilesInPanel({
   return calls.map((call) => (
     <PublishCallInPanel
       key={call.key}
+      callKey={call.key}
       packets={call.packets}
       ended={saved}
       saved={settled}
