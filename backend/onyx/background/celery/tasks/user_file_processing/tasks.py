@@ -289,6 +289,7 @@ def check_user_file_processing(self: Task, *, tenant_id: str) -> None:
 def _process_user_file_without_vector_db(
     user_file_id: str | UUID,
     documents: list[Document],
+    pickup: int | None = None,
 ) -> None:
     """Process a user file when the vector DB is disabled.
 
@@ -331,6 +332,8 @@ def _process_user_file_without_vector_db(
         uf = get_user_file_by_pk(db_session, user_file_uuid)
         if uf is None:
             return
+        if pickup is not None and uf.processing_attempts != pickup:
+            raise UserFilePickupSupersededSkip("a later pickup of the file started")
         if uf.status != UserFileStatus.DELETING:
             uf.status = UserFileStatus.COMPLETED
         uf.token_count = token_count
@@ -673,8 +676,7 @@ def _process_user_file(user_file_id: str, tenant_id: str) -> None:
             pickup = consume_user_file_processing_attempt(db_session, uf)
             if pickup is None:
                 task_logger.error(
-                    f"process_user_file_impl - No pickup left id={user_file_id} "
-                    f"status={uf.status} pickups={uf.processing_attempts}"
+                    f"process_user_file_impl - No pickup for id={user_file_id}"
                 )
                 return
 
@@ -694,6 +696,7 @@ def _process_user_file(user_file_id: str, tenant_id: str) -> None:
                     _process_user_file_without_vector_db(
                         user_file_id=user_file_id,
                         documents=documents,
+                        pickup=pickup,
                     )
                 else:
                     _process_user_file_with_indexing(

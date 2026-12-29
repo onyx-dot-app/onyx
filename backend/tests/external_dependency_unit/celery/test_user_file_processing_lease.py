@@ -120,11 +120,14 @@ def _process(user_file_id: UUID) -> None:
 
 
 def _freeze(
-    index: OpenSearchDocumentIndex, user_file_id: UUID, while_frozen: Callable[[], None]
+    index: OpenSearchDocumentIndex,
+    user_file_id: UUID,
+    while_frozen: Callable[[], None],
+    errors: list[BaseException],
 ) -> None:
     """The worker that calls this is frozen: its leases end, and `while_frozen` runs
-    as other processes would run it."""
-    errors: list[BaseException] = []
+    as other processes would run it. The caller runs inside the code under test,
+    which can swallow an assertion, so `errors` is for a check after it."""
 
     def other_processes() -> None:
         try:
@@ -142,9 +145,9 @@ def _freeze(
     thread = threading.Thread(target=context.run, args=(other_processes,))
     thread.start()
     thread.join(timeout=60)
-    assert not thread.is_alive()
+    if thread.is_alive():
+        errors.append(TimeoutError("the other processes did not end"))
     index._client.refresh_index()
-    assert errors == []
 
 
 def _process_frozen_during_write(
@@ -155,18 +158,21 @@ def _process_frozen_during_write(
     write = client.bulk_index_documents
     worker = threading.get_ident()
     requests = 0
+    errors: list[BaseException] = []
 
     def write_or_freeze(*args: Any, **kwargs: Any) -> None:
         nonlocal requests
         if threading.get_ident() == worker:
             requests += 1
             if requests == 2:
-                _freeze(index, user_file_id, while_frozen)
+                _freeze(index, user_file_id, while_frozen, errors)
         write(*args, **kwargs)
 
     with patch.object(client, "bulk_index_documents", write_or_freeze):
         _process(user_file_id)
-    assert requests > 2
+    assert errors == []
+    # The request that was on its way lands. The check stops the next one.
+    assert requests == 2
 
 
 def _chunks(
@@ -292,12 +298,13 @@ def test_a_worker_that_wakes_at_its_delete_leaves_every_chunk(
     start_write = index.index
     worker = threading.get_ident()
     froze = False
+    errors: list[BaseException] = []
 
     def freeze_once() -> None:
         nonlocal froze
         if threading.get_ident() == worker and not froze:
             froze = True
-            _freeze(index, file_id, lambda: _process(file_id))
+            _freeze(index, file_id, lambda: _process(file_id), errors)
 
     def start_write_or_freeze(*args: Any, **kwargs: Any) -> Any:
         if frozen == "before the delete":
@@ -324,10 +331,77 @@ def test_a_worker_that_wakes_at_its_delete_leaves_every_chunk(
         _process(file_id)
 
     assert froze
+    assert errors == []
     db_session.refresh(user_file)
     assert user_file.status == UserFileStatus.COMPLETED
     chunks = _chunks(index, file_id)
     assert user_file.chunk_count == len(chunks) > 0
+
+
+def test_a_worker_that_wakes_between_two_groups_writes_no_more(
+    db_session: Session, index: OpenSearchDocumentIndex, user_file: UserFile
+) -> None:
+    """The second group of a long file has nothing to delete, and its write would
+    replace the chunks of the successor. Killed then, the worker repairs nothing."""
+    file_id = user_file.id
+    client = index._client
+    write = client.bulk_index_documents
+    worker = threading.get_ident()
+    requests = 0
+    project_ids: list[int] = []
+    errors: list[BaseException] = []
+
+    def successor() -> None:
+        _process(file_id)
+        project_ids.append(_link_new_project(file_id))
+        _sync(file_id)
+
+    def write_then_freeze(*args: Any, **kwargs: Any) -> None:
+        nonlocal requests
+        write(*args, **kwargs)
+        if threading.get_ident() == worker:
+            requests += 1
+            if requests == 1:
+                _freeze(index, file_id, successor, errors)
+
+    with patch.object(client, "bulk_index_documents", write_then_freeze):
+        _process(file_id)
+
+    assert errors == []
+    assert requests == 1
+    db_session.refresh(user_file)
+    assert user_file.status == UserFileStatus.COMPLETED
+    chunks = _chunks(index, file_id)
+    assert user_file.chunk_count == len(chunks) > 2 * _CHUNKS_PER_REQUEST
+    assert {projects for _, projects in chunks.values()} == {tuple(project_ids)}
+
+
+def test_a_worker_without_an_index_leaves_the_file_of_a_later_pickup(
+    db_session: Session, user_file: UserFile
+) -> None:
+    """Incognito files and deployments without a vector database."""
+    file_id = user_file.id
+    user_file.incognito = True
+    db_session.commit()
+
+    def load(*_: Any) -> tuple[list[Document], list[str]]:
+        # Frozen here. The later pickup still works on the file.
+        with get_session_with_current_tenant() as session:
+            row = session.get(UserFile, file_id)
+            assert row is not None
+            row.processing_attempts = 2
+            session.commit()
+        return [], []
+
+    with (
+        patch.object(user_file_tasks, "_load_user_file_documents", load),
+        patch.object(user_file_tasks, "store_user_file_plaintext"),
+    ):
+        _process(file_id)
+
+    db_session.refresh(user_file)
+    assert user_file.status == UserFileStatus.PROCESSING
+    assert user_file.processing_attempts == 2
 
 
 def test_project_change_during_the_freeze_reaches_every_chunk(
@@ -342,12 +416,12 @@ def test_project_change_during_the_freeze_reaches_every_chunk(
         _sync(file_id)
 
     _process_frozen_during_write(index, file_id, successor)
-    # The thawed worker put its older metadata on the chunks it wrote last.
+    # The request that was on its way did not replace the chunks of the successor.
     assert {projects for _, projects in _chunks(index, file_id).values()} == {
-        (),
-        tuple(project_ids),
+        tuple(project_ids)
     }
 
+    # It can land before the successor writes the same chunks, so a sync follows.
     db_session.refresh(user_file)
     assert user_file.needs_project_sync
     _sync(file_id)

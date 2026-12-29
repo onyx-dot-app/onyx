@@ -522,7 +522,7 @@ class OpenSearchDocumentIndex(DocumentIndex):
 
         Raises:
             CacheLockLostError: The caller lost the write lock of a document.
-                Its chunks are not deleted.
+                The group is neither deleted nor written.
             Exception: Failed to index some or all of the chunks for the
                 specified documents.
 
@@ -561,8 +561,10 @@ class OpenSearchDocumentIndex(DocumentIndex):
                     if chunk.source_document.id not in deleted_doc_ids
                 )
             )
+            # For each group: a later group of a long document deletes nothing, and
+            # would still overwrite the chunks of a writer that took over.
+            confirm_document_write_locks()
             if docs_to_delete:
-                confirm_document_write_locks()
                 num_chunks_deleted = self._client.delete_by_query(
                     DocumentQuery.delete_from_document_ids_query(
                         document_ids=docs_to_delete,
@@ -608,6 +610,8 @@ class OpenSearchDocumentIndex(DocumentIndex):
                     "Failed to bulk index documents: %s. Refreshing index and trying again.",
                     e,
                 )
+                # The chunks can also exist because another writer took over.
+                confirm_document_write_locks()
                 self._client.refresh_index()
                 self._client.bulk_index_documents(
                     documents=chunk_batch,
