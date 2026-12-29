@@ -9,52 +9,6 @@ import {
   type ChatFilePreviewOptions,
 } from "@/lib/filePreview/loadChatFilePreview";
 
-interface PrefetchedPreview {
-  displayName: string;
-  load: Promise<ChatFilePreviewData>;
-  download: AbortController;
-}
-
-// Few: a live page keeps only the newest version it was told of.
-const MAX_PREFETCHED = 2;
-const prefetched = new Map<string, PrefetchedPreview>();
-
-/**
- * Starts the load of a chat file before its preview mounts. The next
- * `useChatFilePreview` for the file takes the load, so the bytes download
- * once. The preview's SWR cache is scoped (`FilePreviewScope`), so a write
- * from outside it does not reach the preview.
- */
-export function prefetchChatFilePreview(
-  fileId: string,
-  displayName: string
-): void {
-  if (prefetched.get(fileId)?.displayName === displayName) return;
-  const download = new AbortController();
-  const load = loadChatFilePreview(fileId, displayName, download.signal);
-  // A failed prefetch is dropped; the preview then loads again.
-  load.catch(() => {
-    if (prefetched.get(fileId)?.load === load) prefetched.delete(fileId);
-  });
-  prefetched.delete(fileId);
-  prefetched.set(fileId, { displayName, load, download });
-  for (const [oldId, old] of prefetched) {
-    if (prefetched.size <= MAX_PREFETCHED) break;
-    prefetched.delete(oldId);
-    old.download.abort();
-  }
-}
-
-function takePrefetched(
-  fileId: string,
-  displayName: string
-): PrefetchedPreview | null {
-  const entry = prefetched.get(fileId);
-  if (!entry || entry.displayName !== displayName) return null;
-  prefetched.delete(fileId);
-  return entry;
-}
-
 export interface ChatFilePreviewState {
   data: ChatFilePreviewData | undefined;
   error: Error | undefined;
@@ -121,20 +75,13 @@ export function useChatFilePreview(
   }, []);
   const { data, error, isLoading, mutate } = useSWR<ChatFilePreviewData, Error>(
     SWR_KEYS.chatFilePreview(fileId, variant),
-    () => {
-      const started =
-        variant === undefined ? takePrefetched(fileId, displayName) : null;
-      if (started) {
-        startDownload(started.download);
-        return started.load;
-      }
-      return loadChatFilePreview(
+    () =>
+      loadChatFilePreview(
         fileId,
         displayName,
         startDownload(new AbortController()),
         options
-      );
-    },
+      ),
     {
       revalidateOnFocus: false,
       revalidateOnReconnect: false,
