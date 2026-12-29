@@ -2,6 +2,7 @@
 and what it tells the shared limiter."""
 
 import io
+import json
 from collections.abc import Iterator
 from typing import Any
 from unittest.mock import MagicMock
@@ -399,6 +400,38 @@ def test_an_sdk_client_takes_the_cost_of_each_request_and_reports_a_refusal(
 
     assert limiter.costs == [1, 1]
     assert (limiter.refusals, limiter.pauses) == (1, [4.0])
+
+
+def test_the_cost_comes_from_the_url_that_a_query_hook_sets(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The SDK gives the next page of the site list no URL until a hook of
+    the query sets it."""
+    limiter = _RecordingLimiter()
+    next_url = f"{GRAPH}/drives/d1/items/i1/children?$skiptoken=2"
+    first_page = _response(200, {"Content-Type": "application/json"})
+    first_page._content = json.dumps(
+        {"value": [], "@odata.nextLink": next_url}
+    ).encode()
+    answers = iter([first_page, _response(200)])
+    urls: list[str] = []
+
+    def _get(**kwargs: Any) -> requests.Response:
+        urls.append(kwargs["url"])
+        return next(answers)
+
+    monkeypatch.setattr("office365.runtime.client_request.requests.get", _get)
+    client = prepare_sdk_client(
+        GraphClient(lambda: {"token_type": "Bearer", "access_token": "token"}),
+        lambda: MicrosoftRequestPacer(limiter),
+    )
+
+    sites = sleep_and_retry(client.sites.get_all_sites(), "list_site_urls")
+    assert sites.has_next
+    sleep_and_retry(sites._get_next(), "list_site_urls")
+
+    assert urls == [f"{GRAPH}/sites/getAllSites", next_url]
+    assert limiter.costs == [1, RU_COSTS[MicrosoftCall.CHILDREN_PAGE]]
 
 
 def test_every_request_of_a_rest_context_costs_a_rest_call(
