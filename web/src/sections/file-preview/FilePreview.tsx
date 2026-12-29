@@ -24,6 +24,7 @@ import { CodeFilePreview } from "@/sections/file-preview/CodeFilePreview";
 import { MarkdownFilePreview } from "@/sections/file-preview/MarkdownFilePreview";
 import { SpreadsheetPreview } from "@/sections/file-preview/SpreadsheetPreview";
 import { ImagePreview } from "@/sections/file-preview/ImagePreview";
+import { WidgetCard } from "@/sections/chat/WidgetCard";
 
 // An HTML preview is a static page: its inline styles and its data or blob
 // images, fonts and media. No script runs and nothing loads from the network,
@@ -59,6 +60,8 @@ export function FilePreviewScope({ children }: { children: ReactNode }) {
 interface FilePreviewBodyProps {
   preview: ChatFilePreviewState;
   fileName: string;
+  // A hosted page: an HTML file runs its scripts, in a chat visual's frame
+  runHtml?: boolean;
 }
 
 /**
@@ -72,6 +75,7 @@ interface FilePreviewBodyProps {
 export const FilePreviewBody = memo(function FilePreviewBody({
   preview,
   fileName,
+  runHtml = false,
 }: FilePreviewBodyProps) {
   const t = useTranslations("chat.filePreview");
   const { data, error, isLoading, retry } = preview;
@@ -167,9 +171,16 @@ export const FilePreviewBody = memo(function FilePreviewBody({
             />
           );
         } else if (data.render === "html" && !showSource) {
-          // An empty sandbox: an opaque origin, no scripts, no forms, popups
-          // or navigation of the chat page
-          content = (
+          content = runHtml ? (
+            <WidgetCard
+              page
+              title={data.name}
+              code={data.text}
+              state="complete"
+            />
+          ) : (
+            // An empty sandbox: an opaque origin, no scripts, no forms,
+            // popups or navigation of the chat page
             <iframe
               title={data.name}
               srcDoc={HTML_PREVIEW_PROLOGUE + data.text}

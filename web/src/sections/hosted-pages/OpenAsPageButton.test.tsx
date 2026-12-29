@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen } from "@tests/setup/test-utils";
+import { mockFetch } from "@tests/setup/integrationTestUtils";
 import { toast } from "@opal/layouts";
+import { useIsHostedPage } from "@/lib/hostedPages/hooks";
 import { OpenAsPageButton } from "@/sections/hosted-pages/OpenAsPageButton";
 
 const ARTIFACT_ID = "5b1d2c3e-0000-4000-8000-000000000000";
@@ -66,4 +68,33 @@ describe("OpenAsPageButton", () => {
     expect(toastError).toHaveBeenCalledWith(detail);
     expect(screen.getByRole("button", { name: "Open as page" })).toBeEnabled();
   });
+});
+
+function HostedProbe() {
+  return (
+    <span data-testid="hosted">{String(useIsHostedPage(ARTIFACT_ID))}</span>
+  );
+}
+
+test("hosting a file marks it hosted for the panel, with no second read", async () => {
+  jest.spyOn(window, "open").mockReturnValue(null);
+  const fetchMock = mockFetch({
+    [`/api/chat/artifacts/${ARTIFACT_ID}/page`]: { hosted: false },
+    [`PUT /api/chat/artifacts/${ARTIFACT_ID}/page`]: null,
+  });
+  render(
+    <>
+      <OpenAsPageButton artifactId={ARTIFACT_ID} />
+      <HostedProbe />
+    </>
+  );
+  await act(async () => {});
+  expect(screen.getByTestId("hosted")).toHaveTextContent("false");
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Open as page" }));
+  });
+  expect(screen.getByTestId("hosted")).toHaveTextContent("true");
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  jest.restoreAllMocks();
 });

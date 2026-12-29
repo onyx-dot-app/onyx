@@ -275,6 +275,7 @@ from onyx.server.query_and_chat.models import (
     ChatSubagent,
     ChatSubagentHistory,
     CurrentStreamInfo,
+    HostedPageState,
     HostedPageView,
     MessageOrigin,
     PendingChatMessageRequest,
@@ -1541,6 +1542,16 @@ def stop_hosting_chat_artifact(
     _own_artifact_for_page(artifact_id, user, db_session)
     stop_hosting_chat_artifact__no_commit(db_session, artifact_id)
     db_session.commit()
+
+
+@router.get("/artifacts/{artifact_id}/page")
+def get_hosted_page_state(
+    artifact_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> HostedPageState:
+    _own_artifact_for_page(artifact_id, user, db_session)
+    return HostedPageState(hosted=is_hosted_page(db_session, artifact_id))
 
 
 @router.get("/pages/{artifact_id}")

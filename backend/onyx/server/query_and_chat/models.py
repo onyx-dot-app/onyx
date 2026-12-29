@@ -695,6 +695,13 @@ class ChatArtifactFile(PublishedFileView):
     access: ChatArtifactAccess
 
 
+class HostedPageState(BaseModel):
+    """Whether the user's own chat artifact is a hosted page
+    (GET /chat/artifacts/{artifact_id}/page)."""
+
+    hosted: bool
+
+
 class HostedPageView(BaseModel):
     """The newest version of a hosted page (GET /chat/pages/{artifact_id})."""
 

@@ -1092,6 +1092,15 @@ a Reload page button in its place, which starts a new document from the HTML
 already loaded, with no new fetch. The bar above the frame (the way home, the
 page's name and version, Open chat, and a menu with Copy link and Stop
 hosting) sits outside the frame, where the page cannot change it.
+Under the same conditions, a tab of the open chat's panel that shows the
+newest version of an HTML file of the chat reads whether the artifact is
+hosted (`lib/hostedPages/hooks.ts:useIsHostedPage`, outside the preview's own
+SWR cache, so a write of that state reaches it). When it is,
+`sections/file-preview/FilePreview.tsx:FilePreviewBody` runs the HTML in
+`WidgetCard` with `page` in place of the static frame. An older version stays
+static. `useSetChatArtifactHosted` writes the state after it hosts or stops a
+page, and a refused read (the setting off, a deleted chat) reads as not
+hosted.
 The right panel (`sections/chat/ChatRightPanel.tsx`)
 is built from the output-panel parts (`sections/output-panel/` and
 `lib/outputPanel/`): the presentational parts,

@@ -52,6 +52,7 @@ from onyx.server.query_and_chat import chat_backend
 from onyx.server.query_and_chat.chat_backend import (
     get_chat_artifact,
     get_hosted_page,
+    get_hosted_page_state,
     host_chat_artifact_as_page,
     stop_hosting_chat_artifact,
 )
@@ -782,15 +783,26 @@ def test_only_the_owner_hosts_an_html_artifact_as_a_page(
         except OnyxError as error:
             return error.error_code
 
+    def is_hosted(user: User) -> bool | OnyxErrorCode:
+        try:
+            state = get_hosted_page_state(page_id, user=user, db_session=db_session)
+        except OnyxError as error:
+            return error.error_code
+        return state.hosted
+
     monkeypatch.setattr(chat_backend, "load_hosted_pages_enabled", lambda: False)
     assert host(page_id, owner) is OnyxErrorCode.FEATURE_DISABLED
+    assert is_hosted(owner) is OnyxErrorCode.FEATURE_DISABLED
     monkeypatch.setattr(chat_backend, "load_hosted_pages_enabled", lambda: True)
 
     assert page(owner) is OnyxErrorCode.NOT_FOUND
+    assert is_hosted(owner) is False
     assert host(note_id, owner) is OnyxErrorCode.INVALID_INPUT
     assert host(page_id, other) is OnyxErrorCode.NOT_FOUND
     assert host(page_id, owner) is None
     assert host(page_id, owner) is None
+    assert is_hosted(owner) is True
+    assert is_hosted(other) is OnyxErrorCode.NOT_FOUND
 
     response = Response()
     hosted = get_hosted_page(page_id, response, user=owner)
@@ -815,6 +827,7 @@ def test_only_the_owner_hosts_an_html_artifact_as_a_page(
 
     stop_hosting_chat_artifact(page_id, user=owner, db_session=db_session)
     assert page(owner) is OnyxErrorCode.NOT_FOUND
+    assert is_hosted(owner) is False
 
 
 def test_concurrent_replaces_take_turns_and_a_stale_one_keeps_nothing(

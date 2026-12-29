@@ -29,7 +29,7 @@ Select the **Files** tab to browse all files from the chat. The Output Panel ren
 | **Word, PowerPoint, PDF** | Page-by-page preview. Shows a download button if a preview cannot be generated. |
 | **Spreadsheets (CSV, XLSX)** | Interactive table view. |
 | **Images and SVG** | Rendered picture preview. |
-| **HTML** | Static isolated preview with no scripts, external network requests, or Onyx session access. To run its scripts, [open the file as a page](#open-an-html-artifact-as-a-page) or download it. |
+| **HTML** | Static isolated preview with no scripts, external network requests, or Onyx session access. To run its scripts, [open the file as a page](#open-an-html-artifact-as-a-page) or download it. A file that is a hosted page runs in the panel too. |
 | **Code and Markdown** | Formatted text with line numbers. |
 
 Use the panel toolbar to work with files:
@@ -57,6 +57,7 @@ A hosted page works as follows:
 
 - The link shows the newest version of the file. Reload the page to see a version that Onyx saved after you opened it.
 - The bar above the page shows its name and version. **Open chat** goes to the chat that created the file, where you ask Onyx for changes. **Page options** has **Copy link**.
+- In the chat that created the file, the Output Panel also runs the newest version of a hosted page. An older version stays a static preview. So does the file in another chat or in a shared chat.
 - Only you can open the page. Another user who opens the link sees **This page is not available**.
 - The page runs in a sandboxed frame. It cannot read your Onyx session or cookies, and it cannot use browser storage. Its content security policy blocks requests to other sites.
 - A page that loads Chart.js or D3 from cdnjs, jsDelivr, or unpkg gets the copy that Onyx bundles, whatever version the page names. Other external files do not load.

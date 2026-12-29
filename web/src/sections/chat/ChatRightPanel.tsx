@@ -194,6 +194,8 @@ export const ChatRightPanel = memo(function ChatRightPanel({
         preview: Pick<PublishedFile, "file_id" | "name" | "title">;
         file?: PublishedFile;
         pinned: boolean;
+        // The tab shows its artifact's newest version
+        showsNewest: boolean;
       }[] => {
         if (typeof tab === "string") return [];
         const id = contentTabId(tab);
@@ -210,6 +212,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                 title: null,
               },
               pinned: false,
+              showsNewest: false,
             },
           ];
         }
@@ -249,12 +252,22 @@ export const ChatRightPanel = memo(function ChatRightPanel({
             preview: file,
             file,
             pinned,
+            showsNewest: newest.file_id === file.file_id,
           },
         ];
       }
     );
   }, [state.tabs, files, t]);
   const contentById = new Map(contentTabs.map((tab) => [tab.id, tab]));
+  // The artifact that `file` can be a hosted page of. A link can open a file
+  // of another user's chat here, which the user cannot host.
+  const hostableArtifactId = (file: PublishedFile | undefined) =>
+    canHostPages &&
+    file?.artifact_id &&
+    belongsToChat(file, sessionId) &&
+    canBeHostedPage(file.name)
+      ? file.artifact_id
+      : null;
 
   const showFilesList = useCallback(
     () => dispatch({ type: "showTab", tabId: RIGHT_PANEL_FILES_TAB }),
@@ -345,6 +358,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
         : RIGHT_PANEL_FILES_TAB;
   const shownContent = contentById.get(shown);
   const shownFile = shownContent?.file;
+  const shownPageArtifactId = hostableArtifactId(shownFile);
   const shownPinned = shownContent?.pinned ?? false;
   const shownPreviewId = shownContent?.preview.file_id;
   // The strip follows the panel's tab order. The open browser shows a tab
@@ -741,13 +755,9 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                         }
                   }
                 >
-                  {canHostPages &&
-                    shownFile?.artifact_id &&
-                    // A link can open a file of another user's chat here.
-                    belongsToChat(shownFile, sessionId) &&
-                    canBeHostedPage(shownFile.name) && (
-                      <OpenAsPageButton artifactId={shownFile.artifact_id} />
-                    )}
+                  {shownPageArtifactId && (
+                    <OpenAsPageButton artifactId={shownPageArtifactId} />
+                  )}
                   {shownContent && <div ref={setActionsSlot} />}
                 </PanelUrlBar>
               )
@@ -813,7 +823,15 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                         <PreviewActionsSlotContext.Provider
                           value={visible ? actionsSlot : null}
                         >
-                          <PublishedFilePreview file={tab.preview} />
+                          <PublishedFilePreview
+                            file={tab.preview}
+                            // Only the newest version is the hosted page
+                            pageArtifactId={
+                              tab.showsNewest
+                                ? hostableArtifactId(tab.file)
+                                : null
+                            }
+                          />
                         </PreviewActionsSlotContext.Provider>
                       ),
                     };

@@ -216,7 +216,9 @@ from the artifact. The file's name must end in `html` or `htm`, and its newest
 version must be at most `HOSTED_PAGE_MAX_BYTES` bytes. The `GET` checks the
 size again. `GET /chat/pages/{artifact_id}`
 (`get_hosted_page`) gives the newest version's HTML to the owner with
-`Cache-Control: private, no-store`. All three answer `FEATURE_DISABLED` while
+`Cache-Control: private, no-store`, and `GET /chat/artifacts/{artifact_id}/page`
+(`get_hosted_page_state`) tells the owner whether the artifact is hosted. All
+four answer `FEATURE_DISABLED` while
 the admin setting `hosted_pages_enabled` is off, which is the default
 (`server/settings/store.py:load_hosted_pages_enabled` fails closed), and 404
 for an artifact of another user. [[chat-frontend]] has the page's view and

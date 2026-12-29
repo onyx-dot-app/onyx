@@ -1473,6 +1473,45 @@ describe("an HTML file's tab", () => {
     expect(openAsPage()).toBeNull();
   });
 
+  test("runs the newest version of a hosted page in its tab, and shows an older version static", async () => {
+    mockHostedPages = true;
+    mockFetch({
+      [SWR_KEYS.incognitoAvailability]: { available: false },
+      [SWR_KEYS.hostedPageState("artifact-dashboard")]: { hosted: true },
+    });
+    jest
+      .mocked(fetchChatFile)
+      .mockImplementation(() =>
+        Promise.resolve(
+          fileResponse("<h1>Sales</h1>", "text/html", "dashboard.html")
+        )
+      );
+    const newer = { ...DASHBOARD, file_id: "file-dashboard-v2", version: 2 };
+    await renderChat([[DASHBOARD], [newer]]);
+    const cards = screen.getAllByRole("button", {
+      name: "Preview dashboard.html",
+    });
+    const frame = async () =>
+      within(await preview("Dashboard")).findByTitle("dashboard.html");
+
+    await act(async () => {
+      cards[1]!.click();
+    });
+    await waitFor(async () =>
+      expect(await frame()).toHaveAttribute("sandbox", "allow-scripts")
+    );
+
+    await act(async () => {
+      cards[0]!.click();
+    });
+    expect(
+      await screen.findByRole("tab", { name: "Dashboard (v1 of 2)" })
+    ).toBeVisible();
+    await waitFor(async () =>
+      expect(await frame()).toHaveAttribute("sandbox", "")
+    );
+  });
+
   test("offers nothing for a file of another chat, which a link can open", async () => {
     mockHostedPages = true;
     await renderChat([[REPORT]]);

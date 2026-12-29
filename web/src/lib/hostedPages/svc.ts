@@ -1,4 +1,5 @@
 import { fetchErrorFrom } from "@/lib/fetcher";
+import { SWR_KEYS } from "@/lib/swr-keys";
 
 /** `artifactId` is a UUID, so the path needs no encoding. */
 export function hostedPagePath<Id extends string>(
@@ -19,10 +20,9 @@ export async function setChatArtifactHosted(
   artifactId: string,
   hosted: boolean
 ): Promise<void> {
-  const response = await fetch(
-    `/api/chat/artifacts/${encodeURIComponent(artifactId)}/page`,
-    { method: hosted ? "PUT" : "DELETE" }
-  );
+  const response = await fetch(SWR_KEYS.hostedPageState(artifactId), {
+    method: hosted ? "PUT" : "DELETE",
+  });
   if (!response.ok)
     throw await fetchErrorFrom(
       response,
