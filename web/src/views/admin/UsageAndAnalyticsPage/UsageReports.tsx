@@ -180,8 +180,8 @@ function ReportRow({ report, justArrived }: ReportRowProps) {
           time: humanReadableFormatWithTime(report.time_created, locale),
         })}
         centerChildren={
-          // The dot of an unread notification: this report arrived while the
-          // admin looked at the list.
+          // The dot of an unread notification: the report that this admin
+          // requested in this visit arrived.
           justArrived ? (
             <Section alignItems="end">
               <SvgNotificationBubble size={6} />
