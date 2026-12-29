@@ -7,7 +7,7 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 from bs4 import BeautifulSoup
-from playwright.sync_api import BrowserContext, Playwright, TimeoutError
+from playwright.sync_api import BrowserContext, Page, Playwright, TimeoutError
 from playwright.sync_api import Error as PlaywrightError
 from pydantic import TypeAdapter
 from typing_extensions import override
@@ -153,6 +153,30 @@ JAVASCRIPT_DISABLED_MESSAGE = "You have JavaScript disabled in your browser"
 # Grace period after page navigation to allow bot-detection challenges
 # and SPA content rendering to complete
 PAGE_RENDER_TIMEOUT_MS = 5000
+STABLE_CONTENT_INTERVAL_MS = 250
+
+_CONTENT_FINGERPRINT_JS = """() => {
+    const text = document.body?.textContent ?? "";
+    let hash = document.links.length;
+    for (let i = 0; i < text.length; i++) hash = (hash * 31 + text.charCodeAt(i)) | 0;
+    return hash;
+}"""
+
+
+def _wait_for_stable_content(page: Page) -> None:
+    """Let a page that still changes after network idle finish, for example a
+    number that counts up. A page that does not change costs one interval."""
+    try:
+        previous = page.evaluate(_CONTENT_FINGERPRINT_JS)
+        for _ in range(PAGE_RENDER_TIMEOUT_MS // STABLE_CONTENT_INTERVAL_MS):
+            page.wait_for_timeout(STABLE_CONTENT_INTERVAL_MS)
+            current = page.evaluate(_CONTENT_FINGERPRINT_JS)
+            if current == previous:
+                return
+            previous = current
+    except PlaywrightError as e:
+        # A navigation can destroy the document between two looks.
+        logger.debug("Stopped the wait for stable content: %s", e)
 
 
 def protected_url_check(url: str) -> None:
@@ -458,7 +482,7 @@ class WebConnector(LoadConnector, SlimConnector):
 
         When slim=True, skips scroll, PDF content download, and content extraction.
         The 5s wait fires on challenge responses, and when slim also on every
-        Cloudflare response.
+        Cloudflare response. Other Cloudflare pages wait only until they are stable.
         networkidle is always awaited so JS-rendered links are discovered correctly.
         """
 
@@ -534,19 +558,27 @@ class WebConnector(LoadConnector, SlimConnector):
             # to start network activity after commit before networkidle is meaningful.
             # Pruning deletes the pages that a slim crawl does not find, so a slim
             # crawl also waits on ordinary Cloudflare pages, for links drawn late.
-            if page_response is not None and (
-                is_bot_challenge(
+            from_cloudflare = (
+                page_response is not None
+                and page_response.header_value("cf-ray") is not None
+            )
+            needs_full_wait = (slim and from_cloudflare) or (
+                page_response is not None
+                and is_bot_challenge(
                     page_response.status,
                     page_response.header_value(CLOUDFLARE_MITIGATED_HEADER),
                 )
-                or (slim and page_response.header_value("cf-ray") is not None)
-            ):
+            )
+            if needs_full_wait:
                 page.wait_for_timeout(PAGE_RENDER_TIMEOUT_MS)
 
             try:
                 page.wait_for_load_state("networkidle", timeout=PAGE_RENDER_TIMEOUT_MS)
             except TimeoutError:
                 pass
+
+            if from_cloudflare and not needs_full_wait:
+                _wait_for_stable_content(page)
 
             final_url = page.url
             if final_url != initial_url:

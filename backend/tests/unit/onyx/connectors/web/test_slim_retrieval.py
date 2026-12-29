@@ -188,7 +188,7 @@ def test_slim_discovers_links_recursively(
     [
         (True, {}, []),
         (False, {}, []),
-        (False, CLOUDFLARE_HEADERS, []),
+        (False, CLOUDFLARE_HEADERS, [call(250)]),
         (True, CLOUDFLARE_HEADERS, [call(5000)]),
     ],
 )
@@ -200,7 +200,8 @@ def test_5s_wait_on_normal_200(
     headers: dict[str, str],
     waits: list[Any],
 ) -> None:
-    """Cloudflare sends cf-ray on ordinary pages too. Only a prune waits on them."""
+    """Cloudflare sends cf-ray on ordinary pages too. Only a prune gives
+    them the full wait."""
     page = _make_page_mock(SINGLE_PAGE_HTML, headers)
     context = MagicMock()
     context.new_page.return_value = page

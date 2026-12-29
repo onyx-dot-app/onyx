@@ -1,7 +1,7 @@
 import gzip
 import time
 from collections.abc import Iterator
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import BoundedSemaphore, Lock, Thread
 from typing import Any
@@ -12,7 +12,7 @@ import psutil
 import pytest
 from playwright.sync_api import Error as PlaywrightError
 
-from onyx.connectors.models import SlimDocument
+from onyx.connectors.models import Document, SlimDocument
 from onyx.connectors.web.connector import ScrapeSessionContext, WebConnector
 from onyx.server.security.models import SSRFProtectionLevel
 from onyx.utils import playwright_fetch
@@ -165,23 +165,18 @@ def test_browser_blocks_private_followup_requests(attack: str) -> None:
         thread.join()
 
 
-def test_prune_keeps_a_page_whose_only_link_is_drawn_late() -> None:
-    """Pruning deletes the pages that this crawl does not list."""
+@contextmanager
+def _cloudflare_site(pages: dict[str, bytes]) -> Iterator[WebConnector]:
+    """A connector for a local site that sends `cf-ray` on each ordinary page."""
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
-            self.send_response(200)
+            body = pages.get(self.path)
+            self.send_response(404 if body is None else 200)
             self.send_header("Content-Type", "text/html")
             self.send_header("cf-ray", "9f4994882a46eb36-SJC")
             self.end_headers()
-            if self.path == "/":
-                self.wfile.write(
-                    b"<body>root<script>addEventListener('load', () => setTimeout("
-                    b"() => document.body.insertAdjacentHTML('beforeend', "
-                    b"'<a href=/child>child</a>'), 2000))</script></body>"
-                )
-            else:
-                self.wfile.write(b"<body>child</body>")
+            self.wfile.write(body or b"")
 
         def log_message(self, format: str, *args: object) -> None:
             pass
@@ -189,23 +184,54 @@ def test_prune_keeps_a_page_whose_only_link_is_drawn_late() -> None:
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    source = f"http://127.0.0.1:{server.server_port}/"
     try:
         with (
             patch("onyx.connectors.web.connector.get_security_settings") as settings,
             patch("onyx.connectors.web.connector.check_internet_connection"),
         ):
             settings.return_value.ssrf_protection_level = SSRFProtectionLevel.DISABLED
-            batches = list(WebConnector(source).retrieve_all_slim_docs())
+            yield WebConnector(f"http://127.0.0.1:{server.server_port}/")
     finally:
         server.shutdown()
         server.server_close()
         thread.join()
 
+
+def test_prune_keeps_a_page_whose_only_link_is_drawn_late() -> None:
+    """Pruning deletes the pages that this crawl does not list."""
+    root = (
+        b"<body>root<script>addEventListener('load', () => setTimeout("
+        b"() => document.body.insertAdjacentHTML('beforeend', "
+        b"'<a href=/child>child</a>'), 2000))</script></body>"
+    )
+    with _cloudflare_site({"/": root, "/child": b"<body>child</body>"}) as connector:
+        batches = list(connector.retrieve_all_slim_docs())
+
     listed = {
-        doc.id for batch in batches for doc in batch if isinstance(doc, SlimDocument)
+        urlsplit(doc.id).path
+        for batch in batches
+        for doc in batch
+        if isinstance(doc, SlimDocument)
     }
-    assert listed == {source, f"{source}child"}
+    assert listed == {"/", "/child"}
+
+
+def test_index_reads_the_end_value_of_a_number_that_counts_up() -> None:
+    root = (
+        b"<body><p>Growth: <b id=n>0</b> percent</p><script>"
+        b"addEventListener('load', () => { let n = 0; const t = setInterval(() => {"
+        b"document.getElementById('n').textContent = ++n; if (n === 100) clearInterval(t)"
+        b"}, 20)})</script></body>"
+    )
+    with _cloudflare_site({"/": root}) as connector:
+        docs = [
+            doc
+            for batch in connector.load_from_state()
+            for doc in batch
+            if isinstance(doc, Document)
+        ]
+
+    assert [doc.sections[0].text for doc in docs] == ["Growth: 100 percent"]
 
 
 @pytest.mark.parametrize("redirect", [False, True])
