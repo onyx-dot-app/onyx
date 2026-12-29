@@ -1137,15 +1137,18 @@ describe("useOpenArtifactFromUrl", () => {
       [SEARCH_PARAM_NAMES.ARTIFACT_ID]: ARTIFACT_ID,
     });
     const openFile = jest.fn();
+    const cache = new Map<string, { data?: unknown }>();
     renderHook(() => useOpenArtifactFromUrl(null, openFile), {
       wrapper: ({ children }) => (
-        <SWRConfig value={{ provider: () => new Map() }}>{children}</SWRConfig>
+        <SWRConfig value={{ provider: () => cache }}>{children}</SWRConfig>
       ),
     });
-    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
+    // The response is in, so the hook had the file and did not open it.
+    await waitFor(() =>
+      expect(cache.get(SWR_KEYS.chatArtifact(ARTIFACT_ID, null))?.data).toEqual(
+        FILE
+      )
+    );
     expect(openFile).not.toHaveBeenCalled();
   });
 
@@ -1182,7 +1185,7 @@ describe("useOpenArtifactFromUrl", () => {
           status: 404,
         })
     );
-    const cache = new Map([
+    const cache = new Map<string, { data?: unknown; error?: unknown }>([
       [SWR_KEYS.chatArtifact(ARTIFACT_ID, null), { data: FILE }],
     ]);
     const openFile = jest.fn();
@@ -1193,10 +1196,11 @@ describe("useOpenArtifactFromUrl", () => {
         </SWRConfig>
       ),
     });
-    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
+    await waitFor(() =>
+      expect(
+        cache.get(SWR_KEYS.chatArtifact(ARTIFACT_ID, null))?.error
+      ).toBeDefined()
+    );
     expect(openFile).not.toHaveBeenCalled();
   });
 
