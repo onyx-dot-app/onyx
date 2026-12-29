@@ -26,6 +26,9 @@ from urllib.request import Request
 from pydantic import BaseModel, ConfigDict, Field
 
 # no-direct-redis: allow retry delay shared with Celery; use_redis=False opts out
+from redis.exceptions import LockNotOwnedError
+
+# no-direct-redis: allow retry delay shared with Celery; use_redis=False opts out
 from redis.lock import Lock as RedisLock
 from slack_sdk import WebClient
 from slack_sdk.errors import SlackApiError as SlackApiError  # Re-export, see below.
@@ -69,12 +72,14 @@ _SLACK_LIMIT = 900
 # The largest page ``admin.conversations.search`` returns.
 _ORG_SEARCH_LIMIT = 20
 
-# Used to serialize access to the retry TTL.
-ONYX_SLACK_LOCK_TTL = 1800  # How long the lock is allowed to idle before it expires.
+_MAX_RETRIES = 7  # Arbitrarily selected.
+
+# Used to serialize access to the retry TTL. A killed crawl blocks the credential
+# for this long. It covers a request whose attempts all time out: 8 attempts of 30
+# seconds. A rate limit can take longer, but then the delay key holds the others back.
+ONYX_SLACK_LOCK_TTL = 300
 ONYX_SLACK_LOCK_BLOCKING_TIMEOUT = 60  # How long to wait for the lock per attempt.
 ONYX_SLACK_LOCK_TOTAL_BLOCKING_TIMEOUT = 3600  # How long to wait for the lock total.
-
-_MAX_RETRIES = 7  # Arbitrarily selected.
 
 # Timeout for the uncoordinated client behind ``fast=True`` operations.
 _FAST_TIMEOUT = 1
@@ -286,9 +291,9 @@ class OnyxSlackWebClient(WebClient):
         try:
             result = super()._perform_urllib_http_request(url=url, args=args)
         finally:
-            if lock.owned():
+            try:
                 lock.release()
-            else:
+            except LockNotOwnedError:
                 logger.warning(
                     "OnyxSlackWebClient._perform_urllib_http_request lock not owned on release"
                 )
