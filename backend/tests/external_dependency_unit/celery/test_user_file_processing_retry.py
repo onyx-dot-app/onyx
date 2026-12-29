@@ -16,6 +16,7 @@ from onyx.background.celery.tasks.user_file_processing import tasks as user_file
 from onyx.background.celery.tasks.user_file_processing.tasks import (
     _user_file_lock_key,
     _user_file_queued_key,
+    _user_file_retry_wait_key,
     check_user_file_processing,
     process_user_file_impl,
 )
@@ -45,11 +46,11 @@ def user_file(
 ) -> Generator[UserFile, None, None]:
     user = create_test_user(db_session, "uf_retry")
     row = create_processing_user_file(db_session, user.id)
-    key = _user_file_queued_key(row.id)
+    keys = [_user_file_queued_key(row.id), _user_file_retry_wait_key(row.id)]
     try:
         yield row
     finally:
-        get_redis_client(tenant_id=_TENANT).delete(key)
+        get_redis_client(tenant_id=_TENANT).delete(*keys)
         db_session.rollback()
         delete_test_users_and_owned_rows(db_session, [user.id], [user.email])
 
@@ -66,7 +67,9 @@ def _pick_up(
 
 
 def _wait_s(user_file_id: UUID) -> int:
-    return get_redis_client(tenant_id=_TENANT).ttl(_user_file_queued_key(user_file_id))
+    return get_redis_client(tenant_id=_TENANT).ttl(
+        _user_file_retry_wait_key(user_file_id)
+    )
 
 
 def _beat_sends(user_file_id: UUID) -> bool:
@@ -88,6 +91,11 @@ def _beat_sends(user_file_id: UUID) -> bool:
     )
 
 
+def _end_wait(user_file_id: UUID) -> None:
+    """The key expires. A restart of Redis has the same effect."""
+    get_redis_client(tenant_id=_TENANT).delete(_user_file_retry_wait_key(user_file_id))
+
+
 def test_pickups_are_spread_over_an_outage_then_the_file_fails(
     db_session: Session, user_file: UserFile
 ) -> None:
@@ -95,11 +103,14 @@ def test_pickups_are_spread_over_an_outage_then_the_file_fails(
     waits = []
     for pickup in range(1, USER_FILE_PROCESSING_MAX_ATTEMPTS):
         _pick_up(user_file.id, outage)
+        waits.append(_wait_s(user_file.id))
+        # Tasks that were queued before the failure, or that the beat sends now.
+        for _ in range(3):
+            _pick_up(user_file.id, outage)
         db_session.refresh(user_file)
         assert user_file.status == UserFileStatus.PROCESSING
         assert user_file.processing_attempts == pickup
-        waits.append(_wait_s(user_file.id))
-        assert not _beat_sends(user_file.id)
+        _end_wait(user_file.id)
     assert 50 < waits[0] <= 60
     assert 290 < waits[1] <= 300
 
@@ -111,11 +122,11 @@ def test_pickups_are_spread_over_an_outage_then_the_file_fails(
     assert _wait_s(user_file.id) < 0
 
 
-def test_the_beat_sends_the_file_again_after_the_wait(
+def test_the_beat_still_finds_a_file_that_waits(
     db_session: Session, user_file: UserFile
 ) -> None:
+    """So a wait that ends, or a key that is lost, needs nothing else."""
     _pick_up(user_file.id, requests.ConnectionError("refused"))
-    get_redis_client(tenant_id=_TENANT).delete(_user_file_queued_key(user_file.id))
     assert _beat_sends(user_file.id)
     db_session.refresh(user_file)
     assert user_file.status == UserFileStatus.PROCESSING

@@ -37,6 +37,7 @@ class TestProcessUserFileImpl:
     ) -> None:
         cache = mock_get_cache.return_value
         cache.set_if_absent.return_value = True
+        cache.exists.return_value = False
         mock_get_session.return_value.__enter__.return_value = (
             _mock_session_returning_none()
         )
@@ -105,6 +106,7 @@ class TestProcessUserFileImpl:
     ) -> None:
         """Both redis_locking=True and False should call db_session.get(UserFile, ...)."""
         mock_get_cache.return_value.set_if_absent.return_value = True
+        mock_get_cache.return_value.exists.return_value = False
 
         session = _mock_session_returning_none()
         mock_get_session.return_value.__enter__.return_value = session

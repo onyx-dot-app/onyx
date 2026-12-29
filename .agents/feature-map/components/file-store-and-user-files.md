@@ -154,8 +154,8 @@ project and access metadata than those of the successor.
 **Failed pickups.** `background/celery/tasks/user_file_processing/transient_errors.py:is_transient_error`
 tells an outage of the index, the embedder, Postgres, Redis or the file store
 from a final error such as a broken file or a refused key. After an outage the
-file stays `PROCESSING`, and the key that marks a queued task holds the beat
-back for 1 minute, then for 5 minutes. The last pickup makes the file `FAILED`.
+file stays `PROCESSING`, and a key in the cache makes each pickup wait, for
+1 minute and then for 5 minutes (`_user_file_retry_wait_key`). The last pickup makes the file `FAILED`.
 A final error does that at once. Without workers (`DISABLE_VECTOR_DB`) each
 error is final: the drain loop knows no wait, and would use up the pickups at once.
 

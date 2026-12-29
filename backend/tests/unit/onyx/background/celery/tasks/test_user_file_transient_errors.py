@@ -1,17 +1,23 @@
 """Which errors keep a user file in work, in the shapes that the clients raise."""
 
+import ssl
 from collections.abc import Callable
 from zipfile import BadZipFile
 
 import httpx
+import litellm
 import openai
+import psycopg2
 import pytest
 import requests
 from botocore.exceptions import ClientError, EndpointConnectionError
+from google.auth.exceptions import RefreshError
+from google.auth.exceptions import TransportError as GoogleTransportError
 from opensearchpy import ConnectionError as OpenSearchConnectionError
 from opensearchpy import TransportError
+from psycopg2.errors import ReadOnlySqlTransaction
 from redis.exceptions import ConnectionError as RedisConnectionError
-from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.exc import IntegrityError, InternalError, OperationalError
 
 from onyx.background.celery.tasks.user_file_processing import transient_errors
 from onyx.background.celery.tasks.user_file_processing.transient_errors import (
@@ -19,12 +25,17 @@ from onyx.background.celery.tasks.user_file_processing.transient_errors import (
 )
 from onyx.connectors.file.connector import FileProcessingError
 from onyx.document_index.opensearch.client import (
+    OpenSearchByQueryError,
     OpenSearchIndexWriteBlockedError,
     SummarizedBulkIndexError,
 )
 from onyx.file_store.file_store import S3BackedFileStore
+from onyx.natural_language_processing.embedding_rate_limit import (
+    EmbeddingWaitTimeoutError,
+)
 from onyx.natural_language_processing.exceptions import (
     CohereBillingLimitError,
+    EmbeddingRequestFailedError,
     EmbeddingRequestRejectedError,
 )
 from onyx.natural_language_processing.search_nlp_models import AuthenticationError
@@ -50,6 +61,20 @@ def _model_server(status: int) -> requests.HTTPError:
 def _provider(status: int) -> openai.APIStatusError:
     response = httpx.Response(status, request=_REQUEST)
     return openai.APIStatusError("provider", response=response, body=None)
+
+
+def _no_money() -> openai.RateLimitError:
+    body = {"code": "insufficient_quota"}
+    response = httpx.Response(429, request=_REQUEST)
+    return openai.RateLimitError(
+        f"Error code: 429 - {body}", response=response, body=body
+    )
+
+
+def _refused_certificate() -> ssl.SSLCertVerificationError:
+    return ssl.SSLCertVerificationError(
+        1, "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed"
+    )
 
 
 def _s3(code: str, status: int) -> ClientError:
@@ -116,6 +141,15 @@ def _raise_authentication_error() -> None:
         _s3("SlowDown", 503),
         FileProcessingError("doc", "image"),
         EndpointConnectionError(endpoint_url="http://minio"),
+        _raised_while_handling(_provider(529), _raise_runtime_error),
+        litellm.Timeout(message="slow", model="m", llm_provider="azure"),
+        litellm.APIConnectionError(message="refused", model="m", llm_provider="azure"),
+        _wrapped(GoogleTransportError("no route"), EmbeddingRequestFailedError("x")),
+        _wrapped(RefreshError("503", retryable=True), EmbeddingRequestFailedError("x")),
+        OpenSearchByQueryError("delete", [{"status": 404}, {"status": 503}]),
+        psycopg2.OperationalError("server closed the connection"),
+        psycopg2.InterfaceError("connection already closed"),
+        InternalError("insert", {}, ReadOnlySqlTransaction()),
     ],
     ids=lambda error: type(error).__name__,
 )
@@ -148,6 +182,13 @@ def test_an_error_of_a_service_that_is_down_can_pass(error: Exception) -> None:
         _s3("AccessDenied", 403),
         _s3("NoSuchKey", 404),
         FileNotFoundError("blob"),
+        _raised_while_handling(_no_money(), _raise_runtime_error),
+        _wrapped(_no_money(), EmbeddingWaitTimeoutError("waited for the rate limit")),
+        _wrapped(_refused_certificate(), httpx.ConnectError("connect")),
+        requests.exceptions.SSLError(_refused_certificate()),
+        _wrapped(RefreshError("invalid_grant"), EmbeddingRequestFailedError("x")),
+        OpenSearchByQueryError("delete", [{"status": 400}]),
+        InternalError("insert", {}, Exception("current transaction is aborted")),
     ],
     ids=lambda error: type(error).__name__,
 )

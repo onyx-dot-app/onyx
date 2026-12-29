@@ -779,6 +779,7 @@ class OnyxRedisLocks:
     # Short-lived key set when a task is enqueued; cleared when the worker picks it up.
     # Prevents the beat from re-enqueuing the same file while a task is already queued.
     USER_FILE_QUEUED_PREFIX = "da_lock:user_file_queued"
+    USER_FILE_RETRY_WAIT_PREFIX = "da_lock:user_file_retry_wait"
     USER_FILE_PROJECT_SYNC_BEAT_LOCK = "da_lock:check_user_file_project_sync_beat"
     USER_FILE_PROJECT_SYNC_LOCK_PREFIX = "da_lock:user_file_project_sync"
     USER_FILE_PROJECT_SYNC_QUEUED_PREFIX = "da_lock:user_file_project_sync_queued"

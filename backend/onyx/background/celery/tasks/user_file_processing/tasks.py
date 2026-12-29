@@ -128,9 +128,16 @@ def _user_file_queued_key(user_file_id: str | UUID) -> str:
     The beat generator sets this with a TTL equal to CELERY_USER_FILE_PROCESSING_TASK_EXPIRES
     before enqueuing and the worker deletes it as its first action.  This prevents
     the beat from adding duplicate tasks for files that already have a live task
-    in flight. A pickup that failed for a moment sets it too, to delay the next one.
+    in flight.
     """
     return f"{OnyxRedisLocks.USER_FILE_QUEUED_PREFIX}:{user_file_id}"
+
+
+def _user_file_retry_wait_key(user_file_id: str | UUID) -> str:
+    """Key that exists while a file waits after a pickup that failed for a moment.
+    Each pickup obeys it, also one whose task was queued before the failure. It
+    expires, and a lost key only ends the wait early."""
+    return f"{OnyxRedisLocks.USER_FILE_RETRY_WAIT_PREFIX}:{user_file_id}"
 
 
 def user_file_project_sync_lock_key(user_file_id: str | UUID) -> str:
@@ -656,12 +663,17 @@ def process_user_file_impl(
         return
 
     get_redis_client(tenant_id=tenant_id).delete(_user_file_queued_key(user_file_id))
-    with cache_lease(
-        get_cache_backend(tenant_id=tenant_id), _user_file_lock_key(user_file_id)
-    ) as held:
+    cache = get_cache_backend(tenant_id=tenant_id)
+    with cache_lease(cache, _user_file_lock_key(user_file_id)) as held:
         if not held:
             task_logger.info(
                 f"process_user_file_impl - Lock held, skipping user_file_id={user_file_id}"
+            )
+            return
+        # Under the lease, so the failure of the pickup before this one is known.
+        if cache.exists(_user_file_retry_wait_key(user_file_id)):
+            task_logger.info(
+                f"process_user_file_impl - Waiting for a retry, skipping user_file_id={user_file_id}"
             )
             return
         _process_user_file(user_file_id, tenant_id, can_retry=True)
@@ -697,9 +709,8 @@ def _end_failed_pickup(
         f"process_user_file_impl - Retry in {delay}s after pickup {pickup} id={user_file_id}"
     )
     try:
-        # The beat skips the file while this key exists.
-        get_redis_client(tenant_id=tenant_id).set(
-            _user_file_queued_key(user_file_id), 1, ex=delay
+        get_cache_backend(tenant_id=tenant_id).set(
+            _user_file_retry_wait_key(user_file_id), 1, ex=delay
         )
     except CACHE_TRANSIENT_ERRORS:
         # The beat needs Redis too, so it sends the file when Redis is back.
