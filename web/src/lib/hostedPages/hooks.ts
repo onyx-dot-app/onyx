@@ -24,9 +24,6 @@ export function useIsHostedPage(artifactId: string | null): boolean | null {
   return error ? false : null;
 }
 
-/** Starts or stops the hosting of a chat artifact, then writes the state that
- * `useIsHostedPage` reads. Call it outside a `FilePreviewScope`, whose cache
- * the panel does not read. */
 /** Reads the hosted state of each artifact in `artifactIds` again, when a
  * chat tool call hosts it. A message owns it, not the call's step, because a
  * folded timeline does not mount its steps. */
@@ -41,6 +38,9 @@ export function useRefreshHostedPages(artifactIds: readonly string[]): void {
   }, [hostedKey, mutate]);
 }
 
+/** Starts or stops the hosting of a chat artifact, then writes the state that
+ * `useIsHostedPage` reads. Call it outside a `FilePreviewScope`, whose cache
+ * the panel does not read. */
 export function useSetChatArtifactHosted(): (
   artifactId: string,
   hosted: boolean

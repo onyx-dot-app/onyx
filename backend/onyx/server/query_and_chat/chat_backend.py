@@ -1509,6 +1509,8 @@ def host_chat_artifact_as_page(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> None:
+    """A second call changes nothing. INVALID_INPUT for a file that is not
+    HTML or is too large."""
     _require_hosted_pages()
     host_own_chat_artifact__no_commit(db_session, artifact_id, user.id, chat_id=None)
     db_session.commit()
