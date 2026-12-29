@@ -1460,6 +1460,10 @@
           "description": "Onyx supprime une page hébergée, avec son fichier, quand personne ne l'ouvre pendant cette durée. Le propriétaire reçoit une notification une semaine avant.",
           "days": "{days, plural, one {# jour} other {# jours}}"
         },
+        "dataRequests": {
+          "title": "Requêtes de données",
+          "description": "Autorisez une page hébergée à lire des données via les intégrations de son propriétaire, pour toutes les personnes qui peuvent ouvrir la page. Tant que ce réglage est désactivé, les pages et leurs données enregistrées fonctionnent toujours, et aucune requête de données ne s'exécute."
+        },
         "manage": {
           "title": "Toutes les pages hébergées",
           "description": "Consultez toutes les pages hébergées de l'espace de travail et leurs partages. Retirez un partage ou supprimez une page.",
@@ -1498,8 +1502,11 @@
           "sharedWith": {
             "header": "Partagée avec"
           },
-          "updated": {
-            "header": "Dernière modification"
+          "reads": {
+            "header": "Lit"
+          },
+          "published": {
+            "header": "Dernière publication"
           },
           "lastOpened": {
             "header": "Dernière ouverture"
@@ -1507,12 +1514,17 @@
         },
         "neverOpened": "Jamais",
         "notShared": "Non partagée",
+        "readsNothing": "Rien",
         "shares": {
           "more": "+{count}",
           "menu": {
             "label": "Partages de {name}",
             "title": "Retirer l'accès"
           }
+        },
+        "handOverButton": {
+          "tooltip": "Transférer la page",
+          "label": "Transférer {name}"
         },
         "deleteButton": {
           "tooltip": "Supprimer la page",
@@ -1530,6 +1542,19 @@
           "label": "Supprimer"
         }
       },
+      "handOverModal": {
+        "title": "Transférer la page",
+        "description": "Transférez <strong>{name}</strong> de <strong>{owner}</strong> à un nouveau propriétaire. Le propriétaire actuel perd la page. La page passe au nouveau propriétaire avec son lien, ses versions, ses partages et ses données enregistrées. Ses requêtes de données sont désactivées jusqu'à ce que le nouveau propriétaire les active. Les automatisations du propriétaire actuel pour cette page sont mises en pause.",
+        "newOwner": {
+          "label": "Nouveau propriétaire",
+          "placeholder": "Sélectionnez un utilisateur",
+          "currentOwner": "Propriétaire actuel",
+          "loadError": "Impossible de charger les utilisateurs."
+        },
+        "submit": {
+          "label": "Transférer"
+        }
+      },
       "removeShareModal": {
         "title": "Retirer le partage",
         "description": {
@@ -1545,7 +1570,9 @@
         "deleteFailed": "Impossible de supprimer la page.",
         "shareRemoved": "Partage retiré.",
         "shareRemovedDetail": "{name} n'est plus partagée avec {sharedWith}.",
-        "shareRemoveFailed": "Impossible de retirer le partage."
+        "shareRemoveFailed": "Impossible de retirer le partage.",
+        "handedOver": "{name} a été transférée à {owner}.",
+        "handOverFailed": "Impossible de transférer la page."
       }
     },
     "connector": {
@@ -14116,7 +14143,9 @@
             "policy": "Ces données sont arrêtées, car une règle bloque désormais leur action ou exige une approbation pour celle-ci.",
             "notConnected": "Ces données sont arrêtées, car le propriétaire de la page doit se reconnecter à l'application.",
             "definitionChanged": "Ces données sont arrêtées, car leur action a changé. Le propriétaire de la page doit publier à nouveau les requêtes de données.",
-            "connectionChanged": "Ces données sont arrêtées, car la connexion du propriétaire de la page à l'application a changé. Le propriétaire de la page doit publier à nouveau les requêtes de données."
+            "connectionChanged": "Ces données sont arrêtées, car la connexion du propriétaire de la page à l'application a changé. Le propriétaire de la page doit publier à nouveau les requêtes de données.",
+            "turnedOff": "Ces données sont arrêtées, car un administrateur a désactivé les requêtes de données des pages hébergées.",
+            "ownerChanged": "Ces données sont arrêtées, car la page a un nouveau propriétaire. Le nouveau propriétaire doit examiner les requêtes de données et les activer."
           }
         }
       },
@@ -14131,6 +14160,38 @@
         },
         "list": {
           "label": "Requêtes de données"
+        }
+      },
+      "ownerNotice": {
+        "title": "Les requêtes de données sont désactivées",
+        "description": "Un administrateur vous a transféré cette page. Ses requêtes de données ne lisent des données avec votre connexion qu'après que vous les avez activées.",
+        "reviewButton": {
+          "label": "Vérifier"
+        }
+      },
+      "reviewModal": {
+        "title": "Vérifier les requêtes de données",
+        "description": "Une fois activées, chaque requête lit des données avec votre connexion, pour toutes les personnes qui peuvent ouvrir la page.",
+        "loading": "Chargement de la vérification...",
+        "loadError": "Impossible de charger la vérification.",
+        "shares": {
+          "label": "Partagée avec",
+          "none": "Cette page n'est partagée avec personne."
+        },
+        "requests": {
+          "label": "Requêtes de données"
+        },
+        "cancelButton": {
+          "label": "Annuler"
+        },
+        "turnOnButton": {
+          "label": "Activer les requêtes de données"
+        },
+        "turnedOn": "Les requêtes de données sont activées.",
+        "turnOnError": "Impossible d'activer les requêtes de données. Réessayez.",
+        "notTurnedOn": {
+          "title": "Les requêtes de données sont toujours désactivées",
+          "description": "Une requête ne peut pas s'exécuter avec votre connexion pour le moment. La liste en indique la raison."
         }
       },
       "sharedList": {

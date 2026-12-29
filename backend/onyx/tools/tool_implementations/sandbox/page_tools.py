@@ -13,6 +13,7 @@ from onyx.db.hosted_page import (
 )
 from onyx.db.scheduled_task import (
     get_page_of_run_chat,
+    get_run_of_chat_session,
     record_page_publish__no_commit,
 )
 from onyx.db.users import fetch_user_by_id
@@ -62,6 +63,12 @@ UNASKED_REQUESTS_NOTE = (
     "Its data requests were not published: only the user's approval publishes "
     "a list, and this run cannot ask the user. The page keeps the data "
     "requests that it had."
+)
+
+RUN_REQUESTS_ERROR = (
+    "An automation cannot change the data requests of a page. Nothing was "
+    "hosted or published. Call it again without data_requests. The user "
+    "changes a page's data requests in a chat that is not an automation's run"
 )
 
 PAGES_NAMESPACE = "pages"
@@ -120,6 +127,8 @@ class HostPageTool(SandboxTool):
         "- The user approves each new list of data requests on a card. To "
         "change the requests, call it again with the whole new list. A later "
         "version of the file keeps the list.\n"
+        "- In a run of an automation, leave `data_requests` out: a run cannot "
+        "change a page's data requests.\n"
     )
     arguments = HostPageArguments
     display_name = "Host page"
@@ -137,6 +146,15 @@ class HostPageTool(SandboxTool):
             self.name, self.description, self.arguments
         )
 
+    def _is_run_chat(self, db_session: Session) -> bool:
+        """Whether the turn's chat is the chat of an automation's run. Only a
+        person publishes data requests, so such a chat never does, also when
+        its owner would approve the card later."""
+        run = get_run_of_chat_session(
+            db_session, self._turn.chat_session_id, self._turn.user_id
+        )
+        return run is not None
+
     def approval_details(
         self,
         arguments: dict[str, JsonValue],
@@ -150,7 +168,8 @@ class HostPageTool(SandboxTool):
                 return None
             with get_session_with_current_tenant() as db_session:
                 user = fetch_user_by_id(db_session, self._turn.user_id)
-                if user is None:
+                # No card in a run's chat: the call runs and refuses the list.
+                if user is None or self._is_run_chat(db_session):
                     return None
                 plan = plan_page_requests(
                     db_session, parsed.library_file_id, user, parsed.data_requests
@@ -184,6 +203,8 @@ class HostPageTool(SandboxTool):
         no publish card. None:
         the turn runs without asking, so nobody approved the new list and
         the page keeps the list that it has."""
+        if self._is_run_chat(db_session):
+            raise tool_error(RUN_REQUESTS_ERROR)
         user = fetch_user_by_id(db_session, self._turn.user_id)
         if user is None:
             raise tool_error("The user was not found.")
@@ -200,7 +221,7 @@ class HostPageTool(SandboxTool):
                 "The user did not approve these data requests for this version "
                 "of the page. A new call asks the user."
             )
-        publish_page_requests__no_commit(db_session, plan, user)
+        publish_page_requests__no_commit(db_session, plan, approver=user)
         return [request.name for request in plan.requests]
 
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002

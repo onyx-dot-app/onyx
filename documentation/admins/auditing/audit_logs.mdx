@@ -276,6 +276,7 @@ Changes that arrive through SCIM reuse these actions. They carry `extra.source: 
 | `persona.create` / `.update` / `.delete` | An agent is created, changed, or deleted | `persona` | agent id | `change` (on update): `config`, `share`, `public_status`, `transfer_ownership`, or `undelete`; create and update events carry the saved sharing state (`is_public`, `public_permission`, `owner_user_id`, `owner_group_id`, `user_shares`, `group_shares`), and delete events carry no `extra` |
 | `document_set.create` / `.update` / `.delete` | A document set is created, changed, or deleted | `document_set` | document-set id | `name`, `is_public`, `cc_pair_ids`, `users`, `groups` |
 | `hosted_page.delete` | An admin deletes a hosted page of a user | `hosted_page` | artifact id | `name`, `owner_email` |
+| `hosted_page.hand_over` | An admin hands a hosted page of a user to another user | `hosted_page` | artifact id | `name`, `owner_email`, `new_owner_email` |
 | `hosted_page.share_remove` | An admin removes a share of a hosted page of a user | `hosted_page` | artifact id | `name`, `owner_email`, and the `user_email` or the `group_name` of the removed share |
 | `oauth_client.register` | An MCP client registers itself (OAuth dynamic client registration) | `oauth_client` | OAuth `client_id` | `client_name`, `redirect_uris`; the event has no actor |
 | `permission.denied` | A scoped permission gate refuses a write | — | — | `gate` (`within_scope`, `manages_group`, or `global_only`); `outcome` is `denied` |

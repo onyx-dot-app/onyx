@@ -463,6 +463,73 @@ the version, and a deleted action leaves its row with no action, which is a
 stopped request. The `hosted-page` built-in skill tells the agent how to
 declare a list.
 
+Three more things control a list. The setting
+`hosted_page_data_requests_enabled` (default on, in the Hosted Pages card of
+Chat Preferences) is the first check of the rule
+(`server/settings/store.py:load_page_data_requests_enabled`, off when the
+settings cannot be read): off, no request can be listed and each request is
+stopped with `turned_off`, also one with a kept result. Pages and saved data
+do not read it, and an empty list still removes a page's requests. Each
+request pins the page's owner at its publish (`hosted_page_request.owner_id`,
+in `PageRequestPins`). A request whose page has another owner now is stopped
+with `owner_changed`, and so is a row with no pinned owner: the list waits
+until the page's owner turns it on or publishes it. While a list waits, the
+publish of a user who is not the owner stores its rows with no pinned owner,
+and cannot remove the list (`publish_page_requests__no_commit`, which takes
+the approver). Else a publish pins the page's owner, whoever approves. The
+migration gives each row from before it the owner of its page. The pin is in
+the key of the kept result, and a new file version copies it. A page whose owner is not active stays open
+for its shares, with each request stopped (`owner_inactive`). The chat of an
+automation's run never changes a list: `HostPageTool` gives no card there and
+refuses a call that names `data_requests`, also with an approval from before
+the run, and that call hosts nothing (`db/scheduled_task.py:get_run_of_chat_session`,
+`RUN_REQUESTS_ERROR`). This is also so in a later turn that the owner sends
+in that chat. A run's `publish_page` copies the list as every new version does.
+
+**Hand-over of a page.** An admin hands a page of the admin's list to
+another user with `PUT /chat/admin/pages/{artifact_id}/owner`
+(`server/query_and_chat/chat_backend.py:hand_over_hosted_page_as_admin`,
+audit action `hosted_page.hand_over`). The new owner must exist, be active
+and have basic access. The route also answers while hosted pages are off, as
+the admin's delete does. `backend/onyx/db/hosted_page.py:hand_over_hosted_page__no_commit`
+locks the artifact's row and then the page's
+(`lock_page_and_owner__no_commit`), the order of a delete of the page, of a
+publish of data requests and of a turn-on. It refuses the user who owns
+the page. It makes a new chat of the new owner with the page's name and no
+message, and `db/chat.py:move_chat_artifact__no_commit` gives the artifact
+to that chat and that user. The artifact keeps its id, so the link, the
+versions, the shares, the saved data and the request rows stay. A published
+file belongs to its artifact's chat (`db/access.py:get_chat_output_file_owner`),
+so the files follow. The move also takes the files out of every chat
+message's file list, which gives access to a file too, so the old owner and
+a reader of the old chat lose them. `chat_message.files` has no index, so
+`db/chat.py:find_chat_artifact_file_messages` finds those messages in one
+statement for all files, before the locks. Under the lock the move scans
+again only for a file of a version that was published in between. The old chat's file list
+(`get_chat_published_files`) and the old owner's library read the artifact's
+chat and user, so they lose the page with no other change. The artifact
+becomes PENDING for the search index, and the route deletes its document,
+which names the old owner, and sends the indexing task. The hand-over removes
+a share of the new owner, ends a warning that the page will be deleted, and
+notifies the new owner (`NotificationType.HOSTED_PAGE_HANDED_OVER`). The old
+owner's automations of the page pause through the sweep of gone pages
+([[craft-scheduled-tasks]]). The hand-over takes the pinned owner off the
+page's request rows (`unpin_page_requests_owner__no_commit`), so every data
+request is off (`owner_changed`), also after a hand-over back to an earlier
+owner. The audit event names the old owner that the hand-over read under
+the lock. The new owner reads
+`GET /chat/pages/{artifact_id}/requests`
+(`integrations/page_requests.py:review_page_requests`): the shares with
+their roles, and each request of the newest version with the cause that
+stops it on this owner's login. `POST /chat/pages/{artifact_id}/requests/turn-on`
+(`turn_on_page_requests__no_commit`) pins the list to the owner, only for a
+list that waits for its owner, and only when the rule lists every
+request on this owner's login now. Both routes are for the page's owner
+only. `HostedPageView.requests_wait_for_owner` tells the owner's page view.
+The admin's list (`AdminHostedPage`) also has the integrations that a page
+reads (`db/hosted_page_request.py:get_page_integration_names`) and the time
+of its newest version.
+
 A page runs a request with
 `POST /chat/pages/{artifact_id}/requests/{name}/run`
 (`server/query_and_chat/chat_backend.py:run_hosted_page_request`) and the
@@ -472,7 +539,9 @@ user that the page is shared with run its requests, and a user with no role
 gets the 404 of no page. `integrations/page_requests.py:run_page_request`
 takes no user: each call is the owner's, so a viewer gets the data that the
 owner's login reads. Only a request of the newest version runs. The rule runs before
-a kept result is returned and again before the call. The API server makes
+a kept result is returned, before the call, and again after the call: a
+request that stopped during its call gives no result, and Onyx does not keep
+that result. The API server makes
 the call, with no sandbox: `integrations/action_call.py` builds the chat tool
 of the action and runs it, as the admin connection test does, in the thread
 of the run. The call has two limits (`tools/models.py:ToolCallLimits`): it

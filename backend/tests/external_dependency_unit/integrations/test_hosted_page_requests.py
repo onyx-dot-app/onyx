@@ -842,7 +842,7 @@ def test_only_a_user_who_may_edit_the_page_publishes_its_requests(
     card = plan_page_requests(db_session, page.id, owner, [_spec(app)])
     assert card is not None
     with pytest.raises(OnyxError) as refused:
-        publish_page_requests__no_commit(db_session, card, other)
+        publish_page_requests__no_commit(db_session, card, approver=other)
     assert refused.value.error_code is OnyxErrorCode.NOT_FOUND
     db_session.rollback()
     assert page.requests(db_session) == []
@@ -865,7 +865,7 @@ def test_the_requests_run_as_the_pages_owner_whoever_publishes_the_list(
 
     card = plan_page_requests(db_session, page.id, other, [_spec(owners_app)])
     assert card is not None
-    publish_page_requests__no_commit(db_session, card, other)
+    publish_page_requests__no_commit(db_session, card, approver=other)
     db_session.commit()
     [stored] = page.requests(db_session)
     assert stored.connection_id == owners_connection.id
@@ -888,7 +888,7 @@ def test_the_requests_run_as_the_pages_owner_whoever_publishes_the_list(
         version=1,
     )
     with pytest.raises(OnyxError) as refused:
-        publish_page_requests__no_commit(db_session, forged, other)
+        publish_page_requests__no_commit(db_session, forged, approver=other)
     assert refused.value.error_code is OnyxErrorCode.INVALID_INPUT
     db_session.rollback()
     [stored] = page.requests(db_session)
@@ -946,7 +946,7 @@ def test_a_card_of_an_older_version_stores_nothing(
     stale = page.run([_request(app)], card.request_id)
     assert stale.is_error and "for this version of the page" in str(stale.content)
     with pytest.raises(OnyxError) as refused:
-        publish_page_requests__no_commit(db_session, plan, owner)
+        publish_page_requests__no_commit(db_session, plan, approver=owner)
     assert refused.value.error_code is OnyxErrorCode.CONFLICT
     db_session.rollback()
     assert page.requests(db_session, 1) == page.requests(db_session, 2) == []
@@ -1130,7 +1130,7 @@ def test_a_file_publish_waits_for_a_list_publish_and_carries_its_list(
     page = _Page(db_session, owner)
     card = plan_page_requests(db_session, page.id, owner, [_spec(app)])
     assert card is not None
-    publish_page_requests__no_commit(db_session, card, owner)
+    publish_page_requests__no_commit(db_session, card, approver=owner)
 
     published: list[int | None] = []
     _commit_when_blocked(
@@ -1196,7 +1196,7 @@ def test_a_stop_of_the_hosting_waits_for_a_list_publish_and_deletes_its_list(
     page = _Page(db_session, owner)
     card = plan_page_requests(db_session, page.id, owner, [_spec(app)])
     assert card is not None
-    publish_page_requests__no_commit(db_session, card, owner)
+    publish_page_requests__no_commit(db_session, card, approver=owner)
 
     def stop() -> None:
         with get_session_with_current_tenant() as session:
@@ -1218,5 +1218,5 @@ def test_a_page_that_is_not_hosted_gets_no_requests(
     stop_hosting_chat_artifact__no_commit(db_session, page.id)
     db_session.commit()
     with pytest.raises(OnyxError) as refused:
-        publish_page_requests__no_commit(db_session, card, owner)
+        publish_page_requests__no_commit(db_session, card, approver=owner)
     assert refused.value.error_code is OnyxErrorCode.NOT_FOUND

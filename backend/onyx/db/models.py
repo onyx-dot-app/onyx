@@ -6317,6 +6317,10 @@ class HostedPageRequest(Base):
         nullable=True,
     )
     arguments: Mapped[dict[str, JsonValue]] = mapped_column(PGJSONB, nullable=False)
+    # The page's owner whose login the list was approved for. NULL after a
+    # hand-over, until the new owner turns the list on. No foreign key: an id
+    # that is gone matches no owner, as NULL does.
+    owner_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
     # What the publish saw of the action and of the owner's own sign-in. The
     # request stops when one of them differs now.
     definition_hash: Mapped[str] = mapped_column(String, nullable=False)

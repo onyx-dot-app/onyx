@@ -428,6 +428,8 @@ class NotificationType(str, Enum):
     SPENDING_LIMIT_ALERT = "spending_limit_alert"
     # A hosted page that nobody opens will be deleted in a week, for its owner.
     HOSTED_PAGE_EXPIRING = "hosted_page_expiring"
+    # An admin handed a hosted page to the user, who owns it now.
+    HOSTED_PAGE_HANDED_OVER = "hosted_page_handed_over"
 
 
 class BlobType(str, Enum):

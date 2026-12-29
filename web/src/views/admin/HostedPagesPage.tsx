@@ -1,20 +1,28 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import useSWR from "swr";
 import type { AdminHostedPage } from "@onyx-ai/shared/api";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
 import {
   Button,
   Dropdown,
+  InputSingleComboBox,
+  MessageCard,
   Table,
   Tag,
   Text,
   useCreateModal,
   type TableColumn,
 } from "@opal/components";
-import { SvgMinusCircle, SvgTrash, SvgUser, SvgUsers } from "@opal/icons";
+import {
+  SvgMinusCircle,
+  SvgTrash,
+  SvgUser,
+  SvgUserSync,
+  SvgUsers,
+} from "@opal/icons";
 import SvgNoResult from "@opal/illustrations/no-result";
 import {
   ConfirmationModalLayout,
@@ -26,6 +34,7 @@ import {
 } from "@opal/layouts";
 import { timeAgo } from "@opal/time";
 import { richNodes } from "@opal/utils";
+import useShareableUsers from "@/hooks/useShareableUsers";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { publishedFileLabel } from "@/lib/chat/publishedFiles";
@@ -33,6 +42,7 @@ import { fetchErrorDetail } from "@/lib/fetcher";
 import {
   deleteHostedPageAsAdmin,
   fetchHostedPagesAsAdmin,
+  handOverHostedPageAsAdmin,
   hostedPageShareKey,
   hostedPageShareName,
   removeHostedPageShareAsAdmin,
@@ -124,11 +134,94 @@ function PageShares({ page, onRemove }: PageSharesProps) {
   );
 }
 
+interface HandOverModalProps {
+  page: AdminHostedPage;
+  onClose: () => void;
+  /** Hands the page to the user of this id and email. */
+  onHandOver: (userId: string, email: string) => Promise<void>;
+}
+
+/** Asks an admin for the new owner of a page, and says what a hand-over
+ * does before the admin confirms it. */
+function HandOverModal({ page, onClose, onHandOver }: HandOverModalProps) {
+  const t = useTranslations("admin.hostedPages.handOverModal");
+  const { data: users, error } = useShareableUsers({ includeApiKeys: false });
+  const [typed, setTyped] = useState("");
+  const [userId, setUserId] = useState<string | null>(null);
+  const [handingOver, setHandingOver] = useState(false);
+  const options = (users ?? []).map((user) => {
+    const owns = user.email === page.owner_email;
+    return {
+      value: user.id,
+      title: user.email,
+      icon: SvgUser,
+      description: owns ? t("newOwner.currentOwner") : undefined,
+      disabled: owns,
+    };
+  });
+  const picked = options.find((option) => option.value === userId);
+  return (
+    <ConfirmationModalLayout
+      icon={SvgUserSync}
+      title={t("title")}
+      onClose={handingOver ? undefined : onClose}
+      submit={
+        <Button
+          disabled={!picked || handingOver}
+          onClick={async () => {
+            if (!picked) return;
+            setHandingOver(true);
+            await onHandOver(picked.value, picked.title);
+          }}
+        >
+          {t("submit.label")}
+        </Button>
+      }
+    >
+      <Text as="p" color="text-03">
+        {richNodes(
+          t.rich("description", {
+            name: publishedFileLabel(page),
+            owner: page.owner_email,
+            strong: nameTag,
+          })
+        )}
+      </Text>
+      <InputSingleComboBox
+        aria-label={t("newOwner.label")}
+        placeholder={t("newOwner.placeholder")}
+        options={options}
+        value={typed}
+        // Typed text is no pick: the admin confirms a user of the list.
+        onChange={(event) => {
+          setTyped(event.target.value);
+          setUserId(null);
+        }}
+        onValueChange={(value) => {
+          setTyped(value);
+          setUserId(value);
+        }}
+      />
+      {!!error && (
+        <MessageCard
+          variant="error"
+          role="alert"
+          outerPadding={1}
+          innerPadding={1}
+          title={t("newOwner.loadError")}
+          description={fetchErrorDetail(error) ?? undefined}
+        />
+      )}
+    </ConfirmationModalLayout>
+  );
+}
+
 /** Every hosted page of the workspace, for an admin, who can remove a share
- * of a page and delete a page. */
+ * of a page, hand a page to a new owner and delete a page. */
 export default function HostedPagesPage() {
   const t = useTranslations("admin.hostedPages");
   const locale = useLocale();
+  const format = useFormatter();
   const adminRouteTitle = useAdminRouteTitle();
   const {
     data: pages,
@@ -144,11 +237,16 @@ export default function HostedPagesPage() {
     null
   );
   const [shareTarget, setShareTarget] = useState<SharedPage | null>(null);
+  const [handOverTarget, setHandOverTarget] = useState<AdminHostedPage | null>(
+    null
+  );
   const [removingShare, setRemovingShare] = useState(false);
   // A target stays set on close so its modal stays mounted while it
   // animates out.
   const deleteModal = useCreateModal();
   const shareModal = useCreateModal();
+  const handOverModal = useCreateModal();
+  const [handOverOpens, setHandOverOpens] = useState(0);
 
   const handleDelete = async (page: AdminHostedPage) => {
     try {
@@ -158,6 +256,24 @@ export default function HostedPagesPage() {
       toast.error(fetchErrorDetail(cause) ?? t("toasts.deleteFailed"));
     }
     // Also after a failure: another admin can have deleted the page.
+    await mutate();
+  };
+
+  const handleHandOver = async (
+    page: AdminHostedPage,
+    userId: string,
+    email: string
+  ) => {
+    try {
+      await handOverHostedPageAsAdmin(page.artifact_id, userId);
+      toast.success(
+        t("toasts.handedOver", { name: publishedFileLabel(page), owner: email })
+      );
+    } catch (cause) {
+      toast.error(fetchErrorDetail(cause) ?? t("toasts.handOverFailed"));
+    }
+    handOverModal.toggle(false);
+    // Also after a failure: another admin can have handed the page over.
     await mutate();
   };
 
@@ -183,7 +299,7 @@ export default function HostedPagesPage() {
       id: "page",
       value: (row) => publishedFileLabel(row),
       title: t("table.columns.page.header"),
-      weight: 28,
+      weight: 24,
       truncate: true,
       cell: (_value: unknown, row: AdminHostedPage) => (
         <Content
@@ -201,7 +317,7 @@ export default function HostedPagesPage() {
       kind: "data",
       field: "owner_email",
       title: t("table.columns.owner.header"),
-      weight: 22,
+      weight: 18,
       cell: (email) => (
         <Text as="span" font="secondary-body" color="text-03">
           {email}
@@ -212,7 +328,7 @@ export default function HostedPagesPage() {
       kind: "display",
       id: "shares",
       title: t("table.columns.sharedWith.header"),
-      width: { weight: 22, minWidth: 120 },
+      width: { weight: 18, minWidth: 120 },
       truncate: true,
       cell: (row) => (
         <PageShares
@@ -225,13 +341,33 @@ export default function HostedPagesPage() {
       ),
     },
     {
+      kind: "display",
+      id: "reads",
+      title: t("table.columns.reads.header"),
+      width: { weight: 16, minWidth: 80 },
+      truncate: true,
+      cell: (row) => (
+        <Text
+          as="span"
+          font="secondary-body"
+          color="text-03"
+          maxLines={1}
+          overflowTooltip
+        >
+          {row.integrations.length > 0
+            ? stripBidiControls(format.list(row.integrations))
+            : t("table.readsNothing")}
+        </Text>
+      ),
+    },
+    {
       kind: "data",
-      field: "updated_at",
-      title: t("table.columns.updated.header"),
-      weight: 14,
-      cell: (updatedAt) => (
+      field: "published_at",
+      title: t("table.columns.published.header"),
+      weight: 12,
+      cell: (publishedAt) => (
         <Text as="span" font="secondary-body" color="text-03">
-          {timeAgo(updatedAt, locale) ?? "—"}
+          {timeAgo(publishedAt, locale) ?? ""}
         </Text>
       ),
     },
@@ -239,7 +375,7 @@ export default function HostedPagesPage() {
       kind: "data",
       field: "last_opened_at",
       title: t("table.columns.lastOpened.header"),
-      weight: 14,
+      weight: 12,
       cell: (lastOpenedAt) => (
         <Text as="span" font="secondary-body" color="text-03">
           {timeAgo(lastOpenedAt, locale) ?? t("table.neverOpened")}
@@ -249,18 +385,33 @@ export default function HostedPagesPage() {
     {
       kind: "actions",
       cell: (row) => (
-        <Button
-          icon={SvgTrash}
-          prominence="tertiary"
-          tooltip={t("table.deleteButton.tooltip")}
-          aria-label={t("table.deleteButton.label", {
-            name: publishedFileLabel(row),
-          })}
-          onClick={() => {
-            setDeleteTarget(row);
-            deleteModal.toggle(true);
-          }}
-        />
+        <Section flexDirection="row" gap={0.5} width="fit" height="fit">
+          <Button
+            icon={SvgUserSync}
+            prominence="tertiary"
+            tooltip={t("table.handOverButton.tooltip")}
+            aria-label={t("table.handOverButton.label", {
+              name: publishedFileLabel(row),
+            })}
+            onClick={() => {
+              setHandOverTarget(row);
+              setHandOverOpens((count) => count + 1);
+              handOverModal.toggle(true);
+            }}
+          />
+          <Button
+            icon={SvgTrash}
+            prominence="tertiary"
+            tooltip={t("table.deleteButton.tooltip")}
+            aria-label={t("table.deleteButton.label", {
+              name: publishedFileLabel(row),
+            })}
+            onClick={() => {
+              setDeleteTarget(row);
+              deleteModal.toggle(true);
+            }}
+          />
+        </Section>
       ),
     },
   ];
@@ -342,6 +493,20 @@ export default function HostedPagesPage() {
           </ConfirmationModalLayout>
         )}
       </deleteModal.Provider>
+
+      <handOverModal.Provider>
+        {handOverTarget && (
+          <HandOverModal
+            // Each open starts with no pick.
+            key={handOverOpens}
+            page={handOverTarget}
+            onClose={() => handOverModal.toggle(false)}
+            onHandOver={(userId, email) =>
+              handleHandOver(handOverTarget, userId, email)
+            }
+          />
+        )}
+      </handOverModal.Provider>
 
       <shareModal.Provider>
         {shareTarget && (

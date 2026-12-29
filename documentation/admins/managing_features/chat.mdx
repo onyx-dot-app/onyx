@@ -132,13 +132,53 @@ Use the **Browser**, **Memory**, and **Hosted Pages** cards to set these options
 - A page holds at most 5 MiB of HTML.
 - A hosted page can keep saved data in Onyx: at most 100 MiB and 1000 named values for a page, and 5 MiB for one value. The owner and the users that the page is shared with read it. Only the owner changes it, in the page or through Onyx in a chat. A new version of the page keeps it.
 - Onyx keeps the newest 20 versions of a hosted page and deletes the older ones.
+- A hosted page can have [data requests](/overview/core_features/code_and_files#data-requests-of-a-page): read actions of the owner's integrations with fixed inputs, which run on the owner's login for everyone who can open the page. The owner approves each list of requests on a card in the chat. A request runs only while the integration marks its action as a read action and no rule of an admin or of the owner blocks the action or requires approval for it. No new control is needed for integrations: the rules that decide who can use an integration decide who can build a page on it.
+- **Data Requests** in the **Hosted Pages** card turns the data requests of every page on or off. It is on by default, and it shows while **Hosted Pages** is on. With **Data Requests** off, no page gets a new list of data requests and no data request runs, also one whose result Onyx kept. Each page shows a message in place of that data. Pages and their saved data work as before. The requests run again when you turn the setting on.
+- When the owner of a page is deactivated, the page still opens for the people that it is shared with, and its data requests stop. They run again when the owner is active again.
+- The data requests of a page run only on the login of the owner who approved them. After you [hand a page to a new owner](#hand-a-page-to-a-new-owner), its data requests stay off until the new owner turns them on.
+- An automation cannot change the data requests of a page. A new version that a run publishes keeps the list that the page has.
 - A user can select one of their hosted pages in an [automation](/overview/core_features/automations#refresh-a-hosted-page). Each run of the automation then publishes a new version of the page or changes the page's saved data, as its owner. A refresh by an automation is not an open of the page.
 - Onyx deletes a hosted page, with its file, every version and its saved data, when nobody has opened it for the period in **Keep Unused Pages For**, which is 90 days by default. The setting shows while **Hosted Pages** is on. The owner gets a notification a week before, and opening the page keeps it. A shorter period deletes no page without that week. Onyx Lite has no background workers, so it deletes no pages and no versions.
-- To see every hosted page in the workspace, select **View Pages** in the **Hosted Pages** card. The button also shows while **Hosted Pages** is off. The list shows the owner of each page, the users and user groups that the page is shared with, its last update, and when someone last opened it. The list shows a group by its name and does not show its members. You cannot open a page of another user, unless the owner shares it with you.
+- To see every hosted page in the workspace, select **View Pages** in the **Hosted Pages** card. The button also shows while **Hosted Pages** is off. The list shows the owner of each page, the users and user groups that the page is shared with, the integrations that its data requests read, its last publish, and when someone last opened it. The list shows a group by its name and does not show its members. You cannot open a page of another user, unless the owner shares it with you.
 - To remove a share of a page of any user, select the tag in the **Shared With** column of its row, select the user or group, and confirm. The owner can share the page again. On Enterprise plans, Onyx writes the [audit event](/admins/auditing/audit_logs) `hosted_page.share_remove`.
 - To delete a page of any user, select the delete button of its row. This deletes the file with every version and the page's saved data, and the owner cannot restore it. On Enterprise plans, Onyx writes the [audit event](/admins/auditing/audit_logs) `hosted_page.delete`.
+- To give a page of any user to another user, see [Hand a page to a new owner](#hand-a-page-to-a-new-owner).
 - With **Hosted Pages** off, no hosted page opens, users cannot host files or share pages, users cannot select a hosted page in an automation, a run cannot update a page, and no page or version is deleted. Onyx keeps each page's saved data, and nothing reads or changes it. Onyx keeps the shares of each page, and you can still remove one. Onyx withdraws the notifications about pages that it was about to delete. The pages open again when you turn the setting on, and an owner gets a new notification a week before Onyx deletes a page.
 - If the deployment moves to Community Edition, Onyx removes every share of a page with a user group. The shares with users stay, and no page becomes public. See [Downgrade to Community Edition](/admins/billing/manage#downgrade-to-community-edition).
+
+#### Hand a page to a new owner
+
+Hand a page over when its owner changes teams or leaves, or when the owner's integration sign-in no longer works. The new owner then owns the page: the new owner shares it, changes it, and stops its hosting.
+
+<Steps>
+  <Step title="Open the list of hosted pages">
+    Select **View Pages** in the **Hosted Pages** card.
+  </Step>
+  <Step title="Select the new owner">
+    Select the hand-over button in the row of the page, then select a user under **New Owner**. The user must be active.
+  </Step>
+  <Step title="Confirm">
+    Read what the dialog says, then select **Hand Over**.
+  </Step>
+</Steps>
+
+A hand-over works as follows:
+
+- The page keeps its link, its versions, its shares, and its saved data. If the page was shared with the new owner, Onyx removes that share.
+- The page's file moves to a new chat of the new owner, which has the name of the page and no messages. The new owner does not get the chat of the old owner. The old owner cannot open the page or its file, also not from the old chat.
+- The new owner gets a notification with the link of the page.
+- The page's data requests turn off. A page that reads data shows a message in place of that data until the new owner turns the requests on. This is also so when you hand a page back to an earlier owner.
+- The automations of the old owner that refresh the page pause. The new owner sets the refresh up again.
+- On Enterprise plans, Onyx writes the [audit event](/admins/auditing/audit_logs) `hosted_page.hand_over`.
+- You can also hand a page over while **Hosted Pages** is off.
+
+The new owner turns the data requests on in the page:
+
+1. The new owner opens the page. Above the page, Onyx shows **Data requests are off**.
+2. The new owner selects **Review**. The dialog shows the users and user groups that the page is shared with, each with a role, and each data request with its app, its action, and its inputs.
+3. The new owner selects **Turn On Data Requests**. The requests then run on the new owner's login, for everyone who can open the page.
+
+Onyx turns the requests on only if every request can run on the new owner's login: the new owner has the app turned on and is signed in to it, and no rule blocks the action or requires approval for it. If a request cannot run, the dialog says why, and the data stays off.
 
 ### Default chat tools
 

@@ -7,6 +7,7 @@ import type { HostedPageView } from "@onyx-ai/shared/api";
 import {
   Button,
   Dropdown,
+  MessageCard,
   OnyxLoader,
   Text,
   useCreateModal,
@@ -51,6 +52,7 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import { ArtifactUnavailable } from "@/sections/chat/ArtifactLinkPage";
 import { PageDataContext, WidgetCard } from "@/sections/chat/WidgetCard";
 import { FilePreviewScope } from "@/sections/file-preview/FilePreview";
+import PageRequestsReviewModal from "@/sections/hosted-pages/PageRequestsReviewModal";
 import SharePageModal from "@/sections/hosted-pages/SharePageModal";
 
 // A revalidation would load a page that is in use again, and lose its state.
@@ -116,6 +118,9 @@ interface HostedPageContentProps extends HostedPageProps {
   /** Opens the share dialog of the page, for its owner. `onSaved` runs after
    * a save that changed a share. */
   onShare: (page: HostedPageView, onSaved: () => void) => void;
+  /** Opens the review of the page's data requests, for an owner whose login
+   * they do not run on yet. `onTurnedOn` runs after the owner turns them on. */
+  onReview: (onTurnedOn: () => void) => void;
 }
 
 function HostedPageContent({
@@ -123,6 +128,7 @@ function HostedPageContent({
   appName,
   setHosted,
   onShare,
+  onReview,
 }: HostedPageContentProps) {
   const t = useTranslations("chat.hostedPage");
   const navigation = useNavigation();
@@ -137,7 +143,8 @@ function HostedPageContent({
   );
   const [stopping, setStopping] = useState(false);
   const [stopped, setStopped] = useState(false);
-  // A refresh reads the newest version and starts the page again.
+  // Counts the loads of the same version in a new frame: a refresh, and a
+  // turn-on of the data requests.
   const [run, setRun] = useState(0);
   const locale = useLocale();
   const stopModal = useCreateModal();
@@ -305,6 +312,30 @@ function HostedPageContent({
           <Dropdown.Data label={t("optionsMenu.label")} items={options} />
         </Dropdown>
       </HostedPageBar>
+      {page.requests_wait_for_owner && (
+        <Section height="fit" shrink={false} padding={[1, 2]}>
+          <MessageCard
+            variant="warning"
+            role="status"
+            title={t("ownerNotice.title")}
+            description={t("ownerNotice.description")}
+            rightChildren={
+              <Button
+                prominence="secondary"
+                onClick={() =>
+                  onReview(() => {
+                    // The page reads its data again, in a new frame.
+                    setRun((count) => count + 1);
+                    void mutate();
+                  })
+                }
+              >
+                {t("ownerNotice.reviewButton.label")}
+              </Button>
+            }
+          />
+        </Section>
+      )}
       <PageDataContext.Provider value={pageData}>
         <WidgetCard
           // A frame keeps the code that it started with.
@@ -352,6 +383,9 @@ export default function HostedPage({ artifactId }: HostedPageProps) {
   // while it animates out.
   const shareModal = useCreateModal();
   const [shared, setShared] = useState<SharedPage | null>(null);
+  const reviewModal = useCreateModal();
+  // Null until the owner opens the review.
+  const [onTurnedOn, setOnTurnedOn] = useState<(() => void) | null>(null);
   return (
     <>
       <FilePreviewScope>
@@ -369,6 +403,10 @@ export default function HostedPage({ artifactId }: HostedPageProps) {
               setShared({ page, onSaved });
               shareModal.toggle(true);
             }}
+            onReview={(turnedOn) => {
+              setOnTurnedOn(() => turnedOn);
+              reviewModal.toggle(true);
+            }}
           />
         </Section>
       </FilePreviewScope>
@@ -382,6 +420,14 @@ export default function HostedPage({ artifactId }: HostedPageProps) {
           />
         )}
       </shareModal.Provider>
+      <reviewModal.Provider>
+        {onTurnedOn && (
+          <PageRequestsReviewModal
+            artifactId={artifactId}
+            onTurnedOn={onTurnedOn}
+          />
+        )}
+      </reviewModal.Provider>
     </>
   );
 }

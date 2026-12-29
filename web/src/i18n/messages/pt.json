@@ -1460,6 +1460,10 @@
           "description": "O Onyx exclui uma página hospedada, com o arquivo, quando ninguém a abre durante esse tempo. O proprietário recebe uma notificação uma semana antes.",
           "days": "{days, plural, one {# dia} other {# dias}}"
         },
+        "dataRequests": {
+          "title": "Solicitações de dados",
+          "description": "Permite que uma página hospedada leia dados pelas integrações do proprietário, para todos que podem abrir a página. Enquanto estiver desativado, as páginas e seus dados salvos continuam funcionando, e nenhuma solicitação de dados é executada."
+        },
         "manage": {
           "title": "Todas as páginas hospedadas",
           "description": "Veja todas as páginas hospedadas do espaço de trabalho e com quem são compartilhadas. Remova um compartilhamento ou exclua uma página.",
@@ -1498,8 +1502,11 @@
           "sharedWith": {
             "header": "Compartilhada com"
           },
-          "updated": {
-            "header": "Última atualização"
+          "reads": {
+            "header": "Lê"
+          },
+          "published": {
+            "header": "Última publicação"
           },
           "lastOpened": {
             "header": "Última abertura"
@@ -1507,12 +1514,17 @@
         },
         "neverOpened": "Nunca",
         "notShared": "Não compartilhada",
+        "readsNothing": "Nada",
         "shares": {
           "more": "+{count}",
           "menu": {
             "label": "Compartilhamentos de {name}",
             "title": "Remover acesso"
           }
+        },
+        "handOverButton": {
+          "tooltip": "Transferir página",
+          "label": "Transferir {name}"
         },
         "deleteButton": {
           "tooltip": "Excluir página",
@@ -1530,6 +1542,19 @@
           "label": "Excluir"
         }
       },
+      "handOverModal": {
+        "title": "Transferir página",
+        "description": "Transfira <strong>{name}</strong> de <strong>{owner}</strong> para um novo proprietário. O proprietário atual perde a página. A página passa para o novo proprietário com o link, as versões, os compartilhamentos e os dados salvos. As solicitações de dados ficam desativadas até que o novo proprietário as ative. As automações do proprietário atual para esta página são pausadas.",
+        "newOwner": {
+          "label": "Novo proprietário",
+          "placeholder": "Selecione um usuário",
+          "currentOwner": "Proprietário atual",
+          "loadError": "Não foi possível carregar os usuários."
+        },
+        "submit": {
+          "label": "Transferir"
+        }
+      },
       "removeShareModal": {
         "title": "Remover compartilhamento",
         "description": {
@@ -1545,7 +1570,9 @@
         "deleteFailed": "Não foi possível excluir a página.",
         "shareRemoved": "Compartilhamento removido.",
         "shareRemovedDetail": "{name} não é mais compartilhada com {sharedWith}.",
-        "shareRemoveFailed": "Não foi possível remover o compartilhamento."
+        "shareRemoveFailed": "Não foi possível remover o compartilhamento.",
+        "handedOver": "{name} foi transferida para {owner}.",
+        "handOverFailed": "Não foi possível transferir a página."
       }
     },
     "connector": {
@@ -14116,7 +14143,9 @@
             "policy": "Estes dados estão interrompidos porque uma regra agora bloqueia a ação deles ou exige aprovação para ela.",
             "notConnected": "Estes dados estão interrompidos porque o proprietário da página precisa fazer login no aplicativo novamente.",
             "definitionChanged": "Estes dados estão interrompidos porque a ação deles mudou. O proprietário da página precisa publicar as solicitações de dados novamente.",
-            "connectionChanged": "Estes dados estão interrompidos porque a conexão do proprietário da página com o aplicativo mudou. O proprietário da página precisa publicar as solicitações de dados novamente."
+            "connectionChanged": "Estes dados estão interrompidos porque a conexão do proprietário da página com o aplicativo mudou. O proprietário da página precisa publicar as solicitações de dados novamente.",
+            "turnedOff": "Estes dados estão interrompidos porque um administrador desativou as solicitações de dados das páginas hospedadas.",
+            "ownerChanged": "Estes dados estão interrompidos porque a página tem um novo proprietário. O novo proprietário precisa revisar as solicitações de dados e ativá-las."
           }
         }
       },
@@ -14131,6 +14160,38 @@
         },
         "list": {
           "label": "Solicitações de dados"
+        }
+      },
+      "ownerNotice": {
+        "title": "As solicitações de dados estão desativadas",
+        "description": "Um administrador transferiu esta página para você. As solicitações de dados só leem dados com o seu login depois que você as ativar.",
+        "reviewButton": {
+          "label": "Revisar"
+        }
+      },
+      "reviewModal": {
+        "title": "Revisar solicitações de dados",
+        "description": "Depois de ativadas, cada solicitação lê dados com o seu login, para todos que podem abrir a página.",
+        "loading": "Carregando a revisão...",
+        "loadError": "Não foi possível carregar a revisão.",
+        "shares": {
+          "label": "Compartilhada com",
+          "none": "Esta página não está compartilhada com ninguém."
+        },
+        "requests": {
+          "label": "Solicitações de dados"
+        },
+        "cancelButton": {
+          "label": "Cancelar"
+        },
+        "turnOnButton": {
+          "label": "Ativar solicitações de dados"
+        },
+        "turnedOn": "As solicitações de dados estão ativadas.",
+        "turnOnError": "Não foi possível ativar as solicitações de dados. Tente novamente.",
+        "notTurnedOn": {
+          "title": "As solicitações de dados continuam desativadas",
+          "description": "Uma solicitação não pode ser executada com o seu login agora. A lista informa o motivo."
         }
       },
       "sharedList": {

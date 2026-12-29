@@ -189,6 +189,9 @@ class Settings(BaseModel):
     # A hosted page that no person opens for this long is deleted. Its owner
     # gets a warning a week before, so the period is longer than a week.
     hosted_page_retention_days: int = Field(default=90, ge=8, le=36500)
+    # With hosted_pages_enabled, a page can read data through its owner's
+    # integrations. Off, no data request is published or run. Default on.
+    hosted_page_data_requests_enabled: bool = True
 
     # Who can publish skills to the organization. Organization-wide skill
     # managers always publish at once.

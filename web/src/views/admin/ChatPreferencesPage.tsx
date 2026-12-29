@@ -759,6 +759,28 @@ export default function ChatPreferencesPage() {
                           </InputHorizontal>
                         </ContentIndent>
                       )}
+                      {(s.hosted_pages_enabled ?? false) && (
+                        <ContentIndent font="main-ui-action">
+                          <InputHorizontal
+                            title={t("hostedPages.dataRequests.title")}
+                            description={t(
+                              "hostedPages.dataRequests.description"
+                            )}
+                            withLabel
+                          >
+                            <InputSwitch
+                              checked={
+                                s.hosted_page_data_requests_enabled ?? true
+                              }
+                              onCheckedChange={(checked) => {
+                                void saveSettings({
+                                  hosted_page_data_requests_enabled: checked,
+                                });
+                              }}
+                            />
+                          </InputHorizontal>
+                        </ContentIndent>
+                      )}
                       {/* Also while off: an admin can still delete a page. */}
                       <ContentIndent font="main-ui-action">
                         <InputHorizontal

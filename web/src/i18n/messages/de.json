@@ -1460,6 +1460,10 @@
           "description": "Onyx löscht eine gehostete Seite mit ihrer Datei, wenn sie so lange niemand öffnet. Der Eigentümer erhält eine Woche vorher eine Benachrichtigung.",
           "days": "{days, plural, one {# Tag} other {# Tage}}"
         },
+        "dataRequests": {
+          "title": "Datenabfragen",
+          "description": "Erlauben Sie einer gehosteten Seite, Daten über die Integrationen ihres Eigentümers zu lesen, für alle, die die Seite öffnen können. Solange dies deaktiviert ist, funktionieren Seiten und ihre gespeicherten Daten weiterhin, und keine Datenabfrage wird ausgeführt."
+        },
         "manage": {
           "title": "Alle gehosteten Seiten",
           "description": "Alle gehosteten Seiten des Arbeitsbereichs und ihre Freigaben ansehen. Eine Freigabe entfernen oder eine Seite löschen.",
@@ -1498,8 +1502,11 @@
           "sharedWith": {
             "header": "Geteilt mit"
           },
-          "updated": {
-            "header": "Zuletzt geändert"
+          "reads": {
+            "header": "Liest"
+          },
+          "published": {
+            "header": "Zuletzt veröffentlicht"
           },
           "lastOpened": {
             "header": "Zuletzt geöffnet"
@@ -1507,12 +1514,17 @@
         },
         "neverOpened": "Nie",
         "notShared": "Nicht geteilt",
+        "readsNothing": "Nichts",
         "shares": {
           "more": "+{count}",
           "menu": {
             "label": "Freigaben von {name}",
             "title": "Zugriff entfernen"
           }
+        },
+        "handOverButton": {
+          "tooltip": "Seite übergeben",
+          "label": "{name} übergeben"
         },
         "deleteButton": {
           "tooltip": "Seite löschen",
@@ -1530,6 +1542,19 @@
           "label": "Löschen"
         }
       },
+      "handOverModal": {
+        "title": "Seite übergeben",
+        "description": "Übergeben Sie <strong>{name}</strong> von <strong>{owner}</strong> an einen neuen Eigentümer. Der bisherige Eigentümer verliert die Seite. Die Seite geht mit ihrem Link, ihren Versionen, Freigaben und gespeicherten Daten an den neuen Eigentümer. Ihre Datenabfragen werden deaktiviert, bis der neue Eigentümer sie aktiviert. Die Automatisierungen des bisherigen Eigentümers für diese Seite werden pausiert.",
+        "newOwner": {
+          "label": "Neuer Eigentümer",
+          "placeholder": "Benutzer auswählen",
+          "currentOwner": "Aktueller Eigentümer",
+          "loadError": "Die Benutzer konnten nicht geladen werden."
+        },
+        "submit": {
+          "label": "Übergeben"
+        }
+      },
       "removeShareModal": {
         "title": "Freigabe entfernen",
         "description": {
@@ -1545,7 +1570,9 @@
         "deleteFailed": "Die Seite konnte nicht gelöscht werden.",
         "shareRemoved": "Freigabe entfernt.",
         "shareRemovedDetail": "{name} wird nicht mehr mit {sharedWith} geteilt.",
-        "shareRemoveFailed": "Die Freigabe konnte nicht entfernt werden."
+        "shareRemoveFailed": "Die Freigabe konnte nicht entfernt werden.",
+        "handedOver": "{name} wurde an {owner} übergeben.",
+        "handOverFailed": "Die Seite konnte nicht übergeben werden."
       }
     },
     "connector": {
@@ -14116,7 +14143,9 @@
             "policy": "Diese Daten sind angehalten, weil eine Regel ihre Aktion jetzt blockiert oder eine Genehmigung dafür verlangt.",
             "notConnected": "Diese Daten sind angehalten, weil sich der Eigentümer der Seite erneut bei der App anmelden muss.",
             "definitionChanged": "Diese Daten sind angehalten, weil sich ihre Aktion geändert hat. Der Eigentümer der Seite muss die Datenabfragen erneut veröffentlichen.",
-            "connectionChanged": "Diese Daten sind angehalten, weil sich die Verbindung des Eigentümers der Seite zur App geändert hat. Der Eigentümer der Seite muss die Datenabfragen erneut veröffentlichen."
+            "connectionChanged": "Diese Daten sind angehalten, weil sich die Verbindung des Eigentümers der Seite zur App geändert hat. Der Eigentümer der Seite muss die Datenabfragen erneut veröffentlichen.",
+            "turnedOff": "Diese Daten sind angehalten, weil ein Administrator Datenabfragen für gehostete Seiten deaktiviert hat.",
+            "ownerChanged": "Diese Daten sind angehalten, weil die Seite einen neuen Eigentümer hat. Der neue Eigentümer muss die Datenabfragen prüfen und aktivieren."
           }
         }
       },
@@ -14131,6 +14160,38 @@
         },
         "list": {
           "label": "Datenabfragen"
+        }
+      },
+      "ownerNotice": {
+        "title": "Datenabfragen sind deaktiviert",
+        "description": "Ein Administrator hat Ihnen diese Seite übergeben. Ihre Datenabfragen lesen erst dann Daten über Ihre Anmeldung, wenn Sie sie aktivieren.",
+        "reviewButton": {
+          "label": "Prüfen"
+        }
+      },
+      "reviewModal": {
+        "title": "Datenabfragen prüfen",
+        "description": "Nach dem Aktivieren liest jede Abfrage Daten über Ihre Anmeldung, für alle, die die Seite öffnen können.",
+        "loading": "Prüfung wird geladen...",
+        "loadError": "Die Prüfung konnte nicht geladen werden.",
+        "shares": {
+          "label": "Geteilt mit",
+          "none": "Diese Seite ist mit niemandem geteilt."
+        },
+        "requests": {
+          "label": "Datenabfragen"
+        },
+        "cancelButton": {
+          "label": "Abbrechen"
+        },
+        "turnOnButton": {
+          "label": "Datenabfragen aktivieren"
+        },
+        "turnedOn": "Datenabfragen sind aktiviert.",
+        "turnOnError": "Die Datenabfragen konnten nicht aktiviert werden. Versuchen Sie es erneut.",
+        "notTurnedOn": {
+          "title": "Datenabfragen sind weiterhin deaktiviert",
+          "description": "Eine Abfrage kann derzeit nicht über Ihre Anmeldung ausgeführt werden. Die Liste nennt den Grund."
         }
       },
       "sharedList": {

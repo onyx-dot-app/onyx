@@ -95,6 +95,9 @@ A data request is one read action of an app that you connected, with fixed input
 - Onyx keeps each result for 15 minutes and gives it to everyone who opens the page in that time. A result can have at most 1 MiB.
 - A new version of the page keeps its data requests. To change them, ask Onyx in the chat, and approve the new list.
 - A request stops when it could no longer be listed: the action changed, you removed or renewed your connection to the app, you lost access to the app, or a rule now blocks the action or requires approval for it. The page then shows a message in place of the data. When the action or your connection changed, ask Onyx in the chat to publish the data requests again.
+- If an admin hands a page to you, Onyx shows **Data requests are off** above the page. Select **Review** to see who the page is shared with and what it reads, then select **Turn On Data Requests**. The requests then run on your login. See [Hand a page to a new owner](/admins/managing_features/chat#hand-a-page-to-a-new-owner).
+- A request also stops while your admin has **Data Requests** off in [Chat Preferences](/admins/managing_features/chat#hosted-pages), and while your account is not active.
+- An [automation](/overview/core_features/automations#refresh-a-hosted-page) cannot set or change the data requests of a page. Set them in a chat that you start yourself.
 - If Onyx saved a newer version while a page was open at its link, the open page loads the newer version when it next asks for data. A page that is open in the Output Panel of a chat does not. It shows a message that tells you to reload.
 
 ### Share a hosted page

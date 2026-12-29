@@ -292,7 +292,7 @@ class _Dashboard:
             db_session, self.page.id, self.owner, [_spec(self.app)]
         )
         assert card is not None
-        publish_page_requests__no_commit(db_session, card, self.owner)
+        publish_page_requests__no_commit(db_session, card, approver=self.owner)
         db_session.commit()
 
     def run(
@@ -651,7 +651,7 @@ def test_a_request_that_a_publish_changed_never_gets_the_old_result(
         [_spec(dashboard.app, arguments={"state": "closed"})],
     )
     assert card is not None
-    publish_page_requests__no_commit(db_session, card, owner)
+    publish_page_requests__no_commit(db_session, card, approver=owner)
     db_session.commit()
 
     dashboard.run()
@@ -718,14 +718,14 @@ def test_a_request_that_stops_during_a_wait_gives_no_kept_result(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A run waits on the call of another run. The request stops before the
-    call ends, so the run that waited does not get the result of the call."""
+    call ends, so neither run gets the result of the call, and Onyx does not
+    keep it."""
     dashboard = _Dashboard(db_session, owner, server)
     server.hold = threading.Event()
     monkeypatch.setattr(page_requests, "PAGE_REQUEST_WAIT_S", 30)
     runs = _Runs(monkeypatch, readers=2)
-    results: list[PageRequestResult] = []
     refusals: list[tuple[OnyxErrorCode, JsonValue, JsonValue]] = []
-    runs.start(lambda: results.append(dashboard.run()))
+    runs.start(lambda: refusals.append(dashboard.refused()))
     assert server.got_call.wait(30)
     runs.start(lambda: refusals.append(dashboard.refused()))
     assert runs.all_read.wait(30)
@@ -733,8 +733,19 @@ def test_a_request_that_stops_during_a_wait_gives_no_kept_result(
     set_policy(db_session, dashboard.app.id, READ, IntegrationActionPolicyValue.BLOCKED)
     server.hold.set()
     runs.join()
-    assert [result.result for result in results] == [{"open": 3}]
-    assert refusals == [_stopped(Cause.POLICY)]
+    assert refusals == [_stopped(Cause.POLICY)] * 2
+
+    # The call's result was not kept: the next run makes a call of its own.
+    db_session.rollback()
+    db_session.execute(
+        delete(IntegrationActionPolicy).where(
+            IntegrationActionPolicy.integration_id == dashboard.app.id
+        )
+    )
+    db_session.commit()
+    server.hold = None
+    assert dashboard.run().result == {"open": 3}
+    assert len(server.calls) == 2
 
 
 def test_an_owner_who_is_inactive_or_disconnected_hides_the_kept_result(

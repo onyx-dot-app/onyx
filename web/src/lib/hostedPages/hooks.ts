@@ -5,13 +5,13 @@ import type {
   HostedPageRole,
   HostedPageState,
   OwnHostedPage,
+  PageRequestStopCause,
 } from "@onyx-ai/shared/api";
 import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
 import { answerPageData, type PageDataHandler } from "@/lib/hostedPages/data";
 import {
   answerPageRequest,
   type PageRequestCode,
-  type PageRequestStopCause,
 } from "@/lib/hostedPages/requests";
 import {
   fetchOwnHostedPages,
@@ -88,7 +88,17 @@ const REQUEST_STOP_KEYS = {
   not_connected: "error.stopped.notConnected",
   definition_changed: "error.stopped.definitionChanged",
   connection_changed: "error.stopped.connectionChanged",
+  turned_off: "error.stopped.turnedOff",
+  owner_changed: "error.stopped.ownerChanged",
 } as const satisfies Record<PageRequestStopCause, string>;
+
+/** Says why a data request of a hosted page is stopped, for a person. */
+export function usePageRequestStopText(): (
+  cause: PageRequestStopCause
+) => string {
+  const t = useTranslations("chat.hostedPage.dataRequest");
+  return (cause) => t(REQUEST_STOP_KEYS[cause]);
+}
 
 /** Answers the hosted page `artifactId`, for a `PageDataContext` around its
  * frame: its saved data, and the data requests of `version`, which the frame

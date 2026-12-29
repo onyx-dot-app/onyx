@@ -730,6 +730,9 @@ class HostedPageView(BaseModel):
     role: HostedPageRole
     # Whether anyone but the owner can open the page.
     has_shares: bool
+    # For the owner: the page's data requests were published for another
+    # owner's login, and run only after this owner turns them on.
+    requests_wait_for_owner: bool = False
 
 
 class HostedPageForReader(BaseModel):
@@ -805,7 +808,18 @@ class AdminHostedPage(BaseModel):
     hosted_at: datetime
     # None: nobody has opened the page since it was hosted.
     last_opened_at: datetime | None
+    # The publish of the newest version.
+    published_at: datetime
+    # The names of the integrations that the page's data requests read.
+    integrations: list[str]
     shares: HostedPageShares
+
+
+class HostedPageHandOver(BaseModel):
+    """The user who gets a hosted page
+    (PUT /chat/admin/pages/{artifact_id}/owner)."""
+
+    user_id: UUID
 
 
 class HostedPageDataEntry(BaseModel):

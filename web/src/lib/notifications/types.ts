@@ -17,6 +17,7 @@ export enum NotificationType {
   OPENSEARCH_CLUSTER_ISSUE = "opensearch_cluster_issue",
   SPENDING_LIMIT_ALERT = "spending_limit_alert",
   HOSTED_PAGE_EXPIRING = "hosted_page_expiring",
+  HOSTED_PAGE_HANDED_OVER = "hosted_page_handed_over",
 
   RELEASE_NOTES = "release_notes",
   FEATURE_ANNOUNCEMENT = "feature_announcement",

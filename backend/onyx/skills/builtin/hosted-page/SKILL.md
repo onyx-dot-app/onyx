@@ -36,7 +36,7 @@ When the page shows its data from its [saved data](#saved-data), get the new dat
 3. Run the checker, as in step 4 above.
 4. Publish the file as the page's new version, with the operation that publishes the automation's page. Give it the version that you copied as the expected current version.
 
-Do not publish the file as a new file: the automation's page stays as it was. Such a run cannot host a page. It cannot add a version to another hosted page, or read or write the saved data of another one. The run is a success only when it writes its page's saved data or publishes a new version of its page. When you cannot get the new data, write and publish nothing and say why.
+Do not publish the file as a new file: the automation's page stays as it was. Such a run cannot host a page. It cannot add a version to another hosted page, or read or write the saved data of another one. No run of an automation can change a page's data requests: a new version keeps the list that the page has, and only the user changes the list, in a chat that is not a run's. The run is a success only when it writes its page's saved data or publishes a new version of its page. When you cannot get the new data, write and publish nothing and say why.
 
 ## A page is not a visual
 

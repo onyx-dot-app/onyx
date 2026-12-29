@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from "@tests/setup/test-utils";
-import type { HostedPageView } from "@onyx-ai/shared/api";
+import type { HostedPageView, PageRequestsReview } from "@onyx-ai/shared/api";
 import { toast } from "@opal/layouts";
 import { copyText } from "@opal/utils";
 import HostedPage from "@/sections/hosted-pages/HostedPage";
@@ -28,6 +28,7 @@ const PAGE: HostedPageView = {
   owner_email: "ana@example.com",
   role: "OWNER",
   has_shares: false,
+  requests_wait_for_owner: false,
 };
 const UNAVAILABLE = "This page is not available";
 const SHARES = `/api/chat/pages/${ARTIFACT_ID}/shares`;
@@ -300,6 +301,133 @@ describe("HostedPage", () => {
     );
     expect(document.querySelector("iframe")!.getAttribute("srcdoc")).toContain(
       "Newer"
+    );
+  });
+
+  const REQUESTS = `/api/chat/pages/${ARTIFACT_ID}/requests`;
+  const HANDED_OVER: HostedPageView = {
+    ...PAGE,
+    requests_wait_for_owner: true,
+  };
+  const REVIEW: PageRequestsReview = {
+    waits_for_owner: true,
+    shares: {
+      users: [{ user_id: "ben-id", email: "ben@example.com", role: "VIEWER" }],
+      groups: [{ group_id: 7, name: "Sales", role: "EDITOR" }],
+    },
+    requests: [
+      {
+        name: "open_issues",
+        app: "GitHub",
+        action: "List issues",
+        arguments: { repo: "onyx" },
+        cause: "owner_changed",
+      },
+    ],
+  };
+
+  /** Opens the review of a page that was handed to its owner. */
+  async function openReview(review: PageRequestsReview = REVIEW) {
+    await renderPage(json(HANDED_OVER));
+    // GET /api/chat/pages/{id}/requests
+    fetchMock.mockResolvedValueOnce(json(review));
+    await setupUser().click(screen.getByRole("button", { name: "Review" }));
+    return within(await screen.findByRole("dialog"));
+  }
+
+  test("an owner whose login the data requests do not run on yet is told so, outside the frame", async () => {
+    await renderPage(json(HANDED_OVER));
+    const notice = screen
+      .getByText("Data requests are off")
+      .closest<HTMLElement>('[role="status"]')!;
+    expect(notice).toHaveTextContent(
+      "An admin handed this page to you. Its data requests read data on your login only after you turn them on."
+    );
+    expect(notice.closest("iframe")).toBeNull();
+    // Nothing reads the review before the owner asks for it.
+    expect(fetchMock).not.toHaveBeenCalledWith(REQUESTS);
+  });
+
+  test("a page with nothing to turn on shows no notice", async () => {
+    await renderPage(json(PAGE));
+    expect(screen.queryByText("Data requests are off")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Review" })).toBeNull();
+  });
+
+  test("the review shows who the page is shared with, their roles, and what it reads", async () => {
+    const dialog = await openReview();
+    expect(fetchMock).toHaveBeenLastCalledWith(REQUESTS);
+    const ben = within(
+      (await dialog.findByText("ben@example.com")).closest("tr")!
+    );
+    expect(ben.getByText("Viewer")).toBeVisible();
+    const sales = within(dialog.getByText("Sales").closest("tr")!);
+    expect(sales.getByText("Editor")).toBeVisible();
+    const [request] = within(
+      dialog.getByRole("list", { name: "Data Requests" })
+    ).getAllByRole("listitem");
+    expect(within(request!).getByText("open_issues")).toBeVisible();
+    expect(within(request!).getByText("List issues in GitHub")).toBeVisible();
+    expect(within(request!).getByText("onyx")).toBeVisible();
+    // The owner's own approval is what the dialog asks for.
+    expect(dialog.queryByText(/has a new owner/)).toBeNull();
+  });
+
+  test("Turn On Data Requests turns them on and loads the page again", async () => {
+    const dialog = await openReview();
+    const frame = document.querySelector("iframe");
+    // POST /api/chat/pages/{id}/requests/turn-on
+    fetchMock.mockResolvedValueOnce(
+      json({
+        ...REVIEW,
+        waits_for_owner: false,
+        requests: [{ ...REVIEW.requests[0]!, cause: null }],
+      })
+    );
+    // GET /api/chat/pages/{id}
+    fetchMock.mockResolvedValueOnce(json(PAGE));
+    await setupUser().click(
+      await dialog.findByRole("button", { name: "Turn On Data Requests" })
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByText("Data requests are off")).toBeNull()
+    );
+    expect(fetchMock).toHaveBeenCalledWith(`${REQUESTS}/turn-on`, {
+      method: "POST",
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // The same version in a new frame, which reads its data again.
+    const again = document.querySelector("iframe")!;
+    expect(again).not.toBe(frame);
+    expect(again.getAttribute("srcdoc")).toContain("Sales");
+  });
+
+  test("a request that cannot run on the owner's login keeps the data off and says why", async () => {
+    const blocked: PageRequestsReview = {
+      ...REVIEW,
+      requests: [{ ...REVIEW.requests[0]!, cause: "no_access" }],
+    };
+    const dialog = await openReview(blocked);
+    expect(
+      await dialog.findByText(
+        "This data is stopped because the page's owner no longer has access to the app."
+      )
+    ).toBeVisible();
+    // POST /api/chat/pages/{id}/requests/turn-on
+    fetchMock.mockResolvedValueOnce(json(blocked));
+    await setupUser().click(
+      dialog.getByRole("button", { name: "Turn On Data Requests" })
+    );
+
+    expect(await dialog.findByRole("alert")).toHaveTextContent(
+      "Data requests are still off"
+    );
+    expect(screen.getByRole("dialog")).toBeVisible();
+    expect(screen.getByText("Data requests are off")).toBeVisible();
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      `/api/chat/pages/${ARTIFACT_ID}`,
+      expect.anything()
     );
   });
 

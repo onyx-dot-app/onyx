@@ -215,7 +215,11 @@ describe("ChatPreferencesPage", () => {
     afterEach(() => {
       delete settings.hosted_pages_enabled;
       delete settings.hosted_page_retention_days;
+      delete settings.hosted_page_data_requests_enabled;
     });
+
+    const dataRequests = () =>
+      screen.queryByRole("switch", { name: /^Data Requests / });
 
     const period = () =>
       screen.queryByRole("combobox", { name: "Keep Unused Pages For" });
@@ -248,6 +252,36 @@ describe("ChatPreferencesPage", () => {
         await pageLoads();
       }
     );
+
+    test("offers no Data Requests switch while hosted pages are off", async () => {
+      render(<ChatPreferencesPage />);
+      expect(dataRequests()).toBeNull();
+      await pageLoads();
+    });
+
+    test("Data Requests is on until an admin turns it off", async () => {
+      settings.hosted_pages_enabled = true;
+      const user = setupUser();
+      render(<ChatPreferencesPage />);
+
+      expect(dataRequests()).toBeChecked();
+      await user.click(dataRequests()!);
+      await waitFor(() =>
+        expect(global.fetch).toHaveBeenCalledWith("/api/admin/settings", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ hosted_page_data_requests_enabled: false }),
+        })
+      );
+    });
+
+    test("shows Data Requests off when the setting is off", async () => {
+      settings.hosted_pages_enabled = true;
+      settings.hosted_page_data_requests_enabled = false;
+      render(<ChatPreferencesPage />);
+      expect(dataRequests()).not.toBeChecked();
+      await pageLoads();
+    });
 
     test("shows the period while hosted pages are on", async () => {
       settings.hosted_pages_enabled = true;

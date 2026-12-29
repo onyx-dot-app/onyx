@@ -10,7 +10,7 @@ tests/unit/onyx/utils/test_audit.py.
 import logging
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -24,12 +24,14 @@ from onyx.server.api_key.api import (
 from onyx.server.manage.llm.api import delete_llm_provider
 from onyx.server.query_and_chat.chat_backend import (
     delete_hosted_page_as_admin,
+    hand_over_hosted_page_as_admin,
     remove_hosted_page_group_share_as_admin,
     remove_hosted_page_user_share_as_admin,
 )
 from onyx.server.query_and_chat.models import (
     AdminHostedPage,
     HostedPageGroupShare,
+    HostedPageHandOver,
     HostedPageShares,
     HostedPageUserShare,
 )
@@ -156,6 +158,8 @@ def _listed_page() -> AdminHostedPage:
         updated_at=now,
         hosted_at=now,
         last_opened_at=None,
+        published_at=now,
+        integrations=[],
         shares=HostedPageShares(
             users=[
                 HostedPageUserShare(
@@ -230,3 +234,52 @@ def test_an_admin_removal_of_a_hosted_page_share_emits_event(
     page = {"name": "dashboard.html", "owner_email": "ana@example.com"}
     assert events[0]["extra"] == {**page, "user_email": "ben@example.com"}
     assert events[1]["extra"] == {**page, "group_name": "Sales"}
+
+
+@patch("onyx.server.query_and_chat.chat_backend.send_chat_artifact_index_tasks")
+@patch("onyx.server.query_and_chat.chat_backend.delete_chat_artifacts_from_index")
+@patch("onyx.server.query_and_chat.chat_backend.hand_over_hosted_page__no_commit")
+@patch("onyx.server.query_and_chat.chat_backend.has_global_permission")
+@patch("onyx.server.query_and_chat.chat_backend.fetch_user_email")
+@patch("onyx.server.query_and_chat.chat_backend.fetch_user_by_id")
+@patch("onyx.server.query_and_chat.chat_backend.get_listed_hosted_page")
+def test_an_admin_hand_over_of_a_hosted_page_emits_event(
+    mock_page: MagicMock,
+    mock_user: MagicMock,
+    mock_email: MagicMock,
+    _mock_permission: MagicMock,
+    mock_hand_over: MagicMock,
+    _mock_delete: MagicMock,
+    _mock_send: MagicMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # Another hand-over came between the read of the list and the lock: the
+    # event names the owner that this hand-over took the page from.
+    mock_page.return_value = _listed_page()
+    mock_user.return_value = MagicMock(is_active=True, email="ben@example.com")
+    old_owner_id = uuid4()
+    mock_hand_over.return_value = old_owner_id
+    mock_email.side_effect = lambda _db_session, user_id: {
+        old_owner_id: "cho@example.com"
+    }[user_id]
+    user = MagicMock(id="admin-1", email="admin@example.com")
+
+    with caplog.at_level(logging.INFO, logger="onyx.audit"):
+        hand_over_hosted_page_as_admin(
+            _PAGE_ID,
+            HostedPageHandOver(user_id=_SHARED_USER_ID),
+            user=user,
+            db_session=MagicMock(),
+        )
+
+    events = audit_events(caplog)
+    assert len(events) == 1
+    assert events[0]["action"] == "hosted_page.hand_over"
+    assert events[0]["outcome"] == "success"
+    assert events[0]["resource_id"] == str(_PAGE_ID)
+    assert events[0]["actor"]["email"] == "admin@example.com"
+    assert events[0]["extra"] == {
+        "name": "dashboard.html",
+        "owner_email": "cho@example.com",
+        "new_owner_email": "ben@example.com",
+    }

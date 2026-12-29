@@ -596,6 +596,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/admin/pages/{artifact_id}/owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Hand Over Hosted Page As Admin
+         * @description Hands a hosted page of the admin's list to another user. Its data
+         *     requests stay off until the new owner turns them on. It also answers
+         *     while hosted pages are off, as the delete does.
+         */
+        put: operations["hand_over_hosted_page_as_admin"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/admin/pages/{artifact_id}/shares/users/{user_id}": {
         parameters: {
             query?: never;
@@ -825,6 +847,49 @@ export interface paths {
          *     name with no value stays so.
          */
         delete: operations["delete_hosted_page_data"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/pages/{artifact_id}/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Review Hosted Page Requests
+         * @description For the owner of a hosted page: who the page is shared with, and each
+         *     data request of the newest version with the cause that stops it now.
+         */
+        get: operations["review_hosted_page_requests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/pages/{artifact_id}/requests/turn-on": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn On Hosted Page Requests
+         * @description The owner of a hosted page approves its data requests as they are, when
+         *     they wait for this owner and each can run on this owner's login. The
+         *     answer is the review after the call.
+         */
+        post: operations["turn_on_hosted_page_requests"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -13337,6 +13402,13 @@ export interface components {
             hosted_at: string;
             /** Last Opened At */
             last_opened_at: string | null;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Integrations */
+            integrations: string[];
             shares: components["schemas"]["HostedPageShares"];
         };
         /** AdminIntegration */
@@ -19118,6 +19190,18 @@ export interface components {
             role: components["schemas"]["HostedPageRole"];
         };
         /**
+         * HostedPageHandOver
+         * @description The user who gets a hosted page
+         *     (PUT /chat/admin/pages/{artifact_id}/owner).
+         */
+        HostedPageHandOver: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
+        /**
          * HostedPageRole
          * @description What a user may do with a hosted page, lowest first. A share holds
          *     VIEWER, COMMENTER or EDITOR, and the page's owner is OWNER. The
@@ -19201,6 +19285,11 @@ export interface components {
             role: components["schemas"]["HostedPageRole"];
             /** Has Shares */
             has_shares: boolean;
+            /**
+             * Requests Wait For Owner
+             * @default false
+             */
+            requests_wait_for_owner: boolean;
         };
         /** IdReturn */
         IdReturn: {
@@ -21907,7 +21996,7 @@ export interface components {
          * NotificationType
          * @enum {string}
          */
-        NotificationType: "reindex" | "persona_shared" | "two_day_trial_ending" | "release_notes" | "assistant_files_ready" | "feature_announcement" | "system_announcement" | "connector_repeated_errors" | "connector_invalid" | "license_expiry_warning" | "scheduled_task_failed" | "scheduled_task_awaiting_approval" | "scheduled_task_pre_approved_action" | "scheduled_task_needs_sign_in" | "scheduled_task_integration_removed" | "scheduled_task_paused" | "opensearch_cluster_issue" | "skill_review_denied" | "spending_limit_alert" | "hosted_page_expiring";
+        NotificationType: "reindex" | "persona_shared" | "two_day_trial_ending" | "release_notes" | "assistant_files_ready" | "feature_announcement" | "system_announcement" | "connector_repeated_errors" | "connector_invalid" | "license_expiry_warning" | "scheduled_task_failed" | "scheduled_task_awaiting_approval" | "scheduled_task_pre_approved_action" | "scheduled_task_needs_sign_in" | "scheduled_task_integration_removed" | "scheduled_task_paused" | "opensearch_cluster_issue" | "skill_review_denied" | "spending_limit_alert" | "hosted_page_expiring" | "hosted_page_handed_over";
         /** OAuth2AuthorizeResponse */
         OAuth2AuthorizeResponse: {
             /** Authorization Url */
@@ -22434,6 +22523,24 @@ export interface components {
             fetched_at: string;
         };
         /**
+         * PageRequestReview
+         * @description One data request of a page's newest version as its owner reviews it:
+         *     what it reads, and why it does not run now.
+         */
+        PageRequestReview: {
+            /** Name */
+            name: string;
+            /** App */
+            app: string | null;
+            /** Action */
+            action: string | null;
+            /** Arguments */
+            arguments: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            cause: components["schemas"]["PageRequestStopCause"] | null;
+        };
+        /**
          * PageRequestRun
          * @description A run of a data request of a hosted page
          *     (POST /chat/pages/{artifact_id}/requests/{name}/run).
@@ -22441,6 +22548,24 @@ export interface components {
         PageRequestRun: {
             /** Version */
             version: number;
+        };
+        /**
+         * PageRequestStopCause
+         * @description Why a data request cannot run now.
+         * @enum {string}
+         */
+        PageRequestStopCause: "owner_inactive" | "action_unavailable" | "not_a_read" | "no_access" | "policy" | "not_connected" | "definition_changed" | "connection_changed" | "turned_off" | "owner_changed";
+        /**
+         * PageRequestsReview
+         * @description What a page's owner reviews before the owner's login reads data for
+         *     the page (GET /chat/pages/{artifact_id}/requests).
+         */
+        PageRequestsReview: {
+            shares: components["schemas"]["HostedPageShares"];
+            /** Requests */
+            requests: components["schemas"]["PageRequestReview"][];
+            /** Waits For Owner */
+            waits_for_owner: boolean;
         };
         /** PaginatedNotifications */
         PaginatedNotifications: {
@@ -25723,6 +25848,11 @@ export interface components {
              * @default 90
              */
             hosted_page_retention_days: number;
+            /**
+             * Hosted Page Data Requests Enabled
+             * @default true
+             */
+            hosted_page_data_requests_enabled: boolean;
             /** @default OPEN */
             plugin_publishing: components["schemas"]["PluginPublishingPolicy"];
             /** @default ALL */
@@ -28803,6 +28933,11 @@ export interface components {
              * @default 90
              */
             hosted_page_retention_days: number;
+            /**
+             * Hosted Page Data Requests Enabled
+             * @default true
+             */
+            hosted_page_data_requests_enabled: boolean;
             /** @default OPEN */
             plugin_publishing: components["schemas"]["PluginPublishingPolicy"];
             /** @default ALL */
@@ -30243,6 +30378,7 @@ export type HostedPageDataEntry = components['schemas']['HostedPageDataEntry'];
 export type HostedPageDataValue = components['schemas']['HostedPageDataValue'];
 export type HostedPageDataWrite = components['schemas']['HostedPageDataWrite'];
 export type HostedPageGroupShare = components['schemas']['HostedPageGroupShare'];
+export type HostedPageHandOver = components['schemas']['HostedPageHandOver'];
 export type HostedPageRole = components['schemas']['HostedPageRole'];
 export type HostedPageShareRequest = components['schemas']['HostedPageShareRequest'];
 export type HostedPageShares = components['schemas']['HostedPageShares'];
@@ -30472,7 +30608,10 @@ export type OwnHostedPage = components['schemas']['OwnHostedPage'];
 export type Packet = components['schemas']['Packet'];
 export type PacketException = components['schemas']['PacketException'];
 export type PageRequestResult = components['schemas']['PageRequestResult'];
+export type PageRequestReview = components['schemas']['PageRequestReview'];
 export type PageRequestRun = components['schemas']['PageRequestRun'];
+export type PageRequestStopCause = components['schemas']['PageRequestStopCause'];
+export type PageRequestsReview = components['schemas']['PageRequestsReview'];
 export type PaginatedNotifications = components['schemas']['PaginatedNotifications'];
 export type PaginatedReturnAdminHostedPage = components['schemas']['PaginatedReturn_AdminHostedPage_'];
 export type PaginatedReturnChatSessionMinimal = components['schemas']['PaginatedReturn_ChatSessionMinimal_'];
@@ -31966,6 +32105,41 @@ export interface operations {
             };
         };
     };
+    hand_over_hosted_page_as_admin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HostedPageHandOver"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     remove_hosted_page_user_share_as_admin: {
         parameters: {
             query?: never;
@@ -32411,6 +32585,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_hosted_page_requests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageRequestsReview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    turn_on_hosted_page_requests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageRequestsReview"];
                 };
             };
             /** @description Validation Error */

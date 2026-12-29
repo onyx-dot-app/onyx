@@ -1199,7 +1199,20 @@ that this file lacks. The error's `message` is a sentence for the person in
 the app's language (`chat.hostedPage.dataRequest.error`, picked in
 `lib/hostedPages/hooks.ts:usePageData`), never the server's text, which can
 name the integration. The page shows it: Onyx draws no notice of its own for
-a failed request. After `stale_version`, the page's own view reads the page
+a failed request. `turned_off` and `owner_changed` are two of the causes: an
+admin's setting, shown as the Data Requests switch of the Hosted Pages card
+(`views/admin/ChatPreferencesPage.tsx`) while hosted pages are on, and a
+page whose owner is not the one who published the list. For that owner
+(`HostedPageView.requests_wait_for_owner`), `sections/hosted-pages/HostedPage.tsx`
+shows a notice above the frame with Review, which opens
+`sections/hosted-pages/PageRequestsReviewModal.tsx`: the shares with their
+roles, the requests (`sections/hosted-pages/PageRequestList.tsx`, which the
+approval card also uses), and Turn On Data Requests. After it, the view
+reads the page again and loads it in a new frame. The approval is Onyx's
+own: the frame has no message for it. The admin's list
+(`views/admin/HostedPagesPage.tsx`) has a hand-over button in each row,
+which asks for the new owner and says what a hand-over does, and shows the
+integrations that a page reads and its last publish. After `stale_version`, the page's own view reads the page
 again, and `sections/hosted-pages/HostedPage.tsx` keys the frame on the
 version, so the newest version loads in a new frame. `usePageData` asks for that
 read one time, however many queued calls report the old version. The chat's file tab

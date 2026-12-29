@@ -1,4 +1,8 @@
-import type { PageRequestResult, PageRequestRun } from "@onyx-ai/shared/api";
+import type {
+  PageRequestResult,
+  PageRequestRun,
+  PageRequestStopCause,
+} from "@onyx-ai/shared/api";
 import type { PageRequestCall } from "@onyx-ai/shared/widgets";
 import { errorHandlingFetchWith, FetchError } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -14,8 +18,9 @@ export const PAGE_REQUEST_STOP_CAUSES = [
   "not_connected",
   "definition_changed",
   "connection_changed",
-] as const;
-export type PageRequestStopCause = (typeof PAGE_REQUEST_STOP_CAUSES)[number];
+  "turned_off",
+  "owner_changed",
+] as const satisfies readonly PageRequestStopCause[];
 
 /** The code that the page's code gets for each `reason` of the run route's
  * errors. The Onyx page asks again after `in_progress`, so the page gets

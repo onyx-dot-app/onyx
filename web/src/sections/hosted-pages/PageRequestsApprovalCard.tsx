@@ -2,12 +2,12 @@
 
 import { useTranslations } from "next-intl";
 import { Text } from "@opal/components";
-import { Content, Section } from "@opal/layouts";
+import { Section } from "@opal/layouts";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
 import type { ApprovalSubmitDecision } from "@/lib/approvals/types";
 import type { PageRequestsApproval } from "@/lib/hostedPages/approval";
 import ApprovalCard from "@/sections/approvals/ApprovalCard";
-import PayloadView from "@/sections/approvals/PayloadView";
+import PageRequestList from "@/sections/hosted-pages/PageRequestList";
 
 interface PageRequestsApprovalCardProps {
   /** The page and the whole list of data requests that it gets. */
@@ -69,35 +69,10 @@ export default function PageRequestsApprovalCard({
             </Text>
           )}
           {approval.requests.length > 0 && (
-            <Section
-              role="list"
-              aria-label={t("list.label")}
-              gap={0.75}
-              alignItems="stretch"
-              height="auto"
-            >
-              {approval.requests.map((request) => (
-                <Section
-                  key={request.name}
-                  role="listitem"
-                  gap={0.25}
-                  alignItems="stretch"
-                  height="auto"
-                >
-                  <Content
-                    font="secondary-mono"
-                    title={stripBidiControls(request.name)}
-                    description={tCard("headline.singleAction", {
-                      action: stripBidiControls(request.action),
-                      app: stripBidiControls(request.app),
-                    })}
-                  />
-                  {Object.keys(request.arguments).length > 0 && (
-                    <PayloadView payload={request.arguments} showNull />
-                  )}
-                </Section>
-              ))}
-            </Section>
+            <PageRequestList
+              label={t("list.label")}
+              requests={approval.requests}
+            />
           )}
         </Section>
       }

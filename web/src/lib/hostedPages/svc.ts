@@ -1,12 +1,18 @@
 import type {
   AdminHostedPage,
   HostedPageGroupShare,
+  HostedPageHandOver,
   HostedPageShareRequest,
   HostedPageUserShare,
   OwnHostedPage,
+  PageRequestsReview,
   PaginatedReturnAdminHostedPage,
 } from "@onyx-ai/shared/api";
-import { errorHandlingFetcher, fetchErrorFrom } from "@/lib/fetcher";
+import {
+  errorHandlingFetcher,
+  errorHandlingFetchWith,
+  fetchErrorFrom,
+} from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
 export const ADMIN_HOSTED_PAGES_PATH = "/admin/chat-preferences/hosted-pages";
@@ -92,6 +98,37 @@ export async function deleteHostedPageAsAdmin(
   );
   if (!response.ok)
     throw await fetchErrorFrom(response, "Failed to delete the page.");
+}
+
+/** Hands a hosted page of any user to another user as an admin. The page
+ * keeps its link. A failed response throws a `FetchError`. */
+export async function handOverHostedPageAsAdmin(
+  artifactId: string,
+  userId: string
+): Promise<void> {
+  const request: HostedPageHandOver = { user_id: userId };
+  const response = await fetch(
+    `${SWR_KEYS.adminHostedPages}/${encodeURIComponent(artifactId)}/owner`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+    }
+  );
+  if (!response.ok)
+    throw await fetchErrorFrom(response, "Failed to hand over the page.");
+}
+
+/** The owner of a hosted page turns its data requests on for the owner's own
+ * login. The answer is the review after the call: `waits_for_owner` is still
+ * true when a request cannot run. A failed response throws a `FetchError`. */
+export function turnOnHostedPageRequests(
+  artifactId: string
+): Promise<PageRequestsReview> {
+  return errorHandlingFetchWith<PageRequestsReview>(
+    `${SWR_KEYS.hostedPageRequests(artifactId)}/turn-on`,
+    { method: "POST" }
+  );
 }
 
 /** A share of a hosted page, with a user or with a user group. */
