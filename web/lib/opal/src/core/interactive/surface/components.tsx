@@ -39,9 +39,7 @@ type SurfaceState = "empty" | "filled" | "selected";
 type SurfaceInteraction = "rest" | "hover" | "active";
 
 /** The props that every surface has, whatever its variant. */
-interface SurfaceBaseProps extends WithoutStyles<
-  React.HTMLAttributes<HTMLElement>
-> {
+type SurfaceBaseProps = WithoutStyles<React.HTMLAttributes<HTMLElement>> & {
   ref?: React.Ref<HTMLElement>;
 
   /**
@@ -101,7 +99,7 @@ interface SurfaceBaseProps extends WithoutStyles<
    * Applies variant-specific disabled colors and suppresses clicks.
    */
   disabled?: boolean;
-}
+};
 
 /**
  * A surface with no selection. `variant`, `prominence` and `disabled` come
@@ -110,9 +108,10 @@ interface SurfaceBaseProps extends WithoutStyles<
  * `variant` is the colour family and `prominence` its strength at rest.
  * Every pair has a look.
  */
-interface SurfacePlainProps extends SurfaceBaseProps, InteractiveContract {
-  state?: never;
-}
+type SurfacePlainProps = SurfaceBaseProps &
+  InteractiveContract & {
+    state?: never;
+  };
 
 /**
  * A selectable surface whose look at rest has a prominence.
@@ -121,7 +120,7 @@ interface SurfacePlainProps extends SurfaceBaseProps, InteractiveContract {
  * - `"select-filter"` — empty/filled rest on tint-01; selected uses inverted
  *   tint backgrounds and inverted text (filter buttons)
  */
-interface SurfaceProminentSelectProps extends SurfaceBaseProps {
+type SurfaceProminentSelectProps = SurfaceBaseProps & {
   variant: SurfaceProminentSelectVariant;
 
   /**
@@ -147,7 +146,7 @@ interface SurfaceProminentSelectProps extends SurfaceBaseProps {
    * @default "empty"
    */
   state?: SurfaceState;
-}
+};
 
 /**
  * A selectable surface with one look at rest, so it has no prominence.
@@ -160,7 +159,7 @@ interface SurfaceProminentSelectProps extends SurfaceBaseProps {
  *   selected
  * - `"sidebar-light"` — sidebar items: uniformly muted across all states
  */
-interface SurfaceFixedSelectProps extends SurfaceBaseProps {
+type SurfaceFixedSelectProps = SurfaceBaseProps & {
   variant: SurfaceFixedSelectVariant;
   prominence?: never;
 
@@ -170,7 +169,7 @@ interface SurfaceFixedSelectProps extends SurfaceBaseProps {
    * @default "empty"
    */
   state?: SurfaceState;
-}
+};
 
 /** A selectable surface: it has a `state`, and its variant names its look. */
 type SurfaceSelectProps = SurfaceProminentSelectProps | SurfaceFixedSelectProps;
