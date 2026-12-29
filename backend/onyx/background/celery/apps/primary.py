@@ -27,7 +27,7 @@ from onyx.configs.constants import (
     OnyxRedisLocks,
 )
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
-from onyx.db.index_attempt import get_index_attempt, mark_attempt_canceled
+from onyx.db.index_attempt import get_index_attempt, mark_attempt_worker_lost
 from onyx.db.indexing_coordination import IndexingCoordination
 from onyx.llm.litellm_preload import preload_litellm
 from onyx.redis.redis_connector_delete import RedisConnectorDelete
@@ -198,7 +198,7 @@ def on_worker_init(sender: Worker, **kwargs: Any) -> None:
     reset_prune_fences_on_startup(r)
     RedisConnectorStop.reset_all(r)
 
-    # mark orphaned index attempts as failed
+    # end orphaned index attempts
     # This uses database coordination instead of Redis fencing
     with get_session_with_current_tenant() as db_session:
         # Get potentially orphaned attempts (those with active status and task IDs)
@@ -225,7 +225,7 @@ def on_worker_init(sender: Worker, **kwargs: Any) -> None:
                 if result.state != "PENDING":
                     continue
 
-                # Task is orphaned - mark as failed
+                # Task is orphaned
                 failure_reason = (
                     f"Orphaned index attempt found on startup - Celery task not found: "
                     f"index_attempt={attempt.id} "
@@ -234,7 +234,7 @@ def on_worker_init(sender: Worker, **kwargs: Any) -> None:
                     f"celery_task_id={attempt.celery_task_id}"
                 )
                 logger.warning(failure_reason)
-                mark_attempt_canceled(attempt.id, db_session, failure_reason)
+                mark_attempt_worker_lost(attempt.id, db_session, failure_reason)
 
             except Exception:
                 # If we can't check the task status, be conservative and continue

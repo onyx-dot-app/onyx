@@ -232,8 +232,13 @@ def should_index(
                 cc_pair.id, search_settings_instance.id, db_session
             )
 
-    # if no attempt has ever occurred, we should index regardless of refresh_freq
-    if not last_index_attempt:
+    # If no attempt has ever occurred, or a stopped worker interrupted the last one,
+    # we should index regardless of refresh_freq. The next attempt resumes an
+    # interrupted one at its checkpoint.
+    if (
+        not last_index_attempt
+        or last_index_attempt.status == IndexingStatus.INTERRUPTED
+    ):
         return True
 
     if connector.input_type == InputType.EVENT:
