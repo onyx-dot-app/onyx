@@ -12,9 +12,9 @@ import type {
 /** The colours of a border: each status colour, and the selection colour. */
 type BorderColor = StatusColor | "selected";
 
-interface BorderProps extends WithoutStyles<
+type BorderProps = WithoutStyles<
   Omit<React.HTMLAttributes<HTMLElement>, "children">
-> {
+> & {
   ref?: React.Ref<HTMLElement>;
 
   /**
@@ -32,7 +32,7 @@ interface BorderProps extends WithoutStyles<
 
   /** The one element that gets the border. */
   children: React.ReactElement;
-}
+};
 
 /**
  * The attributes that give an element a border. `Border` puts them on its

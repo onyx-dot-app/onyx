@@ -1,0 +1,29 @@
+@reference "#reference.css";
+
+[data-opal-status-border="default"] {
+  @apply border-border-01;
+}
+
+[data-opal-status-border="info"] {
+  @apply border-status-info-02;
+}
+
+[data-opal-status-border="success"] {
+  @apply border-status-success-02;
+}
+
+[data-opal-status-border="warning"] {
+  @apply border-status-warning-02;
+}
+
+[data-opal-status-border="pending"] {
+  @apply border-theme-amber-02;
+}
+
+[data-opal-status-border="queued"] {
+  @apply border-theme-purple-02;
+}
+
+[data-opal-status-border="error"] {
+  @apply border-status-error-02;
+}
