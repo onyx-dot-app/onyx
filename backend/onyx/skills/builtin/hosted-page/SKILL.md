@@ -161,6 +161,21 @@ You can read and write a page's saved data from the chat too, with the page's `l
 - When the values are estimates or made up, the header line says so: "Illustrative values".
 - A page does not refresh by itself. To refresh it, the user asks you, and you publish a new version of the same file. An automation that names the page does the same on a schedule. For data that you refresh often, keep the data and its date in the page's saved data: the page reads them when it opens, and you write new values with no new version.
 
+## Data requests
+
+A data request is one read action of an app that the user connected, with fixed arguments. Onyx runs it on the login of the page's owner for each person who opens the page.
+
+Declare a page's data requests when you host the page, in the `data_requests` list of the host operation:
+
+- Each request has a `name` in lowercase letters, digits and `_`, such as `open_issues`. Its `integration` is the app's id in the form `integration:<number>`. Its `action` is the name of one read action of that app. Its `arguments` are the arguments that every run sends.
+- A page can have at most 20 data requests. The arguments of one request can have at most 16 KB and 64 levels of lists and objects.
+- Only a read action can be a data request, and only while no rule of an admin or of the user blocks the action or asks for approval. The call says why a request cannot be in the list.
+- The user approves each new list on a card, and the call waits for the answer. The page gets no request that the user did not approve.
+- The list is the whole list. To change it, host the same file again with the new list. An empty list removes every request. A call with no list keeps the list.
+- A new version of the file keeps the list, so you do not host the file again for it.
+
+Declare a request only for a page whose code reads it. This skill does not say yet how a page reads a data request. Until it does, put all data in the file.
+
 ## Page layout
 
 `template.html` is a complete dashboard in the page look. Start from it. A page's frame gives these, in light and dark mode:

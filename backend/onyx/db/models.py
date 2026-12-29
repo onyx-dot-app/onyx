@@ -6299,6 +6299,42 @@ class HostedPage__UserGroup(Base):
     )
 
 
+class HostedPageRequest(Base):
+    """One data request of one version of a hosted page: a read action of an
+    integration with fixed arguments. The page asks for it by `name`, and it
+    runs on the login of the page's owner."""
+
+    __tablename__ = "hosted_page_request"
+
+    artifact_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String, primary_key=True)
+    # NULL: the action was deleted. The row stays, so the page gets a stopped
+    # request and not an unknown one.
+    integration_action_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("integration_action.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    arguments: Mapped[dict[str, JsonValue]] = mapped_column(PGJSONB, nullable=False)
+    # What the publish saw of the action and of the owner's own sign-in. The
+    # request stops when one of them differs now.
+    definition_hash: Mapped[str] = mapped_column(String, nullable=False)
+    connection_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    connection_enabled_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["artifact_id", "version"],
+            ["chat_artifact_version.artifact_id", "chat_artifact_version.version"],
+            ondelete="CASCADE",
+        ),
+        Index("ix_hosted_page_request_integration_action_id", "integration_action_id"),
+    )
+
+
 class Skill(Base):
     """Rows that earlier releases read, built-in and custom. No code reads or
     writes them: a built-in comes from ``onyx.skills.built_in`` and a custom

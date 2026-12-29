@@ -70,6 +70,7 @@ from onyx.db.enums import (
     UserFileStatus,
     record_mode_persists_content,
 )
+from onyx.db.hosted_page_request import copy_page_requests__no_commit
 from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
@@ -1514,15 +1515,14 @@ def save_chat_artifact(
             if locked is None:
                 raise ArtifactNotFound(target.artifact_id)
         newest = _newest_available_version()
-        if expected_version is not None:
-            current = db_session.scalar(
-                select(newest.c.version)
-                .select_from(ChatArtifact)
-                .join(newest, true())
-                .where(ChatArtifact.id == locked.id)
-            )
-            if current != expected_version:
-                raise ArtifactVersionConflict(current or 0)
+        current = db_session.scalar(
+            select(newest.c.version)
+            .select_from(ChatArtifact)
+            .join(newest, true())
+            .where(ChatArtifact.id == locked.id)
+        )
+        if expected_version is not None and current != expected_version:
+            raise ArtifactVersionConflict(current or 0)
         version = db_session.execute(
             postgresql.insert(ChatArtifactVersion)
             .from_select(
@@ -1553,6 +1553,13 @@ def save_chat_artifact(
             )
             .returning(ChatArtifactVersion.version, ChatArtifactVersion.title)
         ).one()
+        if current is not None:
+            copy_page_requests__no_commit(
+                db_session,
+                locked.id,
+                from_version=current,
+                to_version=version.version,
+            )
         saved.append(
             (
                 locked.id,

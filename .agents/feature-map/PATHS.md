@@ -32,7 +32,8 @@ covers new files that match it.
 | `backend/onyx/tools/tool_implementations/skills/` | skills, tools-framework |
 | `backend/onyx/chat/files.py` | context-assembly, projects |
 | `backend/onyx/chat/file_preview.py` | file-store-and-user-files, code-execution |
-| `backend/onyx/db/hosted_page.py`, `backend/ee/onyx/db/hosted_page.py`, `backend/onyx/db/hosted_page_data.py` | file-store-and-user-files |
+| `backend/onyx/db/hosted_page.py`, `backend/ee/onyx/db/hosted_page.py`, `backend/onyx/db/hosted_page_data.py`, `backend/onyx/db/hosted_page_request.py` | file-store-and-user-files |
+| `backend/onyx/integrations/page_requests.py` | file-store-and-user-files, mcp-and-custom-tools |
 | `backend/onyx/chat/README.md` | core-chat-loop, context-assembly |
 | `backend/onyx/chat/models.py` | core-chat-loop, streaming-protocol |
 | `backend/onyx/chat/mention_models.py` | skills, streaming-protocol, chat-persistence |

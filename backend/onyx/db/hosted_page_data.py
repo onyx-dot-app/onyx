@@ -114,7 +114,7 @@ def _stale(name: str, current: int | None, named: int | None) -> OnyxError:
     return OnyxError(OnyxErrorCode.CONFLICT, detail)
 
 
-def _is_deeper_than(value: JsonValue, depth: int) -> bool:
+def is_deeper_than(value: JsonValue, depth: int) -> bool:
     """Whether lists and objects sit more than `depth` levels inside one
     another in the value."""
     level = [value]
@@ -143,7 +143,7 @@ def write_page_data__no_commit(
     value has another one now. The caller checks that the user may write."""
     if _NAME.fullmatch(name) is None:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, HOSTED_PAGE_DATA_NAME_RULE)
-    if _is_deeper_than(value, HOSTED_PAGE_DATA_MAX_DEPTH):
+    if is_deeper_than(value, HOSTED_PAGE_DATA_MAX_DEPTH):
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             "A saved value can have at most "

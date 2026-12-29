@@ -27,6 +27,7 @@ from sqlalchemy.sql.elements import KeyedColumnElement, SQLColumnExpression
 from onyx.configs.constants import NotificationType
 from onyx.db.chat import get_chat_artifact_file, select_hosted_pages
 from onyx.db.enums import HostedPageRole, HostedPageShareRole
+from onyx.db.hosted_page_request import delete_page_requests__no_commit
 from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
@@ -141,7 +142,12 @@ def withdraw_expiry_warning__no_commit(db_session: Session, artifact_id: UUID) -
 def stop_hosting_chat_artifact__no_commit(
     db_session: Session, artifact_id: UUID
 ) -> None:
+    """Ends the hosting and deletes the page's data requests, so a page that
+    is hosted again has none until a person approves a new list."""
+    # First the page's row: its delete waits for a publish of data requests
+    # that holds the row, and the next delete then removes what it stored.
     db_session.execute(delete(HostedPage).where(HostedPage.artifact_id == artifact_id))
+    delete_page_requests__no_commit(db_session, artifact_id)
     withdraw_expiry_warning__no_commit(db_session, artifact_id)
 
 
@@ -155,20 +161,26 @@ def page_has_shares(db_session: Session, artifact_id: UUID) -> bool:
     return bool(db_session.scalar(select(user_share | group_share)))
 
 
+def lock_hosted_page__no_commit(db_session: Session, artifact_id: UUID) -> bool:
+    """Whether the artifact is a hosted page. The page's row stays locked
+    until the transaction ends, so a stop of the hosting waits."""
+    return (
+        db_session.scalar(
+            select(HostedPage.artifact_id)
+            .where(HostedPage.artifact_id == artifact_id)
+            .with_for_update()
+        )
+        is not None
+    )
+
+
 def lock_hosted_page_for_delete__no_commit(
     db_session: Session, artifact_id: UUID
 ) -> bool:
     """Whether the artifact is a hosted page, for a delete of the page in
     this transaction. It locks the page's row, so a stop of the hosting
     waits, and removes the page's expiry warning."""
-    if (
-        db_session.scalar(
-            select(HostedPage.artifact_id)
-            .where(HostedPage.artifact_id == artifact_id)
-            .with_for_update()
-        )
-        is None
-    ):
+    if not lock_hosted_page__no_commit(db_session, artifact_id):
         return False
     withdraw_expiry_warning__no_commit(db_session, artifact_id)
     return True

@@ -403,6 +403,66 @@ open page reaches the routes only through the Onyx page around its frame
 `hosted_page` row. The confirmation of the stop and the customer docs warn
 of it.
 
+**Page data requests.** A hosted page can have data requests: read actions
+of integrations with fixed arguments. The page asks for one by its name, and
+it runs on the login of the page's owner (`chat_artifact.user_id`), whoever
+opens the page and whoever published the list. `hosted_page_request` holds
+the list of each version (`db/hosted_page_request.py`): the action, the
+arguments, and the pins of the publish. The pins are a digest of what a call
+of the action sends, and for the owner's own sign-in the connection id and
+`user_integration_preference.enabled_at`, which each sign-in sets and a token
+refresh does not. A workspace-wide connection has no pin.
+`integrations/page_requests.py:page_request_problem` is the one rule: the
+owner is active, the action is available and marked as a read, the owner has
+access to the integration and has it on, the policy function gives Allow with
+nobody to ask (`integrations/policy.py:resolve_action_policies`), and the
+owner's sign-in resolves. The owner's saved Always allow does not count, as
+for a scheduled task, so an admin's Ask stops a request. The owner's own Ask
+or Blocked stops it too. A publish
+asks it with no pins. A run asks it with the stored pins, so a request also
+stops when its action or the owner's own sign-in is not what the publish saw.
+A stop from a rule or from lost access ends when its cause ends. A pin that
+differs needs a new publish. `PageRequestStopCause` names each cause.
+The agent publishes a list with the `data_requests` argument of `host_page`.
+The argument is the whole list: an empty list removes every request, and no
+argument keeps the list. A list that the page does not have, or that has a
+stopped request,
+waits for the user's approval under the built-in action
+`onyx:pages.data_requests`, which always asks
+(`integrations/models.py:ALWAYS_ASK_BUILTIN_ACTIONS`): no Auto approval and no
+chat grant covers it, and a run with nobody to ask is refused. A turn that
+runs without asking (`ApprovalMode.RUN_WITHOUT_ASKING`, evals) hosts the page
+and publishes no new list: the page keeps the list that it has, and the
+tool's result says so. The page's list and the card's list are compared with
+`integrations/page_requests.py:same_json`, which keeps `true` and `false`
+apart from 1 and 0. Only the card
+that `HostPageTool.approval_details` makes has that action, and that card
+always shows the list. When a plugin hook also asks about such a call, the
+user gets the same card with the hook's reason on it, and its approval
+publishes the list. A hook's card for a call with no new list has the tool's
+own action, `onyx:pages.host`, and shows no list, so it never publishes one.
+The approved call resolves its
+list again and stores it only when the approved card is the publish card of
+exactly this page, this version and this list
+(`tools/tool_implementations/sandbox/page_tools.py:HostPageTool`). The tool
+refuses a call with unknown arguments. The store
+(`integrations/page_requests.py:publish_page_requests__no_commit`) locks the
+page's row and the artifact's row, and refuses a list whose version is no
+longer the newest one. Who may publish a list is
+`backend/onyx/db/hosted_page.py:user_can_edit_hosted_page` (the owner). For a file that
+the same call hosts, it is the file's owner, because the file has no role
+yet. A new file version
+copies the list of the version that the page showed before it, in the
+publish's transaction
+(`db/hosted_page_request.py:copy_page_requests__no_commit`, from
+`db/chat.py:save_chat_artifact`), so a new version of the file changes no
+request. A stop of the hosting deletes the page's requests of every version
+(`backend/onyx/db/hosted_page.py:stop_hosting_chat_artifact__no_commit`), and a page that
+is hosted again has none until a new card is approved. The rows cascade from
+the version, and a deleted action leaves its row with no action, which is a
+stopped request. The `hosted-page` built-in skill tells the agent how to
+declare a list.
+
 **Published file text and search.** Each artifact is one search document,
 `str(chat_artifact.id)`, with source `DocumentSource.CHAT_ARTIFACT`, the
 owner's current email as its only ACL entry, no projects, personas or document

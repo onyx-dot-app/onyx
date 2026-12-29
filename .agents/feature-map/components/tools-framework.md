@@ -203,8 +203,9 @@ A tool whose calls can wait for the user's approval sets `approval`
 asks for (`integration_id` and `integration_action_id`), or a built-in tool's
 `onyx:<operation>` key (`builtin_action`) with no integration.
 `approval_details(arguments)` gives each call's card (headline and payload), or
-None for a call that runs without asking; it runs before any database work and
-must not raise. The default shows the display name and the arguments. See
+None for a call that runs without asking; the run calls it with no database
+session open, so a tool that reads for its card opens a short session of its
+own, and it must not raise. The default shows the display name and the arguments. See
 [[mcp-and-custom-tools#chat-approval-durable-wait]].
 
 When the run completes normally, every call gets a result: `ToolBatch` answers

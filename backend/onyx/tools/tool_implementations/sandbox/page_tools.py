@@ -1,9 +1,11 @@
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from sqlalchemy.orm import Session
 
 from onyx.agents.tools import ToolExecutionMode, ToolInvocation
 from onyx.configs.app_configs import WEB_DOMAIN
+from onyx.db.approval_request import approved_request
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.hosted_page import (
     HOSTED_PAGE_MAX_BYTES,
@@ -13,11 +15,26 @@ from onyx.db.scheduled_task import (
     get_page_of_run_chat,
     record_page_publish__no_commit,
 )
+from onyx.db.users import fetch_user_by_id
 from onyx.error_handling.exceptions import OnyxError
-from onyx.llm.models import ToolResult
+from onyx.integrations.models import PAGE_HOST_ACTION, PAGE_REQUESTS_ACTION
+from onyx.integrations.page_requests import (
+    PageRequestSpec,
+    plan_page_requests,
+    publish_page_requests__no_commit,
+    same_json,
+)
+from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.server.settings.store import load_hosted_pages_enabled
-from onyx.tools.interface import parse_tool_arguments
-from onyx.tools.models import CodeModeExposure, CustomToolCallSummary, ToolContext
+from onyx.tools.interface import parse_tool_arguments, tool_definition_from_arguments
+from onyx.tools.models import (
+    CodeModeExposure,
+    CustomToolCallSummary,
+    ToolApprovalDetails,
+    ToolApprovalScope,
+    ToolCallException,
+    ToolContext,
+)
 from onyx.tools.ordering import ToolRank
 from onyx.tools.tool_implementations.sandbox.artifact_operations import publish_page
 from onyx.tools.tool_implementations.sandbox.errors import tool_error
@@ -31,11 +48,20 @@ from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     SandboxTool,
 )
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
+from onyx.utils.logger import setup_logger
+
+logger = setup_logger()
 
 NO_PAGE_ERROR = "This run has no page to refresh; nothing was published"
 PAGE_CHANGED_ERROR = (
     "The automation refreshes another page now, or none; nothing was "
     "published. Its next run refreshes the page that it names then"
+)
+
+UNASKED_REQUESTS_NOTE = (
+    "Its data requests were not published: only the user's approval publishes "
+    "a list, and this run cannot ask the user. The page keeps the data "
+    "requests that it had."
 )
 
 PAGES_NAMESPACE = "pages"
@@ -44,16 +70,29 @@ PAGES_NAMESPACE_DESCRIPTION = (
     "Host a published HTML file as a page that runs in Onyx, and read and "
     "write a page's saved data."
 )
+PAGE_HOST_APPROVAL = ToolApprovalScope(builtin_action=PAGE_HOST_ACTION)
+# A publish of data requests asks each time: a person approves each list,
+# and a turn with nobody to ask is refused.
+PAGE_REQUESTS_APPROVAL = ToolApprovalScope(builtin_action=PAGE_REQUESTS_ACTION)
 
 
 class HostPageArguments(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     library_file_id: UUID = Field(
         description="The published HTML file's `library_file_id`, from the publish result."
+    )
+    data_requests: list[PageRequestSpec] | None = Field(
+        default=None,
+        description="The whole list of the page's data requests. Leave it out "
+        "to keep the list that the page has. An empty list removes every "
+        "request.",
     )
 
 
 class HostPageTool(SandboxTool):
-    """Hosts an HTML file that the turn's chat published as a page."""
+    """Hosts an HTML file that the turn's chat published as a page, and
+    publishes the page's data requests after the user approved their list."""
 
     rank = ToolRank.PUBLISHED_FILES
     NAME = "host_page"
@@ -72,15 +111,97 @@ class HostPageTool(SandboxTool):
         f"- Only an HTML file of at most {HOSTED_PAGE_MAX_BYTES >> 20} MiB "
         "can be a page.\n"
         "- It returns the page's link.\n"
+        "- `data_requests` gives the page live data. Each request is one read "
+        "action of an app that the user connected, with fixed arguments. The "
+        "page asks for a request by its name, and the request runs on the "
+        "login of the page's owner for everyone who opens the page. Use it "
+        "only for a page that reads its data requests as the hosted-page "
+        "skill describes.\n"
+        "- The user approves each new list of data requests on a card. To "
+        "change the requests, call it again with the whole new list. A later "
+        "version of the file keeps the list.\n"
     )
     arguments = HostPageArguments
     display_name = "Host page"
     RUNS_AGAIN = True
+    approval: ToolApprovalScope | None = PAGE_HOST_APPROVAL
 
     code_mode_exposure = CodeModeExposure.DEFERRED
     code_mode_namespace = PAGES_NAMESPACE
     code_mode_namespace_description = PAGES_NAMESPACE_DESCRIPTION
     code_mode_function = "host"
+
+    def tool_definition(self) -> ToolDefinition:
+        # A strict definition takes no list of objects.
+        return tool_definition_from_arguments(
+            self.name, self.description, self.arguments
+        )
+
+    def approval_details(
+        self,
+        arguments: dict[str, JsonValue],
+        *,
+        run_id: str,  # noqa: ARG002
+        call_id: str,  # noqa: ARG002
+    ) -> ToolApprovalDetails | None:
+        try:
+            parsed = parse_tool_arguments(HostPageArguments, arguments)
+            if parsed.data_requests is None:
+                return None
+            with get_session_with_current_tenant() as db_session:
+                user = fetch_user_by_id(db_session, self._turn.user_id)
+                if user is None:
+                    return None
+                plan = plan_page_requests(
+                    db_session, parsed.library_file_id, user, parsed.data_requests
+                )
+        except (ToolCallException, OnyxError):
+            # The call runs and reports what is wrong with its arguments.
+            return None
+        except Exception:
+            logger.exception("Could not read the data requests of a host_page call")
+            return None
+        if plan is None:
+            return None
+        return ToolApprovalDetails(
+            display_name="Publish data requests",
+            payload=plan.model_dump(mode="json"),
+            builtin_action=PAGE_REQUESTS_ACTION,
+        )
+
+    def _publish_requests(
+        self,
+        db_session: Session,
+        artifact_id: UUID,
+        specs: list[PageRequestSpec],
+        approval_id: str | None,
+    ) -> list[str] | None:
+        """Stores the list of the call after the user approved it, and
+        returns the names of the page's data requests. A call whose list the
+        page already has stores nothing. An approval counts only when it is
+        the publish card of exactly this page, this version and this list as
+        Onyx resolves it now. A hook's card for a call with no new list is
+        no publish card. None:
+        the turn runs without asking, so nobody approved the new list and
+        the page keeps the list that it has."""
+        user = fetch_user_by_id(db_session, self._turn.user_id)
+        if user is None:
+            raise tool_error("The user was not found.")
+        plan = plan_page_requests(db_session, artifact_id, user, specs)
+        if plan is None:
+            return [spec.name for spec in specs]
+        if self.approval is None:
+            return None
+        approved = approved_request(db_session, approval_id, PAGE_REQUESTS_APPROVAL)
+        if approved is None or not same_json(
+            approved.arguments, plan.model_dump(mode="json")
+        ):
+            raise tool_error(
+                "The user did not approve these data requests for this version "
+                "of the page. A new call asks the user."
+            )
+        publish_page_requests__no_commit(db_session, plan, user)
+        return [request.name for request in plan.requests]
 
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
         arguments = parse_tool_arguments(HostPageArguments, invocation.arguments)
@@ -96,20 +217,39 @@ class HostPageTool(SandboxTool):
                     self._turn.user_id,
                     chat_id=self._turn.chat_session_id,
                 )
+                data_requests = (
+                    None
+                    if arguments.data_requests is None
+                    else self._publish_requests(
+                        db_session,
+                        artifact_id,
+                        arguments.data_requests,
+                        invocation.approval_id,
+                    )
+                )
                 db_session.commit()
         except OnyxError as error:
             raise tool_error(error.detail) from error
         url = f"{WEB_DOMAIN.rstrip('/')}/pages/{artifact_id}"
+        tool_result: dict[str, JsonValue] = {
+            "library_file_id": str(artifact_id),
+            "name": file.name,
+            "title": file.title,
+        }
+        content = f"The page runs in the file's tab of the chat and at {url}"
+        if arguments.data_requests is not None and data_requests is None:
+            content += f". {UNASKED_REQUESTS_NOTE}"
+        if data_requests is not None:
+            tool_result["data_requests"] = list(data_requests)
+            content += (
+                f". Its data requests: {', '.join(data_requests)}."
+                if data_requests
+                else ". It has no data requests."
+            )
         return ToolResult(
-            content=f"The page runs in the file's tab of the chat and at {url}",
+            content=content,
             details=CustomToolCallSummary(
-                tool_name=self.name,
-                response_type="json",
-                tool_result={
-                    "library_file_id": str(artifact_id),
-                    "name": file.name,
-                    "title": file.title,
-                },
+                tool_name=self.name, response_type="json", tool_result=tool_result
             ),
         )
 

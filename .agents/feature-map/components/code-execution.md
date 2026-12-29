@@ -474,8 +474,11 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         hosted pages on): hosts an HTML file that the turn's
                                         chat published as a page, with the owner, HTML and
                                         size checks of the user's own action
-                                        ([[file-store-and-user-files]] "Hosted pages"). It
-                                        does not start the VM. A run that began with a page
+                                        ([[file-store-and-user-files]] "Hosted pages"). With
+                                        `data_requests`, it publishes the page's data
+                                        requests after the user approved their list
+                                        ("Page data requests" there). It does not start the
+                                        VM. A run that began with a page
                                         (scheduled_task_run.page_id) does not get it.
   PublishPageTool                       the publish_page tool (page_tools.py; code mode
                                         DEFERRED in the pages namespace; only in a run that
