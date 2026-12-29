@@ -1,7 +1,7 @@
 import { useTranslations } from "next-intl";
 import { SvgDownload, SvgKey, SvgRefreshCw } from "@opal/icons";
-import { Surface, Hoverable } from "@opal/core";
-import { Button, InputTextArea } from "@opal/components";
+import { Surface } from "@opal/core";
+import { Button, InputTextArea, Hoverable } from "@opal/components";
 import { useFocusOnMount } from "@opal/hooks";
 import { CopyButton, Text } from "@opal/components";
 import { BasicModalFooter, Modal } from "@opal/components";

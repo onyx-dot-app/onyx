@@ -204,6 +204,14 @@ export {
   type CometEdgeProps,
 } from "@opal/components/comet-edge/components";
 
+/* Hoverable */
+export {
+  Hoverable,
+  type HoverableRootProps,
+  type HoverableItemProps,
+  type HoverableItemVariant,
+} from "@opal/components/hoverable/components";
+
 /* Presence */
 export {
   Presence,

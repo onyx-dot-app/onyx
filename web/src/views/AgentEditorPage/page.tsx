@@ -13,8 +13,8 @@ import {
   MessageCard,
   Tooltip,
   useCreateModal,
+  Hoverable,
 } from "@opal/components";
-import { Hoverable } from "@opal/core";
 import { FullAgent, PersonaSharingStatus } from "@/lib/agents/types";
 import { buildAgentAvatarUrl } from "@/lib/agents/utils";
 import { Formik, Form, FieldArray } from "formik";

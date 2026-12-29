@@ -11,9 +11,9 @@ import {
   SelectCard,
   Tag,
   Text,
+  Hoverable,
 } from "@opal/components";
 import { CardGrid, IllustrationContent, Section } from "@opal/layouts";
-import { Hoverable } from "@opal/core";
 import SvgNoResult from "@opal/illustrations/no-result";
 import { SvgArrowRight } from "@opal/icons";
 import {

@@ -2,8 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { CopyButton, Text } from "@opal/components";
-import { Hoverable } from "@opal/core";
+import { CopyButton, Text, Hoverable } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { isRichNodes } from "@opal/utils";
 import type { RichNodes, RichStr } from "@opal/types";

@@ -9,8 +9,13 @@ import { isFilePending } from "@/lib/projects/utils";
 import { isImageFile } from "@/lib/utils";
 import { cn } from "@opal/utils";
 import { SvgFileText, SvgX } from "@opal/icons";
-import { Container, Hoverable } from "@opal/core";
-import { AttachmentItemButton, Button, ProgressRing } from "@opal/components";
+import { Container } from "@opal/core";
+import {
+  AttachmentItemButton,
+  Button,
+  ProgressRing,
+  Hoverable,
+} from "@opal/components";
 import { Section } from "@opal/layouts";
 import { useUploadProgress } from "@/lib/projects/hooks";
 

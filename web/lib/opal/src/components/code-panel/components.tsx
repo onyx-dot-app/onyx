@@ -2,7 +2,8 @@
 
 import "@opal/components/code-panel/styles.css";
 import { createContext, useContext, useLayoutEffect, useRef } from "react";
-import { Surface, Hoverable, Container } from "@opal/core";
+import { Surface, Container } from "@opal/core";
+import { Hoverable } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { Text } from "@opal/components/text/components";
 import { CopyButton } from "@opal/components/buttons/copy-button/components";

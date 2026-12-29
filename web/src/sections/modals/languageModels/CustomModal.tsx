@@ -27,7 +27,6 @@ import {
   useApiBaseSubDescription,
 } from "@/sections/modals/languageModels/shared";
 import { ModelsCard } from "@/lib/languageModels/components";
-import { Hoverable } from "@opal/core";
 import { ModelSettingsPopover } from "@/sections/modals/languageModels/ModelSettingsPopover";
 import {
   useCatalogModelCapabilities,
@@ -35,7 +34,7 @@ import {
 } from "@/lib/languageModels/hooks";
 import { useDebouncedValue } from "@opal/hooks";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
-import { InputKeyValueList, type KeyValue } from "@opal/components";
+import { InputKeyValueList, type KeyValue, Hoverable } from "@opal/components";
 import { InputSingleComboBox } from "@opal/components";
 import { InputTypeIn } from "@opal/components";
 import { InputSingleSelect } from "@opal/components";

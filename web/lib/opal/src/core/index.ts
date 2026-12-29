@@ -5,14 +5,6 @@ export {
   type DisabledProps,
 } from "@opal/core/disabled/components";
 
-/* Animations (formerly Hoverable) */
-export {
-  Hoverable,
-  type HoverableRootProps,
-  type HoverableItemProps,
-  type HoverableItemVariant,
-} from "@opal/core/animations/components";
-
 /* Border */
 export {
   Border,

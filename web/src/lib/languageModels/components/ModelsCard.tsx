@@ -11,8 +11,9 @@ import {
   ShadowDiv,
   type BadgeProps,
   type DropdownItem,
+  Hoverable,
 } from "@opal/components";
-import { Surface, Hoverable, Container } from "@opal/core";
+import { Surface, Container } from "@opal/core";
 import { SvgFilter } from "@opal/icons";
 import { LineLoader } from "@opal/loaders";
 import { ContentAction, InputHorizontal, Section } from "@opal/layouts";
