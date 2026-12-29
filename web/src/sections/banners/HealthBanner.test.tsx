@@ -1,15 +1,16 @@
-import { act, render, screen } from "@tests/setup/test-utils";
-import { SWRConfig } from "swr";
+import {
+  act,
+  render,
+  screen,
+  setDocumentVisibility,
+} from "@tests/setup/test-utils";
 import HealthBanner from "@/sections/banners/HealthBanner";
+import { SWR_KEYS } from "@/lib/swr-keys";
 
 const COVER = /the backend is currently unavailable/i;
 
 function renderBanner() {
-  return render(
-    <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: true }}>
-      <HealthBanner />
-    </SWRConfig>
-  );
+  return render(<HealthBanner />, { swrConfig: { shouldRetryOnError: true } });
 }
 
 function pass(ms: number) {
@@ -22,10 +23,13 @@ describe("HealthBanner", () => {
 
   beforeEach(() => {
     jest.useFakeTimers();
+    setDocumentVisibility(true);
     healthy = true;
     checks = 0;
-    jest.spyOn(document, "hidden", "get").mockReturnValue(false);
-    jest.spyOn(global, "fetch").mockImplementation(async () => {
+    // GET /api/health
+    jest.spyOn(global, "fetch").mockImplementation(async (input) => {
+      if (input !== SWR_KEYS.health)
+        throw new Error(`Unexpected request: ${String(input)}`);
       checks += 1;
       return new Response("{}", { status: healthy ? 200 : 502 });
     });
