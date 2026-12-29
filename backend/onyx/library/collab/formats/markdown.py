@@ -88,6 +88,13 @@ class MarkdownBlockSplitter(UnitSplitter):
                 heading = _without_closing_marks(unit[start.end() :]) or heading
         return contexts
 
+    @override
+    def is_enclosed(self, unit: str) -> bool:
+        first_line = split_lines(unit)[0]
+        return _FENCE_START.match(first_line) is not None or first_line.lstrip(
+            " "
+        ).startswith(_COMMENT_START)
+
 
 class MarkdownFormat(TextFormat):
     """Markdown. The unit is the block, and a label names the heading above it.

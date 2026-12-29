@@ -28,6 +28,11 @@ class UnitSplitter(ABC):
     def contexts(self, units: Sequence[str]) -> list[str | None]:
         """For each unit, the name of its part of the text for a label, if any."""
 
+    def is_enclosed(self, unit: str) -> bool:  # noqa: ARG002
+        """Say if the unit runs from an opening mark to a closing mark, as a code
+        block does. A line of it means something different outside the unit."""
+        return False
+
 
 class LineSplitter(UnitSplitter):
     """The unit is the line."""

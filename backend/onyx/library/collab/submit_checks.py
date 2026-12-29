@@ -106,7 +106,8 @@ def pick_submit_base(
     checkout is COPY_CHANGED. A pending checkout, also of a different file,
     is COPY_NOT_CONFIRMED.
     `force` takes the newest version and reads no base from the checkout; a
-    generation that it names must still be right. With no base: NO_BASE.
+    generation that it names must still be right, and only a pending checkout
+    of a different file refuses it. With no base: NO_BASE.
 
     Never a guess from the versions: only a checkout or the caller knows what
     the copy came from, and a wrong base makes the save remove the text of
@@ -127,6 +128,18 @@ def pick_submit_base(
             generation=generation,
             refuse_changed=not force or checkout_generation is not None,
         )
+    is_of_file = checkout is not None and checkout.file_id == file_id
+    if (
+        checkout is not None
+        and checkout.is_pending
+        and (not force if is_of_file else force or base_version is not None)
+    ):
+        # Also for a different file: its copy can still write to the path.
+        raise SubmitRefused(
+            SubmitRefusal.COPY_NOT_CONFIRMED,
+            "The last write to this copy was not confirmed. Copy the file "
+            "again, then make the change in the new copy.",
+        )
     if force:
         return (
             _base_at(
@@ -137,18 +150,6 @@ def pick_submit_base(
                 target=target,
             ),
             copy,
-        )
-    is_of_file = checkout is not None and checkout.file_id == file_id
-    if (
-        checkout is not None
-        and checkout.is_pending
-        and (is_of_file or base_version is not None)
-    ):
-        # Also for a different file: its copy can still write to the path.
-        raise SubmitRefused(
-            SubmitRefusal.COPY_NOT_CONFIRMED,
-            "The last write to this copy was not confirmed. Copy the file "
-            "again, then make the change in the new copy.",
         )
     # A checkout of a different file says nothing about this content.
     if checkout is not None and is_of_file:

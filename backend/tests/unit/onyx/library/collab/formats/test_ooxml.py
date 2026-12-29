@@ -247,6 +247,17 @@ def _with_encrypted_members(content: bytes) -> bytes:
             id="ole",
         ),
         pytest.param(
+            lambda case: _zip(
+                {
+                    _CONTENT_TYPES: _types_xml("other.xml", case.main_type).replace(
+                        b'"application/xml"', f'"{case.main_type}"'.encode()
+                    )
+                }
+            ),
+            "of this type",
+            id="no-part-but-the-content-types",
+        ),
+        pytest.param(
             lambda case: _with_encrypted_members(case.build()),
             "password",
             id="encrypted-member",

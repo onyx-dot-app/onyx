@@ -237,16 +237,29 @@ class TextFormat(FileFormat):
             )
         ]
         merged = [text for text in outcomes if isinstance(text, str)]
-        if len(merged) == len(outcomes) and not _is_unit_count_of_changes(
-            len(base_units),
-            len(newest_units),
-            len(yours_units),
-            len(self.splitter.split("".join(merged))),
+        if len(merged) < len(outcomes):
+            return outcomes
+        merged_units = self.splitter.split("".join(merged))
+        if not _is_unit_count_of_changes(
+            len(base_units), len(newest_units), len(yours_units), len(merged_units)
+        ) or not self._keeps_enclosed_lines(
+            base_units, newest_units, yours_units, merged_units
         ):
             # A line of one side ends or starts a unit of the other side, such as
             # a new fence of one side that closes the code block of the other.
             return [_variants(base_lines, newest_lines, yours_lines)]
         return outcomes
+
+    def _keeps_enclosed_lines(self, *versions: Sequence[str]) -> bool:
+        """Say if each line that `base`, `newest`, `yours` and `merged` have one time
+        is in an enclosed unit of `merged` when the changes of the sides put it there."""
+        base, newest, yours, merged = (
+            _enclosed_by_line(units, self.splitter) for units in versions
+        )
+        return all(
+            merged[line] == (newest[line] if yours[line] == base[line] else yours[line])
+            for line in base.keys() & newest.keys() & yours.keys() & merged.keys()
+        )
 
     @override
     def apply_edits(self, content: bytes, edits: Sequence[SmallEdit]) -> bytes:
@@ -396,6 +409,18 @@ def _is_unit_count_of_changes(base: int, newest: int, yours: int, merged: int) -
     alone (both made the same change), both together, or a count between them."""
     counts = (newest, yours, newest + yours - base)
     return min(counts) <= merged <= max(counts)
+
+
+def _enclosed_by_line(units: Sequence[str], splitter: UnitSplitter) -> dict[str, bool]:
+    """For each line that the units have one time, if its unit is enclosed."""
+    counts = Counter(line for unit in units for line in split_lines(unit))
+    enclosed: dict[str, bool] = {}
+    for unit in units:
+        is_enclosed = splitter.is_enclosed(unit)
+        for line in split_lines(unit):
+            if counts[line] == 1:
+                enclosed[line] = is_enclosed
+    return enclosed
 
 
 def _is_conflict(region: Region[str]) -> TypeIs[Conflict[str]]:

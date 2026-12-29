@@ -111,6 +111,9 @@ def check_package(content: bytes, main_types: frozenset[str]) -> None:
 
     for info in archive.infolist():
         lower_name = info.filename.lower()
+        # The part that declares the types is never the main part.
+        if lower_name == _CONTENT_TYPES_PART.lower():
+            continue
         declared_type = by_part.get(lower_name) or by_extension.get(
             lower_name.rpartition(".")[2]
         )

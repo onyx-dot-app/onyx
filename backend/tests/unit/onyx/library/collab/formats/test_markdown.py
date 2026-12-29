@@ -135,6 +135,23 @@ def test_a_line_that_would_end_the_new_fence_of_the_other_side_is_a_conflict() -
     assert result.rebased == b"~~~\na\nb\nc\n~~~\n"
 
 
+def test_new_fences_that_cross_are_a_conflict() -> None:
+    lines = [f"{letter}\n" for letter in "abcdefghijkl"]
+
+    def fenced(start: int, end: int) -> bytes:
+        return "".join(
+            [*lines[:start], "```\n", *lines[start:end], "```\n", *lines[end:]]
+        ).encode()
+
+    base = "".join(lines).encode()
+    crossed = MarkdownFormat().merge(base, fenced(1, 7), fenced(4, 10))
+    assert isinstance(crossed, FormatConflicted)
+    assert crossed.rebased == fenced(1, 7)
+    # Fences that do not cross merge.
+    apart = MarkdownFormat().merge(base, fenced(1, 4), fenced(7, 10))
+    assert isinstance(apart, FormatMerged)
+
+
 def test_edits_of_the_fence_and_of_a_line_in_it_merge() -> None:
     result = MarkdownFormat().merge(
         b"```\na\nb\nc\n```\n",
