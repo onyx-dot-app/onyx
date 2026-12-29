@@ -14052,7 +14052,7 @@
       },
       "stopModal": {
         "title": "Stop Hosting",
-        "description": "The page's link stops working for everyone, and its shares are removed. The page's saved data is deleted, and you cannot restore it. The file stays in your chat."
+        "description": "The page's link stops working for everyone. Its shares are removed. Its comments are deleted. The page's saved data is deleted, and you cannot restore it. The file stays in your chat."
       },
       "unavailable": {
         "title": "This page is not available",

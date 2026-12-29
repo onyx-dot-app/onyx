@@ -1101,7 +1101,7 @@ and a menu with Copy link. Its second row shows Refresh, which reads the page ag
 frame, the time that the served version was published (`updated_at`) and, for the
 owner, Share. It shows no version number. The view reads the reader's `role`
 from the page: only `OWNER` gets Share, and Open chat and Stop hosting in the
-menu. Stop hosting asks first because it removes the shares. The
+menu. Stop hosting asks first because it removes the shares and deletes the comments. The
 page and its second row use `background-tint-00`, which the frame gets as
 `--color-background`. Share reads Shared while the page's
 `has_shares` is true, and a save in the dialog reads the page again. Any other reader gets the owner's

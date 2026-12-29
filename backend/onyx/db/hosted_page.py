@@ -1,4 +1,5 @@
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterator, Sequence
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
@@ -49,6 +50,7 @@ from onyx.db.models import (
     HostedPage,
     HostedPage__User,
     HostedPage__UserGroup,
+    HostedPageComment,
     Notification,
     User,
     User__UserGroup,
@@ -64,6 +66,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.server.query_and_chat.models import (
     AdminHostedPage,
     EditableHostedPage,
+    HostedPageCommentView,
     HostedPageGroupShare,
     HostedPageShares,
     HostedPageUserShare,
@@ -92,6 +95,9 @@ _OPEN_RECORD_INTERVAL = timedelta(hours=1)
 HOSTED_PAGE_KEPT_VERSIONS = 20
 # The roles that publish a version of a page.
 _EDIT_ROLES = [role for role in HostedPageRole if role >= HostedPageRole.EDITOR]
+# A limit on what one page stores. A few adds at the same time can pass it.
+HOSTED_PAGE_MAX_COMMENTS = 5000
+_COMMENT_PAGE_FOREIGN_KEY = "hosted_page_comment_artifact_id_fkey"
 GROUP_SHARES_NEED_ENTERPRISE = (
     "Sharing a page with a group requires the Enterprise plan."
 )
@@ -636,24 +642,35 @@ def select_pages_kept_by_automations(
     return select_hosted_pages().where(_user_can_edit(user_id, group_shares=True))
 
 
+@contextmanager
+def _missing_row_is_not_found(
+    db_session: Session, missing: str, constraint: str | None = None
+) -> Iterator[None]:
+    """A savepoint for one write. A foreign key violation in it is NOT_FOUND
+    with `missing`, only of `constraint` when one is given. The session
+    stays usable."""
+    try:
+        with db_session.begin_nested():
+            yield
+    except IntegrityError as exc:
+        if is_fk_violation(exc, constraint):
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, missing) from exc
+        raise
+
+
 def upsert_page_share__no_commit(
     db_session: Session, share: Insert, missing: str
 ) -> None:
     """Adds the share row of `share`, or changes the role of the row that is
     there. NOT_FOUND with `missing` for a row whose page, user or group does
     not exist."""
-    try:
-        with db_session.begin_nested():
-            db_session.execute(
-                share.on_conflict_do_update(
-                    index_elements=list(share.table.primary_key),
-                    set_={"role": share.excluded.role},
-                )
+    with _missing_row_is_not_found(db_session, missing):
+        db_session.execute(
+            share.on_conflict_do_update(
+                index_elements=list(share.table.primary_key),
+                set_={"role": share.excluded.role},
             )
-    except IntegrityError as exc:
-        if is_fk_violation(exc):
-            raise OnyxError(OnyxErrorCode.NOT_FOUND, missing) from exc
-        raise
+        )
 
 
 def set_page_user_share__no_commit(
@@ -946,3 +963,162 @@ def hand_over_hosted_page__no_commit(
         autocommit=False,
     )
     return old_owner_id
+
+
+def _may_delete_comment(
+    role: HostedPageRole, author_id: UUID | None, user_id: UUID
+) -> bool:
+    return role is HostedPageRole.OWNER or author_id == user_id
+
+
+def list_page_comments(
+    db_session: Session,
+    artifact_id: UUID,
+    reader_id: UUID,
+    role: HostedPageRole,
+    *,
+    offset: int,
+    limit: int,
+) -> tuple[list[HostedPageCommentView], int]:
+    """The comments on the hosted page from `offset`, newest first, and how
+    many the page has. `role` is the role on the page of the user `reader_id`
+    who reads them, which the caller checks."""
+    of_page = HostedPageComment.artifact_id == artifact_id
+    total = db_session.scalar(
+        select(func.count()).select_from(HostedPageComment).where(of_page)
+    )
+    author = User.__table__.alias("author")
+    resolver = User.__table__.alias("resolver")
+    rows = db_session.execute(
+        select(
+            HostedPageComment.id,
+            HostedPageComment.author_user_id,
+            author.c.email.label("author_email"),
+            HostedPageComment.content,
+            HostedPageComment.created_at,
+            HostedPageComment.resolved_at,
+            resolver.c.email.label("resolved_by_email"),
+        )
+        .outerjoin(author, author.c.id == HostedPageComment.author_user_id)
+        .outerjoin(resolver, resolver.c.id == HostedPageComment.resolved_by_user_id)
+        .where(of_page)
+        .order_by(HostedPageComment.created_at.desc(), HostedPageComment.id.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    return [
+        HostedPageCommentView(
+            id=row.id,
+            author_email=row.author_email,
+            content=row.content,
+            created_at=row.created_at,
+            resolved_at=row.resolved_at,
+            resolved_by_email=row.resolved_by_email,
+            can_delete=_may_delete_comment(role, row.author_user_id, reader_id),
+        )
+        for row in rows
+    ], total or 0
+
+
+def add_page_comment__no_commit(
+    db_session: Session, artifact_id: UUID, author: User, content: str
+) -> HostedPageCommentView:
+    """Adds the author's comment to the hosted page and returns it. NOT_FOUND
+    for a page that is gone, CONFLICT for a page that has
+    HOSTED_PAGE_MAX_COMMENTS. The caller checks that the author may comment."""
+    count = db_session.scalar(
+        select(func.count())
+        .select_from(HostedPageComment)
+        .where(HostedPageComment.artifact_id == artifact_id)
+    )
+    if count is not None and count >= HOSTED_PAGE_MAX_COMMENTS:
+        raise OnyxError(
+            OnyxErrorCode.CONFLICT,
+            f"A page can have at most {HOSTED_PAGE_MAX_COMMENTS} comments. "
+            "Delete a comment to add one.",
+        )
+    with _missing_row_is_not_found(
+        db_session, "Page not found", _COMMENT_PAGE_FOREIGN_KEY
+    ):
+        comment_id, created_at = db_session.execute(
+            insert(HostedPageComment)
+            .values(artifact_id=artifact_id, author_user_id=author.id, content=content)
+            .returning(HostedPageComment.id, HostedPageComment.created_at)
+        ).one()
+    return HostedPageCommentView(
+        id=comment_id,
+        author_email=author.email,
+        content=content,
+        created_at=created_at,
+        resolved_at=None,
+        resolved_by_email=None,
+        can_delete=True,
+    )
+
+
+def _is_page_comment(artifact_id: UUID, comment_id: UUID) -> ColumnElement[bool]:
+    """The comment `comment_id`, only as a comment on the page."""
+    return and_(
+        HostedPageComment.id == comment_id,
+        HostedPageComment.artifact_id == artifact_id,
+    )
+
+
+def resolve_page_comment__no_commit(
+    db_session: Session, artifact_id: UUID, comment_id: UUID, resolved_by: UUID
+) -> bool:
+    """Whether the page has the comment, which is resolved after the call. A
+    comment that was resolved before keeps who resolved it and when. The
+    caller checks that the user `resolved_by` may resolve comments."""
+    was_open = HostedPageComment.resolved_at.is_(None)
+    resolved = db_session.scalar(
+        update(HostedPageComment)
+        .where(_is_page_comment(artifact_id, comment_id))
+        .values(
+            resolved_at=func.coalesce(HostedPageComment.resolved_at, func.now()),
+            resolved_by_user_id=case(
+                (was_open, resolved_by), else_=HostedPageComment.resolved_by_user_id
+            ),
+        )
+        .returning(HostedPageComment.id)
+    )
+    return resolved is not None
+
+
+def reopen_page_comment__no_commit(
+    db_session: Session, artifact_id: UUID, comment_id: UUID
+) -> bool:
+    """Whether the page has the comment, which is open after the call. The
+    caller checks that the user may resolve comments."""
+    reopened = db_session.scalar(
+        update(HostedPageComment)
+        .where(_is_page_comment(artifact_id, comment_id))
+        .values(resolved_at=None, resolved_by_user_id=None)
+        .returning(HostedPageComment.id)
+    )
+    return reopened is not None
+
+
+def delete_page_comment__no_commit(
+    db_session: Session,
+    artifact_id: UUID,
+    comment_id: UUID,
+    user_id: UUID,
+    role: HostedPageRole,
+) -> bool:
+    """Whether the page had the comment, which is deleted.
+    INSUFFICIENT_PERMISSIONS for a user who is neither its author nor the
+    page's owner. The caller checks `role`, the user's role on the page."""
+    is_comment = _is_page_comment(artifact_id, comment_id)
+    comment = db_session.execute(
+        select(HostedPageComment.author_user_id).where(is_comment)
+    ).one_or_none()
+    if comment is None:
+        return False
+    if not _may_delete_comment(role, comment.author_user_id, user_id):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "Only the author of a comment and the owner of the page can delete it.",
+        )
+    db_session.execute(delete(HostedPageComment).where(is_comment))
+    return True

@@ -520,7 +520,7 @@ describe("HostedPage", () => {
     const dialog = await askToStop();
     expect(
       dialog.getByText(
-        "The page's link stops working for everyone, and its shares are removed. The page's saved data is deleted, and you cannot restore it. The file stays in your chat."
+        "The page's link stops working for everyone. Its shares are removed. Its comments are deleted. The page's saved data is deleted, and you cannot restore it. The file stays in your chat."
       )
     ).toBeVisible();
     // The page and its open: no stop goes out before the answer.

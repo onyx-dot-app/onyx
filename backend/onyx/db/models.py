@@ -6344,6 +6344,59 @@ class HostedPageRequest(Base):
     )
 
 
+class HostedPageComment(Base):
+    """A comment on a hosted page as a whole. It belongs to the page and to
+    no version, so a new version of the page keeps it."""
+
+    __tablename__ = "hosted_page_comment"
+
+    id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, default=uuid4
+    )
+    artifact_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey(
+            "hosted_page.artifact_id",
+            ondelete="CASCADE",
+            name="hosted_page_comment_artifact_id_fkey",
+        ),
+        nullable=False,
+    )
+    # NULL: the author's account was deleted. The comment stays for the
+    # page's other readers.
+    author_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"), nullable=True
+    )
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    # NULL: the comment is open.
+    resolved_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # NULL for an open comment, and for a resolved one whose resolver's
+    # account was deleted.
+    resolved_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"), nullable=True
+    )
+
+    __table_args__ = (
+        Index(
+            "ix_hosted_page_comment_artifact_id_created_at",
+            "artifact_id",
+            "created_at",
+        ),
+        # These two back the SET NULL when a user is deleted.
+        Index("ix_hosted_page_comment_author_user_id", "author_user_id"),
+        Index(
+            "ix_hosted_page_comment_resolved_by_user_id",
+            "resolved_by_user_id",
+            postgresql_where=text("resolved_by_user_id IS NOT NULL"),
+        ),
+    )
+
+
 class Skill(Base):
     """Rows that earlier releases read, built-in and custom. No code reads or
     writes them: a built-in comes from ``onyx.skills.built_in`` and a custom

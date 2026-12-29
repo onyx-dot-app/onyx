@@ -244,14 +244,15 @@ view and the action that hosts a file.
 A page starts private. Its owner shares it with users, and on the Enterprise
 tier with user groups, each as `VIEWER`, `COMMENTER` or `EDITOR`
 (`db/enums.py:HostedPageRole`, tables `hosted_page__user` and
-`hosted_page__user_group`). Each of these roles opens the page, and `EDITOR`
-also publishes versions of it.
+`hosted_page__user_group`). Each of these roles opens the page and reads its
+comments. A `COMMENTER` and an `EDITOR` also write and resolve comments, and
+an `EDITOR` also publishes versions of the page.
 `backend/onyx/db/hosted_page.py:get_hosted_page_role` gives a user's role: `OWNER` for the
 owner, else the highest role of the user's own share and of the shares of
 the user's groups, else none. It also gives none for an artifact that is not
 hosted, for a page of a deleted chat, and while the setting is off. The
-routes that a reader calls (`get_hosted_page` and `record_hosted_page_open`)
-read the role on each call ([[#page-reader-check]]). The owner manages the
+routes that a reader calls (`get_hosted_page`, `record_hosted_page_open` and
+the comment routes) read the role on each call ([[#page-reader-check]]). The owner manages the
 shares under `/chat/pages/{artifact_id}/shares`: `GET`
 (`list_hosted_page_shares`) lists the users by email and the groups by name,
 never a group's members, and `PUT` and `DELETE` on `.../users/{user_id}` and
@@ -334,6 +335,30 @@ is gone, so a tier that reads wrong for a time pauses no automation. `GET /chat/
 hosted pages that the user can edit, each with its owner's email and the
 user's role, paged as the shared list is, for the page picker of the
 automation form.
+
+A comment is plain text on the page as a whole (table `hosted_page_comment`,
+routes under `/chat/pages/{artifact_id}/comments`). Its row cascades from the
+`hosted_page` row and names no version, so a new version keeps the comments,
+and a stop of the hosting and each delete of the page remove them. Every user who
+can open the page reads the comments, newest first
+(`server/query_and_chat/chat_backend.py:list_hosted_page_comments`). A
+commenter, an editor and the owner add a comment and resolve or reopen one
+(`_require_page_commenter`), and a viewer gets `INSUFFICIENT_PERMISSIONS`. A
+resolve records the user and the time, and a second resolve keeps the first
+record (`backend/onyx/db/hosted_page.py:resolve_page_comment__no_commit`).
+Only a comment's author and the page's owner delete it
+(`backend/onyx/db/hosted_page.py:delete_page_comment__no_commit`), and each
+comment in the list says whether its reader may (`can_delete`). A comment has
+no edit, no reply and no notification. The request model strips the text and
+limits it to
+`backend/onyx/server/query_and_chat/models.py:HOSTED_PAGE_COMMENT_MAX_CHARS`.
+A page holds at most `HOSTED_PAGE_MAX_COMMENTS` comments
+(`backend/onyx/db/hosted_page.py:add_page_comment__no_commit` answers
+`CONFLICT` for one more).
+A delete of a user's account keeps the user's comments on the pages of other
+users, with no author, and keeps a resolve by that user with no resolver. A
+read or a write of comments is no open of the page. The page's own code gets
+no comment ([[#page-comments-outside-frame]]).
 
 An unused page is deleted. The web app reports an open when it starts to
 run a page, in the page's own view and in a chat's file tab
@@ -887,8 +912,17 @@ own id, so `/chat/file/{preview id}` is a 404.
     that uses `_own_artifact_for_page` shuts out the users that the page is
     shared with. A route that uses neither serves the page to every user who
     is signed in. A route that changes the hosting or the shares stays with
-    the owner (`_own_artifact_for_page`, `_own_hosted_page`). A user with no
+    the owner (`_own_artifact_for_page`, `_own_hosted_page`). A route that
+    writes or resolves a comment uses `_require_page_commenter`, which shuts out
+    a viewer. A user with no
     share gets the same 404 as for no page, so a link cannot probe.
+16. `page-comments-outside-frame` **The comments of a hosted page never reach
+    the page's frame.** The comment routes serve the Onyx app, outside the
+    frame. The page's code is not trusted. It runs
+    in a frame with no session, and the messages that a page sends have none
+    for comments (`web/lib/shared/src/widgets/page.ts:toPageMessage`). A
+    frame message that reads or writes comments would let a page read them,
+    or write as the user who has the page open.
 
 ---
 

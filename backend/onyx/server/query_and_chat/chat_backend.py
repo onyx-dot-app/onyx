@@ -189,7 +189,9 @@ from onyx.db.enums import (
 from onyx.db.feedback import create_chat_message_feedback, remove_chat_message_feedback
 from onyx.db.file_record import FileRecordNotFoundError
 from onyx.db.hosted_page import (
+    add_page_comment__no_commit,
     check_page_size,
+    delete_page_comment__no_commit,
     get_hosted_page_role,
     get_listed_hosted_page,
     get_own_page_file,
@@ -199,6 +201,7 @@ from onyx.db.hosted_page import (
     host_own_chat_artifact__no_commit,
     is_hosted_page,
     list_hosted_pages,
+    list_page_comments,
     list_pages_editable_by_user,
     list_pages_shared_with_user,
     lock_hosted_page_for_delete__no_commit,
@@ -206,7 +209,9 @@ from onyx.db.hosted_page import (
     record_page_open__no_commit,
     remove_page_group_share__no_commit,
     remove_page_user_share__no_commit,
+    reopen_page_comment__no_commit,
     require_hosted_pages,
+    resolve_page_comment__no_commit,
     set_page_user_share__no_commit,
     stop_hosting_chat_artifact__no_commit,
     user_can_edit_hosted_page,
@@ -321,6 +326,8 @@ from onyx.server.query_and_chat.models import (
     ChatSubagentHistory,
     CurrentStreamInfo,
     EditableHostedPage,
+    HostedPageCommentRequest,
+    HostedPageCommentView,
     HostedPageDataEntry,
     HostedPageDataValue,
     HostedPageDataWrite,
@@ -1584,6 +1591,18 @@ def _own_hosted_page(artifact_id: UUID, user: User, db_session: Session) -> None
         )
 
 
+def _require_page_commenter(artifact_id: UUID, user: User, db_session: Session) -> None:
+    """Checks that the user may write and resolve the comments on the hosted
+    page `artifact_id`: a commenter, an editor or the owner.
+    INSUFFICIENT_PERMISSIONS for a viewer."""
+    role = _page_for_reader(artifact_id, user, db_session).role
+    if role < HostedPageRole.COMMENTER:
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "A viewer of a page cannot write or resolve its comments.",
+        )
+
+
 @router.put("/artifacts/{artifact_id}/page")
 def host_chat_artifact_as_page(
     artifact_id: UUID,
@@ -1871,6 +1890,92 @@ def remove_hosted_page_group_share(
     """A second call changes nothing."""
     _own_hosted_page(artifact_id, user, db_session)
     remove_page_group_share__no_commit(db_session, artifact_id, group_id)
+    db_session.commit()
+
+
+@router.get("/pages/{artifact_id}/comments")
+def list_hosted_page_comments(
+    artifact_id: UUID,
+    page_num: int = Query(default=0, ge=0),
+    page_size: int = Query(default=25, ge=1, le=100),
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> PaginatedReturn[HostedPageCommentView]:
+    """The comments on a hosted page, newest first, for every user who can
+    open the page. A read of them is no open of the page."""
+    role = _page_for_reader(artifact_id, user, db_session).role
+    comments, total = list_page_comments(
+        db_session,
+        artifact_id,
+        user.id,
+        role,
+        offset=page_num * page_size,
+        limit=page_size,
+    )
+    return PaginatedReturn(items=comments, total_items=total)
+
+
+@router.post("/pages/{artifact_id}/comments")
+def add_hosted_page_comment(
+    artifact_id: UUID,
+    comment: HostedPageCommentRequest,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> HostedPageCommentView:
+    """Adds the user's comment to a hosted page, as a commenter, an editor or
+    the owner of the page."""
+    _require_page_commenter(artifact_id, user, db_session)
+    added = add_page_comment__no_commit(db_session, artifact_id, user, comment.content)
+    db_session.commit()
+    return added
+
+
+@router.put("/pages/{artifact_id}/comments/{comment_id}/resolved")
+def resolve_hosted_page_comment(
+    artifact_id: UUID,
+    comment_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """A second call changes nothing: the comment keeps who resolved it first
+    and when."""
+    _require_page_commenter(artifact_id, user, db_session)
+    if not resolve_page_comment__no_commit(
+        db_session, artifact_id, comment_id, user.id
+    ):
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Comment not found")
+    db_session.commit()
+
+
+@router.delete("/pages/{artifact_id}/comments/{comment_id}/resolved")
+def reopen_hosted_page_comment(
+    artifact_id: UUID,
+    comment_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """A second call changes nothing."""
+    _require_page_commenter(artifact_id, user, db_session)
+    if not reopen_page_comment__no_commit(db_session, artifact_id, comment_id):
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Comment not found")
+    db_session.commit()
+
+
+@router.delete("/pages/{artifact_id}/comments/{comment_id}")
+def delete_hosted_page_comment(
+    artifact_id: UUID,
+    comment_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """Deletes a comment on a hosted page, for its author and for the owner
+    of the page. INSUFFICIENT_PERMISSIONS for any other user who can open the
+    page."""
+    role = _page_for_reader(artifact_id, user, db_session).role
+    if not delete_page_comment__no_commit(
+        db_session, artifact_id, comment_id, user.id, role
+    ):
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Comment not found")
     db_session.commit()
 
 

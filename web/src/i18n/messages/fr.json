@@ -14052,7 +14052,7 @@
       },
       "stopModal": {
         "title": "Arrêter l'hébergement",
-        "description": "Le lien de la page cesse de fonctionner pour tout le monde, et ses partages sont retirés. Les données enregistrées de la page sont supprimées et ne peuvent pas être restaurées. Le fichier reste dans votre chat."
+        "description": "Le lien de la page cesse de fonctionner pour tout le monde. Ses partages sont retirés. Ses commentaires sont supprimés. Les données enregistrées de la page sont supprimées et ne peuvent pas être restaurées. Le fichier reste dans votre chat."
       },
       "unavailable": {
         "title": "Cette page n'est pas disponible",
