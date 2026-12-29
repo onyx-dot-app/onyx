@@ -24,7 +24,9 @@ export async function getCurrentUserSS(): Promise<User | null> {
   }
 }
 
-export function processCookies(cookies: ReadonlyRequestCookies): string {
+export function processCookies(
+  cookies: Pick<ReadonlyRequestCookies, "getAll">
+): string {
   let cookieString = cookies
     .getAll()
     .map((cookie) => `${cookie.name}=${cookie.value}`)

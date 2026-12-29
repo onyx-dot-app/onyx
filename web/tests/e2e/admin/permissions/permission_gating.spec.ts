@@ -856,6 +856,8 @@ test.describe("Permission gating: CREATE_USER_API_KEYS @exclusive", () => {
     );
     expect(basicGroup).toBeDefined();
     const basicGroupId = basicGroup!.id;
+    const basicPermissions =
+      await adminClient.getUserGroupPermissions(basicGroupId);
     let createdPatId: number | undefined;
 
     try {
@@ -915,9 +917,7 @@ test.describe("Permission gating: CREATE_USER_API_KEYS @exclusive", () => {
         try {
           await new OnyxApiClient(
             restoreContext.request
-          ).setUserGroupPermissions(basicGroupId, [
-            Permission.CREATE_USER_API_KEYS,
-          ]);
+          ).setUserGroupPermissions(basicGroupId, basicPermissions);
         } finally {
           await restoreContext.close();
         }

@@ -250,9 +250,11 @@ export const FilePreviewBody = memo(function FilePreviewBody({
   ) {
     content = fallback(data.kind, data.name);
   } else {
-    const download = page ? null : (
-      <DownloadButton fileUrl={preview.url} fileName={data.name} />
-    );
+    // A document that Onyx still writes has no file to download.
+    const download =
+      page || !preview.url ? null : (
+        <DownloadButton fileUrl={preview.url} fileName={data.name} />
+      );
     const downloadFooter = download && <FloatingFooter right={download} />;
     switch (data.kind) {
       case "code": {

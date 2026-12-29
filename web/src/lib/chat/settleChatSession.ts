@@ -11,6 +11,8 @@ import {
   reloadChatPublishedFiles,
 } from "@/lib/chat/pagedSession";
 import { type ChatLoad, startChatLoad } from "@/lib/chat/publishedFiles";
+import { revalidateLibrary } from "@/lib/library/api";
+import { filesSavedToLibrary } from "@/lib/library/savedToLibrary";
 import type { ChatHistoryPage } from "@/lib/chat/types";
 import type { Packet } from "@/app/app/services/streamingModels";
 import {
@@ -619,20 +621,31 @@ export async function settleChatSession({
     const tree = useChatSessionStore
       .getState()
       .sessions.get(sessionId)?.messageTree;
-    if (
-      !historyLoaded &&
-      stream &&
-      tree &&
-      streamResponses(tree, stream)?.some((response) =>
-        response.packets.some(
-          (packet) =>
+    const fileToolResults =
+      (stream && tree ? streamResponses(tree, stream) : null)?.flatMap(
+        (response) =>
+          response.packets.flatMap((packet) =>
             packet.obj.type === "custom_tool_delta" &&
             PUBLISHED_FILE_TOOL_NAMES.has(packet.obj.tool_name)
-        )
-      )
-    )
+              ? [packet.obj]
+              : []
+          )
+      ) ?? [];
+    if (!historyLoaded && fileToolResults.length > 0)
       void reloadChatPublishedFiles(sessionId).catch((error: unknown) =>
         console.error("Could not reload the chat's published files", {
+          sessionId,
+          error,
+        })
+      );
+    // A history load does not read the Library's lists, nor the files of
+    // other chats' cards.
+    const savedFileIds = fileToolResults.flatMap((result) =>
+      filesSavedToLibrary(result.tool_name, result.data).map((file) => file.id)
+    );
+    if (savedFileIds.length > 0)
+      void revalidateLibrary(savedFileIds).catch((error: unknown) =>
+        console.error("Could not reload the saved Library files", {
           sessionId,
           error,
         })

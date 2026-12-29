@@ -9,14 +9,10 @@ import { CHAT_COLUMN_WIDTH } from "@/lib/chat/layout";
 import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { isUuid } from "@/lib/uuid";
 import ChatHistoryLoader from "@/sections/chat/ChatHistoryLoader";
 import { useOpenedSharedChats } from "@/lib/chat/sharedChat";
 import SharedAppPage from "@/views/SharedAppPage";
-
-// The id comes from the URL's query and goes into a request path: anything
-// but a chat id names no chat.
-const CHAT_ID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The agent of a shared chat, of which the reader gets only a name. */
 function sharedChatAgent(name: string, id: number): Agent {
@@ -56,7 +52,9 @@ export default function SharedAppPageLoader() {
     (state) => chatId !== null && state.gone.includes(chatId)
   );
   const restore = useOpenedSharedChats((state) => state.restore);
-  const valid = chatId !== null && CHAT_ID_PATTERN.test(chatId);
+  // The id comes from the URL's query and goes into a request path: anything
+  // but a chat id names no chat.
+  const valid = chatId !== null && isUuid(chatId);
   // Each chat's newest read that answered, and whether it found no chat.
   // SWR drops a success that an earlier-started read returns late, but keeps
   // such an error: an old 404 would hide a chat that a newer read loaded.

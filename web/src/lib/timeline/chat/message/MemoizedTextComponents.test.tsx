@@ -1,3 +1,4 @@
+import { vmFileUrl } from "@/lib/chat/artifactLink";
 import { act, render, screen } from "@tests/setup/test-utils";
 import { useCreateModal } from "@opal/components";
 import userEvent from "@testing-library/user-event";
@@ -5,6 +6,7 @@ import { MemoizedAnchor } from "@/lib/timeline/chat/message/MemoizedTextComponen
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import type { ChatArtifactFile } from "@/lib/chat/publishedFiles";
 import { CHAT_FILES_PANEL } from "@/sections/chat/ChatRightPanel";
+import { SharedChatContext } from "@/lib/chat/sharedChat";
 import { PublishedFilesPanelContext } from "@/lib/chat/filesPanel";
 import { OnyxDocument } from "@/lib/search/types";
 import { ValidSources } from "@/lib/connectors/types/source";
@@ -231,6 +233,41 @@ describe("artifact link", () => {
     await act(async () => respond(ARTIFACT_V1));
     expect(fileTabs("a")).toEqual([{ file: ARTIFACT_V1, pinned: true }]);
   });
+
+  test.each(["outputs/report.md", "report.md", "report.pdf#page=2"])(
+    "a VM file that the answer linked as %s opens from the VM in a new tab",
+    (href) => {
+      render(
+        <PublishedFilesPanelContext.Provider
+          value={{ ...CHAT_FILES_PANEL, chatId: "a" }}
+        >
+          <MemoizedAnchor href={href} updatePresentingDocument={jest.fn()}>
+            the report
+          </MemoizedAnchor>
+        </PublishedFilesPanelContext.Provider>
+      );
+      const link = screen.getByRole("link", { name: "the report" });
+      expect(link.getAttribute("href")).toBe(
+        vmFileUrl({ chatSessionId: "a", path: href })
+      );
+      expect(link.getAttribute("target")).toBe("_blank");
+    }
+  );
+
+  test.each(["outputs/report.md", "report.md"])(
+    "a shared chat's answer links no VM file of the reader's own chat (%s)",
+    (href) => {
+      render(
+        <SharedChatContext.Provider value>
+          <MemoizedAnchor href={href} updatePresentingDocument={jest.fn()}>
+            the report
+          </MemoizedAnchor>
+        </SharedChatContext.Provider>
+      );
+      expect(screen.getByText("the report")).toBeInTheDocument();
+      expect(screen.queryByRole("link")).toBeNull();
+    }
+  );
 
   test("a link that names no version follows the newest", async () => {
     await clickLink(`https://onyx.example.com/app/artifacts/${ARTIFACT_ID}`);

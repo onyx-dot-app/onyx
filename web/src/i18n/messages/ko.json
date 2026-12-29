@@ -12048,6 +12048,9 @@
         "integrationsGroup": {
           "label": "통합"
         },
+        "libraryGroup": {
+          "label": "라이브러리"
+        },
         "manageSkills": {
           "label": "스킬 관리"
         }
@@ -12986,6 +12989,14 @@
               }
             }
           },
+          "document": {
+            "named": {
+              "status": "{action, select, edit {{phase, select, running {**{name}** 편집 중...} failed {**{name}**을(를) 편집하지 못했습니다} other {**{name}** 편집함}}} other {{phase, select, running {**{name}** 작성 중...} failed {**{name}**을(를) 저장하지 못했습니다} other {**{name}** 작성함}}}}"
+            },
+            "unnamed": {
+              "status": "{action, select, edit {{phase, select, running {문서 편집 중...} failed {문서를 편집하지 못했습니다} other {문서 편집함}}} other {{phase, select, running {문서 작성 중...} failed {문서를 저장하지 못했습니다} other {문서 작성함}}}}"
+            }
+          },
           "browser": {
             "open": {
               "status": "{phase, select, running {**{target}** 여는 중} failed {**{target}** 을(를) 열 수 없음} canceled {취소됨} other {**{target}** 열림}}"
@@ -13318,9 +13329,9 @@
           "message": "오류가 발생했습니다"
         },
         "header": {
-          "description": "비공개 채팅은 나만 볼 수 있습니다. 공유하면 링크가 있는 조직 내 누구나, 이후에 추가하는 메시지까지 읽을 수 있습니다. 답장은 할 수 없습니다.",
+          "description": "비공개 채팅은 나만 볼 수 있습니다. 공유하면 링크가 있는 조직 내 누구나, 이후에 추가하는 메시지까지 읽을 수 있습니다. 답장은 할 수 없습니다. 답변에 채팅이 읽은 파일의 내용이 인용될 수 있습니다.",
           "title": "채팅 공유",
-          "descriptionAnonymous": "비공개 채팅은 나만 볼 수 있습니다. 공유하면 링크가 있는 누구나, 로그인 여부와 관계없이, 이후에 추가하는 메시지까지 읽을 수 있습니다. 답장은 할 수 없습니다."
+          "descriptionAnonymous": "비공개 채팅은 나만 볼 수 있습니다. 공유하면 링크가 있는 누구나, 로그인 여부와 관계없이, 이후에 추가하는 메시지까지 읽을 수 있습니다. 답장은 할 수 없습니다. 답변에 채팅이 읽은 파일의 내용이 인용될 수 있습니다."
         },
         "linkInput": {
           "copyTooltip": "링크 복사"
@@ -13886,6 +13897,14 @@
       "card": {
         "preview": {
           "ariaLabel": "{name} 미리 보기"
+        },
+        "openInLibrary": {
+          "tooltip": "라이브러리에서 열기"
+        },
+        "saveToLibrary": {
+          "tooltip": "라이브러리에 저장",
+          "saved": "{name}을(를) 라이브러리에 저장했습니다",
+          "error": "파일을 라이브러리에 저장할 수 없습니다."
         }
       },
       "panel": {
@@ -14934,7 +14953,6 @@
         "tooltip": "지금 승인하고 명령이 끝날 때까지 다시 묻지 않고 이 작업을 허용합니다"
       },
       "approveOnce": {
-        "ariaLabel": "이 작업을 한 번만 승인",
         "button": "한 번 승인"
       },
       "approveSession": {

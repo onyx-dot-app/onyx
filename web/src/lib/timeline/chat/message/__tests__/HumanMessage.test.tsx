@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, setupUser } from "@tests/setup/test-utils";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  setupUser,
+} from "@tests/setup/test-utils";
 import HumanMessage from "@/lib/timeline/chat/message/HumanMessage";
 import { ChatFileType } from "@/app/app/types";
 
@@ -224,4 +230,24 @@ test("uses the current branch actions when only the callbacks change", async () 
   await setupUser().click(screen.getByRole("button", { name: "Next" }));
   expect(onMessageSelection).toHaveBeenCalledWith(2);
   expect(stopGenerating).toHaveBeenCalledTimes(1);
+});
+
+test("a message of only a Library folder has no bubble and no Copy", async () => {
+  jest
+    .spyOn(global, "fetch")
+    .mockImplementation(async () => new Response("{}", { status: 404 }));
+  render(
+    <HumanMessage
+      content=""
+      mentions={[
+        { type: "library_folder", folder_id: "folder-1", name: "Plans" },
+      ]}
+      nodeId={1}
+      setPresentingDocument={jest.fn()}
+    />
+  );
+  await act(async () => {});
+  expect(screen.getByText("Plans")).toBeInTheDocument();
+  expect(screen.queryByTestId("human-message-bubble")).toBeNull();
+  expect(screen.queryByTestId("HumanMessage/copy-button")).toBeNull();
 });

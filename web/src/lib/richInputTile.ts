@@ -1,6 +1,6 @@
 import { BADGE_COLORS, badgeTextClass } from "@opal/components/badge/colors";
 import type { StatusColor } from "@opal/types";
-import type { Mention } from "@/lib/chat/types";
+import type { TileMention } from "@/lib/chat/types";
 
 /** Value stored in a tile's `data-tile-type` for `/` mention tiles. */
 export const MENTION_TILE_TYPE = "mention";
@@ -86,7 +86,7 @@ interface TileSpec {
 }
 
 // Spec per mention kind.
-const MENTION_TILE_SPECS: Record<Mention["type"], TileSpec> = {
+const MENTION_TILE_SPECS: Record<TileMention["type"], TileSpec> = {
   skill: {
     tagColor: "info",
     icon: {
@@ -183,13 +183,13 @@ export interface RichTileConfig extends RichTileText {
   type: string;
   /** Set for mention tiles. Stored as data-mention-type,
    * data-mention-name and, for an integration, data-mention-id. */
-  mention?: Mention;
+  mention?: TileMention;
   /** Translated accessible name of the remove button. */
   removeLabel: string;
 }
 
 /** The mention a tile that `createRichInputTileNode` made holds, or null. */
-export function tileMention(tile: Element): Mention | null {
+export function tileMention(tile: Element): TileMention | null {
   const type = tile.getAttribute("data-mention-type");
   const name = tile.getAttribute("data-mention-name");
   if (!name) return null;

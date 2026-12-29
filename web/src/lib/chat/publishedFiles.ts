@@ -99,10 +99,14 @@ export function addLoadedPublishedFiles(
 /**
  * Puts the artifact reads that a load of the chat gives into the cache of
  * `useChatArtifact`, so the chat's file cards make no request of their own.
+ * An older `load` than the one that gave `loaded` its list writes nothing.
  */
 export function cacheLoadedArtifactFiles(
-  page: Pick<BackendChatSession, "artifact_files">
+  page: Pick<BackendChatSession, "artifact_files">,
+  loaded: LoadedPublishedFiles,
+  load: ChatLoad
 ): void {
+  if (load.sequence < loaded.listedBy) return;
   for (const file of page.artifact_files ?? []) {
     if (!file.artifact_id) continue;
     void mutate(SWR_KEYS.chatArtifact(file.artifact_id, null), file, {

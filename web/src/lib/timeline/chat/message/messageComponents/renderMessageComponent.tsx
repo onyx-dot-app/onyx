@@ -3,6 +3,7 @@ import {
   ChatPacket,
   isCodeInterpreterToolType,
   IMAGE_GENERATION_TOOL_TYPE,
+  LIBRARY_WRITE_TOOL_TYPE,
   MemoryToolPacket,
   Packet,
   PacketType,
@@ -136,8 +137,14 @@ function isApplyPatchToolPacket(packet: Packet) {
   );
 }
 
-function isPublishFilesToolPacket(packet: Packet) {
-  return packet.obj.type === PacketType.PUBLISH_FILES_START;
+export function isPublishFilesToolPacket(packet: Packet) {
+  return (
+    packet.obj.type === PacketType.PUBLISH_FILES_START ||
+    // A document's text streams before its start packet
+    (packet.obj.type === PacketType.TOOL_CALL_ARGUMENT_DELTA &&
+      (packet.obj as ToolCallArgumentDelta).tool_type ===
+        LIBRARY_WRITE_TOOL_TYPE)
+  );
 }
 
 function isFetchToolPacket(packet: Packet) {

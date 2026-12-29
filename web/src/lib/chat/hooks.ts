@@ -297,6 +297,17 @@ export function useIsSharedChat(): boolean {
   return useContext(SharedChatContext);
 }
 
+/** The chat whose VM holds the files that an answer names by a relative path.
+ * Null in a shared chat: the open chat in the store is another chat, and only
+ * a chat's owner reads its VM. */
+export function useVmFileChatId(): string | null {
+  const shared = useIsSharedChat();
+  const currentSessionId = useChatSessionStore(
+    (state) => state.currentSessionId
+  );
+  return shared ? null : currentSessionId;
+}
+
 /**
  * How each step of a run shows. A step whose request waits has the status
  * `waiting`; a call whose approval did not pass stopped. Either way its note
@@ -1634,13 +1645,17 @@ export function useNewChatRightPanelReset(onNewSession: boolean): void {
  * shows and has loaded, then drops the parameters so a reload does not open
  * it again. On a new session (`newSession`), and in the chat that its first
  * send makes, the file opens whatever its chat is. A URL that names a version
- * pins the file's tab to it.
+ * pins the file's tab to it. `onFailed` runs when the file does not load.
+ * Returns whether the file still loads.
  */
 export function useOpenArtifactFromUrl(
   loadedChatId: string | null,
   openFile: (file: ChatArtifactFile, pinVersion: boolean) => void,
-  { newSession = false }: { newSession?: boolean } = {}
-): void {
+  {
+    newSession = false,
+    onFailed,
+  }: { newSession?: boolean; onFailed?: () => void } = {}
+): boolean {
   const t = useTranslations("chat.messages");
   const searchParams = useSearchParams();
   const navigation = useNavigation();
@@ -1671,6 +1686,7 @@ export function useOpenArtifactFromUrl(
     // file that is gone, which SWR keeps when its reload fails
     if (error) {
       toast.error(t("memoizedLink.artifactError.message"));
+      onFailed?.();
     } else if (
       !file ||
       (!newSession &&
@@ -1694,11 +1710,13 @@ export function useOpenArtifactFromUrl(
     loadedChatId,
     newSession,
     openFile,
+    onFailed,
     searchParams,
     navigation,
     artifactId,
     t,
   ]);
+  return link !== null && (isValidating || (!file && !error));
 }
 
 /**

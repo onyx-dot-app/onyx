@@ -18,8 +18,10 @@ import {
   type PickerSections,
 } from "@/lib/skills/picker";
 import { integrationLogo } from "@/sections/integrations/integrationLogo";
-import { SvgSettings } from "@opal/icons";
+import { SvgFileText, SvgFolder, SvgSettings } from "@opal/icons";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
+import { highlightWords } from "@/lib/highlight";
+import { librarySearchTerms } from "@/lib/library/searchTerms";
 
 interface EntryPickerPopoverProps {
   open: boolean;
@@ -190,9 +192,11 @@ function EntryPickerPopover({
             onSelect,
             onHover: setSelectedIndex,
             trigger,
+            query,
             groupLabels: {
               skills: t("entryPickerPopover.skillsGroup.label"),
               integrations: t("entryPickerPopover.integrationsGroup.label"),
+              library: t("entryPickerPopover.libraryGroup.label"),
             },
           })}
         </Popover.Menu>
@@ -208,8 +212,9 @@ interface BuildMenuChildrenArgs {
   onSelect: (entry: PickerEntry) => void;
   onHover: (idx: number) => void;
   trigger: string;
+  query: string;
   /** Translated copy: this helper is not a component, so it cannot call `t`. */
-  groupLabels: { skills: string; integrations: string };
+  groupLabels: { skills: string; integrations: string; library: string };
 }
 
 function buildMenuChildren({
@@ -218,6 +223,7 @@ function buildMenuChildren({
   onSelect,
   onHover,
   trigger,
+  query,
   groupLabels,
 }: BuildMenuChildrenArgs): ReactNode[] {
   // Groups must stay in `flattenSections` order — keyboard nav indexes into that
@@ -228,6 +234,11 @@ function buildMenuChildren({
       key: "integrations",
       label: groupLabels.integrations,
       entries: sections.integrations,
+    },
+    {
+      key: "library",
+      label: groupLabels.library,
+      entries: sections.library ?? [],
     },
   ];
 
@@ -241,11 +252,12 @@ function buildMenuChildren({
       <SectionHeader key={`${group.key}-header`} label={group.label} />
     );
     for (const entry of group.entries) {
+      const rowIndex = idx;
       const rowProps = {
-        selected: idx === selectedIndex,
-        onHover: () => onHover(idx),
+        selected: rowIndex === selectedIndex,
+        onHover: () => onHover(rowIndex),
         onPick: () => onSelect(entry),
-        rowIndex: idx,
+        rowIndex,
       };
       children.push(
         entry.kind === "skill" ? (
@@ -256,6 +268,21 @@ function buildMenuChildren({
             description={entry.description}
             source={entry.source ?? null}
             testId={`skill-picker-row-${entry.name}`}
+          />
+        ) : entry.kind === "library" ? (
+          <EntryRow
+            key={pickerEntryKey(entry)}
+            {...rowProps}
+            icon={entry.item.kind === "folder" ? SvgFolder : SvgFileText}
+            title={highlightWords(entry.item.name, librarySearchTerms(query))}
+            description={null}
+            // The folder it is in, past the drive's root.
+            source={
+              (entry.item.location ?? []).length > 1
+                ? (entry.item.location?.at(-1)?.name ?? null)
+                : null
+            }
+            testId={`library-picker-row-${entry.item.id}`}
           />
         ) : (
           <EntryRow

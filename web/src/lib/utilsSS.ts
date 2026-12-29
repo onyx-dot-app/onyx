@@ -1,6 +1,11 @@
 import { cookies } from "next/headers";
 import { HOST_URL, INTERNAL_URL } from "./constants";
 import { processCookies } from "@/lib/users/svcSS";
+import type { ReadonlyRequestCookies } from "next/dist/server/web/spec-extension/adapters/request-cookies";
+
+/** Where a server-side request takes the user's cookies from. The request
+ * proxy passes `request.cookies`; other callers use `next/headers`. */
+export type CookieSource = Pick<ReadonlyRequestCookies, "getAll">;
 
 export function buildClientUrl(path: string) {
   if (path.startsWith("/")) {
@@ -55,8 +60,12 @@ export class UrlBuilder {
   }
 }
 
-export async function fetchSS(url: string, options?: RequestInit) {
-  const cookieString = processCookies(await cookies());
+export async function fetchSS(
+  url: string,
+  options?: RequestInit,
+  cookieSource?: CookieSource
+) {
+  const cookieString = processCookies(cookieSource ?? (await cookies()));
 
   const init: RequestInit = {
     credentials: "include",

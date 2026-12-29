@@ -21,9 +21,11 @@ import {
   getDisplayNameForSource,
 } from "@/refresh-components/buttons/source-tag/sourceTagUtils";
 import { openDocument } from "@/lib/search/utils";
-import { ensureHrefProtocol, isBareRelativeHref } from "@/lib/utils";
+import { ensureHrefProtocol } from "@/lib/utils";
 import { extractTextFromReactNode } from "@/lib/timeline/chat/message/codeUtils";
 import { parseArtifactLink } from "@/lib/chat/artifactLink";
+import { answerVmFileUrl, isRelativeFileHref } from "@/lib/chat/answerVmFile";
+import { useVmFileChatId } from "@/lib/chat/hooks";
 import { useOpenLibraryItem } from "@/lib/library/hooks";
 
 const CITATION_LABEL_PATTERN: RegExp = /^\[(D|Q)?\d+\]$/;
@@ -197,8 +199,11 @@ export const MemoizedLink = memo(
       closeModal,
     ]);
 
-    // A VM path the model linked opens nothing in the browser.
-    const isVmPath: boolean = !!href?.trim() && isBareRelativeHref(href.trim());
+    // A VM file that the answer linked opens from the VM in a new tab.
+    const vmChatId = useVmFileChatId();
+    const trimmedHref = href?.trim() ?? "";
+    const vmFile = answerVmFileUrl(trimmedHref, vmChatId);
+    const isVmPath: boolean = !!trimmedHref && isRelativeFileHref(trimmedHref);
     const url: string | undefined = ensureHrefProtocol(href);
     const isChatFile: boolean = !!url?.includes("/api/chat/file/");
     const plainLabel: string | null = getPlainLabel(value);
@@ -227,6 +232,19 @@ export const MemoizedLink = memo(
             showDetailsCard
           />
         </span>
+      );
+    }
+
+    if (vmFile) {
+      return (
+        <a
+          href={vmFile}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="cursor-pointer underline underline-offset-2"
+        >
+          {rest.children}
+        </a>
       );
     }
 

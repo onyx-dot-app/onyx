@@ -8,7 +8,9 @@ import {
 } from "@tests/setup/test-utils";
 import { fileResponse } from "@tests/setup/fileResponse";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
+import { setDocumentDraft } from "@/lib/chat/documentDrafts";
 import {
+  DocumentDraftPreview,
   PublishedFilePreview,
   PublishedFilesGrid,
 } from "@/sections/chat/PublishedFileViews";
@@ -311,4 +313,17 @@ test("a text tile whose preview fails loads nothing again when it mounts again",
   await waitFor(() => expect(tile.querySelector("svg")).not.toBeNull());
   expect(tile.querySelector("img")).toBeNull();
   expect(fetchFile).toHaveBeenCalledTimes(1);
+});
+
+test("a document that Onyx still writes follows its name and offers no download", async () => {
+  setDocumentDraft("draft-1", { name: "du", text: "# Duck" });
+  render(<DocumentDraftPreview id="draft-1" name="du" />);
+  act(() =>
+    setDocumentDraft("draft-1", { name: "duck.md", text: "# Duck\n\nQuack." })
+  );
+  expect(screen.getByRole("region", { name: /duck\.md/ })).toBeInTheDocument();
+  expect(await screen.findByText("Quack.")).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: /download/i })
+  ).not.toBeInTheDocument();
 });

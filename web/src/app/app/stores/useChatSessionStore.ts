@@ -34,6 +34,7 @@ import {
 import type { ChatToolOptions } from "@/lib/tools/types";
 import {
   addLoadedPublishedFiles,
+  cacheLoadedArtifactFiles,
   type ChatLoad,
   NO_LOADED_PUBLISHED_FILES,
   type LoadedPublishedFiles,
@@ -379,12 +380,15 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     chatLoad: ChatLoad,
     updates: Partial<ChatSessionData>
   ) => {
+    const publishedFiles =
+      get().sessions.get(sessionId)?.loadedPublishedFiles ??
+      NO_LOADED_PUBLISHED_FILES;
+    cacheLoadedArtifactFiles(loaded, publishedFiles, chatLoad);
     get().updateSessionData(sessionId, {
       approvalsVersion: loaded.approvals_version,
       savedStateAt: Date.now(),
       loadedPublishedFiles: addLoadedPublishedFiles(
-        get().sessions.get(sessionId)?.loadedPublishedFiles ??
-          NO_LOADED_PUBLISHED_FILES,
+        publishedFiles,
         loaded,
         chatLoad
       ),
@@ -869,7 +873,9 @@ export const useIsFetchingChatMessages = () =>
   });
 
 /** The open chat's right panel, or the new-chat page's (lib/chat/rightPanel.ts). */
-function currentRightPanel(state: ChatSessionStore): ChatRightPanelState {
+export function currentRightPanel(
+  state: ChatSessionStore
+): ChatRightPanelState {
   if (state.currentSessionId === null) return state.newChatRightPanel;
   return (
     state.sessions.get(state.currentSessionId)?.rightPanel ??

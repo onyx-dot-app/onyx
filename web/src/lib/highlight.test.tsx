@@ -1,5 +1,9 @@
 import { render } from "@tests/setup/test-utils";
-import { highlightQueryWordNodes, matchQueryWords } from "@/lib/highlight";
+import {
+  highlightQueryWordNodes,
+  highlightWords,
+  matchQueryWords,
+} from "@/lib/highlight";
 
 describe("matchQueryWords", () => {
   it("finds every word of the query, ignoring case", () => {
@@ -16,6 +20,23 @@ describe("matchQueryWords", () => {
   it("merges overlapping words and ignores separators alone", () => {
     expect(matchQueryWords("banana", "ana nan")).toEqual([[1, 5]]);
     expect(matchQueryWords("a-b", " - ")).toEqual([]);
+  });
+});
+
+describe("highlightWords", () => {
+  it("bolds each word as escaped markdown", () => {
+    expect(highlightWords("Q*3 plan", ["plan"])).toEqual({
+      __brand: "RichStr",
+      raw: "Q&#42;3 **plan**",
+    });
+  });
+
+  it("returns the text unchanged without a match", () => {
+    expect(highlightWords("Notes", ["zzz"])).toBe("Notes");
+  });
+
+  it("leaves a word of punctuation plain", () => {
+    expect(highlightWords("C++Guide.md", ["++"])).toBe("C++Guide.md");
   });
 });
 

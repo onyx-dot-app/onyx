@@ -3,9 +3,13 @@ import {
   PacketType,
   type PublishedFile,
 } from "@/app/app/services/streamingModels";
+import { SWRConfig } from "swr";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import type { BackendChatSession, Message } from "@/app/app/types";
 import {
   addLoadedPublishedFiles,
+  cacheLoadedArtifactFiles,
+  type ChatArtifactFile,
   type ChatLoad,
   chatPublishedFiles,
   filesSharingALabel,
@@ -439,4 +443,27 @@ describe("names", () => {
     ];
     expect([...filesSharingALabel(files)]).toEqual(["a", "b", "d"]);
   });
+});
+
+test("an older load of the chat leaves the artifact reads of a newer one", async () => {
+  const id = "9d1e2f3a-2b1f-4c7e-8d6a-9f1e2d3c4b5a";
+  const read = (name: string) =>
+    ({ ...published("f-1", name), artifact_id: id }) as ChatArtifactFile;
+  const loaded = { ...NO_LOADED_PUBLISHED_FILES, listedBy: 5 };
+
+  cacheLoadedArtifactFiles(
+    { artifact_files: [read("new.md")] },
+    loaded,
+    chatLoad(5)
+  );
+  cacheLoadedArtifactFiles(
+    { artifact_files: [read("old.md")] },
+    loaded,
+    chatLoad(4)
+  );
+
+  const { data } = SWRConfig.defaultValue.cache.get(
+    SWR_KEYS.chatArtifact(id, null)
+  ) ?? { data: undefined };
+  expect(data).toMatchObject({ name: "new.md" });
 });

@@ -20,6 +20,42 @@ const ARTIFACT_LINK_PATH = new RegExp(
   "i"
 );
 
+/** A VM file that an answer links: the chat and the path as the link gives it. */
+export interface VmLink {
+  chatSessionId: string;
+  path: string;
+}
+
+// A chat's workspace in its VM (backend `session_workspace`).
+const WORKSPACE_PATH = new RegExp(
+  `^/home/onyx/workspaces/(${UUID_SOURCE})/`,
+  "i"
+);
+
+/**
+ * The VM file that `href` links to: a path in a chat's workspace, or a
+ * relative path or file name (`isRelativeFile`), such as `outputs/report.pdf`
+ * or `counts.csv`, in the chat `chatSessionId`.
+ * Null for any other link. Such a file is scratch: the chat keeps no copy.
+ */
+export function parseVmLink(
+  href: string,
+  chatSessionId: string | null,
+  isRelativeFile: boolean
+): VmLink | null {
+  const workspace = WORKSPACE_PATH.exec(href);
+  if (workspace?.[1]) return { chatSessionId: workspace[1], path: href };
+  if (isRelativeFile && chatSessionId) return { chatSessionId, path: href };
+  return null;
+}
+
+/** Where the browser opens a VM link: the file as it is now in the VM. */
+export function vmFileUrl(link: VmLink): string {
+  return `/api/chat/sessions/${encodeURIComponent(
+    link.chatSessionId
+  )}/vm-file?path=${encodeURIComponent(link.path)}`;
+}
+
 /**
  * The artifact that `href` links to, on any origin, or null for any other
  * link. The backend's WEB_DOMAIN can differ from the page's origin, and the

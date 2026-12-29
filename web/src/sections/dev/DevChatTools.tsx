@@ -21,7 +21,7 @@ import ChatUI, {
   useStoreChatViewSource,
 } from "@/sections/chat/ChatUI";
 import { useCurrentIsStreamDraining } from "@/app/app/stores/useChatSessionStore";
-import { PublishedFilesPanelContext } from "@/sections/chat/PublishedFileCards";
+import { PublishedFilesPanelContext } from "@/lib/chat/filesPanel";
 import { WidgetSendContext } from "@/sections/chat/WidgetCard";
 import { useVoiceMode } from "@/providers/VoiceModeProvider";
 import { ChatToolsSlot } from "./DevMode";

@@ -23,7 +23,7 @@ export class ToolApprovalCard {
     this.card = this.dock.getByTestId("tool-approval-card");
     this.transcript = page.getByTestId("chat-scroll-container");
     this.approveButton = this.card.getByRole("button", {
-      name: "Approve this action once",
+      name: "Approve once",
       exact: true,
     });
   }
@@ -89,7 +89,7 @@ export class ToolApprovalCard {
   async approveForChat(): Promise<void> {
     await this.card
       .getByRole("button", {
-        name: "Approve now and run this tool without asking again for the rest of this chat",
+        name: "Approve for this chat",
         exact: true,
       })
       .click();
