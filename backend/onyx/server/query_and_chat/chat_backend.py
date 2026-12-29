@@ -1537,7 +1537,8 @@ def get_hosted_page_state(
     _own_artifact_for_page(artifact_id, user, db_session)
     hosted = is_hosted_page(db_session, artifact_id)
     if hosted:
-        # The chat's panel runs a hosted page, which is an open of the page.
+        # The chat's panel reads this for each file tab that it holds, which
+        # counts as an open of the page.
         record_page_open__no_commit(db_session, artifact_id)
         db_session.commit()
     return HostedPageState(hosted=hosted)

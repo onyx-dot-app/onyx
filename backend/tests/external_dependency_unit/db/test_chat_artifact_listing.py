@@ -808,11 +808,27 @@ def test_only_the_owner_hosts_an_html_artifact_as_a_page(
     assert host(page_id, other) is OnyxErrorCode.NOT_FOUND
     assert host(page_id, owner) is None
     assert host(page_id, owner) is None
+
+    def last_open() -> datetime | None:
+        db_session.expire_all()
+        page_row = db_session.get(HostedPage, page_id)
+        assert page_row is not None
+        return page_row.last_opened_at
+
     assert is_hosted(owner) is True
+    # The chat's panel reads the state to run the page, which is an open.
+    assert last_open() is not None
     assert is_hosted(other) is OnyxErrorCode.NOT_FOUND
 
+    db_session.execute(
+        update(HostedPage)
+        .where(HostedPage.artifact_id == page_id)
+        .values(last_opened_at=None)
+    )
+    db_session.commit()
     response = Response()
     hosted = get_hosted_page(page_id, response, user=owner)
+    assert last_open() is not None
     # `_publish` saves the file's name as its content.
     assert (hosted.name, hosted.title, hosted.version, hosted.html) == (
         "report.html",
@@ -822,9 +838,6 @@ def test_only_the_owner_hosts_an_html_artifact_as_a_page(
     )
     assert hosted.chat_id == chat.id
     assert response.headers["Cache-Control"] == "private, no-store"
-    db_session.expire_all()
-    opened = db_session.get(HostedPage, page_id)
-    assert opened is not None and opened.last_opened_at is not None
     assert page(other) is OnyxErrorCode.NOT_FOUND
 
     _publish(db_session, chat, "/w/report.html", "Second")

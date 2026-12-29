@@ -220,7 +220,8 @@ beat_task_templates: list[dict] = [
         },
     },
     {
-        # Hourly: each run handles one batch, and a page is due by the day.
+        # Paused tenants are skipped (skip_gated defaults True): their users
+        # cannot open a page to keep it.
         "name": "check-for-unused-hosted-pages",
         "task": OnyxCeleryTask.CHECK_FOR_UNUSED_HOSTED_PAGES,
         "schedule": timedelta(hours=1),
@@ -228,8 +229,6 @@ beat_task_templates: list[dict] = [
             "queue": OnyxCeleryQueues.PRIMARY,
             "priority": OnyxCeleryPriority.LOW,
             "expires": BEAT_EXPIRES_DEFAULT,
-            "skip_gated": False,
-            "work_gated": True,
         },
     },
     {
