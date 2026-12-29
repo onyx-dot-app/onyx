@@ -2268,6 +2268,19 @@ def _docprocessing_task(
                 # Log but don't fail indexing if usage tracking fails
                 task_logger.warning(f"Failed to track chunk indexing usage: {e}")
 
+        # Before the count: once all batches are counted, the check can end the run,
+        # and it reads the errors to choose the status. A stop between the two keeps
+        # the stored batch, so the next attempt sends it again.
+        if index_pipeline_result.failures:
+            with get_session_with_current_tenant() as db_session:
+                for failure in index_pipeline_result.failures:
+                    create_index_attempt_error(
+                        index_attempt_id,
+                        cc_pair_id,
+                        failure,
+                        db_session,
+                    )
+
         with get_session_with_current_tenant() as db_session:
             with time_stage(IndexAttemptStage.COORDINATION_UPDATE, index_attempt_id):
                 IndexingCoordination.update_batch_completion_and_docs(
@@ -2297,14 +2310,6 @@ def _docprocessing_task(
         # Post-coordination tail; whatever isn't timed falls into BATCH_UNACCOUNTED.
         _finalization_start = time.monotonic()
         if index_pipeline_result.failures:
-            with get_session_with_current_tenant() as db_session:
-                for failure in index_pipeline_result.failures:
-                    create_index_attempt_error(
-                        index_attempt_id,
-                        cc_pair_id,
-                        failure,
-                        db_session,
-                    )
             # Use database state instead of FileStore for failure checking
             with get_session_with_current_tenant() as db_session:
                 coordination_status = IndexingCoordination.get_coordination_status(

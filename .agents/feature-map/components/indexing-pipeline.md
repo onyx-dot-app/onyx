@@ -79,6 +79,7 @@ docprocessing_task, one per batch                  docprocessing/tasks.py
        prepare: upsert Document rows, dedup gate   get_docs_to_update
        chunk -> [contextual RAG] -> embed          ChunkBatchStore spills to local disk
        lock docs -> enrich (ACL, sets, boost) -> write_chunks_to_vector_db_with_backoff
+  -> create_index_attempt_error per failure                  before the count: the check reads both
   -> IndexingCoordination.update_batch_completion_and_docs   attempt row lock
   -> resolve_index_attempt_errors_for_documents              one UPDATE, no lock
 the last batch, or a listing that ends after it -> request_check   background/celery/check_requests.py

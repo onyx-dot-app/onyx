@@ -21,6 +21,7 @@ from ee.onyx.server.user_group.models import (
     UserGroupRename,
     UserGroupUpdate,
 )
+from onyx.background.celery import check_requests
 from onyx.background.celery.apps.app_base import on_task_postrun, on_task_revoked
 from onyx.background.celery.check_requests import (
     clear_check_request,
@@ -64,7 +65,6 @@ def _clear_requests() -> None:
 @pytest.fixture
 def sent(
     tenant_context: None,  # noqa: ARG001
-    monkeypatch: pytest.MonkeyPatch,
 ) -> Generator[list[str], None, None]:
     """The names of the tasks that any Celery app sends."""
     names: list[str] = []
@@ -73,15 +73,17 @@ def sent(
         names.append(name)
 
     # Another test can leave its own attribute on a shared app, so patch the shared
-    # apps too and not only the class.
-    monkeypatch.setattr(Celery, "send_task", staticmethod(_send_task))
-    for app in (client_app, current_app):
-        monkeypatch.setattr(app, "send_task", _send_task)
-    _clear_requests()
-    try:
-        yield names
-    finally:
+    # apps too and not only the class. patch.object removes what it added.
+    with (
+        patch.object(Celery, "send_task", staticmethod(_send_task)),
+        patch.object(client_app, "send_task", _send_task),
+        patch.object(current_app, "send_task", _send_task),
+    ):
         _clear_requests()
+        try:
+            yield names
+        finally:
+            _clear_requests()
 
 
 def _taskset(kind: str) -> tuple[str, str]:
@@ -137,24 +139,52 @@ def test_burst_of_requests_sends_one_check(sent: list[str]) -> None:
     tenant_id = get_current_tenant_id()
     check = OnyxCeleryTask.CHECK_FOR_VESPA_SYNC_TASK
     for _ in range(50):
-        request_check(Celery(), check, tenant_id)
+        request_check(client_app, check, tenant_id)
     assert sent == [check]
 
     # The check started and may have read its state, so a new change needs a new check.
     clear_check_request(check, tenant_id)
-    request_check(Celery(), check, tenant_id)
+    request_check(client_app, check, tenant_id)
     assert sent == [check, check]
 
 
-def test_request_does_not_raise_without_a_broker(
-    sent: list[str],  # noqa: ARG001
+def test_request_after_a_broker_error_sends_the_check(sent: list[str]) -> None:
+    check = OnyxCeleryTask.CHECK_FOR_VESPA_SYNC_TASK
+    broken_app = MagicMock()
+    broken_app.send_task.side_effect = ConnectionError("broker down")
+    request_check(broken_app, check, get_current_tenant_id())
+    broken_app.send_task.assert_called_once()
+
+    request_check(client_app, check, get_current_tenant_id())
+    assert sent == [check]
+
+
+@pytest.mark.parametrize(
+    "rule, sent_checks",
+    [
+        ("is_tenant_gated", [OnyxCeleryTask.CHECK_FOR_CONNECTOR_DELETION]),
+        ("is_tenant_read_only", [OnyxCeleryTask.CHECK_FOR_CONNECTOR_DELETION]),
+        ("get_deleting_tenants", []),
+    ],
+)
+def test_request_follows_the_tenant_rules_of_beat(
+    rule: str, sent_checks: list[str], sent: list[str]
 ) -> None:
-    celery_app = MagicMock()
-    celery_app.send_task.side_effect = ConnectionError("broker down")
-    request_check(
-        celery_app, OnyxCeleryTask.CHECK_FOR_VESPA_SYNC_TASK, get_current_tenant_id()
-    )
-    celery_app.send_task.assert_called_once()
+    """A run that ends after a tenant was paused must not start other runs."""
+    tenant_id = get_current_tenant_id()
+
+    def _rules(_module: str, name: str, _noop: object) -> Any:
+        if name == "get_deleting_tenants":
+            return lambda: {tenant_id} if name == rule else set()
+        return lambda _tenant_id: name == rule
+
+    with (
+        patch.object(check_requests, "MULTI_TENANT", True),
+        patch.object(check_requests, "fetch_ee_implementation_or_noop", _rules),
+    ):
+        for check in _CHECKS:
+            request_check(client_app, check, tenant_id)
+    assert sent == sent_checks
 
 
 def test_request_during_a_check_repeats_it(
@@ -174,7 +204,7 @@ def test_request_during_a_check_repeats_it(
         )
 
     def _request_meanwhile(*_: Any, **__: Any) -> None:
-        request_check(Celery(), check, tenant_id)
+        request_check(client_app, check, tenant_id)
         _run_check()  # bounces off the lock
 
     with patch.object(
@@ -245,10 +275,10 @@ def test_listing_that_ends_last_requests_the_indexing_check(
     IndexingCoordination.update_batch_completion_and_docs(
         db_session, index_attempt_id, 1, 1, 1
     )
-    request_indexing_check_if_all_batches_done(Celery(), index_attempt_id, tenant_id)
+    request_indexing_check_if_all_batches_done(client_app, index_attempt_id, tenant_id)
     assert sent == []
     IndexingCoordination.set_total_batches(db_session, index_attempt_id, 1)
-    request_indexing_check_if_all_batches_done(Celery(), index_attempt_id, tenant_id)
+    request_indexing_check_if_all_batches_done(client_app, index_attempt_id, tenant_id)
     assert sent == [OnyxCeleryTask.CHECK_FOR_INDEXING]
 
 

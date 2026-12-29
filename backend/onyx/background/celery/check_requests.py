@@ -8,35 +8,63 @@ that covers a request that is lost.
 
 from celery import Celery
 
+from onyx.background.celery.tasks.beat_schedule import BEAT_EXPIRES_DEFAULT
 from onyx.configs.constants import OnyxCeleryPriority, OnyxCeleryTask
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.indexing_coordination import IndexingCoordination
 from onyx.redis.redis_pool import get_redis_client
 from onyx.utils.logger import setup_logger
+from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
+from shared_configs.configs import MULTI_TENANT
 
 logger = setup_logger()
-
-_CHECK_REQUEST_EXPIRES_SECONDS = 60
 
 
 def _request_key(check_name: str) -> str:
     return f"check_requested:{check_name}"
 
 
+def _beat_skips_tenant(check_name: str, tenant_id: str) -> bool:
+    """The rules of the cloud beat: nothing new starts for a tenant whose data is being
+    deleted, and only connector deletion runs for a gated or read-only tenant."""
+    if not MULTI_TENANT:
+        return False
+    if (
+        tenant_id
+        in fetch_ee_implementation_or_noop(
+            "onyx.server.tenants.deleting_tenants", "get_deleting_tenants", set()
+        )()
+    ):
+        return True
+    return check_name != OnyxCeleryTask.CHECK_FOR_CONNECTOR_DELETION and any(
+        fetch_ee_implementation_or_noop(
+            "onyx.server.tenants.product_gating", rule, False
+        )(tenant_id)
+        for rule in ("is_tenant_gated", "is_tenant_read_only")
+    )
+
+
 def request_check(celery_app: Celery, check_name: str, tenant_id: str) -> None:
     """Send the check now, unless a request for it already waits. Does not raise: the
     caller's work is done, and beat sends the check anyway."""
     try:
+        if _beat_skips_tenant(check_name, tenant_id):
+            return
+        # The key lives as long as the task, and longer than any check runs.
         if not get_redis_client(tenant_id=tenant_id).set(
-            _request_key(check_name), 1, nx=True, ex=_CHECK_REQUEST_EXPIRES_SECONDS
+            _request_key(check_name), 1, nx=True, ex=BEAT_EXPIRES_DEFAULT
         ):
             return
-        celery_app.send_task(
-            check_name,
-            kwargs={"tenant_id": tenant_id},
-            priority=OnyxCeleryPriority.HIGH,
-            expires=_CHECK_REQUEST_EXPIRES_SECONDS,
-        )
+        try:
+            celery_app.send_task(
+                check_name,
+                kwargs={"tenant_id": tenant_id},
+                priority=OnyxCeleryPriority.HIGH,
+                expires=BEAT_EXPIRES_DEFAULT,
+            )
+        except Exception:
+            clear_check_request(check_name, tenant_id)
+            raise
     except Exception:
         logger.exception("Could not request %s; beat sends it later", check_name)
 
