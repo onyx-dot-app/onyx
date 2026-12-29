@@ -674,10 +674,8 @@ changes ([[#change-marks-layout]]).
   `backend/tests/integration/tests/library/conftest.py` gives each test a
   drive.
 - `backend/tests/external_dependency_unit/db/` (the `test_library_*`
-  modules) covers the owner check, locks, the delete, names, the save to the
-  Library (`backend/tests/external_dependency_unit/db/test_library_save_to_library.py`)
-  and the upgrade of old chat files
-  (`backend/tests/external_dependency_unit/db/test_library_migration.py`);
+  modules) covers the owner check, locks, the delete, names and the save to the
+  Library (`backend/tests/external_dependency_unit/db/test_library_save_to_library.py`);
   `backend/tests/external_dependency_unit/document_index/test_library_search.py`
   covers that only the owner finds a file.
 - `backend/tests/external_dependency_unit/server/features/test_library_feed_api.py`
