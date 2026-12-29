@@ -182,7 +182,9 @@ test.describe("Library live file page", () => {
     await expect(
       library.paperBlock("Ship the beta to ten teams.")
     ).toBeVisible();
-    await library.scrollFileTo(400);
+    // Each change of v2 is above this block.
+    const readingAt = library.paperBlock("The pilot has five teams.");
+    const top = await library.scrollBlockToTop(readingAt);
 
     await uploadLibraryTextVersion(writer.request, id, name, V2, 1);
 
@@ -191,7 +193,7 @@ test.describe("Library live file page", () => {
     await expect(
       library.paperBlock("Ship the beta to twelve teams.")
     ).toBeAttached();
-    await library.expectFileScrollTop(400);
+    await library.expectBlockTop(readingAt, top);
     // An upload writes no change row: no list and no marks.
     await expect(library.liveShowChangesButton).toHaveCount(0);
     await expect(library.changeMarks()).toHaveCount(0);

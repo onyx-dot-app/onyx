@@ -956,12 +956,28 @@ export class LibraryPage {
     return this.filePaper.locator('[data-library-change="removed"] + *');
   }
 
-  /** Scrolls the paper canvas to `top` pixels and waits until it is there. */
-  async scrollFileTo(top: number): Promise<void> {
-    await this.scrollCanvas.evaluate((canvas, to) => {
-      canvas.scrollTop = to;
-    }, top);
-    await this.expectFileScrollTop(top);
+  private async blockTop(block: Locator): Promise<number> {
+    const box = await block.boundingBox();
+    if (!box) throw new Error("The block is not on the page");
+    return box.y;
+  }
+
+  /** Scrolls the paper canvas until `block` is at its top. Returns the top
+   * of the block in the window. */
+  async scrollBlockToTop(block: Locator): Promise<number> {
+    await block.evaluate((element) =>
+      element.scrollIntoView({ block: "start", behavior: "instant" })
+    );
+    const canvasTop = (await this.scrollCanvas.boundingBox())?.y ?? 0;
+    await this.expectBlockTop(block, canvasTop);
+    return this.blockTop(block);
+  }
+
+  /** `block` is `top` pixels down the window, within a pixel of rounding. */
+  async expectBlockTop(block: Locator, top: number): Promise<void> {
+    await expect
+      .poll(async () => Math.abs((await this.blockTop(block)) - top))
+      .toBeLessThanOrEqual(1);
   }
 
   async expectFileScrollTop(top: number): Promise<void> {
