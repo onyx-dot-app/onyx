@@ -358,22 +358,6 @@ def _run_chat(db_session: Session, task_id: UUID, owner: User) -> UUID:
     return chat.id
 
 
-def _connect_tool_ids(db_session: Session, owner: User, chat_id: UUID) -> set[str]:
-    return {
-        tool.name
-        for tool in build_integration_chat_tools(
-            db_session,
-            owner,
-            IntegrationChatRequest(
-                persona_id=DEFAULT_PERSONA_ID,
-                integration_links=[],
-                approval_mode=ApprovalMode.INTERACTIVE,
-                chat_session_id=chat_id,
-            ),
-        )
-    }
-
-
 def test_an_integration_deleted_during_the_check_does_not_block_the_run(
     db_session: Session, created: list[int], owner: User
 ) -> None:

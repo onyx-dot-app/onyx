@@ -12,7 +12,7 @@ SCIM (System for Cross-domain Identity Management) lets your identity provider c
 
 SCIM is not a sign-in method. Users still sign in with a password or an [SSO provider](/deployment/authentication/sso_providers). Use SCIM together with SSO so that accounts exist before the first sign-in and go away when a user leaves.
 
-## What SCIM Does
+## What SCIM does
 
 - **Provisioning**: creates an Onyx user when you assign the person to the SCIM app.
 - **Updates**: keeps the name, email, and active status in sync.
@@ -21,7 +21,7 @@ SCIM is not a sign-in method. Users still sign in with a password or an [SSO pro
 
 Users that SCIM manages show **SCIM synced** at **Admin Panel → Permissions → Users**.
 
-## Generate a SCIM Token
+## Generate a SCIM token
 
 1. Go to **Admin Panel → Permissions → SCIM**.
 2. Click **Generate SCIM Token**.
@@ -31,7 +31,7 @@ The identity provider authenticates with this token as a bearer token. The token
 
 To replace the token, click **Regenerate Token**. The old token stops working at once. Update the identity provider with the new token.
 
-## Configure Your Identity Provider
+## Configure your identity provider
 
 Use these values in the identity provider's SCIM settings:
 
@@ -58,7 +58,7 @@ Use these values in the identity provider's SCIM settings:
   </Tab>
 </Tabs>
 
-## Verifying the Connection
+## Verifying the connection
 
 1. Assign one test user to the app in the identity provider.
 2. In Onyx, go to **Admin Panel → Permissions → SCIM** and check that the status is **Connected**.
@@ -74,11 +74,11 @@ Use these values in the identity provider's SCIM settings:
 - Permission sync gives a user the access that a connector's source grants to any address in the user's `emails` list. Use this when a user's account in a source, such as Atlassian, has a different email from the email they sign in with. A change applies at each connector's next permission sync.
 - Onyx ignores an address that another Onyx account signs in with or that the identity provider lists for more than one user.
 
-## Supported Attributes
+## Supported attributes
 
 Onyx publishes its schema at `/scim/v2/Schemas`, `/scim/v2/ResourceTypes`, and `/scim/v2/ServiceProviderConfig`. These discovery endpoints do not need a token.
 
-### User Attributes
+### User attributes
 
 | Attribute | Onyx field |
 | --- | --- |
@@ -89,7 +89,7 @@ Onyx publishes its schema at `/scim/v2/Schemas`, `/scim/v2/ResourceTypes`, and `
 | `externalId` | Identity provider ID |
 | `department`, `manager` (enterprise extension) | Stored for the user |
 
-### Group Attributes
+### Group attributes
 
 | Attribute | Onyx field |
 | --- | --- |
@@ -97,7 +97,7 @@ Onyx publishes its schema at `/scim/v2/Schemas`, `/scim/v2/ResourceTypes`, and `
 | `members[]` | Group members (by user ID) |
 | `externalId` | Identity provider ID |
 
-### Supported Operations
+### Supported operations
 
 | Feature | Supported |
 | --- | --- |

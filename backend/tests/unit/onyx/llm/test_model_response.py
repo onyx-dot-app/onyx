@@ -151,7 +151,7 @@ def _build_non_streaming_response_payload() -> dict[str, JsonValue]:
     return {
         "id": "chatcmpl-abc123",
         "created": 1234567890,
-        "model": "gpt-4",
+        "model": "gpt-6.2-sol",
         "object": "chat.completion",
         "choices": [
             {
@@ -170,7 +170,7 @@ def _build_non_streaming_tool_call_payload() -> dict[str, JsonValue]:
     return {
         "id": "chatcmpl-xyz789",
         "created": 9876543210,
-        "model": "gpt-4",
+        "model": "gpt-6.2-sol",
         "object": "chat.completion",
         "choices": [
             {

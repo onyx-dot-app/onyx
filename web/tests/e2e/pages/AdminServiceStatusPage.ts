@@ -33,10 +33,6 @@ export class AdminServiceStatusPage {
     return this.page.getByTestId("service-status-worker");
   }
 
-  get issuesPanel(): Locator {
-    return this.page.getByTestId("service-status-issues");
-  }
-
   async refresh(): Promise<void> {
     await this.page.getByRole("button", { name: "Refresh" }).click();
   }

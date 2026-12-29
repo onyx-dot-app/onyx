@@ -1393,6 +1393,7 @@ def construct_chat_tools(
             browser = SandboxBrowser(
                 turn,
                 asks_sites=setup.approval_mode is not ApprovalMode.RUN_WITHOUT_ASKING,
+                auto=setup.chat_auto,
             )
         if browser is not None:
             sandbox_tools += build_browser_tools(browser)

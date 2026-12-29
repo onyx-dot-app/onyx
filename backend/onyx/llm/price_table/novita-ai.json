@@ -2955,7 +2955,7 @@
         ]
       },
       "name": "GLM-5.4",
-      "open_weights": false,
+      "open_weights": true,
       "reasoning": true,
       "release_date": "2026-11-23",
       "structured_output": true,

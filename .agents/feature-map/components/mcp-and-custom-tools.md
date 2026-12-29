@@ -1129,9 +1129,12 @@ integrations/chat_tools.py:build_integration_chat_tools   once per model respons
                                    integration_action_id)
   Auto (an Ask in a chat in the Auto approval mode) -> the same scope with
     auto=True and the action's read_only hint; with no AUTO_APPROVAL model,
-    Auto acts as Ask
+    Auto acts as Ask; a call that a PreToolUse hook asks about (ask_reason)
+    never goes to the model
 built-in tool: tool.approval = ToolApprovalScope(builtin_action="onyx:<operation>"), set
-  where the tool is built; no policy covers it
+  where the tool is built; no policy covers it. The sandbox browser's site
+  scope is auto in an Auto chat; when the model answers, current_auto_policy
+  reads the chat's saved mode again, so a switch to Manual makes the call ask
   Tool.bind -> AgentTool.approval_tool (Tool.approval_tool, read per call)
 PreToolUse plugin hooks first (tools/plugin_hooks.py, set on the tool by
   chat/execution.py:_attach_plugin_hooks): AgentTool.prepare_arguments applies
@@ -1155,15 +1158,16 @@ agents/tool_execution.py:ToolBatch.decide_call   (direct calls, and program call
         details builtin_action replaces the scope's built-in key for this
         call, so its session grant covers only that key (the browser site
         approvals)
-     -> scope.auto: chat/auto_approval.py:decide_auto_approval, inline on the
+     -> scope.auto and no hook ask_reason: chat/auto_approval.py:decide_auto_approval, inline on the
         run's thread with no database session (LLMFlow.AUTO_APPROVAL; a
         decision model's DecisionClient answers one predicate, safe at a
         probability >= 0.9, with no reason; no model, an error, a timeout or a
         refusal -> requires_input)
         safe -> chat/tool_approvals.py:record_auto_approval   APPROVED row,
           decided_via AUTO_MODEL, decision_reason (current_auto_policy, as
-          an admin can change the action while the model decides: Blocked now
-          -> disabled result; Ask now -> as requires_input)
+          an admin can change the action, or the user the chat's mode for a
+          built-in action, while the model decides: Blocked now -> disabled
+          result; Ask now -> as requires_input)
           -> ToolProgress(ToolAutoApproval) -> decide_call publishes
           it on the call's card (tool_approval_request + tool_approval_resolved
           "approved", auto_approved, reason) and the call runs
@@ -1235,8 +1239,8 @@ dispatch: ChatInbox.resumable_runs (db/chat_checkpoint.py:resumable_parked_runs)
 user Stop: chat/execution.py:ChatTurnExecution._poll_control
   -> ChatRunStore.reject_waiting_inputs   REJECTED by USER where decision IS
      NULL, for the root and its foreground descendants, and the root's
-     questions CANCELLED where outcome IS NULL; each run takes its answers
-     through Run.submit and cancels, under its execution lock
+     questions CANCELLED where outcome IS NULL; each run is
+     cancelled with its answers (Run.cancel(answers=...))
 a program call that stops waiting while its run goes on
   -> ToolApprovals.withdraw_input = ChatRunStore.withdraw_input
      -> an approval EXPIRED if it still waits; a question or form CANCELLED
@@ -1301,8 +1305,9 @@ Ask into Allow. (6) `ApprovalMode.NO_APPROVER` turns Ask into Blocked;
 shown as Manual, or `auto`). In the Auto mode (`ToolOptions.chat_auto`), an
 Ask that is left becomes Auto, unless the Ask is the locked admin or link
 value (the user's own Ask over an admin or link Allow still becomes Auto). A
-task link does not take the mode (`integrations/policy.py:with_chat_auto`),
-and a bot run is `NO_APPROVER`, so step 6 blocks first. An `always_asks`
+task link takes the mode too (`integrations/policy.py:with_chat_auto`): an
+automation run's chat is always Auto. A bot run is `NO_APPROVER`, so step 6
+blocks first. An `always_asks`
 action skips the user's Allow and steps 5 to 7, so it never reaches the Auto
 Approve Model. No link that holds the integration
 blocks each action. `integrations/policy.py:decide_action_policy` applies the
@@ -1719,9 +1724,9 @@ default agent, is Blocked.
     for the root run and its foreground descendants, the runs that the Stop
     cancels, under the same `decision IS NULL` condition, and `CANCELLED` for
     the root's open questions, so an answer that races the Stop keeps
-    whichever saved first. Each of those runs then takes
-    the saved answers through `Run.submit` and is cancelled, under its
-    execution lock, so it applies them only once it sees the Stop; the run's
+    whichever saved first. Each of those runs is then
+    cancelled with the saved answers (`Run.cancel(answers=...)`), so it
+    applies them only once it sees the Stop; the run's
     requests end with those answers, a question call keeps its result for
     the next turn's history, and a cancelled turn still sends
     `tool_approval_resolved` and `tool_question_resolved`

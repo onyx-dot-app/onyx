@@ -11,6 +11,7 @@ from contextlib import AbstractContextManager, contextmanager, nullcontext
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, cast, get_type_hints
 
+import httpx
 from pydantic import BaseModel, JsonValue, TypeAdapter
 from readerwriterlock import rwlock
 
@@ -40,7 +41,7 @@ from onyx.llm.cancellation import (
     isolated_context,
     wait_before_retry,
 )
-from onyx.llm.constants import MODEL_PREFIX_TO_VENDOR, LlmProviderNames
+from onyx.llm.constants import LlmProviderNames
 from onyx.llm.custom_config_mapping import (
     UI_ONLY_CONFIG_KEYS,
     is_injectable_env_key,
@@ -79,6 +80,7 @@ from onyx.llm.model_capabilities import (
     get_model_map,
     glm_lowest_reasoning_level_is_low,
     is_claude_model,
+    is_mistral_family_name,
     is_true_openai_model,
     model_is_reasoning_model,
     model_prefers_auto_tool_choice,
@@ -193,9 +195,6 @@ if TYPE_CHECKING:
     from litellm import ModelResponse as LiteLLMModelResponse
     from litellm.exceptions import BadRequestError
 
-
-LEGACY_MAX_TOKENS_KWARG = "max_tokens"
-STANDARD_MAX_TOKENS_KWARG = "max_completion_tokens"
 
 # Azure api-versions that route to the modern /openai/v1/* surface. Mirrors
 # LiteLLM's BaseAzureLLM._is_azure_v1_api_version.
@@ -780,24 +779,6 @@ def _normalize_mistral_tool_call_ids(
             msg = {**msg, "tool_call_id": mapping[tool_call_id]}
         result.append(msg)
     return result
-
-
-_MISTRAL_FAMILY_MARKERS: frozenset[str] = frozenset(
-    prefix for prefix, vendor in MODEL_PREFIX_TO_VENDOR.items() if vendor == "mistral"
-)
-
-
-def _is_mistral_family_name(identity_names: list[str]) -> bool:
-    """Whether any model/deployment identity name looks like a Mistral-family
-    model (mistral, mixtral, codestral, ...). The provider name alone is not
-    enough: Mistral models are frequently served behind Azure or
-    OpenAI-compatible endpoints (e.g. vLLM), where only the configured names
-    carry the signal."""
-    return any(
-        marker in name.lower()
-        for name in identity_names
-        for marker in _MISTRAL_FAMILY_MARKERS
-    )
 
 
 _JSON_SCHEMA_LITERAL_KEYS = frozenset({"const", "default", "enum", "examples"})
@@ -1720,7 +1701,7 @@ class LitellmLLM(LLM):
             is_mistral_model = (
                 is_mistral
                 or self._custom_llm_provider == LlmProviderNames.MISTRAL
-                or _is_mistral_family_name(model_identity_names)
+                or is_mistral_family_name(model_identity_names)
             )
             if is_mistral_model:
                 messages = _fix_tool_user_message_ordering(messages)
@@ -2070,6 +2051,8 @@ class LitellmLLM(LLM):
         from litellm import ModelResponse as LiteLLMModelResponse
 
         from onyx.llm.litellm_singleton.ssrf_guard import (
+            close_litellm_responses,
+            collect_litellm_responses,
             guard_litellm_requests,
             litellm_http_client,
         )
@@ -2126,29 +2109,34 @@ class LitellmLLM(LLM):
                 client=litellm_http_client(read_timeout, guarded=self._guards_requests),
             )
 
+        opened: list[httpx.Response] = []
         try:
-            raw_response = self._completion(
-                prompt=prompt,
-                tools=tools,
-                tool_choice=tool_choice,
-                stream=use_stream,
-                structured_response_format=structured_response_format,
-                read_timeout_s=read_timeout,
-                max_tokens=max_tokens,
-                parallel_tool_calls=True,
-                reasoning_effort=reasoning_effort,
-                user_identity=user_identity,
-                client=client,
-                operation=operation,
-                manage_tool_strictness=manage_tool_strictness,
-                env_injection_enabled=env_injection_enabled,
-                deadline=deadline,
-            )
+            with collect_litellm_responses(opened):
+                raw_response = self._completion(
+                    prompt=prompt,
+                    tools=tools,
+                    tool_choice=tool_choice,
+                    stream=use_stream,
+                    structured_response_format=structured_response_format,
+                    read_timeout_s=read_timeout,
+                    max_tokens=max_tokens,
+                    parallel_tool_calls=True,
+                    reasoning_effort=reasoning_effort,
+                    user_identity=user_identity,
+                    client=client,
+                    operation=operation,
+                    manage_tool_strictness=manage_tool_strictness,
+                    env_injection_enabled=env_injection_enabled,
+                    deadline=deadline,
+                )
             if use_stream:
                 from litellm import CustomStreamWrapper as LiteLLMCustomStreamWrapper
                 from litellm import stream_chunk_builder
 
-                with guard_litellm_requests(self._guards_requests):
+                with (
+                    guard_litellm_requests(self._guards_requests),
+                    collect_litellm_responses(opened),
+                ):
                     chunks = _consume_stream_until_deadline(
                         cast(LiteLLMCustomStreamWrapper, raw_response), deadline
                     )
@@ -2187,6 +2175,7 @@ class LitellmLLM(LLM):
 
             return model_response
         finally:
+            close_litellm_responses(opened)
             if client is not None:
                 client.client.close()
 
@@ -2221,6 +2210,8 @@ class LitellmLLM(LLM):
         from litellm.exceptions import Timeout as LiteLLMTimeout
 
         from onyx.llm.litellm_singleton.ssrf_guard import (
+            close_litellm_responses,
+            collect_litellm_responses,
             guard_litellm_requests,
             litellm_http_client,
         )
@@ -2257,10 +2248,8 @@ class LitellmLLM(LLM):
         #    - If callers abandon this generator without fully consuming it (e.g.,
         #      early return, exception, or break), the finally block won't execute
         #      until the generator is garbage collected
-        #    - This is acceptable because:
-        #      a) CPython's refcounting typically finalizes generators promptly
-        #      b) Each HTTPHandler has its own isolated connection pool
-        #      c) httpx has built-in connection timeouts as a fallback
+        #    - The finally block closes the per-call client and each response
+        #      that a shared client opened (see collect_litellm_responses)
         #    - If abandoned streams become problematic, consider using contextlib
         #      or explicit stream.close() at call sites
         #
@@ -2270,6 +2259,7 @@ class LitellmLLM(LLM):
         #    - Per-request HTTPHandler eliminates cross-thread interference
         for attempt in range(max_attempts):
             check_cancelled()
+            opened: list[httpx.Response] = []
             client = None
             if self._uses_isolated_client():
                 client = HTTPHandler(
@@ -2280,24 +2270,25 @@ class LitellmLLM(LLM):
                 )
 
             try:
-                response = cast(
-                    "LiteLLMCustomStreamWrapper",
-                    self._completion(
-                        prompt=prompt,
-                        tools=tools,
-                        tool_choice=tool_choice,
-                        stream=True,
-                        structured_response_format=structured_response_format,
-                        read_timeout_s=stall_timeout_s,
-                        max_tokens=max_tokens,
-                        parallel_tool_calls=True,
-                        reasoning_effort=reasoning_effort,
-                        user_identity=user_identity,
-                        client=client,
-                        operation=operation,
-                        manage_tool_strictness=manage_tool_strictness,
-                    ),
-                )
+                with collect_litellm_responses(opened):
+                    response = cast(
+                        "LiteLLMCustomStreamWrapper",
+                        self._completion(
+                            prompt=prompt,
+                            tools=tools,
+                            tool_choice=tool_choice,
+                            stream=True,
+                            structured_response_format=structured_response_format,
+                            read_timeout_s=stall_timeout_s,
+                            max_tokens=max_tokens,
+                            parallel_tool_calls=True,
+                            reasoning_effort=reasoning_effort,
+                            user_identity=user_identity,
+                            client=client,
+                            operation=operation,
+                            manage_tool_strictness=manage_tool_strictness,
+                        ),
+                    )
 
                 routed_model: str | None = None
                 stream_started = time.monotonic()
@@ -2313,7 +2304,10 @@ class LitellmLLM(LLM):
                 while True:
                     check_cancelled()
                     try:
-                        with guard_litellm_requests(self._guards_requests):
+                        with (
+                            guard_litellm_requests(self._guards_requests),
+                            collect_litellm_responses(opened),
+                        ):
                             chunk = next(iterator)
                     except StopIteration:
                         check_cancelled()
@@ -2383,6 +2377,7 @@ class LitellmLLM(LLM):
                 if rate_limit is not None:
                     wait_before_retry(_rate_limit_backoff_s(rate_limit, attempt))
             finally:
+                close_litellm_responses(opened)
                 if client is not None:
                     client.client.close()
 

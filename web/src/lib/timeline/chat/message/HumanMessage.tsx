@@ -6,7 +6,14 @@ import type { MinimalOnyxDocument } from "@/lib/search/types";
 import "katex/dist/katex.min.css";
 import MessageSwitcher from "@/lib/timeline/chat/message/MessageSwitcher";
 import { cn, richNodes } from "@opal/utils";
-import { Badge, Button, CopyButton, Fold, Text } from "@opal/components";
+import {
+  Badge,
+  Button,
+  CopyButton,
+  Fold,
+  Text,
+  Hoverable,
+} from "@opal/components";
 import {
   SvgChevronDown,
   SvgChevronUp,
@@ -17,7 +24,6 @@ import {
 import { Section } from "@opal/layouts";
 import MessageNavigation from "./MessageNavigation";
 import FileDisplay from "./FileDisplay";
-import { Hoverable } from "@opal/core";
 import MessageFooter from "@/lib/timeline/chat/message/MessageFooter";
 import { CodeBlockBody } from "@/lib/timeline/components/bodies/CodeBlockBody";
 import {

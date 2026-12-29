@@ -59,7 +59,7 @@ Content container with consistent padding and vertical spacing. It renders
 the state set on `Root`: the error state when `error` is set (the
 broken-plug illustration, centred, with the page title and the
 description), else the page loader while `loading`, and otherwise its
-children, animated in with [`Presence`](../../components/presence/README.md) unless
+children, animated in with [`Presence`](../../components/animations/presence/README.md) unless
 `animateEnter` is `false`. The header stays still, and reports its title to
 `Root` for the error title.
 
@@ -80,6 +80,8 @@ route's `loading.tsx`.
 | `description` | `string \| RichStr`                      | —       | As on `Header`          |
 | `width`       | `"sm" \| "md" \| "lg" \| "xl" \| "full"` | `"md"`  | As on `Root`            |
 | `divider`     | `boolean`                                | `false` | As on `Header`          |
+| `actions`     | `ReactNode[]`                            | —       | As on `Header`          |
+| `children`    | `ReactNode`                              | —       | As on `Header`          |
 | `headerWidth` | `"sm" \| "md" \| "lg" \| "xl" \| "full"` | —       | `Header`'s own `width`  |
 
 ```tsx

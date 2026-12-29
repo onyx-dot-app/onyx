@@ -22,7 +22,6 @@ dependencies = [
     "uvicorn==0.49.0",
     "voyageai==0.2.3",
     "brotli==1.2.1",
-    "agent-client-protocol>=0.7.1",
 ]
 
 [dependency-groups]
@@ -42,9 +41,8 @@ backend = [
     "chardet==5.2.0",
     "chonkie==1.0.10",
     "croniter==6.2.4",
-    "dask==2026.1.1",
+    "css-inline==0.28.0",
     "discord.py==2.7.1",
-    "distributed==2026.1.1",
     "fastapi-users==15.0.4",
     "fastapi-users-db-sqlalchemy==7.0.0",
     "fastapi-limiter==0.1.6",
@@ -66,10 +64,10 @@ backend = [
     # The MCP SDK (mcp 2.x) sends through httpx2; Onyx hands it guarded clients.
     "httpx2==2.17.1",
     "httpx-oauth==0.15.1",
+    "jinja2==3.1.6",
     "jira==3.10.5",
     "kubernetes==31.0.0",
     "trafilatura==1.12.2",
-    "langchain-core==1.3.3",
     "lxml==6.1.1",
     # NOTE: Do not update without understanding the patching behavior in
     # get_markitdown_converter in
@@ -361,6 +359,25 @@ select = [
   "LOG",
   "PERF",
   "PIE",
+  # Tests that cannot fail: comparisons with a constant or with themselves.
+  "PLR0124",
+  "PLR0133",
+  "PLW0129",
+  # The pytest rules with no violations. PT029 is a preview rule. The others
+  # still have violations: add each one after its last violation is fixed.
+  "PT002",
+  "PT008",
+  "PT010",
+  "PT014",
+  "PT015",
+  "PT016",
+  "PT020",
+  "PT023",
+  "PT024",
+  "PT025",
+  "PT026",
+  "PT030",
+  "PT031",
   "S",
   "TID",
   "W",
@@ -415,8 +432,6 @@ known-first-party = ["onyx", "ee", "tests", "shared_configs", "model_server"]
 # A deliberate exception goes on the line: `# noqa: S101 - <reason>`.
 # Scope the assert, timeout, datetime, and dataclass checks to application code.
 "!backend/{onyx,ee,shared_configs,model_server}/**" = ["S101", "S113", "DTZ", "TID251"]
-# pytest files that live in the application tree.
-"backend/onyx/connectors/salesforce/shelve_stuff/*test_salesforce_shelves.py" = ["S101"]
 # Vendored skill scripts; they run in the sandbox, not in the backend.
 "backend/onyx/skills/builtin/pptx/**" = ["S101"]
 # Vendored sandbox scripts use stdlib dataclasses.

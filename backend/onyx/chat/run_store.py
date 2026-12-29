@@ -1710,12 +1710,15 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         if details.builtin_action is not None:
             scope = scope.model_copy(update={"builtin_action": details.builtin_action})
         arguments = tool_arguments_for_display(call)
-        if scope.auto:
+        # A plugin hook that asks to confirm the call needs the user's
+        # decision, not the model's.
+        if scope.auto and details.ask_reason is None:
             auto_call = AutoApprovalCall(
                 tool_name=call.name,
                 description=tool.description,
                 read_only=scope.read_only,
                 arguments=call.arguments,
+                approval_details=details.payload,
             )
             # No database session is open while the model decides.
             decision = self._with_tenant(
@@ -1733,6 +1736,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     arguments=arguments,
                     scope=scope,
                     reason=decision.reason,
+                    tool_options=self._tool_options,
                 )
                 if decision.verdict is AutoApprovalVerdict.SAFE
                 else None
@@ -1865,24 +1869,13 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             except Exception:
                 logger.exception("Could not end the tool requests of a Stop")
         for run in runs:
-            # The run applies its answers only after it sees the Stop.
-            with run.execution_lock:
-                for request in waits[run.id]:
-                    answer = answers.get(request.request_id)
-                    if answer is None:
-                        continue
-                    try:
-                        run.submit(answer)
-                    except (InputNotWaiting, RunReleased):
-                        # The request ended, or the run parked, after the read.
-                        logger.debug(
-                            "Run %s no longer waits for request %s",
-                            run.id,
-                            request.request_id,
-                        )
-                    except Exception:
-                        logger.exception("Run %s did not take a Stop's answer", run.id)
-                run.cancel()
+            run.cancel(
+                answers=[
+                    answers[request.request_id]
+                    for request in waits[run.id]
+                    if request.request_id in answers
+                ]
+            )
 
     def handoff(self, run_id: str) -> None:
         """Save a paused run before releasing ownership for another API pod.

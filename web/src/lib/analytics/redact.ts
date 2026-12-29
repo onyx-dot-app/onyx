@@ -1,4 +1,5 @@
 import type { CaptureResult, CapturedNetworkRequest } from "posthog-js";
+import { SSO_SIGN_IN_TEST_PATH } from "@/lib/sso/utils";
 
 const CREDENTIAL_PARAMS = ["token"];
 
@@ -13,6 +14,9 @@ const URL_PROPERTIES = [
 
 const RELATIVE_BASE = "http://relative.invalid";
 
+// A page whose fragment holds a result with an email address.
+const FRAGMENT_RESULT_PATHS = [SSO_SIGN_IN_TEST_PATH];
+
 /** `url` with credential query values replaced, absolute or relative. */
 export function redactUrl(url: string): string {
   let parsed: URL;
@@ -24,8 +28,11 @@ export function redactUrl(url: string): string {
   const credentials = CREDENTIAL_PARAMS.filter((name) =>
     parsed.searchParams.has(name)
   );
-  if (credentials.length === 0) return url;
+  const hasResult =
+    parsed.hash !== "" && FRAGMENT_RESULT_PATHS.includes(parsed.pathname);
+  if (credentials.length === 0 && !hasResult) return url;
   for (const name of credentials) parsed.searchParams.set(name, "redacted");
+  if (hasResult) parsed.hash = "";
   if (parsed.origin === RELATIVE_BASE && !url.startsWith(RELATIVE_BASE)) {
     return `${parsed.pathname}${parsed.search}${parsed.hash}`;
   }

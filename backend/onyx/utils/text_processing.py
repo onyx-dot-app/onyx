@@ -1,7 +1,6 @@
 import codecs
 import json
 import re
-import string
 from collections.abc import Iterable, Iterator
 from typing import Any
 from urllib.parse import quote
@@ -102,10 +101,6 @@ def has_unescaped_quote(s: str) -> bool:
     return bool(re.search(pattern, s))
 
 
-def escape_newlines(s: str) -> str:
-    return re.sub(r"(?<!\\)\n", "\\\\n", s)
-
-
 def escape_control_chars(s: str) -> str:
     """Escape newlines and other non-printable characters, so text from a
     request cannot start a new log line or change the terminal."""
@@ -117,34 +112,6 @@ def escape_control_chars(s: str) -> str:
 
 def replace_whitespaces_w_space(s: str) -> str:
     return re.sub(r"\s", " ", s)
-
-
-def remove_punctuation(s: str) -> str:
-    return s.translate(str.maketrans("", "", string.punctuation))
-
-
-def escape_quotes(original_json_str: str) -> str:
-    result = []
-    in_string = False
-    for i, char in enumerate(original_json_str):
-        if char == '"':
-            if not in_string:
-                in_string = True
-                result.append(char)
-            else:
-                next_char = (
-                    original_json_str[i + 1] if i + 1 < len(original_json_str) else None
-                )
-                if result and result[-1] == "\\":
-                    result.append(char)
-                elif next_char not in [",", ":", "}", "\n"]:
-                    result.append("\\" + char)
-                else:
-                    result.append(char)
-                    in_string = False
-        else:
-            result.append(char)
-    return "".join(result)
 
 
 _BRACE_RE = re.compile(r"[{}]")
@@ -290,17 +257,6 @@ def parse_bracketed_list(content: str | None) -> list[str] | None:
     return [item for item in items if item]
 
 
-def clean_model_quote(quote: str, trim_length: int) -> str:
-    quote_clean = quote.strip()
-    if quote_clean[0] == '"':
-        quote_clean = quote_clean[1:]
-    if quote_clean[-1] == '"':
-        quote_clean = quote_clean[:-1]
-    if trim_length > 0:
-        quote_clean = quote_clean[:trim_length]
-    return quote_clean
-
-
 def shared_precompare_cleanup(text: str) -> str:
     """LLMs models sometime restructure whitespaces or edits special characters to fit a more likely
     distribution of characters found in its training data, but this hurts exact quote matching
@@ -331,10 +287,6 @@ def is_valid_email(text: str) -> bool:
         return True
     else:
         return False
-
-
-def count_punctuation(text: str) -> int:
-    return sum(1 for char in text if char in string.punctuation)
 
 
 def remove_markdown_image_references(text: str) -> str:

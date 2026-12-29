@@ -29,7 +29,8 @@ KINDS: Sequence[tuple[str, str, str]] = (
     (".AppImage", "Linux", "AppImage"),
 )
 PLATFORMS = ("macOS", "Windows", "Linux")
-FEED = "latest.json"
+# The macOS app v6.0.0 reads latest.json; later versions read latest-v2.json.
+FEEDS = ("latest-v2.json", "latest.json")
 
 
 class Asset(TypedDict):
@@ -82,7 +83,7 @@ def report(releases: Iterable[Release]) -> str:
         feed = 0
         for asset in release["assets"]:
             count = asset["download_count"]
-            if asset["name"] == FEED:
+            if asset["name"] in FEEDS:
                 feed += count
                 continue
             found = kind(asset["name"])
@@ -103,7 +104,7 @@ def report(releases: Iterable[Release]) -> str:
         "From the `download_count` of GitHub release assets. The counts include "
         "automated downloads (mirrors, scanners, CI), so treat them as an upper "
         "bound, not as installs. Signatures (`.sig`) are not counted. "
-        f"`{FEED}` downloads are update checks, not new installs.",
+        "Update feed (`latest*.json`) downloads are update checks, not new installs.",
         "",
         f"Total installer and update-archive downloads: **{total:,}**",
         "",
@@ -120,7 +121,7 @@ def report(releases: Iterable[Release]) -> str:
         "",
         "### By release",
         "",
-        "| Release | Published | " + " | ".join(PLATFORMS) + f" | Total | `{FEED}` |",
+        "| Release | Published | " + " | ".join(PLATFORMS) + " | Total | Update feed |",
         "|---|---|" + "---:|" * (len(PLATFORMS) + 2),
     ]
     for tag, published, per_platform, feed in rows:

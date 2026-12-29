@@ -14,67 +14,39 @@ import {
   gotoDiscordBotPage,
 } from "@tests/e2e/admin/discord-bot/fixtures";
 import { DiscordBotPage } from "@tests/e2e/pages/DiscordBotPage";
+import { DiscordGuildPage } from "@tests/e2e/pages/DiscordGuildPage";
 
 // Disable retries for Discord bot tests - attempt once at most
 test.describe.configure({ retries: 0 });
 
 test.describe("Guilds List Page", () => {
   test("guilds page shows server configurations", async ({ adminPage }) => {
-    await gotoDiscordBotPage(adminPage);
+    const botPage = await gotoDiscordBotPage(adminPage);
 
-    // Should show Server Configurations section
-    // Use .first() to avoid strict mode violation if it appears in multiple places
-    const serverConfigSection = adminPage
-      .locator("text=Server Configurations")
-      .first();
-    await expect(serverConfigSection).toBeVisible({ timeout: 10000 });
+    await expect(botPage.serverConfigurationsHeading).toBeVisible();
   });
 
-  test("guilds page empty state", async ({ adminPage }) => {
-    await gotoDiscordBotPage(adminPage);
+  test("guilds page empty state", async ({
+    adminPage,
+    mockNoGuilds: _mockNoGuilds,
+  }) => {
+    const botPage = await gotoDiscordBotPage(adminPage);
 
-    // Should show either:
-    // - "No Discord servers configured yet" empty message
-    // - OR a table with servers
-    // - OR Add Server button
-    const emptyState = adminPage.locator(
-      "text=No Discord servers configured yet"
-    );
-    const addButton = adminPage.locator('button:has-text("Add Server")');
-    const serverTable = adminPage.locator("table");
-
-    // Check each state separately to avoid strict mode violation
-    // (empty state and add button can both be visible when bot not configured)
-    const hasEmptyState = await emptyState
-      .isVisible({ timeout: 5000 })
-      .catch(() => false);
-    const hasAddButton = await addButton
-      .isVisible({ timeout: 5000 })
-      .catch(() => false);
-    const hasTable = await serverTable
-      .isVisible({ timeout: 5000 })
-      .catch(() => false);
-
-    expect(hasEmptyState || hasAddButton || hasTable).toBe(true);
+    await expect(botPage.emptyState).toBeVisible();
+    await expect(botPage.serverTable).toHaveCount(0);
   });
 
   test("guilds page shows mock registered guild", async ({
     adminPage,
     mockRegisteredGuild,
   }) => {
-    await gotoDiscordBotPage(adminPage);
+    const botPage = await gotoDiscordBotPage(adminPage);
 
-    const guildName = adminPage.locator(`text=${mockRegisteredGuild.name}`);
-    await expect(guildName).toBeVisible({ timeout: 10000 });
+    await expect(botPage.serverRow(mockRegisteredGuild.name)).toContainText(
+      "Registered"
+    );
 
-    const tableRow = adminPage.locator("tr").filter({
-      hasText: mockRegisteredGuild.name,
-    });
-
-    const registeredBadge = tableRow.locator("text=Registered");
-    await expect(registeredBadge).toBeVisible();
-
-    const enabledSwitch = tableRow.locator('[role="switch"]').first();
+    const enabledSwitch = botPage.serverEnabledSwitch(mockRegisteredGuild.name);
     await expect(enabledSwitch).toBeVisible();
     await expect(enabledSwitch).toHaveAttribute("aria-checked", "true");
   });
@@ -84,14 +56,9 @@ test.describe("Guilds List Page", () => {
     mockRegisteredGuild,
     mockBotConfigured: _mockBotConfigured,
   }) => {
-    await gotoDiscordBotPage(adminPage);
+    const botPage = await gotoDiscordBotPage(adminPage);
 
-    const tableRow = adminPage.locator("tr").filter({
-      hasText: mockRegisteredGuild.name,
-    });
-    await expect(tableRow).toBeVisible({ timeout: 10000 });
-
-    const enabledSwitch = tableRow.locator('[role="switch"]').first();
+    const enabledSwitch = botPage.serverEnabledSwitch(mockRegisteredGuild.name);
     await expect(enabledSwitch).toBeVisible({ timeout: 10000 });
     await expect(enabledSwitch).toHaveAttribute("aria-checked", "true");
     await expect(enabledSwitch).toBeEnabled();
@@ -104,13 +71,13 @@ test.describe("Guilds List Page", () => {
     // Set up response waiters before clicking
     const patchPromise = adminPage.waitForResponse(
       (response) =>
-        response.url().includes(guildUrl) &&
+        response.url().endsWith(guildUrl) &&
         response.request().method() === "PATCH"
     );
 
     const getPromise = adminPage.waitForResponse(
       (response) =>
-        response.url().includes(guildsListUrl) &&
+        response.url().endsWith(guildsListUrl) &&
         response.request().method() === "GET"
     );
 
@@ -122,84 +89,42 @@ test.describe("Guilds List Page", () => {
     await expect(enabledSwitch).toHaveAttribute("aria-checked", expectedState);
   });
 
-  test("guilds page add server modal and copy key", async ({ adminPage }) => {
-    await gotoDiscordBotPage(adminPage);
+  test("guilds page add server modal and copy key", async ({
+    adminPage,
+    mockNoGuilds,
+    mockBotConfigured: _mockBotConfigured,
+  }) => {
+    await adminPage
+      .context()
+      .grantPermissions(["clipboard-read", "clipboard-write"]);
+    const botPage = await gotoDiscordBotPage(adminPage);
 
-    const addButton = adminPage.locator('button:has-text("Add Server")');
+    await botPage.addServerButton.click();
 
-    if (await addButton.isVisible({ timeout: 5000 }).catch(() => false)) {
-      if (await addButton.isEnabled()) {
-        await addButton.click();
+    const command = `!register ${mockNoGuilds.registrationKey}`;
+    await expect(botPage.registrationKeyDialog).toContainText(command);
+    await botPage.copyRegistrationCommand(command);
 
-        const modal = adminPage.locator('[role="dialog"]');
-        await expect(modal).toBeVisible({ timeout: 10000 });
-
-        await expect(modal.getByText("Registration Key")).toBeVisible();
-
-        await expect(modal.getByText("!register")).toBeVisible();
-
-        const copyButton = adminPage.locator("button").filter({
-          has: adminPage.locator("svg"),
-        });
-
-        const copyButtons = await copyButton.all();
-        for (const btn of copyButtons) {
-          const ariaLabel = await btn.getAttribute("aria-label");
-          if (ariaLabel?.toLowerCase().includes("copy")) {
-            await btn.click();
-
-            const toast = adminPage.locator("text=/copied/i");
-            await expect(toast).toBeVisible({ timeout: 5000 });
-            break;
-          }
-        }
-      }
-    }
+    await botPage.closeRegistrationKey();
+    await expect(botPage.serverRow(mockNoGuilds.pendingName)).toContainText(
+      "Pending"
+    );
   });
 
-  test("guilds page delete shows confirmation", async ({
+  test("guilds page deletes a server only after confirmation", async ({
     adminPage,
     mockRegisteredGuild,
     mockBotConfigured: _mockBotConfigured,
   }) => {
-    await gotoDiscordBotPage(adminPage);
+    const botPage = await gotoDiscordBotPage(adminPage);
 
-    await expect(
-      adminPage.locator(`text=${mockRegisteredGuild.name}`)
-    ).toBeVisible({ timeout: 10000 });
+    await botPage.startDeletingServer(mockRegisteredGuild.name);
+    await botPage.answerDelete(botPage.deleteServerDialog, "Cancel");
+    await expect(botPage.serverRow(mockRegisteredGuild.name)).toBeVisible();
 
-    await adminPage.waitForLoadState("networkidle");
-
-    const tableRow = adminPage.locator("tr").filter({
-      hasText: mockRegisteredGuild.name,
-    });
-    await expect(tableRow).toBeVisible({ timeout: 10000 });
-
-    // Find delete button in that row - it's an IconButton (last button in Actions column)
-    // The DeleteButton uses IconButton with tooltip="Delete" and SvgTrash icon
-    const deleteButton = tableRow.locator("button").last();
-
-    if (await deleteButton.isVisible({ timeout: 5000 }).catch(() => false)) {
-      // Ensure the button is visible and scrolled into view
-      await deleteButton.scrollIntoViewIfNeeded();
-      await deleteButton.waitFor({ state: "visible" });
-
-      await adminPage.waitForTimeout(300);
-
-      // Use force click to bypass any overlay/interception issues
-      // The SettingsLayouts.Body div may be intercepting pointer events
-      await deleteButton.click({ force: true });
-
-      const modal = adminPage.locator('[role="dialog"]');
-      await expect(modal).toBeVisible({ timeout: 10000 });
-
-      // Cancel to avoid actually deleting
-      const cancelButton = adminPage.locator('button:has-text("Cancel")');
-      if (await cancelButton.isVisible({ timeout: 5000 }).catch(() => false)) {
-        await cancelButton.click();
-        await expect(modal).not.toBeVisible({ timeout: 5000 });
-      }
-    }
+    await botPage.startDeletingServer(mockRegisteredGuild.name);
+    await botPage.answerDelete(botPage.deleteServerDialog, "Delete");
+    await expect(botPage.emptyState).toBeVisible();
   });
 
   test("guilds page navigate to guild detail", async ({
@@ -216,12 +141,10 @@ test.describe("Guilds List Page", () => {
         response.request().method() === "GET"
     );
 
-    await gotoDiscordBotPage(adminPage);
+    const botPage = await gotoDiscordBotPage(adminPage);
     await configResponsePromise;
 
-    const guildButton = adminPage.locator(
-      `button:has-text("${mockRegisteredGuild.name}")`
-    );
+    const guildButton = botPage.serverLink(mockRegisteredGuild.name);
     await expect(guildButton).toBeVisible({ timeout: 10000 });
 
     // Ensure button is enabled (it's disabled if bot not configured or guild not registered)
@@ -235,44 +158,46 @@ test.describe("Guilds List Page", () => {
     );
 
     await expect(
-      adminPage.locator("text=Channel Configuration").first()
+      new DiscordGuildPage(adminPage).channelConfigurationHeading
     ).toBeVisible();
   });
 
   test("loading state shows loader", async ({ adminPage }) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     await adminPage.route(
       "**/api/manage/admin/discord-bot/**",
       async (route) => {
-        await new Promise((r) => setTimeout(r, 1000));
+        await held;
         await route.continue();
       }
     );
 
     await adminPage.goto("/admin/discord-bot");
 
-    const discordBotPage = new DiscordBotPage(adminPage);
-    await expect(discordBotPage.loader).toBeVisible({ timeout: 5000 });
+    const botPage = new DiscordBotPage(adminPage);
+    await expect(botPage.loader).toBeVisible();
 
-    await adminPage.waitForLoadState("networkidle");
-    await expect(discordBotPage.title).toBeVisible();
+    release();
+    await expect(botPage.title).toBeVisible();
+    await expect(botPage.loader).toBeHidden();
   });
 
   test("error state shows error message", async ({ adminPage }) => {
-    await adminPage.route("**/api/manage/admin/discord-bot/guilds", (route) => {
+    await adminPage.route("**/api/manage/admin/discord-bot/guilds", (route) =>
       route.fulfill({
         status: 500,
         contentType: "application/json",
         body: JSON.stringify({ detail: "Internal Server Error" }),
-      });
-    });
+      })
+    );
 
     await adminPage.goto("/admin/discord-bot");
-    await adminPage.waitForLoadState("networkidle");
 
-    // Should show error message from ErrorCallout
-    // ErrorCallout shows both title ("Failed to load Discord servers") and detail ("Internal Server Error")
-    // Use .first() to get the first matching element (the title)
-    const errorMessage = adminPage.locator("text=/failed|error/i").first();
-    await expect(errorMessage).toBeVisible({ timeout: 10000 });
+    await new DiscordBotPage(adminPage).expectLoadError(
+      "Internal Server Error"
+    );
   });
 });

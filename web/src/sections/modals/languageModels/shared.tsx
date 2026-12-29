@@ -28,7 +28,6 @@ import {
 } from "@/sections/modals/languageModels/defaults";
 import { cn, countryCodeToFlag } from "@opal/utils";
 import { markdown } from "@opal/utils";
-import { Hoverable } from "@opal/core";
 import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 import { useAgents } from "@/lib/agents/hooks";
@@ -40,7 +39,7 @@ import type {
   WellKnownLLMProviderDescriptor,
 } from "@/lib/languageModels/types";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
-import { InputTypeIn } from "@opal/components";
+import { InputTypeIn, Hoverable } from "@opal/components";
 import { InputSingleComboBox } from "@opal/components";
 import { InputSingleSelect } from "@opal/components";
 import PasswordInputTypeInField from "@/refresh-components/form/PasswordInputTypeInField";

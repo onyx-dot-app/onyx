@@ -72,7 +72,7 @@ def _create_provider(
             is_public=is_public,
             model_configurations=[
                 ModelConfigurationUpsertRequest(
-                    name="claude-3-5-sonnet-20240620",
+                    name="claude-sonnet-4-6",
                     is_enabled=True,
                 ),
             ],
@@ -161,7 +161,7 @@ def test_user_sends_message_to_private_provider(
         db_session=db_session,
         role=ModelRole.CHAT,
         provider_id=public_provider_id,
-        model_name="claude-3-5-sonnet-20240620",
+        model_name="claude-sonnet-4-6",
     )
 
     try:
@@ -183,7 +183,7 @@ def test_user_sends_message_to_private_provider(
                         user=admin_user,
                         llm_override=LLMOverride(
                             model_provider="private-provider",
-                            model_version="claude-3-5-sonnet-20240620",
+                            model_version="claude-sonnet-4-6",
                         ),
                     )
                 )

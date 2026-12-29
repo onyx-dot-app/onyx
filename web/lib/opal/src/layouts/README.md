@@ -73,7 +73,7 @@ See the [Content README](./content/README.md).
 ### Padding alignment (`ContentAction`)
 
 `ContentAction.padding` is a spacing step (`N / 4` rem), narrowed to `0 | 0.5 | 1 | 2`. Those four
-are exactly the paddings `Interactive.Container` applies at its size presets, so a content row still
+are exactly the paddings `Container` applies at its size presets, so a content row still
 lines up with an adjacent button of the same size — `lg` → `2`, `md` and `sm` → `1`, `xs` and `2xs`
 → `0.5`, `fit` → `0`.
 

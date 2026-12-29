@@ -124,10 +124,6 @@ export class CustomizePage {
     });
   }
 
-  skillRow(name: string): Locator {
-    return this.card(name);
-  }
-
   /** An integration's card in the catalog. */
   integrationRow(name: string): Locator {
     return this.card(name);

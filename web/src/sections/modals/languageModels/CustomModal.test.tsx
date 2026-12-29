@@ -18,7 +18,7 @@ const MOCK_CUSTOM_PROVIDER_OPTIONS = [
   { value: "openai", label: "OpenAI" },
   { value: "typesafe", label: "TypeSafe" },
 ];
-// The catalog knows claude-sonnet-4-5 under anthropic, with image input.
+// The catalog knows claude-sonnet-4-6 under anthropic, with image input.
 function mockCatalogCapabilities(key: string) {
   const params = new URL(key, "http://localhost").searchParams;
   const providerType = params.get("provider_type");
@@ -26,7 +26,7 @@ function mockCatalogCapabilities(key: string) {
     providerType,
     entries: params.getAll("model_names").map((name) => {
       const known =
-        providerType === "anthropic" && name === "claude-sonnet-4-5";
+        providerType === "anthropic" && name === "claude-sonnet-4-6";
       return {
         model_name: name,
         capabilities_from_catalog: known,
@@ -144,7 +144,7 @@ describe("Custom LLM Provider Configuration Workflow", () => {
     await fillBasicFields(user, {
       name: "My Custom Provider",
       provider: "openai",
-      modelName: "gpt-4",
+      modelName: "gpt-6.2-sol",
     });
 
     const submitButton = screen.getByRole("button", { name: /connect/i });
@@ -212,7 +212,7 @@ describe("Custom LLM Provider Configuration Workflow", () => {
     await fillBasicFields(user, {
       name: "Bad Provider",
       provider: "openai",
-      modelName: "gpt-4",
+      modelName: "gpt-6.2-sol",
     });
 
     const submitButton = screen.getByRole("button", { name: /connect/i });
@@ -252,7 +252,7 @@ describe("Custom LLM Provider Configuration Workflow", () => {
       api_version: "",
       model_configurations: [
         {
-          name: "claude-3-opus",
+          name: "claude-opus-4-8",
           display_name: "",
           is_enabled: true,
           max_input_tokens: null,
@@ -428,7 +428,7 @@ describe("Custom LLM Provider Configuration Workflow", () => {
           api_base: "",
           api_version: "",
           model_configurations: [
-            { ...model, name: "claude-sonnet-4-5" },
+            { ...model, name: "claude-sonnet-4-6" },
             { ...model, name: "my-private-finetune" },
           ],
           custom_config: {},
@@ -469,7 +469,7 @@ describe("Custom LLM Provider Configuration Workflow", () => {
         id: 5,
         name: "New Default Provider",
         provider: "openai",
-        model_configurations: [{ name: "gpt-4", supports_chat: true }],
+        model_configurations: [{ name: "gpt-6.2-sol", supports_chat: true }],
       }),
     } as Response);
 
@@ -478,7 +478,7 @@ describe("Custom LLM Provider Configuration Workflow", () => {
     await fillBasicFields(user, {
       name: "New Default Provider",
       provider: "openai",
-      modelName: "gpt-4",
+      modelName: "gpt-6.2-sol",
     });
 
     const submitButton = screen.getByRole("button", { name: /connect/i });
@@ -490,7 +490,7 @@ describe("Custom LLM Provider Configuration Workflow", () => {
       );
       expect(saveCall).toBeDefined();
       const body = JSON.parse(saveCall![1].body);
-      expect(body.chat_default_candidate).toBe("gpt-4");
+      expect(body.chat_default_candidate).toBe("gpt-6.2-sol");
     });
     expect(
       fetchSpy.mock.calls.some(([url]) => url === "/api/admin/llm/default")
@@ -559,7 +559,7 @@ describe("Custom LLM Provider Configuration Workflow", () => {
     await fillBasicFields(user, {
       name: "Test Provider",
       provider: "openai",
-      modelName: "gpt-4",
+      modelName: "gpt-6.2-sol",
     });
 
     const submitButton = screen.getByRole("button", { name: /connect/i });

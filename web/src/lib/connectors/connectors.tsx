@@ -1926,6 +1926,16 @@ export const connectorConfigs: Record<
         default: false,
         visibleCondition: (values) => values.content_type === "tickets",
       },
+      {
+        type: "list",
+        label: "connectors.zendesk.fields.permission_email_domains.label",
+        name: "permission_email_domains",
+        transform: splitAtCommas,
+        optional: true,
+        default: [],
+        description:
+          "connectors.zendesk.fields.permission_email_domains.description",
+      },
     ],
   },
   linear: buildLinearConfiguration(LINEAR_TRANSLATION_KEYS),

@@ -13,6 +13,7 @@ import {
   type DropdownItem,
   type DropdownView,
   type DropdownViews,
+  Hoverable,
 } from "@opal/components";
 import {
   SvgBarChart,
@@ -25,7 +26,6 @@ import {
 } from "@opal/icons";
 import { cn } from "@opal/utils";
 import type { IconFunctionComponent, IconProps } from "@opal/types";
-import { Hoverable } from "@opal/core";
 import {
   GLOBAL_DEFAULT_LLM_OPTION,
   buildLlmOptions,

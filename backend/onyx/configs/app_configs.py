@@ -486,6 +486,17 @@ else:
         SENDGRID_API_KEY
     )
 
+# The links and the sender line at the foot of every email. An empty value
+# leaves that link or line out.
+EMAIL_HELP_URL = os.environ.get("EMAIL_HELP_URL", "https://www.onyx.app/contact")
+EMAIL_PRIVACY_URL = os.environ.get(
+    "EMAIL_PRIVACY_URL", "https://www.onyx.app/legal/privacy-policy"
+)
+# The sender's name and postal address, such as "Onyx · Example, Inc. · 1 Main St".
+EMAIL_SENDER_IDENTITY = os.environ.get("EMAIL_SENDER_IDENTITY") or ""
+# Where replies go when a sender does not choose. Empty sends replies to EMAIL_FROM.
+EMAIL_REPLY_TO = os.environ.get("EMAIL_REPLY_TO") or ""
+
 # If set, Onyx will listen to the `expires_at` returned by the identity
 # provider (e.g. Okta, Google, etc.) and force the user to re-authenticate
 # after this time has elapsed. Disabled since by default many auth providers

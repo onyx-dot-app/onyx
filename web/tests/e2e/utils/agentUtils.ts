@@ -97,9 +97,6 @@ export async function ensureImageGenerationEnabled(page: Page): Promise<void> {
     await imageGenSwitch.click();
     expect((await saved).ok()).toBeTruthy();
 
-    const newState = await imageGenSwitch.getAttribute("aria-checked");
-    if (newState !== "true") {
-      throw new Error("Failed to enable Image Generation tool");
-    }
+    await expect(imageGenSwitch).toHaveAttribute("aria-checked", "true");
   }
 }

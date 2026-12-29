@@ -151,8 +151,6 @@ logger = setup_logger()
 # TODO: Improve this by using the batch utility: https://googleapis.github.io/google-api-python-client/docs/batch.html
 # All file retrievals could be batched and made at once
 
-BATCHES_PER_CHECKPOINT = 1
-
 DRIVE_CONVERSION_BATCH_SIZE = 50
 # Files converting at once. Each conversion makes one to three Drive calls
 # (download or export, Docs API, permissions.list), so this sets the requests

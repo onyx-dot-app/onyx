@@ -1,7 +1,7 @@
 // Ported from T3 Code apps/server/src/preview/ServerBrowserPage.ts (MIT, see LICENSE-T3).
 
 import * as NodeCrypto from "node:crypto";
-import type { CDPSession, Frame, Locator, Page } from "playwright-core";
+import type { CDPSession, ElementHandle, Frame, Locator, Page } from "playwright-core";
 import { isTimeout, OperationError, withActionabilityReason } from "./errors.ts";
 import type { UploadFile } from "./paths.ts";
 
@@ -12,14 +12,20 @@ const MAX_EVALUATION_BYTES = 64_000;
 export const MAX_SNAPSHOT_CHARS = 20_000;
 const SCREENSHOT_TIMEOUT_MS = 3_000;
 const WAIT_POLL_MS = 100;
+const CHANGE_BUDGET_MS = 900;
 const TARGET_COUNT_MS = 250;
+const DRAG_START_PX = 5;
 const MAX_TARGET_CHARS = 200;
 const SNAPSHOT_TIMEOUT_MS = 10_000;
 // Snapshot time kept for the steps after the aria tree, and for each unread iframe.
 const SNAPSHOT_MARGIN_MS = 2_000;
 const FRAME_ANSWER_MS = 1_000;
 
-export type Target = { readonly ref?: string | undefined; readonly selector?: string | undefined };
+export type Target = {
+  readonly ref?: string | undefined;
+  readonly selector?: string | undefined;
+  readonly handle?: ElementHandle | undefined;
+};
 export type Point = { readonly x: number; readonly y: number };
 type Timed = { readonly timeoutMs: number };
 
@@ -104,6 +110,95 @@ const targetLocator = (page: Page, input: Target): Locator | null => {
 
 const describeTarget = (input: Target) => JSON.stringify(input.ref ?? input.selector);
 
+const TARGET_LABEL_MS = 5_000;
+const TARGET_LABEL_CHARS = 300;
+
+const sameElement = (a: ElementHandle, b: ElementHandle) =>
+  a.evaluate((node, other) => node === other, b).catch(() => false);
+
+/** One element of a page, and its label when it was found. */
+export type FoundTarget = { readonly label: string; readonly handle: ElementHandle };
+
+/**
+ * The element that a call acts on. The label is its role and name, and a link's URL. The
+ * element's other lines (its children's text, a field's value) stay out: the site is not approved
+ * yet. Null when there is no such element, or the page does not answer in time.
+ */
+export const findTarget = async (page: Page, cdp: CDPSession, input: Target): Promise<FoundTarget | null> => {
+  const deadline = Date.now() + TARGET_LABEL_MS;
+  const left = () => Math.max(1, deadline - Date.now());
+  const find = async (): Promise<FoundTarget | null> => {
+    const locator = targetLocator(page, input)?.first();
+    if (locator === undefined) return null;
+    const handle = await locator.elementHandle({ timeout: left() });
+    if (handle === null) return null;
+    let owned: ElementHandle | null = handle;
+    try {
+      const { readers, read } = await openReaders(page, cdp);
+      const before = await read(left());
+      const lines = (await locator.ariaSnapshot({ timeout: left() })).split("\n");
+      const after = await read(left());
+      // Playwright resolves refs from its last snapshot only, which is now this element's. An
+      // unchanged element gets the same ref again, so a page snapshot makes the agent's refs work.
+      if (pageRefs.get(page)?.refs.size) await page.ariaSnapshot({ mode: "ai", timeout: left() });
+      // The locator resolves again for the snapshot: the label must be this element's.
+      const again = await locator.elementHandle({ timeout: left() });
+      try {
+        if (again === null || !(await sameElement(handle, again))) return null;
+      } finally {
+        void again?.dispose().catch(noop);
+      }
+      // The masked values of the element's own frame must be known; its name can repeat one.
+      const frame = await handle.ownerFrame();
+      const ownReader = readers.findIndex((reader) => frame !== null && reader.frames.includes(frame));
+      if (before[ownReader] === undefined || after[ownReader] === undefined) return null;
+      const own = /^- [\w-]+(?: "(?:[^"\\]|\\.)*")?/.exec(lines[0] ?? "")?.[0];
+      if (own === undefined) return null;
+      const url = lines.find((line) => /^ {2}- \/url: /.test(line));
+      const label = withoutTreeDataPayloads(url === undefined ? own : `${own}\n${url}`);
+      const dotted = dottedPattern([...new Set([...before, ...after].flatMap((values) => values ?? []))]);
+      owned = null;
+      return {
+        label: (dotted ? label.replace(dotted, MASKED_VALUE) : label).slice(0, TARGET_LABEL_CHARS),
+        handle,
+      };
+    } finally {
+      void owned?.dispose().catch(noop);
+    }
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
+  const expired = new Promise<null>((resolve) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      resolve(null);
+    }, TARGET_LABEL_MS);
+  });
+  const lookup = find()
+    .then((found) => {
+      if (timedOut && found !== null) {
+        void found.handle.dispose().catch(noop);
+        return null;
+      }
+      return found;
+    })
+    .catch(() => null);
+  try {
+    return await Promise.race([lookup, expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+/** Whether the call still acts on the element that was found, with the same label. */
+export const isSameTarget = async (page: Page, cdp: CDPSession, input: Target, found: FoundTarget) => {
+  const now = await findTarget(page, cdp, input);
+  if (now === null) return false;
+  const same = now.label === found.label && (await sameElement(found.handle, now.handle));
+  void now.handle.dispose().catch(noop);
+  return same;
+};
+
 export type PointerReporter = (point: Point, phase: "move" | "click") => Promise<void>;
 const noPointer: PointerReporter = async () => {};
 
@@ -127,9 +222,25 @@ const scrollIntoView = async (locator: Locator, timeout: number) => {
 const targetPoint = async (
   page: Page,
   locator: Locator | null,
-  input: { readonly x?: number | undefined; readonly y?: number | undefined },
+  input: {
+    readonly x?: number | undefined;
+    readonly y?: number | undefined;
+    readonly handle?: ElementHandle | undefined;
+  },
   timeout: () => number,
 ): Promise<Point> => {
+  if (input.handle !== undefined) {
+    await input.handle.scrollIntoViewIfNeeded({ timeout: timeout() });
+    const box = await input.handle.boundingBox();
+    const viewport = page.viewportSize();
+    if (box) {
+      // The middle of the part in view: the center of a tall element can be offscreen.
+      const middle = (start: number, size: number, limit = Infinity) =>
+        (Math.max(start, 0) + Math.min(start + size, limit)) / 2;
+      return { x: middle(box.x, box.width, viewport?.width), y: middle(box.y, box.height, viewport?.height) };
+    }
+    return { x: (viewport?.width ?? 0) / 2, y: (viewport?.height ?? 0) / 2 };
+  }
   if (locator === null) return { x: input.x ?? 0, y: input.y ?? 0 };
   await scrollIntoView(locator, timeout());
   const box = await locator.boundingBox({ timeout: timeout() });
@@ -231,10 +342,10 @@ const PAGE_STATE_SCRIPT = `(() => {
 const pageChanged = () =>
   new OperationError("failed", "The page changed while capturing its snapshot. Take another snapshot.");
 
-const snapshotTimedOut = () =>
+const snapshotTimedOut = (timeoutMs: number) =>
   new OperationError(
     "timeout",
-    `Snapshot capture timed out after ${SNAPSHOT_TIMEOUT_MS}ms. Try the snapshot again.`,
+    `Snapshot capture timed out after ${timeoutMs}ms. Try the snapshot again.`,
   );
 
 const frameUnanswered = () =>
@@ -250,10 +361,10 @@ const VALUE_TOO_LONG = "A password field holds a value too long to hide, so no s
 const frameSessions = new WeakMap<Frame, Promise<CDPSession>>();
 
 /** Returns undefined on failure or frame timeout. */
-const answered = <A>(promise: Promise<A>) => {
+const answered = <A>(promise: Promise<A>, waitMs: number) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), FRAME_ANSWER_MS);
+    timer = setTimeout(() => resolve(undefined), waitMs);
   });
   return Promise.race([promise.catch(() => undefined), late]).finally(() => clearTimeout(timer));
 };
@@ -343,7 +454,7 @@ const openReaders = async (page: Page, cdp: CDPSession) => {
   ];
   return {
     readers,
-    read: async (before?: ReadonlyArray<unknown>) => {
+    read: async (waitMs: number, before?: ReadonlyArray<unknown>) => {
       const now = page.frames();
       if (now.length !== frames.length || now.some((frame, i) => frame !== frames[i])) {
         throw pageChanged();
@@ -351,7 +462,7 @@ const openReaders = async (page: Page, cdp: CDPSession) => {
       return Promise.all(
         readers.map((reader, i) => {
           if (i === 0) return reader.read().catch(() => Promise.reject(pageChanged()));
-          return before && !before[i] ? undefined : answered(reader.read());
+          return before && !before[i] ? undefined : answered(reader.read(), waitMs);
         }),
       );
     },
@@ -435,15 +546,17 @@ const capture = async (page: Page, cdp: CDPSession, deadline: number): Promise<S
   invalidateRefs(page);
   const generation = state.generation;
   const { readers, read } = await openReaders(page, cdp);
-  const before = await read();
+  // A frame that does not answer must leave the tree most of the time left.
+  const before = await read(Math.min(FRAME_ANSWER_MS, Math.floor((deadline - Date.now()) / 2)));
   const pageState = readPageState(cdp);
   void pageState.catch(noop);
+  const remaining = deadline - Date.now();
   const tree = await page.ariaSnapshot({
     mode: "ai",
     boxes: true,
-    timeout: Math.max(1, deadline - Date.now() - SNAPSHOT_MARGIN_MS),
+    timeout: Math.max(1, remaining - Math.min(SNAPSHOT_MARGIN_MS, Math.floor(remaining / 5))),
   });
-  const after = await read(before);
+  const after = await read(Math.min(FRAME_ANSWER_MS, Math.max(0, deadline - Date.now())), before);
   // A value that changed meanwhile may be in the tree under neither reading.
   if (after.some((values, i) => values && JSON.stringify(values) !== JSON.stringify(before[i])))
     throw pageChanged();
@@ -475,11 +588,12 @@ const capture = async (page: Page, cdp: CDPSession, deadline: number): Promise<S
 /** Snapshots begun per page; observers' snapshots aren't queued, so two can overlap. */
 const snapshotTurns = new WeakMap<Page, number>();
 
-export const snapshot = async (page: Page, cdp: CDPSession): Promise<SnapshotResult> => {
-  const deadline = Date.now() + SNAPSHOT_TIMEOUT_MS;
+export const snapshot = async (page: Page, cdp: CDPSession, budgetMs: number): Promise<SnapshotResult> => {
+  const timeoutMs = Math.min(budgetMs, SNAPSHOT_TIMEOUT_MS);
+  const deadline = Date.now() + timeoutMs;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(snapshotTimedOut()), SNAPSHOT_TIMEOUT_MS);
+    timer = setTimeout(() => reject(snapshotTimedOut(timeoutMs)), timeoutMs);
   });
   const turn = (snapshotTurns.get(page) ?? 0) + 1;
   snapshotTurns.set(page, turn);
@@ -495,7 +609,7 @@ export const snapshot = async (page: Page, cdp: CDPSession): Promise<SnapshotRes
   try {
     return await Promise.race([captured, expired]);
   } catch (cause) {
-    throw isTimeout(cause) ? snapshotTimedOut() : cause;
+    throw isTimeout(cause) ? snapshotTimedOut(timeoutMs) : cause;
   } finally {
     clearTimeout(timer);
   }
@@ -509,7 +623,7 @@ export const click = async (
 ) => {
   const deadline = Date.now() + input.timeoutMs;
   const remaining = () => Math.max(1, deadline - Date.now());
-  const locator = targetLocator(page, input);
+  const locator = input.handle ? null : targetLocator(page, input);
   try {
     await clickTarget(page, locator, input, remaining, pointer);
   } catch (cause) {
@@ -552,8 +666,9 @@ const clickTarget = async (
   const point = await targetPoint(page, locator, input, timeout);
   await pointer(point, "click");
   const options = { button: input.button ?? "left", clickCount: input.clickCount ?? 1 } as const;
-  const clicked =
-    locator === null
+  const clicked = input.handle
+    ? input.handle.click({ ...options, timeout: timeout() })
+    : locator === null
       ? page.mouse.click(point.x, point.y, options)
       : locator.click({ ...options, timeout: timeout() });
   await untilDialog(page, clicked);
@@ -678,16 +793,25 @@ const typeKeys = async (page: Page, text: string, deadline: number) => {
 export const type = async (page: Page, input: TypeInput) => {
   const deadline = Date.now() + input.timeoutMs;
   const remaining = () => Math.max(1, deadline - Date.now());
-  const locator = targetLocator(page, input);
-  if (locator !== null && input.clear) {
+  const handle = input.handle;
+  const locator = handle ? null : targetLocator(page, input);
+  if ((handle !== undefined || locator !== null) && input.clear) {
     // Pickers and sliders take a value such as 2026-01-31 only from fill.
     const timeout = remaining();
-    if (await pageAnswer(locator.evaluate(valueOnlyInput, undefined, { timeout }), timeout)) {
-      await locator.fill(input.text, { timeout: remaining() });
+    const isValueOnly = handle
+      ? await pageAnswer(handle.evaluate(valueOnlyInput), timeout)
+      : await pageAnswer(locator!.evaluate(valueOnlyInput, undefined, { timeout }), timeout);
+    if (isValueOnly) {
+      if (handle) await handle.fill(input.text, { timeout: remaining() });
+      else await locator!.fill(input.text, { timeout: remaining() });
       return;
     }
-    await locator.fill("", { timeout: remaining() });
-    if ((await locator.evaluate(focusTextTarget, undefined, { timeout: remaining() })) !== true) {
+    if (handle) await handle.fill("", { timeout: remaining() });
+    else await locator!.fill("", { timeout: remaining() });
+    const keptFocus = handle
+      ? await pageAnswer(handle.evaluate(focusTextTarget), remaining())
+      : await locator!.evaluate(focusTextTarget, undefined, { timeout: remaining() });
+    if (keptFocus !== true) {
       throw new OperationError(
         "not_editable",
         "The field was cleared but could not keep focus, so no text was typed.",
@@ -696,8 +820,9 @@ export const type = async (page: Page, input: TypeInput) => {
     await typeKeys(page, input.text, deadline);
     return;
   }
-  const focused =
-    locator === null
+  const focused = handle
+    ? await pageAnswer(handle.evaluate(focusTextTarget), remaining())
+    : locator === null
       ? await pageAnswer(page.evaluate(focusTextTarget, null), remaining())
       : await locator.evaluate(focusTextTarget, undefined, { timeout: remaining() });
   if (focused !== true) {
@@ -716,8 +841,12 @@ export const type = async (page: Page, input: TypeInput) => {
 export const hover = async (page: Page, input: HoverInput, pointer: PointerReporter = noPointer) => {
   const deadline = Date.now() + input.timeoutMs;
   const remaining = () => Math.max(1, deadline - Date.now());
-  const locator = targetLocator(page, input);
+  const locator = input.handle ? null : targetLocator(page, input);
   await pointer(await targetPoint(page, locator, input, remaining), "move");
+  if (input.handle) {
+    await input.handle.hover({ timeout: remaining() });
+    return;
+  }
   if (locator === null) {
     await page.mouse.move(input.x ?? 0, input.y ?? 0);
     return;
@@ -732,20 +861,20 @@ const requiredLocator = (page: Page, input: Target): Locator => {
 };
 
 export const select = async (page: Page, input: SelectInput): Promise<Array<string>> => {
-  const locator = requiredLocator(page, input);
+  const handle = input.handle;
+  const locator = handle ? null : requiredLocator(page, input);
   const timeout = input.timeoutMs;
-  const options = await locator.evaluate(
-    (element) =>
-      element.tagName === "SELECT"
-        ? Array.from(
-            (element as unknown as { options: ArrayLike<{ value: string; label: string }> })
-              .options,
-            ({ value, label }) => ({ value, label: label.trim() }),
-          )
-        : null,
-    undefined,
-    { timeout },
-  );
+  const readOptions = (element: { readonly tagName: string }) =>
+    element.tagName === "SELECT"
+      ? Array.from(
+          (element as unknown as { options: ArrayLike<{ value: string; label: string }> })
+            .options,
+          ({ value, label }) => ({ value, label: label.trim() }),
+        )
+      : null;
+  const options = handle
+    ? await pageAnswer(handle.evaluate(readOptions), timeout)
+    : await locator!.evaluate(readOptions, undefined, { timeout });
   if (options === null)
     throw new OperationError(
       "not_editable",
@@ -754,16 +883,49 @@ export const select = async (page: Page, input: SelectInput): Promise<Array<stri
   const present = (entry: string) =>
     options.some((option) => option.value === entry || option.label === entry.trim());
   // Strings match a value or a label, so Playwright can also wait for an option the page adds later.
-  if (!input.values.every(present)) return locator.selectOption(input.values, { timeout });
+  if (!input.values.every(present)) {
+    return handle
+      ? handle.selectOption(input.values, { timeout })
+      : locator!.selectOption(input.values, { timeout });
+  }
   const choices = input.values.map((entry) =>
     options.some((option) => option.value === entry) ? { value: entry } : { label: entry.trim() },
   );
-  return locator.selectOption(choices, { timeout });
+  return handle
+    ? handle.selectOption(choices, { timeout })
+    : locator!.selectOption(choices, { timeout });
 };
 
 export const drag = async (page: Page, input: DragInput, pointer: PointerReporter = noPointer) => {
   const deadline = Date.now() + input.timeoutMs;
   const remaining = () => Math.max(1, deadline - Date.now());
+  const { handle: from } = input.source;
+  const { handle: to } = input.target;
+  if (from && to) {
+    // hover fails when another element would receive the pointer; raw mouse events do not.
+    await pointer(await targetPoint(page, null, input.source, remaining), "move");
+    await from.hover({ timeout: remaining() });
+    const start = await targetPoint(page, null, input.source, remaining);
+    await page.mouse.down();
+    try {
+      // Start a native drag before a scroll moves the source away. Go back, so that a preview
+      // that follows the pointer does not cover a drop target near the source.
+      await page.mouse.move(start.x + DRAG_START_PX, start.y, { steps: 5 });
+      await page.mouse.move(start.x, start.y);
+      await pointer(await targetPoint(page, null, input.target, remaining), "move");
+      await to.hover({ timeout: remaining() });
+      // Some pages start the drag on the first long move, and find the drop target on the next.
+      // force: a preview that follows the pointer now covers the drop target.
+      await to.hover({ force: true, timeout: remaining() });
+    } catch (cause) {
+      // Release outside the page, so that no drop target receives it.
+      await page.mouse.move(-1, -1).catch(noop);
+      throw cause;
+    } finally {
+      await page.mouse.up().catch(noop);
+    }
+    return;
+  }
   const source = requiredLocator(page, input.source);
   const target = requiredLocator(page, input.target);
   await pointer(await targetPoint(page, source, {}, remaining), "move");
@@ -779,6 +941,10 @@ export const drag = async (page: Page, input: DragInput, pointer: PointerReporte
 };
 
 export const setInputFiles = async (page: Page, input: UploadInput) => {
+  if (input.handle) {
+    await input.handle.setInputFiles([...input.files], { timeout: input.timeoutMs });
+    return true;
+  }
   const locator = targetLocator(page, input);
   if (locator === null) return false;
   await locator.setInputFiles([...input.files], { timeout: input.timeoutMs });
@@ -791,6 +957,13 @@ export const press = async (page: Page, input: PressInput) => {
 
 export const scroll = async (page: Page, input: ScrollInput) => {
   const delta: [number, number] = [input.deltaX ?? 0, input.deltaY ?? 0];
+  if (input.handle) {
+    await input.handle.evaluate(
+      (element, [x, y]) => (element as unknown as { scrollBy(x: number, y: number): void }).scrollBy(x, y),
+      delta,
+    );
+    return;
+  }
   const locator = targetLocator(page, input);
   if (locator === null) {
     await page.evaluate(`scrollBy(${delta[0]}, ${delta[1]})`);
@@ -869,19 +1042,80 @@ export const evaluate = async (cdp: CDPSession, expression: string, timeoutMs: n
   return value ?? null;
 };
 
+// Keep page text inside the isolated world. A navigation destroys the handle.
+const WATCH_CHANGE = `(() => {
+  const read = () => (document.body?.innerText ?? "").slice(0, 20000);
+  const before = read();
+  return (budget) => new Promise(resolve => {
+    const changed = () => {
+      const text = read();
+      if (text === before || document.querySelector('[aria-busy="true"], progress:not([value])')) return false;
+      return !text.split("\\n").some(line => /^(loading|processing|saving|please wait)[.… ]*$/i.test(line.trim()));
+    };
+    if (changed()) return resolve();
+    const observer = new MutationObserver(() => { if (changed()) finish(); });
+    const finish = () => { observer.disconnect(); clearTimeout(timer); resolve(); };
+    const timer = setTimeout(finish, budget);
+    observer.observe(document, { subtree: true, childList: true, characterData: true,
+      attributes: true, attributeFilter: ["aria-busy", "hidden", "open"] });
+  });
+})()`;
+
+const startWatch = async (cdp: CDPSession, frameId: string, expression = WATCH_CHANGE) => {
+  const { executionContextId } = await cdp.send("Page.createIsolatedWorld", { frameId, worldName: "onyx-browser" });
+  const { result } = await cdp.send("Runtime.evaluate", { expression, contextId: executionContextId });
+  return result.objectId;
+};
+
+export const watchChange = async (cdp: CDPSession, frameId: string, remaining: number) => {
+  const setup = startWatch(cdp, frameId).catch(noop);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), Math.min(100, remaining / 4));
+  });
+  const handle = await Promise.race([setup, expired]).finally(() => clearTimeout(timer));
+  if (!handle) void setup.then((objectId) => {
+    if (objectId) void cdp.send("Runtime.releaseObject", { objectId }).catch(noop);
+  });
+  return handle;
+};
+
+export const finishWatch = async (cdp: CDPSession, objectId: string, remaining: number) => {
+  // Reserve at least half of the remaining call budget for the snapshot.
+  const budget = Math.min(CHANGE_BUDGET_MS, Math.floor(remaining / 2));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    if (budget <= 0) return;
+    await Promise.race([
+      cdp.send("Runtime.callFunctionOn", {
+        objectId, functionDeclaration: "function(ms) { return this(ms); }",
+        arguments: [{ value: budget }], awaitPromise: true,
+      }),
+      new Promise((resolve) => { timer = setTimeout(resolve, budget); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    void cdp.send("Runtime.releaseObject", { objectId }).catch(noop);
+  }
+};
+
 export const waitFor = async (page: Page, input: WaitForInput) => {
   const { text, urlIncludes, timeoutMs } = input;
   const locator = targetLocator(page, input);
   const checks: Array<() => Promise<boolean>> = [];
   if (locator !== null) checks.push(async () => (await locator.count()) > 0);
   if (text !== undefined) {
-    // A navigation can destroy the context mid-check; that counts as not yet.
-    checks.push(() =>
-      page
-        .evaluate(`(document.body?.innerText ?? "").includes(${JSON.stringify(text)})`)
-        .then((found) => found === true)
-        .catch(() => false),
-    );
+    // The snapshot shows child frames, so a match there counts. A navigation can destroy
+    // a context mid-check, and a frame can stop answering; both count as not yet.
+    const expression = `(document.body?.innerText ?? "").includes(${JSON.stringify(text)})`;
+    checks.push(() => new Promise<boolean>((resolve) => {
+      const frames = page.frames();
+      let left = frames.length;
+      if (left === 0) resolve(false);
+      for (const frame of frames)
+        void pageAnswer(frame.evaluate(expression), FRAME_ANSWER_MS).then((hit) => hit === true, () => false)
+          .then((hit) => { if (hit) resolve(true); else if (--left === 0) resolve(false); });
+    }));
   }
   if (urlIncludes !== undefined) checks.push(async () => page.url().includes(urlIncludes));
   let timer: ReturnType<typeof setTimeout> | undefined;

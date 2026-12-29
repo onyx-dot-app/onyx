@@ -17,8 +17,15 @@ import {
   toast,
   Section,
 } from "@opal/layouts";
-import { Badge, Button, MessageCard, SelectCard, Text } from "@opal/components";
-import { Hoverable, Disabled } from "@opal/core";
+import {
+  Badge,
+  Button,
+  MessageCard,
+  SelectCard,
+  Text,
+  Hoverable,
+} from "@opal/components";
+import { Disabled } from "@opal/core";
 import { SvgArrowExchange, SvgSettings, SvgTrash } from "@opal/icons";
 import { SettingsLayouts } from "@opal/layouts";
 import { useSearchableGrid } from "@opal/hooks";

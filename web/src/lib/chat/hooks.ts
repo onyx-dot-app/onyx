@@ -1106,10 +1106,14 @@ export function useChatSessionQueue(
               }
             );
             // Revalidates after the write, since a turn can consume it at once.
-            void mutate<PendingChatMessage[]>(key, (current = []) => [
-              ...current,
-              accepted,
-            ]);
+            // A read during the write can already hold the message.
+            void mutate<PendingChatMessage[]>(key, (current = []) =>
+              current.some((message) => message.id === accepted.id)
+                ? current.map((message) =>
+                    message.id === accepted.id ? accepted : message
+                  )
+                : [...current, accepted]
+            );
             onMessageSaved?.();
             return true;
           } catch (failure) {
@@ -2017,6 +2021,8 @@ export interface ComposerHistoryEntry extends ComposedMessage {
 interface UseComposerHistoryOptions {
   /** The composer's chat; another chat starts from its newest message. */
   scope: string;
+  /** The same chat's scope before the user loads: recall goes on from it. */
+  scopeBeforeUser?: string;
   /** The chat's sent user messages, oldest first. */
   history: readonly ComposerHistoryEntry[];
   /** What the composer holds now. */
@@ -2039,6 +2045,7 @@ interface UseComposerHistoryOptions {
  */
 export function useComposerHistory({
   scope,
+  scopeBeforeUser,
   history,
   composed,
   setMessage,
@@ -2053,7 +2060,9 @@ export function useComposerHistory({
     newest,
     length: history.length,
   });
-  if (seen.scope !== scope) {
+  if (seen.scope !== scope && seen.scope === scopeBeforeUser) {
+    setSeen({ ...seen, scope });
+  } else if (seen.scope !== scope) {
     setSeen({ scope, newest, length: history.length });
     setIndex(null);
     setDraft(null);

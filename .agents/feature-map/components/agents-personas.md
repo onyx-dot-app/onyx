@@ -159,8 +159,8 @@ agents. The edit mode (`get_editable=True`) admits owners, owner-group members,
 EDITOR shares, org-wide EDITOR publishing, and scoped managers inside their
 groups. The read mode admits a share at any level and public agents, but only
 when the agent is listed; owners always see their own. `get_persona_by_id` has
-its own rules and always admits built-in agents. `get_personas` and
-`get_personas_by_ids` apply no access filter.
+its own rules and always admits built-in agents. `get_personas_by_ids` applies
+no access filter.
 
 **Sharing changes reach the index.** A user file attached to an agent carries
 the agent's audience in its index ACL. Each write that changes the audience

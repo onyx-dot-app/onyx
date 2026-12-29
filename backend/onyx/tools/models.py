@@ -824,15 +824,6 @@ class BaseCiteableToolResult(BaseModel):
     type: str
 
 
-class LlmInternalSearchResult(BaseCiteableToolResult):
-    """Result from an internal search query"""
-
-    type: Literal["internal_search"] = "internal_search"
-    title: str
-    excerpt: str
-    metadata: dict[str, Any]
-
-
 class LlmWebSearchResult(BaseCiteableToolResult):
     """Result from a web search query"""
 

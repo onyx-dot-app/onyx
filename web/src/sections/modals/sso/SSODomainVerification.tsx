@@ -5,8 +5,14 @@ import { IconLoader } from "@opal/loaders";
 import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import useSWR from "swr";
-import { Button, Card, CopyButton, Badge, Text } from "@opal/components";
-import { Hoverable } from "@opal/core";
+import {
+  Button,
+  Card,
+  CopyButton,
+  Badge,
+  Text,
+  Hoverable,
+} from "@opal/components";
 import { InputVertical, Section, toast } from "@opal/layouts";
 
 import {
@@ -170,7 +176,6 @@ export default function SSODomainVerification({
     setBusyDomain(domain);
     try {
       await verifyDomainViaDns(domain);
-      toast.success(t("domainVerification.verifiedToast.message", { domain }));
       // The backend persisted it, so apply the result locally before asking for
       // a refresh. A failed refresh then cannot report success as a failure or
       // leave the row sitting on its old pending state.
@@ -203,7 +208,7 @@ export default function SSODomainVerification({
   return (
     <InputVertical
       title={t("domainVerification.title")}
-      description={t("domainVerification.description")}
+      subDescription={t("domainVerification.description")}
       withLabel
     >
       <Section flexDirection="column" alignItems="stretch" height="fit" gap={3}>

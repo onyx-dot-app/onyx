@@ -121,6 +121,11 @@
   logout removes all of them. Incognito keeps its composer text and files
   in memory. Persisted drafts are scoped to the signed-in account and tenant.
   Drafts from older tabs without an account or privacy mode are not restored.
+  Input from before the user loads stays when the user loads, and so does a send
+  of text that waits for the tool options. A waiting send of only files ends
+  when the user loads or when a link fills the text; its files stay.
+  If the link's skills and the tool options become ready in one commit, that
+  send goes, with the files and without the link's text.
 - **The composer styles Markdown as the user types**
   (`lib/richInputMarks.ts`, called from `hooks/useContentEditable.ts`): bold,
   italic, underline (`__`), strikethrough, code, links, headings, quotes
@@ -532,7 +537,8 @@
   ends access, and every stop (the activity menu, the popup, the debugging bar)
   turns it off. Every turn, queued ones too, reads it. A chat without one yet
   takes a grant it has or the default browser from Chat Preferences
-  (`default_browser`) on its first turn. A new chat's flip waits in
+  (`default_browser`) on its first turn. An automation run's chat never uses
+  Chrome: the row is hidden there and `PUT /browser/chrome` refuses it. A new chat's flip waits in
   `useNewChatChrome`; `onSubmit` PUTs it once it creates the chat, and sends
   it as `browser` only if that PUT fails. Without a connected Chrome
   (`GET /chat/browser/chrome/installations`, which works before the chat
@@ -1517,7 +1523,8 @@ the store when it runs. Incognito chats and anonymous users get a disabled
 queue. One pending-message request runs at a time, and its cache writes use
 the key of the chat that made it. Each request revalidates session status when
 it ends, so polling starts for input it made startable. Submit appends the
-accepted message, then revalidates, because a turn can take it at once. The list does not poll. A turn reloads it
+accepted message, or replaces it in place when a list read already has it, then
+revalidates, because a turn can take it at once. The list does not poll. A turn reloads it
 once, when the status shows a new `latest_response_id` for the same chat: the
 server takes a queued input in the transaction that starts its response.
 Input that joins a running response arrives as a `user_message` packet;
@@ -1930,12 +1937,7 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     `ChatSendRejectedError`, or the usage-limit packet). It rejects only for a
     5xx, 408 or network failure before the ID line; after that only a
     `recovery` settlement can return to `input`.
-14. `group-packets-false-lead` **False lead:
-    `app/app/services/packetUtils.ts:groupPacketsByTurnIndex` has no
-    production caller.** Grouping happens in `processPackets`
-    ([[#packet-list-append-only]]).
-
-15. `scroll-follow-intent` **The user's input sets the scroll mode; layout keeps it.**
+14. `scroll-follow-intent` **The user's input sets the scroll mode; layout keeps it.**
     `lib/chatScroll/components/ChatScrollContainer.tsx` attaches one
     `lib/chatScroll/scrollController.ts` per session. The controller owns
     three modes. In `following`, it keeps the view at the end as content

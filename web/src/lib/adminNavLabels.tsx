@@ -4,6 +4,8 @@ import { useCallback, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { ADMIN_ROUTES, type AdminRouteEntry } from "@/lib/admin-routes";
 import { useSettings } from "@/lib/settings/hooks";
+import { SvgPlus, SvgRefreshCw, SvgUserPlus } from "@opal/icons";
+import type { IconFunctionComponent } from "@opal/types";
 import {
   getAdminHiddenRouteId,
   getAdminNavId,
@@ -92,6 +94,13 @@ export function useAdminRouteTitle(): (route: AdminRouteEntry) => string {
  * when the page comes. A page not listed has no description, a divider and
  * the default width.
  */
+export interface AdminRouteFrameAction {
+  label: string;
+  icon?: IconFunctionComponent;
+  /** @default the primary button */
+  prominence?: "secondary";
+}
+
 export interface AdminRouteFrame {
   /** The page's own title, where it is not the sidebar's label. */
   title?: string;
@@ -99,6 +108,13 @@ export interface AdminRouteFrame {
   divider: boolean;
   width?: "sm" | "lg" | "xl";
   headerWidth?: "sm";
+  /** The buttons at the end of the header, as plain buttons of the page. */
+  actions?: AdminRouteFrameAction[];
+  /**
+   * The header has the grid search field under its title, for a list of
+   * this plural noun ("providers").
+   */
+  searchItem?: string;
 }
 
 export function useAdminRouteFrame(): (
@@ -114,6 +130,7 @@ export function useAdminRouteFrame(): (
           return {
             description: t("languageModels.pages.aiProviders.description"),
             divider: false,
+            searchItem: t("languageModels.search.item"),
           };
         case ADMIN_ROUTES.LLM_MODELS.path:
           return {
@@ -141,6 +158,9 @@ export function useAdminRouteFrame(): (
           return {
             description: t("agents.header.description"),
             divider: false,
+            actions: [
+              { label: t("agents.newAgentButton.label"), icon: SvgPlus },
+            ],
           };
         case ADMIN_ROUTES.CONNECTORS.path:
           return { divider: false, width: "lg" };
@@ -180,7 +200,14 @@ export function useAdminRouteFrame(): (
             divider: false,
           };
         case ADMIN_ROUTES.USERS.path:
-          return { title: t("users.page.title"), divider: false, width: "lg" };
+          return {
+            title: t("users.page.title"),
+            divider: false,
+            width: "lg",
+            actions: [
+              { label: t("users.page.inviteButton.label"), icon: SvgUserPlus },
+            ],
+          };
         case ADMIN_ROUTES.SCIM.path:
           return { description: t("scim.header.description"), divider: true };
         case ADMIN_ROUTES.API_KEYS.path:
@@ -193,7 +220,14 @@ export function useAdminRouteFrame(): (
         case ADMIN_ROUTES.SSO_PROVIDERS.path:
           return {
             description: t("ssoProviders.page.description"),
-            divider: true,
+            divider: false,
+            actions: [
+              {
+                label: t("ssoProviders.addProvider.button.label"),
+                icon: SvgPlus,
+              },
+            ],
+            searchItem: t("ssoProviders.search.item"),
           };
         case ADMIN_ROUTES.HOOKS.path:
           return {
@@ -208,6 +242,18 @@ export function useAdminRouteFrame(): (
           };
         case ADMIN_ROUTES.TRACING.path:
           return { description: t("tracing.page.description"), divider: true };
+        case ADMIN_ROUTES.SERVICE_STATUS.path:
+          return {
+            description: t("serviceStatus.page.description"),
+            divider: true,
+            actions: [
+              {
+                label: t("serviceStatus.page.refresh"),
+                icon: SvgRefreshCw,
+                prominence: "secondary",
+              },
+            ],
+          };
         default:
           return { divider: true };
       }

@@ -195,7 +195,7 @@ class TestRecordUserUsage:
             mock_session,
             user_id=user_id,
             usage=LLMUsageRecord(
-                model="claude-3",
+                model="claude-opus-4-8",
                 flow="CHAT",
                 provider="anthropic",
                 model_configuration_id=None,

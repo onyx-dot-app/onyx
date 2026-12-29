@@ -587,7 +587,7 @@ describe("usePacedTurnGroups", () => {
     test("clears timer on unmount", () => {
       const step1 = createStep(0, 0);
 
-      const { result, rerender, unmount } = renderHook(
+      const { rerender, unmount } = renderHook(
         ({ turnGroups }) => usePacedTurnGroups(turnGroups, [], false, 1, false),
         { initialProps: { turnGroups: [createTurnGroup([step1])] } }
       );
@@ -597,14 +597,11 @@ describe("usePacedTurnGroups", () => {
         turnGroups: [createTurnGroup([step1]), createTurnGroup([step2])],
       });
 
-      // Unmount before timer fires
+      expect(jest.getTimerCount()).toBe(1);
+
       unmount();
 
-      act(() => {
-        jest.advanceTimersByTime(200);
-      });
-
-      // No assertion needed - just verifying no errors on timer fire after unmount
+      expect(jest.getTimerCount()).toBe(0);
     });
 
     test("clears timer on nodeId change", () => {

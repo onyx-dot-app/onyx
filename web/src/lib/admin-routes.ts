@@ -375,7 +375,7 @@ export const ADMIN_ROUTES = {
     visibleWhen: null,
   },
   SECURITY_HARDENING: {
-    path: "/admin/security",
+    path: "/admin/security-and-hardening",
     icon: SvgShield,
     title: "Security & Hardening",
     sidebarLabel: "Security & Hardening",
@@ -519,14 +519,6 @@ export const ADMIN_ROUTES = {
     visibleWhen: null,
   },
 } as const satisfies Record<string, AdminRouteEntry>;
-
-/**
- * Helper that converts a route entry into the `{ name, icon, link }`
- * shape expected by the sidebar.
- */
-export function sidebarItem(route: AdminRouteEntry) {
-  return { name: route.sidebarLabel, icon: route.icon, link: route.path };
-}
 
 /**
  * Connector/indexing admin route prefixes that need a vector DB. In Lite mode

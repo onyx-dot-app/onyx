@@ -899,27 +899,6 @@ def drain(
     )
 
 
-def parallel_yield_from_funcs(
-    funcs: list[Callable[..., R]],
-    max_workers: int = 10,
-) -> Iterator[R]:
-    """
-    Runs the list of functions with thread-level parallelism, yielding
-    results as available. The asynchronous nature of this yielding means
-    that stopping the returned iterator early DOES NOT GUARANTEE THAT NO
-    FURTHER ITEMS WERE PRODUCED by the input funcs. Only use this function
-    if you are consuming all elements from the functions OR it is acceptable
-    for some extra function code to run and not have the result(s) yielded.
-    """
-
-    def func_wrapper(func: Callable[[], R]) -> Iterator[R]:
-        yield func()
-
-    yield from parallel_yield(
-        [func_wrapper(func) for func in funcs], max_workers=max_workers
-    )
-
-
 class PushbackObserver:
     """Counts the pushback a service's retry wrappers saw, rate limits and
     server errors alike, for an ``AdaptiveConcurrency`` that paces the work.

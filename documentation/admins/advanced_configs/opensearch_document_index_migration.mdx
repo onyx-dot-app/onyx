@@ -8,7 +8,7 @@ icon: "arrow-right-arrow-left"
 
 Onyx v5 uses OpenSearch as its only document index. Vespa is no longer part of Onyx. The migration does not apply to Onyx Cloud, where it finished in April 2026.
 
-## Upgrade Path
+## Upgrade path
 
 The migration from Vespa ran automatically in Onyx v3. Vespa was removed in v4.
 
@@ -22,13 +22,13 @@ The migration from Vespa ran automatically in Onyx v3. Vespa was removed in v4.
   If you upgrade from a version earlier than v3 directly to v4 or v5, Onyx cannot read the documents in Vespa. You must re-index every connector to search your documents again.
 </Warning>
 
-## Confirm the Migration on v3
+## Confirm the migration on v3
 
 On v3, Onyx migrated existing documents from Vespa to OpenSearch in the background. The task saved its progress, so Onyx did not need to run continuously for it to finish.
 
 In the v3 Admin Panel, open **Document Index Migration** to check the status. When the migration shows complete, switch retrieval to OpenSearch on the same page and confirm that search works. Then upgrade to v5.
 
-## Missing Documents After the Migration
+## Missing documents after the migration
 
 The migration was best-effort. A small number of documents could not be migrated, in particular documents indexed by old versions of Onyx with weaker content rules.
 

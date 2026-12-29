@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import zipfile
-from collections.abc import Callable, Generator, Iterable
+from collections.abc import Callable, Generator, Iterable, Iterator
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -15,7 +15,11 @@ from sqlalchemy import delete, text
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import FileOrigin
-from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
+from onyx.db.engine.sql_engine import (
+    SqlEngine,
+    get_session_with_current_tenant,
+    get_session_with_tenant,
+)
 from onyx.db.enums import (
     AccountType,
     ModelRole,
@@ -33,12 +37,14 @@ from onyx.db.models import (
     User,
     UserGroup,
 )
+from onyx.db.users import delete_user_from_db__no_commit
 from onyx.file_store.file_store import get_default_file_store
 from onyx.llm.constants import LlmProviderNames
 from onyx.server.manage.llm.models import (
     LLMProviderUpsertRequest,
     ModelConfigurationUpsertRequest,
 )
+from onyx.skills.ingest import delete_bundle_blob
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 from tests.common.craft.skill_table_isolation import (
@@ -245,3 +251,28 @@ def seeded_skill(
         return skill
 
     return _make
+
+
+@pytest.fixture
+def bundle_ids() -> Iterator[list[str]]:
+    ids: list[str] = []
+    yield ids
+    file_store = get_default_file_store()
+    for bundle_file_id in ids:
+        delete_bundle_blob(file_store, bundle_file_id)
+
+
+@pytest.fixture(scope="module")
+def created_user_ids() -> Iterator[list[UUID]]:
+    """Users the module made. They go after the last test, once the skill
+    table restore has removed the plugins that their marketplaces hold."""
+    ids: list[UUID] = []
+    yield ids
+    with get_session_with_tenant(
+        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+    ) as session:
+        for user_id in ids:
+            user = session.get(User, user_id)
+            if user is not None:
+                delete_user_from_db__no_commit(user, session)
+        session.commit()

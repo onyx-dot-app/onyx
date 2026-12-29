@@ -1,5 +1,4 @@
 import {
-  fireEvent,
   render,
   screen,
   setupUser,
@@ -527,9 +526,8 @@ describe("admin SkillsPage", () => {
     );
     await user.click(screen.getByRole("button", { name: "More actions" }));
     await user.click(screen.getByRole("menuitem", { name: "Edit sharing" }));
-    await user.click(screen.getByRole("button", { name: "Who can access" }));
-    fireEvent.click(
-      screen.getByRole("option", { name: "Everyone in the organization" })
+    await user.click(
+      screen.getByRole("radio", { name: "Everyone in the organization" })
     );
     await user.click(screen.getByRole("button", { name: "Close" }));
     await user.click(

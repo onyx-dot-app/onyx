@@ -30,6 +30,11 @@ jest.mock("@/lib/permissions/hooks", () => ({
   usePermissionAuthority: () => ({ isGlobalHolder: true }),
 }));
 
+const mockHandOffSignIn = jest.fn((_url: string) => false);
+jest.mock("@/lib/oauth/launch", () => ({
+  handOffSignIn: (url: string) => mockHandOffSignIn(url),
+}));
+
 const AUTH_URL = "https://accounts.google.com/o/oauth2/auth?client_id=c";
 const APP_JSON = JSON.stringify({
   web: { client_id: "c", client_secret: "s" },
@@ -38,6 +43,7 @@ const APP_JSON = JSON.stringify({
 afterEach(() => {
   jest.restoreAllMocks();
   mockLoad.mockClear();
+  mockHandOffSignIn.mockClear();
   Cookies.remove("connector_return_to_google-drive", { path: "/" });
 });
 
@@ -65,8 +71,21 @@ async function signIn(
   });
   await waitFor(() => expect(authButton).toBeEnabled());
   await user.click(authButton);
-  await waitFor(() => expect(mockLoad).toHaveBeenCalledWith(AUTH_URL));
+  await waitFor(() => expect(mockHandOffSignIn).toHaveBeenCalledWith(AUTH_URL));
 }
+
+test("can start again when the desktop app opened the browser", async () => {
+  mockHandOffSignIn.mockReturnValueOnce(true);
+
+  await signIn();
+
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Authenticate with Google Drive" })
+    ).toBeEnabled()
+  );
+  expect(mockLoad).not.toHaveBeenCalled();
+});
 
 test("keeps the page to go back to across the Google sign-in", async () => {
   mockParams = new URLSearchParams({ return_to: "/app" });

@@ -18,7 +18,7 @@ files that broke a rule when it landed. Remove a file once it is clean. Never ad
 - A prop rendered as visible text (`title`, `description`, `label`) has the type
   `string | RichStr` and renders through `Text`. Callers opt in to markdown with `markdown()`.
 - A prop typed `SizeVariants` (or a subset) defaults to `"md"`.
-- App code does not use `@opal/core` primitives (`Interactive`, `Disabled`). Hover-reveal uses
+- App code does not use `@opal/core` primitives (`Surface`, `Container`, `Border`, `Disabled`). Hover-reveal uses
   `Hoverable`. A hand-written one adds `no-hover:opacity-100` for touch devices.
 - Use a component's `padding` prop before you wrap it in a `<div>`. If it has none, add one.
   For different sides, `Section` takes `padding` in CSS order: `padding={[y, x]}` or
@@ -32,7 +32,9 @@ files that broke a rule when it landed. Remove a file once it is clean. Never ad
   that does what a click on the card does sets `tabIndex={-1}`, so the card is the tab stop. A
   button that does something else does not set `tabIndex`.
 - Call `window.open("about:blank")` in the event handler, then set its `location` after the
-  `await`. Popup blockers and the desktop app block a `window.open` after an `await`.
+  `await`. Popup blockers and the desktop app block a `window.open` after an `await`. For a provider
+  sign-in, use `launchOAuth` or `handOffSignIn` (`web/src/lib/oauth/launch.ts`), so the desktop
+  app opens it in the system browser.
 - Fetch with `useSWR` in the component that needs the data, with a loader while pending.
 - Type a backend request or response with the generated types in `@onyx-ai/shared/api`
   (`web/lib/shared/README.md`). Do not write a type for a backend model by hand.

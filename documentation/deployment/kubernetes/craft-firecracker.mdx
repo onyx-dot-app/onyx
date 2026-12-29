@@ -84,7 +84,11 @@ sandbox}`. Kubelet does not count microVM memory, so the scheduler must keep oth
 | **Pod sandbox** | `onyx.app/workload=sandbox` | `workload=sandbox:NoSchedule` | Sandbox pods |
 
 <Note>
-  {/* depends: #17840 (scale-down guard, chart 0.9.48) */} The cluster autoscaler does not see microVMs: they are not pods. The host agent blocks scale-down while microVMs run. It sets `cluster-autoscaler.kubernetes.io/scale-down-disabled=true` on its node, and removes it when the node has had no microVMs for 10 minutes (`craft.hostAgent.scaleDownGuard.grace`). This works with the GKE, AKS, and EKS cluster autoscalers. Karpenter does not read this annotation: with Karpenter, use a fixed-size Firecracker pool. The host agent needs `patch` on nodes for this. The chart also adds a `ValidatingAdmissionPolicy`. It lets the host agent change only its scale-down annotations, and only on its own node when the service account token names that node. Kubernetes 1.30 and later serve this API. The chart adds the policy only when the cluster serves it. If you render the chart with `helm template`, add `--api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy`. See [Cluster autoscaler](/deployment/kubernetes/craft-firecracker-operations#cluster-autoscaler). {/* depends:
+  {/* depends: #17840 (scale-down guard, chart 0.9.48) */} The cluster autoscaler does not see microVMs: they are not pods. The host agent blocks scale-down while microVMs run. It sets `cluster-autoscaler.kubernetes.io/scale-down-disabled=true` on its node, and removes it when the node has had no microVMs for 10 minutes (`craft.hostAgent.scaleDownGuard.grace`). This works with the GKE, AKS, and EKS cluster autoscalers. Karpenter does not read this annotation: with Karpenter, use a fixed-size Firecracker pool.
+
+  The host agent needs `patch` on nodes for this. The chart also adds a `ValidatingAdmissionPolicy`. It lets the host agent change only its scale-down annotations, and only on its own node when the service account token names that node. Kubernetes 1.30 and later serve this API. The chart adds the policy only when the cluster serves it. If you render the chart with `helm template`, add `--api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy`. See [Cluster autoscaler](/deployment/kubernetes/craft-firecracker-operations#cluster-autoscaler).
+
+  {/* depends:
   chart 0.14.0 (craft.hostAgent.nodeDemand) */} For the same reason, the autoscaler does not add a KVM node for microVMs. To add KVM nodes for microVM demand, set `craft.hostAgent.nodeDemand.enabled=true`. The maximum size of the node group is then the limit. See [Add KVM nodes for microVM demand](/deployment/kubernetes/craft-firecracker-operations#add-kvm-nodes-for-microvm-demand).
 </Note>
 
@@ -490,7 +494,11 @@ Session files that the host agent saved stay in the file store, and they restore
   </Accordion>
 
   <Accordion title="microVM egress fails">
-    A host agent log line `relay dial` with `upstream TLS handshake` means that the host agent does not trust the sandbox proxy certificate. The error names the cause: an unknown CA, or a server name that is not in the certificate. A host agent log line `relay upstream refused the TLS connection` means that the sandbox proxy does not accept the relay certificate. The sandbox proxy then logs `relay_tls_rejected`: `reason=handshake` for an unknown CA or an expired certificate, and `reason=san` for a SAN that is not in `craft.hostAgent.relayTls.clientAllowedSans`. Read the sandbox proxy log for `identity_signed_rejected`. The `reason` field explains the rejection: `unknown_signing_key` means that the node is not registered, and `not_placed` means that the API server has no placement record for the sandbox. Also see [CraftFcRelayErrors](/deployment/kubernetes/craft-firecracker-operations#craftfcrelayerrors).
+    A host agent log line `relay dial` with `upstream TLS handshake` means that the host agent does not trust the sandbox proxy certificate. The error names the cause: an unknown CA, or a server name that is not in the certificate.
+
+    A host agent log line `relay upstream refused the TLS connection` means that the sandbox proxy does not accept the relay certificate. The sandbox proxy then logs `relay_tls_rejected`: `reason=handshake` for an unknown CA or an expired certificate, and `reason=san` for a SAN that is not in `craft.hostAgent.relayTls.clientAllowedSans`.
+
+    Read the sandbox proxy log for `identity_signed_rejected`. The `reason` field explains the rejection: `unknown_signing_key` means that the node is not registered, and `not_placed` means that the API server has no placement record for the sandbox. Also see [CraftFcRelayErrors](/deployment/kubernetes/craft-firecracker-operations#craftfcrelayerrors).
   </Accordion>
 
   <Accordion title="Sessions fail with CAPACITY errors">

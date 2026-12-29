@@ -406,7 +406,7 @@ export default function LanguageModelsPage() {
                         settings.reasoning_override_enabled ??
                         true
                       }
-                      disabled={
+                      loading={
                         pendingChatControls.reasoning_override_enabled !==
                         undefined
                       }
@@ -429,7 +429,7 @@ export default function LanguageModelsPage() {
                         settings.temperature_override_enabled ??
                         true
                       }
-                      disabled={
+                      loading={
                         pendingChatControls.temperature_override_enabled !==
                         undefined
                       }
@@ -453,7 +453,7 @@ export default function LanguageModelsPage() {
                           settings.hide_provider_grouping ??
                           false
                         }
-                        disabled={pendingHideGrouping !== null}
+                        loading={pendingHideGrouping !== null}
                         onCheckedChange={(checked) => {
                           void handleHideProviderGroupingChange(checked);
                         }}

@@ -250,10 +250,11 @@ the saved answers), the leaf first
 ([[mcp-and-custom-tools#chat-approval-durable-wait]]). A code mode program's
 call waits in a saved `NestedInputWait`
 ([[mcp-and-custom-tools#program-call-waits-in-cell]]). No product code calls
-`Run.suspend`. Only a user Stop calls `Run.submit`:
-`ChatRunStore.reject_waiting_inputs` gives each live run that the Stop
-cancels its saved rejections and question cancellations, then cancels it,
-under the run's execution lock. `chat/run_store.py:ChatRunStore.restore_agent`
+`Run.suspend`. On a user Stop,
+`ChatRunStore.reject_waiting_inputs` cancels each live run with its saved
+rejections and question cancellations (`Run.cancel(answers=...)`). The run
+records them and marks itself cancelled under its execution lock, and runs
+the cancellation callbacks after it releases the lock. `chat/run_store.py:ChatRunStore.restore_agent`
 loads a saved child for a new run, and `chat/restoration.py:restore_subagent`
 rebuilds it with the current request's tools and settings. It rebuilds chat
 children only, and raises `ValueError` for a research agent of a saved deep
@@ -412,7 +413,7 @@ calls (`state.resume`, `CodeCells.resume`). Expect only `chat/execution.py`
   `backend/onyx/agents/README.md`. For a run against a fake model and fake tools,
   copy `backend/tests/unit/onyx/agents/fakes.py`. For real LiteLLM requests to a
   mock HTTP provider, copy
-  `backend/tests/external_dependency_unit/llm/test_agent_runtime_http.py`.
+  `backend/tests/unit/onyx/llm/test_agent_runtime_http.py`.
 - `measure-runtime-cost` **Measure the runtime's cost under load.** Run
   `backend/scripts/benchmark_agent_runtime.py` before and after a change to the
   runtime, chat hooks or event delivery. It runs concurrent long chats on the
@@ -457,10 +458,11 @@ calls (`state.resume`, `CodeCells.resume`). Expect only `chat/execution.py`
 - Unit: `backend/tests/unit/onyx/agents/` covers lifecycle, child coordination,
   compaction, checkpoints, restoration and execution records with fake models
   and tools. `backend/tests/unit/onyx/chat/` covers the chat agent and adapters.
+  `backend/tests/unit/onyx/llm/test_agent_runtime_http.py` runs the runtime
+  through real LiteLLM requests to a mock HTTP provider.
 - External dependency: `backend/tests/external_dependency_unit/chat/test_run_store.py`
   covers ownership, handoff and resume against the real cache and database.
   `backend/tests/external_dependency_unit/db/` covers response storage and
-  checkpoint rows. `backend/tests/external_dependency_unit/llm/` runs the runtime
-  through real LiteLLM requests to a mock HTTP provider, and
+  checkpoint rows.
   `backend/tests/external_dependency_unit/llm/test_agent_compaction.py` calls a
   real provider.

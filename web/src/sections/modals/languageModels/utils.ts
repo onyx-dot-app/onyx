@@ -12,6 +12,7 @@ import {
   minReasoningStop,
 } from "@/sections/model-selector/setting-controls";
 import * as Yup from "yup";
+import type { ModelConfigurationUpsertRequest } from "@onyx-ai/shared/api";
 import type { ImageGenerationProviderModel } from "@/lib/imageGeneration/types";
 import type { useTranslations } from "next-intl";
 import { holdsAllModels } from "@/lib/languageModels/utils";
@@ -113,6 +114,34 @@ function buildModelConfigurations(
         : m
     )
   );
+}
+
+/**
+ * A model as a save sends it: only the fields the save request takes. The
+ * form holds each model as the API returned it, and the API reads some of
+ * the fields it returns as instructions when a save sends them back. A rename
+ * was lost that way.
+ */
+export function modelConfigurationRequest(
+  model: ModelConfiguration
+): ModelConfigurationUpsertRequest {
+  return {
+    name: model.name,
+    base_model: model.base_model,
+    is_enabled: model.is_enabled,
+    display_name: model.display_name,
+    max_input_tokens: model.max_input_tokens,
+    supports_chat: model.supports_chat,
+    supports_decisions: model.supports_decisions,
+    supports_stt: model.supports_stt,
+    supports_tts: model.supports_tts,
+    supports_image_input: model.supports_image_input,
+    supports_reasoning: model.supports_reasoning,
+    is_router: model.is_router ?? false,
+    reasoning_effort_max: model.reasoning_effort_max,
+    reasoning_effort_default: model.reasoning_effort_default,
+    temperature_default: model.temperature_default,
+  };
 }
 
 /** Shared initial values for all LLM provider forms (both onboarding and

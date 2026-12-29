@@ -2,8 +2,8 @@
  * Jest configuration with separate projects for different test environments.
  *
  * We use two separate projects:
- * 1. "unit" - Node environment for pure unit tests (no DOM needed)
- * 2. "integration" - jsdom environment for React integration tests
+ * 1. "unit" - *.test.ts, Node environment for pure unit tests (no DOM needed)
+ * 2. "integration" - *.test.tsx, jsdom environment for React integration tests
  *
  * This allows us to run tests with the correct environment automatically
  * without needing @jest-environment comments in every test file.
@@ -172,46 +172,18 @@ process.env.TZ = "America/Los_Angeles";
 
 module.exports = {
   maxWorkers: "50%",
-  // The per-file table is in the uploaded HTML report; the console gets totals.
-  coverageReporters: ["clover", "json", "lcov", "text-summary"],
   projects: [
     {
       displayName: "unit",
       ...sharedConfig,
       testEnvironment: "node",
-      testMatch: [
-        // Pure unit tests that don't need DOM
-        "**/src/lib/**/*.test.ts",
-        "**/src/app/**/*.test.ts",
-        "**/src/hooks/**/*.test.ts",
-        "**/src/i18n/**/*.test.ts",
-        "**/src/refresh-components/**/*.test.ts",
-        "**/src/refresh-pages/**/*.test.ts",
-        "**/src/sections/**/*.test.ts",
-        "**/src/components/**/*.test.ts",
-        "**/src/views/**/*.test.ts",
-        "**/lib/opal/**/*.test.ts",
-        "**/lib/shared/tests/**/*.test.ts",
-        "**/tools/oxlint/**/*.test.ts",
-      ],
+      testMatch: ["**/*.test.ts"],
     },
     {
       displayName: "integration",
       ...sharedConfig,
       testEnvironment: "jsdom",
-      testMatch: [
-        "**/src/app/**/*.test.tsx",
-        "**/src/components/**/*.test.tsx",
-        "**/src/lib/**/*.test.tsx",
-        "**/src/providers/**/*.test.tsx",
-        "**/src/refresh-components/**/*.test.tsx",
-        "**/src/refresh-pages/**/*.test.tsx",
-        "**/src/hooks/**/*.test.tsx",
-        "**/src/sections/**/*.test.tsx",
-        "**/src/views/**/*.test.tsx",
-        "**/lib/opal/**/*.test.tsx",
-        "**/src/i18n/**/*.test.tsx",
-      ],
+      testMatch: ["**/*.test.tsx"],
     },
   ],
 };

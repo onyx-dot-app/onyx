@@ -18,6 +18,7 @@ from onyx.agents.models import (
 )
 from onyx.configs.model_configs import GEN_AI_INPUT_TOKEN_SAFETY_MARGIN
 from onyx.llm.api_surfaces import resolve_api_surface
+from onyx.llm.cost import context_tier_below
 from onyx.llm.interfaces import LLM, GenerationContext
 from onyx.llm.model_capabilities import (
     ReasoningParamStyle,
@@ -48,6 +49,9 @@ logger = setup_logger()
 
 COMPACTION_TRIGGER_RATIO = 0.85
 RECENT_CONTEXT_RATIO = 0.2
+# Provider prompt tokens per counted (cl100k) token that a real tokenizer can
+# give. A ratio outside this range means the count is wrong, not the scale.
+PROVIDER_TOKEN_SCALE_RANGE = (0.5, 2.5)
 SUMMARY_OUTPUT_LIMIT = 2048
 MAX_SUMMARY_BATCHES = 32
 SUMMARY_TIMEOUT_SECONDS = 180
@@ -140,15 +144,28 @@ def cached_request_tokens(
     return total
 
 
-def context_budget(model: LLM) -> ContextBudget:
+def context_budget(
+    model: LLM, *, prompt_tokens: int = 0, token_scale: float = 1.0
+) -> ContextBudget:
+    """The budget for a request of `prompt_tokens` provider tokens, in
+    counted (cl100k) tokens. `token_scale` is the provider's tokens per
+    counted token, which converts the catalog's long-context price tiers.
+
+    Above a tier, the recent tail fits below that tier, so the compacted
+    requests cost the lower rates."""
+    config = model.config
     # max_input_tokens is already an input ceiling, not the total context window.
     limit = max(
-        1, int(model.config.max_input_tokens * (1 - GEN_AI_INPUT_TOKEN_SAFETY_MARGIN))
+        1, int(config.max_input_tokens * (1 - GEN_AI_INPUT_TOKEN_SAFETY_MARGIN))
     )
+    tier = context_tier_below(
+        config.catalog_model, config.model_provider, prompt_tokens
+    )
+    below_tier = limit if tier is None else min(limit, int(tier / token_scale))
     return ContextBudget(
         input_limit=limit,
         trigger=max(1, int(limit * COMPACTION_TRIGGER_RATIO)),
-        recent=max(1, int(limit * RECENT_CONTEXT_RATIO)),
+        recent=max(1, int(below_tier * RECENT_CONTEXT_RATIO)),
         summary=max(1, min(SUMMARY_OUTPUT_LIMIT, limit // 8)),
     )
 
@@ -620,6 +637,7 @@ def compact_history(
     input_start: int | None = None,
     step_request: GenerationRequest | None = None,
     batch_fallback: bool = True,
+    budget: ContextBudget | None = None,
 ) -> CompactionCheckpoint:
     """Summarize history through the selected cutoff.
 
@@ -627,9 +645,10 @@ def compact_history(
     extends its cacheable prefix, so the provider reads the cache. When that
     request does not apply or gives no usable summary, the history is
     summarized in batches, or, without `batch_fallback`, ContextLimitError
-    is raised.
+    is raised. `budget` defaults to the model's `context_budget`.
     """
-    budget = context_budget(model)
+    if budget is None:
+        budget = context_budget(model)
     start, cutoff = compaction_range(
         history, previous, budget, token_counter, input_start=input_start
     )

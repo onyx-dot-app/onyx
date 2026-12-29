@@ -165,7 +165,8 @@ async def test_a_racing_unverified_sign_up_is_verified(
     _lose_the_insert_to(tenant_work, winner)
     tenant_work.user_db.update = AsyncMock(return_value=verified)
 
-    user = await tenant_work.manager.magic_link_login(EMAIL, None)
+    with patch(f"{_MODULE}.user_needs_to_be_verified", return_value=False):
+        user = await tenant_work.manager.magic_link_login(EMAIL, None)
 
     assert user is verified
     tenant_work.user_db.update.assert_awaited_once_with(winner, {"is_verified": True})

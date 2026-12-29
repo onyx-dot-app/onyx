@@ -21,6 +21,8 @@ from ee.onyx.db.user_tenant_mapping import (
     record_oauth_identity,
     rekey_user_mapping_email,
 )
+from onyx.configs.constants import KV_PENDING_USERS_KEY, KV_USER_STORE_KEY
+from tests.unit.fakes import FakeKvStore
 
 _MAPPING_MODULE = "ee.onyx.db.user_tenant_mapping"
 
@@ -439,7 +441,7 @@ def test_accept_invite_moves_every_link_off_a_row_this_identity_owns() -> None:
     )
     with (
         patch(f"{_MAPPING_MODULE}.get_catalog_session") as session_ctx,
-        patch(f"{_MAPPING_MODULE}.get_invited_users", return_value=[]),
+        patch(f"{_MAPPING_MODULE}.remove_user_from_invited_users"),
     ):
         db_session = session_ctx.return_value.__enter__.return_value
         mapping_query = MagicMock()
@@ -506,7 +508,7 @@ def test_accept_invite_leaves_a_former_holders_links_alone() -> None:
     )
     with (
         patch(f"{_MAPPING_MODULE}.get_catalog_session") as session_ctx,
-        patch(f"{_MAPPING_MODULE}.get_invited_users", return_value=[]),
+        patch(f"{_MAPPING_MODULE}.remove_user_from_invited_users"),
     ):
         db_session = session_ctx.return_value.__enter__.return_value
         mapping_query = MagicMock()
@@ -546,7 +548,7 @@ def test_accept_invite_activates_the_row_for_the_accepted_address() -> None:
     )
     with (
         patch(f"{_MAPPING_MODULE}.get_catalog_session") as session_ctx,
-        patch(f"{_MAPPING_MODULE}.get_invited_users", return_value=[]),
+        patch(f"{_MAPPING_MODULE}.remove_user_from_invited_users"),
     ):
         db_session = session_ctx.return_value.__enter__.return_value
         mapping_query = MagicMock()
@@ -572,7 +574,7 @@ def test_accept_invite_links_subjects_that_were_never_linked() -> None:
     )
     with (
         patch(f"{_MAPPING_MODULE}.get_catalog_session") as session_ctx,
-        patch(f"{_MAPPING_MODULE}.get_invited_users", return_value=[]),
+        patch(f"{_MAPPING_MODULE}.remove_user_from_invited_users"),
     ):
         db_session = session_ctx.return_value.__enter__.return_value
         mapping_query = MagicMock()
@@ -602,9 +604,8 @@ def test_approve_invite_does_not_transfer_subjects_by_email() -> None:
     )
     with (
         patch(f"{_MAPPING_MODULE}.get_catalog_session") as session_ctx,
-        patch(f"{_MAPPING_MODULE}.get_pending_users", return_value=[]),
-        patch(f"{_MAPPING_MODULE}.get_invited_users", return_value=[]),
-        patch(f"{_MAPPING_MODULE}.write_invited_users"),
+        patch(f"{_MAPPING_MODULE}.remove_pending_user"),
+        patch(f"{_MAPPING_MODULE}.add_invited_users"),
     ):
         db_session = session_ctx.return_value.__enter__.return_value
         db_session.query.return_value.filter.return_value.with_for_update.return_value.all.return_value = [
@@ -624,25 +625,24 @@ def test_approve_invite_does_not_transfer_subjects_by_email() -> None:
     assert existing_mapping.active is False
 
 
-def test_approve_invite_consumes_a_mixed_case_pending_request() -> None:
+def test_approve_invite_consumes_a_mixed_case_pending_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """The pending list holds the address as the requester typed it. An entry
     left behind stays a standing approval for a later move into any tenant."""
-    with (
-        patch(f"{_MAPPING_MODULE}.get_catalog_session") as session_ctx,
-        patch(
-            f"{_MAPPING_MODULE}.get_pending_users",
-            return_value=["User@Example.com", "other@example.com"],
-        ),
-        patch(f"{_MAPPING_MODULE}.write_pending_users") as write_pending_users,
-        patch(f"{_MAPPING_MODULE}.get_invited_users", return_value=[]),
-        patch(f"{_MAPPING_MODULE}.write_invited_users"),
-    ):
+    store = FakeKvStore()
+    store.data[KV_PENDING_USERS_KEY] = ["User@Example.com", "other@example.com"]
+    monkeypatch.setattr("onyx.auth.invited_users.get_kv_store", lambda: store)
+    with patch(f"{_MAPPING_MODULE}.get_catalog_session") as session_ctx:
         db_session = session_ctx.return_value.__enter__.return_value
         db_session.query.return_value.filter.return_value.with_for_update.return_value.all.return_value = []
 
         approve_user_invite("user@example.com", "tenant_new")
 
-    write_pending_users.assert_called_once_with(["other@example.com"])
+    assert store.data == {
+        KV_PENDING_USERS_KEY: ["other@example.com"],
+        KV_USER_STORE_KEY: ["user@example.com"],
+    }
 
 
 def _run_forget(*, multi_tenant: bool) -> MagicMock:

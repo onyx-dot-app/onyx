@@ -24,15 +24,3 @@ export const fetchEnterpriseSettingsSS = cache(
     }
   }
 );
-
-async function fetchCustomAnalyticsScriptSS(): Promise<string | null> {
-  try {
-    const response = await fetchSS(
-      "/enterprise-settings/custom-analytics-script"
-    );
-    if (!response?.ok) return null;
-    return response.json();
-  } catch {
-    return null;
-  }
-}

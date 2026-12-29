@@ -12,7 +12,6 @@ export class ConnectorEditPage {
   readonly addFilesButton: Locator;
   readonly planModal: Locator;
   readonly applyButton: Locator;
-  readonly replanButton: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -28,10 +27,6 @@ export class ConnectorEditPage {
     this.planModal = page.getByTestId("edit-plan-modal");
     this.applyButton = this.planModal.getByRole("button", {
       name: "Apply",
-      exact: true,
-    });
-    this.replanButton = this.planModal.getByRole("button", {
-      name: "Plan again",
       exact: true,
     });
   }
@@ -75,12 +70,6 @@ export class ConnectorEditPage {
 
   async expectPlanChanges(text: string | RegExp): Promise<void> {
     await expect(this.planModal.getByText(text)).toBeVisible();
-  }
-
-  async expectPlanStep(kind: string): Promise<void> {
-    await expect(
-      this.planModal.getByTestId(`edit-plan-step-${kind}`)
-    ).toBeVisible();
   }
 
   async apply(): Promise<void> {

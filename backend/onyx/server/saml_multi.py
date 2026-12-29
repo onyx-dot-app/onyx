@@ -532,6 +532,8 @@ async def _complete_saml_login(
             "Your account is deactivated. Contact your workspace admin.",
         )
     await apply_default_password_lockdown_on_sso_login(user)
+    # SAML has no oauth_account row, so this row is its only record.
+    await user_manager.record_sso_sign_in(user, provider.id)
     await capture_saml_login_claims(login.email, login.attributes, login.provider_name)
 
     # auth_backend.login() answers a bare 204 meant for a JS caller. This is a

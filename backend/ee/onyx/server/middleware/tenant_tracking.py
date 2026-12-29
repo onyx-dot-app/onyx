@@ -51,10 +51,12 @@ from shared_configs.configs import (
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
 # Unauthenticated, non-tenant-scoped endpoints (LB/Prometheus probes, API docs),
-# so tenant resolution is skipped for them.
+# so tenant resolution is skipped for them. The unsubscribe link's signed token
+# names its workspace, so the browser's session must not matter.
 TENANT_RESOLUTION_SKIP_PATHS = frozenset(
     {
         *SCIM_DISCOVERY_PATHS,
+        "/email/unsubscribe",
         "/health",
         "/health/ready",
         "/metrics",

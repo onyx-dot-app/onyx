@@ -4,8 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import type { ExtraProps } from "react-markdown";
 import { DISPLAY_MATH_TAG } from "@/lib/answerText/rehypePlugins";
 import { useTranslations } from "next-intl";
-import { Button, CopyButton, Modal, useCreateModal } from "@opal/components";
-import { Hoverable } from "@opal/core";
+import {
+  Button,
+  CopyButton,
+  Modal,
+  useCreateModal,
+  Hoverable,
+} from "@opal/components";
 import { useOverflow } from "@opal/hooks";
 import { SvgMaximize2 } from "@opal/icons";
 import { cn, horizontalScrollProps } from "@opal/utils";

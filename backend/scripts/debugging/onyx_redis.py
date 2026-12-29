@@ -11,7 +11,7 @@ from uuid import UUID
 from redis import Redis
 
 from ee.onyx.db.user_tenant_mapping import get_tenant_id_for_email
-from onyx.auth.invited_users import get_invited_users, write_invited_users
+from onyx.auth.invited_users import add_invited_users, get_invited_users
 from onyx.configs.app_configs import (
     REDIS_AUTH_KEY_PREFIX,
     REDIS_DB_NUMBER,
@@ -165,13 +165,12 @@ def onyx_redis(
         if not user_email:
             logger.error("You must specify --user-email with add_invited_user")
             return 1
-        current_invited_users = get_invited_users()
-        if user_email not in current_invited_users:
-            current_invited_users.append(user_email)
+        invited = {email.lower() for email in get_invited_users()}
+        if user_email.lower() not in invited:
             if dry_run:
                 logger.info("(DRY-RUN) Would add %s to invited users", user_email)
             else:
-                write_invited_users(current_invited_users)
+                add_invited_users([user_email])
                 logger.info("Added %s to invited users", user_email)
         else:
             logger.info("%s is already in the invited users list", user_email)

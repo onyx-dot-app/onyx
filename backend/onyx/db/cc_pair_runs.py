@@ -825,6 +825,54 @@ def count_runs_by_pair(
     return counts
 
 
+def count_open_runs_by_pair(
+    db_session: Session,
+    kinds: list[CCPairRunKind],
+    run_filters: list[CCPairRunFilter],
+    cc_pairs: list[ConnectorCredentialPair],
+    shared_group_sync_sources: set[DocumentSource],
+) -> Counter[int]:
+    """Like ``count_runs_by_pair``, also crediting open shared-source
+    ``GROUP_SYNC`` runs to every perm-synced sibling pair of that source."""
+    counts = count_runs_by_pair(db_session, kinds, run_filters)
+    if CCPairRunKind.GROUP_SYNC not in kinds or not shared_group_sync_sources:
+        return counts
+
+    perm_shared_pairs = [
+        cc_pair
+        for cc_pair in cc_pairs
+        if cc_pair.access_type.is_perm_synced()
+        and cc_pair.connector.source in shared_group_sync_sources
+    ]
+    if not perm_shared_pairs:
+        return counts
+
+    own_group_counts: Counter[int] = Counter()
+    source_totals: Counter[DocumentSource] = Counter()
+    for run_filter in run_filters:
+        if not run_filter.cc_pair_ids:
+            continue
+        _, pair_id = _id_and_pair_columns(CCPairRunKind.GROUP_SYNC)
+        stmt = (
+            _runs_of_kind(CCPairRunKind.GROUP_SYNC, run_filter, True)
+            .join(ConnectorCredentialPair, ConnectorCredentialPair.id == pair_id)
+            .join(Connector, Connector.id == ConnectorCredentialPair.connector_id)
+            .where(Connector.source.in_(shared_group_sync_sources))
+            .with_only_columns(pair_id, Connector.source, func.count())
+            .group_by(pair_id, Connector.source)
+        )
+        for recorder_pair_id, source, run_count in db_session.execute(stmt).all():
+            if recorder_pair_id is not None:
+                own_group_counts[recorder_pair_id] += run_count
+                source_totals[source] += run_count
+
+    for cc_pair in perm_shared_pairs:
+        missing = source_totals[cc_pair.connector.source] - own_group_counts[cc_pair.id]
+        if missing > 0:
+            counts[cc_pair.id] += missing
+    return counts
+
+
 def get_superseded_runs(
     db_session: Session,
     run_filter: CCPairRunFilter,

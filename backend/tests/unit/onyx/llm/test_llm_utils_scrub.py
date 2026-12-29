@@ -60,7 +60,7 @@ def _make_config(
 ) -> LLMConfig:
     return LLMConfig(
         model_provider="anthropic",
-        model_name="claude-3-5-sonnet",
+        model_name="claude-sonnet-4-6",
         temperature=0.0,
         api_key=api_key,
         api_base=None,
@@ -232,7 +232,7 @@ def test_run_test_llm_redacts_litellm_authentication_error_payload() -> None:
             f"Authorization: Bearer {_SECRET_KEY}"
         ),
         llm_provider="anthropic",
-        model="claude-3-5-sonnet",
+        model="claude-sonnet-4-6",
     )
     llm = _StubLLM(_make_config(), raise_on_invoke=err)
 

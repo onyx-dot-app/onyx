@@ -254,8 +254,15 @@ serialized by the group membership lock). Verification only adds Admin; it
 does not change other group memberships. If that grant fails after the
 account is verified, login retries it only while no account holds admin
 access, active or not (`onyx/auth/users.py:grant_first_admin_if_missing`). Verification checks the allowed
-email domains again with a strict settings read. A magic link click that
-verifies an account runs the same hook.
+email domains again with a strict settings read.
+
+`POST /auth/verify` (`onyx/server/auth/verify_email_api.py`) needs the account
+password next to the emailed token, so an address owner or a mail scanner that
+opens the link cannot activate an account that somebody else registered. SSO,
+SAML, JWT and magic link logins prove the address without the password. They
+verify an existing account through `UserManager.claim_unverified_account`,
+which first replaces its password and revokes its sessions when verification
+is required.
 
 **OAuth provider.** The routes mount only when `WEB_DOMAIN` is HTTPS, or HTTP on
 a loopback host (`oauth_provider/config.py:OAUTH_PROVIDER_SETTINGS`). The
@@ -390,9 +397,13 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    (`onyx/auth/users.py:UserManager._hold_sso_provider`). A delete then waits for
    in-flight logins and removes their links too, and a login whose provider is
    gone fails before it writes. A new link write path that skips the lock lets
-   links survive a delete. The admin API refuses to disable or delete the last
-   enabled provider while password login is off
-   (`server/manage/sso/api.py:_reject_removing_last_sign_in`). Creating the
+   links survive a delete. The admin API refuses to disable the last enabled
+   provider while password login is off
+   (`server/manage/sso/api.py:_reject_disabling_last_sign_in`), refuses a
+   disable that leaves no admin who can sign in
+   (`server/manage/sso/api.py:_reject_stranding_every_admin`), and refuses to
+   delete a provider that is enabled
+   (`server/manage/sso/api.py:delete_sso_provider_endpoint`). Creating the
    first provider arms a KV flag. The first admin sign-in through any provider
    then turns password login off, unless an admin set it first
    (`server/security/store.py:apply_default_password_lockdown`). Every
@@ -401,7 +412,32 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    path that skips it never applies the default. Env-credential Google login
    (`OAUTH_ENABLED`, `/auth/oauth`) has no provider and does not call it. A
    failed first create disarms the flag
-   (`server/manage/sso/api.py:create_sso_provider_endpoint`).
+   (`server/manage/sso/api.py:create_sso_provider_endpoint`). An admin save
+   that turns password login off needs an enabled provider, and the admin who
+   saves must have a link to one (`server/security/store.py:apply_patch`).
+   A provider turn-off must not lock out the admin who makes it
+   (`server/manage/sso/api.py:_reject_stranding_yourself`). These rules read
+   `user_sign_in_method` (`onyx/db/sign_in_methods.py`), which has one row
+   for each way that a user signed in: a PASSWORD that the user knows, each
+   SSO provider (a foreign key to `sso_provider`; also SAML, which writes no
+   `oauth_account` row; an `oauth_account` row points at its SSO row and
+   goes with it), an
+   EMAIL_LINK and a JWT. Each sign-in path writes its row. A password counts
+   as a way in when password login is on and the user has a PASSWORD row: a
+   provider link does not take a password away, and an account that a
+   provider, a JWT or SAML created has a random one and no row. An admin
+   lists a user's methods and removes a password or a provider, but not the
+   last way in (`server/features/sign_in_methods/api.py`). An emailed link
+   and a JWT are workspace settings: listed, not removable, and not a way in
+   for these rules. The workspace
+   email domain list governs sign-up and password sign-in
+   (`onyx/auth/users.py:email_passes_workspace_domains`), not a sign-in
+   through an SSO provider, which uses the provider's own list. A save cannot
+   put a list in force that leaves out an acting admin who signs in with a
+   password
+   (`backend/onyx/server/security/store.py:_assert_email_domains_keep_acting_admin`). The page first
+   shows the users who have only a password
+   (`backend/onyx/server/security/api.py:get_password_login_handoff_endpoint`).
 9. `sso-claim-windows-default-off` **Relinking and renamed-account claims stay
    closed unless an admin opens them.** A web-login user who already has a
    link, or who was renamed, cannot be claimed by an SSO login. The security

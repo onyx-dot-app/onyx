@@ -193,7 +193,7 @@ def test_the_model_reads_the_tools_in_rank_order(
 
         @cleanup.callback
         def _delete_persona() -> None:
-            assert PersonaManager.delete(persona, user_performing_action=admin_user)
+            PersonaManager.delete(persona, user_performing_action=admin_user)
 
         link_persona(persona.id, integration_id, ActionSettings())
         skill = SkillManager.create_custom(admin_user)

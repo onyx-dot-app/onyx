@@ -1292,7 +1292,20 @@ class BrowserSwitchArguments(BrowserArguments):
     )
 
 
-class BrowserOpenArguments(BrowserArguments):
+class BrowserObservationArguments(BrowserArguments):
+    observe: bool | None = Field(
+        default=None,
+        description="Return the new accessibility snapshot in text. This replaces the tab's refs.",
+    )
+    wait_for_text: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=_BROWSER_MAX_TEXT_CHARS,
+        description="Wait for this case-sensitive page text before taking the snapshot. Implies observe.",
+    )
+
+
+class BrowserOpenArguments(BrowserObservationArguments):
     url: str | None = Field(
         default=None,
         max_length=_BROWSER_MAX_URL_CHARS,
@@ -1305,7 +1318,7 @@ class BrowserOpenArguments(BrowserArguments):
     )
 
 
-class BrowserNavigateArguments(BrowserTimeoutArguments):
+class BrowserNavigateArguments(BrowserObservationArguments, BrowserTimeoutArguments):
     url: str | None = Field(
         default=None, max_length=_BROWSER_MAX_URL_CHARS, description=URL_ARGUMENT
     )
@@ -1329,7 +1342,7 @@ class BrowserSnapshotArguments(BrowserTabArguments):
     )
 
 
-class BrowserActArguments(BrowserTimeoutArguments):
+class BrowserActArguments(BrowserObservationArguments, BrowserTimeoutArguments):
     action: BrowserAction
     ref: str | None = Field(
         default=None,
@@ -1419,6 +1432,6 @@ class BrowserEvaluateArguments(BrowserTimeoutArguments):
     )
 
 
-class BrowserDialogArguments(BrowserTabArguments):
+class BrowserDialogArguments(BrowserObservationArguments, BrowserTabArguments):
     accept: bool
     prompt_text: str | None = Field(default=None, max_length=_BROWSER_MAX_TEXT_CHARS)

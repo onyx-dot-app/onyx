@@ -238,9 +238,11 @@ runs.
    confirm. A failed cycle therefore never removes valid access, but a user
    removed from a source group keeps that group's access until a cycle
    succeeds. Treat a run of `FAILED` group sync attempts as a security alert.
-   No group sync statement may touch every row of a cc-pair: a large Google
-   Drive cc-pair holds tens of millions of rows, and a role
-   `statement_timeout` stops such a statement.
+   No statement may touch every row of a cc-pair: a large Google Drive
+   cc-pair holds tens of millions of rows, and a role `statement_timeout`
+   stops such a statement. Mark a pair's documents for metadata sync through
+   `onyx/db/document.py:mark_documents_for_sync__no_commit`, which updates
+   them in batches.
 5. `bump-only-on-change` **Bump `last_modified` only on a real change.**
    `ee/onyx/db/document.py:upsert_document_external_perms` compares before it
    writes. An unconditional bump makes every synced document look stale to the

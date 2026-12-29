@@ -15,11 +15,6 @@ def test_llmflow_values_are_lower_snake_case() -> None:
         assert "-" not in member.value
 
 
-def test_llmflow_values_are_unique() -> None:
-    values = [m.value for m in LLMFlow]
-    assert len(values) == len(set(values))
-
-
 def test_untagged_sentinels_present() -> None:
     """Sentinels are how the LLM auto-wrap fallback identifies untagged sites."""
     assert LLMFlow.UNTAGGED_INVOKE.value == "untagged_invoke"

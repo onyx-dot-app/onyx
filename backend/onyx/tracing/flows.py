@@ -10,9 +10,10 @@ and makes it possible to enforce instrumentation coverage by searching for
 ``LLMFlow.UNTAGGED_*`` (the sentinel used when a caller sets no flow).
 """
 
-from enum import StrEnum
+from enum import StrEnum, unique
 
 
+@unique
 class LLMFlow(StrEnum):
     CHAT_RESPONSE = "chat_response"
     CHAT_HISTORY_SUMMARIZATION = "chat_history_summarization"

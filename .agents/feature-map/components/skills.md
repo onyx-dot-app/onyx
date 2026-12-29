@@ -180,8 +180,8 @@
   save publishes, or a skill that has it now
   (`lib/skills/sharing.ts:companyPolicyLevels`): a private skill reaches only
   grants, which get at least available. When a published or publishing skill
-  resolves to Not available (`hiddenFromOrganization`), General access says it
-  is hidden from the organization. A publish resolves
+  resolves to Not available (`hiddenFromOrganization`), the organization scope
+  card says it is hidden from the organization. A publish resolves
   "Default access" against the Organization library default
   (`GET /plugins/organization-library/default-access`), not the "My uploads"
   default of the private skill. Until that default loads, a manager's publish
@@ -193,9 +193,13 @@
   setting (`SkillShareRequest.group_settings`, also on a group with no share)
   replaces the Organization setting for that group's members. It also needs
   organization-wide `MANAGE_PLUGINS`; a group manager cannot set one. The
-  share dialog (Google Drive's layout: the add field, People with access with
-  the owner first, then General access) shows each group setting on the
-  group's row for those holders
+  share dialog uses the agent share dialog's layout, in Google Drive's
+  order: the add field, the people table with the owner first, then General
+  access, which is two scope cards (`ShareScopeCards`) and, for
+  organization-wide holders, an Installation field (`ShareLevelField`;
+  `web/src/sections/modals/ShareAccessTable.tsx`). For those holders
+  each group row's access menu also holds the group's install setting, and
+  the row shows it as "Install: …"
   (`web/src/sections/modals/skills/ShareSkillModal.tsx`); a group with a
   setting and no share is a "Group setting only" row, and Not available on a
   shared group removes its share. The dialog keeps one list of group
@@ -217,8 +221,9 @@
   On by default or Not available; never Required) and **Sharing** (off:
   only organization-wide managers add user or group shares).
 - **Bulk management.** **Admin Panel → Skills** and **Admin Panel → Plugins**
-  ([[plugins]]) support selection of custom skills (`lib/skills/hooks.tsx:usePluginBulkSelection`, UI in `sections/skills/usePluginBulkActions.tsx`), bulk access and installation changes,
-  personal enable/disable, and confirmed deletion. Admins see all manageable
+  ([[plugins]]) support selection of custom skills (`lib/skills/hooks.tsx:usePluginBulkSelection`, UI in `sections/skills/usePluginBulkActions.tsx`), bulk access and installation changes
+  (the Installation submenu, `useInstallationMenuItem`, shared with the row
+  menu), and confirmed deletion. Admins see all manageable
   custom skills. Bulk sharing adds or updates supplied individual grants;
   omitted visibility and installation settings remain unchanged. Failed items
   stay selected while they are still in the list. Admin Skills filters by exact group. Admin Plugins filters by
@@ -321,7 +326,7 @@
   Create), then an inventory table
   (`sections/customize/AdminTable.tsx`: an Opal `SearchableTable` of list rows, ten to a
   page, with the search and the marketplace, group and audience filters side by side, then the
-  selected count and the bulk "…" (Edit sharing, Delete with the trash) at the end of the bar above
+  selected count and the bulk "…" (Installation for an organization-wide plugin manager, Edit sharing, Delete with the trash) at the end of the bar above
   the rows, where they show with no shift of the search or the filters; `AdminSkillsTable` owns
   the filters (the page keeps their selections, so they stay while an item's
   page shows), the search through `lib/customize/catalog.ts:searchItems` and the bulk
@@ -1469,7 +1474,7 @@ publishes.
     which `listed_skill_paths` finds without reading other files, where a
     SKILL.md that resolves to a folder holds no skill; each listed folder
     counts once, and the listed folders and the names in them stop at
-    `_ARCHIVE_MAX_MEMBERS`, so links
+    `_ARCHIVE_MAX_FILES`, so links
     that list one large folder again cannot grow the work), so a link
     elsewhere in the repository never blocks an entry, but a link on the way
     to a kept path does. `first_repository_file` reads the first manifest
@@ -1498,7 +1503,7 @@ publishes.
     `ZIP_FILE_RECORD_BYTES` record plus its path, and each followed folder
     link is that record, its path and one more byte; `_PATH_MAX_BYTES` per
     path), and at more skipped dropped
-    entries than `_ARCHIVE_MAX_MEMBERS`, so link fan-out and long link
+    entries than `_ARCHIVE_MAX_FILES`, so link fan-out and long link
     chains cannot grow the work. An `mcpServers` path that leaves the plugin
     is skipped with a warning. `read_plugin_bundle` raises `NoSkillOrMcpServerError` for a
     bundle with no skill, command, supported hook or MCP server, which `build_entry_bundle` reports
@@ -1687,7 +1692,7 @@ publishes.
 ## Known issues
 
 - **A marketplace sync checks a plugin's shape, not its content.** The sync
-  enforces archive size and member limits, path safety, the bundle limits
+  enforces archive size, file (`_ARCHIVE_MAX_FILES`, no folders) and entry (`_ARCHIVE_MAX_ENTRIES`) limits, path safety, the bundle limits
   and frontmatter rules. Nothing
   inspects the instructions or bundled scripts. A harmful skill is contained
   only by the sandbox and its egress proxy ([[craft-sandboxes]],

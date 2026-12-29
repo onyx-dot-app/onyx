@@ -65,7 +65,7 @@ from tests.utils.secret_names import TestSecret
 CACHED_TOKENS = 150_000
 EARLIER_QUESTION = "The launch code is CEDAR-7919. Write the background."
 # Longer than the kept tail, so compaction summarizes the first exchange.
-EARLIER_ANSWER = "Background noted. " + "Launch background detail. " * 12000
+EARLIER_ANSWER = "Background noted. " + "Launch background detail. " * 15000
 
 
 class CachedClaude(ScriptedLLM):
@@ -228,6 +228,7 @@ def test_idle_chat_is_compacted_before_its_cache_expires(
         kwargs = call.kwargs["kwargs"]
         assert kwargs["tenant_id"] == get_current_tenant_id()
         assert kwargs["chat_session_id"] == str(session.id)
+        assert kwargs["token_scale"] > 0
         assert sent_at - 1 <= kwargs["deadline"] - 300 <= time.time()
         assert call.kwargs["queue"] == OnyxCeleryQueues.CHAT_COMPACTION
         assert call.kwargs["expires"] == datetime.fromtimestamp(kwargs["deadline"], UTC)
@@ -339,7 +340,7 @@ def test_compaction_skips_a_chat_whose_cache_entry_no_longer_applies(
         elif change == "deadline":
             overrides["deadline"] = int(time.time())
         if change == "model-switch":
-            model.model_name = "claude-sonnet-4-5"
+            model.model_name = "claude-sonnet-4-6"
         elif change == "provider-switch":
             model.model_configuration_id = 2
         elif change == "instructions":

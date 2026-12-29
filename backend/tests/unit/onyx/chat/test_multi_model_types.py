@@ -24,7 +24,7 @@ class TestMultiModelMessageResponseIDInfo:
             mentions=[],
             user_message_id=42,
             responses=[
-                ModelResponseSlot(message_id=43, model_name="gpt-4"),
+                ModelResponseSlot(message_id=43, model_name="gpt-6.2-sol"),
                 ModelResponseSlot(message_id=44, model_name="claude-opus"),
                 ModelResponseSlot(message_id=45, model_name="gemini-pro"),
             ],
@@ -34,7 +34,7 @@ class TestMultiModelMessageResponseIDInfo:
         assert restored.user_message_id == 42
         assert [s.message_id for s in restored.responses] == [43, 44, 45]
         assert [s.model_name for s in restored.responses] == [
-            "gpt-4",
+            "gpt-6.2-sol",
             "claude-opus",
             "gemini-pro",
         ]
@@ -61,7 +61,7 @@ class TestSendMessageRequestOverrides:
 
     def test_llm_overrides_accepts_list(self) -> None:
         overrides = [
-            LLMOverride(model_provider="openai", model_version="gpt-4"),
+            LLMOverride(model_provider="openai", model_version="gpt-6.2-sol"),
             LLMOverride(model_provider="anthropic", model_version="claude-opus"),
         ]
         req = SendMessageRequest(
@@ -76,7 +76,9 @@ class TestSendMessageRequestOverrides:
         req = SendMessageRequest(
             message="hello",
             chat_session_id=uuid4(),
-            llm_override=LLMOverride(model_provider="openai", model_version="gpt-4"),
+            llm_override=LLMOverride(
+                model_provider="openai", model_version="gpt-6.2-sol"
+            ),
         )
         assert req.llm_override is not None
         assert req.llm_overrides is None

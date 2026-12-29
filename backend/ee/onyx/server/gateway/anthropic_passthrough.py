@@ -234,18 +234,6 @@ def _non_streaming_error_response(response: httpx.Response) -> JSONResponse:
     raise OnyxError(OnyxErrorCode.BAD_GATEWAY, message)
 
 
-def _streaming_error_event(status_code: int, body: bytes) -> AnthropicErrorEvent:
-    if status_code in _FORWARDABLE_STATUSES:
-        error_type, message = _error_type_and_message(body)
-        return AnthropicErrorEvent.create(message=message, error_type=error_type)
-    logger.warning(
-        "Anthropic passthrough upstream stream error (sanitized): status=%s",
-        status_code,
-    )
-    message, error_type = _SANITIZED_ERROR
-    return AnthropicErrorEvent.create(message=message, error_type=error_type)
-
-
 def handle_anthropic_passthrough(
     request: AnthropicMessagesRequest,
     provider: LLMProviderView,

@@ -14,7 +14,6 @@ It serves three hosts under path prefixes:
 Point Onyx at it with patch_onyx.py or ../sitecustomize.py (see README.md).
 """
 
-import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
@@ -24,7 +23,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ValidationError
 
-from .api import ApiRequest, MockMicrosoftApi, Surface, WalkHook
+from .api import ApiRequest, MockMicrosoftApi, Surface, WalkHook, quota_time
 from .auth import Credentials
 from .corpus import CorpusError, FileRequest, MockItem, PermissionRequest
 from .responses import MockResponse
@@ -93,7 +92,7 @@ async def health() -> dict[str, str]:
 @app.get("/_mock/stats")
 async def get_stats(request: Request) -> dict[str, Any]:
     api = _server(request).api
-    snapshot = api.stats.snapshot(api.quota.usage(time.monotonic()))
+    snapshot = api.stats.snapshot(api.quota.usage(quota_time(request.headers)))
     snapshot["unmatched_requests"] = list(api.unmatched)
     return snapshot
 

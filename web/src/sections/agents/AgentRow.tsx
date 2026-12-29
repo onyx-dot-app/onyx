@@ -8,8 +8,8 @@ import {
   LineItemButton,
   useCreateModal,
   type DropdownMenuItem,
+  Hoverable,
 } from "@opal/components";
-import { Hoverable } from "@opal/core";
 import { Section, toast } from "@opal/layouts";
 import {
   SvgBarChart,

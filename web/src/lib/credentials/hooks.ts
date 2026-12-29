@@ -9,6 +9,7 @@ import {
 import { useTranslations } from "next-intl";
 import useSWR, { mutate, useSWRConfig } from "swr";
 import { getConnectorOauthRedirectUrl } from "@/lib/connectors/svc";
+import { handOffSignIn, handsOffSignIn } from "@/lib/oauth/launch";
 import {
   deleteCredential,
   startCredentialCheckRun,
@@ -210,7 +211,8 @@ export function useCredentialSetup(sourceType: ValidSources): CredentialSetup {
     if (method === CredentialCreationMethod.OAuth && oauthDetails) {
       if (shouldRedirectToOAuth(oauthDetails)) {
         try {
-          navigation.load(await getConnectorOauthRedirectUrl(sourceType, {}));
+          const url = await getConnectorOauthRedirectUrl(sourceType, {});
+          if (!handOffSignIn(url)) navigation.load(url);
         } catch (error) {
           return errorMessage(error);
         }
@@ -263,9 +265,11 @@ export function useCredentialSetup(sourceType: ValidSources): CredentialSetup {
 
   async function authorize(invalidUrlMessage: string): Promise<string | null> {
     setIsAuthorizing(true);
-    // Open the tab inside the click: popup blockers, and the desktop app,
-    // only allow windows that the user gesture opens.
-    const popup = window.open("about:blank", "_blank");
+    // Open the tab inside the click: popup blockers only allow windows that
+    // the user gesture opens.
+    const popup = handsOffSignIn()
+      ? null
+      : window.open("about:blank", "_blank");
     if (popup) popup.opener = null;
     try {
       // Read at call time: the page can change its own query string, and a
@@ -279,6 +283,7 @@ export function useCredentialSetup(sourceType: ValidSources): CredentialSetup {
         popup?.close();
         return invalidUrlMessage;
       }
+      if (handOffSignIn(response.url)) return null;
       if (popup) {
         popup.location.href = response.url;
       } else {

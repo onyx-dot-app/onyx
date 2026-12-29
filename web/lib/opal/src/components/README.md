@@ -1,6 +1,6 @@
 # Opal Components
 
-High-level UI components built on the [`@opal/core`](../core/) primitives. Every component in this directory delegates state styling (hover, active, disabled) to `Interactive.Stateless` or `Interactive.Stateful` via CSS data-attributes and the `--interactive-foreground` / `--interactive-foreground-icon` custom properties — no duplicated Tailwind class maps.
+High-level UI components built on the [`@opal/core`](../core/) primitives. Every component in this directory delegates state styling (hover, active, disabled) to `Surface` via CSS data-attributes and the `--interactive-foreground` / `--interactive-foreground-icon` custom properties — no duplicated Tailwind class maps.
 
 ## Package export
 
@@ -24,6 +24,7 @@ The barrel file at `index.ts` re-exports each component and its prop types. Each
 | [BadgeButton](./badge-button/)                                    | A clickable Badge: a button or a filter toggle                            | [README](./badge-button/README.md)                            |
 | [Tag](./tag/)                                                     | Gray removable or clickable pill (tag fields, tag lists)                  | [README](./tag/README.md)                                     |
 | [Keycap](./keycap/)                                               | A keyboard key in a box, and `KeyHints`: a row of shortcut hints          | [README](./keycap/README.md)                                  |
+| [CharacterCount](./character-count/)                              | A field's character count out of its limit, with limit and error states   | [README](./character-count/README.md)                         |
 | [ReadOnlyRegion](./read-only-region/)                             | A region the user can see but not use: dimmed, no pointer, focus or keys  | [README](./read-only-region/README.md)                        |
 | [FileTree](./file-tree/)                                          | Files grouped by folder in a keyboard tree, folders opening and closing   | [README](./file-tree/README.md)                               |
 | [InputDateRangePicker](./inputs/chrono/input-date-range-picker/)  | Preset date-range strip with a custom-range calendar popover              | [README](./inputs/chrono/input-date-range-picker/README.md)   |
@@ -50,7 +51,7 @@ The barrel file at `index.ts` re-exports each component and its prop types. Each
 ## Adding new components
 
 1. Create a directory under `components/` in kebab-case (e.g. `components/inputs/text-input/`)
-2. Add a `styles.css` for layout-only CSS (colors come from Interactive primitives)
+2. Add a `styles.css` for layout-only CSS (colors come from `Surface`)
 3. Add a `components.tsx` with the component and its exported props type
 4. Import `styles.css` at the top of your `components.tsx`
 5. Add a `README.md` inside the component directory with architecture, props, and usage examples

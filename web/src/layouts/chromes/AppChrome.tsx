@@ -287,6 +287,7 @@ function Header({ titleSlotRef }: HeaderProps) {
               {incognitoEnabled &&
                 (appPosition.isChat() || appPosition.isNewSession()) && (
                   <SelectButton
+                    variant="select-heavy"
                     chevron
                     disabled
                     icon={SvgEyeOff}
@@ -307,6 +308,7 @@ function Header({ titleSlotRef }: HeaderProps) {
                   >
                     <Dropdown.Trigger asChild>
                       <SelectButton
+                        variant="select-heavy"
                         chevron
                         aria-label={t("modeButton.ariaLabel")}
                         icon={

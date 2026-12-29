@@ -120,6 +120,23 @@ def test_picklist_models_are_priced() -> None:
             )
 
 
+def test_picklists_leave_out_models_the_vendor_shut_down() -> None:
+    """The price sync keeps a retired model, so past usage and Azure
+    deployments still get a price, but no picklist offers it."""
+    openai_models = get_openai_model_names()
+    for retired in ("gpt-3.5-turbo", "gpt-4", "gpt-5", "gpt-5-mini", "o3"):
+        assert retired not in openai_models
+    assert "claude-sonnet-4-5" not in get_anthropic_model_names()
+    assert "claude-sonnet-4-5@20250929" not in get_vertexai_model_names()
+
+    assert model_catalog.find_model_cost(LlmProviderNames.OPENAI, "gpt-5-mini")
+    # Bedrock serves it until April 2027.
+    assert any(
+        "claude-sonnet-4-5" in name
+        for name in model_catalog.iter_models(LlmProviderNames.BEDROCK, mode="chat")
+    )
+
+
 def test_local_providers_bill_zero() -> None:
     """Self-hosted runtimes have no API bill — a cross-provider pricing leak
     would charge local inference at hosted rates."""

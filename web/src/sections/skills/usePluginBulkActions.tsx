@@ -7,10 +7,13 @@ import MoreMenu from "@/sections/customize/MoreMenu";
 import { ConfirmationModalLayout, Content, Section } from "@opal/layouts";
 import { SvgAlertTriangle, SvgShare, SvgTrash } from "@opal/icons";
 import {
+  useInstallationMenuItem,
   usePluginBulkSelection,
   type PluginNoun,
   type PluginEnablement,
 } from "@/lib/skills/hooks";
+import { usePermissionAuthority } from "@/lib/permissions/hooks";
+import { Permission } from "@/lib/types";
 import type { CustomSkill } from "@/lib/skills/types";
 import { skillIcon } from "@/sections/customize/skillIcon";
 import BulkSkillSharingModal from "@/sections/modals/skills/BulkSkillSharingModal";
@@ -62,6 +65,10 @@ export function usePluginBulkActions({
     confirmDelete,
     run,
   } = usePluginBulkSelection({ items, enablement, noun });
+  const installationItem = useInstallationMenuItem();
+  const { isGlobalHolder: isOrganizationManager } = usePermissionAuthority(
+    Permission.MANAGE_PLUGINS
+  );
 
   // A sync can remove every selected plugin; Share has nothing left to save.
   const nothingSelected = selectedItems.length === 0;
@@ -72,8 +79,21 @@ export function usePluginBulkActions({
   const toolbarActions = selectedItems.length > 0 && (
     <MoreMenu
       label={bulkCopy("moreActions")}
+      // The level submenu has a description on each row, as on a row menu.
+      width={60}
+      maxHeight="24rem"
       disabled={locked}
       items={[
+        // As on a row: only an organization manager sets the install setting.
+        ...(isOrganizationManager
+          ? [
+              installationItem(selectedItems, {
+                disabled: !canShareSelected,
+                onSelect: (policy) =>
+                  void run("share", { installation_policy: policy }),
+              }),
+            ]
+          : []),
         {
           kind: "action",
           id: "share",

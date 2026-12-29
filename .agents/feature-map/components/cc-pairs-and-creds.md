@@ -38,8 +38,10 @@
   the page's rows under a foldable divider per source. The divider counts the
   source's matching pairs on every page (`source_counts`), and rows keep the
   API's rank order. A row shows the access line, the status tag, the open-error
-  count, and its documents. The count adds the pair's open prune and check runs
-  to the latest run's open errors. A click focuses the latest run in the fleet's
+  count, and its documents. The count adds the pair's open prune, check, doc
+  permission sync, and group sync runs (including shared-source group sync runs
+  on perm-synced siblings) to the latest run's open errors. A click focuses the
+  latest run in the fleet's
   Activities panel when it has open errors, else opens the pair's history.
   Manage and Pause
   stay disabled without operate. One row expands at a time and lists six runs,

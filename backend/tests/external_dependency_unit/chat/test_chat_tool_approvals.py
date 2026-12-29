@@ -40,6 +40,7 @@ from onyx.agents.tools import (
     ChildRunWait,
     PendingToolInput,
     ToolInvocation,
+    ToolProgress,
 )
 from onyx.cache.factory import get_cache_backend
 from onyx.chat import restoration, run_store
@@ -170,6 +171,7 @@ from tests.external_dependency_unit.integration_helpers import (
     stored_action_id,
 )
 from tests.unit.onyx.agents.fakes import FakeModelClient
+from tests.unit.onyx.chat.test_auto_approval_hook_ask import hook_call
 from tests.unit.onyx.tools.code_mode.fakes import (
     LIMITS,
     FakeMCPTool,
@@ -1211,6 +1213,53 @@ def test_a_stop_rejects_the_requests_of_a_foreground_agent_that_parked(
     finally:
         release.set()
     until(lambda: _poll(owned) and not owned.owner.has_owned_work)
+
+
+def test_a_stop_does_not_deadlock_with_a_tool_that_reports_under_its_lock(
+    chat: ApprovalChat, owned_runs: list[OwnedRun]
+) -> None:
+    """A code mode cell reports progress while it holds its own lock, which its
+    cancellation callback also takes."""
+    started, stopping = threading.Event(), threading.Event()
+    callback_got_lock: list[bool] = []
+
+    def execute(invocation: ToolInvocation) -> ToolResult:
+        lock = threading.Lock()
+
+        def wake() -> None:
+            stopping.set()
+            # The timeout ends the deadlock, so a failure does not hang the test.
+            callback_got_lock.append(lock.acquire(timeout=5))
+            if callback_got_lock[-1]:
+                lock.release()
+
+        with invocation.cancellation.on_cancel(wake), lock:
+            started.set()
+            assert stopping.wait(30)
+            invocation.update(ToolProgress(content="stopping"))
+        return ToolResult(content="reported")
+
+    owned = _start(
+        chat,
+        owned_runs,
+        reply=_replies(
+            AssistantMessage(content=[ToolCall(id="call", name="cell", arguments={})])
+        ),
+        tools=[
+            AgentTool(
+                definition=ToolDefinition(name="cell", description="", parameters={}),
+                execute=execute,
+            )
+        ],
+        gated=[],
+    )
+    assert started.wait(10)
+
+    owned.owner.reject_waiting_inputs()
+
+    assert callback_got_lock == [True]
+    assert owned.run.wait_for_idle(10)
+    assert owned.run.status == RunStatus.CANCELLED
 
 
 def test_ownerless_repair_keeps_a_parked_response(
@@ -2663,4 +2712,28 @@ def test_each_new_or_resumed_scheduled_task_asks(
     assert isinstance(
         _ask_for_request_tool(chat, ToolApprovalScope(builtin_action=action)),
         PendingToolInput,
+    )
+
+
+def test_a_hooks_ask_waits_for_the_user_in_the_auto_mode(
+    db_session: Session, chat: ApprovalChat
+) -> None:
+    """The Auto Approve Model never decides a call that a plugin hook asked
+    the user to confirm: the call saves a request that waits for the user."""
+    tool, call = hook_call()
+    with patch.object(
+        run_store,
+        "decide_auto_approval",
+        side_effect=AssertionError("the model decided"),
+    ):
+        result = _store(chat, [tool]).request_approval(
+            MagicMock(spec=Run, id=str(chat.response_id)), call, None, tool
+        )
+    assert isinstance(result, PendingToolInput)
+    [row] = chat.rows(db_session)
+    assert str(row.id) == result.request_id
+    assert (row.tool_call_id, row.decision, row.reason) == (
+        call.id,
+        None,
+        "A hook wants the user to confirm.",
     )

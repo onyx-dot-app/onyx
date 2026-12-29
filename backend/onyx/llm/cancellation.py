@@ -48,15 +48,27 @@ class CancellationSignal:
             raise AgentCancelled()
 
     def cancel(self, reason: CancelReason = "requested") -> None:
+        self.begin_cancel(reason)()
+
+    def begin_cancel(self, reason: CancelReason = "requested") -> Callable[[], None]:
+        """Mark the signal cancelled and return the call that runs its callbacks.
+
+        A caller that holds a lock makes that call after it releases the lock: a
+        callback can wait for a lock whose holder waits for the caller's lock.
+        """
         with self._lock:
             if self.cancelled:
-                return
+                return lambda: None
             self._reason = reason
             self._cancelled.set()
             callbacks = tuple(self._callbacks)
             self._callbacks.clear()
-        for callback in callbacks:
-            callback()
+
+        def notify() -> None:
+            for callback in callbacks:
+                callback()
+
+        return notify
 
     @contextmanager
     def on_cancel(self, callback: Callable[[], None]) -> Iterator[None]:

@@ -162,7 +162,9 @@ def _configure_slack_spy(spy: MagicMock) -> None:
     member and one user, so the checks that read an item after they find one
     run. The account has an Org Admin token for the same org that can search
     its one private channel."""
-    spy.check_auth.return_value = SlackAuthTestResponse(ok=True, enterprise_id="E1")
+    spy.check_auth.return_value = SlackAuthTestResponse(
+        ok=True, enterprise_id="E1", is_enterprise_install=True
+    )
     spy.check_org_admin_auth.return_value = SlackAuthTestResponse(
         ok=True,
         enterprise_id="E1",

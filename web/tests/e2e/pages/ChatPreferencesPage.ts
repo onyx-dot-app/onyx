@@ -2,7 +2,8 @@
  * Page Object Model for the admin "Chat Preferences" page
  * (/admin/chat-preferences).
  *
- * Covers editing the default system prompt and opening Advanced Options.
+ * Covers the default system prompt, the default agent's tools, and Advanced
+ * Options.
  */
 
 import {
@@ -17,11 +18,15 @@ export class ChatPreferencesPage {
   readonly page: Page;
   readonly title: Locator;
   readonly modifyPromptButton: Locator;
+  readonly alwaysStartWithAgentSwitch: Locator;
 
   constructor(page: Page) {
     this.page = page;
     this.title = page.locator('[aria-label="admin-page-title"]');
     this.modifyPromptButton = page.getByText("Modify Prompt");
+    this.alwaysStartWithAgentSwitch = page.getByRole("switch", {
+      name: /^Always Start with an Agent /,
+    });
   }
 
   async goto(): Promise<void> {
@@ -70,6 +75,42 @@ export class ChatPreferencesPage {
         new URL(response.url()).pathname === pathname &&
         response.request().method() === "PATCH"
     );
+  }
+
+  /** The switch is named by its row: the title, then the description. */
+  toolSwitch(toolName: string): Locator {
+    return this.page.getByRole("switch", { name: new RegExp(`^${toolName} `) });
+  }
+
+  async expectToolEnabled(toolName: string, enabled: boolean): Promise<void> {
+    await expect(this.toolSwitch(toolName)).toBeChecked({ checked: enabled });
+  }
+
+  /** Flips a tool to `enabled` and waits until the server saved it. */
+  async setTool(toolName: string, enabled: boolean): Promise<void> {
+    await this.expectToolEnabled(toolName, !enabled);
+    const saved = this.waitForPatch("/api/admin/default-assistant/tools");
+    await this.toolSwitch(toolName).click();
+    expect((await saved).ok()).toBeTruthy();
+    await this.expectToolEnabled(toolName, enabled);
+  }
+
+  async openAdvancedOptions(): Promise<void> {
+    await this.page.getByText("Advanced Options", { exact: true }).click();
+    await expect(this.alwaysStartWithAgentSwitch).toBeVisible();
+  }
+
+  /** Flips the setting to `enabled` and waits until the server saved it. */
+  async setAlwaysStartWithAgent(enabled: boolean): Promise<void> {
+    await expect(this.alwaysStartWithAgentSwitch).toBeChecked({
+      checked: !enabled,
+    });
+    const saved = this.waitForPatch("/api/admin/settings");
+    await this.alwaysStartWithAgentSwitch.click();
+    expect((await saved).ok()).toBeTruthy();
+    await expect(this.alwaysStartWithAgentSwitch).toBeChecked({
+      checked: enabled,
+    });
   }
 
   private get advancedOptions(): Locator {

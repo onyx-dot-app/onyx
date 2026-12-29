@@ -361,13 +361,6 @@ export class AdminIntegrationsPage {
     await expect(this.page).toHaveURL(/\/admin\/integrations\/\d+(?:\?.*)?$/);
   }
 
-  /** A manager with no access of their own sees the reason on the row. */
-  async expectNoAccess(name: string): Promise<void> {
-    await expect(
-      (await this.find(name)).getByText(/^No access:/)
-    ).toBeVisible();
-  }
-
   /** A row that needs setup shows what the setup needs and only the Needs
    * setup control, which opens the setup, in its State cell. */
   async expectNeedsSetup(name: string, reason: string): Promise<void> {
@@ -392,8 +385,12 @@ export class AdminIntegrationsPage {
   async giveToUser(name: string, email: string): Promise<void> {
     await this.openIntegration(name);
     await new AdminIntegrationDetailPage(this.page).openTab("Configuration");
-    await this.page.getByPlaceholder("Add users", { exact: true }).fill(email);
+    await this.page
+      .getByPlaceholder("Add users and groups", { exact: true })
+      .fill(email);
     await this.page.getByRole("option", { name: email }).click();
+    // The list stays open for more picks and covers the section.
+    await this.page.keyboard.press("Escape");
     const response = this.page.waitForResponse(
       (candidate) =>
         /\/api\/admin\/integrations\/\d+\/availability$/.test(
@@ -406,7 +403,7 @@ export class AdminIntegrationsPage {
     expect((await response).ok()).toBeTruthy();
     await expect(
       this.page
-        .getByRole("group", { name: "Users", exact: true })
+        .getByRole("table", { name: "Access", exact: true })
         .getByText(email, { exact: true })
     ).toBeVisible();
   }

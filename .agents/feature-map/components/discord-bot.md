@@ -193,8 +193,8 @@ starts a new chat session, so the API sees no history.
 
 ## Verification
 
-- Unit: `backend/tests/unit/onyx/onyxbot/discord/`.
-- External dependency: `backend/tests/external_dependency_unit/discord_bot/`.
+- Unit: `backend/tests/unit/onyx/onyxbot/discord/` and
+  `backend/tests/unit/onyx/onyxbot/discord_client/`.
 - Integration: `backend/tests/integration/tests/discord_bot/` and
   `backend/tests/integration/multitenant_tests/discord_bot/`.
 - Playwright covers the admin pages only: `web/tests/e2e/admin/discord-bot/`.

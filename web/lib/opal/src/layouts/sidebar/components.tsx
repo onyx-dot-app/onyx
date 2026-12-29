@@ -17,14 +17,17 @@ import {
   Text,
   Button,
   Divider,
+  EmptyMessageCard,
   ShadowDiv,
+  SidebarTab,
   Spacer,
   Badge,
   Tooltip,
   type BadgeProps,
+  Hoverable,
 } from "@opal/components";
 import { iconWrapper } from "@opal/components/buttons/icon-wrapper";
-import { Disabled, Hoverable, Interactive } from "@opal/core";
+import { Surface, Disabled, Container } from "@opal/core";
 import { SvgSidebar } from "@opal/icons";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 import { useSidebarState } from "@opal/layouts/root/components";
@@ -892,17 +895,8 @@ function SidebarHeader(props: SidebarHeaderProps) {
   // touch devices and keyboard navigation.
   const foldedLogoButton = (
     <Tooltip tooltip={foldLabel} side="end">
-      <Interactive.Stateless
-        prominence="tertiary"
-        type="button"
-        onClick={toggleFolded}
-      >
-        <Interactive.Container
-          type="button"
-          size="fit"
-          rounding={2}
-          aria-label={foldLabel}
-        >
+      <Surface prominence="tertiary" type="button" onClick={toggleFolded}>
+        <Container type="button" size="fit" rounding={2} aria-label={foldLabel}>
           <div
             className="opal-sidebar-header__logo-swap"
             style={{
@@ -915,8 +909,8 @@ function SidebarHeader(props: SidebarHeaderProps) {
               {iconWrapper(SvgSidebar, "md", false)}
             </div>
           </div>
-        </Interactive.Container>
-      </Interactive.Stateless>
+        </Container>
+      </Surface>
     </Tooltip>
   );
 
@@ -997,20 +991,18 @@ function SidebarRail({ logo, footer, children, peekKey }: SidebarRailProps) {
           className="opal-sidebar-rail__fold-button"
           style={{ height: SIDEBAR_LOGO_HEIGHT_PX }}
         >
-          <Button
+          <SidebarTab
+            folded
             icon={SvgSidebar}
-            prominence="tertiary"
-            aria-label={foldLabel}
-            tooltip={foldLabel}
-            tooltipSide="end"
-            size="md"
             onClick={() => {
               if (!peekOnly) setFolded((prev) => !prev);
               else if (!folded) setFolded(true);
               else if (shown) railPeek.dismiss();
               else if (peekKey !== undefined) railPeek.open(peekKey);
             }}
-          />
+          >
+            {foldLabel}
+          </SidebarTab>
         </div>
       </div>
       <div className="opal-sidebar-rail__tabs">{children}</div>
@@ -1247,6 +1239,30 @@ function SidebarSection({
   );
 }
 
+interface SidebarEmptyProps {
+  /** The icon of what the section lists. */
+  icon: IconFunctionComponent;
+  /** How to add the first row, and what shows here then. It can wrap. */
+  message: string | RichStr;
+  /** Optional control below the message, e.g. a retry button. */
+  children?: React.ReactNode;
+}
+
+/** The body of a section that has no rows: a dashed card with the message. */
+function SidebarEmpty({ icon, message, children }: SidebarEmptyProps) {
+  return (
+    <div className="opal-sidebar-empty">
+      <EmptyMessageCard
+        icon={icon}
+        title={message}
+        titleColor="text-01"
+        padding={2}
+      />
+      {children}
+    </div>
+  );
+}
+
 function SidebarDivider() {
   return <Divider paddingParallel={2} paddingPerpendicular={2} />;
 }
@@ -1259,6 +1275,7 @@ export {
   SidebarBody as Body,
   SidebarFooter as Footer,
   SidebarSection as Section,
+  SidebarEmpty as Empty,
   SidebarDivider as Divider,
 };
 export type { SidebarRootProps, SidebarRailProps, SidebarRailPeekProps };

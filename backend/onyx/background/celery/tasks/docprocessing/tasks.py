@@ -1771,16 +1771,6 @@ def cleanup_index_attempt_task(
         )
 
 
-class DocumentProcessingBatch(BaseModel):
-    """Data structure for a document processing batch."""
-
-    batch_id: str
-    index_attempt_id: int
-    cc_pair_id: int
-    tenant_id: str
-    batch_num: int
-
-
 def _check_failure_threshold(
     total_failures: int,
     document_count: int,

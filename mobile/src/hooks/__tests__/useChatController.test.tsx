@@ -1065,22 +1065,31 @@ describe("useChatController", () => {
   });
 
   it("does not auto-name a new session whose first run errors", async () => {
-    createSessionMock.mockResolvedValue("err-session");
-    streamMock.mockReturnValue(scripted([streamError("nope")]));
+    jest.useFakeTimers();
+    try {
+      createSessionMock.mockResolvedValue("err-session");
+      streamMock.mockReturnValue(
+        scripted([idInfo, startPacket("Hi"), streamError("nope")]),
+      );
 
-    const { result } = renderNewChat();
-    await act(async () => {
-      await result.current.submit("first message");
-    });
+      const { result } = renderNewChat();
+      await act(async () => {
+        await result.current.submit("first message");
+      });
 
-    await waitFor(() =>
-      expect(
-        useChatSessionStore.getState().sessions.get("err-session")?.chatState,
-      ).toBe("input"),
-    );
-    // Give any stray naming timer a chance to fire before asserting it never did.
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    expect(renameSessionMock).not.toHaveBeenCalled();
+      await waitFor(() =>
+        expect(
+          useChatSessionStore.getState().sessions.get("err-session")?.chatState,
+        ).toBe("input"),
+      );
+      // Give any stray naming timer a chance to fire before asserting it never did.
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1_000);
+      });
+      expect(renameSessionMock).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("threads attachment descriptors into the send body and the optimistic user node", async () => {
@@ -1301,51 +1310,67 @@ describe("useChatController", () => {
   });
 
   it("does not auto-name a continued (existing) session", async () => {
-    useChatSessionStore.getState().ensureSession("s1");
-    streamMock.mockReturnValue(completedTurn());
+    jest.useFakeTimers();
+    try {
+      useChatSessionStore.getState().ensureSession("s1");
+      streamMock.mockReturnValue(completedTurn());
 
-    const { result } = renderHook(() => useChatController("s1"), { wrapper });
-    await act(async () => {
-      await result.current.submit("another message");
-    });
+      const { result } = renderHook(() => useChatController("s1"), { wrapper });
+      await act(async () => {
+        await result.current.submit("another message");
+      });
 
-    await waitFor(() => expect(result.current.chatState).toBe("input"));
-    // Give any stray naming timer a chance to fire before asserting it never did.
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    expect(renameSessionMock).not.toHaveBeenCalled();
+      await waitFor(() => expect(result.current.chatState).toBe("input"));
+      // Give any stray naming timer a chance to fire before asserting it never did.
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1_000);
+      });
+      expect(renameSessionMock).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("does not auto-name when the first run is stopped", async () => {
-    createSessionMock.mockResolvedValue("new-session");
-    streamMock.mockImplementation((_body, signal) =>
-      (async function* () {
-        yield startPacket("Hello");
-        while (!signal.aborted) {
-          await new Promise((resolve) => setTimeout(resolve, 5));
-          yield deltaPacket(".");
-        }
-      })(),
-    );
+    jest.useFakeTimers();
+    try {
+      createSessionMock.mockResolvedValue("new-session");
+      streamMock.mockImplementation((_body, signal) =>
+        (async function* () {
+          yield idInfo;
+          yield startPacket("Hello");
+          while (!signal.aborted) {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            yield deltaPacket(".");
+          }
+        })(),
+      );
 
-    const { result } = renderNewChat();
-    await act(async () => {
-      void result.current.submit("first message");
-    });
-    await waitFor(() =>
-      expect(
-        useChatSessionStore.getState().sessions.get("new-session")?.chatState,
-      ).toBe("streaming"),
-    );
+      const { result } = renderNewChat();
+      await act(async () => {
+        void result.current.submit("first message");
+      });
+      await waitFor(() =>
+        expect(
+          useChatSessionStore.getState().sessions.get("new-session")?.chatState,
+        ).toBe("streaming"),
+      );
 
-    act(() => useChatSessionStore.getState().abortSession("new-session"));
+      act(() => useChatSessionStore.getState().abortSession("new-session"));
 
-    await waitFor(() =>
-      expect(
-        useChatSessionStore.getState().sessions.get("new-session")?.chatState,
-      ).toBe("input"),
-    );
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    expect(renameSessionMock).not.toHaveBeenCalled();
+      await waitFor(() =>
+        expect(
+          useChatSessionStore.getState().sessions.get("new-session")?.chatState,
+        ).toBe("input"),
+      );
+      // Give any stray naming timer a chance to fire before asserting it never did.
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1_000);
+      });
+      expect(renameSessionMock).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("creates the new session with the selected persona id", async () => {

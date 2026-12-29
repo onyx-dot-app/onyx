@@ -55,6 +55,7 @@ from onyx.db.approval_request import (
     create_approval_request__no_commit,
     lock_session_grants__no_commit,
 )
+from onyx.db.chat import chat_approval_options, get_saved_tool_options
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision
 from onyx.db.integration import get_integration_action, get_integration_by_id
@@ -182,15 +183,20 @@ def record_auto_approval(
     arguments: dict[str, JsonValue],
     scope: ToolApprovalScope,
     reason: str | None,
+    tool_options: ToolOptions | None = None,
 ) -> ToolProgress | ToolResult | None:
     """Save the Auto Approve Model's approval of `call` as a decided request,
     and give the progress that shows it on the call's card. An error result
     when the current policies block the action, and None when the action
     asks now, so the call asks as Ask does. `tool_call_id` is as for
-    `open_tool_approval`."""
+    `open_tool_approval`, and `tool_options` are the turn's."""
     with get_session_with_tenant(tenant_id=tenant_id) as db_session:
         policy = current_auto_policy(
-            db_session, scope=scope, user_id=user_id, chat_session_id=chat_session_id
+            db_session,
+            scope=scope,
+            user_id=user_id,
+            chat_session_id=chat_session_id,
+            tool_options=tool_options,
         )
         if policy is EffectivePolicy.BLOCKED:
             return disabled_result(call.name)
@@ -268,10 +274,11 @@ class StorelessAutoApprovals(ToolApprovals):
     ) -> ToolResult | ToolProgress | None:
         tool, scope = gated_tool(tool)
         call = nested_call or tool_call
-        details = tool.approval_details(call.arguments, run_id=run.id, call_id=call.id)
+        # With the reason of a PreToolUse hook that asked about the call.
+        details = tool.call_approval_details(run.id, call.id, call.arguments)
         if details is None:
             return None
-        if not scope.auto:
+        if not scope.auto or details.ask_reason is not None:
             return cannot_ask_result(call.name)
         token = CURRENT_TENANT_ID_CONTEXTVAR.set(self._tenant_id)
         try:
@@ -282,6 +289,7 @@ class StorelessAutoApprovals(ToolApprovals):
                     description=tool.description,
                     read_only=scope.read_only,
                     arguments=call.arguments,
+                    approval_details=details.payload,
                 ),
             )
         finally:
@@ -340,18 +348,23 @@ def current_auto_policy(
 ) -> EffectivePolicy:
     """The action's policy when the Auto Approve Model has answered, because
     an admin can change it while the model decides. Blocked when the
-    integration is gone or turned off. No policy covers a built-in action.
-    `tool_options` stands for the chat's saved options in a turn that saves
+    integration is gone or turned off. No policy covers a built-in action: it
+    follows the chat's approval mode, which the user can change while the
+    model decides. `tool_options` are the turn's, for a chat that saves
     none."""
+    options = chat_approval_options(
+        get_saved_tool_options(db_session, chat_session_id), tool_options
+    )
     if scope.builtin_action is not None:
-        return EffectivePolicy.AUTO
+        auto = options is not None and options.chat_auto()
+        return EffectivePolicy.AUTO if auto else EffectivePolicy.ASK
     policies = current_chat_action_policies(
         db_session,
         integration_id=scope.integration_id,
         action_ids=[scope.integration_action_id],
         user_id=user_id,
         chat_session_id=chat_session_id,
-        tool_options=tool_options,
+        tool_options=options,
     )
     if policies is None:
         return EffectivePolicy.BLOCKED

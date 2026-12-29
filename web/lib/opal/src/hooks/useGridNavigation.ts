@@ -34,7 +34,7 @@ export interface UseGridNavigationReturn {
 
 /**
  * Which input last drove the container: `"keyboard"` or `"pointer"`, unset
- * until one does. Read by this hook's stylesheet and by Interactive's.
+ * until one does. Read by this hook's stylesheet and by Surface's.
  */
 const NAV_MODE_ATTRIBUTE = "data-opal-nav-mode";
 
@@ -135,7 +135,7 @@ function itemInDirection(
  * - Keyboard mode (Tab or an arrow moved focus): the contents ignore the
  *   pointer, so a resting pointer's hover does not paint a second item.
  * - Pointer mode (the pointer moved): the focused item keeps focus, so Tab
- *   resumes from it, but Interactive does not paint its focus.
+ *   resumes from it, but Surface does not paint its focus.
  * Focus leaving the container clears the mode.
  *
  * @example

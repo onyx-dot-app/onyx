@@ -13,8 +13,8 @@ import {
   MessageCard,
   Tooltip,
   useCreateModal,
+  Hoverable,
 } from "@opal/components";
-import { Hoverable } from "@opal/core";
 import { FullAgent, PersonaSharingStatus } from "@/lib/agents/types";
 import { buildAgentAvatarUrl } from "@/lib/agents/utils";
 import { Formik, Form, FieldArray } from "formik";
@@ -68,7 +68,7 @@ import CustomAgentAvatar, {
 } from "@/refresh-components/avatars/CustomAgentAvatar";
 import { InputAvatar } from "@opal/components";
 import SquareButton from "@/refresh-components/buttons/SquareButton";
-import { useAgents, useAgentLabels } from "@/lib/agents/hooks";
+import { useAgentFileIds, useAgentLabels, useAgents } from "@/lib/agents/hooks";
 import { createAgent, updateAgent } from "@/lib/agents/svc";
 import { AgentUpsertParameters } from "@/lib/agents/types";
 import { useAvailableTools } from "@/lib/tools/hooks";
@@ -446,9 +446,7 @@ export default function AgentEditorPage({
 
   const agentDraftStorageKey = draftKey("agent-editor", "new");
   const clearAgentDraftRef = useRef<(() => void) | null>(null);
-  // Tracks the latest user_file_ids so async upload callbacks reconcile against
-  // current form state rather than a stale snapshot from when the upload began.
-  const userFileIdsRef = useRef<string[]>([]);
+  const { syncFileIds, changeFileIds, uploadFiles } = useAgentFileIds();
 
   const { labels: allLabels, createLabel } = useAgentLabels();
   const [labelInputValue, setLabelInputValue] = useState("");
@@ -497,7 +495,7 @@ export default function AgentEditorPage({
     }
   }, [existingAgent, refreshAgent, refreshAgents, t]);
 
-  const { allRecentFiles, beginUpload } = useProjectsContext();
+  const { allRecentFiles } = useProjectsContext();
   const { data: documentSets } = useDocumentSets();
   const userFilesModal = useCreateModal();
   const [presentingDocument, setPresentingDocument] =
@@ -801,84 +799,12 @@ export default function AgentEditorPage({
     }
   }
 
-  function handlePickRecentFile(
-    file: ProjectFile,
-    currentFileIds: string[],
-    setFieldValue: (field: string, value: string[]) => void
-  ) {
-    if (!currentFileIds.includes(file.id)) {
-      setFieldValue("user_file_ids", [...currentFileIds, file.id]);
-    }
-  }
-
-  function handleUnpickRecentFile(
-    file: ProjectFile,
-    currentFileIds: string[],
-    setFieldValue: (field: string, value: string[]) => void
-  ) {
-    setFieldValue(
-      "user_file_ids",
-      currentFileIds.filter((id) => id !== file.id)
-    );
-  }
-
   function handleFileClick(file: ProjectFile) {
     setPresentingDocument({
       document_id: `project_file__${file.file_id}`,
       semantic_identifier: file.name,
       file_id: file.file_id,
     });
-  }
-
-  async function handleUploadChange(
-    e: React.ChangeEvent<HTMLInputElement>,
-    currentFileIds: string[],
-    setFieldValue: (field: string, value: string[]) => void
-  ) {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-    try {
-      // Seed lazily from the latest form state on the first async callback so
-      // selections the user changed while the upload was in flight are kept.
-      // onFailure and onSuccess share this variable and both run in the same
-      // resolution, so their edits stay consistent with each other.
-      let workingIds: string[] | null = null;
-      const seed = () => {
-        if (workingIds === null) workingIds = [...userFileIdsRef.current];
-        return workingIds;
-      };
-      const optimistic = await beginUpload(
-        Array.from(files),
-        null,
-        (result) => {
-          const uploadedFiles = result.user_files || [];
-          if (uploadedFiles.length === 0) return;
-          const tempToFinal = new Map(
-            uploadedFiles
-              .filter((f) => f.temp_id)
-              .map((f) => [f.temp_id as string, f.id])
-          );
-          workingIds = seed().map((id) => tempToFinal.get(id) ?? id);
-          setFieldValue("user_file_ids", workingIds);
-        },
-        (failedTempIds) => {
-          // Drop optimistic ids for rejected files (e.g. size/token limit) so
-          // they don't linger as "uploading" and keep the submit button disabled.
-          const failed = new Set(failedTempIds);
-          workingIds = seed().filter((id) => !failed.has(id));
-          setFieldValue("user_file_ids", workingIds);
-        }
-      );
-      if (optimistic) {
-        const optimisticIds = optimistic.map((f) => f.id);
-        setFieldValue("user_file_ids", [
-          ...(currentFileIds || []),
-          ...optimisticIds,
-        ]);
-      }
-    } catch (error) {
-      console.error("Upload error:", error);
-    }
   }
 
   // Wait for the built-in tools before rendering the form. Formik captures
@@ -916,8 +842,9 @@ export default function AgentEditorPage({
           initialStatus={{ warnings: {} }}
         >
           {({ isSubmitting, isValid, dirty, values, setFieldValue }) => {
-            // Keep the ref in sync so async upload callbacks read current ids.
-            userFileIdsRef.current = values.user_file_ids;
+            syncFileIds(values.user_file_ids);
+            const setFileIds = (ids: string[]) =>
+              setFieldValue("user_file_ids", ids);
 
             const fileStatusMap = new Map(
               allRecentFiles.map((f) => [f.id, f.status])
@@ -997,17 +924,16 @@ export default function AgentEditorPage({
                     )}
                     selectedFileIds={values.user_file_ids}
                     onPickRecent={(file: ProjectFile) => {
-                      if (!values.user_file_ids.includes(file.id)) {
-                        setFieldValue("user_file_ids", [
-                          ...values.user_file_ids,
-                          file.id,
-                        ]);
-                      }
+                      changeFileIds(
+                        (ids) =>
+                          ids.includes(file.id) ? ids : [...ids, file.id],
+                        setFileIds
+                      );
                     }}
                     onUnpickRecent={(file: ProjectFile) => {
-                      setFieldValue(
-                        "user_file_ids",
-                        values.user_file_ids.filter((id) => id !== file.id)
+                      changeFileIds(
+                        (ids) => ids.filter((id) => id !== file.id),
+                        setFileIds
                       );
                     }}
                     onView={(file: ProjectFile) => {
@@ -1210,16 +1136,21 @@ export default function AgentEditorPage({
                           setFieldValue("hierarchy_node_ids", ids)
                         }
                         selectedFileIds={values.user_file_ids}
-                        onFileIdsChange={(ids) =>
-                          setFieldValue("user_file_ids", ids)
+                        onFileToggle={(fileId) =>
+                          changeFileIds(
+                            (ids) =>
+                              ids.includes(fileId)
+                                ? ids.filter((id) => id !== fileId)
+                                : [...ids, fileId],
+                            setFileIds
+                          )
                         }
                         allRecentFiles={allRecentFiles}
                         onFileClick={handleFileClick}
                         onUploadChange={(e) =>
-                          handleUploadChange(
-                            e,
-                            values.user_file_ids,
-                            setFieldValue
+                          uploadFiles(
+                            Array.from(e.target.files ?? []),
+                            setFileIds
                           )
                         }
                         hasProcessingFiles={hasProcessingFiles}

@@ -10,8 +10,8 @@ import {
   type DropdownMenuItem,
   SidebarTab,
   Text,
+  Hoverable,
 } from "@opal/components";
-import { Hoverable } from "@opal/core";
 import { useNowMinute } from "@opal/hooks";
 import { SvgCheck, SvgLink, SvgMail, SvgMoreHorizontal } from "@opal/icons";
 import { Section } from "@opal/layouts";
