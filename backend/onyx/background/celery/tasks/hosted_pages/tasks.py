@@ -66,9 +66,8 @@ def _delete_old_page_versions(db_session: Session, tenant_id: str) -> int:
 )
 def check_for_unused_hosted_pages(*, tenant_id: str) -> None:
     """Deletes each hosted page that no person opened for the retention
-    period, a week after it warned the page's owner. The warning week comes
-    first in every case, so a shorter period deletes no page unannounced. It
-    also deletes the versions of a hosted page past the newest that it keeps."""
+    period, always a week after it warned the page's owner. It also deletes
+    the versions of a hosted page past the newest that it keeps."""
     try:
         settings = load_settings(raise_on_error=True)
     except Exception:

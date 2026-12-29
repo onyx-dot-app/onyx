@@ -303,7 +303,7 @@ def lock_hosted_page_due_for_delete(
 
 def get_old_page_version_files(db_session: Session, limit: int) -> list[str]:
     """The files of the versions of hosted pages that are older than their
-    page's newest HOSTED_PAGE_KEPT_VERSIONS, oldest first."""
+    page's newest HOSTED_PAGE_KEPT_VERSIONS, page by page and oldest first."""
     ranked = (
         select(
             ChatArtifactVersion.file_id,

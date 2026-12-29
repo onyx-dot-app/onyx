@@ -265,8 +265,10 @@ gets no warning, so this task does not delete it. The period is the setting
 `hosted_page_retention_days` (90 by default). The same task deletes the
 versions of a hosted page past its newest 20
 (`db/hosted_page.py:HOSTED_PAGE_KEPT_VERSIONS`, `get_old_page_version_files`),
-with `db/chat.py:delete_chat_artifact_files`. A version of a file that is not
-hosted stays. A deployment without
+with `db/chat.py:delete_chat_artifact_files`. A file that is not hosted keeps
+every version. The step lists the versions once a run and takes no lock, so
+a file whose hosting stops during a run can still lose the versions that the
+run listed. A deployment without
 background workers runs no retention.
 
 **Published file text and search.** Each artifact is one search document,
