@@ -380,7 +380,9 @@ def test_merge_result_over_a_limit_is_a_conflict(
 
 @both_formats
 @pytest.mark.parametrize(
-    "large", [b"x" * (MAX_TEXT_BYTES + 1), b"x\n" * (MAX_TEXT_LINES + 1)]
+    "large",
+    [b"x" * (MAX_TEXT_BYTES + 1), b"x\n" * (MAX_TEXT_LINES + 1)],
+    ids=["bytes", "lines"],
 )
 def test_changes_of_a_file_over_the_limits_are_one_whole_file_change(
     file_format: TextFormat, large: bytes
