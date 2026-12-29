@@ -9,8 +9,7 @@ import {
   collectGallery,
   type GalleryState,
 } from "@/app/app/components/files/images/gallery";
-import { Button } from "@opal/components";
-import { Hoverable } from "@opal/core";
+import { Button, Hoverable } from "@opal/components";
 import { cn, clickOnKeyDown } from "@opal/utils";
 import { useTranslations } from "next-intl";
 

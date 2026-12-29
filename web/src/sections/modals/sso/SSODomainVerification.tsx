@@ -5,8 +5,14 @@ import { IconLoader } from "@opal/loaders";
 import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import useSWR from "swr";
-import { Button, Card, CopyButton, Badge, Text } from "@opal/components";
-import { Hoverable } from "@opal/core";
+import {
+  Button,
+  Card,
+  CopyButton,
+  Badge,
+  Text,
+  Hoverable,
+} from "@opal/components";
 import { InputVertical, Section, toast } from "@opal/layouts";
 
 import {

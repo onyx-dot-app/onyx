@@ -29,6 +29,7 @@ import {
   Dropdown,
   type DropdownMenuItem,
   type DropdownView,
+  Hoverable,
 } from "@opal/components";
 import { isFixtureId } from "@/lib/dev/fixtureIds";
 import type { Project } from "@/lib/projects/types";
@@ -41,7 +42,6 @@ import { MoveCustomAgentChatModal } from "@/lib/agents/components";
 import { UNNAMED_CHAT } from "@/lib/constants";
 import ShareChatSessionModal from "@/sections/modals/ShareChatSessionModal";
 import { Button, SidebarTab, Text, useCreateModal } from "@opal/components";
-import { Hoverable } from "@opal/core";
 import { DRAG_TYPES, LOCAL_STORAGE_KEYS } from "@/lib/sidebar/constants";
 import {
   shouldShowMoveModal,

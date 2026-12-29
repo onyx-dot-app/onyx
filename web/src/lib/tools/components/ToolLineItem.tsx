@@ -14,8 +14,8 @@ import {
   type DropdownMenuRow,
   type DropdownViews,
   type DropdownRowState,
+  Hoverable,
 } from "@opal/components";
-import { Hoverable } from "@opal/core";
 import { SvgChevronRight, SvgSettings, SvgSlash } from "@opal/icons";
 import { getIconForAction } from "@/app/app/services/actionUtils";
 import useCCPairs from "@/hooks/useCCPairs";

@@ -3,7 +3,7 @@
 import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import React, { useRef, useState, useEffect, useMemo } from "react";
-import { InputTypeIn } from "@opal/components";
+import { InputTypeIn, Hoverable } from "@opal/components";
 import { ProjectFile } from "@/lib/projects/providers";
 import type { IconProps } from "@opal/types";
 import { getFileExtension, isImageExtension } from "@/lib/utils";
@@ -22,7 +22,6 @@ import {
   SvgTrash,
   SvgXCircle,
 } from "@opal/icons";
-import { Hoverable } from "@opal/core";
 import { AttachmentItemButton, Text } from "@opal/components";
 import useFilter from "@/hooks/useFilter";
 import { Button } from "@opal/components";

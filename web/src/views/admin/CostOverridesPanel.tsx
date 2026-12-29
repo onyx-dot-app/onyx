@@ -26,8 +26,9 @@ import {
   SelectCard,
   Text,
   useCreateModal,
+  Hoverable,
 } from "@opal/components";
-import { Disabled, Hoverable } from "@opal/core";
+import { Disabled } from "@opal/core";
 import { SvgPlus, SvgSettings, SvgTrash, SvgWallet, SvgX } from "@opal/icons";
 import { escapeMarkdown, markdown } from "@opal/utils";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";

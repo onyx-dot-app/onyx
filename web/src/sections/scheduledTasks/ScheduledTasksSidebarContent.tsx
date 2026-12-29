@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, SidebarTab } from "@opal/components";
+import { Button, SidebarTab, Hoverable } from "@opal/components";
 import { SvgClock } from "@opal/icons";
-import { Hoverable } from "@opal/core";
 import { SidebarLayouts } from "@opal/layouts";
 import { SidebarLoader } from "@opal/loaders";
 import { useNavigation, usePathname } from "@opal/navigation";

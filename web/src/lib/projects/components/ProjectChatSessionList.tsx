@@ -24,8 +24,8 @@ import {
   useCreateModal,
   type DropdownMenuItem,
   type DropdownView,
+  Hoverable,
 } from "@opal/components";
-import { Hoverable } from "@opal/core";
 import { DEFAULT_AGENT_ID, UNNAMED_CHAT } from "@/lib/constants";
 import {
   SvgBubbleText,

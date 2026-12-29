@@ -24,9 +24,10 @@ import {
   Badge,
   Tooltip,
   type BadgeProps,
+  Hoverable,
 } from "@opal/components";
 import { iconWrapper } from "@opal/components/buttons/icon-wrapper";
-import { Surface, Disabled, Hoverable, Container } from "@opal/core";
+import { Surface, Disabled, Container } from "@opal/core";
 import { SvgSidebar } from "@opal/icons";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 import { useSidebarState } from "@opal/layouts/root/components";

@@ -9,10 +9,15 @@ import {
   useEffect,
 } from "react";
 import { useTranslations } from "next-intl";
-import { Hoverable } from "@opal/core";
 import { clickOnKeyDown } from "@opal/utils";
 import { SvgEdit } from "@opal/icons";
-import { Button, Badge, Text, useCreateModal } from "@opal/components";
+import {
+  Button,
+  Badge,
+  Text,
+  useCreateModal,
+  Hoverable,
+} from "@opal/components";
 import { Tooltip } from "@opal/components";
 import EditUserModal from "./EditUserModal";
 import { useCanManageGroups } from "@/lib/permissions/hooks";
