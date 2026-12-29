@@ -315,6 +315,8 @@ def upload_file(
     ASK gives NameTakenOutcome, REPLACE adds a version to that file and
     KEEP_BOTH adds " (2)". Commits in its own session; the caller sends the
     file's indexing task."""
+    # The folder stores the trimmed name, and its suffix gives the type.
+    name = name.strip()
     try:
         saved = save_chat_artifact(
             content,

@@ -16,6 +16,7 @@ from onyx.db.enums import ChatArtifactIndexStatus
 from onyx.db.library_files import (
     attachable_files,
     attachable_folders,
+    upload_file,
     upload_version,
 )
 from onyx.db.library_folders import (
@@ -32,6 +33,7 @@ from onyx.db.library_roots import get_or_create_my_files_root
 from onyx.db.library_types import (
     ItemKind,
     LibraryItemRef,
+    OnConflict,
     SearchableChange,
 )
 from onyx.db.library_views import breadcrumb, file_view, folder_view
@@ -50,6 +52,7 @@ from onyx.indexing import chat_artifact_index
 from onyx.server.features.library.models import (
     LibraryCrumb,
     LibrarySort,
+    Uploaded,
 )
 from tests.external_dependency_unit.conftest import MakeTestUser, wait_for_lock_waiter
 
@@ -108,6 +111,22 @@ def _file(
 
 def _conflict(error: pytest.ExceptionInfo[OnyxError]) -> bool:
     return error.value.error_code == OnyxErrorCode.CONFLICT
+
+
+def test_an_upload_with_spaces_around_its_name_keeps_its_type(
+    db_session: Session, owner: User, root: LibraryFolder
+) -> None:
+    db_session.commit()
+    uploaded = upload_file(
+        db_session,
+        owner,
+        root.id,
+        b"a,b\n1,2\n",
+        name=" counts.csv ",
+        on_conflict=OnConflict.ASK,
+    )
+    assert isinstance(uploaded, Uploaded)
+    assert (uploaded.file.name, uploaded.file.mime_type) == ("counts.csv", "text/csv")
 
 
 def test_nested_create_sets_ancestor_ids(
