@@ -338,6 +338,8 @@ def upload_file(
         raise OnyxError(OnyxErrorCode.NOT_FOUND, str(error)) from error
     if saved.artifact_id is None:
         raise RuntimeError("A save into a folder always sets the artifact")
+    # The save committed in its own session.
+    db_session.expire_all()
     return Uploaded(file=get_owned_file_view(db_session, user, saved.artifact_id))
 
 

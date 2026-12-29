@@ -51,6 +51,7 @@ from onyx.file_store.file_store import FILE_SIZE_MISSING_SENTINEL
 from onyx.indexing import chat_artifact_index
 from onyx.server.features.library.models import (
     LibraryCrumb,
+    LibraryFileView,
     LibrarySort,
     Uploaded,
 )
@@ -127,6 +128,32 @@ def test_an_upload_with_spaces_around_its_name_keeps_its_type(
     )
     assert isinstance(uploaded, Uploaded)
     assert (uploaded.file.name, uploaded.file.mime_type) == ("counts.csv", "text/csv")
+
+
+def test_an_upload_that_replaces_a_file_gives_its_new_state(
+    db_session: Session, owner: User, root: LibraryFolder
+) -> None:
+    db_session.commit()
+
+    def upload(content: bytes) -> LibraryFileView:
+        uploaded = upload_file(
+            db_session,
+            owner,
+            root.id,
+            content,
+            name="notes.md",
+            on_conflict=OnConflict.REPLACE,
+        )
+        assert isinstance(uploaded, Uploaded)
+        return uploaded.file
+
+    first = upload(b"one")
+    # The session holds the file as the first upload left it.
+    held = db_session.get(ChatArtifact, first.id)
+    assert held is not None
+    second = upload(b"two")
+    assert second.id == first.id
+    assert second.updated_at > first.updated_at
 
 
 def test_nested_create_sets_ancestor_ids(
