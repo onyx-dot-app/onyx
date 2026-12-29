@@ -344,6 +344,7 @@ from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.mcp.elicitation import elicitation_content
 from onyx.tools.tool_implementations.question.models import SWITCH_LABEL
 from onyx.tools.tool_implementations.sandbox.models import (
+    FILE_PLACE_TOOL_NAMES,
     FILE_TEXT_RESULT_KEYS,
     FILE_TEXT_TOOL_NAMES,
     PUBLISH_FILES_MAX_BYTES,
@@ -593,7 +594,8 @@ def _without_text_keys(data: JsonValue) -> JsonValue:
 def _redact_shared_packet(packet: Packet) -> Packet:
     """A shared view shows no skills the owner picked: not on questions and
     not on messages accepted during a response. It also names no integration
-    on an approval card, as the viewer may not have access, and shows no text
+    on an approval card, as the viewer may not have access, nor the other chats
+    and the folders of files that the card asks about, and shows no text
     of a file that a step read: the version rule lets a viewer open only the
     versions that the chat made. A program can print or return such text, also
     from an earlier program, so no program's output shows."""
@@ -629,9 +631,10 @@ def _redact_shared_packet(packet: Packet) -> Packet:
             update={"obj": packet.obj.model_copy(update={"mentions": []})}
         )
     if isinstance(packet.obj, ToolApprovalRequest):
-        return packet.model_copy(
-            update={"obj": packet.obj.model_copy(update={"app_name": None})}
-        )
+        update: dict[str, object] = {"app_name": None}
+        if packet.obj.tool_name in FILE_PLACE_TOOL_NAMES:
+            update["arguments"] = {}
+        return packet.model_copy(update={"obj": packet.obj.model_copy(update=update)})
     return packet
 
 

@@ -93,6 +93,7 @@ from onyx.tools.tool_implementations.sandbox.errors import (
 from onyx.tools.tool_implementations.sandbox.models import (
     ARTIFACT_TOOL_NAME,
     LIBRARY_FIND_TOOL_NAME,
+    LIBRARY_MANAGE_LIBRARY_TOOL_NAME,
     LIBRARY_READ_TOOL_NAME,
     LIBRARY_SEARCH_TOOL_NAME,
     ApplyPatchArguments,
@@ -1029,7 +1030,7 @@ class LibraryManageLibraryTool(_LibraryTool, _FileTool):
     (artifact_operations.manage). A call with a delete waits for the user's
     approval of the whole call."""
 
-    NAME = "library_manage_library"
+    NAME = LIBRARY_MANAGE_LIBRARY_TOOL_NAME
     code_mode_function = "manage_library"
     DESCRIPTION = LIBRARY_MANAGE_LIBRARY_DESCRIPTION
     arguments = ManageLibraryArguments

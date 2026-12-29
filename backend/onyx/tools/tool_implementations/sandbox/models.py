@@ -1329,6 +1329,11 @@ LIBRARY_READ_TOOL_NAME = "library_read"
 LIBRARY_FIND_TOOL_NAME = "library_find"
 LIBRARY_SEARCH_TOOL_NAME = "library_search"
 ARTIFACT_TOOL_NAME = "artifact"
+LIBRARY_MANAGE_LIBRARY_TOOL_NAME = "library_manage_library"
+# The tools whose approval card names files with their chats and folders.
+FILE_PLACE_TOOL_NAMES = frozenset(
+    {ARTIFACT_TOOL_NAME, LIBRARY_MANAGE_LIBRARY_TOOL_NAME}
+)
 # The tools whose results hold the text of files. A shared chat shows their
 # steps without it.
 FILE_TEXT_TOOL_NAMES = frozenset(

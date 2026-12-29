@@ -10,7 +10,11 @@ import posixpath
 from sqlalchemy import ColumnElement, and_, exists, func, select, true, update
 from sqlalchemy.orm import Session
 
-from onyx.db.chat_artifact_sql import artifact_has_version, newest_available_version
+from onyx.db.chat_artifact_sql import (
+    ARTIFACT_CHANGED_AT,
+    artifact_has_version,
+    newest_available_version,
+)
 from onyx.db.enums import AccountType, ChatArtifactIndexStatus
 from onyx.db.library_locks import lock_roots
 from onyx.db.library_names import UNNAMED_FILE, free_name, next_free_name, taken_names
@@ -109,7 +113,7 @@ def move_chat_files_to_library(db_session: Session, batch_size: int) -> int:
                 root_id=root_id,
                 ancestor_ids=[root_id],
                 name=new_name,
-                updated_at=func.now(),
+                updated_at=ARTIFACT_CHANGED_AT,
                 index_status=ChatArtifactIndexStatus.PENDING,
                 index_attempts=0,
             )

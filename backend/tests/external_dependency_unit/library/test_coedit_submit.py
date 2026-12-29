@@ -21,7 +21,12 @@ from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
 from onyx.db import chat as chat_module
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import LibraryChangeStatus
-from onyx.db.library_checkouts import Checkout, get_checkout, record_checkout
+from onyx.db.library_checkouts import (
+    Checkout,
+    get_checkout,
+    mark_copy_in_flight,
+    record_checkout,
+)
 from onyx.db.library_on_behalf import TITLE_MAX_CHARS
 from onyx.db.models import (
     ChatArtifact,
@@ -742,6 +747,78 @@ def test_the_named_version_is_the_base_when_the_path_has_no_checkout_of_the_file
         after = submit(_request(file, both + b"\nomega\n", vm_path="other.md"))
         assert isinstance(after, Saved)
         assert (after.base_source, after.base_version) == ("checkout", 3)
+
+
+def test_a_submit_is_refused_while_a_copy_of_a_different_file_is_in_flight(
+    db_session: Session, make_test_user: MakeTestUser, file: CoeditFile
+) -> None:
+    with coedit_file(db_session, make_test_user("library_submit_other")) as other:
+        mark_copy_in_flight(
+            db_session,
+            chat_session_id=file.chat_id,
+            file_id=other.file_id,
+            vm_path=_COPY,
+            version=1,
+            sha256=_sha(b"version 1"),
+        )
+        before = _written(db_session, file)
+        marked = _checkout(db_session, file)
+
+        with pytest.raises(SubmitRefused) as refused:
+            submit(_request(file, _V1 + b"more\n", vm_path=_COPY, base_version=1))
+
+        assert refused.value.code == SubmitRefusal.COPY_NOT_CONFIRMED
+        assert _written(db_session, file) == before
+        assert _checkout(db_session, file) == marked
+
+
+def test_a_stored_version_that_is_not_valid_is_never_given_to_go_on_from(
+    db_session: Session, file: CoeditFile
+) -> None:
+    _check_out(db_session, file)
+    assert save_version(file, b"\xff\xfe") == 2
+    before = _row(db_session, file)
+
+    result = submit(_request(file, _V1, vm_path=_COPY))
+
+    assert isinstance(result, Stale)
+    assert result.reason == "The content is not UTF-8 text."
+    assert _row(db_session, file) == before
+
+
+def test_a_chat_that_is_deleted_during_the_save_is_refused(
+    db_session: Session, file: CoeditFile
+) -> None:
+    before = _written(db_session, file)
+
+    def delete_chat() -> None:
+        db_session.execute(
+            update(ChatSession)
+            .where(ChatSession.id == file.chat_id)
+            .values(deleted=True)
+        )
+        db_session.commit()
+
+    with pytest.raises(SubmitRefused) as refused:
+        submit(
+            _request(file, _V1 + b"more\n", base_version=1),
+            _test_hook_before_decision=delete_chat,
+        )
+    assert refused.value.code == SubmitRefusal.NO_CHAT
+    assert _written(db_session, file) == before
+
+
+def test_a_new_title_with_the_same_bytes_is_saved_one_time(
+    db_session: Session, file: CoeditFile
+) -> None:
+    renamed = submit(_request(file, _V1, base_version=1, title="New title"))
+    assert isinstance(renamed, Saved)
+    assert _version_row(db_session, file, 2).title == "New title"
+    assert _content(db_session, file, 2) == _V1
+
+    again = submit(_request(file, _V1, base_version=2, title="New title"))
+    assert isinstance(again, Unchanged)
+    assert _written(db_session, file)[0] == [1, 2]
 
 
 def test_with_no_path_only_the_named_version_is_the_base(

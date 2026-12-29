@@ -10,9 +10,11 @@ from onyx.server.query_and_chat.streaming_models import (
     CustomToolDelta,
     Packet,
     Placement,
+    ToolApprovalRequest,
 )
 from onyx.tools.tool_implementations.sandbox.models import (
     ARTIFACT_TOOL_NAME,
+    FILE_PLACE_TOOL_NAMES,
     FILE_TEXT_RESULT_KEYS,
     FILE_TEXT_TOOL_NAMES,
     LIBRARY_FIND_TOOL_NAME,
@@ -25,6 +27,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     ArtifactTool,
     LibraryFindTool,
+    LibraryManageLibraryTool,
     LibraryReadTool,
     LibrarySearchTool,
 )
@@ -118,5 +121,24 @@ def test_a_shared_view_shows_no_output_of_a_program() -> None:
         assert _SECRET not in redacted.obj.model_dump_json()
         assert chat_backend.SHARED_PROGRAM_OUTPUT_NOTE in redacted.obj.model_dump_json()
         assert redacted.obj.status == delta.status
+        line = json.dumps(packet.model_dump()) + "\n"
+        assert _SECRET not in chat_backend._redact_shared_lines(line)
+
+
+def test_a_shared_view_shows_no_folder_or_chat_of_an_approval_card() -> None:
+    assert FILE_PLACE_TOOL_NAMES == {ArtifactTool.NAME, LibraryManageLibraryTool.NAME}
+    for tool_name in FILE_PLACE_TOOL_NAMES:
+        packet = Packet(
+            placement=Placement(turn_index=0),
+            obj=ToolApprovalRequest(
+                approval_id="a1",
+                tool_call_id="c1",
+                tool_name=tool_name,
+                display_name="Delete plan.md",
+                arguments={"Delete": [f"plan.md from My files / {_SECRET}"]},
+            ),
+        )
+        redacted = chat_backend._redact_shared_packet(packet)
+        assert _SECRET not in redacted.model_dump_json()
         line = json.dumps(packet.model_dump()) + "\n"
         assert _SECRET not in chat_backend._redact_shared_lines(line)
