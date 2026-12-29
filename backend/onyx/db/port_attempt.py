@@ -206,6 +206,23 @@ def get_active_port_attempt(
     ).scalar_one_or_none()
 
 
+def get_cc_pair_id_without_port_attempt(
+    db_session: Session, search_settings_id: int, cc_pair_ids: Collection[int]
+) -> int | None:
+    """One of `cc_pair_ids` that no port attempt for these settings has started to copy."""
+    attempted = set(
+        db_session.scalars(
+            select(PortAttempt.cc_pair_id).where(
+                PortAttempt.search_settings_id == search_settings_id,
+                PortAttempt.cc_pair_id.isnot(None),
+            )
+        )
+    )
+    return next(
+        (cc_pair_id for cc_pair_id in cc_pair_ids if cc_pair_id not in attempted), None
+    )
+
+
 def count_active_port_attempts(
     db_session: Session,
     search_settings_id: int,

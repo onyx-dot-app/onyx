@@ -360,7 +360,7 @@ def test_a_cancel_during_the_start_of_a_unit_leaves_no_active_attempt(
         with patch.object(
             port_attempt_db, "count_active_port_attempts", _cancel_meanwhile
         ):
-            port_task.start_next_user_file_port(
+            port_task.start_next_port_unit(
                 MagicMock(), finished, get_current_tenant_id()
             )
         canceled[0].result(timeout=30)
@@ -407,7 +407,7 @@ def test_tick_and_finished_units_together_keep_the_cap(
         CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
         barrier.wait(timeout=30)
         if chain:
-            port_task.start_next_user_file_port(celery_app, finished, tenant_id)
+            port_task.start_next_port_unit(celery_app, finished, tenant_id)
         else:
             run_check_for_port(tenant_id, celery_app)
 

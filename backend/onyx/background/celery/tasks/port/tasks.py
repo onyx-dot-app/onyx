@@ -9,9 +9,9 @@ then creates + enqueues a fresh PortAttempt for every in-scope cc_pair of a
 use_port_flow FUTURE with pending work (a FAILED attempt resumes its cursor;
 SUCCESS/CANCELED are left alone).
 
-`start_next_user_file_port` runs after each user-file unit: a copied user starts the
-next user that has no attempt yet, so the units do not wait for the tick. Retries and
-lost tasks stay with `check_for_port`, which also restarts a chain that stopped.
+`start_next_port_unit` runs after each copied unit: it starts the next cc_pair or user
+that has no attempt yet, so the units do not wait for the tick. Retries and lost tasks
+stay with `check_for_port`, which also restarts a chain that stopped.
 """
 
 import logging
@@ -73,6 +73,7 @@ from onyx.db.port_attempt import (
     create_port_attempt_below_cap,
     fail_unstarted_port_attempt,
     get_active_port_attempt,
+    get_cc_pair_id_without_port_attempt,
     get_latest_port_attempt,
     get_port_attempt,
     get_stale_in_progress_port_attempts,
@@ -556,12 +557,13 @@ def run_port_attempt_task(
     self: Task,
     *,
     port_attempt_id: int,
-    tenant_id: str,  # noqa: ARG001  # consumed by TenantAwareTask wrapper
+    tenant_id: str,
 ) -> None:
     run_port_attempt(
         port_attempt_id=port_attempt_id,
         celery_task_id=self.request.id,
     )
+    _continue_after_port_attempt(self.app, port_attempt_id, tenant_id)
 
 
 @shared_task(  # ty: ignore[invalid-argument-type]
@@ -580,8 +582,14 @@ def run_user_file_port_attempt_task(
         port_attempt_id=port_attempt_id,
         celery_task_id=self.request.id,
     )
+    _continue_after_port_attempt(self.app, port_attempt_id, tenant_id)
+
+
+def _continue_after_port_attempt(
+    celery_app: Celery, port_attempt_id: int, tenant_id: str
+) -> None:
     try:
-        start_next_user_file_port(self.app, port_attempt_id, tenant_id)
+        start_next_port_unit(celery_app, port_attempt_id, tenant_id)
     except Exception:
         task_logger.exception(
             "Could not start the port after PortAttempt %s; check_for_port continues",
@@ -610,15 +618,74 @@ def _other_work_waits(celery_app: Celery, worker: OnyxCeleryWorker) -> bool:
     )
 
 
-def start_next_user_file_port(
+def _start_unit_without_attempt(
+    db_session: Session,
+    celery_app: Celery,
+    tenant_id: str,
+    search_settings: SearchSettings,
+    scope: PortScope,
+    other_work_waits: bool,
+) -> bool:
+    """Start one unit of the scope that has no attempt yet. False when none is left.
+    While other work waits, the unit is left to the tick. The caller holds the scope's
+    start lock, so two finished units take different ones."""
+    cc_pair_id: int | None = None
+    user_id: UUID | None = None
+    if scope == "connector":
+        cc_pair_id = get_cc_pair_id_without_port_attempt(
+            db_session,
+            search_settings.id,
+            _port_cc_pair_ids(db_session, search_settings),
+        )
+    else:
+        user_id = get_user_id_without_port_attempt(db_session, search_settings.id)
+
+    if cc_pair_id is not None:
+        up_to_doc_id = get_max_document_id_for_cc_pair(db_session, cc_pair_id)
+        cap = MAX_CONCURRENT_PORT_ATTEMPTS
+    elif user_id is not None:
+        up_to_doc_id = get_max_user_file_id_for_user(db_session, user_id)
+        cap = MAX_CONCURRENT_USER_FILE_PORT_ATTEMPTS
+    else:
+        return False
+    if other_work_waits:
+        return True
+
+    attempt = create_port_attempt_below_cap(
+        db_session,
+        cc_pair_id,
+        search_settings.id,
+        port_user_id=user_id,
+        previous_attempt_id=None,
+        resume_from_doc_id=None,
+        up_to_doc_id=up_to_doc_id,
+        cap=cap,
+    )
+    if attempt is not None:
+        # HIGH, as the uploads and the first index run of a connector on these workers:
+        # the queues of one priority take turns, so chains of many tenants cannot hold
+        # them off.
+        _enqueue_or_fail_port_attempt(
+            db_session,
+            celery_app,
+            attempt.id,
+            tenant_id,
+            scope,
+            priority=OnyxCeleryPriority.HIGH,
+        )
+    return True
+
+
+def start_next_port_unit(
     celery_app: Celery, port_attempt_id: int, tenant_id: str
 ) -> None:
-    """After a copied user, start one user that has no attempt yet. When none is left
-    and no other port runs, ask for the check that swaps the index.
+    """After a copied cc_pair or user, start one of the same scope that has no attempt
+    yet. When none is left and no other port runs, ask for the check that swaps the
+    index.
 
     Only a SUCCESS continues. After any other end the tick decides, so a provider that
-    refuses calls gets one unit for each tick. The tick also decides while uploads
-    or other tasks wait for this worker, so the units give their threads back."""
+    refuses calls gets one unit for each tick and slot. The tick also decides while
+    uploads or other tasks wait for this worker, so the units give their threads back."""
     if _tenant_background_work_paused(tenant_id):
         return
     with get_session_with_current_tenant() as db_session:
@@ -626,41 +693,27 @@ def start_next_user_file_port(
         if finished is None or finished.status != PortAttemptStatus.SUCCESS:
             return
         search_settings_id = finished.search_settings_id
+        scope = port_attempt_scope(finished)
         secondary = get_secondary_search_settings(db_session)
-        if search_settings_id != port_target_settings_id(
-            get_current_search_settings(db_session), secondary
-        ):
+        present = get_current_search_settings(db_session)
+        if search_settings_id != port_target_settings_id(present, secondary):
             return
+        target = (
+            secondary
+            if secondary is not None and secondary.id == search_settings_id
+            else present
+        )
 
         other_work_waits = _other_work_waits(
-            celery_app, OnyxCeleryWorker.USER_FILE_PROCESSING
+            celery_app,
+            OnyxCeleryWorker.DOCPROCESSING
+            if scope == "connector"
+            else OnyxCeleryWorker.USER_FILE_PROCESSING,
         )
-        lock_port_scope__no_commit(db_session, "user_file")
-        user_id = get_user_id_without_port_attempt(db_session, search_settings_id)
-        if user_id is not None:
-            if other_work_waits:
-                return
-            attempt = create_port_attempt_below_cap(
-                db_session,
-                None,
-                search_settings_id,
-                port_user_id=user_id,
-                previous_attempt_id=None,
-                resume_from_doc_id=None,
-                up_to_doc_id=get_max_user_file_id_for_user(db_session, user_id),
-                cap=MAX_CONCURRENT_USER_FILE_PORT_ATTEMPTS,
-            )
-            if attempt is not None:
-                # HIGH, as the uploads on this worker: the queues of one priority take
-                # turns, so chains of many tenants cannot hold uploads off.
-                _enqueue_or_fail_port_attempt(
-                    db_session,
-                    celery_app,
-                    attempt.id,
-                    tenant_id,
-                    "user_file",
-                    priority=OnyxCeleryPriority.HIGH,
-                )
+        lock_port_scope__no_commit(db_session, scope)
+        if _start_unit_without_attempt(
+            db_session, celery_app, tenant_id, target, scope, other_work_waits
+        ):
             return
 
         # An INSTANT change is already live, so nothing waits for the swap check.
@@ -843,6 +896,16 @@ def _resolve_port_target_settings(db_session: Session) -> SearchSettings | None:
         present.port_backfill_source_id = None
         db_session.commit()
     return None
+
+
+def _port_cc_pair_ids(
+    db_session: Session, search_settings: SearchSettings
+) -> list[int]:
+    return fetch_indexable_standard_connector_credential_pair_ids(
+        db_session,
+        active_cc_pairs_only=search_settings.switchover_type
+        == SwitchoverType.ACTIVE_ONLY,
+    )
 
 
 def _schedule_scope_attempts(
@@ -1039,10 +1102,7 @@ def run_check_for_port(tenant_id: str, celery_app: Celery) -> int | None:
                 return None
             search_settings_id = port_settings.id
 
-            include_paused = port_settings.switchover_type != SwitchoverType.ACTIVE_ONLY
-            cc_pair_ids = fetch_indexable_standard_connector_credential_pair_ids(
-                db_session, active_cc_pairs_only=not include_paused
-            )
+            cc_pair_ids = _port_cc_pair_ids(db_session, port_settings)
             tasks_created += _schedule_scope_attempts(
                 db_session,
                 celery_app,
