@@ -16,6 +16,7 @@ import {
   SHOW_WIDGET_TOOL_TYPE,
 } from "@/app/app/services/streamingModels";
 import { CitationMap } from "@/app/app/types";
+import { hostedPageResult } from "@/lib/hostedPages/stream";
 import { OnyxDocument } from "@/lib/search/types";
 import {
   isActualToolCallPacket,
@@ -112,6 +113,9 @@ export interface ProcessorState {
   // in arrival order. A skill saved twice is listed twice.
   savedSkillIds: string[];
 
+  // The artifacts that the agent's calls hosted as pages, in arrival order.
+  hostedPageIds: string[];
+
   finalAnswerComing: boolean;
   stopPacketSeen: boolean;
   stopReason: StopReason | undefined;
@@ -160,6 +164,7 @@ export function createInitialState(nodeId: number): ProcessorState {
     steplessGroupKeys: new Set(),
     publishedFiles: [],
     savedSkillIds: [],
+    hostedPageIds: [],
     finalAnswerComing: false,
     stopPacketSeen: false,
     stopReason: undefined,
@@ -480,6 +485,14 @@ function handleSavedSkillsPacket(state: ProcessorState, packet: Packet): void {
   }
 }
 
+function handleHostedPagePacket(state: ProcessorState, packet: Packet): void {
+  const hosted = hostedPageResult(packet.obj);
+  if (hosted) {
+    // A new array, so memoized consumers see the change
+    state.hostedPageIds = [...state.hostedPageIds, hosted.artifactId];
+  }
+}
+
 function handleStreamingStatusPacket(
   state: ProcessorState,
   packet: Packet
@@ -653,6 +666,7 @@ function processPacket(state: ProcessorState, packet: Packet): void {
   handleOutputPacket(state, packet);
   handlePublishedFilesPacket(state, packet);
   handleSavedSkillsPacket(state, packet);
+  handleHostedPagePacket(state, packet);
   handleCitationPacket(state, packet);
   handleDocumentPacket(state, packet);
   handleStreamingStatusPacket(state, packet);

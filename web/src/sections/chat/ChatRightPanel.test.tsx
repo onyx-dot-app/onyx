@@ -75,6 +75,7 @@ jest.mock("@/sections/chat/ChatSidePanel", () => {
 });
 // The "+" menu offers the browser; Chrome is available while a test turns it on
 let mockChromeAvailable = false;
+let mockHostedPages = false;
 jest.mock("@/lib/settings/hooks", () => {
   const actual = jest.requireActual<typeof import("@/lib/settings/hooks")>(
     "@/lib/settings/hooks"
@@ -85,6 +86,7 @@ jest.mock("@/lib/settings/hooks", () => {
       ...actual.useSettings(),
       chat_browser_available: true,
       chrome_browser_available: mockChromeAvailable,
+      hosted_pages_enabled: mockHostedPages,
     }),
   };
 });
@@ -1433,6 +1435,101 @@ test("a file tab's URL bar shows its path and the preview's actions", async () =
     within(bar).getByRole("button", { name: "Show source" })
   ).toBeVisible();
   expect(within(shown).queryByRole("link", { name: "Download" })).toBeNull();
+});
+
+describe("an HTML file's tab", () => {
+  const DASHBOARD: PublishedFile = {
+    ...REPORT,
+    file_id: "file-dashboard",
+    name: "dashboard.html",
+    title: "Dashboard",
+    path: "/home/onyx/dashboard.html",
+    display_path: "dashboard.html",
+    mime_type: "text/html",
+    artifact_id: "artifact-dashboard",
+  };
+  const openAsPage = () =>
+    screen.queryByRole("button", { name: "Open as page" });
+
+  afterEach(() => {
+    mockHostedPages = false;
+  });
+
+  test("offers to open the file as a page while hosted pages are on", async () => {
+    mockHostedPages = true;
+    await renderChat([[DASHBOARD, REPORT]]);
+    await act(async () => {
+      screen.getByRole("button", { name: "Preview dashboard.html" }).click();
+    });
+    await preview("Dashboard");
+    expect(openAsPage()).toBeVisible();
+
+    // A file that is not HTML cannot be a page.
+    await update({ type: "showTab", tabId: RIGHT_PANEL_FILES_TAB });
+    await act(async () => {
+      screen.getByRole("button", { name: "Preview report.md" }).click();
+    });
+    await preview("Q3 report");
+    expect(openAsPage()).toBeNull();
+  });
+
+  test("runs the newest version of a hosted page in its tab, and shows an older version static", async () => {
+    mockHostedPages = true;
+    mockFetch({
+      [SWR_KEYS.incognitoAvailability]: { available: false },
+      [SWR_KEYS.hostedPageState("artifact-dashboard")]: { hosted: true },
+    });
+    jest
+      .mocked(fetchChatFile)
+      .mockImplementation(() =>
+        Promise.resolve(
+          fileResponse("<h1>Sales</h1>", "text/html", "dashboard.html")
+        )
+      );
+    const newer = { ...DASHBOARD, file_id: "file-dashboard-v2", version: 2 };
+    await renderChat([[DASHBOARD], [newer]]);
+    const cards = screen.getAllByRole("button", {
+      name: "Preview dashboard.html",
+    });
+    const frame = async () =>
+      within(await preview("Dashboard")).findByTitle("dashboard.html");
+
+    await act(async () => {
+      cards[1]!.click();
+    });
+    await waitFor(async () =>
+      expect(await frame()).toHaveAttribute("sandbox", "allow-scripts")
+    );
+
+    await act(async () => {
+      cards[0]!.click();
+    });
+    expect(
+      await screen.findByRole("tab", { name: "Dashboard (v1 of 2)" })
+    ).toBeVisible();
+    await waitFor(async () =>
+      expect(await frame()).toHaveAttribute("sandbox", "")
+    );
+  });
+
+  test("offers nothing for a file of another chat, which a link can open", async () => {
+    mockHostedPages = true;
+    await renderChat([[REPORT]]);
+    await act(async () =>
+      openPublishedFileInChat({ ...DASHBOARD, chat_id: "another-chat" })
+    );
+    await preview("Dashboard");
+    expect(openAsPage()).toBeNull();
+  });
+
+  test("offers nothing while hosted pages are off", async () => {
+    await renderChat([[DASHBOARD]]);
+    await act(async () => {
+      screen.getByRole("button", { name: "Preview dashboard.html" }).click();
+    });
+    await preview("Dashboard");
+    expect(openAsPage()).toBeNull();
+  });
 });
 
 describe("a document's tab", () => {

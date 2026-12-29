@@ -1071,6 +1071,36 @@ view) opens the version once the chat has loaded, pinned when the URL names
 a version, then drops the parameters. Any other user gets not-found. `parseArtifactLink` and the
 backend's `parse_artifact_url` read the same example links
 (`backend/tests/unit/onyx/tools/sandbox/artifact_links.json`).
+While the admin setting `hosted_pages_enabled` is on, the open chat's panel
+(not the shared view's, and not in incognito) shows
+`sections/hosted-pages/OpenAsPageButton.tsx` in the URL bar of the tab of an
+HTML file that belongs to the chat (`belongsToChat`). It hosts the artifact
+(`lib/hostedPages/svc.ts:setChatArtifactHosted`; [[file-store-and-user-files]]
+has the routes) and opens `/pages/{artifact_id}` in a tab that it opened
+before the request. That route is outside `/app`, so the page has the whole
+window: `lib/sidebar/utils.ts:hasSidebar` gives it no rail or sidebar in
+`layouts/chromes/AppShell.tsx`, and no `AppChrome` gives it a header
+(`app/pages/layout.tsx` checks the sign-in).
+`sections/hosted-pages/HostedPage.tsx` loads the page's newest
+version once per visit and runs it in `WidgetCard` with `page`:
+`web/lib/shared/src/widgets/page.ts:buildPageFrameDocument` puts the page's
+document in a wrapper frame whose policy stops the page from navigating,
+`toPageMessage` drops its size and prompt messages, and a theme change loads
+the page again, because the wrapper passes no message down. In page mode the
+card shows a loader until the document is ready, and a page that stopped gets
+a Reload page button in its place, which starts a new document from the HTML
+already loaded, with no new fetch. The bar above the frame (the way home, the
+page's name and version, Open chat, and a menu with Copy link and Stop
+hosting) sits outside the frame, where the page cannot change it.
+Under the same conditions, a tab of the open chat's panel that shows the
+newest version of an HTML file of the chat reads whether the artifact is
+hosted (`lib/hostedPages/hooks.ts:useIsHostedPage`, outside the preview's own
+SWR cache, so a write of that state reaches it). When it is,
+`sections/file-preview/FilePreview.tsx:FilePreviewBody` runs the HTML in
+`WidgetCard` with `page` in place of the static frame. An older version stays
+static. `useSetChatArtifactHosted` writes the state after it hosts or stops a
+page, and a refused read (the setting off, a deleted chat) reads as not
+hosted.
 The right panel (`sections/chat/ChatRightPanel.tsx`)
 is built from the output-panel parts (`sections/output-panel/` and
 `lib/outputPanel/`): the presentational parts,
@@ -1101,15 +1131,17 @@ of these formats skips the request for the original. `lib/chat/svc.ts:fetchChatF
 owns the method and URL of each form (`ChatFileVariant`). An image or an unsupported
 file reads no body: the image loads from the file URL in an `<img>`. SVG loads as text, because the server
 serves it as `application/octet-stream`, and renders from a `data:` URL. HTML
+that does not run as a hosted page (above)
 renders through `srcdoc` with an empty `sandbox`: an opaque origin with no
 scripts, so it cannot reach Onyx's page, cookies or API, and the sandbox
 refuses a meta refresh. A fixed prologue (`<!DOCTYPE html>` and a CSP meta)
 that `sections/file-preview/FilePreview.tsx` puts before the file also sets
 `script-src 'none'` and stops every network load: the page shows only its
 inline styles and its `data:`/`blob:` images, fonts and media, so it cannot
-send the file's contents to another site. Scripted or CDN parts do not show. Decision: scripts
-and CDN loads come back only with a real browser surface for previews, not by
-loosening this policy; the page's CSP applies too. Other bodies
+send the file's contents to another site. Scripted or CDN parts do not show. Decision: this
+policy is not loosened. Scripts run only for a hosted page, in the visual's
+frame. Other scripted or CDN parts come back only with a real browser surface
+for previews; the page's CSP applies too. Other bodies
 are read up to the format's limit while they stream, because the server sends
 no length. Text over 100,000 characters shows without highlighting, and
 markdown over 200,000 shows as source. Nothing makes an object URL. PDF.js loads only for a PDF, from

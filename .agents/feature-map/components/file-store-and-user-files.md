@@ -207,6 +207,35 @@ also lists it in `ChatMessage.files` ([[chat-persistence]]). The version rows
 cascade from the file record and the artifact, and the artifact from the chat
 session, so a chat delete must delete the files before the session.
 
+**Hosted pages.** The owner of a chat can host an HTML published file as a
+page: `PUT` and `DELETE /chat/artifacts/{artifact_id}/page`
+(`server/query_and_chat/chat_backend.py:host_chat_artifact_as_page`,
+`stop_hosting_chat_artifact`)
+add and remove its `hosted_page` row (`db/hosted_page.py`), which cascades
+from the artifact. The file's name must end in `html` or `htm`, and its newest
+version must be at most `HOSTED_PAGE_MAX_BYTES` bytes
+(`db/hosted_page.py:host_own_chat_artifact__no_commit` holds these checks).
+The chat agent hosts a page that it built through the same function, for a
+file of the turn's chat only: a turn with the sandbox tools gets the
+`host_page` tool
+(`tools/tool_implementations/sandbox/page_tools.py:HostPageTool`) when the
+setting was on as it began (`ChatTurnSetup.host_page`), and a call reads the
+setting again. The tool takes the artifact ID that a publish returned. Its
+row in the chat is
+`web/src/lib/timeline/chat/renderers/sandbox/HostPageToolRenderer.tsx`, and
+the message reads the panel's hosted state again
+(`web/src/lib/hostedPages/hooks.ts:useRefreshHostedPages`).
+`GET /chat/pages/{artifact_id}`
+(`get_hosted_page`) gives the newest version's HTML to the owner with
+`Cache-Control: private, no-store`, and checks the size again.
+`GET /chat/artifacts/{artifact_id}/page`
+(`get_hosted_page_state`) tells the owner whether the artifact is hosted. All
+four answer `FEATURE_DISABLED` while
+the admin setting `hosted_pages_enabled` is off, which is the default
+(`server/settings/store.py:load_hosted_pages_enabled` fails closed), and 404
+for an artifact of another user. [[chat-frontend]] has the page's view and
+the action that hosts a file.
+
 **Published file text and search.** Each artifact is one search document,
 `str(chat_artifact.id)`, with source `DocumentSource.CHAT_ARTIFACT`, the
 owner's current email as its only ACL entry, no projects, personas or document

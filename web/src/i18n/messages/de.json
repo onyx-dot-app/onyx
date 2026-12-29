@@ -1449,6 +1449,10 @@
         "title": "Gedächtnis",
         "description": "Der Agent merkt sich Fakten über jeden Benutzer über Chats hinweg. Einmal am Tag räumt er das Gedächtnis jedes Benutzers auf, der gechattet hat: Er ergänzt fehlende Fakten, führt Duplikate zusammen und entfernt veraltete Notizen. Benutzer sehen ihr Gedächtnis in ihren Einstellungen."
       },
+      "hostedPages": {
+        "title": "Gehostete Seiten",
+        "description": "Erlauben Sie Benutzern, eine HTML-Datei aus einem Chat als Seite mit eigenem Link zu hosten. Eine Seite führt ihre Skripte aus, und nur ihr Eigentümer kann sie öffnen."
+      },
       "memoryDreamingModel": {
         "description": "Räumt einmal am Tag das Gedächtnis jedes Benutzers auf. Verwenden Sie ein kleines Modell wie Claude Haiku oder GPT-6 Luna. Ein Frontier-Modell kostet 40- bis 80-mal mehr.",
         "title": "Gedächtnismodell"
@@ -12454,7 +12458,8 @@
           "stopped": "Gestoppt",
           "failed": "Diese Visualisierung konnte nicht gezeichnet werden",
           "unavailable": "Diese Visualisierung konnte nicht angezeigt werden",
-          "runtimeError": "Diese Visualisierung hat einen Fehler"
+          "runtimeError": "Diese Visualisierung hat einen Fehler",
+          "pageRuntimeError": "Diese Seite hat einen Fehler"
         },
         "sendFailed": "Die Nachricht der Visualisierung konnte nicht gesendet werden",
         "retry": "Erneut versuchen",
@@ -12462,6 +12467,13 @@
           "title": "Diesen Link öffnen?",
           "open": "Link öffnen",
           "cancel": "Abbrechen"
+        },
+        "pageStopped": {
+          "title": "Diese Seite funktioniert nicht mehr",
+          "description": "Laden Sie die Seite neu, um sie wieder zu öffnen."
+        },
+        "pageReloadButton": {
+          "label": "Seite neu laden"
         }
       },
       "messageSwitcher": {
@@ -12995,6 +13007,9 @@
             "failed": {
               "status": "Dateien konnten nicht veröffentlicht werden"
             }
+          },
+          "hostPage": {
+            "status": "{phase, select, running {Seite wird gehostet...} failed {Die Seite konnte nicht gehostet werden} other {**{name}** als Seite gehostet}}"
           },
           "browser": {
             "open": {
@@ -13901,6 +13916,37 @@
       "unavailable": {
         "title": "Diese Datei ist nicht verfügbar",
         "description": "Sie wurde gelöscht, oder Sie haben keinen Zugriff darauf."
+      }
+    },
+    "hostedPage": {
+      "openButton": {
+        "tooltip": "Als Seite öffnen",
+        "error": "Die Seite konnte nicht geöffnet werden. Versuchen Sie es erneut."
+      },
+      "stopButton": {
+        "label": "Hosting beenden",
+        "error": "Das Hosting der Seite konnte nicht beendet werden. Versuchen Sie es erneut."
+      },
+      "unavailable": {
+        "title": "Diese Seite ist nicht verfügbar",
+        "description": "Sie wird nicht gehostet, oder Sie haben keinen Zugriff darauf."
+      },
+      "homeButton": {
+        "tooltip": "Startseite"
+      },
+      "optionsMenu": {
+        "label": "Seitenoptionen"
+      },
+      "copyLinkItem": {
+        "title": "Link kopieren",
+        "copied": "Link kopiert",
+        "error": "Der Link konnte nicht kopiert werden."
+      },
+      "openChatButton": {
+        "label": "Chat öffnen"
+      },
+      "version": {
+        "label": "Version {version}"
       }
     },
     "rightPanel": {
@@ -17955,7 +18001,8 @@
       "builtinDescription": "Skills und Plugins, die Onyx bereitstellt."
     },
     "builtinNames": {
-      "pptx": "Präsentationen"
+      "pptx": "Präsentationen",
+      "hostedPage": "Gehostete Seiten"
     }
   },
   "scheduledTasks": {

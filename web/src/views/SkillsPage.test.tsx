@@ -462,17 +462,20 @@ describe("admin SkillsPage", () => {
     expect(screen.queryByText("No custom skills yet")).not.toBeInTheDocument();
   });
 
-  it("shows a built-in by its shown name, and finds it by that name", async () => {
-    skillsData.builtins = [{ ...builtinSkill(), name: "pptx" }];
-    render(<SkillsPage />);
-    expect(
-      screen.getByRole("row", { name: "Open Presentations" })
-    ).toBeVisible();
-    await setupUser().type(screen.getByRole("searchbox"), "Presentations");
-    expect(
-      screen.getByRole("row", { name: "Open Presentations" })
-    ).toBeVisible();
-  });
+  it.each([
+    ["pptx", "Presentations"],
+    ["hosted-page", "Hosted pages"],
+  ])(
+    "shows the %s built-in by its shown name, and finds it by that name",
+    async (name, shown) => {
+      skillsData.builtins = [{ ...builtinSkill(), name }];
+      render(<SkillsPage />);
+      const row = { name: `Open ${shown}` };
+      expect(screen.getByRole("row", row)).toBeVisible();
+      await setupUser().type(screen.getByRole("searchbox"), shown);
+      expect(screen.getByRole("row", row)).toBeVisible();
+    }
+  );
 
   it("shows the empty state with no skill at all", () => {
     skillsData.builtins = [];

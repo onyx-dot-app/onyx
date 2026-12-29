@@ -1449,6 +1449,10 @@
         "title": "Memoria",
         "description": "Permite que el agente recuerde datos de cada usuario entre chats. Una vez al día, ordena la memoria de cada usuario que chateó: añade datos que faltan, combina duplicados y elimina notas obsoletas. Los usuarios pueden ver su memoria en su configuración."
       },
+      "hostedPages": {
+        "title": "Páginas alojadas",
+        "description": "Permite que los usuarios alojen un archivo HTML de un chat como una página con su propio enlace. Una página ejecuta sus scripts, y solo su propietario puede abrirla."
+      },
       "memoryDreamingModel": {
         "description": "Ordena la memoria de cada usuario una vez al día. Usa un modelo pequeño, como Claude Haiku o GPT-6 Luna. Un modelo de frontera cuesta entre 40 y 80 veces más.",
         "title": "Modelo de memoria"
@@ -12454,7 +12458,8 @@
           "stopped": "Detenido",
           "failed": "No se pudo dibujar este visual",
           "unavailable": "No se pudo mostrar este visual",
-          "runtimeError": "Este visual tiene un error"
+          "runtimeError": "Este visual tiene un error",
+          "pageRuntimeError": "Esta página tiene un error"
         },
         "sendFailed": "No se pudo enviar el mensaje del visual",
         "retry": "Reintentar",
@@ -12462,6 +12467,13 @@
           "title": "¿Abrir este enlace?",
           "open": "Abrir enlace",
           "cancel": "Cancelar"
+        },
+        "pageStopped": {
+          "title": "Esta página dejó de funcionar",
+          "description": "Recarga la página para abrirla de nuevo."
+        },
+        "pageReloadButton": {
+          "label": "Recargar página"
         }
       },
       "messageSwitcher": {
@@ -12995,6 +13007,9 @@
             "failed": {
               "status": "No se pudieron publicar los archivos"
             }
+          },
+          "hostPage": {
+            "status": "{phase, select, running {Alojando la página...} failed {No se pudo alojar la página} other {**{name}** alojado como página}}"
           },
           "browser": {
             "open": {
@@ -13901,6 +13916,37 @@
       "unavailable": {
         "title": "Este archivo no está disponible",
         "description": "Se eliminó o no tienes acceso a él."
+      }
+    },
+    "hostedPage": {
+      "openButton": {
+        "tooltip": "Abrir como página",
+        "error": "No se pudo abrir la página. Inténtalo de nuevo."
+      },
+      "stopButton": {
+        "label": "Dejar de alojar",
+        "error": "No se pudo dejar de alojar la página. Inténtalo de nuevo."
+      },
+      "unavailable": {
+        "title": "Esta página no está disponible",
+        "description": "No está alojada o no tienes acceso a ella."
+      },
+      "homeButton": {
+        "tooltip": "Inicio"
+      },
+      "optionsMenu": {
+        "label": "Opciones de la página"
+      },
+      "copyLinkItem": {
+        "title": "Copiar enlace",
+        "copied": "Enlace copiado",
+        "error": "No se pudo copiar el enlace."
+      },
+      "openChatButton": {
+        "label": "Abrir chat"
+      },
+      "version": {
+        "label": "Versión {version}"
       }
     },
     "rightPanel": {
@@ -17955,7 +18001,8 @@
       "builtinDescription": "Skills y plugins que Onyx proporciona."
     },
     "builtinNames": {
-      "pptx": "Presentaciones"
+      "pptx": "Presentaciones",
+      "hostedPage": "Páginas alojadas"
     }
   },
   "scheduledTasks": {

@@ -115,6 +115,10 @@ export const SWR_KEYS = {
     `/api/chat/artifacts/${artifactId}${
       version === null ? "" : `?version=${version}`
     }`,
+  hostedPage: (artifactId: string) =>
+    `/api/chat/pages/${encodeURIComponent(artifactId)}`,
+  hostedPageState: (artifactId: string) =>
+    `/api/chat/artifacts/${encodeURIComponent(artifactId)}/page`,
   chromeInstallations: "/api/chat/browser/chrome/installations",
   chatChromeBrowser: (sessionId: string) =>
     `/api/chat/sessions/${encodeURIComponent(sessionId)}/browser/chrome`,

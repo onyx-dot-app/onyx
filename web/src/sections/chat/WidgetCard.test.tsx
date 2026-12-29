@@ -50,16 +50,23 @@ function renderCard({
   state = "complete",
   theme = "light",
   send = jest.fn<Promise<boolean>, [string]>(async () => true),
+  page = false,
 }: {
   code?: string;
   state?: WidgetState;
   theme?: string;
   send?: Send | null;
+  page?: boolean;
 } = {}) {
   const ui = (props: { code: string; state: WidgetState; theme: string }) => (
     <MockTheme.Provider value={props.theme}>
       <WidgetSendContext.Provider value={send}>
-        <WidgetCard title="sales_chart" code={props.code} state={props.state} />
+        <WidgetCard
+          title="sales_chart"
+          code={props.code}
+          state={props.state}
+          page={page}
+        />
       </WidgetSendContext.Provider>
     </MockTheme.Provider>
   );
@@ -76,9 +83,12 @@ function frame(): HTMLIFrameElement | null {
   return document.querySelector("iframe");
 }
 
-/** The secret that the frame's document gave its bridge. */
+/** The secret that the frame's document gave its bridge. A page's wrapper
+ * holds that document as a script string, with its quotes escaped. */
 function secret(): string {
-  return /"secret":"([0-9a-f]+)"/.exec(frame()!.getAttribute("srcdoc")!)![1]!;
+  return /"secret\\?":\\?"([0-9a-f]+)/.exec(
+    frame()!.getAttribute("srcdoc")!
+  )![1]!;
 }
 
 /** A message from the visual's bridge, with the frame's secret. */
@@ -511,6 +521,106 @@ describe("a message from the visual", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByTestId("widget-link")).toBeNull();
     expect(open).not.toHaveBeenCalled();
+    open.mockRestore();
+  });
+});
+
+describe("a hosted page", () => {
+  const PAGE = "<!DOCTYPE html><title>Sales</title><h1>Sales</h1>";
+
+  test("mounts at once, in a wrapper that it cannot navigate out of", () => {
+    nearOnObserve = false;
+    renderCard({ code: PAGE, page: true });
+    const srcDoc = frame()!.getAttribute("srcdoc")!;
+    expect(frame()).toHaveAttribute("sandbox", "allow-scripts");
+    expect(srcDoc).toContain("frame-src 'none'");
+    // The page's document is a string in the wrapper's script.
+    expect(srcDoc).toContain("frame.srcdoc = page");
+    expect(srcDoc).toContain("h1>Sales");
+    expect(srcDoc).not.toContain("<h1>Sales</h1>");
+  });
+
+  test("fills its view, and sends no chat message", () => {
+    const send = jest.fn<Promise<boolean>, [string]>(async () => true);
+    renderCard({ code: PAGE, page: true, send });
+    fromBridge({ type: "ready" });
+    fromBridge({ type: "size", height: 320 });
+    expect(frame()!.style.height).toBe("");
+    sendFromVisual("Tell me more");
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  test("a theme change loads the page again in the new theme", () => {
+    const { rerenderWith } = renderCard({ code: PAGE, page: true });
+    const first = secret();
+    expect(frame()!.getAttribute("srcdoc")).toContain("color-scheme:light");
+    fromBridge({ type: "ready" });
+
+    rerenderWith({ theme: "dark" });
+    advance(50);
+    expect(secret()).not.toBe(first);
+    expect(frame()!.getAttribute("srcdoc")).toContain("color-scheme:dark");
+    expect(frame()).not.toHaveAttribute("data-ready");
+    fromBridge({ type: "ready" });
+    expect(frame()).toHaveAttribute("data-ready");
+  });
+
+  test("a page that loads again drops the old page's error and gets a second try", () => {
+    const { rerenderWith } = renderCard({ code: PAGE, page: true });
+    // The first document loads on its second try, then has an error.
+    advance(WIDGET_READY_TIMEOUT_MS);
+    fromBridge({ type: "ready" });
+    fromBridge({ type: "error" });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "This page has an error"
+    );
+
+    rerenderWith({ theme: "dark" });
+    advance(50);
+    expect(screen.queryByText("This page has an error")).toBeNull();
+    advance(WIDGET_READY_TIMEOUT_MS);
+    expect(frame()).not.toBeNull();
+    fromBridge({ type: "ready" });
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  test("shows a loader until the page's document is ready", () => {
+    renderCard({ code: PAGE, page: true });
+    expect(screen.getByRole("status")).toHaveAccessibleName(/loading/i);
+    fromBridge({ type: "ready" });
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  test("a page that leaves says so, and Reload page loads it again", () => {
+    renderCard({ code: PAGE, page: true });
+    const first = secret();
+    fromBridge({ type: "ready" });
+    fromBridge({ type: "leaving" });
+    expect(frame()).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "This page stopped working"
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Reload page" }));
+    expect(secret()).not.toBe(first);
+    expect(screen.queryByText("This page stopped working")).toBeNull();
+    fromBridge({ type: "ready" });
+    expect(frame()).toHaveAttribute("data-ready");
+  });
+
+  test("a link opens only after the user confirms it", () => {
+    const open = jest.spyOn(window, "open").mockImplementation(() => null);
+    renderCard({ code: PAGE, page: true });
+    userActive = true;
+    act(() => frame()!.focus());
+    fromBridge({ type: "link", url: "https://example.com/docs" });
+    expect(open).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Open link" }));
+    expect(open).toHaveBeenCalledWith(
+      "https://example.com/docs",
+      "_blank",
+      "noopener,noreferrer"
+    );
     open.mockRestore();
   });
 });

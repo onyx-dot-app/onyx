@@ -1449,6 +1449,10 @@
         "title": "メモリ",
         "description": "エージェントがチャットをまたいで各ユーザーの情報を記憶します。1 日に 1 回、チャットした各ユーザーのメモリを整理します。抜けている情報を追加し、重複をまとめ、古いメモを削除します。ユーザーは設定で自分のメモリを確認できます。"
       },
+      "hostedPages": {
+        "title": "ホストされたページ",
+        "description": "ユーザーがチャットの HTML ファイルを、専用のリンクを持つページとしてホストできるようにします。ページはスクリプトを実行し、所有者だけが開けます。"
+      },
       "memoryDreamingModel": {
         "description": "1 日に 1 回、各ユーザーのメモリを整理します。Claude Haiku や GPT-6 Luna などの小さなモデルを使ってください。最先端モデルは 40〜80 倍のコストがかかります。",
         "title": "メモリモデル"
@@ -12454,7 +12458,8 @@
           "stopped": "停止しました",
           "failed": "このビジュアルを描画できませんでした",
           "unavailable": "このビジュアルを表示できませんでした",
-          "runtimeError": "このビジュアルにエラーがあります"
+          "runtimeError": "このビジュアルにエラーがあります",
+          "pageRuntimeError": "このページにエラーがあります"
         },
         "sendFailed": "ビジュアルのメッセージを送信できませんでした",
         "retry": "再試行",
@@ -12462,6 +12467,13 @@
           "title": "このリンクを開きますか？",
           "open": "リンクを開く",
           "cancel": "キャンセル"
+        },
+        "pageStopped": {
+          "title": "このページは動作を停止しました",
+          "description": "ページを再読み込みすると、もう一度開けます。"
+        },
+        "pageReloadButton": {
+          "label": "ページを再読み込み"
         }
       },
       "messageSwitcher": {
@@ -12995,6 +13007,9 @@
             "failed": {
               "status": "ファイルを公開できませんでした"
             }
+          },
+          "hostPage": {
+            "status": "{phase, select, running {ページをホストしています...} failed {ページをホストできませんでした} other {**{name}** をページとしてホストしました}}"
           },
           "browser": {
             "open": {
@@ -13901,6 +13916,37 @@
       "unavailable": {
         "title": "このファイルは利用できません",
         "description": "削除されたか、アクセス権がありません。"
+      }
+    },
+    "hostedPage": {
+      "openButton": {
+        "tooltip": "ページとして開く",
+        "error": "ページを開けませんでした。もう一度お試しください。"
+      },
+      "stopButton": {
+        "label": "ホストを停止",
+        "error": "ページのホストを停止できませんでした。もう一度お試しください。"
+      },
+      "unavailable": {
+        "title": "このページは利用できません",
+        "description": "ホストされていないか、アクセス権がありません。"
+      },
+      "homeButton": {
+        "tooltip": "ホーム"
+      },
+      "optionsMenu": {
+        "label": "ページのオプション"
+      },
+      "copyLinkItem": {
+        "title": "リンクをコピー",
+        "copied": "リンクをコピーしました",
+        "error": "リンクをコピーできませんでした。"
+      },
+      "openChatButton": {
+        "label": "チャットを開く"
+      },
+      "version": {
+        "label": "バージョン {version}"
       }
     },
     "rightPanel": {
@@ -17955,7 +18001,8 @@
       "builtinDescription": "Onyx が提供するスキルとプラグイン。"
     },
     "builtinNames": {
-      "pptx": "プレゼンテーション"
+      "pptx": "プレゼンテーション",
+      "hostedPage": "ホストされたページ"
     }
   },
   "scheduledTasks": {

@@ -1208,6 +1208,43 @@ describe("packetProcessor", () => {
     });
   });
 
+  describe("hosted pages", () => {
+    const hostCall = (turnIndex: number, delta: Record<string, unknown>) => [
+      createPacket(
+        PacketType.CUSTOM_TOOL_START,
+        { turn_index: turnIndex },
+        { tool_name: "host_page", display_name: "Host page" }
+      ),
+      createPacket(
+        PacketType.CUSTOM_TOOL_DELTA,
+        { turn_index: turnIndex },
+        { tool_name: "host_page", ...delta }
+      ),
+      createPacket(PacketType.SECTION_END, { turn_index: turnIndex }),
+    ];
+
+    test("collects the artifact of each call that hosted a page", () => {
+      const result = processPackets(createInitialState(1), [
+        ...hostCall(0, {
+          response_type: "json",
+          data: { library_file_id: "a", name: "a.html", title: null },
+        }),
+        ...hostCall(1, { response_type: "error" }),
+        createPacket(
+          PacketType.CUSTOM_TOOL_DELTA,
+          { turn_index: 2 },
+          {
+            tool_name: "another_tool",
+            response_type: "json",
+            data: { library_file_id: "b", name: "b.html", title: null },
+          }
+        ),
+      ]);
+
+      expect(result.hostedPageIds).toEqual(["a"]);
+    });
+  });
+
   describe("published files", () => {
     const published = (fileId: string, path: string) => ({
       file_id: fileId,

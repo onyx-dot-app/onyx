@@ -24,6 +24,7 @@ import {
   OutputTileFrame,
 } from "@/sections/output-panel/OutputTile";
 import { useChatFilePreview } from "@/lib/filePreview/hooks";
+import { useIsHostedPage } from "@/lib/hostedPages/hooks";
 import { resolveFilePreviewFormat, svgDataUrl } from "@/lib/filePreview/format";
 import { loadChatFilePreview } from "@/lib/filePreview/loadChatFilePreview";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -220,11 +221,15 @@ export const PublishedFilesGrid = memo(function PublishedFilesGrid({
   );
 });
 
-interface PublishedFilePreviewProps {
+interface PublishedFilePreviewContentProps {
   file: Pick<PublishedFile, "file_id" | "name" | "title">;
+  runsAsPage: boolean | null;
 }
 
-function PublishedFilePreviewContent({ file }: PublishedFilePreviewProps) {
+function PublishedFilePreviewContent({
+  file,
+  runsAsPage,
+}: PublishedFilePreviewContentProps) {
   const t = useTranslations("chat.publishedFiles");
   const preview = useChatFilePreview(file.file_id, file.name);
 
@@ -241,9 +246,20 @@ function PublishedFilePreviewContent({ file }: PublishedFilePreviewProps) {
       alignItems="stretch"
       className="outline-none"
     >
-      <FilePreviewBody preview={preview} fileName={file.name} />
+      <FilePreviewBody
+        preview={preview}
+        fileName={file.name}
+        runsAsPage={runsAsPage}
+      />
     </Section>
   );
+}
+
+interface PublishedFilePreviewProps {
+  file: PublishedFilePreviewContentProps["file"];
+  // The artifact that the file is the newest version of, when the user can
+  // host it as a page: a hosted page runs in the preview
+  pageArtifactId?: string | null;
 }
 
 /**
@@ -256,10 +272,13 @@ function PublishedFilePreviewContent({ file }: PublishedFilePreviewProps) {
  */
 export const PublishedFilePreview = memo(function PublishedFilePreview({
   file,
+  pageArtifactId = null,
 }: PublishedFilePreviewProps) {
+  // Read outside the preview's own cache, so hosting the file updates it.
+  const runsAsPage = useIsHostedPage(pageArtifactId);
   return (
     <FilePreviewScope key={file.file_id}>
-      <PublishedFilePreviewContent file={file} />
+      <PublishedFilePreviewContent file={file} runsAsPage={runsAsPage} />
     </FilePreviewScope>
   );
 });

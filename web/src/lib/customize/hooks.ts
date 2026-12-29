@@ -62,17 +62,25 @@ export function usePluginEntries(panel: CustomizePanel) {
   return { skills, entries };
 }
 
+const BUILT_IN_NAME_KEYS = new Map<string, "pptx" | "hostedPage">([
+  ["pptx", "pptx"],
+  ["hosted-page", "hostedPage"],
+]);
+
 /** A skill's shown name: a built-in has a translated name in place of its
- * name, which is its stable built-in id (its `id` differs per deployment). */
+ * name, which is its built-in id. */
 export function useSkillName(): (
   skill: Pick<Skill, "source" | "id" | "name">
 ) => string {
   const t = useTranslations("customize.builtinNames");
   return useCallback(
-    (skill) =>
-      skill.source === "builtin" && skill.name === "pptx"
-        ? t("pptx")
-        : skill.name,
+    (skill) => {
+      const key =
+        skill.source === "builtin"
+          ? BUILT_IN_NAME_KEYS.get(skill.name)
+          : undefined;
+      return key ? t(key) : skill.name;
+    },
     [t]
   );
 }
