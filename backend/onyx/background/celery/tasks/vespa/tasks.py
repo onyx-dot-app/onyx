@@ -17,6 +17,7 @@ from onyx.background.celery.tasks.vespa.document_sync import (
     get_document_sync_payload,
     get_document_sync_remaining,
     get_metadata_sync_taskset_key,
+    is_dropped_metadata_sync_task,
     reset_document_sync,
     reset_stalled_metadata_sync,
     try_generate_stale_document_sync_tasks,
@@ -623,9 +624,14 @@ def _run_metadata_sync(task: Task, document_ids: list[str], tenant_id: str) -> b
     )
     failed_ids = document_ids
     try:
-        with metadata_sync_task_running(
-            get_redis_client(tenant_id=tenant_id), str(task.request.id)
-        ):
+        r = get_redis_client(tenant_id=tenant_id)
+        task_id = str(task.request.id)
+        if is_dropped_metadata_sync_task(r, task_id):
+            task_logger.info(
+                f"Metadata sync task was dropped: docs={len(document_ids)}"
+            )
+            return True
+        with metadata_sync_task_running(r, task_id):
             failed_ids = _sync_documents_metadata(document_ids)
         if failed_ids:
             raise RuntimeError(f"{len(failed_ids)} documents failed to sync")

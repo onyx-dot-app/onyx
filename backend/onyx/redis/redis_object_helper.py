@@ -4,8 +4,21 @@ from celery import Celery
 from redis.lock import Lock as RedisLock
 from sqlalchemy.orm import Session
 
+from onyx.configs.constants import OnyxRedisConstants
 from onyx.redis.redis_pool import get_redis_client
 from onyx.redis.tenant_redis_client import TenantRedisClient
+
+
+def delete_fence_and_taskset(
+    r: TenantRedisClient, fence_key: str, taskset_key: str, *other_keys: str
+) -> None:
+    """In one transaction. A fence without its ACTIVE_FENCES entry stops each new
+    sync and no check finds it, and a fence without its taskset reads as a finished
+    sync."""
+    with r.pipeline() as pipe:
+        pipe.srem(OnyxRedisConstants.ACTIVE_FENCES, fence_key)
+        pipe.delete(fence_key, taskset_key, *other_keys)
+        pipe.execute()
 
 
 class RedisObjectHelper(ABC):

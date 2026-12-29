@@ -8,7 +8,10 @@ from onyx.configs.constants import OnyxCeleryPriority, OnyxRedisConstants
 from onyx.db.document import stream_document_ids
 from onyx.db.document_set import construct_document_id_select_by_docset
 from onyx.redis.redis_metadata_sync import send_metadata_sync_tasks
-from onyx.redis.redis_object_helper import RedisObjectHelper
+from onyx.redis.redis_object_helper import (
+    RedisObjectHelper,
+    delete_fence_and_taskset,
+)
 from onyx.redis.tenant_redis_client import TenantRedisClient
 
 
@@ -80,8 +83,7 @@ class RedisDocumentSet(RedisObjectHelper):
         return num_docs
 
     def reset(self) -> None:
-        self.redis.delete(self.fence_key, self.taskset_key)
-        self.redis.srem(OnyxRedisConstants.ACTIVE_FENCES, self.fence_key)
+        delete_fence_and_taskset(self.redis, self.fence_key, self.taskset_key)
 
     @staticmethod
     def reset_all(r: TenantRedisClient) -> None:

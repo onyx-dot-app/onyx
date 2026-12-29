@@ -27,6 +27,7 @@ from onyx.redis.redis_metadata_sync import (
     metadata_sync_progress_key,
     send_metadata_sync_tasks,
 )
+from onyx.redis.redis_object_helper import delete_fence_and_taskset
 from onyx.redis.redis_tenant_work_gating import maybe_mark_tenant_active
 from onyx.redis.redis_usergroup import RedisUserGroup
 from onyx.redis.tenant_redis_client import TenantRedisClient
@@ -77,8 +78,7 @@ def set_document_sync_fence(r: TenantRedisClient, payload: int | None) -> None:
 
 def reset_document_sync(r: TenantRedisClient) -> None:
     """Reset all document sync tracking data."""
-    r.delete(DOCUMENT_SYNC_FENCE_KEY, DOCUMENT_SYNC_TASKSET_KEY)
-    r.srem(OnyxRedisConstants.ACTIVE_FENCES, DOCUMENT_SYNC_FENCE_KEY)
+    delete_fence_and_taskset(r, DOCUMENT_SYNC_FENCE_KEY, DOCUMENT_SYNC_TASKSET_KEY)
 
 
 def get_metadata_sync_taskset_key(fence_key: str) -> str | None:
@@ -91,6 +91,29 @@ def get_metadata_sync_taskset_key(fence_key: str) -> str | None:
         if fence_key.startswith(fence_prefix):
             return taskset_prefix + fence_key.removeprefix(fence_prefix)
     return None
+
+
+def get_taskset_key_of_metadata_sync_task(task_id: str) -> str | None:
+    """The taskset that the prefix of the task id names. None for other tasks."""
+    if task_id.startswith(f"{DOCUMENT_SYNC_PREFIX}_"):
+        return DOCUMENT_SYNC_TASKSET_KEY
+    for sync in (RedisDocumentSet, RedisUserGroup):
+        if task_id.startswith(f"{sync.PREFIX}_"):
+            object_id = sync.get_id_from_task_id(task_id)
+            return f"{sync.TASKSET_PREFIX}_{object_id}" if object_id else None
+    return None
+
+
+def is_dropped_metadata_sync_task(r: TenantRedisClient, task_id: str) -> bool:
+    """Whether the taskset of the task does not hold it any more. The producer adds
+    a task before it sends it. So the sync was reset or sent again since, and a newer
+    copy does the work: its documents are still stale, or their set or group is
+    still not synced.
+
+    A dropped task must not run. A worker can hold many of them ahead of their newer
+    copies, and those would then look lost too and be reset again."""
+    taskset_key = get_taskset_key_of_metadata_sync_task(task_id)
+    return taskset_key is not None and not r.sismember(taskset_key, task_id)
 
 
 def reset_stalled_metadata_sync(
@@ -109,7 +132,8 @@ def reset_stalled_metadata_sync(
     METADATA_SYNC_STALL_SECONDS, no task waits in the queue, and none of its tasks
     runs. Without the last two conditions, a slow worker or a slow index would get
     more copies on each reset, and the fence would never end. A task that still
-    runs after a reset is harmless, because each task writes the current state."""
+    runs after a reset is harmless, because each task writes the current state. One
+    that did not start yet does nothing (is_dropped_metadata_sync_task)."""
     remaining = r.scard(taskset_key)
     if remaining == 0:
         return False
@@ -138,11 +162,7 @@ def reset_stalled_metadata_sync(
     )
     # Raises when another check took the lock. The keys can then belong to a new sync.
     lock.reacquire()
-    # The keys go together: a fence with an empty taskset reads as a finished sync.
-    # ACTIVE_FENCES goes last: a check removes an entry without a fence, but it
-    # does not find a fence without an entry.
-    r.delete(fence_key, taskset_key)
-    r.srem(OnyxRedisConstants.ACTIVE_FENCES, fence_key)
+    delete_fence_and_taskset(r, fence_key, taskset_key)
     return True
 
 

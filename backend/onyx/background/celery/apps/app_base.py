@@ -31,8 +31,7 @@ from onyx.background.celery.celery_utils import (
     make_probe_path,
 )
 from onyx.background.celery.tasks.vespa.document_sync import (
-    DOCUMENT_SYNC_PREFIX,
-    DOCUMENT_SYNC_TASKSET_KEY,
+    get_taskset_key_of_metadata_sync_task,
 )
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
 from onyx.configs.constants import ONYX_CLOUD_CELERY_TASK_PREFIX, OnyxRedisLocks
@@ -40,9 +39,7 @@ from onyx.db.engine.sql_engine import get_sqlalchemy_engine
 from onyx.redis.redis_connector import RedisConnector
 from onyx.redis.redis_connector_delete import RedisConnectorDelete
 from onyx.redis.redis_connector_prune import RedisConnectorPrune
-from onyx.redis.redis_document_set import RedisDocumentSet
 from onyx.redis.redis_pool import get_redis_client
-from onyx.redis.redis_usergroup import RedisUserGroup
 from onyx.tracing.setup import setup_tracing
 from onyx.utils.encryption import validate_encryption_configuration
 from onyx.utils.fleet_telemetry import start_telemetry
@@ -215,25 +212,9 @@ def _remove_from_taskset(task_id: str, tenant_id: str) -> None:
     """Drop a finished or revoked task from the taskset its id prefix names."""
     r = get_redis_client(tenant_id=tenant_id)
 
-    # NOTE: we want to remove the `Redis*` classes, prefer to just have functions to
-    # do these things going forward. In short, things should generally be like the doc
-    # sync task rather than the others below
-    if task_id.startswith(DOCUMENT_SYNC_PREFIX):
-        r.srem(DOCUMENT_SYNC_TASKSET_KEY, task_id)
-        return
-
-    if task_id.startswith(RedisDocumentSet.PREFIX):
-        document_set_id = RedisDocumentSet.get_id_from_task_id(task_id)
-        if document_set_id is not None:
-            rds = RedisDocumentSet(tenant_id, int(document_set_id))
-            r.srem(rds.taskset_key, task_id)
-        return
-
-    if task_id.startswith(RedisUserGroup.PREFIX):
-        usergroup_id = RedisUserGroup.get_id_from_task_id(task_id)
-        if usergroup_id is not None:
-            rug = RedisUserGroup(tenant_id, int(usergroup_id))
-            r.srem(rug.taskset_key, task_id)
+    metadata_sync_taskset_key = get_taskset_key_of_metadata_sync_task(task_id)
+    if metadata_sync_taskset_key is not None:
+        r.srem(metadata_sync_taskset_key, task_id)
         return
 
     if task_id.startswith(RedisConnectorDelete.PREFIX):

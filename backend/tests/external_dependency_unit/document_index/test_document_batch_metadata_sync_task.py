@@ -72,9 +72,9 @@ from onyx.document_index.opensearch.schema import get_opensearch_doc_chunk_id
 from onyx.redis import redis_metadata_sync
 from onyx.redis.redis_connector_delete import RedisConnectorDelete
 from onyx.redis.redis_document_set import RedisDocumentSet
-from onyx.redis.redis_metadata_sync import metadata_sync_progress_key
 from onyx.redis.redis_pool import get_redis_client
 from onyx.redis.redis_usergroup import RedisUserGroup
+from onyx.redis.tenant_redis_client import TenantRedisPipeline
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.document_index.conftest import (
     make_chunk,
@@ -982,40 +982,75 @@ def test_each_fence_names_its_own_taskset() -> None:
         assert get_metadata_sync_taskset_key(fence_key) == taskset_key
 
 
-def test_a_reset_never_leaves_a_fence_without_its_entry(
+def test_a_reset_deletes_the_fence_its_taskset_and_its_entry_together(
     document_set: RedisDocumentSet,
 ) -> None:
-    """A check does not find a fence that ACTIVE_FENCES does not name. Redis fails at
-    each write of the reset in turn."""
-    redis_client = get_redis_client(tenant_id=TENANT_ID)
-    broker = MagicMock()
-    broker.llen.return_value = 0
-    clock = MagicMock(return_value=1_000_000.0)
+    redis_client = document_set.redis
     entry = document_set.fence_key.encode()
 
-    for failing in ("delete", "srem"):
-        redis_client.sadd(document_set.taskset_key, "lost")
-        document_set.set_fence(1000)
-        with (
-            patch.object(document_sync.time, "time", clock),
-            patch.object(redis_client, failing, side_effect=ConnectionError("lost")),
-            pytest.raises(ConnectionError),
-        ):
-            for _ in range(2):
-                reset_stalled_metadata_sync(
-                    redis_client,
-                    broker,
-                    fence_key=document_set.fence_key,
-                    taskset_key=document_set.taskset_key,
-                    lock=MagicMock(),
-                )
-                clock.return_value += METADATA_SYNC_STALL_SECONDS
-        # The fence and its taskset are both there, or both gone.
-        assert document_set.fenced == bool(
-            redis_client.exists(document_set.taskset_key)
+    def _state() -> tuple[bool, bool, bool]:
+        return (
+            document_set.fenced,
+            bool(redis_client.exists(document_set.taskset_key)),
+            redis_client.sismember(OnyxRedisConstants.ACTIVE_FENCES, entry),
         )
-        assert redis_client.sismember(OnyxRedisConstants.ACTIVE_FENCES, entry)
-        redis_client.delete(metadata_sync_progress_key(document_set.taskset_key))
+
+    redis_client.sadd(document_set.taskset_key, "task")
+    document_set.set_fence(1000)
+    with (
+        patch.object(TenantRedisPipeline, "execute", side_effect=ConnectionError()),
+        pytest.raises(ConnectionError),
+    ):
+        document_set.reset()
+    assert _state() == (True, True, True)
+
+    document_set.reset()
+    assert _state() == (False, False, False)
+
+
+def test_a_task_that_a_reset_dropped_does_nothing(
+    db_session: Session, document_set: RedisDocumentSet, doc_ids: list[str]
+) -> None:
+    """A worker can hold tasks of a sync that was reset ahead of their newer copies.
+    If they ran, the newer ones would look lost and be reset again, without end."""
+    redis_client = document_set.redis
+    db_session.execute(
+        update(DbDocument).where(DbDocument.id.in_(doc_ids)).values(last_synced=None)
+    )
+    db_session.commit()
+    index = _StubIndex()
+
+    def _run(task_id: str, **message: Any) -> set[str]:
+        index.boosts.clear()
+        with patch.object(sync_tasks, "get_default_document_index", return_value=index):
+            result = sync_tasks.document_index_metadata_sync_task.apply(
+                kwargs={"tenant_id": TENANT_ID, **message}, task_id=task_id
+            )
+        assert result.successful(), result.traceback
+        return set(index.boosts)
+
+    for prefix, taskset_key in (
+        (document_set.task_id_prefix, document_set.taskset_key),
+        (document_sync.DOCUMENT_SYNC_PREFIX, document_sync.DOCUMENT_SYNC_TASKSET_KEY),
+    ):
+        dropped_id, newer_id = f"{prefix}_{uuid4()}", f"{prefix}_{uuid4()}"
+        redis_client.sadd(taskset_key, newer_id)
+        try:
+            assert _run(dropped_id, document_ids=doc_ids[:2]) == set()
+            # A message of the previous release has the same kind of id.
+            assert _run(dropped_id, document_id=doc_ids[0]) == set()
+            assert all(_is_stale(db_session, doc_id) for doc_id in doc_ids[:2])
+
+            assert _run(newer_id, document_ids=doc_ids[:2]) == set(doc_ids[:2])
+            assert not any(_is_stale(db_session, doc_id) for doc_id in doc_ids[:2])
+        finally:
+            redis_client.srem(taskset_key, newer_id)
+        with get_session_with_current_tenant() as session:
+            mark_document_ids_for_sync__no_commit(session, doc_ids[:2])
+            session.commit()
+
+    # A task that no taskset tracks runs.
+    assert _run(str(uuid4()), document_ids=doc_ids[2:]) == set(doc_ids[2:])
 
 
 def test_a_task_that_cannot_show_that_it_runs_is_retried(
