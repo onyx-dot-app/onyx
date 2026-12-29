@@ -39,6 +39,9 @@ from onyx.db.models import SlackBot
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.slack_bot import fetch_slack_bot_or_none, fetch_slack_bots
 from onyx.key_value_store.interface import KvKeyNotFoundError
+from onyx.llm.well_known_providers.llm_provider_options import (
+    start_remote_model_data_refresh,
+)
 from onyx.natural_language_processing.search_nlp_models import (
     EmbeddingModel,
     warm_up_bi_encoder,
@@ -1400,6 +1403,7 @@ if __name__ == "__main__":
 
     # Start telemetry before the handler starts message-processing threads.
     start_telemetry("slack")
+    start_remote_model_data_refresh()
 
     # Before the handler: it starts threads that take tenant locks, and a failed
     # check must not leave those locks held.

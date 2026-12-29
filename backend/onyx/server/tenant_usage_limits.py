@@ -50,12 +50,3 @@ def get_tenant_usage_limit_overrides(
         None - no overrides in non-EE deployments
     """
     return None
-
-
-def load_usage_limit_overrides() -> None:
-    """
-    Load tenant usage limit overrides from the control plane.
-
-    Non-EE version is a no-op since there's no control plane to fetch from.
-    """
-    return None

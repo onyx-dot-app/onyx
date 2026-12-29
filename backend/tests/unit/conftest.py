@@ -38,6 +38,7 @@ def _no_remote_catalog_fetch() -> Generator[None, None, None]:
         return_value=httpx.Response(404),
     ):
         yield
+        model_catalog.reset_remote_cache()
 
 
 @pytest.fixture(autouse=True)

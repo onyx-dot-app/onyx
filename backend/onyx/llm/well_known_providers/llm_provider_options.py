@@ -1,8 +1,7 @@
 import json
 import pathlib
-import threading
-import time
 from collections.abc import Callable
+from functools import lru_cache
 
 from onyx.llm.api_surfaces import resolve_api_surface
 from onyx.llm.constants import (
@@ -19,8 +18,10 @@ from onyx.llm.model_catalog import (
     iter_models,
     model_supports_chat,
     model_supports_decisions,
+    start_remote_refresh,
     voice_catalog_model,
     voice_models_for_provider,
+    wait_for_remote_refresh,
 )
 from onyx.llm.utils import model_supports_image_input
 from onyx.llm.well_known_providers.auto_update_models import LLMRecommendations
@@ -46,14 +47,12 @@ from onyx.llm.well_known_providers.constants import (
 )
 from onyx.llm.well_known_providers.models import WellKnownLLMProviderDescriptor
 from onyx.server.manage.llm.models import ModelConfigurationView
+from onyx.utils.background_refresh import RemoteCopy
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
 _RECOMMENDATIONS_CACHE_TTL_SECONDS = 300
-_recommendations_cache_lock = threading.Lock()
-_cached_recommendations: LLMRecommendations | None = None
-_cached_recommendations_time: float = 0.0
 
 
 def _get_provider_to_models_map() -> dict[str, list[str]]:
@@ -83,6 +82,7 @@ def _get_provider_to_models_map() -> dict[str, list[str]]:
     }
 
 
+@lru_cache(maxsize=1)
 def _load_bundled_recommendations() -> LLMRecommendations:
     json_path = pathlib.Path(__file__).parent / "recommended-models.json"
     with open(json_path, "r") as f:
@@ -90,33 +90,40 @@ def _load_bundled_recommendations() -> LLMRecommendations:
     return LLMRecommendations.model_validate(json_config)
 
 
+_remote_recommendations: RemoteCopy[LLMRecommendations] = RemoteCopy(
+    name="recommended models",
+    fetch=lambda: fetch_llm_recommendations_from_github(),
+    cache_duration=_RECOMMENDATIONS_CACHE_TTL_SECONDS,
+)
+
+
 def get_recommendations() -> LLMRecommendations:
-    """Get the recommendations, with an in-memory cache to avoid
-    hitting GitHub on every API request."""
-    global _cached_recommendations, _cached_recommendations_time
+    """The last copy from GitHub, else the bundled file. Never waits for
+    GitHub: chats and page loads call this with a database connection."""
+    return _remote_recommendations.get() or _load_bundled_recommendations()
 
-    now = time.monotonic()
-    if (
-        _cached_recommendations is not None
-        and (now - _cached_recommendations_time) < _RECOMMENDATIONS_CACHE_TTL_SECONDS
-    ):
-        return _cached_recommendations
 
-    with _recommendations_cache_lock:
-        # Double-check after acquiring lock
-        if (
-            _cached_recommendations is not None
-            and (time.monotonic() - _cached_recommendations_time)
-            < _RECOMMENDATIONS_CACHE_TTL_SECONDS
-        ):
-            return _cached_recommendations
+def get_current_recommendations() -> LLMRecommendations:
+    """Like ``get_recommendations``, but an old copy is refreshed first. For
+    callers that save the result: this waits for GitHub."""
+    return _remote_recommendations.get_current() or get_recommendations()
 
-        recommendations_from_github = fetch_llm_recommendations_from_github()
-        result = recommendations_from_github or _load_bundled_recommendations()
 
-        _cached_recommendations = result
-        _cached_recommendations_time = time.monotonic()
-        return result
+def start_remote_model_data_refresh() -> None:
+    """Fetch the GitHub files when a process starts, before a request needs
+    them. Until they arrive, a model newer than the release has no price and
+    gets the fallback context limit."""
+    get_recommendations()
+    start_remote_refresh(WELL_KNOWN_PROVIDER_NAMES)
+
+
+def wait_for_remote_model_data() -> None:
+    """For a job that saves models for a tenant. The fetches run at the same
+    time, so this takes FETCH_TIMEOUT_S at most when GitHub does not answer."""
+    start_remote_model_data_refresh()
+    get_current_recommendations()
+    for provider in WELL_KNOWN_PROVIDER_NAMES:
+        wait_for_remote_refresh(provider)
 
 
 def get_openai_model_names(chat_models: list[str] | None = None) -> list[str]:

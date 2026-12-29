@@ -91,6 +91,7 @@ from onyx.llm.well_known_providers.constants import (
 from onyx.llm.well_known_providers.llm_provider_options import (
     get_recommendations,
     model_configurations_for_provider,
+    wait_for_remote_model_data,
 )
 from onyx.server.features.playground_onboarding.models import CompanyInfo
 from onyx.server.manage.embedding.models import CloudEmbeddingProviderCreationRequest
@@ -998,6 +999,8 @@ async def setup_tenant(tenant_id: str) -> None:
         # Both paths block on Postgres, so they run off the event loop.
         loop = asyncio.get_event_loop()
         await loop.run_in_executor(None, lambda: build_tenant_schema(tenant_id))
+        # The new tenant's models are saved from this data.
+        await loop.run_in_executor(None, wait_for_remote_model_data)
 
         with get_session_with_tenant(tenant_id=tenant_id) as db_session:
             configure_default_api_keys(db_session)

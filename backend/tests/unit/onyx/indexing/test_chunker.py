@@ -129,7 +129,13 @@ def test_chunker_counts_whole_text_when_tokenizer_config_truncates() -> None:
     hub_tokenizer.pre_tokenizer = Whitespace()
     hub_tokenizer.enable_truncation(max_length=128)
     hub_tokenizer.enable_padding(length=128, pad_id=1, pad_token="[PAD]")
-    with patch.object(Tokenizer, "from_pretrained", return_value=hub_tokenizer):
+    with (
+        patch(
+            "onyx.natural_language_processing.utils.try_to_load_from_cache",
+            return_value=None,
+        ),
+        patch.object(Tokenizer, "from_pretrained", return_value=hub_tokenizer),
+    ):
         tokenizer = HuggingFaceTokenizer("thenlper/gte-small")
 
     long_text = "This sentence adds about ten tokens to the document. " * 400

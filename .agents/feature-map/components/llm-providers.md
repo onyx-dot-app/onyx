@@ -290,8 +290,13 @@ use the credentials.
 
 **Model catalog.** `llm/model_catalog.py` is the source for prices, limits and
 capabilities. It fetches each provider's `price_table/<provider>.json` from the
-`main` branch on GitHub, with a TTL and a negative cache. The vendored copy is
-the floor when the fetch fails or `ONYX_AIRGAPPED` is set.
+`main` branch on GitHub. The vendored copy is the floor until the first fetch
+succeeds, or when `ONYX_AIRGAPPED` is set. A request never waits for GitHub: it
+reads the copy of its process, and a background thread refreshes an old copy
+(`utils/background_refresh.py:RemoteCopy`). The recommended models
+(`llm/well_known_providers/llm_provider_options.py:get_recommendations`) work the
+same way. Code that saves the result, such as auto-update and tenant setup,
+waits for a refresh first (`get_current_recommendations`, `iter_latest_models`).
 
 **Playground models.** On the playground (`IS_PLAYGROUND`), every tenant runs on
 Onyx's keys, so `llm/playground_models.py` bounds the models by price, not by

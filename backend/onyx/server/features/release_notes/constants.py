@@ -7,8 +7,6 @@ GITHUB_CHANGELOG_RAW_URL = f"{GITHUB_RAW_BASE_URL}/changelog.mdx"
 
 DOCS_CHANGELOG_BASE_URL = "https://docs.onyx.app/changelog"
 
-FETCH_TIMEOUT = 60.0
-
 REDIS_KEY_PREFIX = "release_notes:"
 REDIS_KEY_FETCHED_AT = f"{REDIS_KEY_PREFIX}fetched_at"
 REDIS_KEY_ETAG = f"{REDIS_KEY_PREFIX}etag"

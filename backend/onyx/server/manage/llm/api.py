@@ -1314,11 +1314,12 @@ def _initial_auto_update_models(
     from onyx.llm.well_known_providers.llm_provider_options import (
         fetch_latest_models_for_provider,
         fetch_models_for_provider,
-        get_recommendations,
+        get_current_recommendations,
     )
 
     recommended = [
-        model.name for model in get_recommendations().get_visible_models(provider_name)
+        model.name
+        for model in get_current_recommendations().get_visible_models(provider_name)
     ]
     # The first sync baselines the latest catalog, so start from it too.
     catalog = fetch_latest_models_for_provider(provider_name)

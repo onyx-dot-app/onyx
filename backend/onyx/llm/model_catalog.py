@@ -14,9 +14,8 @@ models), and OpenRouter (gap-fill pricing for its section).
 
 import json
 import re
-import threading
-import time
-from functools import lru_cache
+from collections.abc import Iterable
+from functools import lru_cache, partial
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +23,7 @@ import httpx
 
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.models import VoiceCatalogModel
+from onyx.utils.background_refresh import RemoteCopy, fetch_within_deadline
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import ThreadSafeDict
 from shared_configs.configs import AUTO_LLM_UPDATE_INTERVAL_SECONDS, ONYX_AIRGAPPED
@@ -505,60 +505,81 @@ _REMOTE_CATALOG_URL = (
     "https://raw.githubusercontent.com/onyx-dot-app/onyx/main/"
     "backend/onyx/llm/price_table"
 )
-_REMOTE_FETCH_TIMEOUT_SECONDS = 5.0
-# provider -> (fetched_at epoch, section or None). None negative-caches
-# failures so repeated misses don't refetch every lookup.
-_remote_sections: ThreadSafeDict[str, tuple[float, dict[str, Any] | None]] = (
-    ThreadSafeDict()
-)
-# One lock per provider: workers missing the same provider share one
-# download per cache window without serializing unrelated providers
-# behind each other's timeouts.
-_remote_locks: ThreadSafeDict[str, threading.Lock] = ThreadSafeDict()
+_SUPPLEMENT_FILE = "_supplement"
+_remote_files: ThreadSafeDict[str, RemoteCopy[dict[str, Any]]] = ThreadSafeDict()
 
 
 def _fetch_provider_file(provider: str) -> httpx.Response:
     """One HTTP call for the provider's remote file. Tests patch this seam
-    instead of ``httpx.get`` so unrelated httpx users stay untouched."""
-    return httpx.get(
-        f"{_REMOTE_CATALOG_URL}/{provider}.json",
-        timeout=_REMOTE_FETCH_TIMEOUT_SECONDS,
-        follow_redirects=True,
-    )
+    instead of ``httpx`` so unrelated httpx users stay untouched."""
+    return fetch_within_deadline(f"{_REMOTE_CATALOG_URL}/{provider}.json")
+
+
+def _fetch_remote_file(name: str) -> dict[str, Any] | None:
+    try:
+        response: httpx.Response = _fetch_provider_file(name)
+        if response.status_code != 200:
+            # 404 is normal: a custom provider has no file.
+            logger.info(
+                "Remote catalog fetch for %s returned HTTP %s",
+                name,
+                response.status_code,
+            )
+            return None
+        data: Any = response.json()
+    except Exception as e:
+        logger.warning("Remote catalog fetch failed for %s: %r", name, e)
+        return None
+    if not isinstance(data, dict):
+        return None
+    if name == _SUPPLEMENT_FILE:
+        return data
+    # Reject malformed payloads instead of caching shapes that
+    # would raise inside _model_in_section / _compat_entry.
+    models: Any = data.get("models")
+    if not isinstance(models, dict):
+        return None
+    aliases: Any = data.get("aliases")
+    return {"models": models, "aliases": aliases if isinstance(aliases, dict) else {}}
+
+
+def _remote_file(name: str) -> RemoteCopy[dict[str, Any]]:
+    remote_file = _remote_files.get(name)
+    if remote_file is None:
+        remote_file = _remote_files.setdefault(
+            name,
+            RemoteCopy(
+                name=f"model catalog {name}",
+                fetch=partial(_fetch_remote_file, name),
+                cache_duration=AUTO_LLM_UPDATE_INTERVAL_SECONDS,
+            ),
+        )
+    return remote_file
+
+
+def _has_remote_file(provider: str) -> bool:
+    return not ONYX_AIRGAPPED and provider not in _LOCAL_PROVIDERS
 
 
 def _remote_section(provider: str) -> dict[str, Any] | None:
-    """The provider's price_table file from main, TTL + negative cached."""
-    if ONYX_AIRGAPPED or provider in _LOCAL_PROVIDERS:
-        return None
-    now: float = time.time()
-    cached: tuple[float, dict[str, Any] | None] | None = _remote_sections.get(provider)
-    if cached is not None and now - cached[0] < AUTO_LLM_UPDATE_INTERVAL_SECONDS:
-        return cached[1]
-    provider_lock: threading.Lock = _remote_locks.setdefault(provider, threading.Lock())
-    with provider_lock:
-        # Another worker may have fetched while we waited on the lock.
-        cached = _remote_sections.get(provider)
-        if cached is not None and now - cached[0] < AUTO_LLM_UPDATE_INTERVAL_SECONDS:
-            return cached[1]
-        section: dict[str, Any] | None = None
-        try:
-            response: httpx.Response = _fetch_provider_file(provider)
-            if response.status_code == 200:
-                # Reject malformed payloads instead of caching shapes that
-                # would raise inside _model_in_section / _compat_entry.
-                data: dict[str, Any] = response.json()
-                models: Any = data.get("models")
-                if isinstance(data, dict) and isinstance(models, dict):
-                    aliases: Any = data.get("aliases")
-                    section = {
-                        "models": models,
-                        "aliases": aliases if isinstance(aliases, dict) else {},
-                    }
-        except Exception as e:
-            logger.warning("Remote catalog fetch failed for %s: %s", provider, e)
-        _remote_sections[provider] = (now, section)
-        return section
+    """The last good copy of the provider's price_table file from main. Never
+    waits for GitHub: chats and page loads call this with a database
+    connection. Until the first fetch succeeds, lookups use the vendored
+    catalog."""
+    return _remote_file(provider).get() if _has_remote_file(provider) else None
+
+
+def start_remote_refresh(providers: Iterable[str]) -> None:
+    """Start the first fetch of each provider that has a catalog file."""
+    for provider in providers:
+        if provider in _catalog():
+            _remote_section(provider)
+
+
+def wait_for_remote_refresh(provider: str) -> None:
+    """For jobs that save what the catalog says: refresh an old copy first."""
+    if provider in _catalog() and _has_remote_file(provider):
+        _remote_file(provider).get_current()
 
 
 def find_remote_model_obj(
@@ -582,47 +603,20 @@ def find_remote_model_obj(
     return None
 
 
-_remote_supplement_cache: ThreadSafeDict[str, tuple[float, dict[str, Any] | None]] = (
-    ThreadSafeDict()
-)
-_SUPPLEMENT_FILE = "_supplement"
-
-
-def _remote_supplement() -> dict[str, Any] | None:
-    """``_supplement.json`` from main, TTL + negative cached."""
-    now: float = time.time()
-    cached = _remote_supplement_cache.get(_SUPPLEMENT_FILE)
-    if cached is not None and now - cached[0] < AUTO_LLM_UPDATE_INTERVAL_SECONDS:
-        return cached[1]
-    supplement: dict[str, Any] | None = None
-    try:
-        response: httpx.Response = _fetch_provider_file(_SUPPLEMENT_FILE)
-        if response.status_code == 200:
-            data: Any = response.json()
-            if isinstance(data, dict):
-                supplement = data
-        else:
-            logger.warning(
-                "Remote catalog supplement fetch returned HTTP %s",
-                response.status_code,
-            )
-    except Exception as e:
-        logger.warning("Remote catalog supplement fetch failed: %s", e)
-    _remote_supplement_cache[_SUPPLEMENT_FILE] = (now, supplement)
-    return supplement
-
-
 def iter_latest_models(provider: str, mode: str | None = None) -> list[str] | None:
     """Like ``iter_models``, but from the provider's catalog and supplement on
     main, so it includes models released after this deployment. Air-gapped
     deployments use the vendored catalog. None when either remote file can't
-    be read."""
+    be read. This waits for GitHub: auto-update must not take an old list for
+    a retirement."""
     if ONYX_AIRGAPPED:
         return iter_models(provider, mode)
-    section = _remote_section(provider)
+    if not _has_remote_file(provider):
+        return None
+    section = _remote_file(provider).get_current()
     if section is None:
         return None
-    supplement = _remote_supplement()
+    supplement = _remote_file(_SUPPLEMENT_FILE).get_current()
     if supplement is None:
         return None
     provider_supplement: Any = supplement.get(provider, {})
@@ -650,10 +644,11 @@ def iter_latest_models(provider: str, mode: str | None = None) -> list[str] | No
 
 
 def reset_remote_cache() -> None:
-    """Testing hook: forget fetched sections."""
-    _remote_sections.clear()
-    _remote_supplement_cache.clear()
-    _remote_locks.clear()
+    """Testing hook: end running fetches and forget fetched files, so that no
+    fetch outlives the test's patches."""
+    for remote_file in _remote_files.values():
+        remote_file.join()
+    _remote_files.clear()
 
 
 def _strip_colon_tag(model_name: str) -> str:
