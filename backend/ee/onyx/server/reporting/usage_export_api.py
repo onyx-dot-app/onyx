@@ -1,5 +1,5 @@
 from collections.abc import Generator
-from datetime import datetime
+from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Response
@@ -94,6 +94,15 @@ class UsageReportName(BaseModel):
         return (value.strip() or None) if value else None
 
 
+def _as_utc(value: datetime) -> datetime:
+    """The stored bound is JSON, which keeps no offset seconds, and a bound
+    with no offset reads differently in each time zone. UTC has neither
+    problem. A bound with no offset is taken as UTC."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
 class GenerateUsageReportParams(BaseModel):
     period_from: str | None = None
     period_to: str | None = None
@@ -110,8 +119,8 @@ def generate_report(
     period_to: datetime | None = None
     if params.period_from and params.period_to:
         try:
-            period_from = datetime.fromisoformat(params.period_from)
-            period_to = datetime.fromisoformat(params.period_to)
+            period_from = _as_utc(datetime.fromisoformat(params.period_from))
+            period_to = _as_utc(datetime.fromisoformat(params.period_to))
         except ValueError as e:
             raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
 
@@ -135,8 +144,10 @@ def generate_report(
             kwargs={
                 "tenant_id": tenant_id,
                 "user_id": str(user.id) if user else None,
-                "period_from": params.period_from,
-                "period_to": params.period_to,
+                # The same bounds that the job stores, so that the report
+                # and its pending row have one period.
+                "period_from": period_from.isoformat() if period_from else None,
+                "period_to": period_to.isoformat() if period_to else None,
                 "report_id": str(report_id),
             },
         )
