@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
-from celery import Celery
+from celery import Celery, current_app
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.user_group import mark_user_group_as_synced
@@ -29,6 +29,7 @@ from onyx.background.celery.check_requests import (
 )
 from onyx.background.celery.tasks.docprocessing import tasks as docprocessing_tasks
 from onyx.background.celery.tasks.vespa import tasks as vespa_tasks
+from onyx.background.celery.versioned_apps.client import app as client_app
 from onyx.configs.constants import OnyxCeleryTask, OnyxRedisLocks
 from onyx.db.enums import IndexingStatus
 from onyx.db.index_attempt import create_index_attempt
@@ -68,10 +69,14 @@ def sent(
     """The names of the tasks that any Celery app sends."""
     names: list[str] = []
 
-    def _send_task(_app: Celery, name: str, *_: Any, **__: Any) -> None:
+    def _send_task(name: str, *_: Any, **__: Any) -> None:
         names.append(name)
 
-    monkeypatch.setattr(Celery, "send_task", _send_task)
+    # Another test can leave its own attribute on a shared app, so patch the shared
+    # apps too and not only the class.
+    monkeypatch.setattr(Celery, "send_task", staticmethod(_send_task))
+    for app in (client_app, current_app):
+        monkeypatch.setattr(app, "send_task", _send_task)
     _clear_requests()
     try:
         yield names
