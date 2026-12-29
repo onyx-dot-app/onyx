@@ -21,7 +21,7 @@ Tooltip
        │    └─ Interactive.Container <- height, rounding, padding (from `size`)
        │         └─ div.opal-select-content
        │              ├─ Icon?
-       │              ├─ [Foldable]?  (wraps label + trailing icon when foldable)
+       │              ├─ [fold]?      (wraps label + trailing icon when foldable)
        │              │    ├─ label
        │              │    └─ rightIcon | chevron
        │              └─ label? / rightIcon | chevron  (non-foldable)
@@ -30,7 +30,7 @@ Tooltip
 
 A label change animates as in `Button`: both render the label with `buttons/button/label.tsx:ButtonLabel`.
 
-`foldable` uses `interactive-foldable-host` + `Interactive.Foldable`: the left icon stays visible while the label and trailing icon collapse until hover. With `foldable={false}` the fold stays in the tree and open (`data-unfolded` on the host), so a change of `foldable` animates. Leave the prop out for a button that never folds.
+`foldable` is the button's own fold (`.opal-select-fold` in its stylesheet): the left icon stays visible while the label and trailing icon collapse until hover. With `foldable={false}` the fold stays in the tree and open (`data-unfolded` on the host), so a change of `foldable` animates. Leave the prop out for a button that never folds.
 
 ## Props
 
