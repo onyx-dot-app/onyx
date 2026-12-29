@@ -3,6 +3,7 @@
 
 import * as WebBrowser from "expo-web-browser";
 
+import { getInstanceUrl } from "@/api/config";
 import { SearchDoc } from "@/chat/contracts/documents";
 import { toast } from "@/hooks/useToast";
 
@@ -12,6 +13,8 @@ export type SourceTarget =
   | { kind: "none" };
 
 const HTTP_RE = /^https?:\/\//i;
+// The path of a hosted page on the Onyx server, as an answer can link to it.
+const HOSTED_PAGE_PATH_RE = /^\/pages\/[^/?#]+$/;
 
 export function isHttpUrl(url: string): boolean {
   return HTTP_RE.test(url);
@@ -24,10 +27,19 @@ export function documentTarget(doc: SearchDoc): SourceTarget {
   return { kind: "none" };
 }
 
+// The address that a link opens in the browser, or null for a link that does not open. A hosted
+// page has no view in this app, so its path opens the page on the Onyx server.
+export function browserUrl(url: string): string | null {
+  if (isHttpUrl(url)) return url;
+  if (HOSTED_PAGE_PATH_RE.test(url)) return `${getInstanceUrl()}${url}`;
+  return null;
+}
+
 // In-app browser (SFSafariViewController / Chrome Custom Tabs) — keeps the user in the app.
 export function openUrl(url: string): void {
-  if (!isHttpUrl(url)) return;
-  void WebBrowser.openBrowserAsync(url).catch(() => {
+  const target = browserUrl(url);
+  if (target === null) return;
+  void WebBrowser.openBrowserAsync(target).catch(() => {
     toast.error("Couldn't open this link.");
   });
 }
