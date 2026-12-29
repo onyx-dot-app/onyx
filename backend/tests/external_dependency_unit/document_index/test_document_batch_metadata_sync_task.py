@@ -16,14 +16,18 @@ from uuid import uuid4
 import pytest
 from celery.exceptions import Retry
 from celery.result import EagerResult
+from redis.exceptions import LockNotOwnedError
 from sqlalchemy import create_engine, event, func, insert, select, text, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import QueuePool
 
+from onyx.background.celery.tasks.vespa import document_sync
 from onyx.background.celery.tasks.vespa import tasks as sync_tasks
 from onyx.background.celery.tasks.vespa.document_sync import (
+    METADATA_SYNC_STALL_SECONDS,
     generate_document_sync_tasks,
+    reset_stalled_metadata_sync,
 )
 from onyx.configs.constants import (
     OnyxCeleryPriority,
@@ -856,6 +860,51 @@ def test_a_batch_does_not_deadlock_with_other_writers_of_its_rows(
             DbDocument.id.in_([first_id, last_id])
         ).delete(synchronize_session=False)
         db_session.commit()
+
+
+@pytest.mark.parametrize("waiting_tasks", [0, 1])
+def test_a_sync_with_lost_tasks_drops_its_fence(
+    document_set: RedisDocumentSet, waiting_tasks: int
+) -> None:
+    """The fence of a killed worker's tasks must not stop the next change of the
+    set until the broker sends the tasks again."""
+    redis_client = get_redis_client(tenant_id=TENANT_ID)
+    redis_client.sadd(document_set.taskset_key, "lost-1", "lost-2")
+    document_set.set_fence(1000)
+    broker = MagicMock()
+    broker.llen.return_value = waiting_tasks
+    clock = MagicMock(return_value=1_000_000.0)
+    lock = MagicMock()
+
+    def _reset() -> bool:
+        return reset_stalled_metadata_sync(
+            redis_client,
+            broker,
+            fence_key=document_set.fence_key,
+            taskset_key=document_set.taskset_key,
+            lock=lock,
+        )
+
+    with patch.object(document_sync.time, "time", clock):
+        assert not _reset()
+        # One task ends, which starts the time again.
+        clock.return_value += METADATA_SYNC_STALL_SECONDS
+        redis_client.srem(document_set.taskset_key, "lost-1")
+        assert not _reset()
+        clock.return_value += METADATA_SYNC_STALL_SECONDS - 1
+        assert not _reset()
+        clock.return_value += 1
+        if waiting_tasks == 0:
+            # Another beat took the lock after the checks. Its new tasks must stay.
+            lock.reacquire.side_effect = LockNotOwnedError("lost")
+            with pytest.raises(LockNotOwnedError):
+                _reset()
+            assert document_set.fenced
+            assert redis_client.scard(document_set.taskset_key) == 1
+            lock.reacquire.side_effect = None
+        assert _reset() is (waiting_tasks == 0)
+
+    assert document_set.fenced is (waiting_tasks > 0)
 
 
 def test_large_documents_are_read_in_parts_of_bounded_memory(
