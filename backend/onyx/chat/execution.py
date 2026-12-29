@@ -146,6 +146,9 @@ from onyx.tools.tool_implementations.sandbox.browser_tools import (
     build_browser_tools,
 )
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
+from onyx.tools.tool_implementations.sandbox.page_data_tools import (
+    build_page_data_tools,
+)
 from onyx.tools.tool_implementations.sandbox.page_tools import build_page_tools
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     SANDBOX_TOOLS,
@@ -1412,6 +1415,9 @@ def construct_chat_tools(
             tools.append(LoadSkillTool(turn))
         if turn is not None:
             tools += build_page_tools(
+                turn, host=setup.host_page, publish=setup.publish_page
+            )
+            tools += build_page_data_tools(
                 turn, host=setup.host_page, publish=setup.publish_page
             )
         attach = _plugin_hook_attacher(user, turn, setup.argument_headers)

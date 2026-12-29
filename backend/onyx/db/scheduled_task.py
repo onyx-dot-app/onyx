@@ -1278,6 +1278,7 @@ def sync_chat_run__no_commit(
         status == ScheduledTaskRunStatus.SUCCEEDED
         and run.page_id is not None
         and run.published_page_version is None
+        and run.page_data_revision is None
     ):
         # A run with a page succeeds only when it updated the page.
         page_not_updated = True
@@ -1474,6 +1475,24 @@ def record_page_publish__no_commit(
         update(ScheduledTaskRun)
         .where(ScheduledTaskRun.chat_session_id == chat_session_id)
         .values(published_page_version=version)
+    )
+
+
+def record_page_data_write__no_commit(
+    db_session: Session, chat_session_id: UUID, page_id: UUID, revision: int
+) -> None:
+    """Record that the run of the chat `chat_session_id` wrote the saved data
+    of its page `page_id`, which makes the run a success when its response
+    ends. It changes nothing for a chat that is no run of that page, and for
+    a run that ended: a later turn in its chat is not the run's work."""
+    db_session.execute(
+        update(ScheduledTaskRun)
+        .where(
+            ScheduledTaskRun.chat_session_id == chat_session_id,
+            ScheduledTaskRun.page_id == page_id,
+            ScheduledTaskRun.status.in_(_CHAT_IN_FLIGHT),
+        )
+        .values(page_data_revision=revision)
     )
 
 

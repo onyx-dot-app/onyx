@@ -447,8 +447,8 @@ def get_hosted_page_role(
 def user_can_edit_hosted_page(
     db_session: Session, artifact_id: UUID, user: User
 ) -> bool:
-    """Whether `user` may publish a version of the hosted page `artifact_id`.
-    Every check of who may edit one page goes through here. False while
+    """Whether `user` may publish a version of the hosted page `artifact_id`
+    and write its saved data. Every check of who may edit one page goes through here. False while
     hosted pages are off, as the role is."""
     return get_hosted_page_role(db_session, artifact_id, user) is HostedPageRole.OWNER
 

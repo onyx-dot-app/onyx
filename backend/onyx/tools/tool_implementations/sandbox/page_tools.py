@@ -32,12 +32,17 @@ from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
 )
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 
-# One line for the group of both page tools: code mode shows the first one's.
-_PAGES_NAMESPACE_DESCRIPTION = "Host a published HTML file as a page that runs in Onyx."
 NO_PAGE_ERROR = "This run has no page to refresh; nothing was published"
 PAGE_CHANGED_ERROR = (
     "The automation refreshes another page now, or none; nothing was "
     "published. Its next run refreshes the page that it names then"
+)
+
+PAGES_NAMESPACE = "pages"
+# One line for the group of the page tools: code mode shows the first one's.
+PAGES_NAMESPACE_DESCRIPTION = (
+    "Host a published HTML file as a page that runs in Onyx, and read and "
+    "write a page's saved data."
 )
 
 
@@ -73,8 +78,8 @@ class HostPageTool(SandboxTool):
     RUNS_AGAIN = True
 
     code_mode_exposure = CodeModeExposure.DEFERRED
-    code_mode_namespace = "pages"
-    code_mode_namespace_description = _PAGES_NAMESPACE_DESCRIPTION
+    code_mode_namespace = PAGES_NAMESPACE
+    code_mode_namespace_description = PAGES_NAMESPACE_DESCRIPTION
     code_mode_function = "host"
 
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
@@ -161,8 +166,8 @@ class PublishPageTool(SandboxTool):
     sequence_group = FILE_CHANGES_SEQUENCE
 
     code_mode_exposure = CodeModeExposure.DEFERRED
-    code_mode_namespace = "pages"
-    code_mode_namespace_description = _PAGES_NAMESPACE_DESCRIPTION
+    code_mode_namespace = PAGES_NAMESPACE
+    code_mode_namespace_description = PAGES_NAMESPACE_DESCRIPTION
     code_mode_function = "publish"
 
     @property

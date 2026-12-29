@@ -164,13 +164,13 @@ An automation can keep one of your [hosted pages](/overview/core_features/code_a
   </Step>
 </Steps>
 
-Each run starts in a new chat. Onyx tells the Agent which page the automation refreshes. The Agent copies the newest version of the page, puts the new data in it, and publishes the result as the next version. The link of the page stays the same, and the page shows the new version after a reload.
+Each run starts in a new chat. Onyx tells the Agent which page the automation refreshes. The Agent copies the newest version of the page, puts the new data in it, and publishes the result as the next version. The link of the page stays the same, and the page shows the new version after a reload. For a page that keeps its data in saved data, the Agent saves the new values there and publishes no version.
 
 An automation with a hosted page works as follows:
 
-- A run publishes only to the page of its automation. It cannot add a version to another hosted page.
-- A run names the version of the page that it started from. If the page has a newer version by then, Onyx refuses the publish, so a run never replaces a version that it did not start from.
-- A run is a success only when it publishes a new version of the page. The run then shows **Page updated**. A run that ends without a new version shows **Failed**, also when the Agent gave an answer. Open the run chat to see the reason.
+- A run publishes only to the page of its automation, and it reads and changes only the saved data of that page. It cannot add a version to another hosted page.
+- A run that publishes names the version of the page that it started from. If the page has a newer version by then, Onyx refuses the publish, so a run never replaces a version that it did not start from.
+- A run is a success only when it publishes a new version of the page or saves new values in the page's [saved data](/overview/core_features/code_and_files#open-an-html-artifact-as-a-page). The run then shows **Page updated**. A run that ends with neither shows **Failed**, also when the Agent gave an answer. Open the run chat to see the reason.
 - A run that waits for your approval shows **Awaiting approval**. A run that needs an integration sign-in shows **Failed**, as for each automation. See [When an integration stops working](#when-an-integration-stops-working).
 - A refresh is not an open of the page. Onyx deletes a hosted page that nobody opens for the period that your admin set, so open the page from time to time.
 
@@ -249,9 +249,9 @@ You can send follow-up messages in a run chat. Follow-up messages use the integr
 | **Running** | The default agent works on the prompt in the run chat. |
 | **Awaiting approval** | The run reached an action set to **Ask** and waits for you in the run chat. |
 | **Succeeded** | The run completed normally. |
-| **Page updated** | The run published a new version of the automation's [hosted page](#refresh-a-hosted-page). |
+| **Page updated** | The run published a new version of the automation's [hosted page](#refresh-a-hosted-page), or saved new values in the page's saved data. |
 | **Stopped early** | The agent used all its steps before it finished. The result can be incomplete. Open the run chat to read it and send a follow-up message to continue. |
-| **Failed** | The run had an error, used an integration that does not work, or reached the one-hour limit of a chat turn. A run of an automation with a hosted page also fails when it ends without a new version of the page. Open its chat to investigate. |
+| **Failed** | The run had an error, used an integration that does not work, or reached the one-hour limit of a chat turn. A run of an automation with a hosted page also fails when it ends without a new version of the page and without a change to the page's saved data. Open its chat to investigate. |
 | **Dropped** | A worker problem stopped the run. The run history gives the reason: no worker started the run in 3 hours, or the run got no response in 15 minutes. |
 | **Cancelled** | You stopped the run, you paused or deleted the automation before the run ended, nobody answered an approval in time, or the hosted page of the automation was gone before the run started. |
 | **Skipped** | The run did not start because the previous run of the automation was still running. |
@@ -311,7 +311,7 @@ On an automation's detail page, the header provides the gear icon (**Edit**), tr
   <Accordion title="A run failed">
     Open the run chat. If the run needs an integration sign-in, connect it from the card above the composer to resume the run. Otherwise, verify that required integrations are connected and enabled, and that the prompt completes within one chat turn, then select **Run once**.
 
-    A run of an automation with a hosted page also fails when it publishes no new version of the page. The run chat gives the reason, for example data that the Agent could not read. Correct the prompt or the integration, then select **Run once**.
+    A run of an automation with a hosted page also fails when it publishes no new version of the page and saves no new values in the page's saved data. The run chat gives the reason, for example data that the Agent could not read. Correct the prompt or the integration, then select **Run once**.
   </Accordion>
 </AccordionGroup>
 

@@ -355,6 +355,50 @@ after a confirmation.
 These routes need full admin access and answer while hosted pages are off.
 An admin opens a page of another user only through a share.
 
+A hosted page has saved data: a store of named JSON values in
+`hosted_page_data`, keyed on the `hosted_page` row and not on a version, so a
+new version keeps it and every delete of the page or stop of its hosting
+removes it through the foreign key. `GET /chat/pages/{artifact_id}/data`
+lists the names with each value's revision and size, without the values,
+and `GET`, `PUT` and `DELETE /chat/pages/{artifact_id}/data/{name}` read,
+write and delete one value (`server/query_and_chat/chat_backend.py:list_hosted_page_data`,
+`get_hosted_page_data`, `write_hosted_page_data`, `delete_hosted_page_data`).
+Each route resolves the page through one helper. The reads use
+`_page_for_reader`, the share check of every reader route, so the owner and
+a user with a share read, and a user with no role gets `NOT_FOUND`. The
+changes use `_page_for_writer`, which adds
+`backend/onyx/db/hosted_page.py:user_can_edit_hosted_page`: a user who can open a page
+but not edit it gets `INSUFFICIENT_PERMISSIONS` from a change. A write names the revision that its writer read, null for a
+new name, and a delete names one too. `db/hosted_page_data.py:write_page_data__no_commit`
+and `delete_page_data__no_commit` refuse any other revision with `CONFLICT`.
+A delete of a name that has no value changes nothing and is not refused,
+whatever revision it names.
+Each change first raises `hosted_page.data_revision`, which locks the page's
+row and gives the change its revision. So the changes of one page run one at
+a time, the limits hold under concurrent writes, and a name that is deleted
+and saved again never gets a revision that it had before. A new `hosted_page`
+row starts the count at its time in microseconds, so a file whose hosting
+stopped and started again repeats no revision of its old store either. A
+refused change is rolled back with its revision. The limits are 5 MiB of JSON text for one
+value, 100 MiB and 1000 names for one page
+(`HOSTED_PAGE_DATA_VALUE_MAX_BYTES`, `HOSTED_PAGE_DATA_MAX_BYTES`,
+`HOSTED_PAGE_DATA_MAX_NAMES`), each refused with `PAYLOAD_TOO_LARGE`, and
+the write route refuses a larger body before it reads it
+(`server/utils.py:bounded_body_route`). A value has at most 64 levels of
+lists and objects (`HOSTED_PAGE_DATA_MAX_DEPTH`). A name is one path
+segment: 1 to 128
+letters, digits and `. _ : -` after a first letter or digit. A value is
+stored as JSON text with its size beside it, so the page's total needs no
+read of the values, and each write records its user in `updated_by`. No
+route returns that user. A turn that has the `host_page` tool also has
+`read_page_data` and `write_page_data`
+(`tools/tool_implementations/sandbox/page_data_tools.py`), for a hosted page
+that the turn's user can edit. They call the same functions, so the agent's
+write follows the revision rule, and an automation writes as its owner.
+The chat of an automation run with a page has them beside `publish_page`,
+for that page only, and a write there makes the run a success
+([[craft-scheduled-tasks]]). A code mode program can pass at most 256 KiB of arguments to a write, and the write tool refuses a larger value from any call (`TOO_LARGE_ERROR`).
+
 **Published file text and search.** Each artifact is one search document,
 `str(chat_artifact.id)`, with source `DocumentSource.CHAT_ARTIFACT`, the
 owner's current email as its only ACL entry, no projects, personas or document

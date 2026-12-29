@@ -6207,6 +6207,44 @@ class HostedPage(Base):
     expiry_warned_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # The revision of the last change to the page's saved data. The next
+    # change takes the next number. A new row starts at its time in
+    # microseconds, so a file that is hosted again repeats no revision.
+    data_revision: Mapped[int] = mapped_column(
+        BigInteger,
+        nullable=False,
+        server_default=text(
+            "(extract(epoch from clock_timestamp()) * 1000000)::bigint"
+        ),
+    )
+
+
+class HostedPageData(Base):
+    """A named value of a hosted page's saved data. It belongs to the page,
+    not to a version of it."""
+
+    __tablename__ = "hosted_page_data"
+
+    artifact_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("hosted_page.artifact_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    name: Mapped[str] = mapped_column(String(128), primary_key=True)
+    # JSON text. JSONB cannot hold the \u0000 that a JSON string can.
+    value: Mapped[str] = mapped_column(Text, nullable=False)
+    # The bytes of `value`, so the page's total needs no read of the values.
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    revision: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    # Who made the last write. NULL: that user was deleted.
+    updated_by: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("user.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    updated_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 
 
 class HostedPage__User(Base):
@@ -9732,9 +9770,12 @@ class ScheduledTaskRun(Base):
     # run started, with no foreign key as there. NULL: the task named none,
     # so the run has no page to update.
     page_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
-    # The version of that page that the run published. NULL: the run did not
-    # update the page, so a run with a page is not a success.
+    # The version of that page that the run published. NULL: the run
+    # published none.
     published_page_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The revision of the last write that the run made to the saved data of
+    # that page. NULL: none. A run with a page is a success with either one.
+    page_data_revision: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
     # Relationships
     task: Mapped[ScheduledTask] = relationship("ScheduledTask", back_populates="runs")

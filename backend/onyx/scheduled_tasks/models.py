@@ -114,8 +114,11 @@ class RunSummary(BaseModel):
     revision: int
     viewed_revision: int | None
     # The version of its page that the run published; None for a run that
-    # did not update its page, and for a run without a page.
+    # published none, and for a run without a page.
     published_page_version: int | None = None
+    # The revision of the last write that the run made to the saved data of
+    # its page; None for a run that made none.
+    page_data_revision: int | None = None
 
     @classmethod
     def from_model(cls, run: ScheduledTaskRun) -> RunSummary:
@@ -135,6 +138,7 @@ class RunSummary(BaseModel):
             revision=run.version,
             viewed_revision=run.viewed_revision,
             published_page_version=run.published_page_version,
+            page_data_revision=run.page_data_revision,
         )
 
 

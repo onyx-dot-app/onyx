@@ -303,6 +303,8 @@ it("names why a run failed on, skipped for or waited for an integration", async 
 it("shows which runs updated the automation's page, and why a run did not", async () => {
   serverRuns = [
     run("updated", { published_page_version: 3, summary: "Refreshed." }),
+    // A run that wrote the page's saved data and published no version.
+    run("saved", { page_data_revision: 1798582370161616, summary: "Saved." }),
     run("unchanged", { status: "FAILED", error_class: "page_not_updated" }),
     run("no-chat", {
       status: "FAILED",
@@ -319,7 +321,7 @@ it("shows which runs updated the automation's page, and why a run did not", asyn
   ];
   render(<ScheduledRunHistory taskId="task" />);
 
-  expect(await screen.findByText("Page updated")).toBeVisible();
+  expect(await screen.findAllByText("Page updated")).toHaveLength(2);
   expect(screen.getAllByText("Succeeded")).toHaveLength(1);
   expect(
     screen.getByText(

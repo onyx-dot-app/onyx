@@ -82,7 +82,8 @@ Duplicate copies a page that is still there. A new task sends no page while
 hosted pages are off, when the form has no field for it. A task that names a page shows
 the result of its last refresh where a task shows its last run
 (`sections/scheduledTasks/StatusBadges.tsx`): **Page updated** for a
-succeeded run that published a version (`published_page_version`), Awaiting
+succeeded run that published a version (`published_page_version`) or wrote
+the page's saved data (`page_data_revision`), Awaiting
 approval, and Failed, whose run history detail says that the run did not
 update the page (`page_not_updated`). A task whose page is gone
 (`lib/scheduledTasks/utils.ts:isTaskPageGone`, from `page.available` of the
@@ -279,8 +280,8 @@ SUCCEEDED with a summary, limit (the agent used all its steps and wanted to
 go on) → SUCCEEDED with a summary and `error_class` `step_limit`, which the
 run history shows as a "Stopped early" warning badge, cancelled → CANCELLED,
 error → FAILED. A complete or limit response of a run with a page is
-FAILED with `page_not_updated` unless the run published the page (see Hosted
-page). It notifies
+FAILED with `page_not_updated` unless the run published the page or wrote
+its saved data (see Hosted page). It notifies
 on FAILED and AWAITING_APPROVAL. It converges, so the executor and every
 dispatch tick can call it.
 
@@ -323,7 +324,18 @@ in the turn's additional context (`executor._page_context`,
 `backend/onyx/prompts/page_tools.py`), which a resumed response keeps. The
 hosted-page skill has the steps.
 
-A page run is SUCCEEDED only with a recorded version. A response that waits
+The chat of a page run also has the saved data tools
+(`tools/tool_implementations/sandbox/page_data_tools.py`,
+`build_page_data_tools`). In that chat they take the run's page only, and
+refuse once the task names another page or none. A write records its revision
+on the run (`ScheduledTaskRun.page_data_revision`,
+`record_page_data_write__no_commit`) in the transaction of the write, while
+the run is RUNNING or AWAITING_APPROVAL. A write in a later turn that the
+owner sends in the chat of a run that ended lands and records nothing. A
+read records nothing.
+
+A page run is SUCCEEDED only with a recorded version or a recorded saved
+data write (`sync_chat_run__no_commit`). A response that waits
 for an approval is AWAITING_APPROVAL, and one that needs an integration fails
 as `needs_integration`, as for each task.
 
@@ -593,14 +605,15 @@ desktop launcher's Ask send none (UTC).
     does not wait for it. A Connect answer that resumes a failed run
     (`resume_needs_integration_run__no_commit`) locks the task first too.
 13. `page-run-one-door` **A page run changes a hosted page only through
-    `publish_page`, and only its own page.** In the chat of such a run, the
+    `publish_page` and the saved data tools, and only its own page.** In the chat of such a run, the
     turn gets no `host_page` tool, and the tools over the
     user's files refuse to add a version to any hosted page
     (`tools/tool_implementations/sandbox/artifact_operations.py:_refuse_page_version_in_page_run`),
     so untrusted text that the run reads cannot make it replace another page
     while nobody watches. A new operation that adds a version to an artifact
     by its ID must go in that check. The success rule reads only the version
-    that `publish_page` recorded.
+    that `publish_page` recorded and the revision that a saved data write
+    recorded.
 
 ---
 
