@@ -1,5 +1,4 @@
-import { render, screen } from "@tests/setup/test-utils";
-import userEvent from "@testing-library/user-event";
+import { render, screen, setupUser } from "@tests/setup/test-utils";
 import { markdown } from "@opal/utils";
 import Breadcrumb, { BreadcrumbItem } from "@/refresh-components/Breadcrumb";
 
@@ -18,6 +17,7 @@ test("a root-only path shows the root as plain text", () => {
 
 test("every segment but the last is a link that reports its index", async () => {
   const onNavigate = jest.fn();
+  const user = setupUser();
   render(<Breadcrumb items={makeItems(3)} onNavigate={onNavigate} />);
 
   expect(screen.getAllByRole("button")).toHaveLength(2);
@@ -25,9 +25,9 @@ test("every segment but the last is a link that reports its index", async () => 
     screen.queryByRole("button", { name: "Item 2" })
   ).not.toBeInTheDocument();
 
-  await userEvent.click(screen.getByRole("button", { name: "Item 1" }));
+  await user.click(screen.getByRole("button", { name: "Item 1" }));
   expect(onNavigate).toHaveBeenLastCalledWith(1);
-  await userEvent.click(screen.getByRole("button", { name: "Item 0" }));
+  await user.click(screen.getByRole("button", { name: "Item 0" }));
   expect(onNavigate).toHaveBeenLastCalledWith(0);
 });
 
@@ -41,6 +41,7 @@ test("three segments below the root do not collapse", () => {
 
 test("a long path keeps the root and last two segments", async () => {
   const onNavigate = jest.fn();
+  const user = setupUser();
   render(<Breadcrumb items={makeItems(6)} onNavigate={onNavigate} />);
 
   expect(screen.getByText("...")).toBeInTheDocument();
@@ -50,7 +51,7 @@ test("a long path keeps the root and last two segments", async () => {
   }
   expect(screen.getByText("Item 5")).toBeInTheDocument();
 
-  await userEvent.click(screen.getByRole("button", { name: "Item 4" }));
+  await user.click(screen.getByRole("button", { name: "Item 4" }));
   expect(onNavigate).toHaveBeenCalledWith(4);
 });
 
