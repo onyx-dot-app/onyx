@@ -778,9 +778,7 @@ def test_only_the_owner_hosts_an_html_artifact_as_a_page(
 
     def page(user: User) -> HostedPageView | OnyxErrorCode:
         try:
-            return get_hosted_page(
-                page_id, Response(), user=user, db_session=db_session
-            )
+            return get_hosted_page(page_id, Response(), user=user)
         except OnyxError as error:
             return error.error_code
 
@@ -795,7 +793,7 @@ def test_only_the_owner_hosts_an_html_artifact_as_a_page(
     assert host(page_id, owner) is None
 
     response = Response()
-    hosted = get_hosted_page(page_id, response, user=owner, db_session=db_session)
+    hosted = get_hosted_page(page_id, response, user=owner)
     # `_publish` saves the file's name as its content.
     assert (hosted.name, hosted.title, hosted.version, hosted.html) == (
         "report.html",
@@ -809,6 +807,10 @@ def test_only_the_owner_hosts_an_html_artifact_as_a_page(
     _publish(db_session, chat, "/w/report.html", "Second")
     newest = page(owner)
     assert isinstance(newest, HostedPageView) and newest.version == 2
+
+    # A version that grew past the limit after the page was hosted.
+    monkeypatch.setattr(chat_backend, "HOSTED_PAGE_MAX_BYTES", 1)
+    assert page(owner) is OnyxErrorCode.INVALID_INPUT
 
     stop_hosting_chat_artifact(page_id, user=owner, db_session=db_session)
     assert page(owner) is OnyxErrorCode.NOT_FOUND

@@ -6181,8 +6181,8 @@ class ChatArtifactVersion(Base):
 
 
 class HostedPage(Base):
-    """A ChatArtifact that its owner hosts as a page: the newest HTML version
-    runs with scripts in the page frame (GET /chat/pages/{artifact_id})."""
+    """A ChatArtifact that its owner hosts as a page
+    (GET /chat/pages/{artifact_id})."""
 
     __tablename__ = "hosted_page"
 

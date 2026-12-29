@@ -1487,7 +1487,7 @@ def get_chat_artifact(
     return ChatArtifactFile(**file.model_dump(exclude={"display_path"}), access=access)
 
 
-# The page frame loads a page's HTML whole.
+# The route reads a page's HTML into memory and returns it in one JSON body.
 HOSTED_PAGE_MAX_BYTES = 5 * 1024 * 1024
 _HTML_EXTENSIONS = frozenset({"html", "htm"})
 
@@ -1509,7 +1509,8 @@ def _own_artifact_for_page(
 def _check_page_size(file: PublishedFileView) -> None:
     if file.size > HOSTED_PAGE_MAX_BYTES:
         raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT, "A hosted page can have at most 5 MB."
+            OnyxErrorCode.INVALID_INPUT,
+            f"A hosted page can have at most {HOSTED_PAGE_MAX_BYTES >> 20} MiB.",
         )
 
 
@@ -1519,8 +1520,8 @@ def host_chat_artifact_as_page(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> None:
-    """Hosts the user's own HTML artifact as a page. A second call changes
-    nothing."""
+    """A second call changes nothing. INVALID_INPUT for a file that is not
+    HTML or is too large."""
     file = _own_artifact_for_page(artifact_id, user, db_session)
     if artifact_extension(file.name) not in _HTML_EXTENSIONS:
         raise OnyxError(
@@ -1547,13 +1548,16 @@ def get_hosted_page(
     artifact_id: UUID,
     response: Response,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-    db_session: Session = Depends(get_session),
 ) -> HostedPageView:
     """The newest version of the user's own hosted page. No cache keeps it, so
     a page that stops being hosted stops being served."""
-    file = _own_artifact_for_page(artifact_id, user, db_session)
-    if file.version is None or not is_hosted_page(db_session, artifact_id):
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Page not found")
+    # A short session: the file read holds no database connection.
+    with get_session_with_current_tenant() as db_session:
+        file = _own_artifact_for_page(artifact_id, user, db_session)
+        if not is_hosted_page(db_session, artifact_id):
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, "Page not found")
+    if file.version is None:
+        raise RuntimeError("Bug: the newest version of a chat artifact has no number")
     # A newer version can be larger than the one that was hosted.
     _check_page_size(file)
     html = get_default_file_store().read_file(file.file_id, mode="b").read()

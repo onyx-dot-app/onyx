@@ -168,7 +168,7 @@ def load_memory_enabled() -> bool:
 
 def load_hosted_pages_enabled() -> bool:
     """The `hosted_pages_enabled` setting. False when the settings cannot be
-    read, so a read error never runs a page that an admin turned off."""
+    read, so a read error never turns on pages that an admin turned off."""
     try:
         return load_settings(raise_on_error=True).hosted_pages_enabled
     except Exception:

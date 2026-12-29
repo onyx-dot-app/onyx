@@ -519,8 +519,8 @@ export interface paths {
         get?: never;
         /**
          * Host Chat Artifact As Page
-         * @description Hosts the user's own HTML artifact as a page. A second call changes
-         *     nothing.
+         * @description A second call changes nothing. INVALID_INPUT for a file that is not
+         *     HTML or is too large.
          */
         put: operations["host_chat_artifact_as_page"];
         post?: never;

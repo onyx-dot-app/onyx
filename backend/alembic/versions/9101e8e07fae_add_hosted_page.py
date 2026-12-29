@@ -1,10 +1,9 @@
 """add hosted page
 
 hosted_page has one row for each chat artifact that its owner hosts as a page.
-A user adds or removes a row from the file's actions.
 
-The foreign key of the new table waits for open transactions on chat_artifact,
-so the table is created with a bounded lock wait.
+The foreign key locks chat_artifact and waits for open transactions that wrote
+it, so the table is created with a bounded lock wait.
 
 Revision ID: 9101e8e07fae
 Revises: 6df789784adb
@@ -33,7 +32,7 @@ def _create_hosted_page() -> None:
             "created_at",
             sa.DateTime(timezone=True),
             server_default=sa.text("now()"),
-            nullable=True,
+            nullable=False,
         ),
         sa.ForeignKeyConstraint(
             ["artifact_id"], ["chat_artifact.id"], ondelete="CASCADE"
