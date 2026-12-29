@@ -20,6 +20,10 @@ TITLE_MAX_CHARS = PUBLISH_FILES_MAX_TITLE_CHARS
 MAX_CONTENT_BYTES = PUBLISH_FILES_MAX_BYTES
 
 
+class SaveChatGone(ValueError):
+    """The chat of an OnBehalfSave is not a live root chat of its user."""
+
+
 class OnBehalfSave(BaseModel):
     """A save that Onyx makes for a user. The save checks that the user owns
     the file; the version shows as made by Onyx and records the user."""

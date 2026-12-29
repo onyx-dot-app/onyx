@@ -93,7 +93,7 @@ from onyx.db.library_access import (
 )
 from onyx.db.library_changes import change_values
 from onyx.db.library_checkouts import move_checkout_after_submit
-from onyx.db.library_on_behalf import OnBehalfSave, OnBehalfSaved
+from onyx.db.library_on_behalf import OnBehalfSave, OnBehalfSaved, SaveChatGone
 from onyx.db.library_placement import (
     lock_folder_for_rename,
     place_in_folder,
@@ -1442,7 +1442,7 @@ def _checked_user(
 ) -> User | None:
     """The user who must own the file that a save changes: the user who
     saves, or the user that Onyx saves for; None when Onyx saves from a
-    chat. ValueError when
+    chat. SaveChatGone when
     the chat of `on_behalf` is not a live root chat of its user."""
     user_id = actor_user_id if on_behalf is None else on_behalf.user_id
     if user_id is None:
@@ -1459,7 +1459,7 @@ def _checked_user(
             db_session, chat_session_id=on_behalf.chat_session_id, user_id=user_id
         )
     ):
-        raise ValueError(f"No chat {on_behalf.chat_session_id} of the user")
+        raise SaveChatGone(f"No chat {on_behalf.chat_session_id} of the user")
     return user
 
 
