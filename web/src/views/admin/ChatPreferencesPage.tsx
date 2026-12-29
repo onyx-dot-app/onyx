@@ -45,12 +45,14 @@ import {
   MessageCard,
 } from "@opal/components";
 import { Modal } from "@opal/components";
-import { InputSwitch } from "@opal/components";
+import { InputSingleSelect, InputSwitch } from "@opal/components";
 import { Tier } from "@/lib/tiers/types";
 
 import { useDefaultAssistantConfiguration } from "@/lib/agents/hooks";
 
 const route = ADMIN_ROUTES.CHAT_PREFERENCES;
+const HOSTED_PAGE_RETENTION_PRESET_DAYS = [30, 60, 90, 180, 365];
+const HOSTED_PAGE_RETENTION_DEFAULT_DAYS = 90;
 
 type FileLimitFieldName =
   | "user_file_max_upload_size_mb"
@@ -237,6 +239,7 @@ function FileSizeLimitFields({
 
 export default function ChatPreferencesPage() {
   const t = useTranslations("admin.chatPreferences");
+  const tInputSelect = useTranslations("common.inputSelect");
   const plans = usePlans();
   const betaTag = useBetaTag();
   const adminRouteTitle = useAdminRouteTitle();
@@ -312,6 +315,18 @@ export default function ChatPreferencesPage() {
   };
 
   const [systemPromptModalOpen, setSystemPromptModalOpen] = useState(false);
+
+  const hostedPageRetentionDays =
+    s.hosted_page_retention_days ?? HOSTED_PAGE_RETENTION_DEFAULT_DAYS;
+  // A period that the API saved outside the presets shows as its own option.
+  const hostedPageRetentionOptions = [
+    ...new Set([...HOSTED_PAGE_RETENTION_PRESET_DAYS, hostedPageRetentionDays]),
+  ]
+    .sort((a, b) => a - b)
+    .map((days) => ({
+      value: String(days),
+      title: t("hostedPages.retention.days", { days }),
+    }));
 
   const saveSettings = useCallback(
     async (updates: Partial<Settings>) => {
@@ -697,18 +712,48 @@ export default function ChatPreferencesPage() {
                     </InputHorizontal>
                   </Card>
                   <Card border="solid" rounding={4}>
-                    <InputHorizontal
-                      title={t("hostedPages.title")}
-                      description={t("hostedPages.description")}
-                      withLabel
-                    >
-                      <InputSwitch
-                        checked={s.hosted_pages_enabled ?? false}
-                        onCheckedChange={(checked) => {
-                          void saveSettings({ hosted_pages_enabled: checked });
-                        }}
-                      />
-                    </InputHorizontal>
+                    <Section alignItems="stretch">
+                      <InputHorizontal
+                        title={t("hostedPages.title")}
+                        description={t("hostedPages.description")}
+                        withLabel
+                      >
+                        <InputSwitch
+                          checked={s.hosted_pages_enabled ?? false}
+                          onCheckedChange={(checked) => {
+                            void saveSettings({
+                              hosted_pages_enabled: checked,
+                            });
+                          }}
+                        />
+                      </InputHorizontal>
+                      {(s.hosted_pages_enabled ?? false) && (
+                        <ContentIndent font="main-ui-action">
+                          <InputHorizontal
+                            title={t("hostedPages.retention.title")}
+                            description={t("hostedPages.retention.description")}
+                            withLabel
+                            responsive
+                          >
+                            <div className="w-full sm:w-60">
+                              <InputSingleSelect
+                                aria-label={t("hostedPages.retention.title")}
+                                value={String(hostedPageRetentionDays)}
+                                onValueChange={(value) => {
+                                  void saveSettings({
+                                    hosted_page_retention_days: Number(value),
+                                  });
+                                }}
+                                placeholder={tInputSelect(
+                                  "placeholder.fallback"
+                                )}
+                                options={hostedPageRetentionOptions}
+                              />
+                            </div>
+                          </InputHorizontal>
+                        </ContentIndent>
+                      )}
+                    </Section>
                   </Card>
                 </Section>
 

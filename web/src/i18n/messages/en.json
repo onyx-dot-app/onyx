@@ -1451,7 +1451,12 @@
       },
       "hostedPages": {
         "title": "Hosted Pages",
-        "description": "Let users host an HTML file from a chat as a page with its own link. A page runs its scripts, and only its owner can open it."
+        "description": "Let users host an HTML file from a chat as a page with its own link. A page runs its scripts, and only its owner can open it.",
+        "retention": {
+          "title": "Keep Unused Pages For",
+          "description": "Onyx deletes a hosted page, with its file, when nobody opens it for this long. The owner gets a notification a week before.",
+          "days": "{days, plural, one {# day} other {# days}}"
+        }
       },
       "memoryDreamingModel": {
         "description": "Tidies each user's memory once a day. Use a small model, such as Claude Haiku or GPT-6 Luna. A frontier model costs 40 to 80 times more.",
