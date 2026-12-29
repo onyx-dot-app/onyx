@@ -79,76 +79,98 @@ html.onyx-desktop .opal-modal-positioner {
   expanded width, a folded inner is hidden, and a folded column has no width.
   Installed apps keep that script, so a railed sidebar would lose its rail and
   clip its panel. These rules restore the railed layout wherever the script
-  is present. They match its `data-onyx-fullscreen` attribute ("true" or
-  "false"), which every version of the script sets with the style. Do not match
-  the style with `:root:has()`: the browser then restyles the whole page on
-  each DOM change.
+  is present. They use `head:has() ~ body` and not `:root:has()`, which makes the
+  browser restyle the whole page on each DOM change. They do not use only the
+  script's attribute on <html>: React removes it when it builds the document
+  again after an error, but the style stays.
 
   With the chat layout the script removes the page's title-bar inset, so the
   traffic lights float over the top-left corner. The rail and the panel then
   keep an empty row at the top for them.
 */
-:root[data-onyx-fullscreen]
+head:has(#onyx-desktop-chrome)
+  ~ body
   :is(.opal-sidebar-root__column, .opal-sidebar-root__overlay)[data-railed] {
   width: calc(
     var(--sidebar-width-folded) + var(--sidebar-width-expanded)
   ) !important;
 }
-:root[data-onyx-fullscreen]
+head:has(#onyx-desktop-chrome)
+  ~ body
   :is(
     .opal-sidebar-root__column,
     .opal-sidebar-root__overlay[data-variant="small"]
   )[data-railed][data-folded="true"] {
   width: var(--sidebar-width-folded) !important;
 }
-:root[data-onyx-fullscreen]
+head:has(#onyx-desktop-chrome)
+  ~ body
   .opal-sidebar-root__overlay[data-variant="mobile"][data-railed][data-folded="true"] {
   width: 0 !important;
 }
-:root[data-onyx-fullscreen]
+head:has(#onyx-desktop-chrome)
+  ~ body
   :is(
     .opal-sidebar-root__column,
     .opal-sidebar-root__overlay[data-variant="small"]
   )[data-railed]:is([data-peek], [data-docking]) {
   overflow: visible !important;
 }
-:root[data-onyx-fullscreen] [data-railed] > .opal-sidebar-root__rail {
+head:has(#onyx-desktop-chrome) ~ body [data-railed] > .opal-sidebar-root__rail {
   width: var(--sidebar-width-folded) !important;
   min-width: var(--sidebar-width-folded) !important;
   visibility: visible !important;
 }
-:root[data-onyx-fullscreen]
+head:has(#onyx-desktop-chrome)
+  ~ body
   .opal-sidebar-root__spacer:has(+ .opal-sidebar-root__overlay[data-railed]) {
   width: var(--sidebar-width-folded) !important;
   min-width: var(--sidebar-width-folded) !important;
 }
-:root[data-onyx-fullscreen]
+head:has(#onyx-desktop-chrome)
+  ~ body
   [data-railed]
   .opal-sidebar-header__railed-brand
   > .opal-sidebar-header__mark {
   display: flex !important;
 }
 
-:root[data-onyx-fullscreen="false"] [data-railed] .opal-sidebar-rail {
+:root:not([data-onyx-fullscreen="true"])
+  > head:has(#onyx-desktop-chrome)
+  ~ body
+  [data-railed]
+  .opal-sidebar-rail {
   padding-top: calc(0.75rem + 30px / var(--onyx-desktop-zoom, 1)) !important;
 }
-:root[data-onyx-fullscreen="false"] [data-railed] .opal-sidebar-header__topbar {
+:root:not([data-onyx-fullscreen="true"])
+  > head:has(#onyx-desktop-chrome)
+  ~ body
+  [data-railed]
+  .opal-sidebar-header__topbar {
   height: auto !important;
   margin-bottom: 0 !important;
   padding-top: calc(0.75rem + 30px / var(--onyx-desktop-zoom, 1)) !important;
 }
-:root[data-onyx-fullscreen="true"] [data-railed] .opal-sidebar-header__topbar {
+:root[data-onyx-fullscreen="true"]
+  > head:has(#onyx-desktop-chrome)
+  ~ body
+  [data-railed]
+  .opal-sidebar-header__topbar {
   height: auto !important;
   margin-bottom: 0 !important;
   padding-top: 0.75rem !important;
 }
-:root[data-onyx-fullscreen]:not([dir="rtl"])
+:root:not([dir="rtl"])
+  > head:has(#onyx-desktop-chrome)
+  ~ body
   .opal-sidebar-root__column[data-railed]
   ~ .opal-root-layout__app
   .opal-root-layout__header {
   padding-left: 0 !important;
 }
-:root[data-onyx-fullscreen="false"]:not([dir="rtl"])
+:root:not([data-onyx-fullscreen="true"]):not([dir="rtl"])
+  > head:has(#onyx-desktop-chrome)
+  ~ body
   .opal-sidebar-root__column[data-railed][data-folded="true"]
   ~ .opal-root-layout__app
   .opal-root-layout__header {

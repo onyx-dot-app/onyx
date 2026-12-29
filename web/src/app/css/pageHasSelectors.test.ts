@@ -3,7 +3,7 @@ import path from "node:path";
 
 const WEB_DIR = path.join(__dirname, "../../..");
 const PAGE_ELEMENT =
-  /(^|[(,\s])(html|body|:root|\*)(?![\w-])|\.opal-root-layout(__app|__main)?(?![\w-])/;
+  /(^|[(,\s])(html|body|:root|\.dark|\*)(?![\w-])|\.opal-root-layout(__app|__main)?(?![\w-])/;
 // `__main:has(> [data-bleed-bottom])` looks only at the area's first two levels.
 const ALLOWED = [".opal-root-layout__main"];
 
@@ -42,7 +42,9 @@ it("finds a page element that is the subject of :has()", () => {
     html:has(.a) body, :root:not([dir="rtl"]):has(#b) .c, .d {}
     :is(html, body):has(.e) {}
     .opal-root-layout:has(.f) .g {}
+    .dark:has(.g) .h {}
     .card:has(.h) {}
+    :root:not([dir="rtl"]) > head:has(#b) ~ body .c {}
     html .card:is(:hover, :has(:focus-visible)) {}
   `;
   expect(pageSubjects(css)).toEqual([
@@ -50,11 +52,13 @@ it("finds a page element that is the subject of :has()", () => {
     ':root:not([dir="rtl"])',
     ":is(html, body)",
     ".opal-root-layout",
+    ".dark",
   ]);
 });
 
 // The browser computes the style of the whole page again on each DOM change
-// when a page element is the subject. Set an attribute on <html> instead.
+// when a page element is the subject. Set an attribute on <html> instead, or use
+// `head:has() ~ body` for an element in <head>.
 it("has no :has() on a page element in the app's CSS", () => {
   const found = [...cssFiles("src"), ...cssFiles("lib/opal/src")].flatMap(
     (file) =>

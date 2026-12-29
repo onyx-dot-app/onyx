@@ -973,7 +973,8 @@ A rule with `:has()` on a page container and `*` as
 its target, or Tailwind's `group-has-*`, makes each DOM or focus change compute
 the style of the whole page again; name the target (Opal `Hoverable`'s
 `.hoverable-item`). `:has()` on `html`, `body`, `:root` or the app frame does
-the same with any target, so set an attribute on `<html>`;
+the same when the target is an element inside it, so set an attribute on
+`<html>`, or use `head:has(...) ~ body` for an element in `<head>`;
 `web/src/app/css/pageHasSelectors.test.ts` checks this. Every message's toolbar is a
 `MessageFooter` (`lib/timeline/chat/message/MessageFooter.tsx`), a
 `Hoverable.Item` of its message's `Hoverable.Root group="message"`. A send from a new session makes its chat current
@@ -1784,8 +1785,7 @@ a chat once its load and its run lookup end, and skips incognito and shared chat
 `app/app/services/lib.tsx:deleteAllChatSessions` forget deleted chats, and a
 successful `lib/users/svc.ts:logout` forgets every place. The macOS app's injected `desktop/src-tauri/src/desktop_chrome.js` targets the single-column
 sidebar, so `web/src/app/css/desktop-titlebar.css` restores the railed layout
-and a traffic-light row wherever its `data-onyx-fullscreen` attribute is on
-`<html>`; the row scales by `--onyx-desktop-zoom`, which only newer builds of the script set. On a phone both open as one overlay.
+and a traffic-light row wherever its style tag is in `<head>`; the row scales by `--onyx-desktop-zoom`, which only newer builds of the script set. On a phone both open as one overlay.
 
 Each section (agents, projects, recents) shows Opal's `SidebarLoader` until its
 own data loads, so a fast section does not wait for a slow one;
