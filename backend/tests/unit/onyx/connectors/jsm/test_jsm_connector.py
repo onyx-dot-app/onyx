@@ -251,6 +251,26 @@ def test_load_retries_a_window_start_jira_rejects(
     assert f"updated >= {1_700_000_000 * 1000}" in first_jql
 
 
+def test_load_propagates_a_second_date_rejection(
+    jsm_connector: JSMConnector,
+    mock_source_operations: MagicMock,
+) -> None:
+    """Jira rejects the original window and the shifted one: the date error
+    propagates instead of shifting the window back hour after hour."""
+    mock_source_operations.search_issues.side_effect = ValueError(
+        "field 'updated' is invalid for this operation"
+    )
+
+    with pytest.raises(ValueError, match="field 'updated' is invalid"):
+        load_everything_from_checkpoint_connector(
+            jsm_connector, 1_700_000_000, 1_700_003_600
+        )
+
+    assert mock_source_operations.search_issues.call_count == 2
+    retry_jql = mock_source_operations.search_issues.call_args_list[1].kwargs["jql"]
+    assert f"updated >= {(1_700_000_000 - 3600) * 1000}" in retry_jql
+
+
 def test_load_without_visible_desks_completes_empty(
     jsm_connector: JSMConnector,
     mock_source_operations: MagicMock,

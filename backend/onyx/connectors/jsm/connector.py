@@ -483,34 +483,37 @@ class JSMConnector(
         checkpoint: JsmConnectorCheckpoint,
     ) -> CheckpointOutput[JsmConnectorCheckpoint]:
         """Retries once with the window start one hour earlier when Jira
-        rejects the date of the time filter."""
-        jql: str | None = self._get_jql_query(start, end)
-        if jql is None:
-            # No project key, no JQL, and no service desk visible: the
-            # scope is empty, and the checkpoint completes without a search.
-            new_checkpoint = copy.deepcopy(checkpoint)
-            new_checkpoint.all_issue_ids = []
-            new_checkpoint.cursor = None
-            new_checkpoint.ids_done = True
-            new_checkpoint.offset = 0
-            new_checkpoint.has_more = False
-            return new_checkpoint
-        output: CheckpointOutput[JsmConnectorCheckpoint] = self._load_from_checkpoint(
-            jql,
-            checkpoint,
-        )
-        try:
-            first_item: Document | HierarchyNode | ConnectorFailure = next(output)
-        except StopIteration as stop:
-            return stop.value
-        except Exception as e:
-            if not is_atlassian_date_error(e):
-                raise
-            return (
-                yield from self._load_with_date_retry(start - ONE_HOUR, end, checkpoint)
+        rejects the date of the time filter. A second date rejection
+        propagates: shifting the window again cannot fix a query Jira
+        rejects twice."""
+        shifted: bool = False
+        while True:
+            jql: str | None = self._get_jql_query(start, end)
+            if jql is None:
+                # No project key, no JQL, and no service desk visible: the
+                # scope is empty, and the checkpoint completes without a search.
+                new_checkpoint = copy.deepcopy(checkpoint)
+                new_checkpoint.all_issue_ids = []
+                new_checkpoint.cursor = None
+                new_checkpoint.ids_done = True
+                new_checkpoint.offset = 0
+                new_checkpoint.has_more = False
+                return new_checkpoint
+            output: CheckpointOutput[JsmConnectorCheckpoint] = (
+                self._load_from_checkpoint(jql, checkpoint)
             )
-        yield first_item
-        return (yield from output)
+            try:
+                first_item: Document | HierarchyNode | ConnectorFailure = next(output)
+            except StopIteration as stop:
+                return stop.value
+            except Exception as e:
+                if not is_atlassian_date_error(e) or shifted:
+                    raise
+                shifted = True
+                start -= ONE_HOUR
+                continue
+            yield first_item
+            return (yield from output)
 
     def _load_from_checkpoint(
         self, jql: str, checkpoint: JsmConnectorCheckpoint

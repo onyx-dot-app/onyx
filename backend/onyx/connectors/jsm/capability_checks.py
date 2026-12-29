@@ -55,6 +55,7 @@ from onyx.connectors.jsm.source_operations import (
     JsmApiError,
     JsmSourceOperations,
     JsmTimeoutError,
+    JsmUnencryptedSiteError,
 )
 from onyx.connectors.models import CheckRowText, counted, fit_summary
 from onyx.connectors.source_operations import SourceOperations
@@ -166,6 +167,20 @@ def _raise_for_api_error(
     ``*_row`` is the row text of that outcome."""
     if isinstance(error, JsmTimeoutError):
         _raise_for_timeout(error)
+    if isinstance(error, JsmUnencryptedSiteError):
+        # Re-running cannot fix a URL: the config tells the admin what to
+        # change.
+        raise ConnectorValidationError(
+            "The Jira site URL is not HTTPS. Enter the site URL starting "
+            "with https://.",
+            summary="Site URL is not HTTPS",
+            description=(
+                "The connector sends the credential with every request, so "
+                "the site URL must use HTTPS.\n"
+                "Enter the site URL starting with https://, then re-run the "
+                "checks."
+            ),
+        ) from error
     status: int | None = error.status_code
     detail: str = _error_detail(error)
     if status == 401:

@@ -26,6 +26,7 @@ from onyx.connectors.jsm.models import (
 from onyx.connectors.jsm.source_operations import (
     JsmApiError,
     JsmSourceOperations,
+    JsmUnencryptedSiteError,
 )
 
 _CLOUD_URL = "https://example.atlassian.net"
@@ -147,6 +148,23 @@ def test_auth_fails_for_a_cloud_site_without_an_email() -> None:
 
     assert result.status == CapabilityCheckStatus.FAILED
     assert "needs the email" in result.message
+
+
+def test_auth_fails_for_a_site_without_https() -> None:
+    """The gateway refuses a non-HTTPS site before it sends the credential:
+    the check tells the admin to fix the URL, not to re-run the checks."""
+    gateway: MagicMock = _gateway(is_cloud=False)
+    gateway.list_projects.side_effect = JsmUnencryptedSiteError(
+        "not HTTPS", status_code=None, url="http://jsm.example.com"
+    )
+
+    result: CapabilityCheckResult = _run(
+        "jsm_auth", gateway, _config(jsm_base_url="http://jsm.example.com")
+    )
+
+    assert result.status == CapabilityCheckStatus.FAILED
+    assert result.error_type == "ConnectorValidationError"
+    assert "https://" in result.message
 
 
 def test_auth_fails_for_a_cloud_credential_on_data_center() -> None:
