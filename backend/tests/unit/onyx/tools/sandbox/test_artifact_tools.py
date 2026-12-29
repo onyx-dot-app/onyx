@@ -419,24 +419,6 @@ _LONG_ID = "x" * (ARTIFACTS_PATH_MAX_CHARS + 1)
             for operation, field in (
                 (
                     {
-                        "operation": "restore_version",
-                        "library_file_id": str(uuid4()),
-                        "version_number": 1,
-                        "file_name": _LONG_ID,
-                    },
-                    "operations.0.restore_version.file_name",
-                ),
-                (
-                    {
-                        "operation": "update",
-                        "library_file_id": str(uuid4()),
-                        "file_uri": {"file_id": "f"},
-                        "file_name": _LONG_ID,
-                    },
-                    "operations.0.update.file_name",
-                ),
-                (
-                    {
                         "operation": "update",
                         "library_file_id": str(uuid4()),
                         "file_uri": {"file_id": _LONG_ID},

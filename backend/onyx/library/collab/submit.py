@@ -309,7 +309,11 @@ class _Attempt:
                 mime_type=chat_output_file_type(
                     self.target.name, self.target.mime_type
                 ),
-                title=KeptTitle.NEWEST if request.title is None else request.title,
+                title=None
+                if request.clear_title
+                else KeptTitle.NEWEST
+                if request.title is None
+                else request.title,
                 thumbnail=None,
                 preview_pdf=None,
                 target=ArtifactById(artifact_id=request.file_id),
@@ -371,6 +375,12 @@ class _Attempt:
             checkout_generation=generation,
         )
 
+    def changes_title(self) -> bool:
+        request = self.request
+        if not request.clear_title and request.title is None:
+            return False
+        return request.title != self.target.title
+
     def is_still_newest(self) -> bool:
         """A cheap check before the upload of a save. Raises COPY_CHANGED when the
         checkout changed after the submit read it."""
@@ -396,11 +406,9 @@ class _Attempt:
     ) -> SubmitResult | None:
         """The result of this attempt. None: a different writer saved first."""
         decision = self.decide(base_bytes, newest_bytes)
-        title = self.request.title
-        keeps_title = title is None or title == self.target.title
         try:
             if not isinstance(decision, bytes) or (
-                decision == newest_bytes and keeps_title
+                decision == newest_bytes and not self.changes_title()
             ):
                 # The result holds text of the file and no save checked the
                 # owner: a file that is gone during the call gives no text.
@@ -452,7 +460,8 @@ def submit(
     checkout is pending (COPY_NOT_CONFIRMED), or the copy changed after its
     caller read it (COPY_CHANGED). Other errors (a file store or a database
     that fails) also escape; a deadlock or a serialization failure gives
-    `busy`.
+    `busy`. Raises ArtifactVersionConflict, with nothing written, when the
+    newest version is not `expected_newest_version`.
 
     `_test_hook_before_decision` is a test seam: it runs in each attempt
     after the versions are read, before the merge and the save, where a test
@@ -488,6 +497,8 @@ def submit(
     for attempt_number in range(MAX_SAVE_ATTEMPTS):
         if attempt_number:
             target = _load_target(request)
+        if request.expected_newest_version not in (None, target.newest_version):
+            raise ArtifactVersionConflict(target.newest_version)
         # Each attempt: a rename between two attempts can change the format.
         file_format = format_for(target.name, target.mime_type)
         if file_format is not validated:

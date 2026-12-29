@@ -257,3 +257,21 @@ def test_a_file_with_no_available_version_takes_its_path_name(
         [root],
         "lost.md",
     )
+
+
+@pytest.mark.usefixtures("rollback")
+def test_an_ascii_name_that_postgres_equates_with_a_name_there_gets_a_number(
+    db_session: Session, make_test_user: MakeTestUser
+) -> None:
+    """Postgres lowers a dotted capital I to "i", and Python does not: the
+    unique index refused the move, so each run failed on the same file."""
+    owner = make_test_user("backfill_dotted").id
+    dotted = _chat_file(db_session, owner, "\u0130.txt", 1)
+    plain = _chat_file(db_session, owner, "i.txt", 2)
+    assert move_chat_files_to_library(db_session, 1) == 1
+    assert move_chat_files_to_library(db_session, 1) == 1
+    placements = _placements(db_session, [dotted, plain])
+    assert [placements[dotted][3], placements[plain][3]] == [
+        "\u0130.txt",
+        "i (2).txt",
+    ]

@@ -12,6 +12,7 @@ for the model name no user."""
 
 import hashlib
 import posixpath
+import time
 from collections.abc import Mapping, Sequence
 from io import BytesIO
 from typing import Literal
@@ -92,6 +93,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     PublishedFile,
     PublishedFiles,
     artifact_url,
+    text_line_count,
 )
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 from onyx.utils.logger import setup_logger
@@ -437,16 +439,31 @@ def render_preview(
     return PreviewRender(preview=preview, unreadable=preview is None)
 
 
+class RenderBudget:
+    """RENDER_PREVIEW_BUDGET_SECONDS for the renders of one call. The clock
+    starts at the first `remaining`, once a read has woken the VM."""
+
+    def __init__(self) -> None:
+        self._until: float | None = None
+
+    def remaining(self) -> float:
+        now = time.monotonic()
+        if self._until is None:
+            self._until = now + RENDER_PREVIEW_BUDGET_SECONDS
+        return self._until - now
+
+
 def _attach_renders(
     turn: SandboxTurn,
     ref: HarnessSandboxRef,
     file: ListedArtifact,
     saved: Saved | Merged,
     content: bytes,
+    budget: RenderBudget,
 ) -> tuple[str | None, str | None]:
     """The thumbnail (and preview PDF) of a version whose bytes are
     `content`, drawn in the VM after the save as a publish draws them
-    before: one render, in the budget of a publish. Returns the thumbnail's
+    before, in what is left of `budget`. Returns the thumbnail's
     file ID, None when the type has no render or the render failed, and the
     note of an unreadable file."""
     render = render_preview(
@@ -458,7 +475,7 @@ def _attach_renders(
         ),
         name=file.file_name,
         size=len(content),
-        budget_seconds=RENDER_PREVIEW_BUDGET_SECONDS,
+        budget_seconds=budget.remaining(),
     )
     rendered = render.preview
     note = unreadable_note(render, file.file_name)
@@ -635,10 +652,22 @@ def record_publish(
 
 class CopySaved(BaseModel):
     """What a submit of a sandbox copy left: the card of the version that it
-    saved (None: no new version), and a note for the model."""
+    saved (None: no new version), a note for the model, and the line count of
+    a text version by its file ID."""
 
     file: PublishedFile | None = None
     note: str | None = None
+    line_counts: dict[str, int] = {}
+
+
+def _line_counts(
+    file: ListedArtifact, saved: Saved | Merged, submitted: bytes
+) -> dict[str, int]:
+    """The line count of a saved text version by its file ID."""
+    lines = text_line_count(
+        submitted if saved.content is None else saved.content, file.mime_type
+    )
+    return {} if lines is None else {saved.stored_file_id: lines}
 
 
 def submit_copy(
@@ -652,6 +681,7 @@ def submit_copy(
     title: str | None,
     version_reason: str | None,
     action: str,
+    render_budget: RenderBudget,
     force: bool = False,
 ) -> CopySaved:
     """Save the sandbox file at `path` (`copy_path_of`) as the next version
@@ -746,7 +776,7 @@ def submit_copy(
     if isinstance(result, Unchanged):
         return CopySaved(note=described.note)
     thumbnail_file_id, unreadable = (
-        _attach_renders(turn, ref, file, result, content)
+        _attach_renders(turn, ref, file, result, content, render_budget)
         if result.content is None
         else (None, None)
     )
@@ -759,6 +789,7 @@ def submit_copy(
             thumbnail_file_id=thumbnail_file_id,
         ),
         note=" ".join(notes) or None,
+        line_counts=_line_counts(file, result, content),
     )
 
 
@@ -787,13 +818,16 @@ def copy_version_through_submit(
     *,
     operation: Literal["restore_version", "update"],
     version_reason: str | None,
-    title: str | None,
     restored_from_version: int | None,
+    expected_current_version: int | None,
 ) -> ManageResult:
     """Save the bytes of `source` as the next version of `file`, with no
     sandbox copy. The base is the newest version that the lookup of `file`
-    saw, so a save that lands during the call is merged, not overwritten. An
-    unmerged version also gets the renders of `source`."""
+    saw, so a save that lands during the call is merged, not overwritten; with
+    `expected_current_version`, it raises ArtifactVersionConflict. A restore
+    also takes the title of `source`. An unmerged version also gets the
+    renders of `source`."""
+    restores = operation == "restore_version"
     with artifact_errors(f"The {operation}"):
         content = _read_source(source)
     result = _submit(
@@ -804,8 +838,10 @@ def copy_version_through_submit(
             content=content,
             base_version=file.latest_version_number or file.version_number,
             purpose=version_reason,
-            title=title,
+            title=source.title if restores else None,
+            clear_title=restores and source.title is None,
             restored_from_version=restored_from_version,
+            expected_newest_version=expected_current_version,
         ),
         f"The {operation}",
         None,
@@ -952,6 +988,11 @@ def save_text_through_submit(
     )
     result = described.result
     if isinstance(result, Unchanged):
+        # With no content, the newest version is the text that the model wrote.
+        if result.content is None:
+            note_chat_files(
+                chat_session_id, [(file.library_file_id, result.newest_version)]
+            )
         return published_result([], described.note)
     # The model has not seen a merged version, so its next save keeps base.
     note_chat_files(
@@ -969,4 +1010,6 @@ def save_text_through_submit(
         size=_saved_size(result, content),
         thumbnail_file_id=None,
     )
-    return published_result([published], described.note)
+    return published_result(
+        [published], described.note, _line_counts(file, result, content)
+    )

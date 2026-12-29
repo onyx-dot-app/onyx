@@ -3,6 +3,7 @@ model that did not find them saved a memory note and said that it was in
 the Library."""
 
 import re
+from collections.abc import Sequence
 from types import SimpleNamespace
 
 import pytest
@@ -30,6 +31,7 @@ from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     LibraryCreateLibraryFileTool,
     LibraryEditTool,
     LibraryListTool,
+    LibraryPrepareMaterializeTool,
     LibraryReadTool,
     LibraryWriteTool,
     LoadSkillTool,
@@ -192,3 +194,29 @@ def test_a_program_takes_turns_with_a_publish_of_the_same_step() -> None:
     ]
     assert publish.sequence_group is not None
     assert code_tool.sequence_group == publish.sequence_group
+
+
+def test_two_offers_of_one_tool_keep_their_own_names_of_functions() -> None:
+    """Agent definitions with other functions share the tools of the turn:
+    the last offer changed what each earlier one told its model."""
+    tools = _tools(ToolFamily.OPENAI)
+    shape = CODE_MODE_SHAPES[ToolFamily.OPENAI]
+
+    def written(offered: Sequence[Tool]) -> str:
+        [write] = [tool for tool in offered if isinstance(tool, LibraryWriteTool)]
+        return write.tool_definition().description
+
+    first, _ = with_code_mode(tools, shape)
+    before = written(first)
+    with_code_mode(
+        [tool for tool in tools if not isinstance(tool, LibraryEditTool)], shape
+    )
+    assert written(first) == before
+
+
+def test_a_copy_into_the_vm_takes_turns_with_the_file_tools() -> None:
+    assert LibraryPrepareMaterializeTool.sequence_group is not None
+    assert (
+        LibraryPrepareMaterializeTool.sequence_group
+        == LibraryCreateLibraryFileTool.sequence_group
+    )

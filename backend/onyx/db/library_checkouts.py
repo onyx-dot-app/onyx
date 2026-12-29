@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from onyx.db.models import LIBRARY_CHECKOUT_GENERATION, ChatArtifact, LibraryCheckout
 from onyx.server.features.sandbox.harness_base import (
     SandboxPathError,
+    onyx_vm_path,
     session_relative_path,
 )
 from onyx.utils.postgres_sanitization import sanitize_string
@@ -36,7 +37,7 @@ class Checkout(BaseModel):
 
     chat_session_id: UUID
     file_id: UUID
-    # Relative to the sandbox working directory of the chat.
+    # From `checkout_path`.
     vm_path: str
     base_version: int
     base_sha256: str
@@ -83,11 +84,12 @@ def _lock_file(db_session: Session, file_id: UUID) -> None:
 
 def checkout_path(chat_session_id: UUID, vm_path: str) -> str:
     """The stored form of `vm_path`: relative to the working directory of the
-    chat. Each write and each lookup uses it, so `a.md`, `./a.md` and the
-    absolute path address one row. Raises SandboxPathError for a path that
-    leaves the working directory, is the directory itself, is too long, or
-    has a character that Postgres cannot store."""
-    relative = session_relative_path(chat_session_id, vm_path)
+    chat, or absolute under ONYX_VM_FILES_ROOT, which the file calls of the
+    sandbox also reach. Each write and each lookup uses it, so `a.md`,
+    `./a.md` and the absolute path address one row. Raises SandboxPathError
+    for any other path, the working directory itself, and a path that is too
+    long or has a character that Postgres cannot store."""
+    relative = onyx_vm_path(vm_path) or session_relative_path(chat_session_id, vm_path)
     if not relative:
         raise SandboxPathError(f"{vm_path!r} is not a file path")
     if sanitize_string(relative) != relative:

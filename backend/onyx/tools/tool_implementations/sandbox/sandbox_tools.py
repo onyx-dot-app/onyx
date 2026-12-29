@@ -91,6 +91,7 @@ from onyx.tools.tool_implementations.sandbox.errors import (
     tool_error,
 )
 from onyx.tools.tool_implementations.sandbox.models import (
+    ARTIFACT_TOOL_NAME,
     LIBRARY_FIND_TOOL_NAME,
     LIBRARY_READ_TOOL_NAME,
     LIBRARY_SEARCH_TOOL_NAME,
@@ -964,7 +965,11 @@ class LibraryListTool(_LibraryTool):
     display_name = "Find Published Files"
 
 
-class LibraryPrepareMaterializeTool(_LibraryTool):
+class LibraryPrepareMaterializeTool(_LibraryTool, _FileTool):
+    """Copies files into the VM (artifact_operations.materialize). It takes
+    turns with the file tools: two copies to one path at the same time can
+    record the version of one for the bytes of the other."""
+
     NAME = "library_prepare_materialize"
     code_mode_function = "prepare_materialize"
     DESCRIPTION = LIBRARY_PREPARE_MATERIALIZE_DESCRIPTION
@@ -1078,7 +1083,7 @@ class ArtifactTool(_LibraryTool, _FileTool):
     the interrupted result, as publish needs. It stays deferred: its listed
     stub would add about 6 KB to each request."""
 
-    NAME = "artifact"
+    NAME = ARTIFACT_TOOL_NAME
     code_mode_namespace = "artifact"
     code_mode_function = "artifact"
     DESCRIPTION = ARTIFACT_DESCRIPTION

@@ -127,6 +127,7 @@ from onyx.db.enums import (
     UsageType,
     record_mode_persists_content,
 )
+from onyx.db.library_access import has_no_library_access
 from onyx.db.library_chat_files import note_chat_files
 from onyx.db.memory import get_memories
 from onyx.db.model_configuration import fetch_model_configuration_by_id
@@ -201,6 +202,7 @@ from onyx.skills.built_in import built_in_agent_definitions, skills_for_tools
 from onyx.skills.chat import (
     accept_picks,
     picks_deep_research,
+    refuse_library_picks,
     regenerated_research_pick,
     render_skills_catalog,
     require_deep_research_available,
@@ -780,9 +782,16 @@ def prepare_chat_turn(
                 if parked_response_id is not None
                 else sandbox_tools_available()
             )
+            # Chat needs only WRITE_CHAT; the Library API needs BASIC_ACCESS
+            # from the user and the request's token, and so do the Library
+            # tools. A user with no Library reaches only chat files with them.
+            library_access = has_no_library_access(user) or (
+                has_global_permission(user, Permission.BASIC_ACCESS)
+                and request_token_allows(Permission.BASIC_ACCESS)
+            )
             # Co-editing needs no VM: a turn without one gets the document
             # tools (sandbox_tools.DOCUMENT_TOOLS).
-            library_coedit = owned_turn
+            library_coedit = owned_turn and library_access
             # The browser tools drive the user's own Chrome (browser_extension/
             # relay.py) or the sandbox's browser. The side panel binds the chat
             # to its window. Elsewhere the chat's "Your Chrome" switch
@@ -1046,6 +1055,8 @@ def prepare_chat_turn(
             accepts_picks = accepts_question or (
                 bool(picked) and chat_session.incognito_record_mode is None
             )
+            if not library_coedit:
+                refuse_library_picks(picked)
             picks = (
                 accept_picks(
                     [picked],
@@ -1553,6 +1564,7 @@ def prepare_chat_turn(
             base_system_prompt=base_system_prompt,
             tool_configuration=tool_configuration,
             sandbox_tools=sandbox_tools,
+            library_access=library_access,
             library_coedit=library_coedit,
             browser_target=browser_target,
             browser_switch=browser_switch,

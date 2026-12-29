@@ -167,6 +167,7 @@ from onyx.skills.built_in import skills_for_tools
 from onyx.skills.chat import accept_picks
 from onyx.tools.interface import Tool
 from onyx.tools.models import ToolOptions
+from onyx.tools.ordering import ToolRank
 from onyx.tools.tool_implementations.question.models import FormRequest
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import SandboxTool
@@ -543,6 +544,10 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         self._sandbox_tools = any(
             isinstance(tool, SandboxTool) and tool.turn.vm for tool in tools
         )
+        self._library_tools = any(
+            isinstance(tool, SandboxTool) and tool.rank is ToolRank.PUBLISHED_FILES
+            for tool in tools
+        )
         self.chat_session_id = chat_session_id
         self.response_id = response_id
         # Branch IDs stay newest first, as the branch queries order them.
@@ -801,6 +806,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     session,
                     tenant_id=self.tenant_id,
                     with_sandbox=self._sandbox_tools,
+                    with_library=self._library_tools,
                 )
                 if any(picks)
                 else [AcceptedPicks() for _ in received]

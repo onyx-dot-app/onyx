@@ -951,3 +951,10 @@ def test_a_card_hides_its_bound_values_and_no_argument() -> None:
     assert ToolApprovalDetails(display_name="Run").saved_card(
         {APPROVAL_BOUND_KEY: 1, "q": 2}
     ) == {f"{APPROVAL_BOUND_KEY} (argument)": 1, "q": 2}
+    # The new name does not replace a row that has it.
+    assert ToolApprovalDetails(display_name="Run").saved_card(
+        {APPROVAL_BOUND_KEY: 1, f"{APPROVAL_BOUND_KEY} (argument)": 2}
+    ) == {
+        f"{APPROVAL_BOUND_KEY} (argument)": 2,
+        f"{APPROVAL_BOUND_KEY} (argument) (argument)": 1,
+    }

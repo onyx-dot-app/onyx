@@ -331,7 +331,8 @@ def test_an_owned_turn_co_edits_with_or_without_sandbox_tools(
         "onyx.chat.process_message.build_chat_files_prompt",
         lambda *_args, **_kwargs: None,
     )
-    user = User(id=uuid4(), email="reader@example.com")
+    # permission-assignment: allow a user that is never saved
+    user = User(id=uuid4(), email="reader@example.com", effective_permissions=["basic"])
     chat_session.user_id = user.id
     setup = prepare_chat_turn(
         SendMessageRequest(message="Question", chat_session_id=chat_session.id),
@@ -341,6 +342,21 @@ def test_an_owned_turn_co_edits_with_or_without_sandbox_tools(
     setup.admission.release()
     # A turn with no sandbox tools gets the document tools.
     assert (setup.sandbox_tools, setup.library_coedit) == (sandbox, True)
+
+    # Without BASIC_ACCESS the Library API refuses the user.
+    # permission-assignment: allow a user that is never saved
+    user.effective_permissions = ["write:chat"]
+    setup = prepare_chat_turn(
+        SendMessageRequest(message="Question", chat_session_id=chat_session.id),
+        user,
+        llm_overrides=None,
+    )
+    setup.admission.release()
+    assert (setup.sandbox_tools, setup.library_access, setup.library_coedit) == (
+        sandbox,
+        False,
+        False,
+    )
 
 
 @pytest.fixture

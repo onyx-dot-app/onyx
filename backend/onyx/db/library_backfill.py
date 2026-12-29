@@ -83,16 +83,24 @@ def move_chat_files_to_library(db_session: Session, batch_size: int) -> int:
     taken = {
         root_id: taken_names(db_session, root_id, "") for root_id in root_ids.values()
     }
+    # Postgres lower() can differ from str.lower() outside ASCII, also for a
+    # name in the folder.
+    ascii_roots = {
+        root_id
+        for root_id, names in taken.items()
+        if all(name.isascii() for name in names)
+    }
     for artifact_id, owner_id, name, path in rows:
         root_id = root_ids[owner_id]
         # A file with no available version takes the name of its chat path.
         name = name or posixpath.basename(path or "") or UNNAMED_FILE
-        if name.isascii():
+        if name.isascii() and root_id in ascii_roots:
             new_name = free_name(name, kind=ItemKind.FILE, taken=taken[root_id])
         else:
-            # Postgres lower() can differ from str.lower() outside ASCII.
             new_name = next_free_name(db_session, root_id, name, kind=ItemKind.FILE)
         taken[root_id].add(new_name.lower())
+        if not new_name.isascii():
+            ascii_roots.discard(root_id)
         db_session.execute(
             update(ChatArtifact)
             .where(ChatArtifact.id == artifact_id)

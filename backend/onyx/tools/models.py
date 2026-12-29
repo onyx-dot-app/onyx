@@ -684,10 +684,14 @@ class ToolApprovalDetails(BaseModel):
     def saved_card(self, arguments: dict[str, JsonValue]) -> dict[str, JsonValue]:
         """The rows that the request saves: the shown rows (`payload`, else
         `arguments`), and `bound` under APPROVAL_BOUND_KEY. A shown row of
-        that key gets a new name, so no tool can hide an argument."""
+        that key gets a new name that no row has, so no tool can hide an
+        argument."""
         shown = arguments if self.payload is None else self.payload
+        renamed = f"{APPROVAL_BOUND_KEY} (argument)"
+        while renamed in shown:
+            renamed += " (argument)"
         card = {
-            (f"{key} (argument)" if key == APPROVAL_BOUND_KEY else key): value
+            (renamed if key == APPROVAL_BOUND_KEY else key): value
             for key, value in shown.items()
         }
         if self.bound is not None:

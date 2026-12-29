@@ -48,6 +48,7 @@ def _new_file_of_an_active_user(monkeypatch: pytest.MonkeyPatch) -> None:
         artifact_operations, "_publish_existing", lambda *_args, **_kwargs: None
     )
     monkeypatch.setattr(artifact_operations, "_keep_in_library", lambda *_args: None)
+    monkeypatch.setattr(artifact_operations, "_take_current_names", lambda _files: None)
     monkeypatch.setattr(
         artifact_operations.library_coedit,
         "copy_state_before_read",
@@ -384,9 +385,9 @@ def test_the_renders_of_a_call_share_one_budget(
     which wakes the VM; the files after it publish without a render."""
     now = [100.0]
     monkeypatch.setattr(
-        artifact_operations, "time", SimpleNamespace(monotonic=lambda: now[0])
+        library_coedit, "time", SimpleNamespace(monotonic=lambda: now[0])
     )
-    monkeypatch.setattr(artifact_operations, "RENDER_PREVIEW_BUDGET_SECONDS", 10.0)
+    monkeypatch.setattr(library_coedit, "RENDER_PREVIEW_BUDGET_SECONDS", 10.0)
 
     def save(
         content: bytes,

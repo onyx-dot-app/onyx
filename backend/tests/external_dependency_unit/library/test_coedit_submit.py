@@ -60,6 +60,7 @@ from onyx.library.collab.submit_models import (
     Unchanged,
 )
 from onyx.server.features.sandbox.harness_base import SandboxPathError
+from onyx.tools.tool_implementations.sandbox.models import ArtifactVersionConflict
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.db.library_coedit_helpers import (
     CoeditFile,
@@ -2022,3 +2023,37 @@ def test_a_record_before_the_write_of_the_copy_removes_the_changes_of_others(
     assert isinstance(result, Saved)
     assert (result.base_source, result.base_version) == ("checkout", 2)
     assert _content(db_session, file, 3) == mine
+
+
+def test_a_save_over_an_expected_version_refuses_a_newer_one(
+    db_session: Session, file: CoeditFile
+) -> None:
+    save_version(file, _V1 + b"\ndelta\n")
+    before = _written(db_session, file)
+    with pytest.raises(ArtifactVersionConflict) as raised:
+        submit(
+            _request(
+                file,
+                _V1.replace(b"alpha", b"a1"),
+                base_version=1,
+                expected_newest_version=1,
+            )
+        )
+    assert raised.value.current_version == 2
+    assert _written(db_session, file) == before
+
+
+def test_a_save_of_the_same_bytes_with_another_title_makes_a_version(
+    db_session: Session, file: CoeditFile
+) -> None:
+    def save(**fields: object) -> SubmitResult:
+        return submit(_request(file, _V1, **fields))
+
+    titled = save(base_version=1, title="Plan")
+    assert isinstance(titled, Saved) and titled.version == 2
+    assert _version_row(db_session, file, 2).title == "Plan"
+    assert isinstance(save(base_version=2, title="Plan"), Unchanged)
+    assert isinstance(save(base_version=2), Unchanged)
+    cleared = save(base_version=2, clear_title=True)
+    assert isinstance(cleared, Saved) and cleared.version == 3
+    assert _version_row(db_session, file, 3).title is None

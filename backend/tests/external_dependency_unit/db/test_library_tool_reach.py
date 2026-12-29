@@ -20,7 +20,10 @@ from onyx.configs.app_configs import WEB_DOMAIN
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.chat import save_chat_artifact
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.library_folders import create_folder, move_items
 from onyx.db.library_names import effective_file_name
+from onyx.db.library_roots import get_or_create_my_files_root
+from onyx.db.library_types import ItemKind, LibraryItemRef
 from onyx.db.library_versions import list_versions
 from onyx.db.models import ChatArtifact, ChatSession, User
 from onyx.library.collab import submit as submit_module
@@ -323,6 +326,21 @@ def test_a_delete_reaches_an_uploaded_file(
                 f"{effective_file_name(db_session, file_id)} (1 version) from My files"
             ]
         }
+        # In a folder, the card gives the path, which tells two files with one
+        # name apart.
+        plans = create_folder(
+            db_session,
+            parent=get_or_create_my_files_root(db_session, caller.id),
+            name="Plans",
+            actor_id=caller.id,
+        )
+        move_items(db_session, [LibraryItemRef(kind=ItemKind.FILE, id=file_id)], plans)
+        db_session.commit()
+        card = artifact_operations.delete_approval_details(
+            caller.id, delete, in_chat=tools.turn.chat_session_id
+        )
+        assert card is not None and card.payload is not None
+        assert str(card.payload["Delete"]).endswith("from My files / Plans']")
         [result] = ManageResults.model_validate_json(
             tools.run(ManageLibraryArguments, delete.model_dump(mode="json"))
         ).results

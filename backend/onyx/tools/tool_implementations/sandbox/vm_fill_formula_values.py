@@ -79,10 +79,16 @@ def main() -> None:
         converted = f"{scratch}/out/{os.path.basename(path)}"
         if not os.path.isfile(converted) or os.path.getsize(converted) == 0:
             sys.exit("LibreOffice wrote no workbook")
-        staged = f"{path}.values"
-        shutil.copyfile(converted, staged)
-        shutil.copymode(path, staged)
-        os.replace(staged, path)
+        # In the workbook's directory, so the replace is atomic.
+        handle, staged = tempfile.mkstemp(dir=os.path.dirname(path) or ".")
+        os.close(handle)
+        try:
+            shutil.copyfile(converted, staged)
+            shutil.copymode(path, staged)
+            os.replace(staged, path)
+        except BaseException:
+            os.unlink(staged)
+            raise
         print("filled")
     finally:
         shutil.rmtree(scratch, ignore_errors=True)

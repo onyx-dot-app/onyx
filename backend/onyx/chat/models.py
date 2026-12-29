@@ -1228,6 +1228,9 @@ class ChatTurnSetup(BaseModel):
     base_system_prompt: str
     tool_configuration: PersonaToolConfiguration
     sandbox_tools: bool
+    # Without it, the turn gets no Library tool: the request's token cannot
+    # reach the user's Library.
+    library_access: bool = True
     # The turn can save Library files (an owned turn): it gets library_edit and
     # library_write, also without the sandbox tools (SandboxToolset).
     library_coedit: bool = False

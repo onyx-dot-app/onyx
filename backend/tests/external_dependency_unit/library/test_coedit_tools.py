@@ -24,6 +24,7 @@ from onyx.db import library_files
 from onyx.db.chat import attach_chat_artifact_renders, save_chat_artifact
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import LibraryChangeStatus
+from onyx.db.library_chat_files import list_chat_files
 from onyx.db.library_checkouts import (
     Checkout,
     get_checkout,
@@ -38,6 +39,7 @@ from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolResult
 from onyx.microvm.models import FileEntry, FileListing, FileType
 from onyx.server.features.sandbox.harness_base import (
+    ONYX_VM_FILES_ROOT,
     SandboxFileNotFoundError,
     session_relative_path,
 )
@@ -58,6 +60,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     ArtifactPublished,
     LibraryCreateLibraryFileArguments,
     LibraryPrepareMaterializeArguments,
+    LibraryReadArguments,
     LibraryReplaceLibraryFileArguments,
     LibraryRequest,
     ManageLibraryArguments,
@@ -1458,3 +1461,130 @@ def _placement(db_session: Session, chat_id: UUID, path: str) -> UUID | None | b
         )
     ).one_or_none()
     return False if row is None else row.root_id
+
+
+def _restore(agent: _Agent, file: CoeditFile, version: int, **fields: object) -> str:
+    return agent.run(
+        ManageLibraryArguments,
+        {
+            "operations": [
+                {
+                    "operation": "restore_version",
+                    "library_file_id": str(file.file_id),
+                    "version_number": version,
+                    **fields,
+                }
+            ]
+        },
+    ).content
+
+
+def test_a_restore_over_a_named_version_does_not_merge_a_later_save(
+    db_session: Session, file: CoeditFile, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    editor = _editor(db_session, file)
+    save_version(file, _V1.replace(b"alpha", b"alpha 2"))
+    real_submit = library_coedit.submit
+
+    def submit_after_a_save(request: SubmitRequest) -> object:
+        save_version(file, _V1.replace(b"gamma", b"g3"))
+        return real_submit(request)
+
+    monkeypatch.setattr(library_coedit, "submit", submit_after_a_save)
+    with pytest.raises(ToolCallException) as raised:
+        _restore(editor, file, 1, expected_current_version=2)
+    assert "conflict 3" in raised.value.llm_facing_message
+    assert _versions(db_session, file.file_id) == [1, 2, 3]
+
+
+def test_a_restore_takes_the_title_of_its_version(
+    db_session: Session, file: CoeditFile
+) -> None:
+    owner = _Agent(file.owner, file.chat_id)
+    path = owner.copy(file.file_id)
+    owner.edit(path, b"alpha", b"alpha 2")
+    owner.run(
+        LibraryReplaceLibraryFileArguments,
+        {"library_file_id": str(file.file_id), "file": path, "title": "Draft"},
+    )
+
+    def title(version: int) -> str | None:
+        db_session.expire_all()
+        row = db_session.get(ChatArtifactVersion, (file.file_id, version))
+        assert row is not None
+        return row.title
+
+    assert (title(1), title(2)) == (None, "Draft")
+    _restore(owner, file, 1)
+    assert title(3) is None
+    _restore(owner, file, 2)
+    assert title(4) == "Draft"
+
+
+def test_a_file_under_the_onyx_directory_publishes_and_replaces_again(
+    db_session: Session, file: CoeditFile, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    owner = _Agent(file.owner, file.chat_id)
+    monkeypatch.setattr(owner.vm, "_path", lambda path: path)
+    path = f"{ONYX_VM_FILES_ROOT}/out/report.md"
+    owner.vm.files[path] = b"# A\n\none\n"
+    [first] = _create(owner, path).files
+    owner.vm.files[path] = b"# A\n\ntwo\n"
+    [second] = _create(owner, path).files
+    assert (second.library_file_id, second.version_number) == (
+        first.library_file_id,
+        2,
+    )
+    owner.vm.files[path] = b"# A\n\nthree\n"
+    owner.replace(first.library_file_id, path)
+    assert _versions(db_session, first.library_file_id) == [1, 2, 3]
+
+
+def test_a_merged_replace_counts_the_lines_that_were_saved(
+    db_session: Session, file: CoeditFile
+) -> None:
+    owner = _Agent(file.owner, file.chat_id)
+    path = owner.copy(file.file_id)
+    save_version(file, b"# Top\n\nintro\n\n" + _V1)
+    owner.edit(path, b"gamma", b"gamma 2")
+    [saved] = _published(owner.replace(file.file_id, path)).files
+    merged = _content(db_session, file.file_id, 3)
+    assert saved.line_count == len(merged.splitlines())
+
+
+def test_a_publish_reports_the_name_that_the_library_gave(
+    db_session: Session, file: CoeditFile
+) -> None:
+    other = _editor(db_session, file)
+    other.vm.files[f"out/{file.name}"] = b"another file"
+    [made] = _create(other, f"out/{file.name}").files
+    stem, suffix = posixpath.splitext(file.name)
+    assert made.file_name == f"{stem} (2){suffix}"
+
+
+def test_a_read_past_the_end_does_not_count_as_a_read_of_the_version(
+    db_session: Session, file: CoeditFile
+) -> None:
+    owner = _Agent(file.owner, file.chat_id)
+
+    def read(start_line: int) -> None:
+        owner.run(
+            LibraryReadArguments,
+            {
+                "read": [
+                    {"library_file_id": str(file.file_id), "start_line": start_line}
+                ]
+            },
+        )
+
+    def seen() -> int | None:
+        db_session.expire_all()
+        [row] = list_chat_files(db_session, file.chat_id)
+        return row.seen_version
+
+    read(1)
+    save_version(file, _V1 + b"\ndelta\n")
+    read(500)
+    assert seen() == 1
+    read(1)
+    assert seen() == 2

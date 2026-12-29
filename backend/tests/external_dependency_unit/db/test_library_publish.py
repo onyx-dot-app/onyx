@@ -405,7 +405,8 @@ def test_an_update_refuses_a_file_name(
     )
     assert file_id is not None
 
-    with pytest.raises(ToolCallException) as refused:
+    # A rename is an operation of its own.
+    with pytest.raises(ToolCallException, match="file_name"):
         _run(
             LibraryManageLibraryTool(_turn(owner, chat)),
             {
@@ -420,9 +421,6 @@ def test_an_update_refuses_a_file_name(
             },
         )
 
-    assert "give the new name in a rename operation" in (
-        refused.value.llm_facing_message
-    )
     db_session.expire_all()
     assert effective_file_name(db_session, artifact_id) == "report.md"
     assert (

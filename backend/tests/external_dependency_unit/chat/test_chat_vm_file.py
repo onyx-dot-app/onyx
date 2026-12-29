@@ -77,6 +77,18 @@ def test_the_owner_opens_a_linked_scratch_file(
     assert [ref.session_id for ref in vm.refs] == [chat.id]
 
 
+def test_a_link_opens_a_name_with_an_escaped_mark(
+    db_session: Session, chat: ChatSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The web sends the link's target as the answer wrote it."""
+    vm = _vm(monkeypatch, chat)
+    vm.files[f"{session_workspace(chat.id)}/out/run #2?.csv"] = b"a,b\n"
+    response = get_chat_vm_file(
+        chat.id, "out/run%20%232%3F.csv#row", _owner(db_session, chat), db_session
+    )
+    assert response.body == b"a,b\n"
+
+
 def test_a_file_that_a_browser_runs_downloads(
     db_session: Session, chat: ChatSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:

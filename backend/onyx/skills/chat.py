@@ -194,6 +194,7 @@ def accept_picks(
     *,
     tenant_id: str,
     with_sandbox: bool,
+    with_library: bool = True,
 ) -> list[AcceptedPicks]:
     """Resolve what each message picked, from one read with the user's
     current access, in the order the message picked them.
@@ -206,9 +207,11 @@ def accept_picks(
     the user can use; an integration pick is recorded as its record says. A
     Library file pick is recorded with the file's name when the user can read
     the file; a Library folder pick with its name and up to
-    `MAX_FOLDER_MENTION_FILES` of the files under it. A pick that the user cannot use, or a skill whose SKILL.md
-    cannot be read, is left out, so the message does not apply it; a
-    repeated pick counts once. `tenant_id` is the tenant of `db_session`: a use of each picked
+    `MAX_FOLDER_MENTION_FILES` of the files under it. `with_library`: the
+    response has the tools that read them. A pick that the user cannot use, or
+    a skill whose SKILL.md cannot be read, is left out, so the message does
+    not apply it; a repeated pick counts once. `tenant_id` is the tenant of
+    `db_session`: a use of each picked
     plugin is recorded there."""
     by_name = {skill.name: skill for skill in skills}
     readable = read_chat_skills_md(
@@ -226,13 +229,13 @@ def accept_picks(
         mention.artifact_id
         for mentions in picks
         for mention in mentions
-        if isinstance(mention, LibraryFileMention)
+        if with_library and isinstance(mention, LibraryFileMention)
     }
     folder_ids = {
         mention.folder_id
         for mentions in picks
         for mention in mentions
-        if isinstance(mention, LibraryFolderMention)
+        if with_library and isinstance(mention, LibraryFolderMention)
     }
     user = fetch_user_by_id(db_session, user_id) if library_ids or folder_ids else None
     library_files = (
@@ -253,7 +256,7 @@ def accept_picks(
             key = (
                 mention.integration_id
                 if isinstance(mention, IntegrationMention)
-                else str(mention.artifact_id)
+                else f"file:{mention.artifact_id}"
                 if isinstance(mention, LibraryFileMention)
                 else f"folder:{mention.folder_id}"
                 if isinstance(mention, LibraryFolderMention)
@@ -511,6 +514,20 @@ def require_skill_picks(
         OnyxErrorCode.BAD_REQUEST,
         f"Skill '{dropped[0]}' cannot run for this message.",
     )
+
+
+def refuse_library_picks(picked: Sequence[Mention]) -> None:
+    """Refuse a question that attaches a Library file or folder, for a turn
+    with no Library tools: its model cannot read them."""
+    if any(
+        isinstance(mention, LibraryFileMention | LibraryFolderMention)
+        for mention in picked
+    ):
+        raise OnyxError(
+            OnyxErrorCode.BAD_REQUEST,
+            "This message cannot use files attached from the Library. Remove "
+            "them, or ask one model that can use tools in a saved chat.",
+        )
 
 
 def require_deep_research_available(db_session: Session) -> None:

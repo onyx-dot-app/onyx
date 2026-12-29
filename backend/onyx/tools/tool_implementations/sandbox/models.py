@@ -274,8 +274,7 @@ class LibraryCreateLibraryFileArguments(BaseModel):
         default=None,
         min_length=1,
         max_length=PUBLISH_FILES_MAX_FILES,
-        description="Several files in the VM instead of file; all are published, "
-        "or none.",
+        description="Several files in the VM instead of file.",
     )
     title: str | None = Field(
         default=None,
@@ -455,7 +454,7 @@ def workspace_link_path(chat_session_id: UUID, target: str) -> str | None:
     """The VM file that a link `target` names, as the normalized absolute
     path in the chat's workspace: a target with no scheme, relative to the
     workspace or absolute in it. None for any other target."""
-    target = unquote(target.strip()).split("#", 1)[0].split("?", 1)[0]
+    target = unquote(target.strip().split("#", 1)[0].split("?", 1)[0])
     if not target or target.startswith("//") or _URI_SCHEME.match(target):
         return None
     workspace = session_workspace(chat_session_id)
@@ -1103,10 +1102,6 @@ _EXPECTED_CURRENT_VERSION = (
     "The version_number that you last read. The operation fails when the "
     "artifact has a newer one."
 )
-_NEW_FILE_NAME = (
-    "Also renames the artifact: a file name, not a path, with the current "
-    "extension. Defaults to the current name."
-)
 
 
 class RestoreVersionOperation(BaseModel):
@@ -1118,7 +1113,6 @@ class RestoreVersionOperation(BaseModel):
     expected_current_version: int | None = Field(
         default=None, description=_EXPECTED_CURRENT_VERSION
     )
-    file_name: EchoedText | None = Field(default=None, description=_NEW_FILE_NAME)
     version_reason: str | None = Field(default=None, description=_VERSION_REASON)
 
 
@@ -1142,7 +1136,6 @@ class UpdateOperation(BaseModel):
     operation: Literal["update"]
     library_file_id: UUID
     file_uri: FileUri
-    file_name: EchoedText | None = Field(default=None, description=_NEW_FILE_NAME)
     expected_current_version: int | None = Field(
         default=None, description=_EXPECTED_CURRENT_VERSION
     )
@@ -1335,10 +1328,16 @@ class LibraryFindArguments(BaseModel):
 LIBRARY_READ_TOOL_NAME = "library_read"
 LIBRARY_FIND_TOOL_NAME = "library_find"
 LIBRARY_SEARCH_TOOL_NAME = "library_search"
+ARTIFACT_TOOL_NAME = "artifact"
 # The tools whose results hold the text of files. A shared chat shows their
 # steps without it.
 FILE_TEXT_TOOL_NAMES = frozenset(
-    {LIBRARY_READ_TOOL_NAME, LIBRARY_FIND_TOOL_NAME, LIBRARY_SEARCH_TOOL_NAME}
+    {
+        ARTIFACT_TOOL_NAME,
+        LIBRARY_READ_TOOL_NAME,
+        LIBRARY_FIND_TOOL_NAME,
+        LIBRARY_SEARCH_TOOL_NAME,
+    }
 )
 # The result fields that hold that text: read text, find matches with their
 # context lines, and search snippets.

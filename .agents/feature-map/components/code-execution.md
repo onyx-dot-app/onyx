@@ -357,7 +357,12 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         gives tools + DOCUMENT_TOOLS). Every turn with sandbox
                                         tools co-edits: sandbox tools and
                                         ChatTurnSetup.library_coedit both need owned_turn
-                                        (prepare_chat_turn). A turn
+                                        (prepare_chat_turn). library_coedit also needs
+                                        ChatTurnSetup.library_access: BASIC_ACCESS from
+                                        the user and the request's token, as the Library
+                                        API needs (a user with no Library keeps the tools
+                                        for chat files); without it construct_chat_tools
+                                        offers no Library tool. A turn
                                         with no sandbox and library_coedit gets only
                                         SandboxToolset.document_tools (list, read, edit, write) on
                                         a SandboxTurn with vm=False (list, read and write
@@ -630,7 +635,8 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         ONYX_VM_FILES_ROOT; the JPEG and an Office
                                         file's PDF come back, each None when it fails
                                         or is too large; all renders of the call share
-                                        one 30 s budget from the call's first read,
+                                        one 30 s budget (library_coedit.RenderBudget, new
+                                        versions included) from the call's first read,
                                         which wakes the VM, and files after it get
                                         none; a file that the converter rejects, whose
                                         render runs out of budget or raises, publishes
@@ -644,7 +650,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         (the root chat's: subagents share the turn), with
                                         the title, in one commit.
                                         A failure, or a Stop during or after the copies,
-                                        deletes the files that the call saved: all or none.
+                                        deletes the new files that the call saved.
                                         A file whose chat path
                                         (db/library_placement.chat_file_at_path) has a
                                         file goes through the submit function from its
@@ -927,7 +933,8 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         refused one never wakes the VM. The version keeps
                                         the artifact's name. Then
                                         library_coedit.copy_path_of (a path
-                                        outside the working directory, also for a
+                                        outside the working directory and
+                                        ONYX_VM_FILES_ROOT, also for a
                                         publish to an existing file: "copy the file into
                                         the working directory first") and submit_copy read the
                                         checkout at the normalized path
@@ -1039,10 +1046,10 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         stored size is checked before the read, its base
                                         is the newest version that the lookup saw,
                                         expected_current_version must be that version,
-                                        a save that lands during the call is merged or
-                                        refused (never overwritten), file_name is
-                                        refused ("give the new name in a rename
-                                        operation"), and a
+                                        also at the save
+                                        (SubmitRequest.expected_newest_version); without
+                                        it a save that lands during the call is merged or
+                                        refused (never overwritten), and a
                                         restore stores restored_from_version
                                         (SubmitRequest.restored_from_version). A merge or
                                         a result with no new version adds a `note` to the
@@ -1061,12 +1068,12 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         chats or a Library file that the user owns, uploads
                                         included): headline "Delete <path>" or "Delete N
                                         published files", payload {"Delete": ["<path> (N
-                                        versions) from chat “<title>”", or "from My files"
-                                        for a file with no chat], "Also in this
+                                        versions) from chat “<title>”", with ", in My files
+                                        / <folder>" for a file in a folder, or "from" that
+                                        folder path for a file with no chat], "Also in this
                                         call": a line per other operation that names the
                                         file it changes (the lookup's "<path> from chat
-                                        “<title>”", else the target ID) and the new name
-                                        of a restore or update with file_name}, where <path> is the display path's
+                                        “<title>”", else the target ID)}, where <path> is the display path's
                                         folder with the file's name, N from the lookup's
                                         latest_version_number. A delete target that finds
                                         nothing yet still asks: a version newer than the
@@ -1218,7 +1225,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         tools' arguments of its operation, which
                                         run_operation runs, and approval_details reads
                                         the same request: publish (default;
-                                        file_path with title, or file_paths, all or none)
+                                        file_path with title, or file_paths, new files all or none)
                                         -> publish, and with url and file_path -> a
                                         replace through the submit (artifact_operations.replace;
                                         the url's /v<N> is expected_current_version; a

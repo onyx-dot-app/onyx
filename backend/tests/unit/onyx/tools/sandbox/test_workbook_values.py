@@ -67,3 +67,27 @@ def test_only_an_xlsx_file_is_filled_and_a_failure_keeps_the_file() -> None:
         "exec python3 -I - Budget.XLSX",
         "exec python3 -I - budget.xlsx",
     ]
+
+
+def test_a_fill_keeps_the_files_beside_the_workbook(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _workbook(tmp_path / "report.xlsx", formula=True)
+    sibling = tmp_path / "report.xlsx.values"
+    sibling.write_bytes(b"mine")
+    path.chmod(0o640)
+
+    def convert(command: list[str], **_kwargs: object) -> None:
+        out = Path(command[command.index("--outdir") + 1])
+        out.mkdir()
+        (out / path.name).write_bytes(b"filled")
+
+    monkeypatch.setattr(vm_fill_formula_values.sys, "argv", ["-", str(path)])
+    monkeypatch.setattr(vm_fill_formula_values.subprocess, "run", convert)
+
+    vm_fill_formula_values.main()
+
+    assert path.read_bytes() == b"filled"
+    assert path.stat().st_mode & 0o777 == 0o640
+    assert sibling.read_bytes() == b"mine"
+    assert {file.name for file in tmp_path.iterdir()} == {path.name, sibling.name}

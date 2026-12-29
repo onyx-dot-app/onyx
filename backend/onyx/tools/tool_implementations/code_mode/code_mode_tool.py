@@ -2,6 +2,7 @@
 other tools, run as cells of the response (code_mode/cells.py). Each tool
 family gets its own shape of them (code_mode/shapes.py)."""
 
+import copy
 import threading
 from collections.abc import Callable, Sequence
 from functools import partial
@@ -429,8 +430,12 @@ def with_code_mode(
     ]
     if not inner:
         return tools, None
+    # Copies: agents with other functions share the tools, and each names the
+    # functions in its own way.
     direct = [
-        tool for tool in tools if tool.code_mode_exposure is CodeModeExposure.DIRECT
+        copy.copy(tool)
+        for tool in tools
+        if tool.code_mode_exposure is CodeModeExposure.DIRECT
     ]
     cells = CodeCells(shape, image_resolver)
     code_tool = CodeModeTool(

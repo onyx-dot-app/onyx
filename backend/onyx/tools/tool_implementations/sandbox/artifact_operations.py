@@ -6,7 +6,6 @@ on are ToolCallExceptions (errors.py:artifact_errors)."""
 
 import base64
 import posixpath
-import time
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future
@@ -49,9 +48,10 @@ from onyx.db.library_chat_files import seen_version
 from onyx.db.library_delete import purge_items
 from onyx.db.library_files import save_chat_file_to_library
 from onyx.db.library_folders import rename_item
-from onyx.db.library_names import validate_file_rename
+from onyx.db.library_names import effective_file_name, validate_file_rename
 from onyx.db.library_placement import chat_file_at_path
 from onyx.db.library_types import ItemKind, LibraryItemRef
+from onyx.db.library_views import owned_file_view
 from onyx.db.models import User
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.users import fetch_user_by_id
@@ -82,7 +82,6 @@ from onyx.natural_language_processing.search_nlp_models import EmbeddingModel
 from onyx.server.features.sandbox.harness_base import (
     ARTIFACT_FILES_DIR,
     CHAT_FILES_DIR,
-    RENDER_PREVIEW_BUDGET_SECONDS,
     HarnessSandbox,
     SandboxPathError,
     chat_file_name,
@@ -364,6 +363,17 @@ def _keep_in_library(user_id: UUID, artifact_ids: Sequence[UUID]) -> None:
             save_chat_file_to_library(db_session, account, artifact_id, None)
 
 
+def _take_current_names(files: Sequence[PublishedFile]) -> None:
+    """Give each card the name that its file has now: a move into the Library
+    renames a file whose name is taken there."""
+    with get_session_with_current_tenant() as db_session:
+        for file in files:
+            if file.artifact_id is not None:
+                file.name = (
+                    effective_file_name(db_session, file.artifact_id) or file.name
+                )
+
+
 def _library_item_for_change(
     db_session: Session, user_id: UUID, file: ListedArtifact, in_chat: UUID
 ) -> LibraryItemRef | None:
@@ -470,6 +480,7 @@ def _publish_existing(
     path: str,
     title: str | None,
     version_reason: str | None,
+    render_budget: library_coedit.RenderBudget,
 ) -> tuple[UUID, library_coedit.CopySaved] | None:
     """A publish of `requested` (at the absolute `path`) to a file that
     exists, through the submit from the sandbox copy: the file and what the
@@ -497,6 +508,7 @@ def _publish_existing(
         title=title,
         version_reason=version_reason,
         action="The publish",
+        render_budget=render_budget,
     )
     if saved.note is not None:
         saved.note = f"{name}: {saved.note}"
@@ -596,8 +608,7 @@ def publish(
             # The turn's chat session is the root chat's, whose readers
             # may download the files; subagent runs share it.
             ref = turn.start_call()
-            # The budget starts once the first read has woken the VM.
-            render_until: float | None = None
+            render_budget = library_coedit.RenderBudget()
             for requested in files:
                 cancellation.check()
                 path = _workspace_path(ref.session_id, requested.path)
@@ -613,6 +624,7 @@ def publish(
                     path=path,
                     title=title,
                     version_reason=version_reason,
+                    render_budget=render_budget,
                 )
                 if existing is not None:
                     file_id, saved = existing
@@ -621,19 +633,18 @@ def publish(
                     shown.extend(versions)
                     submitted.extend(versions)
                     notes.extend([] if saved.note is None else [saved.note])
+                    line_counts |= saved.line_counts
                     continue
                 copy_state = library_coedit.copy_state_before_read(turn, requested.path)
                 data = sandbox.read_file(
                     ref, requested.path, max_bytes=PUBLISH_FILES_MAX_BYTES
                 )
-                if render_until is None:
-                    render_until = time.monotonic() + RENDER_PREVIEW_BUDGET_SECONDS
                 render = library_coedit.render_preview(
                     sandbox,
                     RenderSessionFile(ref=ref, path=path),
                     name=name,
                     size=len(data),
-                    budget_seconds=render_until - time.monotonic(),
+                    budget_seconds=render_budget.remaining(),
                 )
                 try:
                     new = _save_version(
@@ -695,6 +706,7 @@ def publish(
             )
     new_ids = [file.artifact_id for file in published if file.artifact_id is not None]
     _keep_in_library(turn.user_id, [*new_ids, *existing_ids])
+    _take_current_names(shown)
     send_chat_artifact_index_tasks(new_ids)
     return Published(files=shown, notes=notes, line_counts=line_counts)
 
@@ -750,10 +762,11 @@ def replace(
         title=_short_text(arguments.title, PUBLISH_FILES_MAX_TITLE_CHARS),
         version_reason=_short_text(arguments.version_reason, VERSION_REASON_MAX_CHARS),
         action="The replace",
+        render_budget=library_coedit.RenderBudget(),
         force=forced,
     )
     return library_coedit.published_result(
-        [] if saved.file is None else [saved.file], saved.note
+        [] if saved.file is None else [saved.file], saved.note, saved.line_counts
     )
 
 
@@ -1088,15 +1101,10 @@ def _other_operation_line(operation: _OtherOperation, name: str) -> str:
         return f"rename {name} to {operation.new_name}"
     if isinstance(operation, SaveToLibraryOperation):
         return f"save {name} to the Library"
-    line = (
+    return (
         f"restore version {operation.version_number} of {name}"
         if isinstance(operation, RestoreVersionOperation)
         else f"add {operation.file_uri.file_id} as a new version of {name}"
-    )
-    return (
-        line
-        if operation.file_name is None
-        else f"{line} and rename it to {operation.file_name}"
     )
 
 
@@ -1111,14 +1119,23 @@ def _reference_text(reference: ArtifactFileReference) -> str:
     )
 
 
-def _card_chat(file: ListedArtifact) -> str:
-    """How an approval card names the chat of `file`. A file with no chat (an
-    upload) is in My files."""
+def _card_place(db_session: Session, owner: User | None, file: ListedArtifact) -> str:
+    """Where an approval card says that `file` is: its chat, and its Library
+    folder when that is not the top of My files or the file has no chat (an
+    upload)."""
+    view = (
+        owned_file_view(db_session, owner, file.library_file_id)
+        if file.in_library and owner is not None
+        else None
+    )
+    folders = [] if view is None else [crumb.name for crumb in view.breadcrumb]
+    place = " / ".join(folders) or "My files"
     if file.chat_id is None:
-        return "My files"
-    return (
+        return place
+    chat = (
         f"chat \u201c{file.chat_title}\u201d" if file.chat_title else "an untitled chat"
     )
+    return f"{chat}, in {place}" if len(folders) > 1 else chat
 
 
 def delete_approval_details(
@@ -1190,7 +1207,7 @@ def delete_approval_details(
                 entries[file.library_file_id] = (
                     name,
                     f"{name} ({versions} version{'' if versions == 1 else 's'}) "
-                    f"from {_card_chat(file)}",
+                    f"from {_card_place(db_session, owner, file)}",
                 )
             for operation in others:
                 changed = _changed_file(operation)
@@ -1205,7 +1222,10 @@ def delete_approval_details(
                             in_chat=in_chat,
                         )
                     )
-                    name = f"{_card_path(shown)} from {_card_chat(shown)}"
+                    name = (
+                        f"{_card_path(shown)} from "
+                        f"{_card_place(db_session, owner, shown)}"
+                    )
                 except ToolCallException:
                     name = _reference_text(changed)
                 also.append(_other_operation_line(operation, name))
@@ -1363,22 +1383,21 @@ def _copy_version_for_user(
     newest = artifact.latest_version_number or artifact.version_number
     if operation.expected_current_version not in (None, newest):
         raise tool_error(conflict_message(ArtifactVersionConflict(newest)))
-    if operation.file_name is not None:
-        raise tool_error(
-            "Nothing changed: give the new name in a rename operation, not in file_name"
+    try:
+        return library_coedit.copy_version_through_submit(
+            user_id,
+            chat_session_id,
+            artifact,
+            source,
+            operation=operation.operation,
+            version_reason=version_reason,
+            restored_from_version=operation.version_number
+            if isinstance(operation, RestoreVersionOperation)
+            else None,
+            expected_current_version=operation.expected_current_version,
         )
-    return library_coedit.copy_version_through_submit(
-        user_id,
-        chat_session_id,
-        artifact,
-        source,
-        operation=operation.operation,
-        version_reason=version_reason,
-        title=source.title if isinstance(operation, RestoreVersionOperation) else None,
-        restored_from_version=operation.version_number
-        if isinstance(operation, RestoreVersionOperation)
-        else None,
-    )
+    except ArtifactVersionConflict as conflict:
+        raise tool_error(conflict_message(conflict)) from conflict
 
 
 def manage(
@@ -2170,6 +2189,7 @@ def write_file(turn: SandboxTurn, arguments: LibraryWriteArguments) -> ToolResul
             ) from None
     if new.artifact_id is not None:
         _keep_in_library(turn.user_id, [new.artifact_id])
+        _take_current_names([new])
         library_coedit.note_chat_files(
             turn.chat_session_id, [(new.artifact_id, new.version)]
         )
@@ -2235,7 +2255,12 @@ def run_operation(
         library_coedit.note_chat_files(
             turn.chat_session_id,
             [
-                (item.file.library_file_id, item.file.version_number)
+                # An empty range shows none of the version: a later write
+                # must not take it as read.
+                (
+                    item.file.library_file_id,
+                    item.file.version_number if item.text else None,
+                )
                 for item in result.items
             ],
         )

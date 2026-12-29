@@ -74,11 +74,13 @@ CODE_FILE_GUIDANCE = (
     "should keep."
 )
 # Follows CODE_MODE_GUIDANCE when the turn offers the command tool `{shell}`:
-# the Environment section describes the VM, which a `{name}` program cannot reach.
+# the Environment section describes the VM, which the code of a `{name}` program
+# cannot reach by itself.
 CODE_MODE_VM_GUIDANCE = (
-    "The VM in the Environment section, its files and its Python packages are "
-    "reached only through {shell}. A `{name}` program cannot open, write or check "
-    "files.\n"
+    "Commands and Python packages of the VM in the Environment section are "
+    "reached only through {shell}, and its files through {shell} or another tool "
+    "that takes VM paths. The Python code of a `{name}` program itself cannot "
+    "open, write or check files.\n"
 )
 
 # The command tool's description. `{start_rule}` is the shape's rule for
@@ -211,11 +213,11 @@ Usage:
 {_WRITTEN_TEXT_RULE}
 - Before you publish a file that a command or program made, check its content, for example with `wc -l` and `head`. The result gives each file's `size_bytes`, and `line_count` for a text file: compare them with what you wrote.
 - `file` is one file, with an optional `title`; `files` is up to {PUBLISH_FILES_MAX_FILES} files instead. Each must be a regular file of at most {PUBLISH_FILES_MAX_BYTES >> 20} MiB, in the working directory or under {ONYX_VM_FILES_ROOT}. Copy a file from elsewhere into the working directory first.
-- If one file fails, the call publishes none.
+- If one file fails, the call publishes no new file. New versions of files that were published before can stay: the error names them.
 - Publishing the same path again adds a new version of that file; earlier cards keep their version. To add a version to a file of the user's Library, use {{replace}}.
 {_FILE_STATES}
 - Do not paste the contents of a published file into your reply.
-- Do not tell the user that a file is available unless {{this}} succeeded.
+- Do not tell the user that a file is available unless {{this}} succeeded or its error names the saved version.
 - The files of this chat and the user's Library files can be found with {{list}} and copied into the VM with {{materialize}}.
 """
 
@@ -347,14 +349,14 @@ Usage:
 ARTIFACT_DESCRIPTION = f"""Publish, replace, list, search, read, find in, rename, restore, delete and save to the Library the files of this chat (artifacts) and the files in the user's Library. A published file shows as a download card in your reply, and its url opens it for the user.
 
 Actions:
-- publish (the default): gives `file_path`, or up to {PUBLISH_FILES_MAX_FILES} `file_paths`, from the VM to the user in this chat; all are published, or none. Each file is at most {PUBLISH_FILES_MAX_BYTES >> 20} MiB, in the working directory or under {ONYX_VM_FILES_ROOT}. Publishing the same path again adds a new version. Publish only finished deliverables, and do not paste their contents into your reply. When the user asks for a file, or to turn something into a file or an artifact, publish it in the same turn: a file that is only in the VM does not reach the user.
+- publish (the default): gives `file_path`, or up to {PUBLISH_FILES_MAX_FILES} `file_paths`, from the VM to the user in this chat. If one fails, no new file is published, but new versions of files that were published before can stay: the error names them. Each file is at most {PUBLISH_FILES_MAX_BYTES >> 20} MiB, in the working directory or under {ONYX_VM_FILES_ROOT}. Publishing the same path again adds a new version. Publish only finished deliverables, and do not paste their contents into your reply. When the user asks for a file, or to turn something into a file or an artifact, publish it in the same turn: a file that is only in the VM does not reach the user.
 {_WRITTEN_TEXT_RULE}
 {_FILE_STATES}
 - publish with `url` and `file_path`: adds a version to that file, also a file in the user's Library. It keeps its name and type, so `file_path` needs its extension. First copy the file with read and `out_dir`, change the copy, then publish the copy with the url from your last result. The user and other chats can change the file at the same time: the publish merges their changes with yours. `force` replaces the newest version with no merge, so the changes saved after your copy are not in it; use force only when the user asks for it. `label` is a short note on why the version exists.
 {_merge_results("After a publish with `url`")}
 - publish with `url` and `path`: adds a copy of the published file that `path` names (a file ID or a url), of the same type, as the url's newest version. The url must name the newest version.
 - list: the files of this chat and the files in the user's Library, newest first; `in_library` says which are in the Library. `type` keeps one type (image, sheet, slides, report, other); `after` takes the `next_cursor` of the previous page. With `query`, list searches the content, names and titles of the Library files only and gives the best matches first, with snippets of the matching text. A result with `content_indexed` false is not searchable by content yet, usually for a minute after its publish: it matches by name and title, and its content matches and snippets can come from its previous version.
-- read: shows the text of files as numbered lines, without starting the VM. Name them with `url` (a url from an earlier result, or a url that the user gives, also the url of a Library page; one that ends in /v<N> or has ?version=N names that version), or with `path` or `paths`, each a url or a file ID, up to {ARTIFACT_TEXT_MAX_ITEMS} files. `offset` is the first line and `limit` the most lines ({READ_DEFAULT_LINES} by default); a long result gives `next_start_line`. `offset` takes one file: page one file at a time. Images and files over {ARTIFACT_TEXT_MAX_FILE_BYTES >> 20} MiB have no text here.
+- read: shows the text of files as numbered lines, without starting the VM. Name them with `url` (a url from an earlier result, or a url that the user gives, also the url of a Library page; /v<N> at the end of an artifact url, or ?version=N on a Library page url, names that version), or with `path` or `paths`, each a url or a file ID, up to {ARTIFACT_TEXT_MAX_ITEMS} files. `offset` is the first line and `limit` the most lines ({READ_DEFAULT_LINES} by default); a long result gives `next_start_line`. `offset` takes one file: page one file at a time. Images and files over {ARTIFACT_TEXT_MAX_FILE_BYTES >> 20} MiB have no text here.
 - read with `query`: finds the lines that contain the text, in any case, with their line and page numbers; `limit` caps the matches and `offset` skips matches (`next_match_offset`).
 - read with `out_dir`: copies up to {ARTIFACTS_MATERIALIZE_MAX_ITEMS} files into `out_dir`, in the working directory, outside {CHAT_FILES_DIR}/ or in {ARTIFACT_FILES_DIR}/, to work with them in the VM. Each copy records its version, so a publish of the copy with its url merges the changes that the user or other chats saved after the copy.
 - For a small change to a Markdown or text file, {{library_edit}} needs no copy.

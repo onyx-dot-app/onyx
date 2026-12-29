@@ -6,11 +6,13 @@ from pydantic import JsonValue
 
 from onyx.server.query_and_chat import chat_backend
 from onyx.server.query_and_chat.streaming_models import (
+    CodeModeDelta,
     CustomToolDelta,
     Packet,
     Placement,
 )
 from onyx.tools.tool_implementations.sandbox.models import (
+    ARTIFACT_TOOL_NAME,
     FILE_TEXT_RESULT_KEYS,
     FILE_TEXT_TOOL_NAMES,
     LIBRARY_FIND_TOOL_NAME,
@@ -21,6 +23,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     ReadText,
 )
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
+    ArtifactTool,
     LibraryFindTool,
     LibraryReadTool,
     LibrarySearchTool,
@@ -46,6 +49,9 @@ _RESULTS: dict[str, JsonValue] = {
         "results": [{"file": _FILE, "snippets": [_SECRET]}],
         "complete": True,
     },
+    ARTIFACT_TOOL_NAME: {
+        "items": [{"file": _FILE, "start_line": 1, "end_line": 1, "text": _SECRET}]
+    },
 }
 
 
@@ -58,6 +64,7 @@ def _packet(tool_name: str, data: JsonValue) -> Packet:
 
 def test_the_names_and_keys_match_the_tools_and_results() -> None:
     assert FILE_TEXT_TOOL_NAMES == {
+        ArtifactTool.NAME,
         LibraryReadTool.NAME,
         LibraryFindTool.NAME,
         LibrarySearchTool.NAME,
@@ -96,3 +103,20 @@ def test_a_spilled_result_and_a_live_stream_hide_the_text_too() -> None:
 def test_other_tools_keep_their_output() -> None:
     packet = _packet("library_list", {"files": [{"text": "a listed name"}]})
     assert chat_backend._redact_shared_packet(packet) == packet
+
+
+def test_a_shared_view_shows_no_output_of_a_program() -> None:
+    """A program can print or return the text that its functions read."""
+    for delta in (
+        CodeModeDelta(stdout=_SECRET),
+        CodeModeDelta(result=_SECRET, status="completed"),
+        CodeModeDelta(error=_SECRET, status="failed"),
+    ):
+        packet = Packet(placement=Placement(turn_index=0), obj=delta)
+        redacted = chat_backend._redact_shared_packet(packet)
+        assert isinstance(redacted.obj, CodeModeDelta)
+        assert _SECRET not in redacted.obj.model_dump_json()
+        assert chat_backend.SHARED_PROGRAM_OUTPUT_NOTE in redacted.obj.model_dump_json()
+        assert redacted.obj.status == delta.status
+        line = json.dumps(packet.model_dump()) + "\n"
+        assert _SECRET not in chat_backend._redact_shared_lines(line)

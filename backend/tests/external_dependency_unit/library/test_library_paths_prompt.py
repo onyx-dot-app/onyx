@@ -8,9 +8,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from onyx.chat.files import build_chat_files_prompt
+from onyx.db.chat import save_chat_artifact
+from onyx.db.library_chat_files import note_chat_files
 from onyx.db.library_checkouts import record_checkout
+from onyx.db.library_files import save_chat_file_to_library
 from onyx.db.models import ChatArtifactVersion
 from onyx.file_store.models import SessionFile, SessionFileSource
+from onyx.tools.tool_implementations.sandbox.models import ArtifactAtPath
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.db.library_coedit_helpers import (
     CoeditFile,
@@ -66,6 +70,59 @@ def test_a_copy_names_its_path_file_and_version(
     )
     assert prompt is not None
     assert "version 1; the newest version is 2): copy" in prompt
+
+
+def test_a_read_after_the_copy_gives_the_read_version_and_the_copys_own(
+    db_session: Session, file: CoeditFile
+) -> None:
+    record_checkout(
+        db_session,
+        chat_session_id=file.chat_id,
+        file_id=file.file_id,
+        vm_path="poems/duck.txt",
+        base_version=1,
+        base_sha256="a" * 64,
+    )
+    save_version(file, b"version 2")
+    note_chat_files(db_session, file.chat_id, [(file.file_id, 2)])
+    db_session.commit()
+    line = f"- {file.name} (library_file_id {file.file_id}, version 2)"
+    prompt = build_chat_files_prompt(
+        db_session, file.chat_id, [], library=True, vm=True
+    )
+    assert prompt is not None
+    assert f"{line}: copy of version 1 in the VM at poems/duck.txt" in prompt
+    without_vm = build_chat_files_prompt(
+        db_session, file.chat_id, [], library=True, vm=False
+    )
+    assert without_vm is not None and line in without_vm
+
+
+def test_a_file_that_the_chat_only_published_shows_a_newer_version(
+    db_session: Session, file: CoeditFile
+) -> None:
+    published = save_chat_artifact(
+        b"one",
+        name="only.md",
+        mime_type="text/markdown",
+        title=None,
+        thumbnail=None,
+        preview_pdf=None,
+        target=ArtifactAtPath(chat_session_id=file.chat_id, path="/w/only.md"),
+    )
+    assert published.artifact_id is not None
+    save_chat_file_to_library(db_session, file.owner, published.artifact_id, None)
+    db_session.commit()
+    # A version that this chat did not make.
+    save_version(
+        file.model_copy(update={"file_id": published.artifact_id, "name": "only.md"}),
+        b"two",
+    )
+    prompt = build_chat_files_prompt(
+        db_session, file.chat_id, [], library=True, vm=True
+    )
+    assert prompt is not None
+    assert "version 1; the newest version is 2)" in prompt
 
 
 def test_a_turn_without_a_vm_names_no_copy(

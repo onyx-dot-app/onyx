@@ -283,7 +283,7 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
         default=None,
         max_length=PUBLISH_FILES_MAX_FILES,
         description=f"publish: up to {PUBLISH_FILES_MAX_FILES} files instead of "
-        "file_path; all are published, or none.",
+        "file_path.",
     )
     # Not offered: text that the model writes goes to library_write. A call
     # that still gives it writes it to file_path before the publish.

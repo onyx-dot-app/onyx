@@ -29,7 +29,7 @@ from onyx.db.chat import (
 from onyx.db.enums import UserFileStatus
 from onyx.db.file_record import FileRecordNotFoundError
 from onyx.db.library_chat_files import list_chat_files
-from onyx.db.library_checkouts import list_checkouts_for_chat
+from onyx.db.library_checkouts import Checkout, list_checkouts_for_chat
 from onyx.db.models import ChatMessage, ChatSession, Persona, UserFile
 from onyx.db.persona import user_can_access_persona
 from onyx.db.projects import get_user_files_from_project
@@ -59,6 +59,7 @@ from onyx.prompts.chat_prompts import (
     CONTENT_PENDING_NOTICE,
     CONTENT_UNAVAILABLE_NOTICE,
     LIBRARY_FILE_COPY,
+    LIBRARY_FILE_COPY_VERSION,
     LIBRARY_FILE_LINE,
     LIBRARY_FILE_NOT_READ,
     LIBRARY_FILES_COPY_FIELD,
@@ -305,13 +306,20 @@ def _library_files_section(
     working = list_chat_files(db_session, chat_session_id)
     copied = {checkout.file_id for checkout in checkouts}
     newest = get_newest_published_files(
-        db_session, list(copied | {file.file_id for file in working})
+        db_session,
+        copied
+        | {file.file_id for file in working}
+        | {file.artifact_id for file in published if file.artifact_id is not None},
     )
+    seen = {file.file_id: file.seen_version for file in working}
     entries = [
         (
             file.artifact_id,
             _library_file_line(
-                file, checkout.base_version, copy=checkout.vm_path if vm else None
+                file,
+                # The model can read a newer version than its copy holds.
+                max(checkout.base_version, seen.get(checkout.file_id) or 0),
+                copy=checkout if vm else None,
             ),
         )
         for checkout in checkouts
@@ -330,9 +338,11 @@ def _library_files_section(
             )
         )
     entries += [
-        (file.artifact_id, _library_file_line(file, file.version or 0, copy=None))
-        for file in reversed(published)
-        if file.artifact_id not in listed
+        (file.artifact_id, _library_file_line(file, made.version, copy=None))
+        for made in reversed(published)
+        if made.artifact_id is not None
+        and made.artifact_id not in listed
+        and (file := newest.get(made.artifact_id)) is not None
     ]
     entries = entries[:SESSION_FILE_LIST_MAX_FILES]
     if not entries:
@@ -361,14 +371,21 @@ def _newer(file: PublishedFileView, version: int | None) -> str:
 
 
 def _library_file_line(
-    file: PublishedFileView, version: int | None, *, copy: str | None
+    file: PublishedFileView, version: int | None, *, copy: Checkout | None
 ) -> str:
     return LIBRARY_FILE_LINE.format(
         name=file.name,
         file_id=file.artifact_id,
         version=LIBRARY_FILE_NOT_READ if version is None else f"version {version}",
         newer=_newer(file, version),
-        copy="" if copy is None else LIBRARY_FILE_COPY.format(path=copy),
+        copy=""
+        if copy is None
+        else LIBRARY_FILE_COPY.format(
+            path=copy.vm_path,
+            version=""
+            if copy.base_version == version
+            else LIBRARY_FILE_COPY_VERSION.format(version=copy.base_version),
+        ),
     )
 
 

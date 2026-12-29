@@ -12,6 +12,8 @@ from onyx.db.models import User
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.tools.models import DIRECT_CALL, CodeModeExposure
+from onyx.tools.ordering import ToolRank
+from onyx.tools.tool_implementations.sandbox import turn as turn_module
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     DOCUMENT_TOOLS,
     SANDBOX_TOOLS,
@@ -37,6 +39,8 @@ def _setup(
     monkeypatch.setattr(execution, "session_files_fit_in_prompt", lambda _f: True)
     monkeypatch.setattr(execution, "get_current_tenant_id", lambda: "public")
     monkeypatch.setattr(execution, "_plugin_hook_attacher", lambda *_a: None)
+    # A turn with a VM takes a copy generation from the cache.
+    monkeypatch.setattr(turn_module, "get_cache_backend", MagicMock())
     llm = SimpleNamespace(
         config=SimpleNamespace(tool_family=family, supports_tools=True)
     )
@@ -72,6 +76,19 @@ def test_a_sandbox_turn_gets_the_document_tools(
     assert turn.can_ask is (mode is ApprovalMode.INTERACTIVE)
     names = [tool.name for tool in tools]
     assert LibraryEditTool.NAME in names
+
+
+@pytest.mark.parametrize("family", [ToolFamily.CLAUDE, ToolFamily.OPENAI])
+def test_a_turn_with_no_library_access_gets_only_the_vm_tools(
+    monkeypatch: pytest.MonkeyPatch, family: ToolFamily
+) -> None:
+    """A token with only WRITE_CHAT cannot reach the Library over the API."""
+    setup = _setup(monkeypatch, family, sandbox=True, coedit=False)
+    setup.library_access = False
+    user = User(id=uuid4(), email="scoped@example.com")
+    tools, _, _ = execution.construct_chat_tools(setup, user, 0, MagicMock(), False)
+    assert any(tool.rank is ToolRank.FILE_EDIT for tool in tools)
+    assert not [tool.name for tool in tools if tool.rank is ToolRank.PUBLISHED_FILES]
 
 
 @pytest.mark.parametrize("family", [ToolFamily.CLAUDE, ToolFamily.OPENAI])

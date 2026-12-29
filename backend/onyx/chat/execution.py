@@ -114,6 +114,7 @@ from onyx.skills.models import PluginServers
 from onyx.tools.constants import INTERNAL_SEARCH_TOOL_NAME
 from onyx.tools.interface import Tool
 from onyx.tools.models import ToolOptions
+from onyx.tools.ordering import ToolRank
 from onyx.tools.plugin_hooks import (
     POST_TOOL_USE,
     PRE_TOOL_USE,
@@ -1387,6 +1388,7 @@ def construct_chat_tools(
             sandbox_tools = [
                 tool(tool_turn)
                 for tool in (sandbox.turn_tools if vm else DOCUMENT_TOOLS)
+                if setup.library_access or tool.rank is not ToolRank.PUBLISHED_FILES
             ]
             # A turn with no VM is not the sandbox turn: it has nothing to
             # end and runs no command hook.

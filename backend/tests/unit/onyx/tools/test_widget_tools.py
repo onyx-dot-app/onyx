@@ -251,12 +251,11 @@ def test_code_mode_offers_both_tools_directly(family: ToolFamily) -> None:
     widgets = _widget_tools(family)
     assert all(tool.code_mode_exposure is CodeModeExposure.DIRECT for tool in widgets)
     offered, cells = with_code_mode([EchoTool(), *widgets], CODE_MODE_SHAPES[family])
-    assert all(any(tool is widget for tool in offered) for widget in widgets)
+    names = {widget.name for widget in widgets}
+    assert names <= {tool.name for tool in offered}
     run_tool = next(tool for tool in offered if tool.inner_tools)
     assert cells is not None
-    assert not any(
-        inner is widget for inner in run_tool.inner_tools for widget in widgets
-    )
+    assert not names & {inner.name for inner in run_tool.inner_tools}
 
 
 # Packets

@@ -3261,13 +3261,11 @@ def test_the_delete_card_names_the_new_name_of_a_restore_or_update(
                     operation="update",
                     library_file_id=artifact_id,
                     file_uri=FileUri(file_id=other),
-                    file_name="c.md",
                 ),
                 RestoreVersionOperation(
                     operation="restore_version",
                     library_file_id=artifact_id,
                     version_number=1,
-                    file_name="d.md",
                 ),
             ]
         ),
@@ -3276,8 +3274,8 @@ def test_the_delete_card_names_the_new_name_of_a_restore_or_update(
 
     assert card is not None and card.payload is not None
     assert card.payload["Also in this call"] == [
-        f"add {other} as a new version of a.md from chat \u201cReports\u201d and rename it to c.md",
-        "restore version 1 of a.md from chat \u201cReports\u201d and rename it to d.md",
+        f"add {other} as a new version of a.md from chat \u201cReports\u201d",
+        "restore version 1 of a.md from chat \u201cReports\u201d",
     ]
 
 
@@ -3883,8 +3881,6 @@ def test_an_update_keeps_the_name_and_takes_no_file_name(
         ).results
         return result
 
-    with pytest.raises(ToolCallException, match="give the new name in a rename"):
-        update({"file_name": "final.md"})
     kept = update({"file_uri": {"file_id": source, "file_name": "ignored.md"}})
     assert (kept.ok, kept.file_name, kept.version_number) == (True, "report.md", 2)
 

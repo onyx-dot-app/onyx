@@ -321,6 +321,7 @@ from onyx.server.query_and_chat.session_loading import (
     translate_assistant_message_to_packets,
 )
 from onyx.server.query_and_chat.streaming_models import (
+    CodeModeDelta,
     CustomToolDelta,
     OverallStop,
     Packet,
@@ -567,6 +568,7 @@ def update_chat_session_model(
 
 
 SHARED_FILE_TEXT_NOTE = "A shared chat does not show the text of files."
+SHARED_PROGRAM_OUTPUT_NOTE = "A shared chat does not show the output of programs."
 
 
 def _without_file_text(data: JsonValue) -> JsonValue:
@@ -593,7 +595,23 @@ def _redact_shared_packet(packet: Packet) -> Packet:
     not on messages accepted during a response. It also names no integration
     on an approval card, as the viewer may not have access, and shows no text
     of a file that a step read: the version rule lets a viewer open only the
-    versions that the chat made."""
+    versions that the chat made. A program can print or return such text, also
+    from an earlier program, so no program's output shows."""
+    if isinstance(packet.obj, CodeModeDelta):
+        output = packet.obj.stdout or packet.obj.result
+        return packet.model_copy(
+            update={
+                "obj": packet.obj.model_copy(
+                    update={
+                        "stdout": "",
+                        "result": SHARED_PROGRAM_OUTPUT_NOTE if output else None,
+                        "error": SHARED_PROGRAM_OUTPUT_NOTE
+                        if packet.obj.error
+                        else None,
+                    }
+                )
+            }
+        )
     if (
         isinstance(packet.obj, CustomToolDelta)
         and packet.obj.tool_name in FILE_TEXT_TOOL_NAMES
@@ -627,6 +645,7 @@ def _redact_shared_lines(block: str) -> str:
             '"mentions"' not in line
             and '"tool_approval_request"' not in line
             and '"custom_tool_delta"' not in line
+            and '"code_mode_delta"' not in line
         ):
             continue
         data = json.loads(line)
