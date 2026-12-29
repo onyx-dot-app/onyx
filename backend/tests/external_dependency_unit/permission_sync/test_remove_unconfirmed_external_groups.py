@@ -177,11 +177,10 @@ def test_deletes_a_membership_that_another_transaction_rewrites(
     db_session: Session,
     cc_pair: ConnectorCredentialPair,
     emails: list[str],
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """An email merge rewrites the memberships of a user (see
-    reconcile_user_email__no_commit), which gives the row a new ctid."""
-    monkeypatch.setattr(external_perm, "_DELETE_BATCH_SIZE", 2)
+    reconcile_user_email__no_commit), which gives the row a new ctid. All rows
+    fit in one batch, so the cleanup does not read again a row that it skips."""
     cc_pair_id = cc_pair.id
     with running_group_sync_attempt(db_session, cc_pair_id) as attempt_id:
         upsert_external_groups(

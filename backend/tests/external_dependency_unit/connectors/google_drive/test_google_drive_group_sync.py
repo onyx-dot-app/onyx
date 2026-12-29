@@ -664,6 +664,9 @@ def test_cleanup_deletes_in_batches_and_never_touches_the_whole_cc_pair(
     # two full batches, and one that finds nothing.
     assert len(batches) == 4
     assert all("LIMIT" in s for s in batches)
+    # Without the row locks, newer Postgres versions (15.20, not 15.2) skip a row
+    # that another transaction rewrites before the delete.
+    assert all(s.endswith("FOR UPDATE") for s in batches)
     deletes = [s for s in statements if s.startswith(f"DELETE FROM {table}")]
     assert len(deletes) == 2
     assert all("WHERE ctid = ANY" in s for s in deletes)
