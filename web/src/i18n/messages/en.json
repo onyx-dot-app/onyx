@@ -1438,6 +1438,10 @@
         "title": "Memory",
         "description": "Let the agent remember facts about each user across chats. Once a day, it tidies the memory of each user who chatted: it adds missed facts, merges duplicates and removes stale notes. Users can see their memory in their settings."
       },
+      "hostedPages": {
+        "title": "Hosted Pages",
+        "description": "Let users host an HTML file from a chat as a page with its own link. A page runs its scripts, and only its owner can open it."
+      },
       "memoryDreamingModel": {
         "description": "Tidies each user's memory once a day. Use a small model, such as Claude Haiku or GPT-6 Luna. A frontier model costs 40 to 80 times more.",
         "title": "Memory Model"
@@ -12432,7 +12436,9 @@
           "stopped": "Stopped",
           "failed": "Could not draw this visual",
           "unavailable": "This visual could not be shown",
-          "runtimeError": "This visual has an error"
+          "runtimeError": "This visual has an error",
+          "pageUnavailable": "This page stopped. Reload to open it again.",
+          "pageRuntimeError": "This page has an error"
         },
         "sendFailed": "Could not send the visual's message",
         "retry": "Retry",
@@ -13879,6 +13885,20 @@
       "unavailable": {
         "title": "This file is not available",
         "description": "It was deleted, or you do not have access to it."
+      }
+    },
+    "hostedPage": {
+      "openButton": {
+        "tooltip": "Open as page",
+        "error": "Could not open the page. Try again."
+      },
+      "stopButton": {
+        "label": "Stop hosting",
+        "error": "Could not stop hosting the page. Try again."
+      },
+      "unavailable": {
+        "title": "This page is not available",
+        "description": "It is not hosted, or you do not have access to it."
       }
     },
     "rightPanel": {

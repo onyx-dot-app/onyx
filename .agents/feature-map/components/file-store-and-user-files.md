@@ -219,7 +219,8 @@ size again. `GET /chat/pages/{artifact_id}`
 `Cache-Control: private, no-store`. All three answer `FEATURE_DISABLED` while
 the admin setting `hosted_pages_enabled` is off, which is the default
 (`server/settings/store.py:load_hosted_pages_enabled` fails closed), and 404
-for an artifact of another user.
+for an artifact of another user. [[chat-frontend]] has the page's view and
+the action that hosts a file.
 
 **Published file text and search.** Each artifact is one search document,
 `str(chat_artifact.id)`, with source `DocumentSource.CHAT_ARTIFACT`, the

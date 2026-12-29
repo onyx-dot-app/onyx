@@ -75,6 +75,7 @@ jest.mock("@/sections/chat/ChatSidePanel", () => {
 });
 // The "+" menu offers the browser; Chrome is available while a test turns it on
 let mockChromeAvailable = false;
+let mockHostedPages = false;
 jest.mock("@/lib/settings/hooks", () => {
   const actual = jest.requireActual<typeof import("@/lib/settings/hooks")>(
     "@/lib/settings/hooks"
@@ -85,6 +86,7 @@ jest.mock("@/lib/settings/hooks", () => {
       ...actual.useSettings(),
       chat_browser_available: true,
       chrome_browser_available: mockChromeAvailable,
+      hosted_pages_enabled: mockHostedPages,
     }),
   };
 });
@@ -1433,6 +1435,52 @@ test("a file tab's URL bar shows its path and the preview's actions", async () =
     within(bar).getByRole("button", { name: "Show source" })
   ).toBeVisible();
   expect(within(shown).queryByRole("link", { name: "Download" })).toBeNull();
+});
+
+describe("an HTML file's tab", () => {
+  const DASHBOARD: PublishedFile = {
+    ...REPORT,
+    file_id: "file-dashboard",
+    name: "dashboard.html",
+    title: "Dashboard",
+    path: "/home/onyx/dashboard.html",
+    display_path: "dashboard.html",
+    mime_type: "text/html",
+    artifact_id: "artifact-dashboard",
+  };
+  const openAsPage = () =>
+    screen.queryByRole("button", { name: "Open as page" });
+
+  afterEach(() => {
+    mockHostedPages = false;
+  });
+
+  test("offers to open the file as a page while hosted pages are on", async () => {
+    mockHostedPages = true;
+    await renderChat([[DASHBOARD, REPORT]]);
+    await act(async () => {
+      screen.getByRole("button", { name: "Preview dashboard.html" }).click();
+    });
+    await preview("Dashboard");
+    expect(openAsPage()).toBeVisible();
+
+    // A file that is not HTML cannot be a page.
+    await update({ type: "showTab", tabId: RIGHT_PANEL_FILES_TAB });
+    await act(async () => {
+      screen.getByRole("button", { name: "Preview report.md" }).click();
+    });
+    await preview("Q3 report");
+    expect(openAsPage()).toBeNull();
+  });
+
+  test("offers nothing while hosted pages are off", async () => {
+    await renderChat([[DASHBOARD]]);
+    await act(async () => {
+      screen.getByRole("button", { name: "Preview dashboard.html" }).click();
+    });
+    await preview("Dashboard");
+    expect(openAsPage()).toBeNull();
+  });
 });
 
 describe("a document's tab", () => {

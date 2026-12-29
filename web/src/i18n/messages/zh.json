@@ -1438,6 +1438,10 @@
         "title": "记忆",
         "description": "让智能体在各次聊天之间记住每位用户的信息。每天一次，它会整理聊过天的每位用户的记忆：补充遗漏的信息、合并重复项并删除过时的笔记。用户可以在设置中查看自己的记忆。"
       },
+      "hostedPages": {
+        "title": "托管页面",
+        "description": "允许用户将聊天中的 HTML 文件托管为带有专属链接的页面。页面会运行其脚本，并且只有所有者可以打开。"
+      },
       "memoryDreamingModel": {
         "description": "每天整理一次每位用户的记忆。请使用 Claude Haiku 或 GPT-6 Luna 等小型模型。前沿模型的成本高出 40 到 80 倍。",
         "title": "记忆模型"
@@ -12432,7 +12436,9 @@
           "stopped": "已停止",
           "failed": "无法绘制此可视化",
           "unavailable": "无法显示此可视化",
-          "runtimeError": "此可视化有错误"
+          "runtimeError": "此可视化有错误",
+          "pageUnavailable": "此页面已停止。重新加载即可再次打开。",
+          "pageRuntimeError": "此页面有错误"
         },
         "sendFailed": "无法发送可视化的消息",
         "retry": "重试",
@@ -13879,6 +13885,20 @@
       "unavailable": {
         "title": "此文件不可用",
         "description": "它已被删除，或者您没有访问权限。"
+      }
+    },
+    "hostedPage": {
+      "openButton": {
+        "tooltip": "以页面形式打开",
+        "error": "无法打开页面。请重试。"
+      },
+      "stopButton": {
+        "label": "停止托管",
+        "error": "无法停止托管页面。请重试。"
+      },
+      "unavailable": {
+        "title": "此页面不可用",
+        "description": "它未被托管，或者您没有访问权限。"
       }
     },
     "rightPanel": {

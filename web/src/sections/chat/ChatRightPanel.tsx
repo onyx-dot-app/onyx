@@ -61,6 +61,7 @@ import {
 import { retainedFileViewers } from "@/lib/outputPanel/tabs";
 import { documentFileId } from "@/lib/search/utils";
 import { getFileIcon } from "@/lib/utils";
+import { canBeHostedPage } from "@/lib/hostedPages/svc";
 import { useSettings } from "@/lib/settings/hooks";
 import { useIncognito } from "@/providers/IncognitoProvider";
 import { PreviewActionsSlotContext } from "@/sections/file-preview/FloatingFooter";
@@ -78,6 +79,7 @@ import {
   useOutputPanelWorkspace,
 } from "@/sections/output-panel/PanelResize";
 import { PanelUrlBar } from "@/sections/output-panel/PanelUrlBar";
+import { OpenAsPageButton } from "@/sections/hosted-pages/OpenAsPageButton";
 import { ChatSidePanel } from "@/sections/chat/ChatSidePanel";
 import {
   PublishedFilePreview,
@@ -117,6 +119,8 @@ interface ChatRightPanelProps {
   lastUserNodeId?: number | null;
   // A new approval or question of the chat closes a panel that covers it
   closesForNewRequests?: boolean;
+  // The user owns the chat's files and can host an HTML one as a page
+  canHostPages?: boolean;
 }
 
 /**
@@ -148,6 +152,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   turnPending = false,
   lastUserNodeId = null,
   closesForNewRequests = false,
+  canHostPages = false,
 }: ChatRightPanelProps) {
   const t = useTranslations("chat.rightPanel");
   // The file and document tabs, in strip order: each tab's strip item and the
@@ -735,6 +740,11 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                         }
                   }
                 >
+                  {canHostPages &&
+                    shownFile?.artifact_id &&
+                    canBeHostedPage(shownFile.name) && (
+                      <OpenAsPageButton artifactId={shownFile.artifact_id} />
+                    )}
                   {shownContent && <div ref={setActionsSlot} />}
                 </PanelUrlBar>
               )
@@ -935,6 +945,7 @@ export function CurrentChatRightPanel(props: CurrentChatRightPanelProps) {
       turnPending={chatState === "loading"}
       lastUserNodeId={lastUserNodeId}
       closesForNewRequests
+      canHostPages={settings.hosted_pages_enabled ?? false}
     />
   );
 }

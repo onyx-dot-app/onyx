@@ -545,6 +545,23 @@ pre[class*="language-"] {
   height: 120px;
 }
 
+/* A hosted page fills its view, with its notices under it. */
+.answer-widget[data-page] {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+.answer-widget[data-page] > .answer-widget-frame {
+  flex: 1 1 0;
+  min-height: 0;
+}
+/* The view clips a ring outside the page. */
+.answer-widget[data-page]:focus-visible {
+  outline-offset: -2px;
+  border-radius: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .answer-widget-frame {
     transition: none;

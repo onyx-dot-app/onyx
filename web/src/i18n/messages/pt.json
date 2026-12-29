@@ -1438,6 +1438,10 @@
         "title": "Memória",
         "description": "Permite que o agente lembre fatos sobre cada usuário entre chats. Uma vez por dia, ele organiza a memória de cada usuário que conversou: adiciona fatos que faltam, junta duplicatas e remove notas desatualizadas. Os usuários podem ver sua memória nas configurações."
       },
+      "hostedPages": {
+        "title": "Páginas hospedadas",
+        "description": "Permite que os usuários hospedem um arquivo HTML de um chat como uma página com link próprio. Uma página executa seus scripts, e só o proprietário pode abri-la."
+      },
       "memoryDreamingModel": {
         "description": "Organiza a memória de cada usuário uma vez por dia. Use um modelo pequeno, como Claude Haiku ou GPT-6 Luna. Um modelo de ponta custa de 40 a 80 vezes mais.",
         "title": "Modelo de memória"
@@ -12432,7 +12436,9 @@
           "stopped": "Interrompido",
           "failed": "Não foi possível desenhar este visual",
           "unavailable": "Não foi possível mostrar este visual",
-          "runtimeError": "Este visual tem um erro"
+          "runtimeError": "Este visual tem um erro",
+          "pageUnavailable": "Esta página parou. Recarregue para abri-la novamente.",
+          "pageRuntimeError": "Esta página tem um erro"
         },
         "sendFailed": "Não foi possível enviar a mensagem do visual",
         "retry": "Tentar novamente",
@@ -13879,6 +13885,20 @@
       "unavailable": {
         "title": "Este arquivo não está disponível",
         "description": "Ele foi excluído ou você não tem acesso a ele."
+      }
+    },
+    "hostedPage": {
+      "openButton": {
+        "tooltip": "Abrir como página",
+        "error": "Não foi possível abrir a página. Tente novamente."
+      },
+      "stopButton": {
+        "label": "Parar de hospedar",
+        "error": "Não foi possível parar de hospedar a página. Tente novamente."
+      },
+      "unavailable": {
+        "title": "Esta página não está disponível",
+        "description": "Ela não está hospedada ou você não tem acesso a ela."
       }
     },
     "rightPanel": {

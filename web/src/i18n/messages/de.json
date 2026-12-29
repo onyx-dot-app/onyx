@@ -1438,6 +1438,10 @@
         "title": "Gedächtnis",
         "description": "Der Agent merkt sich Fakten über jeden Benutzer über Chats hinweg. Einmal am Tag räumt er das Gedächtnis jedes Benutzers auf, der gechattet hat: Er ergänzt fehlende Fakten, führt Duplikate zusammen und entfernt veraltete Notizen. Benutzer sehen ihr Gedächtnis in ihren Einstellungen."
       },
+      "hostedPages": {
+        "title": "Gehostete Seiten",
+        "description": "Erlauben Sie Benutzern, eine HTML-Datei aus einem Chat als Seite mit eigenem Link zu hosten. Eine Seite führt ihre Skripte aus, und nur ihr Eigentümer kann sie öffnen."
+      },
       "memoryDreamingModel": {
         "description": "Räumt einmal am Tag das Gedächtnis jedes Benutzers auf. Verwenden Sie ein kleines Modell wie Claude Haiku oder GPT-6 Luna. Ein Frontier-Modell kostet 40- bis 80-mal mehr.",
         "title": "Gedächtnismodell"
@@ -12432,7 +12436,9 @@
           "stopped": "Gestoppt",
           "failed": "Diese Visualisierung konnte nicht gezeichnet werden",
           "unavailable": "Diese Visualisierung konnte nicht angezeigt werden",
-          "runtimeError": "Diese Visualisierung hat einen Fehler"
+          "runtimeError": "Diese Visualisierung hat einen Fehler",
+          "pageUnavailable": "Diese Seite wurde angehalten. Laden Sie sie neu, um sie wieder zu öffnen.",
+          "pageRuntimeError": "Diese Seite hat einen Fehler"
         },
         "sendFailed": "Die Nachricht der Visualisierung konnte nicht gesendet werden",
         "retry": "Erneut versuchen",
@@ -13879,6 +13885,20 @@
       "unavailable": {
         "title": "Diese Datei ist nicht verfügbar",
         "description": "Sie wurde gelöscht, oder Sie haben keinen Zugriff darauf."
+      }
+    },
+    "hostedPage": {
+      "openButton": {
+        "tooltip": "Als Seite öffnen",
+        "error": "Die Seite konnte nicht geöffnet werden. Versuchen Sie es erneut."
+      },
+      "stopButton": {
+        "label": "Hosting beenden",
+        "error": "Das Hosting der Seite konnte nicht beendet werden. Versuchen Sie es erneut."
+      },
+      "unavailable": {
+        "title": "Diese Seite ist nicht verfügbar",
+        "description": "Sie wird nicht gehostet, oder Sie haben keinen Zugriff darauf."
       }
     },
     "rightPanel": {

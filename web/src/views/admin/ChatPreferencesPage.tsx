@@ -697,6 +697,20 @@ export default function ChatPreferencesPage() {
                       />
                     </InputHorizontal>
                   </Card>
+                  <Card border="solid" rounding={4}>
+                    <InputHorizontal
+                      title={t("hostedPages.title")}
+                      description={t("hostedPages.description")}
+                      withLabel
+                    >
+                      <InputSwitch
+                        checked={s.hosted_pages_enabled ?? false}
+                        onCheckedChange={(checked) => {
+                          void saveSettings({ hosted_pages_enabled: checked });
+                        }}
+                      />
+                    </InputHorizontal>
+                  </Card>
                 </Section>
 
                 <MessageCard

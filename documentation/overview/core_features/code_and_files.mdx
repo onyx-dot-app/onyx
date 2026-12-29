@@ -29,7 +29,7 @@ Select the **Files** tab to browse all files from the chat. The Output Panel ren
 | **Word, PowerPoint, PDF** | Page-by-page preview. Shows a download button if a preview cannot be generated. |
 | **Spreadsheets (CSV, XLSX)** | Interactive table view. |
 | **Images and SVG** | Rendered picture preview. |
-| **HTML** | Static isolated preview with no scripts, external network requests, or Onyx session access. Download the file to run scripts in your browser. |
+| **HTML** | Static isolated preview with no scripts, external network requests, or Onyx session access. To run its scripts, [open the file as a page](#open-an-html-artifact-as-a-page) or download it. |
 | **Code and Markdown** | Formatted text with line numbers. |
 
 Use the panel toolbar to work with files:
@@ -39,6 +39,23 @@ Use the panel toolbar to work with files:
 - **Copy** and **Download** to export file content.
 - **View all files** to list every file in the chat.
 - **Expand panel** / **Restore panel** or drag the left border to resize the panel.
+
+## Open an HTML artifact as a page
+
+An HTML artifact, such as a dashboard, can run with its scripts as a hosted page with its own link. Your admin turns this on with **Hosted Pages** in [Chat Preferences](/admins/managing_features/chat#hosted-pages).
+
+1. Open the HTML file in the Output Panel of your chat.
+2. Select **Open as page** in the panel toolbar. Onyx hosts the file and opens the page in a new tab.
+
+A hosted page works as follows:
+
+- The link shows the newest version of the file. Reload the page to see a version that Onyx saved after you opened it.
+- Only you can open the page. Another user who opens the link sees **This page is not available**.
+- The page runs in a sandboxed frame with no access to your Onyx session, cookies, storage, or external networks. A page that loads Chart.js or D3 from a public CDN gets the copy that Onyx bundles. Other external files do not load.
+- A link in the page opens only after you confirm its address.
+- A file larger than 5 MiB cannot be a page.
+
+To end the hosting, select **Stop hosting** on the page. The link then shows **This page is not available**. The link shows the same after you delete the chat.
 
 ## Your File Library
 

@@ -1438,6 +1438,10 @@
         "title": "Memoria",
         "description": "Permite que el agente recuerde datos de cada usuario entre chats. Una vez al día, ordena la memoria de cada usuario que chateó: añade datos que faltan, combina duplicados y elimina notas obsoletas. Los usuarios pueden ver su memoria en su configuración."
       },
+      "hostedPages": {
+        "title": "Páginas alojadas",
+        "description": "Permite que los usuarios alojen un archivo HTML de un chat como una página con su propio enlace. Una página ejecuta sus scripts, y solo su propietario puede abrirla."
+      },
       "memoryDreamingModel": {
         "description": "Ordena la memoria de cada usuario una vez al día. Usa un modelo pequeño, como Claude Haiku o GPT-6 Luna. Un modelo de frontera cuesta entre 40 y 80 veces más.",
         "title": "Modelo de memoria"
@@ -12432,7 +12436,9 @@
           "stopped": "Detenido",
           "failed": "No se pudo dibujar este visual",
           "unavailable": "No se pudo mostrar este visual",
-          "runtimeError": "Este visual tiene un error"
+          "runtimeError": "Este visual tiene un error",
+          "pageUnavailable": "Esta página se detuvo. Recarga para abrirla de nuevo.",
+          "pageRuntimeError": "Esta página tiene un error"
         },
         "sendFailed": "No se pudo enviar el mensaje del visual",
         "retry": "Reintentar",
@@ -13879,6 +13885,20 @@
       "unavailable": {
         "title": "Este archivo no está disponible",
         "description": "Se eliminó o no tienes acceso a él."
+      }
+    },
+    "hostedPage": {
+      "openButton": {
+        "tooltip": "Abrir como página",
+        "error": "No se pudo abrir la página. Inténtalo de nuevo."
+      },
+      "stopButton": {
+        "label": "Dejar de alojar",
+        "error": "No se pudo dejar de alojar la página. Inténtalo de nuevo."
+      },
+      "unavailable": {
+        "title": "Esta página no está disponible",
+        "description": "No está alojada o no tienes acceso a ella."
       }
     },
     "rightPanel": {
