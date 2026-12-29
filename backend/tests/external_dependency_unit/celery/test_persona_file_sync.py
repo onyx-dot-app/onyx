@@ -866,10 +866,12 @@ class TestIndexTimeDualWrite:
         db_session: Session,
         tenant_context: None,  # noqa: ARG002
     ) -> None:
-        """H1: a FUTURE-pass failure flags the file for the drain and must NOT flip live
-        status — the PRESENT write already succeeded."""
+        """H1: a FUTURE-pass failure keeps the flag that the PRESENT commit set, for the
+        drain, and must NOT flip live status — the PRESENT write already succeeded."""
         user = create_test_user(db_session, "idx_fail")
         uf = _create_completed_user_file(db_session, user)
+        uf.secondary_reconcile_pending = True
+        db_session.commit()
         try:
             index_secondary = MagicMock(side_effect=RuntimeError("future down"))
             _run_index_pass(

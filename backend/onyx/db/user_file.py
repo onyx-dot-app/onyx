@@ -402,17 +402,6 @@ def user_file_port_scope_active(db_session: Session, user_id: UUID) -> bool:
     return db_session.get(User, user_id) is not None
 
 
-def mark_user_file_reconcile_pending(db_session: Session, user_file_id: UUID) -> None:
-    """Flag FUTURE as stale/missing for this file (deferred ACL or missing content).
-    Owned by the sync/index path, never the port."""
-    db_session.execute(
-        update(UserFile)
-        .where(UserFile.id == user_file_id)
-        .values(secondary_reconcile_pending=True)
-    )
-    db_session.commit()
-
-
 def clear_user_file_reconcile_pending(db_session: Session, user_file_id: UUID) -> None:
     """Clear the flag once FUTURE matches PRESENT. Owned by the reconciler."""
     db_session.execute(
@@ -423,15 +412,25 @@ def clear_user_file_reconcile_pending(db_session: Session, user_file_id: UUID) -
     db_session.commit()
 
 
-def set_user_file_chunk_count(
-    db_session: Session, user_file_id: UUID, chunk_count: int
+def raise_user_file_chunk_counts__no_commit(
+    db_session: Session, chunk_counts: dict[str, int], *, set_unknown: bool
 ) -> None:
-    db_session.execute(
-        update(UserFile)
-        .where(UserFile.id == user_file_id)
-        .values(chunk_count=chunk_count)
-    )
-    db_session.commit()
+    """Raise the stored chunk count of each file to at least the given one. A file with
+    no count keeps none unless `set_unknown`, since a new file has no chunks to address.
+    Metadata updates address chunks 0 to the count. Indexes of two models can cut a file
+    into different numbers of chunks, so the count must cover the larger one: an update
+    ignores a chunk that is missing, and never reaches a chunk past the count."""
+    for user_file_id, chunk_count in chunk_counts.items():
+        stored = (
+            func.coalesce(UserFile.chunk_count, 0)
+            if set_unknown
+            else UserFile.chunk_count
+        )
+        db_session.execute(
+            update(UserFile)
+            .where(UserFile.id == UUID(user_file_id), stored < chunk_count)
+            .values(chunk_count=chunk_count)
+        )
 
 
 def count_user_files_reconcile_pending(db_session: Session) -> int:

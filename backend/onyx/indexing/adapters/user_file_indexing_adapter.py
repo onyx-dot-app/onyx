@@ -25,6 +25,7 @@ from onyx.db.user_file import (
     fetch_user_files_with_assistant_files,
     fetch_user_project_ids_for_user_files,
     lock_user_file_statuses,
+    raise_user_file_chunk_counts__no_commit,
 )
 from onyx.file_store.utils import store_user_file_plaintext
 from onyx.indexing.document_write_lock import document_write_lock
@@ -179,6 +180,13 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
             )
         )
 
+        # Before the write and under its lock: a stop or a metadata sync after the write
+        # must not leave chunks that no update reaches. For a write into the current
+        # index, post_index stores the exact count.
+        raise_user_file_chunk_counts__no_commit(
+            db_session, doc_id_to_new_chunk_cnt, set_unknown=False
+        )
+
         # Token counts need the LLM tokenizer, so after_index_write fills them
         # in with no session open.
         user_file_id_to_raw_text = {
@@ -283,7 +291,17 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
             raise TypeError("User file indexing requires a UserFileChunkEnricher")
         if index_to_secondary:
             # Secondary (reindex-port) write: chunks are written; the PRESENT pass owns the
-            # terminal side-effects (status/chunk_count/plaintext/notifications) — leave them.
+            # terminal side-effects (status/plaintext/notifications) — leave them. An old
+            # file without a chunk count gets one, so that metadata updates reach it.
+            raise_user_file_chunk_counts__no_commit(
+                db_session,
+                {
+                    user_file_id: chunk_count
+                    for user_file_id, chunk_count in enrichment.doc_id_to_new_chunk_cnt.items()
+                    if user_file_id not in failed_document_ids
+                },
+                set_unknown=True,
+            )
             return
         # A failed write left the old chunks in place, so the file is not
         # complete. Marking it so would also tell its owner it is ready, and

@@ -61,8 +61,6 @@ from onyx.db.user_file import (
     fetch_user_files_with_access_relationships,
     get_user_file_by_pk,
     lock_user_file_statuses,
-    mark_user_file_reconcile_pending,
-    set_user_file_chunk_count,
 )
 from onyx.document_index.factory import get_default_document_index
 from onyx.document_index.interfaces import (
@@ -551,13 +549,6 @@ def _index_user_file_to_secondary(
         raise RuntimeError(
             f"secondary index write incomplete for user file {user_file_id}: {result}"
         )
-    # The other model can cut the file into another number of chunks. Metadata updates
-    # address the chunks of PRESENT by this count.
-    with get_session_with_current_tenant() as db_session:
-        if get_current_search_settings(db_session).id == secondary.id:
-            set_user_file_chunk_count(
-                db_session, _as_uuid(user_file_id), result.total_chunks
-            )
 
 
 def _write_new_file_to_other_indexes(
@@ -569,7 +560,8 @@ def _write_new_file_to_other_indexes(
     """Also index a freshly-processed file into the target of a running reindex port, and
     into PRESENT when a swap promoted it while the file was written for the old settings.
     Resolved fresh, after the file is COMPLETED. The commit that completed the file set the
-    reconcile flag. It is cleared here, and a failure keeps it for the project sync."""
+    reconcile flag. It is cleared here. A failure keeps it for the project sync, and does
+    not raise: the file is complete in the index that it was written for."""
     with get_session_with_current_tenant() as db_session:
         targets = get_search_settings_without_write(
             db_session, written_search_settings_id
@@ -579,16 +571,13 @@ def _write_new_file_to_other_indexes(
     try:
         for target in targets:
             _index_user_file_to_secondary(user_file_id, documents, target, tenant_id)
+        with get_session_with_current_tenant() as db_session:
+            clear_user_file_reconcile_pending(db_session, _as_uuid(user_file_id))
     except Exception as e:
         task_logger.exception(
             f"_write_new_file_to_other_indexes - failed id={user_file_id}; "
-            f"flagging for reconcile - {e.__class__.__name__}"
+            f"left for the reconcile - {e.__class__.__name__}"
         )
-        with get_session_with_current_tenant() as db_session:
-            mark_user_file_reconcile_pending(db_session, _as_uuid(user_file_id))
-        return
-    with get_session_with_current_tenant() as db_session:
-        clear_user_file_reconcile_pending(db_session, _as_uuid(user_file_id))
 
 
 def _supply_user_file_to_secondary(
@@ -1201,13 +1190,20 @@ def project_sync_user_file_impl(
                     project_ids=project_ids,
                     persona_ids=persona_ids,
                 )
-                secondary_consistent = _sync_metadata_and_reconcile_secondary(
-                    document_index,
-                    update_request,
-                    user_file_id,
-                    tenant_id,
-                    present_may_lack_file=present_may_lack_file,
-                )
+                if present_may_lack_file and chunk_count is None:
+                    # An update without a count skips the file, so it cannot show that
+                    # the index has it.
+                    secondary_consistent = _supply_user_file_to_secondary(
+                        user_file_id, tenant_id, include_present=True
+                    )
+                else:
+                    secondary_consistent = _sync_metadata_and_reconcile_secondary(
+                        document_index,
+                        update_request,
+                        user_file_id,
+                        tenant_id,
+                        present_may_lack_file=present_may_lack_file,
+                    )
 
             task_logger.info(
                 f"project_sync_user_file_impl - User file id={user_file_id}"

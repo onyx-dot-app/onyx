@@ -12,7 +12,7 @@ from unittest.mock import patch
 from uuid import UUID
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
 from onyx.background.celery.tasks.user_file_processing import tasks as user_file_tasks
@@ -20,10 +20,16 @@ from onyx.background.celery.tasks.user_file_processing.tasks import (
     process_user_file_impl,
     project_sync_user_file_impl,
 )
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.engine.sql_engine import (
+    get_session_with_current_tenant,
+    get_sqlalchemy_engine,
+)
 from onyx.db.enums import IndexModelStatus, UserFileStatus
 from onyx.db.models import SearchSettings, UserFile
-from onyx.db.search_settings import get_current_search_settings
+from onyx.db.search_settings import (
+    get_active_search_settings,
+    get_current_search_settings,
+)
 from onyx.db.user_file import (
     any_user_file_reconcile_pending_for_users,
     fetch_user_file_ids_needing_sync,
@@ -37,7 +43,8 @@ from onyx.document_index.opensearch.client import OpenSearchDocumentMissingError
 from onyx.document_index.opensearch.opensearch_document_index import (
     OpenSearchDocumentIndex,
 )
-from onyx.indexing.models import DocMetadataAwareIndexChunk
+from onyx.indexing.chunker import Chunker
+from onyx.indexing.models import DocAwareChunk, DocMetadataAwareIndexChunk
 from onyx.natural_language_processing.search_nlp_models import EmbeddingModel
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from shared_configs.model_server_models import EmbedRequest, EmbedResponse
@@ -57,6 +64,7 @@ class _Indexes:
 
     def __init__(self) -> None:
         self.files: dict[str, dict[str, int]] = defaultdict(dict)
+        self.updated: list[tuple[str, MetadataUpdateRequest]] = []
         self.before_write: Callable[[str], None] = lambda _index_name: None
 
     def index(
@@ -85,8 +93,10 @@ class _Indexes:
             file_id
             for request in update_requests
             for file_id in request.document_ids
-            if file_id not in self.files[index._index_name]
+            if request.doc_id_to_chunk_cnt[file_id]
+            > self.files[index._index_name].get(file_id, 0)
         ]
+        self.updated.append((index._index_name, update_requests[0]))
         if missing and surface_document_missing:
             raise OpenSearchDocumentMissingError(missing, missing)
 
@@ -340,3 +350,104 @@ def test_a_file_is_written_once_without_a_reindex(
     assert writes == [get_current_search_settings(db_session).index_name]
     db_session.refresh(user_file)
     assert user_file.secondary_reconcile_pending is False
+
+
+def test_the_chunk_count_covers_the_index_with_more_chunks(
+    db_session: Session,
+    indexes: _Indexes,
+    user_file: UserFile,
+    settings_ids: tuple[int, int],
+) -> None:
+    """The new model cuts the file into more chunks. The count must cover them before they
+    are in the index: a stop after the write leaves no other chance to store it."""
+    new_index = _index_name(db_session, settings_ids[1])
+    counts_at_write: list[int | None] = []
+
+    def _read_count(index_name: str) -> None:
+        if index_name == new_index:
+            with get_session_with_current_tenant() as session:
+                row = session.get(UserFile, user_file.id)
+                assert row is not None
+                counts_at_write.append(row.chunk_count)
+
+    indexes.before_write = _read_count
+    real_chunk = Chunker.chunk
+
+    def _more_chunks(chunker: Chunker, documents: list[Any]) -> list[DocAwareChunk]:
+        chunks = real_chunk(chunker, documents)
+        if indexes.files:  # the second write
+            chunks = [
+                chunk.model_copy(update={"chunk_id": i})
+                for i, chunk in enumerate(chunks * 3)
+            ]
+        return chunks
+
+    with patch.object(Chunker, "chunk", _more_chunks):
+        _process(user_file.id)
+
+    assert counts_at_write == [3]
+    db_session.refresh(user_file)
+    assert user_file.chunk_count == 3
+
+
+def test_a_flagged_file_without_a_chunk_count_is_written(
+    db_session: Session, indexes: _Indexes, user_file: UserFile
+) -> None:
+    """An old file can have no count. An update skips it, which proves nothing."""
+    user_file.status = UserFileStatus.COMPLETED
+    user_file.chunk_count = None
+    user_file.secondary_reconcile_pending = True
+    db_session.commit()
+
+    _project_sync(user_file.id)
+
+    current = get_current_search_settings(db_session).index_name
+    assert str(user_file.id) in indexes.files[current]
+    db_session.refresh(user_file)
+    assert user_file.chunk_count == 1
+    assert user_file.secondary_reconcile_pending is False
+
+
+def test_a_failure_after_both_writes_keeps_the_file_completed(
+    db_session: Session,
+    indexes: _Indexes,
+    user_file: UserFile,
+    settings_ids: tuple[int, int],
+) -> None:
+    with patch.object(
+        user_file_tasks,
+        "clear_user_file_reconcile_pending",
+        side_effect=RuntimeError("database down"),
+    ):
+        _process(user_file.id)
+
+    assert len(indexes.files) == len(settings_ids)
+    db_session.refresh(user_file)
+    assert user_file.status == UserFileStatus.COMPLETED
+    assert user_file.secondary_reconcile_pending is True
+
+
+def test_a_swap_never_hides_the_new_index_from_a_reader(
+    db_session: Session, settings_ids: tuple[int, int]
+) -> None:
+    """A metadata sync or a delete that reads only the retired settings misses the new
+    index. The swap commits after the first statement of the reader."""
+    present_id, future_id = settings_ids
+    statements: list[str] = []
+
+    def _swap_after_the_first_read(*args: Any) -> None:
+        statement = args[2]
+        if "FROM search_settings" in statement and not statements:
+            statements.append(statement)
+            _swap(settings_ids)
+
+    engine = get_sqlalchemy_engine()
+    event.listen(engine, "after_cursor_execute", _swap_after_the_first_read)
+    try:
+        active = get_active_search_settings(db_session)
+    finally:
+        event.remove(engine, "after_cursor_execute", _swap_after_the_first_read)
+
+    assert statements
+    assert active.primary.id == present_id
+    assert active.secondary is not None and active.secondary.id == future_id

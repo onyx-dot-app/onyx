@@ -389,6 +389,9 @@ own id, so `/chat/file/{preview id}` is a 404.
    Link, unlink and agent audience changes set `needs_project_sync` or
    `needs_persona_sync`. `background/celery/tasks/user_file_processing/tasks.py:project_sync_user_file_impl` rewrites
    `project_ids`, `persona_ids` and the ACL in place, with no new embedding.
+   Only a file that an index lacks is embedded again: a target of a running
+   reindex, or PRESENT for a file with `secondary_reconcile_pending`. The flag
+   stays until each index has the file.
    The beat task picks up only `COMPLETED` files. A file linked during
    processing gets its ids from the indexing adapter
    (`db/user_file.py:fetch_user_project_ids_for_user_files`). With a vector
