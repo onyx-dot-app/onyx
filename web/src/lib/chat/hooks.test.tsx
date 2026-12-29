@@ -1106,6 +1106,32 @@ describe("useOpenArtifactFromUrl", () => {
     await waitFor(() => expect(openFile).toHaveBeenCalledWith(FILE, false));
   });
 
+  test("a file that loads after a new session's first send opens in its chat", async () => {
+    mockSearchParams = new URLSearchParams({
+      [SEARCH_PARAM_NAMES.ARTIFACT_ID]: ARTIFACT_ID,
+    });
+    const response = Promise.withResolvers<Response>();
+    jest.mocked(global.fetch).mockReturnValueOnce(response.promise);
+    const openFile = jest.fn();
+    const { rerender } = renderHook(
+      ({ chatId }: { chatId: string | null }) =>
+        useOpenArtifactFromUrl(chatId, openFile, {
+          newSession: chatId === null,
+        }),
+      {
+        initialProps: { chatId: null as string | null },
+        wrapper: ({ children }) => (
+          <SWRConfig value={{ provider: () => new Map() }}>
+            {children}
+          </SWRConfig>
+        ),
+      }
+    );
+    rerender({ chatId: "first-send" });
+    await act(async () => response.resolve(new Response(JSON.stringify(FILE))));
+    await waitFor(() => expect(openFile).toHaveBeenCalledWith(FILE, false));
+  });
+
   test("a page that is not a new session waits for the file's chat", async () => {
     mockSearchParams = new URLSearchParams({
       [SEARCH_PARAM_NAMES.ARTIFACT_ID]: ARTIFACT_ID,

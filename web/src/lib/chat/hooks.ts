@@ -1596,8 +1596,9 @@ export function useNewChatRightPanelReset(onNewSession: boolean): void {
  * (SEARCH_PARAM_NAMES.ARTIFACT_ID and ARTIFACT_VERSION, which the artifact
  * link page sets) once its chat is `loadedChatId`, the chat that the page
  * shows and has loaded, then drops the parameters so a reload does not open
- * it again. On a new session (`newSession`), the file opens whatever its
- * chat is. A URL that names a version pins the file's tab to it.
+ * it again. On a new session (`newSession`), and in the chat that its first
+ * send makes, the file opens whatever its chat is. A URL that names a version
+ * pins the file's tab to it.
  */
 export function useOpenArtifactFromUrl(
   loadedChatId: string | null,
@@ -1627,13 +1628,22 @@ export function useOpenArtifactFromUrl(
   const pinVersion = link?.version != null;
   // A hidden page keeps its old query, which `go` would put on the shown page.
   const shown = useKeptPageShown();
+  // The link of a new session, whose first send can come before the file.
+  const newSessionLinkRef = useRef<string | null>(null);
   useEffect(() => {
+    if (newSession || !artifactId)
+      newSessionLinkRef.current = artifactId ?? null;
     if (!shown || !artifactId || isValidating || !searchParams) return;
     // A cached response of an earlier visit can name an older version, or a
     // file that is gone, which SWR keeps when its reload fails
     if (error) {
       toast.error(t("memoizedLink.artifactError.message"));
-    } else if (!file || (!newSession && file.chat_id !== loadedChatId)) {
+    } else if (
+      !file ||
+      (!newSession &&
+        file.chat_id !== loadedChatId &&
+        (loadedChatId === null || newSessionLinkRef.current !== artifactId))
+    ) {
       return;
     } else {
       openFile(file, pinVersion);

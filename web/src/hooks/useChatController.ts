@@ -579,7 +579,8 @@ export default function useChatController({
       // Publish the first send as a live session before the URL or the
       // composer can observe it. There is no earlier history to load.
       if (isNewSession) {
-        // A file that a link opened on the new-chat page stays open.
+        // The files that a link opened on the new-chat page stay in the
+        // panel, also when the user closed it.
         const newChatPanel = stillOnComposer()
           ? useChatSessionStore.getState().takeNewChatRightPanel()
           : INITIAL_RIGHT_PANEL;
@@ -588,7 +589,7 @@ export default function useChatController({
           isLoaded: true,
           abortController: controller,
           chatState: "loading",
-          ...(newChatPanel.mode !== "closed" && { rightPanel: newChatPanel }),
+          rightPanel: newChatPanel,
         });
       } else if (submissionSessionId !== currChatSessionId) {
         setAbortController(currChatSessionId, controller);
