@@ -63,6 +63,15 @@ def _original_index_cursor(original: str) -> Callable[[int], int]:
     return original_index
 
 
+def _check_size(size: int, max_bytes: int) -> None:
+    if size > max_bytes:
+        raise TextEditError(
+            f"The edit would make the file {size} bytes, larger than "
+            f"{max_bytes} bytes; make a smaller edit",
+            TextEditErrorCode.TOO_LARGE,
+        )
+
+
 def edit_text(
     original: str | None, old: str, new: str, replace_all: bool, max_bytes: int
 ) -> str:
@@ -88,6 +97,7 @@ def edit_text(
     if original is None:
         if old:
             raise TextEditError("File does not exist.", TextEditErrorCode.FILE_MISSING)
+        _check_size(len(new.encode()), max_bytes)
         return new
     if not old:
         if original.strip():
@@ -95,6 +105,7 @@ def edit_text(
                 "Cannot create new file - file already exists.",
                 TextEditErrorCode.FILE_EXISTS,
             )
+        _check_size(len(new.encode()), max_bytes)
         return new
     # Search a copy with LF for every line break, where a CRLF is one
     # character, and map each match back to `original`. str.find keeps the
@@ -155,13 +166,10 @@ def edit_text(
                 match_count=count,
                 match_spans=places[:KEPT_MATCH_SPANS],
             )
-    size = len(original.encode()) - removed_bytes + count * len(replacement.encode())
-    if size > max_bytes:
-        raise TextEditError(
-            f"The edit would make the file {size} bytes, larger than "
-            f"{max_bytes} bytes; make a smaller edit",
-            TextEditErrorCode.TOO_LARGE,
-        )
+    _check_size(
+        len(original.encode()) - removed_bytes + count * len(replacement.encode()),
+        max_bytes,
+    )
     pieces: list[str] = []
     kept_from = 0
     for start, end in matches():

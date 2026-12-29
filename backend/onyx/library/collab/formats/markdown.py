@@ -83,8 +83,9 @@ class MarkdownBlockSplitter(UnitSplitter):
         for unit in units:
             contexts.append(heading)
             # A `#` line in front matter, code or a comment does not start a unit.
-            if _HEADING.match(unit) is not None:
-                heading = unit.strip().strip("#").strip() or heading
+            start = _HEADING.match(unit)
+            if start is not None:
+                heading = _without_closing_marks(unit[start.end() :]) or heading
         return contexts
 
 
@@ -105,6 +106,15 @@ def _has_front_matter(lines: Sequence[str]) -> bool:
         and lines[0].rstrip() == _FRONT_MATTER_START
         and any(_is_front_matter_end(line) for line in lines[1:])
     )
+
+
+def _without_closing_marks(heading: str) -> str:
+    """The text of an ATX heading. A closing run of `#` has a space before it."""
+    heading = heading.strip()
+    text = heading.rstrip("#")
+    if text and not text[-1].isspace():
+        return heading
+    return text.rstrip()
 
 
 def _is_front_matter_end(line: str) -> bool:

@@ -15,6 +15,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.library.collab.submit_models import (
     COPY_CHANGED_MESSAGE,
+    NO_CHAT_MESSAGE,
     BaseSource,
     SubmitBase,
     SubmitCopy,
@@ -54,9 +55,7 @@ def load_submit_target(
     if not is_live_chat_of_user(
         db_session, chat_session_id=chat_session_id, user_id=user_id
     ):
-        raise SubmitRefused(
-            SubmitRefusal.NO_CHAT, "The chat of this save is not available."
-        )
+        raise SubmitRefused(SubmitRefusal.NO_CHAT, NO_CHAT_MESSAGE)
     found = get_chat_artifact_file(db_session, file_id, None)
     newest = None if found is None else found[1]
     if newest is None or newest.version is None:
@@ -66,6 +65,7 @@ def load_submit_target(
         mime_type=newest.mime_type,
         newest_version=newest.version,
         newest_stored_file_id=newest.file_id,
+        title=newest.title,
     )
 
 
@@ -103,7 +103,8 @@ def pick_submit_base(
     must be the generation of the row at the path (None: no row), else
     COPY_CHANGED. The base is then the checkout of the file at the path,
     else `base_version`. A `base_version` that is not the base of that
-    checkout is COPY_CHANGED. A pending checkout is COPY_NOT_CONFIRMED.
+    checkout is COPY_CHANGED. A pending checkout, also of a different file,
+    is COPY_NOT_CONFIRMED.
     `force` takes the newest version and reads no base from the checkout; a
     generation that it names must still be right. With no base: NO_BASE.
 
@@ -126,9 +127,6 @@ def pick_submit_base(
             generation=generation,
             refuse_changed=not force or checkout_generation is not None,
         )
-        # A checkout of a different file says nothing about this content.
-        if checkout is not None and checkout.file_id != file_id:
-            checkout = None
     if force:
         return (
             _base_at(
@@ -140,13 +138,20 @@ def pick_submit_base(
             ),
             copy,
         )
-    if checkout is not None:
-        if checkout.is_pending:
-            raise SubmitRefused(
-                SubmitRefusal.COPY_NOT_CONFIRMED,
-                "The last save changed this copy, and the change was not "
-                "confirmed. Copy the file again, then make the change in the new copy.",
-            )
+    is_of_file = checkout is not None and checkout.file_id == file_id
+    if (
+        checkout is not None
+        and checkout.is_pending
+        and (is_of_file or base_version is not None)
+    ):
+        # Also for a different file: its copy can still write to the path.
+        raise SubmitRefused(
+            SubmitRefusal.COPY_NOT_CONFIRMED,
+            "The last write to this copy was not confirmed. Copy the file "
+            "again, then make the change in the new copy.",
+        )
+    # A checkout of a different file says nothing about this content.
+    if checkout is not None and is_of_file:
         if base_version is not None and base_version != checkout.base_version:
             raise SubmitRefused(SubmitRefusal.COPY_CHANGED, COPY_CHANGED_MESSAGE)
         source: BaseSource = "checkout"

@@ -211,6 +211,24 @@ _DUPLICATE_OVERRIDE = (
 )
 
 
+_TYPES_NAMESPACE = "http://schemas.openxmlformats.org/package/2006/content-types"
+
+
+def _with_encrypted_members(content: bytes) -> bytes:
+    """`content` with the encryption flag on each member but the content types."""
+    output = BytesIO()
+    with (
+        zipfile.ZipFile(BytesIO(content)) as source,
+        zipfile.ZipFile(output, "w") as archive,
+    ):
+        for info in source.infolist():
+            archive.writestr(info.filename, source.read(info))
+        for info in archive.infolist():
+            if info.filename != _CONTENT_TYPES:
+                info.flag_bits |= 0x1
+    return output.getvalue()
+
+
 @_all_formats
 @pytest.mark.parametrize(
     ("damage", "reason"),
@@ -227,6 +245,38 @@ _DUPLICATE_OVERRIDE = (
             lambda _: bytes.fromhex("D0CF11E0A1B11AE1") + bytes(512),
             "password",
             id="ole",
+        ),
+        pytest.param(
+            lambda case: _with_encrypted_members(case.build()),
+            "password",
+            id="encrypted-member",
+        ),
+        pytest.param(
+            lambda case: case.build(
+                types_xml=_types_xml(case.main_part, case.main_type)
+                .replace(b"<Types ", b"<Other ")
+                .replace(b"</Types>", b"</Other>")
+            ),
+            "not an Office file",
+            id="content-types-with-a-different-root",
+        ),
+        pytest.param(
+            lambda case: case.build(
+                types_xml=_types_xml(case.main_part, case.main_type)
+                .replace(b"<Override", b"<Other><Override")
+                .replace(b"</Types>", b"</Other></Types>")
+            ),
+            "of this type",
+            id="nested-declaration",
+        ),
+        pytest.param(
+            lambda case: case.build(
+                types_xml=_types_xml(case.main_part, case.main_type).replace(
+                    _TYPES_NAMESPACE.encode(), b"http://example.com/types"
+                )
+            ),
+            "not an Office file",
+            id="content-types-of-a-different-namespace",
         ),
         pytest.param(
             lambda _: _zip({"a.txt": b"a"}),

@@ -35,6 +35,7 @@ from onyx.db.library_on_behalf import (
     CopyOfSave,
     OnBehalfSave,
     OnBehalfSaved,
+    SaveChatGone,
 )
 from onyx.db.library_versions import newest_version_number
 from onyx.db.utils import is_lock_failure
@@ -58,6 +59,7 @@ from onyx.library.collab.submit_checks import (
 )
 from onyx.library.collab.submit_models import (
     COPY_CHANGED_MESSAGE,
+    NO_CHAT_MESSAGE,
     BaseSource,
     Busy,
     Conflict,
@@ -241,10 +243,14 @@ class _Attempt:
             merge = self.file_format.merge(
                 base_bytes, newest_bytes, self.request.content
             )
-        except InvalidContent as bad_version:
+            if not isinstance(merge, FormatConflicted):
+                if merge.content != self.request.content:
+                    # A stored version can be bad (an upload), and the next
+                    # submit of a copy that gets it is refused.
+                    self.file_format.validate(merge.content)
+                return merge.content
+        except (InvalidContent, UnsupportedContent) as bad_version:
             return self.stale(bad_version.reason, (base_bytes, newest_bytes))
-        if not isinstance(merge, FormatConflicted):
-            return merge.content
         if merge.reason is not None or merge.rebased is None:
             return self.stale(merge.reason, (base_bytes, newest_bytes))
         if merge.incomplete:
@@ -313,8 +319,8 @@ class _Attempt:
                 on_behalf=OnBehalfSave(
                     user_id=request.user_id,
                     chat_session_id=request.chat_session_id,
-                    # A merged version has text of other writers, which the
-                    # readers of this chat must not get.
+                    # A merged version has text that this chat did not start
+                    # from, which the readers of the chat must not get.
                     tag_version_with_chat=not merged,
                     change=change,
                     copy_of_save=self.copy_of_save(to_save),
@@ -332,6 +338,8 @@ class _Attempt:
             raise SubmitRefused(
                 SubmitRefusal.NOT_FOUND, "The file does not exist."
             ) from None
+        except SaveChatGone:
+            raise SubmitRefused(SubmitRefusal.NO_CHAT, NO_CHAT_MESSAGE) from None
         if saved.version is None or not isinstance(saved, OnBehalfSaved):
             raise RuntimeError("Bug: a save by file ID for a user gives a version")
         send_chat_artifact_index_tasks([request.file_id])
@@ -388,8 +396,12 @@ class _Attempt:
     ) -> SubmitResult | None:
         """The result of this attempt. None: a different writer saved first."""
         decision = self.decide(base_bytes, newest_bytes)
+        title = self.request.title
+        keeps_title = title is None or title == self.target.title
         try:
-            if not isinstance(decision, bytes) or decision == newest_bytes:
+            if not isinstance(decision, bytes) or (
+                decision == newest_bytes and keeps_title
+            ):
                 # The result holds text of the file and no save checked the
                 # owner: a file that is gone during the call gives no text.
                 _load_target(self.request)

@@ -12,6 +12,7 @@ from onyx.library.collab.formats.base import CappedChanges, UnitConflict
 from onyx.utils.postgres_sanitization import sanitize_string
 
 COPY_CHANGED_MESSAGE = "The copy changed. Copy the file again."
+NO_CHAT_MESSAGE = "The chat of this save is not available."
 
 # How the submit found the version that the writer started from.
 BaseSource = Literal["checkout", "explicit", "forced"]
@@ -27,8 +28,8 @@ class SubmitRefusal(str, Enum):
     BAD_PATH = "bad_path"
     # The submit names no base and the path has no checkout: copy the file first.
     NO_BASE = "no_base"
-    # A submit told the caller to write new bytes to the copy, and no confirm
-    # came. Nobody knows what the copy holds: copy the file again.
+    # A submit or a copy (also of a different file) made the path pending, and
+    # no confirm or record came. Nobody knows what the copy holds: copy the file again.
     COPY_NOT_CONFIRMED = "copy_not_confirmed"
     # The checkout at the path is not the one that the caller read before it
     # read the copy (`SubmitRequest.checkout_generation`), or the base that the
@@ -57,6 +58,7 @@ class SubmitTarget(BaseModel):
     mime_type: str
     newest_version: int
     newest_stored_file_id: str
+    title: str | None
 
 
 class SubmitBase(BaseModel):
@@ -152,9 +154,10 @@ class CopyUpdate(BaseModel):
     a new copy is the one way out of the pending state. A new copy replaces
     the file in the sandbox, so the agent makes its unsaved edits again.
 
-    The order for a new copy: write the bytes to the sandbox copy first,
-    then call `record_checkout`; if the write fails, do not record. The
-    generation rule for each submit of a copy: read the generation of the
+    The order for a new copy: call `mark_copy_in_flight`, write the bytes to
+    the sandbox copy, then call `record_marked_copy` with the generation of
+    the mark; if the write fails, do not record, and the path stays pending.
+    The generation rule for each submit of a copy: read the generation of the
     checkout first, then the bytes of the copy. Bytes that a write-back
     or a new copy replaced after that read are then refused (`COPY_CHANGED`).
     """
@@ -233,7 +236,7 @@ class Merged(_Continued):
 
 
 class Unchanged(_Continued):
-    """The result is the newest version, so no version was written.
+    """The result is the newest version and its title, so no version was written.
     `content` is the newest version when the writer submitted other bytes."""
 
     status: Literal["unchanged"] = "unchanged"

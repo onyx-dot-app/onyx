@@ -35,6 +35,12 @@ _DOCUMENT = (
         ),
         ("\n\npara\n", ["\n\n", "para\n"], [None, None]),
         ("\n\n\n", ["\n\n\n"], [None]),
+        # A closing run of `#` has a space before it.
+        (
+            "# C#\na\n# Setup ##\nb\n# #\nc\n",
+            ["# C#\n", "a\n", "# Setup ##\n", "b\n", "# #\n", "c\n"],
+            [None, "C#", "C#", "Setup", "Setup", "Setup"],
+        ),
         # Not headings: no space, seven `#`, an underline.
         (
             "#hashtag\n####### seven\n\nTitle\n=====\n\npara\n",
@@ -117,6 +123,26 @@ def test_edits_of_different_lines_of_one_block_merge() -> None:
     assert result.content == newest.replace(b"third", b"3rd").replace(
         b"start command", b"run command"
     )
+
+
+def test_a_line_that_would_end_the_new_fence_of_the_other_side_is_a_conflict() -> None:
+    result = MarkdownFormat().merge(
+        b"```\na\nb\nc\n```\n",
+        b"~~~\na\nb\nc\n~~~\n",
+        b"```\na\nb\n~~~\nc\n```\n",
+    )
+    assert isinstance(result, FormatConflicted)
+    assert result.rebased == b"~~~\na\nb\nc\n~~~\n"
+
+
+def test_edits_of_the_fence_and_of_a_line_in_it_merge() -> None:
+    result = MarkdownFormat().merge(
+        b"```\na\nb\nc\n```\n",
+        b"~~~\na\nb\nc\n~~~\n",
+        b"```\na\nb2\nc\n```\n",
+    )
+    assert isinstance(result, FormatMerged)
+    assert result.content == b"~~~\na\nb2\nc\n~~~\n"
 
 
 def test_conflict_is_the_lines_and_names_the_heading() -> None:

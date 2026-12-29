@@ -567,6 +567,15 @@ def test_apply_edits_rejects_the_call_when_one_edit_fails(
     assert rejected.value.edit_index == 1
 
 
+def test_a_quote_can_have_a_byte_order_mark_that_the_file_has() -> None:
+    content = "a\ufeffb\n".encode()
+    edited = TextFormat().apply_edits(content, [QuoteEdit(old="a\ufeffb", new="ab")])
+    assert edited == b"ab\n"
+    with pytest.raises(EditRejected) as rejected:
+        TextFormat().apply_edits(content, [QuoteEdit(old="b", new="\ufeffc")])
+    assert rejected.value.code == EditRejection.INVALID
+
+
 def test_apply_edits_counts_each_place_of_an_overlap_and_limits_the_list() -> None:
     with pytest.raises(EditRejected) as overlap:
         TextFormat().apply_edits(b"aaa\n", [QuoteEdit(old="aa", new="b")])

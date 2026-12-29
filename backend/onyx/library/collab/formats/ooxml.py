@@ -4,8 +4,9 @@
 part. No other member is read, so no document XML is parsed. Not valid
 (`InvalidContent`): not a zip, a zip over the limits of `zip_limits` (a zip bomb),
 a file list over `MAX_DIRECTORY_BYTES`, a file with a password or of an old binary
-format, a content types part that has a DTD or that declares a part two times, and
-no main part of a type that the format accepts.
+format, a zip with an encrypted member, a content types part that has a DTD, that is
+not a `Types` list or that declares a part two times, and no main part of a type that
+the format accepts.
 
 `changes` gives one change for the whole file when the bytes differ. A list of the
 cells, paragraphs and slides that changed needs a process with CPU and memory
@@ -36,6 +37,10 @@ MAX_CONTENT_TYPES_BYTES = 1024 * 1024
 CHANGED_LABEL = "The file changed"
 
 _CONTENT_TYPES_PART = "[Content_Types].xml"
+_CONTENT_TYPES_NAMESPACE = (
+    "http://schemas.openxmlformats.org/package/2006/content-types"
+)
+_ENCRYPTED_MEMBER = 0x1
 # A file with a password, and a file of the old binary formats, is an OLE file.
 _OLE_MAGIC = bytes.fromhex("D0CF11E0A1B11AE1")
 _SPREADSHEET = "application/vnd.openxmlformats-officedocument.spreadsheetml."
@@ -57,9 +62,16 @@ def check_package(content: bytes, main_types: frozenset[str]) -> None:
         )
     by_extension: dict[str, str] = {}
     by_part: dict[str, str] = {}
+    depth = 0
 
     def on_start(name: str, attributes: dict[str, str]) -> None:
-        tag = name.rpartition(" ")[2]
+        nonlocal depth
+        depth += 1
+        namespace, _, tag = name.rpartition(" ")
+        if depth == 1 and (namespace, tag) != (_CONTENT_TYPES_NAMESPACE, "Types"):
+            raise InvalidContent("The file is not an Office file.")
+        if depth != 2 or namespace != _CONTENT_TYPES_NAMESPACE:
+            return
         if tag == "Default":
             declared, key = by_extension, attributes.get("Extension", "").lower()
         elif tag == "Override":
@@ -71,9 +83,15 @@ def check_package(content: bytes, main_types: frozenset[str]) -> None:
             raise InvalidContent("The file declares the type of a part two times.")
         declared[key] = attributes.get("ContentType", "")
 
+    def on_end(_name: str) -> None:
+        nonlocal depth
+        depth -= 1
+
     try:
         archive = open_zip_within_directory_limit(content, MAX_DIRECTORY_BYTES)
         assert_zip_within_limits(archive)
+        if any(info.flag_bits & _ENCRYPTED_MEMBER for info in archive.infolist()):
+            raise InvalidContent("The file has a password.")
         content_types = read_zip_member(
             archive,
             archive.getinfo(_CONTENT_TYPES_PART),
@@ -82,6 +100,7 @@ def check_package(content: bytes, main_types: frozenset[str]) -> None:
         parser = expat.ParserCreate(namespace_separator=" ")
         parser.StartDoctypeDeclHandler = _refuse_doctype
         parser.StartElementHandler = on_start
+        parser.EndElementHandler = on_end
         parser.Parse(content_types, True)
     except InvalidContent:
         raise

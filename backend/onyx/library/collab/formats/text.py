@@ -28,6 +28,7 @@ from onyx.library.collab.formats.base import (
     cap_conflicts,
 )
 from onyx.library.collab.formats.text_encoding import (
+    BYTE_ORDER_MARK,
     CRLF,
     LF,
     TextFile,
@@ -223,7 +224,7 @@ class TextFormat(FileFormat):
         ):
             # Each unit is one line, so a merge by lines gives the same conflict.
             return [_variants(base_lines, newest_lines, yours_lines)]
-        return [
+        outcomes = [
             _variants(region.base, region.newest, region.yours)
             if _is_conflict(region)
             else "".join(region.tokens)
@@ -235,6 +236,17 @@ class TextFormat(FileFormat):
                 is_sure=is_sure_line,
             )
         ]
+        merged = [text for text in outcomes if isinstance(text, str)]
+        if len(merged) == len(outcomes) and not _is_unit_count_of_changes(
+            len(base_units),
+            len(newest_units),
+            len(yours_units),
+            len(self.splitter.split("".join(merged))),
+        ):
+            # A line of one side ends or starts a unit of the other side, such as
+            # a new fence of one side that closes the code block of the other.
+            return [_variants(base_lines, newest_lines, yours_lines)]
+        return outcomes
 
     @override
     def apply_edits(self, content: bytes, edits: Sequence[SmallEdit]) -> bytes:
@@ -379,6 +391,13 @@ def _check_line_counts(
             raise UnsupportedContent(LINE_COUNT_REASON)
 
 
+def _is_unit_count_of_changes(base: int, newest: int, yours: int, merged: int) -> bool:
+    """`merged` is a count that the changes of the two sides can give: each side's
+    alone (both made the same change), both together, or a count between them."""
+    counts = (newest, yours, newest + yours - base)
+    return min(counts) <= merged <= max(counts)
+
+
 def _is_conflict(region: Region[str]) -> TypeIs[Conflict[str]]:
     """`isinstance` alone does not keep the token type for the type checker."""
     return isinstance(region, Conflict)
@@ -475,7 +494,10 @@ def _edit_problem(old: str, new: str) -> str | None:
     """Why a small edit is malformed, if it is."""
     if not old:
         return "The quote is empty. Give the text to replace."
-    if not is_valid_new_text(old) or not is_valid_new_text(new):
+    # The file can have an embedded U+FEFF, so a quote can too.
+    if not is_valid_new_text(old.replace(BYTE_ORDER_MARK, "")) or not is_valid_new_text(
+        new
+    ):
         return (
             "The quote or the new text has a character that a text file cannot "
             "have here: NUL, a byte order mark, or a CR with no LF after it."

@@ -175,6 +175,14 @@ def test_an_edit_that_would_make_the_file_too_large_fails() -> None:
     )
 
 
+@pytest.mark.parametrize("original", [None, " \n"])
+def test_a_new_file_that_is_too_large_fails(original: str | None) -> None:
+    with pytest.raises(TextEditError) as error:
+        text_edit.edit_text(original, "", "é" * 6, False, max_bytes=11)
+    assert error.value.code == TextEditErrorCode.TOO_LARGE
+    assert text_edit.edit_text(original, "", "é" * 6, False, max_bytes=12) == "é" * 6
+
+
 @pytest.mark.parametrize(
     ("original", "old", "new"),
     [
