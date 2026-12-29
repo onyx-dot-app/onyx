@@ -670,14 +670,14 @@ def _process_user_file(user_file_id: str, tenant_id: str) -> None:
                 )
                 return
 
-            if not consume_user_file_processing_attempt(db_session, uf):
+            pickup = consume_user_file_processing_attempt(db_session, uf)
+            if pickup is None:
                 task_logger.error(
-                    f"process_user_file_impl - Marked FAILED id={user_file_id} "
-                    f"after {uf.processing_attempts - 1} pickups"
+                    f"process_user_file_impl - No pickup left id={user_file_id} "
+                    f"status={uf.status} pickups={uf.processing_attempts}"
                 )
                 return
 
-            pickup = uf.processing_attempts
             file_id = uf.file_id
             file_name = uf.name
             skip_search_index = uf.incognito

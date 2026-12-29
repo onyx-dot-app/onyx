@@ -97,7 +97,14 @@ def test_lease_of_a_successor_is_left_alone(cache: CacheBackend, key: str) -> No
 def test_a_slow_renewal_does_not_take_a_released_lease(
     cache: CacheBackend, key: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(LeaseHeartbeat, "stop", lambda self: self._stop.set())
+    threads: list[threading.Thread] = []
+
+    def stop_without_waiting(heartbeat: LeaseHeartbeat) -> None:
+        heartbeat._stop.set()
+        if heartbeat._thread is not None:
+            threads.append(heartbeat._thread)
+
+    monkeypatch.setattr(LeaseHeartbeat, "stop", stop_without_waiting)
     renewing = threading.Event()
     renew = cache.renew_if_value
 
@@ -110,6 +117,10 @@ def test_a_slow_renewal_does_not_take_a_released_lease(
 
     with patch.object(cache, "renew_if_value", slow), cache_lease(cache, key):
         assert renewing.wait(timeout=10)
+    # The renewal must be over before the check: it is what could take the key.
+    [thread] = threads
+    thread.join(timeout=10)
+    assert not thread.is_alive()
     assert not cache.exists(key)
 
 

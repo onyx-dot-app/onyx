@@ -2,7 +2,18 @@ from collections.abc import Sequence
 from typing import NamedTuple
 from uuid import UUID
 
-from sqlalchemy import and_, column, exists, func, or_, select, true, update, values
+from sqlalchemy import (
+    and_,
+    case,
+    column,
+    exists,
+    func,
+    or_,
+    select,
+    true,
+    update,
+    values,
+)
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.engine import Row
 from sqlalchemy.orm import Session, joinedload, selectinload
@@ -464,37 +475,61 @@ def any_user_file_reconcile_pending_for_users(
 
 def consume_user_file_processing_attempt(
     db_session: Session, user_file: UserFile
-) -> bool:
-    """Count one pickup and commit it before the slow work. Past the cap the
-    file is marked FAILED and False comes back."""
-    user_file.processing_attempts += 1
-    exhausted = user_file.processing_attempts > USER_FILE_PROCESSING_MAX_ATTEMPTS
-    if exhausted:
-        # A delete may have landed since the caller's status check. The row
-        # must stay DELETING or the delete sweep never finds it again.
-        db_session.execute(
-            update(UserFile)
-            .where(
-                UserFile.id == user_file.id,
-                UserFile.status != UserFileStatus.DELETING,
-            )
-            .values(status=UserFileStatus.FAILED)
+) -> int | None:
+    """Count one pickup and commit it before the slow work. Returns the number of
+    the pickup, or None when the file is not to be processed any more. Past the cap
+    the file is marked FAILED and None comes back.
+
+    The database counts, on the committed row: a worker that was frozen since it
+    read the file must not get the number of a worker that took over."""
+    counted = db_session.execute(
+        update(UserFile)
+        .where(
+            UserFile.id == user_file.id,
+            UserFile.status.in_([UserFileStatus.PROCESSING, UserFileStatus.INDEXING]),
         )
+        .values(
+            processing_attempts=UserFile.processing_attempts + 1,
+            status=case(
+                (
+                    UserFile.processing_attempts + 1
+                    > USER_FILE_PROCESSING_MAX_ATTEMPTS,
+                    UserFileStatus.FAILED,
+                ),
+                else_=UserFile.status,
+            ),
+        )
+        .returning(UserFile.processing_attempts, UserFile.status)
+        .execution_options(synchronize_session=False)
+    ).one_or_none()
     db_session.commit()
-    return not exhausted
+    if counted is None or counted.status == UserFileStatus.FAILED:
+        return None
+    return counted.processing_attempts
 
 
 def mark_user_file_failed(
     db_session: Session, user_file_id: UUID, pickup: int | None
 ) -> None:
     """Mark the file FAILED, unless it is being deleted or a pickup after
-    `pickup` (its `processing_attempts`) started. The later pickup then decides."""
-    stmt = update(UserFile).where(
-        UserFile.id == user_file_id, UserFile.status != UserFileStatus.DELETING
+    `pickup` (its `processing_attempts`) started. The later pickup then decides.
+
+    `pickup` is None when the error came before the count. The next pickup takes the
+    file then, and another worker can have it already. Only a file that the caller
+    claimed as INDEXING is marked, because no pickup finds it again."""
+    db_session.execute(
+        update(UserFile)
+        .where(
+            UserFile.id == user_file_id,
+            UserFile.status != UserFileStatus.DELETING,
+            (
+                UserFile.status == UserFileStatus.INDEXING
+                if pickup is None
+                else UserFile.processing_attempts == pickup
+            ),
+        )
+        .values(status=UserFileStatus.FAILED)
     )
-    if pickup is not None:
-        stmt = stmt.where(UserFile.processing_attempts == pickup)
-    db_session.execute(stmt.values(status=UserFileStatus.FAILED))
     db_session.commit()
 
 
