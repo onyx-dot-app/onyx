@@ -1,15 +1,16 @@
 from collections.abc import Collection, Mapping, Sequence
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel
 from sqlalchemy import (
     ColumnElement,
-    and_,
+    any_,
     delete,
     func,
+    literal_column,
     or_,
     select,
-    tuple_,
     union,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -236,15 +237,42 @@ def upsert_external_groups(
 
 def _unconfirmed(
     model: type[User__ExternalUserGroupId] | type[PublicExternalUserGroup],
-    cc_pair_id: int,
     attempt_id: int,
-) -> ColumnElement[bool]:
-    return and_(
-        model.cc_pair_id == cc_pair_id,
-        or_(
-            model.last_seen_attempt_id.is_(None),
-            model.last_seen_attempt_id < attempt_id,
-        ),
+) -> tuple[ColumnElement[bool], ColumnElement[bool]]:
+    """The two kinds of rows that attempt_id did not confirm. Use one per
+    statement: each is a range of the (cc_pair_id, last_seen_attempt_id) index,
+    but Postgres can read every row of the cc-pair for an OR of them."""
+    return (
+        model.last_seen_attempt_id.is_(None),
+        model.last_seen_attempt_id < attempt_id,
+    )
+
+
+def _delete_user_group_batch__no_commit(
+    db_session: Session,
+    cc_pair_id: int,
+    condition: ColumnElement[bool],
+) -> int:
+    """Deletes up to _DELETE_BATCH_SIZE of the cc-pair's rows that match the
+    condition, and returns how many. ARRAY(...) makes Postgres find the batch
+    one time. With IN (...), a plan from statistics older than the sync's own
+    writes can find it again for each row of the cc-pair."""
+    ctid: ColumnElement[Any] = literal_column("ctid")
+    batch = (
+        select(ctid)
+        .select_from(User__ExternalUserGroupId)
+        .where(User__ExternalUserGroupId.cc_pair_id == cc_pair_id, condition)
+        .limit(_DELETE_BATCH_SIZE)
+        .correlate(None)
+        .scalar_subquery()
+    )
+    return len(
+        db_session.scalars(
+            delete(User__ExternalUserGroupId)
+            .where(ctid == any_(func.array(batch)))
+            .returning(User__ExternalUserGroupId.user_id)
+            .execution_options(synchronize_session=False)
+        ).all()
     )
 
 
@@ -257,36 +285,23 @@ def remove_unconfirmed_external_groups(
     after the attempt read every group: a row it did not confirm is then a
     membership the source no longer has. Commits after each batch, and deletes
     only while the attempt is IN_PROGRESS."""
-    while True:
-        lock_external_group_sync_attempt_if_owned(attempt_id, db_session)
-        batch = (
-            select(
-                User__ExternalUserGroupId.user_id,
-                User__ExternalUserGroupId.external_user_group_id,
+    for condition in _unconfirmed(User__ExternalUserGroupId, attempt_id):
+        deleted = _DELETE_BATCH_SIZE
+        while deleted == _DELETE_BATCH_SIZE:
+            lock_external_group_sync_attempt_if_owned(attempt_id, db_session)
+            deleted = _delete_user_group_batch__no_commit(
+                db_session, cc_pair_id, condition
             )
-            .where(_unconfirmed(User__ExternalUserGroupId, cc_pair_id, attempt_id))
-            .limit(_DELETE_BATCH_SIZE)
-        )
-        deleted_user_ids = db_session.scalars(
-            delete(User__ExternalUserGroupId)
-            .where(
-                User__ExternalUserGroupId.cc_pair_id == cc_pair_id,
-                tuple_(
-                    User__ExternalUserGroupId.user_id,
-                    User__ExternalUserGroupId.external_user_group_id,
-                ).in_(batch),
-            )
-            .returning(User__ExternalUserGroupId.user_id)
-        ).all()
-        db_session.commit()
-        if len(deleted_user_ids) < _DELETE_BATCH_SIZE:
-            break
+            db_session.commit()
 
     # One row per public group, so one statement is small enough.
     lock_external_group_sync_attempt_if_owned(attempt_id, db_session)
     no_longer_public_group_ids = db_session.scalars(
         delete(PublicExternalUserGroup)
-        .where(_unconfirmed(PublicExternalUserGroup, cc_pair_id, attempt_id))
+        .where(
+            PublicExternalUserGroup.cc_pair_id == cc_pair_id,
+            or_(*_unconfirmed(PublicExternalUserGroup, attempt_id)),
+        )
         .returning(PublicExternalUserGroup.external_user_group_id)
     ).all()
     _mark_group_documents_for_sync__no_commit(
