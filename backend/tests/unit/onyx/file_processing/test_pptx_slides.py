@@ -227,6 +227,20 @@ def test_a_table_is_bounded() -> None:
     assert len(table.rows) == len(table.row_heights) == pptx_slides.MAX_TABLE_ROWS
 
 
+def test_the_shapes_of_all_slides_together_are_bounded(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def table(slide: Slide) -> None:
+        slide.shapes.add_table(20, 10, 0, 0, Inches(4), Inches(2))
+
+    whole = _parse(table, table, table, table)
+    one = len(whole.slides[0].elements[0].model_dump_json())
+    monkeypatch.setattr(pptx_slides, "MAX_DECK_JSON_CHARS", one + 1)
+    deck = _parse(table, table, table, table)
+    # The slides stay, so their numbers do.
+    assert [len(slide.elements) for slide in deck.slides] == [1, 1, 0, 0]
+
+
 def test_shapes_of_a_turned_group_turn_around_its_center() -> None:
     def build(slide: Slide) -> None:
         group = slide.shapes.add_group_shape()

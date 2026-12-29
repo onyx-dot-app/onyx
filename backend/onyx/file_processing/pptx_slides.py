@@ -38,6 +38,9 @@ MAX_CHART_POINTS = 500
 MAX_CHART_SERIES = 100
 MAX_TABLE_ROWS = 200
 MAX_TABLE_COLUMNS = 100
+# Cap on the JSON of all elements of a deck: each slide draws the shapes of its
+# layout again, so the caps of one slide do not bound a deck.
+MAX_DECK_JSON_CHARS = 10_000_000
 
 DEFAULT_FONT_PT = 18.0
 EMU_PER_PT = 12700
@@ -845,10 +848,22 @@ def _chart(chart: Chart, theme: _Theme, box: _Box) -> ChartElement:
     )
 
 
+class _DeckBudget:
+    """The JSON characters that the elements of a deck can still take."""
+
+    def __init__(self) -> None:
+        self.left = MAX_DECK_JSON_CHARS
+
+
 class _Walker:
     def __init__(
-        self, theme: _Theme, layout: SlideLayout | None, master: SlideMaster
+        self,
+        theme: _Theme,
+        layout: SlideLayout | None,
+        master: SlideMaster,
+        budget: _DeckBudget,
     ) -> None:
+        self.budget = budget
         self.theme = theme
         self.master = master
         self.placeholders = [
@@ -859,7 +874,11 @@ class _Walker:
         self.elements: list[SlideElement] = []
 
     def full(self) -> bool:
-        return len(self.elements) >= MAX_SHAPES_PER_SLIDE
+        return len(self.elements) >= MAX_SHAPES_PER_SLIDE or self.budget.left <= 0
+
+    def _add(self, element: SlideElement) -> None:
+        self.budget.left -= len(element.model_dump_json())
+        self.elements.append(element)
 
     def walk(self, shapes: Any, transform: _Transform, skip_placeholders: bool) -> None:
         for shape in shapes:
@@ -901,7 +920,7 @@ class _Walker:
         if tag == "cxnSp":
             color, width = _shape_line(sp_pr, el, self.theme)
             xfrm = sp_pr.find("a:xfrm", _NS) if sp_pr is not None else None
-            self.elements.append(
+            self._add(
                 LineElement(
                     x=x,
                     y=y,
@@ -918,17 +937,15 @@ class _Walker:
         if tag == "pic":
             media = _picture_media(shape)
             if media:
-                self.elements.append(
+                self._add(
                     PictureElement(x=x, y=y, w=w, h=h, rotation=rotation, media=media)
                 )
             return
         if isinstance(shape, GraphicFrame):
             if shape.has_chart:
-                self.elements.append(
-                    _chart(shape.chart, self.theme, _Box(x=x, y=y, w=w, h=h))
-                )
+                self._add(_chart(shape.chart, self.theme, _Box(x=x, y=y, w=w, h=h)))
             elif shape.has_table:
-                self.elements.append(self._table(shape, x, y, w, h, transform))
+                self._add(self._table(shape, x, y, w, h, transform))
             return
         if tag != "sp":
             return
@@ -948,7 +965,7 @@ class _Walker:
         geometry = _GEOMETRY.get(prst_name, "other")
         if geometry == "other" and fill is None and line is None:
             geometry = "rect"
-        self.elements.append(
+        self._add(
             ShapeElement(
                 x=x,
                 y=y,
@@ -1063,6 +1080,7 @@ def _parse_deck(file: IO[Any]) -> PptxDeck:
     themes: dict[int, _Theme] = {}
     slides: list[DeckSlide] = []
     accents: list[str] = []
+    budget = _DeckBudget()
     for number, slide in enumerate(presentation.slides, start=1):
         if len(slides) >= MAX_SLIDES:
             break
@@ -1075,7 +1093,7 @@ def _parse_deck(file: IO[Any]) -> PptxDeck:
             theme = themes[id(master)] = _Theme(master)
         if not accents:
             accents = theme.accents()
-        walker = _Walker(theme, layout, master)
+        walker = _Walker(theme, layout, master, budget)
         if _shows_master_shapes(slide):
             if _shows_master_shapes(layout):
                 walker.walk(master.shapes, _Transform(), skip_placeholders=True)
