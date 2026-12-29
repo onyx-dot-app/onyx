@@ -190,6 +190,7 @@ def _wait_for_celery_workers(expected: int, timeout: float = 90.0) -> None:
 
 @pytest.fixture(scope="session", autouse=True)
 def _start_celery_workers(
+    request: pytest.FixtureRequest,
     _run_migrations: None,  # noqa: ARG001
     initialize_db: None,  # noqa: ARG001
 ) -> Generator[int, None, None]:
@@ -217,14 +218,24 @@ def _start_celery_workers(
     # the worker's sys.path, so without a persistent entry they die with
     # ModuleNotFoundError. PYTHONPATH pins it for the whole worker tree,
     # mirroring the backend Dockerfile's `ENV PYTHONPATH=/app`.
-    _inherited_pythonpath = os.environ.get("PYTHONPATH")
+    extra_env: dict[str, str] = {}
+    for env in request.config.hook.pytest_celery_worker_extra_env(
+        session=request.session
+    ):
+        extra_env.update(env)
+    path_entries = [
+        entry
+        for entry in (
+            extra_env.pop("PYTHONPATH", None),
+            BACKEND_DIR,
+            os.environ.get("PYTHONPATH"),
+        )
+        if entry
+    ]
     worker_env = {
         **os.environ,
-        "PYTHONPATH": (
-            f"{BACKEND_DIR}{os.pathsep}{_inherited_pythonpath}"
-            if _inherited_pythonpath
-            else BACKEND_DIR
-        ),
+        **extra_env,
+        "PYTHONPATH": os.pathsep.join(path_entries),
     }
 
     processes: list[tuple[str, subprocess.Popen[bytes]]] = []
@@ -719,6 +730,12 @@ def _imports_mock(source: str) -> bool:
             ):
                 return True
     return False
+
+
+def pytest_addhooks(pluginmanager: pytest.PytestPluginManager) -> None:
+    from tests.integration import worker_env_hooks
+
+    pluginmanager.add_hookspecs(worker_env_hooks)
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
