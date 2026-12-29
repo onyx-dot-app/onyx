@@ -469,6 +469,13 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         HarnessSandbox.install_skill then sends them as one tar
                                         to the daemon's InstallSkill and waits (guest-daemon
                                         README "Skills").
+  HostPageTool                          the host_page tool (page_tools.py; code mode
+                                        DEFERRED as pages.host; in a turn that began with
+                                        hosted pages on): hosts an HTML file that the turn's
+                                        chat published as a page, with the owner, HTML and
+                                        size checks of the user's own action
+                                        ([[file-store-and-user-files]] "Hosted pages"). It
+                                        does not start the VM.
   ExecCommandTool / WriteStdinTool      HarnessSandbox.exec_command / write_stdin (the
                                         browser is not a command: the browser_* tools call
                                         the VM's browser service, see browser_tools.py; each

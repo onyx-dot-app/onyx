@@ -6183,6 +6183,22 @@ class ChatArtifactVersion(Base):
     )
 
 
+class HostedPage(Base):
+    """A ChatArtifact that its owner hosts as a page
+    (GET /chat/pages/{artifact_id})."""
+
+    __tablename__ = "hosted_page"
+
+    artifact_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("chat_artifact.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 class Skill(Base):
     """Rows that earlier releases read, built-in and custom. No code reads or
     writes them: a built-in comes from ``onyx.skills.built_in`` and a custom

@@ -146,6 +146,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     VmChatFile,
     artifact_url,
 )
+from onyx.tools.tool_implementations.sandbox.page_tools import HostPageTool
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     ArtifactTool,
     LibraryCreateLibraryFileTool,
@@ -1554,6 +1555,27 @@ def test_only_the_chats_owner_gets_the_sandbox_tools(
         db_session.rollback()
         db_session.execute(delete(ChatSession).where(ChatSession.id == ownerless))
         db_session.commit()
+
+
+@pytest.mark.usefixtures("sandbox", "node")
+@pytest.mark.parametrize("hosted_pages", [True, False])
+def test_a_chat_gets_the_page_hosting_tool_only_while_hosted_pages_are_on(
+    db_session: Session,
+    user: User,
+    monkeypatch: pytest.MonkeyPatch,
+    hosted_pages: bool,
+) -> None:
+    monkeypatch.setattr(
+        "onyx.chat.process_message.load_hosted_pages_enabled", lambda: hosted_pages
+    )
+    llm = ChatLLM([Delta(content="Done.")])
+    SandboxChat(
+        user=user,
+        chat_session_id=_chat(db_session, user, "Mine"),
+        monkeypatch=monkeypatch,
+    ).send(llm)
+    offered = {tool["function"]["name"] for tool in llm.requests[0]["tools"]}
+    assert (HostPageTool.NAME in offered) is hosted_pages
 
 
 # Both tool families, the library tools and the artifact tool of Claude

@@ -9,13 +9,16 @@ import threading
 from datetime import datetime, timedelta, timezone
 from itertools import count, product
 from unittest.mock import MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
+from fastapi import Response
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
+from onyx.agents.tools import ToolInvocation
 from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
+from onyx.db import hosted_page
 from onyx.db.access import user_can_read_chat_session
 from onyx.db.chat import (
     get_or_create_root_message,
@@ -42,16 +45,24 @@ from onyx.file_store.file_store import (
 )
 from onyx.file_store.utils import save_chat_output_file
 from onyx.llm.cancellation import CancellationSignal
+from onyx.llm.model_capabilities import ToolFamily
+from onyx.llm.models import ToolResult
 from onyx.server.features.sandbox.harness_base import chat_file_name
 from onyx.server.features.sandbox.models import (
     HarnessSandboxRef,
     session_workspace,
 )
 from onyx.server.query_and_chat import chat_backend
-from onyx.server.query_and_chat.chat_backend import get_chat_artifact
-from onyx.server.query_and_chat.models import ChatArtifactFile
-from onyx.tools.models import ToolCallException
-from onyx.tools.tool_implementations.sandbox import artifact_operations
+from onyx.server.query_and_chat.chat_backend import (
+    get_chat_artifact,
+    get_hosted_page,
+    get_hosted_page_state,
+    host_chat_artifact_as_page,
+    stop_hosting_chat_artifact,
+)
+from onyx.server.query_and_chat.models import ChatArtifactFile, HostedPageView
+from onyx.tools.models import CustomToolCallSummary, ToolCallException, ToolContext
+from onyx.tools.tool_implementations.sandbox import artifact_operations, page_tools
 from onyx.tools.tool_implementations.sandbox.artifact_operations import replace_file
 from onyx.tools.tool_implementations.sandbox.models import (
     ARTIFACTS_CHAT_TITLE_MAX_CHARS,
@@ -72,6 +83,8 @@ from onyx.tools.tool_implementations.sandbox.models import (
     UpdateOperation,
     artifact_url,
 )
+from onyx.tools.tool_implementations.sandbox.page_tools import HostPageTool
+from onyx.tools.tool_implementations.sandbox.shapes import SHELL_SHAPES
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 from tests.external_dependency_unit.conftest import MakeTestUser
 
@@ -750,6 +763,133 @@ def test_the_artifact_route_says_how_each_user_may_open_a_version(
     db_session.commit()
     assert opened(owner) is None
     assert opened(other, 1) is None
+
+
+def test_only_the_owner_hosts_an_html_artifact_as_a_page(
+    db_session: Session,
+    owner: User,
+    other: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    chat = _chat(db_session, owner, "Mine")
+    page_id = _publish(db_session, chat, "/w/report.html", "Report").artifact_id
+    note_id = _publish(db_session, chat, "/w/note.md").artifact_id
+    assert page_id is not None and note_id is not None
+
+    def host(artifact_id: UUID, user: User) -> OnyxErrorCode | None:
+        try:
+            host_chat_artifact_as_page(artifact_id, user=user, db_session=db_session)
+        except OnyxError as error:
+            return error.error_code
+        return None
+
+    def page(user: User) -> HostedPageView | OnyxErrorCode:
+        try:
+            return get_hosted_page(page_id, Response(), user=user)
+        except OnyxError as error:
+            return error.error_code
+
+    def is_hosted(user: User) -> bool | OnyxErrorCode:
+        try:
+            state = get_hosted_page_state(page_id, user=user, db_session=db_session)
+        except OnyxError as error:
+            return error.error_code
+        return state.hosted
+
+    monkeypatch.setattr(chat_backend, "load_hosted_pages_enabled", lambda: False)
+    assert host(page_id, owner) is OnyxErrorCode.FEATURE_DISABLED
+    assert is_hosted(owner) is OnyxErrorCode.FEATURE_DISABLED
+    monkeypatch.setattr(chat_backend, "load_hosted_pages_enabled", lambda: True)
+
+    assert page(owner) is OnyxErrorCode.NOT_FOUND
+    assert is_hosted(owner) is False
+    assert host(note_id, owner) is OnyxErrorCode.INVALID_INPUT
+    assert host(page_id, other) is OnyxErrorCode.NOT_FOUND
+    assert host(page_id, owner) is None
+    assert host(page_id, owner) is None
+    assert is_hosted(owner) is True
+    assert is_hosted(other) is OnyxErrorCode.NOT_FOUND
+
+    response = Response()
+    hosted = get_hosted_page(page_id, response, user=owner)
+    # `_publish` saves the file's name as its content.
+    assert (hosted.name, hosted.title, hosted.version, hosted.html) == (
+        "report.html",
+        "Report",
+        1,
+        "report.html",
+    )
+    assert hosted.chat_id == chat.id
+    assert response.headers["Cache-Control"] == "private, no-store"
+    assert page(other) is OnyxErrorCode.NOT_FOUND
+
+    _publish(db_session, chat, "/w/report.html", "Second")
+    newest = page(owner)
+    assert isinstance(newest, HostedPageView) and newest.version == 2
+
+    # A version that grew past the limit after the page was hosted.
+    monkeypatch.setattr(hosted_page, "HOSTED_PAGE_MAX_BYTES", 1)
+    assert page(owner) is OnyxErrorCode.INVALID_INPUT
+
+    stop_hosting_chat_artifact(page_id, user=owner, db_session=db_session)
+    assert page(owner) is OnyxErrorCode.NOT_FOUND
+    assert is_hosted(owner) is False
+
+
+def test_the_agent_hosts_a_page_of_its_turns_chat_only(
+    db_session: Session,
+    owner: User,
+    other: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    chat = _chat(db_session, owner, "Mine")
+    page_id = _publish(db_session, chat, "/w/report.html", "Report").artifact_id
+    assert page_id is not None
+
+    def host(user: User, chat_session: ChatSession) -> ToolResult:
+        turn = MagicMock(spec=SandboxTurn)
+        turn.shell = SHELL_SHAPES[ToolFamily.OPENAI]
+        turn.user_id = user.id
+        turn.chat_session_id = chat_session.id
+        result = HostPageTool(turn).run(
+            ToolInvocation(
+                call_id="host",
+                arguments={"library_file_id": str(page_id)},
+                cancellation=CancellationSignal(),
+                update=lambda _progress: None,
+            ),
+            ToolContext(),
+        )
+        assert isinstance(result, ToolResult)
+        return result
+
+    monkeypatch.setattr(page_tools, "load_hosted_pages_enabled", lambda: False)
+    refused = host(owner, chat)
+    assert (refused.is_error, refused.content) == (True, "Hosted pages are turned off.")
+    monkeypatch.setattr(page_tools, "load_hosted_pages_enabled", lambda: True)
+
+    refused = host(other, chat)
+    assert (refused.is_error, refused.content) == (True, "Page not found")
+    refused = host(owner, _chat(db_session, owner, "Another"))
+    assert (refused.is_error, refused.content) == (
+        True,
+        "Only a file of this chat can be hosted here.",
+    )
+    assert not hosted_page.is_hosted_page(db_session, page_id)
+
+    hosted = host(owner, chat)
+    assert not hosted.is_error
+    assert str(hosted.content).endswith(f"/pages/{page_id}")
+    assert hosted.details == CustomToolCallSummary(
+        tool_name="host_page",
+        response_type="json",
+        tool_result={
+            "library_file_id": str(page_id),
+            "name": "report.html",
+            "title": "Report",
+        },
+    )
+    assert hosted_page.is_hosted_page(db_session, page_id)
 
 
 def test_concurrent_replaces_take_turns_and_a_stale_one_keeps_nothing(

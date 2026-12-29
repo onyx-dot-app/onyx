@@ -695,6 +695,25 @@ class ChatArtifactFile(PublishedFileView):
     access: ChatArtifactAccess
 
 
+class HostedPageState(BaseModel):
+    """Whether the user's own chat artifact is a hosted page
+    (GET /chat/artifacts/{artifact_id}/page)."""
+
+    hosted: bool
+
+
+class HostedPageView(BaseModel):
+    """The newest version of a hosted page (GET /chat/pages/{artifact_id})."""
+
+    artifact_id: UUID
+    # The chat that owns the file, where its owner asks for changes.
+    chat_id: UUID
+    name: str
+    title: str | None
+    version: int
+    html: str
+
+
 # The Onyx extension's socket and the chat's Chrome state (chrome_browser.py).
 
 
