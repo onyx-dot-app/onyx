@@ -18,7 +18,6 @@ from onyx.chat.chat_processing_checker import (
     PREPARATION_LEASE_SECONDS,
     ChatTurnAdmission,
 )
-from onyx.configs.constants import CacheBackendType
 from onyx.db.engine import session_slots, shard_registry, sql_engine
 from onyx.db.engine.session_slots import SessionSlots, get_session_slots
 from onyx.db.engine.shard_registry import ShardRegistry, ShardSpec
@@ -135,11 +134,11 @@ def _build_tools(
         )
 
 
-def test_each_engine_has_half_of_its_own_pool_as_slots(
+def test_each_engine_has_a_third_of_its_own_pool_as_slots(
     engines: dict[str, Engine],
 ) -> None:
-    assert _free_slots(engines["a"]) == (20 + 5) // 2
-    assert _free_slots(engines["b"]) == (4 + 2) // 2
+    assert _free_slots(engines["a"]) == (20 + 5) // 3
+    assert _free_slots(engines["b"]) == (4 + 2) // 3
 
 
 def test_an_engine_has_at_least_one_slot() -> None:
@@ -161,18 +160,6 @@ def test_an_engine_without_a_limit_has_no_slots(
     assert get_session_slots(engine) is None
     with session_slots.session_slot(engine), session_slots.session_slot(engine):
         pass
-
-
-@pytest.mark.parametrize(
-    ("cache", "slots"), [(CacheBackendType.REDIS, 25), (CacheBackendType.POSTGRES, 16)]
-)
-def test_a_postgres_cache_leaves_a_third_connection_for_each_holder(
-    cache: CacheBackendType, slots: int, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(session_slots, "CACHE_BACKEND", cache)
-    engine = MagicMock(spec=Engine)
-    session_slots.add_session_slots(engine, {"pool_size": 40, "max_overflow": 10})
-    assert _free_slots(engine) == slots
 
 
 def test_an_agent_host_renews_its_admission_while_it_waits_for_its_tools() -> None:

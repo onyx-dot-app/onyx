@@ -16,9 +16,6 @@ from typing import Any
 
 from sqlalchemy.engine import Engine
 
-from onyx.configs.app_configs import CACHE_BACKEND
-from onyx.configs.constants import CacheBackendType
-
 _CHECK_INTERVAL_S = 0.25
 
 
@@ -74,11 +71,13 @@ def add_session_slots(engine: Engine, engine_kwargs: dict[str, Any]) -> None:
     pool_size = engine_kwargs.get("pool_size")
     max_overflow = engine_kwargs.get("max_overflow", 0)
     if pool_size and max_overflow != -1:
-        connections = pool_size + max_overflow
-        # With the Postgres cache, the claim of a chat holds a connection for its
-        # lock and opens another one for the key, beside the turn's session.
-        per_holder = 3 if CACHE_BACKEND == CacheBackendType.POSTGRES else 2
-        _slots[engine] = SessionSlots(max(1, connections // per_holder))
+        # A turn can hold three connections: its own session, the session that
+        # loads the LLM, and the read of the license tier in that session. With
+        # the Postgres cache, the claim of a chat takes two beside the session.
+        connections_per_holder = 3
+        _slots[engine] = SessionSlots(
+            max(1, (pool_size + max_overflow) // connections_per_holder)
+        )
 
 
 def get_session_slots(engine: Engine) -> SessionSlots | None:
