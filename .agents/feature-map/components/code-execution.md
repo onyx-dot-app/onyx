@@ -72,7 +72,9 @@
   `library_create_library_file` the model gives files from the VM to the user
   as download cards; with `content` it gives text that it wrote in the same
   call, which the publish writes to the path in the VM first; owners and viewers of a shared chat can download them.
-  A publish and a new `library_write` document go to the top of My files.
+  While `LIBRARY_ENABLED` is on, a publish and a new `library_write` document
+  go to the top of My files; while it is off, a publish stays a chat file and
+  the tools reach only the files of this chat.
   A VM file that an answer only links stays scratch: the link reads it from
   the owner's VM (`GET /chat/sessions/{id}/vm-file`) and nothing stores it. A
   chat file from a publish with the Library off, or from before the Library,

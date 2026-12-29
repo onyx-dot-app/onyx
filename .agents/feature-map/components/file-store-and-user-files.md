@@ -152,7 +152,8 @@ artifact: `db/models.py:ChatArtifact` is one VM path in one root chat
 session, with the chat's owner (`user_id`, set from the chat when the
 artifact is created). An upload to the Library (`db/library_files.py:upload_file`)
 has no chat, no path and no `user_id`: the owner of its drive (`root_id`) is
-its owner. A new artifact goes in that owner's My files root,
+its owner. While `LIBRARY_ENABLED` is on, a new artifact goes in that owner's
+My files root (while it is off, it stays a chat file with no folder),
 with " (2)" on a name clash (a scheduled-task run's chat too),
 and `ChatArtifactVersion` numbers its files from 1 and holds each
 file's title and `version_reason` (a replace's, update's or restore's note).
