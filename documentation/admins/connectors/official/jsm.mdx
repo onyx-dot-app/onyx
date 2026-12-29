@@ -76,7 +76,7 @@ The token has the same access as its Jira account. Jira Data Center personal acc
   <Step title="Provide credentials">
     Go to **Admin Panel → Connectors** and select **Jira Service Management**. Select **New Jira Service Management Account**. For Jira Cloud, enter the connector account's email address and API token. For Jira Data Center, leave the email field empty and enter the personal access token.
 
-    The credentials are saved when you select **Create Connector** in the last step.
+    Running a check with the entered credentials saves them as a private draft; the credentials are saved with the account itself when you select **Create Connector** in the last step. Drafts left without a connector are cleaned up after seven days.
   </Step>
   <Step title="Configure the JSM source">
     Enter the Jira site in **Site URL**. It must start with `https://`: the connector sends the credential with every request, and Jira Cloud and Jira Data Center both need an HTTPS endpoint. For Jira Cloud, the URL is usually `https://your-domain.atlassian.net`. Enable **Scoped API Token** if you created a Jira Cloud token with scopes.
