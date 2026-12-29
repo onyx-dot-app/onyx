@@ -197,7 +197,7 @@ function SelectButton({
           <div
             className={cn(
               "opal-select-content",
-              foldable !== undefined && "interactive-foldable-host"
+              foldable !== undefined && "opal-select-fold-host"
             )}
             // The fold stays in the tree while `foldable` is false, so a
             // change of `foldable` animates.
@@ -206,10 +206,14 @@ function SelectButton({
             {foldable !== undefined ? (
               <>
                 {iconWrapper(Icon, size, false)}
-                <Interactive.Foldable>
-                  {labelEl}
-                  {trailingEl}
-                </Interactive.Foldable>
+                {/* Zero width at rest. The stylesheet opens it while the
+                    surface has the pointer or the focus. */}
+                <div className="opal-select-fold">
+                  <div className="opal-select-fold-inner">
+                    {labelEl}
+                    {trailingEl}
+                  </div>
+                </div>
               </>
             ) : (
               <>

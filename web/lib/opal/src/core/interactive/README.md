@@ -9,7 +9,6 @@ The foundational layer for all clickable surfaces in the design system. Defines 
 | `Interactive.Stateless` | Stateless surfaces (buttons, links, cards). Variant × prominence color matrix.      | [README](./stateless/README.md) |
 | `Interactive.Stateful`  | Stateful surfaces (toggles, sidebar items). Variant × state color matrix.           | [README](./stateful/README.md)  |
 | `Interactive.Container` | Structural box with height, rounding, padding, and optional border. Shared by both. | [README](./container/README.md) |
-| `Interactive.Foldable`  | Zero-width collapsible wrapper with CSS grid animation.                             | [README](./foldable/README.md)  |
 
 ## Foreground colour system
 

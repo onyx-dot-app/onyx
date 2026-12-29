@@ -151,7 +151,7 @@ type SelectCardProps = SelectCardPlainProps | SelectCardExpandableProps;
  * button into the card's accessible name.
  *
  * Children are fully composable — use `ContentAction`, `Content`, buttons,
- * `Interactive.Foldable`, etc. inside.
+ * etc. inside.
  *
  * Two mutually-exclusive modes:
  *

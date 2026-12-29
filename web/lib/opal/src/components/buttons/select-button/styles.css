@@ -5,3 +5,50 @@
 .opal-select-content {
   @apply flex flex-row items-center gap-1;
 }
+
+/* The fold of a `foldable` button: the label and the trailing icon have no
+   width at rest, and open while the surface has the pointer or the focus, or
+   an `interaction` that the caller sets. `data-unfolded` keeps them open. */
+
+.opal-select-fold-host {
+  gap: 0;
+  transition: gap 200ms ease-in-out;
+}
+
+.interactive:hover:not([data-disabled]) .opal-select-fold-host,
+.interactive:is(:focus-visible, :has(:focus-visible)):not([data-disabled])
+  .opal-select-fold-host,
+.interactive[data-interaction="hover"]:not([data-disabled])
+  .opal-select-fold-host,
+.interactive[data-interaction="active"]:not([data-disabled])
+  .opal-select-fold-host,
+.opal-select-fold-host[data-unfolded] {
+  gap: 0.25rem;
+}
+
+.opal-select-fold {
+  display: grid;
+  grid-template-columns: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-columns 200ms ease-in-out,
+    opacity 200ms ease-in-out;
+}
+
+.opal-select-fold-inner {
+  @apply flex items-center gap-1;
+  /* Not a scroll container, so focus or scrollIntoView cannot scroll the
+     content while the width animates. */
+  overflow: clip;
+  min-width: 0;
+}
+
+.interactive:hover:not([data-disabled]) .opal-select-fold,
+.interactive:is(:focus-visible, :has(:focus-visible)):not([data-disabled])
+  .opal-select-fold,
+.interactive[data-interaction="hover"]:not([data-disabled]) .opal-select-fold,
+.interactive[data-interaction="active"]:not([data-disabled]) .opal-select-fold,
+.opal-select-fold-host[data-unfolded] .opal-select-fold {
+  grid-template-columns: 1fr;
+  opacity: 1;
+}

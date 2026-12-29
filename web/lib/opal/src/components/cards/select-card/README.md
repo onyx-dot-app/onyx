@@ -24,7 +24,7 @@ Interactive.Stateful → structural element → content
 The key differences:
 
 - SelectCard renders a `<div>` (not `Interactive.Container`) — cards have their own rounding scale and don't need Container's height/min-width.
-- SelectCard has no `foldable` prop — use `Interactive.Foldable` directly inside children. That is hover-reveal, and unrelated to `expandable` below.
+- SelectCard has no `foldable` prop. For hover-reveal inside a card, use `Hoverable`. That is unrelated to `expandable` below.
 - SelectCard's children are fully composable — use `CardHeaderLayout`, `ContentAction`, `Content`, buttons, etc. inside.
 
 ## Keyboard
@@ -175,28 +175,6 @@ import { CardHeaderLayout } from "@opal/layouts";
       <Button rightIcon={SvgArrowExchange} prominence="tertiary">
         Connect
       </Button>
-    }
-  />
-</SelectCard>
-```
-
-### With foldable hover-reveal
-
-```tsx
-<SelectCard state="filled">
-  <CardHeaderLayout
-    icon={SvgCloud}
-    title="OpenAI"
-    description="Connected"
-    font="main-ui-action"
-    rightChildren={
-      <div className="interactive-foldable-host flex items-center">
-        <Interactive.Foldable>
-          <Button rightIcon={SvgArrowRightCircle} prominence="tertiary">
-            Set as Default
-          </Button>
-        </Interactive.Foldable>
-      </div>
     }
   />
 </SelectCard>
