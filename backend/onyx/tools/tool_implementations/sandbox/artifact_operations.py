@@ -29,6 +29,7 @@ from onyx.db.chat import (
     append_copied_artifact_version,
     delete_chat_artifact,
     delete_unpublished_chat_artifacts,
+    get_chat_artifact_file,
     get_user_artifact_search_candidates,
     get_user_published_file,
     get_user_published_files,
@@ -37,7 +38,14 @@ from onyx.db.chat import (
     save_chat_artifact,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.hosted_page import (
+    HOSTED_PAGE_MAX_BYTES,
+    is_hosted_page,
+    user_can_edit_hosted_page,
+)
+from onyx.db.scheduled_task import get_page_of_run_chat
 from onyx.db.search_settings import get_current_search_settings
+from onyx.db.users import fetch_user_by_id
 from onyx.document_index.factory import get_default_document_index
 from onyx.document_index.interfaces import DocumentIndex
 from onyx.file_store.constants import ARTIFACT_TEXT_MAX_FILE_BYTES
@@ -261,20 +269,28 @@ def _checked_name(new_name: str, current: str) -> str:
     return new_name
 
 
+class _VersionOf(NamedTuple):
+    """An artifact that a publish adds a version to. Its name stays."""
+
+    artifact_id: UUID
+    file_name: str
+
+
 def publish(
     turn: SandboxTurn,
     cancellation: CancellationSignal,
     files: Sequence[PublishFileArgument],
     *,
-    artifact: ListedArtifact | None = None,
+    artifact: _VersionOf | None = None,
     expected_version: int | None = None,
     version_reason: str | None = None,
+    max_bytes: int = PUBLISH_FILES_MAX_BYTES,
 ) -> list[PublishedFile]:
-    """Copy files from the VM to the file store, each as the next version of
-    an artifact (`db/chat.py:save_chat_artifact`): the root chat's artifact
-    at the file's path, or `artifact`, whose name stays, and whose newest
-    version's title stays unless the file gives one, with the
-    `expected_version` check. Everyone who can read the artifact's chat can
+    """Copy files from the VM to the file store, each of at most `max_bytes`,
+    as the next version of an artifact (`db/chat.py:save_chat_artifact`): the
+    root chat's artifact at the file's path, or `artifact`, whose name stays,
+    and whose newest version's title stays unless the file gives one, with
+    the `expected_version` check. Everyone who can read the artifact's chat can
     download them (`access/access.py:user_can_access_chat_file`). The
     response's save attaches them to its message
     (`db/chat_response.py:save_chat_turn`), and a hard chat delete of the
@@ -297,9 +313,7 @@ def publish(
             render_until: float | None = None
             for requested in files:
                 cancellation.check()
-                data = sandbox.read_file(
-                    ref, requested.path, max_bytes=PUBLISH_FILES_MAX_BYTES
-                )
+                data = sandbox.read_file(ref, requested.path, max_bytes=max_bytes)
                 if render_until is None:
                     render_until = time.monotonic() + RENDER_PREVIEW_BUDGET_SECONDS
                 path = posixpath.normpath(
@@ -343,7 +357,7 @@ def publish(
                         else BytesIO(rendered.pdf),
                         target=ArtifactAtPath(chat_session_id=ref.session_id, path=path)
                         if artifact is None
-                        else ArtifactById(artifact_id=artifact.library_file_id),
+                        else ArtifactById(artifact_id=artifact.artifact_id),
                         expected_version=expected_version,
                         version_reason=_short_text(
                             version_reason, VERSION_REASON_MAX_CHARS
@@ -378,11 +392,15 @@ def check_same_type(artifact: ListedArtifact, file: str) -> None:
     (`artifact_extension`), in any case: a new version keeps the name, and
     so the type. `file` is normalized as publish does, so a trailing slash
     or dot names the same file."""
+    _check_same_type(artifact.file_name, file)
+
+
+def _check_same_type(artifact_name: str, file: str) -> None:
     name = posixpath.basename(posixpath.normpath(file))
-    if artifact_extension(name) != artifact_extension(artifact.file_name):
+    if artifact_extension(name) != artifact_extension(artifact_name):
         raise tool_error(
             f"{name} is not a file of the type of "
-            f"{artifact.file_name}; a new version keeps the file's name and "
+            f"{artifact_name}; a new version keeps the file's name and "
             "type, so publish it as a new file instead"
         )
 
@@ -410,9 +428,58 @@ def replace_file(
         turn,
         cancellation,
         [PublishFileArgument(path=arguments.file, title=arguments.title)],
-        artifact=artifact,
+        artifact=_VersionOf(artifact.library_file_id, artifact.file_name),
         expected_version=arguments.expected_current_version,
         version_reason=arguments.version_reason,
+    )
+    return published
+
+
+PAGE_GONE_ERROR = (
+    "The page is gone, or you can no longer edit it; nothing was published"
+)
+
+
+def publish_page(
+    turn: SandboxTurn,
+    cancellation: CancellationSignal,
+    page_id: UUID,
+    *,
+    file: str,
+    title: str | None,
+    expected_version: int,
+    version_reason: str | None,
+) -> PublishedFile:
+    """Publish a file from the VM, of at most HOSTED_PAGE_MAX_BYTES, as the
+    next version of the hosted page `page_id` (`publish`), with the page's
+    name, and its newest version's title unless `title` gives one. The
+    turn's user must be able to edit the page
+    (`db/hosted_page.py:user_can_edit_hosted_page`); no other check of the
+    user applies, so the page can be in another user's chat. The checks come
+    first, so a refused publish never starts the VM. A page publish always
+    names the version that it was built from: it raises
+    ArtifactVersionConflict when `expected_version` is not the newest
+    available version, and the tool words it."""
+    with artifact_errors("The publish"):
+        with get_session_with_current_tenant() as db_session:
+            user = fetch_user_by_id(db_session, turn.user_id)
+            found = get_chat_artifact_file(db_session, page_id, None)
+            if (
+                user is None
+                or found is None
+                or not user_can_edit_hosted_page(db_session, page_id, user)
+            ):
+                raise tool_error(PAGE_GONE_ERROR)
+        page_name = found[1].name
+        _check_same_type(page_name, file)
+    [published] = publish(
+        turn,
+        cancellation,
+        [PublishFileArgument(path=file, title=title)],
+        artifact=_VersionOf(page_id, page_name),
+        expected_version=expected_version,
+        version_reason=version_reason,
+        max_bytes=HOSTED_PAGE_MAX_BYTES,
     )
     return published
 
@@ -1525,6 +1592,38 @@ def search_artifacts(
     )
 
 
+PAGE_RUN_ERROR = (
+    "A run of an automation that refreshes a page adds a version to a hosted "
+    "page only with the operation that publishes the automation's own page; "
+    "nothing changed"
+)
+
+
+def _refuse_page_version_in_page_run(
+    chat_session_id: UUID, request: LibraryRequest
+) -> None:
+    """A tool error for a request that adds a version to a hosted page from
+    the chat of a run with a page (`db/scheduled_task.py:get_page_of_run_chat`).
+    Such a run publishes only to its own page (`publish_page`), so that
+    nobody's prompt or data can make it change another page while nobody
+    watches."""
+    if isinstance(request, LibraryReplaceLibraryFileArguments):
+        artifact_ids = [request.library_file_id]
+    elif isinstance(request, ManageLibraryArguments):
+        artifact_ids = [
+            operation.library_file_id
+            for operation in request.operations
+            if isinstance(operation, RestoreVersionOperation | UpdateOperation)
+        ]
+    else:
+        return
+    with get_session_with_current_tenant() as db_session:
+        if get_page_of_run_chat(db_session, chat_session_id) is None:
+            return
+        if any(is_hosted_page(db_session, artifact_id) for artifact_id in artifact_ids):
+            raise tool_error(PAGE_RUN_ERROR)
+
+
 def run_operation(
     turn: SandboxTurn,
     cancellation: CancellationSignal,
@@ -1537,6 +1636,7 @@ def run_operation(
     publish or a replace shows the publish card (PublishedFiles).
     `conflict_message` words a new version's version conflict for the calling
     tool."""
+    _refuse_page_version_in_page_run(turn.chat_session_id, request)
     if isinstance(request, LibraryCreateLibraryFileArguments):
         published = publish(
             turn,

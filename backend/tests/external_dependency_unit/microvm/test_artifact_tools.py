@@ -48,7 +48,12 @@ from onyx.db.chat import (
     save_chat_artifact,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import ApprovalDecision
+from onyx.db.enums import (
+    ApprovalDecision,
+    ScheduledTaskRunStatus,
+    ScheduledTaskTriggerSource,
+)
+from onyx.db.hosted_page import host_own_chat_artifact__no_commit
 from onyx.db.models import (
     ApprovalRequest,
     ChatArtifact,
@@ -56,9 +61,16 @@ from onyx.db.models import (
     ChatMessage,
     ChatSession,
     FileRecord,
+    ScheduledTaskRun,
     User,
 )
 from onyx.db.sandbox import get_or_create_sandbox
+from onyx.db.scheduled_task import (
+    create_scheduled_task,
+    insert_run,
+    mark_run_status,
+    sync_chat_run__no_commit,
+)
 from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.factory import build_opensearch_document_index
 from onyx.error_handling.exceptions import OnyxError
@@ -146,7 +158,10 @@ from onyx.tools.tool_implementations.sandbox.models import (
     VmChatFile,
     artifact_url,
 )
-from onyx.tools.tool_implementations.sandbox.page_tools import HostPageTool
+from onyx.tools.tool_implementations.sandbox.page_tools import (
+    HostPageTool,
+    PublishPageTool,
+)
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     ArtifactTool,
     LibraryCreateLibraryFileTool,
@@ -1576,6 +1591,109 @@ def test_a_chat_gets_the_page_hosting_tool_only_while_hosted_pages_are_on(
     ).send(llm)
     offered = {tool["function"]["name"] for tool in llm.requests[0]["tools"]}
     assert (HostPageTool.NAME in offered) is hosted_pages
+
+
+@pytest.mark.usefixtures("node")
+def test_the_run_of_an_automation_with_a_page_publishes_the_pages_next_version(
+    monkeypatch: pytest.MonkeyPatch,
+    db_session: Session,
+    sandbox: FirecrackerHarnessSandbox,
+    user: User,
+) -> None:
+    """The chat of a run that started with a page gets the page publish tool
+    in place of the tool that hosts a page. Its call shows the publish card,
+    adds the page's version 2 and makes the run a success. A run that started
+    without a page, also when its automation names one now, and a chat that
+    is no run, get the tool that hosts a page and not the publish tool."""
+    for module in (
+        "onyx.chat.process_message",
+        "onyx.db.hosted_page",
+        "onyx.tools.tool_implementations.sandbox.page_tools",
+    ):
+        monkeypatch.setattr(f"{module}.load_hosted_pages_enabled", lambda: True)
+    owning_chat = _chat(db_session, user, "Pages")
+    page_id = _artifact_id(_publish(owning_chat, "report.html", b"<h1>v1</h1>"))
+    host_own_chat_artifact__no_commit(db_session, page_id, user.id, chat_id=None)
+    db_session.commit()
+
+    def run_chat(
+        page: UUID | None, *, named_at_start: bool = True
+    ) -> tuple[SandboxChat, ScheduledTaskRun]:
+        task = create_scheduled_task(
+            db_session=db_session,
+            user_id=user.id,
+            name="Refresh the report",
+            prompt="Refresh the report",
+            rrule="DTSTART:20260101T000000\nRRULE:FREQ=DAILY;BYHOUR=9;BYMINUTE=0",
+            timezone="UTC",
+            editor_mode="advanced",
+            page_id=page,
+        )
+        chat = _sandbox_chat(db_session, user, monkeypatch, "Run")
+        run = insert_run(
+            db_session=db_session,
+            task_id=task.id,
+            trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+        )
+        mark_run_status(
+            db_session=db_session,
+            run_id=run.id,
+            status=ScheduledTaskRunStatus.RUNNING,
+            chat_session_id=chat.chat_session_id,
+        ).page_id = page if named_at_start else None
+        db_session.commit()
+        return chat, run
+
+    def offered(llm: ChatLLM) -> set[str]:
+        """Which of the two page tools the turn's model got."""
+        names = {tool["function"]["name"] for tool in llm.requests[0]["tools"]}
+        return names & {PublishPageTool.NAME, HostPageTool.NAME}
+
+    chat, run = run_chat(page_id)
+    sandbox.write_file(chat.ref(db_session), "report.html", b"<h1>v2</h1>")
+    llm = ChatLLM(
+        [
+            tool_step(
+                PublishPageTool.NAME,
+                "publish",
+                {"file": "report.html", "expected_current_version": 1},
+            ),
+            Delta(content="The report has today's data."),
+        ]
+    )
+    parts = chat.send(llm)
+
+    assert offered(llm) == {PublishPageTool.NAME}
+    start, end, section_end = _publish_packets(parts)
+    assert start == packets.PublishFilesStart(
+        files=[PublishFileArgument(path="report.html")]
+    )
+    assert isinstance(end, packets.PublishFilesEnd) and end.error is None
+    [published] = end.files
+    assert (published.artifact_id, published.version, published.chat_id) == (
+        page_id,
+        2,
+        owning_chat,
+    )
+    assert section_end == packets.SectionEnd()
+    assert (
+        get_default_file_store().read_file(published.file_id).read() == b"<h1>v2</h1>"
+    )
+    assert chat_turn_work.wait_idle(timeout=30)
+    db_session.expire_all()
+    assert run.published_page_version == 2
+    sync_chat_run__no_commit(db_session, run)
+    db_session.commit()
+    assert run.status == ScheduledTaskRunStatus.SUCCEEDED
+
+    for other_chat in (
+        run_chat(None)[0],
+        run_chat(page_id, named_at_start=False)[0],
+        _sandbox_chat(db_session, user, monkeypatch, "Mine"),
+    ):
+        llm = ChatLLM([Delta(content="Done.")])
+        other_chat.send(llm)
+        assert offered(llm) == {HostPageTool.NAME}
 
 
 # Both tool families, the library tools and the artifact tool of Claude

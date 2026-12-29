@@ -685,12 +685,20 @@ class ScheduledTaskErrorClass(str, PyEnum):
     USER_CANCELLED = "user_cancelled"
     # A SUCCEEDED run whose agent used all its steps before it finished.
     STEP_LIMIT = "step_limit"
+    # The response of a run with a page ended, and the run had not published
+    # a version of that page.
+    PAGE_NOT_UPDATED = "page_not_updated"
+    # The task's page is gone. The run did not start, and an active task is
+    # paused.
+    PAGE_GONE = "page_gone"
 
 
 class ScheduledTaskSkipReason(str, PyEnum):
     """Well-known values for ``ScheduledTaskRun.skip_reason``."""
 
     PRIOR_IN_FLIGHT = "prior_in_flight"
+    # Hosted pages are off, so a task that names a page starts no run.
+    HOSTED_PAGES_OFF = "hosted_pages_off"
     # Older rows only: a fire skipped while a run waited for an integration.
     NEEDS_SIGN_IN = "needs_sign_in"
 

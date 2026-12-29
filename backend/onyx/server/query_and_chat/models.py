@@ -776,6 +776,14 @@ class SharedHostedPage(BaseModel):
     updated_at: datetime
 
 
+class OwnHostedPage(BaseModel):
+    """A hosted page of the user's own (GET /chat/pages)."""
+
+    artifact_id: UUID
+    name: str
+    title: str | None
+
+
 class AdminHostedPage(BaseModel):
     """A hosted page of any user, for an admin (GET /chat/admin/pages)."""
 

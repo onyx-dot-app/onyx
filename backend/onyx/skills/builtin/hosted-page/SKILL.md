@@ -25,6 +25,17 @@ To change a page, edit the same file and publish the same path again. That adds 
 
 When the request leaves out something that the page must show, such as a currency or a date range, pick the common default and state it in the header line.
 
+## In a run of an automation
+
+An automation can name one hosted page, and each of its runs refreshes that page with nobody watching. The run's first message names the page and its library file. Such a run starts in a new chat, so the page's file is not in the working directory.
+
+1. Copy the newest version of the page's library file into the working directory.
+2. Get the new data, then change the data block and the date in the header line. Keep the layout and the file name.
+3. Run the checker, as in step 4 above.
+4. Publish the file as the page's new version, with the operation that publishes the automation's page. Give it the version that you copied as the expected current version.
+
+Do not publish the file as a new file: the automation's page stays as it was. Such a run cannot host a page, and it cannot add a version to another hosted page. The run is a success only when it publishes a new version of its page. When you cannot get the new data, publish nothing and say why.
+
 ## A page is not a visual
 
 | | Visual (`show_widget`) | Hosted page |
@@ -58,7 +69,7 @@ The frame blocks these. The checker finds the ones it can see in the text.
 - The header line gives the date of the data: "Open deals as of Nov 28, 2026". Keep that date in the data block, as the template does. Made-up data gets a date too.
 - Compute ages and "days open" from that date, and not from `new Date()`. The counts stay as they were on that date, so the ages must too.
 - When the values are estimates or made up, the header line says so: "Illustrative values".
-- A page does not refresh by itself. To refresh it, the user asks you, and you publish a new version of the same file.
+- A page does not refresh by itself. To refresh it, the user asks you, and you publish a new version of the same file. An automation that names the page does the same on a schedule.
 
 ## Page layout
 

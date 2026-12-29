@@ -220,7 +220,9 @@ file of the turn's chat only: a turn with the sandbox tools gets the
 `host_page` tool
 (`tools/tool_implementations/sandbox/page_tools.py:HostPageTool`) when the
 setting was on as it began (`ChatTurnSetup.host_page`), and a call reads the
-setting again. The tool takes the artifact ID that a publish returned. Its
+setting again. A run of an automation that began with a page
+(`scheduled_task_run.page_id`, kept at the run's start) gets `publish_page` in
+its place, whatever page the automation names later. The tool takes the artifact ID that a publish returned. Its
 row in the chat is
 `web/src/lib/timeline/chat/renderers/sandbox/HostPageToolRenderer.tsx`, and
 the message reads the panel's hosted state again
@@ -274,6 +276,24 @@ makes no page public ([[billing]]). A share of a page is no share of its chat
 or of its file, and a share of the chat is no share of the page. A new share
 sends no notification. [[chat-frontend]] has the share dialog and the list of
 shared pages.
+
+Who can publish a version of a page is one function,
+`backend/onyx/db/hosted_page.py:user_can_edit_hosted_page`: the user whose role on the
+page is OWNER (`get_hosted_page_role`). No share gives it, also not an EDITOR
+share, and nobody has it while hosted pages are off. `publish_page`
+(`tools/tool_implementations/sandbox/artifact_operations.py`) is the publish
+of a page: a file of the VM as the page's next version, of at most
+`HOSTED_PAGE_MAX_BYTES` bytes. The caller names the version that the file
+was built from, and a newer version refuses the publish. It asks only that
+function about the user, so it does not need the page to be in the user's
+own chat, as a replace does. Its one caller is the tool of an automation run
+with a page ([[craft-scheduled-tasks]] "Hosted page").
+`select_own_hosted_pages` is `select_hosted_pages` for the pages that a user
+owns, and it does not read the setting: the automation checks use it for a
+page that is gone. `GET /chat/pages?page_num=0&page_size=25`
+(`list_own_hosted_pages`, `list_pages_owned_by_user`) lists the user's own
+hosted pages, paged as the shared list is, for the page picker of the
+automation form.
 
 An unused page is deleted. The web app reports an open when it starts to
 run a page, in the page's own view and in a chat's file tab

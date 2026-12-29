@@ -22,7 +22,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import Insert, insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from sqlalchemy.sql.elements import KeyedColumnElement
+from sqlalchemy.sql.elements import KeyedColumnElement, SQLColumnExpression
 
 from onyx.configs.constants import NotificationType
 from onyx.db.chat import get_chat_artifact_file, select_hosted_pages
@@ -51,6 +51,7 @@ from onyx.server.query_and_chat.models import (
     HostedPageGroupShare,
     HostedPageShares,
     HostedPageUserShare,
+    OwnHostedPage,
     SharedHostedPage,
 )
 from onyx.server.settings.store import load_hosted_pages_enabled
@@ -443,6 +444,25 @@ def get_hosted_page_role(
     )
 
 
+def user_can_edit_hosted_page(
+    db_session: Session, artifact_id: UUID, user: User
+) -> bool:
+    """Whether `user` may publish a version of the hosted page `artifact_id`.
+    Every check of who may edit one page goes through here. False while
+    hosted pages are off, as the role is."""
+    return get_hosted_page_role(db_session, artifact_id, user) is HostedPageRole.OWNER
+
+
+def select_own_hosted_pages(user_id: UUID | SQLColumnExpression[UUID]) -> Select:
+    """`select_hosted_pages` for the pages that the user owns: the pages that
+    `user_can_edit_hosted_page` accepts while hosted pages are on and that
+    have a version to open, as SQL for a list and for a check of many pages
+    in one statement. `user_id` is a value, or a column of an enclosing
+    query. It does not read the setting. A change of who may edit a page
+    changes both."""
+    return select_hosted_pages().where(ChatArtifact.user_id == user_id)
+
+
 def upsert_page_share__no_commit(
     db_session: Session, share: Insert, missing: str
 ) -> None:
@@ -612,6 +632,38 @@ def list_pages_shared_with_user(
         )
         for row in rows
     ], total
+
+
+def list_pages_owned_by_user(
+    db_session: Session, user_id: UUID, *, offset: int, limit: int
+) -> tuple[list[OwnHostedPage], int]:
+    """The user's own hosted pages (`select_own_hosted_pages`), latest change
+    first, and how many there are."""
+    rows, total = _listed_rows(
+        db_session, select_own_hosted_pages(user_id), offset, limit
+    )
+    return [
+        OwnHostedPage(artifact_id=row.id, name=row.name, title=row.title)
+        for row in rows
+    ], total
+
+
+def get_own_page_names(
+    db_session: Session, user_id: UUID, artifact_ids: Collection[UUID]
+) -> dict[UUID, str]:
+    """The name of each page of `artifact_ids` that the user owns
+    (`select_own_hosted_pages`): its newest version's title, else its file
+    name. A page that is gone, or that another user owns, has no entry."""
+    if not artifact_ids:
+        return {}
+    return {
+        row.id: row.title or row.name
+        for row in db_session.execute(
+            select_own_hosted_pages(user_id).where(
+                ChatArtifact.id.in_(list(artifact_ids))
+            )
+        )
+    }
 
 
 def _admin_hosted_pages(

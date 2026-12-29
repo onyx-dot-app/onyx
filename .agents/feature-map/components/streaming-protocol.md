@@ -383,7 +383,7 @@ that the model got (cut to its character budget), which replaces the streamed
 preview. When the output went to a file in the sandbox VM, it is the head and
 tail of the output with a plain note instead ([[code-execution]]); `session_id` is set while the command runs, and `error` (with no
 output) when the call failed. A replayed call sends the start and `exec_end`
-only (`chat/renderer.py:ToolRenderer._sandbox_packets`). A `library_create_library_file` or `library_replace_library_file`
+only (`chat/renderer.py:ToolRenderer._sandbox_packets`). A `library_create_library_file`, `library_replace_library_file` or `publish_page`
 call, or an `artifact` publish without `path` (its `file_path` and `title`, or each of its
 `file_paths`, as the entries), starts with `publish_files_start`: `files`, the `{path, title}` entries
 as the model wrote them, and `description`. An `artifact` publish with `path`

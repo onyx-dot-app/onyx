@@ -532,6 +532,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Own Hosted Pages
+         * @description The user's own hosted pages, latest change first: the pages that an
+         *     automation of the user can refresh.
+         */
+        get: operations["list_own_hosted_pages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/admin/pages": {
         parameters: {
             query?: never;
@@ -1532,7 +1553,8 @@ export interface paths {
         /**
          * Run Now
          * @description Fire a one-off ``manual_run_now`` execution. Allowed on PAUSED tasks.
-         *     A 409 while a run is QUEUED or RUNNING.
+         *     A 409 while a run is QUEUED or RUNNING. For a task that names a page, a
+         *     400 when the page is gone and a 403 while hosted pages are off.
          */
         post: operations["run_now"];
         delete?: never;
@@ -22232,6 +22254,21 @@ export interface components {
             /** Stop Reason */
             stop_reason?: string | null;
         };
+        /**
+         * OwnHostedPage
+         * @description A hosted page of the user's own (GET /chat/pages).
+         */
+        OwnHostedPage: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /** Name */
+            name: string;
+            /** Title */
+            title: string | null;
+        };
         /** Packet */
         Packet: {
             placement: components["schemas"]["Placement"];
@@ -22300,6 +22337,13 @@ export interface components {
         PaginatedReturn_MinimalPersonaSnapshot_: {
             /** Items */
             items: components["schemas"]["MinimalPersonaSnapshot"][];
+            /** Total Items */
+            total_items: number;
+        };
+        /** PaginatedReturn[OwnHostedPage] */
+        PaginatedReturn_OwnHostedPage_: {
+            /** Items */
+            items: components["schemas"]["OwnHostedPage"][];
             /** Total Items */
             total_items: number;
         };
@@ -23889,6 +23933,8 @@ export interface components {
             revision: number;
             /** Viewed Revision */
             viewed_revision: number | null;
+            /** Published Page Version */
+            published_page_version?: number | null;
         };
         /** RunningTask */
         RunningTask: {
@@ -24306,6 +24352,8 @@ export interface components {
             run_immediately: boolean;
             /** Integrations */
             integrations?: components["schemas"]["IntegrationLinkConfiguration-Input"][] | null;
+            /** Page Id */
+            page_id?: string | null;
         };
         /**
          * ScheduledTaskDetail
@@ -24333,6 +24381,7 @@ export interface components {
             /** Next Run At */
             next_run_at: string | null;
             last_run: components["schemas"]["RunSummary"] | null;
+            page?: components["schemas"]["TaskPage"] | null;
             /**
              * Created At
              * Format: date-time
@@ -24378,6 +24427,7 @@ export interface components {
             /** Next Run At */
             next_run_at: string | null;
             last_run: components["schemas"]["RunSummary"] | null;
+            page?: components["schemas"]["TaskPage"] | null;
             /**
              * Created At
              * Format: date-time
@@ -24401,7 +24451,8 @@ export interface components {
          * @description Request body for ``PATCH /scheduled-tasks/{id}``.
          *
          *     All fields are optional; ``editor_mode`` and ``editor_payload`` must be
-         *     supplied together (enforced below).
+         *     supplied together (enforced below). ``page_id`` changes the page only
+         *     when the body has the field: an id names the page, and null removes it.
          */
         ScheduledTaskPatch: {
             /** Name */
@@ -24418,6 +24469,8 @@ export interface components {
             status?: ("ACTIVE" | "PAUSED") | null;
             /** Integrations */
             integrations?: components["schemas"]["IntegrationLinkConfiguration-Input"][] | null;
+            /** Page Id */
+            page_id?: string | null;
         };
         /**
          * ScheduledTaskRunStatus
@@ -26930,6 +26983,21 @@ export interface components {
             runnable: boolean;
         };
         /**
+         * TaskPage
+         * @description The hosted page that a task refreshes.
+         */
+        TaskPage: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /** Name */
+            name: string | null;
+            /** Available */
+            available: boolean;
+        };
+        /**
          * TaskStatus
          * @enum {string}
          */
@@ -29405,6 +29473,8 @@ export interface components {
             /** Next Run At */
             next_run_at: string | null;
             last_run: components["schemas"]["RunSummary"] | null;
+            /** @default null */
+            page: components["schemas"]["TaskPage"] | null;
             /**
              * Created At
              * Format: date-time
@@ -30234,6 +30304,7 @@ export type OpenUrlsToolResponse = components['schemas']['OpenUrlsToolResponse']
 export type OptionsFinding = components['schemas']['OptionsFinding'];
 export type OrganizationLibraryDefaultAccess = components['schemas']['OrganizationLibraryDefaultAccess'];
 export type OverallStop = components['schemas']['OverallStop'];
+export type OwnHostedPage = components['schemas']['OwnHostedPage'];
 export type Packet = components['schemas']['Packet'];
 export type PacketException = components['schemas']['PacketException'];
 export type PaginatedNotifications = components['schemas']['PaginatedNotifications'];
@@ -30243,6 +30314,7 @@ export type PaginatedReturnFullUserSnapshot = components['schemas']['PaginatedRe
 export type PaginatedReturnIndexAttemptErrorPydantic = components['schemas']['PaginatedReturn_IndexAttemptErrorPydantic_'];
 export type PaginatedReturnIndexAttemptSnapshot = components['schemas']['PaginatedReturn_IndexAttemptSnapshot_'];
 export type PaginatedReturnMinimalPersonaSnapshot = components['schemas']['PaginatedReturn_MinimalPersonaSnapshot_'];
+export type PaginatedReturnOwnHostedPage = components['schemas']['PaginatedReturn_OwnHostedPage_'];
 export type PaginatedReturnPersonaSnapshot = components['schemas']['PaginatedReturn_PersonaSnapshot_'];
 export type PaginatedReturnSharedHostedPage = components['schemas']['PaginatedReturn_SharedHostedPage_'];
 export type PaginatedReturnSyncAttemptErrorSnapshot = components['schemas']['PaginatedReturn_SyncAttemptErrorSnapshot_'];
@@ -30549,6 +30621,7 @@ export type TaskActionView = components['schemas']['TaskActionView'];
 export type TaskIntegrationProblem = components['schemas']['TaskIntegrationProblem'];
 export type TaskIntegrationProblemKind = components['schemas']['TaskIntegrationProblemKind'];
 export type TaskIntegrationView = components['schemas']['TaskIntegrationView'];
+export type TaskPage = components['schemas']['TaskPage'];
 export type TaskStatus = components['schemas']['TaskStatus'];
 export type TemperatureDefaultRequest = components['schemas']['TemperatureDefaultRequest'];
 export type TenantByDomainResponse = components['schemas']['TenantByDomainResponse'];
@@ -31619,6 +31692,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_own_hosted_pages: {
+        parameters: {
+            query?: {
+                page_num?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedReturn_OwnHostedPage_"];
                 };
             };
             /** @description Validation Error */

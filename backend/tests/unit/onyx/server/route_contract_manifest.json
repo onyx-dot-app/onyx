@@ -183,6 +183,7 @@
   "GET /chat/get-user-chat-sessions": "read:chat",
   "GET /chat/incognito-availability": "basic",
   "GET /chat/max-selected-document-tokens": "basic",
+  "GET /chat/pages": "basic",
   "GET /chat/pages/{artifact_id}": "basic",
   "GET /chat/pages/{artifact_id}/shares": "basic",
   "GET /chat/search": "read:chat",

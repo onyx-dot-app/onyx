@@ -194,6 +194,7 @@ from onyx.db.hosted_page import (
     host_own_chat_artifact__no_commit,
     is_hosted_page,
     list_hosted_pages,
+    list_pages_owned_by_user,
     list_pages_shared_with_user,
     lock_hosted_page_for_delete__no_commit,
     page_has_shares,
@@ -301,6 +302,7 @@ from onyx.server.query_and_chat.models import (
     HostedPageState,
     HostedPageView,
     MessageOrigin,
+    OwnHostedPage,
     PendingChatMessageRequest,
     QuestionAnswersResponse,
     RenameChatSessionResponse,
@@ -1583,6 +1585,22 @@ def get_hosted_page_state(
 ) -> HostedPageState:
     _own_artifact_for_page(artifact_id, user, db_session)
     return HostedPageState(hosted=is_hosted_page(db_session, artifact_id))
+
+
+@router.get("/pages")
+def list_own_hosted_pages(
+    page_num: int = Query(default=0, ge=0),
+    page_size: int = Query(default=25, ge=1, le=100),
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> PaginatedReturn[OwnHostedPage]:
+    """The user's own hosted pages, latest change first: the pages that an
+    automation of the user can refresh."""
+    require_hosted_pages()
+    pages, total = list_pages_owned_by_user(
+        db_session, user.id, offset=page_num * page_size, limit=page_size
+    )
+    return PaginatedReturn(items=pages, total_items=total)
 
 
 @router.get("/admin/pages")

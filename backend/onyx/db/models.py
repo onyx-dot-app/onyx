@@ -9628,6 +9628,10 @@ class ScheduledTask(Base):
     deleted: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
+    # The hosted page that the task refreshes (HostedPage.artifact_id). NULL:
+    # it names none. No foreign key: the id stays when the page is gone, and
+    # the task then pauses and cannot run.
+    page_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
 
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -9724,6 +9728,13 @@ class ScheduledTaskRun(Base):
     version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     # Highest version opened by the task owner.
     viewed_revision: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The page that the run refreshes: the page that its task named when the
+    # run started, with no foreign key as there. NULL: the task named none,
+    # so the run has no page to update.
+    page_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
+    # The version of that page that the run published. NULL: the run did not
+    # update the page, so a run with a page is not a success.
+    published_page_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     # Relationships
     task: Mapped[ScheduledTask] = relationship("ScheduledTask", back_populates="runs")

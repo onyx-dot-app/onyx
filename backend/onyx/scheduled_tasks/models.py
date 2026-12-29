@@ -76,6 +76,9 @@ class TaskCreate(BaseModel):
     status: RequestedTaskStatus = ScheduledTaskStatus.ACTIVE
     run_immediately: bool = False
     integrations: list[IntegrationLinkConfiguration] | None = None
+    # The hosted page that the task refreshes; the owner must be able to
+    # edit it.
+    page_id: UUID | None = None
 
 
 class TaskUpdate(BaseModel):
@@ -88,6 +91,9 @@ class TaskUpdate(BaseModel):
     timezone: str | None = None
     status: RequestedTaskStatus | None = None
     integrations: list[IntegrationLinkConfiguration] | None = None
+    # Only a request that sets the field changes the page: an id names the
+    # page that the task refreshes, and None removes it.
+    page_id: UUID | None = None
 
 
 class RunSummary(BaseModel):
@@ -107,6 +113,9 @@ class RunSummary(BaseModel):
     error_detail: str | None
     revision: int
     viewed_revision: int | None
+    # The version of its page that the run published; None for a run that
+    # did not update its page, and for a run without a page.
+    published_page_version: int | None = None
 
     @classmethod
     def from_model(cls, run: ScheduledTaskRun) -> RunSummary:
@@ -125,7 +134,19 @@ class RunSummary(BaseModel):
             error_detail=run.error_detail,
             revision=run.version,
             viewed_revision=run.viewed_revision,
+            published_page_version=run.published_page_version,
         )
+
+
+class TaskPage(BaseModel):
+    """The hosted page that a task refreshes."""
+
+    artifact_id: UUID
+    # The page's title, else its file name. None for a page that is gone.
+    name: str | None
+    # False: the page is gone. The task cannot run or resume, and an active
+    # one pauses. It stays true while hosted pages are off.
+    available: bool
 
 
 class _ScheduledTaskBase(BaseModel):
@@ -143,6 +164,8 @@ class _ScheduledTaskBase(BaseModel):
     status: ScheduledTaskStatus
     next_run_at: datetime | None
     last_run: RunSummary | None
+    # None: the task names no page.
+    page: TaskPage | None = None
     created_at: datetime
     updated_at: datetime
 

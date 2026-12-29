@@ -21,6 +21,11 @@ from onyx.db.enums import (
     ScheduledTaskStatus,
     ScheduledTaskTriggerSource,
 )
+from onyx.db.hosted_page import (
+    get_own_page_names,
+    require_hosted_pages,
+    user_can_edit_hosted_page,
+)
 from onyx.db.integration_policy import (
     delete_removed_integration__no_commit,
     list_task_link_settings,
@@ -35,12 +40,14 @@ from onyx.db.scheduled_task import (
     latest_runs_for_tasks,
     list_chat_runs_in_flight,
     list_scheduled_tasks_for_user,
+    page_is_gone,
     soft_delete_scheduled_task,
     unread_run_counts_for_user,
     update_scheduled_task,
 )
 from onyx.db.skill import list_chat_skills
 from onyx.db.users import fetch_user_by_id
+from onyx.db.utils import UNSET
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.connection_models import ConnectionState
@@ -70,6 +77,7 @@ from onyx.scheduled_tasks.models import (
     ScheduledTaskResumeApproval,
     SchedulePreview,
     TaskCreate,
+    TaskPage,
     TaskUpdate,
 )
 from onyx.scheduled_tasks.schedule import (
@@ -85,6 +93,7 @@ from onyx.scheduled_tasks.schedule import (
     validate_rrule,
 )
 from onyx.server.features.scheduled_tasks.models import TaskIntegrationView
+from onyx.server.settings.store import load_hosted_pages_enabled
 from onyx.skills.built_in import skills_for_tools
 from onyx.tools.models import IntegrationLinkConfiguration
 from onyx.utils.logger import setup_logger
@@ -94,9 +103,65 @@ logger = setup_logger()
 
 NEXT_RUNS_PREVIEW_COUNT = 3
 
+PAGE_NOT_FOUND_MESSAGE = "The page was not found. Choose one of your hosted pages."
+PAGE_GONE_MESSAGE = (
+    "This automation's page is gone. Choose another page, or remove the page "
+    "from the automation, and try again."
+)
+PAGES_OFF_MESSAGE = (
+    "Hosted pages are turned off, so this automation cannot run. It runs "
+    "again when an admin turns them on."
+)
+
+
+def _require_editable_page(
+    db_session: Session, user: User, page_id: UUID | None
+) -> None:
+    """For a save that gives a task the page `page_id`. Raises
+    OnyxError(FEATURE_DISABLED) while hosted pages are off, and
+    OnyxError(INVALID_INPUT) for a page that `user` cannot edit."""
+    if page_id is None:
+        return
+    require_hosted_pages()
+    if not user_can_edit_hosted_page(db_session, page_id, user):
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, PAGE_NOT_FOUND_MESSAGE)
+
+
+def _require_runnable_page(
+    db_session: Session, user: User, page_id: UUID | None
+) -> None:
+    """For a run or a resume by hand of a task of `user` that names the page
+    `page_id`. Raises OnyxError(FEATURE_DISABLED) while hosted pages are off,
+    when the task starts no run, and OnyxError(INVALID_INPUT) for a page that
+    is gone."""
+    if page_id is None:
+        return
+    if not load_hosted_pages_enabled():
+        raise OnyxError(OnyxErrorCode.FEATURE_DISABLED, PAGES_OFF_MESSAGE)
+    if page_is_gone(db_session, user.id, page_id):
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, PAGE_GONE_MESSAGE)
+
+
+def _task_pages(
+    db_session: Session, user_id: UUID, tasks: list[ScheduledTask]
+) -> dict[UUID, TaskPage]:
+    """The page of each task of the user that names one, by task, read in
+    one query."""
+    page_ids: dict[UUID, UUID] = {}
+    for task in tasks:
+        if task.page_id is not None:
+            page_ids[task.id] = task.page_id
+    names = get_own_page_names(db_session, user_id, set(page_ids.values()))
+    return {
+        task_id: TaskPage(
+            artifact_id=page_id, name=names.get(page_id), available=page_id in names
+        )
+        for task_id, page_id in page_ids.items()
+    }
+
 
 def _base_fields(
-    task: ScheduledTask, last_run: ScheduledTaskRun | None
+    task: ScheduledTask, last_run: ScheduledTaskRun | None, page: TaskPage | None
 ) -> dict[str, Any]:
     # Users see the fire of the next run: the fire that the stored dispatch
     # time stands for, or for a paused task the next fire after now.
@@ -120,6 +185,7 @@ def _base_fields(
         "status": task.status,
         "next_run_at": next_run,
         "last_run": RunSummary.from_model(last_run) if last_run is not None else None,
+        "page": page,
         "created_at": task.created_at,
         "updated_at": task.updated_at,
     }
@@ -127,7 +193,9 @@ def _base_fields(
 
 def _detail(db_session: Session, task: ScheduledTask) -> ScheduledTaskDetail:
     fields = _base_fields(
-        task, latest_runs_for_tasks(db_session, [task.id]).get(task.id)
+        task,
+        latest_runs_for_tasks(db_session, [task.id]).get(task.id),
+        _task_pages(db_session, task.user_id, [task]).get(task.id),
     )
     next_run: datetime | None = fields["next_run_at"]
     return ScheduledTaskDetail(
@@ -173,6 +241,7 @@ def create_task(
     """Create a task of `user`. A request with no integrations gets the
     integrations of a new task. `run_immediately` also starts a run; it
     does not change the next fire."""
+    _require_editable_page(db_session, user, request.page_id)
     task = create_scheduled_task(
         db_session=db_session,
         user_id=user.id,
@@ -192,6 +261,7 @@ def create_task(
                 for view, settings in _new_task_integrations(db_session, user)
             ]
         ),
+        page_id=request.page_id,
     )
     if request.run_immediately:
         run = insert_run(
@@ -214,9 +284,10 @@ def list_tasks(db_session: Session, user: User) -> list[ScheduledTaskListItem]:
     unviewed = unread_run_counts_for_user(db_session=db_session, user_id=user.id)
     task_ids = [task.id for task in tasks]
     last_runs = latest_runs_for_tasks(db_session, task_ids)
+    pages = _task_pages(db_session, user.id, tasks)
     return [
         ScheduledTaskListItem(
-            **_base_fields(task, last_runs.get(task.id)),
+            **_base_fields(task, last_runs.get(task.id), pages.get(task.id)),
             unviewed_run_count=unviewed.get(task.id, 0),
         )
         for task in tasks
@@ -263,10 +334,18 @@ def update_task(
 ) -> ScheduledTaskDetail:
     """Apply a partial update (`_updated_schedule`). A new prompt has at
     most TASK_PROMPT_MAX_CHARS characters; a task saved before the limit
-    keeps its longer prompt."""
+    keeps its longer prompt. A new page must be one that `user` can edit,
+    and a task does not resume while its page is gone or hosted pages are
+    off."""
     task = get_scheduled_task(
         db_session=db_session, task_id=task_id, user_id=user.id, lock=True
     )
+    changes_page = "page_id" in request.model_fields_set
+    page_id = request.page_id if changes_page else task.page_id
+    if page_id != task.page_id:
+        _require_editable_page(db_session, user, page_id)
+    elif request.status == ScheduledTaskStatus.ACTIVE:
+        _require_runnable_page(db_session, user, page_id)
     if (
         request.prompt is not None
         and len(request.prompt) > TASK_PROMPT_MAX_CHARS
@@ -291,6 +370,7 @@ def update_task(
         editor_mode=editor_mode,
         status=request.status,
         integrations=request.integrations,
+        page_id=request.page_id if changes_page else UNSET,
         now=now,
     )
     db_session.commit()
@@ -347,12 +427,15 @@ def delete_task(db_session: Session, user: User, task_id: UUID) -> None:
 def run_task_now(db_session: Session, user: User, task_id: UUID) -> RunNowResponse:
     """Start a run now, also of a paused task. The next fire does not change.
 
-    Raises OnyxError(CONFLICT) while a run is queued or running.
+    Raises OnyxError(CONFLICT) while a run is queued or running, and for a
+    task that names a page, OnyxError(INVALID_INPUT) when the page is gone
+    and OnyxError(FEATURE_DISABLED) while hosted pages are off.
     """
     # The task row lock serializes run-now calls, so only one run starts.
     task = get_scheduled_task(
         db_session=db_session, task_id=task_id, user_id=user.id, lock=True
     )
+    _require_runnable_page(db_session, user, task.page_id)
     if has_in_flight_run_for_task(db_session=db_session, task_id=task.id):
         raise OnyxError(
             OnyxErrorCode.CONFLICT, "A run of this automation is already in progress"
