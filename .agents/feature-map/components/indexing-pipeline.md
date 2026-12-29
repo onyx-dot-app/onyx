@@ -25,9 +25,9 @@ inline when they are on.
   attempt processes the batches that were staged but not processed. Other
   connectors start the extraction again.
 - **A stuck run ends.** A run whose workers stop sending heartbeats ends after
-  30 minutes as "interrupted", and the next attempt starts. The third run in a
-  row that does not finish is "failed", so a run that kills its worker each
-  time stops.
+  30 minutes as "interrupted", and the next attempt starts. The third run that
+  loses its worker or fails in a row is "failed", so a run that kills its worker
+  each time stops. A clean stop does not count.
 - **A spreadsheet is findable, but not row by row.** A search finds a workbook
   or CSV by its name, its sheets, its columns and a summary of its values. A
   query that names one row of a large sheet has little to match. With
@@ -215,7 +215,8 @@ docprocessing). It also ends a `NOT_STARTED` attempt older than
 `NOT_STARTED_SCAN_THRESHOLD_HOURS` whose task Celery does not hold. Both, and
 the orphan check at primary worker startup, use
 `db/index_attempt.py:mark_attempt_worker_lost`: `INTERRUPTED`, or `FAILED` when
-the two runs before it also did not finish. `should_index` makes a pair whose
+the two runs before it, clean stops left out, also lost their worker or failed. A
+lost run keeps its `celery_task_id`, a cleanly stopped one does not. `should_index` makes a pair whose
 last attempt is `INTERRUPTED` due at once. An interrupted run from the beginning
 gives the pair its `REINDEX` trigger back, so the full run starts again, also after
 an index swap. An admin
@@ -228,8 +229,10 @@ worker shutdown, or `CANCELED` when an admin had asked for a cancel.
 **Checkpoints and reissue.** `background/indexing/checkpointing_utils.py:get_latest_valid_checkpoint`
 reuses the checkpoint of a recent failed, canceled or interrupted attempt with
 the same poll window. Docfetching starts fresh when the attempt is from the
-beginning, is a backfill, follows a success, or the connector config hash
-changed. `background/indexing/run_docfetching.py:reissue_old_batches` sends every
+beginning and does not follow an `INTERRUPTED` run from the beginning, is a backfill, follows a success, or the connector config hash
+changed. A new request for a full re-index makes such an interrupted run `CANCELED`
+(`db/index_attempt.py:replace_interrupted_full_run__no_commit`), so it starts from
+zero. `background/indexing/run_docfetching.py:reissue_old_batches` sends every
 batch still in storage for the cc-pair as a task of the new attempt. It runs
 when a checkpointed connector resumes, or when the previous attempt finished
 fetching. Otherwise docfetching throws those batches away, because it fetches

@@ -15,6 +15,7 @@ from onyx.db.enums import (
     IndexingMode,
     PairingMode,
 )
+from onyx.db.index_attempt import replace_interrupted_full_run__no_commit
 from onyx.db.models import (
     Connector,
     ConnectorCredentialPair,
@@ -496,18 +497,26 @@ def mark_ccpair_with_indexing_trigger(
     cc_pair_id: int, indexing_mode: IndexingMode | None, db_session: Session
 ) -> None:
     """indexing_mode sets a field which will be picked up by a background task
-    to trigger indexing. Set to None to disable the trigger."""
+    to trigger indexing. Set to None to disable the trigger. REINDEX is a new
+    request, so it starts from zero. A queued REINDEX covers an UPDATE and stays."""
     try:
         cc_pair = db_session.execute(
             select(ConnectorCredentialPair)
             .where(ConnectorCredentialPair.id == cc_pair_id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         ).scalar_one()
 
         if cc_pair is None:
             raise ValueError(f"No cc_pair with ID: {cc_pair_id}")
 
-        cc_pair.indexing_trigger = indexing_mode
+        if indexing_mode == IndexingMode.REINDEX:
+            replace_interrupted_full_run__no_commit(db_session, cc_pair_id)
+        if (
+            indexing_mode != IndexingMode.UPDATE
+            or cc_pair.indexing_trigger != IndexingMode.REINDEX
+        ):
+            cc_pair.indexing_trigger = indexing_mode
         db_session.commit()
     except Exception:
         db_session.rollback()

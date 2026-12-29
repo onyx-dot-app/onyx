@@ -1112,6 +1112,17 @@ def connector_document_extraction(
                 cc_pair_id,
             )
 
+        # A full run starts from zero, except after a stopped worker interrupted one.
+        # A new request for a full run cancels the interrupted run, so it never
+        # gets here (replace_interrupted_full_run__no_commit).
+        resumes_full_run = (
+            from_beginning
+            and most_recent_attempt is not None
+            and most_recent_attempt.from_beginning
+            and most_recent_attempt.status == IndexingStatus.INTERRUPTED
+            and not config_changed_since_last_attempt
+        )
+
         if index_attempt.is_backfill:
             window_start, window_end = _get_backfill_window(index_attempt)
         else:
@@ -1130,6 +1141,7 @@ def connector_document_extraction(
                 and most_recent_attempt.poll_range_end
                 and most_recent_attempt.status.should_reuse_checkpoint()
                 and not config_changed_since_last_attempt
+                and (resumes_full_run or not from_beginning)
             ):
                 window_end = most_recent_attempt.poll_range_end
             else:
@@ -1176,7 +1188,8 @@ def connector_document_extraction(
 
         # don't use a checkpoint if we're explicitly indexing from
         # the beginning in order to avoid weird interactions between
-        # checkpointing / failure handling
+        # checkpointing / failure handling, unless this continues a full run
+        # that was interrupted
         # OR
         # if the last attempt was successful
         # OR
@@ -1210,7 +1223,7 @@ def connector_document_extraction(
     stub_batches_taken_over = 0
     with time_stage(IndexAttemptStage.CHECKPOINT_LOAD, index_attempt_id):
         if (
-            index_attempt.from_beginning
+            (from_beginning and not resumes_full_run)
             or index_attempt.is_backfill
             or (most_recent_attempt and most_recent_attempt.status.is_successful())
             or config_changed_since_last_attempt

@@ -391,6 +391,22 @@ def test_a_cancel_wins_over_a_stuck_conversion_chain(
     assert not _is_due(db_session, pair)
 
 
+def test_clean_stops_do_not_count_as_crashes(
+    db_session: Session, pair: ConnectorCredentialPair
+) -> None:
+    def stop() -> None:
+        mark_attempt_interrupted(_start_run(db_session, pair), db_session, "deploy")
+
+    for _ in range(3):
+        stop()
+    assert _run_that_loses_its_worker(db_session, pair) == IndexingStatus.INTERRUPTED
+    stop()
+    assert _run_that_loses_its_worker(db_session, pair) == IndexingStatus.INTERRUPTED
+    # Nor do they hide the crashes.
+    stop()
+    assert _run_that_loses_its_worker(db_session, pair) == IndexingStatus.FAILED
+
+
 def test_a_complete_run_resets_the_count(
     db_session: Session, pair: ConnectorCredentialPair
 ) -> None:

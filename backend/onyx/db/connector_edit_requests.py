@@ -32,6 +32,7 @@ from onyx.db.enums import (
 from onyx.db.index_attempt import (
     cancel_waiting_index_attempt__no_commit,
     create_index_attempt__no_commit,
+    replace_interrupted_full_run__no_commit,
 )
 from onyx.db.models import ConnectorCredentialPair, IndexAttempt, SyncRecord
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -185,6 +186,8 @@ def request_attempt_restart__no_commit(
     cc_pair = _lock_cc_pair_for_request(db_session, cc_pair_id)
     if cc_pair.indexing_trigger != IndexingMode.REINDEX:
         cc_pair.indexing_trigger = indexing_mode
+    if indexing_mode == IndexingMode.REINDEX:
+        replace_interrupted_full_run__no_commit(db_session, cc_pair_id)
 
     attempts = db_session.scalars(
         _restartable_attempts_select(cc_pair_id).with_for_update()
@@ -221,6 +224,7 @@ def request_full_reindex__no_commit(db_session: Session, cc_pair_id: int) -> Non
     cc_pair = _lock_cc_pair_for_request(db_session, cc_pair_id)
     cc_pair.full_reindex_requested_at = func.now()
     cc_pair.indexing_trigger = IndexingMode.REINDEX
+    replace_interrupted_full_run__no_commit(db_session, cc_pair_id)
 
 
 def request_backfills__no_commit(
@@ -529,6 +533,7 @@ def request_prune_after_reindex__no_commit(
     cc_pair = _lock_cc_pair_for_request(db_session, cc_pair_id)
     cc_pair.prune_after_reindex_requested_at = func.now()
     cc_pair.indexing_trigger = IndexingMode.REINDEX
+    replace_interrupted_full_run__no_commit(db_session, cc_pair_id)
 
 
 def promote_prune_after_reindex_request__no_commit(
