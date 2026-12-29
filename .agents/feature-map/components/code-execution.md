@@ -93,8 +93,8 @@
   lines or pages of any version of them and finds lines in them, on the
   server, without the VM, and with `library_search` it finds them by
   content, name and title, with snippets. `library_list`, `library_read`
-  and `library_write` are tools of their own in every owned turn, with or
-  without a VM (`tools/tool_implementations/sandbox/sandbox_tools.py:DOCUMENT_TOOLS`): a model that saw only
+  and `library_write` are tools of their own in every owned turn while
+  `LIBRARY_ENABLED` is on, with or without a VM (`tools/tool_implementations/sandbox/sandbox_tools.py:DOCUMENT_TOOLS`): a model that saw only
   `library_write` by name called it to "read" an attached file and
   overwrote it. `library_create_library_file` (publish) is a tool of its
   own in code mode too: with publish only in programs, a model that had

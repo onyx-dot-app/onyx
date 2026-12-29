@@ -217,7 +217,7 @@ the newest that the owning chat made. Otherwise 404. A file whose chat is
 deleted opens as `file_only` with no `chat_id`
 (`db/chat.py:get_chat_artifact_file`). Its `library` field is the Library
 file view (`db/library_views.py:owned_file_view`, current name included)
-for the owner, else null. The web opens an artifact link (`{WEB_DOMAIN}/app/artifacts/<artifact_id>/v<N>`)
+for the owner while `LIBRARY_ENABLED` is on, else null. The web opens an artifact link (`{WEB_DOMAIN}/app/artifacts/<artifact_id>/v<N>`)
 with it. A chat delete (soft, hard or the retention task) keeps a Library
 file: its row, blobs and search document stay. A hard chat delete deletes a
 published file that is not in a Library folder, and its
