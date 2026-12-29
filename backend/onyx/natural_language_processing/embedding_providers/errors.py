@@ -1,3 +1,4 @@
+import aiohttp
 import httpx
 from cohere.core.api_error import ApiError
 from google.auth.exceptions import GoogleAuthError
@@ -72,6 +73,8 @@ def is_provider_connection_error(error: BaseException) -> bool:
     return isinstance(
         error,
         (
+            # The Google client can use aiohttp.
+            aiohttp.ClientConnectionError,
             httpx.TimeoutException,
             httpx.NetworkError,
             httpx.ProxyError,

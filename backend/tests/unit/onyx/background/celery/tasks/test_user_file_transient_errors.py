@@ -4,6 +4,7 @@ import ssl
 from collections.abc import Callable
 from zipfile import BadZipFile
 
+import aiohttp
 import httpx
 import litellm
 import openai
@@ -144,6 +145,7 @@ def _raise_authentication_error() -> None:
         _raised_while_handling(_provider(529), _raise_runtime_error),
         litellm.Timeout(message="slow", model="m", llm_provider="azure"),
         litellm.APIConnectionError(message="refused", model="m", llm_provider="azure"),
+        _wrapped(aiohttp.ServerDisconnectedError(), EmbeddingRequestFailedError("x")),
         _wrapped(GoogleTransportError("no route"), EmbeddingRequestFailedError("x")),
         _wrapped(RefreshError("503", retryable=True), EmbeddingRequestFailedError("x")),
         OpenSearchByQueryError("delete", [{"status": 404}, {"status": 503}]),
