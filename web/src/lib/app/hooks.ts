@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "@opal/navigation";
-import { useLayoutEffect, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { useSettings } from "@/lib/settings/hooks";
@@ -48,6 +48,18 @@ export function useSharedChatDocumentTitle(label: string | null): void {
     if (!shown) return;
     document.title = label ? `${label} | ${appName}` : appName;
   }, [label, appName, shown]);
+}
+
+/**
+ * Names an app page in the browser tab, as `useAppDocumentTitle` names a
+ * chat. A passive effect, so it runs after that layout effect of `AppChrome`.
+ * `null` leaves the title alone, e.g. while the page loads.
+ */
+export function usePageDocumentTitle(title: string | null): void {
+  const { appName } = useSettings();
+  useEffect(() => {
+    if (title) document.title = `${title} | ${appName}`;
+  }, [title, appName]);
 }
 
 export function useAdminDocumentTitle(): void {

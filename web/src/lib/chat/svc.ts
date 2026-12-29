@@ -1,10 +1,12 @@
-import { fetchErrorFrom } from "@/lib/fetcher";
+import { errorHandlingFetcher, fetchErrorFrom } from "@/lib/fetcher";
 import type {
   ChatQuestionAnswersRequest,
   QuestionAnswersResponse,
 } from "@onyx-ai/shared/api";
 import type { ApprovalDecisionResponse } from "@/lib/chat/types";
 import type { ApprovalSubmitDecision } from "@/lib/approvals/types";
+import type { ChatArtifactFile } from "@/lib/chat/publishedFiles";
+import { SWR_KEYS } from "@/lib/swr-keys";
 
 const CHAT_FILE_PREFIX = "/api/chat/file";
 
@@ -12,20 +14,35 @@ const CHAT_FILE_PREFIX = "/api/chat/file";
  * The form of a chat file to fetch: the stored bytes; a spreadsheet's sheets
  * as a JSON payload of per-sheet CSV text; the stored PDF of a Word or
  * PowerPoint file (`pdf`); or that PDF made now in the owner's sandbox
- * (`convertPdf`), which returns the stored PDF when one exists. The server
- * ignores `parsed` for a file that is not a spreadsheet.
+ * (`convertPdf`), which returns the stored PDF when one exists; or a .pptx
+ * deck's slides as JSON (`slides`). The server ignores `parsed` for a file
+ * that is not a spreadsheet.
  */
-export type ChatFileVariant = "original" | "parsed" | "pdf" | "convertPdf";
+export type ChatFileVariant =
+  | "original"
+  | "parsed"
+  | "pdf"
+  | "convertPdf"
+  | "slides";
 
 const CHAT_FILE_VARIANT_REQUEST: Record<
   ChatFileVariant,
   { method: "GET" | "POST"; suffix: string }
 > = {
   original: { method: "GET", suffix: "" },
-  parsed: { method: "GET", suffix: "?parsed=true" },
+  // `format` is ignored by the server. It changes the URL when the parsed JSON
+  // changes (SPREADSHEET_PREVIEW_FORMAT in chat_utils.py), because a browser
+  // keeps an immutable response for its URL.
+  parsed: { method: "GET", suffix: "?parsed=true&format=v2" },
   pdf: { method: "GET", suffix: "?preview=pdf" },
   convertPdf: { method: "POST", suffix: "/preview" },
+  slides: { method: "GET", suffix: "?preview=slides" },
 };
+
+/** The URL of a picture that a deck's `slides` JSON names. */
+export function chatFileSlideMediaUrl(fileId: string, media: string): string {
+  return `${CHAT_FILE_PREFIX}/${encodeURIComponent(fileId)}/slides/media/${encodeURIComponent(media)}`;
+}
 
 /**
  * Fetch a chat file by its ID, returning the raw Response.
@@ -56,6 +73,14 @@ export async function fetchChatFile(
   }
 
   return response;
+}
+
+/** A version of a published file (null: the newest), with its chat. */
+export function fetchChatArtifact(
+  artifactId: string,
+  version: number | null
+): Promise<ChatArtifactFile> {
+  return errorHandlingFetcher(SWR_KEYS.chatArtifact(artifactId, version));
 }
 
 /** Throws a `FetchError`; status 409 means the request was already resolved.

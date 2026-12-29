@@ -1,0 +1,82 @@
+// Only modules that run on the server too: the request proxy (src/proxy.ts)
+// uses this module.
+import type { Route } from "next";
+import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
+import type { ChatArtifactFile } from "@/lib/chat/publishedFiles";
+import { libraryFileHref, libraryOpensVersion } from "@/lib/library/paths";
+import { routeWithQuery } from "@/lib/routes";
+import { UUID_SOURCE } from "@/lib/uuid";
+
+/** An artifact link's artifact and version (null: the newest). */
+export interface ArtifactLink {
+  artifactId: string;
+  version: number | null;
+}
+
+// The path of an artifact link, `/app/artifacts/<artifact_id>[/v<N>]`, which
+// the artifact tools give the model (backend `artifact_url`).
+const ARTIFACT_LINK_PATH = new RegExp(
+  `^/app/artifacts/(${UUID_SOURCE})(?:/v(\\d+))?/?$`,
+  "i"
+);
+
+/**
+ * The artifact that `href` links to, on any origin, or null for any other
+ * link. The backend's WEB_DOMAIN can differ from the page's origin, and the
+ * metadata request checks access either way.
+ */
+export function parseArtifactLink(href: string): ArtifactLink | null {
+  let pathname: string;
+  try {
+    pathname = new URL(href, "http://localhost").pathname;
+  } catch {
+    return null;
+  }
+  const match = ARTIFACT_LINK_PATH.exec(pathname);
+  if (!match?.[1]) return null;
+  return {
+    artifactId: match[1],
+    version: match[2] === undefined ? null : Number(match[2]),
+  };
+}
+
+/**
+ * Where an artifact link goes. `library`: the Library file page, for a file
+ * in the viewer's Library. `chat`: the owning chat, and `shared`: its shared
+ * view, each with the version in the panel (`useOpenArtifactFromUrl`).
+ * `fileOnly`: the link page shows the version alone. `unavailable`: the
+ * read failed (`file` is null).
+ */
+export type ArtifactLinkDestination =
+  | { kind: "library"; href: ReturnType<typeof libraryFileHref> }
+  | { kind: "chat" | "shared"; href: Route }
+  | { kind: "fileOnly" | "unavailable" };
+
+export function artifactLinkDestination(
+  file: ChatArtifactFile | null,
+  { artifactId, version }: ArtifactLink
+): ArtifactLinkDestination {
+  if (file === null) return { kind: "unavailable" };
+  if (file.library !== null && libraryOpensVersion(version))
+    return { kind: "library", href: libraryFileHref(artifactId, version) };
+  if (file.access === "file_only") return { kind: "fileOnly" };
+  const artifact = {
+    [SEARCH_PARAM_NAMES.ARTIFACT_ID]: artifactId,
+    [SEARCH_PARAM_NAMES.ARTIFACT_VERSION]: version ?? undefined,
+  };
+  return file.access === "owner"
+    ? {
+        kind: "chat",
+        href: routeWithQuery("/app", {
+          [SEARCH_PARAM_NAMES.CHAT_ID]: file.chat_id,
+          ...artifact,
+        }),
+      }
+    : {
+        kind: "shared",
+        href: routeWithQuery("/app", {
+          [SEARCH_PARAM_NAMES.SHARED_CHAT_ID]: file.chat_id,
+          ...artifact,
+        }),
+      };
+}

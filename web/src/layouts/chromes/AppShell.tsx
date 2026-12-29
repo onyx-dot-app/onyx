@@ -7,6 +7,7 @@ import { hasSidebar, sidebarWindow } from "@/lib/sidebar/utils";
 import { ProjectsProvider } from "@/lib/projects/providers";
 import RequiredIntegrationGate from "@/sections/integrations/RequiredIntegrationGate";
 import AppSidebar from "@/sections/sidebar/AppSidebar";
+import { LibraryUploadsProvider } from "@/sections/library/useLibraryUploads";
 
 export interface AppShellProps {
   children: React.ReactNode;
@@ -28,10 +29,13 @@ export default function AppShell({ children }: AppShellProps) {
   return (
     <ProjectsProvider>
       <RequiredIntegrationGate enabled={sidebarWindow(pathname) !== "admin"}>
-        <RootLayout.Root>
-          <AppSidebar />
-          {children}
-        </RootLayout.Root>
+        {/* Uploads outlive a page change. */}
+        <LibraryUploadsProvider>
+          <RootLayout.Root>
+            <AppSidebar />
+            {children}
+          </RootLayout.Root>
+        </LibraryUploadsProvider>
       </RequiredIntegrationGate>
     </ProjectsProvider>
   );

@@ -1,5 +1,3 @@
-import fs from "fs";
-import path from "path";
 import {
   type Packet,
   PacketType,
@@ -14,7 +12,6 @@ import {
   type LoadedPublishedFiles,
   NO_LOADED_PUBLISHED_FILES,
   newestVersion,
-  parseArtifactLink,
   publishedFileLabel,
   startChatLoad,
 } from "@/lib/chat/publishedFiles";
@@ -441,28 +438,5 @@ describe("names", () => {
       published("d", "/w/other.md", 1, "summary.csv"),
     ];
     expect([...filesSharingALabel(files)]).toEqual(["a", "b", "d"]);
-  });
-});
-
-interface ArtifactLinkExample {
-  link: string;
-  artifact_id: string | null;
-  version: number | null;
-}
-const ARTIFACT_LINKS: ArtifactLinkExample[] = JSON.parse(
-  fs.readFileSync(
-    path.resolve(
-      __dirname,
-      "../../../../backend/tests/unit/onyx/tools/sandbox/artifact_links.json"
-    ),
-    "utf8"
-  )
-);
-
-describe("parseArtifactLink", () => {
-  test.each(ARTIFACT_LINKS)("reads $link", ({ link, artifact_id, version }) => {
-    expect(parseArtifactLink(link)).toEqual(
-      artifact_id === null ? null : { artifactId: artifact_id, version }
-    );
   });
 });

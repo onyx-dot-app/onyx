@@ -1,22 +1,18 @@
 "use client";
 
-import { useEffect } from "react";
-import useSWR from "swr";
+import { useEffect, type ComponentProps } from "react";
 import { useTranslations } from "next-intl";
 import { useNavigation, usePathname } from "@opal/navigation";
 import { PageLoader } from "@opal/loaders";
 import { ContentAction, Section } from "@opal/layouts";
-import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { buildImgUrl } from "@/app/app/components/files/images/utils";
-import { routeWithQuery } from "@/lib/routes";
-import { errorHandlingFetcher } from "@/lib/fetcher";
 import { getFileIcon } from "@/lib/utils";
+import { publishedFileLabel } from "@/lib/chat/publishedFiles";
 import {
-  type ChatArtifactFile,
+  artifactLinkDestination,
   parseArtifactLink,
-  publishedFileLabel,
-} from "@/lib/chat/publishedFiles";
-import { SWR_KEYS } from "@/lib/swr-keys";
+} from "@/lib/chat/artifactLink";
+import { useChatArtifact } from "@/lib/chat/hooks";
 import { MissingState } from "@/lib/common/components";
 import { DownloadButton } from "@/sections/file-preview/DownloadButton";
 import { PublishedFilePreview } from "@/sections/chat/PublishedFileViews";
@@ -27,11 +23,9 @@ interface ArtifactLinkPageProps {
 }
 
 /**
- * Opens an artifact link outside a chat, as the metadata route's `access`
- * says: the owner goes to the owning chat, a reader of the chat to its shared
- * view, each with the version in the panel (`useOpenArtifactFromUrl`). A user
- * who may open only that version sees the file alone, with its preview and
- * download. Any other user gets ArtifactUnavailable.
+ * Opens an artifact link outside a chat, where `artifactLinkDestination`
+ * sends it. A user who may open only that version sees the file alone, with
+ * its preview and download. Any other user gets ArtifactUnavailable.
  */
 export default function ArtifactLinkPage({
   artifactId,
@@ -47,41 +41,23 @@ export default function ArtifactLinkPage({
     data: file,
     error,
     isValidating,
-  } = useSWR<ChatArtifactFile, Error>(
-    SWR_KEYS.chatArtifact(artifactId, version),
-    errorHandlingFetcher
-  );
+  } = useChatArtifact(artifactId, version);
+  const destination = error
+    ? artifactLinkDestination(null, { artifactId, version })
+    : file
+      ? artifactLinkDestination(file, { artifactId, version })
+      : null;
+  // A cached response or error of an earlier visit can be stale, and SWR
+  // keeps it when the refresh fails.
+  const settled = !isValidating && onLink;
+  const href =
+    settled && destination && "href" in destination ? destination.href : null;
   useEffect(() => {
-    // A cached response of an earlier visit can be stale, and SWR keeps it
-    // when the refresh fails
-    if (
-      !file ||
-      error ||
-      isValidating ||
-      file.access === "file_only" ||
-      !onLink
-    )
-      return;
-    const artifact = {
-      [SEARCH_PARAM_NAMES.ARTIFACT_ID]: artifactId,
-      [SEARCH_PARAM_NAMES.ARTIFACT_VERSION]: version ?? undefined,
-    };
-    navigation.go(
-      file.access === "owner"
-        ? routeWithQuery("/app", {
-            [SEARCH_PARAM_NAMES.CHAT_ID]: file.chat_id,
-            ...artifact,
-          })
-        : routeWithQuery("/app", {
-            [SEARCH_PARAM_NAMES.SHARED_CHAT_ID]: file.chat_id,
-            ...artifact,
-          }),
-      { replace: true }
-    );
-  }, [file, error, isValidating, artifactId, version, navigation, onLink]);
-  // A cached error of an earlier visit can be stale too
-  if (error && !isValidating && onLink) return <ArtifactUnavailable />;
-  if (file?.access !== "file_only") return <PageLoader />;
+    if (href) navigation.go(href, { replace: true });
+  }, [href, navigation]);
+  if (settled && destination?.kind === "unavailable")
+    return <ArtifactUnavailable />;
+  if (destination?.kind !== "fileOnly" || !file) return <PageLoader />;
   return (
     <Section gap={0} justifyContent="start" alignItems="stretch" height="full">
       <div data-testid="artifact-link-header">
@@ -107,7 +83,15 @@ export default function ArtifactLinkPage({
  * The page of an artifact link that opens nothing: the same for a file that
  * is gone and one of another user, so the page cannot probe for files.
  */
-export function ArtifactUnavailable() {
+export function ArtifactUnavailable({
+  action,
+}: Pick<ComponentProps<typeof MissingState>, "action">) {
   const t = useTranslations("chat.publishedFiles.unavailable");
-  return <MissingState title={t("title")} description={t("description")} />;
+  return (
+    <MissingState
+      title={t("title")}
+      description={t("description")}
+      action={action}
+    />
+  );
 }

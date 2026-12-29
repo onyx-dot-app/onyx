@@ -780,6 +780,7 @@ test.describe("Artifact links", () => {
       thumbnail_file_id: null,
       chat_id: chatId,
       access,
+      library: null,
     };
     await page.route(`**/api/chat/artifacts/${ARTIFACT_ID}*`, (route) =>
       route.fulfill({ status: 200, json: body })

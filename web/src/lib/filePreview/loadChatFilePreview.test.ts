@@ -277,16 +277,55 @@ describe("office options", () => {
     expect(fetchChatFile).toHaveBeenLastCalledWith("file-1", "pdf", signal);
   });
 
-  test("in the browser, a deck loads its PDF", async () => {
+  test("in the browser, a .pptx deck loads its slides", async () => {
+    const deck = { width_emu: 1, height_emu: 1, accents: [], slides: [{}] };
+    jest
+      .mocked(fetchChatFile)
+      .mockResolvedValueOnce(
+        fileResponse(JSON.stringify(deck), "application/json")
+      );
+
+    const data = await loadChatFilePreview("file-1", "deck.pptx", signal, {
+      office: "browser",
+    });
+
+    expect(data).toMatchObject({ kind: "deck", name: "deck.pptx", deck });
+    expect(jest.mocked(fetchChatFile).mock.calls).toEqual([
+      ["file-1", "slides", signal],
+    ]);
+  });
+
+  test.each([
+    ["has no slides", () => fileResponse('{"slides":[]}', "application/json")],
+    ["does not load", () => Promise.reject(new Error("no slides"))],
+  ])(
+    "in the browser, a .pptx deck that %s loads its PDF",
+    async (_, slides) => {
+      jest
+        .mocked(fetchChatFile)
+        .mockImplementationOnce(async () => slides())
+        .mockResolvedValueOnce(
+          fileResponse("%PDF-1.4", "application/pdf", "preview.pdf")
+        );
+
+      const data = await loadChatFilePreview("file-1", "deck.pptx", signal, {
+        office: "browser",
+        autoConvert: false,
+      });
+
+      expect(data).toMatchObject({ kind: "pdf", name: "deck.pptx" });
+      expect(fetchChatFile).toHaveBeenLastCalledWith("file-1", "pdf", signal);
+    }
+  );
+
+  test("by default, a .pptx deck loads its PDF, not its slides", async () => {
     jest
       .mocked(fetchChatFile)
       .mockResolvedValueOnce(
         fileResponse("%PDF-1.4", "application/pdf", "preview.pdf")
       );
 
-    const data = await loadChatFilePreview("file-1", "deck.pptx", signal, {
-      office: "browser",
-    });
+    const data = await loadChatFilePreview("file-1", "deck.pptx", signal);
 
     expect(data).toMatchObject({ kind: "pdf" });
     expect(jest.mocked(fetchChatFile).mock.calls).toEqual([

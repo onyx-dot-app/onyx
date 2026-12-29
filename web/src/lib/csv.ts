@@ -17,6 +17,9 @@ interface CsvLimits {
   maxColumns?: number;
   maxCharacters?: number;
   maxCells?: number;
+  /** The content is only the start of a file: a last record with no end is
+   * left out, unless it is the only one. */
+  cut?: boolean;
 }
 
 /** Parses RFC 4180 cells, including quoted newlines, with bounded work. */
@@ -27,6 +30,7 @@ export function parseCsv(
     maxColumns = Infinity,
     maxCharacters = Infinity,
     maxCells = Infinity,
+    cut = false,
   }: CsvLimits = {}
 ): CsvParseResult {
   const rows: string[][] = [];
@@ -66,9 +70,10 @@ export function parseCsv(
       }
     } else cell += char;
   }
-  if (quoted && content.length <= maxCharacters)
+  if (quoted && !cut && content.length <= maxCharacters)
     throw new Error("Malformed CSV: unterminated quoted field");
   if (cell || row.length || (source.length > 0 && !/[\r\n]$/.test(source))) {
+    if (cut && rows.length > 0) return { rows, truncated: true };
     if (row.length < maxColumns && cells < maxCells) {
       row.push(cell);
       cells++;
