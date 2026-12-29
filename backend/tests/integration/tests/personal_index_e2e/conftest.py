@@ -24,7 +24,7 @@ from tests.integration.mock_services.mock_google_drive_server.mock_gdrive.patch_
 # extraction service.
 DEFAULT_CORPUS = {
     "seed": 1,
-    "num_users": 3,
+    "num_users": 5,
     "num_groups": 0,
     "num_shared_drives": 0,
     "files_per_user": 4,

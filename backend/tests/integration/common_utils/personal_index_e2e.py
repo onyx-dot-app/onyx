@@ -12,12 +12,12 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
 from urllib.parse import parse_qsl, urlparse
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
 from pydantic import BaseModel
-from sqlalchemy import update
+from sqlalchemy import select, update
 from tenacity import (
     RetryCallState,
     Retrying,
@@ -31,7 +31,12 @@ from onyx.db.connector_credential_pair import get_connector_credential_pair_from
 from onyx.db.document import get_documents_for_cc_pair
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import IndexingStatus
-from onyx.db.models import Document, IntegrationOAuthClient
+from onyx.db.models import (
+    ConnectorCredentialPair,
+    Document,
+    IntegrationConnection,
+    IntegrationOAuthClient,
+)
 from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.opensearch.client import OpenSearchIndexClient
 from tests.integration.common_utils.constants import API_SERVER_URL
@@ -323,15 +328,79 @@ def sign_in(
     return oauth_callback(user, redirect)
 
 
-def member_template(user: DATestUser, template_id: int) -> dict[str, Any]:
+def plugin_sign_in(
+    user: DATestUser,
+    integration_id: int,
+    drive: MockDrive,
+    email: str,
+    *,
+    grant: list[str] | None = None,
+) -> httpx.Response:
+    """Signs in to the integration as the plugin does (no template)."""
+    response = client.post(
+        f"{API_SERVER_URL}/integrations/{integration_id}/oauth/start",
+        json={},
+        headers=user.headers,
+    )
+    assert response.status_code == 200, response.text
+    return sign_in(
+        user, drive, response.json()["authorization_url"], email, grant=grant
+    )
+
+
+class ConnectionRow(BaseModel):
+    id: int
+    status: str
+    granted_scopes: list[str] | None
+
+
+def connection_row(integration_id: int, user: DATestUser) -> ConnectionRow | None:
+    with get_session_with_current_tenant() as db_session:
+        connection = db_session.scalars(
+            select(IntegrationConnection).where(
+                IntegrationConnection.integration_id == integration_id,
+                IntegrationConnection.user_id == UUID(user.id),
+            )
+        ).one_or_none()
+        if connection is None:
+            return None
+        return ConnectionRow(
+            id=connection.id,
+            status=connection.status.value,
+            granted_scopes=connection.granted_scopes,
+        )
+
+
+def pair_credential_id(pair_id: int) -> int:
+    with get_session_with_current_tenant() as db_session:
+        pair = get_connector_credential_pair_from_id(db_session, pair_id)
+        assert pair is not None
+        return pair.credential_id
+
+
+def user_pair_ids(template_id: int) -> list[int]:
+    with get_session_with_current_tenant() as db_session:
+        return list(
+            db_session.scalars(
+                select(ConnectorCredentialPair.id).where(
+                    ConnectorCredentialPair.connector_id == template_id
+                )
+            )
+        )
+
+
+def member_templates(user: DATestUser) -> dict[int, dict[str, Any]]:
     response = client.get(
         f"{API_SERVER_URL}/personal-index/templates", headers=user.headers
     )
     response.raise_for_status()
-    for template in response.json():
-        if template["connector_id"] == template_id:
-            return template
-    raise AssertionError(f"Template {template_id} is not offered to {user.email}")
+    return {template["connector_id"]: template for template in response.json()}
+
+
+def member_template(user: DATestUser, template_id: int) -> dict[str, Any]:
+    template = member_templates(user).get(template_id)
+    assert template is not None, f"Template {template_id} is not offered"
+    return template
 
 
 def connect_with_sign_in(
