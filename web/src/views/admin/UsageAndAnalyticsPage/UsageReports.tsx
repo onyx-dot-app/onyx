@@ -107,6 +107,10 @@ function ReportRow({ report, justArrived }: ReportRowProps) {
   const label = periodLabel(report, t("reports.period.allTime.label"), locale);
   const downloadLabel = t("reports.row.downloadButton.ariaLabel", { label });
   const downloadUrl = usageReportDownloadUrl(report.report_name);
+  const description = t("reports.row.description", {
+    requestor: requestorOf(report, t("reports.row.systemRequestor.label")),
+    time: humanReadableFormatWithTime(report.time_created, locale),
+  });
   return (
     <div
       className={
@@ -119,14 +123,10 @@ function ReportRow({ report, justArrived }: ReportRowProps) {
         prominence="secondary"
         icon={SvgSpreadsheetFile}
         title={label}
-        description={t("reports.row.description", {
-          requestor: requestorOf(
-            report,
-            t("reports.row.systemRequestor.label")
-          ),
-          time: humanReadableFormatWithTime(report.time_created, locale),
-        })}
+        description={description}
         aria-label={downloadLabel}
+        // The label names only the period, so two reports of one period need this.
+        aria-description={description}
         onClick={() => downloadFile(report.report_name, { url: downloadUrl })}
         // Lets the search field and the arrow keys find the row.
         data-usage-report=""
@@ -448,7 +448,7 @@ export default function UsageReports() {
   );
   const allTimeLabel = t("reports.period.allTime.label");
   const systemLabel = t("reports.row.systemRequestor.label");
-  // A report matches on its period, its requestor or the time of its request.
+  // A report matches on its period, its requestor or the time that it finished.
   const matchingReports = orderedReports.filter((report) =>
     [
       periodLabel(report, allTimeLabel, locale),
