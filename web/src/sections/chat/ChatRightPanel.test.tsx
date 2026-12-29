@@ -1105,7 +1105,12 @@ test("a draft that a card opens takes focus to its tab", async () => {
   const card = screen.getByRole("button", { name: "Preview report.md" });
   await act(async () => {
     card.focus();
-    CHAT_FILES_PANEL.showDraft?.({ id: "d1", name: "duck.md", focus: true });
+    CHAT_FILES_PANEL.showDraft?.({
+      id: "d1",
+      name: "duck.md",
+      fileId: null,
+      focus: true,
+    });
   });
   expect(screen.getByRole("tab", { name: "duck.md" })).toHaveFocus();
 });
