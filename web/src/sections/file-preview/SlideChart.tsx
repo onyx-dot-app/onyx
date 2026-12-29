@@ -385,6 +385,16 @@ function barNodes(plot: AxisPlot): ReactNode[] {
   return nodes;
 }
 
+/** Round values between `min` and `max`, at most six, for the value axis. */
+function axisTicks(min: number, max: number): number[] {
+  const rough = (max - min) / 5;
+  const unit = 10 ** Math.floor(Math.log10(rough));
+  const step = unit * ([1, 2, 5].find((size) => size * unit >= rough) ?? 10);
+  const first = Math.ceil(min / step);
+  const count = Math.floor(max / step) - first + 1;
+  return Array.from({ length: count }, (_, index) => (first + index) * step);
+}
+
 /** A column, bar, line or area chart: the axis, category labels and data. */
 function axisNodes(frame: ChartFrame): ReactNode[] {
   const { chart, width, font, top, plotH } = frame;
@@ -408,7 +418,13 @@ function axisNodes(frame: ChartFrame): ReactNode[] {
     extremes.reduce((high, v) => Math.max(high, v), 0) * 1.1 ||
     (min < 0 ? 0 : 1);
   const horizontal = chart.chart_type === "bar";
-  const left = horizontal ? font * 6 : font;
+  // The data labels give the values already.
+  const ticks = chart.data_labels ? [] : axisTicks(min, max);
+  const tickChars = ticks.reduce(
+    (most, tick) => Math.max(most, formatValue(tick).length),
+    0
+  );
+  const left = horizontal ? font * 6 : font + tickChars * font * 0.6;
   const plotW = Math.max(1, width - left - font);
   const band = (horizontal ? plotH : plotW) / count;
   const plot: AxisPlot = { ...frame, min, max, horizontal, left, plotW, band };
@@ -426,6 +442,22 @@ function axisNodes(frame: ChartFrame): ReactNode[] {
       strokeWidth={1.5}
     />,
   ];
+  ticks.forEach((tick, ti) => {
+    const along = ((tick - min) / (max - min)) * (horizontal ? plotW : plotH);
+    nodes.push(
+      <text
+        key={`t${ti}`}
+        x={horizontal ? left + along : left - font * 0.4}
+        y={horizontal ? top + plotH + font * 1.3 : top + plotH - along}
+        fontSize={font * 0.9}
+        fill={CHART_MUTED}
+        textAnchor={horizontal ? "middle" : "end"}
+        dominantBaseline={horizontal ? "auto" : "middle"}
+      >
+        {formatValue(tick)}
+      </text>
+    );
+  });
   categories.forEach((category, ci) => {
     nodes.push(
       <text

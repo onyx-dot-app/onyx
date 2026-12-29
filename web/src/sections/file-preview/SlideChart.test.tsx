@@ -318,3 +318,32 @@ describe("SlideChart", () => {
     ).toBeInTheDocument();
   });
 });
+
+test.each(["column", "bar", "line"] as const)(
+  "a %s chart without data labels has values on its axis",
+  (chartType) => {
+    const ticksOf = (values: number[], dataLabels = false) => {
+      const { container, unmount } = render(
+        <SlideChart
+          chart={chart({
+            chart_type: chartType,
+            categories: ["A", "B"],
+            series: [{ name: "S", values, color: null }],
+            data_labels: dataLabels,
+          })}
+          accents={[]}
+        />
+      );
+      const texts = Array.from(container.querySelectorAll("text"))
+        .map((text) => text.textContent ?? "")
+        .filter((text) => /^-?[\d.]+$/.test(text));
+      unmount();
+      return texts;
+    };
+    expect(ticksOf([10, 20])).toEqual(["0", "5", "10", "15", "20"]);
+    expect(ticksOf([1000, 2000])).toEqual(["0", "500", "1000", "1500", "2000"]);
+    expect(ticksOf([-0.2, 0.1])).toEqual(["-0.2", "-0.1", "0", "0.1"]);
+    // The labels are the values, so the axis has none.
+    expect(ticksOf([13, 17], true)).toEqual(["13", "17"]);
+  }
+);
