@@ -25,7 +25,7 @@ import { FileCard } from "@/sections/cards/FileCard";
 import DocumentSetCard from "@/sections/cards/DocumentSetCard";
 import { getDisplayName } from "@/lib/languageModels/utils";
 import { useLanguageModelsForAgent } from "@/lib/languageModels/hooks";
-import { Surface, Interactive } from "@opal/core";
+import { Surface, Container } from "@opal/core";
 import { useSettings } from "@/lib/settings/hooks";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 
@@ -275,7 +275,7 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
                     onClick={() => startChat(starter.message)}
                     prominence="tertiary"
                   >
-                    <Interactive.Container>
+                    <Container>
                       <Content
                         font="main-ui-body"
                         icon={SvgBubbleText}
@@ -283,7 +283,7 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
                         titleColor="text-03"
                         width="full"
                       />
-                    </Interactive.Container>
+                    </Container>
                   </Surface>
                 ))}
               </div>

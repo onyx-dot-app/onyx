@@ -1,5 +1,5 @@
 import type React from "react";
-import { Surface, Interactive, type SurfaceSelectProps } from "@opal/core";
+import { Surface, Container, type SurfaceSelectProps } from "@opal/core";
 import type {
   ExtremaSizeVariants,
   IconFunctionComponent,
@@ -77,7 +77,7 @@ type RowContentProps = {
 
   /**
    * Padding around the inner `ContentAction`, on top of the row's own inset.
-   * Narrowed to the four `Interactive.Container` applies at its size presets,
+   * Narrowed to the four `Container` applies at its size presets,
    * which is what lines a label up with an adjacent button.
    *
    * @default 0.5
@@ -236,7 +236,7 @@ function LineItemButton({
       ref={ref}
       disabled={disabled}
     >
-      <Interactive.Container
+      <Container
         width={width}
         size="fit"
         rounding={rounding}
@@ -262,7 +262,7 @@ function LineItemButton({
             padding={padding ?? 0.5}
           />
         </div>
-      </Interactive.Container>
+      </Container>
     </Surface>
   );
 

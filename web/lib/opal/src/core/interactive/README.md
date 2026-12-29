@@ -1,4 +1,4 @@
-# Interactive
+# Interactive surfaces
 
 The foundational layer for all clickable surfaces in the design system. Defines hover, active, disabled, and interaction-override state styling in a single place. Higher-level components (Button, SelectButton, etc.) compose on top of it.
 
@@ -7,7 +7,7 @@ The foundational layer for all clickable surfaces in the design system. Defines 
 | Sub-component           | Role                                                                                | Docs                            |
 | ----------------------- | ----------------------------------------------------------------------------------- | ------------------------------- |
 | `Surface`               | The coloured surface: variant, prominence and state. Imported as `Surface`.         | [README](./surface/README.md)   |
-| `Interactive.Container` | Structural box with height, rounding, padding, and optional border. Used inside a `Surface`. | [README](./container/README.md) |
+| `Container` | Structural box with height, rounding, padding, and optional border. Used inside a `Surface`. | [README](./container/README.md) |
 
 ## Foreground colour system
 

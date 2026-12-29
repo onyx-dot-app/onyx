@@ -48,10 +48,10 @@ function borderAttributes(border: BorderVariants, borderColor?: BorderColor) {
 
 /**
  * Gives its one child a border. It adds no element: the border attributes
- * merge onto the child, as the `Interactive` parts do. The child must be the
+ * merge onto the child, as `Surface` does. The child must be the
  * element that has the surface, so that the border follows its corners.
  *
- * Other props go on to the child, so an `Interactive` part can have a
+ * Other props go on to the child, so a `Surface` can have a
  * `Border` as its child.
  */
 function Border({

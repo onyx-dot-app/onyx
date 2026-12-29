@@ -26,7 +26,7 @@ import {
   type BadgeProps,
 } from "@opal/components";
 import { iconWrapper } from "@opal/components/buttons/icon-wrapper";
-import { Surface, Disabled, Hoverable, Interactive } from "@opal/core";
+import { Surface, Disabled, Hoverable, Container } from "@opal/core";
 import { SvgSidebar } from "@opal/icons";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 import { useSidebarState } from "@opal/layouts/root/components";
@@ -895,12 +895,7 @@ function SidebarHeader(props: SidebarHeaderProps) {
   const foldedLogoButton = (
     <Tooltip tooltip={foldLabel} side="end">
       <Surface prominence="tertiary" type="button" onClick={toggleFolded}>
-        <Interactive.Container
-          type="button"
-          size="fit"
-          rounding={2}
-          aria-label={foldLabel}
-        >
+        <Container type="button" size="fit" rounding={2} aria-label={foldLabel}>
           <div
             className="opal-sidebar-header__logo-swap"
             style={{
@@ -913,7 +908,7 @@ function SidebarHeader(props: SidebarHeaderProps) {
               {iconWrapper(SvgSidebar, "md", false)}
             </div>
           </div>
-        </Interactive.Container>
+        </Container>
       </Surface>
     </Tooltip>
   );

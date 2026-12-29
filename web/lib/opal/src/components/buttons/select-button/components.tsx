@@ -1,7 +1,7 @@
 "use client";
 
 import "@opal/components/buttons/select-button/styles.css";
-import { Surface, Interactive, type SurfaceSelectProps } from "@opal/core";
+import { Surface, Container, type SurfaceSelectProps } from "@opal/core";
 import type {
   ContainerSizeVariants,
   IconFunctionComponent,
@@ -173,7 +173,7 @@ function SelectButton({
       interaction={resolvedInteraction}
       {...statefulProps}
     >
-      <Interactive.Container
+      <Container
         type={type}
         size={size}
         rounding={roundingOverride ?? (isLarge ? 3 : size === "2xs" ? 1 : 2)}
@@ -224,7 +224,7 @@ function SelectButton({
             )}
           </div>
         )}
-      </Interactive.Container>
+      </Container>
     </Surface>
   );
 

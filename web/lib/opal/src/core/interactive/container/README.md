@@ -1,6 +1,6 @@
-# Interactive.Container
+# Container
 
-**Import:** `import { Interactive, Surface } from "@opal/core";` — use as `Interactive.Container`.
+**Import:** `import { Container, Surface } from "@opal/core";`
 
 Structural container used inside a `Surface`. Provides consistent height, rounding, padding, and optional border. Renders a `<div>` by default, a `<button>` when `type` is provided, or a link when its parent passes `href`. A link with `download` is a plain `<a>`, so the router never prefetches or renders the file.
 
@@ -20,8 +20,8 @@ Structural container used inside a `Surface`. Provides consistent height, roundi
 
 ```tsx
 <Surface variant="default" prominence="primary">
-  <Interactive.Container size="sm" rounding={2} border="solid">
+  <Container size="sm" rounding={2} border="solid">
     <span>Content</span>
-  </Interactive.Container>
+  </Container>
 </Surface>
 ```

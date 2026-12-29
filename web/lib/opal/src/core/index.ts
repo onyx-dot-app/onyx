@@ -38,14 +38,8 @@ export {
   type SurfaceInteraction,
 } from "@opal/core/interactive/surface/components";
 
-/* Interactive — compound component */
-import { InteractiveContainer } from "@opal/core/interactive/container/components";
-
-const Interactive = {
-  Container: InteractiveContainer,
-};
-
-export { Interactive };
-
-/* Interactive — types */
-export type { InteractiveContainerProps } from "@opal/core/interactive/container/components";
+/* Container */
+export {
+  Container,
+  type ContainerProps,
+} from "@opal/core/interactive/container/components";

@@ -2,7 +2,7 @@
 
 **Import:** `import { SelectButton, type SelectButtonProps } from "@opal/components";`
 
-A stateful button — the stateful counterpart to `Button`. Built on `Surface` > `Interactive.Container`. One component covers three jobs:
+A stateful button — the stateful counterpart to `Button`. Built on `Surface` > `Container`. One component covers three jobs:
 
 - **Toggle** — a togglable selection, optionally with a `rightIcon`.
 - **Dropdown trigger** — `chevron` adds a trailing chevron that rotates while the trigger is open.
@@ -18,7 +18,7 @@ Inside a Radix trigger (`data-state="open"`) or an Opal `Dropdown.Trigger` (`ari
 Tooltip
   └─ div.relative?                   (only with onClear — positions the clear button)
        ├─ Surface       <- variant, state, interaction, disabled, onClick
-       │    └─ Interactive.Container <- height, rounding, padding (from `size`)
+       │    └─ Container <- height, rounding, padding (from `size`)
        │         └─ div.opal-select-content
        │              ├─ Icon?
        │              ├─ [fold]?      (wraps label + trailing icon when foldable)

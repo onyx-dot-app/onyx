@@ -2,13 +2,13 @@
 
 **Import:** `import { LineItemButton, type LineItemButtonProps } from "@opal/components";`
 
-A composite component that wraps `Surface > Interactive.Container > ContentAction` into a single API. Use it for selectable list rows such as model pickers, menu items, or any row that acts like a button.
+A composite component that wraps `Surface > Container > ContentAction` into a single API. Use it for selectable list rows such as model pickers, menu items, or any row that acts like a button.
 
 ## Architecture
 
 ```
 Surface         <- selectVariant, state, interaction, onClick, href, ref
-  └─ Interactive.Container   <- width, rounding
+  └─ Container   <- width, rounding
        └─ ContentAction      <- padding
             ├─ Content       <- icon, title, description, font, ...
             └─ rightChildren
@@ -23,7 +23,7 @@ keyboard handling, where a second button would mean double tab stops and double 
 `padding` is forwarded to the inner `ContentAction`, on top of the row's own `p-1.5` inset.
 
 It is not an open `Spacing`: the prop is inherited from `ContentActionProps`, which narrows it to
-`0 | 0.5 | 1 | 2` — the four paddings `Interactive.Container` applies at its size presets, so that a
+`0 | 0.5 | 1 | 2` — the four paddings `Container` applies at its size presets, so that a
 row's label lines up with an adjacent button. A step outside that set is a type error.
 
 ## Props

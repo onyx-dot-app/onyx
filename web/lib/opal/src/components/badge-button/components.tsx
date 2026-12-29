@@ -2,7 +2,7 @@
 
 import { Badge, type BadgeProps } from "@opal/components/badge/components";
 import { Tooltip } from "@opal/components/tooltip/components";
-import { Surface, Interactive } from "@opal/core";
+import { Surface, Container } from "@opal/core";
 
 type BadgeButtonProps = Omit<BadgeProps, "ref"> & {
   onClick: () => void;
@@ -12,7 +12,7 @@ type BadgeButtonProps = Omit<BadgeProps, "ref"> & {
   pressed?: boolean;
 };
 
-/** A static `Badge` in an `Interactive` wrapper: a button, or a filter toggle with `pressed`. */
+/** A static `Badge` in a `Surface`: a button, or a filter toggle with `pressed`. */
 function BadgeButton({
   onClick,
   tooltip,
@@ -22,17 +22,13 @@ function BadgeButton({
   ...badge
 }: BadgeButtonProps) {
   const container = (
-    <Interactive.Container
-      type="button"
-      size="fit"
-      rounding={size === 6 ? 2 : 1}
-    >
+    <Container type="button" size="fit" rounding={size === 6 ? 2 : 1}>
       <Badge
         {...badge}
         size={size}
         titleColor={pressed ? undefined : titleColor}
       />
-    </Interactive.Container>
+    </Container>
   );
   return (
     <Tooltip tooltip={tooltip} side="top">

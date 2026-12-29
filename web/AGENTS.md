@@ -18,7 +18,7 @@ files that broke a rule when it landed. Remove a file once it is clean. Never ad
 - A prop rendered as visible text (`title`, `description`, `label`) has the type
   `string | RichStr` and renders through `Text`. Callers opt in to markdown with `markdown()`.
 - A prop typed `SizeVariants` (or a subset) defaults to `"md"`.
-- App code does not use `@opal/core` primitives (`Surface`, `Interactive`, `Disabled`). Hover-reveal uses
+- App code does not use `@opal/core` primitives (`Surface`, `Container`, `Border`, `Disabled`). Hover-reveal uses
   `Hoverable`. A hand-written one adds `no-hover:opacity-100` for touch devices.
 - Use a component's `padding` prop before you wrap it in a `<div>`. If it has none, add one.
   For different sides, `Section` takes `padding` in CSS order: `padding={[y, x]}` or

@@ -7,7 +7,7 @@ import type { ButtonType, IconFunctionComponent, RichStr } from "@opal/types";
 import type { Route } from "next";
 import {
   Surface,
-  Interactive,
+  Container,
   type SurfaceInteraction,
   type SurfaceSelectVariant,
 } from "@opal/core";
@@ -138,7 +138,7 @@ function LabelTooltip({
 }
 
 /**
- * Sidebar navigation tab built on `Surface` > `Interactive.Container`.
+ * Sidebar navigation tab built on `Surface` > `Container`.
  *
  * Uses `sidebar-heavy` (default) or `sidebar-light` (via `variant`) variants
  * for color styling. The click target is an overlay control — a `NavLink` when
@@ -292,7 +292,7 @@ function SidebarTab({
         type="button"
         group="group/SidebarTab"
       >
-        <Interactive.Container rounding={2} size="lg" width="full">
+        <Container rounding={2} size="lg" width="full">
           {trigger}
 
           {label !== undefined ? (
@@ -346,7 +346,7 @@ function SidebarTab({
               {truncationSpacer}
             </div>
           )}
-        </Interactive.Container>
+        </Container>
       </Surface>
     </div>
   );

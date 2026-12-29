@@ -7,7 +7,7 @@ import { DEFAULT_AGENT_ID } from "@/lib/constants";
 import { useSuggestedQuestions } from "@/lib/suggestedQuestions/hooks";
 import { markSuggestedQuestionUsed } from "@/lib/suggestedQuestions/svc";
 import type { ShownQuestion } from "@/lib/suggestedQuestions/types";
-import { Surface, Interactive } from "@opal/core";
+import { Surface, Container } from "@opal/core";
 import { Content } from "@opal/layouts";
 
 export interface SuggestionsProps {
@@ -113,14 +113,14 @@ function SuggestionList({ items }: SuggestionListProps) {
           prominence="tertiary"
           onClick={onClick}
         >
-          <Interactive.Container width="full" rounding={2} size="lg">
+          <Container width="full" rounding={2} size="lg">
             <Content
               font="main-ui-body"
               title={message}
               width="full"
               titleColor="text-03"
             />
-          </Interactive.Container>
+          </Container>
         </Surface>
       ))}
     </div>
