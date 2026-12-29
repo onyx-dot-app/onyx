@@ -112,7 +112,10 @@ stored batch is the durable record until docprocessing counts it complete. The
 docprocessing priority follows docfetching's rule
 (`background/indexing/run_docfetching.py:select_docprocessing_priority`), and a
 FUTURE attempt checks it again for each batch. `dispatch_stub_batches` keeps at
-most `DOCCONVERSION_WINDOW_BATCHES` batches in flight.
+most `DOCCONVERSION_WINDOW_BATCHES` batches in flight. The first 8 batches of a
+run (by batch number, so a resumed run does not get them again) go to conversion
+at HIGH and the others at MEDIUM, so a small run does not wait for the full
+window of a big one.
 `background/indexing/listing_backpressure.py:ListingBackpressure` pauses the
 listing between checkpoints, once a minute at most, when the attempt's backlog
 (stub batches stored minus converted, on the attempt row) needs more than 30

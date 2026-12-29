@@ -522,6 +522,30 @@ def test_the_window_bounds_the_batches_in_conversion(
     assert [send["kwargs"]["batch_num"] for send in conversions] == [0, 1, 2]
 
 
+def test_only_the_first_batches_of_a_run_go_ahead_of_other_runs(
+    run: _Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A big run keeps a full window in the queue. The first batches of a new
+    run must not wait for it, and a long run must not stay ahead."""
+    monkeypatch.setattr(run_docconversion, "FIRST_BATCHES_AT_HIGH_PRIORITY", 2)
+    monkeypatch.setattr(run_docconversion, "DOCCONVERSION_WINDOW_BATCHES", 3)
+    for batch_num in range(4):
+        run.store_stub_batch(batch_num, ["document"])
+
+    run.dispatch()
+    run.convert(0)
+
+    conversions = run.sends(OnyxCeleryTask.DOCCONVERSION_TASK)
+    assert [
+        (send["kwargs"]["batch_num"], send["priority"]) for send in conversions
+    ] == [
+        (0, OnyxCeleryPriority.HIGH),
+        (1, OnyxCeleryPriority.HIGH),
+        (2, OnyxCeleryPriority.MEDIUM),
+        (3, OnyxCeleryPriority.MEDIUM),
+    ]
+
+
 def test_a_batch_that_raises_records_its_documents_as_failures(run: _Run) -> None:
     """A source error ends one batch's conversion. The documents converted
     before it go on, the others become failures that name their document, and
