@@ -690,7 +690,8 @@ class ChatFeature(AgentFeature):
             persona=self.persona,
             custom_prompt=self.custom_agent_prompt,
             base_prompt=self.base_system_prompt,
-            files=self.context_files,
+            # As with files, which add citation guidance: a chat can get files.
+            files=self.context_files.model_copy(update={"use_as_search_filter": True}),
             memory=self.memory,
             memory_reader=None,
             inject_memories=False,
@@ -1102,8 +1103,10 @@ class ChatFeature(AgentFeature):
             sandbox_search_files=self._tool_sandbox.search_files.offer
             if self._tool_sandbox is not None
             else None,
-            sandbox_read_file=self._tool_sandbox.read_vm_file
-            if self._tool_sandbox is not None
+            # Browser functions can stay without the sandbox tools, and they
+            # write screenshots there.
+            sandbox_read_file=self.sandbox_turn.read_vm_file
+            if self.sandbox_turn is not None
             else None,
             shows_command_approvals=self.shows_command_approvals,
             connector_auth_note=self._connector_auth_note,

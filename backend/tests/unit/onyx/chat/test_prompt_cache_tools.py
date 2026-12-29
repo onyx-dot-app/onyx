@@ -17,6 +17,7 @@ from onyx.agents.models import AgentState
 from onyx.chat import execution
 from onyx.chat.agent import ChatFeature
 from onyx.chat.files import determine_search_params
+from onyx.chat.models import PersonaPromptConfig
 from onyx.chat.plugin_hook_events import run_turn_start_hooks
 from onyx.chat.prompt_utils import callable_tools
 from onyx.configs.chat_configs import SESSION_FILE_LIST_MAX_FILES
@@ -572,3 +573,28 @@ def test_a_small_model_still_runs_the_turn_hooks_in_the_sandbox(
         assert feature._stop_hooks_continue()
     assert ran == ["SessionStart", "UserPromptSubmit", "Stop"]
     ended.assert_called_once()
+
+
+def test_the_browser_that_stays_keeps_the_sandbox_file_reader() -> None:
+    """browser_snapshot writes a screenshot that image() reads."""
+    feature = _root_agent(8192, sandbox=True)
+    ranks = {tool.rank for tool in callable_tools(feature.application_tools)}
+    assert ToolRank.BROWSER in ranks
+    assert ToolRank.SHELL not in ranks
+    context = feature._tool_context()
+    assert context.sandbox_read_file is not None
+    # The search files are for the shell.
+    assert context.sandbox_search_files is None
+
+
+def test_files_do_not_change_the_measured_size() -> None:
+    feature = _root_agent(8192)
+    feature.persona = PersonaPromptConfig(
+        system_prompt=None,
+        task_prompt="Answer briefly. {{CITATION_GUIDANCE}}",
+        datetime_aware=True,
+        replace_base_system_prompt=False,
+    )
+    without_files = feature.fixed_prompt_tokens()
+    feature.context_files.file_texts = ["Project notes."]
+    assert feature.fixed_prompt_tokens() == without_files
