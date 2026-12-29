@@ -2,8 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { Button } from "@opal/components";
-import { Hoverable } from "@opal/core";
+import { Button, Hoverable } from "@opal/components";
 import { SvgPlus } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import type {

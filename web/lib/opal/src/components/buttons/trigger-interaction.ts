@@ -1,4 +1,4 @@
-import type { InteractiveStatefulInteraction } from "@opal/core";
+import type { SurfaceInteraction } from "@opal/core";
 
 /** The attributes a trigger merges onto its child that say the list is open. */
 export interface TriggerOpenAttributes {
@@ -13,9 +13,9 @@ export interface TriggerOpenAttributes {
  * list it opens is open. "hover" turns the chevron and keeps the highlight.
  */
 export function resolveTriggerInteraction(
-  interaction: InteractiveStatefulInteraction | undefined,
+  interaction: SurfaceInteraction | undefined,
   trigger: TriggerOpenAttributes
-): InteractiveStatefulInteraction {
+): SurfaceInteraction {
   if (interaction !== undefined) return interaction;
   const isOpen =
     trigger["data-state"] === "open" ||

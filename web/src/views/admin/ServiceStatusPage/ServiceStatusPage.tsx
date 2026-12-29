@@ -149,6 +149,7 @@ export default function ServiceStatusPage() {
                 title={t("cluster.title")}
               />
               <SelectButton
+                variant="select-heavy"
                 icon={SvgPanelRight}
                 size="md"
                 state={showPanel ? "selected" : "empty"}

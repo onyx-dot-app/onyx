@@ -2,7 +2,7 @@
 
 import { Text } from "@opal/components/text/components";
 import { Collapsible } from "@opal/components/collapsible/components";
-import { Presence } from "@opal/components/presence/components";
+import { Presence } from "@opal/components/animations/presence/components";
 import {
   LineRoot,
   type LineExpandableProps,

@@ -63,8 +63,7 @@ import MessageToolbar from "@/lib/timeline/chat/message/messageComponents/Messag
 import SourcesButton from "@/lib/timeline/chat/message/messageComponents/SourcesButton";
 import { LlmManager } from "@/lib/hooks";
 import { Message } from "@/app/app/types";
-import { Hoverable } from "@opal/core";
-import { MessageCard, Text } from "@opal/components";
+import { MessageCard, Text, Hoverable } from "@opal/components";
 import { SvgClock, SvgHourglass } from "@opal/icons";
 import { AgentTimeline } from "@/lib/timeline/chat/AgentTimeline";
 import { ContextCompactedDivider } from "@/lib/timeline/components/ContextCompactedDivider";

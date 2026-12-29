@@ -478,6 +478,7 @@ function DayPicker({ days, onChange }: DayPickerProps) {
           const on = selected.has(day.value);
           return (
             <SelectButton
+              variant="select-heavy"
               key={day.value}
               size="md"
               state={on ? "selected" : "empty"}

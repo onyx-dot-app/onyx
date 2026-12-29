@@ -1,6 +1,6 @@
 "use client";
 
-import "@opal/components/presence/styles.css";
+import "@opal/components/animations/presence/styles.css";
 import React, {
   useEffect,
   useLayoutEffect,

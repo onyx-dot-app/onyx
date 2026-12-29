@@ -3,11 +3,10 @@
 import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Section } from "@opal/layouts";
-import { Text } from "@opal/components";
+import { Text, Hoverable } from "@opal/components";
 import { messageTime } from "@opal/time";
 import { richNodes } from "@opal/utils";
 import { cn } from "@opal/utils";
-import { Hoverable } from "@opal/core";
 import { MESSAGE_ACTION_SIZING } from "@/lib/chat/layout";
 
 /** A message's time, the same for every message: the clock time, and the

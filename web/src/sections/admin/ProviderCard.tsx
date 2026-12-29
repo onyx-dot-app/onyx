@@ -2,9 +2,8 @@
 
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 import { useTranslations } from "next-intl";
-import { Button, SelectCard } from "@opal/components";
+import { Button, SelectCard, Hoverable } from "@opal/components";
 import { ContentAction, ReverseContent, Section } from "@opal/layouts";
-import { Hoverable } from "@opal/core";
 import {
   SvgArrowExchange,
   SvgArrowRightCircle,

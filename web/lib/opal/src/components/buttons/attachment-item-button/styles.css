@@ -5,7 +5,7 @@
 }
 
 /* An inside border takes its 1px from the padding. */
-.opal-attachment-item-button[data-border="true"] {
+.opal-attachment-item-button[data-inside-border] {
   padding: calc(0.25rem - 1px);
 }
 

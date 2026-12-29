@@ -2,8 +2,7 @@
 
 import { useId, type ReactNode, type Ref } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Card, Presence, Text } from "@opal/components";
-import { Hoverable } from "@opal/core";
+import { Button, Card, Presence, Text, Hoverable } from "@opal/components";
 import { SvgEdit } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import type { RichStr } from "@opal/types";

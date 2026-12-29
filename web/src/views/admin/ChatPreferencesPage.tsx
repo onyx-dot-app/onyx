@@ -13,7 +13,7 @@ import { Formik, Form } from "formik";
 import { mutate } from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { SettingsLayouts, toast, Section } from "@opal/layouts";
-import { Collapsible } from "@opal/components";
+import { Collapsible, Hoverable } from "@opal/components";
 import InputTextAreaField from "@/refresh-components/form/InputTextAreaField";
 import { InputTextArea, InputTypeIn } from "@opal/components";
 import { SvgAddLines, SvgExternalLink, SvgRefreshCw } from "@opal/icons";
@@ -46,7 +46,6 @@ import {
 } from "@opal/components";
 import { Modal } from "@opal/components";
 import { InputSwitch } from "@opal/components";
-import { Hoverable } from "@opal/core";
 import { Tier } from "@/lib/tiers/types";
 
 import { useDefaultAssistantConfiguration } from "@/lib/agents/hooks";

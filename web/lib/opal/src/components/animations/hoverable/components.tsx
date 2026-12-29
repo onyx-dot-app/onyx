@@ -1,6 +1,6 @@
 "use client";
 
-import "@opal/core/animations/styles.css";
+import "@opal/components/animations/hoverable/styles.css";
 import React from "react";
 import { cn } from "@opal/utils";
 import type { WithoutStyles, ExtremaSizeVariants } from "@opal/types";
@@ -186,7 +186,7 @@ function HoverableItem({
  *
  * @example
  * ```tsx
- * import { Hoverable } from "@opal/core";
+ * import { Hoverable } from "@opal/components";
  *
  * // Group mode — hovering the card reveals the trash icon
  * <Hoverable.Root group="card">
