@@ -1,6 +1,8 @@
 import type {
   AdminHostedPage,
   EditableHostedPage,
+  HostedPageCommentRequest,
+  HostedPageCommentView,
   HostedPageGroupShare,
   HostedPageHandOver,
   HostedPageShareRequest,
@@ -20,6 +22,8 @@ export const ADMIN_HOSTED_PAGES_PATH = "/admin/chat-preferences/hosted-pages";
 export const SHARED_PAGES_PATH = "/pages";
 // The most that a list route gives in one response.
 const LIST_BATCH = 100;
+/** The most characters of a comment, as the server checks. */
+export const HOSTED_PAGE_COMMENT_MAX_CHARS = 2000;
 
 /** `artifactId` is a UUID, so the path needs no encoding. */
 export function hostedPagePath<Id extends string>(
@@ -83,9 +87,10 @@ export function fetchHostedPagesAsAdmin(): Promise<AdminHostedPage[]> {
   return fetchEveryHostedPage(SWR_KEYS.adminHostedPages);
 }
 
-/** Every hosted page of the user's own. */
-export function fetchOwnHostedPages(): Promise<EditableHostedPage[]> {
-  return fetchEveryHostedPage(SWR_KEYS.ownHostedPages);
+/** Every hosted page that the user can edit: their own, and the pages that
+ * other users share with them as editor. */
+export function fetchEditableHostedPages(): Promise<EditableHostedPage[]> {
+  return fetchEveryHostedPage(SWR_KEYS.editableHostedPages);
 }
 
 /** Deletes a hosted page of any user as an admin: its file with every
@@ -206,4 +211,53 @@ export function removeHostedPageShareAsAdmin(
   return removeShare(
     `${SWR_KEYS.adminHostedPages}/${encodeURIComponent(artifactId)}/shares/${hostedPageShareKey(target)}`
   );
+}
+
+/** Adds the user's comment to a hosted page. A failed response throws a
+ * `FetchError`. */
+export async function addHostedPageComment(
+  artifactId: string,
+  content: string
+): Promise<HostedPageCommentView> {
+  const request: HostedPageCommentRequest = { content };
+  const response = await fetch(SWR_KEYS.hostedPageComments(artifactId), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
+  if (!response.ok)
+    throw await fetchErrorFrom(response, "Failed to add the comment.");
+  return response.json();
+}
+
+function commentUrl(artifactId: string, commentId: string): string {
+  return `${SWR_KEYS.hostedPageComments(artifactId)}/${encodeURIComponent(commentId)}`;
+}
+
+/** Resolves a comment on a hosted page, or opens it again. A failed
+ * response throws a `FetchError`. */
+export async function setHostedPageCommentResolved(
+  artifactId: string,
+  commentId: string,
+  resolved: boolean
+): Promise<void> {
+  const response = await fetch(
+    `${commentUrl(artifactId, commentId)}/resolved`,
+    { method: resolved ? "PUT" : "DELETE" }
+  );
+  if (!response.ok)
+    throw await fetchErrorFrom(response, "Failed to change the comment.");
+}
+
+/** Deletes a comment on a hosted page. A failed response throws a
+ * `FetchError`. */
+export async function deleteHostedPageComment(
+  artifactId: string,
+  commentId: string
+): Promise<void> {
+  const response = await fetch(commentUrl(artifactId, commentId), {
+    method: "DELETE",
+  });
+  if (!response.ok)
+    throw await fetchErrorFrom(response, "Failed to delete the comment.");
 }

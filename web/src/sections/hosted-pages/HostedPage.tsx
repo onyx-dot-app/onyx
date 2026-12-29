@@ -2,7 +2,7 @@
 
 import { useCallback, useLayoutEffect, useState, type ReactNode } from "react";
 import useSWR from "swr";
-import { useLocale, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import type { HostedPageView } from "@onyx-ai/shared/api";
 import {
   Button,
@@ -11,12 +11,14 @@ import {
   OnyxLoader,
   Text,
   useCreateModal,
-  type DropdownMenuItem,
+  type DropdownMenuRow,
 } from "@opal/components";
 import {
   SvgBubbleText,
+  SvgEdit,
   SvgHome,
   SvgLink,
+  SvgMessageCircle,
   SvgMoreHorizontal,
   SvgRefreshCw,
   SvgShare,
@@ -29,6 +31,7 @@ import {
   Section,
   toast,
 } from "@opal/layouts";
+import { useScreenSize } from "@opal/hooks";
 import { useNavigation } from "@opal/navigation";
 import { timeAgo } from "@opal/time";
 import { copyText } from "@opal/utils";
@@ -41,6 +44,7 @@ import {
 import { getFileIcon } from "@/lib/utils";
 import { publishedFileLabel } from "@/lib/chat/publishedFiles";
 import {
+  useHostedPageRoleLabel,
   usePageData,
   useRecordHostedPageOpen,
   useSetChatArtifactHosted,
@@ -52,6 +56,7 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import { ArtifactUnavailable } from "@/sections/chat/ArtifactLinkPage";
 import { PageDataContext, WidgetCard } from "@/sections/chat/WidgetCard";
 import { FilePreviewScope } from "@/sections/file-preview/FilePreview";
+import PageComments from "@/sections/hosted-pages/PageComments";
 import PageRequestsReviewModal from "@/sections/hosted-pages/PageRequestsReviewModal";
 import SharePageModal from "@/sections/hosted-pages/SharePageModal";
 
@@ -116,7 +121,7 @@ interface HostedPageContentProps extends HostedPageProps {
   setHosted: ReturnType<typeof useSetChatArtifactHosted>;
   appName: string;
   /** Opens the share dialog of the page, for its owner. `onSaved` runs after
-   * a save that changed a share. */
+   * each change of a share. */
   onShare: (page: HostedPageView, onSaved: () => void) => void;
   /** Opens the review of the page's data requests, for an owner whose login
    * they do not run on yet. `onTurnedOn` runs after the owner turns them on. */
@@ -147,6 +152,10 @@ function HostedPageContent({
   // turn-on of the data requests.
   const [run, setRun] = useState(0);
   const locale = useLocale();
+  const format = useFormatter();
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const roleLabel = useHostedPageRoleLabel();
+  const { isMobile } = useScreenSize();
   const stopModal = useCreateModal();
   const name = page && !stopped ? publishedFileLabel(page) : null;
   useRecordHostedPageOpen(name === null ? null : artifactId);
@@ -207,10 +216,45 @@ function HostedPageContent({
   // share of a page is no share of its chat.
   const isOwner = page.role === "OWNER";
   const chatId: string | null = isOwner ? page.chat_id : null;
+  // An editor changes the page in a chat of their own: the page's file is
+  // in its owner's chat, which a share does not open.
+  const editHref =
+    page.role === "EDITOR"
+      ? routeWithQuery("/app", {
+          // Only the ID: the page's name is text that another user chose,
+          // and the message goes out as the editor's own.
+          [SEARCH_PARAM_NAMES.USER_PROMPT]: t("editButton.prompt", {
+            id: artifactId,
+          }),
+        })
+      : null;
+  // The menu names who published the shown version when it was not the
+  // owner: an editor's version is live with no review.
+  const publisher =
+    page.published_by_email === page.owner_email
+      ? null
+      : page.published_by_email;
+  const updatedOn = {
+    date: format.dateTime(new Date(page.updated_at), {
+      month: "short",
+      day: "numeric",
+    }),
+  };
+  const menuTitle =
+    publisher === null
+      ? t("updatedOn.label", updatedOn)
+      : t("updatedOn.publisherLabel", { ...updatedOn, publisher });
+  const readerLine = isOwner
+    ? null
+    : t("sharedBy.label", {
+        owner: page.owner_email,
+        role: roleLabel(page.role),
+      });
+  const commentsLabel = t("comments.title");
   const shareLabel = page.has_shares
     ? t("shareButton.sharedLabel")
     : t("shareButton.label");
-  const options: DropdownMenuItem[] = [];
+  const options: DropdownMenuRow[] = [];
   if (chatId !== null)
     options.push({
       kind: "action",
@@ -223,6 +267,14 @@ function HostedPageContent({
           [SEARCH_PARAM_NAMES.ARTIFACT_ID]: artifactId,
         })
       ),
+    });
+  if (editHref !== null)
+    options.push({
+      kind: "action",
+      id: "edit",
+      title: t("editButton.label"),
+      icon: SvgEdit,
+      ...navigation.linkTo(editHref),
     });
   options.push({
     kind: "action",
@@ -271,23 +323,34 @@ function HostedPageContent({
                   time: timeAgo(page.updated_at, locale) ?? "",
                 })}
               </Text>
-              {!isOwner && (
+              {readerLine !== null && (
                 <Text font="secondary-body" color="text-03" maxLines={1}>
-                  {t("sharedBy.label", { owner: page.owner_email })}
+                  {readerLine}
                 </Text>
               )}
             </Section>
-            {isOwner && (
+            <Section flexDirection="row" width="fit" gap={0.5}>
               <Button
-                icon={page.has_shares ? SvgUsers : SvgShare}
+                icon={SvgMessageCircle}
                 prominence="tertiary"
-                // The same HTML does not load the frame again, so the page
-                // keeps its state.
-                onClick={() => onShare(page, () => void mutate())}
-              >
-                {shareLabel}
-              </Button>
-            )}
+                interaction={commentsOpen ? "hover" : "rest"}
+                tooltip={commentsLabel}
+                aria-label={commentsLabel}
+                aria-expanded={commentsOpen}
+                onClick={() => setCommentsOpen((open) => !open)}
+              />
+              {isOwner && (
+                <Button
+                  icon={page.has_shares ? SvgUsers : SvgShare}
+                  prominence="tertiary"
+                  // The same HTML does not load the frame again, so the page
+                  // keeps its state.
+                  onClick={() => onShare(page, () => void mutate())}
+                >
+                  {shareLabel}
+                </Button>
+              )}
+            </Section>
           </Section>
         }
       >
@@ -309,7 +372,10 @@ function HostedPageContent({
               aria-label={t("optionsMenu.label")}
             />
           </Dropdown.Trigger>
-          <Dropdown.Data label={t("optionsMenu.label")} items={options} />
+          <Dropdown.Data
+            label={t("optionsMenu.label")}
+            items={[{ kind: "group", title: menuTitle, items: options }]}
+          />
         </Dropdown>
       </HostedPageBar>
       {page.requests_wait_for_owner && (
@@ -336,16 +402,35 @@ function HostedPageContent({
           />
         </Section>
       )}
-      <PageDataContext.Provider value={pageData}>
-        <WidgetCard
-          // A frame keeps the code that it started with.
-          key={`${page.version}:${run}`}
-          page
-          title={name}
-          code={page.html}
-          state="complete"
-        />
-      </PageDataContext.Provider>
+      {/* The frame keeps its place in the row, so the panel does not load
+          the page again. */}
+      <Section
+        flexDirection="row"
+        justifyContent="start"
+        alignItems="stretch"
+        gap={0}
+        className="relative"
+      >
+        <PageDataContext.Provider value={pageData}>
+          <WidgetCard
+            // A frame keeps the code that it started with.
+            key={`${page.version}:${run}`}
+            page
+            title={name}
+            code={page.html}
+            state="complete"
+          />
+        </PageDataContext.Provider>
+        {commentsOpen && (
+          <PageComments
+            artifactId={artifactId}
+            role={page.role}
+            overlay={isMobile}
+            onClose={() => setCommentsOpen(false)}
+            onRefused={() => void mutate()}
+          />
+        )}
+      </Section>
       <stopModal.Provider>
         <ConfirmationModalLayout
           icon={SvgStopCircle}

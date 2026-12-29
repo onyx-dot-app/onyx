@@ -1098,30 +1098,53 @@ a Reload page button in its place, which starts a new document from the HTML
 already loaded, with no new fetch. The bar above the frame sits outside the
 frame, where the page cannot change it. Its first row shows the way home, the page's name
 and a menu with Copy link. Its second row shows Refresh, which reads the page again and remounts the
-frame, the time that the served version was published (`updated_at`) and, for the
+frame, the time that the served version was published (`updated_at`), Comments and, for the
 owner, Share. It shows no version number. The view reads the reader's `role`
 from the page: only `OWNER` gets Share, and Open chat and Stop hosting in the
 menu. Stop hosting asks first because it removes the shares and deletes the comments. The
 page and its second row use `background-tint-00`, which the frame gets as
 `--color-background`. Share reads Shared while the page's
-`has_shares` is true, and a save in the dialog reads the page again. Any other reader gets the owner's
-email in the second row and no link to the chat, whatever `chat_id` the server
-sends, because a share of a page is no share of its chat. The publish card
-of a chat (`lib/timeline/chat/renderers/sandbox/PublishFilesToolRenderer.tsx`)
-shows the page's version and a link that opens the page in a new tab, from
-the end packet's `page`, also when the packet has no file, as for an editor.
+`has_shares` is true, and a change in the dialog reads the page again. Any other reader gets the owner's
+email and their own role in the second row and no link to the chat, whatever `chat_id` the server
+sends, because a share of a page is no share of its chat. The second row
+also names the publisher of the shown version (`published_by_email`)
+when that is not the owner. An `EDITOR` gets Edit in a new chat in the menu: a link to a new chat whose
+composer holds a message with the page's id (`?user-prompt=`), which
+the user completes and sends. The message has no name or title of the page,
+because another user chose that text and the message goes out as the
+editor's own. The agent's page tools make the edit there
+([[file-store-and-user-files]]). The publish card of that chat
+(`lib/timeline/chat/renderers/sandbox/PublishFilesToolRenderer.tsx`) shows the
+page's version and a link that opens the page in a new tab, from the end
+packet's `page`, also when the packet has no file, as for an editor.
+`sections/hosted-pages/PageComments.tsx` is the comments panel. Comments in
+the bar opens it beside the frame, in the same row, so the frame stays
+mounted and the page keeps its state. It lists one server page of comments,
+newest first, and shows each text as plain text without bidi controls, cut
+to a few lines until the reader asks for more. A read that fails shows the
+error and no comments of an earlier page. A
+reader whose role is above `VIEWER` gets the
+input and Resolve or Reopen. Delete shows where the server's `can_delete`
+allows it, and asks first. An add goes back to the first page of the list.
+A write that the server refuses with 403 reads the page again, so a reader
+whose role went down loses the input.
+On a phone the open panel lies over the frame, which keeps its size, until
+the reader closes it.
 `sections/hosted-pages/SharePageModal.tsx` is the owner's share dialog. It is
 mounted outside the page's own SWR cache, so it reads the app's users and
-groups. It lists the shares ([[file-store-and-user-files]] has the routes) in
-the people table of the agent and skill dialogs, and offers groups only where
-`hooks/useShareableGroups.ts` gives some, which is never below Enterprise.
-Changes wait for Save, which sends one request for each added and each
-removed share and then reads the shares again, also after a refusal. The
-draft keeps the changes that failed, and the error names their users and
-groups. A new share shows the warning about the data that a viewer sees
-before Save, in the footer so that the list cannot scroll it away. The
-dialog sets no role: a new share is a viewer, and a row shows its role as
-text.
+groups. It is a compact dialog with no footer: the page's name, Copy link and
+close in one row, a search field that adds people, and the list of shares
+([[file-store-and-user-files]] has the routes) with an avatar and the role in
+each row. The owner's row is text. The field offers groups only where
+`hooks/useShareableGroups.ts` gives some, which is never below Enterprise,
+and never offers the owner or a user or group that has a share.
+Each change applies at once: a pick adds a viewer share, and the menu of a row
+(`lib/permissions/components/SharePermissionMenu.tsx`) sets its role (Viewer,
+Commenter or Editor) or removes it. The row shows the change and is off while
+its request runs. Then the dialog reads the shares again, also after a
+refusal, so a failed change goes back, and the error names its user or group.
+The dialog shows no warning. A change
+that the server took runs `onSaved`.
 `/pages` itself (`sections/hosted-pages/SharedPages.tsx`) lists the pages of
 other users that are shared with the user, one server page at a time. The
 account menu links to it (`lib/app/components/AccountPopover.tsx`) while

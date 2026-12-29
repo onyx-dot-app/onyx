@@ -76,8 +76,8 @@ hosted pages that the user can edit, their own and those that another user
 shares with them as editor (`GET /chat/pages`, which gives each page's owner
 and the user's role, read in batches of 100 until it
 has all of them,
-`web/src/lib/hostedPages/hooks.ts:useOwnHostedPages`) with **None**, which a
-new task starts with. It shows while hosted pages are on, and for a task that
+`web/src/lib/hostedPages/hooks.ts:useEditableHostedPages`) with **None**, which a
+new task starts with. A page of another user names its owner. It shows while hosted pages are on, and for a task that
 names a page, so that its owner can take the page off while they are off. A
 save sends `page_id` only when the user changed the page; null removes it.
 Duplicate copies a page that is still there. A new task sends no page while

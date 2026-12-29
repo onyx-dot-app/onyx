@@ -14072,6 +14072,10 @@
       "openChatButton": {
         "label": "チャットを開く"
       },
+      "editButton": {
+        "label": "新しいチャットで編集",
+        "prompt": "ページ ID {id} のホストされたページを編集してください。ページをコピーしてから、次の変更を行ってください: "
+      },
       "shareButton": {
         "label": "共有",
         "sharedLabel": "共有中"
@@ -14083,7 +14087,11 @@
         "tooltip": "更新"
       },
       "sharedBy": {
-        "label": "{owner} が共有"
+        "label": "{owner} が共有 · {role}"
+      },
+      "updatedOn": {
+        "label": "{date} に更新",
+        "publisherLabel": "{date} に {publisher} が更新"
       },
       "role": {
         "viewer": {
@@ -14100,7 +14108,7 @@
         }
       },
       "shareModal": {
-        "title": "*{name}* を共有",
+        "title": "{name} を共有",
         "loading": "共有の詳細を読み込んでいます...",
         "loadError": "ページの共有を読み込めませんでした。",
         "addPeople": {
@@ -14116,17 +14124,17 @@
         "accessMenu": {
           "label": "{name} のアクセス権"
         },
-        "dataWarning": {
-          "title": "閲覧者にはこのページのすべてのデータが表示されます",
-          "description": "ページはあなたのログインでデータを取得します。ソースを読めない閲覧者にも、そのデータは表示されます。"
+        "roleOption": {
+          "viewer": {
+            "description": "ページを開き、コメントを読めます"
+          },
+          "commenter": {
+            "description": "コメントの投稿と解決もできます"
+          },
+          "editor": {
+            "description": "ページの新しいバージョンの公開もできます"
+          }
         },
-        "cancelButton": {
-          "label": "キャンセル"
-        },
-        "saveButton": {
-          "label": "保存"
-        },
-        "saved": "共有設定を更新しました。",
         "saveError": "共有設定を更新できませんでした。もう一度お試しください。",
         "saveFailedFor": "{names} の変更は保存されませんでした。"
       },
@@ -14199,6 +14207,57 @@
           "title": "データリクエストはまだオフです",
           "description": "現在、あなたのログインで実行できないリクエストがあります。理由は一覧に表示されています。"
         }
+      },
+      "comments": {
+        "title": "コメント",
+        "heading": "コメント ({count})",
+        "closeButton": {
+          "label": "コメントを閉じる"
+        },
+        "loadError": "コメントを読み込めませんでした。",
+        "retryButton": {
+          "label": "再試行"
+        },
+        "empty": {
+          "writerTitle": "コメントはまだありません。最初のコメントを追加してください。",
+          "viewerTitle": "コメントはまだありません。"
+        },
+        "deletedAuthor": {
+          "label": "削除されたユーザー"
+        },
+        "resolved": {
+          "label": "解決済み",
+          "byTooltip": "{email} が解決"
+        },
+        "showMoreButton": {
+          "label": "さらに表示"
+        },
+        "showLessButton": {
+          "label": "表示を減らす"
+        },
+        "resolveButton": {
+          "label": "解決"
+        },
+        "reopenButton": {
+          "label": "再開"
+        },
+        "deleteButton": {
+          "label": "削除"
+        },
+        "deleteModal": {
+          "title": "コメントを削除",
+          "description": "コメントは、ページを開けるすべてのユーザーに対して削除されます。"
+        },
+        "input": {
+          "label": "新しいコメント",
+          "placeholder": "コメントを追加"
+        },
+        "addButton": {
+          "label": "コメントする"
+        },
+        "addError": "コメントを追加できませんでした。もう一度お試しください。",
+        "changeError": "コメントを変更できませんでした。もう一度お試しください。",
+        "deleteError": "コメントを削除できませんでした。もう一度お試しください。"
       },
       "sharedList": {
         "title": "共有されたページ",
@@ -18456,6 +18515,7 @@
           "description": "各実行は、このページの新しいバージョンを公開します。ページを更新した場合にのみ、実行は成功になります。",
           "placeholder": "ページを選択",
           "none": "なし",
+          "sharedBy": "{owner} が共有",
           "empty": "ホストされたページはまだありません。チャットでページを作成してから、ここで選択してください。",
           "gone": "このページはなくなりました。別のページか「なし」を選んでから保存してください。",
           "loadFailed": "ホストされたページを読み込めませんでした。",

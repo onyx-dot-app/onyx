@@ -917,8 +917,8 @@ own id, so `/chat/file/{preview id}` is a 404.
     a viewer. A user with no
     share gets the same 404 as for no page, so a link cannot probe.
 16. `page-comments-outside-frame` **The comments of a hosted page never reach
-    the page's frame.** The comment routes serve the Onyx app, outside the
-    frame. The page's code is not trusted. It runs
+    the page's frame.** The comment routes serve the Onyx page, which shows
+    the comments beside the frame. The page's code is not trusted. It runs
     in a frame with no session, and the messages that a page sends have none
     for comments (`web/lib/shared/src/widgets/page.ts:toPageMessage`). A
     frame message that reads or writes comments would let a page read them,

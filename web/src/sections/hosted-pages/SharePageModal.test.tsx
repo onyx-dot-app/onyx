@@ -10,6 +10,7 @@ import {
 } from "@tests/setup/test-utils";
 import type {
   HostedPageGroupShare,
+  HostedPageShareRequest,
   HostedPageShares,
   HostedPageUserShare,
 } from "@onyx-ai/shared/api";
@@ -28,7 +29,6 @@ const ARTIFACT_ID = "5b1d2c3e-0000-4000-8000-000000000000";
 const SHARES = `/api/chat/pages/${ARTIFACT_ID}/shares`;
 const USERS = "/api/users?include_api_keys=false";
 const GROUPS = "/api/manage/user-groups/minimal";
-const WARNING = "Viewers see all the data on this page";
 
 const PEOPLE = [
   { id: "ana-id", email: "ana@example.com" },
@@ -113,13 +113,14 @@ describe("SharePageModal", () => {
           (share) => String(share.group_id) !== id
         );
         const person = PEOPLE.find((candidate) => candidate.id === id);
-        if (init.method === "PUT" && kind === "groups") groups.push(SALES);
-        if (init.method === "PUT" && person)
-          users.push({
-            user_id: person.id,
-            email: person.email,
-            role: "VIEWER",
-          });
+        if (init.method === "PUT") {
+          const { role }: HostedPageShareRequest = JSON.parse(
+            String(init.body)
+          );
+          if (kind === "groups") groups.push({ ...SALES, role });
+          if (person)
+            users.push({ user_id: person.id, email: person.email, role });
+        }
         shares = { users, groups };
         return json(null);
       });
@@ -152,108 +153,333 @@ describe("SharePageModal", () => {
     fireEvent.click(await screen.findByRole("option", { name: option }));
   }
 
-  // The picker's list also names the people, so rows are read in the table.
+  // The picker's list also names the people, so rows are read in the list.
   const people = (dialog: ReturnType<typeof within>) =>
-    within(dialog.getByRole("table", { name: "People with access" }));
+    within(dialog.getByRole("list", { name: "People with access" }));
   const rowOf = (dialog: ReturnType<typeof within>, text: string) =>
-    within(people(dialog).getByText(text).closest("tr")!);
-  const saveButton = (dialog: ReturnType<typeof within>) =>
-    dialog.getByRole("button", { name: "Save" });
+    within(
+      people(dialog).getByText(text).closest<HTMLElement>("[role=listitem]")!
+    );
+  const accessOf = (dialog: ReturnType<typeof within>, who: string) =>
+    dialog.getByRole("button", { name: `Access of ${who}` });
+
+  async function pickInMenu(
+    dialog: ReturnType<typeof within>,
+    who: string,
+    item: RegExp
+  ) {
+    await setupUser().click(accessOf(dialog, who));
+    fireEvent.click(await screen.findByRole("option", { name: item }));
+  }
 
   test("lists the owner, the users and the groups that the page is shared with", async () => {
     shares = { users: [BEN], groups: [SALES] };
     const dialog = await openDialog();
 
+    // The header shows the name alone. Assistive tech hears what it is for.
     expect(dialog.getByText("Sales dashboard")).toBeVisible();
+    expect(
+      screen.getByRole("dialog", { name: "Share Sales dashboard" })
+    ).toBeVisible();
     expect(
       rowOf(dialog, "ana@example.com (you)").getByText("Owner")
     ).toBeVisible();
     expect(rowOf(dialog, "ben@example.com").getByText("Viewer")).toBeVisible();
     // A group shows as one row, by its name.
     expect(rowOf(dialog, "Sales").getByText("Viewer")).toBeVisible();
-    expect(people(dialog).getAllByRole("row")).toHaveLength(3);
+    expect(people(dialog).getAllByRole("listitem")).toHaveLength(3);
+    // The owner's role is text, with no menu.
+    expect(
+      rowOf(dialog, "ana@example.com (you)").queryByRole("button")
+    ).toBeNull();
 
-    expect(dialog.getByRole("button", { name: "Copy link" })).toBeEnabled();
-    expect(saveButton(dialog)).toBeDisabled();
-    expect(dialog.queryByText(WARNING)).toBeNull();
+    expect(dialog.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(dialog.queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(dialog.queryByRole("status")).toBeNull();
     expect(writes()).toEqual([]);
   });
 
-  test("a new share shows the warning first, and Save shares the page with a viewer", async () => {
-    const success = jest.spyOn(toast, "success");
+  test("the add field has focus on open, and Escape closes the dialog after typing", async () => {
+    await openDialog();
+    const field = screen.getByRole("combobox");
+    await waitFor(() => expect(field).toHaveFocus());
+
+    const user = setupUser();
+    await user.type(field, "zz");
+    // The first Escape closes the list of people, the second the dialog.
+    await user.keyboard("{Escape}{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  test("the close button closes the dialog", async () => {
     const dialog = await openDialog();
-    expect(dialog.queryByText(WARNING)).toBeNull();
+    await setupUser().click(dialog.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  test("a pick shares the page at once as viewer, clears the field and closes the list", async () => {
+    const success = jest.spyOn(toast, "success");
+    const onSaved = jest.fn();
+    const dialog = await openDialog(false, onSaved);
 
     await pick(/cara@example.com/, "cara@");
-    expect(rowOf(dialog, "cara@example.com").getByText("Viewer")).toBeVisible();
-    expect(dialog.getByText(WARNING)).toBeVisible();
-    // Outside the part of the dialog that scrolls.
-    expect(dialog.getByText(WARNING).closest(".opal-modal-body")).toBeNull();
-    expect(
-      dialog.getByText(
-        "The page gets its data on your login. A viewer who cannot read the source still sees that data."
-      )
-    ).toBeVisible();
-    // Nothing is shared before the owner confirms.
-    expect(writes()).toEqual([]);
 
-    await setupUser().click(saveButton(dialog));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(writes()).toEqual([`PUT ${SHARES}/users/cara-id {"role":"VIEWER"}`]);
-    expect(success).toHaveBeenCalledWith("Sharing updated.");
+    await waitFor(() =>
+      expect(writes()).toEqual([
+        `PUT ${SHARES}/users/cara-id {"role":"VIEWER"}`,
+      ])
+    );
+    expect(rowOf(dialog, "cara@example.com").getByText("Viewer")).toBeVisible();
+    expect(screen.getByRole("combobox")).toHaveValue("");
+    expect(screen.queryByRole("option")).toBeNull();
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    // The row is the confirmation.
+    await waitFor(() =>
+      expect(accessOf(dialog, "cara@example.com")).toBeEnabled()
+    );
+    expect(success).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeVisible();
   });
 
-  test("a share offers no role to pick, only its removal", async () => {
+  test("Enter picks the first match", async () => {
+    const dialog = await openDialog();
+    await setupUser().type(
+      screen.getByRole("combobox"),
+      "dan@{ArrowDown}{Enter}"
+    );
+
+    await waitFor(() =>
+      expect(writes()).toEqual([`PUT ${SHARES}/users/dan-id {"role":"VIEWER"}`])
+    );
+    expect(rowOf(dialog, "dan@example.com").getByText("Viewer")).toBeVisible();
+  });
+
+  test("a share offers the three roles, with what each allows, and its removal", async () => {
     shares = { users: [BEN], groups: [] };
     const dialog = await openDialog();
 
-    await setupUser().click(
-      dialog.getByRole("button", { name: "Access of ben@example.com" })
-    );
+    await setupUser().click(accessOf(dialog, "ben@example.com"));
     await screen.findByRole("option", { name: "Remove Access" });
     expect(
       screen.getAllByRole("option").map((option) => option.textContent)
-    ).toEqual(["Remove Access"]);
+    ).toEqual([
+      "ViewerOpens the page and reads its comments",
+      "CommenterAlso writes and resolves comments",
+      "EditorAlso publishes new versions of the page",
+      "Remove Access",
+    ]);
+    expect(screen.getByRole("option", { name: /^Viewer/ })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
   });
 
-  test("removes a share on Save, with no warning", async () => {
+  test("a role change applies at once and sends only that share", async () => {
+    const onSaved = jest.fn();
     shares = { users: [BEN], groups: [SALES] };
+    const dialog = await openDialog(false, onSaved);
+
+    await pickInMenu(dialog, "ben@example.com", /^Editor/);
+
+    await waitFor(() =>
+      expect(writes()).toEqual([`PUT ${SHARES}/users/ben-id {"role":"EDITOR"}`])
+    );
+    expect(
+      await rowOf(dialog, "ben@example.com").findByText("Editor")
+    ).toBeVisible();
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(accessOf(dialog, "ben@example.com")).toBeEnabled()
+    );
+    expect(rowOf(dialog, "ben@example.com").getByText("Editor")).toBeVisible();
+    // The keyboard stays on the row's menu.
+    expect(accessOf(dialog, "ben@example.com")).toHaveFocus();
+  });
+
+  test("a pick of the role that the share has sends nothing", async () => {
+    shares = { users: [BEN], groups: [] };
     const dialog = await openDialog();
 
-    await setupUser().click(
-      dialog.getByRole("button", { name: "Access of ben@example.com" })
-    );
-    fireEvent.click(
-      await screen.findByRole("option", { name: "Remove Access" })
-    );
+    await pickInMenu(dialog, "ben@example.com", /^Viewer/);
+
+    await waitFor(() => expect(screen.queryByRole("option")).toBeNull());
+    expect(writes()).toEqual([]);
+  });
+
+  test("Remove Access removes the share at once", async () => {
+    const onSaved = jest.fn();
+    shares = { users: [BEN], groups: [SALES] };
+    const dialog = await openDialog(false, onSaved);
+
+    await pickInMenu(dialog, "ben@example.com", /Remove Access/);
+
     await waitFor(() =>
       expect(people(dialog).queryByText("ben@example.com")).toBeNull()
     );
-    expect(people(dialog).getByText("Sales")).toBeVisible();
-    expect(dialog.queryByText(WARNING)).toBeNull();
-    expect(writes()).toEqual([]);
-
-    await setupUser().click(saveButton(dialog));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(writes()).toEqual([`DELETE ${SHARES}/users/ben-id `]);
-  });
-
-  test("Cancel keeps the shares as they were", async () => {
-    const dialog = await openDialog();
-    await pick(/cara@example.com/, "cara@");
-    await setupUser().click(dialog.getByRole("button", { name: "Cancel" }));
-
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(writes()).toEqual([]);
-  });
-
-  test("the owner cannot be picked", async () => {
-    await openDialog();
-    await setupUser().type(screen.getByRole("combobox"), "ana@");
-
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(rowOf(dialog, "Sales").getByText("Viewer")).toBeVisible();
+    // The removed user can be picked again.
+    await pick(/ben@example.com/, "ben@");
     expect(
-      await screen.findByRole("option", { name: /ana@example.com/ })
-    ).toHaveAttribute("aria-disabled", "true");
+      await rowOf(dialog, "ben@example.com").findByText("Viewer")
+    ).toBeVisible();
+  });
+
+  test("an add that fails leaves the list as it was and says why", async () => {
+    const error = jest.spyOn(toast, "error");
+    const onSaved = jest.fn();
+    refusals.set(
+      `${SHARES}/users/cara-id`,
+      json({ detail: "The page or the user does not exist." }, 404)
+    );
+    const dialog = await openDialog(false, onSaved);
+
+    await pick(/cara@example.com/, "cara@");
+
+    await waitFor(() =>
+      expect(error).toHaveBeenCalledWith(
+        "The page or the user does not exist.",
+        { description: "Not saved for cara@example.com." }
+      )
+    );
+    await waitFor(() =>
+      expect(people(dialog).queryByText("cara@example.com")).toBeNull()
+    );
+    expect(people(dialog).getAllByRole("listitem")).toHaveLength(1);
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeVisible();
+  });
+
+  test("a role change that fails goes back to the role that the share has", async () => {
+    const error = jest.spyOn(toast, "error");
+    shares = { users: [BEN], groups: [] };
+    refusals.set(`${SHARES}/users/ben-id`, json({ detail: "" }, 500));
+    const dialog = await openDialog();
+
+    await pickInMenu(dialog, "ben@example.com", /^Commenter/);
+
+    // A refusal with no reason gets the dialog's own words.
+    await waitFor(() =>
+      expect(error).toHaveBeenCalledWith(
+        "Could not update the sharing. Try again.",
+        { description: "Not saved for ben@example.com." }
+      )
+    );
+    await waitFor(() =>
+      expect(accessOf(dialog, "ben@example.com")).toBeEnabled()
+    );
+    expect(rowOf(dialog, "ben@example.com").getByText("Viewer")).toBeVisible();
+    expect(
+      rowOf(dialog, "ben@example.com").queryByText("Commenter")
+    ).toBeNull();
+  });
+
+  test("a removal that fails puts the share back", async () => {
+    const error = jest.spyOn(toast, "error");
+    shares = { users: [BEN], groups: [] };
+    refusals.set(
+      `${SHARES}/users/ben-id`,
+      json({ detail: "Only the owner of a page manages its shares." }, 403)
+    );
+    const dialog = await openDialog();
+
+    await pickInMenu(dialog, "ben@example.com", /Remove Access/);
+
+    await waitFor(() =>
+      expect(error).toHaveBeenCalledWith(
+        "Only the owner of a page manages its shares.",
+        { description: "Not saved for ben@example.com." }
+      )
+    );
+    await waitFor(() =>
+      expect(accessOf(dialog, "ben@example.com")).toBeEnabled()
+    );
+    expect(rowOf(dialog, "ben@example.com").getByText("Viewer")).toBeVisible();
+  });
+
+  test("only the row that saves is off, and the dialog stays in use", async () => {
+    shares = { users: [BEN], groups: [SALES] };
+    const dialog = await openDialog();
+    let answer: (response: Response) => void = () => undefined;
+    const serve = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((input, init) =>
+      init?.method === "PUT"
+        ? new Promise<Response>((resolve) => {
+            answer = resolve;
+          })
+        : serve(input, init)
+    );
+
+    await pickInMenu(dialog, "ben@example.com", /^Editor/);
+
+    await waitFor(() =>
+      expect(accessOf(dialog, "ben@example.com")).toBeDisabled()
+    );
+    // The row shows the new role while the server works.
+    expect(rowOf(dialog, "ben@example.com").getByText("Editor")).toBeVisible();
+    expect(accessOf(dialog, "Sales")).toBeEnabled();
+    expect(screen.getByRole("combobox")).toBeEnabled();
+    expect(dialog.getByRole("button", { name: "Copy link" })).toBeEnabled();
+
+    shares = { users: [{ ...BEN, role: "EDITOR" }], groups: [SALES] };
+    answer(json(null));
+    await waitFor(() =>
+      expect(accessOf(dialog, "ben@example.com")).toBeEnabled()
+    );
+    expect(rowOf(dialog, "ben@example.com").getByText("Editor")).toBeVisible();
+  });
+
+  test("the owner and the people with a share are not offered", async () => {
+    shares = { users: [BEN], groups: [] };
+    await openDialog();
+    await setupUser().type(screen.getByRole("combobox"), "example");
+
+    await screen.findByRole("option", { name: /cara@example.com/ });
+    expect(
+      screen.getAllByRole("option").map((option) => option.textContent)
+    ).toEqual(["cara@example.com", "dan@example.com"]);
+  });
+
+  test("a person is not offered while their new share saves", async () => {
+    const dialog = await openDialog();
+    const serve = fetchMock.getMockImplementation()!;
+    let answer: (response: Response) => void = () => undefined;
+    fetchMock.mockImplementation((input, init) =>
+      init?.method === "PUT"
+        ? new Promise<Response>((resolve) => {
+            answer = resolve;
+          })
+        : serve(input, init)
+    );
+    await pick(/cara@example.com/, "cara@");
+    await waitFor(() =>
+      expect(accessOf(dialog, "cara@example.com")).toBeDisabled()
+    );
+
+    await setupUser().type(screen.getByRole("combobox"), "example");
+    await screen.findByRole("option", { name: /dan@example.com/ });
+    expect(
+      screen.queryByRole("option", { name: /cara@example.com/ })
+    ).toBeNull();
+
+    shares = {
+      users: [{ ...BEN, user_id: "cara-id", email: "cara@example.com" }],
+      groups: [],
+    };
+    answer(json(null));
+    await waitFor(() =>
+      expect(accessOf(dialog, "cara@example.com")).toBeEnabled()
+    );
+  });
+
+  test("the search matches the name and not the id of a person", async () => {
+    await openDialog();
+    // Every user's id ends in "-id".
+    await setupUser().type(screen.getByRole("combobox"), "-id");
+
+    expect(await screen.findByText("No items found")).toBeVisible();
+    expect(screen.queryByRole("option")).toBeNull();
   });
 
   test("Enterprise shares the page with a group", async () => {
@@ -263,12 +489,16 @@ describe("SharePageModal", () => {
     ).toBeVisible();
 
     await pick(/Sales/, "Sal");
-    expect(rowOf(dialog, "Sales").getByText("Viewer")).toBeVisible();
-    expect(dialog.getByText(WARNING)).toBeVisible();
 
-    await setupUser().click(saveButton(dialog));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(writes()).toEqual([`PUT ${SHARES}/groups/7 {"role":"VIEWER"}`]);
+    await waitFor(() =>
+      expect(writes()).toEqual([`PUT ${SHARES}/groups/7 {"role":"VIEWER"}`])
+    );
+    expect(rowOf(dialog, "Sales").getByText("Viewer")).toBeVisible();
+    // A group with a share is not offered again.
+    await waitFor(() => expect(accessOf(dialog, "Sales")).toBeEnabled());
+    await setupUser().type(screen.getByRole("combobox"), "a");
+    await screen.findByRole("option", { name: /cara@example.com/ });
+    expect(screen.queryByRole("option", { name: /Sales/ })).toBeNull();
   });
 
   test("Community offers no group", async () => {
@@ -281,138 +511,32 @@ describe("SharePageModal", () => {
     expect(fetchMock).not.toHaveBeenCalledWith(GROUPS);
   });
 
-  async function removeInDraft(dialog: ReturnType<typeof within>, who: string) {
-    await setupUser().click(
-      dialog.getByRole("button", { name: `Access of ${who}` })
-    );
-    fireEvent.click(
-      await screen.findByRole("option", { name: "Remove Access" })
-    );
-    await waitFor(() => expect(people(dialog).queryByText(who)).toBeNull());
-  }
+  test("Copy link copies the page's link and changes no share", async () => {
+    const user = setupUser();
+    const writeText = jest
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue();
+    const dialog = await openDialog();
 
-  test("a save that fails in part keeps the failed change and names who it failed for", async () => {
-    const error = jest.spyOn(toast, "error");
-    const success = jest.spyOn(toast, "success");
-    const onSaved = jest.fn();
-    refusals.set(
-      `${SHARES}/users/cara-id`,
-      json({ detail: "The page or the user does not exist." }, 404)
-    );
-    const dialog = await openDialog(false, onSaved);
-    await pick(/cara@example.com/, "cara@");
-    await pick(/dan@example.com/, "dan@");
+    await user.click(dialog.getByRole("button", { name: "Copy link" }));
 
-    await setupUser().click(saveButton(dialog));
     await waitFor(() =>
-      expect(error).toHaveBeenCalledWith(
-        "The page or the user does not exist.",
-        { description: "Not saved for cara@example.com." }
+      expect(writeText).toHaveBeenCalledWith(
+        `${window.location.origin}/pages/${ARTIFACT_ID}`
       )
     );
-    expect(success).not.toHaveBeenCalled();
-    expect(onSaved).toHaveBeenCalledTimes(1);
-    // The share that the server took is in, and the refused one waits.
-    expect(await people(dialog).findByText("dan@example.com")).toBeVisible();
-    expect(people(dialog).getByText("cara@example.com")).toBeVisible();
-    expect(dialog.getByText(WARNING)).toBeVisible();
-    expect(shares.users.map((share) => share.email)).toEqual([
-      "dan@example.com",
-    ]);
-
-    // The next Save sends only the change that failed.
-    refusals.clear();
-    fetchMock.mockClear();
-    await waitFor(() => expect(saveButton(dialog)).toBeEnabled());
-    await setupUser().click(saveButton(dialog));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(writes()).toEqual([`PUT ${SHARES}/users/cara-id {"role":"VIEWER"}`]);
-    expect(onSaved).toHaveBeenCalledTimes(2);
-  });
-
-  test("a save that fails for every change tells the page nothing", async () => {
-    const onSaved = jest.fn();
-    const error = jest.spyOn(toast, "error");
-    refusals.set(`${SHARES}/users/cara-id`, json({ detail: "" }, 500));
-    const dialog = await openDialog(false, onSaved);
-    await pick(/cara@example.com/, "cara@");
-
-    await setupUser().click(saveButton(dialog));
-    await waitFor(() => expect(error).toHaveBeenCalled());
-    expect(onSaved).not.toHaveBeenCalled();
-  });
-
-  test("a share that is removed and added again before Save changes nothing", async () => {
-    shares = { users: [BEN], groups: [] };
-    const dialog = await openDialog();
-    await removeInDraft(dialog, "ben@example.com");
-    expect(saveButton(dialog)).toBeEnabled();
-
-    await pick(/ben@example.com/, "ben@");
-    expect(rowOf(dialog, "ben@example.com").getByText("Viewer")).toBeVisible();
-    expect(dialog.queryByText(WARNING)).toBeNull();
-    expect(saveButton(dialog)).toBeDisabled();
     expect(writes()).toEqual([]);
+    expect(screen.getByRole("dialog")).toBeVisible();
   });
 
-  test("a share that the draft removes and the server lost can be added again", async () => {
+  test("a read of the shares in the background keeps the list in step", async () => {
+    const dialog = await openDialog();
     shares = { users: [BEN], groups: [] };
-    const dialog = await openDialog();
-    await removeInDraft(dialog, "ben@example.com");
+    await act(readSharesAgain);
 
-    // The owner removes it in another tab, and this one reads the shares again.
-    shares = { users: [], groups: [] };
-    await act(async () => {
-      await readSharesAgain();
-    });
-    await waitFor(() => expect(saveButton(dialog)).toBeDisabled());
-
-    await pick(/ben@example.com/, "ben@");
-    expect(rowOf(dialog, "ben@example.com").getByText("Viewer")).toBeVisible();
-    expect(dialog.getByText(WARNING)).toBeVisible();
-    await setupUser().click(saveButton(dialog));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(writes()).toEqual([`PUT ${SHARES}/users/ben-id {"role":"VIEWER"}`]);
-  });
-
-  test("a share whose removal went through can be added again after a save that failed in part", async () => {
-    const error = jest.spyOn(toast, "error");
-    shares = { users: [BEN], groups: [] };
-    refusals.set(`${SHARES}/users/cara-id`, json({ detail: "" }, 500));
-    const dialog = await openDialog();
-    await removeInDraft(dialog, "ben@example.com");
-    await pick(/cara@example.com/, "cara@");
-    await setupUser().click(saveButton(dialog));
-    await waitFor(() => expect(error).toHaveBeenCalled());
-    expect(shares.users).toEqual([]);
-    await waitFor(() => expect(saveButton(dialog)).toBeEnabled());
-
-    await pick(/ben@example.com/, "ben@");
-    expect(rowOf(dialog, "ben@example.com").getByText("Viewer")).toBeVisible();
-
-    refusals.clear();
-    fetchMock.mockClear();
-    await setupUser().click(saveButton(dialog));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(writes().sort()).toEqual([
-      `PUT ${SHARES}/users/ben-id {"role":"VIEWER"}`,
-      `PUT ${SHARES}/users/cara-id {"role":"VIEWER"}`,
-    ]);
-  });
-
-  test("a refusal with no reason gets the dialog's own words", async () => {
-    const error = jest.spyOn(toast, "error");
-    refusals.set(`${SHARES}/users/cara-id`, json({ detail: "" }, 500));
-    const dialog = await openDialog();
-    await pick(/cara@example.com/, "cara@");
-
-    await setupUser().click(saveButton(dialog));
-    await waitFor(() =>
-      expect(error).toHaveBeenCalledWith(
-        "Could not update the sharing. Try again.",
-        { description: "Not saved for cara@example.com." }
-      )
-    );
+    expect(
+      await rowOf(dialog, "ben@example.com").findByText("Viewer")
+    ).toBeVisible();
   });
 
   test("says why when the list of users cannot be read", async () => {
@@ -447,6 +571,6 @@ describe("SharePageModal", () => {
       await dialog.findByText("Only the owner of a page manages its shares.")
     ).toBeVisible();
     expect(screen.queryByRole("combobox")).toBeNull();
-    expect(saveButton(dialog)).toBeDisabled();
+    expect(dialog.getByRole("button", { name: "Copy link" })).toBeEnabled();
   });
 });

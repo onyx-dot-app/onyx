@@ -1,25 +1,29 @@
 "use client";
 
 import { useState } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
 import useSWR from "swr";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import type {
+  HostedPageRole,
   HostedPageShareRequest,
   HostedPageShares,
 } from "@onyx-ai/shared/api";
 import {
   Button,
-  Card,
   CopyButton,
-  MessageCard,
+  Dropdown,
+  IconContainer,
+  InputTypeIn,
   Modal,
-  RowAction,
   Text,
   useModal,
+  type DropdownItem,
 } from "@opal/components";
-import { SvgShare, SvgUser, SvgUserManage, SvgUsers } from "@opal/icons";
+import { useFocusOnMount } from "@opal/hooks";
+import { SvgUser, SvgUsers, SvgX } from "@opal/icons";
 import { InputPadder, Section, toast } from "@opal/layouts";
-import { escapeMarkdown, markdown } from "@opal/utils";
+import { useOpalStrings } from "@opal/strings";
 import useShareableGroups from "@/hooks/useShareableGroups";
 import useShareableUsers from "@/hooks/useShareableUsers";
 import { errorHandlingFetcher, fetchErrorDetail } from "@/lib/fetcher";
@@ -31,38 +35,78 @@ import {
   removeHostedPageShare,
   setHostedPageShare,
   type HostedPageShare,
-  type HostedPageShareTarget,
 } from "@/lib/hostedPages/svc";
-import { SharePermissionMenu } from "@/lib/permissions/components";
-import { SWR_KEYS } from "@/lib/swr-keys";
-import { useUser } from "@/providers/UserProvider";
 import {
-  ShareAccessTable,
-  type ShareAccessTableRow,
-} from "@/sections/modals/ShareAccessTable";
-import { SharePeoplePicker } from "@/sections/modals/SharePeoplePicker";
+  SharePermissionMenu,
+  type SharePermissionMenuOption,
+} from "@/lib/permissions/components";
+import { SWR_KEYS } from "@/lib/swr-keys";
+import { getUserInitials } from "@/lib/users/svc";
+import { useUser } from "@/providers/UserProvider";
 
 type ShareRole = HostedPageShareRequest["role"];
-type NewPageShare = HostedPageShare & { role: ShareRole };
+type EditedPageShare = HostedPageShare & { role: ShareRole };
 
 const NEW_SHARE_ROLE: ShareRole = "VIEWER";
+const SHARE_ROLES = [
+  "VIEWER",
+  "COMMENTER",
+  "EDITOR",
+] as const satisfies readonly ShareRole[];
+const ROLE_DESCRIPTION_KEYS = {
+  VIEWER: "shareModal.roleOption.viewer.description",
+  COMMENTER: "shareModal.roleOption.commenter.description",
+  EDITOR: "shareModal.roleOption.editor.description",
+} as const satisfies Record<ShareRole, string>;
 
-interface FailedChange {
-  share: HostedPageShare;
-  reason: unknown;
+interface PersonRowProps {
+  /** Left out for a user group, which shows the group icon. */
+  email?: string;
+  name: string;
+  children: React.ReactNode;
+}
+
+function PersonRow({ email, name, children }: PersonRowProps) {
+  return (
+    <Section
+      role="listitem"
+      flexDirection="row"
+      alignItems="center"
+      gap={3}
+      padding={[1, 2]}
+      height="auto"
+    >
+      {email === undefined ? (
+        <IconContainer size="main-content" avatar="icon" icon={SvgUsers} />
+      ) : (
+        <IconContainer
+          size="main-content"
+          avatar="user"
+          initials={getUserInitials(null, email)}
+        />
+      )}
+      <Section grow={1} alignItems="start" height="auto">
+        <Text as="p" maxLines={1} overflowTooltip>
+          {name}
+        </Text>
+      </Section>
+      {children}
+    </Section>
+  );
 }
 
 interface SharePageModalProps {
   artifactId: string;
-  /** The page's name, for the title. */
+  /** The page's name, for the header. */
   name: string;
   ownerEmail: string;
-  /** Called after a save that changed a share. */
+  /** Called after each change of a share that the server took. */
   onSaved?: () => void;
 }
 
-/** The share dialog of the user's own hosted page. Changes wait for Save.
- * Mount it in a `useCreateModal` `Provider`, outside the page's SWR cache. */
+/** The share dialog of the user's own hosted page. Each change applies at
+ * once. Mount it in a `useCreateModal` `Provider`, outside the page's SWR
+ * cache. */
 export default function SharePageModal({
   artifactId,
   name,
@@ -70,9 +114,11 @@ export default function SharePageModal({
   onSaved,
 }: SharePageModalProps) {
   const t = useTranslations("chat.hostedPage");
-  const format = useFormatter();
+  const tShare = useTranslations("chat.modals.share");
+  const strings = useOpalStrings();
   const roleLabel = useHostedPageRoleLabel();
   const modal = useModal();
+  const focusOnMount = useFocusOnMount<HTMLInputElement>();
   const { user: currentUser } = useUser();
   const {
     data: shares,
@@ -89,247 +135,248 @@ export default function SharePageModal({
   const { data: groups, error: groupsError } = useShareableGroups();
   // A deployment can keep its user list from users who are not admins.
   const pickerError: unknown = usersError ?? groupsError;
-  const [added, setAdded] = useState<NewPageShare[]>([]);
-  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
-  const [saving, setSaving] = useState(false);
+  const pickerErrorDetail = fetchErrorDetail(pickerError);
+  const [query, setQuery] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  // The changes on their way to the server, by share key. Null is a removal.
+  const [saving, setSaving] = useState<
+    ReadonlyMap<string, EditedPageShare | null>
+  >(new Map());
 
-  // The changes apply to the shares as the server has them now, so a read
-  // in the background keeps them.
   const saved: HostedPageShare[] = shares
     ? [...shares.users, ...shares.groups]
     : [];
   const savedKeys = new Set(saved.map(hostedPageShareKey));
-  const toAdd = added.filter(
-    (share) => !savedKeys.has(hostedPageShareKey(share))
-  );
-  const toRemove = saved.filter((share) =>
-    removed.has(hostedPageShareKey(share))
-  );
-  const shown = [
-    ...saved.filter((share) => !removed.has(hostedPageShareKey(share))),
-    ...toAdd,
-  ];
-  const isDirty = toAdd.length > 0 || toRemove.length > 0;
-
-  const withoutKey = (keys: ReadonlySet<string>, key: string) =>
-    new Set([...keys].filter((other) => other !== key));
-
-  // Each change drops the opposite one of the same share, so a share that
-  // the server lost or got since cannot leave a change that does nothing.
-  function add(share: NewPageShare) {
-    const key = hostedPageShareKey(share);
-    setRemoved((current) => withoutKey(current, key));
-    if (savedKeys.has(key)) return;
-    setAdded((current) => [
-      ...current.filter((other) => hostedPageShareKey(other) !== key),
-      share,
-    ]);
-  }
-
-  function remove(target: HostedPageShareTarget) {
-    const key = hostedPageShareKey(target);
-    setAdded((current) =>
-      current.filter((share) => hostedPageShareKey(share) !== key)
-    );
-    if (savedKeys.has(key)) setRemoved((current) => new Set(current).add(key));
-  }
-
-  async function save() {
-    setSaving(true);
-    const changes = [
-      ...toAdd.map((share) => ({
-        share,
-        request: setHostedPageShare(artifactId, share, share.role),
-      })),
-      ...toRemove.map((share) => ({
-        share,
-        request: removeHostedPageShare(artifactId, share),
-      })),
-    ];
-    const results = await Promise.allSettled(
-      changes.map((change) => change.request)
-    );
-    const failures: FailedChange[] = [];
-    results.forEach((result, index) => {
-      const change = changes[index];
-      if (result.status === "rejected" && change)
-        failures.push({ share: change.share, reason: result.reason });
-    });
-    // Also after a failure: the other changes of the same save are in.
-    await mutate();
-    if (failures.length < changes.length) onSaved?.();
-    setSaving(false);
-    const [failure] = failures;
-    if (!failure) {
-      toast.success(t("shareModal.saved"));
-      modal.toggle(false);
-      return;
-    }
-    // The draft keeps only the changes that failed, for the next Save.
-    const failedKeys = new Set(
-      failures.map(({ share }) => hostedPageShareKey(share))
-    );
-    setAdded((current) =>
-      current.filter((share) => failedKeys.has(hostedPageShareKey(share)))
-    );
-    setRemoved(
-      (current) => new Set([...current].filter((key) => failedKeys.has(key)))
-    );
-    toast.error(fetchErrorDetail(failure.reason) ?? t("shareModal.saveError"), {
-      description: t("shareModal.saveFailedFor", {
-        names: format.list(
-          failures.map(({ share }) => hostedPageShareName(share))
-        ),
-      }),
-    });
-  }
-
-  const rows: ShareAccessTableRow[] = [
-    {
-      id: "owner",
-      name: t("shareModal.ownerRow.title", { email: ownerEmail }),
-      icon: SvgUser,
-      trailing: (
-        <RowAction icon={SvgUserManage}>{roleLabel("OWNER")}</RowAction>
-      ),
-    },
-    ...shown.map((share): ShareAccessTableRow => {
-      const sharedWith = hostedPageShareName(share);
-      return {
-        id: hostedPageShareKey(share),
-        name: sharedWith,
-        icon: "user_id" in share ? SvgUser : SvgUsers,
-        // With no `onChange`, the menu shows the role and offers only the
-        // removal.
-        trailing: (
-          <SharePermissionMenu
-            ariaLabel={t("shareModal.accessMenu.label", { name: sharedWith })}
-            value={share.role}
-            options={[{ value: share.role, label: roleLabel(share.role) }]}
-            onRemove={saving ? undefined : () => remove(share)}
-            layout="row"
-          />
-        ),
-      };
+  const shown: HostedPageShare[] = [
+    ...saved.flatMap((share) => {
+      const change = saving.get(hostedPageShareKey(share));
+      return change === undefined ? [share] : change === null ? [] : [change];
     }),
+    ...[...saving].flatMap(([key, change]) =>
+      change === null || savedKeys.has(key) ? [] : [change]
+    ),
   ];
-  const userIds = shown.flatMap((share) =>
-    "user_id" in share ? [share.user_id] : []
+  const shownKeys = new Set(shown.map(hostedPageShareKey));
+
+  async function apply(share: HostedPageShare, change: EditedPageShare | null) {
+    const key = hostedPageShareKey(share);
+    setSaving((current) => new Map(current).set(key, change));
+    try {
+      if (change) await setHostedPageShare(artifactId, change, change.role);
+      else await removeHostedPageShare(artifactId, share);
+      onSaved?.();
+    } catch (reason) {
+      toast.error(fetchErrorDetail(reason) ?? t("shareModal.saveError"), {
+        description: t("shareModal.saveFailedFor", {
+          names: hostedPageShareName(share),
+        }),
+      });
+    }
+    // The row shows its change until the list has what the server has now.
+    await mutate();
+    setSaving(
+      (current) => new Map([...current].filter(([other]) => other !== key))
+    );
+  }
+
+  function add(share: EditedPageShare) {
+    setQuery("");
+    setPickerOpen(false);
+    void apply(share, share);
+  }
+
+  const offersGroups = (groups ?? []).length > 0;
+  const placeholder = t("shareModal.addPeople.placeholder", {
+    groups: offersGroups ? "yes" : "no",
+  });
+  const candidates: EditedPageShare[] = [
+    ...(users ?? [])
+      .filter((user) => user.id !== currentUser?.id)
+      .map((user) => ({
+        user_id: user.id,
+        email: user.email,
+        role: NEW_SHARE_ROLE,
+      })),
+    ...(groups ?? []).map((group) => ({
+      group_id: group.id,
+      name: group.name,
+      role: NEW_SHARE_ROLE,
+    })),
+  ];
+  const needle = query.trim().toLowerCase();
+  const offered = new Map(
+    candidates
+      .filter((share) => !shownKeys.has(hostedPageShareKey(share)))
+      // The list also matches an option's value, which holds an id.
+      .filter((share) =>
+        hostedPageShareName(share).toLowerCase().includes(needle)
+      )
+      .map((share) => [hostedPageShareKey(share), share])
   );
-  const groupIds = shown.flatMap((share) =>
-    "group_id" in share ? [share.group_id] : []
+  const pickerItems: DropdownItem[] = [...offered].map(([key, share]) =>
+    "user_id" in share
+      ? { kind: "option", value: key, title: share.email, icon: SvgUser }
+      : {
+          kind: "option",
+          value: key,
+          title: share.name,
+          description: tShare("addPeople.groupSuggestion.description"),
+          icon: SvgUsers,
+        }
+  );
+
+  const roleOptions = SHARE_ROLES.map(
+    (role): SharePermissionMenuOption<HostedPageRole> => ({
+      value: role,
+      label: roleLabel(role),
+      description: t(ROLE_DESCRIPTION_KEYS[role]),
+    })
   );
 
   return (
-    <Modal
-      open={modal.isOpen}
-      onOpenChange={(open) => {
-        if (!saving) modal.toggle(open);
-      }}
-    >
-      <Modal.Content width="md" height="lg" maxHeight="80dvh">
-        <Modal.Header
-          icon={SvgShare}
-          title={markdown(
-            t("shareModal.title", { name: escapeMarkdown(name) })
-          )}
-          onClose={saving ? undefined : () => modal.toggle(false)}
-        />
-        <Modal.Body padding={2}>
+    <Modal open={modal.isOpen} onOpenChange={modal.toggle}>
+      <Modal.Content
+        width="sm"
+        maxHeight="80dvh"
+        // No change waits in the dialog, so one Escape closes it.
+        preventAccidentalClose={false}
+      >
+        <Dialog.Title className="sr-only">
+          {t("shareModal.title", { name })}
+        </Dialog.Title>
+        <Section
+          flexDirection="row"
+          alignItems="center"
+          gap={1}
+          padding={[3, 3, 1, 4]}
+          height="auto"
+        >
+          <Section grow={1} alignItems="start" height="auto">
+            <Text as="p" font="main-content-body" maxLines={1} overflowTooltip>
+              {name}
+            </Text>
+          </Section>
+          <CopyButton
+            size="md"
+            getCopyText={() =>
+              `${window.location.origin}${hostedPagePath(artifactId)}`
+            }
+          >
+            {t("copyLinkItem.title")}
+          </CopyButton>
+          <Button
+            aria-label={strings.close}
+            tooltip={strings.close}
+            icon={SvgX}
+            prominence="tertiary"
+            size="md"
+            onClick={() => modal.toggle(false)}
+          />
+        </Section>
+        <Modal.Body twoTone={false} padding={2} gap={2} alignItems="stretch">
           {!shares ? (
-            <InputPadder>
-              <Section height="auto" padding={6}>
-                <Text as="p" color="text-03" font="secondary-body">
-                  {error
-                    ? (fetchErrorDetail(error) ?? t("shareModal.loadError"))
-                    : t("shareModal.loading")}
-                </Text>
-              </Section>
-            </InputPadder>
+            <Section height="auto" padding={6}>
+              <Text as="p" color="text-03" font="secondary-body">
+                {error
+                  ? (fetchErrorDetail(error) ?? t("shareModal.loadError"))
+                  : t("shareModal.loading")}
+              </Text>
+            </Section>
           ) : (
-            <Card padding={2}>
-              <Section gap={2} height="auto" alignItems="stretch">
-                <SharePeoplePicker
-                  focusOnMount
-                  disabled={saving}
-                  users={users ?? []}
-                  groups={groups ?? []}
-                  ownerUserId={currentUser?.id}
-                  sharedUserIds={userIds}
-                  sharedGroupIds={groupIds}
-                  onAddUser={(user) =>
-                    add({
-                      user_id: user.id,
-                      email: user.email,
-                      role: NEW_SHARE_ROLE,
-                    })
-                  }
-                  onAddGroup={(group) =>
-                    add({
-                      group_id: group.id,
-                      name: group.name,
-                      role: NEW_SHARE_ROLE,
-                    })
-                  }
-                  onRemoveUser={(userId) => remove({ user_id: userId })}
-                  onRemoveGroup={(groupId) => remove({ group_id: groupId })}
-                  placeholder={t("shareModal.addPeople.placeholder", {
-                    groups: (groups ?? []).length > 0 ? "yes" : "no",
-                  })}
-                />
-                {!!pickerError && (
-                  <MessageCard
-                    variant="error"
-                    role="alert"
-                    outerPadding={1}
-                    innerPadding={1}
-                    title={t("shareModal.addPeople.loadError")}
-                    description={fetchErrorDetail(pickerError) ?? undefined}
+            <>
+              <InputPadder>
+                <Dropdown open={pickerOpen} onOpenChange={setPickerOpen}>
+                  <Dropdown.Trigger asChild typeIn>
+                    <InputTypeIn
+                      ref={focusOnMount}
+                      icon="search"
+                      aria-label={placeholder}
+                      placeholder={placeholder}
+                      value={query}
+                      onChange={(event) => {
+                        setQuery(event.target.value);
+                        setPickerOpen(true);
+                      }}
+                    />
+                  </Dropdown.Trigger>
+                  <Dropdown.Data
+                    label={placeholder}
+                    items={pickerItems}
+                    query={needle}
+                    value=""
+                    onSelect={(option) => {
+                      const share = offered.get(option.value);
+                      if (share) add(share);
+                    }}
                   />
-                )}
-                <ShareAccessTable
-                  label={t("shareModal.people.label")}
-                  rows={rows}
-                />
+                </Dropdown>
+              </InputPadder>
+              {!!pickerError && (
+                <Section
+                  role="alert"
+                  alignItems="start"
+                  gap={0}
+                  padding={[0, 2]}
+                  height="auto"
+                >
+                  <Text as="p" color="text-03" font="secondary-body">
+                    {t("shareModal.addPeople.loadError")}
+                  </Text>
+                  {!!pickerErrorDetail && (
+                    <Text as="p" color="text-03" font="secondary-body">
+                      {pickerErrorDetail}
+                    </Text>
+                  )}
+                </Section>
+              )}
+              <Section
+                role="list"
+                aria-label={t("shareModal.people.label")}
+                gap={1}
+                padding={[0, 0, 2, 0]}
+                height="auto"
+                alignItems="stretch"
+              >
+                <PersonRow
+                  email={ownerEmail}
+                  name={t("shareModal.ownerRow.title", { email: ownerEmail })}
+                >
+                  <Section width="auto" height="auto" padding={[0, 2]}>
+                    <Text color="text-03">{roleLabel("OWNER")}</Text>
+                  </Section>
+                </PersonRow>
+                {shown.map((share) => {
+                  const key = hostedPageShareKey(share);
+                  const sharedWith = hostedPageShareName(share);
+                  return (
+                    <PersonRow
+                      key={key}
+                      email={"user_id" in share ? share.email : undefined}
+                      name={sharedWith}
+                    >
+                      <SharePermissionMenu
+                        ariaLabel={t("shareModal.accessMenu.label", {
+                          name: sharedWith,
+                        })}
+                        value={share.role}
+                        options={roleOptions}
+                        disabled={saving.has(key)}
+                        onChange={(role) => {
+                          // The menu offers no OWNER. The check narrows the type.
+                          if (role === "OWNER" || role === share.role) return;
+                          void apply(share, { ...share, role });
+                        }}
+                        onRemove={() => void apply(share, null)}
+                        menuWidth={60}
+                        menuAlign="end"
+                      />
+                    </PersonRow>
+                  );
+                })}
               </Section>
-            </Card>
+            </>
           )}
         </Modal.Body>
-        {/* In the footer, so the list cannot scroll the warning away. */}
-        <Modal.Footer flexDirection="column" alignItems="stretch">
-          {toAdd.length > 0 && (
-            <MessageCard
-              variant="warning"
-              role="status"
-              outerPadding={1}
-              innerPadding={1}
-              title={t("shareModal.dataWarning.title")}
-              description={t("shareModal.dataWarning.description")}
-            />
-          )}
-          <Section flexDirection="row" justifyContent="between" height="fit">
-            <CopyButton
-              prominence="secondary"
-              getCopyText={() =>
-                `${window.location.origin}${hostedPagePath(artifactId)}`
-              }
-            >
-              {t("copyLinkItem.title")}
-            </CopyButton>
-            <Section flexDirection="row" gap={2} width="auto" height="auto">
-              <Button
-                prominence="secondary"
-                disabled={saving}
-                onClick={() => modal.toggle(false)}
-              >
-                {t("shareModal.cancelButton.label")}
-              </Button>
-              <Button disabled={!isDirty || saving} onClick={() => void save()}>
-                {t("shareModal.saveButton.label")}
-              </Button>
-            </Section>
-          </Section>
-        </Modal.Footer>
       </Modal.Content>
     </Modal>
   );

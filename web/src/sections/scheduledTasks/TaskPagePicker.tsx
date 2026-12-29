@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import type { TaskPage } from "@onyx-ai/shared/api";
 import { InputSingleSelect, type SelectOption } from "@opal/components";
 import { InputVertical } from "@opal/layouts";
-import { useOwnHostedPages } from "@/lib/hostedPages/hooks";
+import { useEditableHostedPages } from "@/lib/hostedPages/hooks";
 import { useSettings } from "@/lib/settings/hooks";
 import DetailSection from "@/sections/customize/DetailSection";
 import ActionPoliciesLoadError from "@/sections/scheduledTasks/ActionPoliciesLoadError";
@@ -20,8 +20,8 @@ interface TaskPagePickerProps {
   saved: TaskPage | null;
 }
 
-/** The hosted page that an automation refreshes: one of the user's own
- * pages, or none. It shows while hosted pages are on, and for a task that
+/** The hosted page that an automation refreshes: a page that the user can
+ * edit, or none. It shows while hosted pages are on, and for a task that
  * names a page, so that its owner can take the page off. */
 export default function TaskPagePicker({
   value,
@@ -30,13 +30,20 @@ export default function TaskPagePicker({
 }: TaskPagePickerProps) {
   const t = useTranslations("scheduledTasks.editor.fields.page");
   const enabled = useSettings().hosted_pages_enabled ?? false;
-  const { data, error, mutate } = useOwnHostedPages(enabled);
+  const { data, error, mutate } = useEditableHostedPages(enabled);
   if (!enabled && saved === null) return null;
 
   const pages: SelectOption[] = (data ?? []).map((page) => ({
     value: page.artifact_id,
     title: page.title ?? page.name,
-    suffix: page.title ? page.name : undefined,
+    // A page of another user names its owner, so two pages of one name
+    // read apart.
+    suffix:
+      page.role === "OWNER"
+        ? page.title
+          ? page.name
+          : undefined
+        : t("sharedBy", { owner: page.owner_email }),
   }));
   // The list has no page while hosted pages are off, so the saved page keeps
   // its row.

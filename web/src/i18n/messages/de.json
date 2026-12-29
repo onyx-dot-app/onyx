@@ -14072,6 +14072,10 @@
       "openChatButton": {
         "label": "Chat öffnen"
       },
+      "editButton": {
+        "label": "In neuem Chat bearbeiten",
+        "prompt": "Bearbeiten Sie die gehostete Seite mit der Seiten-ID {id}. Kopieren Sie die Seite und nehmen Sie dann diese Änderung vor: "
+      },
       "shareButton": {
         "label": "Teilen",
         "sharedLabel": "Geteilt"
@@ -14083,7 +14087,11 @@
         "tooltip": "Aktualisieren"
       },
       "sharedBy": {
-        "label": "Geteilt von {owner}"
+        "label": "Geteilt von {owner} · {role}"
+      },
+      "updatedOn": {
+        "label": "Aktualisiert am {date}",
+        "publisherLabel": "Aktualisiert am {date} von {publisher}"
       },
       "role": {
         "viewer": {
@@ -14100,7 +14108,7 @@
         }
       },
       "shareModal": {
-        "title": "*{name}* teilen",
+        "title": "{name} teilen",
         "loading": "Freigabedetails werden geladen...",
         "loadError": "Die Freigaben der Seite konnten nicht geladen werden.",
         "addPeople": {
@@ -14116,17 +14124,17 @@
         "accessMenu": {
           "label": "Zugriff von {name}"
         },
-        "dataWarning": {
-          "title": "Betrachter sehen alle Daten dieser Seite",
-          "description": "Die Seite erhält ihre Daten über Ihre Anmeldung. Ein Betrachter, der die Quelle nicht lesen kann, sieht diese Daten trotzdem."
+        "roleOption": {
+          "viewer": {
+            "description": "Öffnet die Seite und liest ihre Kommentare"
+          },
+          "commenter": {
+            "description": "Schreibt und erledigt außerdem Kommentare"
+          },
+          "editor": {
+            "description": "Veröffentlicht außerdem neue Versionen der Seite"
+          }
         },
-        "cancelButton": {
-          "label": "Abbrechen"
-        },
-        "saveButton": {
-          "label": "Speichern"
-        },
-        "saved": "Freigabe aktualisiert.",
         "saveError": "Die Freigabe konnte nicht aktualisiert werden. Versuchen Sie es erneut.",
         "saveFailedFor": "Nicht gespeichert für {names}."
       },
@@ -14199,6 +14207,57 @@
           "title": "Datenabfragen sind weiterhin deaktiviert",
           "description": "Eine Abfrage kann derzeit nicht über Ihre Anmeldung ausgeführt werden. Die Liste nennt den Grund."
         }
+      },
+      "comments": {
+        "title": "Kommentare",
+        "heading": "Kommentare ({count})",
+        "closeButton": {
+          "label": "Kommentare schließen"
+        },
+        "loadError": "Die Kommentare konnten nicht geladen werden.",
+        "retryButton": {
+          "label": "Erneut versuchen"
+        },
+        "empty": {
+          "writerTitle": "Noch keine Kommentare. Fügen Sie den ersten hinzu.",
+          "viewerTitle": "Noch keine Kommentare."
+        },
+        "deletedAuthor": {
+          "label": "Gelöschter Benutzer"
+        },
+        "resolved": {
+          "label": "Erledigt",
+          "byTooltip": "Erledigt von {email}"
+        },
+        "showMoreButton": {
+          "label": "Mehr anzeigen"
+        },
+        "showLessButton": {
+          "label": "Weniger anzeigen"
+        },
+        "resolveButton": {
+          "label": "Erledigen"
+        },
+        "reopenButton": {
+          "label": "Wieder öffnen"
+        },
+        "deleteButton": {
+          "label": "Löschen"
+        },
+        "deleteModal": {
+          "title": "Kommentar löschen",
+          "description": "Der Kommentar wird für alle gelöscht, die die Seite öffnen können."
+        },
+        "input": {
+          "label": "Neuer Kommentar",
+          "placeholder": "Kommentar hinzufügen"
+        },
+        "addButton": {
+          "label": "Kommentieren"
+        },
+        "addError": "Der Kommentar konnte nicht hinzugefügt werden. Versuchen Sie es erneut.",
+        "changeError": "Der Kommentar konnte nicht geändert werden. Versuchen Sie es erneut.",
+        "deleteError": "Der Kommentar konnte nicht gelöscht werden. Versuchen Sie es erneut."
       },
       "sharedList": {
         "title": "Geteilte Seiten",
@@ -18456,6 +18515,7 @@
           "description": "Jede Ausführung veröffentlicht eine neue Version dieser Seite. Eine Ausführung ist nur erfolgreich, wenn sie die Seite aktualisiert.",
           "placeholder": "Seite auswählen",
           "none": "Keine",
+          "sharedBy": "Geteilt von {owner}",
           "empty": "Sie haben noch keine gehosteten Seiten. Erstellen Sie eine Seite in einem Chat und wählen Sie sie dann hier aus.",
           "gone": "Diese Seite ist nicht mehr vorhanden. Wählen Sie eine andere Seite oder Keine und speichern Sie dann.",
           "loadFailed": "Ihre gehosteten Seiten konnten nicht geladen werden.",

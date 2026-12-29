@@ -14,7 +14,7 @@ import {
   type PageRequestCode,
 } from "@/lib/hostedPages/requests";
 import {
-  fetchOwnHostedPages,
+  fetchEditableHostedPages,
   recordHostedPageOpen,
   setChatArtifactHosted,
 } from "@/lib/hostedPages/svc";
@@ -52,12 +52,12 @@ export function useIsHostedPage(artifactId: string | null): boolean | null {
   return error ? false : null;
 }
 
-/** The user's own hosted pages, latest change first. No request while
- * `enabled` is false: the server refuses it while hosted pages are off. */
-export function useOwnHostedPages(enabled: boolean) {
+/** The hosted pages that the user can edit, latest change first. No request
+ * while `enabled` is false: the server refuses it while hosted pages are off. */
+export function useEditableHostedPages(enabled: boolean) {
   return useSWR<EditableHostedPage[], Error>(
-    enabled ? SWR_KEYS.ownHostedPages : null,
-    fetchOwnHostedPages
+    enabled ? SWR_KEYS.editableHostedPages : null,
+    fetchEditableHostedPages
   );
 }
 

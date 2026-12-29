@@ -14072,6 +14072,10 @@
       "openChatButton": {
         "label": "채팅 열기"
       },
+      "editButton": {
+        "label": "새 채팅에서 편집",
+        "prompt": "페이지 ID가 {id}인 호스팅된 페이지를 편집하세요. 페이지를 복사한 다음 이 변경을 적용하세요: "
+      },
       "shareButton": {
         "label": "공유",
         "sharedLabel": "공유됨"
@@ -14083,7 +14087,11 @@
         "tooltip": "새로 고침"
       },
       "sharedBy": {
-        "label": "{owner} 님이 공유함"
+        "label": "{owner} 님이 공유함 · {role}"
+      },
+      "updatedOn": {
+        "label": "{date}에 업데이트됨",
+        "publisherLabel": "{date}에 {publisher} 님이 업데이트함"
       },
       "role": {
         "viewer": {
@@ -14100,7 +14108,7 @@
         }
       },
       "shareModal": {
-        "title": "*{name}* 공유",
+        "title": "{name} 공유",
         "loading": "공유 정보를 불러오는 중...",
         "loadError": "페이지의 공유를 불러올 수 없습니다.",
         "addPeople": {
@@ -14116,17 +14124,17 @@
         "accessMenu": {
           "label": "{name}의 액세스 권한"
         },
-        "dataWarning": {
-          "title": "뷰어는 이 페이지의 모든 데이터를 볼 수 있습니다",
-          "description": "페이지는 내 로그인으로 데이터를 가져옵니다. 소스를 읽을 수 없는 뷰어도 해당 데이터를 볼 수 있습니다."
+        "roleOption": {
+          "viewer": {
+            "description": "페이지를 열고 댓글을 읽습니다"
+          },
+          "commenter": {
+            "description": "댓글을 작성하고 해결할 수도 있습니다"
+          },
+          "editor": {
+            "description": "페이지의 새 버전을 게시할 수도 있습니다"
+          }
         },
-        "cancelButton": {
-          "label": "취소"
-        },
-        "saveButton": {
-          "label": "저장"
-        },
-        "saved": "공유 설정이 업데이트되었습니다.",
         "saveError": "공유 설정을 업데이트하지 못했습니다. 다시 시도하세요.",
         "saveFailedFor": "{names}의 변경 사항이 저장되지 않았습니다."
       },
@@ -14199,6 +14207,57 @@
           "title": "데이터 요청이 아직 꺼져 있습니다",
           "description": "지금은 내 로그인으로 실행할 수 없는 요청이 있습니다. 목록에서 이유를 확인하세요."
         }
+      },
+      "comments": {
+        "title": "댓글",
+        "heading": "댓글 ({count})",
+        "closeButton": {
+          "label": "댓글 닫기"
+        },
+        "loadError": "댓글을 불러올 수 없습니다.",
+        "retryButton": {
+          "label": "다시 시도"
+        },
+        "empty": {
+          "writerTitle": "아직 댓글이 없습니다. 첫 댓글을 추가하세요.",
+          "viewerTitle": "아직 댓글이 없습니다."
+        },
+        "deletedAuthor": {
+          "label": "삭제된 사용자"
+        },
+        "resolved": {
+          "label": "해결됨",
+          "byTooltip": "{email} 님이 해결"
+        },
+        "showMoreButton": {
+          "label": "더 보기"
+        },
+        "showLessButton": {
+          "label": "간략히 보기"
+        },
+        "resolveButton": {
+          "label": "해결"
+        },
+        "reopenButton": {
+          "label": "다시 열기"
+        },
+        "deleteButton": {
+          "label": "삭제"
+        },
+        "deleteModal": {
+          "title": "댓글 삭제",
+          "description": "페이지를 열 수 있는 모든 사용자에게서 댓글이 삭제됩니다."
+        },
+        "input": {
+          "label": "새 댓글",
+          "placeholder": "댓글 추가"
+        },
+        "addButton": {
+          "label": "댓글 달기"
+        },
+        "addError": "댓글을 추가할 수 없습니다. 다시 시도하세요.",
+        "changeError": "댓글을 변경할 수 없습니다. 다시 시도하세요.",
+        "deleteError": "댓글을 삭제할 수 없습니다. 다시 시도하세요."
       },
       "sharedList": {
         "title": "공유된 페이지",
@@ -18456,6 +18515,7 @@
           "description": "각 실행은 이 페이지의 새 버전을 게시합니다. 페이지를 업데이트한 실행만 성공으로 처리됩니다.",
           "placeholder": "페이지 선택",
           "none": "없음",
+          "sharedBy": "{owner} 님이 공유함",
           "empty": "아직 호스팅된 페이지가 없습니다. 채팅에서 페이지를 만든 다음 여기에서 선택하세요.",
           "gone": "이 페이지는 없어졌습니다. 다른 페이지나 없음을 선택한 다음 저장하세요.",
           "loadFailed": "호스팅된 페이지를 불러오지 못했습니다.",

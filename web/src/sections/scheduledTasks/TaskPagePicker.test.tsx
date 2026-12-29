@@ -28,7 +28,7 @@ const PAGES: EditableHostedPage[] = [
   TRACKER_PAGE,
 ];
 const batchUrl = (batch: number) =>
-  `${SWR_KEYS.ownHostedPages}?page_num=${batch}&page_size=100`;
+  `${SWR_KEYS.editableHostedPages}?page_num=${batch}&page_size=100`;
 const LIST = batchUrl(0);
 const listOf = (
   items: EditableHostedPage[],
@@ -81,6 +81,35 @@ it("offers the user's own pages and none, and starts with none", async () => {
   await user.click(screen.getByRole("option", { name: "tracker.html" }));
 
   expect(onChange).toHaveBeenCalledWith(TRACKER);
+});
+
+it("names the owner of a page that another user shares with the user as editor", async () => {
+  const user = setupUser();
+  const shared: EditableHostedPage = {
+    artifact_id: "33333333-0000-4000-8000-000000000000",
+    name: "report.html",
+    title: "Pipeline review",
+    owner_email: "ben@example.com",
+    role: "EDITOR",
+  };
+  mockFetch({ [LIST]: listOf([...PAGES, shared]) });
+  const onChange = show();
+
+  await user.click(picker());
+  // Two pages of one name read apart: the user's own, and Ben's.
+  expect(
+    await screen.findByRole("option", { name: /Pipeline review.*report\.html/ })
+  ).toBeVisible();
+  await user.click(
+    screen.getByRole("option", {
+      name: /Pipeline review.*Shared by ben@example\.com/,
+    })
+  );
+  expect(onChange).toHaveBeenCalledWith(shared.artifact_id);
+  // The user's own pages name no owner.
+  expect(
+    screen.queryByRole("option", { name: /Shared by ana@example\.com/ })
+  ).toBeNull();
 });
 
 it("offers every page of a user with more pages than one response holds", async () => {
