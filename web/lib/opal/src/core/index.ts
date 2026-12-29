@@ -13,6 +13,14 @@ export {
   type HoverableItemVariant,
 } from "@opal/core/animations/components";
 
+/* Border */
+export {
+  Border,
+  borderAttributes,
+  type BorderProps,
+  type BorderColor,
+} from "@opal/core/interactive/border/components";
+
 /* Interactive — compound component */
 import { InteractiveStateless } from "@opal/core/interactive/stateless/components";
 import { InteractiveStateful } from "@opal/core/interactive/stateful/components";
