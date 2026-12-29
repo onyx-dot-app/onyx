@@ -74,7 +74,9 @@ it.
 **SharePoint gateway.** `SharepointSourceOperations` declares `msal`,
 `requests` and `office365` in `sdk_modules`, so it is the only importer of
 those modules in the SharePoint connector and its EE permission code. It keeps
-one office365 REST context per thread.
+one office365 REST context per thread. All sites and threads share one MSAL app,
+which is rebuilt after `REST_CTX_MAX_AGE_S` (30 minutes). The age is that of the
+app and not of the context, because a new context can get a cached token.
 
 **Rate limiting.** Microsoft limits the resource units (RU) of each app
 registration in a tenant: 1,250 to 6,250 RU per minute by license tier.
@@ -253,6 +255,9 @@ found keep the inherited access until the next run.
    (`backend/ee/onyx/external_permissions/microsoft_utils/stored_entra_groups.py`).
    A group first appears there after a doc sync, so its members get access
    at the next group sync. No sync lists every group of the tenant.
+   One run reads the members of an Entra group once
+   (`backend/ee/onyx/external_permissions/microsoft_utils/entra_groups.py:EntraGroupExpansions`), also when many sites name it. A
+   failed read is not kept, so it cannot become an empty group on a later site.
 4. `validation-error-not-runtime-error` **Raising `ConnectorValidationError`
    from auth code is not the same as `RuntimeError`.** A validation error
    cancels the index attempt and counts toward marking the credential invalid

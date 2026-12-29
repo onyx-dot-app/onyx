@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from ee.onyx.db.external_perm import ExternalUserGroup
 from ee.onyx.external_permissions.microsoft_utils.entra_groups import (
+    EntraGroupExpansions,
     ResolvedEntraGroup,
     expand_entra_group,
     expand_entra_group_owners,
@@ -157,14 +158,16 @@ def _as_sharepoint_groups(groups: set[ResolvedEntraGroup]) -> set[SharepointGrou
 
 
 def _get_azuread_groups(
-    reader: SharepointPermissionReader, group_name: str
+    reader: SharepointPermissionReader,
+    group_name: str,
+    expansions: EntraGroupExpansions | None,
 ) -> tuple[set[SharepointGroup], set[str]]:
     """Wrap the shared Entra expansion in SharePoint's principal model.
 
     The permission cache is keyed and serialized on SharepointGroup, so the
     principal type is attached here rather than in the shared code.
     """
-    nested, user_emails = expand_entra_group(reader, group_name)
+    nested, user_emails = expand_entra_group(reader, group_name, expansions)
     return _as_sharepoint_groups(nested), user_emails
 
 
@@ -181,6 +184,7 @@ def _get_groups_and_members_recursively(
     site_url: str,
     groups: set[SharepointGroup],
     is_group_sync: bool = False,
+    expansions: EntraGroupExpansions | None = None,
 ) -> GroupsResult:
     """
     Get all groups and their members recursively.
@@ -222,7 +226,9 @@ def _get_groups_and_members_recursively(
                         expand_entra_group_owners(reader, owners_group_id)
                     )
                     continue
-                group_info, user_emails = _get_azuread_groups(reader, group.login_name)
+                group_info, user_emails = _get_azuread_groups(
+                    reader, group.login_name, expansions
+                )
                 visited_group_name_to_emails[group.name].update(user_emails)
                 if group_info:
                     group_queue.extend(group_info)
@@ -444,10 +450,13 @@ def get_hierarchy_node_external_access_from_sharepoint(
 
 
 def get_sharepoint_external_groups(
-    reader: SharepointPermissionReader, site_url: str
+    reader: SharepointPermissionReader,
+    site_url: str,
+    expansions: EntraGroupExpansions | None = None,
 ) -> list[ExternalUserGroup]:
     """The groups that the site's role assignments name, with their members.
-    Groups that only a file or folder names are expanded by the caller."""
+    Groups that only a file or folder names are expanded by the caller. A
+    caller that reads many sites passes the ``expansions`` of its run."""
     assignments = reader.list_role_assignments(
         site_url=site_url,
         securable=SharepointSecurable(kind=SharepointSecurableKind.SITE),
@@ -459,7 +468,7 @@ def get_sharepoint_external_groups(
         and (group := _assigned_group(reader, site_url, member)) is not None
     }
     groups_and_members: GroupsResult = _get_groups_and_members_recursively(
-        reader, site_url, groups, is_group_sync=True
+        reader, site_url, groups, is_group_sync=True, expansions=expansions
     )
     return [
         ExternalUserGroup(id=group_name, user_emails=list(emails))
@@ -468,7 +477,9 @@ def get_sharepoint_external_groups(
 
 
 def get_entra_external_groups(
-    reader: SharepointPermissionReader, group_ids: set[str]
+    reader: SharepointPermissionReader,
+    group_ids: set[str],
+    expansions: EntraGroupExpansions | None = None,
 ) -> list[ExternalUserGroup]:
     """The given Entra groups and each group inside them, with their member
     emails. A group that Entra no longer has yields nothing."""
@@ -482,7 +493,7 @@ def get_entra_external_groups(
     }
     # Entra groups never read the site, so no site URL is needed.
     groups_and_members = _get_groups_and_members_recursively(
-        reader, "", groups, is_group_sync=True
+        reader, "", groups, is_group_sync=True, expansions=expansions
     )
     return [
         ExternalUserGroup(id=group_id, user_emails=list(emails))
