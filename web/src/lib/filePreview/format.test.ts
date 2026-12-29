@@ -72,8 +72,13 @@ describe("isBareFileName", () => {
     (href) => expect(isBareFileName(href)).toBe(true)
   );
 
-  test.each(["example.com", "docs.onyx.app", "out/chart.png", "https://a.csv"])(
-    "%s is not a bare file name",
-    (href) => expect(isBareFileName(href)).toBe(false)
+  test.each([
+    "example.com",
+    "docs.onyx.app",
+    "www.gov.md",
+    "out/chart.png",
+    "https://a.csv",
+  ])("%s is not a bare file name", (href) =>
+    expect(isBareFileName(href)).toBe(false)
   );
 });

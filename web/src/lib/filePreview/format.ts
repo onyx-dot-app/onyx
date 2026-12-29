@@ -101,10 +101,11 @@ export function resolveFilePreviewFormat(
 /**
  * Whether a link with no scheme or slash, such as `counts.csv`, names a
  * document, data or image file. Code types are not included, because their
- * extensions are also host names, such as `example.com`.
+ * extensions are also host names, such as `example.com`; nor are `www.` names,
+ * such as `www.gov.md`.
  */
 export function isBareFileName(href: string): boolean {
-  if (/[/:?#\s]/.test(href)) return false;
+  if (/[/:?#\s]/.test(href) || /^www\./i.test(href)) return false;
   const extension = href.split(".").pop()?.toLowerCase() ?? "";
   if (IMAGE_EXTENSIONS.some((image) => image === extension)) return true;
   const { kind } = resolveFilePreviewFormat(href, "");
