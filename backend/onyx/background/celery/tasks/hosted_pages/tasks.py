@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from uuid import UUID
 
 from celery import shared_task
@@ -10,10 +11,9 @@ from onyx.db.chat import delete_chat_artifact
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.hosted_page import (
     HOSTED_PAGE_EXPIRY_WARNING,
-    claim_hosted_page_for_delete,
     end_all_expiry_warnings__no_commit,
     get_hosted_pages_to_delete,
-    host_page_again,
+    lock_hosted_page_due_for_delete,
     notify_page_owner__no_commit,
     warn_unused_hosted_pages__no_commit,
     withdraw_expiry_warning__no_commit,
@@ -84,21 +84,27 @@ def check_for_unused_hosted_pages(*, tenant_id: str) -> None:
         deleted: list[UUID] = []
         try:
             for artifact_id in to_delete:
-                # Its owner can open the page while earlier pages are deleted.
-                claimed = claim_hosted_page_for_delete(
-                    db_session, artifact_id, unused_since=unused_since, now=now
-                )
-                if claimed is None:
-                    continue
                 try:
-                    delete_chat_artifact(artifact_id)
+                    # The check holds the page's row lock through the delete,
+                    # so an open either comes first and keeps the page, or
+                    # waits and finds no page.
+                    deleted_versions = delete_chat_artifact(
+                        artifact_id,
+                        only_if=partial(
+                            lock_hosted_page_due_for_delete,
+                            artifact_id=artifact_id,
+                            unused_since=unused_since,
+                            now=now,
+                        ),
+                    )
                 except Exception:
+                    # The page stays hosted and due, so the next run tries again.
                     task_logger.exception(
                         f"Could not delete the unused hosted page {artifact_id} "
                         f"(tenant {tenant_id})."
                     )
-                    # Hosted and due again, so the next run tries again.
-                    host_page_again(db_session, artifact_id, claimed)
+                    continue
+                if deleted_versions is None:
                     continue
                 deleted.append(artifact_id)
                 withdraw_expiry_warning__no_commit(db_session, artifact_id)

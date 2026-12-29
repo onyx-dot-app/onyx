@@ -29,3 +29,12 @@ export async function setChatArtifactHosted(
       "Failed to change the page's hosting."
     );
 }
+
+/** Tells the server that a person opened the hosted page, which keeps the
+ * page from the delete of unused pages. A failure shows nothing, because the
+ * next open counts. */
+export function recordHostedPageOpen(artifactId: string): void {
+  fetch(`${SWR_KEYS.hostedPage(artifactId)}/open`, { method: "POST" }).catch(
+    () => undefined
+  );
+}

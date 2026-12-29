@@ -24,7 +24,10 @@ import {
   OutputTileFrame,
 } from "@/sections/output-panel/OutputTile";
 import { useChatFilePreview } from "@/lib/filePreview/hooks";
-import { useIsHostedPage } from "@/lib/hostedPages/hooks";
+import {
+  useIsHostedPage,
+  useRecordHostedPageOpen,
+} from "@/lib/hostedPages/hooks";
 import { resolveFilePreviewFormat, svgDataUrl } from "@/lib/filePreview/format";
 import { loadChatFilePreview } from "@/lib/filePreview/loadChatFilePreview";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -276,6 +279,7 @@ export const PublishedFilePreview = memo(function PublishedFilePreview({
 }: PublishedFilePreviewProps) {
   // Read outside the preview's own cache, so hosting the file updates it.
   const runsAsPage = useIsHostedPage(pageArtifactId);
+  useRecordHostedPageOpen(runsAsPage ? pageArtifactId : null);
   return (
     <FilePreviewScope key={file.file_id}>
       <PublishedFilePreviewContent file={file} runsAsPage={runsAsPage} />

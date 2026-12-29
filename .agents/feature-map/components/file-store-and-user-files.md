@@ -236,20 +236,24 @@ the admin setting `hosted_pages_enabled` is off, which is the default
 for an artifact of another user. [[chat-frontend]] has the page's view and
 the action that hosts a file.
 
-An unused page is deleted: the page route and, for a hosted artifact, the
-state route record an open at most once an hour
-(`db/hosted_page.py:record_page_open__no_commit`). The task
+An unused page is deleted. The web app reports an open when it starts to
+run a page, in the page's own view and in a chat's file tab
+(`POST /chat/pages/{artifact_id}/open`,
+`server/query_and_chat/chat_backend.py:record_hosted_page_open`), and the
+server records it at most once an hour
+(`db/hosted_page.py:record_page_open__no_commit`). A read of the page is not
+an open. The task
 `background/celery/tasks/hosted_pages/tasks.py:check_for_unused_hosted_pages`
 starts a warning week for each page that nobody opened for the retention
 period less a week, and notifies the page's owner
 (`notify_page_owner__no_commit`, `NotificationType.HOSTED_PAGE_EXPIRING`,
-with a link to the page). After the week it stops hosting the page and
-deletes its artifact with every version (`db/chat.py:delete_chat_artifact`),
-one page at a time. The stop is one statement that also checks that the page
-is still due (`claim_hosted_page_for_delete`), so an open that comes first
-keeps the page. A failed delete hosts the page again with its times, and the
-next run tries again. The task deletes only a page whose owner has the
-notification. An open or a stop of the hosting ends the warning at
+with a link to the page). After the week it deletes the page's artifact with
+every version (`db/chat.py:delete_chat_artifact`), one page at a time. The
+delete checks under its own lock that the page is still due (`only_if`,
+`lock_hosted_page_due_for_delete`), so an open or a stop of the hosting that
+comes first keeps the file, and one that comes after waits and finds no
+page. A failed delete changes nothing for the page, and the next run tries
+again. The task deletes only a page whose owner has the notification. An open or a stop of the hosting ends the warning at
 once. Each run ends the warning of a page that a longer period made not due
 and of a page whose chat was deleted, and it removes the notification of a
 page that has no warning or is gone. A warning lapses when no run deleted

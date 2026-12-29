@@ -1,7 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-from pydantic import BaseModel
 from sqlalchemy import (
     ColumnElement,
     String,
@@ -43,12 +42,6 @@ _WARNING_GRACE = timedelta(days=2)
 # An open is recorded at most this often, so that reading a page rarely
 # writes. It is far shorter than the shortest time before a warning, a day.
 _OPEN_RECORD_INTERVAL = timedelta(hours=1)
-
-
-class HostedPageTimes(BaseModel):
-    created_at: datetime
-    last_opened_at: datetime | None
-    expiry_warned_at: datetime | None
 
 
 def get_own_page_file(
@@ -281,44 +274,20 @@ def get_hosted_pages_to_delete(
     )
 
 
-def claim_hosted_page_for_delete(
+def lock_hosted_page_due_for_delete(
     db_session: Session, artifact_id: UUID, *, unused_since: datetime, now: datetime
-) -> HostedPageTimes | None:
-    """Stops hosting the page if it is due for delete, in one statement, and
-    commits. Returns the page's times, or None for a page that is not due.
-    An open or a stop of the hosting that comes first keeps the page, and
-    one that comes after finds no page."""
-    row = db_session.execute(
-        delete(HostedPage)
-        .where(
-            HostedPage.artifact_id == artifact_id,
-            _due_for_delete(unused_since, now),
+) -> bool:
+    """Whether the page is due for delete. The row of a due page stays locked
+    until the transaction ends. An open or a stop of the hosting that came
+    first makes the page not due, and one that comes after waits."""
+    return (
+        db_session.scalar(
+            select(HostedPage.artifact_id)
+            .where(
+                HostedPage.artifact_id == artifact_id,
+                _due_for_delete(unused_since, now),
+            )
+            .with_for_update(of=HostedPage)
         )
-        .returning(
-            HostedPage.created_at,
-            HostedPage.last_opened_at,
-            HostedPage.expiry_warned_at,
-        )
-    ).one_or_none()
-    db_session.commit()
-    if row is None:
-        return None
-    return HostedPageTimes(
-        created_at=row.created_at,
-        last_opened_at=row.last_opened_at,
-        expiry_warned_at=row.expiry_warned_at,
+        is not None
     )
-
-
-def host_page_again(
-    db_session: Session, artifact_id: UUID, times: HostedPageTimes
-) -> None:
-    """Hosts a claimed page again with the times that it had, and commits,
-    for a page whose delete failed. It keeps a hosting that the owner
-    started meanwhile."""
-    db_session.execute(
-        insert(HostedPage)
-        .values(artifact_id=artifact_id, **times.model_dump())
-        .on_conflict_do_nothing()
-    )
-    db_session.commit()

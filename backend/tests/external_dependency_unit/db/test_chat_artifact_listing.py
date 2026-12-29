@@ -59,6 +59,7 @@ from onyx.server.query_and_chat.chat_backend import (
     get_hosted_page,
     get_hosted_page_state,
     host_chat_artifact_as_page,
+    record_hosted_page_open,
     stop_hosting_chat_artifact,
 )
 from onyx.server.query_and_chat.models import ChatArtifactFile, HostedPageView
@@ -797,13 +798,22 @@ def test_only_the_owner_hosts_an_html_artifact_as_a_page(
             return error.error_code
         return state.hosted
 
+    def record_open(user: User) -> OnyxErrorCode | None:
+        try:
+            record_hosted_page_open(page_id, user=user, db_session=db_session)
+        except OnyxError as error:
+            return error.error_code
+        return None
+
     monkeypatch.setattr(chat_backend, "load_hosted_pages_enabled", lambda: False)
     assert host(page_id, owner) is OnyxErrorCode.FEATURE_DISABLED
     assert is_hosted(owner) is OnyxErrorCode.FEATURE_DISABLED
+    assert record_open(owner) is OnyxErrorCode.FEATURE_DISABLED
     monkeypatch.setattr(chat_backend, "load_hosted_pages_enabled", lambda: True)
 
     assert page(owner) is OnyxErrorCode.NOT_FOUND
     assert is_hosted(owner) is False
+    assert record_open(owner) is OnyxErrorCode.NOT_FOUND
     assert host(note_id, owner) is OnyxErrorCode.INVALID_INPUT
     assert host(page_id, other) is OnyxErrorCode.NOT_FOUND
     assert host(page_id, owner) is None
@@ -816,18 +826,15 @@ def test_only_the_owner_hosts_an_html_artifact_as_a_page(
         return page_row.last_opened_at
 
     assert is_hosted(owner) is True
-    # The chat's panel reads the state to run the page, which is an open.
-    assert last_open() is not None
     assert is_hosted(other) is OnyxErrorCode.NOT_FOUND
 
-    db_session.execute(
-        update(HostedPage)
-        .where(HostedPage.artifact_id == page_id)
-        .values(last_opened_at=None)
-    )
-    db_session.commit()
     response = Response()
     hosted = get_hosted_page(page_id, response, user=owner)
+    # A read is not an open: the web app reports the open of a page it runs.
+    assert last_open() is None
+    assert record_open(other) is OnyxErrorCode.NOT_FOUND
+    assert last_open() is None
+    assert record_open(owner) is None
     assert last_open() is not None
     # `_publish` saves the file's name as its content.
     assert (hosted.name, hosted.title, hosted.version, hosted.html) == (

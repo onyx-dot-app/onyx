@@ -1098,7 +1098,10 @@ hosted (`lib/hostedPages/hooks.ts:useIsHostedPage`, outside the preview's own
 SWR cache, so a write of that state reaches it). When it is,
 `sections/file-preview/FilePreview.tsx:FilePreviewBody` runs the HTML in
 `WidgetCard` with `page` in place of the static frame. An older version stays
-static. `useSetChatArtifactHosted` writes the state after it hosts or stops a
+static. The page's own view and this tab report an open to the server when
+they start to run the page (`lib/hostedPages/hooks.ts:useRecordHostedPageOpen`),
+which keeps the page from the delete of unused pages
+([[file-store-and-user-files]]). `useSetChatArtifactHosted` writes the state after it hosts or stops a
 page, and a refused read (the setting off, a deleted chat) reads as not
 hosted.
 The right panel (`sections/chat/ChatRightPanel.tsx`)

@@ -1,7 +1,7 @@
 from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
-from typing import IO, Literal, NoReturn, Tuple
+from typing import IO, Literal, NoReturn, Tuple, overload
 from uuid import UUID, uuid4
 
 from pydantic import TypeAdapter
@@ -1705,7 +1705,19 @@ def delete_unpublished_chat_artifacts(
     return sorted(deleted)
 
 
-def delete_chat_artifact(artifact_id: UUID) -> int:
+@overload
+def delete_chat_artifact(artifact_id: UUID) -> int: ...
+
+
+@overload
+def delete_chat_artifact(
+    artifact_id: UUID, *, only_if: Callable[[Session], bool]
+) -> int | None: ...
+
+
+def delete_chat_artifact(
+    artifact_id: UUID, *, only_if: Callable[[Session], bool] | None = None
+) -> int | None:
     """Hard-delete the artifact `artifact_id`: each version's thumbnail,
     preview and file, oldest first (delete_chat_artifact_files, the cleanup of one
     version; a file's delete removes its version row), then the artifact
@@ -1716,7 +1728,11 @@ def delete_chat_artifact(artifact_id: UUID) -> int:
     first failed file delete and stops there, so the newest version stays
     with the artifact and a later publish never reuses a deleted version's
     number. Cleanup of the whole artifact, which is not a version's, runs
-    after this removes the row. The caller checks the user's access."""
+    after this removes the row. The caller checks the user's access.
+
+    `only_if` runs in the transaction that holds the lock, and a False from
+    it deletes nothing (None). A caller locks and checks its own rows there,
+    so that its decision and the delete are one step."""
     with get_session_with_current_tenant() as db_session:
         if (
             db_session.scalar(
@@ -1727,6 +1743,8 @@ def delete_chat_artifact(artifact_id: UUID) -> int:
             is None
         ):
             return 0
+        if only_if is not None and not only_if(db_session):
+            return None
         versions = db_session.scalars(
             select(ChatArtifactVersion.file_id)
             .where(ChatArtifactVersion.artifact_id == artifact_id)

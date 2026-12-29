@@ -2,7 +2,10 @@ import { useCallback, useEffect } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import type { HostedPageState } from "@onyx-ai/shared/api";
 import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
-import { setChatArtifactHosted } from "@/lib/hostedPages/svc";
+import {
+  recordHostedPageOpen,
+  setChatArtifactHosted,
+} from "@/lib/hostedPages/svc";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
 /** Whether the user's own chat artifact `artifactId` is a hosted page: null
@@ -22,6 +25,14 @@ export function useIsHostedPage(artifactId: string | null): boolean | null {
     return false;
   if (data) return data.hosted;
   return error ? false : null;
+}
+
+/** Reports one open of the hosted page `artifactId` when the page starts to
+ * run here. Null reports nothing. */
+export function useRecordHostedPageOpen(artifactId: string | null): void {
+  useEffect(() => {
+    if (artifactId !== null) recordHostedPageOpen(artifactId);
+  }, [artifactId]);
 }
 
 /** Reads the hosted state of each artifact in `artifactIds` again, when a

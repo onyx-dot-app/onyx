@@ -23,7 +23,10 @@ import {
 } from "@/lib/fetcher";
 import { getFileIcon } from "@/lib/utils";
 import { publishedFileLabel } from "@/lib/chat/publishedFiles";
-import { useSetChatArtifactHosted } from "@/lib/hostedPages/hooks";
+import {
+  useRecordHostedPageOpen,
+  useSetChatArtifactHosted,
+} from "@/lib/hostedPages/hooks";
 import { hostedPagePath } from "@/lib/hostedPages/svc";
 import { routeWithQuery } from "@/lib/routes";
 import { useSettings } from "@/lib/settings/hooks";
@@ -95,6 +98,7 @@ function HostedPageContent({
   const [stopping, setStopping] = useState(false);
   const [stopped, setStopped] = useState(false);
   const name = page && !stopped ? publishedFileLabel(page) : null;
+  useRecordHostedPageOpen(name === null ? null : artifactId);
   // The tab reads as a chat's tab does: the page's name, then the app's.
   useLayoutEffect(() => {
     document.title = name ? `${name} | ${appName}` : appName;

@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@tests/setup/test-utils";
 import { useSWRConfig } from "swr";
 import {
   useIsHostedPage,
+  useRecordHostedPageOpen,
   useRefreshHostedPages,
 } from "@/lib/hostedPages/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -31,6 +32,36 @@ describe("useRefreshHostedPages", () => {
     rerender({ hosted: [ARTIFACT_ID] });
     await waitFor(() => expect(result.current).toBe(true));
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("useRecordHostedPageOpen", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  test("reports one open when a page starts to run", () => {
+    const fetchMock = jest.spyOn(global, "fetch");
+    fetchMock.mockImplementation(async () => json(null));
+    const { rerender } = renderHook(
+      ({ artifactId }: { artifactId: string | null }) =>
+        useRecordHostedPageOpen(artifactId),
+      { initialProps: { artifactId: null as string | null } }
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    rerender({ artifactId: ARTIFACT_ID });
+    rerender({ artifactId: ARTIFACT_ID });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${SWR_KEYS.hostedPage(ARTIFACT_ID)}/open`,
+      { method: "POST" }
+    );
+  });
+
+  test("a failed report does not break the page", async () => {
+    const fetchMock = jest.spyOn(global, "fetch");
+    fetchMock.mockRejectedValue(new Error("offline"));
+    renderHook(() => useRecordHostedPageOpen(ARTIFACT_ID));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
   });
 });
 

@@ -42,6 +42,8 @@ describe("HostedPage", () => {
 
   async function renderPage(response: Response) {
     fetchMock.mockResolvedValueOnce(response);
+    // A page that runs reports its open.
+    if (response.ok) fetchMock.mockResolvedValueOnce(json(null));
     const view = render(<HostedPage artifactId={ARTIFACT_ID} />);
     await act(async () => {});
     return view;
@@ -58,6 +60,10 @@ describe("HostedPage", () => {
   test("shows the page's name, version and ways out in the bar over its frame", async () => {
     await renderPage(json(PAGE));
     expect(fetchMock).toHaveBeenCalledWith(`/api/chat/pages/${ARTIFACT_ID}`);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      `/api/chat/pages/${ARTIFACT_ID}/open`,
+      { method: "POST" }
+    );
     expect(bar().getByText("Sales dashboard")).toBeVisible();
     expect(bar().getByText("Version 3")).toBeVisible();
     expect(bar().getByRole("link", { name: "Home" })).toHaveAttribute(
@@ -77,6 +83,8 @@ describe("HostedPage", () => {
 
   test("a page that is not hosted, or of another user, is not available", async () => {
     await renderPage(json({ detail: "Page not found" }, 404));
+    // Only a page that runs counts as opened.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(screen.getByText(UNAVAILABLE)).toBeVisible();
     expect(
       screen.getByText("It is not hosted, or you do not have access to it.")
