@@ -1175,6 +1175,44 @@ functions of `onyx.data` (`lib/widgets/hostedPageSkillExample.test.ts`,
 `lib/widgets/guidance.test.ts`). A test cannot dispatch a trusted event, so
 `web/tests/setup/pageBridgeTestUtils.ts` calls the bridge's own listeners,
 which it takes as the bridge adds them. The bridge has no path for tests.
+A hosted page calls one of its data requests ([[file-store-and-user-files]])
+with `window.onyx.request(name)`. The bridge posts `runRequest` with the
+name and an `id` of the same count as the saved data requests, and nothing
+else: the page cannot name an action, an argument or a version.
+`parseWidgetPayload` checks the name against `PAGE_REQUEST_NAME`, the
+server's pattern. `WidgetCard` puts the call in the same queue as the saved
+data requests, with no user action, because it is a read, and the bridge
+takes its answer by the same `data` message and the same trusted-event
+checks. `lib/hostedPages/requests.ts:answerPageRequest` runs
+`POST /chat/pages/{artifact_id}/requests/{name}/run` with the version that
+the view shows: `HostedPageView.version` in the page's own view, and the
+file's version in the chat's file tab. It asks again after the reason
+`in_progress`, at most `PAGE_REQUEST_MAX_TRIES` times, and then answers
+`busy`. A full queue answers `too_many`. `WidgetCard` gives each call an
+`AbortSignal` that ends with the mounted frame: a queued call of a frame
+that is gone does not run, the run in flight stops, and no answer goes to a
+later document, which counts its ids from 1 again. It gives the page's code one code for each reason
+(`PAGE_REQUEST_REASON_CODES`), the `cause` of a stopped request
+(`PAGE_REQUEST_STOP_CAUSES`), and `unavailable` for a refusal with no
+reason. A test reads the server's two enums and fails when one has a value
+that this file lacks. The error's `message` is a sentence for the person in
+the app's language (`chat.hostedPage.dataRequest.error`, picked in
+`lib/hostedPages/hooks.ts:usePageData`), never the server's text, which can
+name the integration. The page shows it: Onyx draws no notice of its own for
+a failed request. After `stale_version`, the page's own view reads the page
+again, and `sections/hosted-pages/HostedPage.tsx` keys the frame on the
+version, so the newest version loads in a new frame. `usePageData` asks for that
+read one time, however many queued calls report the old version. The chat's file tab
+does not load again: it shows the version that the chat has.
+The approval card of a publish of data requests
+(`lib/timeline/chat/message/messageComponents/ToolApprovalCard.tsx`) is
+`sections/hosted-pages/PageRequestsApprovalCard.tsx` when the request is of
+`host_page` and its arguments are the server's `PageRequestsApproval`
+(`lib/hostedPages/approval.ts:isPageRequestsApproval`). It shows the page's
+name and each request with its app, action and arguments on the shared
+`ApprovalCard`, with Publish and Reject and no approval for the chat. Any
+other payload shows as the generic card. The card is the chat's, so a
+page's code cannot draw or answer it.
 The right panel (`sections/chat/ChatRightPanel.tsx`)
 is built from the output-panel parts (`sections/output-panel/` and
 `lib/outputPanel/`): the presentational parts,

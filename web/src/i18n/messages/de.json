@@ -14097,6 +14097,42 @@
         "saveError": "Die Freigabe konnte nicht aktualisiert werden. Versuchen Sie es erneut.",
         "saveFailedFor": "Nicht gespeichert für {names}."
       },
+      "dataRequest": {
+        "error": {
+          "unknownRequest": "Diese Seite hat keine Datenabfrage mit diesem Namen.",
+          "invalid": "Diese Seite hat eine Datenabfrage mit einem ungültigen Namen angefordert.",
+          "staleVersion": "Diese Seite hat eine neuere Version. Laden Sie die Seite neu, um ihre Daten zu erhalten.",
+          "failed": "Die Daten wurden nicht geladen. Versuchen Sie es in einer Minute erneut.",
+          "tooLarge": "Die Daten sind zu groß, um von einer Seite geladen zu werden.",
+          "busy": "Die Daten werden noch geladen. Versuchen Sie es gleich erneut.",
+          "tooMany": "Diese Seite hat ihre Daten zu oft gleichzeitig angefordert.",
+          "unavailable": "Die Daten sind derzeit nicht verfügbar.",
+          "stopped": {
+            "other": "Diese Daten sind angehalten. Der Eigentümer der Seite kann die Datenabfragen erneut veröffentlichen.",
+            "ownerInactive": "Diese Daten sind angehalten, weil der Eigentümer der Seite kein aktiver Benutzer ist.",
+            "actionUnavailable": "Diese Daten sind angehalten, weil ihre Aktion nicht mehr verfügbar ist.",
+            "notARead": "Diese Daten sind angehalten, weil ihre Aktion keine Leseaktion mehr ist.",
+            "noAccess": "Diese Daten sind angehalten, weil der Eigentümer der Seite keinen Zugriff mehr auf die App hat.",
+            "policy": "Diese Daten sind angehalten, weil eine Regel ihre Aktion jetzt blockiert oder eine Genehmigung dafür verlangt.",
+            "notConnected": "Diese Daten sind angehalten, weil sich der Eigentümer der Seite erneut bei der App anmelden muss.",
+            "definitionChanged": "Diese Daten sind angehalten, weil sich ihre Aktion geändert hat. Der Eigentümer der Seite muss die Datenabfragen erneut veröffentlichen.",
+            "connectionChanged": "Diese Daten sind angehalten, weil sich die Verbindung des Eigentümers der Seite zur App geändert hat. Der Eigentümer der Seite muss die Datenabfragen erneut veröffentlichen."
+          }
+        }
+      },
+      "requestsApproval": {
+        "headline": "Datenabfragen veröffentlichen",
+        "title": "{requester} möchte Datenabfragen für {page} veröffentlichen",
+        "description": "Jede Abfrage liest Daten über die Anmeldung des Eigentümers der Seite, für alle, die die Seite öffnen können.",
+        "removeAll": "Die Seite wird keine Datenabfragen haben.",
+        "approve": {
+          "button": "Veröffentlichen",
+          "ariaLabel": "Diese Datenabfragen veröffentlichen"
+        },
+        "list": {
+          "label": "Datenabfragen"
+        }
+      },
       "sharedList": {
         "title": "Geteilte Seiten",
         "description": "Gehostete Seiten, die andere Benutzer mit Ihnen geteilt haben.",

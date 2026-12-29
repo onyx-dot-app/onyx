@@ -14097,6 +14097,42 @@
         "saveError": "无法更新共享设置。请重试。",
         "saveFailedFor": "未保存对 {names} 的更改。"
       },
+      "dataRequest": {
+        "error": {
+          "unknownRequest": "此页面没有该名称的数据请求。",
+          "invalid": "此页面请求了名称无效的数据请求。",
+          "staleVersion": "此页面有更新的版本。重新加载页面以获取其数据。",
+          "failed": "数据未能加载。请在一分钟后重试。",
+          "tooLarge": "数据过大，页面无法加载。",
+          "busy": "数据仍在加载。请稍后重试。",
+          "tooMany": "此页面同时请求数据的次数过多。",
+          "unavailable": "数据目前不可用。",
+          "stopped": {
+            "other": "此数据已停止。页面所有者可以重新发布数据请求。",
+            "ownerInactive": "此数据已停止，因为页面所有者不是活跃用户。",
+            "actionUnavailable": "此数据已停止，因为其操作已不可用。",
+            "notARead": "此数据已停止，因为其操作不再是读取操作。",
+            "noAccess": "此数据已停止，因为页面所有者不再有权访问该应用。",
+            "policy": "此数据已停止，因为现在有规则阻止其操作或要求批准。",
+            "notConnected": "此数据已停止，因为页面所有者必须重新登录该应用。",
+            "definitionChanged": "此数据已停止，因为其操作已更改。页面所有者必须重新发布数据请求。",
+            "connectionChanged": "此数据已停止，因为页面所有者与该应用的连接已更改。页面所有者必须重新发布数据请求。"
+          }
+        }
+      },
+      "requestsApproval": {
+        "headline": "发布数据请求",
+        "title": "{requester} 想要为 {page} 发布数据请求",
+        "description": "每个请求都使用页面所有者的登录读取数据，供所有可以打开该页面的人使用。",
+        "removeAll": "该页面将没有数据请求。",
+        "approve": {
+          "button": "发布",
+          "ariaLabel": "发布这些数据请求"
+        },
+        "list": {
+          "label": "数据请求"
+        }
+      },
       "sharedList": {
         "title": "共享的页面",
         "description": "其他用户与您共享的托管页面。",

@@ -22,6 +22,17 @@ export const PAGE_DATA_NAME = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
  * counts bytes, which are never fewer. */
 export const PAGE_DATA_VALUE_MAX_CHARACTERS = 5 * 1024 * 1024;
 
+/** A name of a hosted page's data request, as the server checks it. */
+export const PAGE_REQUEST_NAME = /^[a-z][a-z0-9_]{0,63}$/;
+
+/** A hosted page's call of one of its data requests, by name. The answer
+ * carries its `id`, which the page counts with those of its saved data. */
+export interface PageRequestCall {
+  type: "runRequest";
+  id: number;
+  name: string;
+}
+
 /** A hosted page's request for its saved data. The answer carries its `id`. */
 export type PageDataRequest =
   | { type: "listData"; id: number }
@@ -39,6 +50,7 @@ export type PageDataRequest =
 /** A message from a visual's frame to the chat page. */
 export type WidgetMessage =
   | PageDataRequest
+  | PageRequestCall
   | { type: "ready" }
   /** `drawn`: the content has a height, so the visual shows something. */
   | { type: "size"; height: number; drawn: boolean }
@@ -177,6 +189,15 @@ export function parseWidgetPayload(
         isDataName(name) &&
         isCount(revision)
         ? { type: "deleteData", id, name, revision }
+        : null;
+    }
+    case "runRequest": {
+      const { id, name } = fields;
+      return hasKeys("type", "id", "name") &&
+        isCount(id) &&
+        typeof name === "string" &&
+        PAGE_REQUEST_NAME.test(name)
+        ? { type: "runRequest", id, name }
         : null;
     }
     default:

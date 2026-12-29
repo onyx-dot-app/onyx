@@ -14097,6 +14097,42 @@
         "saveError": "Não foi possível atualizar o compartilhamento. Tente novamente.",
         "saveFailedFor": "Não foi salvo para {names}."
       },
+      "dataRequest": {
+        "error": {
+          "unknownRequest": "Esta página não tem nenhuma solicitação de dados com esse nome.",
+          "invalid": "Esta página pediu uma solicitação de dados com um nome que não é válido.",
+          "staleVersion": "Esta página tem uma versão mais recente. Recarregue a página para obter os dados.",
+          "failed": "Os dados não foram carregados. Tente novamente em um minuto.",
+          "tooLarge": "Os dados são grandes demais para uma página carregar.",
+          "busy": "Os dados ainda estão sendo carregados. Tente novamente em instantes.",
+          "tooMany": "Esta página pediu os dados vezes demais ao mesmo tempo.",
+          "unavailable": "Os dados não estão disponíveis agora.",
+          "stopped": {
+            "other": "Estes dados estão interrompidos. O proprietário da página pode publicar as solicitações de dados novamente.",
+            "ownerInactive": "Estes dados estão interrompidos porque o proprietário da página não é um usuário ativo.",
+            "actionUnavailable": "Estes dados estão interrompidos porque a ação deles não está mais disponível.",
+            "notARead": "Estes dados estão interrompidos porque a ação deles não é mais uma ação de leitura.",
+            "noAccess": "Estes dados estão interrompidos porque o proprietário da página não tem mais acesso ao aplicativo.",
+            "policy": "Estes dados estão interrompidos porque uma regra agora bloqueia a ação deles ou exige aprovação para ela.",
+            "notConnected": "Estes dados estão interrompidos porque o proprietário da página precisa fazer login no aplicativo novamente.",
+            "definitionChanged": "Estes dados estão interrompidos porque a ação deles mudou. O proprietário da página precisa publicar as solicitações de dados novamente.",
+            "connectionChanged": "Estes dados estão interrompidos porque a conexão do proprietário da página com o aplicativo mudou. O proprietário da página precisa publicar as solicitações de dados novamente."
+          }
+        }
+      },
+      "requestsApproval": {
+        "headline": "Publicar solicitações de dados",
+        "title": "{requester} quer publicar solicitações de dados para {page}",
+        "description": "Cada solicitação lê dados com o login do proprietário da página, para todos que podem abrir a página.",
+        "removeAll": "A página não terá solicitações de dados.",
+        "approve": {
+          "button": "Publicar",
+          "ariaLabel": "Publicar estas solicitações de dados"
+        },
+        "list": {
+          "label": "Solicitações de dados"
+        }
+      },
       "sharedList": {
         "title": "Páginas compartilhadas",
         "description": "Páginas hospedadas que outros usuários compartilharam com você.",

@@ -1,6 +1,6 @@
 ---
 name: hosted-page
-description: "Use this skill when the user wants a web page that they keep and open again: a dashboard, a report page, a tracker, a calculator or another small app. It also applies when they say site, web app, landing page or 'something I can open by a link'. It covers how to write one HTML file that Onyx hosts as a page, how to publish and update it, how the page keeps saved data, and what a hosted page cannot do. Do not use it for a chart or diagram inside the answer (use show_widget), or for an HTML file that the user only wants to download."
+description: "Use this skill when the user wants a web page that they keep and open again: a dashboard, a report page, a tracker, a calculator or another small app. It also applies when they say site, web app, landing page or 'something I can open by a link'. It covers how to write one HTML file that Onyx hosts as a page, how to publish and update it, how the page keeps saved data and reads live data of a connected app, and what a hosted page cannot do. Do not use it for a chart or diagram inside the answer (use show_widget), or for an HTML file that the user only wants to download."
 ---
 
 # Hosted pages
@@ -14,7 +14,7 @@ A hosted page runs in the same sandboxed frame as a `show_widget` visual, with t
 ## Steps
 
 1. **Read the design guide.** Call the visuals guide tool, which is named `read_me` or `read_widget_guide`, with the `modules` that the page uses: `chart` for charts, stat tiles and dashboards, `interactive` for filters, calculators and other controls, `data_viz` for custom data visuals with D3. Add `mockup` only for a page that imitates an application screen. The whole guide applies to a page, except the rows of [A page is not a visual](#a-page-is-not-a-visual). In a chat that has no such tool, keep to the classes and patterns of `template.html`.
-2. **Get the content.** For real data, read the files, run the searches and call the tools first, then put the values in the page: a hosted page cannot load anything from the web when it runs. For made-up data, write one data block and derive every number, chart and table from it, so they agree under every filter. A tool with no data, such as a calculator, skips this step. What changes after you publish, such as entries that people make in the page, goes in the page's [saved data](#saved-data).
+2. **Get the content.** For real data, read the files, run the searches and call the tools first, then put the values in the page: a hosted page cannot load anything from the web when it runs. For made-up data, write one data block and derive every number, chart and table from it, so they agree under every filter. A tool with no data, such as a calculator, skips this step. What changes after you publish, such as entries that people make in the page, goes in the page's [saved data](#saved-data). Data that the page must read new from a connected app each time it opens comes through a [data request](#data-requests).
 3. **Write the file.** Copy `${CLAUDE_SKILL_DIR}/template.html` to `<name>.html` in the working directory and change it. The name is lowercase with hyphens, such as `pipeline-review.html`.
 4. **Check it.** Run `node ${CLAUDE_SKILL_DIR}/scripts/check_page.js <name>.html`. Fix every error. Fix every warning too, unless it is a false alarm. The checker reads the file and does not run it, so read your script once more for a crash on empty or missing data.
 5. **Publish the file**, with a `title` in sentence case, such as "Pipeline review". The title is the page's name in Onyx.
@@ -60,7 +60,7 @@ Everything else is the same: the guide's helper classes, the theme variables, th
 
 The frame blocks these. The checker finds the ones it can see in the text.
 
-- **No network.** `fetch`, `XMLHttpRequest`, `WebSocket` and `EventSource` fail. Put all data in the file, as JSON in a `<script type="application/json">` element.
+- **No network.** `fetch`, `XMLHttpRequest`, `WebSocket` and `EventSource` fail. Put the data in the file, as JSON in a `<script type="application/json">` element. Live data of a connected app comes only through a [data request](#data-requests).
 - **No external files.** Stylesheets, fonts, images and scripts from other addresses do not load, and an `<iframe>` cannot load an address. Use the Onyx classes in place of Tailwind or Bootstrap, the Tabler icons in place of other icon sets, and inline SVG or `data:` URLs for images. Onyx serves three libraries for a page: `/widget-libs/chart.js`, `/widget-libs/chartjs-adapter-date-fns.js` and `/widget-libs/d3.js`. Load them with the exact tags that the guide gives.
 - **No browser storage.** `localStorage`, `sessionStorage`, `indexedDB` and cookies throw an error, and the page has no address of its own, so `location.hash` and `history` do not keep state either. State in script variables starts over on a reload and on a theme switch. To keep something, use the page's [saved data](#saved-data). A page that takes typed entries, such as amounts or names, and does not save them says so near the fields: "Your entries are not saved." A filter or a slider needs no such line.
 - **No dialogs, navigation or forms.** `alert`, `confirm` and `prompt` show nothing, and `window.open` opens nothing. A page that navigates (`location.href = …`, `location.reload()`) stops, and the user must reload it. A form does not submit, and its `submit` event never fires. Show messages in the page, and run each action from a click handler on a `<button type="button">`, as the guide says.
@@ -84,7 +84,7 @@ The page's script uses `onyx.data`. Each call returns a promise.
 - **One write for each click or key press.** `set` and `delete` work only within five seconds after the person clicks or presses a key in the page, and each such action allows one write. After a `conflict`, the same action allows one more write: write again at once. Any other write rejects with `no_user_action`: one when the page loads, a second one for the same action, or one that comes later. So write in the action's handler, and keep what one action changes in one value. The handler can read the value first and then write it, but it cannot wait for the person or for a timer. A drag that lasts longer than five seconds cannot save when it ends, so move things with buttons. A read needs no action.
 - **Not everyone can write.** Only a person who can edit the page writes. For anyone else, a write rejects with `read_only`: the page still shows the data, and says that this person cannot change it.
 - **Names and sizes.** A name has 1 to 128 characters: letters, digits and `. _ : -` after a first letter or digit. A value is any JSON, with at most 5 MiB and 64 levels of lists and objects. A page has at most 1000 names and 100 MiB of saved data. Use a few names, such as `tasks` and `settings`, and not one name for each row.
-- **Errors.** A call rejects with an `Error` that has a `code` and a `message`. The codes are `conflict`, `no_user_action`, `read_only`, `too_large`, `invalid`, `busy` and `unavailable`. Show a failure in the page, near what the person did.
+- **Errors.** A call rejects with an `Error` that has a `code` and a `message`. The codes are `conflict`, `no_user_action`, `read_only`, `too_large`, `invalid`, `too_many` and `unavailable`. `too_many` means that more than 100 calls of the page wait for an answer. Show a failure in the page, near what the person did.
 - **Loading.** The first read takes a moment. Show the page's layout with a loading line until it ends, and an empty state when the name has no value.
 - **Fresh data.** The page has what it read. To show what another person, or you in the chat, saved after that, read again when the person acts, or on a timer of 30 seconds or more.
 - **Order.** Onyx runs a page's requests one at a time, in the order that the page makes them.
@@ -159,6 +159,7 @@ You can read and write a page's saved data from the chat too, with the page's `l
 - The header line gives the date of the data: "Open deals as of Nov 28, 2026". Keep that date in the data block, as the template does. Made-up data gets a date too.
 - Compute ages and "days open" from that date, and not from `new Date()`. The counts stay as they were on that date, so the ages must too.
 - When the values are estimates or made up, the header line says so: "Illustrative values".
+- A value that the page reads through a data request is live. Give its time from the read's `fetchedAt`, not from the data block.
 - A page does not refresh by itself. To refresh it, the user asks you, and you publish a new version of the same file. An automation that names the page does the same on a schedule. For data that you refresh often, keep the data and its date in the page's saved data: the page reads them when it opens, and you write new values with no new version.
 
 ## Data requests
@@ -174,7 +175,51 @@ Declare a page's data requests when you host the page, in the `data_requests` li
 - The list is the whole list. To change it, host the same file again with the new list. An empty list removes every request. A call with no list keeps the list.
 - A new version of the file keeps the list, so you do not host the file again for it.
 
-Declare a request only for a page whose code reads it. This skill does not say yet how a page reads a data request. Until it does, put all data in the file.
+Declare a request only for a page whose code reads it. Before you declare a request, call the same action with the same arguments in the chat, so that you know the shape of its result, and write the page for that shape.
+
+The page's script reads a request with `onyx.request(name)`, which returns a promise.
+
+- **The result.** The promise resolves to `{ result, fetchedAt }`. `result` is the output of the action as JSON. `fetchedAt` is the time of the call, as an ISO 8601 string.
+- **The page sends the name only.** It cannot change the action or the arguments. A page that needs the same action with other arguments declares one more request.
+- **No click is needed.** Read the request when the page loads.
+- **Results are kept for 15 minutes.** Everyone who opens the page in that time gets the same result, and a second read in that time makes no new call. So show the time of the data from `fetchedAt`, and do not read a request again on a timer shorter than 15 minutes.
+- **Size.** A result can have at most 1 MiB. Choose arguments that keep the result small, such as a limit or a filter.
+- **Errors.** The promise rejects with an `Error` that has a `code` and a `message`. The `message` is a sentence for the person, in their language: show it where the data would be, and keep the rest of the page. The codes are `stopped`, `failed`, `too_large`, `busy`, `too_many`, `unknown_request`, `stale_version`, `unavailable` and `invalid`. `busy` means that the data is still loading after about a minute. `too_many` means that more than 100 calls of the page wait for an answer. A stopped request is one that Onyx no longer runs, for example because the owner's connection changed or a rule now blocks the action. Its error also has a `cause`, and only a new publish of the data requests by the page's owner turns some of them on again. After `stale_version`, the page at its link loads its newest version by itself. In the file panel of a chat it does not, and the `message` tells the person to reload.
+- **Loading.** A read can take up to a minute. Show the page's layout with a loading line until it ends.
+- **Order.** A read of a request waits its turn with the page's saved data calls.
+
+This card reads the request `open_issues` and shows its list, or the reason why it has none:
+
+```html
+<section class="card">
+  <h3>Open issues</h3>
+  <div class="label" id="issues-status" role="status">Loading the issues.</div>
+  <ul id="issues"></ul>
+</section>
+<script>
+  const issueList = document.getElementById("issues");
+  const issueStatus = document.getElementById("issues-status");
+
+  onyx.request("open_issues").then(
+    ({ result, fetchedAt }) => {
+      const issues = Array.isArray(result) ? result : [];
+      issueList.replaceChildren(
+        ...issues.map((issue) => {
+          const item = document.createElement("li");
+          item.textContent = String(issue.title);
+          return item;
+        })
+      );
+      issueStatus.textContent = issues.length
+        ? "As of " + new Date(fetchedAt).toLocaleString()
+        : "No open issues.";
+    },
+    (error) => {
+      issueStatus.textContent = error.message;
+    }
+  );
+</script>
+```
 
 ## Page layout
 
@@ -230,10 +275,11 @@ Declare a request only for a page whose code reads it. This skill does not say y
 ## Checklist before you publish
 
 1. The checker prints no errors, and no warning that you can fix.
-2. All data is in the file. Every number on the page is rounded, and its unit is stated.
+2. All data is in the file, in the page's saved data, or read through a declared data request. Every number on the page is rounded, and its unit is stated.
 3. Every color is a theme variable, a tone class or `light-dark()`.
 4. Every number, chart and table changes with every filter, or its label says which scope it keeps.
 5. The header says what the page shows and, for data, its date.
 6. A page that takes entries saves them in its saved data, or says that they are not saved.
 7. Each write of saved data runs in a click or key handler, within five seconds of the press, names the revision that the page read, and makes the change again after a `conflict`.
-8. The file name is the same as the earlier version's, when this is a change to a page.
+8. Each read of a data request shows a loading line, then the data with its time, or the error's `message`.
+9. The file name is the same as the earlier version's, when this is a change to a page.

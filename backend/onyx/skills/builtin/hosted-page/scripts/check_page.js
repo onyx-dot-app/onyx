@@ -23,11 +23,12 @@ const CHART_LIBRARY = /(?:^|\/)chart(?:\.umd)?(?:\.min)?\.js/i;
 // mark inside a string is text, and a quote inside a comment opens no string.
 const TOKEN = /\/\*[\s\S]*?\*\/|(?<!\\)\/\/[^\n]*|`(?:\\[\s\S]|[^\\`])*`|(["'])(?:\\.|(?!\1)[^\\\n])*\1/g;
 const NO_FORMS = "a form does not submit in a hosted page, so its submit event never fires. Use a click handler on a <button type=\"button\">.";
+const DATA_SOURCES = " Put the data in the file, or read an app's data with a data request (onyx.request).";
 // Matched against script code without its comments and string contents.
 const SCRIPT_RULES = [
-  [/\bfetch\s*\(/, "fetch does not work in a hosted page. Put the data in the file."],
-  [/\bXMLHttpRequest\b/, "XMLHttpRequest does not work in a hosted page. Put the data in the file."],
-  [/\bnew\s+(?:WebSocket|EventSource)\b/, "A hosted page has no network. Put the data in the file."],
+  [/\bfetch\s*\(/, "fetch does not work in a hosted page." + DATA_SOURCES],
+  [/\bXMLHttpRequest\b/, "XMLHttpRequest does not work in a hosted page." + DATA_SOURCES],
+  [/\bnew\s+(?:WebSocket|EventSource)\b/, "A hosted page has no network." + DATA_SOURCES],
   [/\bnavigator\s*\.\s*sendBeacon\b/, "sendBeacon does not work in a hosted page."],
   [/\b(?:localStorage|sessionStorage|indexedDB)\b/, "Browser storage throws in a hosted page. Keep state in script variables, or in the page's saved data with onyx.data."],
   [/\bdocument\s*\.\s*cookie\b/, "Cookies throw in a hosted page. Keep state in script variables, or in the page's saved data with onyx.data."],

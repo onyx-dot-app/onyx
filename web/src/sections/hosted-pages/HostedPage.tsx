@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useState, type ReactNode } from "react";
 import useSWR from "swr";
 import { useLocale, useTranslations } from "next-intl";
 import type { HostedPageView } from "@onyx-ai/shared/api";
@@ -143,7 +143,10 @@ function HostedPageContent({
   const stopModal = useCreateModal();
   const name = page && !stopped ? publishedFileLabel(page) : null;
   useRecordHostedPageOpen(name === null ? null : artifactId);
-  const pageData = usePageData(artifactId);
+  // A data request of an older version gets no result: the frame loads the
+  // newest version in its place.
+  const loadNewest = useCallback(() => void mutate(), [mutate]);
+  const pageData = usePageData(artifactId, page?.version ?? null, loadNewest);
   // The tab reads as a chat's tab does: the page's name, then the app's.
   useLayoutEffect(() => {
     document.title = name ? `${name} | ${appName}` : appName;
@@ -304,7 +307,8 @@ function HostedPageContent({
       </HostedPageBar>
       <PageDataContext.Provider value={pageData}>
         <WidgetCard
-          key={run}
+          // A frame keeps the code that it started with.
+          key={`${page.version}:${run}`}
           page
           title={name}
           code={page.html}

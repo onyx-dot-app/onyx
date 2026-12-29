@@ -8,7 +8,11 @@ import {
   WIDGET_ALIVE_TIMEOUT_MS,
   WIDGET_READY_TIMEOUT_MS,
 } from "@/sections/chat/WidgetCard";
-import type { PageDataHandler, PageDataOutcome } from "@/lib/hostedPages/data";
+import type {
+  PageAnswer,
+  PageDataHandler,
+  PageDataOutcome,
+} from "@/lib/hostedPages/data";
 import type { WidgetState } from "@/lib/timeline/chat/hooks/packetProcessor";
 
 const MockTheme = createContext("light");
@@ -659,6 +663,8 @@ describe("a hosted page's saved data", () => {
   }
 
   const settle = () => act(async () => {});
+  /** The signal of a frame that is on the page. */
+  const OPEN = expect.objectContaining({ aborted: false });
 
   test("answers a read with the request's id, to the page's own frame", async () => {
     const pageData = jest.fn<Promise<PageDataOutcome>, [object]>(
@@ -669,7 +675,7 @@ describe("a hosted page's saved data", () => {
     // A read needs no user action.
     fromBridge(READ);
     await settle();
-    expect(pageData.mock.calls).toEqual([[READ]]);
+    expect(pageData.mock.calls).toEqual([[READ, OPEN]]);
     expect(answered.mock.calls).toEqual([
       [{ type: "data", id: 7, ...FOUND }, "*"],
     ]);
@@ -714,7 +720,7 @@ describe("a hosted page's saved data", () => {
     act(() => frame()!.focus());
     fromBridge(WRITE);
     await settle();
-    expect(pageData.mock.calls).toEqual([[WRITE]]);
+    expect(pageData.mock.calls).toEqual([[WRITE, OPEN]]);
     expect(answered).toHaveBeenLastCalledWith(
       {
         type: "data",
@@ -744,13 +750,50 @@ describe("a hosted page's saved data", () => {
     expect(answered.mock.calls).toEqual([
       [{ type: "data", id: 7, ...FOUND }, "*"],
     ]);
-    expect(pageData).toHaveBeenLastCalledWith({ type: "listData", id: 10 });
+    expect(pageData).toHaveBeenLastCalledWith(
+      { type: "listData", id: 10 },
+      OPEN
+    );
     finish[1]!({ ok: true, result: [] });
     await settle();
     expect(answered).toHaveBeenLastCalledWith(
       { type: "data", id: 10, ok: true, result: [] },
       "*"
     );
+  });
+
+  test("a call of a data request needs no user action and waits its turn in the same queue", async () => {
+    const CALL = { type: "runRequest", id: 11, name: "open_issues" } as const;
+    const RESULT = {
+      ok: true,
+      result: { result: [1], fetchedAt: "2026-12-29" },
+    } as const;
+    const finish: Array<(outcome: PageAnswer) => void> = [];
+    const pageData = jest.fn<Promise<PageAnswer>, [object]>(
+      () => new Promise((resolve) => finish.push(resolve))
+    );
+    renderCard({ code: PAGE, page: true, pageData });
+    const answered = answers();
+    fromBridge(READ);
+    fromBridge(CALL);
+    // What the request does is not the page's to say.
+    fromBridge({ ...CALL, id: 12, version: 1 });
+    fromBridge({ ...CALL, id: 13, name: "../data/tasks" });
+    await settle();
+    expect(pageData.mock.calls).toEqual([[READ, OPEN]]);
+
+    finish[0]!(FOUND);
+    await settle();
+    expect(pageData.mock.calls).toEqual([
+      [READ, OPEN],
+      [CALL, OPEN],
+    ]);
+    finish[1]!(RESULT);
+    await settle();
+    expect(answered.mock.calls).toEqual([
+      [{ type: "data", id: 7, ...FOUND }, "*"],
+      [{ type: "data", id: 11, ...RESULT }, "*"],
+    ]);
   });
 
   test("refuses the requests past its queue, and answers when a request throws", async () => {
@@ -771,9 +814,8 @@ describe("a hosted page's saved data", () => {
           id: PAGE_DATA_MAX_QUEUED,
           ok: false,
           error: {
-            code: "busy",
-            message:
-              "The page asked for its saved data too many times at once.",
+            code: "too_many",
+            message: "This page asked for its data too many times at once.",
           },
         },
         "*",
@@ -791,7 +833,7 @@ describe("a hosted page's saved data", () => {
         ok: false,
         error: {
           code: "unavailable",
-          message: "The saved data is not available now.",
+          message: "The data is not available now.",
         },
       },
       "*"
@@ -802,7 +844,65 @@ describe("a hosted page's saved data", () => {
     expect(pageData).toHaveBeenCalledTimes(3);
   });
 
-  test("a visual has no saved data", async () => {
+  test("a call's answer and the calls behind it end with the document that made them", async () => {
+    const CALL = { type: "runRequest", id: 3, name: "open_issues" } as const;
+    const finish: Array<(outcome: PageAnswer) => void> = [];
+    const pageData = jest.fn<Promise<PageAnswer>, [object, AbortSignal]>(
+      () => new Promise((resolve) => finish.push(resolve))
+    );
+    const { rerenderWith } = renderCard({ code: PAGE, page: true, pageData });
+    const oldFrame = frame()!;
+    const toOld = answers();
+    fromBridge({ type: "ready" });
+    fromBridge(CALL);
+    fromBridge({ ...CALL, id: 4 });
+    await settle();
+    const gone = pageData.mock.calls[0]![1];
+    expect(gone.aborted).toBe(false);
+
+    // The theme change loads a new document, which counts its ids again.
+    rerenderWith({ theme: "dark" });
+    advance(50);
+    expect(frame()).not.toBe(oldFrame);
+    expect(gone.aborted).toBe(true);
+    const toNew = answers();
+    fromBridge({ ...READ, id: 3 });
+
+    finish[0]!({ ok: true, result: { result: [1], fetchedAt: "2026-12-29" } });
+    await settle();
+    // The old document's second call does not run. The new one's does.
+    expect(pageData.mock.calls.map(([message]) => message)).toEqual([
+      CALL,
+      { type: "getData", id: 3, name: "tasks" },
+    ]);
+    finish[1]!(FOUND);
+    await settle();
+    expect(toOld).not.toHaveBeenCalled();
+    expect(toNew.mock.calls).toEqual([
+      [{ type: "data", id: 3, ...FOUND }, "*"],
+    ]);
+  });
+
+  test("a page that goes away ends its call and runs none of those that wait", async () => {
+    const finish: Array<(outcome: PageAnswer) => void> = [];
+    const pageData = jest.fn<Promise<PageAnswer>, [object, AbortSignal]>(
+      () => new Promise((resolve) => finish.push(resolve))
+    );
+    const { unmount } = renderCard({ code: PAGE, page: true, pageData });
+    const answered = answers();
+    for (let id = 1; id <= 3; id++)
+      fromBridge({ type: "runRequest", id, name: "open_issues" });
+    await settle();
+
+    unmount();
+    expect(pageData.mock.calls[0]![1].aborted).toBe(true);
+    finish[0]!({ ok: false, error: { code: "unavailable", message: "Gone." } });
+    await settle();
+    expect(pageData).toHaveBeenCalledTimes(1);
+    expect(answered).not.toHaveBeenCalled();
+  });
+
+  test("a visual has no saved data and no data requests", async () => {
     const pageData = jest.fn<Promise<PageDataOutcome>, [object]>(
       async () => FOUND
     );
@@ -813,6 +913,7 @@ describe("a hosted page's saved data", () => {
     act(() => frame()!.focus());
     fromBridge(READ);
     fromBridge(WRITE);
+    fromBridge({ type: "runRequest", id: 9, name: "open_issues" });
     await settle();
     expect(pageData).not.toHaveBeenCalled();
     expect(answered).not.toHaveBeenCalled();

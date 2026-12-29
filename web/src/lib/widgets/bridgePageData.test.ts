@@ -199,7 +199,7 @@ test("a refused stale write gives the current value, and five more seconds to wr
 test("only a stale write gives its user action back", async () => {
   for (const code of [
     "no_user_action",
-    "busy",
+    "too_many",
     "read_only",
     "too_large",
     "invalid",

@@ -118,6 +118,9 @@ export interface WidgetDocumentOptions {
   zoom?: boolean;
   /** A hosted page: it scrolls inside its frame and reports no height. */
   page?: boolean;
+  /** A hosted page: the sentence, in the person's language, for a call of a
+   * data request whose name is not one. */
+  invalidRequest?: string;
 }
 
 interface WidgetFrameInit {
@@ -126,6 +129,7 @@ interface WidgetFrameInit {
   native: boolean;
   zoom: boolean;
   page: boolean;
+  invalidRequest: string | undefined;
   libraryBase: string;
   diagram: string | undefined;
 }
@@ -154,6 +158,7 @@ export function buildWidgetDocument({
   diagram = false,
   zoom = false,
   page = false,
+  invalidRequest,
 }: WidgetDocumentOptions): string {
   const variables = Object.entries(theme.variables)
     .map(([name, value]) => `${name}: ${value};`)
@@ -166,6 +171,7 @@ export function buildWidgetDocument({
     native,
     zoom,
     page,
+    invalidRequest,
     libraryBase,
     diagram: diagram ? code : undefined,
   });

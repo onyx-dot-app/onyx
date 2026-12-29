@@ -139,8 +139,8 @@ describe("HostedPage", () => {
     expect(screen.queryByRole("menuitem", { name: "Stop hosting" })).toBeNull();
   });
 
-  test("answers the page's saved data requests from the server", async () => {
-    await renderPage(json(PAGE));
+  /** The page's frame, the answers that it got, and a way for it to ask. */
+  function pageFrame() {
     const frame = document.querySelector("iframe")!;
     const answered = jest.fn();
     // The page's own frame, which a test document's wrapper does not make
@@ -150,6 +150,22 @@ describe("HostedPage", () => {
     const secret = /"secret\\?":\\?"([0-9a-f]+)/.exec(
       frame.getAttribute("srcdoc")!
     )![1];
+    const ask = (data: object) =>
+      act(async () => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            data: { secret, ...data },
+            origin: "null",
+            source: frame.contentWindow,
+          })
+        );
+      });
+    return { frame, answered, ask };
+  }
+
+  test("answers the page's saved data requests from the server", async () => {
+    await renderPage(json(PAGE));
+    const { answered, ask } = pageFrame();
     // GET /api/chat/pages/{id}/data/{name}
     fetchMock.mockResolvedValueOnce(
       json({
@@ -160,15 +176,7 @@ describe("HostedPage", () => {
         updated_at: "2026-12-29T18:00:00Z",
       })
     );
-    await act(async () => {
-      window.dispatchEvent(
-        new MessageEvent("message", {
-          data: { secret, type: "getData", id: 1, name: "tasks" },
-          origin: "null",
-          source: frame.contentWindow,
-        })
-      );
-    });
+    await ask({ type: "getData", id: 1, name: "tasks" });
     expect(fetchMock).toHaveBeenLastCalledWith(
       `/api/chat/pages/${ARTIFACT_ID}/data/tasks`
     );
@@ -184,6 +192,114 @@ describe("HostedPage", () => {
         },
       },
       "*"
+    );
+  });
+
+  const RUN = `/api/chat/pages/${ARTIFACT_ID}/requests/open_issues/run`;
+  const RUN_BODY = {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ version: 3 }),
+    // The run ends with the frame.
+    signal: expect.objectContaining({ aborted: false }),
+  };
+
+  test("runs the page's data request for the version that its frame shows", async () => {
+    await renderPage(json(PAGE));
+    const { answered, ask } = pageFrame();
+    // POST /api/chat/pages/{id}/requests/{name}/run
+    fetchMock.mockResolvedValueOnce(
+      json({
+        name: "open_issues",
+        version: 3,
+        result: [{ title: "Fix it" }],
+        fetched_at: "2026-12-29T18:00:00Z",
+      })
+    );
+    await ask({ type: "runRequest", id: 1, name: "open_issues" });
+    expect(fetchMock).toHaveBeenLastCalledWith(RUN, RUN_BODY);
+    expect(answered).toHaveBeenCalledWith(
+      {
+        type: "data",
+        id: 1,
+        ok: true,
+        result: {
+          result: [{ title: "Fix it" }],
+          fetchedAt: "2026-12-29T18:00:00Z",
+        },
+      },
+      "*"
+    );
+  });
+
+  test("a stopped data request tells the page why, in words for the person", async () => {
+    await renderPage(json(PAGE));
+    const { frame, answered, ask } = pageFrame();
+    // POST /api/chat/pages/{id}/requests/{name}/run
+    fetchMock.mockResolvedValueOnce(
+      json(
+        {
+          error_code: "CONFLICT",
+          detail: "This data request is stopped. Server text.",
+          reason: "stopped",
+          cause: "connection_changed",
+        },
+        409
+      )
+    );
+    await ask({ type: "runRequest", id: 2, name: "open_issues" });
+    expect(answered).toHaveBeenCalledWith(
+      {
+        type: "data",
+        id: 2,
+        ok: false,
+        error: {
+          code: "stopped",
+          cause: "connection_changed",
+          message:
+            "This data is stopped because the connection of the page's owner to the app changed. The page's owner must publish the data requests again.",
+        },
+      },
+      "*"
+    );
+    // The page stays as it is.
+    expect(document.querySelector("iframe")).toBe(frame);
+  });
+
+  test("a data request of an older version loads the page's newest version", async () => {
+    await renderPage(json(PAGE));
+    const { frame, answered, ask } = pageFrame();
+    // POST /api/chat/pages/{id}/requests/{name}/run
+    fetchMock.mockResolvedValueOnce(
+      json({ error_code: "CONFLICT", reason: "stale_version" }, 409)
+    );
+    // GET /api/chat/pages/{id}
+    fetchMock.mockResolvedValueOnce(
+      json({ ...PAGE, version: 4, html: "<!DOCTYPE html><h1>Newer</h1>" })
+    );
+    await ask({ type: "runRequest", id: 3, name: "open_issues" });
+    expect(answered).toHaveBeenCalledWith(
+      {
+        type: "data",
+        id: 3,
+        ok: false,
+        error: {
+          code: "stale_version",
+          message:
+            "This page has a newer version. Reload the page to get its data.",
+        },
+      },
+      "*"
+    );
+    // A new frame with the new code: the old one keeps what it started with.
+    await waitFor(() =>
+      expect(document.querySelector("iframe")).not.toBe(frame)
+    );
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      `/api/chat/pages/${ARTIFACT_ID}`
+    );
+    expect(document.querySelector("iframe")!.getAttribute("srcdoc")).toContain(
+      "Newer"
     );
   });
 

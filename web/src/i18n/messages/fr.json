@@ -14097,6 +14097,42 @@
         "saveError": "Impossible de mettre à jour le partage. Réessayez.",
         "saveFailedFor": "Non enregistré pour {names}."
       },
+      "dataRequest": {
+        "error": {
+          "unknownRequest": "Cette page n'a aucune requête de données portant ce nom.",
+          "invalid": "Cette page a demandé une requête de données dont le nom n'est pas valide.",
+          "staleVersion": "Cette page a une version plus récente. Rechargez la page pour obtenir ses données.",
+          "failed": "Les données n'ont pas été chargées. Réessayez dans une minute.",
+          "tooLarge": "Les données sont trop volumineuses pour être chargées par une page.",
+          "busy": "Les données sont encore en cours de chargement. Réessayez dans un instant.",
+          "tooMany": "Cette page a demandé ses données trop de fois en même temps.",
+          "unavailable": "Les données ne sont pas disponibles pour le moment.",
+          "stopped": {
+            "other": "Ces données sont arrêtées. Le propriétaire de la page peut publier à nouveau les requêtes de données.",
+            "ownerInactive": "Ces données sont arrêtées, car le propriétaire de la page n'est pas un utilisateur actif.",
+            "actionUnavailable": "Ces données sont arrêtées, car leur action n'est plus disponible.",
+            "notARead": "Ces données sont arrêtées, car leur action n'est plus une action de lecture.",
+            "noAccess": "Ces données sont arrêtées, car le propriétaire de la page n'a plus accès à l'application.",
+            "policy": "Ces données sont arrêtées, car une règle bloque désormais leur action ou exige une approbation pour celle-ci.",
+            "notConnected": "Ces données sont arrêtées, car le propriétaire de la page doit se reconnecter à l'application.",
+            "definitionChanged": "Ces données sont arrêtées, car leur action a changé. Le propriétaire de la page doit publier à nouveau les requêtes de données.",
+            "connectionChanged": "Ces données sont arrêtées, car la connexion du propriétaire de la page à l'application a changé. Le propriétaire de la page doit publier à nouveau les requêtes de données."
+          }
+        }
+      },
+      "requestsApproval": {
+        "headline": "Publier des requêtes de données",
+        "title": "{requester} veut publier des requêtes de données pour {page}",
+        "description": "Chaque requête lit des données avec la connexion du propriétaire de la page, pour toutes les personnes qui peuvent ouvrir la page.",
+        "removeAll": "La page n'aura aucune requête de données.",
+        "approve": {
+          "button": "Publier",
+          "ariaLabel": "Publier ces requêtes de données"
+        },
+        "list": {
+          "label": "Requêtes de données"
+        }
+      },
       "sharedList": {
         "title": "Pages partagées",
         "description": "Pages hébergées que d'autres utilisateurs ont partagées avec vous.",

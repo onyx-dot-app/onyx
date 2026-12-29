@@ -8,8 +8,9 @@ import {
   type PostedDataRequest,
 } from "@tests/setup/pageBridgeTestUtils";
 
-// The hosted-page skill's example of saved data, on the frame's own bridge:
-// the agent copies it, so it must work as the skill says.
+// The hosted-page skill's examples of saved data and of a data request, on
+// the frame's own bridge: the agent copies them, so they must work as the
+// skill says.
 const SKILL = path.join(
   __dirname,
   "../../../../backend/onyx/skills/builtin/hosted-page/SKILL.md"
@@ -35,15 +36,64 @@ const tasks = () =>
   );
 const status = () => document.getElementById("tasks-status")!.textContent;
 
-test("the skill's saved data example reads, saves, and saves again after a conflict", async () => {
-  bridge = startPageBridge("frame-secret");
-  const example = /## Saved data[\s\S]*?```html\n([\s\S]*?)```/.exec(
-    readFileSync(SKILL, "utf8")
-  )![1]!;
+/** Runs the first HTML example of the skill's section `heading`. */
+function runExample(heading: string) {
+  const example = new RegExp(
+    `## ${heading}[\\s\\S]*?\`\`\`html\\n([\\s\\S]*?)\`\`\``
+  ).exec(readFileSync(SKILL, "utf8"))![1]!;
   const [markup, script] = example.split("<script>");
   document.body.innerHTML = markup!;
   bridge.sent();
   new Function(script!.replace("</script>", ""))();
+}
+
+const issues = () =>
+  Array.from(
+    document.querySelectorAll("#issues li"),
+    (item) => item.textContent
+  );
+const issuesStatus = () =>
+  document.getElementById("issues-status")!.textContent;
+
+beforeAll(() => {
+  bridge = startPageBridge("frame-secret");
+});
+
+test("the skill's data request example shows the result with its time", async () => {
+  runExample("Data requests");
+  expect(issuesStatus()).toBe("Loading the issues.");
+  const [call] = bridge.sent();
+  expect(call).toMatchObject({ type: "runRequest", name: "open_issues" });
+  await answer(call!, {
+    ok: true,
+    result: {
+      result: [{ title: "Fix the login" }, { title: "Add a chart" }],
+      fetchedAt: "2026-12-29T18:00:00Z",
+    },
+  });
+  expect(issues()).toEqual(["Fix the login", "Add a chart"]);
+  expect(issuesStatus()).toBe(
+    "As of " + new Date("2026-12-29T18:00:00Z").toLocaleString()
+  );
+});
+
+test("the skill's data request example shows the error's own text", async () => {
+  runExample("Data requests");
+  const [call] = bridge.sent();
+  await answer(call!, {
+    ok: false,
+    error: {
+      code: "stopped",
+      message: "This data is stopped.",
+      cause: "policy",
+    },
+  });
+  expect(issues()).toEqual([]);
+  expect(issuesStatus()).toBe("This data is stopped.");
+});
+
+test("the skill's saved data example reads, saves, and saves again after a conflict", async () => {
+  runExample("Saved data");
 
   // The page reads its list when it opens.
   expect(status()).toBe("Loading the tasks.");

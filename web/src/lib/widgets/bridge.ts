@@ -16,7 +16,8 @@
  *   `deleteData {name, revision}`. A write takes a user action of the last
  *   five seconds in the frame: the time that a browser keeps a user
  *   activation, which the Onyx page checks. So a page can read a value and
- *   write it on one press.
+ *   write it on one press. `window.onyx.request` sends `runRequest {name}`
+ *   with an `id` of the same count: a read, so it takes no user action.
  * - From the page, accepted only from the window that was its parent when
  *   the script ran: `theme {mode, variables, reducedMotion}` sets the
  *   variables on `:root` and `data-motion`
@@ -27,13 +28,15 @@
  * - To a hosted page, accepted only in an event that the browser made, from
  *   the Onyx page, which is the parent of the page's wrapper: `data {id, ok,
  *   result | error}` settles the request with that `id`. A `conflict` gives
- *   the write's user action back, counted from the answer.
+ *   the write's user action back, counted from the answer. An error can
+ *   have a `cause`, which the page's code gets on the error.
  *
  * It removes WebRTC, which the frame's `connect-src` does not cover.
  */
 import {
   PAGE_DATA_NAME,
   PAGE_DATA_VALUE_MAX_CHARACTERS,
+  PAGE_REQUEST_NAME,
   WIDGET_MAX_HEIGHT,
 } from "@onyx-ai/shared/widgets";
 
@@ -1824,9 +1827,9 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       action = request.action;
       actedAt = now();
     }
-    request.reject(
-      dataError(String(error.code || "unavailable"), String(error.message || "The saved data is not available now."), error.current)
-    );
+    var failure = dataError(String(error.code || "unavailable"), String(error.message || "The data is not available now."), error.current);
+    if (typeof error.cause === "string") failure.cause = error.cause;
+    request.reject(failure);
   }
   var DATA_NAME = ${PAGE_DATA_NAME};
   var DATA_NAME_RULE = "A name has 1 to 128 characters: letters, digits and . _ : - after a first letter or digit.";
@@ -1869,6 +1872,16 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       });
     }
   });
+  var REQUEST_NAME = ${PAGE_REQUEST_NAME};
+  // A page names one of its data requests. It sends nothing else, so the
+  // request does what its publish fixed.
+  function runRequest(name) {
+    if (typeof name !== "string" || !REQUEST_NAME.test(name))
+      return refuseData("invalid", String(init.invalidRequest || "This page asked for a data request with a name that is not valid."));
+    return requestData(false, function (id) {
+      return { secret: secret, type: "runRequest", id: id, name: name };
+    });
+  }
   Object.defineProperty(window, "onyx", {
     value: Object.freeze({
       get theme() {
@@ -1884,8 +1897,9 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       applyChartTheme: applyChartTheme,
       sendPrompt: sendPrompt,
       openLink: openLink,
-      // Only a hosted page has saved data.
-      data: init.page ? pageData : undefined
+      // Only a hosted page has saved data and data requests.
+      data: init.page ? pageData : undefined,
+      request: init.page ? runRequest : undefined
     })
   });
   // The plain globals, for compatibility with Claude models.

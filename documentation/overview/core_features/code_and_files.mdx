@@ -46,6 +46,8 @@ An HTML artifact, such as a dashboard, can run with its scripts as a hosted page
 
 Ask for the page in plain language, for example "Make a dashboard page for our pipeline that I can keep open" or "Build me a loan calculator page". Onyx then builds the page in the Onyx look, for light and dark mode, with all of its data inside the file. To refresh a page's data or change the page, ask in the same chat: Onyx saves a new version of the same file, and the link shows it after a reload.
 
+A page can also load live data from an app that you connected, such as the open issues of a repository. Ask for it in plain language, for example "Make a page that shows our open issues, with live data". See [Data requests of a page](#data-requests-of-a-page).
+
 A page can keep saved data, such as a task list that you add to in the page. Ask for it in plain language, for example "Make a task list page that saves my tasks". The saved data stays when Onyx saves a new version of the page. Onyx can also read and change a page's saved data when you ask in a chat, for example to refresh the numbers of a dashboard.
 
 Onyx hosts a page that it builds this way: open its file in the Output Panel and the page runs. If an HTML file shows as a static preview, host it yourself:
@@ -82,6 +84,18 @@ To end the hosting, open **Page options** on your page, select **Stop hosting**,
 <Warning>
   **Stop hosting** deletes the page's saved data, and you cannot restore it. If you host the file again, the page starts with no saved data.
 </Warning>
+
+### Data requests of a page
+
+A data request is one read action of an app that you connected, with fixed inputs. Onyx sets the data requests of a page when it hosts the page. The page asks for a request by its name. It cannot change the action or its inputs.
+
+- Before a page gets its data requests, Onyx shows a card in the chat with the name of the page and the list of requests: the app, the action, and the inputs of each. Select **Publish** to approve the list for this page, or **Reject**. The page gets no request that you did not approve.
+- Each request runs on your login, for everyone who can open the page. A viewer cannot use your login for anything else.
+- A request can be listed only if the app marks the action as a read action, and no rule of your admin or of your own blocks the action or requires approval for it.
+- Onyx keeps each result for 15 minutes and gives it to everyone who opens the page in that time. A result can have at most 1 MiB.
+- A new version of the page keeps its data requests. To change them, ask Onyx in the chat, and approve the new list.
+- A request stops when it could no longer be listed: the action changed, you removed or renewed your connection to the app, you lost access to the app, or a rule now blocks the action or requires approval for it. The page then shows a message in place of the data. When the action or your connection changed, ask Onyx in the chat to publish the data requests again.
+- If Onyx saved a newer version while a page was open at its link, the open page loads the newer version when it next asks for data. A page that is open in the Output Panel of a chat does not. It shows a message that tells you to reload.
 
 ### Share a hosted page
 

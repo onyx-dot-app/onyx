@@ -205,7 +205,7 @@ describe("answerPageData", () => {
       ok: false,
       error: {
         code: "unavailable",
-        message: "The saved data is not available now.",
+        message: "The data is not available now.",
       },
     };
     // A request that does not reach the server

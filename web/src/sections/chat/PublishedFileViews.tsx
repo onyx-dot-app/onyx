@@ -265,6 +265,8 @@ interface PublishedFilePreviewProps {
   // The artifact that the file is the newest version of, when the user can
   // host it as a page: a hosted page runs in the preview
   pageArtifactId?: string | null;
+  // The version of that artifact that the file is, for its data requests.
+  pageVersion?: number | null;
 }
 
 /**
@@ -278,11 +280,12 @@ interface PublishedFilePreviewProps {
 export const PublishedFilePreview = memo(function PublishedFilePreview({
   file,
   pageArtifactId = null,
+  pageVersion = null,
 }: PublishedFilePreviewProps) {
   // Read outside the preview's own cache, so hosting the file updates it.
   const runsAsPage = useIsHostedPage(pageArtifactId);
   useRecordHostedPageOpen(runsAsPage ? pageArtifactId : null);
-  const pageData = usePageData(runsAsPage ? pageArtifactId : null);
+  const pageData = usePageData(runsAsPage ? pageArtifactId : null, pageVersion);
   return (
     <PageDataContext.Provider value={pageData}>
       <FilePreviewScope key={file.file_id}>

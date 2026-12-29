@@ -14097,6 +14097,42 @@
         "saveError": "No se pudo actualizar el uso compartido. Inténtalo de nuevo.",
         "saveFailedFor": "No se guardó para {names}."
       },
+      "dataRequest": {
+        "error": {
+          "unknownRequest": "Esta página no tiene ninguna solicitud de datos con ese nombre.",
+          "invalid": "Esta página pidió una solicitud de datos con un nombre que no es válido.",
+          "staleVersion": "Esta página tiene una versión más reciente. Recarga la página para obtener sus datos.",
+          "failed": "Los datos no se cargaron. Inténtalo de nuevo en un minuto.",
+          "tooLarge": "Los datos son demasiado grandes para que una página los cargue.",
+          "busy": "Los datos aún se están cargando. Inténtalo de nuevo en un momento.",
+          "tooMany": "Esta página pidió sus datos demasiadas veces a la vez.",
+          "unavailable": "Los datos no están disponibles ahora.",
+          "stopped": {
+            "other": "Estos datos están detenidos. El propietario de la página puede publicar de nuevo las solicitudes de datos.",
+            "ownerInactive": "Estos datos están detenidos porque el propietario de la página no es un usuario activo.",
+            "actionUnavailable": "Estos datos están detenidos porque su acción ya no está disponible.",
+            "notARead": "Estos datos están detenidos porque su acción ya no es una acción de lectura.",
+            "noAccess": "Estos datos están detenidos porque el propietario de la página ya no tiene acceso a la aplicación.",
+            "policy": "Estos datos están detenidos porque una regla ahora bloquea su acción o exige aprobación para ella.",
+            "notConnected": "Estos datos están detenidos porque el propietario de la página debe iniciar sesión de nuevo en la aplicación.",
+            "definitionChanged": "Estos datos están detenidos porque su acción cambió. El propietario de la página debe publicar de nuevo las solicitudes de datos.",
+            "connectionChanged": "Estos datos están detenidos porque cambió la conexión del propietario de la página con la aplicación. El propietario de la página debe publicar de nuevo las solicitudes de datos."
+          }
+        }
+      },
+      "requestsApproval": {
+        "headline": "Publicar solicitudes de datos",
+        "title": "{requester} quiere publicar solicitudes de datos para {page}",
+        "description": "Cada solicitud lee datos con el inicio de sesión del propietario de la página, para todos los que pueden abrir la página.",
+        "removeAll": "La página no tendrá solicitudes de datos.",
+        "approve": {
+          "button": "Publicar",
+          "ariaLabel": "Publicar estas solicitudes de datos"
+        },
+        "list": {
+          "label": "Solicitudes de datos"
+        }
+      },
       "sharedList": {
         "title": "Páginas compartidas",
         "description": "Páginas alojadas que otros usuarios compartieron contigo.",

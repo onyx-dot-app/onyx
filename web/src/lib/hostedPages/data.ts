@@ -3,12 +3,13 @@ import type {
   HostedPageDataValue,
   HostedPageDataWrite,
 } from "@onyx-ai/shared/api";
-import type { PageDataRequest } from "@onyx-ai/shared/widgets";
+import type { PageDataRequest, PageRequestCall } from "@onyx-ai/shared/widgets";
 import {
   errorHandlingFetcher,
   errorHandlingFetchWith,
   FetchError,
 } from "@/lib/fetcher";
+import type { PageRequestOutcome } from "@/lib/hostedPages/requests";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
 /** A saved value's record as the page's code gets it, in camelCase. */
@@ -25,12 +26,12 @@ type PageDataResult = PageDataEntry[] | PageDataValue | PageDataWritten | null;
  * the name has none. */
 interface PageDataFailure {
   code:
-    | "busy"
     | "conflict"
     | "invalid"
     | "no_user_action"
     | "read_only"
     | "too_large"
+    | "too_many"
     | "unavailable";
   message: string;
   current?: PageDataValue | null;
@@ -41,20 +42,26 @@ export type PageDataOutcome =
   | { ok: true; result: PageDataResult }
   | { ok: false; error: PageDataFailure };
 
-export type PageDataHandler = (
-  request: PageDataRequest
-) => Promise<PageDataOutcome>;
+export type PageAnswer = PageDataOutcome | PageRequestOutcome;
 
-const REFUSALS = {
-  busy: "The page asked for its saved data too many times at once.",
-  no_user_action:
-    "A page can change its saved data only after a click or a key press.",
-  unavailable: "The saved data is not available now.",
-} satisfies Partial<Record<PageDataFailure["code"], string>>;
+/** Answers what a hosted page asks of the Onyx page: a request for its
+ * saved data, or a call of one of its data requests. `frameGone` ends with
+ * the frame that asked, and a call of a data request ends with it. */
+export type PageDataHandler = (
+  request: PageDataRequest | PageRequestCall,
+  frameGone: AbortSignal
+) => Promise<PageAnswer>;
+
+export const PAGE_DATA_NO_USER_ACTION =
+  "A page can change its saved data only after a click or a key press.";
+const UNAVAILABLE = "The data is not available now.";
 
 /** A refusal that the Onyx page gives with no request to the server. */
-export function refusePageData(code: keyof typeof REFUSALS): PageDataOutcome {
-  return { ok: false, error: { code, message: REFUSALS[code] } };
+export function refusePageData(
+  code: "no_user_action" | "too_many" | "unavailable",
+  message: string
+): PageDataOutcome {
+  return { ok: false, error: { code, message } };
 }
 
 /** `name` is a `PAGE_DATA_NAME`, so it is never a dot segment, which the
@@ -133,7 +140,7 @@ function failure(cause: unknown): PageDataFailure {
   if (cause instanceof ValueNotJson)
     return { code: "invalid", message: "A saved value must be JSON." };
   if (!(cause instanceof FetchError))
-    return { code: "unavailable", message: REFUSALS.unavailable };
+    return { code: "unavailable", message: UNAVAILABLE };
   const { status, message } = cause;
   if (status === 409) return { code: "conflict", message };
   if (status === 413) return { code: "too_large", message };
