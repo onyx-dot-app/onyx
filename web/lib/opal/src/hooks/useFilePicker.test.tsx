@@ -90,4 +90,27 @@ describe("useFilePicker", () => {
     });
     expect(tracked.getByTestId("target").dataset.drag).toBe("none");
   });
+
+  it("ignores a drop that arrives after the control became disabled", async () => {
+    jest.useFakeTimers();
+    const onFiles = jest.fn();
+    const onRejected = jest.fn();
+    const props = { onFiles, onRejected, accept: { "text/csv": [".csv"] } };
+    const { getByTestId, rerender } = render(<Target {...props} />);
+    fireEvent.drop(getByTestId("root"), {
+      dataTransfer: dataTransfer([csv, png]),
+    });
+    rerender(<Target {...props} disabled />);
+    await act(() => jest.advanceTimersByTimeAsync(1));
+    jest.useRealTimers();
+    expect(onFiles).not.toHaveBeenCalled();
+    expect(onRejected).not.toHaveBeenCalled();
+  });
+
+  it("names the file input with the label, or a default without one", () => {
+    const { getByLabelText, rerender } = render(<Target onFiles={jest.fn()} />);
+    expect(getByLabelText("file upload")).toHaveAttribute("type", "file");
+    rerender(<Target onFiles={jest.fn()} inputLabel="Upload" />);
+    expect(getByLabelText("Upload")).toHaveAttribute("type", "file");
+  });
 });

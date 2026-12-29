@@ -1,6 +1,12 @@
 "use client";
 
-import { createElement, type ReactElement, type RefObject } from "react";
+import {
+  createElement,
+  type ReactElement,
+  type RefObject,
+  useEffect,
+  useRef,
+} from "react";
 import {
   useDropzone,
   type DropzoneOptions,
@@ -61,6 +67,12 @@ export default function useFilePicker({
   paste = true,
   trackPageDrag = false,
 }: UseFilePickerOptions): UseFilePickerReturn {
+  // `useDropzone` reads dropped files asynchronously, and the control can
+  // become disabled before they arrive.
+  const disabledRef = useRef(disabled);
+  useEffect(() => {
+    disabledRef.current = disabled;
+  }, [disabled]);
   const {
     getRootProps,
     getInputProps,
@@ -76,6 +88,7 @@ export default function useFilePicker({
     noKeyboard: true,
     noPaste: !paste,
     onDrop: (files, rejections) => {
+      if (disabledRef.current) return;
       if (rejections.length > 0) {
         onRejected?.(rejections);
         if (allOrNothing) return;
@@ -90,7 +103,10 @@ export default function useFilePicker({
     rootRef,
     fileInput: createElement(
       "input",
-      getInputProps({ "aria-label": inputLabel })
+      // An undefined label would replace the default one of `useDropzone`.
+      getInputProps(
+        inputLabel === undefined ? {} : { "aria-label": inputLabel }
+      )
     ),
     openFilePicker: open,
     drag: isDragActive ? "over" : filesDragged ? "page" : null,
