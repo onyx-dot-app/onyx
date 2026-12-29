@@ -370,8 +370,8 @@ def test_serialize_request_reenables_formatting_for_openai_reasoning_models() ->
     assert unchanged[0] == ProviderSystemMessage(content="first")
 
 
-def test_serialize_request_flattens_tool_history_for_ollama() -> None:
-    request = GenerationRequest(
+def _tool_history_request() -> GenerationRequest:
+    return GenerationRequest(
         messages=[
             AssistantMessage(
                 content=[
@@ -383,8 +383,13 @@ def test_serialize_request_flattens_tool_history_for_ollama() -> None:
         ]
     )
 
+
+def test_serialize_request_flattens_tool_history_for_mistral_on_ollama() -> None:
     messages, _ = serialize_request(
-        request, _config(model_provider=LlmProviderNames.OLLAMA_CHAT)
+        _tool_history_request(),
+        _config(
+            model_provider=LlmProviderNames.OLLAMA_CHAT, model_name="mistral-small"
+        ),
     )
 
     assert messages == [
@@ -393,6 +398,20 @@ def test_serialize_request_flattens_tool_history_for_ollama() -> None:
         ),
         ProviderUserMessage(content="[Tool Result] id=call-1\nfound"),
     ]
+
+
+def test_serialize_request_keeps_tool_messages_for_other_ollama_models() -> None:
+    """A model that reads its earlier calls as text writes the next one as text."""
+    request = _tool_history_request()
+
+    messages, _ = serialize_request(
+        request,
+        _config(model_provider=LlmProviderNames.OLLAMA_CHAT, model_name="gpt-oss:20b"),
+    )
+    expected, _ = serialize_request(request, _config())
+
+    assert messages == expected
+    assert not any("[Tool Call]" in str(message.content) for message in messages)
 
 
 class StructuredToolArguments(BaseModel):
