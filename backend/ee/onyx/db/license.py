@@ -218,7 +218,9 @@ def user_counts_toward_seats(user: User) -> bool:
     )
 
 
-def get_used_seats(tenant_id: str | None = None) -> int:
+def get_used_seats(
+    tenant_id: str | None = None, db_session: Session | None = None
+) -> int:
     """
     Get current seat usage directly from database.
 
@@ -228,15 +230,18 @@ def get_used_seats(tenant_id: str | None = None) -> int:
     the anonymous user. BOT is counted (real humans).
 
     Per-user predicate ``user_counts_toward_seats`` mirrors this filter.
+
+    A caller that has a session open passes it, so that it does not wait for a
+    second connection.
     """
     if MULTI_TENANT:
         from ee.onyx.db.user_tenant_mapping import get_tenant_count
 
         return get_tenant_count(tenant_id or get_current_tenant_id())
     else:
-        from onyx.db.engine.sql_engine import get_session_with_current_tenant
+        from onyx.db.engine.sql_engine import get_session_with_current_tenant_if_none
 
-        with get_session_with_current_tenant() as db_session:
+        with get_session_with_current_tenant_if_none(db_session) as db_session:
             result = db_session.execute(
                 select(func.count())
                 .select_from(User)
@@ -300,6 +305,7 @@ def build_license_metadata(
     payload: LicensePayload,
     grace_period_end: datetime | None = None,
     tenant_id: str | None = None,
+    db_session: Session | None = None,
 ) -> tuple[LicenseMetadata, int]:
     """Metadata for *payload* plus the TTL that keeps its write-time status
     from outliving the boundary that would change it."""
@@ -309,7 +315,7 @@ def build_license_metadata(
         get_grace_period_end,
     )
 
-    used_seats = get_used_seats(tenant_id)
+    used_seats = get_used_seats(tenant_id, db_session)
     # Default the grace window to 14 days past expires_at so the license-
     # enforcement middleware returns GRACE_PERIOD (not GATED_ACCESS) during
     # that window — matching the banner copy and daily admin emails.
@@ -350,13 +356,16 @@ def update_license_cache(
     payload: LicensePayload,
     grace_period_end: datetime | None = None,
     tenant_id: str | None = None,
+    db_session: Session | None = None,
 ) -> LicenseMetadata:
     """Cache metadata for *payload*, expiring at its next status boundary.
 
     All statuses are cached (ACTIVE, GRACE_PERIOD, GATED_ACCESS): the frontend
     renders banners from them, and enforcement happens at the feature level.
     """
-    metadata, ttl = build_license_metadata(payload, grace_period_end, tenant_id)
+    metadata, ttl = build_license_metadata(
+        payload, grace_period_end, tenant_id, db_session
+    )
     cache = get_cache_backend(tenant_id=tenant_id)
     cache.set(
         LICENSE_METADATA_KEY,
@@ -403,9 +412,13 @@ def publish_license_metadata(
         if lock is None:
             # An unserialized write can overwrite a newer entry or resurrect
             # one a delete just removed, so serve the caller without caching.
-            metadata, _ = build_license_metadata(payload, tenant_id=tenant_id)
+            metadata, _ = build_license_metadata(
+                payload, tenant_id=tenant_id, db_session=db_session
+            )
             return metadata
-        metadata = update_license_cache(payload, tenant_id=tenant_id)
+        metadata = update_license_cache(
+            payload, tenant_id=tenant_id, db_session=db_session
+        )
         if not lock.owned():
             # The lease expired mid-publish, so this write raced whatever
             # took the lock over. A dropped entry rebuilds on the next read.
