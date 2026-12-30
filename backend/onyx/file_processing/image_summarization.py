@@ -234,7 +234,11 @@ def _to_jpeg_compatible(img: Image.Image) -> Image.Image:
         return img
     if img.mode.startswith("I;16"):
         # A plain conversion clips a 16-bit greyscale image to white.
-        return img.convert("I").point(lambda value: value * (1 / 256)).convert("L")
+        transparent = img.info.get("transparency")
+        img = img.convert("I").point(lambda value: value * (1 / 256)).convert("L")
+        if transparent is None:
+            return img
+        img.info["transparency"] = transparent // 256
     rgba = img.convert("RGBA")
     flattened = Image.new("RGB", rgba.size, (255, 255, 255))
     flattened.paste(rgba, mask=rgba.getchannel("A"))

@@ -365,7 +365,12 @@ image. An image within `STANDARD_MODEL_IMAGE` goes out unchanged, another one as
 a stored JPEG copy, so each turn sends the same bytes. Above 20 images (tool
 images count too) or above `_max_image_bytes`, every image uses
 `COMPACT_MODEL_IMAGE`. Then the oldest images leave in groups of
-`_IMAGE_EVICTION_STEP`. A reminder notice counts the dropped images. The cache-prefix estimate (`llm/model_request.py:cache_split_stats`)
+`_IMAGE_EVICTION_STEP`. A reminder notice counts the dropped images.
+`_max_request_bytes` picks the request limit from the endpoint. Claude behind a
+gateway gets the smallest one, because the platform behind it is not known. Once
+a chat has tool images, attached images leave them `_TOOL_IMAGE_SHARE` of the
+bytes, and `chat/tool_images.py:shown_positions` fits the tool images into what
+is left. The cache-prefix estimate (`llm/model_request.py:cache_split_stats`)
 counts what is sent, not the stored token counts.
 
 **Tool images.** `prepare_model_messages` also builds, on each request, the

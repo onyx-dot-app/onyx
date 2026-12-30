@@ -5,22 +5,35 @@ they refuse."""
 import base64
 import warnings
 from collections import Counter
+from collections.abc import Generator
 from io import BytesIO
 from typing import IO, Any
+from unittest.mock import MagicMock
 
 import pytest
 from PIL import Image, ImageDraw
 
-from onyx.chat import prompt_formatting
+from onyx.chat import prompt_formatting, tool_images
 from onyx.chat.models import PromptMetadata
 from onyx.chat.prompt_formatting import prepare_model_messages
 from onyx.configs.constants import FileOrigin
 from onyx.db.file_record import FileRecordNotFoundError
+from onyx.file_processing.image_summarization import downscaled_jpeg
 from onyx.file_store import model_images
 from onyx.file_store.constants import COMPACT_MODEL_IMAGE_PREFIX, MODEL_IMAGE_PREFIX
 from onyx.file_store.models import ChatFileType, ChatLoadedFile
+from onyx.llm.factory import get_llm
 from onyx.llm.interfaces import LLMConfig
-from onyx.llm.models import ImageContentPart, Message, TextContentPart, UserMessage
+from onyx.llm.models import (
+    AssistantMessage,
+    ImageContentPart,
+    Message,
+    TextContentPart,
+    ToolCall,
+    ToolResultMessage,
+    UserMessage,
+)
+from onyx.tools.models import CustomToolCallSummary, ToolResultFile
 
 _MB = 1000 * 1000
 _EXIF_ORIENTATION_TAG = 0x0112
@@ -291,6 +304,17 @@ def test_each_kind_of_large_image_becomes_readable(
         assert top < 20 and 100 < middle < 156
 
 
+def test_a_transparent_16_bit_value_becomes_white() -> None:
+    picture = Image.new("I;16", (600, 300), 32768)
+    picture.paste(4096, (0, 0, 300, 300))
+    content = _encoded(picture, "PNG", transparency=32768)
+    with Image.open(BytesIO(downscaled_jpeg(content, 300))) as image:
+        grey = image.convert("L")
+        dark, clear = grey.getpixel((75, 75)), grey.getpixel((225, 75))
+    assert isinstance(dark, int) and isinstance(clear, int)
+    assert dark < 25 and clear > 250
+
+
 def test_a_long_screenshot_stays_wide_enough_to_read(store: _FileStore) -> None:
     content = _encoded(_picture(1200, 12_000), "PNG")
     messages = prepare_model_messages(
@@ -323,6 +347,173 @@ def test_a_few_images_just_below_the_limit_of_one_image_fit_the_request(
     turns = _turn(*([_attached(store, f"p{n}", content)] for n in range(12)))
     messages = prepare_model_messages(turns, _config(provider))
     assert len(_provider(messages, provider)) == 12
+
+
+_AZURE_KEY: dict[str, Any] = {
+    "api_base": "https://res.services.ai.azure.com",
+    "api_key": "key",
+}
+_GATEWAY: dict[str, Any] = {"api_base": "https://gateway.example.com", "api_key": "key"}
+
+
+@pytest.mark.parametrize(
+    "provider, model, options, request_mb",
+    [
+        ("anthropic", "claude-opus-5-5", {"api_key": "key"}, 128),
+        (
+            "anthropic",
+            "claude-opus-5-5",
+            {"api_key": "key", "api_base": "https://api.anthropic.com"},
+            128,
+        ),
+        ("anthropic", "claude-opus-5-5", _GATEWAY, 20),
+        ("azure", "claude-opus-5-5", _AZURE_KEY, 32),
+        ("azure", "alias", {**_AZURE_KEY, "base_model": "claude-opus-5-5"}, 32),
+        (
+            "azure",
+            "claude-opus-5-5",
+            {"api_base": "https://res.openai.azure.com", "api_key": "key"},
+            32,
+        ),
+        ("azure", "claude-opus-5-5", _GATEWAY, 20),
+        ("azure_ai", "claude-opus-5-5", _AZURE_KEY, 32),
+        ("azure", "gpt-5.5", _AZURE_KEY, 128),
+        ("vertex_ai", "claude-opus-5-5", {}, 30),
+        ("vertex_ai", "gemini-3.1-pro", {}, 128),
+        ("bedrock", "us.anthropic.claude-opus-5-5", {}, 20),
+        ("bedrock_converse", "us.anthropic.claude-opus-5-5", {}, 20),
+        ("bedrock", "us.amazon.nova-pro-v1:0", {}, 20),
+        ("litellm_proxy", "claude-opus-5-5", _GATEWAY, 20),
+        ("openai_compatible", "claude-opus-5-5", _GATEWAY, 20),
+        ("openrouter", "anthropic/claude-opus-5.5", {"api_key": "key"}, 20),
+        ("portkey", "@team/claude-opus-5-5", _GATEWAY, 20),
+        ("bifrost", "anthropic/claude-opus-5-5", _GATEWAY, 20),
+        ("litellm_proxy", "gpt-5.5", _GATEWAY, 128),
+        ("openai", "gpt-5.5", {"api_key": "key"}, 128),
+    ],
+)
+def test_each_deployment_gets_the_request_limit_of_its_platform(
+    provider: str, model: str, options: dict[str, Any], request_mb: int
+) -> None:
+    """With the configuration that the factory makes, as the chat uses it."""
+    config = get_llm(
+        provider=provider,
+        model=model,
+        max_input_tokens=200_000,
+        deployment_name=None,
+        supports_images=True,
+        **options,
+    ).config
+    assert prompt_formatting._max_image_bytes(config) == request_mb * _MB * 9 // 10
+
+
+def test_claude_on_azure_gets_photos_within_the_limit_of_foundry(
+    store: _FileStore,
+) -> None:
+    content = _encoded(Image.effect_noise((1800, 1500), 90), "PNG")
+    config = get_llm(
+        provider="azure",
+        model="claude-opus-5-5",
+        max_input_tokens=200_000,
+        deployment_name=None,
+        supports_images=True,
+        **_AZURE_KEY,
+    ).config
+    turns = _turn(*([_attached(store, f"p{n}", content)] for n in range(12)))
+    assert len(_provider(prepare_model_messages(turns, config), "azure")) == 12
+
+
+def _tool_step(store: _FileStore, file_id: str, content: bytes) -> list[Message]:
+    store.files[file_id] = content
+    call = ToolCall(id=f"call-{file_id}", name="shot", arguments={})
+    return [
+        AssistantMessage(content=[call]),
+        ToolResultMessage(
+            tool_call_id=call.id,
+            tool_name=call.name,
+            content="Done.",
+            details=CustomToolCallSummary(
+                tool_name="shot",
+                response_type="mcp",
+                tool_result=None,
+                files=[
+                    ToolResultFile(
+                        file_id=file_id, name=f"{file_id}.png", mime_type="image/png"
+                    )
+                ],
+            ),
+        ),
+    ]
+
+
+@pytest.fixture
+def tool_store(
+    store: _FileStore, monkeypatch: pytest.MonkeyPatch
+) -> Generator[_FileStore, None, None]:
+    class Record:
+        file_size = None
+
+    tool_file_store = MagicMock()
+    tool_file_store.read_file_record.return_value = Record()
+    tool_file_store.read_file.side_effect = store.read_file
+    monkeypatch.setattr(tool_images, "get_default_file_store", lambda: tool_file_store)
+    tool_images._prepared_image.cache_clear()
+    yield store
+    tool_images._prepared_image.cache_clear()
+
+
+def _all_image_urls(messages: list[Message]) -> list[list[str]]:
+    """The images of each message, also those inside a tool result."""
+    return [
+        [
+            part.image_url.url
+            for part in (
+                message.model_parts or []
+                if isinstance(message, ToolResultMessage)
+                else message.content
+            )
+            if isinstance(part, ImageContentPart)
+        ]
+        for message in messages
+        if isinstance(message, (UserMessage, ToolResultMessage))
+    ]
+
+
+def test_photos_and_tool_images_fit_the_request_together(
+    tool_store: _FileStore,
+) -> None:
+    photo = _encoded(Image.effect_noise((1800, 1500), 90), "PNG")
+    shot = _encoded(Image.effect_noise((1500, 1500), 90), "PNG")
+    config = _config("bedrock")
+    photos = 4
+    history = _turn(*([_attached(tool_store, f"p{n}", photo)] for n in range(photos)))
+    alone = _all_image_urls(prepare_model_messages(history, config))
+    assert 12 * _MB < sum(len(url) for urls in alone for url in urls) < 18 * _MB
+
+    first_photo_urls = set()
+    tool_counts = []
+    for n in range(14):
+        history.extend(_tool_step(tool_store, f"shot{n}", shot))
+        urls = _all_image_urls(prepare_model_messages(history, config))
+        assert sum(len(url) for message in urls for url in message) <= 18 * _MB
+        assert all(len(message) == 1 for message in urls[:photos])
+        first_photo_urls.add(tuple(message[0] for message in urls[:photos]))
+        tool_counts.append(sum(map(len, urls[photos:])))
+        assert urls[-1], "the newest tool image is there"
+    # Later tool images do not change the photos of the earlier turns.
+    assert len(first_photo_urls) == 1
+    assert max(tool_counts) >= 2
+
+
+def test_tool_images_alone_keep_their_cap(tool_store: _FileStore) -> None:
+    shot = _encoded(_picture(700, 500), "PNG")
+    history = _turn([])
+    counts = []
+    for n in range(12):
+        history.extend(_tool_step(tool_store, f"shot{n}", shot))
+        urls = _all_image_urls(prepare_model_messages(history, _config("bedrock")))
+        counts.append(sum(map(len, urls)))
+    assert counts == [*range(1, 11), 6, 7]
 
 
 def test_too_many_photos_leave_out_the_oldest_in_groups(

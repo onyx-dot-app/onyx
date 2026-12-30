@@ -4,6 +4,7 @@ import base64
 import json
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict
 
@@ -11,7 +12,7 @@ from onyx.agents.compaction import IMAGE_TOKEN_ESTIMATE
 from onyx.chat.models import PromptMetadata
 from onyx.chat.tool_images import (
     ToolImage,
-    capped_positions,
+    shown_positions,
     tool_image_parts,
     tool_images,
 )
@@ -64,17 +65,20 @@ _NON_VISION_MARKER_TOKEN_FALLBACK = 40
 # the images, and the rest of the request needs room too.
 _IMAGE_SHARE_OF_REQUEST = 0.9
 _MAX_REQUEST_BYTES = 128 * 1000 * 1000  # Claude API; OpenAI and Gemini take more.
-_MAX_CLAUDE_REQUEST_BYTES = {
-    # Both names reach Claude on Azure AI Foundry.
-    LlmProviderNames.AZURE.value: 32 * 1000 * 1000,
-    AZURE_AI_PROVIDER_NAME: 32 * 1000 * 1000,
-    LlmProviderNames.VERTEX_AI.value: 30 * 1000 * 1000,
-}
+_MAX_FOUNDRY_CLAUDE_REQUEST_BYTES = 32 * 1000 * 1000
+_MAX_VERTEX_CLAUDE_REQUEST_BYTES = 30 * 1000 * 1000
+_MAX_BEDROCK_REQUEST_BYTES = 20 * 1000 * 1000
 _BEDROCK_PROVIDERS = (
     LlmProviderNames.BEDROCK.value,
     LlmProviderNames.BEDROCK_CONVERSE.value,
 )
-_MAX_BEDROCK_REQUEST_BYTES = 20 * 1000 * 1000
+_CLAUDE_API_HOST = "api.anthropic.com"
+_AZURE_HOST_SUFFIX = ".azure.com"
+# Of the image bytes, what attached images leave for the images of tools once a
+# chat has any. Tools get the rest too when the attached images do not need it.
+# A fixed share, and not the bytes of the tool images: those go down again when
+# old tool images leave, and would change the size of the attached images.
+_TOOL_IMAGE_SHARE = 1 / 3
 _MAX_BEDROCK_IMAGES_PER_MESSAGE = 20
 # Claude takes only smaller images in a request with more images than this.
 _MAX_STANDARD_IMAGES = 20
@@ -170,20 +174,42 @@ class _RequestImages(BaseModel):
     # The attached files among `kept`.
     files: Mapping[_ImagePosition, ModelImage]
     dropped_count: int
+    sent_bytes: int
 
 
 def _max_image_bytes(llm_config: LLMConfig) -> int:
+    return int(_max_request_bytes(llm_config) * _IMAGE_SHARE_OF_REQUEST)
+
+
+def _max_request_bytes(llm_config: LLMConfig) -> int:
     provider = llm_config.model_provider
-    request_bytes = _MAX_REQUEST_BYTES
     if provider in _BEDROCK_PROVIDERS:
-        request_bytes = _MAX_BEDROCK_REQUEST_BYTES
-    elif llm_config.tool_family is ToolFamily.CLAUDE:
-        request_bytes = _MAX_CLAUDE_REQUEST_BYTES.get(provider, _MAX_REQUEST_BYTES)
-    return int(request_bytes * _IMAGE_SHARE_OF_REQUEST)
+        return _MAX_BEDROCK_REQUEST_BYTES
+    if llm_config.tool_family is not ToolFamily.CLAUDE:
+        return _MAX_REQUEST_BYTES
+    if provider == LlmProviderNames.VERTEX_AI:
+        return _MAX_VERTEX_CLAUDE_REQUEST_BYTES
+    if provider == AZURE_AI_PROVIDER_NAME:
+        return _MAX_FOUNDRY_CLAUDE_REQUEST_BYTES
+    if provider == LlmProviderNames.ANTHROPIC:
+        # Claude on Azure arrives here too, with the endpoint of its resource
+        # (llm/api_surfaces.py:resolve_serving_provider).
+        endpoint = llm_config.endpoint
+        host = urlsplit(endpoint).hostname or "" if endpoint else _CLAUDE_API_HOST
+        if host == _CLAUDE_API_HOST:
+            return _MAX_REQUEST_BYTES
+        if host.endswith(_AZURE_HOST_SUFFIX):
+            return _MAX_FOUNDRY_CLAUDE_REQUEST_BYTES
+    # A gateway or a proxy can send Claude requests to any of these platforms.
+    return _MAX_BEDROCK_REQUEST_BYTES
 
 
 def _select_request_images(
-    history: Sequence[Message], llm_config: LLMConfig, tool_image_count: int
+    history: Sequence[Message],
+    llm_config: LLMConfig,
+    *,
+    max_bytes: int,
+    tool_image_count: int,
 ) -> _RequestImages:
     """Fit the images of the user messages into the limits of the provider:
     first with a smaller copy of each image, then without the oldest ones. The
@@ -218,11 +244,12 @@ def _select_request_images(
         }
 
     def sent_bytes(position: _ImagePosition) -> int:
-        file = files.get(position)
+        image = images[position]
+        if isinstance(image, ImageContentPart):
+            return len(image.image_url.url)
         # Base64 makes 4 characters of 3 bytes.
-        return (len(file.content or b"") + 2) // 3 * 4 if file is not None else 0
+        return (len(files[position].content or b"") + 2) // 3 * 4
 
-    max_bytes = _max_image_bytes(llm_config)
     standard = len(kept) + tool_image_count <= _MAX_STANDARD_IMAGES
     files = load(STANDARD_MODEL_IMAGE if standard else COMPACT_MODEL_IMAGE)
     if standard and sum(map(sent_bytes, kept)) > max_bytes:
@@ -243,6 +270,7 @@ def _select_request_images(
         kept=frozenset(kept),
         files={position: files[position] for position in kept if position in files},
         dropped_count=dropped_count,
+        sent_bytes=sum(map(sent_bytes, kept)),
     )
 
 
@@ -388,13 +416,19 @@ def prepare_model_messages(  # noqa: C901
         )
 
     # Native images and file attachments share one request limit. Text markers use no slots.
+    max_image_bytes = _max_image_bytes(llm_config)
     request_images = (
         _select_request_images(
             history,
             llm_config,
+            max_bytes=int(
+                max_image_bytes * ((1 - _TOOL_IMAGE_SHARE) if result_images else 1)
+            ),
             # Not the count after the cap: it goes down again when old tool
             # images leave, and would change the size of the attached images.
-            min(sum(map(len, result_images.values())), MAX_MCP_IMAGES_PER_REQUEST),
+            tool_image_count=min(
+                sum(map(len, result_images.values())), MAX_MCP_IMAGES_PER_REQUEST
+            ),
         )
         if supports_image_input
         else None
@@ -405,8 +439,12 @@ def prepare_model_messages(  # noqa: C901
         else None
     )
 
-    shown_tool_images = capped_positions(
-        [len(images) for images in result_images.values()]
+    shown_tool_images = (
+        shown_positions(
+            list(result_images.values()), max_image_bytes - request_images.sent_bytes
+        )
+        if request_images is not None
+        else set()
     )
     result_numbers = {index: number for number, index in enumerate(result_images)}
     # The image parts of the current step's results, for a separate message.

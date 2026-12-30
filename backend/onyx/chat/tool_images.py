@@ -106,6 +106,23 @@ def capped_positions(counts: Sequence[int]) -> set[tuple[int, int]]:
     return set(positions[left_out:])
 
 
+def shown_positions(
+    images: Sequence[Sequence[ToolImage]], max_bytes: int
+) -> set[tuple[int, int]]:
+    """The positions of `capped_positions` that also fit `max_bytes`. The oldest
+    images leave in the same groups, and one by one when only one group is
+    left, so that the newest image stays when it fits."""
+    shown = sorted(capped_positions([len(group) for group in images]))
+    sizes = [
+        len(_prepare(images[group][image].file_id).url or "") for group, image in shown
+    ]
+    start = 0
+    while sum(sizes[start:]) > max_bytes:
+        left = len(shown) - start
+        start += MCP_IMAGE_EVICTION_STEP if left > MCP_IMAGE_EVICTION_STEP else 1
+    return set(shown[start:])
+
+
 class ToolImageParts(BaseModel):
     """The content that shows the images of one tool result or one step, and
     its token estimate."""
