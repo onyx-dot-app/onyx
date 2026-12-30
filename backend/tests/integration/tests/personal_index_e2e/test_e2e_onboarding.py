@@ -8,12 +8,10 @@ from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
 
 from onyx.db.connector_credential_pair import get_connector_credential_pair_from_id
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccessType, ConnectorCredentialPairStatus, IndexingStatus
-from onyx.db.models import IndexAttempt
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.cc_pair import CCPairManager
@@ -39,6 +37,7 @@ from tests.integration.common_utils.personal_index_e2e import (
     pair_files,
     plugin_sign_in,
     poll,
+    run_index,
     search,
     sign_in,
     start_connect,
@@ -81,50 +80,15 @@ def _connected_reader(
     return user, pair_id
 
 
+def _own_file(drive: MockDrive, email: str, other: str) -> str:
+    return min(drive.visible_files(email) - drive.visible_files(other))
+
+
 def _pair_status(pair_id: int) -> ConnectorCredentialPairStatus:
     with get_session_with_current_tenant() as db_session:
         pair = get_connector_credential_pair_from_id(db_session, pair_id)
         assert pair is not None
         return pair.status
-
-
-def _attempt_ids(pair_id: int) -> list[int]:
-    with get_session_with_current_tenant() as db_session:
-        return list(
-            db_session.scalars(
-                select(IndexAttempt.id).where(
-                    IndexAttempt.connector_credential_pair_id == pair_id
-                )
-            )
-        )
-
-
-def _run_index(pair_id: int, template_id: int, admin: DATestUser) -> int:
-    """Requests one index attempt of the pair; returns its attempt ID after
-    it ends."""
-    pair = DATestCCPair(
-        id=pair_id,
-        name="",
-        connector_id=template_id,
-        credential_id=pair_credential_id(pair_id),
-        access_type=AccessType.PERSONAL,
-        groups=[],
-    )
-    earlier = _attempt_ids(pair_id)
-    assert CCPairManager.run_once(pair, False, admin) == 1
-    attempt = IndexAttemptManager.wait_for_index_attempt_start(
-        cc_pair_id=pair_id,
-        user_performing_action=admin,
-        index_attempts_to_ignore=earlier,
-    )
-    IndexAttemptManager.wait_for_index_attempt_completion(
-        index_attempt_id=attempt.id, cc_pair_id=pair_id, user_performing_action=admin
-    )
-    return attempt.id
-
-
-def _own_file(drive: MockDrive, email: str, other: str) -> str:
-    return min(drive.visible_files(email) - drive.visible_files(other))
 
 
 def test_admin_setup_and_who_sees_a_template(
@@ -370,8 +334,8 @@ def test_refresh_with_rotation_across_processes(
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         indexes = [
-            pool.submit(_run_index, alice_pair, template_id, admin_user),
-            pool.submit(_run_index, bob_pair, template_id, admin_user),
+            pool.submit(run_index, alice_pair, template_id, admin_user),
+            pool.submit(run_index, bob_pair, template_id, admin_user),
         ]
         searches = [pool.submit(search, mock_llm, alice, query) for _ in range(10)]
         results = [future.result() for future in searches]
@@ -409,7 +373,7 @@ def test_revoked_grant_then_reconnect(
     revoked = search(mock_llm, alice, query)
     assert revoked.document_ids.isdisjoint(files_before.values())
     assert revoked.reasons().count("CREDENTIAL_ERROR") == 1
-    attempt_id = _run_index(pair_id, template_id, admin_user)
+    attempt_id = run_index(pair_id, template_id, admin_user)
     attempt = IndexAttemptManager.get_index_attempt_by_id(
         index_attempt_id=attempt_id,
         cc_pair_id=pair_id,
@@ -451,7 +415,7 @@ def test_revoked_grant_shows_reconnect(
     drive.revoke(_ALICE_DRIVE)
     alice_only = _own_file(drive, _ALICE_DRIVE, _BOB_DRIVE)
     search(mock_llm, alice, drive.file_name(alice_only))
-    _run_index(pair_id, template_id, admin_user)
+    run_index(pair_id, template_id, admin_user)
 
     assert _pair_status(pair_id) == ConnectorCredentialPairStatus.INVALID
     assert member_template(alice, template_id)["state"] == "needs_reconnect"

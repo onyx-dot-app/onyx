@@ -16,7 +16,7 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select, update
 from tenacity import (
     RetryCallState,
@@ -30,10 +30,11 @@ from onyx.configs.constants import DocumentSource
 from onyx.db.connector_credential_pair import get_connector_credential_pair_from_id
 from onyx.db.document import get_documents_for_cc_pair
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import IndexingStatus
+from onyx.db.enums import AccessType, IndexingStatus
 from onyx.db.models import (
     ConnectorCredentialPair,
     Document,
+    IndexAttempt,
     IntegrationConnection,
     IntegrationOAuthClient,
 )
@@ -41,13 +42,15 @@ from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.opensearch.client import OpenSearchIndexClient
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
+from tests.integration.common_utils.managers.cc_pair import CCPairManager
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.index_attempt import IndexAttemptManager
 from tests.integration.common_utils.managers.mock_llm import (
     MockLLMScript,
     tool_call_reply,
 )
-from tests.integration.common_utils.test_models import DATestUser
+from tests.integration.common_utils.managers.user import UserManager
+from tests.integration.common_utils.test_models import DATestCCPair, DATestUser
 from tests.integration.mock_services.mock_llm_server.models import (
     Reply,
     RequestConditions,
@@ -440,6 +443,47 @@ def wait_for_index(pair_id: int, admin: DATestUser) -> None:
     assert finished.status == IndexingStatus.SUCCESS, finished.error_msg
 
 
+def attempt_ids(pair_id: int) -> list[int]:
+    with get_session_with_current_tenant() as db_session:
+        return list(
+            db_session.scalars(
+                select(IndexAttempt.id).where(
+                    IndexAttempt.connector_credential_pair_id == pair_id
+                )
+            )
+        )
+
+
+def run_index(
+    pair_id: int,
+    template_id: int,
+    admin: DATestUser,
+    *,
+    from_beginning: bool = False,
+) -> int:
+    """Requests one index attempt of the pair; returns its attempt ID after
+    it ends."""
+    pair = DATestCCPair(
+        id=pair_id,
+        name="",
+        connector_id=template_id,
+        credential_id=pair_credential_id(pair_id),
+        access_type=AccessType.PERSONAL,
+        groups=[],
+    )
+    earlier = attempt_ids(pair_id)
+    assert CCPairManager.run_once(pair, from_beginning, admin) == 1
+    attempt = IndexAttemptManager.wait_for_index_attempt_start(
+        cc_pair_id=pair_id,
+        user_performing_action=admin,
+        index_attempts_to_ignore=earlier,
+    )
+    IndexAttemptManager.wait_for_index_attempt_completion(
+        index_attempt_id=attempt.id, cc_pair_id=pair_id, user_performing_action=admin
+    )
+    return attempt.id
+
+
 def wait_for_metadata_sync(pair_id: int) -> None:
     """A file that another pair indexed first gets this pair's row with no
     new chunks; the metadata sync then writes the user's access to it. Then
@@ -550,3 +594,57 @@ def search(
     # Each filter packet holds every notice so far.
     notices = filter_deltas[-1].get("recheck_notices", []) if filter_deltas else []
     return SearchResult(document_ids=document_ids, notices=notices)
+
+
+ALICE_DRIVE = "user1@onyx-mock.test"
+BOB_DRIVE = "user2@onyx-mock.test"
+CAROL_DRIVE = "user3@onyx-mock.test"
+
+
+class Reader(BaseModel):
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    user: DATestUser
+    email: str
+    pair_id: int
+
+
+class World(BaseModel):
+    """One Drive integration and template, and alice, bob and carol, each
+    signed in as a Drive user, connected and indexed."""
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    admin: DATestUser
+    integration_id: int
+    template_id: int
+    alice: Reader
+    bob: Reader
+    carol: Reader
+
+    def readers(self) -> list[Reader]:
+        return [self.alice, self.bob, self.carol]
+
+
+def build_world(admin: DATestUser, drive: MockDrive) -> World:
+    integration_id = create_drive_integration(admin, drive)
+    template_id = create_drive_template(admin, integration_id)
+    readers: dict[str, Reader] = {}
+    for name, email in (
+        ("alice", ALICE_DRIVE),
+        ("bob", BOB_DRIVE),
+        ("carol", CAROL_DRIVE),
+    ):
+        user = UserManager.create(name=f"pi_e2e_{name}_{uuid4().hex[:6]}")
+        pair_id = connect_with_sign_in(user, template_id, drive, email)
+        wait_for_index(pair_id, admin)
+        readers[name] = Reader(user=user, email=email, pair_id=pair_id)
+    for reader in readers.values():
+        wait_for_metadata_sync(reader.pair_id)
+    drive.http.post("/_mock/calls/reset").raise_for_status()
+    return World(
+        admin=admin,
+        integration_id=integration_id,
+        template_id=template_id,
+        **readers,
+    )

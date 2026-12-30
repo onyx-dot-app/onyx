@@ -12,6 +12,8 @@ from scripts.benchmark_google_drive_connector import start_mock_server
 
 from tests.integration.common_utils.personal_index_e2e import (
     MockDrive,
+    World,
+    build_world,
     loopback_oauth_allowed,
 )
 from tests.integration.common_utils.test_models import DATestUser
@@ -91,3 +93,12 @@ def drive() -> Iterator[MockDrive]:
 def loopback_oauth(admin_user: DATestUser) -> Iterator[None]:
     with loopback_oauth_allowed(admin_user):
         yield
+
+
+@pytest.fixture
+def world(
+    admin_user: DATestUser,
+    drive: MockDrive,
+    loopback_oauth: None,  # noqa: ARG001
+) -> World:
+    return build_world(admin_user, drive)
