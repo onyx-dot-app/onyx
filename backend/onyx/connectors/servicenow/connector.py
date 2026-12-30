@@ -18,12 +18,14 @@ from onyx.connectors.credentials_provider import OnyxStaticCredentialsProvider
 from onyx.connectors.exceptions import ConnectorValidationError
 from onyx.connectors.interfaces import (
     CheckpointedConnector,
+    CheckpointedSlimConnector,
     CheckpointOutput,
     CredentialsConnector,
     CredentialsProviderInterface,
     GenerateSlimDocumentOutput,
     PermissionRecheckConnector,
     SecondsSinceUnixEpoch,
+    SlimCheckpointOutput,
     SlimConnector,
 )
 from onyx.connectors.models import (
@@ -33,6 +35,7 @@ from onyx.connectors.models import (
     HierarchyNode,
     ImageSection,
     SlimDocument,
+    SlimDocumentStub,
     TabularSection,
     TextSection,
 )
@@ -55,7 +58,7 @@ from onyx.connectors.servicenow.source_operations import (
     attach_integration_token_source,
 )
 from onyx.connectors.servicenow.token_issuer import ensure_token_issuer
-from onyx.db.enums import HierarchyNodeType
+from onyx.db.enums import CCPairRole, HierarchyNodeType
 from onyx.file_processing.html_utils import parse_html_page_basic
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.logger import setup_logger
@@ -73,7 +76,12 @@ _ARTICLE_CHECK_FIELDS: str = (
     "sys_id,workflow_state,active,valid_to,short_description,text"
 )
 _INDEXED_CHECK_FIELDS: tuple[str, ...] = ("short_description", "text")
-_NODE_CHECK_FIELDS: str = "sys_id,active"
+# The node's name comes back too: the node shows it to every reader, and a
+# field ACL blanks it for a user who fails the ACL.
+_NODE_NAME_FIELDS: dict[str, str] = {
+    KB_KNOWLEDGE_BASE_TABLE: "title",
+    KB_CATEGORY_TABLE: "label",
+}
 
 # A query date is read in the user's time zone, so the window widens by a day
 # each side and the exact bounds are applied to each article.
@@ -158,21 +166,31 @@ def _article_access(row: dict[str, Any], today: date) -> AccessResult:
     return AccessResult.REVOKED if expired else AccessResult.GRANTED
 
 
-def _node_access(row: dict[str, Any]) -> AccessResult:
-    return AccessResult.GRANTED if row.get("active") == "true" else AccessResult.REVOKED
+def _node_access(row: dict[str, Any], name_field: str) -> AccessResult:
+    if row.get("active") != "true":
+        return AccessResult.REVOKED
+    return AccessResult.GRANTED if row.get(name_field) else AccessResult.UNKNOWN
 
 
 class ServiceNowConnector(
     CheckpointedConnector[ServiceNowCheckpoint],
+    CheckpointedSlimConnector[ServiceNowCheckpoint],
     SlimConnector,
     CredentialsConnector,
     PermissionRecheckConnector,
 ):
-    """Personal index: an admin content pair indexes the articles; the
-    re-check asks ServiceNow, with each user's token, which of them the user
-    can read. Every reader gets the content pair's copy."""
+    """Personal index: an admin content pair indexes the articles; each user
+    pair lists, with the user's token, the articles that the user can read;
+    the re-check asks ServiceNow the same for each search result. Every
+    reader gets the content pair's copy."""
 
     same_content_for_every_reader: ClassVar[bool] = True
+    # A user pair lists article ids only
+    # (retrieve_slim_docs_from_checkpoint).
+    supports_listing_only: ClassVar[bool] = True
+    # One copy of an article serves every reader, so an admin credential
+    # downloads it.
+    requires_content_credential: ClassVar[bool] = True
     recheck_batch_size: ClassVar[int] = 100
 
     def __init__(
@@ -183,6 +201,11 @@ class ServiceNowConnector(
         self.base_url = base_url.rstrip("/")
         self.knowledge_base_ids: list[str] = knowledge_base_ids or []
         self._ops: ServiceNowSourceOperations | None = None
+        self._template_role: CCPairRole | None = None
+
+    @override
+    def set_personal_index_role(self, role: CCPairRole) -> None:
+        self._template_role = role
 
     @property
     def ops(self) -> ServiceNowSourceOperations:
@@ -313,9 +336,14 @@ class ServiceNowConnector(
         for table in (KB_KNOWLEDGE_BASE_TABLE, KB_CATEGORY_TABLE):
             prefix: str = f"{self.base_url}/api/now/table/{table}/"
             ids: list[str] = [i for i in raw_node_ids if i.startswith(prefix)]
+            name_field: str = _NODE_NAME_FIELDS[table]
             results.update(
                 self._check_records(
-                    ids, table, _NODE_CHECK_FIELDS, _node_access, deadline_monotonic
+                    ids,
+                    table,
+                    f"sys_id,active,{name_field}",
+                    lambda row, name_field=name_field: _node_access(row, name_field),
+                    deadline_monotonic,
                 )
             )
         for raw_id in raw_node_ids:
@@ -331,10 +359,69 @@ class ServiceNowConnector(
                 raise ConnectorValidationError(
                     "The ServiceNow credential reads no active knowledge base."
                 )
-            return
-        missing: list[str] = missing_knowledge_bases(self.ops, self.knowledge_base_ids)
-        if missing:
-            raise knowledge_bases_not_found(missing)
+        else:
+            missing: list[str] = missing_knowledge_bases(
+                self.ops, self.knowledge_base_ids
+            )
+            if missing:
+                raise knowledge_bases_not_found(missing)
+        if self._template_role == CCPairRole.CONTENT:
+            self._validate_template_content()
+
+    def _validate_template_content(self) -> None:
+        """The content pair's copy of an article goes to every user whose
+        token reads the article. Two things on an instance give two readers
+        of one article different content: a knowledge block (it has its own
+        readers) and a read ACL on a field of the article. The content pair
+        refuses an instance that has one, and one where it cannot tell."""
+        try:
+            if not self.ops.has_admin_role():
+                raise ConnectorValidationError(
+                    "Onyx could not confirm that every reader of an article sees "
+                    "the same content: the content credential's user does not "
+                    "have the admin role, so the instance can hide knowledge "
+                    "blocks and access controls (ACLs) from it. Use a credential "
+                    "with the admin role."
+                )
+            reads_acls: bool = self.ops.reads_access_controls()
+            tables: list[str] | None = self.ops.article_table_names()
+            has_blocks: bool = self.ops.has_knowledge_blocks()
+            field_acls: list[str] = (
+                self.ops.list_article_field_read_acls(tables=tables)
+                if tables is not None
+                else []
+            )
+        except ServiceNowRequestError as error:
+            raise ConnectorValidationError(
+                "Onyx could not confirm that every reader of an article sees the "
+                "same content. The content credential must read the knowledge "
+                f"blocks and the access controls (ACLs) of the instance: {error}"
+            ) from error
+        if tables is None:
+            raise ConnectorValidationError(
+                "Onyx could not confirm that every reader of an article sees the "
+                "same content: the content credential cannot read the tables "
+                "that extend kb_knowledge (sys_db_object)."
+            )
+        if not reads_acls:
+            raise ConnectorValidationError(
+                "Onyx could not confirm that every reader of an article sees the "
+                "same content: the content credential reads no access control "
+                "(ACL) of the instance. Use a credential with the admin role."
+            )
+        if has_blocks:
+            raise ConnectorValidationError(
+                "This ServiceNow instance has knowledge blocks. A block has its "
+                "own readers, so two readers of one article can see different "
+                "content. A per-user ServiceNow connector cannot index it."
+            )
+        if field_acls:
+            raise ConnectorValidationError(
+                "This ServiceNow instance has read access controls (ACLs) on "
+                f"article fields: {', '.join(field_acls)}. Two readers of one "
+                "article can see different content. A per-user ServiceNow "
+                "connector cannot index it."
+            )
 
     def doc_id(self, sys_id: str) -> str:
         return f"{self.base_url}/api/now/table/{KB_KNOWLEDGE_TABLE}/{sys_id}"
@@ -409,12 +496,16 @@ class ServiceNowConnector(
         sections: list[TextSection | ImageSection | TabularSection] = [
             TextSection(link=link, text=text)
         ]
-        metadata: dict[str, str | list[str]] = {"knowledge_base": kb.title}
+        metadata: dict[str, str | list[str]] = {}
         if article.number:
             metadata["number"] = article.number
-        category: ServiceNowCategory | None = categories.get(article.kb_category)
-        if category is not None and category.label:
-            metadata["category"] = category.label
+        # A template's copy goes to every reader of the article, who may not
+        # read the knowledge base or category record that the admin read.
+        if self._template_role not in (CCPairRole.USER, CCPairRole.CONTENT):
+            metadata["knowledge_base"] = kb.title
+            category: ServiceNowCategory | None = categories.get(article.kb_category)
+            if category is not None and category.label:
+                metadata["category"] = category.label
         title: str = article.short_description or article.number or article.sys_id
         return Document(
             id=self.doc_id(article.sys_id),
@@ -454,17 +545,7 @@ class ServiceNowConnector(
         checkpoint: ServiceNowCheckpoint,
     ) -> CheckpointOutput[ServiceNowCheckpoint]:
         checkpoint = checkpoint.model_copy(deep=True)
-        # Listed every run, so a knowledge base made inactive while it waited
-        # in the queue is skipped.
-        readable: dict[str, ServiceNowKnowledgeBase] = {
-            kb.sys_id: kb
-            for kb in readable_knowledge_bases(self.ops, self.knowledge_base_ids)
-        }
-        if checkpoint.knowledge_base_ids is None:
-            checkpoint.knowledge_base_ids = sorted(readable)
-        kb: ServiceNowKnowledgeBase | None = None
-        while checkpoint.knowledge_base_ids and kb is None:
-            kb = readable.get(checkpoint.knowledge_base_ids.pop(0))
+        kb: ServiceNowKnowledgeBase | None = self._next_knowledge_base(checkpoint)
         if kb is not None:
             category_list: list[ServiceNowCategory] = self.ops.list_categories(
                 knowledge_base_ids=[kb.sys_id]
@@ -478,6 +559,68 @@ class ServiceNowConnector(
                 datetime.fromtimestamp(start, tz=timezone.utc) if start > 0 else None,
                 datetime.fromtimestamp(end, tz=timezone.utc),
             )
+        checkpoint.has_more = bool(checkpoint.knowledge_base_ids)
+        return checkpoint
+
+    def _next_knowledge_base(
+        self, checkpoint: ServiceNowCheckpoint
+    ) -> ServiceNowKnowledgeBase | None:
+        """Takes the next readable knowledge base off the checkpoint's queue,
+        which the first call fills."""
+        # Listed every run, so a knowledge base made inactive while it waited
+        # in the queue is skipped.
+        readable: dict[str, ServiceNowKnowledgeBase] = {
+            kb.sys_id: kb
+            for kb in readable_knowledge_bases(self.ops, self.knowledge_base_ids)
+        }
+        if checkpoint.knowledge_base_ids is None:
+            checkpoint.knowledge_base_ids = sorted(readable)
+        kb: ServiceNowKnowledgeBase | None = None
+        while checkpoint.knowledge_base_ids and kb is None:
+            kb = readable.get(checkpoint.knowledge_base_ids.pop(0))
+        return kb
+
+    @override
+    def retrieve_slim_docs_from_checkpoint(
+        self,
+        start: SecondsSinceUnixEpoch,  # noqa: ARG002
+        end: SecondsSinceUnixEpoch,  # noqa: ARG002
+        checkpoint: ServiceNowCheckpoint,
+        include_permissions: bool = False,  # noqa: ARG002
+    ) -> SlimCheckpointOutput[ServiceNowCheckpoint]:
+        """A user pair's listing: one call lists one knowledge base that the
+        token reads, its categories, and the ids of its articles that
+        indexing would index. It reads no article body.
+
+        A change to user criteria does not change an article's update time,
+        so each listing is complete and ``start``/``end`` do not filter it."""
+        # A resumed attempt can pass the base checkpoint: the listing then
+        # starts again.
+        if not isinstance(checkpoint, ServiceNowCheckpoint):
+            checkpoint = self.build_dummy_checkpoint()
+        checkpoint = checkpoint.model_copy(deep=True)
+        kb: ServiceNowKnowledgeBase | None = self._next_knowledge_base(checkpoint)
+        if kb is not None:
+            categories: list[ServiceNowCategory] = self.ops.list_categories(
+                knowledge_base_ids=[kb.sys_id]
+            )
+            yield self._knowledge_base_node(kb)
+            yield from self._category_nodes(kb, categories)
+            category_ids: set[str] = {c.sys_id for c in categories}
+            today: date = _today()
+            for articles in self.ops.iterate_slim_articles(
+                query=article_query([kb.sys_id])
+            ):
+                for article in articles:
+                    if article.is_expired(today):
+                        continue
+                    yield SlimDocumentStub(
+                        id=self.doc_id(article.sys_id),
+                        parent_hierarchy_raw_node_id=self._parent_node_id(
+                            article, category_ids
+                        ),
+                        doc_created_at=article.sys_created_on,
+                    )
         checkpoint.has_more = bool(checkpoint.knowledge_base_ids)
         return checkpoint
 

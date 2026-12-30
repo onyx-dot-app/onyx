@@ -89,6 +89,14 @@ _MAX_LISTED_ITEMS: int = 250_000
 KB_KNOWLEDGE_TABLE: str = "kb_knowledge"
 KB_KNOWLEDGE_BASE_TABLE: str = "kb_knowledge_base"
 KB_CATEGORY_TABLE: str = "kb_category"
+KB_KNOWLEDGE_BLOCK_TABLE: str = "kb_knowledge_block"
+SECURITY_ACL_TABLE: str = "sys_security_acl"
+SYS_DB_OBJECT_TABLE: str = "sys_db_object"
+SYS_USER_HAS_ROLE_TABLE: str = "sys_user_has_role"
+# The instance replaces this query value with the caller's sys_id.
+_CURRENT_USER_ID: str = "javascript:gs.getUserID()"
+# A guard against a loop in a broken table hierarchy.
+_MAX_TABLE_DEPTH: int = 20
 
 _KNOWLEDGE_BASE_FIELDS: str = "sys_id,title,active"
 _CATEGORY_FIELDS: str = "sys_id,label,kb_knowledge_base,parent_id,active"
@@ -460,6 +468,150 @@ class ServiceNowSourceOperations(SourceOperations):
             KB_KNOWLEDGE_TABLE, query, _SLIM_ARTICLE_FIELDS, page_size
         ):
             yield [ServiceNowSlimArticle.model_validate(row) for row in page]
+
+    @source_operation(
+        capabilities=(CredentialCapability.INDEXING,),
+        consumes=OperationConsumes.BOTH,
+        untested=(
+            "Only the template content check (validate_connector_settings on a "
+            "CONTENT pair) calls it; a capability check also runs for an "
+            "ordinary connector, whose credential needs no admin role."
+        ),
+    )
+    def has_knowledge_blocks(self) -> bool:
+        """Whether the credential reads a knowledge block. A block has its
+        own readers, apart from the articles that show it."""
+        pages = self._pages(
+            KB_KNOWLEDGE_BLOCK_TABLE, "ORDERBYsys_id", "sys_id", _LISTING_PAGE_SIZE
+        )
+        return next(pages, None) is not None
+
+    @source_operation(
+        capabilities=(CredentialCapability.INDEXING,),
+        consumes=OperationConsumes.BOTH,
+        untested=(
+            "Only the template content check (validate_connector_settings on a "
+            "CONTENT pair) calls it; a capability check also runs for an "
+            "ordinary connector, whose credential needs no admin role."
+        ),
+    )
+    def reads_access_controls(self) -> bool:
+        """Whether the credential reads a row of the ACL table. Every
+        instance has rows there, so no row means that the instance hides the
+        table from the credential: an empty answer about ACLs then proves
+        nothing."""
+        pages = self._pages(
+            SECURITY_ACL_TABLE, "ORDERBYsys_id", "sys_id", _LISTING_PAGE_SIZE
+        )
+        return next(pages, None) is not None
+
+    @source_operation(
+        capabilities=(CredentialCapability.INDEXING,),
+        consumes=OperationConsumes.BOTH,
+        untested=(
+            "Only the template content check (validate_connector_settings on a "
+            "CONTENT pair) calls it; a capability check also runs for an "
+            "ordinary connector, whose credential needs no admin role."
+        ),
+    )
+    def has_admin_role(self) -> bool:
+        """Whether the credential's user has the active admin role. Only
+        then does an empty answer about knowledge blocks and ACLs mean that
+        the instance has none: the instance hides rows from other users
+        without an error."""
+        query = f"user={_CURRENT_USER_ID}^role.name=admin^state=active"
+        pages = self._pages(SYS_USER_HAS_ROLE_TABLE, query, "sys_id", 1)
+        return next(pages, None) is not None
+
+    @source_operation(
+        capabilities=(CredentialCapability.INDEXING,),
+        consumes=OperationConsumes.BOTH,
+        untested=(
+            "Only the template content check (validate_connector_settings on a "
+            "CONTENT pair) calls it; a capability check also runs for an "
+            "ordinary connector, whose credential needs no admin role."
+        ),
+    )
+    def article_table_names(self) -> list[str] | None:
+        """kb_knowledge, the tables that it extends and the tables that
+        extend it. A row of an extending table is also a kb_knowledge row,
+        and ServiceNow checks the field ACLs of every table on the way.
+        None when the credential cannot read the hierarchy."""
+        fields = "sys_id,name,super_class"
+        rows: list[dict[str, Any]] = [
+            row
+            for page in self._pages(
+                SYS_DB_OBJECT_TABLE, f"name={KB_KNOWLEDGE_TABLE}", fields, 1
+            )
+            for row in page
+        ]
+        if not rows:
+            return None
+        names: list[str] = [KB_KNOWLEDGE_TABLE]
+        parent_id: str = str(rows[0].get("super_class") or "")
+        for _ in range(_MAX_TABLE_DEPTH):
+            if not parent_id:
+                break
+            parents: list[dict[str, Any]] = [
+                row
+                for page in self._pages(
+                    SYS_DB_OBJECT_TABLE, f"sys_id={parent_id}", fields, 1
+                )
+                for row in page
+            ]
+            if not parents:
+                return None
+            names.append(str(parents[0].get("name")))
+            parent_id = str(parents[0].get("super_class") or "")
+        else:
+            return None
+        level: list[str] = [str(rows[0].get("sys_id"))]
+        for _ in range(_MAX_TABLE_DEPTH):
+            if not level:
+                break
+            children: list[dict[str, Any]] = [
+                row
+                for page in self._pages(
+                    SYS_DB_OBJECT_TABLE,
+                    f"super_classIN{','.join(level)}^ORDERBYsys_id",
+                    fields,
+                    _LISTING_PAGE_SIZE,
+                )
+                for row in page
+            ]
+            names.extend(str(row.get("name")) for row in children)
+            level = [str(row.get("sys_id")) for row in children]
+        else:
+            return None
+        return names
+
+    @source_operation(
+        capabilities=(CredentialCapability.INDEXING,),
+        consumes=OperationConsumes.BOTH,
+        untested=(
+            "Only the template content check (validate_connector_settings on a "
+            "CONTENT pair) calls it; a capability check also runs for an "
+            "ordinary connector, whose credential needs no admin role."
+        ),
+    )
+    def list_article_field_read_acls(self, *, tables: list[str]) -> list[str]:
+        """The names of the active read ACLs that ServiceNow can check for a
+        field that indexing reads: ``<table>.<field>`` and ``<table>.*`` for
+        each of ``tables`` and for ``*``. An ACL that the instance shipped
+        with counts too: no record field tells a shipped ACL from an added
+        one on every instance. Only an admin reads the ACL table."""
+        acl_names: list[str] = [
+            f"{table}.{field}"
+            for table in [*tables, "*"]
+            for field in [*_ARTICLE_FIELDS.split(","), "*"]
+        ]
+        query = f"nameIN{','.join(acl_names)}^operation=read^active=true^ORDERBYsys_id"
+        names: list[str] = []
+        for page in self._pages(
+            SECURITY_ACL_TABLE, query, "sys_id,name", _LISTING_PAGE_SIZE
+        ):
+            names.extend(str(row.get("name")) for row in page)
+        return sorted(names)
 
     def _check_session(self) -> tuple[requests.Session, str]:
         """A session with no retries: the re-check answers UNKNOWN for a

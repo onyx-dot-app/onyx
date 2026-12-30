@@ -111,6 +111,13 @@ class MockFieldAcl(BaseModel):
     oob: bool = False
 
 
+class MockTable(BaseModel):
+    """A row of sys_db_object: a table and the table it extends."""
+
+    name: str
+    super_class: str | None = None
+
+
 class InstanceSettings(BaseModel):
     # False copies an instance whose kb_knowledge read ACL does not evaluate
     # user criteria: the Table API then returns every article.
@@ -121,6 +128,12 @@ class InstanceSettings(BaseModel):
     total_count_before_acl: bool = True
     # glide.oauth.inbound.client.credential.grant_type.enabled
     client_credentials_enabled: bool = True
+    # True: sys_db_object answers no row, as for a credential that cannot
+    # read the table hierarchy.
+    hide_table_hierarchy: bool = False
+    # True: every user reads sys_security_acl, as with an instance that
+    # grants the table to a non-admin role.
+    acl_table_open_to_all: bool = False
 
 
 class OAuthClient(BaseModel):
@@ -143,6 +156,9 @@ class Seed(BaseModel):
     articles: list[MockArticle] = Field(default_factory=list)
     blocks: list[MockBlock] = Field(default_factory=list)
     field_acls: list[MockFieldAcl] = Field(default_factory=list)
+    # Tables in addition to the supported ones, for example a table that
+    # extends kb_knowledge.
+    tables: list[MockTable] = Field(default_factory=list)
     oauth_clients: list[OAuthClient] = Field(default_factory=list)
     settings: InstanceSettings = Field(default_factory=InstanceSettings)
 

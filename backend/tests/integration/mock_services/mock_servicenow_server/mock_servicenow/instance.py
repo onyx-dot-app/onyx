@@ -3,6 +3,7 @@
 All state lives in one process. Run one worker.
 """
 
+import hashlib
 import random
 import threading
 from collections import Counter, defaultdict
@@ -19,6 +20,7 @@ from .models import (
     MockCategory,
     MockFieldAcl,
     MockKnowledgeBase,
+    MockTable,
     MockUser,
     MockUserCriteria,
     PagingSettings,
@@ -39,6 +41,11 @@ KB_CAN_READ = "kb_uc_can_read_mtom"
 KB_CANNOT_READ = "kb_uc_cannot_read_mtom"
 SECURITY_ACL = "sys_security_acl"
 SYS_USER = "sys_user"
+SYS_DB_OBJECT = "sys_db_object"
+SYS_USER_ROLE = "sys_user_role"
+SYS_USER_HAS_ROLE = "sys_user_has_role"
+# A query value that the instance replaces with the caller's sys_id.
+CURRENT_USER_ID = "javascript:gs.getUserID()"
 
 # Tables that only an admin can read.
 _ADMIN_TABLES = frozenset({USER_CRITERIA, KB_CAN_READ, KB_CANNOT_READ, SECURITY_ACL})
@@ -72,8 +79,19 @@ SUPPORTED_TABLES = frozenset(
         KB_CANNOT_READ,
         SECURITY_ACL,
         SYS_USER,
+        SYS_DB_OBJECT,
+        SYS_USER_ROLE,
+        SYS_USER_HAS_ROLE,
     }
 )
+
+
+def table_sys_id(name: str) -> str:
+    return hashlib.md5(name.encode()).hexdigest()
+
+
+def role_sys_id(name: str) -> str:
+    return hashlib.md5(f"role:{name}".encode()).hexdigest()
 
 
 def format_datetime(value: datetime) -> str:
@@ -175,6 +193,9 @@ class MockInstance:
             self.articles: dict[str, MockArticle] = {}
             self.blocks: dict[str, MockBlock] = {}
             self.field_acls: dict[str, MockFieldAcl] = {}
+            self.tables: dict[str, MockTable] = {
+                name: MockTable(name=name) for name in SUPPORTED_TABLES
+            }
             self.settings = InstanceSettings()
             self.paging = PagingSettings()
             self.faults: list[FaultRule] = []
@@ -189,6 +210,7 @@ class MockInstance:
             self.articles.update({a.sys_id: a for a in seed.articles})
             self.blocks.update({b.sys_id: b for b in seed.blocks})
             self.field_acls.update({a.sys_id: a for a in seed.field_acls})
+            self.tables.update({t.name: t for t in seed.tables})
             self.settings = seed.settings
 
     def generate(self, request: GenerateRequest) -> Seed:
@@ -337,7 +359,14 @@ class MockInstance:
         if table == KB_BLOCK:
             block = self.blocks[sys_id]
             return self._passes_criteria(user, block.can_read, block.cannot_read)
+        if table == SYS_USER_HAS_ROLE:
+            return sys_id.startswith(user.sys_id[:16])
         return True
+
+    def _admin_only(self, table: str) -> bool:
+        if table == SECURITY_ACL and self.settings.acl_table_open_to_all:
+            return False
+        return table in _ADMIN_TABLES
 
     def _hidden_fields(self, user: MockUser, table: str) -> set[str]:
         """Fields whose read ACL the user fails. `*` hides every field."""
@@ -347,7 +376,7 @@ class MockInstance:
         for acl in self.field_acls.values():
             if (
                 acl.active
-                and acl.table == table
+                and acl.table in (table, "*")
                 and not set(acl.roles) & set(user.roles)
             ):
                 hidden.add(acl.field)
@@ -448,6 +477,33 @@ class MockInstance:
                 }
                 for acl in self.field_acls.values()
             ]
+        if table == SYS_DB_OBJECT:
+            if self.settings.hide_table_hierarchy:
+                return []
+            return [
+                {
+                    "sys_id": table_sys_id(t.name),
+                    "name": t.name,
+                    "super_class": table_sys_id(t.super_class) if t.super_class else "",
+                }
+                for t in self.tables.values()
+            ]
+        if table == SYS_USER_ROLE:
+            names = {role for u in self.users.values() for role in u.roles}
+            return [{"sys_id": role_sys_id(n), "name": n} for n in sorted(names)]
+        if table == SYS_USER_HAS_ROLE:
+            # "role.name" stands in for the dot-walk that the instance does.
+            return [
+                {
+                    "sys_id": f"{u.sys_id[:16]}{role_sys_id(role)[:16]}",
+                    "user": u.sys_id,
+                    "role": role_sys_id(role),
+                    "role.name": role,
+                    "state": "active",
+                }
+                for u in self.users.values()
+                for role in u.roles
+            ]
         if table == SYS_USER:
             return [
                 {
@@ -472,8 +528,11 @@ class MockInstance:
         """Rows that match the query, cut to the page, then filtered by the
         user's access, as an instance filters each page after the query."""
         with self.lock:
-            if table in _ADMIN_TABLES and not user.is_admin:
+            if self._admin_only(table) and not user.is_admin:
                 raise TableNotReadable(table)
+            for condition in query.conditions:
+                if condition.value == CURRENT_USER_ID:
+                    condition.value = user.sys_id
             matched = filter_and_sort(self._raw_rows(table), query)
             ids = sys_ids_in_query(query)
             if ids is not None:
@@ -515,7 +574,7 @@ class MockInstance:
 
     def read_row(self, user: MockUser, table: str, sys_id: str) -> Row | None:
         with self.lock:
-            if table in _ADMIN_TABLES and not user.is_admin:
+            if self._admin_only(table) and not user.is_admin:
                 raise TableNotReadable(table)
             rows = [row for row in self._raw_rows(table) if row["sys_id"] == sys_id]
             if not rows or not self._can_read_row(user, table, sys_id):
