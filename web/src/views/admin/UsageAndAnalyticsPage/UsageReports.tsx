@@ -674,9 +674,12 @@ export default function UsageReports() {
             >
               {shownJobs.map((job) =>
                 job.status === "FAILURE" ? (
-                  <MessageCard
+                  <AttachmentItemButton
                     key={job.report_id}
-                    variant="error"
+                    variant="danger"
+                    prominence="secondary"
+                    border="solid"
+                    borderColor="error"
                     icon={SvgX}
                     title={t("reports.failedRow.title")}
                     description={t("reports.failedRow.description", {
