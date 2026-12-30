@@ -127,6 +127,7 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
   const disabled = useInputDisabled(disabledProp, true);
   const strings = useOpalStrings();
   const anchorRef = useRef<HTMLSpanElement>(null);
+  const interactedOutside = useRef(false);
   const [isOpen, setIsOpen] = useState(false);
   const [draftRange, setDraftRange] = useState<DraftDateRange>(value);
   const [pendingStart, setPendingStart] = useState<Date>();
@@ -176,11 +177,14 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
             format(value.to, "MMM d, y")
           )
         : strings.dateRangeChooseCustom,
+      "aria-haspopup": "dialog",
+      "aria-expanded": isOpen,
       "data-testid": "admin-date-range-selector-button",
     },
   ];
 
   function setOpen(open: boolean) {
+    if (open) interactedOutside.current = false;
     setIsOpen(open);
     setPendingStart(undefined);
     setHoveredEnd(undefined);
@@ -215,9 +219,21 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
 
         <Popover.Content
           align="end"
+          // With no popover trigger, focus goes back to the custom option
+          // by hand. A click outside keeps the focus that it gave.
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            if (interactedOutside.current) return;
+            anchorRef.current
+              ?.querySelector<HTMLElement>(
+                `[data-choice-value="${CUSTOM}"] .interactive`
+              )
+              ?.focus();
+          }}
           // A click on the strip is the strip's to handle: the custom option
           // closes the calendar, and a preset selects its range.
           onInteractOutside={(event) => {
+            interactedOutside.current = true;
             if (
               event.target instanceof Node &&
               anchorRef.current?.contains(event.target)

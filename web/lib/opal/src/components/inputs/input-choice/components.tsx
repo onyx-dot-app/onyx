@@ -20,6 +20,9 @@ export interface InputChoiceOption<T extends string> {
   disabled?: boolean;
   /** The accessible name, when the label alone does not say enough. */
   ariaLabel?: string;
+  /** For an option that opens a dialog: the dialog it has, and its state. */
+  "aria-haspopup"?: "dialog";
+  "aria-expanded"?: boolean;
   "data-testid"?: string;
 }
 
@@ -126,7 +129,8 @@ export function InputChoice<T extends string>(props: InputChoiceProps<T>) {
         `[data-choice-value="${CSS.escape(target.value)}"] .interactive`
       )
       ?.focus();
-    if (target.value !== from) props.onValueChange(target.value);
+    // Tab can reach an option that is not selected, when the value is null.
+    if (target.value !== value) props.onValueChange(target.value);
   }
 
   return (
@@ -175,6 +179,8 @@ export function InputChoice<T extends string>(props: InputChoiceProps<T>) {
           onClick: () => props.onValueChange(option.value),
           onKeyDown: (event: React.KeyboardEvent<HTMLElement>) =>
             onKeyDown(event, option.value),
+          "aria-haspopup": option["aria-haspopup"],
+          "aria-expanded": option["aria-expanded"],
           "data-testid": option["data-testid"],
         } as const;
         return (
