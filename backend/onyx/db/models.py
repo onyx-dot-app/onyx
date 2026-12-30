@@ -6213,8 +6213,9 @@ class HostedPage(Base):
     data_revision: Mapped[int] = mapped_column(
         BigInteger,
         nullable=False,
+        # Written as Postgres stores it, so the model matches the table.
         server_default=text(
-            "(extract(epoch from clock_timestamp()) * 1000000)::bigint"
+            "((EXTRACT(epoch FROM clock_timestamp()) * (1000000)::numeric))::bigint"
         ),
     )
 
