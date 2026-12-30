@@ -1,3 +1,6 @@
+from collections.abc import Iterator
+
+
 class SourceApiError(Exception):
     """An error response from a source's API, with what support needs to read
     it: the status, the request and the response body. A source gateway's API
@@ -163,3 +166,16 @@ class InsufficientPermissionsError(ConnectorValidationError):
         description: str | None = None,
     ):
         super().__init__(message, summary=summary, description=description)
+
+
+def exception_chain(error: BaseException) -> Iterator[BaseException]:
+    """``error`` and the exceptions behind it. The chain follows the cause,
+    else the context the traceback would show, and stops at a cycle."""
+    seen: set[int] = set()
+    current: BaseException | None = error
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        yield current
+        current = current.__cause__ or (
+            None if current.__suppress_context__ else current.__context__
+        )

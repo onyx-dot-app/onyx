@@ -1,8 +1,10 @@
 """A source that accepts the connection and then sends nothing must not hold the
-thread of a connector run forever."""
+thread of a connector run forever. The error must also come out of the connector:
+a skipped object or file is lost, because the next run starts after it."""
 
 import importlib
 import socket
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -18,13 +20,19 @@ from onyx.connectors.confluence.source_operations import (
     ConfluenceSourceOperations,
     _OnyxConfluence,
 )
+from onyx.connectors.confluence.utils import convert_attachment_to_content
 from onyx.connectors.credentials_provider import OnyxStaticCredentialsProvider
 from onyx.connectors.gitlab.connector import GitlabConnector
 from onyx.connectors.guru.connector import GuruConnector
 from onyx.connectors.imap.connector import ImapConnector
 from onyx.connectors.jira.source_operations import JiraSourceOperations
 from onyx.connectors.loopio.connector import LoopioConnector
+from onyx.connectors.outbound_http import is_silent_source_error
 from onyx.connectors.salesforce.onyx_salesforce import OnyxSalesforce
+from onyx.connectors.salesforce.salesforce_calls import (
+    _bulk_retrieve_from_salesforce,
+    _object_type_has_api_data,
+)
 from onyx.server.security.models import SSRFProtectionLevel
 
 _TIMEOUT_CONSTANT = "SILENT_SOURCE_TIMEOUT_SECONDS"
@@ -104,6 +112,27 @@ def _salesforce_describe() -> None:
     _salesforce_session().describe_type("Account")
 
 
+def _salesforce_type_check() -> None:
+    _object_type_has_api_data(_salesforce_session(), "Account", "")
+
+
+def _salesforce_bulk_download() -> None:
+    _bulk_retrieve_from_salesforce(
+        "Account",
+        "SELECT Id FROM Account",
+        tempfile.gettempdir(),
+        _salesforce_session(),
+    )
+
+
+def _airtable_all_tables() -> None:
+    connector = AirtableConnector()
+    connector.load_credentials({"airtable_access_token": "t"})
+    client = connector.airtable_client
+    with patch.object(client, "bases", return_value=[client.base("app1")]):
+        next(iter(connector.load_from_state()))
+
+
 def _confluence_attachment() -> None:
     client = MagicMock(spec=_OnyxConfluence)
     client._is_cloud = False
@@ -112,12 +141,20 @@ def _confluence_attachment() -> None:
         Confluence("https://wiki.example.com", session=requests.Session())
     )
     with patch.object(ConfluenceSourceOperations, "_client", return_value=client):
-        ConfluenceSourceOperations(
+        gateway = ConfluenceSourceOperations(
             credentials_provider=_credentials({}),
             connector_specific_config={"wiki_base": "https://wiki.example.com"},
-        ).download_attachment(
-            attachment={"title": "a.pdf", "_links": {"download": "/a.pdf"}},
-            parent_content_id=None,
+        )
+        convert_attachment_to_content(
+            gateway,
+            {
+                "title": "a.pdf",
+                "metadata": {"mediaType": "application/pdf"},
+                "extensions": {"fileSize": 1},
+                "_links": {"download": "/a.pdf"},
+            },
+            "1",
+            allow_images=False,
         )
 
 
@@ -159,11 +196,14 @@ def silent_source(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         pytest.param("jira.source_operations", _jira, id="jira"),
         pytest.param("gitlab.connector", _gitlab, id="gitlab"),
         pytest.param("outbound_http", _airtable, id="airtable"),
+        pytest.param("outbound_http", _airtable_all_tables, id="airtable_all_tables"),
         pytest.param("guru.connector", _guru, id="guru"),
         pytest.param("loopio.connector", _loopio, id="loopio"),
         pytest.param("outbound_http", _salesforce_sign_in, id="salesforce_sign_in"),
         pytest.param("outbound_http", _salesforce_query, id="salesforce_query"),
         pytest.param("outbound_http", _salesforce_describe, id="salesforce_describe"),
+        pytest.param("outbound_http", _salesforce_type_check, id="salesforce_type"),
+        pytest.param("outbound_http", _salesforce_bulk_download, id="salesforce_bulk"),
         pytest.param(
             "confluence.source_operations",
             _confluence_attachment,
@@ -171,7 +211,7 @@ def silent_source(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         ),
     ],
 )
-def test_a_request_to_a_silent_source_ends(
+def test_a_silent_source_ends_the_request_with_an_error(
     module: str, call: Callable[[], None], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
@@ -192,4 +232,5 @@ def test_a_request_to_a_silent_source_ends(
     thread.join(timeout=_STILL_WAITING_AFTER_SECONDS)
 
     assert not thread.is_alive(), "still waits for the source"
-    assert "timed out" in str(errors[0])
+    assert errors, "the connector skipped the data"
+    assert is_silent_source_error(errors[0])

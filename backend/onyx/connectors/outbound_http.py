@@ -5,9 +5,11 @@ from collections.abc import Mapping
 from typing import Any
 
 import requests
+import urllib3
 from requests.adapters import HTTPAdapter
 from typing_extensions import override
 
+from onyx.connectors.exceptions import exception_chain
 from onyx.server.security.models import connector_ssrf_enforced
 from onyx.server.security.store import get_security_settings
 from onyx.utils.url import (
@@ -45,6 +47,18 @@ class SilentSourceTimeoutAdapter(HTTPAdapter):
             cert=cert,
             proxies=proxies,
         )
+
+
+def is_silent_source_error(error: BaseException) -> bool:
+    """Whether a request ended because the source did not answer in time. The next
+    requests would wait as long, and skipping what this one asked for loses it: the
+    next run starts after it. So the run has to fail or record the failure."""
+    return any(
+        isinstance(
+            current, (TimeoutError, requests.Timeout, urllib3.exceptions.TimeoutError)
+        )
+        for current in exception_chain(error)
+    )
 
 
 def connector_outbound_params() -> OutboundSSRFParams:

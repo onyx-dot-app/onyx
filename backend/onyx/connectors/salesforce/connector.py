@@ -52,6 +52,7 @@ from onyx.connectors.models import (
     SlimDocument,
     TextSection,
 )
+from onyx.connectors.outbound_http import is_silent_source_error
 from onyx.connectors.salesforce.auth import (
     build_salesforce_client,
     exchange_salesforce_authorization_code,
@@ -161,14 +162,18 @@ def _record_id_from_document_id(document_id: str) -> str | None:
 
 def _fails_the_whole_run(e: Exception) -> bool:
     """Errors that the normal crawl cannot recover from either."""
-    return isinstance(
-        e,
-        (
-            ConnectorMissingCredentialError,
-            SalesforceAuthenticationFailed,
-            SalesforceExpiredSession,
-        ),
-    ) or is_salesforce_rate_limit_error(e)
+    return (
+        isinstance(
+            e,
+            (
+                ConnectorMissingCredentialError,
+                SalesforceAuthenticationFailed,
+                SalesforceExpiredSession,
+            ),
+        )
+        or is_salesforce_rate_limit_error(e)
+        or is_silent_source_error(e)
+    )
 
 
 class SalesforceCheckpoint(ConnectorCheckpoint):

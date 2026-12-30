@@ -33,7 +33,10 @@ from onyx.connectors.models import (
     SlimDocument,
     TextSection,
 )
-from onyx.connectors.outbound_http import SilentSourceTimeoutAdapter
+from onyx.connectors.outbound_http import (
+    SilentSourceTimeoutAdapter,
+    is_silent_source_error,
+)
 from onyx.file_processing.extract_file_text import extract_file_text, get_file_ext
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.logger import setup_logger
@@ -657,8 +660,8 @@ class AirtableConnector(LoadConnector, SlimConnector):
             try:
                 base = self.airtable_client.base(base_id)
                 tables = base.tables()
-            except Exception:
-                if fail_on_error:
+            except Exception as e:
+                if fail_on_error or is_silent_source_error(e):
                     raise
                 logger.exception(
                     "Failed to list tables for base '%s' (%s), skipping.",
@@ -676,8 +679,8 @@ class AirtableConnector(LoadConnector, SlimConnector):
                         table_name_or_id=table.id,
                         base_name=base_name,
                     )
-                except Exception:
-                    if fail_on_error:
+                except Exception as e:
+                    if fail_on_error or is_silent_source_error(e):
                         raise
                     logger.exception(
                         "Failed to index table '%s' (%s) in base '%s' (%s), skipping.",
