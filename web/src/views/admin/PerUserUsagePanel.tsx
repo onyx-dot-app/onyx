@@ -120,7 +120,7 @@ export default function PerUserUsagePanel({
           />
           {users.length === 0 ? (
             <Card border="solid" rounding={4} padding={3}>
-              <Text font="main-ui-body" color="text-03">
+              <Text as="p" font="main-ui-body" color="text-03">
                 {t("users.empty.description")}
               </Text>
             </Card>

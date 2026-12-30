@@ -32,16 +32,19 @@ export default function UsageStats({ stats }: UsageStatsProps) {
             width="fit"
             height="fit"
           >
-            <Text font="secondary-body" color="text-03">
+            <Text as="p" font="secondary-body" color="text-03">
               {stat.label}
             </Text>
             <Section alignItems="start" gap={0.5} width="fit" height="fit">
               {/* Text has no setting for digits of one width. */}
-              <span className="tabular-nums">
-                <Text font="heading-section">{stat.value}</Text>
-              </span>
+              <div className="tabular-nums">
+                <Text as="p" font="heading-section">
+                  {stat.value}
+                </Text>
+              </div>
               {stat.detail !== undefined && (
                 <Text
+                  as="p"
                   font="figure-small-label"
                   color="text-02"
                   maxLines={1}
