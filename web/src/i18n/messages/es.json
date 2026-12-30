@@ -785,32 +785,13 @@
         },
         "title": "Valoraciones"
       },
-      "page": {
-        "description": "Descubre cómo usa {appName} tu espacio de trabajo en consultas, valoraciones y agentes."
-      },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "Elige el final del periodo"
-          },
-          "pickStart": {
-            "label": "Elige el inicio del periodo"
-          }
-        },
-        "description": "Exporta el uso por usuario como un ZIP de archivos CSV. Los informes se generan en segundo plano y quedan disponibles aquí.",
         "empty": {
           "description": "Todavía no hay informes. Elige un periodo y genera el primero."
         },
         "generateButton": {
           "label": "Generar informe",
-          "pendingLabel": "Generando…"
-        },
-        "listError": {
-          "title": "No se pudieron cargar los informes de uso."
-        },
-        "pendingRow": {
-          "slowDescription": "Sigue en curso. Puedes salir de esta página; el informe aparecerá aquí.",
-          "title": "Preparando el informe…"
+          "pendingTooltip": "Se está generando un informe. Espera a que esté listo."
         },
         "period": {
           "allTime": {
@@ -840,17 +821,47 @@
           },
           "systemRequestor": {
             "label": "sistema"
-          }
+          },
+          "deleteButton": {
+            "tooltip": "Eliminar informe",
+            "ariaLabel": "Eliminar el informe de {label}"
+          },
+          "arrivedStatus": "Su informe está listo."
         },
-        "title": "Informes de uso",
         "toasts": {
-          "ready": "Informe de uso listo.",
           "startFailed": "No se pudo iniciar la generación del informe: {message}",
-          "unknownError": "error desconocido"
+          "unknownError": "error desconocido",
+          "renameFailed": "No se pudo cambiar el nombre del informe.",
+          "deleteFailed": "No se pudo eliminar el informe.",
+          "cancelFailed": "No se pudo cancelar el informe."
         },
         "failedRow": {
           "title": "No se pudo generar el informe",
           "description": "Solicitado el {time}. Genere un nuevo informe para volver a intentarlo."
+        },
+        "search": {
+          "item": "informes"
+        },
+        "delete": {
+          "confirm": {
+            "title": "Eliminar informe",
+            "description": "Se eliminarán {name} y su archivo ZIP. No se puede deshacer.",
+            "submit": "Eliminar",
+            "submitting": "Eliminando…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "Elige el final del periodo"
+          },
+          "pickStart": {
+            "label": "Elige el inicio del periodo"
+          }
+        },
+        "pendingRow": {
+          "cancelButton": {
+            "tooltip": "Cancelar la generación del informe"
+          }
         }
       },
       "slackChannelChart": {
@@ -8798,7 +8809,7 @@
         }
       },
       "page": {
-        "description": "Supervisa el gasto del espacio de trabajo y revisa el uso por usuario."
+        "description": "Supervisa el gasto, la actividad y los informes de uso del espacio de trabajo."
       },
       "spendByUser": {
         "columns": {
@@ -8843,6 +8854,17 @@
       "playgroundNote": {
         "title": "Onyx paga los modelos del playground",
         "description": "El gasto muestra lo que costaría el uso de su equipo con estos modelos. En su propio Onyx fija presupuestos por persona y grupo."
+      },
+      "tabs": {
+        "usage": {
+          "title": "Uso"
+        },
+        "analytics": {
+          "title": "Analíticas"
+        },
+        "reports": {
+          "title": "Informes"
+        }
       }
     },
     "users": {
@@ -14847,6 +14869,11 @@
       "slogan": "Plataforma de IA de código abierto"
     },
     "states": {
+      "loadFailed": {
+        "description": "Actualiza la página para volver a intentarlo.",
+        "itemTitle": "No se pudo cargar: {item}",
+        "title": "No se pudo cargar esta lista"
+      },
       "noItems": {
         "itemTitle": "No hay {item}",
         "title": "No hay elementos"
@@ -16233,9 +16260,6 @@
         "agents": {
           "label": "Agentes"
         },
-        "analytics": {
-          "label": "Analíticas"
-        },
         "appearanceAndTheming": {
           "label": "Apariencia y tema"
         },
@@ -16294,7 +16318,7 @@
           "label": "Mejorar el plan"
         },
         "usage": {
-          "label": "Uso"
+          "label": "Uso y analíticas"
         },
         "users": {
           "label": "Usuarios"
@@ -16338,7 +16362,7 @@
           "label": "Permisos"
         },
         "usage": {
-          "label": "Uso"
+          "label": "Supervisión"
         },
         "agentsAndPlugins": {
           "label": "Agentes y complementos"

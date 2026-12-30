@@ -5817,6 +5817,9 @@ class TaskQueueState(Base):
     register_time: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # What the requestor asked for, so a page can describe a job that still
+    # runs. The owner of the job type gives it a shape.
+    details: Mapped[dict[str, Any] | None] = mapped_column(PGJSONB, nullable=True)
 
 
 class KVStore(Base):
@@ -7900,6 +7903,8 @@ class UsageReport(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     report_name: Mapped[str] = mapped_column(ForeignKey("file_record.file_id"))
+    # The name that an admin gave the report. None shows the period.
+    display_name: Mapped[str | None] = mapped_column(String, nullable=True)
 
     # if None, report was auto-generated
     requestor_user_id: Mapped[UUID | None] = mapped_column(

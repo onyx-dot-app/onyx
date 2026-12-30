@@ -785,32 +785,13 @@
         },
         "title": "Commentaires"
       },
-      "page": {
-        "description": "Comprenez comment votre espace de travail utilise {appName} : requêtes, commentaires et agents."
-      },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "Choisissez la fin de la période"
-          },
-          "pickStart": {
-            "label": "Choisissez le début de la période"
-          }
-        },
-        "description": "Exportez l'utilisation par utilisateur sous forme de ZIP de fichiers CSV. Les rapports se construisent en arrière-plan et restent disponibles ici.",
         "empty": {
           "description": "Aucun rapport pour l'instant. Choisissez une période et générez votre premier rapport."
         },
         "generateButton": {
           "label": "Générer un rapport",
-          "pendingLabel": "Génération…"
-        },
-        "listError": {
-          "title": "Échec du chargement des rapports d'utilisation."
-        },
-        "pendingRow": {
-          "slowDescription": "Toujours en cours. Vous pouvez quitter cette page ; le rapport apparaîtra ici.",
-          "title": "Préparation du rapport…"
+          "pendingTooltip": "Un rapport est en cours de génération. Attendez qu'il soit prêt."
         },
         "period": {
           "allTime": {
@@ -840,17 +821,47 @@
           },
           "systemRequestor": {
             "label": "système"
-          }
+          },
+          "deleteButton": {
+            "tooltip": "Supprimer le rapport",
+            "ariaLabel": "Supprimer le rapport pour {label}"
+          },
+          "arrivedStatus": "Votre rapport est prêt."
         },
-        "title": "Rapports d'utilisation",
         "toasts": {
-          "ready": "Rapport d'utilisation prêt.",
           "startFailed": "Échec du lancement de la génération du rapport : {message}",
-          "unknownError": "erreur inconnue"
+          "unknownError": "erreur inconnue",
+          "renameFailed": "Impossible de renommer le rapport.",
+          "deleteFailed": "Impossible de supprimer le rapport.",
+          "cancelFailed": "Impossible d'annuler le rapport."
         },
         "failedRow": {
           "title": "La génération du rapport a échoué",
           "description": "Demandé le {time}. Générez un nouveau rapport pour réessayer."
+        },
+        "search": {
+          "item": "rapports"
+        },
+        "delete": {
+          "confirm": {
+            "title": "Supprimer le rapport",
+            "description": "{name} et son fichier ZIP seront supprimés. Cette action est irréversible.",
+            "submit": "Supprimer",
+            "submitting": "Suppression…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "Choisissez la fin de la période"
+          },
+          "pickStart": {
+            "label": "Choisissez le début de la période"
+          }
+        },
+        "pendingRow": {
+          "cancelButton": {
+            "tooltip": "Annuler la génération du rapport"
+          }
         }
       },
       "slackChannelChart": {
@@ -8798,7 +8809,7 @@
         }
       },
       "page": {
-        "description": "Suivez les dépenses de l'espace de travail et consultez l'utilisation par utilisateur."
+        "description": "Suivez les dépenses, l'activité et les rapports d'utilisation de l'espace de travail."
       },
       "spendByUser": {
         "columns": {
@@ -8843,6 +8854,17 @@
       "playgroundNote": {
         "title": "Onyx paie les modèles du playground",
         "description": "Les dépenses montrent ce que coûterait l'usage de votre équipe avec ces modèles. Dans votre propre Onyx, vous fixez des budgets par personne et par groupe."
+      },
+      "tabs": {
+        "usage": {
+          "title": "Utilisation"
+        },
+        "analytics": {
+          "title": "Statistiques"
+        },
+        "reports": {
+          "title": "Rapports"
+        }
       }
     },
     "users": {
@@ -14847,6 +14869,11 @@
       "slogan": "Plateforme d'IA open source"
     },
     "states": {
+      "loadFailed": {
+        "description": "Actualisez la page pour réessayer.",
+        "itemTitle": "Impossible de charger : {item}",
+        "title": "Impossible de charger cette liste"
+      },
       "noItems": {
         "itemTitle": "Aucun élément : {item}",
         "title": "Aucun élément"
@@ -16233,9 +16260,6 @@
         "agents": {
           "label": "Agents"
         },
-        "analytics": {
-          "label": "Statistiques"
-        },
         "appearanceAndTheming": {
           "label": "Apparence et thèmes"
         },
@@ -16294,7 +16318,7 @@
           "label": "Mettre à niveau le forfait"
         },
         "usage": {
-          "label": "Utilisation"
+          "label": "Utilisation et statistiques"
         },
         "users": {
           "label": "Utilisateurs"
@@ -16338,7 +16362,7 @@
           "label": "Autorisations"
         },
         "usage": {
-          "label": "Utilisation"
+          "label": "Surveillance"
         },
         "agentsAndPlugins": {
           "label": "Agents et extensions"

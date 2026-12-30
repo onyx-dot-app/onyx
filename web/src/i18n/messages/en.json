@@ -785,32 +785,13 @@
         },
         "title": "Feedback"
       },
-      "page": {
-        "description": "Understand how your workspace uses {appName} across queries, feedback, and agents."
-      },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "Pick the end of the period"
-          },
-          "pickStart": {
-            "label": "Pick the start of the period"
-          }
-        },
-        "description": "Export per-user usage as a ZIP of CSV files. Reports build in the background and stay available here.",
         "empty": {
           "description": "No reports yet. Pick a period and generate your first one."
         },
         "generateButton": {
-          "label": "Generate report",
-          "pendingLabel": "Generating…"
-        },
-        "listError": {
-          "title": "Failed to load usage reports."
-        },
-        "pendingRow": {
-          "slowDescription": "Still working. You can leave this page; the report will appear here.",
-          "title": "Preparing report…"
+          "label": "Generate Report",
+          "pendingTooltip": "A report is being generated. Wait until it is ready."
         },
         "period": {
           "allTime": {
@@ -840,17 +821,47 @@
           },
           "systemRequestor": {
             "label": "system"
-          }
+          },
+          "deleteButton": {
+            "tooltip": "Delete Report",
+            "ariaLabel": "Delete report for {label}"
+          },
+          "arrivedStatus": "Your report is ready."
         },
-        "title": "Usage reports",
         "toasts": {
-          "ready": "Usage report ready.",
           "startFailed": "Failed to start report generation: {message}",
-          "unknownError": "unknown error"
+          "unknownError": "unknown error",
+          "renameFailed": "Failed to rename the report.",
+          "deleteFailed": "Failed to delete the report.",
+          "cancelFailed": "Failed to cancel the report."
         },
         "failedRow": {
           "title": "Report generation failed",
           "description": "Requested {time}. Generate a new report to try again."
+        },
+        "search": {
+          "item": "reports"
+        },
+        "delete": {
+          "confirm": {
+            "title": "Delete Report",
+            "description": "{name} and its ZIP file will be deleted. You cannot undo this.",
+            "submit": "Delete",
+            "submitting": "Deleting…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "Pick the end of the period"
+          },
+          "pickStart": {
+            "label": "Pick the start of the period"
+          }
+        },
+        "pendingRow": {
+          "cancelButton": {
+            "tooltip": "Cancel Report Generation"
+          }
         }
       },
       "slackChannelChart": {
@@ -8798,7 +8809,7 @@
         }
       },
       "page": {
-        "description": "Monitor workspace spend and review usage by user."
+        "description": "Monitor workspace spend, activity, and usage reports."
       },
       "spendByUser": {
         "columns": {
@@ -8843,6 +8854,17 @@
       "playgroundNote": {
         "title": "Onyx pays for the playground's models",
         "description": "Spend shows what your team's usage would cost on these models. On your own Onyx you set budgets per person and group."
+      },
+      "tabs": {
+        "usage": {
+          "title": "Usage"
+        },
+        "analytics": {
+          "title": "Analytics"
+        },
+        "reports": {
+          "title": "Reports"
+        }
       }
     },
     "users": {
@@ -14847,6 +14869,11 @@
       "slogan": "Open Source AI Platform"
     },
     "states": {
+      "loadFailed": {
+        "description": "Refresh the page to try again.",
+        "itemTitle": "Could not load {item}",
+        "title": "Could not load this list"
+      },
       "noItems": {
         "itemTitle": "No {item}",
         "title": "No items"
@@ -16233,9 +16260,6 @@
         "agents": {
           "label": "Agents"
         },
-        "analytics": {
-          "label": "Analytics"
-        },
         "appearanceAndTheming": {
           "label": "Appearance & Theming"
         },
@@ -16294,7 +16318,7 @@
           "label": "Upgrade Plan"
         },
         "usage": {
-          "label": "Usage"
+          "label": "Usage & Analytics"
         },
         "users": {
           "label": "Users"
@@ -16338,7 +16362,7 @@
           "label": "Permissions"
         },
         "usage": {
-          "label": "Usage"
+          "label": "Monitoring"
         },
         "agentsAndPlugins": {
           "label": "Agents & Plugins"

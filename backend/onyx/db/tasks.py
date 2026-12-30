@@ -1,5 +1,6 @@
 from collections.abc import Collection
 from datetime import datetime, timedelta
+from typing import Any
 
 from sqlalchemy import and_, desc, func, or_, select, update
 from sqlalchemy.orm import Session
@@ -172,12 +173,14 @@ def register_task(
     task_id: str = "",
     status: TaskStatus = TaskStatus.PENDING,
     start_time: datetime | None = None,
+    details: dict[str, Any] | None = None,
 ) -> TaskQueueState:
     new_task = TaskQueueState(
         task_id=task_id,
         task_name=task_name,
         status=status,
         start_time=start_time,
+        details=details,
     )
 
     db_session.add(new_task)
@@ -201,6 +204,21 @@ def delete_task_with_id(
 ) -> None:
     db_session.execute(delete(TaskQueueState).where(TaskQueueState.task_id == task_id))
     db_session.commit()
+
+
+def delete_open_task(db_session: Session, task_name: str) -> bool:
+    """Deletes a job that waits or runs. A worker that publishes holds a lock
+    on its job row, so the delete waits and then finds the row gone."""
+    deleted = db_session.scalar(
+        delete(TaskQueueState)
+        .where(
+            TaskQueueState.task_name == task_name,
+            TaskQueueState.status.in_([TaskStatus.PENDING, TaskStatus.STARTED]),
+        )
+        .returning(TaskQueueState.id)
+    )
+    db_session.commit()
+    return deleted is not None
 
 
 def get_all_tasks_with_prefix(

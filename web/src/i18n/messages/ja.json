@@ -785,32 +785,13 @@
         },
         "title": "フィードバック"
       },
-      "page": {
-        "description": "クエリ、フィードバック、エージェントの観点から、ワークスペースでの {appName} の利用状況を把握します。"
-      },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "期間の終了日を選択"
-          },
-          "pickStart": {
-            "label": "期間の開始日を選択"
-          }
-        },
-        "description": "ユーザーごとの利用状況を CSV ファイルの ZIP としてエクスポートします。レポートはバックグラウンドで作成され、ここに残ります。",
         "empty": {
           "description": "レポートはまだありません。期間を選択して、最初のレポートを作成してください。"
         },
         "generateButton": {
           "label": "レポートを作成",
-          "pendingLabel": "作成中…"
-        },
-        "listError": {
-          "title": "利用状況レポートの読み込みに失敗しました。"
-        },
-        "pendingRow": {
-          "slowDescription": "処理中です。このページを離れても、レポートはここに表示されます。",
-          "title": "レポートを準備中…"
+          "pendingTooltip": "レポートを生成中です。準備ができるまでお待ちください。"
         },
         "period": {
           "allTime": {
@@ -840,17 +821,47 @@
           },
           "systemRequestor": {
             "label": "システム"
-          }
+          },
+          "deleteButton": {
+            "tooltip": "レポートを削除",
+            "ariaLabel": "{label} のレポートを削除"
+          },
+          "arrivedStatus": "レポートの準備ができました。"
         },
-        "title": "利用状況レポート",
         "toasts": {
-          "ready": "利用状況レポートが完成しました。",
           "startFailed": "レポート作成の開始に失敗しました: {message}",
-          "unknownError": "不明なエラー"
+          "unknownError": "不明なエラー",
+          "renameFailed": "レポートの名前を変更できませんでした。",
+          "deleteFailed": "レポートを削除できませんでした。",
+          "cancelFailed": "レポートをキャンセルできませんでした。"
         },
         "failedRow": {
           "title": "レポートの生成に失敗しました",
           "description": "リクエスト日時: {time}。再試行するには、新しいレポートを生成してください。"
+        },
+        "search": {
+          "item": "レポート"
+        },
+        "delete": {
+          "confirm": {
+            "title": "レポートを削除",
+            "description": "{name} とその ZIP ファイルが削除されます。この操作は元に戻せません。",
+            "submit": "削除",
+            "submitting": "削除中…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "期間の終了日を選択"
+          },
+          "pickStart": {
+            "label": "期間の開始日を選択"
+          }
+        },
+        "pendingRow": {
+          "cancelButton": {
+            "tooltip": "レポートの生成をキャンセル"
+          }
         }
       },
       "slackChannelChart": {
@@ -8798,7 +8809,7 @@
         }
       },
       "page": {
-        "description": "ワークスペースの支出を監視し、ユーザーごとの使用状況を確認します。"
+        "description": "ワークスペースの支出、アクティビティ、利用状況レポートを確認します。"
       },
       "spendByUser": {
         "columns": {
@@ -8843,6 +8854,17 @@
       "playgroundNote": {
         "title": "プレイグラウンドのモデル費用は Onyx が負担します",
         "description": "支出は、チームの利用がこれらのモデルでいくらになるかを示します。ご自身の Onyx では、ユーザーとグループごとに予算を設定します。"
+      },
+      "tabs": {
+        "usage": {
+          "title": "使用状況"
+        },
+        "analytics": {
+          "title": "分析"
+        },
+        "reports": {
+          "title": "レポート"
+        }
       }
     },
     "users": {
@@ -14847,6 +14869,11 @@
       "slogan": "オープンソース AI プラットフォーム"
     },
     "states": {
+      "loadFailed": {
+        "description": "ページを更新して、もう一度お試しください。",
+        "itemTitle": "{item}を読み込めませんでした",
+        "title": "このリストを読み込めませんでした"
+      },
       "noItems": {
         "itemTitle": "{item}がありません",
         "title": "項目がありません"
@@ -16233,9 +16260,6 @@
         "agents": {
           "label": "エージェント"
         },
-        "analytics": {
-          "label": "分析"
-        },
         "appearanceAndTheming": {
           "label": "外観とテーマ"
         },
@@ -16294,7 +16318,7 @@
           "label": "プランをアップグレード"
         },
         "usage": {
-          "label": "使用状況"
+          "label": "使用状況と分析"
         },
         "users": {
           "label": "ユーザー"
@@ -16338,7 +16362,7 @@
           "label": "権限"
         },
         "usage": {
-          "label": "使用状況"
+          "label": "モニタリング"
         },
         "agentsAndPlugins": {
           "label": "エージェントとプラグイン"

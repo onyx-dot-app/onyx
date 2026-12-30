@@ -47,7 +47,7 @@ different shard settings on AWS-managed OpenSearch.
   current minute reports its elapsed seconds, so its rate is not understated.
   A third route (`/admin/service-status/workers`) reads the Celery workers
   for the same page ([[background-jobs]]).
-  The admin **Service Status** page (Usage section, hidden on Cloud) shows
+  The admin **Service Status** page (Monitoring section, hidden on Cloud) shows
   both: a cluster card, the search rate with failed searches, the search
   latency (one faint dot per listed search in its minute's column, the p10 to
   p90 band, and the p90 line, green until both ends of a segment pass the

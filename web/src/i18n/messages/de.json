@@ -785,32 +785,13 @@
         },
         "title": "Feedback"
       },
-      "page": {
-        "description": "Verstehen Sie, wie Ihr Arbeitsbereich {appName} bei Abfragen, Feedback und Agenten nutzt."
-      },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "Wählen Sie das Ende des Zeitraums"
-          },
-          "pickStart": {
-            "label": "Wählen Sie den Beginn des Zeitraums"
-          }
-        },
-        "description": "Exportieren Sie die Nutzung pro Benutzer als ZIP mit CSV-Dateien. Berichte werden im Hintergrund erstellt und bleiben hier verfügbar.",
         "empty": {
           "description": "Noch keine Berichte. Wählen Sie einen Zeitraum und erstellen Sie Ihren ersten Bericht."
         },
         "generateButton": {
           "label": "Bericht erstellen",
-          "pendingLabel": "Wird erstellt…"
-        },
-        "listError": {
-          "title": "Nutzungsberichte konnten nicht geladen werden."
-        },
-        "pendingRow": {
-          "slowDescription": "Wird noch bearbeitet. Sie können diese Seite verlassen; der Bericht erscheint hier.",
-          "title": "Bericht wird vorbereitet…"
+          "pendingTooltip": "Ein Bericht wird erstellt. Warten Sie, bis er bereit ist."
         },
         "period": {
           "allTime": {
@@ -840,17 +821,47 @@
           },
           "systemRequestor": {
             "label": "System"
-          }
+          },
+          "deleteButton": {
+            "tooltip": "Bericht löschen",
+            "ariaLabel": "Bericht für {label} löschen"
+          },
+          "arrivedStatus": "Ihr Bericht ist fertig."
         },
-        "title": "Nutzungsberichte",
         "toasts": {
-          "ready": "Nutzungsbericht ist fertig.",
           "startFailed": "Die Berichterstellung konnte nicht gestartet werden: {message}",
-          "unknownError": "unbekannter Fehler"
+          "unknownError": "unbekannter Fehler",
+          "renameFailed": "Der Bericht konnte nicht umbenannt werden.",
+          "deleteFailed": "Der Bericht konnte nicht gelöscht werden.",
+          "cancelFailed": "Der Bericht konnte nicht abgebrochen werden."
         },
         "failedRow": {
           "title": "Berichterstellung fehlgeschlagen",
           "description": "Angefordert am {time}. Erstellen Sie einen neuen Bericht, um es erneut zu versuchen."
+        },
+        "search": {
+          "item": "Berichte"
+        },
+        "delete": {
+          "confirm": {
+            "title": "Bericht löschen",
+            "description": "{name} und die zugehörige ZIP-Datei werden gelöscht. Sie können dies nicht rückgängig machen.",
+            "submit": "Löschen",
+            "submitting": "Wird gelöscht…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "Wählen Sie das Ende des Zeitraums"
+          },
+          "pickStart": {
+            "label": "Wählen Sie den Beginn des Zeitraums"
+          }
+        },
+        "pendingRow": {
+          "cancelButton": {
+            "tooltip": "Berichtserstellung abbrechen"
+          }
         }
       },
       "slackChannelChart": {
@@ -8798,7 +8809,7 @@
         }
       },
       "page": {
-        "description": "Überwachen Sie die Ausgaben des Arbeitsbereichs und prüfen Sie die Nutzung pro Benutzer."
+        "description": "Überwachen Sie Ausgaben, Aktivität und Nutzungsberichte des Arbeitsbereichs."
       },
       "spendByUser": {
         "columns": {
@@ -8843,6 +8854,17 @@
       "playgroundNote": {
         "title": "Onyx bezahlt die Modelle des Playgrounds",
         "description": "Die Ausgaben zeigen, was die Nutzung Ihres Teams mit diesen Modellen kosten würde. In Ihrem eigenen Onyx legen Sie Budgets pro Person und Gruppe fest."
+      },
+      "tabs": {
+        "usage": {
+          "title": "Nutzung"
+        },
+        "analytics": {
+          "title": "Analysen"
+        },
+        "reports": {
+          "title": "Berichte"
+        }
       }
     },
     "users": {
@@ -14847,6 +14869,11 @@
       "slogan": "Open-Source-KI-Plattform"
     },
     "states": {
+      "loadFailed": {
+        "description": "Laden Sie die Seite neu, um es erneut zu versuchen.",
+        "itemTitle": "{item} konnten nicht geladen werden",
+        "title": "Diese Liste konnte nicht geladen werden"
+      },
       "noItems": {
         "itemTitle": "Keine {item}",
         "title": "Keine Elemente"
@@ -16233,9 +16260,6 @@
         "agents": {
           "label": "Agenten"
         },
-        "analytics": {
-          "label": "Analysen"
-        },
         "appearanceAndTheming": {
           "label": "Erscheinungsbild & Design"
         },
@@ -16294,7 +16318,7 @@
           "label": "Tarif upgraden"
         },
         "usage": {
-          "label": "Nutzung"
+          "label": "Nutzung & Analysen"
         },
         "users": {
           "label": "Benutzer"
@@ -16338,7 +16362,7 @@
           "label": "Berechtigungen"
         },
         "usage": {
-          "label": "Nutzung"
+          "label": "Überwachung"
         },
         "agentsAndPlugins": {
           "label": "Agenten & Plugins"

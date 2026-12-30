@@ -785,32 +785,13 @@
         },
         "title": "反馈"
       },
-      "page": {
-        "description": "了解您的工作区在查询、反馈和智能体方面如何使用 {appName}。"
-      },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "选择时间段的结束日期"
-          },
-          "pickStart": {
-            "label": "选择时间段的开始日期"
-          }
-        },
-        "description": "将每位用户的使用情况导出为包含 CSV 文件的 ZIP 压缩包。报告在后台生成，并保留在此处。",
         "empty": {
           "description": "暂无报告。选择一个时间段，生成第一份报告。"
         },
         "generateButton": {
           "label": "生成报告",
-          "pendingLabel": "正在生成…"
-        },
-        "listError": {
-          "title": "加载使用报告失败。"
-        },
-        "pendingRow": {
-          "slowDescription": "仍在处理。您可以离开此页面，报告完成后会显示在这里。",
-          "title": "正在准备报告…"
+          "pendingTooltip": "正在生成报告。请等待其准备就绪。"
         },
         "period": {
           "allTime": {
@@ -840,17 +821,47 @@
           },
           "systemRequestor": {
             "label": "系统"
-          }
+          },
+          "deleteButton": {
+            "tooltip": "删除报告",
+            "ariaLabel": "删除 {label} 的报告"
+          },
+          "arrivedStatus": "您的报告已准备就绪。"
         },
-        "title": "使用报告",
         "toasts": {
-          "ready": "使用报告已就绪。",
           "startFailed": "启动报告生成失败：{message}",
-          "unknownError": "未知错误"
+          "unknownError": "未知错误",
+          "renameFailed": "无法重命名报告。",
+          "deleteFailed": "无法删除报告。",
+          "cancelFailed": "无法取消报告。"
         },
         "failedRow": {
           "title": "报告生成失败",
           "description": "请求时间：{time}。请生成新报告以重试。"
+        },
+        "search": {
+          "item": "报告"
+        },
+        "delete": {
+          "confirm": {
+            "title": "删除报告",
+            "description": "{name} 及其 ZIP 文件将被删除。此操作无法撤销。",
+            "submit": "删除",
+            "submitting": "正在删除…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "选择时间段的结束日期"
+          },
+          "pickStart": {
+            "label": "选择时间段的开始日期"
+          }
+        },
+        "pendingRow": {
+          "cancelButton": {
+            "tooltip": "取消生成报告"
+          }
         }
       },
       "slackChannelChart": {
@@ -8798,7 +8809,7 @@
         }
       },
       "page": {
-        "description": "监控工作区支出并按用户查看使用情况。"
+        "description": "监控工作区的支出、活动和使用报告。"
       },
       "spendByUser": {
         "columns": {
@@ -8843,6 +8854,17 @@
       "playgroundNote": {
         "title": "playground 的模型费用由 Onyx 承担",
         "description": "支出显示你团队的使用量在这些模型上的成本。在你自己的 Onyx 中，你可以按成员和组设定预算。"
+      },
+      "tabs": {
+        "usage": {
+          "title": "用量"
+        },
+        "analytics": {
+          "title": "分析"
+        },
+        "reports": {
+          "title": "报告"
+        }
       }
     },
     "users": {
@@ -14847,6 +14869,11 @@
       "slogan": "开源 AI 平台"
     },
     "states": {
+      "loadFailed": {
+        "description": "请刷新页面后重试。",
+        "itemTitle": "无法加载{item}",
+        "title": "无法加载此列表"
+      },
       "noItems": {
         "itemTitle": "没有{item}",
         "title": "没有项目"
@@ -16233,9 +16260,6 @@
         "agents": {
           "label": "智能体"
         },
-        "analytics": {
-          "label": "分析"
-        },
         "appearanceAndTheming": {
           "label": "外观与主题"
         },
@@ -16294,7 +16318,7 @@
           "label": "升级套餐"
         },
         "usage": {
-          "label": "用量"
+          "label": "用量与分析"
         },
         "users": {
           "label": "用户"
@@ -16338,7 +16362,7 @@
           "label": "权限"
         },
         "usage": {
-          "label": "用量"
+          "label": "监控"
         },
         "agentsAndPlugins": {
           "label": "智能体与插件"
