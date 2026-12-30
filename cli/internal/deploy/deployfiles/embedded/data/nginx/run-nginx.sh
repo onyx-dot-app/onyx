@@ -47,6 +47,27 @@ else
   echo "# Empty file - MCP server is disabled" > /etc/nginx/conf.d/mcp.conf.inc
 fi
 
+# nginx looks up its upstream hosts only when it loads its config, but a container that
+# Compose replaces or restarts can get a new address. So reload nginx on a change. getent
+# finds the same names as nginx, also from /etc/hosts and search domains.
+upstream_hosts=$(sed -n 's/^ *server \([A-Za-z0-9._-]*\):[0-9].*/\1/p' /etc/nginx/conf.d/app.conf /etc/nginx/conf.d/mcp_upstream.conf.inc)
+upstream_addresses() {
+  for host in $upstream_hosts; do
+    # nginx cannot load a config with an unknown host, so wait until all have an address.
+    addresses=$(getent ahosts "$host") || return 1
+    echo "$addresses" | sort
+  done
+}
+loaded=$(upstream_addresses)
+while :; do
+  sleep 2
+  current=$(upstream_addresses) || continue
+  if [ "$current" != "$loaded" ]; then
+    echo "An upstream address changed, reloading nginx"
+    nginx -s reload && loaded=$current
+  fi
+done &
+
 if [ ! -f /etc/nginx/conf.d/webhook.conf.inc ]; then
   echo "WARNING: webhook.conf.inc is missing. Starting nginx without the webhook routes."
   echo "# Empty file - webhook.conf.inc is missing" > /etc/nginx/conf.d/webhook.conf.inc
