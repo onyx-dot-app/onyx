@@ -14077,6 +14077,20 @@
         "title": "Lösen",
         "error": "Konnte nicht gelöst werden"
       },
+      "versionHistory": {
+        "title": "Versionsverlauf",
+        "loading": "Versionen werden geladen...",
+        "loadError": "Die Version konnte nicht geladen werden.",
+        "version": "Version {number}",
+        "current": "Aktuell",
+        "restoreButton": {
+          "label": "Wiederherstellen",
+          "error": "Wiederherstellen nicht möglich"
+        },
+        "backButton": {
+          "label": "Zurück zur aktuellen Version"
+        }
+      },
       "duplicateItem": {
         "title": "Duplizieren",
         "error": "Konnte nicht dupliziert werden"
@@ -14121,8 +14135,7 @@
         "label": "Geteilt von {owner} · {role}"
       },
       "updatedOn": {
-        "label": "Aktualisiert am {date}",
-        "publisherLabel": "Aktualisiert am {date} von {publisher}"
+        "label": "Aktualisiert am {date}"
       },
       "role": {
         "viewer": {

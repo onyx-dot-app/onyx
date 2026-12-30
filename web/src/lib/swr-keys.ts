@@ -133,6 +133,11 @@ export const SWR_KEYS = {
     pageSize: number
   ) =>
     `/api/chat/pages/${encodeURIComponent(artifactId)}/comments?page_num=${pageNum}&page_size=${pageSize}`,
+  hostedPageVersion: (artifactId: string, version: number) =>
+    `/api/chat/pages/${encodeURIComponent(artifactId)}?version=${version}`,
+  // One batch holds every version that a page keeps.
+  hostedPageVersions: (artifactId: string) =>
+    `/api/chat/pages/${encodeURIComponent(artifactId)}/versions?page_num=0&page_size=100`,
   adminHostedPages: "/api/chat/admin/pages",
   editableHostedPages: "/api/chat/pages",
   pinnedHostedPages: "/api/chat/pinned-pages",

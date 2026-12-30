@@ -822,6 +822,26 @@ class HostedPageDetails(BaseModel):
         return sanitize_string(value).strip() if isinstance(value, str) else value
 
 
+class HostedPageVersion(BaseModel):
+    """A version of a hosted page that the page keeps
+    (GET /chat/pages/{artifact_id}/versions)."""
+
+    version: int
+    created_at: datetime
+    # None for a version of an earlier release and for a deleted account.
+    published_by_email: str | None
+    # The version that the page serves.
+    current: bool
+
+
+class HostedPageRestore(BaseModel):
+    """A restore of an earlier version of a hosted page
+    (POST /chat/pages/{artifact_id}/versions/{version}/restore)."""
+
+    # The version that the caller saw as the current one.
+    expected_current_version: int
+
+
 class EditableHostedPage(BaseModel):
     """A hosted page that the user can edit (GET /chat/pages)."""
 

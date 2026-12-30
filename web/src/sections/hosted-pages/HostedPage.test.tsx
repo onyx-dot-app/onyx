@@ -6,7 +6,11 @@ import {
   waitFor,
   within,
 } from "@tests/setup/test-utils";
-import type { HostedPageView, PageRequestsReview } from "@onyx-ai/shared/api";
+import type {
+  HostedPageView,
+  PageRequestsReview,
+  PaginatedReturnHostedPageVersion,
+} from "@onyx-ai/shared/api";
 import { toast } from "@opal/layouts";
 import { Navigation } from "@opal/navigation";
 import { copyText } from "@opal/utils";
@@ -143,6 +147,9 @@ describe("HostedPage", () => {
     ).toBeVisible();
     expect(screen.queryByRole("menuitem", { name: "Open chat" })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
+    expect(
+      screen.queryByRole("menuitem", { name: "Version history" })
+    ).toBeNull();
   });
 
   /** The page's frame, the answers that it got, and a way for it to ask. */
@@ -641,6 +648,7 @@ describe("HostedPage", () => {
       "Pin",
       "Edit details",
       "Copy link",
+      "Version history",
       "Export",
       "Delete",
     ];
@@ -851,12 +859,11 @@ describe("HostedPage", () => {
     };
   }
 
-  test("an editor sees their role, who published the version, and the way to edit", async () => {
+  test("an editor sees their role and the way to edit", async () => {
     await renderPage(json(EDITED));
     expect(bar().getByText("Shared by ana@example.com · Editor")).toBeVisible();
     expect(bar().queryByRole("button", { name: "Share" })).toBeNull();
-    const { edit, openChat, title } = await openMenu();
-    expect(title).toMatch(/ by ben@example\.com$/);
+    const { edit, openChat } = await openMenu();
     // A new chat of the editor's own, with a message that names the page.
     expect(edit?.getAttribute("href")).toMatch(/^\/app\?user-prompt=/);
     expect(editPrompt(edit?.getAttribute("href") ?? null)).toBe(EDIT_PROMPT);
@@ -887,23 +894,15 @@ describe("HostedPage", () => {
     expect((await openMenu()).edit).toBeNull();
   });
 
-  test("the owner sees who published a version that is not their own", async () => {
+  test("the bar and the menu name no publisher: the version history does", async () => {
     await renderPage(json({ ...PAGE, published_by_email: "ben@example.com" }));
     expect(bar().queryByText(/ben@example\.com/)).toBeNull();
     // The owner edits in the page's own chat.
     const { edit, openChat, title } = await openMenu();
-    expect(title).toMatch(/ by ben@example\.com$/);
+    expect(title).not.toContain("ben@example.com");
     expect(openChat).toBeVisible();
     expect(edit).toBeNull();
   });
-
-  test.each([PAGE.owner_email, null])(
-    "a version by the owner, or by nobody known, names no publisher (%s)",
-    async (publisher) => {
-      await renderPage(json({ ...PAGE, published_by_email: publisher }));
-      expect((await openMenu()).title).not.toContain(" by ");
-    }
-  );
 
   test("Comments opens the panel beside the frame, and closes it, with the page still running", async () => {
     await renderPage(json({ ...EDITED, role: "VIEWER" }));
@@ -1047,5 +1046,232 @@ describe("HostedPage", () => {
     ).toBeEnabled();
     // The same HTML keeps the frame that runs.
     expect(document.querySelectorAll("iframe")).toHaveLength(1);
+  });
+
+  const VERSIONS = `/api/chat/pages/${ARTIFACT_ID}/versions?page_num=0&page_size=100`;
+  const VERSION_2 = `/api/chat/pages/${ARTIFACT_ID}?version=2`;
+  const RESTORE_2 = `/api/chat/pages/${ARTIFACT_ID}/versions/2/restore`;
+  const VERSION_LIST: PaginatedReturnHostedPageVersion = {
+    items: [
+      {
+        version: 3,
+        created_at: PAGE.updated_at,
+        published_by_email: "ana@example.com",
+        current: true,
+      },
+      {
+        version: 2,
+        created_at: new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString(),
+        published_by_email: "ben@example.com",
+        current: false,
+      },
+    ],
+    total_items: 2,
+  };
+  const srcdoc = () => document.querySelector("iframe")?.getAttribute("srcdoc");
+
+  /** The server after the page's first load: the version list, version 2,
+   * and a restore, which `restore` answers. */
+  function serveVersions(restore: () => Response = () => json(null)) {
+    let current = PAGE;
+    fetchMock.mockImplementation(async (url) => {
+      if (url === VERSIONS) return json(VERSION_LIST);
+      if (url === VERSION_2)
+        return json({ ...current, version: 2, html: "<p>Older</p>" });
+      if (url === RESTORE_2) {
+        const response = restore();
+        if (response.ok)
+          current = { ...PAGE, version: 4, html: "<p>Restored</p>" };
+        return response;
+      }
+      if (url === `/api/chat/pages/${ARTIFACT_ID}`) return json(current);
+      return json(null);
+    });
+  }
+
+  async function openVersions() {
+    await selectOption("Version history");
+    return within(await screen.findByRole("dialog"));
+  }
+
+  async function showVersion2() {
+    const dialog = await openVersions();
+    await setupUser().click(
+      await dialog.findByRole("button", { name: /^Version 2\b/ })
+    );
+    await waitFor(() => expect(srcdoc()).toContain("Older"));
+  }
+
+  test("Version history lists the versions, and a picked one shows in the frame with the way back", async () => {
+    await renderPage(json(PAGE));
+    serveVersions();
+    const dialog = await openVersions();
+    expect(dialog.getByText("Sales dashboard")).toBeVisible();
+    expect(
+      (await dialog.findAllByRole("listitem")).map((row) => row.textContent)
+    ).toEqual([
+      expect.stringContaining("Version 3"),
+      expect.stringContaining("Version 2"),
+    ]);
+    await setupUser().click(
+      dialog.getByRole("button", { name: /^Version 2\b/ })
+    );
+    await waitFor(() => expect(srcdoc()).toContain("Older"));
+    expect(fetchMock).toHaveBeenCalledWith(VERSION_2);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(bar().getByText("Version 2")).toBeVisible();
+    // What works on the current version only is gone.
+    expect(bar().queryByText(/^Updated /)).toBeNull();
+    expect(bar().queryByRole("button", { name: "Refresh" })).toBeNull();
+    expect(bar().queryByRole("button", { name: "Comments" })).toBeNull();
+    expect(bar().queryByRole("button", { name: "Share" })).toBeNull();
+
+    await setupUser().click(
+      bar().getByRole("button", { name: "Back to current" })
+    );
+    await waitFor(() => expect(srcdoc()).toContain("Sales"));
+    expect(bar().getByText("Updated 2 hours ago")).toBeVisible();
+    expect(bar().getByRole("button", { name: "Refresh" })).toBeEnabled();
+    expect(bar().queryByText("Version 2")).toBeNull();
+  });
+
+  test("an earlier version runs no data request", async () => {
+    await renderPage(json(PAGE));
+    serveVersions();
+    await showVersion2();
+    const { answered, ask } = pageFrame();
+    await ask({ type: "runRequest", id: 1, name: "open_issues" });
+    expect(answered).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 1,
+        ok: false,
+        error: expect.objectContaining({ code: "unavailable" }),
+      }),
+      "*"
+    );
+    expect(
+      fetchMock.mock.calls.filter(([url]) => String(url).includes("/requests/"))
+    ).toEqual([]);
+  });
+
+  test("the notice of data requests that wait for the owner goes while an earlier version shows", async () => {
+    await renderPage(json({ ...PAGE, requests_wait_for_owner: true }));
+    expect(screen.getByText("Data requests are off")).toBeVisible();
+    serveVersions();
+    await showVersion2();
+    expect(screen.queryByText("Data requests are off")).toBeNull();
+  });
+
+  test("Restore in the dialog publishes the earlier version as the newest, and the page shows it", async () => {
+    await renderPage(json(PAGE));
+    serveVersions();
+    const dialog = await openVersions();
+    await setupUser().click(
+      await dialog.findByRole("button", { name: "Restore" })
+    );
+    await waitFor(() => expect(srcdoc()).toContain("Restored"));
+    expect(fetchMock).toHaveBeenCalledWith(RESTORE_2, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ expected_current_version: 3 }),
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(bar().getByText(/^Updated /)).toBeVisible();
+  });
+
+  test("Restore in the bar of an earlier version goes to the new current version", async () => {
+    await renderPage(json(PAGE));
+    serveVersions();
+    await showVersion2();
+    await setupUser().click(bar().getByRole("button", { name: "Restore" }));
+    await waitFor(() => expect(srcdoc()).toContain("Restored"));
+    expect(bar().queryByText("Version 2")).toBeNull();
+    expect(bar().queryByRole("button", { name: "Back to current" })).toBeNull();
+  });
+
+  test("a restore that the server refuses says so and reads the page again", async () => {
+    const error = jest.spyOn(toast, "error");
+    await renderPage(json(PAGE));
+    serveVersions(() =>
+      json({ error_code: "CONFLICT", detail: "Nothing changed." }, 409)
+    );
+    const dialog = await openVersions();
+    await setupUser().click(
+      await dialog.findByRole("button", { name: "Restore" })
+    );
+    await waitFor(() =>
+      expect(error).toHaveBeenCalledWith("Could not restore")
+    );
+    expect(
+      fetchMock.mock.calls.filter(
+        ([url]) => url === `/api/chat/pages/${ARTIFACT_ID}`
+      )
+    ).toHaveLength(2);
+    expect(screen.getByRole("dialog")).toBeVisible();
+  });
+
+  test.each(["VIEWER", "COMMENTER", "EDITOR"] as const)(
+    "a %s has no version history: a share opens the page as it is now",
+    async (role) => {
+      await renderPage(json({ ...PAGE, chat_id: null, role }));
+      serveVersions();
+      await openMenu();
+      expect(
+        screen.queryByRole("menuitem", { name: "Version history" })
+      ).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(
+        fetchMock.mock.calls.filter(([url]) => String(url).includes("version"))
+      ).toEqual([]);
+    }
+  );
+
+  test("an earlier version goes from the frame when the page gets another owner", async () => {
+    await renderPage(json(PAGE));
+    serveVersions();
+    await showVersion2();
+    // The restore is refused, so only the role takes the version away.
+    fetchMock.mockImplementation(async (url) =>
+      url === RESTORE_2
+        ? json({ error_code: "INSUFFICIENT_PERMISSIONS", detail: "No." }, 403)
+        : json({ ...PAGE, chat_id: null, role: "EDITOR" })
+    );
+    await setupUser().click(bar().getByRole("button", { name: "Restore" }));
+    await waitFor(() => expect(srcdoc()).toContain("Sales"));
+    expect(bar().queryByText("Version 2")).toBeNull();
+    expect(bar().queryByRole("button", { name: "Restore" })).toBeNull();
+  });
+
+  test("Export downloads the HTML of the earlier version that shows, under the file's name", async () => {
+    await renderPage(json(PAGE));
+    serveVersions();
+    await showVersion2();
+    await selectOption("Export");
+    expect(downloadFile).toHaveBeenCalledTimes(1);
+    expect(downloadFile).toHaveBeenCalledWith("dashboard.html", {
+      content: "<p>Older</p>",
+      mimeType: "text/html",
+    });
+  });
+
+  test("an earlier version that does not load says so and keeps the current one", async () => {
+    const error = jest.spyOn(toast, "error");
+    await renderPage(json(PAGE));
+    fetchMock.mockImplementation(async (url) =>
+      url === VERSIONS
+        ? json(VERSION_LIST)
+        : url === VERSION_2
+          ? json({ error_code: "NOT_FOUND", detail: "Version not found" }, 404)
+          : json(null)
+    );
+    const dialog = await openVersions();
+    await setupUser().click(
+      await dialog.findByRole("button", { name: /^Version 2\b/ })
+    );
+    await waitFor(() =>
+      expect(error).toHaveBeenCalledWith("Could not load the version.")
+    );
+    expect(srcdoc()).toContain("Sales");
+    expect(bar().getByText("Updated 2 hours ago")).toBeVisible();
   });
 });

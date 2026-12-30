@@ -1625,7 +1625,7 @@ def save_chat_artifact(
 
 
 def append_copied_artifact_version(
-    source: ListedArtifact,
+    source: ListedArtifact | PublishedFileView,
     *,
     artifact_id: UUID,
     name: str,
@@ -2115,6 +2115,25 @@ def get_chat_artifact_version_time(
             ChatArtifactVersion.version == version,
         )
     ).scalar_one()
+
+
+def select_available_versions(artifact_id: UUID) -> Select:
+    """One row for each version of the artifact that
+    `_newest_available_version` can give: its number, when it was published
+    and the id of its publisher."""
+    return (
+        select(
+            ChatArtifactVersion.version,
+            ChatArtifactVersion.created_at,
+            ChatArtifactVersion.published_by,
+        )
+        .join(FileRecord, FileRecord.file_id == ChatArtifactVersion.file_id)
+        .where(
+            ChatArtifactVersion.artifact_id == artifact_id,
+            FileRecord.file_origin == FileOrigin.CHAT_ARTIFACT,
+            FileRecord.file_size.is_distinct_from(FILE_SIZE_MISSING_SENTINEL),
+        )
+    )
 
 
 def select_hosted_pages() -> Select:

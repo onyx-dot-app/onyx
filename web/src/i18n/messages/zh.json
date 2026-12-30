@@ -14077,6 +14077,20 @@
         "title": "取消固定",
         "error": "无法取消固定"
       },
+      "versionHistory": {
+        "title": "版本历史",
+        "loading": "正在加载版本...",
+        "loadError": "无法加载版本。",
+        "version": "版本 {number}",
+        "current": "当前",
+        "restoreButton": {
+          "label": "恢复",
+          "error": "无法恢复"
+        },
+        "backButton": {
+          "label": "返回当前版本"
+        }
+      },
       "duplicateItem": {
         "title": "复制",
         "error": "无法复制"
@@ -14121,8 +14135,7 @@
         "label": "由 {owner} 共享 · {role}"
       },
       "updatedOn": {
-        "label": "更新于 {date}",
-        "publisherLabel": "由 {publisher} 更新于 {date}"
+        "label": "更新于 {date}"
       },
       "role": {
         "viewer": {

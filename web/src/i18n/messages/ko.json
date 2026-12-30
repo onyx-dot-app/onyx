@@ -14077,6 +14077,20 @@
         "title": "고정 해제",
         "error": "고정을 해제하지 못했습니다"
       },
+      "versionHistory": {
+        "title": "버전 기록",
+        "loading": "버전을 불러오는 중...",
+        "loadError": "버전을 불러오지 못했습니다.",
+        "version": "버전 {number}",
+        "current": "현재",
+        "restoreButton": {
+          "label": "복원",
+          "error": "복원하지 못했습니다"
+        },
+        "backButton": {
+          "label": "현재 버전으로 돌아가기"
+        }
+      },
       "duplicateItem": {
         "title": "복제",
         "error": "복제하지 못했습니다"
@@ -14121,8 +14135,7 @@
         "label": "{owner} 님이 공유함 · {role}"
       },
       "updatedOn": {
-        "label": "{date}에 업데이트됨",
-        "publisherLabel": "{date}에 {publisher} 님이 업데이트함"
+        "label": "{date}에 업데이트됨"
       },
       "role": {
         "viewer": {

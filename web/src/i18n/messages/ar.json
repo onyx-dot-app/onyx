@@ -14077,6 +14077,20 @@
         "title": "إلغاء التثبيت",
         "error": "تعذّر إلغاء التثبيت"
       },
+      "versionHistory": {
+        "title": "سجل الإصدارات",
+        "loading": "جارٍ تحميل الإصدارات...",
+        "loadError": "تعذّر تحميل الإصدار.",
+        "version": "الإصدار {number}",
+        "current": "الحالي",
+        "restoreButton": {
+          "label": "استعادة",
+          "error": "تعذّرت الاستعادة"
+        },
+        "backButton": {
+          "label": "العودة إلى الحالي"
+        }
+      },
       "duplicateItem": {
         "title": "تكرار",
         "error": "تعذّر التكرار"
@@ -14121,8 +14135,7 @@
         "label": "تمت المشاركة بواسطة {owner} · {role}"
       },
       "updatedOn": {
-        "label": "تم التحديث في {date}",
-        "publisherLabel": "تم التحديث في {date} بواسطة {publisher}"
+        "label": "تم التحديث في {date}"
       },
       "role": {
         "viewer": {

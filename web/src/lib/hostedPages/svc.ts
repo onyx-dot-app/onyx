@@ -7,6 +7,7 @@ import type {
   HostedPageDetails,
   HostedPageGroupShare,
   HostedPageHandOver,
+  HostedPageRestore,
   HostedPageShareRequest,
   HostedPageUserShare,
   PageRequestsReview,
@@ -105,6 +106,26 @@ export async function setHostedPageDetails(
   });
   if (!response.ok)
     throw await fetchErrorFrom(response, "Failed to save the details.");
+}
+
+/** Publishes the content of the earlier `version` as the artifact's next
+ * version. `current` is the version that the user saw as the current one:
+ * the server refuses when it is another one now. A failed response throws
+ * a `FetchError`. */
+export async function restoreHostedPageVersion(
+  artifactId: string,
+  version: number,
+  current: number
+): Promise<void> {
+  const body: HostedPageRestore = { expected_current_version: current };
+  await errorHandlingFetchWith<null>(
+    `${SWR_KEYS.hostedPage(artifactId)}/versions/${version}/restore`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }
+  );
 }
 
 /** Every page of the list route `listPath`, latest change first. It reads

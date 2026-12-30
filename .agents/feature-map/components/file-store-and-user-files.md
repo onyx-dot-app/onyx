@@ -326,6 +326,35 @@ own action is `onyx:pages.publish_version`. Sharing, the stop of the hosting, th
 delete, and the chat stay the owner's: those routes and tools read the
 owner's chat, not the role.
 
+Only the owner reads and restores the earlier versions of a page
+([[#page-reader-check]]). `GET /chat/pages/{artifact_id}/versions`
+(`list_hosted_page_versions`) lists the versions that the page can serve,
+newest first, each with its publisher's email, and
+`GET /chat/pages/{artifact_id}?version=N` (`get_hosted_page`) gives one.
+`POST /chat/pages/{artifact_id}/versions/{version}/restore`
+(`restore_hosted_page_version`,
+`backend/onyx/db/hosted_page.py:restore_page_version`) publishes the content
+of an earlier version as the page's next version, through the save of a
+publish (`db/chat.py:append_copied_artifact_version`), with the size limit
+and the check of the version that the caller saw. A `VIEWER`, a
+`COMMENTER` and an `EDITOR` get `INSUFFICIENT_PERMISSIONS` on the three.
+Without `version`, `get_hosted_page` serves every role.
+
+Three routes act for the reader, whatever the role. `PUT` and
+`DELETE /chat/pages/{artifact_id}/pin` (`pin_hosted_page`,
+`unpin_hosted_page`) add and remove the user's row in
+`user__pinned_hosted_page`, which cascades from the user and from the
+`hosted_page` row. The row stays when the user loses access: the unpin
+reads no role, and `GET /chat/pinned-pages` (`list_pinned_pages`) lists
+only the pins that the user can open at that time, earliest pin first.
+`POST /chat/pages/{artifact_id}/duplicate` (`duplicate_hosted_page`,
+`backend/onyx/db/hosted_page.py:duplicate_page_for_user`) hosts the newest
+version as version 1 of a new page in a new chat of the caller, with no
+shares, comments, pins or saved data. Its data requests wait for the caller,
+except those that the caller approved as the owner of the source.
+`PUT /chat/pages/{artifact_id}/details` (`edit_hosted_page_details`) gives
+the newest version a title, for the owner only.
+
 `select_editable_hosted_pages` is `select_hosted_pages` for the pages that a
 user can edit, and it does not read the setting.
 `select_pages_kept_by_automations` is the same with each group share as its
@@ -914,7 +943,11 @@ own id, so `/chat/file/{preview id}` is a 404.
     is signed in. A route that changes the hosting or the shares stays with
     the owner (`_own_artifact_for_page`, `_own_hosted_page`). A route that
     writes or resolves a comment uses `_require_page_commenter`, which shuts out
-    a viewer. A user with no
+    a viewer. A route that reads or restores an earlier version uses
+    `_require_page_owner_for_versions`, and `get_hosted_page` uses it when
+    the call names `version`: a share opens the page as it is at the time of
+    the read, and an earlier version can hold what the owner removed before
+    the share. A user with no
     share gets the same 404 as for no page, so a link cannot probe.
 16. `page-comments-outside-frame` **The comments of a hosted page never reach
     the page's frame.** The comment routes serve the Onyx page, which shows

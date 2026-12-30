@@ -28,12 +28,14 @@ from sqlalchemy.sql.elements import KeyedColumnElement, SQLColumnExpression
 
 from onyx.configs.constants import DEFAULT_PERSONA_ID, NotificationType
 from onyx.db.chat import (
+    append_copied_artifact_version,
     create_chat_session__no_commit,
     delete_chat_session,
     find_chat_artifact_file_messages,
     get_chat_artifact_file,
     move_chat_artifact__no_commit,
     save_chat_artifact,
+    select_available_versions,
     select_hosted_pages,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
@@ -75,12 +77,15 @@ from onyx.server.query_and_chat.models import (
     HostedPageGroupShare,
     HostedPageShares,
     HostedPageUserShare,
+    HostedPageVersion,
     PinnedHostedPage,
     SharedHostedPage,
 )
 from onyx.server.settings.store import load_hosted_pages_enabled
 from onyx.tools.tool_implementations.sandbox.models import (
     ArtifactAtPath,
+    ArtifactNotFound,
+    ArtifactVersionConflict,
     PublishedFileView,
     artifact_extension,
 )
@@ -927,6 +932,84 @@ def list_pinned_hosted_pages(
         PinnedHostedPage(artifact_id=row.id, name=row.name, title=row.title)
         for row in rows
     ]
+
+
+def list_page_versions(
+    db_session: Session,
+    artifact_id: UUID,
+    current_version: int | None,
+    *,
+    offset: int,
+    limit: int,
+) -> tuple[list[HostedPageVersion], int]:
+    """The versions that the hosted page can show
+    (`select_available_versions`) from `offset`, newest first, and how many
+    there are. `current_version` is the one that the page serves. The caller
+    checks that the user owns the page."""
+    versions = select_available_versions(artifact_id).subquery()
+    total = db_session.scalar(select(func.count()).select_from(versions))
+    publisher = User.__table__.alias("publisher")
+    rows = db_session.execute(
+        select(versions.c.version, versions.c.created_at, publisher.c.email)
+        .outerjoin(publisher, publisher.c.id == versions.c.published_by)
+        .order_by(versions.c.version.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    return [
+        HostedPageVersion(
+            version=row.version,
+            created_at=row.created_at,
+            published_by_email=row.email,
+            current=row.version == current_version,
+        )
+        for row in rows
+    ], total or 0
+
+
+def restore_page_version(
+    artifact_id: UUID, user_id: UUID, version: int, *, expected_version: int
+) -> int:
+    """Publishes the content of `version` of the hosted page as its next
+    version, by the user `user_id`, and returns the new version's number. It
+    is the save of a page version that the user publishes from a chat
+    (`artifact_operations.py:publish_page`), with a stored file in place of
+    a file of the VM: the size limit and the `expected_version` check. The
+    save gives the new version the data requests of the version before it,
+    so a restore changes no list. The caller checks that the user owns the
+    page first, and runs `note_page_version_published` after."""
+    if version == expected_version:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, f"Version {version} is the current version."
+        )
+    with get_session_with_current_tenant() as db_session:
+        found = get_chat_artifact_file(db_session, artifact_id, version)
+    if found is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Version not found")
+    source = found[1]
+    check_page_size(source)
+    try:
+        restored = append_copied_artifact_version(
+            source,
+            artifact_id=artifact_id,
+            name=source.name,
+            rename=False,
+            title=source.title,
+            expected_version=expected_version,
+            version_reason=f"Restored version {version}",
+            published_by=user_id,
+        )
+    except ArtifactVersionConflict as error:
+        raise OnyxError(
+            OnyxErrorCode.CONFLICT,
+            f"The current version is {error.current_version}, not "
+            f"{expected_version}. Nothing changed.",
+        ) from error
+    except ArtifactNotFound as error:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Page not found") from error
+    if restored.version is None:
+        raise RuntimeError("Bug: a published page version has no number")
+    return restored.version
 
 
 def get_automation_page_names(

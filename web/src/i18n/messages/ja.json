@@ -14077,6 +14077,20 @@
         "title": "ピン留めを解除",
         "error": "ピン留めを解除できませんでした"
       },
+      "versionHistory": {
+        "title": "バージョン履歴",
+        "loading": "バージョンを読み込み中...",
+        "loadError": "バージョンを読み込めませんでした。",
+        "version": "バージョン {number}",
+        "current": "現在",
+        "restoreButton": {
+          "label": "復元",
+          "error": "復元できませんでした"
+        },
+        "backButton": {
+          "label": "現在のバージョンに戻る"
+        }
+      },
       "duplicateItem": {
         "title": "複製",
         "error": "複製できませんでした"
@@ -14121,8 +14135,7 @@
         "label": "{owner} が共有 · {role}"
       },
       "updatedOn": {
-        "label": "{date} に更新",
-        "publisherLabel": "{date} に {publisher} が更新"
+        "label": "{date} に更新"
       },
       "role": {
         "viewer": {

@@ -14077,6 +14077,20 @@
         "title": "Quitar fijación",
         "error": "No se pudo quitar la fijación"
       },
+      "versionHistory": {
+        "title": "Historial de versiones",
+        "loading": "Cargando versiones...",
+        "loadError": "No se pudo cargar la versión.",
+        "version": "Versión {number}",
+        "current": "Actual",
+        "restoreButton": {
+          "label": "Restaurar",
+          "error": "No se pudo restaurar"
+        },
+        "backButton": {
+          "label": "Volver a la actual"
+        }
+      },
       "duplicateItem": {
         "title": "Duplicar",
         "error": "No se pudo duplicar"
@@ -14121,8 +14135,7 @@
         "label": "Compartida por {owner} · {role}"
       },
       "updatedOn": {
-        "label": "Actualizada el {date}",
-        "publisherLabel": "Actualizada el {date} por {publisher}"
+        "label": "Actualizada el {date}"
       },
       "role": {
         "viewer": {

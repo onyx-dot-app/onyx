@@ -1,7 +1,13 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useState, type ReactNode } from "react";
-import useSWR from "swr";
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import useSWR, { useSWRConfig } from "swr";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import type { HostedPageView } from "@onyx-ai/shared/api";
 import {
@@ -18,6 +24,7 @@ import {
   SvgCopy,
   SvgDownload,
   SvgEdit,
+  SvgHistory,
   SvgHome,
   SvgLink,
   SvgMessageCircle,
@@ -48,6 +55,7 @@ import {
 } from "@/lib/fetcher";
 import { getFileIcon } from "@/lib/utils";
 import { publishedFileLabel } from "@/lib/chat/publishedFiles";
+import { earlierVersionPageData } from "@/lib/hostedPages/data";
 import {
   useHostedPageRoleLabel,
   usePageData,
@@ -55,7 +63,11 @@ import {
   useSetChatArtifactHosted,
   useSetHostedPagePinned,
 } from "@/lib/hostedPages/hooks";
-import { duplicateHostedPage, hostedPagePath } from "@/lib/hostedPages/svc";
+import {
+  duplicateHostedPage,
+  hostedPagePath,
+  restoreHostedPageVersion,
+} from "@/lib/hostedPages/svc";
 import { routeWithQuery } from "@/lib/routes";
 import { useSettings } from "@/lib/settings/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -65,6 +77,7 @@ import { FilePreviewScope } from "@/sections/file-preview/FilePreview";
 import EditPageDetailsModal from "@/sections/hosted-pages/EditPageDetailsModal";
 import PageComments from "@/sections/hosted-pages/PageComments";
 import PageRequestsReviewModal from "@/sections/hosted-pages/PageRequestsReviewModal";
+import PageVersionsModal from "@/sections/hosted-pages/PageVersionsModal";
 import SharePageModal from "@/sections/hosted-pages/SharePageModal";
 
 // A revalidation would load a page that is in use again, and lose its state.
@@ -181,12 +194,51 @@ function HostedPageContent({
   const roleLabel = useHostedPageRoleLabel();
   const { isMobile } = useScreenSize();
   const stopModal = useCreateModal();
+  const versionsModal = useCreateModal();
+  const { mutate: mutateCache } = useSWRConfig();
+  const [restoring, setRestoring] = useState(false);
+  // The earlier version that the owner picked. Null: the current one.
+  const [pickedVersion, setPickedVersion] = useState<number | null>(null);
+  const { data: picked } = useSWR<HostedPageView, Error>(
+    pickedVersion === null
+      ? null
+      : SWR_KEYS.hostedPageVersion(artifactId, pickedVersion),
+    errorHandlingFetcher,
+    {
+      ...HOSTED_PAGE_SWR_OPTIONS,
+      onError: () => {
+        setPickedVersion(null);
+        toast.error(t("versionHistory.loadError"));
+      },
+    }
+  );
+  // The frame shows the current version until the picked one is here, and
+  // again when the page gets another owner.
+  const earlier =
+    page?.role === "OWNER" &&
+    pickedVersion !== null &&
+    picked?.version === pickedVersion
+      ? picked
+      : null;
   const name = page && !stopped ? publishedFileLabel(page) : null;
   useRecordHostedPageOpen(name === null ? null : artifactId);
   // A data request of an older version gets no result: the frame loads the
   // newest version in its place.
   const loadNewest = useCallback(() => void mutate(), [mutate]);
-  const pageData = usePageData(artifactId, page?.version ?? null, loadNewest);
+  // An earlier version runs no data request, as a frame with no version,
+  // and changes no saved data.
+  const currentData = usePageData(
+    artifactId,
+    earlier === null ? (page?.version ?? null) : null,
+    loadNewest
+  );
+  const pageData = useMemo(
+    () =>
+      earlier !== null && currentData !== null
+        ? earlierVersionPageData(currentData)
+        : currentData,
+    [earlier, currentData]
+  );
   // The tab reads as a chat's tab does: the page's name, then the app's.
   useLayoutEffect(() => {
     document.title = name ? `${name} | ${appName}` : appName;
@@ -252,6 +304,23 @@ function HostedPageContent({
       setDuplicating(false);
     }
   };
+  const restore = async (version: number) => {
+    setRestoring(true);
+    try {
+      await restoreHostedPageVersion(artifactId, version, page.version);
+      versionsModal.toggle(false);
+      setPickedVersion(null);
+    } catch {
+      toast.error(t("versionHistory.restoreButton.error"));
+    } finally {
+      setRestoring(false);
+    }
+    // Also after a refusal: the page can have a newer version.
+    void mutateCache(SWR_KEYS.hostedPageVersions(artifactId), undefined, {
+      revalidate: true,
+    });
+    void mutate();
+  };
   const stop = async () => {
     setStopping(true);
     try {
@@ -263,9 +332,11 @@ function HostedPageContent({
       setStopping(false);
     }
   };
-  // The owner alone shares the page, stops its hosting and has its chat. A
-  // share of a page is no share of its chat.
+  // The owner alone shares the page, stops its hosting and has its chat and
+  // its earlier versions. A share of a page is no share of its chat, and it
+  // opens the page as it is now.
   const isOwner = page.role === "OWNER";
+  const shown = earlier ?? page;
   const chatId: string | null = isOwner ? page.chat_id : null;
   // An editor changes the page in a chat of their own: the page's file is
   // in its owner's chat, which a share does not open.
@@ -279,22 +350,12 @@ function HostedPageContent({
           }),
         })
       : null;
-  // The menu names who published the shown version when it was not the
-  // owner: an editor's version is live with no review.
-  const publisher =
-    page.published_by_email === page.owner_email
-      ? null
-      : page.published_by_email;
-  const updatedOn = {
+  const menuTitle = t("updatedOn.label", {
     date: format.dateTime(new Date(page.updated_at), {
       month: "short",
       day: "numeric",
     }),
-  };
-  const menuTitle =
-    publisher === null
-      ? t("updatedOn.label", updatedOn)
-      : t("updatedOn.publisherLabel", { ...updatedOn, publisher });
+  });
   const readerLine = isOwner
     ? null
     : t("sharedBy.label", {
@@ -364,13 +425,21 @@ function HostedPageContent({
     icon: SvgLink,
     onSelect: () => void copyLink(),
   });
+  if (isOwner)
+    options.push({
+      kind: "action",
+      id: "version-history",
+      title: t("versionHistory.title"),
+      icon: SvgHistory,
+      onSelect: () => versionsModal.toggle(true),
+    });
   options.push({
     kind: "action",
     id: "export",
     title: t("exportItem.title"),
     icon: SvgDownload,
     onSelect: () =>
-      downloadFile(page.name, { content: page.html, mimeType: "text/html" }),
+      downloadFile(page.name, { content: shown.html, mimeType: "text/html" }),
   });
   const ownerOptions: DropdownMenuRow[] = isOwner
     ? [
@@ -388,62 +457,91 @@ function HostedPageContent({
     <>
       <HostedPageBar
         status={
-          <Section
-            className="bg-background-tint-00"
-            flexDirection="row"
-            justifyContent="between"
-            gap={2}
-            padding={[1, 2, 0, 2]}
-          >
+          earlier !== null ? (
             <Section
+              className="bg-background-tint-00"
               flexDirection="row"
-              justifyContent="start"
-              width="fit"
-              gap={1}
+              justifyContent="between"
+              gap={2}
+              padding={[1, 2, 0, 4]}
             >
-              <Button
-                icon={SvgRefreshCw}
-                prominence="tertiary"
-                tooltip={t("refreshButton.tooltip")}
-                aria-label={t("refreshButton.tooltip")}
-                onClick={() =>
-                  void mutate().then(() => setRun((count) => count + 1))
-                }
-              />
-              <Text font="secondary-body" color="text-03">
-                {t("updated.label", {
-                  time: timeAgo(page.updated_at, locale) ?? "",
-                })}
+              <Text as="p" font="secondary-body" color="text-03">
+                {t("versionHistory.version", { number: earlier.version })}
               </Text>
-              {readerLine !== null && (
-                <Text font="secondary-body" color="text-03" maxLines={1}>
-                  {readerLine}
-                </Text>
-              )}
-            </Section>
-            <Section flexDirection="row" width="fit" gap={0.5}>
-              <Button
-                icon={SvgMessageCircle}
-                prominence="tertiary"
-                interaction={commentsOpen ? "hover" : "rest"}
-                tooltip={commentsLabel}
-                aria-label={commentsLabel}
-                aria-expanded={commentsOpen}
-                onClick={() => setCommentsOpen((open) => !open)}
-              />
-              {isOwner && (
+              <Section flexDirection="row" width="fit" gap={0.5}>
                 <Button
-                  icon={page.has_shares ? SvgUsers : SvgShare}
                   prominence="tertiary"
-                  // The same HTML does not load the frame again, so the page
-                  // keeps its state.
-                  onClick={() => onShare(page, () => void mutate())}
+                  disabled={restoring}
+                  onClick={() => void restore(earlier.version)}
                 >
-                  {shareLabel}
+                  {t("versionHistory.restoreButton.label")}
                 </Button>
-              )}
+                <Button
+                  prominence="secondary"
+                  onClick={() => setPickedVersion(null)}
+                >
+                  {t("versionHistory.backButton.label")}
+                </Button>
+              </Section>
             </Section>
-          </Section>
+          ) : (
+            <Section
+              className="bg-background-tint-00"
+              flexDirection="row"
+              justifyContent="between"
+              gap={2}
+              padding={[1, 2, 0, 2]}
+            >
+              <Section
+                flexDirection="row"
+                justifyContent="start"
+                width="fit"
+                gap={1}
+              >
+                <Button
+                  icon={SvgRefreshCw}
+                  prominence="tertiary"
+                  tooltip={t("refreshButton.tooltip")}
+                  aria-label={t("refreshButton.tooltip")}
+                  onClick={() =>
+                    void mutate().then(() => setRun((count) => count + 1))
+                  }
+                />
+                <Text font="secondary-body" color="text-03">
+                  {t("updated.label", {
+                    time: timeAgo(page.updated_at, locale) ?? "",
+                  })}
+                </Text>
+                {readerLine !== null && (
+                  <Text font="secondary-body" color="text-03" maxLines={1}>
+                    {readerLine}
+                  </Text>
+                )}
+              </Section>
+              <Section flexDirection="row" width="fit" gap={0.5}>
+                <Button
+                  icon={SvgMessageCircle}
+                  prominence="tertiary"
+                  interaction={commentsOpen ? "hover" : "rest"}
+                  tooltip={commentsLabel}
+                  aria-label={commentsLabel}
+                  aria-expanded={commentsOpen}
+                  onClick={() => setCommentsOpen((open) => !open)}
+                />
+                {isOwner && (
+                  <Button
+                    icon={page.has_shares ? SvgUsers : SvgShare}
+                    prominence="tertiary"
+                    // The same HTML does not load the frame again, so the page
+                    // keeps its state.
+                    onClick={() => onShare(page, () => void mutate())}
+                  >
+                    {shareLabel}
+                  </Button>
+                )}
+              </Section>
+            </Section>
+          )
         }
       >
         <Content
@@ -477,7 +575,7 @@ function HostedPageContent({
           />
         </Dropdown>
       </HostedPageBar>
-      {page.requests_wait_for_owner && (
+      {page.requests_wait_for_owner && earlier === null && (
         <Section height="fit" shrink={false} padding={[1, 2]}>
           <MessageCard
             variant="warning"
@@ -513,14 +611,14 @@ function HostedPageContent({
         <PageDataContext.Provider value={pageData}>
           <WidgetCard
             // A frame keeps the code that it started with.
-            key={`${page.version}:${run}`}
+            key={`${shown.version}:${run}`}
             page
             title={name}
-            code={page.html}
+            code={shown.html}
             state="complete"
           />
         </PageDataContext.Provider>
-        {commentsOpen && (
+        {commentsOpen && earlier === null && (
           <PageComments
             artifactId={artifactId}
             role={page.role}
@@ -550,6 +648,20 @@ function HostedPageContent({
           {t("stopModal.description")}
         </ConfirmationModalLayout>
       </stopModal.Provider>
+      {isOwner && (
+        <versionsModal.Provider>
+          <PageVersionsModal
+            artifactId={artifactId}
+            name={name}
+            restoring={restoring}
+            onView={(version) => {
+              versionsModal.toggle(false);
+              setPickedVersion(version.current ? null : version.version);
+            }}
+            onRestore={(version) => void restore(version)}
+          />
+        </versionsModal.Provider>
+      )}
     </>
   );
 }

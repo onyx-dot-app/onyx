@@ -1097,18 +1097,21 @@ card shows a loader until the document is ready, and a page that stopped gets
 a Reload page button in its place, which starts a new document from the HTML
 already loaded, with no new fetch. The bar above the frame sits outside the
 frame, where the page cannot change it. Its first row shows the way home, the page's name
-and a menu with Copy link. Its second row shows Refresh, which reads the page again and remounts the
+and a menu. The menu's header is the date of the served version, and its
+items are, in order: Open chat (owner), Edit in a new chat (`EDITOR`), Pin
+or Unpin, Edit details (owner), Duplicate, Copy link, Version history
+(owner), Export, and Delete (owner) in a group of its own. Its second row shows Refresh, which reads the page again and remounts the
 frame, the time that the served version was published (`updated_at`), Comments and, for the
 owner, Share. It shows no version number. The view reads the reader's `role`
-from the page: only `OWNER` gets Share, and Open chat and Stop hosting in the
-menu. Stop hosting asks first because it removes the shares and deletes the comments. The
+from the page: only `OWNER` gets Share, and Open chat, Edit details, Version history and Delete in the
+menu. Delete is the label of the stop of the hosting, which keeps that name in the code. It asks first because it removes the shares and deletes the comments. The
 page and its second row use `background-tint-00`, which the frame gets as
 `--color-background`. Share reads Shared while the page's
 `has_shares` is true, and a change in the dialog reads the page again. Any other reader gets the owner's
 email and their own role in the second row and no link to the chat, whatever `chat_id` the server
-sends, because a share of a page is no share of its chat. The second row
-also names the publisher of the shown version (`published_by_email`)
-when that is not the owner. An `EDITOR` gets Edit in a new chat in the menu: a link to a new chat whose
+sends, because a share of a page is no share of its chat. The bar and the
+menu name no publisher: the owner's version history names the publisher of
+each version. An `EDITOR` gets Edit in a new chat in the menu: a link to a new chat whose
 composer holds a message with the page's id (`?user-prompt=`), which
 the user completes and sends. The message has no name or title of the page,
 because another user chose that text and the message goes out as the
@@ -1117,6 +1120,26 @@ editor's own. The agent's page tools make the edit there
 (`lib/timeline/chat/renderers/sandbox/PublishFilesToolRenderer.tsx`) shows the
 page's version and a link that opens the page in a new tab, from the end
 packet's `page`, also when the packet has no file, as for an editor.
+Pin and Unpin write the reader's own pin
+(`lib/hostedPages/hooks.ts:useSetHostedPagePinned`) in the app's SWR cache,
+not the page's own, because the sidebar reads the app's.
+`sections/sidebar/PinnedSection.tsx` is the Pinned section of the app
+sidebar: the user's pinned pages, earliest pin first, while there is one and
+`hosted_pages_enabled` is on. Duplicate goes to the reader's own copy. Edit
+details (`sections/hosted-pages/EditPageDetailsModal.tsx`) sets the title of
+the newest version. Export downloads the HTML that the frame shows, under
+the artifact's file name, with no request.
+Version history (`sections/hosted-pages/PageVersionsModal.tsx`) exists for
+the owner only, as its routes do
+([[file-store-and-user-files#page-reader-check]]). It lists the versions,
+each with its publisher and Restore, and a picked earlier version takes the
+place of the current one in the frame. The second row then shows the
+version's number, Restore and the way back in place of its other controls.
+The comments panel and the notice of waiting data requests go, and the frame
+runs no data request and changes no saved data
+(`lib/hostedPages/data.ts:earlierVersionPageData`). A restore names the
+version that the view has as the current one, and reads the page and the
+list again, also after a refusal.
 `sections/hosted-pages/PageComments.tsx` is the comments panel. Comments in
 the bar opens it beside the frame, in the same row, so the frame stays
 mounted and the page keeps its state. It lists one server page of comments,

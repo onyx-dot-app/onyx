@@ -949,13 +949,56 @@ export interface paths {
         };
         /**
          * Get Hosted Page
-         * @description The newest version of a hosted page, for its owner and for a user that
-         *     it is shared with. No cache keeps it, so a page that stops being hosted
+         * @description The newest version of a hosted page, for its owner and for a user
+         *     that it is shared with, or the earlier `version` that the page keeps,
+         *     for its owner only. No cache keeps it, so a page that stops being hosted
          *     or shared stops being served.
          */
         get: operations["get_hosted_page"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/pages/{artifact_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Hosted Page Versions
+         * @description The versions that a hosted page keeps, newest first, for its owner.
+         */
+        get: operations["list_hosted_page_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/pages/{artifact_id}/versions/{version}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Hosted Page Version
+         * @description The owner of a hosted page publishes the content of an earlier
+         *     version as the page's next version. CONFLICT when the page's current
+         *     version is not the one that the caller saw.
+         */
+        post: operations["restore_hosted_page_version"];
         delete?: never;
         options?: never;
         head?: never;
@@ -19442,6 +19485,15 @@ export interface components {
             user_id: string;
         };
         /**
+         * HostedPageRestore
+         * @description A restore of an earlier version of a hosted page
+         *     (POST /chat/pages/{artifact_id}/versions/{version}/restore).
+         */
+        HostedPageRestore: {
+            /** Expected Current Version */
+            expected_current_version: number;
+        };
+        /**
          * HostedPageRole
          * @description What a user may do with a hosted page, lowest first. A share holds
          *     VIEWER, COMMENTER or EDITOR, and the page's owner is OWNER. The
@@ -19493,6 +19545,24 @@ export interface components {
             /** Email */
             email: string;
             role: components["schemas"]["HostedPageRole"];
+        };
+        /**
+         * HostedPageVersion
+         * @description A version of a hosted page that the page keeps
+         *     (GET /chat/pages/{artifact_id}/versions).
+         */
+        HostedPageVersion: {
+            /** Version */
+            version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Published By Email */
+            published_by_email: string | null;
+            /** Current */
+            current: boolean;
         };
         /**
          * HostedPageView
@@ -22854,6 +22924,13 @@ export interface components {
         PaginatedReturn_HostedPageCommentView_: {
             /** Items */
             items: components["schemas"]["HostedPageCommentView"][];
+            /** Total Items */
+            total_items: number;
+        };
+        /** PaginatedReturn[HostedPageVersion] */
+        PaginatedReturn_HostedPageVersion_: {
+            /** Items */
+            items: components["schemas"]["HostedPageVersion"][];
             /** Total Items */
             total_items: number;
         };
@@ -30668,11 +30745,13 @@ export type HostedPageDataWrite = components['schemas']['HostedPageDataWrite'];
 export type HostedPageDetails = components['schemas']['HostedPageDetails'];
 export type HostedPageGroupShare = components['schemas']['HostedPageGroupShare'];
 export type HostedPageHandOver = components['schemas']['HostedPageHandOver'];
+export type HostedPageRestore = components['schemas']['HostedPageRestore'];
 export type HostedPageRole = components['schemas']['HostedPageRole'];
 export type HostedPageShareRequest = components['schemas']['HostedPageShareRequest'];
 export type HostedPageShares = components['schemas']['HostedPageShares'];
 export type HostedPageState = components['schemas']['HostedPageState'];
 export type HostedPageUserShare = components['schemas']['HostedPageUserShare'];
+export type HostedPageVersion = components['schemas']['HostedPageVersion'];
 export type HostedPageView = components['schemas']['HostedPageView'];
 export type IdReturn = components['schemas']['IdReturn'];
 export type ImageGenerationFinal = components['schemas']['ImageGenerationFinal'];
@@ -30907,6 +30986,7 @@ export type PaginatedReturnChatSessionMinimal = components['schemas']['Paginated
 export type PaginatedReturnEditableHostedPage = components['schemas']['PaginatedReturn_EditableHostedPage_'];
 export type PaginatedReturnFullUserSnapshot = components['schemas']['PaginatedReturn_FullUserSnapshot_'];
 export type PaginatedReturnHostedPageCommentView = components['schemas']['PaginatedReturn_HostedPageCommentView_'];
+export type PaginatedReturnHostedPageVersion = components['schemas']['PaginatedReturn_HostedPageVersion_'];
 export type PaginatedReturnIndexAttemptErrorPydantic = components['schemas']['PaginatedReturn_IndexAttemptErrorPydantic_'];
 export type PaginatedReturnIndexAttemptSnapshot = components['schemas']['PaginatedReturn_IndexAttemptSnapshot_'];
 export type PaginatedReturnMinimalPersonaSnapshot = components['schemas']['PaginatedReturn_MinimalPersonaSnapshot_'];
@@ -33041,7 +33121,9 @@ export interface operations {
     };
     get_hosted_page: {
         parameters: {
-            query?: never;
+            query?: {
+                version?: number | null;
+            };
             header?: never;
             path: {
                 artifact_id: string;
@@ -33057,6 +33139,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HostedPageView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_hosted_page_versions: {
+        parameters: {
+            query?: {
+                page_num?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedReturn_HostedPageVersion_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_hosted_page_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HostedPageRestore"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

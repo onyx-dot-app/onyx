@@ -14077,6 +14077,20 @@
         "title": "Unpin",
         "error": "Could not unpin"
       },
+      "versionHistory": {
+        "title": "Version history",
+        "loading": "Loading versions...",
+        "loadError": "Could not load the version.",
+        "version": "Version {number}",
+        "current": "Current",
+        "restoreButton": {
+          "label": "Restore",
+          "error": "Could not restore"
+        },
+        "backButton": {
+          "label": "Back to current"
+        }
+      },
       "duplicateItem": {
         "title": "Duplicate",
         "error": "Could not duplicate"
@@ -14121,8 +14135,7 @@
         "label": "Shared by {owner} · {role}"
       },
       "updatedOn": {
-        "label": "Updated {date}",
-        "publisherLabel": "Updated {date} by {publisher}"
+        "label": "Updated {date}"
       },
       "role": {
         "viewer": {
