@@ -928,7 +928,8 @@ async def test_stuck_fetch_fails_its_sign_ins_and_holds_few_threads(
         if not oidc_multi._FETCH_THREADS:
             break
         await asyncio.sleep(0.01)  # test-flakes: allow the threads end
-    stuck = False
-    monkeypatch.setattr(oidc_multi, "_CLIENT_FETCH_LIMIT_SECONDS", 5)
+    # A fetch that ends late still serves the next sign-in.
+    started = len(fetches)
     assert [client.name for client in await sign_ins(1)] == ["okta"]
+    assert len(fetches) == started
     oidc_multi._CLIENT_CACHE.clear()

@@ -296,17 +296,16 @@ async def _build_and_cache_client(
         _FETCH_THREADS[cache_key] -= 1
         if not _FETCH_THREADS[cache_key]:
             del _FETCH_THREADS[cache_key]
-        # asyncio logs an exception that nobody reads, as after the limit.
-        if not done.cancelled():
-            done.exception()
+        # A fetch that ends after the limit still helps the next sign-in. The read
+        # of the exception keeps asyncio from logging it.
+        if not done.cancelled() and done.exception() is None:
+            _CLIENT_CACHE.setdefault(cache_key, done.result())
 
     fetch.add_done_callback(finish)
     done, _ = await asyncio.wait({fetch}, timeout=_CLIENT_FETCH_LIMIT_SECONDS)
     if not done:
         raise OpenIDConfigurationError("The provider did not answer in time")
-    client = fetch.result()
-    _CLIENT_CACHE[cache_key] = client
-    return client
+    return fetch.result()
 
 
 async def _get_oauth_client(
