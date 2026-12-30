@@ -60,7 +60,7 @@ from onyx.connectors.notion.source_operations import (
     uses_user_token,
 )
 from onyx.connectors.personal_index.models import AccessResult, DocumentAccessCheck
-from onyx.db.enums import HierarchyNodeType
+from onyx.db.enums import CCPairRole, HierarchyNodeType
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.batching import batch_generator
 from onyx.utils.datetime import datetime_to_utc
@@ -230,6 +230,9 @@ class NotionConnector(
         self._block_parent_cache: dict[str, str | None] = {}
         # Listing: parent pages that the user cannot read.
         self._hidden_node_ids: set[str] = set()
+        # Personal index template: read only the text that every reader of a
+        # page sees (set_personal_index_role).
+        self._reader_neutral = False
 
     @property
     def source_operations(self) -> NotionSourceOperations:
@@ -769,9 +772,13 @@ class NotionConnector(
                     )
                     # A database on a page often looks like a table, we need to include it for the contents
                     # of the page but the children (cells) should be processed as other Documents
-                    result_blocks.extend(db_output.blocks)
                     hierarchy_nodes.extend(db_output.hierarchy_nodes)
-                    has_content = has_content or db_output.has_content
+                    # A template leaves the rows out: each row is a page with
+                    # its own access, and a reader of this page does not
+                    # always read each row.
+                    if not self._reader_neutral:
+                        result_blocks.extend(db_output.blocks)
+                        has_content = has_content or db_output.has_content
 
                     if self.recursive_index_enabled:
                         child_pages.extend(db_output.child_page_ids)
@@ -828,6 +835,11 @@ class NotionConnector(
                 )
                 continue
 
+            if self._reader_neutral and _is_synced_copy(result_type, result_obj):
+                # The copy shows the blocks of another page. A reader of this
+                # page sees them only with access to that page.
+                continue
+
             text_parts = [
                 rich_text["text"]["content"]
                 for rich_text in result_obj.get("rich_text", [])
@@ -843,6 +855,9 @@ class NotionConnector(
                             rt.get("plain_text", "")
                             for rt in cell
                             if isinstance(rt, dict)
+                            and not (
+                                self._reader_neutral and rt.get("type") == _MENTION
+                            )
                         )
                         for cell in result_obj["cells"]
                     )
@@ -900,7 +915,12 @@ class NotionConnector(
             return page.database_name
         for prop in page.properties.values():
             if prop["type"] == "title" and len(prop["title"]) > 0:
-                page_title = " ".join([t["plain_text"] for t in prop["title"]]).strip()
+                title = (
+                    _without_mentions(prop["title"])
+                    if self._reader_neutral
+                    else prop["title"]
+                )
+                page_title = " ".join([t["plain_text"] for t in title]).strip()
                 break
 
         return page_title
@@ -1011,12 +1031,14 @@ class NotionConnector(
                     PROP2: PROP2_VALUE
                     """
                     text = page_title
-                    if page.properties:
+                    properties = (
+                        _reader_neutral_properties(page.properties)
+                        if self._reader_neutral
+                        else page.properties
+                    )
+                    if properties:
                         text += "\n\n" + "\n".join(
-                            [
-                                f"{key}: {value}"
-                                for key, value in page.properties.items()
-                            ]
+                            [f"{key}: {value}" for key, value in properties.items()]
                         )
                     sections = [
                         TextSection(
@@ -1536,8 +1558,30 @@ class NotionConnector(
 
     # ---------------------------------------------------------- re-check
 
+    # A template reads only the text that every reader of a page sees
+    # (set_personal_index_role).
+    same_content_for_every_reader: ClassVar[bool] = True
     # A user pair lists with search only (retrieve_slim_docs_from_checkpoint).
     supports_listing_only: ClassVar[bool] = True
+    # A user's sign-in reads only the pages that the user chose in Notion's
+    # page picker, so an admin content credential downloads the content.
+    requires_content_credential: ClassVar[bool] = True
+    # Notion search shows a new share after a delay.
+    second_listing_after_s: ClassVar[int | None] = 60 * 60
+
+    @override
+    def set_personal_index_role(self, role: CCPairRole) -> None:
+        self._reader_neutral = role in (CCPairRole.USER, CCPairRole.CONTENT)
+
+    @override
+    def personal_index_workspace(self) -> str | None:
+        """The workspace of the token (``users/me``). None when Notion gives
+        no workspace for it."""
+        workspace_id = (self.source_operations.get_bot_user().get("bot") or {}).get(
+            "workspace_id"
+        )
+        return workspace_id if isinstance(workspace_id, str) else None
+
     recheck_batch_size: ClassVar[int] = 100
 
     @override
@@ -1749,6 +1793,61 @@ if __name__ == "__main__":
     for doc_batch in document_batches:
         for doc in doc_batch:
             print(doc)
+
+
+# Property types whose value belongs to the page itself. A template leaves
+# out every other type (rollup, relation, formula, a new Notion type): a
+# reader of the page sees such a value only with access to other pages.
+_OWN_PROPERTY_TYPES = frozenset(
+    {
+        "title",
+        "rich_text",
+        "number",
+        "select",
+        "multi_select",
+        "status",
+        "date",
+        "checkbox",
+        "url",
+        "email",
+        "phone_number",
+        "created_time",
+        "last_edited_time",
+    }
+)
+_MENTION = "mention"
+
+
+def _is_synced_copy(block_type: str, block: dict[str, Any]) -> bool:
+    """A ``synced_block`` that shows the blocks of an original elsewhere. The
+    original has ``synced_from: null``."""
+    return block_type == "synced_block" and block.get("synced_from") is not None
+
+
+def _without_mentions(rich_text: list[Any]) -> list[Any]:
+    """A mention's text is the name of another object, which not every
+    reader of this page sees."""
+    return [
+        item
+        for item in rich_text
+        if not (isinstance(item, dict) and item.get("type") == _MENTION)
+    ]
+
+
+def _reader_neutral_properties(properties: dict[str, Any]) -> dict[str, Any]:
+    """The properties whose value every reader of the page sees, without the
+    mentions in their text."""
+    neutral: dict[str, Any] = {}
+    for key, value in properties.items():
+        if not isinstance(value, dict):
+            continue
+        value_type = value.get("type")
+        if value_type not in _OWN_PROPERTY_TYPES:
+            continue
+        if isinstance(value.get(value_type), list):
+            value = {**value, value_type: _without_mentions(value[value_type])}
+        neutral[key] = value
+    return neutral
 
 
 def _access_from_error(object_id: str, error: NotionApiError) -> AccessResult:
