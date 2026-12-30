@@ -793,9 +793,6 @@
           "label": "Générer un rapport",
           "pendingTooltip": "Un rapport est en cours de génération. Attendez qu'il soit prêt."
         },
-        "listError": {
-          "title": "Échec du chargement des rapports d'utilisation."
-        },
         "period": {
           "allTime": {
             "label": "Depuis le début"
@@ -14872,6 +14869,11 @@
       "slogan": "Plateforme d'IA open source"
     },
     "states": {
+      "loadFailed": {
+        "description": "Actualisez la page pour réessayer.",
+        "itemTitle": "Impossible de charger : {item}",
+        "title": "Impossible de charger cette liste"
+      },
       "noItems": {
         "itemTitle": "Aucun élément : {item}",
         "title": "Aucun élément"

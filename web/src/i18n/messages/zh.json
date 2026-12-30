@@ -793,9 +793,6 @@
           "label": "生成报告",
           "pendingTooltip": "正在生成报告。请等待其准备就绪。"
         },
-        "listError": {
-          "title": "加载使用报告失败。"
-        },
         "period": {
           "allTime": {
             "label": "全部时间"
@@ -14872,6 +14869,11 @@
       "slogan": "开源 AI 平台"
     },
     "states": {
+      "loadFailed": {
+        "description": "请刷新页面后重试。",
+        "itemTitle": "无法加载{item}",
+        "title": "无法加载此列表"
+      },
       "noItems": {
         "itemTitle": "没有{item}",
         "title": "没有项目"

@@ -36,7 +36,11 @@ import {
   SvgX,
 } from "@opal/icons";
 import { humanReadableFormat, humanReadableFormatWithTime } from "@opal/time";
-import { GridSearchInput, SearchableListBody } from "@/lib/common/components";
+import {
+  GridSearchInput,
+  LoadFailed,
+  SearchableListBody,
+} from "@/lib/common/components";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { UsageReportJob, UsageReportMetadata } from "@onyx-ai/shared/api";
@@ -647,14 +651,7 @@ export default function UsageReports() {
         </Section>
 
         {listError || jobsError ? (
-          <AttachmentItemButton
-            variant="danger"
-            prominence="secondary"
-            border="solid"
-            borderColor="error"
-            icon={SvgX}
-            title={t("reports.listError.title")}
-          />
+          <LoadFailed item={t("reports.search.item")} fillPage={false} />
         ) : listLoading || jobsLoading ? (
           <PageLoader />
         ) : (

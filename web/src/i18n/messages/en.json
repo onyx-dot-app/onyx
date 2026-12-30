@@ -793,9 +793,6 @@
           "label": "Generate Report",
           "pendingTooltip": "A report is being generated. Wait until it is ready."
         },
-        "listError": {
-          "title": "Failed to load usage reports."
-        },
         "period": {
           "allTime": {
             "label": "All time"
@@ -14872,6 +14869,11 @@
       "slogan": "Open Source AI Platform"
     },
     "states": {
+      "loadFailed": {
+        "description": "Refresh the page to try again.",
+        "itemTitle": "Could not load {item}",
+        "title": "Could not load this list"
+      },
       "noItems": {
         "itemTitle": "No {item}",
         "title": "No items"

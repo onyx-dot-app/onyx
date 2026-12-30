@@ -793,9 +793,6 @@
           "label": "レポートを作成",
           "pendingTooltip": "レポートを生成中です。準備ができるまでお待ちください。"
         },
-        "listError": {
-          "title": "利用状況レポートの読み込みに失敗しました。"
-        },
         "period": {
           "allTime": {
             "label": "全期間"
@@ -14872,6 +14869,11 @@
       "slogan": "オープンソース AI プラットフォーム"
     },
     "states": {
+      "loadFailed": {
+        "description": "ページを更新して、もう一度お試しください。",
+        "itemTitle": "{item}を読み込めませんでした",
+        "title": "このリストを読み込めませんでした"
+      },
       "noItems": {
         "itemTitle": "{item}がありません",
         "title": "項目がありません"

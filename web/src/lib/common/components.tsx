@@ -8,6 +8,7 @@ import { escapeMarkdown, markdown } from "@opal/utils";
 import { IllustrationContent, PageCenter } from "@opal/layouts";
 import SvgNoResult from "@opal/illustrations/no-result";
 import SvgEmpty from "@opal/illustrations/empty";
+import SvgDisconnected from "@opal/illustrations/disconnected";
 import type { UseSearchableGridReturn } from "@opal/hooks";
 
 // Stands in for the subject while the translated sentence is built, so a
@@ -118,6 +119,35 @@ export function NoItems({
             )
       }
       description={description}
+    />
+  );
+  return fillPage ? <PageCenter>{content}</PageCenter> : content;
+}
+
+export interface LoadFailedProps {
+  /** What did not load, as the page names it: "reports", "users". */
+  item?: string | RichStr;
+  /**
+   * Centers the state in the page. Pass `false` when it sits under other
+   * content. @default true
+   */
+  fillPage?: boolean;
+}
+
+/** A list that the page could not get from the server. */
+export function LoadFailed({ item, fillPage = true }: LoadFailedProps) {
+  const t = useTranslations("common.states.loadFailed");
+  const content = (
+    <IllustrationContent
+      illustration={SvgDisconnected}
+      title={
+        item === undefined
+          ? t("title")
+          : titleWithSubject(item, (subject) =>
+              t("itemTitle", { item: subject })
+            )
+      }
+      description={t("description")}
     />
   );
   return fillPage ? <PageCenter>{content}</PageCenter> : content;
