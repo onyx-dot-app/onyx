@@ -6,6 +6,7 @@ eliminating the need for an external S3/MinIO service.
 
 import tempfile
 import uuid
+from contextlib import nullcontext
 from io import BytesIO
 from typing import IO, Any, cast
 
@@ -36,7 +37,7 @@ from onyx.db.file_record import (
 )
 from onyx.db.models import FileRecord
 from onyx.db.models import FileRecord as FileStoreModel
-from onyx.file_store.file_store import FileStore
+from onyx.file_store.file_store import FileStore, RecordSlot
 from onyx.utils.file import FileWithMimeType
 from onyx.utils.logger import setup_logger
 
@@ -127,13 +128,16 @@ class PostgresBackedFileStore(FileStore):
         file_metadata: dict[str, Any] | None = None,
         file_id: str | None = None,
         db_session: Session | None = None,
+        record_slot: RecordSlot | None = None,
     ) -> str:
         if file_id is None:
             file_id = str(uuid.uuid4())
 
-        file_bytes = self._read_content_bytes(content)
-
-        with get_session_with_current_tenant_if_none(db_session) as session:
+        with (
+            record_slot.hold() if record_slot else nullcontext(),
+            get_session_with_current_tenant_if_none(db_session) as session,
+        ):
+            file_bytes = self._read_content_bytes(content)
             try:
                 raw_conn = _get_raw_connection(session)
 

@@ -37,6 +37,7 @@ from onyx.file_store.file_store import (
     PRESIGN_READ_CHUNK_BYTES,
     PresignableFileStore,
     PresignedUrlsNotSupportedError,
+    RecordSlot,
     content_byte_size,
     presign_expiry,
     record_uploaded_object,
@@ -209,6 +210,7 @@ class GCSBackedFileStore(PresignableFileStore):
         file_metadata: dict[str, Any] | None = None,
         file_id: str | None = None,
         db_session: Session | None = None,
+        record_slot: RecordSlot | None = None,
     ) -> str:
         if file_id is None:
             file_id = str(uuid.uuid4())
@@ -237,6 +239,7 @@ class GCSBackedFileStore(PresignableFileStore):
             bucket_name=self._bucket_name,
             object_key=object_key,
             db_session=db_session,
+            record_slot=record_slot,
             delete_object=blob.delete,
         )
 

@@ -5,6 +5,7 @@ import mimetypes
 import os
 import zipfile
 from datetime import datetime
+from functools import partial
 from io import BytesIO
 from typing import IO, Annotated, Any, cast
 
@@ -168,6 +169,7 @@ from onyx.file_store.constants import (
 from onyx.file_store.file_store import (
     FILE_SIZE_MISSING_SENTINEL,
     FileStore,
+    RecordSlot,
     get_default_file_store,
 )
 
@@ -215,6 +217,7 @@ from onyx.server.documents.models import (
     SourceSummary,
     StoredFileSize,
 )
+from onyx.server.documents.upload_saves import UploadSave, run_upload_saves
 from onyx.server.federated.models import FederatedConnectorStatus
 from onyx.server.models import LimitPolicyName, StatusResponse
 from onyx.server.security.store import get_security_settings
@@ -551,11 +554,27 @@ def upload_files(
         )
 
     hashes_content = file_origin in _CONTENT_HASHED_ORIGINS
-    deduped_file_paths = []
+    # In the order of `files`. An entry is None until its file is stored.
+    deduped_file_paths: list[str | None] = []
     deduped_file_names = []
     zip_metadata_file_id: str | None = None
+    saves: list[UploadSave] = []
+    record_slot = RecordSlot()
     try:
         file_store = get_default_file_store()
+
+        def save_upload(index: int, file: UploadFile) -> None:
+            deduped_file_paths[index] = file_store.save_file(
+                content=file.file,
+                display_name=file.filename,
+                file_origin=file_origin,
+                file_type=file.content_type or "text/plain",
+                file_metadata=_uploaded_file_metadata(
+                    staged_for_cc_pair_id, file.file if hashes_content else None
+                ),
+                record_slot=record_slot,
+            )
+
         seen_zip = False
         for file in files:
             if not file.filename:
@@ -631,17 +650,16 @@ def upload_files(
                 deduped_file_names.append(file.filename)
                 continue
 
-            file_id = file_store.save_file(
-                content=file.file,
-                display_name=file.filename,
-                file_origin=file_origin,
-                file_type=file.content_type or "text/plain",
-                file_metadata=_uploaded_file_metadata(
-                    staged_for_cc_pair_id, file.file if hashes_content else None
-                ),
+            saves.append(
+                UploadSave(
+                    size=_upload_size(file),
+                    run=partial(save_upload, len(deduped_file_paths), file),
+                )
             )
-            deduped_file_paths.append(file_id)
+            deduped_file_paths.append(None)
             deduped_file_names.append(file.filename)
+
+        run_upload_saves(saves)
 
     except ZipSizeLimitError as e:
         _delete_saved_uploads([*deduped_file_paths, zip_metadata_file_id])
@@ -653,7 +671,7 @@ def upload_files(
         _delete_saved_uploads([*deduped_file_paths, zip_metadata_file_id])
         raise
     return FileUploadResponse(
-        file_paths=deduped_file_paths,
+        file_paths=cast(list[str], deduped_file_paths),
         file_names=deduped_file_names,
         zip_metadata_file_id=zip_metadata_file_id,
     )
