@@ -120,6 +120,11 @@ postgresql:
     storage:
       storageClass: ""
       size: 10Gi
+    # PostgreSQL server parameters. The chart sets jit: "off" and
+    # max_connections: "300". Your own keys are added to these or replace them.
+    # A change of max_connections restarts the database. See SIZING.md before you
+    # add api-server replicas.
+    parameters: {}
     enableSuperuserAccess: true
     superuserSecret:
       name: onyx-postgresql  # keep in sync with auth.postgresql
