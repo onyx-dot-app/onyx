@@ -76,6 +76,9 @@ def future_id(
             ),
             # The tests count units, so they do not follow the environment.
             patch.object(port_task, "MAX_CONCURRENT_USER_FILE_PORT_ATTEMPTS", 1),
+            # Other tests can leave tasks in the queues of the broker.
+            patch.object(port_task, "celery_get_broker_client"),
+            patch.object(port_task, "celery_get_queue_length", return_value=0),
         ):
             yield settings_id
     finally:
@@ -231,6 +234,26 @@ def test_chain_leaves_a_failed_user_to_the_tick(
     attempts = _attempts(db_session, future_id, user_ids)
     assert len(attempts) == _NUM_USERS
     assert [a.id for a in attempts if a.port_user_id == user_ids[0]] == [failed]
+
+
+def test_chain_stops_while_uploads_wait_for_the_worker(
+    db_session: Session, future_id: int, user_ids: list[UUID]
+) -> None:
+    """The tick starts the next unit, so a worker that stays full cannot stop the copy."""
+    _tick()
+    celery_app = MagicMock()
+    with patch.object(
+        port_task,
+        "celery_get_queue_length",
+        lambda queue, _: int(queue == OnyxCeleryQueues.USER_FILE_PROCESSING),
+    ):
+        _run_unit(_attempts(db_session, future_id, user_ids)[0].id, celery_app)
+        celery_app.send_task.assert_not_called()
+        assert len(_attempts(db_session, future_id, user_ids)) == 1
+
+        tick = _tick()
+        assert _sent(tick) == [OnyxCeleryTask.RUN_USER_FILE_PORT_ATTEMPT]
+        assert tick.send_task.call_args.kwargs["priority"] == OnyxCeleryPriority.HIGHEST
 
 
 def test_enqueue_failure_leaves_the_user_to_the_tick(

@@ -27,6 +27,10 @@ from redis.lock import Lock as RedisLock
 from sqlalchemy.orm import Session
 
 from onyx.background.celery.apps.app_base import task_logger
+from onyx.background.celery.celery_redis import (
+    celery_get_broker_client,
+    celery_get_queue_length,
+)
 from onyx.background.celery.tasks.beat_schedule import BEAT_EXPIRES_DEFAULT
 from onyx.configs.app_configs import (
     INDEX_BATCH_SIZE,
@@ -37,10 +41,12 @@ from onyx.configs.app_configs import (
 )
 from onyx.configs.constants import (
     CELERY_GENERIC_BEAT_LOCK_TIMEOUT,
+    CELERY_WORKER_QUEUES,
     CHECK_FOR_INDEXING_EXPIRES_SECONDS,
     OnyxCeleryPriority,
     OnyxCeleryQueues,
     OnyxCeleryTask,
+    OnyxCeleryWorker,
     OnyxRedisLocks,
 )
 from onyx.db.connector_credential_pair import (
@@ -593,6 +599,17 @@ def _tenant_background_work_paused(tenant_id: str) -> bool:
     )
 
 
+def _other_work_waits(celery_app: Celery, worker: OnyxCeleryWorker) -> bool:
+    """A port task that waits does not count. A worker with free threads can need two
+    seconds to take a task, so the units of one change would stop each other."""
+    broker = celery_get_broker_client(celery_app)
+    return any(
+        celery_get_queue_length(queue, broker)
+        for queue in CELERY_WORKER_QUEUES[worker]
+        if queue not in (OnyxCeleryQueues.PORT, OnyxCeleryQueues.USER_FILE_PORT)
+    )
+
+
 def start_next_user_file_port(
     celery_app: Celery, port_attempt_id: int, tenant_id: str
 ) -> None:
@@ -600,7 +617,8 @@ def start_next_user_file_port(
     and no other port runs, ask for the check that swaps the index.
 
     Only a SUCCESS continues. After any other end the tick decides, so a provider that
-    refuses calls gets one unit for each tick."""
+    refuses calls gets one unit for each tick. The tick also decides while uploads
+    or other tasks wait for this worker, so the units give their threads back."""
     if _tenant_background_work_paused(tenant_id):
         return
     with get_session_with_current_tenant() as db_session:
@@ -614,9 +632,14 @@ def start_next_user_file_port(
         ):
             return
 
+        other_work_waits = _other_work_waits(
+            celery_app, OnyxCeleryWorker.USER_FILE_PROCESSING
+        )
         lock_port_scope__no_commit(db_session, "user_file")
         user_id = get_user_id_without_port_attempt(db_session, search_settings_id)
         if user_id is not None:
+            if other_work_waits:
+                return
             attempt = create_port_attempt_below_cap(
                 db_session,
                 None,
