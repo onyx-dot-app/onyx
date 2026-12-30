@@ -134,6 +134,14 @@ def _airtable_all_tables() -> None:
         next(iter(connector.load_from_state()))
 
 
+def _adapter_waits_for_the_response() -> None:
+    """Plain HTTP connects at once, so only the read limit can end the request.
+    With HTTPS, the limit ends the TLS handshake."""
+    session = requests.Session()
+    session.mount("http://", outbound_http.SilentSourceTimeoutAdapter())
+    session.get("http://source.example.com/")
+
+
 def _confluence_attachment() -> None:
     client = MagicMock(spec=_OnyxConfluence)
     client._is_cloud = False
@@ -198,6 +206,7 @@ def silent_source(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         pytest.param("gitlab.connector", _gitlab, id="gitlab"),
         pytest.param("outbound_http", _airtable, id="airtable"),
         pytest.param("outbound_http", _airtable_all_tables, id="airtable_all_tables"),
+        pytest.param("outbound_http", _adapter_waits_for_the_response, id="adapter"),
         pytest.param("guru.connector", _guru, id="guru"),
         pytest.param("loopio.connector", _loopio, id="loopio"),
         pytest.param("outbound_http", _salesforce_sign_in, id="salesforce_sign_in"),
@@ -235,16 +244,3 @@ def test_a_silent_source_ends_the_request_with_an_error(
     assert not thread.is_alive(), "still waits for the source"
     assert errors, "the connector skipped the data"
     assert is_silent_source_error(errors[0])
-
-
-def test_the_adapter_ends_a_wait_for_the_response(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Plain HTTP connects at once, so only the read limit can end the request."""
-    monkeypatch.setattr(outbound_http, _TIMEOUT_CONSTANT, _TEST_TIMEOUT_SECONDS)
-    session = requests.Session()
-    session.mount("http://", outbound_http.SilentSourceTimeoutAdapter())
-    with socket.create_server(("127.0.0.1", 0)) as server:
-        port = server.getsockname()[1]
-        with pytest.raises(requests.ReadTimeout):
-            session.get(f"http://127.0.0.1:{port}/")
