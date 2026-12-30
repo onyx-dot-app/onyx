@@ -1,4 +1,4 @@
-import { render, screen, setupUser } from "@tests/setup/test-utils";
+import { render, screen, setupUser, within } from "@tests/setup/test-utils";
 import { useSystemUsage } from "@/lib/usage/hooks";
 import type { SystemUsageResponse } from "@/lib/usage/systemUsage";
 import SystemUsagePanel from "@/views/admin/SystemUsagePanel";
@@ -93,8 +93,14 @@ test("shows system and unattributed spend by category", () => {
 
   expect(screen.getByText("System Usage")).toBeInTheDocument();
   expect(screen.getByText(/System usage is LLM activity/)).toBeInTheDocument();
-  // The top category is in the summary card and in the table.
-  expect(screen.getAllByText("Image summarization").length).toBeGreaterThan(0);
+  // The top category is in the table, and also in the summary card.
+  const inTable = within(screen.getByRole("table")).getAllByText(
+    "Image summarization"
+  );
+  expect(inTable.length).toBeGreaterThan(0);
+  expect(screen.getAllByText("Image summarization").length).toBeGreaterThan(
+    inTable.length
+  );
   expect(screen.getAllByText("Unattributed").length).toBeGreaterThan(0);
   expect(
     screen.getByRole("columnheader", { name: "Spend" })
