@@ -121,3 +121,4 @@ def test_a_storage_that_hangs_holds_one_thread(
 
     assert results.count(None) == _REQUESTS - 1
     assert _load_page() == _SECOND_LOGO
+    assert len(reads) == 2, "the old logo replaced the new one in memory"

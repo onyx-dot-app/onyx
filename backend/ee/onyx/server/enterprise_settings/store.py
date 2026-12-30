@@ -54,13 +54,19 @@ class _CachedLogo(NamedTuple):
     file: FileWithMimeType
 
 
+class _LogoRead(NamedTuple):
+    """The lock is for one version, so a new logo does not wait for the old one."""
+
+    saved_at: datetime
+    lock: threading.Lock
+
+
 _LOGO_CACHE_BYTES = 4 * MAX_LOGO_SIZE_BYTES
 _logo_cache: LRUCache[tuple[str, str], _CachedLogo] = LRUCache(
     maxsize=_LOGO_CACHE_BYTES, getsizeof=lambda logo: len(logo.file.data)
 )
 _logo_cache_lock = threading.Lock()
-# One lock for each version in a read, so a new logo does not wait for the old one.
-_logo_read_locks: dict[tuple[str, str, datetime], threading.Lock] = {}
+_logo_reads: dict[tuple[str, str], _LogoRead] = {}
 _LOGO_READ_WAIT_SECONDS = 5
 
 
@@ -261,9 +267,11 @@ def read_logo(file_id: str) -> FileWithMimeType | None:
     if cached := _get_cached_logo(key, saved_at):
         return cached
 
-    version = (*key, saved_at)
-    read_lock = _logo_read_locks.setdefault(version, threading.Lock())
-    if not read_lock.acquire(timeout=_LOGO_READ_WAIT_SECONDS):
+    with _logo_cache_lock:
+        read = _logo_reads.get(key)
+        if read is None or read.saved_at < saved_at:
+            read = _logo_reads[key] = _LogoRead(saved_at, threading.Lock())
+    if not read.lock.acquire(timeout=_LOGO_READ_WAIT_SECONDS):
         return None
     try:
         if cached := _get_cached_logo(key, saved_at):
@@ -272,11 +280,12 @@ def read_logo(file_id: str) -> FileWithMimeType | None:
         # Logos stored before the upload limit existed can be larger.
         if logo and len(logo.data) <= MAX_LOGO_SIZE_BYTES:
             with _logo_cache_lock:
-                _logo_cache[key] = _CachedLogo(saved_at, logo)
+                newest = _logo_cache.get(key)
+                if newest is None or newest.saved_at < saved_at:
+                    _logo_cache[key] = _CachedLogo(saved_at, logo)
         return logo
     finally:
-        _logo_read_locks.pop(version, None)
-        read_lock.release()
+        read.lock.release()
 
 
 def reset_settings() -> None:
