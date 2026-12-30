@@ -235,6 +235,20 @@ def test_the_model_learns_the_upright_size_of_a_reduced_photo(
     assert "reduced from 6144x8160 to" in _texts(messages)
 
 
+def test_a_large_photo_with_a_text_as_orientation_is_reduced(
+    store: _FileStore,
+) -> None:
+    # One EXIF entry: the orientation tag with the type ASCII and the value "6".
+    exif = b"Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x02\0\x02\0\0\x006\0\0\0\0\0\0\0"
+    photo = _encoded(Image.new("RGB", (8400, 1050)), "JPEG", exif=exif)
+    assert Image.open(BytesIO(photo)).getexif()[_EXIF_ORIENTATION_TAG] == "6"
+    messages = prepare_model_messages(
+        _turn([_attached(store, "photo", photo)]), _config()
+    )
+    (image,) = _provider(messages, "anthropic")
+    assert image.width > image.height
+
+
 def _waiting_agent_image() -> ChatLoadedFile:
     file = ChatLoadedFile.lazy_loaded(
         file_id="gone",

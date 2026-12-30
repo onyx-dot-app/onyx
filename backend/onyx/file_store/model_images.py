@@ -126,9 +126,15 @@ def _fitted(file_id: str, content: bytes, size: ModelImageSize) -> ModelImage:
             ):
                 return ModelImage(content=content)
             # Without the tag, `getexif` decodes the whole of a PNG to look for it.
-            sideways = "exif" in image.info and (
-                image.getexif().get(_EXIF_ORIENTATION_TAG, 1)
-                >= _FIRST_SIDEWAYS_ORIENTATION
+            orientation = (
+                image.getexif().get(_EXIF_ORIENTATION_TAG)
+                if "exif" in image.info
+                else None
+            )
+            # Some files hold a text here, which Pillow does not rotate by.
+            sideways = (
+                isinstance(orientation, int)
+                and orientation >= _FIRST_SIDEWAYS_ORIENTATION
             )
             upright = image.size[::-1] if sideways else image.size
             memory_pixels = image.width * image.height
