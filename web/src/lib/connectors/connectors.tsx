@@ -541,6 +541,27 @@ export const connectorConfigs: Record<
     ],
     advanced_values: [],
   },
+  servicenow: {
+    description: "connectors.servicenow.description",
+    values: [
+      {
+        type: "text",
+        label: "connectors.servicenow.fields.base_url.label",
+        name: "base_url",
+        optional: false,
+        description: "connectors.servicenow.fields.base_url.description",
+      },
+      {
+        type: "list",
+        label: "connectors.servicenow.fields.knowledge_base_ids.label",
+        name: "knowledge_base_ids",
+        optional: true,
+        description:
+          "connectors.servicenow.fields.knowledge_base_ids.description",
+      },
+    ],
+    advanced_values: [],
+  },
   dealcloud: {
     description: "connectors.dealcloud.description",
     values: [

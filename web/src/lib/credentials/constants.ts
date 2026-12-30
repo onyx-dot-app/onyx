@@ -365,6 +365,29 @@ export const CREDENTIAL_SPECS = {
       youtrack_token: secret("apiToken", { hint: { key: "youtrackToken" } }),
     },
   }),
+  servicenow: defineCredentialSpec({
+    brandName: "ServiceNow",
+    fields: {
+      servicenow_username: text("username"),
+      servicenow_password: secret("password"),
+      servicenow_client_id: text("clientId"),
+      servicenow_client_secret: secret("clientSecret"),
+    },
+    methods: [
+      {
+        value: "basic",
+        label: "basicAuth",
+        description: "servicenowBasic",
+        fields: ["servicenow_username", "servicenow_password"],
+      },
+      {
+        value: "oauth_client_credentials",
+        label: "oauthClient",
+        description: "servicenowOAuthClient",
+        fields: ["servicenow_client_id", "servicenow_client_secret"],
+      },
+    ],
+  }),
   bitbucket: defineCredentialSpec({
     brandName: "Bitbucket",
     fields: {

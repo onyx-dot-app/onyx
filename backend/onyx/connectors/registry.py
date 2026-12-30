@@ -51,6 +51,7 @@ from onyx.connectors.outline.config import OutlineConnectorConfig
 from onyx.connectors.outlook.config import OutlookConnectorConfig
 from onyx.connectors.productboard.config import ProductboardConnectorConfig
 from onyx.connectors.salesforce.config import SalesforceConnectorConfig
+from onyx.connectors.servicenow.config import ServiceNowConnectorConfig
 from onyx.connectors.sharepoint.config import SharepointConnectorConfig
 from onyx.connectors.slab.config import SlabConnectorConfig
 from onyx.connectors.slack.config import SlackConnectorConfig
@@ -367,6 +368,11 @@ CONNECTOR_CLASS_MAP: dict[DocumentSource, ConnectorMapping] = {
         module_path="onyx.connectors.youtrack.connector",
         class_name="YouTrackConnector",
         config_class=YouTrackConnectorConfig,
+    ),
+    DocumentSource.SERVICENOW: ConnectorMapping(
+        module_path="onyx.connectors.servicenow.connector",
+        class_name="ServiceNowConnector",
+        config_class=ServiceNowConnectorConfig,
     ),
     DocumentSource.AZURE_DATALAKE: ConnectorMapping(
         module_path="onyx.connectors.azure_datalake.connector",

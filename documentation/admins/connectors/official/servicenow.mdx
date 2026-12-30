@@ -1,0 +1,90 @@
+---
+title: "ServiceNow"
+description: "Access knowledge base articles from ServiceNow"
+---
+
+## How it works
+
+The ServiceNow connector indexes the published articles of ServiceNow Knowledge Management. Each knowledge base and each category becomes a folder in Onyx. Each article carries its knowledge base, its category and its number (for example `KB0010001`) as metadata.
+
+Onyx checks ServiceNow for new and changed articles every **30** minutes.
+
+| Content | Notes |
+| --- | --- |
+| Articles | The short description (as the title) and the article body as text. Only articles in the **Published** state are indexed. Inactive articles and articles past their **Valid to** date are skipped. |
+| Scope | Optional. Limit the index to specific knowledge bases by their `sys_id`. Only active knowledge bases are indexed. |
+| Deletion | An article that is retired, made inactive, past its **Valid to** date, deleted, or no longer readable by the connector's ServiceNow user is removed from Onyx at the next pruning run. |
+| Permissions | Onyx does not sync ServiceNow user criteria. Every Onyx user that the connector's **Document Access** allows can find every indexed article. |
+
+<Warning>
+  Onyx indexes each article that the connector's ServiceNow user can read. If that user can read knowledge bases that only some of your people may see, index those knowledge bases in a separate connector, and give it **Specific Groups** access.
+</Warning>
+
+## Setting up
+
+### Prerequisites
+
+- Your ServiceNow instance URL, for example `https://example.service-now.com`. Onyx connects only over HTTPS.
+- A ServiceNow user that can read each knowledge base and article to index. ServiceNow applies the user criteria of each knowledge base and article to this user, so Onyx indexes what this user can see.
+
+### Authorization
+
+The connector signs in with one of two methods:
+
+| Method | Use when |
+| --- | --- |
+| **User Name and Password** | You can give Onyx a ServiceNow user with a password. The user can be a **Web service access only** user. |
+| **OAuth Client** | Your instance allows the OAuth client credentials grant. ServiceNow adds this grant in the Washington DC release. |
+
+For **OAuth Client**:
+
+<Steps>
+  <Step title="Allow the client credentials grant">
+    A ServiceNow admin sets the system property `glide.oauth.inbound.client.credential.grant_type.enabled` to `true`.
+  </Step>
+  <Step title="Create the OAuth client">
+    In ServiceNow, go to **System OAuth → Application Registry** and create an OAuth API endpoint for external clients. Set the **OAuth Application User** to the user that Onyx reads as.
+  </Step>
+  <Step title="Copy the client ID and secret">
+    Copy the **Client ID** and the **Client Secret** of the new application.
+  </Step>
+</Steps>
+
+### Indexing
+
+<Steps>
+  <Step title="Enter the instance URL">
+    In the Admin Panel, go to **Connectors** and select **ServiceNow**. Enter your instance address, for example `https://example.service-now.com`.
+  </Step>
+  <Step title="Connect a ServiceNow account">
+    Select **New ServiceNow Account**. Select the authentication method, then enter the user name and password, or the client ID and secret.
+  </Step>
+  <Step title="Choose what to index">
+    Leave **Knowledge Bases** empty to index each active knowledge base that the user can read. To narrow the index, enter the `sys_id` of each knowledge base. To find a `sys_id`, open the knowledge base in ServiceNow and select **Copy sys_id** from the form's context menu.
+
+    Onyx checks every entry before you create the connector. It names each knowledge base that is not found, not active, or not readable by the user.
+  </Step>
+  <Step title="Choose who can see the articles">
+    Under **Document Access**, select **Public** to show the articles to every Onyx user, or **Specific Groups** to limit them to Onyx groups. **Specific Groups** is available on Onyx Cloud and Enterprise Edition.
+  </Step>
+  <Step title="Review the connection checks">
+    When you select an account, Onyx runs its checks against ServiceNow and shows each one in the form. **Create Connector** is enabled when the required checks pass. A failed check names what to fix.
+  </Step>
+</Steps>
+
+### Connection checks
+
+Each check reads from ServiceNow as the connector's user, so a failure points at that user's access.
+
+| Check | Passes when | Fails when |
+| --- | --- | --- |
+| Sign in to ServiceNow | ServiceNow accepts the credential and lists at least one active knowledge base | The URL is wrong, the password or client secret is wrong, the client credentials grant is not allowed, or the user reads no active knowledge base |
+| Configured knowledge bases are readable | Each `sys_id` you entered is an active knowledge base that the user can read | A `sys_id` is wrong, the knowledge base is inactive, or the user criteria of the knowledge base exclude the user |
+| Published articles are readable | One published article in scope returns | The user cannot read articles |
+
+The sign-in and articles checks run for every connector. The knowledge base check runs when you enter `sys_id` values. If no published article in scope exists yet, the articles check passes with a note that nothing will be indexed.
+
+## Limits
+
+- The connector reads the article body (the **Text** field). It does not index attachments, comments, feedback, or the fields of article templates other than the body.
+- An instance on a private network is reachable only when the SSRF protection level of Onyx allows private hosts.

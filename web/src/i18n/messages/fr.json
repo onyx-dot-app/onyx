@@ -560,6 +560,9 @@
         "youtrack": {
           "description": "Suivi des tickets et gestion de projets"
         },
+        "servicenow": {
+          "description": "Articles de bases de connaissances"
+        },
         "dealcloud": {
           "description": "Transactions, entreprises et contacts"
         },
@@ -2764,6 +2767,19 @@
             }
           }
         },
+        "servicenow": {
+          "description": "Configurer le connecteur ServiceNow",
+          "fields": {
+            "base_url": {
+              "label": "URL de l'instance ServiceNow",
+              "description": "L'adresse de votre instance, par ex. https://example.service-now.com."
+            },
+            "knowledge_base_ids": {
+              "label": "Bases de connaissances",
+              "description": "Facultatif. Le sys_id de chaque base de connaissances à indexer. Laissez vide pour indexer toutes les bases de connaissances que l'identifiant peut lire."
+            }
+          }
+        },
         "dealcloud": {
           "description": "Configurer le connecteur DealCloud",
           "fields": {
@@ -4104,7 +4120,8 @@
           "oauthClient": "Client OAuth",
           "apiToken": "Jeton d'API",
           "botToken": "Jeton du bot",
-          "botAndOrgAdminTokens": "Jetons du bot et d'administrateur"
+          "botAndOrgAdminTokens": "Jetons du bot et d'administrateur",
+          "basicAuth": "Nom d'utilisateur et mot de passe"
         },
         "descriptions": {
           "sharepointClientSecret": "Dans ce mode, le connecteur SharePoint s'authentifie avec un secret client. Vous devez fournir l'ID client et le secret client.",
@@ -4120,7 +4137,9 @@
           "zendeskOAuthClient": "Le connecteur se connecte avec un client OAuth du Centre d'administration Zendesk. Définissez le type de client sur Confidentiel. Indiquez l'ID et le secret du client.",
           "zendeskApiToken": "Le connecteur se connecte avec l'e-mail et le jeton d'API d'un agent. Zendesk n'accepte plus les jetons d'API à partir du 30 avril 2027. Utilisez un client OAuth pour les nouveaux connecteurs.",
           "slackBotToken": "Le connecteur se connecte avec le jeton du bot d'une app Slack. Le bot rejoint seul les canaux publics. Pour indexer un canal privé, invitez le bot dans ce canal.",
-          "slackOrgAdmin": "Uniquement pour Slack Enterprise Grid. Le connecteur lit les canaux avec le jeton du bot. Avec le jeton d'administrateur d'organisation, il trouve chaque canal privé de son périmètre et y ajoute le bot : personne n'a besoin d'inviter le bot. Les membres du canal voient le bot rejoindre le canal. Réglez Accès aux documents sur Synchroniser avec Slack pour que seuls les membres du canal puissent rechercher les messages privés. Les changements de membres s'appliquent à la prochaine synchronisation des autorisations."
+          "slackOrgAdmin": "Uniquement pour Slack Enterprise Grid. Le connecteur lit les canaux avec le jeton du bot. Avec le jeton d'administrateur d'organisation, il trouve chaque canal privé de son périmètre et y ajoute le bot : personne n'a besoin d'inviter le bot. Les membres du canal voient le bot rejoindre le canal. Réglez Accès aux documents sur Synchroniser avec Slack pour que seuls les membres du canal puissent rechercher les messages privés. Les changements de membres s'appliquent à la prochaine synchronisation des autorisations.",
+          "servicenowBasic": "Le connecteur se connecte en tant qu'utilisateur ServiceNow avec l'authentification de base. Utilisez un utilisateur qui peut lire chaque base de connaissances à indexer.",
+          "servicenowOAuthClient": "Le connecteur se connecte avec un client OAuth de l'instance et l'octroi des identifiants client. L'instance doit autoriser cet octroi. Le client doit s'exécuter en tant qu'utilisateur qui peut lire chaque base de connaissances à indexer."
         }
       },
       "oauth": {

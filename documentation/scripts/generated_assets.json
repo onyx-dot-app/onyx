@@ -201,6 +201,10 @@
       "src": "logos/sharepoint"
     },
     {
+      "out": "assets/overview/core_features/connectors/servicenow.svg",
+      "src": "logos/servicenow"
+    },
+    {
       "out": "assets/overview/core_features/connectors/slab.svg",
       "src": "logos/slab"
     },

@@ -263,6 +263,7 @@ _SIGN_IN_CHECK_IDS: dict[DocumentSource, frozenset[str]] = {
     DocumentSource.EGNYTE: frozenset({"egnyte_token"}),
     DocumentSource.SMB: frozenset({"smb_sign_in"}),
     DocumentSource.DEALCLOUD: frozenset({"dealcloud_sign_in"}),
+    DocumentSource.SERVICENOW: frozenset({"servicenow_sign_in"}),
 }
 
 
