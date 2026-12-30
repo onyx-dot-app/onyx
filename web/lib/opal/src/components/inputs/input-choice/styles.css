@@ -6,7 +6,8 @@
   /* The strip is 36px tall. An option sits 2px inside it, and its corners
      follow the corners of the strip. */
   --choice-inset: 0.125rem;
-  --choice-radius: calc(var(--radius-12) - var(--choice-inset));
+  --choice-bar-radius: var(--radius-12);
+  --choice-radius: calc(var(--choice-bar-radius) - var(--choice-inset));
   --choice-size: calc(2.25rem - 2 * var(--choice-inset));
 
   position: relative;
@@ -17,7 +18,7 @@
   gap: 0;
   padding: var(--choice-inset);
   overflow-x: auto;
-  border-radius: var(--radius-12);
+  border-radius: var(--choice-bar-radius);
   background-color: var(--background-tint-03);
 }
 
