@@ -59,7 +59,8 @@ _logo_cache: LRUCache[tuple[str, str], _CachedLogo] = LRUCache(
     maxsize=_LOGO_CACHE_BYTES, getsizeof=lambda logo: len(logo.file.data)
 )
 _logo_cache_lock = threading.Lock()
-_logo_read_locks: dict[tuple[str, str], threading.Lock] = {}
+# One lock for each version in a read, so a new logo does not wait for the old one.
+_logo_read_locks: dict[tuple[str, str, datetime], threading.Lock] = {}
 _LOGO_READ_WAIT_SECONDS = 5
 
 
@@ -260,7 +261,8 @@ def read_logo(file_id: str) -> FileWithMimeType | None:
     if cached := _get_cached_logo(key, saved_at):
         return cached
 
-    read_lock = _logo_read_locks.setdefault(key, threading.Lock())
+    version = (*key, saved_at)
+    read_lock = _logo_read_locks.setdefault(version, threading.Lock())
     if not read_lock.acquire(timeout=_LOGO_READ_WAIT_SECONDS):
         return None
     try:
@@ -273,6 +275,7 @@ def read_logo(file_id: str) -> FileWithMimeType | None:
                 _logo_cache[key] = _CachedLogo(saved_at, logo)
         return logo
     finally:
+        _logo_read_locks.pop(version, None)
         read_lock.release()
 
 

@@ -54,7 +54,7 @@ def _load_page() -> bytes:
 
 
 def _count_storage_reads(
-    monkeypatch: pytest.MonkeyPatch, before_read: threading.Event | None = None
+    monkeypatch: pytest.MonkeyPatch, storage_answers: threading.Event | None = None
 ) -> list[str]:
     file_store_class = type(get_default_file_store())
     read_file = file_store_class.read_file
@@ -62,8 +62,8 @@ def _count_storage_reads(
 
     def counted(self: Any, file_id: str, *args: Any, **kwargs: Any) -> IO[bytes]:
         reads.append(file_id)
-        if before_read is not None:
-            before_read.wait(timeout=30)
+        if storage_answers is not None and len(reads) == 1:
+            storage_answers.wait(timeout=30)
         return read_file(self, file_id, *args, **kwargs)
 
     monkeypatch.setattr(file_store_class, "read_file", counted)
@@ -93,7 +93,7 @@ def test_a_storage_that_hangs_holds_one_thread(
 ) -> None:
     monkeypatch.setattr(store, "_LOGO_READ_WAIT_SECONDS", 0.05, raising=False)
     storage_answers = threading.Event()
-    reads = _count_storage_reads(monkeypatch, before_read=storage_answers)
+    reads = _count_storage_reads(monkeypatch, storage_answers=storage_answers)
     _save(logo_id, _FIRST_LOGO)
     tenant_id = CURRENT_TENANT_ID_CONTEXTVAR.get()
     others_ended = threading.Semaphore(0)
@@ -111,10 +111,13 @@ def test_a_storage_that_hangs_holds_one_thread(
         try:
             for _ in range(_REQUESTS - 1):
                 assert others_ended.acquire(timeout=5), "waits for the storage"
+            assert len(reads) == 1
+
+            _save(logo_id, _SECOND_LOGO)
+            assert _load_page() == _SECOND_LOGO, "waits for the read of the old logo"
         finally:
             storage_answers.set()
         results = [page.result() for page in pages]
 
-    assert sorted(results, key=bool) == [None] * (_REQUESTS - 1) + [_FIRST_LOGO]
-    assert len(reads) == 1
-    assert _load_page() == _FIRST_LOGO
+    assert results.count(None) == _REQUESTS - 1
+    assert _load_page() == _SECOND_LOGO
