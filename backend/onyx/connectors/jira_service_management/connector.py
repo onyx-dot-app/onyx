@@ -657,7 +657,21 @@ class JiraServiceManagementConnector(
             page_params = {**(params or {}), "start": start, "limit": _PAGE_LIMIT}
             data = self._api_get(path, params=page_params)
             values = data.get("values")
-            if not isinstance(values, list) or not values:
+            if not isinstance(values, list):
+                raise JiraServiceManagementApiError(
+                    f"Unexpected 'values' field from Jira Service Management endpoint {path}",
+                    status_code=200,
+                    method="GET",
+                    url=path,
+                )
+            if not values:
+                if data.get("isLastPage") is False:
+                    raise JiraServiceManagementApiError(
+                        f"Empty non-final page returned by Jira Service Management endpoint {path} at start={start}",
+                        status_code=200,
+                        method="GET",
+                        url=path,
+                    )
                 break
 
             for item in values:
@@ -730,12 +744,22 @@ class JiraServiceManagementConnector(
         }
         data = self._api_get("/request", params=params)
         raw_values = data.get("values")
-        values = (
-            [item for item in raw_values if isinstance(item, dict)]
-            if isinstance(raw_values, list)
-            else []
-        )
-        is_last_page = bool(data.get("isLastPage", len(values) < _PAGE_LIMIT))
+        if not isinstance(raw_values, list):
+            raise JiraServiceManagementApiError(
+                f"Unexpected 'values' field from Jira Service Management /request endpoint for service desk {service_desk_id}",
+                status_code=200,
+                method="GET",
+                url="/request",
+            )
+        values = [item for item in raw_values if isinstance(item, dict)]
+        is_last_page = bool(data.get("isLastPage", len(raw_values) < _PAGE_LIMIT))
+        if not is_last_page and not values:
+            raise JiraServiceManagementApiError(
+                f"Empty or unusable non-final request page for service desk {service_desk_id} at start={start}",
+                status_code=200,
+                method="GET",
+                url="/request",
+            )
         return values, is_last_page
 
     def _fetch_request_comments(self, issue_key: str) -> list[dict[str, Any]]:
@@ -1221,6 +1245,10 @@ class JiraServiceManagementConnector(
                     )
                 requests_page, is_last_page = self._fetch_request_page(desk.id, offset)
                 if not requests_page:
+                    if not is_last_page:
+                        raise RuntimeError(
+                            f"Jira Service Management slim retrieval: empty non-final request page for service desk {desk.id} at offset {offset}"
+                        )
                     break
 
                 for req in requests_page:

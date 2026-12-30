@@ -973,3 +973,34 @@ def test_ssrf_exception_propagates() -> None:
         pytest.raises(SSRFException),
     ):
         conn.validate_connector_settings()
+
+
+def test_slim_docs_raises_on_non_final_empty_request_page() -> None:
+    conn = _make_connector(project_key="SUP")
+
+    def fake_get(url: str, **kwargs: Any) -> MagicMock:  # noqa: ARG001
+        if url.endswith("/rest/servicedeskapi/servicedesk"):
+            return _make_response(200, {"values": [_DESK_SUP], "isLastPage": True})
+        if url.endswith("/rest/servicedeskapi/request"):
+            return _make_response(200, {"values": [], "isLastPage": False})
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    with (
+        patch.object(conn._session, "get", side_effect=fake_get),  # type: ignore[union-attr]
+        pytest.raises(JiraServiceManagementApiError, match="non-final request page"),
+    ):
+        list(conn.retrieve_all_slim_docs())
+
+
+def test_slim_docs_raises_on_non_final_empty_service_desk_page() -> None:
+    conn = _make_connector()
+
+    with (
+        patch.object(
+            conn._session,  # type: ignore[union-attr]
+            "get",
+            return_value=_make_response(200, {"values": [], "isLastPage": False}),
+        ),
+        pytest.raises(ConnectorValidationError, match="Empty non-final page"),
+    ):
+        list(conn.retrieve_all_slim_docs())

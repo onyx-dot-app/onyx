@@ -402,7 +402,7 @@
           "description": "Atlassian 问题跟踪"
         },
         "jiraServiceManagement": {
-          "description": "Service desk tickets & customer requests"
+          "description": "服务台工单与客户请求"
         },
         "productboard": {
           "description": "产品管理"
@@ -3103,31 +3103,31 @@
           }
         },
         "jira_service_management": {
-          "description": "Configure Jira Service Management connector",
-          "subtext": "Configure which Jira Service Management service desks and tickets to index.",
+          "description": "配置 Jira Service Management 连接器",
+          "subtext": "配置要索引的 Jira Service Management 服务台和工单。",
           "fields": {
             "jsm_base_url": {
-              "label": "Site URL",
-              "placeholder": "https://your-domain.atlassian.net"
+              "label": "站点 URL",
+              "placeholder": "https://nide-yuming.atlassian.net"
             },
             "project_key": {
-              "label": "Project Key",
-              "description": "The key of a specific Jira Service Management project to index (e.g., SUP). Leave both Project Key and Service Desk ID empty to index all accessible service desks; if both are set, both filters apply."
+              "label": "项目键",
+              "description": "要索引的特定 Jira Service Management 项目的键（例如 SUP）。将项目键和服务台 ID 均留空可索引所有可访问的服务台；如果两者都填写，则两个筛选条件同时生效。"
             },
             "service_desk_id": {
-              "label": "Service Desk ID",
-              "description": "Optional numeric Service Desk ID to index. Leave both Service Desk ID and Project Key empty to index all accessible service desks; if both are set, both filters apply."
+              "label": "服务台 ID",
+              "description": "要索引的可选数字服务台 ID。将服务台 ID 和项目键均留空可索引所有可访问的服务台；如果两者都填写，则两个筛选条件同时生效。"
             },
             "include_internal_comments": {
-              "label": "Include Internal Comments",
-              "description": "Index agent-only internal comments in addition to public customer comments. Disabled by default; only enable if all Onyx users with access to this connector are authorized to view internal agent notes."
+              "label": "包含内部评论",
+              "description": "除公开的客户评论外，还索引仅限客服人员可见的内部评论。默认禁用；仅当有权访问此连接器的所有 Onyx 用户均获授权查看内部备注时才应启用。"
             },
             "include_attachments": {
-              "description": "Index text extracted from files attached to Jira Service Management tickets."
+              "description": "索引从 Jira Service Management 工单附件文件中提取的文本。"
             },
             "comment_email_blacklist": {
-              "label": "Comment Email Blacklist",
-              "description": "Skip comments authored by these email addresses (useful for ignoring automated notification bots)."
+              "label": "评论邮箱黑名单",
+              "description": "跳过由这些邮箱地址发表的评论（适用于忽略自动通知机器人）。"
             }
           }
         },

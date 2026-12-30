@@ -402,7 +402,7 @@
           "description": "Suivi des tickets Atlassian"
         },
         "jiraServiceManagement": {
-          "description": "Service desk tickets & customer requests"
+          "description": "Tickets de centre de services et demandes clients"
         },
         "productboard": {
           "description": "Gestion de produit"
@@ -3103,31 +3103,31 @@
           }
         },
         "jira_service_management": {
-          "description": "Configure Jira Service Management connector",
-          "subtext": "Configure which Jira Service Management service desks and tickets to index.",
+          "description": "Configurer le connecteur Jira Service Management",
+          "subtext": "Configurez les centres de services et tickets Jira Service Management à indexer.",
           "fields": {
             "jsm_base_url": {
-              "label": "Site URL",
-              "placeholder": "https://your-domain.atlassian.net"
+              "label": "URL du site",
+              "placeholder": "https://votre-domaine.atlassian.net"
             },
             "project_key": {
-              "label": "Project Key",
-              "description": "The key of a specific Jira Service Management project to index (e.g., SUP). Leave both Project Key and Service Desk ID empty to index all accessible service desks; if both are set, both filters apply."
+              "label": "Clé du projet",
+              "description": "La clé d'un projet Jira Service Management précis à indexer (par ex., SUP). Laissez la Clé du projet et l'ID du centre de services vides pour indexer tous les centres de services accessibles ; si les deux sont renseignés, les deux filtres s'appliquent."
             },
             "service_desk_id": {
-              "label": "Service Desk ID",
-              "description": "Optional numeric Service Desk ID to index. Leave both Service Desk ID and Project Key empty to index all accessible service desks; if both are set, both filters apply."
+              "label": "ID du centre de services",
+              "description": "ID numérique facultatif du centre de services à indexer. Laissez l'ID du centre de services et la Clé du projet vides pour indexer tous les centres de services accessibles ; si les deux sont renseignés, les deux filtres s'appliquent."
             },
             "include_internal_comments": {
-              "label": "Include Internal Comments",
-              "description": "Index agent-only internal comments in addition to public customer comments. Disabled by default; only enable if all Onyx users with access to this connector are authorized to view internal agent notes."
+              "label": "Inclure les commentaires internes",
+              "description": "Indexe les commentaires internes réservés aux agents en plus des commentaires publics des clients. Désactivé par défaut ; n'activez cette option que si tous les utilisateurs Onyx ayant accès à ce connecteur sont autorisés à consulter les notes internes des agents."
             },
             "include_attachments": {
-              "description": "Index text extracted from files attached to Jira Service Management tickets."
+              "description": "Indexe le texte extrait des fichiers joints aux tickets Jira Service Management."
             },
             "comment_email_blacklist": {
-              "label": "Comment Email Blacklist",
-              "description": "Skip comments authored by these email addresses (useful for ignoring automated notification bots)."
+              "label": "Liste noire d'e-mails des commentaires",
+              "description": "Ignore les commentaires rédigés par ces adresses e-mail (utile pour exclure les bots de notification automatisés)."
             }
           }
         },
