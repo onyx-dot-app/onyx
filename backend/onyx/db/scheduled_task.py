@@ -360,7 +360,7 @@ def pause_scheduled_task__no_commit(db_session: Session, task_id: UUID) -> bool:
     return result.rowcount > 0
 
 
-PAGE_GONE_DETAIL = "The automation's page is gone"
+PAGE_GONE_DETAIL = "The automation's artifact is gone"
 
 
 def page_is_gone(db_session: Session, user_id: UUID, page_id: UUID) -> bool:
@@ -399,7 +399,7 @@ def pause_for_gone_page__no_commit(db_session: Session, task: ScheduledTask) -> 
         db_session,
         task,
         NotificationType.SCHEDULED_TASK_PAUSED,
-        f'Automation "{task.name}" is paused: its page is gone or you can no '
+        f'Automation "{task.name}" is paused: its artifact is gone or you can no '
         "longer edit it",
         {
             "task_id": str(task.id),

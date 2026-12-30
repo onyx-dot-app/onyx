@@ -104,14 +104,14 @@ logger = setup_logger()
 NEXT_RUNS_PREVIEW_COUNT = 3
 
 PAGE_NOT_FOUND_MESSAGE = (
-    "The page was not found. Choose a hosted page that you can edit."
+    "The artifact was not found. Choose a published artifact that you can edit."
 )
 PAGE_GONE_MESSAGE = (
-    "This automation's page is gone, or you can no longer edit it. Choose "
-    "another page, or remove the page from the automation, and try again."
+    "This automation's artifact is gone, or you can no longer edit it. Choose "
+    "another artifact, or remove the artifact from the automation, and try again."
 )
 PAGES_OFF_MESSAGE = (
-    "Hosted pages are turned off, so this automation cannot run. It runs "
+    "Published artifacts are turned off, so this automation cannot run. It runs "
     "again when an admin turns them on."
 )
 

@@ -30,7 +30,7 @@ _PAGE = PublishedPageVersion(
     name="report.html",
     title="Report",
     version_number=2,
-    url="http://localhost/pages/1",
+    url="http://localhost/artifacts/1",
 )
 _FILE = PublishedFile(
     file_id="file",

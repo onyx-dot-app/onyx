@@ -18,7 +18,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.server.settings.models import Tier
 from onyx.server.settings.tier_order import tier_at_least
 
-_NO_PAGE_OR_GROUP = "The page or the group does not exist."
+_NO_PAGE_OR_GROUP = "The artifact or the group does not exist."
 
 
 def group_shares_apply() -> bool:

@@ -117,7 +117,7 @@ it("says that the automation is paused because its page is gone, and offers no r
   };
   render(<ScheduledTaskPage taskId="task" />);
 
-  expect(screen.getByText("Paused: page is gone")).toBeVisible();
+  expect(screen.getByText("Paused: artifact is gone")).toBeVisible();
   expect(screen.queryByText("Paused")).not.toBeInTheDocument();
   expect(screen.getByText("No longer available")).toBeVisible();
   expect(screen.getByRole("button", { name: "Run once" })).toBeDisabled();
@@ -136,7 +136,9 @@ it("shows a completed automation as completed when its page is gone", () => {
   render(<ScheduledTaskPage taskId="task" />);
 
   expect(screen.getByText("Completed")).toBeVisible();
-  expect(screen.queryByText("Paused: page is gone")).not.toBeInTheDocument();
+  expect(
+    screen.queryByText("Paused: artifact is gone")
+  ).not.toBeInTheDocument();
   expect(screen.getByText("No longer available")).toBeVisible();
 });
 
@@ -150,7 +152,7 @@ it("links to the page that the automation refreshes", () => {
 
   expect(screen.getByRole("link", { name: /Pipeline review/ })).toHaveAttribute(
     "href",
-    "/pages/page-1"
+    "/artifacts/page-1"
   );
   expect(screen.queryByText(/page is gone/)).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Run once" })).toBeEnabled();
@@ -162,7 +164,7 @@ it("shows no page for an automation that names none", () => {
   render(<ScheduledTaskPage taskId="task" />);
 
   expect(screen.getByText("Last Run")).toBeVisible();
-  expect(screen.queryByText("Page")).not.toBeInTheDocument();
+  expect(screen.queryByText("Artifact")).not.toBeInTheDocument();
 });
 
 it("has the gear, the trash and Run once, with Pause in the menu at the end", () => {

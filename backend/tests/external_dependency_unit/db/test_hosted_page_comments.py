@@ -565,7 +565,7 @@ def test_a_page_has_at_most_the_limit_of_comments(
     refused = api(commenter, "POST", _comments(page), json={"content": "Three"})
     assert (refused.status_code, _refusal(refused)) == (409, CONFLICT)
     assert refused.json()["detail"] == (
-        "A page can have at most 2 comments. Delete a comment to add one."
+        "An artifact can have at most 2 comments. Delete a comment to add one."
     )
     assert _stored(db_session, page) == ["One", "Two"]
 

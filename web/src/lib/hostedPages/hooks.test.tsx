@@ -108,7 +108,7 @@ describe("useIsHostedPage", () => {
 
     // The admin turned hosted pages off.
     fetchMock.mockResolvedValueOnce(
-      json({ detail: "Hosted pages are turned off." }, 403)
+      json({ detail: "Published artifacts are turned off." }, 403)
     );
     await act(async () => {
       await result.current.mutate(SWR_KEYS.hostedPageState(ARTIFACT_ID));

@@ -1,59 +1,59 @@
 ---
-name: hosted-page
-description: "Use this skill when the user wants a web page that they keep and open again: a dashboard, a report page, a tracker, a calculator or another small app. It also applies when they say site, web app, landing page or 'something I can open by a link'. It covers how to write one HTML file that Onyx hosts as a page, how to publish and update it, how the page keeps saved data and reads live data of a connected app, and what a hosted page cannot do. Do not use it for a chart or diagram inside the answer (use show_widget), or for an HTML file that the user only wants to download."
+name: artifact
+description: "Use this skill when the user wants an artifact, a published artifact, or a web page that they keep and open again: a dashboard, a report page, a tracker, a calculator or another small app. It also applies when they say 'publish this as an artifact', site, web app, landing page or 'something I can open by a link'. It covers how to write one HTML file that Onyx publishes as an artifact, how to publish and update it, how the page keeps saved data and reads live data of a connected app, and what a published artifact cannot do. Do not use it for a chart or diagram inside the answer (use show_widget), or for an HTML file that the user only wants to download."
 ---
 
-# Hosted pages
+# Published artifacts
 
-A hosted page is one HTML file that you publish from this chat and then host. A hosted page runs with its scripts in the file's tab of this chat, and in its own window at a link that stays the same. Both show the newest version of the file.
+A published artifact is one HTML file that you publish from this chat as a file and then publish as an artifact. A published artifact runs with its scripts in the file's tab of this chat, and in its own window at a link that stays the same and ends in `/artifacts/<id>`. Both show the newest version of the file. When you talk to the user, call it an artifact. In this skill, "the page" is the artifact's HTML document.
 
-A hosted page runs in the same sandboxed frame as a `show_widget` visual, with the same design system. A page written for that frame looks like part of Onyx in light and dark mode, with no styling work from you.
+A published artifact runs in the same sandboxed frame as a `show_widget` visual, with the same design system. A page written for that frame looks like part of Onyx in light and dark mode, with no styling work from you.
 
 > **Path convention**: Run all commands from your working directory, the chat session folder. The skill files are read-only at `${CLAUDE_SKILL_DIR}/`. Never `cd` into the skill directory.
 
 ## Steps
 
 1. **Read the design guide.** Call the visuals guide tool, which is named `read_me` or `read_widget_guide`, with the `modules` that the page uses: `chart` for charts, stat tiles and dashboards, `interactive` for filters, calculators and other controls, `data_viz` for custom data visuals with D3. Add `mockup` only for a page that imitates an application screen. The whole guide applies to a page, except the rows of [A page is not a visual](#a-page-is-not-a-visual). In a chat that has no such tool, keep to the classes and patterns of `template.html`.
-2. **Get the content.** For real data, read the files, run the searches and call the tools first, then put the values in the page: a hosted page cannot load anything from the web when it runs. For made-up data, write one data block and derive every number, chart and table from it, so they agree under every filter. A tool with no data, such as a calculator, skips this step. What changes after you publish, such as entries that people make in the page, goes in the page's [saved data](#saved-data). Data that the page must read new from a connected app each time it opens comes through a [data request](#data-requests).
+2. **Get the content.** For real data, read the files, run the searches and call the tools first, then put the values in the page: a published artifact cannot load anything from the web when it runs. For made-up data, write one data block and derive every number, chart and table from it, so they agree under every filter. A tool with no data, such as a calculator, skips this step. What changes after you publish, such as entries that people make in the page, goes in the page's [saved data](#saved-data). Data that the page must read new from a connected app each time it opens comes through a [data request](#data-requests).
 3. **Write the file.** Copy `${CLAUDE_SKILL_DIR}/template.html` to `<name>.html` in the working directory and change it. The name is lowercase with hyphens, such as `pipeline-review.html`.
 4. **Check it.** Run `node ${CLAUDE_SKILL_DIR}/scripts/check_page.js <name>.html`. Fix every error. Fix every warning too, unless it is a false alarm. The checker reads the file and does not run it, so read your script once more for a crash on empty or missing data.
 5. **Publish the file**, with a `title` in sentence case, such as "Pipeline review". The title is the page's name in Onyx.
-6. **Host the page**, for the first version only: host the published file as a page, with the `library_file_id` from the publish result. That returns the page's link.
-7. **Tell the user**, in two or three sentences: what the page shows, that it runs in the file's tab of this chat and at its link, which you give, and the limits that matter for this page: a data page is a snapshot that you can refresh on request, made-up values are illustrative, and whether the page saves what people enter. Do not paste the page's code into the reply. When you could not host the page, say in place of the link that the user selects **Open as page** on the file.
+6. **Publish the artifact**, for the first version only: publish the published file as an artifact, with the `library_file_id` from the publish result. That returns the artifact's link.
+7. **Tell the user**, in two or three sentences: what the artifact shows, that it runs in the file's tab of this chat and at its link, which you give, and the limits that matter for this page: a data page is a snapshot that you can refresh on request, made-up values are illustrative, and whether the page saves what people enter. Do not paste the page's code into the reply. When you could not publish the artifact, say in place of the link that the user selects **Open as published artifact** on the file.
 
-To change a page, edit the same file and publish the same path again. That adds a version, which you do not host again, and the user's link shows it after a reload. A new file name makes a new page with a new link, so keep the name.
+To change an artifact, edit the same file and publish the same path again. That adds a version, which you do not publish as an artifact again, and the user's link shows it after a reload. A new file name makes a new artifact with a new link, so keep the name.
 
 When the request leaves out something that the page must show, such as a currency or a date range, pick the common default and state it in the header line.
 
 ## In a run of an automation
 
-An automation can name one hosted page, and each of its runs refreshes that page with nobody watching. The run's first message names the page and its library file. Such a run starts in a new chat, so the page's file is not in the working directory.
+An automation can name one published artifact, and each of its runs refreshes that artifact with nobody watching. The run's first message names the artifact and its library file. Such a run starts in a new chat, so the artifact's file is not in the working directory.
 
 When the page shows its data from its [saved data](#saved-data), get the new data, read the value, and write the new data with the revision that the read gave. That is the whole refresh: publish no version. Else publish a new version:
 
-1. Copy the newest version of the page into the working directory, with the operation that copies a hosted page. The copy is at `pages/<page id>/<file name>`.
+1. Copy the newest version of the artifact into the working directory, with the operation that copies a published artifact. The copy is at `pages/<page id>/<file name>`.
 2. Get the new data, then change the data block and the date in the header line. Keep the layout and the file name.
 3. Run the checker, as in step 4 above.
-4. Publish the file as the page's new version, with the operation that publishes the automation's page. Give it the version that you copied as the expected current version.
+4. Publish the file as the artifact's new version, with the operation that publishes the automation's artifact. Give it the version that you copied as the expected current version.
 
-Do not publish the file as a new file: the automation's page stays as it was. Such a run cannot host a page. It cannot add a version to another hosted page, or read or write the saved data of another one. No run of an automation can change a page's data requests: a new version keeps the list that the page has, and only the user changes the list, in a chat that is not a run's. The run is a success only when it writes its page's saved data or publishes a new version of its page. When you cannot get the new data, write and publish nothing and say why.
+Do not publish the file as a new file: the automation's artifact stays as it was. Such a run cannot publish a file as a new artifact. It cannot add a version to another published artifact, or read or write the saved data of another one. No run of an automation can change an artifact's data requests: a new version keeps the list that the artifact has, and only the user changes the list, in a chat that is not a run's. The run is a success only when it writes its artifact's saved data or publishes a new version of its artifact. When you cannot get the new data, write and publish nothing and say why.
 
-## A page of another user
+## An artifact of another user
 
-A user who is an editor of another user's page can ask you to change it. The page's file is not among the user's own files, so the operations on those files do not reach it.
+A user who is an editor of another user's artifact can ask you to change it. The artifact's file is not among the user's own files, so the operations on those files do not reach it.
 
-1. Copy the page into the working directory, with the operation that copies a hosted page. Give it the page's id, which is the last part of the page's link. The copy has the page's own file name, in a folder for that page: `pages/<page id>/<file name>`. Two pages with one file name get two folders.
-2. Make the change in that copy, in place. Keep the layout and the file name. Do not copy the page again before you publish: a second copy of the same page replaces the first, with your change.
+1. Copy the artifact into the working directory, with the operation that copies a published artifact. Give it the artifact's id, which is the last part of the artifact's link. The copy has the artifact's own file name, in a folder for that artifact: `pages/<page id>/<file name>`. Two artifacts with one file name get two folders.
+2. Make the change in that copy, in place. Keep the layout and the file name. Do not copy the artifact again before you publish: a second copy of the same artifact replaces the first, with your change.
 3. Run the checker, as in step 4 above.
-4. Publish the file with the operation that publishes a version of a hosted page. Give it the page's id and the version that you copied as the expected current version.
+4. Publish the file with the operation that publishes a version of a published artifact. Give it the artifact's id and the version that you copied as the expected current version.
 
-To change the page's data requests, give the whole new list as `data_requests` with that publish. The user approves the list on a card. The requests run on the login of the page's owner at once, also when the user is an editor, and Onyx tells the owner of the change.
+To change the artifact's data requests, give the whole new list as `data_requests` with that publish. The user approves the list on a card. The requests run on the login of the artifact's owner at once, also when the user is an editor, and Onyx tells the owner of the change.
 
-Everyone who opens the page sees the new version at once. Do not publish the file as a new file and do not host it: that makes a new page of the user's own, and the shared page stays as it was.
+Everyone who opens the artifact sees the new version at once. Do not publish the file as a new file and do not publish it as an artifact: that makes a new artifact of the user's own, and the shared artifact stays as it was.
 
 ## A page is not a visual
 
-| | Visual (`show_widget`) | Hosted page |
+| | Visual (`show_widget`) | Published artifact |
 |---|---|---|
 | Code | An HTML fragment, at most 64 KB | A whole HTML file, at most 5 MiB |
 | Document | Onyx supplies all of it | Onyx still supplies the head: the charset, the viewport, the fonts and the theme. From your `<head>`, only `<style>` and `<script>` elements have an effect |
@@ -82,7 +82,7 @@ The frame blocks these. The checker finds the ones it can see in the text.
 
 ## Saved data
 
-A hosted page has its own store of named JSON values in Onyx. Everyone who opens the page reads the same values, and a new version of the page keeps them. Use it for what changes after you publish: entries that people make in the page, such as tasks, votes or notes, and data that you refresh without a new version.
+A published artifact has its own store of named JSON values in Onyx. Everyone who opens the artifact reads the same values, and a new version of the page keeps them. Use it for what changes after you publish: entries that people make in the page, such as tasks, votes or notes, and data that you refresh without a new version.
 
 The page's script uses `onyx.data`. Each call returns a promise.
 
@@ -165,7 +165,7 @@ This list saves each new task, and makes the change again when someone else save
 </script>
 ```
 
-You can read and write a page's saved data from the chat too, with the page's `library_file_id`: read a value, or list the names, and write a value. Do that to put the first data into a new page, and to refresh data on request or in a scheduled task. Your write follows the same revision rule, so read the value before you write it. It needs no click. One write from you carries at most 256 KiB, so save larger data under several names.
+You can read and write an artifact's saved data from the chat too, with the artifact's `library_file_id`: read a value, or list the names, and write a value. Do that to put the first data into a new artifact, and to refresh data on request or in a scheduled task. Your write follows the same revision rule, so read the value before you write it. It needs no click. One write from you carries at most 256 KiB, so save larger data under several names.
 
 ## Data that ages
 
@@ -173,20 +173,20 @@ You can read and write a page's saved data from the chat too, with the page's `l
 - Compute ages and "days open" from that date, and not from `new Date()`. The counts stay as they were on that date, so the ages must too.
 - When the values are estimates or made up, the header line says so: "Illustrative values".
 - A value that the page reads through a data request is live. Give its time from the read's `fetchedAt`, not from the data block.
-- A page does not refresh by itself. To refresh it, the user asks you, and you publish a new version of the same file. An automation that names the page does the same on a schedule. For data that you refresh often, keep the data and its date in the page's saved data: the page reads them when it opens, and you write new values with no new version.
+- A page does not refresh by itself. To refresh it, the user asks you, and you publish a new version of the same file. An automation that names the artifact does the same on a schedule. For data that you refresh often, keep the data and its date in the page's saved data: the page reads them when it opens, and you write new values with no new version.
 
 ## Data requests
 
-A data request is one read action of an app that the user connected, with fixed arguments. Onyx runs it on the login of the page's owner for each person who opens the page.
+A data request is one read action of an app that the user connected, with fixed arguments. Onyx runs it on the login of the artifact's owner for each person who opens the artifact.
 
-Declare a page's data requests when you host the page, in the `data_requests` list of the host operation:
+Declare an artifact's data requests when you publish the file as an artifact, in the `data_requests` list of that operation:
 
 - Each request has a `name` in lowercase letters, digits and `_`, such as `open_issues`. Its `integration` is the app's id in the form `integration:<number>`. Its `action` is the name of one read action of that app. Its `arguments` are the arguments that every run sends.
 - A page can have at most 20 data requests. The arguments of one request can have at most 16 KB and 64 levels of lists and objects.
 - Only a read action can be a data request, and only while no rule of an admin or of the user blocks the action or asks for approval. The call says why a request cannot be in the list.
 - The user approves each new list on a card, and the call waits for the answer. The page gets no request that the user did not approve.
-- The list is the whole list. To change it, host the same file again with the new list. An empty list removes every request. A call with no list keeps the list.
-- A new version of the file keeps the list, so you do not host the file again for it.
+- The list is the whole list. To change it, publish the same file as an artifact again with the new list. An empty list removes every request. A call with no list keeps the list.
+- A new version of the file keeps the list, so you do not publish the file as an artifact again for it.
 
 Declare a request only for a page whose code reads it. Before you declare a request, call the same action with the same arguments in the chat, so that you know the shape of its result, and write the page for that shape.
 
@@ -197,7 +197,7 @@ The page's script reads a request with `onyx.request(name)`, which returns a pro
 - **No click is needed.** Read the request when the page loads.
 - **Results are kept for 15 minutes.** Everyone who opens the page in that time gets the same result, and a second read in that time makes no new call. So show the time of the data from `fetchedAt`, and do not read a request again on a timer shorter than 15 minutes.
 - **Size.** A result can have at most 1 MiB. Choose arguments that keep the result small, such as a limit or a filter.
-- **Errors.** The promise rejects with an `Error` that has a `code` and a `message`. The `message` is a sentence for the person, in their language: show it where the data would be, and keep the rest of the page. The codes are `stopped`, `failed`, `too_large`, `busy`, `too_many`, `unknown_request`, `stale_version`, `unavailable` and `invalid`. `busy` means that the data is still loading after about a minute. `too_many` means that more than 100 calls of the page wait for an answer. A stopped request is one that Onyx no longer runs, for example because the owner's connection changed or a rule now blocks the action. Its error also has a `cause`, and only a new publish of the data requests by the page's owner turns some of them on again. After `stale_version`, the page at its link loads its newest version by itself. In the file panel of a chat it does not, and the `message` tells the person to reload.
+- **Errors.** The promise rejects with an `Error` that has a `code` and a `message`. The `message` is a sentence for the person, in their language: show it where the data would be, and keep the rest of the page. The codes are `stopped`, `failed`, `too_large`, `busy`, `too_many`, `unknown_request`, `stale_version`, `unavailable` and `invalid`. `busy` means that the data is still loading after about a minute. `too_many` means that more than 100 calls of the page wait for an answer. A stopped request is one that Onyx no longer runs, for example because the owner's connection changed or a rule now blocks the action. Its error also has a `cause`, and only a new publish of the data requests by the artifact's owner turns some of them on again. After `stale_version`, the page at its link loads its newest version by itself. In the file panel of a chat it does not, and the `message` tells the person to reload.
 - **Loading.** A read can take up to a minute. Show the page's layout with a loading line until it ends.
 - **Order.** A read of a request waits its turn with the page's saved data calls.
 

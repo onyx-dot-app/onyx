@@ -90,7 +90,7 @@ def _next_data_revision__no_commit(db_session: Session, artifact_id: UUID) -> in
         .returning(HostedPage.data_revision)
     )
     if revision is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Page not found")
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
     return revision
 
 
@@ -177,12 +177,12 @@ def write_page_data__no_commit(
     if current is None and other_names >= HOSTED_PAGE_DATA_MAX_NAMES:
         raise OnyxError(
             OnyxErrorCode.PAYLOAD_TOO_LARGE,
-            f"A page can have at most {HOSTED_PAGE_DATA_MAX_NAMES} saved values.",
+            f"An artifact can have at most {HOSTED_PAGE_DATA_MAX_NAMES} saved values.",
         )
     if other_bytes + size > HOSTED_PAGE_DATA_MAX_BYTES:
         raise OnyxError(
             OnyxErrorCode.PAYLOAD_TOO_LARGE,
-            "A page's saved data can have at most "
+            "An artifact's saved data can have at most "
             f"{HOSTED_PAGE_DATA_MAX_BYTES >> 20} MiB.",
         )
     now = datetime.now(timezone.utc)

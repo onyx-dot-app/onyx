@@ -50,22 +50,22 @@ from onyx.tools.tool_implementations.sandbox.page_tools import (
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import SandboxTool
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 
-_PAGE = "The hosted page's `library_file_id`."
+_PAGE = "The published artifact's `library_file_id`."
 _RUN_PAGE_RULE = (
-    "- A run of an automation that refreshes a page uses the saved data of "
-    "that page only.\n"
+    "- A run of an automation that refreshes an artifact uses the saved data of "
+    "that artifact only.\n"
 )
 OTHER_PAGE_ERROR = (
-    "This run uses the saved data of the page that its automation refreshes, "
-    "and of no other page"
+    "This run uses the saved data of the artifact that its automation refreshes, "
+    "and of no other artifact"
 )
 TOO_LARGE_ERROR = (
     f"One call can save a value of at most {MAX_TOOL_ARGUMENT_BYTES >> 10} KiB. "
     "Save larger data under several names."
 )
 PAGE_CHANGED_ERROR = (
-    "The automation refreshes another page now, or none, so this run cannot "
-    "use the saved data of this page"
+    "The automation refreshes another artifact now, or none, so this run cannot "
+    "use the saved data of this artifact"
 )
 _JSON_OBJECT = CodeModeResultSpec(kind=CodeModeResultKind.JSON_OBJECT)
 
@@ -99,7 +99,7 @@ def _editable_page(turn: SandboxTurn, artifact_id: UUID) -> Iterator[Session]:
     run with a page for any other page, and for each OnyxError of the call."""
     # An admin can turn hosted pages off while the turn runs.
     if not load_hosted_pages_enabled():
-        raise tool_error("Hosted pages are turned off.")
+        raise tool_error("Published artifacts are turned off.")
     try:
         with get_session_with_current_tenant() as db_session:
             run_page = get_page_of_run_chat(db_session, turn.chat_session_id)
@@ -111,7 +111,7 @@ def _editable_page(turn: SandboxTurn, artifact_id: UUID) -> Iterator[Session]:
             if user is None or not user_can_edit_hosted_page(
                 db_session, artifact_id, user
             ):
-                raise OnyxError(OnyxErrorCode.NOT_FOUND, "Page not found")
+                raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
             yield db_session
     except OnyxError as error:
         raise tool_error(error.detail) from error
@@ -138,9 +138,9 @@ class ReadPageDataTool(SandboxTool):
     rank = ToolRank.PUBLISHED_FILES
     NAME = "read_page_data"
     DESCRIPTION = (
-        "Reads the saved data of a hosted page that the user can edit. Saved "
-        "data is the page's own store of named JSON values. Everyone who "
-        "opens the page shares it, and a new version of the page keeps it.\n\n"
+        "Reads the saved data of a published artifact that the user can edit. Saved "
+        "data is the artifact's own store of named JSON values. Everyone who "
+        "opens the artifact shares it, and a new version of the artifact keeps it.\n\n"
         "Usage:\n"
         "- With `name`, it returns that value with its `revision`. A name "
         "that has no value returns `revision` null.\n"
@@ -151,7 +151,7 @@ class ReadPageDataTool(SandboxTool):
         "that the read returned.\n" + _RUN_PAGE_RULE
     )
     arguments = ReadPageDataArguments
-    display_name = "Read page data"
+    display_name = "Read artifact data"
     RUNS_AGAIN = True
 
     code_mode_exposure = CodeModeExposure.DEFERRED
@@ -189,9 +189,9 @@ class WritePageDataTool(SandboxTool):
     rank = ToolRank.PUBLISHED_FILES
     NAME = "write_page_data"
     DESCRIPTION = (
-        "Saves one named JSON value in the saved data of a hosted page that "
-        "the user can edit. The page shows the value to everyone who opens "
-        "it, with no new version of the page.\n\n"
+        "Saves one named JSON value in the saved data of a published artifact that "
+        "the user can edit. The artifact shows the value to everyone who opens "
+        "it, with no new version of the artifact.\n\n"
         "Usage:\n"
         "- `revision` is the revision that the last read of this name "
         "returned, or null for a name that has no value. A write that names "
@@ -203,11 +203,11 @@ class WritePageDataTool(SandboxTool):
         f"{MAX_TOOL_ARGUMENT_BYTES >> 10} KiB together. Save larger data "
         "under several names.\n"
         f"- A value has at most {HOSTED_PAGE_DATA_MAX_DEPTH} levels of lists "
-        f"and objects. A page has at most {HOSTED_PAGE_DATA_MAX_NAMES} values "
+        f"and objects. An artifact has at most {HOSTED_PAGE_DATA_MAX_NAMES} values "
         f"and {HOSTED_PAGE_DATA_MAX_BYTES >> 20} MiB of saved data.\n" + _RUN_PAGE_RULE
     )
     arguments = WritePageDataArguments
-    display_name = "Write page data"
+    display_name = "Write artifact data"
     # A second run of a write that landed is refused as stale.
     RUNS_AGAIN = True
 

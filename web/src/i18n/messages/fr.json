@@ -176,7 +176,7 @@
       "label": "Paramètres"
     },
     "sharedPages": {
-      "label": "Pages partagées"
+      "label": "Artefacts partagés"
     },
     "signOut": {
       "label": "Se déconnecter"
@@ -974,7 +974,7 @@
             "loading": "Rétrogradation..."
           },
           "deleted": {
-            "text": "**Supprimés :** groupes d'utilisateurs, partages de pages hébergées avec des groupes d'utilisateurs, clés API des comptes de service, limites de débit de jetons et hooks ;"
+            "text": "**Supprimés :** groupes d'utilisateurs, partages d'artefacts avec des groupes d'utilisateurs, clés API des comptes de service, limites de débit de jetons et hooks ;"
           },
           "description": "Supprime votre licence et toutes les fonctionnalités payantes.",
           "disabled": {
@@ -1453,21 +1453,21 @@
         "description": "Permet à l'agent de retenir des informations sur chaque utilisateur d'un chat à l'autre. Une fois par jour, il range la mémoire de chaque utilisateur qui a discuté : il ajoute les informations manquantes, fusionne les doublons et supprime les notes obsolètes. Les utilisateurs voient leur mémoire dans leurs paramètres."
       },
       "hostedPages": {
-        "title": "Pages hébergées",
-        "description": "Autorisez les utilisateurs à héberger un fichier HTML d'un chat en tant que page avec son propre lien. Une page exécute ses scripts. Seuls son propriétaire et les personnes avec qui il la partage peuvent l'ouvrir.",
+        "title": "Artefacts",
+        "description": "Autorisez les utilisateurs à publier un fichier HTML d'un chat en tant qu'artefact avec son propre lien. Un artefact exécute ses scripts. Seuls son propriétaire et les personnes avec qui il le partage peuvent l'ouvrir.",
         "retention": {
-          "title": "Conserver les pages inutilisées pendant",
-          "description": "Onyx supprime une page hébergée, avec son fichier, quand personne ne l'ouvre pendant cette durée. Le propriétaire reçoit une notification une semaine avant.",
+          "title": "Conserver les artefacts inutilisés pendant",
+          "description": "Onyx supprime un artefact publié, avec son fichier, quand personne ne l'ouvre pendant cette durée. Le propriétaire reçoit une notification une semaine avant.",
           "days": "{days, plural, one {# jour} other {# jours}}"
         },
         "dataRequests": {
           "title": "Requêtes de données",
-          "description": "Autorisez une page hébergée à lire des données via les intégrations de son propriétaire, pour toutes les personnes qui peuvent ouvrir la page. Tant que ce réglage est désactivé, les pages et leurs données enregistrées fonctionnent toujours, et aucune requête de données ne s'exécute."
+          "description": "Autorisez un artefact publié à lire des données via les intégrations de son propriétaire, pour toutes les personnes qui peuvent ouvrir l'artefact. Tant que ce réglage est désactivé, les artefacts et leurs données enregistrées fonctionnent toujours, et aucune requête de données ne s'exécute."
         },
         "manage": {
-          "title": "Toutes les pages hébergées",
-          "description": "Consultez toutes les pages hébergées de l'espace de travail et leurs partages. Retirez un partage ou supprimez une page.",
-          "button": "Voir les pages"
+          "title": "Tous les artefacts",
+          "description": "Consultez tous les artefacts publiés de l'espace de travail et leurs partages. Retirez un partage ou supprimez un artefact.",
+          "button": "Voir les artefacts"
         }
       },
       "memoryDreamingModel": {
@@ -1477,30 +1477,30 @@
     },
     "hostedPages": {
       "page": {
-        "title": "Pages hébergées",
-        "description": "Toutes les pages hébergées de l'espace de travail. Un administrateur ne peut pas ouvrir la page d'un autre utilisateur.",
+        "title": "Artefacts",
+        "description": "Tous les artefacts publiés de l'espace de travail. Un administrateur ne peut pas ouvrir l'artefact d'un autre utilisateur.",
         "error": {
-          "description": "Impossible de charger les pages hébergées."
+          "description": "Impossible de charger les artefacts."
         }
       },
       "list": {
         "search": {
-          "placeholder": "Rechercher des pages ou des propriétaires..."
+          "placeholder": "Rechercher des artefacts ou des propriétaires..."
         },
         "empty": {
-          "description": "Aucune page hébergée pour le moment. Une page apparaît ici après qu'un utilisateur a hébergé un fichier HTML d'un chat."
+          "description": "Aucun artefact pour le moment. Un artefact apparaît ici après qu'un utilisateur a publié un fichier HTML d'un chat."
         }
       },
       "table": {
         "columns": {
           "page": {
-            "header": "Page"
+            "header": "Artefact"
           },
           "owner": {
             "header": "Propriétaire"
           },
           "sharedWith": {
-            "header": "Partagée avec"
+            "header": "Partagé avec"
           },
           "reads": {
             "header": "Lit"
@@ -1513,7 +1513,7 @@
           }
         },
         "neverOpened": "Jamais",
-        "notShared": "Non partagée",
+        "notShared": "Non partagé",
         "readsNothing": "Rien",
         "shares": {
           "more": "+{count}",
@@ -1523,28 +1523,28 @@
           }
         },
         "handOverButton": {
-          "tooltip": "Transférer la page",
+          "tooltip": "Transférer l'artefact",
           "label": "Transférer {name}"
         },
         "deleteButton": {
-          "tooltip": "Supprimer la page",
+          "tooltip": "Supprimer l'artefact",
           "label": "Supprimer {name}"
         },
         "noMatch": {
-          "title": "Aucune page trouvée",
-          "description": "Aucune page ni aucun propriétaire ne correspond à votre recherche."
+          "title": "Aucun artefact trouvé",
+          "description": "Aucun artefact ni aucun propriétaire ne correspond à votre recherche."
         }
       },
       "deleteModal": {
-        "title": "Supprimer la page",
+        "title": "Supprimer l'artefact",
         "description": "Supprimer <strong>{name}</strong> de <strong>{owner}</strong> ? Le fichier est supprimé avec toutes ses versions, et le propriétaire ne peut pas le restaurer.",
         "submit": {
           "label": "Supprimer"
         }
       },
       "handOverModal": {
-        "title": "Transférer la page",
-        "description": "Transférez <strong>{name}</strong> de <strong>{owner}</strong> à un nouveau propriétaire. Le propriétaire actuel perd la page. La page passe au nouveau propriétaire avec son lien, ses versions, ses partages et ses données enregistrées. Ses requêtes de données sont désactivées jusqu'à ce que le nouveau propriétaire les active. Les automatisations du propriétaire actuel pour cette page sont mises en pause.",
+        "title": "Transférer l'artefact",
+        "description": "Transférez <strong>{name}</strong> de <strong>{owner}</strong> à un nouveau propriétaire. Le propriétaire actuel perd l'artefact. L'artefact passe au nouveau propriétaire avec son lien, ses versions, ses partages et ses données enregistrées. Ses requêtes de données sont désactivées jusqu'à ce que le nouveau propriétaire les active. Les automatisations du propriétaire actuel pour cet artefact sont mises en pause.",
         "newOwner": {
           "label": "Nouveau propriétaire",
           "placeholder": "Sélectionnez un utilisateur",
@@ -1558,8 +1558,8 @@
       "removeShareModal": {
         "title": "Retirer le partage",
         "description": {
-          "user": "Ne plus partager <strong>{name}</strong> de <strong>{owner}</strong> avec <strong>{sharedWith}</strong> ? Le propriétaire peut partager la page à nouveau.",
-          "group": "Ne plus partager <strong>{name}</strong> de <strong>{owner}</strong> avec le groupe <strong>{sharedWith}</strong> ? Le propriétaire peut partager la page à nouveau."
+          "user": "Ne plus partager <strong>{name}</strong> de <strong>{owner}</strong> avec <strong>{sharedWith}</strong> ? Le propriétaire peut partager l'artefact à nouveau.",
+          "group": "Ne plus partager <strong>{name}</strong> de <strong>{owner}</strong> avec le groupe <strong>{sharedWith}</strong> ? Le propriétaire peut partager l'artefact à nouveau."
         },
         "submit": {
           "label": "Retirer"
@@ -1567,12 +1567,12 @@
       },
       "toasts": {
         "deleted": "{name} a été supprimé.",
-        "deleteFailed": "Impossible de supprimer la page.",
+        "deleteFailed": "Impossible de supprimer l'artefact.",
         "shareRemoved": "Partage retiré.",
-        "shareRemovedDetail": "{name} n'est plus partagée avec {sharedWith}.",
+        "shareRemovedDetail": "{name} n'est plus partagé avec {sharedWith}.",
         "shareRemoveFailed": "Impossible de retirer le partage.",
-        "handedOver": "{name} a été transférée à {owner}.",
-        "handOverFailed": "Impossible de transférer la page."
+        "handedOver": "{name} a été transféré à {owner}.",
+        "handOverFailed": "Impossible de transférer l'artefact."
       }
     },
     "connector": {
@@ -12576,7 +12576,7 @@
           "failed": "Impossible de dessiner ce visuel",
           "unavailable": "Impossible d’afficher ce visuel",
           "runtimeError": "Ce visuel contient une erreur",
-          "pageRuntimeError": "Cette page contient une erreur"
+          "pageRuntimeError": "Cet artefact contient une erreur"
         },
         "sendFailed": "Impossible d’envoyer le message du visuel",
         "retry": "Réessayer",
@@ -12586,11 +12586,11 @@
           "cancel": "Annuler"
         },
         "pageStopped": {
-          "title": "Cette page a cessé de fonctionner",
-          "description": "Rechargez la page pour la rouvrir."
+          "title": "Cet artefact a cessé de fonctionner",
+          "description": "Rechargez l'artefact pour le rouvrir."
         },
         "pageReloadButton": {
-          "label": "Recharger la page"
+          "label": "Recharger l'artefact"
         }
       },
       "messageSwitcher": {
@@ -13124,7 +13124,7 @@
             "page": {
               "status": "Version {version} de **{name}** publiée",
               "openButton": {
-                "label": "Ouvrir la page"
+                "label": "Ouvrir l'artefact"
               }
             },
             "failed": {
@@ -13132,7 +13132,7 @@
             }
           },
           "hostPage": {
-            "status": "{phase, select, running {Hébergement de la page...} failed {Impossible d'héberger la page} other {**{name}** hébergé en tant que page}}"
+            "status": "{phase, select, running {Publication de l'artefact...} failed {Impossible de publier l'artefact} other {**{name}** publié en tant qu'artefact}}"
           },
           "browser": {
             "open": {
@@ -14043,8 +14043,8 @@
     },
     "hostedPage": {
       "openButton": {
-        "tooltip": "Ouvrir en tant que page",
-        "error": "Impossible d'ouvrir la page. Réessayez."
+        "tooltip": "Ouvrir en tant qu'artefact publié",
+        "error": "Impossible d'ouvrir l'artefact. Réessayez."
       },
       "stopButton": {
         "label": "Supprimer",
@@ -14055,14 +14055,14 @@
         "description": "Le lien de l'artefact cesse de fonctionner pour tout le monde, ses partages, ses commentaires, ses données enregistrées et ses épingles sont supprimés, et son fichier reste dans votre chat."
       },
       "unavailable": {
-        "title": "Cette page n'est pas disponible",
-        "description": "Elle n'est pas hébergée, ou vous n'y avez pas accès."
+        "title": "Cet artefact n'est pas disponible",
+        "description": "Il n'est pas publié, ou vous n'y avez pas accès."
       },
       "homeButton": {
         "tooltip": "Accueil"
       },
       "optionsMenu": {
-        "label": "Options de la page"
+        "label": "Options de l'artefact"
       },
       "copyLinkItem": {
         "title": "Copier le lien",
@@ -14119,11 +14119,11 @@
       },
       "editButton": {
         "label": "Modifier dans un nouveau chat",
-        "prompt": "Modifiez la page hébergée dont l'ID de page est {id}. Copiez la page, puis apportez cette modification : "
+        "prompt": "Modifiez l'artefact publié dont l'ID est {id}. Copiez l'artefact, puis apportez cette modification : "
       },
       "shareButton": {
         "label": "Partager",
-        "sharedLabel": "Partagée"
+        "sharedLabel": "Partagé"
       },
       "updated": {
         "label": "Mis à jour {time}"
@@ -14132,10 +14132,10 @@
         "tooltip": "Actualiser"
       },
       "sharedBy": {
-        "label": "Partagée par {owner} · {role}"
+        "label": "Partagé par {owner} · {role}"
       },
       "updatedOn": {
-        "label": "Mise à jour le {date}"
+        "label": "Mis à jour le {date}"
       },
       "role": {
         "viewer": {
@@ -14154,7 +14154,7 @@
       "shareModal": {
         "title": "Partager {name}",
         "loading": "Chargement des détails de partage...",
-        "loadError": "Impossible de charger les partages de la page.",
+        "loadError": "Impossible de charger les partages de l'artefact.",
         "addPeople": {
           "placeholder": "{groups, select, yes {Ajoutez des utilisateurs et des groupes} other {Ajoutez des utilisateurs}}",
           "loadError": "Impossible de charger les personnes avec qui partager."
@@ -14170,13 +14170,13 @@
         },
         "roleOption": {
           "viewer": {
-            "description": "Ouvre la page et lit ses commentaires"
+            "description": "Ouvre l'artefact et lit ses commentaires"
           },
           "commenter": {
             "description": "Écrit et résout aussi des commentaires"
           },
           "editor": {
-            "description": "Publie aussi de nouvelles versions de la page"
+            "description": "Publie aussi de nouvelles versions de l'artefact"
           }
         },
         "saveError": "Impossible de mettre à jour le partage. Réessayez.",
@@ -14184,34 +14184,34 @@
       },
       "dataRequest": {
         "error": {
-          "unknownRequest": "Cette page n'a aucune requête de données portant ce nom.",
-          "invalid": "Cette page a demandé une requête de données dont le nom n'est pas valide.",
-          "staleVersion": "Cette page a une version plus récente. Rechargez la page pour obtenir ses données.",
+          "unknownRequest": "Cet artefact n'a aucune requête de données portant ce nom.",
+          "invalid": "Cet artefact a demandé une requête de données dont le nom n'est pas valide.",
+          "staleVersion": "Cet artefact a une version plus récente. Rechargez-le pour obtenir ses données.",
           "failed": "Les données n'ont pas été chargées. Réessayez dans une minute.",
-          "tooLarge": "Les données sont trop volumineuses pour être chargées par une page.",
+          "tooLarge": "Les données sont trop volumineuses pour être chargées par un artefact.",
           "busy": "Les données sont encore en cours de chargement. Réessayez dans un instant.",
-          "tooMany": "Cette page a demandé ses données trop de fois en même temps.",
+          "tooMany": "Cet artefact a demandé ses données trop de fois en même temps.",
           "unavailable": "Les données ne sont pas disponibles pour le moment.",
           "stopped": {
-            "other": "Ces données sont arrêtées. Le propriétaire de la page peut publier à nouveau les requêtes de données.",
-            "ownerInactive": "Ces données sont arrêtées, car le propriétaire de la page n'est pas un utilisateur actif.",
+            "other": "Ces données sont arrêtées. Le propriétaire de l'artefact peut publier à nouveau les requêtes de données.",
+            "ownerInactive": "Ces données sont arrêtées, car le propriétaire de l'artefact n'est pas un utilisateur actif.",
             "actionUnavailable": "Ces données sont arrêtées, car leur action n'est plus disponible.",
             "notARead": "Ces données sont arrêtées, car leur action n'est plus une action de lecture.",
-            "noAccess": "Ces données sont arrêtées, car le propriétaire de la page n'a plus accès à l'application.",
+            "noAccess": "Ces données sont arrêtées, car le propriétaire de l'artefact n'a plus accès à l'application.",
             "policy": "Ces données sont arrêtées, car une règle bloque désormais leur action ou exige une approbation pour celle-ci.",
-            "notConnected": "Ces données sont arrêtées, car le propriétaire de la page doit se reconnecter à l'application.",
-            "definitionChanged": "Ces données sont arrêtées, car leur action a changé. Le propriétaire de la page doit publier à nouveau les requêtes de données.",
-            "connectionChanged": "Ces données sont arrêtées, car la connexion du propriétaire de la page à l'application a changé. Le propriétaire de la page doit publier à nouveau les requêtes de données.",
-            "turnedOff": "Ces données sont arrêtées, car un administrateur a désactivé les requêtes de données des pages hébergées.",
-            "ownerChanged": "Ces données sont arrêtées, car la page a un nouveau propriétaire. Le nouveau propriétaire doit examiner les requêtes de données et les activer."
+            "notConnected": "Ces données sont arrêtées, car le propriétaire de l'artefact doit se reconnecter à l'application.",
+            "definitionChanged": "Ces données sont arrêtées, car leur action a changé. Le propriétaire de l'artefact doit publier à nouveau les requêtes de données.",
+            "connectionChanged": "Ces données sont arrêtées, car la connexion du propriétaire de l'artefact à l'application a changé. Le propriétaire de l'artefact doit publier à nouveau les requêtes de données.",
+            "turnedOff": "Ces données sont arrêtées, car un administrateur a désactivé les requêtes de données des artefacts publiés.",
+            "ownerChanged": "Ces données sont arrêtées, car l'artefact a un nouveau propriétaire. Le nouveau propriétaire doit examiner les requêtes de données et les activer."
           }
         }
       },
       "requestsApproval": {
         "headline": "Publier des requêtes de données",
         "title": "{requester} veut publier des requêtes de données pour {page}",
-        "description": "Chaque requête lit des données avec la connexion du propriétaire de la page, pour toutes les personnes qui peuvent ouvrir la page.",
-        "removeAll": "La page n'aura aucune requête de données.",
+        "description": "Chaque requête lit des données avec la connexion du propriétaire de l'artefact, pour toutes les personnes qui peuvent ouvrir l'artefact.",
+        "removeAll": "L'artefact n'aura aucune requête de données.",
         "approve": {
           "button": "Publier",
           "ariaLabel": "Publier ces requêtes de données"
@@ -14222,19 +14222,19 @@
       },
       "ownerNotice": {
         "title": "Les requêtes de données sont désactivées",
-        "description": "Un administrateur vous a transféré cette page. Ses requêtes de données ne lisent des données avec votre connexion qu'après que vous les avez activées.",
+        "description": "Ses requêtes de données ne lisent des données avec votre connexion qu'après que vous les avez activées.",
         "reviewButton": {
           "label": "Vérifier"
         }
       },
       "reviewModal": {
         "title": "Vérifier les requêtes de données",
-        "description": "Une fois activées, chaque requête lit des données avec votre connexion, pour toutes les personnes qui peuvent ouvrir la page.",
+        "description": "Une fois activées, chaque requête lit des données avec votre connexion, pour toutes les personnes qui peuvent ouvrir l'artefact.",
         "loading": "Chargement de la vérification...",
         "loadError": "Impossible de charger la vérification.",
         "shares": {
           "label": "Partagée avec",
-          "none": "Cette page n'est partagée avec personne."
+          "none": "Cet artefact n'est partagé avec personne."
         },
         "requests": {
           "label": "Requêtes de données"
@@ -14290,7 +14290,7 @@
         },
         "deleteModal": {
           "title": "Supprimer le commentaire",
-          "description": "Le commentaire est supprimé pour toutes les personnes qui peuvent ouvrir la page."
+          "description": "Le commentaire est supprimé pour toutes les personnes qui peuvent ouvrir l'artefact."
         },
         "input": {
           "label": "Nouveau commentaire",
@@ -14304,11 +14304,11 @@
         "deleteError": "Impossible de supprimer le commentaire. Réessayez."
       },
       "sharedList": {
-        "title": "Pages partagées",
-        "description": "Pages hébergées que d'autres utilisateurs ont partagées avec vous.",
+        "title": "Artefacts partagés",
+        "description": "Artefacts publiés que d'autres utilisateurs ont partagés avec vous.",
         "columns": {
           "page": {
-            "header": "Page"
+            "header": "Artefact"
           },
           "owner": {
             "header": "Propriétaire"
@@ -14324,15 +14324,15 @@
           "label": "Ouvrir {name}"
         },
         "empty": {
-          "title": "Aucune page partagée pour le moment",
-          "description": "Une page apparaît ici après que son propriétaire l'a partagée avec vous."
+          "title": "Aucun artefact partagé pour le moment",
+          "description": "Un artefact apparaît ici après que son propriétaire l'a partagé avec vous."
         },
         "off": {
           "title": "Les pages hébergées sont désactivées",
           "description": "Votre administrateur n'a pas activé les pages hébergées pour cet espace de travail."
         },
         "error": {
-          "description": "Impossible de charger les pages partagées."
+          "description": "Impossible de charger les artefacts partagés."
         }
       }
     },
@@ -18392,7 +18392,7 @@
     },
     "builtinNames": {
       "pptx": "Présentations",
-      "hostedPage": "Pages hébergées"
+      "hostedPage": "Artefacts publiés"
     }
   },
   "scheduledTasks": {
@@ -18402,10 +18402,10 @@
     "runStoppedEarlyTooltip": "L’exécution a utilisé toutes ses étapes avant de terminer. Ouvrez le chat pour voir le résultat et continuer.",
     "runDropped": "Abandonnée",
     "runDroppedTooltip": "Un problème de worker a arrêté cette exécution. Une exécution abandonnée ne compte pas comme un échec de l’automatisation.",
-    "runPageUpdated": "Page mise à jour",
+    "runPageUpdated": "Artefact mis à jour",
     "taskStatus": "{status, select, ACTIVE {Active} COMPLETED {Terminée} other {En pause}}",
-    "taskPageGone": "En pause : page introuvable",
-    "taskPageGoneTooltip": "Cette automatisation ne peut pas s’exécuter tant que sa page est absente. Modifiez-la pour choisir une autre page ou aucune, puis reprenez-la.",
+    "taskPageGone": "En pause : artefact introuvable",
+    "taskPageGoneTooltip": "Cette automatisation ne peut pas s’exécuter tant que son artefact est absent. Modifiez-la pour choisir un autre artefact ou aucun, puis reprenez-la.",
     "schedule": {
       "everyMinutes": "{count, plural, one {Toutes les minutes} other {Toutes les # minutes}}",
       "everyHours": "{count, plural, one {Toutes les heures} other {Toutes les # heures}}",
@@ -18467,7 +18467,7 @@
       "markAllViewed": "Tout marquer comme vu",
       "markAllViewedFailed": "Impossible de marquer les exécutions comme vues. Réessayez.",
       "trigger": "{source, select, MANUAL_RUN_NOW {Manuel} other {Planifiée}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Annulée : l'exécution planifiée suivante l'a remplacée pendant qu'elle attendait une approbation.} approval_timeout {Annulée : personne n'a répondu à l'approbation dans les 24 heures. Pour ignorer l'approbation, réglez l'action sur Autoriser dans Paramètres d’approbation. Si Autoriser n’est pas disponible, répondez à la prochaine approbation dans les 24 heures.} user_cancelled {Arrêtée par vous.} agent_permission_required {Une action nécessitait une approbation. Vérifiez les paramètres d'approbation, puis relancez l'automatisation.} agent_exception {{hasChat, select, true {Échec : l’exécution a rencontré une erreur. Ouvrez le chat pour voir ce qui s’est passé, ou utilisez Exécuter une fois pour réessayer.} other {Échec : l’exécution a rencontré une erreur. Utilisez Exécuter une fois pour réessayer.}}} stuck {Abandonnée : un problème de worker a arrêté cette exécution. Utilisez « Exécuter une fois » pour réessayer.} no_worker {Abandonnée : aucun worker n’a démarré cette exécution. Demandez à votre admin de vérifier les workers d’automatisation.} worker_stopped {Abandonnée : l’exécution n’a reçu aucune réponse en 15 minutes. Utilisez « Exécuter une fois » pour réessayer.} timeout {Échec : l’exécution a atteint la limite de durée d’un tour de chat. Divisez le prompt en automatisations plus petites.} chat_deleted {Annulée : le chat de cette exécution a été supprimé.} owner_cannot_chat {Échec : vous ne pouvez plus discuter. Demandez l’accès au chat à un administrateur, puis reprenez l’automatisation si elle est en pause.} rate_limited {Échec : la limite d’utilisation a été atteinte. Utilisez Exécuter une fois après la réinitialisation de la limite.} provider_unavailable {Échec : le fournisseur du modèle d’IA n’était pas disponible. Utilisez Exécuter une fois plus tard pour réessayer.} integration_wait_timeout {Annulée : une intégration n'a pas fonctionné pendant 7 jours, l'automatisation a donc été mise en pause. Corrigez l'intégration dans Personnaliser, puis reprenez l'automatisation.} needs_integration {{hasChat, select, true {Échec : une intégration nécessite une connexion. Ouvrez le chat pour la connecter.} other {Échec : une intégration nécessite une connexion. Connectez-la dans Personnaliser, puis utilisez Exécuter une fois.}}} step_limit {Arrêtée avant la fin : l’exécution a utilisé toutes ses étapes avant de terminer.} page_not_updated {{hasChat, select, true {Échec : l’exécution s’est terminée sans mettre la page à jour. Ouvrez le chat pour voir pourquoi.} other {Échec : l’exécution s’est terminée sans mettre la page à jour. Utilisez Exécuter une fois pour réessayer.}}} page_gone {Annulée : la page de cette automatisation n’existe plus. Modifiez l’automatisation pour choisir une autre page ou aucune, puis reprenez-la.} other {{hasChat, select, true {L’exécution ne s’est pas terminée. Ouvrez le chat pour voir ce qui s’est passé.} other {L’exécution ne s’est pas terminée. Utilisez Exécuter une fois pour réessayer.}}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Annulée : l'exécution planifiée suivante l'a remplacée pendant qu'elle attendait une approbation.} approval_timeout {Annulée : personne n'a répondu à l'approbation dans les 24 heures. Pour ignorer l'approbation, réglez l'action sur Autoriser dans Paramètres d’approbation. Si Autoriser n’est pas disponible, répondez à la prochaine approbation dans les 24 heures.} user_cancelled {Arrêtée par vous.} agent_permission_required {Une action nécessitait une approbation. Vérifiez les paramètres d'approbation, puis relancez l'automatisation.} agent_exception {{hasChat, select, true {Échec : l’exécution a rencontré une erreur. Ouvrez le chat pour voir ce qui s’est passé, ou utilisez Exécuter une fois pour réessayer.} other {Échec : l’exécution a rencontré une erreur. Utilisez Exécuter une fois pour réessayer.}}} stuck {Abandonnée : un problème de worker a arrêté cette exécution. Utilisez « Exécuter une fois » pour réessayer.} no_worker {Abandonnée : aucun worker n’a démarré cette exécution. Demandez à votre admin de vérifier les workers d’automatisation.} worker_stopped {Abandonnée : l’exécution n’a reçu aucune réponse en 15 minutes. Utilisez « Exécuter une fois » pour réessayer.} timeout {Échec : l’exécution a atteint la limite de durée d’un tour de chat. Divisez le prompt en automatisations plus petites.} chat_deleted {Annulée : le chat de cette exécution a été supprimé.} owner_cannot_chat {Échec : vous ne pouvez plus discuter. Demandez l’accès au chat à un administrateur, puis reprenez l’automatisation si elle est en pause.} rate_limited {Échec : la limite d’utilisation a été atteinte. Utilisez Exécuter une fois après la réinitialisation de la limite.} provider_unavailable {Échec : le fournisseur du modèle d’IA n’était pas disponible. Utilisez Exécuter une fois plus tard pour réessayer.} integration_wait_timeout {Annulée : une intégration n'a pas fonctionné pendant 7 jours, l'automatisation a donc été mise en pause. Corrigez l'intégration dans Personnaliser, puis reprenez l'automatisation.} needs_integration {{hasChat, select, true {Échec : une intégration nécessite une connexion. Ouvrez le chat pour la connecter.} other {Échec : une intégration nécessite une connexion. Connectez-la dans Personnaliser, puis utilisez Exécuter une fois.}}} step_limit {Arrêtée avant la fin : l’exécution a utilisé toutes ses étapes avant de terminer.} page_not_updated {{hasChat, select, true {Échec : l’exécution s’est terminée sans mettre l’artefact à jour. Ouvrez le chat pour voir pourquoi.} other {Échec : l’exécution s’est terminée sans mettre l’artefact à jour. Utilisez Exécuter une fois pour réessayer.}}} page_gone {Annulée : l’artefact de cette automatisation n’existe plus. Modifiez l’automatisation pour choisir un autre artefact ou aucun, puis reprenez-la.} other {{hasChat, select, true {L’exécution ne s’est pas terminée. Ouvrez le chat pour voir ce qui s’est passé.} other {L’exécution ne s’est pas terminée. Utilisez Exécuter une fois pour réessayer.}}}}",
       "skipReason": "{reason, select, needs_sign_in {Ignorée : une exécution précédente attendait la connexion d'une intégration.} prior_in_flight {Ignorée : l'exécution précédente était encore en cours. Pour rattraper cette exécution, utilisez « Exécuter une fois » quand l’exécution précédente est terminée.} other {Ignorée : l'exécution n'a pas démarré. Utilisez « Exécuter une fois » pour réessayer.}}",
       "retiredDetail": "Cette exécution date d’avant le passage des automatisations au chat, elle ne peut donc pas s’ouvrir.",
       "errorDetail": "{hasChat, select, true {Échec : {detail}. Ouvrez le chat pour voir ce qui s’est passé, ou utilisez Exécuter une fois pour réessayer.} other {Échec : {detail}. Utilisez Exécuter une fois pour réessayer.}}",
@@ -18508,7 +18508,7 @@
         "notScheduled": "Non planifiée",
         "lastRun": "Dernière exécution",
         "never": "Jamais",
-        "page": "Page",
+        "page": "Artefact",
         "pageGone": "N’est plus disponible"
       },
       "menu": "Plus d’actions",
@@ -18558,15 +18558,15 @@
           "nextRuns": "Prochaines exécutions ({timeZone}) : {runs}"
         },
         "page": {
-          "label": "Page hébergée",
-          "description": "Chaque exécution publie une nouvelle version de cette page. Une exécution réussit uniquement si elle met la page à jour.",
-          "placeholder": "Choisissez une page",
-          "none": "Aucune",
-          "sharedBy": "Partagée par {owner}",
-          "empty": "Vous n’avez pas encore de page hébergée. Créez une page dans un chat, puis choisissez-la ici.",
-          "gone": "Cette page n’existe plus. Choisissez une autre page ou Aucune, puis enregistrez.",
-          "loadFailed": "Impossible de charger vos pages hébergées.",
-          "off": "Les pages hébergées sont désactivées, les exécutions ne peuvent donc pas mettre cette page à jour."
+          "label": "Artefact",
+          "description": "Chaque exécution publie une nouvelle version de cet artefact. Une exécution réussit uniquement si elle met l’artefact à jour.",
+          "placeholder": "Choisissez un artefact",
+          "none": "Aucun",
+          "sharedBy": "Partagé par {owner}",
+          "empty": "Vous n’avez pas encore d’artefact publié. Créez un artefact dans un chat et publiez-le, puis choisissez-le ici.",
+          "gone": "Cet artefact n’existe plus. Choisissez un autre artefact ou Aucun, puis enregistrez.",
+          "loadFailed": "Impossible de charger vos artefacts publiés.",
+          "off": "Les artefacts publiés sont désactivés, les exécutions ne peuvent donc pas mettre cet artefact à jour."
         }
       },
       "detailsTitle": "Détails"

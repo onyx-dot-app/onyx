@@ -121,7 +121,7 @@ class PageRequestStopCause(str, Enum):
 
 
 STOP_CAUSE_DETAIL: dict[PageRequestStopCause, str] = {
-    PageRequestStopCause.OWNER_INACTIVE: "The page's owner is not an active user.",
+    PageRequestStopCause.OWNER_INACTIVE: "The artifact's owner is not an active user.",
     PageRequestStopCause.ACTION_UNAVAILABLE: (
         "The action is gone or not available now."
     ),
@@ -129,27 +129,27 @@ STOP_CAUSE_DETAIL: dict[PageRequestStopCause, str] = {
         "The integration does not mark the action as a read action."
     ),
     PageRequestStopCause.NO_ACCESS: (
-        "The page's owner has no access to the integration, or turned it off."
+        "The artifact's owner has no access to the integration, or turned it off."
     ),
     PageRequestStopCause.POLICY: (
-        "A rule of an admin or of the page's owner blocks the action or "
+        "A rule of an admin or of the artifact's owner blocks the action or "
         "requires approval for it."
     ),
     PageRequestStopCause.NOT_CONNECTED: (
-        "The integration needs a sign-in before the page's owner can use it."
+        "The integration needs a sign-in before the artifact's owner can use it."
     ),
     PageRequestStopCause.DEFINITION_CHANGED: (
         "The action changed after the data requests were published."
     ),
     PageRequestStopCause.CONNECTION_CHANGED: (
-        "The page's owner connected the integration again, or removed the "
+        "The artifact's owner connected the integration again, or removed the "
         "connection, after the data requests were published."
     ),
     PageRequestStopCause.TURNED_OFF: (
-        "An admin turned off the data requests of hosted pages."
+        "An admin turned off the data requests of published artifacts."
     ),
     PageRequestStopCause.OWNER_CHANGED: (
-        "The page has a new owner, who did not turn on the data requests yet."
+        "The artifact has a new owner, who did not turn on the data requests yet."
     ),
 }
 
@@ -161,7 +161,7 @@ class PageRequestSpec(BaseModel):
 
     name: str = Field(
         pattern=_NAME_PATTERN,
-        description="The name that the page asks for the request by: lower case "
+        description="The name that the artifact asks for the request by: lower case "
         "letters, digits and `_`, such as `open_issues`.",
     )
     integration: str = Field(
@@ -327,7 +327,7 @@ def stored_pins(request: HostedPageRequest) -> PageRequestPins:
 
 
 def _page_not_found() -> OnyxError:
-    return OnyxError(OnyxErrorCode.NOT_FOUND, "Page not found")
+    return OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
 
 
 def _editable_page(
@@ -375,7 +375,7 @@ def _check_list(specs: Sequence[PageRequestSpec]) -> None:
     if len(specs) > PAGE_REQUESTS_MAX:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
-            f"A page can have at most {PAGE_REQUESTS_MAX} data requests.",
+            f"An artifact can have at most {PAGE_REQUESTS_MAX} data requests.",
         )
     names = [spec.name for spec in specs]
     if len(names) != len(set(names)):
@@ -424,7 +424,7 @@ def _declared_action(
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             f"Data request {spec.name!r}: {spec.integration!r} is not an app "
-            "that the page's owner can use.",
+            "that the artifact's owner can use.",
         )
     matches = [action for action in actions if action.key == spec.action]
     if len(matches) == 1:
@@ -531,7 +531,7 @@ def publish_page_requests__no_commit(
     if page.version != approval.version:
         raise OnyxError(
             OnyxErrorCode.CONFLICT,
-            "The page has a newer version than the approved data requests. "
+            "The artifact has a newer version than the approved data requests. "
             "Publish them again.",
         )
     waits_for_owner = approver.id != owner.id and page_requests_wait_for_owner(
@@ -541,7 +541,7 @@ def publish_page_requests__no_commit(
         # With no request left, nothing would keep the page waiting.
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
-            "The page's data requests wait for its owner, who turns them on "
+            "The artifact's data requests wait for its owner, who turns them on "
             "or removes them.",
         )
     requests: list[NewPageRequest] = []
@@ -640,7 +640,7 @@ def turn_on_page_requests__no_commit(
     if page.version != version:
         raise OnyxError(
             OnyxErrorCode.CONFLICT,
-            "The page has a newer version. Review its data requests again.",
+            "The artifact has a newer version. Review its data requests again.",
         )
     rows = list_page_requests(db_session, artifact_id, page.version)
     if all(row.owner_id == owner.id for row in rows):
@@ -770,7 +770,7 @@ def _checked_request(
         raise _run_error(
             OnyxErrorCode.NOT_FOUND,
             PageRequestErrorReason.UNKNOWN_REQUEST,
-            f"The page has no data request {name!r}.",
+            f"The artifact has no data request {name!r}.",
         )
     owner = page_owner(db_session, artifact_id)
     action = _stored_action(db_session, request)
@@ -956,7 +956,7 @@ def run_page_request(
         raise _run_error(
             OnyxErrorCode.CONFLICT,
             PageRequestErrorReason.STALE_VERSION,
-            "The page has a newer version. Load the page again.",
+            "The artifact has a newer version. Load the artifact again.",
         )
     key = _checked_key(artifact_id, version, name)
     cache = get_cache_backend()

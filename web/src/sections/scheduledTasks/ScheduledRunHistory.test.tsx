@@ -321,21 +321,21 @@ it("shows which runs updated the automation's page, and why a run did not", asyn
   ];
   render(<ScheduledRunHistory taskId="task" />);
 
-  expect(await screen.findAllByText("Page updated")).toHaveLength(2);
+  expect(await screen.findAllByText("Artifact updated")).toHaveLength(2);
   expect(screen.getAllByText("Succeeded")).toHaveLength(1);
   expect(
     screen.getByText(
-      "Failed: the run ended without updating the page. Open the chat to see why."
+      "Failed: the run ended without updating the artifact. Open the chat to see why."
     )
   ).toBeVisible();
   expect(
     screen.getByText(
-      "Failed: the run ended without updating the page. Use Run once to try again."
+      "Failed: the run ended without updating the artifact. Use Run once to try again."
     )
   ).toBeVisible();
   expect(
     screen.getByText(
-      "Cancelled: the page of this automation is gone. Edit the automation to choose another page or no page, then resume it."
+      "Cancelled: the artifact of this automation is gone. Edit the automation to choose another artifact or no artifact, then resume it."
     )
   ).toBeVisible();
 });

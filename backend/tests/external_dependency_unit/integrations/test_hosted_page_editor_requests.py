@@ -230,11 +230,11 @@ def test_an_editors_list_runs_on_the_owners_login_at_once_and_the_owner_is_told(
     assert call["authorization"] == "Bearer owner-key"
 
     [told] = _told(db_session, owner)
-    assert told.title == 'The data requests of your page "Report" changed'
+    assert told.title == 'The data requests of your artifact "Report" changed'
     assert told.description is not None and editor.email in told.description
     assert told.additional_data == {
         "artifact_id": str(page.id),
-        "link": f"/pages/{page.id}",
+        "link": f"/artifacts/{page.id}",
         "version": 2,
     }
     assert _told(db_session, editor) == []

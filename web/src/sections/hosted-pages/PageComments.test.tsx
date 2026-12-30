@@ -222,7 +222,7 @@ describe("PageComments", () => {
     const dialog = within(await screen.findByRole("dialog"));
     expect(
       dialog.getByText(
-        "The comment is deleted for everyone who can open the page."
+        "The comment is deleted for everyone who can open the artifact."
       )
     ).toBeVisible();
     // No delete goes out before the answer.
@@ -363,15 +363,18 @@ describe("PageComments", () => {
   });
 
   test("says why when the comments cannot be read, and reads them again on request", async () => {
-    refusals.set(`GET ${pageUrl(0)}`, json({ detail: "Page not found" }, 404));
+    refusals.set(
+      `GET ${pageUrl(0)}`,
+      json({ detail: "Artifact not found" }, 404)
+    );
     const { panel } = await open("COMMENTER");
-    expect(await panel.findByText("Page not found")).toBeVisible();
+    expect(await panel.findByText("Artifact not found")).toBeVisible();
 
     stored = [comment("1")];
     refusals.clear();
     await setupUser().click(panel.getByRole("button", { name: "Try again" }));
     expect(await panel.findByText("Comment 1")).toBeVisible();
-    expect(panel.queryByText("Page not found")).toBeNull();
+    expect(panel.queryByText("Artifact not found")).toBeNull();
   });
 
   test("a later page that cannot be read says so, and shows no comments of the page before", async () => {
@@ -380,18 +383,21 @@ describe("PageComments", () => {
     );
     const { panel } = await open("VIEWER");
     await panel.findByText("Comment 30");
-    refusals.set(`GET ${pageUrl(1)}`, json({ detail: "Page not found" }, 404));
+    refusals.set(
+      `GET ${pageUrl(1)}`,
+      json({ detail: "Artifact not found" }, 404)
+    );
 
     const user = setupUser();
     await user.click(panel.getByRole("button", { name: /next/i }));
-    expect(await panel.findByText("Page not found")).toBeVisible();
+    expect(await panel.findByText("Artifact not found")).toBeVisible();
     expect(panel.queryByText("Comment 30")).toBeNull();
     expect(rows(panel)).toHaveLength(0);
 
     refusals.clear();
     await user.click(panel.getByRole("button", { name: "Try again" }));
     expect(await panel.findByText("Comment 5")).toBeVisible();
-    expect(panel.queryByText("Page not found")).toBeNull();
+    expect(panel.queryByText("Artifact not found")).toBeNull();
   });
 
   test("a long comment is cut until the reader asks for the rest", async () => {
@@ -482,7 +488,10 @@ describe("PageComments", () => {
     refusals.set(
       `PUT ${COMMENTS}/1/resolved`,
       json(
-        { detail: "A viewer of a page cannot write or resolve its comments." },
+        {
+          detail:
+            "A viewer of an artifact cannot write or resolve its comments.",
+        },
         403
       )
     );
@@ -493,7 +502,7 @@ describe("PageComments", () => {
 
     await waitFor(() =>
       expect(error).toHaveBeenCalledWith(
-        "A viewer of a page cannot write or resolve its comments."
+        "A viewer of an artifact cannot write or resolve its comments."
       )
     );
     // The role that the page view has is out of date.

@@ -561,7 +561,7 @@ request. A stop of the hosting deletes the page's requests of every version
 (`backend/onyx/db/hosted_page.py:stop_hosting_chat_artifact__no_commit`), and a page that
 is hosted again has none until a new card is approved. The rows cascade from
 the version, and a deleted action leaves its row with no action, which is a
-stopped request. The `hosted-page` built-in skill tells the agent how to
+stopped request. The `artifact` built-in skill tells the agent how to
 declare a list.
 
 Three more things control a list. The setting

@@ -50,7 +50,7 @@ from shared_configs.contextvars import CURRENT_USER_ID_CONTEXTVAR
 
 logger = setup_logger()
 
-PAGE_NOT_EDITABLE_DETAIL = "The automation's owner cannot edit its page now."
+PAGE_NOT_EDITABLE_DETAIL = "The automation's owner cannot edit its artifact now."
 
 
 def run_scheduled_task_logic(run_id: UUID, fire_at: datetime | None = None) -> None:

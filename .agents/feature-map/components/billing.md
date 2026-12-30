@@ -207,7 +207,7 @@ one commit (`backend/ee/onyx/db/community_downgrade.py`):
   and its owner and user shares stay ([[file-store-and-user-files]]).
 - `disable_paid_features__no_commit` deletes token budgets, marks hooks deleted,
   turns off standard answers, sets every SCIM token inactive, deletes every
-  group share of a hosted page and removes API keys
+  group share of a published artifact and removes API keys
   through `backend/onyx/db/api_key.py:remove_all_api_keys__no_commit`.
 
 After the commit, `downgrade_to_community` runs `finish_user_delete` for the

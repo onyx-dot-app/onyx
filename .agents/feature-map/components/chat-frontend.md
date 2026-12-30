@@ -714,8 +714,8 @@
   and starts the bridge before it writes the visual's code. The runtime
   installs the styles from `lib/widgets/baseStyle.ts` and the bridge from
   `lib/widgets/bridge.ts`. `lib/widgets/guidance.test.ts` checks the helper
-  classes against the guide. A hosted page's frame adds `PAGE_STYLE` of the
-  same file, the page look that the `hosted-page` skill teaches, and there
+  classes against the guide. A published artifact's frame adds `PAGE_STYLE` of the
+  same file, the page look that the `artifact` skill teaches, and there
   the bridge runs `role="tab"` buttons and sets the page's chart defaults.
   A chat visual gets neither. After each render the bridge lays out diagrams: it centers node
   texts, routes `.edge` paths named by `data-from`/`data-to` (and any edge
@@ -1082,11 +1082,11 @@ While the admin setting `hosted_pages_enabled` is on, the open chat's panel
 `sections/hosted-pages/OpenAsPageButton.tsx` in the URL bar of the tab of an
 HTML file that belongs to the chat (`belongsToChat`). It hosts the artifact
 (`lib/hostedPages/svc.ts:setChatArtifactHosted`; [[file-store-and-user-files]]
-has the routes) and opens `/pages/{artifact_id}` in a tab that it opened
+has the routes) and opens `/artifacts/{artifact_id}` in a tab that it opened
 before the request. That route is outside `/app`, so the page has the whole
 window: `lib/sidebar/utils.ts:hasSidebar` gives it no rail or sidebar in
 `layouts/chromes/AppShell.tsx`, and no `AppChrome` gives it a header
-(`app/pages/layout.tsx` checks the sign-in).
+(`app/artifacts/layout.tsx` checks the sign-in).
 `sections/hosted-pages/HostedPage.tsx` loads the page's newest
 version once per visit and runs it in `WidgetCard` with `page`:
 `web/lib/shared/src/widgets/page.ts:buildPageFrameDocument` puts the page's
@@ -1168,7 +1168,7 @@ its request runs. Then the dialog reads the shares again, also after a
 refusal, so a failed change goes back, and the error names its user or group.
 The dialog shows no warning. A change
 that the server took runs `onSaved`.
-`/pages` itself (`sections/hosted-pages/SharedPages.tsx`) lists the pages of
+`/artifacts` itself (`sections/hosted-pages/SharedPages.tsx`) lists the pages of
 other users that are shared with the user, one server page at a time. The
 account menu links to it (`lib/app/components/AccountPopover.tsx`) while
 `hosted_pages_enabled` is on and the user is signed in. With the setting off
@@ -1218,7 +1218,7 @@ page loads the server no faster than its answers come. `answerPageData` never
 rejects. It names each refusal for the page's code (`conflict`, `read_only`,
 `too_large`, `invalid`, `unavailable`), and after a `CONFLICT` it reads the
 value again and gives it as `current`. The built-in skill
-`backend/onyx/skills/builtin/hosted-page/SKILL.md` teaches the calls, and
+`backend/onyx/skills/builtin/artifact/SKILL.md` teaches the calls, and
 tests run its example on the bridge and check that it names exactly the
 functions of `onyx.data` (`lib/widgets/hostedPageSkillExample.test.ts`,
 `lib/widgets/guidance.test.ts`). A test cannot dispatch a trusted event, so
@@ -1313,7 +1313,7 @@ that `sections/file-preview/FilePreview.tsx` puts before the file also sets
 `script-src 'none'` and stops every network load: the page shows only its
 inline styles and its `data:`/`blob:` images, fonts and media, so it cannot
 send the file's contents to another site. Scripted or CDN parts do not show. Decision: this
-policy is not loosened. Scripts run only for a hosted page, in the visual's
+policy is not loosened. Scripts run only for a published artifact, in the visual's
 frame. Other scripted or CDN parts come back only with a real browser surface
 for previews; the page's CSP applies too. Other bodies
 are read up to the format's limit while they stream, because the server sends

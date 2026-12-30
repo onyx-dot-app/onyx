@@ -262,7 +262,7 @@ def test_an_editor_publishes_a_version_that_is_live_at_once(
             name="report.html",
             title="Report",
             version_number=2,
-            url=f"{WEB_DOMAIN.rstrip('/')}/pages/{page}",
+            url=f"{WEB_DOMAIN.rstrip('/')}/artifacts/{page}",
         ),
     )
     assert isinstance(published.details, PublishedFiles)
@@ -309,7 +309,7 @@ def test_a_user_below_editor_publishes_and_copies_nothing(
     unknown = uuid4()
     assert publish(page) == publish(unknown) == PAGE_GONE_ERROR
     assert copy(page).replace(str(page), "") == copy(unknown).replace(str(unknown), "")
-    assert copy(page).startswith(f"No hosted page {page} that you can edit")
+    assert copy(page).startswith(f"No published artifact {page} that you can edit")
 
     turn.start_call.assert_not_called()
     turn.sandbox.write_file.assert_not_called()
@@ -326,7 +326,7 @@ def test_a_publish_names_the_version_that_it_was_built_from(
     stale = _publish(db_session, editor, page, expected_current_version=1)
 
     assert _refusal(stale).startswith(
-        "The page is at version 2, not the one you named; nothing changed."
+        "The artifact is at version 2, not the one you named; nothing changed."
     )
     turn = _turn(editor, _chat(db_session, editor).id)
     unnamed = _call(
@@ -767,10 +767,11 @@ def test_no_page_tool_publishes_or_copies_while_hosted_pages_are_off(
     _set_hosted_pages(monkeypatch, False)
 
     assert (
-        _refusal(_publish(db_session, editor, page)) == "Hosted pages are turned off."
+        _refusal(_publish(db_session, editor, page))
+        == "Published artifacts are turned off."
     )
     copied = _call(CopyPageTool(turn), {"page_id": str(page)})
-    assert _refusal(copied) == "Hosted pages are turned off."
+    assert _refusal(copied) == "Published artifacts are turned off."
     assert not user_can_edit_hosted_page(db_session, page, editor)
     assert _versions(db_session, page) == [1]
 

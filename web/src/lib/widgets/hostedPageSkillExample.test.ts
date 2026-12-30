@@ -8,12 +8,12 @@ import {
   type PostedDataRequest,
 } from "@tests/setup/pageBridgeTestUtils";
 
-// The hosted-page skill's examples of saved data and of a data request, on
+// The artifact skill's examples of saved data and of a data request, on
 // the frame's own bridge: the agent copies them, so they must work as the
 // skill says.
 const SKILL = path.join(
   __dirname,
-  "../../../../backend/onyx/skills/builtin/hosted-page/SKILL.md"
+  "../../../../backend/onyx/skills/builtin/artifact/SKILL.md"
 );
 
 let bridge: ReturnType<typeof startPageBridge>;

@@ -22,22 +22,22 @@ const CHART_LIBRARY = /(?:^|\/)chart(?:\.umd)?(?:\.min)?\.js/i;
 // A comment or a string of script code. One pass from the left, so a comment
 // mark inside a string is text, and a quote inside a comment opens no string.
 const TOKEN = /\/\*[\s\S]*?\*\/|(?<!\\)\/\/[^\n]*|`(?:\\[\s\S]|[^\\`])*`|(["'])(?:\\.|(?!\1)[^\\\n])*\1/g;
-const NO_FORMS = "a form does not submit in a hosted page, so its submit event never fires. Use a click handler on a <button type=\"button\">.";
+const NO_FORMS = "a form does not submit in a published artifact, so its submit event never fires. Use a click handler on a <button type=\"button\">.";
 const DATA_SOURCES = " Put the data in the file, or read an app's data with a data request (onyx.request).";
 // Matched against script code without its comments and string contents.
 const SCRIPT_RULES = [
-  [/\bfetch\s*\(/, "fetch does not work in a hosted page." + DATA_SOURCES],
-  [/\bXMLHttpRequest\b/, "XMLHttpRequest does not work in a hosted page." + DATA_SOURCES],
-  [/\bnew\s+(?:WebSocket|EventSource)\b/, "A hosted page has no network." + DATA_SOURCES],
-  [/\bnavigator\s*\.\s*sendBeacon\b/, "sendBeacon does not work in a hosted page."],
-  [/\b(?:localStorage|sessionStorage|indexedDB)\b/, "Browser storage throws in a hosted page. Keep state in script variables, or in the page's saved data with onyx.data."],
-  [/\bdocument\s*\.\s*cookie\b/, "Cookies throw in a hosted page. Keep state in script variables, or in the page's saved data with onyx.data."],
+  [/\bfetch\s*\(/, "fetch does not work in a published artifact." + DATA_SOURCES],
+  [/\bXMLHttpRequest\b/, "XMLHttpRequest does not work in a published artifact." + DATA_SOURCES],
+  [/\bnew\s+(?:WebSocket|EventSource)\b/, "A published artifact has no network." + DATA_SOURCES],
+  [/\bnavigator\s*\.\s*sendBeacon\b/, "sendBeacon does not work in a published artifact."],
+  [/\b(?:localStorage|sessionStorage|indexedDB)\b/, "Browser storage throws in a published artifact. Keep state in script variables, or in the page's saved data with onyx.data."],
+  [/\bdocument\s*\.\s*cookie\b/, "Cookies throw in a published artifact. Keep state in script variables, or in the page's saved data with onyx.data."],
   [/(?<![.\w$])(?<!\b(?:const|let|var)\s+)(?:(?:window|document|self|top|parent)\s*\.\s*)?location\s*(?:=[^=]|\.\s*(?:href\s*=[^=]|assign\s*\(|replace\s*\(|reload\s*\())/, "A page that navigates stops. Change the page in place."],
   [/\bhistory\s*\.\s*(?:pushState|replaceState|back|go)\s*\(/, "The page has no address of its own to change. Keep state in script variables."],
-  [/\bwindow\s*\.\s*open\s*\(/, "window.open opens nothing in a hosted page. Use a link: <a href=\"https://…\">."],
+  [/\bwindow\s*\.\s*open\s*\(/, "window.open opens nothing in a published artifact. Use a link: <a href=\"https://…\">."],
   [/\.\s*onsubmit\s*=[^=]/, NO_FORMS],
   [/(?<![.\w$])(?:window\s*\.\s*)?(?:alert|confirm|prompt)\s*\(/, "alert, confirm and prompt show nothing. Show the message in the page."],
-  [/\bsendPrompt\s*\(/, "sendPrompt does nothing in a hosted page. Remove it."],
+  [/\bsendPrompt\s*\(/, "sendPrompt does nothing in a published artifact. Remove it."],
   [/(?<![.\w$])import\b\s*(?:\(|[\w{*"'])/, "A page is one file: import does not load another."],
 ];
 // The elements and classes that the frame's stylesheet styles.
@@ -83,7 +83,7 @@ if (!/\.html?$/i.test(path.basename(file)))
   errors.push("The file name must end in .html or .htm.");
 const bytes = Buffer.byteLength(html);
 if (bytes > MAX_BYTES)
-  errors.push(`The file is ${(bytes / MIB).toFixed(1)} MiB. A hosted page can have at most ${MAX_BYTES / MIB} MiB.`);
+  errors.push(`The file is ${(bytes / MIB).toFixed(1)} MiB. An artifact can have at most ${MAX_BYTES / MIB} MiB.`);
 
 for (const match of markup.matchAll(/<link\b[^>]*\bhref\s*=\s*["']?([^"'\s>]+)[^>]*>/gi)) {
   if (match[1] === ICON_STYLES) continue;

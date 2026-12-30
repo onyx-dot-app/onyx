@@ -192,7 +192,7 @@ not have access to the integration.
 (`integrations/policy.py:always_asks`): the other-request action of an app,
 a new scheduled task of an agent (`onyx:scheduled_tasks.create`), an
 agent's update that turns a paused task on (`onyx:scheduled_tasks.resume`), and
-a publish of a hosted page's data requests (`onyx:pages.data_requests`): the
+a publish of a published artifact's data requests (`onyx:pages.data_requests`): the
 card offers no approval for the chat, no saved grant skips its card, and the
 decision route saves such an approval as a single one. An exec_command or
 write_stdin call also sends both packets, from its progress, for an app
@@ -393,7 +393,7 @@ copies a stored file as a version (an update) and shows the generic card
 `publish_files_end`:
 `files`, one `PublishedFile` per entry in the same order, or `error` and no
 files when the call published none (it publishes all or none). A publish to
-a hosted page (`publish_page`, `publish_page_version`) also sets `page`, the
+a published artifact (`publish_page`, `publish_page_version`) also sets `page`, the
 version that it made: `page_id`, `name`, `title`, `version_number` and `url`
 (`tools/tool_implementations/sandbox/models.py:PublishedPageVersion`). `page`
 is null for every other publish. An editor's publish of another user's page

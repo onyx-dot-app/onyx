@@ -176,7 +176,7 @@
       "label": "Settings"
     },
     "sharedPages": {
-      "label": "Shared Pages"
+      "label": "Shared Artifacts"
     },
     "signOut": {
       "label": "Log Out"
@@ -974,7 +974,7 @@
             "loading": "Downgrading..."
           },
           "deleted": {
-            "text": "**Deleted:** User groups, user group shares of hosted pages, service account API keys, token rate limits, and hooks;"
+            "text": "**Deleted:** User groups, user group shares of artifacts, service account API keys, token rate limits, and hooks;"
           },
           "description": "Removes your license and every paid feature.",
           "disabled": {
@@ -1453,21 +1453,21 @@
         "description": "Let the agent remember facts about each user across chats. Once a day, it tidies the memory of each user who chatted: it adds missed facts, merges duplicates and removes stale notes. Users can see their memory in their settings."
       },
       "hostedPages": {
-        "title": "Hosted Pages",
-        "description": "Let users host an HTML file from a chat as a page with its own link. A page runs its scripts. Only its owner and the people that the owner shares it with can open it.",
+        "title": "Artifacts",
+        "description": "Let users publish an HTML file from a chat as an artifact with its own link. An artifact runs its scripts. Only its owner and the people that the owner shares it with can open it.",
         "retention": {
-          "title": "Keep Unused Pages For",
-          "description": "Onyx deletes a hosted page, with its file, when nobody opens it for this long. The owner gets a notification a week before.",
+          "title": "Keep Unused Artifacts For",
+          "description": "Onyx deletes a published artifact, with its file, when nobody opens it for this long. The owner gets a notification a week before.",
           "days": "{days, plural, one {# day} other {# days}}"
         },
         "dataRequests": {
           "title": "Data Requests",
-          "description": "Let a hosted page read data through its owner's integrations, for everyone who can open the page. While this is off, pages and their saved data still work, and no data request runs."
+          "description": "Let a published artifact read data through its owner's integrations, for everyone who can open the artifact. While this is off, artifacts and their saved data still work, and no data request runs."
         },
         "manage": {
-          "title": "All Hosted Pages",
-          "description": "See every hosted page in the workspace and who it is shared with. Remove a share or delete a page.",
-          "button": "View Pages"
+          "title": "All Artifacts",
+          "description": "See every published artifact in the workspace and who it is shared with. Remove a share or delete an artifact.",
+          "button": "View Artifacts"
         }
       },
       "memoryDreamingModel": {
@@ -1477,24 +1477,24 @@
     },
     "hostedPages": {
       "page": {
-        "title": "Hosted Pages",
-        "description": "Every hosted page in the workspace. An admin cannot open a page of another user.",
+        "title": "Artifacts",
+        "description": "Every published artifact in the workspace. An admin cannot open an artifact of another user.",
         "error": {
-          "description": "Could not load the hosted pages."
+          "description": "Could not load the artifacts."
         }
       },
       "list": {
         "search": {
-          "placeholder": "Search pages or owners..."
+          "placeholder": "Search artifacts or owners..."
         },
         "empty": {
-          "description": "No hosted pages yet. A page shows here after a user hosts an HTML file from a chat."
+          "description": "No artifacts yet. An artifact shows here after a user publishes an HTML file from a chat."
         }
       },
       "table": {
         "columns": {
           "page": {
-            "header": "Page"
+            "header": "Artifact"
           },
           "owner": {
             "header": "Owner"
@@ -1523,28 +1523,28 @@
           }
         },
         "handOverButton": {
-          "tooltip": "Hand over page",
+          "tooltip": "Hand over artifact",
           "label": "Hand over {name}"
         },
         "deleteButton": {
-          "tooltip": "Delete page",
+          "tooltip": "Delete artifact",
           "label": "Delete {name}"
         },
         "noMatch": {
-          "title": "No pages found",
-          "description": "No page or owner matches your search."
+          "title": "No artifacts found",
+          "description": "No artifact or owner matches your search."
         }
       },
       "deleteModal": {
-        "title": "Delete Page",
+        "title": "Delete Artifact",
         "description": "Delete <strong>{name}</strong> of <strong>{owner}</strong>? This deletes the file with every version, and the owner cannot restore it.",
         "submit": {
           "label": "Delete"
         }
       },
       "handOverModal": {
-        "title": "Hand Over Page",
-        "description": "Hand <strong>{name}</strong> of <strong>{owner}</strong> to a new owner. The current owner loses the page. The page moves to the new owner with its link, versions, shares and saved data. Its data requests turn off until the new owner turns them on. The automations of the current owner for this page pause.",
+        "title": "Hand Over Artifact",
+        "description": "Hand <strong>{name}</strong> of <strong>{owner}</strong> to a new owner. The current owner loses the artifact. The artifact moves to the new owner with its link, versions, shares and saved data. Its data requests turn off until the new owner turns them on. The automations of the current owner for this artifact pause.",
         "newOwner": {
           "label": "New Owner",
           "placeholder": "Select a user",
@@ -1558,8 +1558,8 @@
       "removeShareModal": {
         "title": "Remove Share",
         "description": {
-          "user": "Stop sharing <strong>{name}</strong> of <strong>{owner}</strong> with <strong>{sharedWith}</strong>? The owner can share the page again.",
-          "group": "Stop sharing <strong>{name}</strong> of <strong>{owner}</strong> with the group <strong>{sharedWith}</strong>? The owner can share the page again."
+          "user": "Stop sharing <strong>{name}</strong> of <strong>{owner}</strong> with <strong>{sharedWith}</strong>? The owner can share the artifact again.",
+          "group": "Stop sharing <strong>{name}</strong> of <strong>{owner}</strong> with the group <strong>{sharedWith}</strong>? The owner can share the artifact again."
         },
         "submit": {
           "label": "Remove"
@@ -1567,12 +1567,12 @@
       },
       "toasts": {
         "deleted": "Deleted {name}.",
-        "deleteFailed": "Could not delete the page.",
+        "deleteFailed": "Could not delete the artifact.",
         "shareRemoved": "Share removed.",
         "shareRemovedDetail": "{name} is no longer shared with {sharedWith}.",
         "shareRemoveFailed": "Could not remove the share.",
         "handedOver": "Handed {name} to {owner}.",
-        "handOverFailed": "Could not hand over the page."
+        "handOverFailed": "Could not hand over the artifact."
       }
     },
     "connector": {
@@ -12576,7 +12576,7 @@
           "failed": "Could not draw this visual",
           "unavailable": "This visual could not be shown",
           "runtimeError": "This visual has an error",
-          "pageRuntimeError": "This page has an error"
+          "pageRuntimeError": "This artifact has an error"
         },
         "sendFailed": "Could not send the visual's message",
         "retry": "Retry",
@@ -12586,11 +12586,11 @@
           "cancel": "Cancel"
         },
         "pageStopped": {
-          "title": "This page stopped working",
-          "description": "Reload the page to open it again."
+          "title": "This artifact stopped working",
+          "description": "Reload the artifact to open it again."
         },
         "pageReloadButton": {
-          "label": "Reload page"
+          "label": "Reload artifact"
         }
       },
       "messageSwitcher": {
@@ -13124,7 +13124,7 @@
             "page": {
               "status": "Published version {version} of **{name}**",
               "openButton": {
-                "label": "Open page"
+                "label": "Open artifact"
               }
             },
             "failed": {
@@ -13132,7 +13132,7 @@
             }
           },
           "hostPage": {
-            "status": "{phase, select, running {Hosting the page...} failed {Could not host the page} other {Hosted **{name}** as a page}}"
+            "status": "{phase, select, running {Publishing the artifact...} failed {Could not publish the artifact} other {Published **{name}** as an artifact}}"
           },
           "browser": {
             "open": {
@@ -14043,8 +14043,8 @@
     },
     "hostedPage": {
       "openButton": {
-        "tooltip": "Open as page",
-        "error": "Could not open the page. Try again."
+        "tooltip": "Open as published artifact",
+        "error": "Could not open the artifact. Try again."
       },
       "stopButton": {
         "label": "Delete",
@@ -14055,14 +14055,14 @@
         "description": "The artifact's link stops working for everyone, its shares, comments, saved data and pins are deleted, and its file stays in your chat."
       },
       "unavailable": {
-        "title": "This page is not available",
-        "description": "It is not hosted, or you do not have access to it."
+        "title": "This artifact is not available",
+        "description": "It is not published, or you do not have access to it."
       },
       "homeButton": {
         "tooltip": "Home"
       },
       "optionsMenu": {
-        "label": "Page options"
+        "label": "Artifact options"
       },
       "copyLinkItem": {
         "title": "Copy link",
@@ -14119,7 +14119,7 @@
       },
       "editButton": {
         "label": "Edit in a new chat",
-        "prompt": "Edit the hosted page with the page ID {id}. Copy the page, then make this change: "
+        "prompt": "Edit the published artifact with the ID {id}. Copy the artifact, then make this change: "
       },
       "shareButton": {
         "label": "Share",
@@ -14154,7 +14154,7 @@
       "shareModal": {
         "title": "Share {name}",
         "loading": "Loading sharing details...",
-        "loadError": "Could not load the shares of the page.",
+        "loadError": "Could not load the shares of the artifact.",
         "addPeople": {
           "placeholder": "{groups, select, yes {Add users and groups} other {Add users}}",
           "loadError": "Could not load the people to share with."
@@ -14170,13 +14170,13 @@
         },
         "roleOption": {
           "viewer": {
-            "description": "Opens the page and reads its comments"
+            "description": "Opens the artifact and reads its comments"
           },
           "commenter": {
             "description": "Also writes and resolves comments"
           },
           "editor": {
-            "description": "Also publishes new versions of the page"
+            "description": "Also publishes new versions of the artifact"
           }
         },
         "saveError": "Could not update the sharing. Try again.",
@@ -14184,34 +14184,34 @@
       },
       "dataRequest": {
         "error": {
-          "unknownRequest": "This page has no data request with that name.",
-          "invalid": "This page asked for a data request with a name that is not valid.",
-          "staleVersion": "This page has a newer version. Reload the page to get its data.",
+          "unknownRequest": "This artifact has no data request with that name.",
+          "invalid": "This artifact asked for a data request with a name that is not valid.",
+          "staleVersion": "This artifact has a newer version. Reload it to get its data.",
           "failed": "The data did not load. Try again in a minute.",
-          "tooLarge": "The data is too large for a page to load.",
+          "tooLarge": "The data is too large for an artifact to load.",
           "busy": "The data is still loading. Try again in a moment.",
-          "tooMany": "This page asked for its data too many times at once.",
+          "tooMany": "This artifact asked for its data too many times at once.",
           "unavailable": "The data is not available now.",
           "stopped": {
-            "other": "This data is stopped. The page's owner can publish the data requests again.",
-            "ownerInactive": "This data is stopped because the page's owner is not an active user.",
+            "other": "This data is stopped. The artifact's owner can publish the data requests again.",
+            "ownerInactive": "This data is stopped because the artifact's owner is not an active user.",
             "actionUnavailable": "This data is stopped because its action is no longer available.",
             "notARead": "This data is stopped because its action is no longer a read action.",
-            "noAccess": "This data is stopped because the page's owner no longer has access to the app.",
+            "noAccess": "This data is stopped because the artifact's owner no longer has access to the app.",
             "policy": "This data is stopped because a rule now blocks its action or requires approval for it.",
-            "notConnected": "This data is stopped because the page's owner must sign in to the app again.",
-            "definitionChanged": "This data is stopped because its action changed. The page's owner must publish the data requests again.",
-            "connectionChanged": "This data is stopped because the connection of the page's owner to the app changed. The page's owner must publish the data requests again.",
-            "turnedOff": "This data is stopped because an admin turned off data requests for hosted pages.",
-            "ownerChanged": "This data is stopped because the page has a new owner. The new owner must review the data requests and turn them on."
+            "notConnected": "This data is stopped because the artifact's owner must sign in to the app again.",
+            "definitionChanged": "This data is stopped because its action changed. The artifact's owner must publish the data requests again.",
+            "connectionChanged": "This data is stopped because the connection of the artifact's owner to the app changed. The artifact's owner must publish the data requests again.",
+            "turnedOff": "This data is stopped because an admin turned off data requests for published artifacts.",
+            "ownerChanged": "This data is stopped because the artifact has a new owner. The new owner must review the data requests and turn them on."
           }
         }
       },
       "requestsApproval": {
         "headline": "Publish data requests",
         "title": "{requester} wants to publish data requests for {page}",
-        "description": "Each request reads data on the login of the page's owner, for everyone who can open the page.",
-        "removeAll": "The page will have no data requests.",
+        "description": "Each request reads data on the login of the artifact's owner, for everyone who can open the artifact.",
+        "removeAll": "The artifact will have no data requests.",
         "approve": {
           "button": "Publish",
           "ariaLabel": "Publish these data requests"
@@ -14222,19 +14222,19 @@
       },
       "ownerNotice": {
         "title": "Data requests are off",
-        "description": "An admin handed this page to you. Its data requests read data on your login only after you turn them on.",
+        "description": "Its data requests read data on your login only after you turn them on.",
         "reviewButton": {
           "label": "Review"
         }
       },
       "reviewModal": {
         "title": "Review Data Requests",
-        "description": "After you turn these on, each request reads data on your login for everyone who can open the page.",
+        "description": "After you turn these on, each request reads data on your login for everyone who can open the artifact.",
         "loading": "Loading the review...",
         "loadError": "Could not load the review.",
         "shares": {
           "label": "Shared With",
-          "none": "This page is not shared with anyone."
+          "none": "This artifact is not shared with anyone."
         },
         "requests": {
           "label": "Data Requests"
@@ -14290,7 +14290,7 @@
         },
         "deleteModal": {
           "title": "Delete Comment",
-          "description": "The comment is deleted for everyone who can open the page."
+          "description": "The comment is deleted for everyone who can open the artifact."
         },
         "input": {
           "label": "New comment",
@@ -14304,11 +14304,11 @@
         "deleteError": "Could not delete the comment. Try again."
       },
       "sharedList": {
-        "title": "Shared Pages",
-        "description": "Hosted pages that other users shared with you.",
+        "title": "Shared Artifacts",
+        "description": "Published artifacts that other users shared with you.",
         "columns": {
           "page": {
-            "header": "Page"
+            "header": "Artifact"
           },
           "owner": {
             "header": "Owner"
@@ -14324,15 +14324,15 @@
           "label": "Open {name}"
         },
         "empty": {
-          "title": "No shared pages yet",
-          "description": "A page shows here after its owner shares it with you."
+          "title": "No shared artifacts yet",
+          "description": "An artifact shows here after its owner shares it with you."
         },
         "off": {
           "title": "Hosted pages are off",
           "description": "Your admin has not turned on hosted pages for this workspace."
         },
         "error": {
-          "description": "Could not load the shared pages."
+          "description": "Could not load the shared artifacts."
         }
       }
     },
@@ -18392,7 +18392,7 @@
     },
     "builtinNames": {
       "pptx": "Presentations",
-      "hostedPage": "Hosted pages"
+      "hostedPage": "Published artifacts"
     }
   },
   "scheduledTasks": {
@@ -18402,10 +18402,10 @@
     "runStoppedEarlyTooltip": "The run used all its steps before it finished. Open the chat to see the result and continue.",
     "runDropped": "Dropped",
     "runDroppedTooltip": "A worker problem stopped this run. A dropped run does not count as a failure of the automation.",
-    "runPageUpdated": "Page updated",
+    "runPageUpdated": "Artifact updated",
     "taskStatus": "{status, select, ACTIVE {Active} COMPLETED {Completed} other {Paused}}",
-    "taskPageGone": "Paused: page is gone",
-    "taskPageGoneTooltip": "This automation cannot run while its page is gone. Edit it to choose another page or no page, then resume it.",
+    "taskPageGone": "Paused: artifact is gone",
+    "taskPageGoneTooltip": "This automation cannot run while its artifact is gone. Edit it to choose another artifact or no artifact, then resume it.",
     "schedule": {
       "everyMinutes": "{count, plural, one {Every minute} other {Every # minutes}}",
       "everyHours": "{count, plural, one {Every hour} other {Every # hours}}",
@@ -18467,7 +18467,7 @@
       "markAllViewed": "Mark all viewed",
       "markAllViewedFailed": "Could not mark the runs as viewed. Try again.",
       "trigger": "{source, select, MANUAL_RUN_NOW {Manual} other {Scheduled}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelled: the next scheduled run replaced this one while it waited for approval.} approval_timeout {Cancelled: nobody answered the approval within 24 hours. To skip approval, set the action to Allow in Approval settings. If Allow is not available, answer the next approval within 24 hours.} user_cancelled {Stopped by you.} agent_permission_required {An action needed approval. Review approval settings, then run the automation again.} agent_exception {{hasChat, select, true {Failed: the run hit an error. Open the chat to see what happened, or use Run once to try again.} other {Failed: the run hit an error. Use Run once to try again.}}} stuck {Dropped: a worker problem stopped this run. Use Run once to try again.} no_worker {Dropped: no worker started this run. Ask your admin to check the automation workers.} worker_stopped {Dropped: the run got no response in 15 minutes. Use Run once to try again.} timeout {Failed: the run reached the time limit of a chat turn. Split the prompt into smaller automations.} chat_deleted {Cancelled: the chat of this run was deleted.} owner_cannot_chat {Failed: you can no longer chat. Ask an admin for chat access, then resume the automation if it is paused.} rate_limited {Failed: the usage limit was reached. Use Run once after the limit resets.} provider_unavailable {Failed: the AI model provider was not available. Use Run once later to try again.} integration_wait_timeout {Cancelled: an integration did not work for 7 days, so the automation was paused. Fix the integration in Customize, then resume the automation.} needs_integration {{hasChat, select, true {Failed: an integration needs sign-in. Open the chat to connect it.} other {Failed: an integration needs sign-in. Connect it in Customize, then use Run once.}}} step_limit {Stopped early: the run used all its steps before it finished.} page_not_updated {{hasChat, select, true {Failed: the run ended without updating the page. Open the chat to see why.} other {Failed: the run ended without updating the page. Use Run once to try again.}}} page_gone {Cancelled: the page of this automation is gone. Edit the automation to choose another page or no page, then resume it.} other {{hasChat, select, true {The run did not finish. Open the chat to see what happened.} other {The run did not finish. Use Run once to try again.}}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelled: the next scheduled run replaced this one while it waited for approval.} approval_timeout {Cancelled: nobody answered the approval within 24 hours. To skip approval, set the action to Allow in Approval settings. If Allow is not available, answer the next approval within 24 hours.} user_cancelled {Stopped by you.} agent_permission_required {An action needed approval. Review approval settings, then run the automation again.} agent_exception {{hasChat, select, true {Failed: the run hit an error. Open the chat to see what happened, or use Run once to try again.} other {Failed: the run hit an error. Use Run once to try again.}}} stuck {Dropped: a worker problem stopped this run. Use Run once to try again.} no_worker {Dropped: no worker started this run. Ask your admin to check the automation workers.} worker_stopped {Dropped: the run got no response in 15 minutes. Use Run once to try again.} timeout {Failed: the run reached the time limit of a chat turn. Split the prompt into smaller automations.} chat_deleted {Cancelled: the chat of this run was deleted.} owner_cannot_chat {Failed: you can no longer chat. Ask an admin for chat access, then resume the automation if it is paused.} rate_limited {Failed: the usage limit was reached. Use Run once after the limit resets.} provider_unavailable {Failed: the AI model provider was not available. Use Run once later to try again.} integration_wait_timeout {Cancelled: an integration did not work for 7 days, so the automation was paused. Fix the integration in Customize, then resume the automation.} needs_integration {{hasChat, select, true {Failed: an integration needs sign-in. Open the chat to connect it.} other {Failed: an integration needs sign-in. Connect it in Customize, then use Run once.}}} step_limit {Stopped early: the run used all its steps before it finished.} page_not_updated {{hasChat, select, true {Failed: the run ended without updating the artifact. Open the chat to see why.} other {Failed: the run ended without updating the artifact. Use Run once to try again.}}} page_gone {Cancelled: the artifact of this automation is gone. Edit the automation to choose another artifact or no artifact, then resume it.} other {{hasChat, select, true {The run did not finish. Open the chat to see what happened.} other {The run did not finish. Use Run once to try again.}}}}",
       "skipReason": "{reason, select, needs_sign_in {Skipped: an earlier run was waiting for an integration sign-in.} prior_in_flight {Skipped: the previous run was still running. To make up this run, use Run once after the previous run ends.} other {Skipped: the run did not start. Use Run once to try again.}}",
       "retiredDetail": "This run is from before automations moved to chat, so it cannot open.",
       "errorDetail": "{hasChat, select, true {Failed: {detail}. Open the chat to see what happened, or use Run once to try again.} other {Failed: {detail}. Use Run once to try again.}}",
@@ -18508,7 +18508,7 @@
         "notScheduled": "Not scheduled",
         "lastRun": "Last Run",
         "never": "Never",
-        "page": "Page",
+        "page": "Artifact",
         "pageGone": "No longer available"
       },
       "menu": "More actions",
@@ -18559,15 +18559,15 @@
           "nextRuns": "Next runs in {timeZone}: {runs}"
         },
         "page": {
-          "label": "Hosted Page",
-          "description": "Each run publishes a new version of this page. A run succeeds only when it updates the page.",
-          "placeholder": "Choose a page",
+          "label": "Artifact",
+          "description": "Each run publishes a new version of this artifact. A run succeeds only when it updates the artifact.",
+          "placeholder": "Choose an artifact",
           "none": "None",
           "sharedBy": "Shared by {owner}",
-          "empty": "You have no hosted pages yet. Build a page in a chat, then choose it here.",
-          "gone": "This page is gone. Choose another page or None, then save.",
-          "loadFailed": "Could not load your hosted pages.",
-          "off": "Hosted pages are turned off, so runs cannot update this page."
+          "empty": "You have no published artifacts yet. Build an artifact in a chat and publish it, then choose it here.",
+          "gone": "This artifact is gone. Choose another artifact or None, then save.",
+          "loadFailed": "Could not load your published artifacts.",
+          "off": "Published artifacts are turned off, so runs cannot update this artifact."
         }
       }
     },

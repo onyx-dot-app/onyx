@@ -36,7 +36,7 @@ const listOf = (
 ): PaginatedReturnEditableHostedPage => ({ items, total_items: total });
 const GONE: TaskPage = { artifact_id: REPORT, name: null, available: false };
 
-const picker = () => screen.getByRole("combobox", { name: "Hosted Page" });
+const picker = () => screen.getByRole("combobox", { name: "Artifact" });
 
 interface ShownPicker {
   value?: string | null;
@@ -159,7 +159,7 @@ it("says that the automation's page is gone until the user chooses again", async
 
   expect(
     await screen.findByText(
-      "This page is gone. Choose another page or None, then save."
+      "This artifact is gone. Choose another artifact or None, then save."
     )
   ).toBeVisible();
   expect(picker()).toHaveAttribute("aria-invalid", "true");
@@ -181,7 +181,7 @@ it("tells a user without pages how to get one", async () => {
 
   expect(
     await screen.findByText(
-      "You have no hosted pages yet. Build a page in a chat, then choose it here."
+      "You have no published artifacts yet. Build an artifact in a chat and publish it, then choose it here."
     )
   ).toBeVisible();
   expect(picker()).toHaveValue("None");
@@ -197,13 +197,11 @@ it("offers a retry when the pages do not load", async () => {
   show();
 
   expect(
-    await screen.findByText("Could not load your hosted pages.")
+    await screen.findByText("Could not load your published artifacts.")
   ).toBeVisible();
   fails = false;
   await user.click(screen.getByRole("button", { name: "Try again" }));
-  await user.click(
-    await screen.findByRole("combobox", { name: "Hosted Page" })
-  );
+  await user.click(await screen.findByRole("combobox", { name: "Artifact" }));
   expect(
     await screen.findByRole("option", { name: "tracker.html" })
   ).toBeVisible();
@@ -231,7 +229,7 @@ it("keeps the page of an automation while hosted pages are off, so that the user
   expect(picker()).toHaveValue("Tracker");
   expect(
     screen.getByText(
-      "Hosted pages are turned off, so runs cannot update this page."
+      "Published artifacts are turned off, so runs cannot update this artifact."
     )
   ).toBeVisible();
   await user.click(picker());

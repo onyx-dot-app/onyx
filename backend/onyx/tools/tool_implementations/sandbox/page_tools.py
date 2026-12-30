@@ -66,30 +66,30 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-NO_PAGE_ERROR = "This run has no page to refresh; nothing was published"
+NO_PAGE_ERROR = "This run has no artifact to refresh; nothing was published"
 PAGE_CHANGED_ERROR = (
-    "The automation refreshes another page now, or none; nothing was "
-    "published. Its next run refreshes the page that it names then"
+    "The automation refreshes another artifact now, or none; nothing was "
+    "published. Its next run refreshes the artifact that it names then"
 )
 
 UNASKED_REQUESTS_NOTE = (
     "Its data requests were not published: only the user's approval publishes "
-    "a list, and this run cannot ask the user. The page keeps the data "
+    "a list, and this run cannot ask the user. The artifact keeps the data "
     "requests that it had."
 )
 
 RUN_REQUESTS_ERROR = (
-    "An automation cannot change the data requests of a page. Nothing was "
-    "hosted or published. Call it again without data_requests. The user "
-    "changes a page's data requests in a chat that is not an automation's run"
+    "An automation cannot change the data requests of an artifact. Nothing "
+    "was published. Call it again without data_requests. The user "
+    "changes an artifact's data requests in a chat that is not an automation's run"
 )
 
 PAGES_NAMESPACE = "pages"
 # One line for the group of the page tools: code mode shows the first one's.
 PAGES_NAMESPACE_DESCRIPTION = (
-    "Host a published HTML file as a page that runs in Onyx, publish "
-    "versions of the hosted pages that the user can edit, and read and "
-    "write a page's saved data."
+    "Publish a published HTML file as an artifact that runs in Onyx, publish "
+    "versions of the published artifacts that the user can edit, and read and "
+    "write an artifact's saved data."
 )
 PAGE_HOST_APPROVAL = ToolApprovalScope(builtin_action=PAGE_HOST_ACTION)
 PAGE_PUBLISH_VERSION_APPROVAL = ToolApprovalScope(
@@ -101,7 +101,7 @@ PAGE_REQUESTS_APPROVAL = ToolApprovalScope(builtin_action=PAGE_REQUESTS_ACTION)
 
 
 def _page_url(page_id: UUID) -> str:
-    return f"{WEB_DOMAIN.rstrip('/')}/pages/{page_id}"
+    return f"{WEB_DOMAIN.rstrip('/')}/artifacts/{page_id}"
 
 
 def _is_run_chat(db_session: Session, turn: SandboxTurn) -> bool:
@@ -173,7 +173,7 @@ def _approved_requests(
     ):
         raise tool_error(
             "The user did not approve these data requests for this version "
-            "of the page. A new call asks the user."
+            "of the artifact. A new call asks the user."
         )
     return user, plan
 
@@ -186,8 +186,8 @@ class HostPageArguments(BaseModel):
     )
     data_requests: list[PageRequestSpec] | None = Field(
         default=None,
-        description="The whole list of the page's data requests. Leave it out "
-        "to keep the list that the page has. An empty list removes every "
+        description="The whole list of the artifact's data requests. Leave it out "
+        "to keep the list that the artifact has. An empty list removes every "
         "request.",
     )
 
@@ -199,34 +199,34 @@ class HostPageTool(SandboxTool):
     rank = ToolRank.PUBLISHED_FILES
     NAME = "host_page"
     DESCRIPTION = (
-        "Hosts a published HTML file as a page: it then runs with its scripts "
+        "Publishes a published HTML file as an artifact: it then runs with its scripts "
         "in the file's tab of the chat and at its own link. Only the chat's "
-        "owner, and the people that the owner shares the page with, can open "
+        "owner, and the people that the owner shares the artifact with, can open "
         "the link.\n\n"
         "Usage:\n"
-        "- Build the page with the hosted-page skill first. Any other HTML "
-        "file can load unstyled or fail as a page.\n"
-        "- Call it one time, after you publish the first version of the page "
+        "- Build the page with the artifact skill first. Any other HTML "
+        "file can load unstyled or fail as an artifact.\n"
+        "- Call it one time, after you publish the first version of the file "
         "in this chat. "
-        "A later version of the same file needs no call: the page shows the "
+        "A later version of the same file needs no call: the artifact shows the "
         "newest version.\n"
         f"- Only an HTML file of at most {HOSTED_PAGE_MAX_BYTES >> 20} MiB "
-        "can be a page.\n"
-        "- It returns the page's link.\n"
-        "- `data_requests` gives the page live data. Each request is one read "
+        "can be an artifact.\n"
+        "- It returns the artifact's link, which ends in `/artifacts/<id>`.\n"
+        "- `data_requests` gives the artifact live data. Each request is one read "
         "action of an app that the user connected, with fixed arguments. The "
-        "page asks for a request by its name, and the request runs on the "
-        "login of the page's owner for everyone who opens the page. Use it "
-        "only for a page that reads its data requests as the hosted-page "
+        "artifact asks for a request by its name, and the request runs on the "
+        "login of the artifact's owner for everyone who opens the artifact. Use it "
+        "only for a page that reads its data requests as the artifact "
         "skill describes.\n"
         "- The user approves each new list of data requests on a card. To "
         "change the requests, call it again with the whole new list. A later "
         "version of the file keeps the list.\n"
         "- In a run of an automation, leave `data_requests` out: a run cannot "
-        "change a page's data requests.\n"
+        "change an artifact's data requests.\n"
     )
     arguments = HostPageArguments
-    display_name = "Host page"
+    display_name = "Publish artifact"
     RUNS_AGAIN = True
     approval: ToolApprovalScope | None = PAGE_HOST_APPROVAL
 
@@ -290,7 +290,7 @@ class HostPageTool(SandboxTool):
         artifact_id = arguments.library_file_id
         # An admin can turn hosted pages off while the turn runs.
         if not load_hosted_pages_enabled():
-            raise tool_error("Hosted pages are turned off.")
+            raise tool_error("Published artifacts are turned off.")
         try:
             with get_session_with_current_tenant() as db_session:
                 file = host_own_chat_artifact__no_commit(
@@ -318,7 +318,7 @@ class HostPageTool(SandboxTool):
             "name": file.name,
             "title": file.title,
         }
-        content = f"The page runs in the file's tab of the chat and at {url}"
+        content = f"The artifact runs in the file's tab of the chat and at {url}"
         if arguments.data_requests is not None and data_requests is None:
             content += f". {UNASKED_REQUESTS_NOTE}"
         if data_requests is not None:
@@ -340,12 +340,12 @@ class PublishPageArguments(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     file: str = Field(
-        description="The page's new content: an HTML file in the VM, relative "
+        description="The artifact's new content: an HTML file in the VM, relative "
         "to the working directory or absolute."
     )
     expected_current_version: int = Field(
-        description="The version_number of the page that you built this file "
-        "from. The publish fails when the page has a newer one."
+        description="The version_number of the artifact that you built this file "
+        "from. The publish fails when the artifact has a newer one."
     )
     title: str | None = Field(
         default=None,
@@ -366,25 +366,25 @@ class PublishPageTool(SandboxTool):
     rank = ToolRank.PUBLISHED_FILES
     NAME = "publish_page"
     DESCRIPTION = (
-        "Publishes a file from the VM as the new version of the hosted page "
-        "that this automation refreshes. The page keeps its link, its name "
+        "Publishes a file from the VM as the new version of the published artifact "
+        "that this automation refreshes. The artifact keeps its link, its name "
         "and its earlier versions, and everyone who opens it sees the new "
         "version.\n\n"
         "Usage:\n"
-        "- It takes no page: a run publishes only to its automation's page, "
-        "and it cannot host a page.\n"
+        "- It takes no artifact: a run publishes only to its automation's artifact, "
+        "and it cannot publish a file as a new artifact.\n"
         "- `file` is the whole page, an HTML file of at most "
-        f"{HOSTED_PAGE_MAX_BYTES >> 20} MiB. Start from the page's newest "
-        "version, and check the file as the hosted-page skill says.\n"
+        f"{HOSTED_PAGE_MAX_BYTES >> 20} MiB. Start from the artifact's newest "
+        "version, and check the file as the artifact skill says.\n"
         "- Pass the version_number that you built the file from as "
-        "`expected_current_version`. If the page has a newer version, the "
+        "`expected_current_version`. If the artifact has a newer version, the "
         "call fails and changes nothing: copy the newest version, put your "
         "change in it, and publish again.\n"
         "- `title` defaults to the current version's title. `version_reason` "
         "is a short note on why the version exists.\n"
     )
     arguments = PublishPageArguments
-    display_name = "Publish page"
+    display_name = "Update artifact"
     sequence_group = FILE_CHANGES_SEQUENCE
 
     code_mode_exposure = CodeModeExposure.DEFERRED
@@ -399,7 +399,7 @@ class PublishPageTool(SandboxTool):
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
         arguments = parse_tool_arguments(PublishPageArguments, invocation.arguments)
         if not load_hosted_pages_enabled():
-            raise tool_error("Hosted pages are turned off.")
+            raise tool_error("Published artifacts are turned off.")
         chat_session_id = self._turn.chat_session_id
         with get_session_with_current_tenant() as db_session:
             page = get_page_of_run_chat(db_session, chat_session_id)
@@ -441,7 +441,7 @@ def _publish_version(
         )
     except ArtifactVersionConflict as error:
         raise tool_error(
-            f"The page is at version {error.current_version}, not the one "
+            f"The artifact is at version {error.current_version}, not the one "
             "you named; nothing changed. Copy the newest version, put your "
             "change in it and publish again with its version_number"
         ) from error
@@ -462,8 +462,8 @@ def _publish_version(
                 db_session.commit()
         except OnyxError as error:
             raise tool_error(
-                f"Version {version} of the page is published with the data "
-                "requests that the page had. The new data requests were not "
+                f"Version {version} of the artifact is published with the data "
+                "requests that the artifact had. The new data requests were not "
                 f"stored: {error.detail}"
             ) from error
     try:
@@ -517,13 +517,13 @@ def _publish_result(
 
 class PublishPageVersionArguments(PublishPageArguments):
     page_id: UUID = Field(
-        description="The hosted page's id: the last part of its link, and the "
-        "`page_id` of the page's copy."
+        description="The published artifact's id: the last part of its link, and the "
+        "`page_id` of the artifact's copy."
     )
     data_requests: list[PageRequestSpec] | None = Field(
         default=None,
-        description="The whole list of the page's data requests. Leave it out "
-        "to keep the list that the page has. An empty list removes every "
+        description="The whole list of the artifact's data requests. Leave it out "
+        "to keep the list that the artifact has. An empty list removes every "
         "request.",
     )
 
@@ -536,31 +536,31 @@ class PublishPageVersionTool(SandboxTool):
     rank = ToolRank.PUBLISHED_FILES
     NAME = "publish_page_version"
     DESCRIPTION = (
-        "Publishes a file from the VM as the new version of a hosted page "
-        "that the user can edit: their own page, or a page that another user "
-        "shares with them as editor. The page keeps its link, its name and "
+        "Publishes a file from the VM as the new version of a published artifact "
+        "that the user can edit: their own artifact, or an artifact that another user "
+        "shares with them as editor. The artifact keeps its link, its name and "
         "its earlier versions, and everyone who opens it sees the new "
         "version at once.\n\n"
         "Usage:\n"
-        "- Copy the page into the VM first, with the operation that copies a "
-        "hosted page, and put the change in that copy.\n"
+        "- Copy the artifact into the VM first, with the operation that copies a "
+        "published artifact, and put the change in that copy.\n"
         "- `file` is the whole page, an HTML file of at most "
-        f"{HOSTED_PAGE_MAX_BYTES >> 20} MiB. Check it as the hosted-page "
+        f"{HOSTED_PAGE_MAX_BYTES >> 20} MiB. Check it as the artifact "
         "skill says.\n"
         "- Pass the version_number of the copy as `expected_current_version`. "
-        "If the page has a newer version, the call fails and changes "
-        "nothing: copy the page again, put your change in it, and publish "
+        "If the artifact has a newer version, the call fails and changes "
+        "nothing: copy the artifact again, put your change in it, and publish "
         "again.\n"
         "- `title` defaults to the current version's title. `version_reason` "
         "is a short note on why the version exists.\n"
-        "- `data_requests` changes the page's data requests, as for the "
-        "operation that hosts a page: the whole new list, which the user "
+        "- `data_requests` changes the artifact's data requests, as for the "
+        "operation that publishes a file as an artifact: the whole new list, which the user "
         "approves on a card. Leave it out to keep the list. The requests run "
-        "on the login of the page's owner at once, also when another user "
+        "on the login of the artifact's owner at once, also when another user "
         "publishes the list, and Onyx tells the owner of the change.\n"
     )
     arguments = PublishPageVersionArguments
-    display_name = "Publish page version"
+    display_name = "Publish artifact version"
     sequence_group = FILE_CHANGES_SEQUENCE
     approval: ToolApprovalScope | None = PAGE_PUBLISH_VERSION_APPROVAL
 
@@ -600,7 +600,7 @@ class PublishPageVersionTool(SandboxTool):
             PublishPageVersionArguments, invocation.arguments
         )
         if not load_hosted_pages_enabled():
-            raise tool_error("Hosted pages are turned off.")
+            raise tool_error("Published artifacts are turned off.")
         specs = arguments.data_requests
         requests: PageRequestsApproval | None = None
         unasked = False
@@ -631,7 +631,7 @@ class CopyPageArguments(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     page_id: UUID = Field(
-        description="The hosted page's id: the last part of its link."
+        description="The published artifact's id: the last part of its link."
     )
 
 
@@ -643,21 +643,21 @@ class CopyPageTool(SandboxTool):
     rank = ToolRank.PUBLISHED_FILES
     NAME = "copy_page"
     DESCRIPTION = (
-        "Copies the newest version of a hosted page into the VM, to change "
-        "it and publish it as the page's new version. It works for a page "
-        "that the user can edit: their own page, or a page that another user "
+        "Copies the newest version of a published artifact into the VM, to change "
+        "it and publish it as the artifact's new version. It works for an artifact "
+        "that the user can edit: their own artifact, or an artifact that another user "
         "shares with them as editor.\n\n"
         "Usage:\n"
-        "- `page_id` is the last part of the page's link.\n"
-        "- It returns the copy's path, `pages/<page_id>/<the page's file "
-        "name>` in the working directory, and the page's version_number. "
+        "- `page_id` is the last part of the artifact's link.\n"
+        "- It returns the copy's path, `pages/<page_id>/<the artifact's file "
+        "name>` in the working directory, and the artifact's version_number. "
         "Edit the copy in place, and name that number as the expected "
         "current version when you publish.\n"
-        "- A second copy of the same page replaces the first, with the "
+        "- A second copy of the same artifact replaces the first, with the "
         "changes that you made in it.\n"
     )
     arguments = CopyPageArguments
-    display_name = "Copy page"
+    display_name = "Copy artifact"
     sequence_group = FILE_CHANGES_SEQUENCE
     RUNS_AGAIN = True
 
@@ -673,7 +673,7 @@ class CopyPageTool(SandboxTool):
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
         arguments = parse_tool_arguments(CopyPageArguments, invocation.arguments)
         if not load_hosted_pages_enabled():
-            raise tool_error("Hosted pages are turned off.")
+            raise tool_error("Published artifacts are turned off.")
         return ToolResult(
             content=copy_page(self._turn, arguments.page_id).model_dump_json()
         )

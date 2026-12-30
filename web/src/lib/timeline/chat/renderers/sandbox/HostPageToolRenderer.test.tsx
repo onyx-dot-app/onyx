@@ -17,7 +17,7 @@ const STARTED: CustomToolPacket[] = [
     obj: {
       type: PacketType.CUSTOM_TOOL_START,
       tool_name: "host_page",
-      display_name: "Host page",
+      display_name: "Publish artifact",
     },
   },
 ];
@@ -70,7 +70,7 @@ function renderTitle(packets: CustomToolPacket[]) {
 test("a call that hosted a page names it by its title, as part of the publish", () => {
   renderTitle(hosted("Pipeline review"));
   expect(
-    screen.getByText("Hosted Pipeline review as a page")
+    screen.getByText("Published Pipeline review as an artifact")
   ).toBeInTheDocument();
   expect(runStepKind(hosted("Pipeline review"))).toBe("publish");
 });
@@ -78,16 +78,18 @@ test("a call that hosted a page names it by its title, as part of the publish", 
 test("a page without a title goes by its file name", () => {
   renderTitle(hosted(null));
   expect(
-    screen.getByText("Hosted pipeline-review.html as a page")
+    screen.getByText("Published pipeline-review.html as an artifact")
   ).toBeInTheDocument();
 });
 
 test("a call that still runs says so", () => {
   renderTitle(STARTED);
-  expect(screen.getByText("Hosting the page...")).toBeInTheDocument();
+  expect(screen.getByText("Publishing the artifact...")).toBeInTheDocument();
 });
 
 test("a refused call says that it hosted nothing", () => {
   renderTitle(ended({ response_type: CUSTOM_TOOL_ERROR_RESPONSE_TYPE }));
-  expect(screen.getByText("Could not host the page")).toBeInTheDocument();
+  expect(
+    screen.getByText("Could not publish the artifact")
+  ).toBeInTheDocument();
 });

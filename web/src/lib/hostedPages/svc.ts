@@ -22,7 +22,7 @@ import {
 import { SWR_KEYS } from "@/lib/swr-keys";
 
 export const ADMIN_HOSTED_PAGES_PATH = "/admin/chat-preferences/hosted-pages";
-export const SHARED_PAGES_PATH = "/pages";
+export const SHARED_PAGES_PATH = "/artifacts";
 // The most that a list route gives in one response.
 const LIST_BATCH = 100;
 /** The most characters of a comment, as the server checks. */
@@ -33,8 +33,8 @@ export const HOSTED_PAGE_TITLE_MAX_CHARS = 200;
 /** `artifactId` is a UUID, so the path needs no encoding. */
 export function hostedPagePath<Id extends string>(
   artifactId: Id
-): `/pages/${Id}` {
-  return `/pages/${artifactId}`;
+): `${typeof SHARED_PAGES_PATH}/${Id}` {
+  return `${SHARED_PAGES_PATH}/${artifactId}`;
 }
 
 /** Whether a file of this name can be a hosted page, as the server checks. */
@@ -55,7 +55,7 @@ export async function setChatArtifactHosted(
   if (!response.ok)
     throw await fetchErrorFrom(
       response,
-      "Failed to change the page's hosting."
+      "Failed to publish or delete the artifact."
     );
 }
 
@@ -168,7 +168,7 @@ export async function deleteHostedPageAsAdmin(
     { method: "DELETE" }
   );
   if (!response.ok)
-    throw await fetchErrorFrom(response, "Failed to delete the page.");
+    throw await fetchErrorFrom(response, "Failed to delete the artifact.");
 }
 
 /** Hands a hosted page of any user to another user as an admin. The page
@@ -187,7 +187,7 @@ export async function handOverHostedPageAsAdmin(
     }
   );
   if (!response.ok)
-    throw await fetchErrorFrom(response, "Failed to hand over the page.");
+    throw await fetchErrorFrom(response, "Failed to hand over the artifact.");
 }
 
 /** The owner of a hosted page turns the data requests of `version`, the one
@@ -247,7 +247,7 @@ export async function setHostedPageShare(
     }
   );
   if (!response.ok)
-    throw await fetchErrorFrom(response, "Failed to share the page.");
+    throw await fetchErrorFrom(response, "Failed to share the artifact.");
 }
 
 async function removeShare(url: string): Promise<void> {

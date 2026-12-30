@@ -471,7 +471,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         README "Skills").
   HostPageTool                          the host_page tool (page_tools.py; code mode
                                         DEFERRED as pages.host; in a turn that began with
-                                        hosted pages on): hosts an HTML file that the turn's
+                                        published artifacts on): hosts an HTML file that the turn's
                                         chat published as a page, with the owner, HTML and
                                         size checks of the user's own action
                                         ([[file-store-and-user-files]] "Hosted pages"). With
@@ -497,7 +497,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
   PublishPageTool                       the publish_page tool (page_tools.py; code mode
                                         DEFERRED in the pages namespace; only in a run that
                                         began with a page, kept on the run at its start, with
-                                        hosted pages on): publishes a file of the VM as the
+                                        published artifacts on): publishes a file of the VM as the
                                         next version of that page
                                         ([[craft-scheduled-tasks]]).
   ExecCommandTool / WriteStdinTool      HarnessSandbox.exec_command / write_stdin (the

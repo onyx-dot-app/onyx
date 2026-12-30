@@ -120,8 +120,8 @@ describe("PageVersionsModal", () => {
 
   test.each([
     [
-      json({ detail: "Hosted pages are turned off." }, 403),
-      "Hosted pages are turned off.",
+      json({ detail: "Published artifacts are turned off." }, 403),
+      "Published artifacts are turned off.",
     ],
     [json(null, 500), "Could not load the version."],
   ])("a list that does not load says why", async (response, text) => {

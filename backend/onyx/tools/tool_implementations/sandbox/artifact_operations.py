@@ -452,7 +452,7 @@ def replace_file(
 
 
 PAGE_GONE_ERROR = (
-    "The page is gone, or you can no longer edit it; nothing was published"
+    "The artifact is gone, or you can no longer edit it; nothing was published"
 )
 
 
@@ -527,7 +527,7 @@ def copy_page(turn: SandboxTurn, page_id: UUID) -> CopiedPage:
                 db_session,
                 turn.user_id,
                 page_id,
-                f"No hosted page {page_id} that you can edit; nothing was copied",
+                f"No published artifact {page_id} that you can edit; nothing was copied",
             )
         if file.version is None:
             raise RuntimeError("Bug: a hosted page has no version number")
@@ -1662,9 +1662,9 @@ def search_artifacts(
 
 
 PAGE_RUN_ERROR = (
-    "A run of an automation that refreshes a page adds a version to a hosted "
-    "page only with the operation that publishes the automation's own page; "
-    "nothing changed"
+    "A run of an automation that refreshes an artifact adds a version to a "
+    "published artifact only with the operation that publishes the "
+    "automation's own artifact; nothing changed"
 )
 
 

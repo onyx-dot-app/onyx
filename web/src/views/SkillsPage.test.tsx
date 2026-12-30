@@ -464,7 +464,7 @@ describe("admin SkillsPage", () => {
 
   it.each([
     ["pptx", "Presentations"],
-    ["hosted-page", "Hosted pages"],
+    ["artifact", "Published artifacts"],
   ])(
     "shows the %s built-in by its shown name, and finds it by that name",
     async (name, shown) => {

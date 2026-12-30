@@ -222,7 +222,7 @@ describe("ChatPreferencesPage", () => {
       screen.queryByRole("switch", { name: /^Data Requests / });
 
     const period = () =>
-      screen.queryByRole("combobox", { name: "Keep Unused Pages For" });
+      screen.queryByRole("combobox", { name: "Keep Unused Artifacts For" });
 
     // The page's own reads end after the first render.
     const pageLoads = () =>
@@ -234,9 +234,7 @@ describe("ChatPreferencesPage", () => {
 
     test("offers no period while hosted pages are off", async () => {
       render(<ChatPreferencesPage />);
-      expect(
-        screen.getByRole("switch", { name: /^Hosted Pages / })
-      ).toBeVisible();
+      expect(screen.getByRole("switch", { name: /^Artifacts / })).toBeVisible();
       expect(period()).toBeNull();
       await pageLoads();
     });
@@ -247,7 +245,7 @@ describe("ChatPreferencesPage", () => {
         settings.hosted_pages_enabled = enabled;
         render(<ChatPreferencesPage />);
         expect(
-          screen.getByRole("link", { name: "View Pages" })
+          screen.getByRole("link", { name: "View Artifacts" })
         ).toHaveAttribute("href", "/admin/chat-preferences/hosted-pages");
         await pageLoads();
       }

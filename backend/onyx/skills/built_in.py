@@ -61,7 +61,7 @@ def _always_available(_: Session) -> bool:
 
 DEEP_RESEARCH_SKILL_ID: Final = "deep-research"
 PLUGIN_MANAGEMENT_SKILL_ID: Final = "plugin-management"
-HOSTED_PAGE_SKILL_ID: Final = "hosted-page"
+HOSTED_PAGE_SKILL_ID: Final = "artifact"
 # A built-in's id is derived from its skill id, so it is the same on every
 # tenant and deploy. Never change the namespace: saved chats hold the ids.
 _BUILT_IN_ID_NAMESPACE: Final = UUID("b7e46d04-7541-4c60-b638-49b09c59e70c")
@@ -287,7 +287,7 @@ _REGISTRY: Final = BuiltInSkillRegistry(
             skill_id=HOSTED_PAGE_SKILL_ID,
             is_available=_is_hosted_pages_enabled,
             unavailable_reason=(
-                "Hosted Pages is turned off. An admin can turn it on at "
+                "Artifacts is turned off. An admin can turn it on at "
                 "/admin/chat-preferences."
             ),
         ),

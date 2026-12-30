@@ -457,7 +457,7 @@ def test_a_run_publishes_a_version_of_its_page_and_of_no_other_page(
 
     # A publish that names an old version keeps nothing.
     assert _refusal(_publish(turn)).startswith(
-        "The page is at version 2, not the one you named; nothing changed."
+        "The artifact is at version 2, not the one you named; nothing changed."
     )
     # A publish must name the version that it was built from.
     assert "expected_current_version" in _refusal(
@@ -538,7 +538,7 @@ def test_a_run_publishes_nothing_to_a_page_that_its_owner_cannot_edit(
 
     host_chat_artifact_as_page(mine, user=owner, db_session=db_session)
     _set_hosted_pages(monkeypatch, False)
-    assert _refusal(_publish(turn)) == "Hosted pages are turned off."
+    assert _refusal(_publish(turn)) == "Published artifacts are turned off."
 
     # No refusal read a file of the VM.
     their_turn.start_call.assert_not_called()
@@ -816,7 +816,7 @@ def test_an_automation_pauses_and_cannot_run_while_its_page_is_gone(
         if note.notif_type == NotificationType.SCHEDULED_TASK_PAUSED
     ]
     assert paused.title == (
-        'Automation "Daily digest" is paused: its page is gone or you can no '
+        'Automation "Daily digest" is paused: its artifact is gone or you can no '
         "longer edit it"
     )
     assert (paused.additional_data or {})["link"] == f"/app/automations/{task.id}"
@@ -1085,7 +1085,7 @@ def test_a_task_gets_no_page_while_hosted_pages_are_off(
             db_session,
             attempt,
             OnyxErrorCode.FEATURE_DISABLED,
-            "Hosted pages are turned off.",
+            "Published artifacts are turned off.",
         )
     db_session.expire_all()
     assert (with_page.page_id, without_page.page_id) == (page, None)
@@ -1323,7 +1323,7 @@ def test_a_page_run_gets_no_saved_data_of_a_page_that_its_owner_cannot_edit(
         _read_data(turn, mine),
         _write_data(turn, mine),
     ):
-        assert _refusal(refused) == "Page not found"
+        assert _refusal(refused) == "Artifact not found"
     assert _saved_names(db_session, theirs) == []
     for ended in (of_their_page, run):
         assert _ended(db_session, ended) == (

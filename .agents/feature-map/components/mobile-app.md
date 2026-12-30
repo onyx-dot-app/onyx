@@ -136,7 +136,7 @@ On a missing runtime, the native prologue signals `unavailable` before any visua
 A link in an answer opens in the in-app browser
 (`chat/openSource.ts:openUrl`). The app has no view for a hosted page
 ([[file-store-and-user-files]]), so the page's path on the Onyx server
-(`/pages/{artifact_id}`) also opens there, as the page's full address does.
+(`/artifacts/{artifact_id}`) also opens there, as the page's full address does.
 Any other path does not open.
 
 The WebView loads a blank document with no bearer token. The host validates the

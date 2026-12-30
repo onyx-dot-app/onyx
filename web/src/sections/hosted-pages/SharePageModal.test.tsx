@@ -263,9 +263,9 @@ describe("SharePageModal", () => {
     expect(
       screen.getAllByRole("option").map((option) => option.textContent)
     ).toEqual([
-      "ViewerOpens the page and reads its comments",
+      "ViewerOpens the artifact and reads its comments",
       "CommenterAlso writes and resolves comments",
-      "EditorAlso publishes new versions of the page",
+      "EditorAlso publishes new versions of the artifact",
       "Remove Access",
     ]);
     expect(screen.getByRole("option", { name: /^Viewer/ })).toHaveAttribute(
@@ -331,7 +331,7 @@ describe("SharePageModal", () => {
     const onSaved = jest.fn();
     refusals.set(
       `${SHARES}/users/cara-id`,
-      json({ detail: "The page or the user does not exist." }, 404)
+      json({ detail: "The artifact or the user does not exist." }, 404)
     );
     const dialog = await openDialog(false, onSaved);
 
@@ -339,7 +339,7 @@ describe("SharePageModal", () => {
 
     await waitFor(() =>
       expect(error).toHaveBeenCalledWith(
-        "The page or the user does not exist.",
+        "The artifact or the user does not exist.",
         { description: "Not saved for cara@example.com." }
       )
     );
@@ -380,7 +380,13 @@ describe("SharePageModal", () => {
     shares = { users: [BEN], groups: [] };
     refusals.set(
       `${SHARES}/users/ben-id`,
-      json({ detail: "Only the owner of a page manages its shares." }, 403)
+      json(
+        {
+          detail:
+            "Only the owner of an artifact manages its shares and its data requests.",
+        },
+        403
+      )
     );
     const dialog = await openDialog();
 
@@ -388,7 +394,7 @@ describe("SharePageModal", () => {
 
     await waitFor(() =>
       expect(error).toHaveBeenCalledWith(
-        "Only the owner of a page manages its shares.",
+        "Only the owner of an artifact manages its shares and its data requests.",
         { description: "Not saved for ben@example.com." }
       )
     );
@@ -522,7 +528,7 @@ describe("SharePageModal", () => {
 
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith(
-        `${window.location.origin}/pages/${ARTIFACT_ID}`
+        `${window.location.origin}/artifacts/${ARTIFACT_ID}`
       )
     );
     expect(writes()).toEqual([]);
@@ -562,13 +568,21 @@ describe("SharePageModal", () => {
 
   test("says why when the shares cannot be read", async () => {
     fetchMock.mockImplementation(async () =>
-      json({ detail: "Only the owner of a page manages its shares." }, 403)
+      json(
+        {
+          detail:
+            "Only the owner of an artifact manages its shares and its data requests.",
+        },
+        403
+      )
     );
     render(<Harness />);
 
     const dialog = within(await screen.findByRole("dialog"));
     expect(
-      await dialog.findByText("Only the owner of a page manages its shares.")
+      await dialog.findByText(
+        "Only the owner of an artifact manages its shares and its data requests."
+      )
     ).toBeVisible();
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(dialog.getByRole("button", { name: "Copy link" })).toBeEnabled();

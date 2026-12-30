@@ -28,7 +28,7 @@
   on every deployment, the ones that need the sandbox only on a deployment
   with chat VMs). The skills of the user's plugins are not rows: a search
   finds them as "Part of {plugin}". Each row carries its shown name (`useSkillName`, so the
-  pptx built-in is Presentations and hosted-page is Hosted pages), which the list sorts,
+  pptx built-in is Presentations and artifact is Published artifacts), which the list sorts,
   searches and renders (`sections/customize/CustomizeList.tsx:CustomizeCatalog`,
   [[plugins]]). The row line names the source and the states that matter
   (Required, Always on, Shared, Off, Waiting for review, Has errors). A skill
@@ -83,9 +83,9 @@
   (`web/src/lib/timeline/chat/renderers/skill/SkillToolRenderer.tsx`) opens
   to what it listed or the file it read. A failed call opens to nothing.
 - **Built-in skills** are on for every user while their availability gate is
-  on (Deep research needs Deep Research in Chat Preferences, and `hosted-page`
-  needs Hosted Pages there; its checker
-  `skills/builtin/hosted-page/scripts/check_page.js` must accept the library
+  on (Deep research needs Deep Research in Chat Preferences, and `artifact`
+  needs Artifacts there; its checker
+  `skills/builtin/artifact/scripts/check_page.js` must accept the library
   addresses that the page frame loads, which
   `web/lib/shared/tests/widgets/hostedPageChecker.test.ts` holds it to). A custom skill written for an app is an
   ordinary custom skill: it loads before the user connects the app.
@@ -404,7 +404,7 @@
 - **In chat**, the agent sees the names and descriptions of the user's
   enabled custom skills and, when the turn has the sandbox tools, the
   available chat built-ins (`skills/built_in.py:CHAT_BUILT_IN_SKILL_IDS`:
-  pptx, and hosted-page while Hosted Pages is on). A built-in whose provider sets `requires_tool` comes only to an
+  pptx, and artifact while Artifacts is on). A built-in whose provider sets `requires_tool` comes only to an
   agent with that tool (`skills/built_in.py:skills_for_tools`, used by the
   catalog and both skill tools), and is in no picker: `plugin-management`
   requires `search_plugins`, the OpenAI connector directory function, and

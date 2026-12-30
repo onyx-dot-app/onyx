@@ -53,7 +53,7 @@ export type PageDataHandler = (
 ) => Promise<PageAnswer>;
 
 export const PAGE_DATA_NO_USER_ACTION =
-  "A page can change its saved data only after a click or a key press.";
+  "An artifact can change its saved data only after a click or a key press.";
 const UNAVAILABLE = "The data is not available now.";
 
 /** A refusal that the Onyx page gives with no request to the server. */

@@ -1213,7 +1213,7 @@ describe("packetProcessor", () => {
       createPacket(
         PacketType.CUSTOM_TOOL_START,
         { turn_index: turnIndex },
-        { tool_name: "host_page", display_name: "Host page" }
+        { tool_name: "host_page", display_name: "Publish artifact" }
       ),
       createPacket(
         PacketType.CUSTOM_TOOL_DELTA,

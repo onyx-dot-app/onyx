@@ -427,7 +427,8 @@ it("takes the page off a task when the user chooses none", async () => {
 
 it("clears a refused save when the user changes the page", async () => {
   const user = setupUser();
-  const reason = "The page was not found. Choose one of your hosted pages.";
+  const reason =
+    "The artifact was not found. Choose a published artifact that you can edit.";
   jest.mocked(createScheduledTask).mockRejectedValue(new Error(reason));
   render(<ScheduledTaskEditor />);
 

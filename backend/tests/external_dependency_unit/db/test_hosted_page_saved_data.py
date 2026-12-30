@@ -648,13 +648,13 @@ def test_the_agent_reads_and_writes_the_data_of_a_page_its_user_can_edit(
         read(owner, None, of=_file(db_session, other)),
         read(other, None, of=_file(db_session, other)),
     ):
-        assert (refused.is_error, refused.content) == (True, "Page not found")
+        assert (refused.is_error, refused.content) == (True, "Artifact not found")
 
     monkeypatch.setattr(page_data_tools, "load_hosted_pages_enabled", lambda: False)
     for refused in (read(owner, None), write(owner, {"open": 0}, revision + 1)):
         assert (refused.is_error, refused.content) == (
             True,
-            "Hosted pages are turned off.",
+            "Published artifacts are turned off.",
         )
     monkeypatch.setattr(page_data_tools, "load_hosted_pages_enabled", lambda: True)
     assert json.loads(read(owner, "metrics").content)["value"] == {"open": 5}

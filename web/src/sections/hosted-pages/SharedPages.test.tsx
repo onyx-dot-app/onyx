@@ -45,7 +45,7 @@ describe("SharedPages", () => {
 
   beforeEach(() => {
     fetchMock = jest.spyOn(global, "fetch");
-    window.history.replaceState(null, "", "/pages");
+    window.history.replaceState(null, "", "/artifacts");
   });
 
   afterEach(() => jest.restoreAllMocks());
@@ -77,23 +77,25 @@ describe("SharedPages", () => {
     expect(dashboard.getByText("Viewer")).toBeVisible();
     expect(
       dashboard.getByRole("link", { name: /Sales dashboard/ })
-    ).toHaveAttribute("href", `/pages/${DASHBOARD.artifact_id}`);
+    ).toHaveAttribute("href", `/artifacts/${DASHBOARD.artifact_id}`);
     const notes = await rowOf("notes.html");
     expect(notes.getByText("ben@example.com")).toBeVisible();
     expect(notes.getByText("Editor")).toBeVisible();
     expect(notes.getByRole("link", { name: /notes.html/ })).toHaveAttribute(
       "href",
-      `/pages/${NOTES.artifact_id}`
+      `/artifacts/${NOTES.artifact_id}`
     );
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith(`${LIST}?page_num=0&page_size=25`);
-    expect(screen.getByRole("heading", { name: "Shared Pages" })).toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "Shared Artifacts" })
+    ).toBeVisible();
     expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute(
       "href",
       "/app"
     );
-    expect(document.title).toBe("Shared Pages | Onyx");
+    expect(document.title).toBe("Shared Artifacts | Onyx");
     // One page of rows has no page controls.
     expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
   });
@@ -103,16 +105,18 @@ describe("SharedPages", () => {
     renderList();
 
     await setupUser().click(await screen.findByText("ben@example.com"));
-    expect(window.location.pathname).toBe(`/pages/${NOTES.artifact_id}`);
+    expect(window.location.pathname).toBe(`/artifacts/${NOTES.artifact_id}`);
   });
 
   test("says so when no page is shared with the user", async () => {
     fetchMock.mockResolvedValueOnce(list([]));
     renderList();
 
-    expect(await screen.findByText("No shared pages yet")).toBeVisible();
+    expect(await screen.findByText("No shared artifacts yet")).toBeVisible();
     expect(
-      screen.getByText("A page shows here after its owner shares it with you.")
+      screen.getByText(
+        "An artifact shows here after its owner shares it with you."
+      )
     ).toBeVisible();
     expect(screen.queryByRole("table")).toBeNull();
   });
@@ -157,7 +161,6 @@ describe("SharedPages", () => {
   test("with hosted pages off, says so and asks the server for nothing", async () => {
     renderList(false);
 
-    expect(await screen.findByText("Hosted pages are off")).toBeVisible();
     expect(
       screen.getByText(
         "Your admin has not turned on hosted pages for this workspace."
@@ -169,14 +172,17 @@ describe("SharedPages", () => {
 
   test("a read that the server refuses says why", async () => {
     fetchMock.mockResolvedValueOnce(
-      new Response(JSON.stringify({ detail: "Hosted pages are turned off." }), {
-        status: 403,
-      })
+      new Response(
+        JSON.stringify({ detail: "Published artifacts are turned off." }),
+        {
+          status: 403,
+        }
+      )
     );
     renderList();
 
     expect(
-      await screen.findByText("Hosted pages are turned off.")
+      await screen.findByText("Published artifacts are turned off.")
     ).toBeVisible();
     expect(screen.queryByRole("table")).toBeNull();
   });

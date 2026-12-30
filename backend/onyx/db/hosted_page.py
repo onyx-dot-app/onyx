@@ -111,13 +111,15 @@ _EDIT_ROLES = [role for role in HostedPageRole if role >= HostedPageRole.EDITOR]
 HOSTED_PAGE_MAX_COMMENTS = 5000
 _COMMENT_PAGE_FOREIGN_KEY = "hosted_page_comment_artifact_id_fkey"
 GROUP_SHARES_NEED_ENTERPRISE = (
-    "Sharing a page with a group requires the Enterprise plan."
+    "Sharing an artifact with a group requires the Enterprise plan."
 )
 
 
 def require_hosted_pages() -> None:
     if not load_hosted_pages_enabled():
-        raise OnyxError(OnyxErrorCode.FEATURE_DISABLED, "Hosted pages are turned off.")
+        raise OnyxError(
+            OnyxErrorCode.FEATURE_DISABLED, "Published artifacts are turned off."
+        )
 
 
 def get_own_page_file(
@@ -128,7 +130,7 @@ def get_own_page_file(
     artifacts of others."""
     found = get_chat_artifact_file(db_session, artifact_id, None)
     if found is None or found[0].user_id != user_id:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Page not found")
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
     return found[1]
 
 
@@ -136,7 +138,7 @@ def check_page_size(file: PublishedFileView) -> None:
     if file.size > HOSTED_PAGE_MAX_BYTES:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
-            f"A hosted page can have at most {HOSTED_PAGE_MAX_BYTES >> 20} MiB.",
+            f"An artifact can have at most {HOSTED_PAGE_MAX_BYTES >> 20} MiB.",
         )
 
 
@@ -150,11 +152,13 @@ def host_own_chat_artifact__no_commit(
     file = get_own_page_file(db_session, artifact_id, user_id)
     if chat_id is not None and file.chat_id != chat_id:
         raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT, "Only a file of this chat can be hosted here."
+            OnyxErrorCode.INVALID_INPUT,
+            "Only a file of this chat can be published here.",
         )
     if artifact_extension(file.name) not in _HTML_EXTENSIONS:
         raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT, "Only an HTML file can be a hosted page."
+            OnyxErrorCode.INVALID_INPUT,
+            "Only an HTML file can be a published artifact.",
         )
     check_page_size(file)
     db_session.execute(
@@ -347,14 +351,14 @@ def notify_page_owner__no_commit(db_session: Session, artifact_id: UUID) -> bool
         user_id=chat.user_id,
         notif_type=NotificationType.HOSTED_PAGE_EXPIRING,
         db_session=db_session,
-        title=f'Your page "{file.title or file.name}" will be deleted',
+        title=f'Your artifact "{file.title or file.name}" will be deleted',
         description=(
-            "Nobody has opened it for a while. Open the page within 7 days to "
+            "Nobody has opened it for a while. Open the artifact within 7 days to "
             "keep it and its file."
         ),
         additional_data={
             "artifact_id": str(artifact_id),
-            "link": f"/pages/{artifact_id}",
+            "link": f"/artifacts/{artifact_id}",
         },
         autocommit=False,
     )
@@ -397,15 +401,15 @@ def notify_owner_of_changed_requests__no_commit(
         user_id=chat.user_id,
         notif_type=NotificationType.HOSTED_PAGE_REQUESTS_CHANGED,
         db_session=db_session,
-        title=f'The data requests of your page "{file.title or file.name}" changed',
+        title=f'The data requests of your artifact "{file.title or file.name}" changed',
         description=(
             f"{publisher} published version {new_version} with other data "
             "requests. They read data on your login for everyone who can "
-            "open the page. Open the page to check it."
+            "open the artifact. Open the artifact to check it."
         ),
         additional_data={
             "artifact_id": str(artifact_id),
-            "link": f"/pages/{artifact_id}",
+            "link": f"/artifacts/{artifact_id}",
             "version": new_version,
         },
         autocommit=False,
@@ -696,7 +700,7 @@ def set_page_user_share__no_commit(
         insert(HostedPage__User).values(
             artifact_id=artifact_id, user_id=user_id, role=role
         ),
-        "The page or the user does not exist.",
+        "The artifact or the user does not exist.",
     )
 
 
@@ -880,7 +884,7 @@ def pin_hosted_page__no_commit(
     """Pins the hosted page to the user's sidebar. A second call changes
     nothing. NOT_FOUND for a page that is gone. The caller checks that the
     user can open the page."""
-    with _missing_row_is_not_found(db_session, "Page not found"):
+    with _missing_row_is_not_found(db_session, "Artifact not found"):
         db_session.execute(
             insert(User__PinnedHostedPage)
             .values(user_id=user_id, artifact_id=artifact_id)
@@ -1006,7 +1010,7 @@ def restore_page_version(
             f"{expected_version}. Nothing changed.",
         ) from error
     except ArtifactNotFound as error:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Page not found") from error
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found") from error
     if restored.version is None:
         raise RuntimeError("Bug: a published page version has no number")
     return restored.version
@@ -1086,9 +1090,11 @@ def hand_over_hosted_page__no_commit(
     found = find_chat_artifact_file_messages(db_session, artifact_id)
     old_owner_id = lock_page_and_owner__no_commit(db_session, artifact_id)
     if old_owner_id is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Page not found")
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
     if old_owner_id == new_owner.id:
-        raise OnyxError(OnyxErrorCode.INVALID_INPUT, "This user owns the page already.")
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, "This user owns the artifact already."
+        )
     chat = create_chat_session__no_commit(
         db_session,
         description=name,
@@ -1111,14 +1117,14 @@ def hand_over_hosted_page__no_commit(
         user_id=new_owner.id,
         notif_type=NotificationType.HOSTED_PAGE_HANDED_OVER,
         db_session=db_session,
-        title=f'You now own the page "{name}"',
+        title=f'You now own the artifact "{name}"',
         description=(
-            "An admin handed the page to you. Open it to see who it is shared "
+            "An admin handed the artifact to you. Open it to see who it is shared "
             "with. Data that it reads from an app is off until you turn it on."
         ),
         additional_data={
             "artifact_id": str(artifact_id),
-            "link": f"/pages/{artifact_id}",
+            "link": f"/artifacts/{artifact_id}",
         },
         autocommit=False,
     )
@@ -1256,11 +1262,11 @@ def add_page_comment__no_commit(
     if count is not None and count >= HOSTED_PAGE_MAX_COMMENTS:
         raise OnyxError(
             OnyxErrorCode.CONFLICT,
-            f"A page can have at most {HOSTED_PAGE_MAX_COMMENTS} comments. "
+            f"An artifact can have at most {HOSTED_PAGE_MAX_COMMENTS} comments. "
             "Delete a comment to add one.",
         )
     with _missing_row_is_not_found(
-        db_session, "Page not found", _COMMENT_PAGE_FOREIGN_KEY
+        db_session, "Artifact not found", _COMMENT_PAGE_FOREIGN_KEY
     ):
         comment_id, created_at = db_session.execute(
             insert(HostedPageComment)
@@ -1340,7 +1346,7 @@ def delete_page_comment__no_commit(
     if not _may_delete_comment(role, comment.author_user_id, user_id):
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-            "Only the author of a comment and the owner of the page can delete it.",
+            "Only the author of a comment and the owner of the artifact can delete it.",
         )
     db_session.execute(delete(HostedPageComment).where(is_comment))
     return True

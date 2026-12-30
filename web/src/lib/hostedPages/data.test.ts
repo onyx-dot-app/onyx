@@ -156,11 +156,11 @@ describe("answerPageData", () => {
     // PUT, then a GET that fails
     fetchMock.mockResolvedValueOnce(refused("CONFLICT", detail, 409));
     fetchMock.mockResolvedValueOnce(
-      refused("NOT_FOUND", "Page not found", 404)
+      refused("NOT_FOUND", "Artifact not found", 404)
     );
     await expect(answerPageData(ARTIFACT_ID, stale)).resolves.toEqual({
       ok: false,
-      error: { code: "unavailable", message: "Page not found" },
+      error: { code: "unavailable", message: "Artifact not found" },
     });
   });
 
@@ -178,8 +178,8 @@ describe("answerPageData", () => {
         { code: "read_only", message: "You cannot change it." },
       ],
       [
-        refused("FEATURE_DISABLED", "Hosted pages are turned off.", 403),
-        { code: "unavailable", message: "Hosted pages are turned off." },
+        refused("FEATURE_DISABLED", "Published artifacts are turned off.", 403),
+        { code: "unavailable", message: "Published artifacts are turned off." },
       ],
       [
         refused("PAYLOAD_TOO_LARGE", "At most 5 MiB.", 413),
@@ -190,8 +190,8 @@ describe("answerPageData", () => {
         { code: "invalid", message: "At most 64 levels." },
       ],
       [
-        refused("NOT_FOUND", "Page not found", 404),
-        { code: "unavailable", message: "Page not found" },
+        refused("NOT_FOUND", "Artifact not found", 404),
+        { code: "unavailable", message: "Artifact not found" },
       ],
     ] as const) {
       // PUT /api/chat/pages/{id}/data/{name}

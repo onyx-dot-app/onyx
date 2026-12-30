@@ -165,10 +165,10 @@ def test_an_unused_page_gets_a_warning_and_is_deleted_a_week_later(
     _run()
 
     [warning] = _warnings(db_session, owner)
-    assert warning.title == 'Your page "Report" will be deleted'
+    assert warning.title == 'Your artifact "Report" will be deleted'
     assert warning.additional_data == {
         "artifact_id": str(unused),
-        "link": f"/pages/{unused}",
+        "link": f"/artifacts/{unused}",
     }
     assert _warned_days_ago(db_session, unused) == 0
     assert _warned_days_ago(db_session, fresh) is None

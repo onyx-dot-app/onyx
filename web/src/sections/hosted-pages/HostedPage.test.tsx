@@ -40,7 +40,7 @@ const PAGE: HostedPageView = {
   pinned: false,
   requests_wait_for_owner: false,
 };
-const UNAVAILABLE = "This page is not available";
+const UNAVAILABLE = "This artifact is not available";
 const SHARES = `/api/chat/pages/${ARTIFACT_ID}/shares`;
 
 function json(body: unknown, status = 200): Response {
@@ -71,7 +71,7 @@ describe("HostedPage", () => {
 
   async function selectOption(name: string) {
     const user = setupUser();
-    await user.click(bar().getByRole("button", { name: "Page options" }));
+    await user.click(bar().getByRole("button", { name: "Artifact options" }));
     await user.click(await screen.findByRole("menuitem", { name }));
   }
 
@@ -104,7 +104,7 @@ describe("HostedPage", () => {
     // The chat is one step away, in the menu beside the name.
     expect(bar().queryByRole("link", { name: "Open chat" })).toBeNull();
     await setupUser().click(
-      bar().getByRole("button", { name: "Page options" })
+      bar().getByRole("button", { name: "Artifact options" })
     );
     expect(
       await screen.findByRole("menuitem", { name: "Open chat" })
@@ -140,7 +140,7 @@ describe("HostedPage", () => {
     await renderPage(json(shared));
     expect(bar().getByText("Sales dashboard")).toBeVisible();
     await setupUser().click(
-      bar().getByRole("button", { name: "Page options" })
+      bar().getByRole("button", { name: "Artifact options" })
     );
     expect(
       await screen.findByRole("menuitem", { name: "Copy link" })
@@ -270,7 +270,7 @@ describe("HostedPage", () => {
           code: "stopped",
           cause: "connection_changed",
           message:
-            "This data is stopped because the connection of the page's owner to the app changed. The page's owner must publish the data requests again.",
+            "This data is stopped because the connection of the artifact's owner to the app changed. The artifact's owner must publish the data requests again.",
         },
       },
       "*"
@@ -299,7 +299,7 @@ describe("HostedPage", () => {
         error: {
           code: "stale_version",
           message:
-            "This page has a newer version. Reload the page to get its data.",
+            "This artifact has a newer version. Reload it to get its data.",
         },
       },
       "*"
@@ -354,7 +354,7 @@ describe("HostedPage", () => {
       .getByText("Data requests are off")
       .closest<HTMLElement>('[role="status"]')!;
     expect(notice).toHaveTextContent(
-      "An admin handed this page to you. Its data requests read data on your login only after you turn them on."
+      "Its data requests read data on your login only after you turn them on."
     );
     expect(notice.closest("iframe")).toBeNull();
     // Nothing reads the review before the owner asks for it.
@@ -457,7 +457,7 @@ describe("HostedPage", () => {
     const dialog = await openReview(blocked);
     expect(
       await dialog.findByText(
-        "This data is stopped because the page's owner no longer has access to the app."
+        "This data is stopped because the artifact's owner no longer has access to the app."
       )
     ).toBeVisible();
     // POST /api/chat/pages/{id}/requests/turn-on
@@ -478,21 +478,21 @@ describe("HostedPage", () => {
   });
 
   test("a page that is not hosted, or of another user, is not available", async () => {
-    await renderPage(json({ detail: "Page not found" }, 404));
+    await renderPage(json({ detail: "Artifact not found" }, 404));
     // Only a page that runs counts as opened.
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(screen.getByText(UNAVAILABLE)).toBeVisible();
     expect(
-      screen.getByText("It is not hosted, or you do not have access to it.")
+      screen.getByText("It is not published, or you do not have access to it.")
     ).toBeVisible();
-    expect(screen.queryByText("Page not found")).toBeNull();
+    expect(screen.queryByText("Artifact not found")).toBeNull();
     expect(document.querySelector("iframe")).toBeNull();
     // The whole window is the page's, so the bar keeps the way back.
     expect(bar().getByRole("link", { name: "Home" })).toBeVisible();
   });
 
   test("a refusal that only the owner gets says why", async () => {
-    const detail = "A hosted page can have at most 5 MiB.";
+    const detail = "An artifact can have at most 5 MiB.";
     await renderPage(json({ detail }, 400));
     expect(screen.getByText(UNAVAILABLE)).toBeVisible();
     expect(screen.getByText(detail)).toBeVisible();
@@ -503,7 +503,7 @@ describe("HostedPage", () => {
     await renderPage(json(PAGE));
     await selectOption("Copy link");
     expect(copyText).toHaveBeenCalledWith(
-      `${window.location.origin}/pages/${ARTIFACT_ID}`
+      `${window.location.origin}/artifacts/${ARTIFACT_ID}`
     );
     expect(toastSuccess).toHaveBeenCalledWith("Link copied");
   });
@@ -515,7 +515,7 @@ describe("HostedPage", () => {
       json(url === "/api/chat/pinned-pages" ? [] : null)
     );
     await setupUser().click(
-      bar().getByRole("button", { name: "Page options" })
+      bar().getByRole("button", { name: "Artifact options" })
     );
     const items = (await screen.findAllByRole("menuitem")).map(
       (item) => item.textContent
@@ -530,7 +530,7 @@ describe("HostedPage", () => {
       }
     );
     await setupUser().click(
-      bar().getByRole("button", { name: "Page options" })
+      bar().getByRole("button", { name: "Artifact options" })
     );
     expect(
       await screen.findByRole("menuitem", { name: "Unpin" })
@@ -559,13 +559,13 @@ describe("HostedPage", () => {
       const toastError = jest.spyOn(toast, "error");
       await renderPage(json({ ...PAGE, pinned }));
       fetchMock.mockImplementation(async () =>
-        json({ error_code: "NOT_FOUND", detail: "Page not found" }, 404)
+        json({ error_code: "NOT_FOUND", detail: "Artifact not found" }, 404)
       );
       await selectOption(item);
       await act(async () => {});
       expect(toastError).toHaveBeenCalledWith(message);
       await setupUser().click(
-        bar().getByRole("button", { name: "Page options" })
+        bar().getByRole("button", { name: "Artifact options" })
       );
       expect(await screen.findByRole("menuitem", { name: item })).toBeVisible();
     }
@@ -588,7 +588,7 @@ describe("HostedPage", () => {
       await renderPage(json(shared));
       fetchMock.mockImplementation(async () => json({ artifact_id: COPY_ID }));
       await setupUser().click(
-        bar().getByRole("button", { name: "Page options" })
+        bar().getByRole("button", { name: "Artifact options" })
       );
       const items = (await screen.findAllByRole("menuitem")).map(
         (item) => item.textContent
@@ -600,14 +600,14 @@ describe("HostedPage", () => {
       );
       await act(async () => {});
       expect(fetchMock).toHaveBeenCalledWith(DUPLICATE, { method: "POST" });
-      expect(go).toHaveBeenCalledWith(`/pages/${COPY_ID}`);
+      expect(go).toHaveBeenCalledWith(`/artifacts/${COPY_ID}`);
     });
 
     test("a copy that the server refuses says so and stays on the page", async () => {
       const toastError = jest.spyOn(toast, "error");
       await renderPage(json(PAGE));
       fetchMock.mockImplementation(async () =>
-        json({ error_code: "NOT_FOUND", detail: "Page not found" }, 404)
+        json({ error_code: "NOT_FOUND", detail: "Artifact not found" }, 404)
       );
       await selectOption("Duplicate");
       await act(async () => {});
@@ -623,7 +623,7 @@ describe("HostedPage", () => {
       );
       await selectOption("Duplicate");
       await setupUser().click(
-        bar().getByRole("button", { name: "Page options" })
+        bar().getByRole("button", { name: "Artifact options" })
       );
       const item = await screen.findByRole("menuitem", { name: "Duplicate" });
       expect(item).toHaveAttribute("aria-disabled", "true");
@@ -637,7 +637,7 @@ describe("HostedPage", () => {
   test("the owner's menu has its items in order, and Delete last in a group of its own", async () => {
     await renderPage(json(PAGE));
     await setupUser().click(
-      bar().getByRole("button", { name: "Page options" })
+      bar().getByRole("button", { name: "Artifact options" })
     );
     const deleteItem = await screen.findByRole("menuitem", { name: "Delete" });
     const items = screen
@@ -672,7 +672,7 @@ describe("HostedPage", () => {
   test("a menu with no Delete has no line at its end", async () => {
     await renderPage(json({ ...PAGE, chat_id: null, role: "VIEWER" }));
     await setupUser().click(
-      bar().getByRole("button", { name: "Page options" })
+      bar().getByRole("button", { name: "Artifact options" })
     );
     const exportItem = await screen.findByRole("menuitem", { name: "Export" });
     for (const line of document.querySelectorAll(".opal-divider"))
@@ -719,7 +719,7 @@ describe("HostedPage", () => {
   test("only the owner edits the details", async () => {
     await renderPage(json({ ...PAGE, chat_id: null, role: "EDITOR" }));
     await setupUser().click(
-      bar().getByRole("button", { name: "Page options" })
+      bar().getByRole("button", { name: "Artifact options" })
     );
     await screen.findByRole("menuitem", { name: "Copy link" });
     expect(screen.queryByRole("menuitem", { name: "Edit details" })).toBeNull();
@@ -801,7 +801,9 @@ describe("HostedPage", () => {
       "Could not delete the artifact. Try again."
     );
     expect(document.querySelector("iframe")).not.toBeNull();
-    expect(bar().getByRole("button", { name: "Page options" })).toBeEnabled();
+    expect(
+      bar().getByRole("button", { name: "Artifact options" })
+    ).toBeEnabled();
     expect(go).not.toHaveBeenCalled();
   });
 
@@ -825,7 +827,7 @@ describe("HostedPage", () => {
       ]);
 
       await setupUser().click(
-        bar().getByRole("button", { name: "Page options" })
+        bar().getByRole("button", { name: "Artifact options" })
       );
       await screen.findByRole("menuitem", { name: "Copy link" });
       expect(
@@ -841,14 +843,14 @@ describe("HostedPage", () => {
     role: "EDITOR",
     published_by_email: "ben@example.com",
   };
-  const EDIT_PROMPT = `Edit the hosted page with the page ID ${ARTIFACT_ID}. Copy the page, then make this change: `;
+  const EDIT_PROMPT = `Edit the published artifact with the ID ${ARTIFACT_ID}. Copy the artifact, then make this change: `;
   const editPrompt = (href: string | null) =>
     new URL(href ?? "", "http://localhost").searchParams.get("user-prompt");
 
   /** The items of the page's menu, which is open after the call. */
   async function openMenu() {
     await setupUser().click(
-      bar().getByRole("button", { name: "Page options" })
+      bar().getByRole("button", { name: "Artifact options" })
     );
     await screen.findByRole("menuitem", { name: "Copy link" });
     return {
@@ -971,7 +973,8 @@ describe("HostedPage", () => {
       if (init?.method === "POST")
         return json(
           {
-            detail: "A viewer of a page cannot write or resolve its comments.",
+            detail:
+              "A viewer of an artifact cannot write or resolve its comments.",
           },
           403
         );

@@ -901,21 +901,24 @@ def test_the_agent_hosts_a_page_of_its_turns_chat_only(
 
     monkeypatch.setattr(page_tools, "load_hosted_pages_enabled", lambda: False)
     refused = host(owner, chat)
-    assert (refused.is_error, refused.content) == (True, "Hosted pages are turned off.")
+    assert (refused.is_error, refused.content) == (
+        True,
+        "Published artifacts are turned off.",
+    )
     monkeypatch.setattr(page_tools, "load_hosted_pages_enabled", lambda: True)
 
     refused = host(other, chat)
-    assert (refused.is_error, refused.content) == (True, "Page not found")
+    assert (refused.is_error, refused.content) == (True, "Artifact not found")
     refused = host(owner, _chat(db_session, owner, "Another"))
     assert (refused.is_error, refused.content) == (
         True,
-        "Only a file of this chat can be hosted here.",
+        "Only a file of this chat can be published here.",
     )
     assert not hosted_page.is_hosted_page(db_session, page_id)
 
     hosted = host(owner, chat)
     assert not hosted.is_error
-    assert str(hosted.content).endswith(f"/pages/{page_id}")
+    assert str(hosted.content).endswith(f"/artifacts/{page_id}")
     assert hosted.details == CustomToolCallSummary(
         tool_name="host_page",
         response_type="json",

@@ -11,11 +11,11 @@ import {
   compatibleWidgetCode,
 } from "@onyx-ai/shared/widgets";
 
-// The agent's hosted-page skill checks a page before it publishes it. The
+// The agent's artifact skill checks a page before it publishes it. The
 // checker must agree with the frame that runs the page.
 const SKILL = resolve(
   __dirname,
-  "../../../../../backend/onyx/skills/builtin/hosted-page"
+  "../../../../../backend/onyx/skills/builtin/artifact"
 );
 const CHECKER = join(SKILL, "scripts/check_page.js");
 const ORIGIN = "https://onyx.example.com";
@@ -38,7 +38,7 @@ function checkPage(body: string): { status: number | null; output: string } {
 
 const scriptTag = (src: string) => `<script src="${src}"></script>`;
 
-describe("the hosted-page skill's checker", () => {
+describe("the artifact skill's checker", () => {
   test("passes the skill's own example page without a warning", () => {
     const { status, output } = check(join(SKILL, "template.html"));
     expect(output.trim()).toMatch(/^ok: template\.html is \d+ KB\.$/);
@@ -182,17 +182,17 @@ describe("the hosted-page skill's checker", () => {
       "the linked file /widget-libs/tailwind.css does not load",
       "<img> cannot load https://example.com/logo.png",
       "<iframe> cannot load data:text/html,hello",
-      "line 5: a form does not submit in a hosted page",
-      "line 7: fetch does not work in a hosted page",
-      "line 20: a form does not submit in a hosted page",
+      "line 5: a form does not submit in a published artifact",
+      "line 7: fetch does not work in a published artifact",
+      "line 20: a form does not submit in a published artifact",
       'no element has the id "total"',
       "window.open opens nothing",
       "the JSON data does not parse",
-      "fetch does not work in a hosted page",
-      "Browser storage throws in a hosted page. Keep state in script variables, or in the page's saved data with onyx.data.",
+      "fetch does not work in a published artifact",
+      "Browser storage throws in a published artifact. Keep state in script variables, or in the page's saved data with onyx.data.",
       "call onyx.applyChartTheme(Chart) once before the first chart",
       "A page that navigates stops",
-      "sendPrompt does nothing in a hosted page",
+      "sendPrompt does nothing in a published artifact",
       "import does not load another",
       'no element has the id "missing"',
       "the code inside a script that has src does not run",

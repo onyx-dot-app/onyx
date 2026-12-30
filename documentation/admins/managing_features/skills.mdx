@@ -33,11 +33,11 @@ New custom Skills start private unless you configure access during creation or i
 | --- | --- |
 | **Presentations** | Available on deployments with chat sandboxes. Provides the workflow for creating and validating `.pptx` files. |
 | **Deep research** | Available when **Deep Research** is on in Chat Preferences. Needs no sandbox. Provides the workflow for a researched, cited report. |
-| **Hosted pages** | Available when **Hosted Pages** is on in Chat Preferences, on deployments with chat sandboxes. Provides the workflow for building a web page, such as a dashboard or a calculator, that Onyx hosts. |
+| **Published artifacts** | Available when **Artifacts** is on in Chat Preferences, on deployments with chat sandboxes. Provides the workflow for building a web page, such as a dashboard or a calculator, that Onyx publishes as an artifact. |
 
-Chat uses only the Presentations, Deep research and Hosted pages built-ins. It uses its own tools for search, browsing, images and Apps.
+Chat uses only the Presentations, Deep research and Published artifacts built-ins. It uses its own tools for search, browsing, images and Apps.
 
-An unavailable built-in remains visible to Admins with the reason it cannot be used. Chat offers Presentations and Hosted pages only in a chat that has sandbox tools. These chats have none: a chat with several models, an incognito chat, a chat from Slack or Discord, and a chat of another user. Every chat of a signed-in user lists Deep research to the model, so the model can load it without a pick. The **/** menu leaves it out in a chat with several models and in an incognito chat.
+An unavailable built-in remains visible to Admins with the reason it cannot be used. Chat offers Presentations and Published artifacts only in a chat that has sandbox tools. These chats have none: a chat with several models, an incognito chat, a chat from Slack or Discord, and a chat of another user. Every chat of a signed-in user lists Deep research to the model, so the model can load it without a pick. The **/** menu leaves it out in a chat with several models and in an incognito chat.
 
 ## Prepare a custom Skill
 
@@ -468,7 +468,7 @@ You can select several ZIP files in **Upload a skill**. Each ZIP must contain on
   </Accordion>
 
   <Accordion title="A built-in Skill is unavailable">
-    **Presentations** needs chat sandboxes: ask the deployment operator to turn them on and to check that the sandbox runtime is ready. In chat, the Skill shows only in a chat that has sandbox tools. **Hosted pages** needs chat sandboxes too, and the **Hosted Pages** switch in Chat Preferences. **Deep research** needs the Deep Research switch in Chat Preferences. See [Built-in Skills](#built-in-skills). Built-in Skills cannot be replaced or enabled from the Skills editor.
+    **Presentations** needs chat sandboxes: ask the deployment operator to turn them on and to check that the sandbox runtime is ready. In chat, the Skill shows only in a chat that has sandbox tools. **Published artifacts** needs chat sandboxes too, and the **Artifacts** switch in Chat Preferences. **Deep research** needs the Deep Research switch in Chat Preferences. See [Built-in Skills](#built-in-skills). Built-in Skills cannot be replaced or enabled from the Skills editor.
   </Accordion>
 
   <Accordion title="Users cannot find a shared Skill">

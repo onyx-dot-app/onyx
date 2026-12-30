@@ -176,7 +176,7 @@
       "label": "Einstellungen"
     },
     "sharedPages": {
-      "label": "Geteilte Seiten"
+      "label": "Geteilte Artefakte"
     },
     "signOut": {
       "label": "Abmelden"
@@ -974,7 +974,7 @@
             "loading": "Wird herabgestuft..."
           },
           "deleted": {
-            "text": "**Gelöscht:** Benutzergruppen, Freigaben gehosteter Seiten für Benutzergruppen, API-Schlüssel von Dienstkonten, Token-Ratenlimits und Hooks;"
+            "text": "**Gelöscht:** Benutzergruppen, Freigaben von Artefakten für Benutzergruppen, API-Schlüssel von Dienstkonten, Token-Ratenlimits und Hooks;"
           },
           "description": "Entfernt Ihre Lizenz und alle kostenpflichtigen Funktionen.",
           "disabled": {
@@ -1453,21 +1453,21 @@
         "description": "Der Agent merkt sich Fakten über jeden Benutzer über Chats hinweg. Einmal am Tag räumt er das Gedächtnis jedes Benutzers auf, der gechattet hat: Er ergänzt fehlende Fakten, führt Duplikate zusammen und entfernt veraltete Notizen. Benutzer sehen ihr Gedächtnis in ihren Einstellungen."
       },
       "hostedPages": {
-        "title": "Gehostete Seiten",
-        "description": "Erlauben Sie Benutzern, eine HTML-Datei aus einem Chat als Seite mit eigenem Link zu hosten. Eine Seite führt ihre Skripte aus. Nur ihr Eigentümer und die Personen, mit denen er sie teilt, können sie öffnen.",
+        "title": "Artefakte",
+        "description": "Erlauben Sie Benutzern, eine HTML-Datei aus einem Chat als Artefakt mit eigenem Link zu veröffentlichen. Ein Artefakt führt seine Skripte aus. Nur sein Eigentümer und die Personen, mit denen er es teilt, können es öffnen.",
         "retention": {
-          "title": "Ungenutzte Seiten aufbewahren für",
-          "description": "Onyx löscht eine gehostete Seite mit ihrer Datei, wenn sie so lange niemand öffnet. Der Eigentümer erhält eine Woche vorher eine Benachrichtigung.",
+          "title": "Ungenutzte Artefakte aufbewahren für",
+          "description": "Onyx löscht ein veröffentlichtes Artefakt mit seiner Datei, wenn es so lange niemand öffnet. Der Eigentümer erhält eine Woche vorher eine Benachrichtigung.",
           "days": "{days, plural, one {# Tag} other {# Tage}}"
         },
         "dataRequests": {
           "title": "Datenabfragen",
-          "description": "Erlauben Sie einer gehosteten Seite, Daten über die Integrationen ihres Eigentümers zu lesen, für alle, die die Seite öffnen können. Solange dies deaktiviert ist, funktionieren Seiten und ihre gespeicherten Daten weiterhin, und keine Datenabfrage wird ausgeführt."
+          "description": "Erlauben Sie einem veröffentlichten Artefakt, Daten über die Integrationen seines Eigentümers zu lesen, für alle, die das Artefakt öffnen können. Solange dies deaktiviert ist, funktionieren Artefakte und ihre gespeicherten Daten weiterhin, und keine Datenabfrage wird ausgeführt."
         },
         "manage": {
-          "title": "Alle gehosteten Seiten",
-          "description": "Alle gehosteten Seiten des Arbeitsbereichs und ihre Freigaben ansehen. Eine Freigabe entfernen oder eine Seite löschen.",
-          "button": "Seiten ansehen"
+          "title": "Alle Artefakte",
+          "description": "Alle veröffentlichten Artefakte des Arbeitsbereichs und ihre Freigaben ansehen. Eine Freigabe entfernen oder ein Artefakt löschen.",
+          "button": "Artefakte ansehen"
         }
       },
       "memoryDreamingModel": {
@@ -1477,24 +1477,24 @@
     },
     "hostedPages": {
       "page": {
-        "title": "Gehostete Seiten",
-        "description": "Alle gehosteten Seiten des Arbeitsbereichs. Ein Admin kann die Seite eines anderen Benutzers nicht öffnen.",
+        "title": "Artefakte",
+        "description": "Alle veröffentlichten Artefakte des Arbeitsbereichs. Ein Admin kann das Artefakt eines anderen Benutzers nicht öffnen.",
         "error": {
-          "description": "Die gehosteten Seiten konnten nicht geladen werden."
+          "description": "Die Artefakte konnten nicht geladen werden."
         }
       },
       "list": {
         "search": {
-          "placeholder": "Seiten oder Eigentümer suchen..."
+          "placeholder": "Artefakte oder Eigentümer suchen..."
         },
         "empty": {
-          "description": "Noch keine gehosteten Seiten. Eine Seite erscheint hier, nachdem ein Benutzer eine HTML-Datei aus einem Chat gehostet hat."
+          "description": "Noch keine Artefakte. Ein Artefakt erscheint hier, nachdem ein Benutzer eine HTML-Datei aus einem Chat veröffentlicht hat."
         }
       },
       "table": {
         "columns": {
           "page": {
-            "header": "Seite"
+            "header": "Artefakt"
           },
           "owner": {
             "header": "Eigentümer"
@@ -1523,28 +1523,28 @@
           }
         },
         "handOverButton": {
-          "tooltip": "Seite übergeben",
+          "tooltip": "Artefakt übergeben",
           "label": "{name} übergeben"
         },
         "deleteButton": {
-          "tooltip": "Seite löschen",
+          "tooltip": "Artefakt löschen",
           "label": "{name} löschen"
         },
         "noMatch": {
-          "title": "Keine Seiten gefunden",
-          "description": "Keine Seite und kein Eigentümer passt zu Ihrer Suche."
+          "title": "Keine Artefakte gefunden",
+          "description": "Kein Artefakt und kein Eigentümer passt zu Ihrer Suche."
         }
       },
       "deleteModal": {
-        "title": "Seite löschen",
+        "title": "Artefakt löschen",
         "description": "<strong>{name}</strong> von <strong>{owner}</strong> löschen? Dadurch wird die Datei mit allen Versionen gelöscht, und der Eigentümer kann sie nicht wiederherstellen.",
         "submit": {
           "label": "Löschen"
         }
       },
       "handOverModal": {
-        "title": "Seite übergeben",
-        "description": "Übergeben Sie <strong>{name}</strong> von <strong>{owner}</strong> an einen neuen Eigentümer. Der bisherige Eigentümer verliert die Seite. Die Seite geht mit ihrem Link, ihren Versionen, Freigaben und gespeicherten Daten an den neuen Eigentümer. Ihre Datenabfragen werden deaktiviert, bis der neue Eigentümer sie aktiviert. Die Automatisierungen des bisherigen Eigentümers für diese Seite werden pausiert.",
+        "title": "Artefakt übergeben",
+        "description": "Übergeben Sie <strong>{name}</strong> von <strong>{owner}</strong> an einen neuen Eigentümer. Der bisherige Eigentümer verliert das Artefakt. Das Artefakt geht mit seinem Link, seinen Versionen, Freigaben und gespeicherten Daten an den neuen Eigentümer. Seine Datenabfragen werden deaktiviert, bis der neue Eigentümer sie aktiviert. Die Automatisierungen des bisherigen Eigentümers für dieses Artefakt werden pausiert.",
         "newOwner": {
           "label": "Neuer Eigentümer",
           "placeholder": "Benutzer auswählen",
@@ -1558,8 +1558,8 @@
       "removeShareModal": {
         "title": "Freigabe entfernen",
         "description": {
-          "user": "<strong>{name}</strong> von <strong>{owner}</strong> nicht mehr mit <strong>{sharedWith}</strong> teilen? Der Eigentümer kann die Seite erneut teilen.",
-          "group": "<strong>{name}</strong> von <strong>{owner}</strong> nicht mehr mit der Gruppe <strong>{sharedWith}</strong> teilen? Der Eigentümer kann die Seite erneut teilen."
+          "user": "<strong>{name}</strong> von <strong>{owner}</strong> nicht mehr mit <strong>{sharedWith}</strong> teilen? Der Eigentümer kann das Artefakt erneut teilen.",
+          "group": "<strong>{name}</strong> von <strong>{owner}</strong> nicht mehr mit der Gruppe <strong>{sharedWith}</strong> teilen? Der Eigentümer kann das Artefakt erneut teilen."
         },
         "submit": {
           "label": "Entfernen"
@@ -1567,12 +1567,12 @@
       },
       "toasts": {
         "deleted": "{name} wurde gelöscht.",
-        "deleteFailed": "Die Seite konnte nicht gelöscht werden.",
+        "deleteFailed": "Das Artefakt konnte nicht gelöscht werden.",
         "shareRemoved": "Freigabe entfernt.",
         "shareRemovedDetail": "{name} wird nicht mehr mit {sharedWith} geteilt.",
         "shareRemoveFailed": "Die Freigabe konnte nicht entfernt werden.",
         "handedOver": "{name} wurde an {owner} übergeben.",
-        "handOverFailed": "Die Seite konnte nicht übergeben werden."
+        "handOverFailed": "Das Artefakt konnte nicht übergeben werden."
       }
     },
     "connector": {
@@ -12576,7 +12576,7 @@
           "failed": "Diese Visualisierung konnte nicht gezeichnet werden",
           "unavailable": "Diese Visualisierung konnte nicht angezeigt werden",
           "runtimeError": "Diese Visualisierung hat einen Fehler",
-          "pageRuntimeError": "Diese Seite hat einen Fehler"
+          "pageRuntimeError": "Dieses Artefakt hat einen Fehler"
         },
         "sendFailed": "Die Nachricht der Visualisierung konnte nicht gesendet werden",
         "retry": "Erneut versuchen",
@@ -12586,11 +12586,11 @@
           "cancel": "Abbrechen"
         },
         "pageStopped": {
-          "title": "Diese Seite funktioniert nicht mehr",
-          "description": "Laden Sie die Seite neu, um sie wieder zu öffnen."
+          "title": "Dieses Artefakt funktioniert nicht mehr",
+          "description": "Laden Sie das Artefakt neu, um es wieder zu öffnen."
         },
         "pageReloadButton": {
-          "label": "Seite neu laden"
+          "label": "Artefakt neu laden"
         }
       },
       "messageSwitcher": {
@@ -13124,7 +13124,7 @@
             "page": {
               "status": "Version {version} von **{name}** veröffentlicht",
               "openButton": {
-                "label": "Seite öffnen"
+                "label": "Artefakt öffnen"
               }
             },
             "failed": {
@@ -13132,7 +13132,7 @@
             }
           },
           "hostPage": {
-            "status": "{phase, select, running {Seite wird gehostet...} failed {Die Seite konnte nicht gehostet werden} other {**{name}** als Seite gehostet}}"
+            "status": "{phase, select, running {Artefakt wird veröffentlicht...} failed {Das Artefakt konnte nicht veröffentlicht werden} other {**{name}** als Artefakt veröffentlicht}}"
           },
           "browser": {
             "open": {
@@ -14043,8 +14043,8 @@
     },
     "hostedPage": {
       "openButton": {
-        "tooltip": "Als Seite öffnen",
-        "error": "Die Seite konnte nicht geöffnet werden. Versuchen Sie es erneut."
+        "tooltip": "Als veröffentlichtes Artefakt öffnen",
+        "error": "Das Artefakt konnte nicht geöffnet werden. Versuchen Sie es erneut."
       },
       "stopButton": {
         "label": "Löschen",
@@ -14055,14 +14055,14 @@
         "description": "Der Link des Artefakts funktioniert dann für niemanden mehr, seine Freigaben, Kommentare, gespeicherten Daten und Anheftungen werden gelöscht, und seine Datei bleibt in Ihrem Chat."
       },
       "unavailable": {
-        "title": "Diese Seite ist nicht verfügbar",
-        "description": "Sie wird nicht gehostet, oder Sie haben keinen Zugriff darauf."
+        "title": "Dieses Artefakt ist nicht verfügbar",
+        "description": "Es ist nicht veröffentlicht, oder Sie haben keinen Zugriff darauf."
       },
       "homeButton": {
         "tooltip": "Startseite"
       },
       "optionsMenu": {
-        "label": "Seitenoptionen"
+        "label": "Artefaktoptionen"
       },
       "copyLinkItem": {
         "title": "Link kopieren",
@@ -14119,7 +14119,7 @@
       },
       "editButton": {
         "label": "In neuem Chat bearbeiten",
-        "prompt": "Bearbeiten Sie die gehostete Seite mit der Seiten-ID {id}. Kopieren Sie die Seite und nehmen Sie dann diese Änderung vor: "
+        "prompt": "Bearbeiten Sie das veröffentlichte Artefakt mit der ID {id}. Kopieren Sie das Artefakt und nehmen Sie dann diese Änderung vor: "
       },
       "shareButton": {
         "label": "Teilen",
@@ -14154,7 +14154,7 @@
       "shareModal": {
         "title": "{name} teilen",
         "loading": "Freigabedetails werden geladen...",
-        "loadError": "Die Freigaben der Seite konnten nicht geladen werden.",
+        "loadError": "Die Freigaben des Artefakts konnten nicht geladen werden.",
         "addPeople": {
           "placeholder": "{groups, select, yes {Benutzer und Gruppen hinzufügen} other {Benutzer hinzufügen}}",
           "loadError": "Die Personen, mit denen Sie teilen können, konnten nicht geladen werden."
@@ -14170,13 +14170,13 @@
         },
         "roleOption": {
           "viewer": {
-            "description": "Öffnet die Seite und liest ihre Kommentare"
+            "description": "Öffnet das Artefakt und liest seine Kommentare"
           },
           "commenter": {
             "description": "Schreibt und erledigt außerdem Kommentare"
           },
           "editor": {
-            "description": "Veröffentlicht außerdem neue Versionen der Seite"
+            "description": "Veröffentlicht außerdem neue Versionen des Artefakts"
           }
         },
         "saveError": "Die Freigabe konnte nicht aktualisiert werden. Versuchen Sie es erneut.",
@@ -14184,34 +14184,34 @@
       },
       "dataRequest": {
         "error": {
-          "unknownRequest": "Diese Seite hat keine Datenabfrage mit diesem Namen.",
-          "invalid": "Diese Seite hat eine Datenabfrage mit einem ungültigen Namen angefordert.",
-          "staleVersion": "Diese Seite hat eine neuere Version. Laden Sie die Seite neu, um ihre Daten zu erhalten.",
+          "unknownRequest": "Dieses Artefakt hat keine Datenabfrage mit diesem Namen.",
+          "invalid": "Dieses Artefakt hat eine Datenabfrage mit einem ungültigen Namen angefordert.",
+          "staleVersion": "Dieses Artefakt hat eine neuere Version. Laden Sie es neu, um seine Daten zu erhalten.",
           "failed": "Die Daten wurden nicht geladen. Versuchen Sie es in einer Minute erneut.",
-          "tooLarge": "Die Daten sind zu groß, um von einer Seite geladen zu werden.",
+          "tooLarge": "Die Daten sind zu groß, um von einem Artefakt geladen zu werden.",
           "busy": "Die Daten werden noch geladen. Versuchen Sie es gleich erneut.",
-          "tooMany": "Diese Seite hat ihre Daten zu oft gleichzeitig angefordert.",
+          "tooMany": "Dieses Artefakt hat seine Daten zu oft gleichzeitig angefordert.",
           "unavailable": "Die Daten sind derzeit nicht verfügbar.",
           "stopped": {
-            "other": "Diese Daten sind angehalten. Der Eigentümer der Seite kann die Datenabfragen erneut veröffentlichen.",
-            "ownerInactive": "Diese Daten sind angehalten, weil der Eigentümer der Seite kein aktiver Benutzer ist.",
+            "other": "Diese Daten sind angehalten. Der Eigentümer des Artefakts kann die Datenabfragen erneut veröffentlichen.",
+            "ownerInactive": "Diese Daten sind angehalten, weil der Eigentümer des Artefakts kein aktiver Benutzer ist.",
             "actionUnavailable": "Diese Daten sind angehalten, weil ihre Aktion nicht mehr verfügbar ist.",
             "notARead": "Diese Daten sind angehalten, weil ihre Aktion keine Leseaktion mehr ist.",
-            "noAccess": "Diese Daten sind angehalten, weil der Eigentümer der Seite keinen Zugriff mehr auf die App hat.",
+            "noAccess": "Diese Daten sind angehalten, weil der Eigentümer des Artefakts keinen Zugriff mehr auf die App hat.",
             "policy": "Diese Daten sind angehalten, weil eine Regel ihre Aktion jetzt blockiert oder eine Genehmigung dafür verlangt.",
-            "notConnected": "Diese Daten sind angehalten, weil sich der Eigentümer der Seite erneut bei der App anmelden muss.",
-            "definitionChanged": "Diese Daten sind angehalten, weil sich ihre Aktion geändert hat. Der Eigentümer der Seite muss die Datenabfragen erneut veröffentlichen.",
-            "connectionChanged": "Diese Daten sind angehalten, weil sich die Verbindung des Eigentümers der Seite zur App geändert hat. Der Eigentümer der Seite muss die Datenabfragen erneut veröffentlichen.",
-            "turnedOff": "Diese Daten sind angehalten, weil ein Administrator Datenabfragen für gehostete Seiten deaktiviert hat.",
-            "ownerChanged": "Diese Daten sind angehalten, weil die Seite einen neuen Eigentümer hat. Der neue Eigentümer muss die Datenabfragen prüfen und aktivieren."
+            "notConnected": "Diese Daten sind angehalten, weil sich der Eigentümer des Artefakts erneut bei der App anmelden muss.",
+            "definitionChanged": "Diese Daten sind angehalten, weil sich ihre Aktion geändert hat. Der Eigentümer des Artefakts muss die Datenabfragen erneut veröffentlichen.",
+            "connectionChanged": "Diese Daten sind angehalten, weil sich die Verbindung des Eigentümers des Artefakts zur App geändert hat. Der Eigentümer des Artefakts muss die Datenabfragen erneut veröffentlichen.",
+            "turnedOff": "Diese Daten sind angehalten, weil ein Administrator Datenabfragen für veröffentlichte Artefakte deaktiviert hat.",
+            "ownerChanged": "Diese Daten sind angehalten, weil das Artefakt einen neuen Eigentümer hat. Der neue Eigentümer muss die Datenabfragen prüfen und aktivieren."
           }
         }
       },
       "requestsApproval": {
         "headline": "Datenabfragen veröffentlichen",
         "title": "{requester} möchte Datenabfragen für {page} veröffentlichen",
-        "description": "Jede Abfrage liest Daten über die Anmeldung des Eigentümers der Seite, für alle, die die Seite öffnen können.",
-        "removeAll": "Die Seite wird keine Datenabfragen haben.",
+        "description": "Jede Abfrage liest Daten über die Anmeldung des Eigentümers des Artefakts, für alle, die das Artefakt öffnen können.",
+        "removeAll": "Das Artefakt wird keine Datenabfragen haben.",
         "approve": {
           "button": "Veröffentlichen",
           "ariaLabel": "Diese Datenabfragen veröffentlichen"
@@ -14222,19 +14222,19 @@
       },
       "ownerNotice": {
         "title": "Datenabfragen sind deaktiviert",
-        "description": "Ein Administrator hat Ihnen diese Seite übergeben. Ihre Datenabfragen lesen erst dann Daten über Ihre Anmeldung, wenn Sie sie aktivieren.",
+        "description": "Seine Datenabfragen lesen erst dann Daten über Ihre Anmeldung, wenn Sie sie aktivieren.",
         "reviewButton": {
           "label": "Prüfen"
         }
       },
       "reviewModal": {
         "title": "Datenabfragen prüfen",
-        "description": "Nach dem Aktivieren liest jede Abfrage Daten über Ihre Anmeldung, für alle, die die Seite öffnen können.",
+        "description": "Nach dem Aktivieren liest jede Abfrage Daten über Ihre Anmeldung, für alle, die das Artefakt öffnen können.",
         "loading": "Prüfung wird geladen...",
         "loadError": "Die Prüfung konnte nicht geladen werden.",
         "shares": {
           "label": "Geteilt mit",
-          "none": "Diese Seite ist mit niemandem geteilt."
+          "none": "Dieses Artefakt ist mit niemandem geteilt."
         },
         "requests": {
           "label": "Datenabfragen"
@@ -14290,7 +14290,7 @@
         },
         "deleteModal": {
           "title": "Kommentar löschen",
-          "description": "Der Kommentar wird für alle gelöscht, die die Seite öffnen können."
+          "description": "Der Kommentar wird für alle gelöscht, die das Artefakt öffnen können."
         },
         "input": {
           "label": "Neuer Kommentar",
@@ -14304,11 +14304,11 @@
         "deleteError": "Der Kommentar konnte nicht gelöscht werden. Versuchen Sie es erneut."
       },
       "sharedList": {
-        "title": "Geteilte Seiten",
-        "description": "Gehostete Seiten, die andere Benutzer mit Ihnen geteilt haben.",
+        "title": "Geteilte Artefakte",
+        "description": "Veröffentlichte Artefakte, die andere Benutzer mit Ihnen geteilt haben.",
         "columns": {
           "page": {
-            "header": "Seite"
+            "header": "Artefakt"
           },
           "owner": {
             "header": "Eigentümer"
@@ -14324,15 +14324,15 @@
           "label": "{name} öffnen"
         },
         "empty": {
-          "title": "Noch keine geteilten Seiten",
-          "description": "Eine Seite erscheint hier, nachdem ihr Eigentümer sie mit Ihnen geteilt hat."
+          "title": "Noch keine geteilten Artefakte",
+          "description": "Ein Artefakt erscheint hier, nachdem sein Eigentümer es mit Ihnen geteilt hat."
         },
         "off": {
           "title": "Gehostete Seiten sind deaktiviert",
           "description": "Ihr Admin hat gehostete Seiten für diesen Arbeitsbereich nicht aktiviert."
         },
         "error": {
-          "description": "Die geteilten Seiten konnten nicht geladen werden."
+          "description": "Die geteilten Artefakte konnten nicht geladen werden."
         }
       }
     },
@@ -18392,7 +18392,7 @@
     },
     "builtinNames": {
       "pptx": "Präsentationen",
-      "hostedPage": "Gehostete Seiten"
+      "hostedPage": "Veröffentlichte Artefakte"
     }
   },
   "scheduledTasks": {
@@ -18402,10 +18402,10 @@
     "runStoppedEarlyTooltip": "Die Ausführung hat alle Schritte verbraucht, bevor sie fertig war. Öffnen Sie den Chat, um das Ergebnis zu sehen und fortzufahren.",
     "runDropped": "Verworfen",
     "runDroppedTooltip": "Ein Worker-Problem hat diese Ausführung gestoppt. Eine verworfene Ausführung zählt nicht als Fehler der Automatisierung.",
-    "runPageUpdated": "Seite aktualisiert",
+    "runPageUpdated": "Artefakt aktualisiert",
     "taskStatus": "{status, select, ACTIVE {Aktiv} COMPLETED {Abgeschlossen} other {Pausiert}}",
-    "taskPageGone": "Pausiert: Seite fehlt",
-    "taskPageGoneTooltip": "Diese Automatisierung kann nicht laufen, solange ihre Seite fehlt. Wählen Sie beim Bearbeiten eine andere oder keine Seite und setzen Sie die Automatisierung dann fort.",
+    "taskPageGone": "Pausiert: Artefakt fehlt",
+    "taskPageGoneTooltip": "Diese Automatisierung kann nicht laufen, solange ihr Artefakt fehlt. Wählen Sie beim Bearbeiten ein anderes oder kein Artefakt und setzen Sie die Automatisierung dann fort.",
     "schedule": {
       "everyMinutes": "{count, plural, one {Jede Minute} other {Alle # Minuten}}",
       "everyHours": "{count, plural, one {Jede Stunde} other {Alle # Stunden}}",
@@ -18467,7 +18467,7 @@
       "markAllViewed": "Alle als gesehen markieren",
       "markAllViewedFailed": "Die Ausführungen konnten nicht als gesehen markiert werden. Versuchen Sie es erneut.",
       "trigger": "{source, select, MANUAL_RUN_NOW {Manuell} other {Geplant}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Abgebrochen: Die nächste geplante Ausführung hat diese ersetzt, während sie auf eine Genehmigung wartete.} approval_timeout {Abgebrochen: Niemand hat die Genehmigung innerhalb von 24 Stunden beantwortet. Um die Genehmigung zu überspringen, setzen Sie die Aktion in Genehmigungseinstellungen auf Erlauben. Wenn Erlauben nicht verfügbar ist, beantworten Sie die nächste Genehmigung innerhalb von 24 Stunden.} user_cancelled {Von Ihnen gestoppt.} agent_permission_required {Eine Aktion benötigte eine Genehmigung. Prüfen Sie die Genehmigungseinstellungen und führen Sie die Automatisierung dann erneut aus.} agent_exception {{hasChat, select, true {Fehlgeschlagen: Bei der Ausführung ist ein Fehler aufgetreten. Öffnen Sie den Chat, um zu sehen, was passiert ist, oder verwenden Sie Einmal ausführen, um es erneut zu versuchen.} other {Fehlgeschlagen: Bei der Ausführung ist ein Fehler aufgetreten. Verwenden Sie Einmal ausführen, um es erneut zu versuchen.}}} stuck {Verworfen: Ein Worker-Problem hat diese Ausführung gestoppt. Verwenden Sie „Einmal ausführen“, um es erneut zu versuchen.} no_worker {Verworfen: Kein Worker hat diese Ausführung gestartet. Bitten Sie Ihren Admin, die Automatisierungs-Worker zu prüfen.} worker_stopped {Verworfen: Die Ausführung hat in 15 Minuten keine Antwort erhalten. Verwenden Sie „Einmal ausführen“, um es erneut zu versuchen.} timeout {Fehlgeschlagen: Die Ausführung hat das Zeitlimit eines Chat-Durchgangs erreicht. Teilen Sie den Prompt auf kleinere Automatisierungen auf.} chat_deleted {Abgebrochen: Der Chat dieser Ausführung wurde gelöscht.} owner_cannot_chat {Fehlgeschlagen: Sie können nicht mehr chatten. Bitten Sie einen Admin um Chat-Zugriff und setzen Sie die Automatisierung dann fort, wenn sie pausiert ist.} rate_limited {Fehlgeschlagen: Das Nutzungslimit wurde erreicht. Verwenden Sie Einmal ausführen, nachdem das Limit zurückgesetzt wurde.} provider_unavailable {Fehlgeschlagen: Der KI-Modellanbieter war nicht verfügbar. Verwenden Sie später Einmal ausführen, um es erneut zu versuchen.} integration_wait_timeout {Abgebrochen: Eine Integration hat 7 Tage lang nicht funktioniert, daher wurde die Automatisierung pausiert. Beheben Sie die Integration in Anpassen und setzen Sie die Automatisierung dann fort.} needs_integration {{hasChat, select, true {Fehlgeschlagen: Eine Integration erfordert eine Anmeldung. Öffnen Sie den Chat, um sie zu verbinden.} other {Fehlgeschlagen: Eine Integration erfordert eine Anmeldung. Verbinden Sie sie in Anpassen und verwenden Sie dann Einmal ausführen.}}} step_limit {Vorzeitig beendet: Die Ausführung hat alle Schritte verbraucht, bevor sie fertig war.} page_not_updated {{hasChat, select, true {Fehlgeschlagen: Die Ausführung endete, ohne die Seite zu aktualisieren. Öffnen Sie den Chat, um den Grund zu sehen.} other {Fehlgeschlagen: Die Ausführung endete, ohne die Seite zu aktualisieren. Verwenden Sie Einmal ausführen, um es erneut zu versuchen.}}} page_gone {Abgebrochen: Die Seite dieser Automatisierung ist nicht mehr vorhanden. Wählen Sie beim Bearbeiten eine andere oder keine Seite und setzen Sie die Automatisierung dann fort.} other {{hasChat, select, true {Die Ausführung wurde nicht abgeschlossen. Öffnen Sie den Chat, um zu sehen, was passiert ist.} other {Die Ausführung wurde nicht abgeschlossen. Verwenden Sie Einmal ausführen, um es erneut zu versuchen.}}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Abgebrochen: Die nächste geplante Ausführung hat diese ersetzt, während sie auf eine Genehmigung wartete.} approval_timeout {Abgebrochen: Niemand hat die Genehmigung innerhalb von 24 Stunden beantwortet. Um die Genehmigung zu überspringen, setzen Sie die Aktion in Genehmigungseinstellungen auf Erlauben. Wenn Erlauben nicht verfügbar ist, beantworten Sie die nächste Genehmigung innerhalb von 24 Stunden.} user_cancelled {Von Ihnen gestoppt.} agent_permission_required {Eine Aktion benötigte eine Genehmigung. Prüfen Sie die Genehmigungseinstellungen und führen Sie die Automatisierung dann erneut aus.} agent_exception {{hasChat, select, true {Fehlgeschlagen: Bei der Ausführung ist ein Fehler aufgetreten. Öffnen Sie den Chat, um zu sehen, was passiert ist, oder verwenden Sie Einmal ausführen, um es erneut zu versuchen.} other {Fehlgeschlagen: Bei der Ausführung ist ein Fehler aufgetreten. Verwenden Sie Einmal ausführen, um es erneut zu versuchen.}}} stuck {Verworfen: Ein Worker-Problem hat diese Ausführung gestoppt. Verwenden Sie „Einmal ausführen“, um es erneut zu versuchen.} no_worker {Verworfen: Kein Worker hat diese Ausführung gestartet. Bitten Sie Ihren Admin, die Automatisierungs-Worker zu prüfen.} worker_stopped {Verworfen: Die Ausführung hat in 15 Minuten keine Antwort erhalten. Verwenden Sie „Einmal ausführen“, um es erneut zu versuchen.} timeout {Fehlgeschlagen: Die Ausführung hat das Zeitlimit eines Chat-Durchgangs erreicht. Teilen Sie den Prompt auf kleinere Automatisierungen auf.} chat_deleted {Abgebrochen: Der Chat dieser Ausführung wurde gelöscht.} owner_cannot_chat {Fehlgeschlagen: Sie können nicht mehr chatten. Bitten Sie einen Admin um Chat-Zugriff und setzen Sie die Automatisierung dann fort, wenn sie pausiert ist.} rate_limited {Fehlgeschlagen: Das Nutzungslimit wurde erreicht. Verwenden Sie Einmal ausführen, nachdem das Limit zurückgesetzt wurde.} provider_unavailable {Fehlgeschlagen: Der KI-Modellanbieter war nicht verfügbar. Verwenden Sie später Einmal ausführen, um es erneut zu versuchen.} integration_wait_timeout {Abgebrochen: Eine Integration hat 7 Tage lang nicht funktioniert, daher wurde die Automatisierung pausiert. Beheben Sie die Integration in Anpassen und setzen Sie die Automatisierung dann fort.} needs_integration {{hasChat, select, true {Fehlgeschlagen: Eine Integration erfordert eine Anmeldung. Öffnen Sie den Chat, um sie zu verbinden.} other {Fehlgeschlagen: Eine Integration erfordert eine Anmeldung. Verbinden Sie sie in Anpassen und verwenden Sie dann Einmal ausführen.}}} step_limit {Vorzeitig beendet: Die Ausführung hat alle Schritte verbraucht, bevor sie fertig war.} page_not_updated {{hasChat, select, true {Fehlgeschlagen: Die Ausführung endete, ohne das Artefakt zu aktualisieren. Öffnen Sie den Chat, um den Grund zu sehen.} other {Fehlgeschlagen: Die Ausführung endete, ohne das Artefakt zu aktualisieren. Verwenden Sie Einmal ausführen, um es erneut zu versuchen.}}} page_gone {Abgebrochen: Das Artefakt dieser Automatisierung ist nicht mehr vorhanden. Wählen Sie beim Bearbeiten ein anderes oder kein Artefakt und setzen Sie die Automatisierung dann fort.} other {{hasChat, select, true {Die Ausführung wurde nicht abgeschlossen. Öffnen Sie den Chat, um zu sehen, was passiert ist.} other {Die Ausführung wurde nicht abgeschlossen. Verwenden Sie Einmal ausführen, um es erneut zu versuchen.}}}}",
       "skipReason": "{reason, select, needs_sign_in {Übersprungen: Eine frühere Ausführung wartete auf die Anmeldung bei einer Integration.} prior_in_flight {Übersprungen: Die vorherige Ausführung lief noch. Um diese Ausführung nachzuholen, verwenden Sie „Einmal ausführen“, nachdem die vorherige Ausführung beendet ist.} other {Übersprungen: Die Ausführung hat nicht begonnen. Verwenden Sie „Einmal ausführen“, um es erneut zu versuchen.}}",
       "retiredDetail": "Diese Ausführung stammt aus der Zeit, bevor Automatisierungen in den Chat umgezogen sind, und kann daher nicht geöffnet werden.",
       "errorDetail": "{hasChat, select, true {Fehlgeschlagen: {detail}. Öffnen Sie den Chat, um zu sehen, was passiert ist, oder verwenden Sie Einmal ausführen, um es erneut zu versuchen.} other {Fehlgeschlagen: {detail}. Verwenden Sie Einmal ausführen, um es erneut zu versuchen.}}",
@@ -18508,7 +18508,7 @@
         "notScheduled": "Nicht geplant",
         "lastRun": "Letzte Ausführung",
         "never": "Nie",
-        "page": "Seite",
+        "page": "Artefakt",
         "pageGone": "Nicht mehr verfügbar"
       },
       "menu": "Weitere Aktionen",
@@ -18558,15 +18558,15 @@
           "nextRuns": "Nächste Ausführungen in {timeZone}: {runs}"
         },
         "page": {
-          "label": "Gehostete Seite",
-          "description": "Jede Ausführung veröffentlicht eine neue Version dieser Seite. Eine Ausführung ist nur erfolgreich, wenn sie die Seite aktualisiert.",
-          "placeholder": "Seite auswählen",
-          "none": "Keine",
+          "label": "Artefakt",
+          "description": "Jede Ausführung veröffentlicht eine neue Version dieses Artefakts. Eine Ausführung ist nur erfolgreich, wenn sie das Artefakt aktualisiert.",
+          "placeholder": "Artefakt auswählen",
+          "none": "Keines",
           "sharedBy": "Geteilt von {owner}",
-          "empty": "Sie haben noch keine gehosteten Seiten. Erstellen Sie eine Seite in einem Chat und wählen Sie sie dann hier aus.",
-          "gone": "Diese Seite ist nicht mehr vorhanden. Wählen Sie eine andere Seite oder Keine und speichern Sie dann.",
-          "loadFailed": "Ihre gehosteten Seiten konnten nicht geladen werden.",
-          "off": "Gehostete Seiten sind deaktiviert, daher können Ausführungen diese Seite nicht aktualisieren."
+          "empty": "Sie haben noch keine veröffentlichten Artefakte. Erstellen Sie ein Artefakt in einem Chat, veröffentlichen Sie es und wählen Sie es dann hier aus.",
+          "gone": "Dieses Artefakt ist nicht mehr vorhanden. Wählen Sie ein anderes Artefakt oder Keines und speichern Sie dann.",
+          "loadFailed": "Ihre veröffentlichten Artefakte konnten nicht geladen werden.",
+          "off": "Veröffentlichte Artefakte sind deaktiviert, daher können Ausführungen dieses Artefakt nicht aktualisieren."
         }
       },
       "detailsTitle": "Details"

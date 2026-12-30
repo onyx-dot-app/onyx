@@ -26,7 +26,7 @@ const { WIDGET_LIBRARIES, WIDGET_ICONS, widgetLibrarySource } =
 
 const HOSTED_PAGE_SKILL = path.join(
   __dirname,
-  "../../../../backend/onyx/skills/builtin/hosted-page/SKILL.md"
+  "../../../../backend/onyx/skills/builtin/artifact/SKILL.md"
 );
 
 function guidanceFiles(): string[] {
@@ -189,7 +189,7 @@ test("the guidance names exactly the frame's window.onyx functions", () => {
     Array.from(guidanceText().matchAll(/\bonyx\.([a-zA-Z]+)/g), ([, n]) => n!)
   );
   expect(members.size).toBeGreaterThan(3);
-  // The hosted-page skill names the saved data and the data requests, which
+  // The artifact skill names the saved data and the data requests, which
   // only a page has.
   expect([...named, "data", "request"].sort()).toEqual([...members].sort());
   expect(readFileSync(HOSTED_PAGE_SKILL, "utf8")).toContain("onyx.request(");
@@ -201,7 +201,7 @@ test("the guidance names exactly the frame's window.onyx functions", () => {
   }
 });
 
-test("the hosted-page skill names exactly the functions of a page's onyx.data", () => {
+test("the artifact skill names exactly the functions of a page's onyx.data", () => {
   const declaration = WIDGET_BRIDGE_SCRIPT.slice(
     WIDGET_BRIDGE_SCRIPT.indexOf("var pageData = Object.freeze({")
   );
@@ -223,7 +223,7 @@ test("the hosted-page skill names exactly the functions of a page's onyx.data", 
   expect([...named].sort()).toEqual([...members].sort());
 });
 
-test("the hosted-page skill or the guidance names each class of the page look, and the skill's checker knows it", () => {
+test("the artifact skill or the guidance names each class of the page look, and the skill's checker knows it", () => {
   const taught = readFileSync(HOSTED_PAGE_SKILL, "utf8") + guidanceText();
   const checker = readFileSync(
     path.join(path.dirname(HOSTED_PAGE_SKILL), "scripts/check_page.js"),
@@ -252,7 +252,7 @@ test("the hosted-page skill or the guidance names each class of the page look, a
   expect([...classes].filter((name) => !known.has(name))).toEqual([]);
 });
 
-test("each variable that the hosted-page skill names is one of the frame's, or the page look defines it", () => {
+test("each variable that the artifact skill names is one of the frame's, or the page look defines it", () => {
   const named = new Set(
     readFileSync(HOSTED_PAGE_SKILL, "utf8").match(/--[a-z][a-z0-9-]*/g)
   );

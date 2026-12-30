@@ -64,7 +64,7 @@ export function usePluginEntries(panel: CustomizePanel) {
 
 const BUILT_IN_NAME_KEYS = new Map<string, "pptx" | "hostedPage">([
   ["pptx", "pptx"],
-  ["hosted-page", "hostedPage"],
+  ["artifact", "hostedPage"],
 ]);
 
 /** A skill's shown name: a built-in has a translated name in place of its

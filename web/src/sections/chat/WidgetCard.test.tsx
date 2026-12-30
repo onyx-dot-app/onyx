@@ -583,12 +583,12 @@ describe("a hosted page", () => {
     fromBridge({ type: "ready" });
     fromBridge({ type: "error" });
     expect(screen.getByRole("status")).toHaveTextContent(
-      "This page has an error"
+      "This artifact has an error"
     );
 
     rerenderWith({ theme: "dark" });
     advance(50);
-    expect(screen.queryByText("This page has an error")).toBeNull();
+    expect(screen.queryByText("This artifact has an error")).toBeNull();
     advance(WIDGET_READY_TIMEOUT_MS);
     expect(frame()).not.toBeNull();
     fromBridge({ type: "ready" });
@@ -609,12 +609,12 @@ describe("a hosted page", () => {
     fromBridge({ type: "leaving" });
     expect(frame()).toBeNull();
     expect(screen.getByRole("status")).toHaveTextContent(
-      "This page stopped working"
+      "This artifact stopped working"
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Reload page" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reload artifact" }));
     expect(secret()).not.toBe(first);
-    expect(screen.queryByText("This page stopped working")).toBeNull();
+    expect(screen.queryByText("This artifact stopped working")).toBeNull();
     fromBridge({ type: "ready" });
     expect(frame()).toHaveAttribute("data-ready");
   });
@@ -696,7 +696,7 @@ describe("a hosted page's saved data", () => {
         error: {
           code: "no_user_action",
           message:
-            "A page can change its saved data only after a click or a key press.",
+            "An artifact can change its saved data only after a click or a key press.",
         },
       },
       "*",
@@ -815,7 +815,7 @@ describe("a hosted page's saved data", () => {
           ok: false,
           error: {
             code: "too_many",
-            message: "This page asked for its data too many times at once.",
+            message: "This artifact asked for its data too many times at once.",
           },
         },
         "*",

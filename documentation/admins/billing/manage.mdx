@@ -98,7 +98,7 @@ A self-hosted deployment whose license has lapsed can drop to the free Community
 Confirming the consent dialog does the following in one step:
 
 - **Every connector becomes public.** Permissions synced from the source (Google Drive, Confluence, SharePoint and so on) stop applying, and connectors restricted to user groups open up. Search results follow once the document index has been rewritten, which can take a while on a large index.
-- **User groups are removed.** Agents, document sets, LLM providers, MCP servers and skills that were shared with a group become public. Published agents are view-only for everyone except their owner. A hosted page that was shared with a group loses that share and does not become public. Members of a group that granted admin rights keep them through the default Admin group.
+- **User groups are removed.** Agents, document sets, LLM providers, MCP servers and skills that were shared with a group become public. Published agents are view-only for everyone except their owner. A published artifact that was shared with a group loses that share and does not become public. Members of a group that granted admin rights keep them through the default Admin group.
 - **Paid features are switched off.** Service account API keys, token rate limits and hooks are deleted. Standard answers and SCIM tokens are deactivated. Custom branding and chat retention are reset.
 - **The license is removed** from the deployment.
 

@@ -73,24 +73,28 @@ describe("openUrl", () => {
   const PAGE = "5b1d2c3e-0000-4000-8000-000000000000";
 
   it("opens a hosted page's link in the in-app browser", () => {
-    openUrl(`https://onyx.example/pages/${PAGE}`);
+    openUrl(`https://onyx.example/artifacts/${PAGE}`);
     expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(
-      `https://onyx.example/pages/${PAGE}`,
+      `https://onyx.example/artifacts/${PAGE}`,
     );
   });
 
   it("opens a hosted page's path on the Onyx server", () => {
-    openUrl(`/pages/${PAGE}`);
+    openUrl(`/artifacts/${PAGE}`);
     expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(
-      `https://onyx.example/pages/${PAGE}`,
+      `https://onyx.example/artifacts/${PAGE}`,
     );
   });
 
-  it.each(["/app/settings", "/pages/", `/pages/${PAGE}/open`, "onyx://x"])(
-    "does not open %s",
-    (url) => {
-      openUrl(url);
-      expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    "/app/settings",
+    "/artifacts/",
+    `/artifacts/${PAGE}/open`,
+    `/app/artifacts/${PAGE}`,
+    `/pages/${PAGE}`,
+    "onyx://x",
+  ])("does not open %s", (url) => {
+    openUrl(url);
+    expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
+  });
 });

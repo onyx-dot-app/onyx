@@ -14,7 +14,7 @@ export type SourceTarget =
 
 const HTTP_RE = /^https?:\/\//i;
 // The path of a hosted page on the Onyx server, as an answer can link to it.
-const HOSTED_PAGE_PATH_RE = /^\/pages\/[^/?#]+$/;
+const HOSTED_PAGE_PATH_RE = /^\/artifacts\/[^/?#]+$/;
 
 export function isHttpUrl(url: string): boolean {
   return HTTP_RE.test(url);

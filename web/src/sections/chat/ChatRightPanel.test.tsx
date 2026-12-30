@@ -1449,7 +1449,7 @@ describe("an HTML file's tab", () => {
     artifact_id: "artifact-dashboard",
   };
   const openAsPage = () =>
-    screen.queryByRole("button", { name: "Open as page" });
+    screen.queryByRole("button", { name: "Open as published artifact" });
 
   afterEach(() => {
     mockHostedPages = false;

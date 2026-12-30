@@ -17,7 +17,7 @@ const PAGE: PublishedPageVersion = {
   title: "Sales dashboard",
   version_number: 4,
   // The card links to the app's own path, whatever the server names.
-  url: `https://other.example/pages/${PAGE_ID}`,
+  url: `https://other.example/artifacts/${PAGE_ID}`,
 };
 const FILE: PublishedFile = {
   file_id: "file-1",
@@ -90,8 +90,8 @@ test("an editor's publish, which has no file, shows the page's name, version and
   const { status, content } = renderCard(published({ files: [], page: PAGE }));
 
   expect(status).toBe("Published version 4 of Sales dashboard");
-  const open = content.getByRole("link", { name: "Open page" });
-  expect(open).toHaveAttribute("href", `/pages/${PAGE_ID}`);
+  const open = content.getByRole("link", { name: "Open artifact" });
+  expect(open).toHaveAttribute("href", `/artifacts/${PAGE_ID}`);
   // A new tab, so the chat stays open.
   expect(open).toHaveAttribute("target", "_blank");
 });
@@ -110,14 +110,14 @@ test("the owner's publish of a page shows the file and the page", () => {
 
   expect(status).toBe("Published version 4 of Sales dashboard");
   expect(content.getByText("Sales dashboard")).toBeVisible();
-  expect(content.getByRole("link", { name: "Open page" })).toBeVisible();
+  expect(content.getByRole("link", { name: "Open artifact" })).toBeVisible();
 });
 
 test("a publish of a chat file, with no page, reads as before", () => {
   const { status, content } = renderCard(published({ files: [FILE] }));
 
   expect(status).toBe("Published Sales dashboard");
-  expect(content.queryByRole("link", { name: "Open page" })).toBeNull();
+  expect(content.queryByRole("link", { name: "Open artifact" })).toBeNull();
 });
 
 test("a page publish that failed shows no page", () => {
@@ -131,7 +131,7 @@ test("a page publish that failed shows no page", () => {
   );
 
   expect(status).toBe("Could not publish Sales dashboard");
-  expect(content.queryByRole("link", { name: "Open page" })).toBeNull();
+  expect(content.queryByRole("link", { name: "Open artifact" })).toBeNull();
   expect(
     content.getByText(
       "The page is gone, or you can no longer edit it; nothing was published"

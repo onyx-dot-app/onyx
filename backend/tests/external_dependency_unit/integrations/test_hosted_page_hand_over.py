@@ -394,10 +394,10 @@ def test_a_hand_over_tells_the_new_owner_and_ends_the_old_owners_warning(
     assert _notifications(db_session, owner, expiring) == []
     assert db_session.get_one(HostedPage, page.id).expiry_warned_at is None
     [told] = _notifications(db_session, heir, NotificationType.HOSTED_PAGE_HANDED_OVER)
-    assert told.title == 'You now own the page "Report"'
+    assert told.title == 'You now own the artifact "Report"'
     assert told.additional_data == {
         "artifact_id": str(page.id),
-        "link": f"/pages/{page.id}",
+        "link": f"/artifacts/{page.id}",
     }
     assert (
         _notifications(db_session, owner, NotificationType.HOSTED_PAGE_HANDED_OVER)
@@ -819,7 +819,7 @@ def test_a_card_that_the_old_owner_approves_after_the_hand_over_publishes_nothin
 
     _approve(db_session, card.request_id)
     refused = page.run(new_list, card.request_id)
-    assert refused.is_error and "Page not found" in str(refused.content)
+    assert refused.is_error and "Artifact not found" in str(refused.content)
     _refused(
         db_session,
         lambda: publish_page_requests__no_commit(db_session, plan, approver=owner),

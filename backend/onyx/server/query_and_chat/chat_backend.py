@@ -1590,7 +1590,7 @@ def _page_for_reader(
     if role is None or found is None or owner_id is None:
         # The role is also None while hosted pages are off.
         require_hosted_pages()
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Page not found")
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
     return HostedPageForReader(file=found[1], owner_id=owner_id, role=role)
 
 
@@ -1602,7 +1602,7 @@ def _own_hosted_page(artifact_id: UUID, user: User, db_session: Session) -> None
     if role is not HostedPageRole.OWNER:
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-            "Only the owner of a page manages its shares and its data requests.",
+            "Only the owner of an artifact manages its shares and its data requests.",
         )
 
 
@@ -1617,7 +1617,7 @@ def _require_page_owner_for_versions(
     if page.role is not HostedPageRole.OWNER:
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-            "Only the owner of a page has its version history.",
+            "Only the owner of an artifact has its version history.",
         )
     return page
 
@@ -1630,7 +1630,7 @@ def _require_page_commenter(artifact_id: UUID, user: User, db_session: Session) 
     if role < HostedPageRole.COMMENTER:
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-            "A viewer of a page cannot write or resolve its comments.",
+            "A viewer of an artifact cannot write or resolve its comments.",
         )
 
 
@@ -1718,7 +1718,7 @@ def delete_hosted_page_as_admin(
             lock_hosted_page_for_delete__no_commit, artifact_id=artifact_id
         ),
     ):
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Page not found")
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
     delete_chat_artifacts_from_index([artifact_id])
     # The page is gone, so the event names it and its owner.
     emit_audit_event(
@@ -1743,7 +1743,7 @@ def hand_over_hosted_page_as_admin(
     while hosted pages are off, as the delete does."""
     page = get_listed_hosted_page(db_session, artifact_id)
     if page is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Page not found")
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
     new_owner = fetch_user_by_id(db_session, hand_over.user_id)
     if new_owner is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "User not found")
@@ -1752,7 +1752,7 @@ def hand_over_hosted_page_as_admin(
     ):
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
-            "Only an active user who can use Onyx can own a page.",
+            "Only an active user who can use Onyx can own an artifact.",
         )
     old_owner_id = hand_over_hosted_page__no_commit(
         db_session, artifact_id, new_owner, page.title or page.name
@@ -1929,12 +1929,12 @@ def edit_hosted_page_details(
     if role is not HostedPageRole.OWNER:
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-            "Only the owner of a page changes its details.",
+            "Only the owner of an artifact changes its details.",
         )
     try:
         set_chat_artifact_title(db_session, artifact_id, details.title)
     except ArtifactNotFound as e:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Page not found") from e
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found") from e
     db_session.commit()
     send_chat_artifact_index_tasks([artifact_id])
 
@@ -1964,7 +1964,7 @@ def share_hosted_page_with_user(
     _own_hosted_page(artifact_id, user, db_session)
     if user_id == user.id:
         raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT, "The owner of a page needs no share."
+            OnyxErrorCode.INVALID_INPUT, "The owner of an artifact needs no share."
         )
     set_page_user_share__no_commit(db_session, artifact_id, user_id, share.role)
     db_session.commit()
@@ -2114,7 +2114,7 @@ def record_hosted_page_open(
     # comes after it.
     record_page_open__no_commit(db_session, artifact_id)
     if not is_hosted_page(db_session, artifact_id):
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Page not found")
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
     db_session.commit()
 
 
@@ -2243,7 +2243,7 @@ def _page_for_writer(artifact_id: UUID, user: User, db_session: Session) -> None
     if not user_can_edit_hosted_page(db_session, artifact_id, user):
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-            "You can open this page, but you cannot change its saved data.",
+            "You can open this artifact, but you cannot change its saved data.",
         )
 
 

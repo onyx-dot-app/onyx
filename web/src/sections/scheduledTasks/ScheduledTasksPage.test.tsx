@@ -406,7 +406,7 @@ it("shows the last refresh of an automation's page: updated, waiting or failed",
     refresh("Earlier", {}),
   ]);
 
-  expect(mine).toHaveTextContent("Page updated · 2h ago");
+  expect(mine).toHaveTextContent("Artifact updated · 2h ago");
   expect(mine).toHaveTextContent("Awaiting approval · 2h ago");
   expect(mine).toHaveTextContent("Failed · 2h ago");
   expect(mine).toHaveTextContent("Succeeded · 2h ago");
@@ -431,16 +431,16 @@ it("shows that an automation is paused because its page is gone, with no next ru
     { ...task("Done", "COMPLETED"), page: GONE_PAGE },
   ]);
 
-  expect(within(mine).getAllByText("Paused: page is gone")).toHaveLength(2);
+  expect(within(mine).getAllByText("Paused: artifact is gone")).toHaveLength(2);
   expect(within(mine).getAllByText("Paused")).toHaveLength(1);
   expect(within(mine).getAllByText("Completed")).toHaveLength(1);
   // Only the automation whose page is there shows its next run.
   expect(within(mine).getAllByText(/Next run/)).toHaveLength(1);
-  await user.hover(within(mine).getAllByText("Paused: page is gone")[0]!);
+  await user.hover(within(mine).getAllByText("Paused: artifact is gone")[0]!);
   expect(
     (
       await screen.findAllByText(
-        "This automation cannot run while its page is gone. Edit it to choose another page or no page, then resume it."
+        "This automation cannot run while its artifact is gone. Edit it to choose another artifact or no artifact, then resume it."
       )
     ).length
   ).toBeGreaterThan(0);

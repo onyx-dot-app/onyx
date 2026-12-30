@@ -614,7 +614,7 @@ def test_a_new_list_waits_for_the_users_approval_and_the_card_is_what_is_stored(
     assert (refused.is_error, refused.content) == (
         True,
         "The user did not approve these data requests for this version of "
-        "the page. A new call asks the user.",
+        "the artifact. A new call asks the user.",
     )
     assert page.requests(db_session) == []
     refused = page.run(requests, card.request_id)
@@ -812,10 +812,10 @@ def test_a_request_that_cannot_be_listed_fails_the_call_with_the_reason(
     assert f"no single action 'nope'. Its read actions: {READ}." in refusal(
         [_request(app, action="nope")]
     )
-    assert "is not an app that the page's owner can use" in refusal(
+    assert "is not an app that the artifact's owner can use" in refusal(
         [_request(not_given)]
     )
-    assert "is not an app that the page's owner can use" in refusal(
+    assert "is not an app that the artifact's owner can use" in refusal(
         [{**_request(app), "integration": "linear"}]
     )
     assert "Each data request needs a name of its own." in refusal(
@@ -944,7 +944,7 @@ def test_a_card_of_an_older_version_stores_nothing(
     _approve(db_session, card.request_id)
 
     stale = page.run([_request(app)], card.request_id)
-    assert stale.is_error and "for this version of the page" in str(stale.content)
+    assert stale.is_error and "for this version of the artifact" in str(stale.content)
     with pytest.raises(OnyxError) as refused:
         publish_page_requests__no_commit(db_session, plan, approver=owner)
     assert refused.value.error_code is OnyxErrorCode.CONFLICT
@@ -1062,7 +1062,7 @@ def test_only_the_publish_card_of_this_list_counts_as_its_approval(
             tool_call_id="call",
             tool_name=tool.name,
             details=ToolApprovalDetails(
-                display_name="Host page", payload=plan.model_dump(mode="json")
+                display_name="Publish artifact", payload=plan.model_dump(mode="json")
             ),
             arguments={},
             scope=scope,

@@ -110,7 +110,7 @@ describe("HostedPagesPage", () => {
     expect(fetchMock).toHaveBeenCalledWith(`${LIST}?page_num=1&page_size=100`);
     expect(screen.queryByText("notes.html")).toBeNull();
     await user.type(
-      screen.getByPlaceholderText("Search pages or owners..."),
+      screen.getByPlaceholderText("Search artifacts or owners..."),
       "ben@"
     );
     expect(await screen.findByText("notes.html")).toBeVisible();
@@ -122,7 +122,7 @@ describe("HostedPagesPage", () => {
     const user = setupUser();
     render(<HostedPagesPage />);
     await screen.findByText("Sales dashboard");
-    const search = screen.getByPlaceholderText("Search pages or owners...");
+    const search = screen.getByPlaceholderText("Search artifacts or owners...");
 
     await user.type(search, "DASHBOARD.HTML");
     expect(screen.getByText("Sales dashboard")).toBeVisible();
@@ -131,7 +131,7 @@ describe("HostedPagesPage", () => {
     // Every row has a date of 2026.
     await user.clear(search);
     await user.type(search, "2026");
-    expect(await screen.findByText("No pages found")).toBeVisible();
+    expect(await screen.findByText("No artifacts found")).toBeVisible();
     expect(screen.queryByText("Sales dashboard")).toBeNull();
   });
 
@@ -175,7 +175,7 @@ describe("HostedPagesPage", () => {
       await screen.findByRole("button", { name: "Delete Sales dashboard" })
     );
     fetchMock.mockResolvedValueOnce(
-      new Response(JSON.stringify({ detail: "Page not found" }), {
+      new Response(JSON.stringify({ detail: "Artifact not found" }), {
         status: 404,
       })
     );
@@ -186,8 +186,10 @@ describe("HostedPagesPage", () => {
       })
     );
 
-    await waitFor(() => expect(error).toHaveBeenCalledWith("Page not found"));
-    expect(await screen.findByText(/^No hosted pages yet/)).toBeVisible();
+    await waitFor(() =>
+      expect(error).toHaveBeenCalledWith("Artifact not found")
+    );
+    expect(await screen.findByText(/^No artifacts yet/)).toBeVisible();
   });
 
   test("shows the integrations that each page reads and its last publish", async () => {
@@ -227,7 +229,7 @@ describe("HostedPagesPage", () => {
     const dialog = await pickNewOwner(user);
 
     expect(screen.getByRole("dialog")).toHaveTextContent(
-      "Hand Sales dashboard of ana@example.com to a new owner. The current owner loses the page. The page moves to the new owner with its link, versions, shares and saved data. Its data requests turn off until the new owner turns them on. The automations of the current owner for this page pause."
+      "Hand Sales dashboard of ana@example.com to a new owner. The current owner loses the artifact. The artifact moves to the new owner with its link, versions, shares and saved data. Its data requests turn off until the new owner turns them on. The automations of the current owner for this artifact pause."
     );
     expect(dialog.getByRole("button", { name: "Hand Over" })).toBeDisabled();
     // The owner is no choice.
@@ -294,7 +296,7 @@ describe("HostedPagesPage", () => {
     fetchMock.mockResolvedValueOnce(
       new Response(
         JSON.stringify({
-          detail: "Only an active user who can use Onyx can own a page.",
+          detail: "Only an active user who can use Onyx can own an artifact.",
         }),
         { status: 400 }
       )
@@ -304,7 +306,7 @@ describe("HostedPagesPage", () => {
 
     await waitFor(() =>
       expect(error).toHaveBeenCalledWith(
-        "Only an active user who can use Onyx can own a page."
+        "Only an active user who can use Onyx can own an artifact."
       )
     );
     expect(
@@ -316,7 +318,7 @@ describe("HostedPagesPage", () => {
     fetchMock.mockResolvedValueOnce(list([]));
     render(<HostedPagesPage />);
 
-    expect(await screen.findByText(/^No hosted pages yet/)).toBeVisible();
+    expect(await screen.findByText(/^No artifacts yet/)).toBeVisible();
     expect(screen.queryByRole("table")).toBeNull();
   });
 

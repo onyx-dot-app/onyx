@@ -1803,7 +1803,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   function requestData(write, build) {
     return new NativePromise(function (resolve, reject) {
       if (write && (!action || now() - actedAt > DATA_ACTION_MS)) {
-        reject(dataError("no_user_action", "A page can change its saved data only within five seconds after a click or a key press, one change for each."));
+        reject(dataError("no_user_action", "An artifact can change its saved data only within five seconds after a click or a key press, one change for each."));
         return;
       }
       var id = ++lastDataRequest;
@@ -1877,7 +1877,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   // request does what its publish fixed.
   function runRequest(name) {
     if (typeof name !== "string" || !REQUEST_NAME.test(name))
-      return refuseData("invalid", String(init.invalidRequest || "This page asked for a data request with a name that is not valid."));
+      return refuseData("invalid", String(init.invalidRequest || "This artifact asked for a data request with a name that is not valid."));
     return requestData(false, function (id) {
       return { secret: secret, type: "runRequest", id: id, name: name };
     });

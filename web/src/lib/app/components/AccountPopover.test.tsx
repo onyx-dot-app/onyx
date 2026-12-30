@@ -114,8 +114,8 @@ describe("the Shared Pages row", () => {
     await openMenu();
 
     expect(
-      screen.getByRole("menuitem", { name: "Shared Pages" })
-    ).toHaveAttribute("href", "/pages");
+      screen.getByRole("menuitem", { name: "Shared Artifacts" })
+    ).toHaveAttribute("href", "/artifacts");
   });
 
   it("is not there while hosted pages are off", async () => {
@@ -123,7 +123,9 @@ describe("the Shared Pages row", () => {
     setUser(JOHN, "resolved");
     await openMenu();
 
-    expect(screen.queryByRole("menuitem", { name: "Shared Pages" })).toBeNull();
+    expect(
+      screen.queryByRole("menuitem", { name: "Shared Artifacts" })
+    ).toBeNull();
   });
 
   it("is not there for an anonymous user, who has no shares", async () => {
@@ -131,7 +133,9 @@ describe("the Shared Pages row", () => {
     setUser({ ...JOHN, is_anonymous_user: true } as User, "resolved");
     await openMenu();
 
-    expect(screen.queryByRole("menuitem", { name: "Shared Pages" })).toBeNull();
+    expect(
+      screen.queryByRole("menuitem", { name: "Shared Artifacts" })
+    ).toBeNull();
   });
 
   it("is not there with no user", async () => {
@@ -139,6 +143,8 @@ describe("the Shared Pages row", () => {
     setUser(null, "resolved");
     await openMenu("Anonymous");
 
-    expect(screen.queryByRole("menuitem", { name: "Shared Pages" })).toBeNull();
+    expect(
+      screen.queryByRole("menuitem", { name: "Shared Artifacts" })
+    ).toBeNull();
   });
 });
