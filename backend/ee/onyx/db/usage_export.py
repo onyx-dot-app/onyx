@@ -18,7 +18,7 @@ from ee.onyx.server.reporting.usage_export_models import (
 )
 from onyx.configs.constants import FileOrigin, MessageType, OnyxCeleryTask
 from onyx.db.models import ChatMessage, UsageReport, User
-from onyx.db.tasks import get_task_with_id, register_task
+from onyx.db.tasks import delete_open_task, get_task_with_id, register_task
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
@@ -261,6 +261,15 @@ def delete_usage_report(db_session: Session, report_name: str) -> None:
     )
     # The file store commits only when it finds the file record.
     db_session.commit()
+
+
+def cancel_usage_report_job(db_session: Session, report_id: uuid.UUID) -> bool:
+    """Cancels a report that waits or builds. The worker starts and publishes
+    a requested report only while its job row exists, so the delete of the
+    row is the cancel. False when no such job is open."""
+    return delete_open_task(
+        db_session, f"{OnyxCeleryTask.GENERATE_USAGE_REPORT_TASK}_{report_id}"
+    )
 
 
 def register_usage_report_job(db_session: Session, report_id: uuid.UUID) -> None:

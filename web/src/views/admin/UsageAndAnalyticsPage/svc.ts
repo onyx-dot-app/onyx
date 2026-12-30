@@ -49,6 +49,15 @@ export async function deleteUsageReport(reportName: string): Promise<void> {
   await throwOnError(res, "Failed to delete the report");
 }
 
+/** Cancels a report that waits or builds. */
+export async function cancelUsageReport(reportId: string): Promise<void> {
+  const res = await fetch(`/api/admin/usage-report-jobs/${reportId}`, {
+    method: "DELETE",
+    credentials: "include",
+  });
+  await throwOnError(res, "Failed to cancel the report");
+}
+
 /** Starts a report build and returns the id used to recognise it in the list. */
 export async function generateUsageReport(
   period: ReportPeriod,

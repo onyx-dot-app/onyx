@@ -835,7 +835,8 @@
           "startFailed": "Die Berichterstellung konnte nicht gestartet werden: {message}",
           "unknownError": "unbekannter Fehler",
           "renameFailed": "Der Bericht konnte nicht umbenannt werden.",
-          "deleteFailed": "Der Bericht konnte nicht gelöscht werden."
+          "deleteFailed": "Der Bericht konnte nicht gelöscht werden.",
+          "cancelFailed": "Der Bericht konnte nicht abgebrochen werden."
         },
         "failedRow": {
           "title": "Berichterstellung fehlgeschlagen",
@@ -858,6 +859,11 @@
           },
           "pickStart": {
             "label": "Wählen Sie den Beginn des Zeitraums"
+          }
+        },
+        "pendingRow": {
+          "cancelButton": {
+            "tooltip": "Berichtserstellung abbrechen"
           }
         }
       },

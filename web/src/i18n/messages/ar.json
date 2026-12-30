@@ -835,7 +835,8 @@
           "startFailed": "فشل بدء إنشاء التقرير: {message}",
           "unknownError": "خطأ غير معروف",
           "renameFailed": "تعذرت إعادة تسمية التقرير.",
-          "deleteFailed": "تعذر حذف التقرير."
+          "deleteFailed": "تعذر حذف التقرير.",
+          "cancelFailed": "تعذّر إلغاء التقرير."
         },
         "failedRow": {
           "title": "فشل إنشاء التقرير",
@@ -858,6 +859,11 @@
           },
           "pickStart": {
             "label": "اختر بداية الفترة"
+          }
+        },
+        "pendingRow": {
+          "cancelButton": {
+            "tooltip": "إلغاء إنشاء التقرير"
           }
         }
       },
