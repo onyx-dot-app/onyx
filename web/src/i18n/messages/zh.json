@@ -785,9 +785,6 @@
         },
         "title": "反馈"
       },
-      "page": {
-        "description": "了解您的工作区在查询、反馈和智能体方面如何使用 {appName}。"
-      },
       "reports": {
         "calendar": {
           "pickEnd": {
@@ -8798,7 +8795,7 @@
         }
       },
       "page": {
-        "description": "监控工作区支出并按用户查看使用情况。"
+        "description": "监控工作区的支出、活动和使用报告。"
       },
       "spendByUser": {
         "columns": {
@@ -8843,6 +8840,17 @@
       "playgroundNote": {
         "title": "playground 的模型费用由 Onyx 承担",
         "description": "支出显示你团队的使用量在这些模型上的成本。在你自己的 Onyx 中，你可以按成员和组设定预算。"
+      },
+      "tabs": {
+        "usage": {
+          "title": "用量"
+        },
+        "analytics": {
+          "title": "分析"
+        },
+        "reports": {
+          "title": "报告"
+        }
       }
     },
     "users": {
@@ -16233,9 +16241,6 @@
         "agents": {
           "label": "智能体"
         },
-        "analytics": {
-          "label": "分析"
-        },
         "appearanceAndTheming": {
           "label": "外观与主题"
         },
@@ -16294,7 +16299,7 @@
           "label": "升级套餐"
         },
         "usage": {
-          "label": "用量"
+          "label": "用量与分析"
         },
         "users": {
           "label": "用户"
@@ -16338,7 +16343,7 @@
           "label": "权限"
         },
         "usage": {
-          "label": "用量"
+          "label": "监控"
         },
         "agentsAndPlugins": {
           "label": "智能体与插件"

@@ -4,7 +4,7 @@ export class UsageReportsPage {
   constructor(readonly page: Page) {}
 
   async goto(): Promise<void> {
-    await this.page.goto("/admin/performance/analytics");
+    await this.page.goto("/admin/usage-and-analytics?tab=reports");
   }
 
   async reload(): Promise<void> {

@@ -6,7 +6,10 @@ import { Divider, Text } from "@opal/components";
 import { SettingsLayouts } from "@opal/layouts";
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
-import { ChatSessionSnapshot, MessageSnapshot } from "../../usage/types";
+import {
+  ChatSessionSnapshot,
+  MessageSnapshot,
+} from "@/app/ee/admin/usage-and-analytics/types";
 import { SvgBook } from "@opal/icons";
 import { timestampToReadableDate } from "@/lib/dateUtils";
 import { FeedbackBadge } from "../FeedbackBadge";

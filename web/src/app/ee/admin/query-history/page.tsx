@@ -5,7 +5,7 @@ import { SettingsLayouts } from "@opal/layouts";
 import {
   QueryHistoryFilters,
   QueryHistoryTable,
-} from "@/app/ee/admin/performance/query-history/QueryHistoryTable";
+} from "@/app/ee/admin/query-history/QueryHistoryTable";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import {
   DateRange,

@@ -13,28 +13,28 @@ import {
   TableHeader,
 } from "@/components/ui/table";
 import { InputSingleSelect } from "@opal/components";
-import { ChatSessionMinimal } from "@/app/ee/admin/performance/usage/types";
+import { ChatSessionMinimal } from "@/app/ee/admin/usage-and-analytics/types";
 import { timestampToReadableDate } from "@/lib/dateUtils";
 import { Dispatch, SetStateAction, useState } from "react";
 import { Feedback, TaskStatus } from "@/lib/types";
 import { DateRange } from "@opal/components";
 import { PageSelector } from "@/components/PageSelector";
-import { FeedbackBadge } from "@/app/ee/admin/performance/query-history/FeedbackBadge";
-import KickoffCSVExport from "@/app/ee/admin/performance/query-history/KickoffCSVExport";
+import { FeedbackBadge } from "@/app/ee/admin/query-history/FeedbackBadge";
+import KickoffCSVExport from "@/app/ee/admin/query-history/KickoffCSVExport";
 import CardSection from "@/components/admin/CardSection";
 import usePaginatedFetch from "@/hooks/usePaginatedFetch";
 import { ErrorCallout } from "@/components/ErrorCallout";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import useSWR from "swr";
-import { TaskQueueState } from "@/app/ee/admin/performance/query-history/types";
-import { withRequestId } from "@/app/ee/admin/performance/query-history/utils";
+import { TaskQueueState } from "@/app/ee/admin/query-history/types";
+import { withRequestId } from "@/app/ee/admin/query-history/utils";
 import {
   DOWNLOAD_QUERY_HISTORY_URL,
   LIST_QUERY_HISTORY_URL,
   NUM_IN_PAGE,
   ITEMS_PER_PAGE,
   PAGES_PER_BATCH,
-} from "@/app/ee/admin/performance/query-history/constants";
+} from "@/app/ee/admin/query-history/constants";
 import {
   humanReadableFormatShort,
   humanReadableFormatWithTime,
@@ -87,7 +87,7 @@ function QueryHistoryTableRow({
       {/* Wrapping in <td> to avoid console warnings */}
       <td className="w-0 p-0">
         <NavLink
-          href={`/ee/admin/performance/query-history/${chatSessionMinimal.id}`}
+          href={`/ee/admin/query-history/${chatSessionMinimal.id}`}
           className="absolute w-full h-full start-0 top-0"
         ></NavLink>
       </td>

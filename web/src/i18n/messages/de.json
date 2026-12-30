@@ -785,9 +785,6 @@
         },
         "title": "Feedback"
       },
-      "page": {
-        "description": "Verstehen Sie, wie Ihr Arbeitsbereich {appName} bei Abfragen, Feedback und Agenten nutzt."
-      },
       "reports": {
         "calendar": {
           "pickEnd": {
@@ -8798,7 +8795,7 @@
         }
       },
       "page": {
-        "description": "Überwachen Sie die Ausgaben des Arbeitsbereichs und prüfen Sie die Nutzung pro Benutzer."
+        "description": "Überwachen Sie Ausgaben, Aktivität und Nutzungsberichte des Arbeitsbereichs."
       },
       "spendByUser": {
         "columns": {
@@ -8843,6 +8840,17 @@
       "playgroundNote": {
         "title": "Onyx bezahlt die Modelle des Playgrounds",
         "description": "Die Ausgaben zeigen, was die Nutzung Ihres Teams mit diesen Modellen kosten würde. In Ihrem eigenen Onyx legen Sie Budgets pro Person und Gruppe fest."
+      },
+      "tabs": {
+        "usage": {
+          "title": "Nutzung"
+        },
+        "analytics": {
+          "title": "Analysen"
+        },
+        "reports": {
+          "title": "Berichte"
+        }
       }
     },
     "users": {
@@ -16233,9 +16241,6 @@
         "agents": {
           "label": "Agenten"
         },
-        "analytics": {
-          "label": "Analysen"
-        },
         "appearanceAndTheming": {
           "label": "Erscheinungsbild & Design"
         },
@@ -16294,7 +16299,7 @@
           "label": "Tarif upgraden"
         },
         "usage": {
-          "label": "Nutzung"
+          "label": "Nutzung & Analysen"
         },
         "users": {
           "label": "Benutzer"
@@ -16338,7 +16343,7 @@
           "label": "Berechtigungen"
         },
         "usage": {
-          "label": "Nutzung"
+          "label": "Überwachung"
         },
         "agentsAndPlugins": {
           "label": "Agenten & Plugins"

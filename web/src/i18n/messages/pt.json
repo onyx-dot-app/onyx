@@ -785,9 +785,6 @@
         },
         "title": "Feedback"
       },
-      "page": {
-        "description": "Entenda como seu espaço de trabalho usa o {appName} em consultas, feedback e agentes."
-      },
       "reports": {
         "calendar": {
           "pickEnd": {
@@ -8798,7 +8795,7 @@
         }
       },
       "page": {
-        "description": "Monitore os gastos do workspace e revise o uso por usuário."
+        "description": "Monitore os gastos, a atividade e os relatórios de uso do workspace."
       },
       "spendByUser": {
         "columns": {
@@ -8843,6 +8840,17 @@
       "playgroundNote": {
         "title": "A Onyx paga os modelos do playground",
         "description": "Os gastos mostram quanto custaria a utilização da sua equipa com estes modelos. No seu próprio Onyx, define orçamentos por pessoa e grupo."
+      },
+      "tabs": {
+        "usage": {
+          "title": "Uso"
+        },
+        "analytics": {
+          "title": "Análises"
+        },
+        "reports": {
+          "title": "Relatórios"
+        }
       }
     },
     "users": {
@@ -16233,9 +16241,6 @@
         "agents": {
           "label": "Agentes"
         },
-        "analytics": {
-          "label": "Análises"
-        },
         "appearanceAndTheming": {
           "label": "Aparência e temas"
         },
@@ -16294,7 +16299,7 @@
           "label": "Fazer upgrade do plano"
         },
         "usage": {
-          "label": "Uso"
+          "label": "Uso e análises"
         },
         "users": {
           "label": "Usuários"
@@ -16338,7 +16343,7 @@
           "label": "Permissões"
         },
         "usage": {
-          "label": "Uso"
+          "label": "Monitoramento"
         },
         "agentsAndPlugins": {
           "label": "Agentes e plugins"

@@ -785,9 +785,6 @@
         },
         "title": "Feedback"
       },
-      "page": {
-        "description": "Understand how your workspace uses {appName} across queries, feedback, and agents."
-      },
       "reports": {
         "calendar": {
           "pickEnd": {
@@ -8798,7 +8795,7 @@
         }
       },
       "page": {
-        "description": "Monitor workspace spend and review usage by user."
+        "description": "Monitor workspace spend, activity, and usage reports."
       },
       "spendByUser": {
         "columns": {
@@ -8843,6 +8840,17 @@
       "playgroundNote": {
         "title": "Onyx pays for the playground's models",
         "description": "Spend shows what your team's usage would cost on these models. On your own Onyx you set budgets per person and group."
+      },
+      "tabs": {
+        "usage": {
+          "title": "Usage"
+        },
+        "analytics": {
+          "title": "Analytics"
+        },
+        "reports": {
+          "title": "Reports"
+        }
       }
     },
     "users": {
@@ -16233,9 +16241,6 @@
         "agents": {
           "label": "Agents"
         },
-        "analytics": {
-          "label": "Analytics"
-        },
         "appearanceAndTheming": {
           "label": "Appearance & Theming"
         },
@@ -16294,7 +16299,7 @@
           "label": "Upgrade Plan"
         },
         "usage": {
-          "label": "Usage"
+          "label": "Usage & Analytics"
         },
         "users": {
           "label": "Users"
@@ -16338,7 +16343,7 @@
           "label": "Permissions"
         },
         "usage": {
-          "label": "Usage"
+          "label": "Monitoring"
         },
         "agentsAndPlugins": {
           "label": "Agents & Plugins"
