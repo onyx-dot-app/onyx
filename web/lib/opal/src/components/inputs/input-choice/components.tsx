@@ -109,6 +109,9 @@ export function InputChoice<T extends string>(props: InputChoiceProps<T>) {
 
   function onKeyDown(event: React.KeyboardEvent<HTMLElement>, from: T) {
     if (props.readOnly) return;
+    // A key with a modifier is the browser's, such as Alt+ArrowLeft for Back.
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+      return;
     const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
     const step = keyStep(event.key, rtl);
     const index = usable.findIndex((option) => option.value === from);

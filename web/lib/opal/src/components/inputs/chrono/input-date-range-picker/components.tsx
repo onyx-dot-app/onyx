@@ -192,8 +192,8 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
   }
 
   return (
-    <InputTooltip tooltip={tooltip}>
-      <Popover open={isOpen} onOpenChange={setOpen}>
+    <Popover open={isOpen} onOpenChange={setOpen}>
+      <InputTooltip tooltip={tooltip}>
         <Popover.Anchor asChild>
           <span ref={anchorRef} className="inline-flex max-w-full">
             <InputChoice
@@ -216,81 +216,86 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
             />
           </span>
         </Popover.Anchor>
+      </InputTooltip>
 
-        <Popover.Content
-          align="end"
-          // With no popover trigger, focus goes back to the custom option
-          // by hand. A click outside keeps the focus that it gave.
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            if (interactedOutside.current) return;
-            anchorRef.current
-              ?.querySelector<HTMLElement>(
-                `[data-choice-value="${CUSTOM}"] .interactive`
-              )
-              ?.focus();
-          }}
-          // A click on the strip is the strip's to handle: the custom option
-          // closes the calendar, and a preset selects its range.
-          onInteractOutside={(event) => {
-            interactedOutside.current = true;
-            if (
-              event.target instanceof Node &&
-              anchorRef.current?.contains(event.target)
+      <Popover.Content
+        align="end"
+        // With no popover trigger, focus goes back to the custom option
+        // by hand. A click outside keeps the focus that it gave.
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          // A click on the strip also keeps its focus.
+          if (
+            interactedOutside.current ||
+            anchorRef.current?.contains(document.activeElement)
+          )
+            return;
+          anchorRef.current
+            ?.querySelector<HTMLElement>(
+              `[data-choice-value="${CUSTOM}"] .interactive`
             )
-              event.preventDefault();
-          }}
-        >
-          <div className="flex w-full justify-center">
-            <Calendar
-              mode="range"
-              defaultMonth={customActive ? value?.from : undefined}
-              selected={draftRange}
-              modifiers={
-                pendingStart && hoveredEnd
-                  ? {
-                      range_preview_start:
+            ?.focus();
+        }}
+        // A click on the strip is the strip's to handle: the custom option
+        // closes the calendar, and a preset selects its range.
+        onInteractOutside={(event) => {
+          if (
+            event.target instanceof Node &&
+            anchorRef.current?.contains(event.target)
+          ) {
+            event.preventDefault();
+            return;
+          }
+          interactedOutside.current = true;
+        }}
+      >
+        <div className="flex w-full justify-center">
+          <Calendar
+            mode="range"
+            defaultMonth={customActive ? value?.from : undefined}
+            selected={draftRange}
+            modifiers={
+              pendingStart && hoveredEnd
+                ? {
+                    range_preview_start:
+                      pendingStart < hoveredEnd ? pendingStart : hoveredEnd,
+                    range_preview_middle: {
+                      after:
                         pendingStart < hoveredEnd ? pendingStart : hoveredEnd,
-                      range_preview_middle: {
-                        after:
-                          pendingStart < hoveredEnd ? pendingStart : hoveredEnd,
-                        before:
-                          pendingStart < hoveredEnd ? hoveredEnd : pendingStart,
-                      },
-                      range_preview_end:
+                      before:
                         pendingStart < hoveredEnd ? hoveredEnd : pendingStart,
-                    }
-                  : undefined
-              }
-              onDayMouseEnter={(day) => {
-                if (pendingStart) setHoveredEnd(day);
-              }}
-              onDayClick={(day) => {
-                if (disabled) return;
-                if (!pendingStart) {
-                  setDraftRange({ from: day });
-                  setPendingStart(day);
-                  setHoveredEnd(undefined);
-                  return;
-                }
-
-                const from = startOfDay(
-                  day < pendingStart ? day : pendingStart
-                );
-                const to = endOfDay(day < pendingStart ? pendingStart : day);
-
-                setPendingStart(undefined);
+                    },
+                    range_preview_end:
+                      pendingStart < hoveredEnd ? hoveredEnd : pendingStart,
+                  }
+                : undefined
+            }
+            onDayMouseEnter={(day) => {
+              if (pendingStart) setHoveredEnd(day);
+            }}
+            onDayClick={(day) => {
+              if (disabled) return;
+              if (!pendingStart) {
+                setDraftRange({ from: day });
+                setPendingStart(day);
                 setHoveredEnd(undefined);
-                setDraftRange({ from, to });
-                onValueChange({ from, to });
-                setIsOpen(false);
-              }}
-              numberOfMonths={1}
-              disabled={(date) => disabled || date > new Date()}
-            />
-          </div>
-        </Popover.Content>
-      </Popover>
-    </InputTooltip>
+                return;
+              }
+
+              const from = startOfDay(day < pendingStart ? day : pendingStart);
+              const to = endOfDay(day < pendingStart ? pendingStart : day);
+
+              setPendingStart(undefined);
+              setHoveredEnd(undefined);
+              setDraftRange({ from, to });
+              onValueChange({ from, to });
+              setIsOpen(false);
+            }}
+            numberOfMonths={1}
+            disabled={(date) => disabled || date > new Date()}
+          />
+        </div>
+      </Popover.Content>
+    </Popover>
   );
 });
