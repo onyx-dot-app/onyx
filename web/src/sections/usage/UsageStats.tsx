@@ -32,7 +32,7 @@ export default function UsageStats({ stats }: UsageStatsProps) {
             width="fit"
             height="fit"
           >
-            <Text font="main-ui-body" color="text-03">
+            <Text font="secondary-body" color="text-03">
               {stat.label}
             </Text>
             <Section alignItems="start" gap={0.5} width="fit" height="fit">
