@@ -10119,7 +10119,8 @@
       "shape": {
         "mcp_server": "MCP 服务器",
         "openapi": "自定义 API (REST)",
-        "graphql": "自定义 API (GraphQL)"
+        "graphql": "自定义 API (GraphQL)",
+        "index_only": "仅索引 (OAuth)"
       },
       "signInSummary": "{mode, select, none {无需登录} shared {{method, select, oauth2 {OAuth · 组织共用一个帐户} client_credentials {OAuth · 机器对机器} api_key {API 密钥 · 所有人共用一个密钥} onyx_login {透传（Onyx 登录）} managed {由 Onyx 管理} other {组织共用一个帐户}}} individual {{method, select, oauth2 {OAuth · 每位用户登录} api_key {API 密钥 · 每位用户添加自己的密钥} onyx_login {透传（Onyx 登录）} managed {由 Onyx 管理} other {每位用户}}} other {未知}}",
       "signIn": {
@@ -17760,7 +17761,8 @@
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
-        "graphql": "GraphQL"
+        "graphql": "GraphQL",
+        "index_only": "索引"
       },
       "description": "连接到 MCP 服务器和 API，让助手能使用你的其他工具。",
       "search": "搜索集成",

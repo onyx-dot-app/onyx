@@ -6875,13 +6875,13 @@ class Integration(Base):
         # REST app has both tool_id and api_app_id; a GraphQL app has only
         # api_app_id.
         CheckConstraint(
-            "CASE WHEN kind = 'mcp' "
+            "CASE WHEN kind IN ('mcp', 'index') "
             "THEN num_nonnulls(tool_id, api_app_id) = 0 "
             "ELSE coalesce(tool_id, api_app_id) IS NOT NULL "
             "END",
             name="ck_integration_kind_row",
         ),
-        CheckConstraint("kind IN ('mcp', 'api')", name="ck_integration_kind"),
+        CheckConstraint("kind IN ('mcp', 'api', 'index')", name="ck_integration_kind"),
         CheckConstraint(
             "auth_mode IN ('none', 'shared', 'individual')",
             name="ck_integration_auth_mode",

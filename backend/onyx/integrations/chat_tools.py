@@ -274,7 +274,9 @@ def build_integration_chat_tools(
     tools: list[Tool] = []
     for integration_id, agent_integration in selected.items():
         integration = agent_integration.integration
-        if integration.kind is IntegrationKind.API and integration_id not in api_apps:
+        if integration.kind is IntegrationKind.INDEX or (
+            integration.kind is IntegrationKind.API and integration_id not in api_apps
+        ):
             continue
         try:
             config: IntegrationConfig | None = None

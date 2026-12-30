@@ -124,9 +124,8 @@ def _has_chat_tools(integration: Integration) -> bool:
     """An integration whose actions are chat tools
     (``build_integration_chat_tools``): an MCP integration, or an API
     integration with an ``api_app``."""
-    return (
-        integration.kind is not IntegrationKind.API
-        or integration.api_app_id is not None
+    return integration.kind is IntegrationKind.MCP or (
+        integration.kind is IntegrationKind.API and integration.api_app_id is not None
     )
 
 

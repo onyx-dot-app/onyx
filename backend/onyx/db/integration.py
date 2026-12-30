@@ -617,16 +617,22 @@ def insert_integration__no_commit(
     header_template: dict[str, str] | None,
     tool_id: int | None = None,
     api_app_id: int | None = None,
+    index_only: bool = False,
     db_session: Session,
 ) -> Integration:
     """Insert an integration. With no API kind row id it is an MCP
     integration, and the caller adds its servers with
     ``create_mcp_server_row__no_commit``. The caller writes the document of
     an OpenAPI integration with ``write_openapi_document__no_commit``; a
-    GraphQL app passes ``api_app_id``."""
+    GraphQL app passes ``api_app_id``. ``index_only`` makes an ``index``
+    integration, which has no kind row."""
+    if index_only and (tool_id is not None or api_app_id is not None):
+        raise ValueError("An index integration has no tool and no API app.")
     integration = Integration(
         kind=(
-            IntegrationKind.API
+            IntegrationKind.INDEX
+            if index_only
+            else IntegrationKind.API
             if tool_id is not None or api_app_id is not None
             else IntegrationKind.MCP
         ),

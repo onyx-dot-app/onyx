@@ -21,6 +21,7 @@ export const SIGN_IN_METHODS: Record<
   mcp_server: ["oauth2", "client_credentials", "api_key", "onyx_login"],
   openapi: ["oauth2", "api_key", "onyx_login"],
   graphql: ["oauth2", "api_key", "onyx_login"],
+  index_only: ["oauth2"],
 };
 
 /** The method uses the client fields: a manual OAuth client, or client
@@ -41,6 +42,7 @@ export const PROVIDER_MODES: Record<
   mcp_server: ["manual", "discovery"],
   openapi: ["manual"],
   graphql: ["manual"],
+  index_only: ["manual"],
 };
 
 /** What the admin picks, level by level: the method, whose account Onyx

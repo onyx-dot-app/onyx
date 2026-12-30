@@ -1164,6 +1164,9 @@ class PluginInstallationPolicy(str, PyEnum):
 class IntegrationKind(str, PyEnum):
     MCP = "mcp"
     API = "api"
+    # Only a manual OAuth client: users sign in so a personal index template
+    # reads the source with their token. No servers, tools or actions.
+    INDEX = "index"
 
 
 class ApiAppType(str, PyEnum):

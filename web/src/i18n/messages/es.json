@@ -10119,7 +10119,8 @@
       "shape": {
         "mcp_server": "Servidor MCP",
         "openapi": "API personalizada (REST)",
-        "graphql": "API personalizada (GraphQL)"
+        "graphql": "API personalizada (GraphQL)",
+        "index_only": "Solo índice (OAuth)"
       },
       "signInSummary": "{mode, select, none {Sin inicio de sesión} shared {{method, select, oauth2 {OAuth · una cuenta para la organización} client_credentials {OAuth · máquina a máquina} api_key {Clave de API · una clave para todos} onyx_login {Transferencia (inicio de sesión de Onyx)} managed {Administrado por Onyx} other {Una cuenta para la organización}}} individual {{method, select, oauth2 {OAuth · cada usuario inicia sesión} api_key {Clave de API · cada usuario agrega la suya} onyx_login {Transferencia (inicio de sesión de Onyx)} managed {Administrado por Onyx} other {Cada usuario}}} other {Desconocido}}",
       "signIn": {
@@ -17760,7 +17761,8 @@
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
-        "graphql": "GraphQL"
+        "graphql": "GraphQL",
+        "index_only": "Índice"
       },
       "description": "Conexiones a servidores MCP y API que permiten al asistente usar tus otras herramientas.",
       "search": "Buscar integraciones",

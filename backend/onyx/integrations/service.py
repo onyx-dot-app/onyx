@@ -199,6 +199,7 @@ from onyx.server.features.integrations.models import (
     CredentialField,
     GraphQLConfigInput,
     GraphQLIntrospectRequest,
+    IndexOnlyConfig,
     IntegrationAccess,
     IntegrationAccessScope,
     IntegrationActionsResponse,
@@ -433,6 +434,8 @@ def _shapes(
     for integration in integrations:
         if integration.kind is IntegrationKind.MCP:
             shapes[integration.id] = IntegrationShape.MCP_SERVER
+        elif integration.kind is IntegrationKind.INDEX:
+            shapes[integration.id] = IntegrationShape.INDEX_ONLY
         elif integration.tool_id is not None:
             shapes[integration.id] = IntegrationShape.OPENAPI
         # For one release a REST app also has its tool row, so an api_app
@@ -992,6 +995,10 @@ def _validate_sign_in(
     oauth_client: OAuthClientInput | None,
     stored_client: IntegrationOAuthClient | None,
 ) -> None:
+    if shape is IntegrationShape.INDEX_ONLY:
+        _validate_index_only_sign_in(
+            auth_mode, auth_method, oauth_client, stored_client
+        )
     if auth_mode is IntegrationAuthMode.NONE:
         if auth_method is not None:
             raise OnyxError(
@@ -1049,6 +1056,37 @@ def _validate_sign_in(
             )
         _validate_manual_oauth_url(oauth_client.authorization_url, "authorization_url")
         _validate_manual_oauth_url(oauth_client.token_url, "token_url")
+
+
+def _validate_index_only_sign_in(
+    auth_mode: IntegrationAuthMode,
+    auth_method: IntegrationAuthMethod | None,
+    oauth_client: OAuthClientInput | None,
+    stored_client: IntegrationOAuthClient | None,
+) -> None:
+    """An index-only integration exists for users to sign in to: one
+    connection for each user, through a manual OAuth client."""
+    if (
+        auth_mode is not IntegrationAuthMode.INDIVIDUAL
+        or auth_method is not IntegrationAuthMethod.OAUTH2
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "An index-only integration signs in each user with OAuth.",
+        )
+    mode = (
+        oauth_client.provider_mode
+        if oauth_client is not None
+        else stored_client.provider_mode
+        if stored_client is not None
+        else None
+    )
+    if mode is not IntegrationOAuthProviderMode.MANUAL:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "An index-only integration needs the OAuth client settings: the "
+            "authorization URL, the token URL, the client ID and the secret.",
+        )
 
 
 def _validate_manual_oauth_url(url: str, field: str) -> None:
@@ -1307,6 +1345,12 @@ def _discover_and_sync(
             integration, target, listing, db_session, by_admin=True
         )
         return
+    if integration.kind is IntegrationKind.INDEX:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            f"{integration.name} only signs users in for a personal index. It "
+            "has no actions.",
+        )
     sync_integration_actions__no_commit(integration, db_session)
 
 
@@ -1594,6 +1638,12 @@ def create_integration__no_commit(
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Give the integration a name.")
     config = request.config
     shape = IntegrationShape(config.shape)
+    if shape is IntegrationShape.INDEX_ONLY and (personal or not organization_wide):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "An index-only integration serves personal index templates. Only an "
+            "organization-wide action manager can add one.",
+        )
     auth_method = (
         None if request.auth_mode is IntegrationAuthMode.NONE else request.auth_method
     )
@@ -1707,6 +1757,7 @@ def create_integration__no_commit(
         header_template=header_template,
         tool_id=tool_id,
         api_app_id=api_app_id,
+        index_only=shape is IntegrationShape.INDEX_ONLY,
         db_session=db_session,
     )
     change_integration_user_grants__no_commit(
@@ -1744,7 +1795,7 @@ def create_integration__no_commit(
 
     if mcp_actions is not None:
         _save_mcp_actions(integration, mcp_actions, db_session, by_admin=True)
-    elif shape is not IntegrationShape.MCP_SERVER:
+    elif shape not in (IntegrationShape.MCP_SERVER, IntegrationShape.INDEX_ONLY):
         _check_member_private_url(integration, db_session)
         sync_integration_actions__no_commit(integration, db_session)
 
@@ -1836,6 +1887,9 @@ def _apply_config(
         )
         write_openapi_document__no_commit(integration, document, spec, db_session)
         return True
+    if isinstance(config, IndexOnlyConfig):
+        # No settings of its kind and no actions.
+        return False
     endpoint_url = _graphql_endpoint_url(config)
     api_app = get_api_app_for_integration(integration.id, db_session)
     if api_app is None:
@@ -2735,6 +2789,8 @@ def _config_view(
             products=products,
             uses_onyx_client=onyx,
         )
+    if shape is IntegrationShape.INDEX_ONLY:
+        return IndexOnlyConfig()
     if shape is IntegrationShape.OPENAPI:
         api_app = get_api_app_for_integration(integration.id, db_session)
         if api_app is None or api_app.openapi_document is None:
@@ -3489,7 +3545,12 @@ def agent_catalog(user: User, db_session: Session) -> list[AgentIntegrationOptio
         list(_integration_states(user, db_session)), db_session
     )
     shapes = _shapes(listed, skip_unknown=True)
-    integrations = [i for i in listed if i.id in shapes]
+    # An index integration has no actions for an agent.
+    integrations = [
+        i
+        for i in listed
+        if i.id in shapes and shapes[i.id] is not IntegrationShape.INDEX_ONLY
+    ]
     integration_ids = [integration.id for integration in integrations]
     actions = list_integration_actions_by_id(integration_ids, db_session)
     policy_rows = list_policy_rows(db_session, integration_ids, None)

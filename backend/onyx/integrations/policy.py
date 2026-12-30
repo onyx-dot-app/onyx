@@ -341,6 +341,9 @@ def linked_integrations(
             task_link=task_link,
         )
         for integration in list_integrations_by_ids(list(states), db_session)
+        # An index integration only signs users in for a personal index; it
+        # has no actions.
+        if integration.kind is not IntegrationKind.INDEX
     }
 
 
@@ -456,7 +459,8 @@ def card_chat_integrations(
             settings=(links or {}).get(integration.id, ActionSettings()),
         )
         for integration in list_integrations_by_ids(list(states), db_session)
-        if integration.auth_mode is IntegrationAuthMode.INDIVIDUAL
+        if integration.kind is not IntegrationKind.INDEX
+        and integration.auth_mode is IntegrationAuthMode.INDIVIDUAL
         and card_can_connect(integration.auth_method)
     }
 

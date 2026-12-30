@@ -10119,7 +10119,8 @@
       "shape": {
         "mcp_server": "خادم MCP",
         "openapi": "واجهة API مخصصة (REST)",
-        "graphql": "واجهة API مخصصة (GraphQL)"
+        "graphql": "واجهة API مخصصة (GraphQL)",
+        "index_only": "فهرس فقط (OAuth)"
       },
       "signInSummary": "{mode, select, none {بدون تسجيل دخول} shared {{method, select, oauth2 {OAuth · حساب واحد للمؤسسة} client_credentials {OAuth · من آلة إلى آلة} api_key {مفتاح API · مفتاح واحد للجميع} onyx_login {تمرير (تسجيل دخول Onyx)} managed {يديره Onyx} other {حساب واحد للمؤسسة}}} individual {{method, select, oauth2 {OAuth · يسجّل كل مستخدم الدخول} api_key {مفتاح API · يضيف كل مستخدم مفتاحه} onyx_login {تمرير (تسجيل دخول Onyx)} managed {يديره Onyx} other {كل مستخدم}}} other {غير معروف}}",
       "signIn": {
@@ -17760,7 +17761,8 @@
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
-        "graphql": "GraphQL"
+        "graphql": "GraphQL",
+        "index_only": "فهرس"
       },
       "description": "اتصالات بخوادم MCP وواجهات API تتيح للمساعد استخدام أدواتك الأخرى.",
       "search": "البحث في التكاملات",

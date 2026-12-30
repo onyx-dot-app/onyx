@@ -1158,6 +1158,17 @@ only the configuration of a chat that does not exist yet.
     `sections/integrations/IntegrationActionsTable.tsx`:
     search, the read or write type filter and badges, and a description
     hidden when it only repeats the name (the search still matches it).
+12. `index-kind-has-no-actions` **An `index` integration only signs users
+    in.** `IntegrationKind.INDEX` (shape `index_only`) has a manual OAuth
+    client and no MCP server, tool or API app (`ck_integration_kind_row`). A
+    personal index template reads the source with each user's token from
+    it. Only an organization-wide action manager creates one, with
+    individual OAuth (`integrations/service.py:_validate_index_only_sign_in`).
+    Chat, connect cards, Craft and the agent catalog leave it out
+    (`integrations/policy.py:linked_integrations`,
+    `integrations/chat_tools.py`, `integrations/craft.py:_has_chat_tools`);
+    `integrations/registry.py` has no handler for it. Sign-in and refresh take the
+    non-MCP manual path (`integrations/oauth.py:_complete_manual`).
 
 ---
 

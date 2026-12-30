@@ -10119,7 +10119,8 @@
       "shape": {
         "mcp_server": "MCP サーバー",
         "openapi": "カスタム API (REST)",
-        "graphql": "カスタム API (GraphQL)"
+        "graphql": "カスタム API (GraphQL)",
+        "index_only": "インデックスのみ (OAuth)"
       },
       "signInSummary": "{mode, select, none {サインインなし} shared {{method, select, oauth2 {OAuth · 組織で 1 つのアカウント} client_credentials {OAuth · マシン間} api_key {API キー · 全員で 1 つのキー} onyx_login {パススルー (Onyx ログイン)} managed {Onyx が管理} other {組織で 1 つのアカウント}}} individual {{method, select, oauth2 {OAuth · 各ユーザーがサインイン} api_key {API キー · 各ユーザーが自分のキーを追加} onyx_login {パススルー (Onyx ログイン)} managed {Onyx が管理} other {各ユーザー}}} other {不明}}",
       "signIn": {
@@ -17760,7 +17761,8 @@
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
-        "graphql": "GraphQL"
+        "graphql": "GraphQL",
+        "index_only": "インデックス"
       },
       "description": "MCP サーバーや API への接続で、アシスタントがほかのツールを使えるようにします。",
       "search": "連携を検索",

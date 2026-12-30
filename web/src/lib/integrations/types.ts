@@ -27,6 +27,7 @@ import type {
   MemberIntegration,
   MemberIntegrationState,
   McpServerConfigInput,
+  IndexOnlyConfig,
   McpServerConfigView,
   MemberProductView,
   AdminIntegration,
@@ -90,6 +91,7 @@ export type {
   OAuthTokenEndpointAuthMethod,
   OpenApiConfigInput,
   OpenApiConfigView,
+  IndexOnlyConfig,
 };
 /** An integration server is remote, so it never uses the local STDIO transport. */
 export type McpTransport = "STREAMABLE_HTTP" | "SSE";
@@ -158,6 +160,7 @@ export type IntegrationConfig = IntegrationCreate["config"];
 export type IntegrationConfigView =
   | McpServerConfigView
   | GraphQLConfig
+  | IndexOnlyConfig
   | OpenApiConfigView;
 
 export interface MemberActionPolicies {

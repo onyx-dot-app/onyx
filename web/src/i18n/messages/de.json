@@ -10119,7 +10119,8 @@
       "shape": {
         "mcp_server": "MCP-Server",
         "openapi": "Eigene API (REST)",
-        "graphql": "Eigene API (GraphQL)"
+        "graphql": "Eigene API (GraphQL)",
+        "index_only": "Nur Index (OAuth)"
       },
       "signInSummary": "{mode, select, none {Keine Anmeldung} shared {{method, select, oauth2 {OAuth · ein Konto für die Organisation} client_credentials {OAuth · Maschine zu Maschine} api_key {API-Schlüssel · ein Schlüssel für alle} onyx_login {Durchreichen (Onyx-Anmeldung)} managed {Von Onyx verwaltet} other {Ein Konto für die Organisation}}} individual {{method, select, oauth2 {OAuth · jeder Nutzer meldet sich an} api_key {API-Schlüssel · jeder Nutzer gibt seinen eigenen an} onyx_login {Durchreichen (Onyx-Anmeldung)} managed {Von Onyx verwaltet} other {Jeder Nutzer}}} other {Unbekannt}}",
       "signIn": {
@@ -17760,7 +17761,8 @@
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
-        "graphql": "GraphQL"
+        "graphql": "GraphQL",
+        "index_only": "Index"
       },
       "description": "Verbindungen zu MCP-Servern und APIs, mit denen der Assistent Ihre anderen Tools nutzen kann.",
       "search": "Integrationen durchsuchen",

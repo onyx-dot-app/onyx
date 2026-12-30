@@ -30,6 +30,7 @@ class IntegrationShape(str, Enum):
     MCP_SERVER = "mcp_server"
     OPENAPI = "openapi"
     GRAPHQL = "graphql"
+    INDEX_ONLY = "index_only"
 
 
 class CredentialField(BaseModel):
@@ -344,14 +345,21 @@ class GraphQLIntrospectRequest(BaseModel):
     fields: dict[str, str] = Field(default_factory=dict)
 
 
+class IndexOnlyConfig(BaseModel):
+    """An integration that only signs users in, with a manual OAuth client,
+    for a personal index template (kind ``index``). It has no actions."""
+
+    shape: Literal[IntegrationShape.INDEX_ONLY] = IntegrationShape.INDEX_ONLY
+
+
 IntegrationConfigInput = Annotated[
-    McpServerConfigInput | OpenApiConfigInput | GraphQLConfigInput,
+    McpServerConfigInput | OpenApiConfigInput | GraphQLConfigInput | IndexOnlyConfig,
     Field(discriminator="shape"),
 ]
 
 
 IntegrationConfigView = Annotated[
-    McpServerConfigView | OpenApiConfigView | GraphQLConfigInput,
+    McpServerConfigView | OpenApiConfigView | GraphQLConfigInput | IndexOnlyConfig,
     Field(discriminator="shape"),
 ]
 

@@ -13229,7 +13229,7 @@ export interface components {
             /** Can Delete */
             can_delete: boolean;
             /** Config */
-            config: components["schemas"]["McpServerConfigView"] | components["schemas"]["OpenApiConfigView"] | components["schemas"]["GraphQLConfigInput"];
+            config: components["schemas"]["McpServerConfigView"] | components["schemas"]["OpenApiConfigView"] | components["schemas"]["GraphQLConfigInput"] | components["schemas"]["IndexOnlyConfig"];
             /** Credential Fields */
             credential_fields: components["schemas"]["CredentialField"][];
             /** Header Template */
@@ -19315,6 +19315,18 @@ export interface components {
             /** Stages */
             stages: components["schemas"]["IndexAttemptStageMetricSnapshot"][];
         };
+        /**
+         * IndexOnlyConfig
+         * @description An integration that only signs users in, with a manual OAuth client,
+         *     for a personal index template (kind ``index``). It has no actions.
+         */
+        IndexOnlyConfig: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            shape: "index_only";
+        };
         /** IndexedSourcesResponse */
         IndexedSourcesResponse: {
             /** Sources */
@@ -19681,7 +19693,7 @@ export interface components {
             } | null;
             oauth_client?: components["schemas"]["OAuthClientInput"] | null;
             /** Config */
-            config: components["schemas"]["McpServerConfigInput"] | components["schemas"]["OpenApiConfigInput"] | components["schemas"]["GraphQLConfigInput"];
+            config: components["schemas"]["McpServerConfigInput"] | components["schemas"]["OpenApiConfigInput"] | components["schemas"]["GraphQLConfigInput"] | components["schemas"]["IndexOnlyConfig"];
             /** Organization Fields */
             organization_fields?: {
                 [key: string]: string;
@@ -19733,7 +19745,7 @@ export interface components {
          * IntegrationKind
          * @enum {string}
          */
-        IntegrationKind: "mcp" | "api";
+        IntegrationKind: "mcp" | "api" | "index";
         /**
          * IntegrationLinkConfiguration
          * @description An integration that an agent or a task attaches, with its action
@@ -19821,7 +19833,7 @@ export interface components {
          * IntegrationShape
          * @enum {string}
          */
-        IntegrationShape: "mcp_server" | "openapi" | "graphql";
+        IntegrationShape: "mcp_server" | "openapi" | "graphql" | "index_only";
         /**
          * IntegrationStateReason
          * @description Why a member state, an admin state or a product is not fully usable.
@@ -19861,7 +19873,7 @@ export interface components {
             users_can_save_always_allow?: boolean | null;
             oauth_client?: components["schemas"]["OAuthClientInput"] | null;
             /** Config */
-            config?: (components["schemas"]["McpServerConfigInput"] | components["schemas"]["OpenApiConfigInput"] | components["schemas"]["GraphQLConfigInput"]) | null;
+            config?: (components["schemas"]["McpServerConfigInput"] | components["schemas"]["OpenApiConfigInput"] | components["schemas"]["GraphQLConfigInput"] | components["schemas"]["IndexOnlyConfig"]) | null;
             /** Organization Fields */
             organization_fields?: {
                 [key: string]: string;
@@ -30209,6 +30221,7 @@ export type IndexAttemptSnapshot = components['schemas']['IndexAttemptSnapshot']
 export type IndexAttemptStage = components['schemas']['IndexAttemptStage'];
 export type IndexAttemptStageMetricSnapshot = components['schemas']['IndexAttemptStageMetricSnapshot'];
 export type IndexAttemptStageMetricsResponse = components['schemas']['IndexAttemptStageMetricsResponse'];
+export type IndexOnlyConfig = components['schemas']['IndexOnlyConfig'];
 export type IndexedSourcesResponse = components['schemas']['IndexedSourcesResponse'];
 export type IndexingConnectorRow = components['schemas']['IndexingConnectorRow'];
 export type IndexingConnectorStatus = components['schemas']['IndexingConnectorStatus'];

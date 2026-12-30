@@ -28,6 +28,7 @@ export const INTEGRATION_SHAPE_ICONS: Record<
   mcp_server: SvgServer,
   openapi: SvgCodeFile,
   graphql: SvgCodeFile,
+  index_only: SvgServer,
 };
 
 // The reasons whose copy is generic, so the service's own words help.

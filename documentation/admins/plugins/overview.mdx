@@ -28,6 +28,13 @@ Onyx has three integration types. Each type connects to a different kind of exte
 | [OpenAPI](/admins/plugins/openapi) | A REST API that you describe with an OpenAPI schema | Chat, custom agents and Automations | You have an internal or third-party REST API and no MCP server. |
 | [App](/admins/plugins/apps) | The MCP servers of one vendor from the Onyx catalog, such as Google Workspace or Slack | Chat, custom agents and Automations | The catalog has the application. The setup page gives the vendor console steps, and each user signs in one time for each vendor account. |
 
+### Index-only integrations
+
+An index-only integration has only an OAuth client. It gives no actions, and chat, agents and Automations do not show it. Each user signs in to it so that a personal index connector can index the documents that the user can read with the user's own token. An organization-wide action manager adds it through the API (`POST /admin/integrations` with the `index_only` configuration). It needs these settings:
+
+- **Sign-in:** OAuth, with one connection for each user.
+- **OAuth client:** the authorization URL, the token URL, the client ID, the client secret and the scopes from the vendor's console.
+
 ### Integrations compared to Connectors
 
 [Connectors](/admins/connectors/overview) and integrations solve different problems.
