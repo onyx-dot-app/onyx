@@ -278,16 +278,22 @@ jobs:
           # calls most tools from code mode programs.
           code_mode_dirs="chat llm_workflows skills streaming_endpoints tools"
           # The daily run covers only the suites that PRs skip by default.
+          # The personal index end-to-end suite marks its slow tests as
+          # nightly. PRs and main run the rest, and the daily run runs only
+          # the nightly ones.
+          declare -A markers=([personal_index_e2e]="not nightly")
           if [[ "$EVENT_NAME" == "schedule" || "$EVENT_NAME" == "workflow_dispatch" ]]; then
-            tests_dirs="reindex_port"
+            tests_dirs="reindex_port personal_index_e2e"
             connector_dirs="$daily_connector_dirs azure_datalake onedrive"
             code_mode_dirs=""
+            markers[personal_index_e2e]="nightly"
           fi
 
           # These suites need their own job setup, so each runs alone:
-          # indexing starts the mock services, cli needs the CLI binary, and
-          # gateway_clients runs its own api_server.
-          solo_dirs="indexing cli gateway_clients reindex_port"
+          # indexing starts the mock services, cli needs the CLI binary,
+          # gateway_clients runs its own api_server, and personal_index_e2e
+          # starts its Celery workers with a mock Google Drive.
+          solo_dirs="indexing cli gateway_clients reindex_port personal_index_e2e"
           # Only the gateway client suite calls real LLM providers; the others
           # use the mock LLM server. Its job gets the provider keys and runs
           # with its own api_server.
@@ -304,12 +310,13 @@ jobs:
 
           all_dirs=""
           # Args: job name, pytest paths, job count, code mode, real LLM
-          # (default false), pytest-split algorithm.
+          # (default false), pytest-split algorithm, pytest marker expression
+          # (default none; only for a job count of 1).
           add_jobs() {
             local real_llm="${5:-false}"
             local algorithm="${6:-duration_based_chunks}"
             if [ "$3" -eq 1 ]; then
-              all_dirs="$all_dirs{\"path\":\"$2\",\"name\":\"$1\",\"code_mode\":$4,\"real_llm\":$real_llm},"
+              all_dirs="$all_dirs{\"path\":\"$2\",\"name\":\"$1\",\"code_mode\":$4,\"real_llm\":$real_llm,\"markers\":\"${7:-}\"},"
               return
             fi
             for group in $(seq 1 "$3"); do
@@ -324,7 +331,7 @@ jobs:
               if [[ " $real_llm_dirs " == *" $dir "* ]]; then
                 real_llm=true
               fi
-              add_jobs "tests-$dir" "tests/integration/tests/$dir" "${splits[$dir]:-1}" false "$real_llm" least_duration
+              add_jobs "tests-$dir" "tests/integration/tests/$dir" "${splits[$dir]:-1}" false "$real_llm" least_duration "${markers[$dir]:-}"
             else
               pool="$pool tests/integration/tests/$dir"
             fi
@@ -745,6 +752,7 @@ jobs:
               -e MOCK_CONNECTOR_SERVER_PORT=8001 \
               -e RUN_EE_TESTS=true \
               -e ONYX_DEV_LICENSE \
+              -e PYTEST_ADDOPTS="${{ matrix.test-dir.markers && format('-m ''{0}''', matrix.test-dir.markers) || '' }}" \
               ${{ env.RUNS_ON_ECR_CACHE }}@${{ needs.build-devcontainer-image.outputs.digest }} \
               $RUN_CMD || STATUS=$?
             # pytest-split can leave the last groups of a pool empty, and pytest
