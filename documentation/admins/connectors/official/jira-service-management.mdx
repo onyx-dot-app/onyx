@@ -1,0 +1,35 @@
+---
+title: "Jira Service Management"
+description: "Index customer requests and public comments from one service project."
+---
+
+<Warning>
+  This connector does not sync Jira permissions. Restrict access in Onyx to people who can read all the requests that the connector account can see.
+</Warning>
+
+## Prepare the account
+
+Use a dedicated account with access to the service project and its public comments. A customer account can see only a subset of requests. Check that the account can read requests from other customers.
+
+For Jira Cloud, [create an Atlassian API token](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/). If you select scopes, grant read access to service desks, customer requests and request comments. For Jira Data Center, use a personal access token.
+
+## Connect the project
+
+1. In **Admin Panel → Connectors**, select **Jira Service Management**.
+2. Select an existing Atlassian account or add a new account. Enter the token and, for Jira Cloud, the account email address. Leave the email field blank for Data Center. The connector uses the same credential fields as Jira.
+
+   <img
+     className="rounded-image"
+     src="/assets/admins/connectors/jira/JiraCredential.webp"
+     alt="Jira account form with email and API token fields"
+   />
+
+3. Enter the **Site URL**, such as `https://example.atlassian.net`. Enable **Scoped API Token** only if you created a token with scopes.
+4. Enter the **Project Key**. For example, enter `HELP` for request `HELP-42`. Do not enter the numeric service desk ID.
+5. Set access in Onyx and create the connector. After indexing, search for a known open request and a closed request by key.
+
+## What Onyx indexes
+
+Each refresh reads all requests that the service desk API returns for the account and project. Onyx indexes the summary, description, public comments, status and reporter when available. It excludes internal notes and attachments. Onyx limits the combined description and comments to 100 KiB by default.
+
+If a request is missing, check the project key and the account’s access. Requests that disappear from the listing are removed when pruning runs. To index Jira issues that are not customer requests, use the [Jira connector](/admins/connectors/official/jira).
