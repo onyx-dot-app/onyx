@@ -172,7 +172,7 @@ export const WidgetCard = memo(function WidgetCard({
       code,
       theme: {
         mode,
-        variables: widgetThemeVariables(readThemeTokens(), mode),
+        variables: widgetThemeVariables(readThemeTokens(), mode, page),
         reducedMotion,
       },
       assetBase: window.location.origin,
@@ -384,7 +384,7 @@ export const WidgetCard = memo(function WidgetCard({
         {
           type: "theme",
           mode,
-          variables: widgetThemeVariables(readThemeTokens(), mode),
+          variables: widgetThemeVariables(readThemeTokens(), mode, page),
           reducedMotion,
         },
         "*"

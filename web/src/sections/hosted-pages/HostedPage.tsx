@@ -23,11 +23,10 @@ import {
 } from "@opal/icons";
 import {
   ConfirmationModalLayout,
-  ContentAction,
+  Content,
   Section,
   toast,
 } from "@opal/layouts";
-import { useScreenSize } from "@opal/hooks";
 import { useNavigation } from "@opal/navigation";
 import { copyText } from "@opal/utils";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
@@ -60,33 +59,42 @@ const HOSTED_PAGE_SWR_OPTIONS = {
 };
 
 interface HostedPageBarProps {
+  /** The page's name and its menu, after the way home. */
   children?: ReactNode;
+  /** The row under the name: the page's version and what its reader can do. */
+  status?: ReactNode;
 }
 
 /** The bar above a hosted page. Onyx draws it outside the frame, where the
  * page cannot change it. */
-function HostedPageBar({ children }: HostedPageBarProps) {
+function HostedPageBar({ children, status }: HostedPageBarProps) {
   const t = useTranslations("chat.hostedPage");
   const navigation = useNavigation();
   return (
     <Section
       data-testid="hosted-page-bar"
-      className="border-b border-border-01"
-      flexDirection="row"
-      justifyContent="start"
+      alignItems="stretch"
       height="fit"
       shrink={false}
-      gap={0.5}
-      padding={[1, 2]}
+      gap={0}
     >
-      <Button
-        {...navigation.linkTo("/app")}
-        icon={SvgHome}
-        prominence="tertiary"
-        tooltip={t("homeButton.tooltip")}
-        aria-label={t("homeButton.tooltip")}
-      />
-      {children}
+      <Section
+        className="border-b border-border-01 bg-background-tint-01"
+        flexDirection="row"
+        justifyContent="start"
+        gap={0.5}
+        padding={[0.5, 2]}
+      >
+        <Button
+          {...navigation.linkTo("/app")}
+          icon={SvgHome}
+          prominence="tertiary"
+          tooltip={t("homeButton.tooltip")}
+          aria-label={t("homeButton.tooltip")}
+        />
+        {children}
+      </Section>
+      {status}
     </Section>
   );
 }
@@ -128,7 +136,6 @@ function HostedPageContent({
   const [stopping, setStopping] = useState(false);
   const [stopped, setStopped] = useState(false);
   const stopModal = useCreateModal();
-  const { isMobile } = useScreenSize();
   const name = page && !stopped ? publishedFileLabel(page) : null;
   useRecordHostedPageOpen(name === null ? null : artifactId);
   const pageData = usePageData(artifactId);
@@ -185,23 +192,22 @@ function HostedPageContent({
   // share of a page is no share of its chat.
   const isOwner = page.role === "OWNER";
   const chatId: string | null = isOwner ? page.chat_id : null;
-  // A phone's bar has no room for one more button beside the name, so
-  // Share is in the menu there.
-  const shareInBar = isOwner && !isMobile;
   const shareLabel = page.has_shares
     ? t("shareButton.sharedLabel")
     : t("shareButton.label");
-  const shareIcon = page.has_shares ? SvgUsers : SvgShare;
-  // The same HTML does not load the frame again, so the page keeps its state.
-  const share = () => onShare(page, () => void mutate());
   const options: DropdownMenuItem[] = [];
-  if (isOwner && !shareInBar)
+  if (chatId !== null)
     options.push({
       kind: "action",
-      id: "share",
-      title: shareLabel,
-      icon: shareIcon,
-      onSelect: share,
+      id: "open-chat",
+      title: t("openChatButton.label"),
+      icon: SvgBubbleText,
+      ...navigation.linkTo(
+        routeWithQuery("/app", {
+          [SEARCH_PARAM_NAMES.CHAT_ID]: chatId,
+          [SEARCH_PARAM_NAMES.ARTIFACT_ID]: artifactId,
+        })
+      ),
     });
   options.push({
     kind: "action",
@@ -221,59 +227,64 @@ function HostedPageContent({
     });
   return (
     <>
-      <HostedPageBar>
-        <ContentAction
+      <HostedPageBar
+        status={
+          <Section
+            className="bg-background-tint-00"
+            flexDirection="row"
+            justifyContent="between"
+            gap={2}
+            padding={[1, 2, 0, 6]}
+          >
+            <Section
+              flexDirection="row"
+              justifyContent="start"
+              width="fit"
+              gap={3}
+            >
+              <Text font="secondary-body" color="text-03">
+                {t("version.label", { version: page.version })}
+              </Text>
+              {!isOwner && (
+                <Text font="secondary-body" color="text-03" maxLines={1}>
+                  {t("sharedBy.label", { owner: page.owner_email })}
+                </Text>
+              )}
+            </Section>
+            {isOwner && (
+              <Button
+                icon={page.has_shares ? SvgUsers : SvgShare}
+                prominence="tertiary"
+                // The same HTML does not load the frame again, so the page
+                // keeps its state.
+                onClick={() => onShare(page, () => void mutate())}
+              >
+                {shareLabel}
+              </Button>
+            )}
+          </Section>
+        }
+      >
+        <Content
           font="main-ui-action"
           icon={getFileIcon(page.name)}
           title={name}
           titleMaxLines={1}
-          description={
-            isOwner
-              ? undefined
-              : t("sharedBy.label", { owner: page.owner_email })
-          }
-          descriptionMaxLines={1}
           headingLevel={1}
-          padding={2}
-          rightChildren={
-            <Section flexDirection="row" width="fit" gap={2}>
-              <Text font="secondary-body" color="text-03">
-                {t("version.label", { version: page.version })}
-              </Text>
-              {chatId !== null && (
-                <Button
-                  {...navigation.linkTo(
-                    routeWithQuery("/app", {
-                      [SEARCH_PARAM_NAMES.CHAT_ID]: chatId,
-                      [SEARCH_PARAM_NAMES.ARTIFACT_ID]: artifactId,
-                    })
-                  )}
-                  icon={SvgBubbleText}
-                  prominence="secondary"
-                >
-                  {t("openChatButton.label")}
-                </Button>
-              )}
-              {shareInBar && (
-                <Button icon={shareIcon} onClick={share}>
-                  {shareLabel}
-                </Button>
-              )}
-              <Dropdown>
-                <Dropdown.Trigger asChild>
-                  <Button
-                    icon={SvgMoreHorizontal}
-                    prominence="tertiary"
-                    disabled={stopping}
-                    tooltip={t("optionsMenu.label")}
-                    aria-label={t("optionsMenu.label")}
-                  />
-                </Dropdown.Trigger>
-                <Dropdown.Data label={t("optionsMenu.label")} items={options} />
-              </Dropdown>
-            </Section>
-          }
+          width="fit"
         />
+        <Dropdown>
+          <Dropdown.Trigger asChild>
+            <Button
+              icon={SvgMoreHorizontal}
+              prominence="tertiary"
+              disabled={stopping}
+              tooltip={t("optionsMenu.label")}
+              aria-label={t("optionsMenu.label")}
+            />
+          </Dropdown.Trigger>
+          <Dropdown.Data label={t("optionsMenu.label")} items={options} />
+        </Dropdown>
       </HostedPageBar>
       <PageDataContext.Provider value={pageData}>
         <WidgetCard page title={name} code={page.html} state="complete" />

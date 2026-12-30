@@ -72,6 +72,10 @@ export const WIDGET_TOKENS = {
   "--color-caution": { light: "neon-amber-90", dark: "theme-amber-05" },
 } as const satisfies Record<string, PaletteToken>;
 
+/** A hosted page fills its view, on the app's deepest background, so its
+ * cards stand out more than a visual's do in an answer. */
+export const HOSTED_PAGE_BACKGROUND_TOKEN = "background-tint-00";
+
 /** Widget variable name, such as `--color-text`, to its value. */
 export type WidgetVariables = Partial<
   Record<keyof typeof WIDGET_TOKENS, string>
@@ -87,14 +91,19 @@ const UNSAFE_CSS_VALUE = /[<>{};\\]/;
  */
 export function widgetThemeVariables(
   token: (name: string) => string,
-  mode: WidgetThemeMode
+  mode: WidgetThemeMode,
+  page = false
 ) {
   const variables: WidgetVariables = {};
   // SAFETY: the keys of a constant object literal.
   for (const name of Object.keys(WIDGET_TOKENS) as Array<
     keyof typeof WIDGET_TOKENS
   >) {
-    const value = token(paletteTokenName(WIDGET_TOKENS[name], mode));
+    const source =
+      page && name === "--color-background"
+        ? HOSTED_PAGE_BACKGROUND_TOKEN
+        : WIDGET_TOKENS[name];
+    const value = token(paletteTokenName(source, mode));
     if (value && !UNSAFE_CSS_VALUE.test(value)) variables[name] = value;
   }
   return variables;

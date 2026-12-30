@@ -547,6 +547,7 @@ pre[class*="language-"] {
 
 /* A hosted page fills its view, with its notices under it. */
 .answer-widget[data-page] {
+  background: var(--background-tint-00);
   display: flex;
   flex: 1 1 0;
   flex-direction: column;

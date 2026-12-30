@@ -88,11 +88,15 @@ describe("HostedPage", () => {
       "href",
       "/app"
     );
-    expect(bar().getByRole("link", { name: "Open chat" })).toHaveAttribute(
-      "href",
-      `/app?chatId=chat-1&artifactId=${ARTIFACT_ID}`
-    );
     expect(bar().getByRole("button", { name: "Share" })).toBeEnabled();
+    // The chat is one step away, in the menu beside the name.
+    expect(bar().queryByRole("link", { name: "Open chat" })).toBeNull();
+    await setupUser().click(
+      bar().getByRole("button", { name: "Page options" })
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Open chat" })
+    ).toHaveAttribute("href", `/app?chatId=chat-1&artifactId=${ARTIFACT_ID}`);
     // The owner knows whose page it is.
     expect(bar().queryByText(/Shared by/)).toBeNull();
     const frame = document.querySelector("iframe");
@@ -106,13 +110,13 @@ describe("HostedPage", () => {
     const shared: HostedPageView = { ...PAGE, chat_id: null, role: "VIEWER" };
     await renderPage(json(shared));
     expect(bar().getByText("Sales dashboard")).toBeVisible();
-    expect(bar().queryByRole("link", { name: "Open chat" })).toBeNull();
     await setupUser().click(
       bar().getByRole("button", { name: "Page options" })
     );
     expect(
       await screen.findByRole("menuitem", { name: "Copy link" })
     ).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Open chat" })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Stop hosting" })).toBeNull();
   });
 
@@ -264,7 +268,6 @@ describe("HostedPage", () => {
       expect(bar().getByText("Shared by ana@example.com")).toBeVisible();
       expect(document.querySelector("iframe")).not.toBeNull();
 
-      expect(bar().queryByRole("link", { name: "Open chat" })).toBeNull();
       expect(bar().queryByRole("button", { name: "Share" })).toBeNull();
       // A share of a page is no share of its chat: nothing leads there.
       expect(document.querySelector('a[href*="chatId"]')).toBeNull();
@@ -282,30 +285,6 @@ describe("HostedPage", () => {
       ).toEqual(["Copy link"]);
     }
   );
-
-  test("on a phone, Share is in the page's menu, so the bar keeps the name", async () => {
-    const width = window.innerWidth;
-    Object.defineProperty(window, "innerWidth", {
-      configurable: true,
-      value: 390,
-    });
-    try {
-      await renderPage(json(PAGE));
-      expect(bar().queryByRole("button", { name: "Share" })).toBeNull();
-      fetchMock.mockImplementation(async (url) =>
-        url === SHARES ? json({ users: [], groups: [] }) : json([])
-      );
-      await selectOption("Share");
-
-      const dialog = within(await screen.findByRole("dialog"));
-      expect(await dialog.findByText("ana@example.com (you)")).toBeVisible();
-    } finally {
-      Object.defineProperty(window, "innerWidth", {
-        configurable: true,
-        value: width,
-      });
-    }
-  });
 
   test("Share opens the page's share dialog for its owner", async () => {
     await renderPage(json(PAGE));

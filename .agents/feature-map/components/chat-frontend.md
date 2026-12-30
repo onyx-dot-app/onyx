@@ -1096,12 +1096,15 @@ the page again, because the wrapper passes no message down. In page mode the
 card shows a loader until the document is ready, and a page that stopped gets
 a Reload page button in its place, which starts a new document from the HTML
 already loaded, with no new fetch. The bar above the frame sits outside the
-frame, where the page cannot change it. It shows the way home, the page's name
-and version, and a menu with Copy link. The view reads the reader's `role`
-from the page: only `OWNER` gets Open chat, Share, and Stop hosting, which
-asks first because it removes the shares. Share reads Shared while the page's
+frame, where the page cannot change it. Its first row shows the way home, the page's name
+and a menu with Copy link. Its second row shows the version and, for the
+owner, Share. The view reads the reader's `role`
+from the page: only `OWNER` gets Share, and Open chat and Stop hosting in the
+menu. Stop hosting asks first because it removes the shares. The
+page and its second row use `background-tint-00`, which the frame gets as
+`--color-background`. Share reads Shared while the page's
 `has_shares` is true, and a save in the dialog reads the page again. Any other reader gets the owner's
-email under the name and no link to the chat, whatever `chat_id` the server
+email beside the version and no link to the chat, whatever `chat_id` the server
 sends, because a share of a page is no share of its chat.
 `sections/hosted-pages/SharePageModal.tsx` is the owner's share dialog. It is
 mounted outside the page's own SWR cache, so it reads the app's users and
