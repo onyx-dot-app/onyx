@@ -133,6 +133,7 @@ def _provider(messages: list[Message], provider: str) -> list[Image.Image]:
         "bedrock": (5 * _MB, 20 * _MB),
         "vertex_ai": (10 * _MB, 30 * _MB),
         "azure": (10 * _MB, 32 * _MB),
+        "azure_ai": (10 * _MB, 32 * _MB),
         "anthropic": (10 * _MB, 128 * _MB),
         "openai": (512 * _MB, 512 * _MB),
     }[provider]
@@ -309,6 +310,19 @@ def test_25_photos_fit_the_request(
     messages = prepare_model_messages(turns, _config(provider))
     assert len(_provider(messages, provider)) == 25
     assert len(messages) == 5, "no image was left out, so there is no notice"
+
+
+@pytest.mark.parametrize("provider", ["bedrock", "vertex_ai", "azure", "azure_ai"])
+def test_a_few_images_just_below_the_limit_of_one_image_fit_the_request(
+    store: _FileStore, provider: str
+) -> None:
+    """Each image goes out unchanged on its own, but 12 are over the request."""
+    noise = Image.effect_noise((1800, 1500), 90)
+    content = _encoded(noise, "PNG")
+    assert 2 * _MB < len(content) < 3 * _MB
+    turns = _turn(*([_attached(store, f"p{n}", content)] for n in range(12)))
+    messages = prepare_model_messages(turns, _config(provider))
+    assert len(_provider(messages, provider)) == 12
 
 
 def test_too_many_photos_leave_out_the_oldest_in_groups(

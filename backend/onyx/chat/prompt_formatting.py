@@ -36,6 +36,7 @@ from onyx.llm.models import (
     UserMessage,
 )
 from onyx.llm.utils import model_supports_image_input
+from onyx.llm.well_known_providers.constants import AZURE_AI_PROVIDER_NAME
 from onyx.prompts.chat_prompts import (
     IMAGE_DROP_REMINDER,
     NO_TEXT_USER_MESSAGE,
@@ -64,7 +65,9 @@ _NON_VISION_MARKER_TOKEN_FALLBACK = 40
 _IMAGE_SHARE_OF_REQUEST = 0.9
 _MAX_REQUEST_BYTES = 128 * 1000 * 1000  # Claude API; OpenAI and Gemini take more.
 _MAX_CLAUDE_REQUEST_BYTES = {
+    # Both names reach Claude on Azure AI Foundry.
     LlmProviderNames.AZURE.value: 32 * 1000 * 1000,
+    AZURE_AI_PROVIDER_NAME: 32 * 1000 * 1000,
     LlmProviderNames.VERTEX_AI.value: 30 * 1000 * 1000,
 }
 _BEDROCK_PROVIDERS = (
