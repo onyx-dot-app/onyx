@@ -6,7 +6,10 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import has_global_permission
 from onyx.configs.model_configs import GEN_AI_TEMPERATURE
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.engine.sql_engine import (
+    get_session_with_current_tenant,
+    get_session_with_current_tenant_if_none,
+)
 from onyx.db.enums import LLMModelFlowType, ModelRole, Permission
 from onyx.db.llm import (
     can_user_access_llm_provider,
@@ -203,6 +206,7 @@ def get_llm_for_persona(
     llm_override: LLMOverride | None = None,
     additional_headers: dict[str, str] | None = None,
     policy_fn: Callable[[str], LlmRequestPolicy] | None = None,
+    db_session: Session | None = None,
 ) -> LLM:
     """Get the appropriate LLM for a persona, with the following priority:
     1. LLM override (model configuration id, else provider + model version)
@@ -211,10 +215,15 @@ def get_llm_for_persona(
 
     `user_defaults` are the user's own chat defaults
     (`UserPreferences.chat_defaults`); None applies none.
+
+    A caller that has a session open passes it as `db_session`: with a second
+    connection for each caller, a burst can use up the pool.
     """
     if persona is None:
         logger.warning("No persona provided, using default LLM")
-        return get_default_llm(policy_fn=policy_fn, user_defaults=user_defaults)
+        return get_default_llm(
+            policy_fn=policy_fn, user_defaults=user_defaults, db_session=db_session
+        )
 
     mc_id_override = llm_override.model_configuration_id if llm_override else None
     provider_name_override = llm_override.model_provider if llm_override else None
@@ -231,9 +240,10 @@ def get_llm_for_persona(
             additional_headers=additional_headers,
             policy_fn=policy_fn,
             user_defaults=user_defaults,
+            db_session=db_session,
         )
 
-    with get_session_with_current_tenant() as db_session:
+    with get_session_with_current_tenant_if_none(db_session) as db_session:
         resolved = _resolve_provider_and_model(
             persona,
             provider_name_override,
@@ -247,6 +257,7 @@ def get_llm_for_persona(
                 additional_headers=additional_headers,
                 policy_fn=policy_fn,
                 user_defaults=user_defaults,
+                db_session=db_session,
             )
         provider_model, model, model_config = resolved
 
@@ -270,6 +281,7 @@ def get_llm_for_persona(
                 additional_headers=additional_headers,
                 policy_fn=policy_fn,
                 user_defaults=user_defaults,
+                db_session=db_session,
             )
 
         # Checked after access so a caller without access learns nothing about
@@ -469,8 +481,9 @@ def get_default_llm(
     additional_headers: dict[str, str] | None = None,
     policy_fn: Callable[[str], LlmRequestPolicy] | None = None,
     user_defaults: UserChatDefaults | None = None,
+    db_session: Session | None = None,
 ) -> LLM:
-    with get_session_with_current_tenant() as db_session:
+    with get_session_with_current_tenant_if_none(db_session) as db_session:
         model = fetch_role_model(db_session, ModelRole.CHAT)
 
         if not model:

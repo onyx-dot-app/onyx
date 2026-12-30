@@ -387,8 +387,6 @@ def test_fixed_azure_picker_keeps_search_and_pinned_defaults_bounded(
 
 
 def test_saved_chat_cannot_call_a_conflicting_azure_alias(db_session: Session) -> None:
-    from contextlib import nullcontext
-
     from onyx.llm.factory import get_llm_for_persona
     from onyx.llm.override_models import LLMOverride
     from onyx.server.manage.llm import api
@@ -414,10 +412,6 @@ def test_saved_chat_cannot_call_a_conflicting_azure_alias(db_session: Session) -
             persona, User(), db_session
         ) == {actual.id}
     with (
-        patch(
-            "onyx.llm.factory.get_session_with_current_tenant",
-            return_value=nullcontext(db_session),
-        ),
         patch("onyx.llm.factory.fetch_user_group_ids", return_value=set()),
         patch("onyx.llm.factory.has_global_permission", return_value=True),
         patch("onyx.llm.factory.llm_from_provider") as build,
@@ -425,8 +419,12 @@ def test_saved_chat_cannot_call_a_conflicting_azure_alias(db_session: Session) -
         for model in provider.model_configurations:
             override = LLMOverride(model_configuration_id=model.id)
             if model.name == "production":
-                get_llm_for_persona(Persona(id=1), User(), None, override)
+                get_llm_for_persona(
+                    Persona(id=1), User(), None, override, db_session=db_session
+                )
             else:
                 with pytest.raises(OnyxError, match="Azure deployment"):
-                    get_llm_for_persona(Persona(id=1), User(), None, override)
+                    get_llm_for_persona(
+                        Persona(id=1), User(), None, override, db_session=db_session
+                    )
         build.assert_called_once()
