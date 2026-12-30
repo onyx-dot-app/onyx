@@ -45,6 +45,7 @@ class TestSecret(StrEnum):
     GCS_SECRET_ACCESS_KEY_DAILY_CONNECTOR_TESTS = "gcs-secret-access-key"
     CONFLUENCE_ACCESS_TOKEN = "confluence-access-token"
     CONFLUENCE_ACCESS_TOKEN_SCOPED = "confluence-access-token-scoped"
+    JSM_PROJECT_KEY = "jsm-project-key"
     JIRA_BASE_URL = "jira-base-url"
     JIRA_ADMIN_USER_EMAIL = "jira-admin-user-email"
     JIRA_USER_EMAIL = "jira-user-email"
