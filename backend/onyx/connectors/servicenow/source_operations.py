@@ -9,7 +9,7 @@ checks before the first request.
 import threading
 import time
 from collections.abc import Iterator
-from typing import Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 from urllib.parse import parse_qs, urlsplit
 
 import requests
@@ -24,6 +24,7 @@ from onyx.connectors.connector_config import BaseUrlCredentialBinding
 from onyx.connectors.cross_connector_utils.server_wait import bound_server_wait
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
+    CredentialExpiredError,
     CredentialInvalidError,
     InsufficientPermissionsError,
 )
@@ -47,7 +48,12 @@ from onyx.connectors.source_operations import (
 from onyx.utils.logger import setup_logger
 from onyx.utils.url import SSRFException
 
+if TYPE_CHECKING:
+    from onyx.connectors.personal_index.token_source import IntegrationTokenSource
+
 logger = setup_logger()
+
+_TOKEN_SOURCE_ATTRIBUTE: str = "_integration_token_source"
 
 _TIMEOUT_SECONDS: int = 60
 # A token is fetched again this long before ServiceNow says it expires.
@@ -135,18 +141,40 @@ class _OAuthToken(BaseModel):
     expires_in: int = 1800
 
 
+def attach_integration_token_source(
+    ops: "ServiceNowSourceOperations", token_source: "IntegrationTokenSource"
+) -> None:
+    """Makes the gateway act as the user of a personal index token source, in
+    place of the credential of its credentials provider. A gateway takes no
+    extra constructor argument, so the connector attaches the source after it
+    builds the gateway, before the first call."""
+    vars(ops)[_TOKEN_SOURCE_ATTRIBUTE] = token_source
+
+
+def _token_source(ops: "ServiceNowSourceOperations") -> "IntegrationTokenSource | None":
+    return vars(ops).get(_TOKEN_SOURCE_ATTRIBUTE)
+
+
 class ServiceNowSourceOperations(SourceOperations):
     source = DocumentSource.SERVICENOW
     sdk_modules = ("requests",)
     config_keys = frozenset(BaseUrlCredentialBinding.model_fields)
 
     _lock: threading.Lock = threading.Lock()
-    _session_cache: tuple[requests.Session, str, ServiceNowCredential] | None = None
+    _session_cache: tuple[requests.Session, str, ServiceNowCredential | None] | None = (
+        None
+    )
+    # A session with no retries, for the personal index re-check.
+    _check_session_cache: requests.Session | None = None
     # (access token, monotonic time it stops being used)
     _token_cache: tuple[str, float] | None = None
 
-    def _session(self) -> tuple[requests.Session, str, ServiceNowCredential]:
-        """The session, the instance URL and the credential."""
+    def _session(
+        self,
+    ) -> tuple[requests.Session, str, ServiceNowCredential | None]:
+        """The session, the instance URL and the credential. With a personal
+        index token source there is no credential: each request carries the
+        user's token."""
         cached = self._session_cache
         if cached is not None:
             return cached
@@ -155,17 +183,22 @@ class ServiceNowSourceOperations(SourceOperations):
         )
         base_url: str = binding.base_url.rstrip("/")
         validate_base_url(base_url)
-        try:
-            credential = ServiceNowCredential.model_validate(
-                self.credentials_provider.get_credentials()
-            )
-        except ValidationError as e:
-            raise CredentialInvalidError(
-                f"The ServiceNow credential is incomplete: {e.errors()[0]['msg']}"
-            ) from e
+        credential: ServiceNowCredential | None = None
+        if _token_source(self) is None:
+            try:
+                credential = ServiceNowCredential.model_validate(
+                    self.credentials_provider.get_credentials()
+                )
+            except ValidationError as e:
+                raise CredentialInvalidError(
+                    f"The ServiceNow credential is incomplete: {e.errors()[0]['msg']}"
+                ) from e
         session = requests.Session()
         session.headers.update({"Accept": "application/json"})
-        if credential.authentication_method is ServiceNowAuthMethod.BASIC:
+        if (
+            credential is not None
+            and credential.authentication_method is ServiceNowAuthMethod.BASIC
+        ):
             session.auth = (
                 credential.servicenow_username,
                 credential.servicenow_password,
@@ -214,11 +247,29 @@ class ServiceNowSourceOperations(SourceOperations):
     def _bearer(self, *, renew: bool) -> str:
         """The client credentials token. One thread fetches it."""
         session, base_url, credential = self._session()
+        if credential is None:
+            raise RuntimeError("Bug: no client credentials in token source mode.")
         with self._lock:
             cached = self._token_cache
             if not renew and cached is not None and time.monotonic() < cached[1]:
                 return cached[0]
             return self._fetch_token(session, base_url, credential)
+
+    def _auth_headers(self, *, renew: bool) -> dict[str, str]:
+        token_source = _token_source(self)
+        if token_source is not None:
+            # The source refreshes the token when it is near its end.
+            return {
+                "Authorization": f"Bearer {token_source.get_access_token().access_token}"
+            }
+        _, _, credential = self._session()
+        if (
+            credential is not None
+            and credential.authentication_method
+            is ServiceNowAuthMethod.OAUTH_CLIENT_CREDENTIALS
+        ):
+            return {"Authorization": f"Bearer {self._bearer(renew=renew)}"}
+        return {}
 
     def _send(
         self,
@@ -226,20 +277,14 @@ class ServiceNowSourceOperations(SourceOperations):
         url: str,
         params: dict[str, str | int],
         renew: bool,
+        timeout: float = _TIMEOUT_SECONDS,
     ) -> requests.Response:
-        _, _, credential = self._session()
-        headers: dict[str, str] = {}
-        if (
-            credential.authentication_method
-            is ServiceNowAuthMethod.OAUTH_CLIENT_CREDENTIALS
-        ):
-            headers["Authorization"] = f"Bearer {self._bearer(renew=renew)}"
         try:
             return session.get(
                 url,
                 params=params,
-                headers=headers,
-                timeout=_TIMEOUT_SECONDS,
+                headers=self._auth_headers(renew=renew),
+                timeout=timeout,
                 allow_redirects=False,
             )
         except requests.exceptions.RetryError as e:
@@ -255,11 +300,16 @@ class ServiceNowSourceOperations(SourceOperations):
         response = self._send(session, url, params, renew=False)
         if (
             response.status_code == 401
+            and credential is not None
             and credential.authentication_method
             is ServiceNowAuthMethod.OAUTH_CLIENT_CREDENTIALS
         ):
             # The token can expire before its stated lifetime.
             response = self._send(session, url, params, renew=True)
+        if response.status_code == 401 and credential is None:
+            raise CredentialExpiredError(
+                "ServiceNow refused the user's token. Reconnect ServiceNow."
+            )
         if response.status_code == 401:
             raise CredentialInvalidError(
                 "ServiceNow rejected the credential. Check that it is valid and "
@@ -410,3 +460,62 @@ class ServiceNowSourceOperations(SourceOperations):
             KB_KNOWLEDGE_TABLE, query, _SLIM_ARTICLE_FIELDS, page_size
         ):
             yield [ServiceNowSlimArticle.model_validate(row) for row in page]
+
+    def _check_session(self) -> tuple[requests.Session, str]:
+        """A session with no retries: the re-check answers UNKNOWN for a
+        failure, and the framework abandons a slow call."""
+        _, base_url, _ = self._session()
+        session = self._check_session_cache
+        if session is None:
+            session = requests.Session()
+            session.headers.update({"Accept": "application/json"})
+            connector_http_session(session)
+            self._check_session_cache = session
+        return session, base_url
+
+    @source_operation(
+        capabilities=(CredentialCapability.INDEXING,),
+        consumes=OperationConsumes.BOTH,
+        untested=(
+            "The personal index re-check runs on a user's token; no capability "
+            "check runs on one."
+        ),
+    )
+    def read_records(
+        self,
+        *,
+        table: str,
+        sys_ids: list[str],
+        fields: str,
+        timeout_seconds: float,
+    ) -> list[dict[str, Any]]:
+        """The rows of the given sys_ids that the user can read, in one try.
+        The limit equals the number of ids, so the access filter cannot push a
+        readable row past the page. Raises CredentialExpiredError for a
+        refused token, and ServiceNowRequestError for any other failure."""
+        session, base_url = self._check_session()
+        url: str = f"{base_url}/api/now/table/{table}"
+        params: dict[str, str | int] = {
+            "sysparm_query": f"sys_idIN{','.join(sys_ids)}",
+            "sysparm_fields": fields,
+            "sysparm_limit": len(sys_ids),
+            "sysparm_exclude_reference_link": "true",
+            "sysparm_no_count": "true",
+        }
+        try:
+            response = self._send(
+                session, url, params, renew=False, timeout=timeout_seconds
+            )
+        except requests.RequestException as e:
+            raise ServiceNowRequestError(None, f"{table} check failed: {e}") from e
+        if response.status_code == 401:
+            raise CredentialExpiredError(
+                "ServiceNow refused the user's token. Reconnect ServiceNow."
+            )
+        if not response.ok or response.is_redirect:
+            raise ServiceNowRequestError(response.status_code, _error_detail(response))
+        body: Any = response.json()
+        rows: Any = body.get("result") if isinstance(body, dict) else None
+        if not isinstance(rows, list):
+            raise ServiceNowRequestError(response.status_code, "No result list")
+        return rows

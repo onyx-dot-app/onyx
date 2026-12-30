@@ -6,11 +6,15 @@ criteria are not synced, so a group connector needs an admin to pick the
 Onyx groups that match the knowledge bases.
 """
 
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator, Sequence
 from datetime import date, datetime, timedelta, timezone
-from typing import Any
+from typing import TYPE_CHECKING, Any, ClassVar
+
+from typing_extensions import override
 
 from onyx.configs.constants import DocumentSource
+from onyx.connectors.credentials_provider import OnyxStaticCredentialsProvider
 from onyx.connectors.exceptions import ConnectorValidationError
 from onyx.connectors.interfaces import (
     CheckpointedConnector,
@@ -18,6 +22,7 @@ from onyx.connectors.interfaces import (
     CredentialsConnector,
     CredentialsProviderInterface,
     GenerateSlimDocumentOutput,
+    PermissionRecheckConnector,
     SecondsSinceUnixEpoch,
     SlimConnector,
 )
@@ -31,6 +36,8 @@ from onyx.connectors.models import (
     TabularSection,
     TextSection,
 )
+from onyx.connectors.personal_index.models import AccessResult, DocumentAccessCheck
+from onyx.connectors.servicenow.config import SYS_ID_PATTERN
 from onyx.connectors.servicenow.models import (
     PUBLISHED_STATE,
     ServiceNowArticle,
@@ -43,14 +50,30 @@ from onyx.connectors.servicenow.source_operations import (
     KB_CATEGORY_TABLE,
     KB_KNOWLEDGE_BASE_TABLE,
     KB_KNOWLEDGE_TABLE,
+    ServiceNowRequestError,
     ServiceNowSourceOperations,
+    attach_integration_token_source,
 )
+from onyx.connectors.servicenow.token_issuer import ensure_token_issuer
 from onyx.db.enums import HierarchyNodeType
 from onyx.file_processing.html_utils import parse_html_page_basic
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.logger import setup_logger
 
+if TYPE_CHECKING:
+    from onyx.connectors.personal_index.token_source import IntegrationTokenSource
+
 logger = setup_logger()
+
+# A stalled socket must not hold the re-check past the framework's budget.
+_ACCESS_CHECK_TIMEOUT_SECONDS: float = 5.0
+# The indexed fields come back too: a read ACL on a field blanks it for a
+# user who fails the ACL, and that user must not get the content pair's copy.
+_ARTICLE_CHECK_FIELDS: str = (
+    "sys_id,workflow_state,active,valid_to,short_description,text"
+)
+_INDEXED_CHECK_FIELDS: tuple[str, ...] = ("short_description", "text")
+_NODE_CHECK_FIELDS: str = "sys_id,active"
 
 # A query date is read in the user's time zone, so the window widens by a day
 # each side and the exact bounds are applied to each article.
@@ -114,11 +137,44 @@ def _today() -> date:
     return datetime.now(tz=timezone.utc).date()
 
 
+def _article_access(row: dict[str, Any], today: date) -> AccessResult:
+    """GRANTED for an article that indexing would index: published, active
+    and not past its Valid to date. A retired or expired article the user can
+    still read is REVOKED, as pruning would delete it. An indexed field that
+    is blank or missing is UNKNOWN: a field ACL can hide it from the user,
+    and the stored copy has it."""
+    if row.get("workflow_state") != PUBLISHED_STATE or row.get("active") != "true":
+        return AccessResult.REVOKED
+    if any(not row.get(field) for field in _INDEXED_CHECK_FIELDS):
+        return AccessResult.UNKNOWN
+    valid_to: str = str(row.get("valid_to") or "")
+    if not valid_to:
+        return AccessResult.GRANTED
+    try:
+        expired: bool = date.fromisoformat(valid_to) < today
+    except ValueError:
+        logger.warning("ServiceNow article Valid to %r is not a date.", valid_to)
+        return AccessResult.UNKNOWN
+    return AccessResult.REVOKED if expired else AccessResult.GRANTED
+
+
+def _node_access(row: dict[str, Any]) -> AccessResult:
+    return AccessResult.GRANTED if row.get("active") == "true" else AccessResult.REVOKED
+
+
 class ServiceNowConnector(
     CheckpointedConnector[ServiceNowCheckpoint],
     SlimConnector,
     CredentialsConnector,
+    PermissionRecheckConnector,
 ):
+    """Personal index: an admin content pair indexes the articles; the
+    re-check asks ServiceNow, with each user's token, which of them the user
+    can read. Every reader gets the content pair's copy."""
+
+    same_content_for_every_reader: ClassVar[bool] = True
+    recheck_batch_size: ClassVar[int] = 100
+
     def __init__(
         self,
         base_url: str,
@@ -144,6 +200,127 @@ class ServiceNowConnector(
             credentials_provider=credentials_provider,
             connector_specific_config={"base_url": self.base_url},
         )
+
+    @override
+    def set_integration_token_source(
+        self, token_source: "IntegrationTokenSource"
+    ) -> None:
+        """Run as the user of the token, in place of the credential. Raises
+        ConnectorValidationError when the token's instance is not
+        ``base_url``: the token must not go to another host."""
+        ensure_token_issuer(self.base_url, token_source.integration_id)
+        self._ops = ServiceNowSourceOperations(
+            # Never read: the token source replaces the credential.
+            credentials_provider=OnyxStaticCredentialsProvider(
+                None, DocumentSource.SERVICENOW.value, {}
+            ),
+            connector_specific_config={"base_url": self.base_url},
+        )
+        attach_integration_token_source(self._ops, token_source)
+
+    def _sys_id_of(self, raw_id: str, table: str) -> str | None:
+        """The sys_id in an id this connector made for `table` on this
+        instance, or None. Only validated ids go into an encoded query: an
+        invalid query can return every row."""
+        prefix: str = f"{self.base_url}/api/now/table/{table}/"
+        if not raw_id.startswith(prefix):
+            return None
+        sys_id: str = raw_id[len(prefix) :]
+        return sys_id if SYS_ID_PATTERN.match(sys_id) else None
+
+    def _check_records(
+        self,
+        raw_ids: Sequence[str],
+        table: str,
+        fields: str,
+        access: Callable[[dict[str, Any]], AccessResult],
+        deadline_monotonic: float | None,
+    ) -> dict[str, AccessResult]:
+        """A row in the answer gets `access(row)`. A validated id with no row
+        is REVOKED: the user cannot read it, or it is gone. A failed batch
+        stays UNKNOWN. A refused token raises."""
+        results: dict[str, AccessResult] = dict.fromkeys(raw_ids, AccessResult.UNKNOWN)
+        raw_ids_by_sys_id: dict[str, list[str]] = {}
+        for raw_id in raw_ids:
+            sys_id: str | None = self._sys_id_of(raw_id, table)
+            if sys_id is None:
+                logger.warning(
+                    "No ServiceNow %s sys_id of this instance in %s; its access is "
+                    "unknown.",
+                    table,
+                    raw_id,
+                )
+                continue
+            raw_ids_by_sys_id.setdefault(sys_id, []).append(raw_id)
+        sys_ids: list[str] = list(raw_ids_by_sys_id)
+        for start in range(0, len(sys_ids), self.recheck_batch_size):
+            timeout: float = _ACCESS_CHECK_TIMEOUT_SECONDS
+            if deadline_monotonic is not None:
+                remaining: float = deadline_monotonic - time.monotonic()
+                if remaining <= 0:
+                    break
+                timeout = min(timeout, remaining)
+            batch: list[str] = sys_ids[start : start + self.recheck_batch_size]
+            try:
+                rows = self.ops.read_records(
+                    table=table, sys_ids=batch, fields=fields, timeout_seconds=timeout
+                )
+            except ServiceNowRequestError as error:
+                # A 403 for the whole batch is a policy or scope change, not an
+                # answer per record: pruning repairs it if it stays.
+                logger.warning(
+                    "The ServiceNow %s access check of %s records failed: %s",
+                    table,
+                    len(batch),
+                    error,
+                )
+                continue
+            found: dict[str, AccessResult] = {
+                str(row.get("sys_id")): access(row) for row in rows
+            }
+            for sys_id in batch:
+                result: AccessResult = found.get(sys_id, AccessResult.REVOKED)
+                for raw_id in raw_ids_by_sys_id[sys_id]:
+                    results[raw_id] = result
+        return results
+
+    @override
+    def check_document_access(
+        self,
+        checks: Sequence[DocumentAccessCheck],
+        *,
+        deadline_monotonic: float | None = None,
+    ) -> dict[str, AccessResult]:
+        today: date = _today()
+        return self._check_records(
+            [check.document_id for check in checks],
+            KB_KNOWLEDGE_TABLE,
+            _ARTICLE_CHECK_FIELDS,
+            lambda row: _article_access(row, today),
+            deadline_monotonic,
+        )
+
+    @override
+    def check_hierarchy_node_access(
+        self,
+        raw_node_ids: Sequence[str],
+        *,
+        deadline_monotonic: float | None = None,
+    ) -> dict[str, AccessResult]:
+        """A knowledge base or category the user can read and that is
+        active."""
+        results: dict[str, AccessResult] = {}
+        for table in (KB_KNOWLEDGE_BASE_TABLE, KB_CATEGORY_TABLE):
+            prefix: str = f"{self.base_url}/api/now/table/{table}/"
+            ids: list[str] = [i for i in raw_node_ids if i.startswith(prefix)]
+            results.update(
+                self._check_records(
+                    ids, table, _NODE_CHECK_FIELDS, _node_access, deadline_monotonic
+                )
+            )
+        for raw_id in raw_node_ids:
+            results.setdefault(raw_id, AccessResult.UNKNOWN)
+        return results
 
     def validate_connector_settings(self) -> None:
         """One message names every configured knowledge base the credential
