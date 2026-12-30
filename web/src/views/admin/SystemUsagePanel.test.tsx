@@ -93,7 +93,8 @@ test("shows system and unattributed spend by category", () => {
 
   expect(screen.getByText("System Usage")).toBeInTheDocument();
   expect(screen.getByText(/System usage is LLM activity/)).toBeInTheDocument();
-  expect(screen.getByText("Image summarization")).toBeInTheDocument();
+  // The top category is in the summary card and in the table.
+  expect(screen.getAllByText("Image summarization").length).toBeGreaterThan(0);
   expect(screen.getAllByText("Unattributed").length).toBeGreaterThan(0);
   expect(
     screen.getByRole("columnheader", { name: "Spend" })
