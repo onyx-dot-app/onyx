@@ -277,8 +277,8 @@ def read_logo(file_id: str) -> FileWithMimeType | None:
         if cached := _get_cached_logo(key, saved_at):
             return cached
         logo = get_default_file_store().get_file_with_mime_type(file_id)
-        # Logos stored before the upload limit existed can be larger.
-        if logo and len(logo.data) <= MAX_LOGO_SIZE_BYTES:
+        # Logos stored before the upload limit existed can be too large to keep.
+        if logo and len(logo.data) <= _LOGO_CACHE_BYTES:
             with _logo_cache_lock:
                 newest = _logo_cache.get(key)
                 if newest is None or newest.saved_at < saved_at:
