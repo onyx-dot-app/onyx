@@ -7,13 +7,17 @@ import time
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import select
 
 from onyx.configs.constants import DocumentSource
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.models import Document
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.mock_llm import MockLLMScript
 from tests.integration.common_utils.managers.user import UserManager
 from tests.integration.common_utils.personal_index_e2e import (
+    DEFAULT_CORPUS,
     MockDrive,
     World,
     clear_recheck_cache,
@@ -46,6 +50,8 @@ _BOB_DRIVE = "user2@onyx-mock.test"
 _CAROL_DRIVE = "user3@onyx-mock.test"
 _RECHECK_BUDGET_S = 1.5
 _GET = "drive.files.get"
+_SHEET_MIME = "application/vnd.google-apps.spreadsheet"
+_TEXT_MIME = "text/plain"
 
 
 def _shared(drive: MockDrive, *emails: str) -> str:
@@ -384,3 +390,55 @@ def test_one_user_on_two_templates(
     assert set(pair_files(mine)) == set(own_files)
     assert member_template(erin, shared_with_me)["state"] == "not_connected"
     assert member_template(erin, my_drive)["state"] == "connected"
+
+
+def _stored_file_ids(document_ids: list[str]) -> dict[str, str]:
+    """The stored file of each document that has one, to the document ID."""
+    with get_session_with_current_tenant() as db_session:
+        rows = db_session.execute(
+            select(Document.id, Document.file_id).where(
+                Document.id.in_(document_ids), Document.file_id.is_not(None)
+            )
+        ).all()
+    return {str(file_id): document_id for document_id, file_id in rows}
+
+
+def _open_stored_file(user: DATestUser, file_id: str) -> int:
+    return client.get(
+        f"{API_SERVER_URL}/chat/file/{file_id}", headers=user.headers
+    ).status_code
+
+
+def test_revoked_user_cannot_open_the_stored_file(
+    admin_user: DATestUser, drive: MockDrive
+) -> None:
+    """S46: a stored file (a spreadsheet that indexing kept) of a personal
+    document opens through GET /chat/file only after the re-check. When the
+    source revokes the user's access, the file no longer opens for them."""
+    drive.regenerate(
+        {**DEFAULT_CORPUS, "mime_weights": {_SHEET_MIME: 1.0, _TEXT_MIME: 1.0}}
+    )
+    integration_id = create_drive_integration(admin_user, drive)
+    template_id = create_drive_template(admin_user, integration_id)
+    alice = UserManager.create(name=f"pi_e2e_alice_{uuid4().hex[:6]}")
+    bob = UserManager.create(name=f"pi_e2e_bob_{uuid4().hex[:6]}")
+    alice_pair = connect_with_sign_in(alice, template_id, drive, _ALICE_DRIVE)
+    wait_for_index(alice_pair, admin_user)
+    bob_pair = connect_with_sign_in(bob, template_id, drive, _BOB_DRIVE)
+    wait_for_index(bob_pair, admin_user)
+
+    alice_files = pair_files(alice_pair)
+    alice_only = set(_only(drive, _ALICE_DRIVE, _BOB_DRIVE))
+    stored = _stored_file_ids(
+        [doc_id for file_id, doc_id in alice_files.items() if file_id in alice_only]
+    )
+    assert stored, "No document of Alice's own files has a stored file"
+    stored_file_id, document_id = min(stored.items())
+    drive_file = next(f for f, d in alice_files.items() if d == document_id)
+
+    assert _open_stored_file(alice, stored_file_id) == 200
+    assert _open_stored_file(bob, stored_file_id) == 404
+
+    drive.set_access(_ALICE_DRIVE, [drive_file], "revoked")
+    clear_recheck_cache()
+    assert _open_stored_file(alice, stored_file_id) == 404
