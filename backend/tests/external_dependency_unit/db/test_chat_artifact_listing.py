@@ -861,6 +861,7 @@ def test_only_the_owner_hosts_an_html_artifact_as_a_page(
     _publish(db_session, chat, "/w/report.html", "Second")
     newest = page(owner)
     assert isinstance(newest, HostedPageView) and newest.version == 2
+    assert newest.updated_at > hosted.updated_at
 
     # A version that grew past the limit after the page was hosted.
     monkeypatch.setattr(hosted_page, "HOSTED_PAGE_MAX_BYTES", 1)

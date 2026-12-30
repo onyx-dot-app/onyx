@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useState, type ReactNode } from "react";
 import useSWR from "swr";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import type { HostedPageView } from "@onyx-ai/shared/api";
 import {
   Button,
@@ -17,6 +17,7 @@ import {
   SvgHome,
   SvgLink,
   SvgMoreHorizontal,
+  SvgRefreshCw,
   SvgShare,
   SvgStopCircle,
   SvgUsers,
@@ -28,6 +29,7 @@ import {
   toast,
 } from "@opal/layouts";
 import { useNavigation } from "@opal/navigation";
+import { timeAgo } from "@opal/time";
 import { copyText } from "@opal/utils";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import {
@@ -61,7 +63,7 @@ const HOSTED_PAGE_SWR_OPTIONS = {
 interface HostedPageBarProps {
   /** The page's name and its menu, after the way home. */
   children?: ReactNode;
-  /** The row under the name: the page's version and what its reader can do. */
+  /** The row under the name: when the page changed last and what its reader can do. */
   status?: ReactNode;
 }
 
@@ -135,6 +137,9 @@ function HostedPageContent({
   );
   const [stopping, setStopping] = useState(false);
   const [stopped, setStopped] = useState(false);
+  // A refresh reads the newest version and starts the page again.
+  const [run, setRun] = useState(0);
+  const locale = useLocale();
   const stopModal = useCreateModal();
   const name = page && !stopped ? publishedFileLabel(page) : null;
   useRecordHostedPageOpen(name === null ? null : artifactId);
@@ -234,16 +239,27 @@ function HostedPageContent({
             flexDirection="row"
             justifyContent="between"
             gap={2}
-            padding={[1, 2, 0, 6]}
+            padding={[1, 2, 0, 2]}
           >
             <Section
               flexDirection="row"
               justifyContent="start"
               width="fit"
-              gap={3}
+              gap={1}
             >
+              <Button
+                icon={SvgRefreshCw}
+                prominence="tertiary"
+                tooltip={t("refreshButton.tooltip")}
+                aria-label={t("refreshButton.tooltip")}
+                onClick={() =>
+                  void mutate().then(() => setRun((count) => count + 1))
+                }
+              />
               <Text font="secondary-body" color="text-03">
-                {t("version.label", { version: page.version })}
+                {t("updated.label", {
+                  time: timeAgo(page.updated_at, locale) ?? "",
+                })}
               </Text>
               {!isOwner && (
                 <Text font="secondary-body" color="text-03" maxLines={1}>
@@ -287,7 +303,13 @@ function HostedPageContent({
         </Dropdown>
       </HostedPageBar>
       <PageDataContext.Provider value={pageData}>
-        <WidgetCard page title={name} code={page.html} state="complete" />
+        <WidgetCard
+          key={run}
+          page
+          title={name}
+          code={page.html}
+          state="complete"
+        />
       </PageDataContext.Provider>
       <stopModal.Provider>
         <ConfirmationModalLayout

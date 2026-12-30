@@ -14043,8 +14043,11 @@
         "label": "Teilen",
         "sharedLabel": "Geteilt"
       },
-      "version": {
-        "label": "Version {version}"
+      "updated": {
+        "label": "Aktualisiert {time}"
+      },
+      "refreshButton": {
+        "tooltip": "Aktualisieren"
       },
       "sharedBy": {
         "label": "Geteilt von {owner}"

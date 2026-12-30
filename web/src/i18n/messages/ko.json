@@ -14043,8 +14043,11 @@
         "label": "공유",
         "sharedLabel": "공유됨"
       },
-      "version": {
-        "label": "버전 {version}"
+      "updated": {
+        "label": "{time} 업데이트됨"
+      },
+      "refreshButton": {
+        "tooltip": "새로 고침"
       },
       "sharedBy": {
         "label": "{owner} 님이 공유함"

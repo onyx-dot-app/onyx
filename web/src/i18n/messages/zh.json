@@ -14043,8 +14043,11 @@
         "label": "共享",
         "sharedLabel": "已共享"
       },
-      "version": {
-        "label": "版本 {version}"
+      "updated": {
+        "label": "{time}更新"
+      },
+      "refreshButton": {
+        "tooltip": "刷新"
       },
       "sharedBy": {
         "label": "由 {owner} 共享"

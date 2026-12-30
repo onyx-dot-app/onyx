@@ -14043,8 +14043,11 @@
         "label": "共有",
         "sharedLabel": "共有中"
       },
-      "version": {
-        "label": "バージョン {version}"
+      "updated": {
+        "label": "{time}に更新"
+      },
+      "refreshButton": {
+        "tooltip": "更新"
       },
       "sharedBy": {
         "label": "{owner} が共有"

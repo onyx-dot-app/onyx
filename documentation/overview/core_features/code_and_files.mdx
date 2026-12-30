@@ -64,7 +64,7 @@ A hosted page works as follows:
 - The link shows the newest version of the file. Reload the page to see a version that Onyx saved after you opened it.
 - Onyx keeps the newest 20 versions of a hosted page and deletes the older ones. Ask Onyx in the chat to restore a version that it keeps.
 - An [automation](/overview/core_features/automations#refresh-a-hosted-page) can refresh the page on a schedule. Each run publishes a new version of the page, or saves new values in the page's saved data without a new version. The automation pauses when you stop the hosting of the page or delete its file.
-- The bar above the page shows its name, and the row under it shows its version. On your own page, **Share** opens the share dialog. **Page options**, beside the name, has **Copy link**. On your own page it also has **Open chat**, which goes to the chat that created the file, where you ask Onyx for changes.
+- The bar above the page shows its name, and the row under it shows when the page changed last. **Refresh** in that row loads the newest version and starts the page again. On your own page, **Share** opens the share dialog. **Page options**, beside the name, has **Copy link**. On your own page it also has **Open chat**, which goes to the chat that created the file, where you ask Onyx for changes.
 - In the chat that created the file, the Output Panel also runs the newest version of a hosted page. An older version stays a static preview. So does the file in another chat or in a shared chat.
 - Only you and the people that you [share the page with](#share-a-hosted-page) can open it. A user without a share who opens the link sees **This page is not available**.
 - The page runs in a sandboxed frame. It cannot read your Onyx session or cookies, and it cannot use browser storage. Its content security policy blocks requests to other sites.
@@ -111,7 +111,7 @@ Sharing works as follows:
 - To remove a share, open the share dialog, open the menu of the user or group, select **Remove Access**, and then select **Save**. The page then does not open for that user or group. A user who is also in a group that you share the page with keeps the access.
 - You can share with a user group that you are a member of. An admin can share with every user group. Onyx does not offer the default groups.
 - A share of a page does not share its chat or its file. A share of the chat does not share the page.
-- A viewer sees the page's name, and **Shared by** with your email beside its version. A viewer has **Copy link** and does not have **Open chat**, **Share**, or **Stop hosting**.
+- A viewer sees the page's name, and **Shared by** with your email in the row under it. A viewer has **Copy link** and does not have **Open chat**, **Share**, or **Stop hosting**.
 - If your deployment moves from Enterprise to Community Edition, Onyx removes the shares with user groups. The shares with users stay. No page becomes public.
 
 ### Open the pages shared with you

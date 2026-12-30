@@ -14043,8 +14043,11 @@
         "label": "Share",
         "sharedLabel": "Shared"
       },
-      "version": {
-        "label": "Version {version}"
+      "updated": {
+        "label": "Updated {time}"
+      },
+      "refreshButton": {
+        "tooltip": "Refresh"
       },
       "sharedBy": {
         "label": "Shared by {owner}"

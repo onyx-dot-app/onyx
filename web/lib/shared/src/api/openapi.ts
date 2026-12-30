@@ -19163,6 +19163,11 @@ export interface components {
             title: string | null;
             /** Version */
             version: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
             /** Html */
             html: string;
             /** Owner Email */

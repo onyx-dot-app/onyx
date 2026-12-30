@@ -1102,7 +1102,7 @@ visualTest(
         })
       )
       .toEqual({ fills: true, scrolls: true });
-    expect(await cardHeight()).toBe(chartHeight);
+    await expect.poll(cardHeight).toBe(chartHeight);
   }
 );
 

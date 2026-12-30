@@ -14043,8 +14043,11 @@
         "label": "مشاركة",
         "sharedLabel": "تمت المشاركة"
       },
-      "version": {
-        "label": "الإصدار {version}"
+      "updated": {
+        "label": "تم التحديث {time}"
+      },
+      "refreshButton": {
+        "tooltip": "تحديث"
       },
       "sharedBy": {
         "label": "تمت المشاركة بواسطة {owner}"

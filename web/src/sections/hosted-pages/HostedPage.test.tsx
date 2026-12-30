@@ -23,6 +23,7 @@ const PAGE: HostedPageView = {
   name: "dashboard.html",
   title: "Sales dashboard",
   version: 3,
+  updated_at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
   html: "<!DOCTYPE html><h1>Sales</h1>",
   owner_email: "ana@example.com",
   role: "OWNER",
@@ -75,7 +76,7 @@ describe("HostedPage", () => {
     );
   }
 
-  test("shows the page's name, version and ways out in the bar over its frame", async () => {
+  test("shows the page's name, last change and ways out in the bar over its frame", async () => {
     await renderPage(json(PAGE));
     expect(fetchMock).toHaveBeenCalledWith(`/api/chat/pages/${ARTIFACT_ID}`);
     expect(fetchMock).toHaveBeenLastCalledWith(
@@ -83,7 +84,8 @@ describe("HostedPage", () => {
       { method: "POST" }
     );
     expect(bar().getByText("Sales dashboard")).toBeVisible();
-    expect(bar().getByText("Version 3")).toBeVisible();
+    expect(bar().getByText("Updated 2 hours ago")).toBeVisible();
+    expect(bar().queryByText(/Version/)).toBeNull();
     expect(bar().getByRole("link", { name: "Home" })).toHaveAttribute(
       "href",
       "/app"
@@ -104,6 +106,23 @@ describe("HostedPage", () => {
     expect(frame).toHaveAttribute("sandbox", "allow-scripts");
     // The wrapper that only a page's document has
     expect(frame?.getAttribute("srcdoc")).toContain("frame.srcdoc = page");
+  });
+
+  test("Refresh reads the page again and starts its newest version", async () => {
+    await renderPage(json(PAGE));
+    const first = document.querySelector("iframe");
+    fetchMock.mockImplementation(async (url) =>
+      url === `/api/chat/pages/${ARTIFACT_ID}`
+        ? json({ ...PAGE, html: "<p>Newer</p>" })
+        : json(null)
+    );
+    await setupUser().click(bar().getByRole("button", { name: "Refresh" }));
+    await waitFor(() =>
+      expect(
+        document.querySelector("iframe")?.getAttribute("srcdoc")
+      ).toContain("Newer")
+    );
+    expect(document.querySelector("iframe")).not.toBe(first);
   });
 
   test("a shared user has no way to the chat and cannot stop the hosting", async () => {

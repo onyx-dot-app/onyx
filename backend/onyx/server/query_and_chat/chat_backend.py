@@ -126,6 +126,7 @@ from onyx.db.chat import (
     duplicate_chat_session_for_user_from_slack,
     foreground_tree_response_ids,
     get_chat_artifact_file,
+    get_chat_artifact_version_time,
     get_chat_message,
     get_chat_message_page_ids,
     get_chat_messages_by_session,
@@ -1839,14 +1840,19 @@ def get_hosted_page(
     # A short session: the file read holds no database connection.
     with get_session_with_current_tenant() as db_session:
         page = _page_for_reader(artifact_id, user, db_session)
+        file = page.file
+        if file.version is None:
+            raise RuntimeError("Bug: a hosted page has no version number")
         owner_email = fetch_user_email(db_session, page.owner_id)
+        updated_at = get_chat_artifact_version_time(
+            db_session, artifact_id, file.version
+        )
         # A reader who is not the owner reads through a share.
         has_shares = page.role is not HostedPageRole.OWNER or page_has_shares(
             db_session, artifact_id
         )
-    file = page.file
-    if file.version is None or owner_email is None:
-        raise RuntimeError("Bug: a hosted page has no version number or no owner")
+    if owner_email is None:
+        raise RuntimeError("Bug: a hosted page has no owner")
     # A newer version can be larger than the one that was hosted.
     check_page_size(file)
     html = get_default_file_store().read_file(file.file_id, mode="b").read()
@@ -1858,6 +1864,7 @@ def get_hosted_page(
         name=file.name,
         title=file.title,
         version=file.version,
+        updated_at=updated_at,
         html=html.decode("utf-8", errors="replace"),
         owner_email=owner_email,
         role=page.role,

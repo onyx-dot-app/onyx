@@ -1971,6 +1971,19 @@ def get_chat_artifact_file(
     return None if row is None else (row.ChatSession, _published_file_view(row))
 
 
+def get_chat_artifact_version_time(
+    db_session: Session, artifact_id: UUID, version: int
+) -> datetime:
+    """When the artifact's `version` was published. A rename moves the
+    artifact's own `updated_at`, so that is not this time."""
+    return db_session.execute(
+        select(ChatArtifactVersion.created_at).where(
+            ChatArtifactVersion.artifact_id == artifact_id,
+            ChatArtifactVersion.version == version,
+        )
+    ).scalar_one()
+
+
 def select_hosted_pages() -> Select:
     """One row for each hosted page of a chat that is not deleted, with its
     owner and its newest available version."""

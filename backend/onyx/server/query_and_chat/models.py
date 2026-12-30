@@ -723,6 +723,7 @@ class HostedPageView(BaseModel):
     name: str
     title: str | None
     version: int
+    updated_at: datetime
     html: str
     owner_email: str
     # What the user who reads the page may do with it.
