@@ -17,7 +17,6 @@ import {
   Calendar,
   Card,
   Dropdown,
-  MessageCard,
   Text,
   useCreateModal,
   type DropdownMenuItem,
@@ -648,8 +647,11 @@ export default function UsageReports() {
         </Section>
 
         {listError || jobsError ? (
-          <MessageCard
-            variant="error"
+          <AttachmentItemButton
+            variant="danger"
+            prominence="secondary"
+            border="solid"
+            borderColor="error"
             icon={SvgX}
             title={t("reports.listError.title")}
           />
