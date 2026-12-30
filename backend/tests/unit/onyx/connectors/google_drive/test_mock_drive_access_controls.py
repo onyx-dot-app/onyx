@@ -108,7 +108,13 @@ def test_call_log_and_reset_state(mock: TestClient) -> None:
         "/_mock/calls", params={"email": _ALICE, "op": "drive.files.get"}
     ).json()["calls"]
     assert calls == [
-        {"email": _ALICE, "op": "drive.files.get", "item_id": alice_file, "status": 404}
+        {
+            "email": _ALICE,
+            "op": "drive.files.get",
+            "item_id": alice_file,
+            "status": 404,
+            "signed_in": True,
+        }
     ]
 
     mock.post("/_mock/reset-state").raise_for_status()
@@ -116,3 +122,24 @@ def test_call_log_and_reset_state(mock: TestClient) -> None:
     # Tokens and access changes are gone; the corpus stays.
     assert _get(mock, _ALICE, alice_file) == 401
     assert alice_file in _visible(mock, _ALICE)
+
+
+def test_permission_list_follows_access_changes(mock: TestClient) -> None:
+    """A permission sync reads what the access controls say."""
+    alice_file = min(_visible(mock, _ALICE))
+
+    def emails() -> set[str]:
+        response = mock.get(
+            f"/drive/v3/files/{alice_file}/permissions",
+            params={"fields": "permissions(emailAddress)"},
+            headers={"authorization": f"Bearer t-{_ALICE}"},
+        )
+        response.raise_for_status()
+        return {p.get("emailAddress") for p in response.json()["permissions"]}
+
+    assert _BOB not in emails()
+    _access(mock, _BOB, alice_file, "shared")
+    assert _BOB in emails()
+    _access(mock, _BOB, alice_file, "revoked")
+    assert _BOB not in emails()
+    assert _ALICE in emails()

@@ -119,6 +119,8 @@ class CallRecord(BaseModel):
     op: str
     item_id: str | None
     status: int
+    # Made with the user's own sign-in token (see Principal.signed_in).
+    signed_in: bool = False
 
 
 class ApiRequest(BaseModel):
@@ -336,14 +338,30 @@ class MockGoogleApi:
             return response
         if not principal.scopes & spec.scopes:
             response = insufficient_scopes()
-            self._record(spec, response, 0, principal.email, started, item_id)
+            self._record(
+                spec,
+                response,
+                0,
+                principal.email,
+                started,
+                item_id,
+                principal.signed_in,
+            )
             return response
 
         fault = self.item_faults.get(principal.email, {}).get(item_id or "")
         if fault is not None:
             response = await self._item_fault(fault, item_id or "")
             if response is not None:
-                self._record(spec, response, 0, principal.email, started, item_id)
+                self._record(
+                    spec,
+                    response,
+                    0,
+                    principal.email,
+                    started,
+                    item_id,
+                    principal.signed_in,
+                )
                 return response
 
         faults = self.settings.faults
@@ -355,7 +373,15 @@ class MockGoogleApi:
                 "backendError",
             )
             await self._sleep(spec.latency, 0)
-            self._record(spec, response, 0, principal.email, started, item_id)
+            self._record(
+                spec,
+                response,
+                0,
+                principal.email,
+                started,
+                item_id,
+                principal.signed_in,
+            )
             return response
 
         charge = self.quota.charge(spec.bucket, spec.cost)
@@ -366,13 +392,29 @@ class MockGoogleApi:
             response = self._rate_limited(decision)
             if self.settings.latency.enabled:
                 await asyncio.sleep(self.settings.latency.rate_limited_ms / 1000)
-            self._record(spec, response, 0, principal.email, started, item_id)
+            self._record(
+                spec,
+                response,
+                0,
+                principal.email,
+                started,
+                item_id,
+                principal.signed_in,
+            )
             return response
 
         response = await handler(self, request, principal, params)
         await self._sleep(spec.latency, len(response.body))
         units = self.quota.unit_cost(spec.cost) if spec.bucket == "drive" else 0
-        self._record(spec, response, units, principal.email, started, item_id)
+        self._record(
+            spec,
+            response,
+            units,
+            principal.email,
+            started,
+            item_id,
+            principal.signed_in,
+        )
         return response
 
     async def _item_fault(self, fault: ItemFault, item_id: str) -> MockResponse | None:
@@ -459,11 +501,16 @@ class MockGoogleApi:
         user: str | None,
         started: float,
         item_id: str | None = None,
+        signed_in: bool = False,
     ) -> None:
         if len(self.calls) < _MAX_CALL_LOG:
             self.calls.append(
                 CallRecord(
-                    email=user, op=spec.name, item_id=item_id, status=response.status
+                    email=user,
+                    op=spec.name,
+                    item_id=item_id,
+                    status=response.status,
+                    signed_in=signed_in,
                 )
             )
         self.stats.record(
@@ -509,11 +556,39 @@ class MockGoogleApi:
             resource["permissionDetails"] = [details]
         return resource
 
+    def _current_permissions(self, file: MockFile) -> list[MockPermission]:
+        """The item's permissions after the access controls: a revoked user
+        loses a user permission, and a shared one gets a reader permission,
+        so a permission sync sees what the access checks see."""
+        corpus = self.corpus
+        permissions = [
+            p
+            for p in file.permissions
+            if p.type != "user"
+            or p.email_address is None
+            or not corpus.is_revoked(p.email_address, file.id)
+        ]
+        named = {p.email_address for p in permissions}
+        permissions.extend(
+            MockPermission(
+                id=f"share-{corpus.users[email].id}",
+                type="user",
+                role="reader",
+                email_address=email,
+            )
+            for email in sorted(corpus.users)
+            if email not in named and file.id in corpus.extra_shares.get(email, ())
+        )
+        return permissions
+
     def file_permissions(self, file: MockFile) -> list[dict[str, Any]]:
         """Every permission of an item. A shared drive item also lists the
         drive's members, as inherited permissions."""
         if file.drive_id is None:
-            return [self.permission_resource(p, None) for p in file.permissions]
+            return [
+                self.permission_resource(p, None)
+                for p in self._current_permissions(file)
+            ]
         resources: list[dict[str, Any]] = []
         drive = self.corpus.drives[file.drive_id]
         for member in drive.members:
@@ -525,7 +600,7 @@ class MockGoogleApi:
             if not file.is_root:
                 details["inheritedFrom"] = drive.id
             resources.append(self.permission_resource(member, details))
-        for permission in file.permissions:
+        for permission in self._current_permissions(file):
             details = {
                 "permissionType": "file",
                 "role": permission.role,

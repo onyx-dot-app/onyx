@@ -66,6 +66,9 @@ class Principal(BaseModel):
     email: str
     scopes: frozenset[str]
     is_admin: bool
+    # The token comes from the user's own sign-in, not from the service
+    # account acting as the user.
+    signed_in: bool = False
 
 
 class RegisteredToken(BaseModel):
@@ -177,7 +180,12 @@ def authenticate(
         user = corpus.users.get(grant.email)
         if grant.expired or user is None:
             return None
-        return Principal(email=grant.email, scopes=grant.scopes, is_admin=user.is_admin)
+        return Principal(
+            email=grant.email,
+            scopes=grant.scopes,
+            is_admin=user.is_admin,
+            signed_in=True,
+        )
     if not token.startswith(ACCESS_PREFIX):
         return None
     payload = b64decode(token.removeprefix(ACCESS_PREFIX))
@@ -204,6 +212,7 @@ def authenticate(
         email=email,
         scopes=frozenset(str(s) for s in scopes),
         is_admin=bool(user and user.is_admin),
+        signed_in=grant_id is not None,
     )
 
 
