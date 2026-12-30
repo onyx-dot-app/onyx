@@ -191,7 +191,9 @@ def test_check_shows_shared_pages_before_the_first_listing(
     # Alice can read Quarry notes in Notion but did not share it.
     hidden = search(mock_llm, alice, "basaltine")
     assert normalize_id(_QUARRY) not in hidden.page_ids
-    assert "REVOKED" in hidden.reasons()
+    # Before the first listing, notices come from the window state, not the
+    # results: a REVOKED notice would tell that a page she cannot read matched.
+    assert hidden.reasons() == ["FIRST_LISTING"]
     assert pair_page_ids(pair_id) == set()
 
     wait_for_successful_attempts(pair_id, 1)

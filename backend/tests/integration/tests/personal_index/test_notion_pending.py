@@ -8,6 +8,7 @@ from collections.abc import Iterator
 import pytest
 
 from tests.integration.common_utils.constants import API_SERVER_URL
+from tests.integration.common_utils.document_index import DocumentIndexClient
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.mock_llm import MockLLMScript
 from tests.integration.common_utils.managers.user import UserManager
@@ -162,14 +163,24 @@ def test_second_listing_finds_a_share_that_search_showed_late(
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Needs N3: the template content shape (no inline database rows, "
-    "mentions, synced copies or rollups) waits for G2 in round 7.",
-)
-def test_template_stores_no_inline_database_rows(template: NotionTemplate) -> None:
-    """Scenario 10. The mock's corpus has no raw mention, synced-block or
-    rollup blocks here; the inline database row stands for the shape."""
+def test_template_stores_no_inline_database_rows(
+    template: NotionTemplate, document_index_client: DocumentIndexClient
+) -> None:
+    """Scenario 10. The page names its inline database and the database's
+    columns; the row's values stay in the row's own document."""
     stored = pair_page_ids(template.content_pair_id)
     assert normalize_id(_FIRST) in stored
-    assert normalize_id(_ROW) not in stored
+    assert normalize_id(_ROW) in stored
+
+    page_text = " ".join(
+        chunk["content"]
+        for chunk in document_index_client.get_chunks_by_document_id([_FIRST])
+    )
+    assert "Database Inline tasks: columns" in page_text
+    assert "Inline task row" not in page_text
+    database_text = " ".join(
+        chunk["content"]
+        for chunk in document_index_client.get_chunks_by_document_id([_TASKS])
+    )
+    assert "Database Inline tasks: columns" in database_text
+    assert "Inline task row" not in database_text
