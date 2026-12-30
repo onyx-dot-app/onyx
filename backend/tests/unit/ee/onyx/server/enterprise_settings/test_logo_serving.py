@@ -21,14 +21,8 @@ from onyx.utils.file import FileWithMimeType
 
 
 def _serve(helper: Callable[[Session], Response], mime_type: str) -> Response:
-    file_store = MagicMock()
-    file_store.get_file_with_mime_type.return_value = FileWithMimeType(
-        data=b"stored-bytes", mime_type=mime_type
-    )
-    with patch(
-        "ee.onyx.server.enterprise_settings.api.get_default_file_store",
-        return_value=file_store,
-    ):
+    logo = FileWithMimeType(data=b"stored-bytes", mime_type=mime_type)
+    with patch("ee.onyx.server.enterprise_settings.api.read_logo", return_value=logo):
         return helper(cast(Session, MagicMock()))
 
 

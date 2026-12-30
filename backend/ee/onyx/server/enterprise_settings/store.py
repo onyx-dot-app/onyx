@@ -1,7 +1,10 @@
 import os
+import threading
+from datetime import datetime
 from io import BytesIO
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
+from cachetools import LRUCache
 from fastapi import UploadFile
 from PIL import Image
 
@@ -16,6 +19,8 @@ from onyx.configs.constants import (
     ONYX_DEFAULT_APPLICATION_NAME,
     FileOrigin,
 )
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.file_record import get_filerecord_by_file_id_optional
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import FileStore, get_default_file_store
@@ -23,10 +28,12 @@ from onyx.key_value_store.factory import get_kv_store
 from onyx.key_value_store.interface import KvKeyNotFoundError
 from onyx.utils.file import (
     MAX_UPLOAD_IMAGE_PIXELS,
+    FileWithMimeType,
     read_upload_within_limit,
     sniff_mime_type,
 )
 from onyx.utils.logger import setup_logger
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -40,6 +47,20 @@ ALLOWED_LOGO_MIME_TYPES: frozenset[str] = frozenset({"image/png", "image/jpeg"})
 # Branding art is small. The body is held in memory here and again by the file
 # store, so cap it rather than buffer whatever the caller sends.
 MAX_LOGO_SIZE_BYTES = 5 * 1024 * 1024
+
+
+class _CachedLogo(NamedTuple):
+    saved_at: datetime
+    file: FileWithMimeType
+
+
+_LOGO_CACHE_BYTES = 4 * MAX_LOGO_SIZE_BYTES
+_logo_cache: LRUCache[tuple[str, str], _CachedLogo] = LRUCache(
+    maxsize=_LOGO_CACHE_BYTES, getsizeof=lambda logo: len(logo.file.data)
+)
+_logo_cache_lock = threading.Lock()
+_logo_read_locks: dict[tuple[str, str], threading.Lock] = {}
+_LOGO_READ_WAIT_SECONDS = 5
 
 
 def _clamp_appearance_fields(stored: dict[str, Any]) -> dict[str, Any]:
@@ -211,6 +232,48 @@ def upload_logo(file: UploadFile | str, is_logotype: bool = False) -> bool:
         file_id=_LOGOTYPE_FILENAME if is_logotype else _LOGO_FILENAME,
     )
     return True
+
+
+def _get_cached_logo(
+    key: tuple[str, str], saved_at: datetime
+) -> FileWithMimeType | None:
+    with _logo_cache_lock:
+        cached = _logo_cache.get(key)
+    return cached.file if cached and cached.saved_at == saved_at else None
+
+
+def read_logo(file_id: str) -> FileWithMimeType | None:
+    """The stored logo, from the memory of this process when it holds the version
+    that the file record names. Every upload changes ``updated_at``, so a new
+    logo shows at once in all processes.
+
+    Each page load needs the logo. One thread at a time reads it from the file
+    storage, so the other threads stay free when the storage hangs.
+    """
+    with get_session_with_current_tenant() as db_session:
+        record = get_filerecord_by_file_id_optional(file_id, db_session)
+        if record is None:
+            return None
+        saved_at = record.updated_at
+
+    key = (get_current_tenant_id(), file_id)
+    if cached := _get_cached_logo(key, saved_at):
+        return cached
+
+    read_lock = _logo_read_locks.setdefault(key, threading.Lock())
+    if not read_lock.acquire(timeout=_LOGO_READ_WAIT_SECONDS):
+        return None
+    try:
+        if cached := _get_cached_logo(key, saved_at):
+            return cached
+        logo = get_default_file_store().get_file_with_mime_type(file_id)
+        # Logos stored before the upload limit existed can be larger.
+        if logo and len(logo.data) <= MAX_LOGO_SIZE_BYTES:
+            with _logo_cache_lock:
+                _logo_cache[key] = _CachedLogo(saved_at, logo)
+        return logo
+    finally:
+        read_lock.release()
 
 
 def reset_settings() -> None:

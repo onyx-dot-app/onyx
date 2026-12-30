@@ -18,6 +18,7 @@ from ee.onyx.server.enterprise_settings.store import (
     get_logotype_filename,
     load_analytics_script,
     load_settings,
+    read_logo,
     store_analytics_script,
     store_settings,
     upload_logo,
@@ -42,7 +43,6 @@ from onyx.db.models import User
 from onyx.db.users import get_user_by_oauth_account
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.serving import resolve_inline_disposition
 from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_playground
 from onyx.server.settings.models import THEME_FIELDS, Tier
@@ -271,10 +271,9 @@ def _logo_response(onyx_file: FileWithMimeType, cache_control: str | None) -> Re
 
 def fetch_logo_helper(db_session: Session) -> Response:  # noqa: ARG001
     try:
-        file_store = get_default_file_store()
-        onyx_file = file_store.get_file_with_mime_type(get_logo_filename())
+        onyx_file = read_logo(get_logo_filename())
         if not onyx_file:
-            raise ValueError("get_onyx_file returned None!")
+            raise ValueError("read_logo returned None!")
     except Exception:
         logger.exception("Faield to fetch logo file")
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "No logo file found")
@@ -284,10 +283,9 @@ def fetch_logo_helper(db_session: Session) -> Response:  # noqa: ARG001
 
 def fetch_logotype_helper(db_session: Session) -> Response:  # noqa: ARG001
     try:
-        file_store = get_default_file_store()
-        onyx_file = file_store.get_file_with_mime_type(get_logotype_filename())
+        onyx_file = read_logo(get_logotype_filename())
         if not onyx_file:
-            raise ValueError("get_onyx_file returned None!")
+            raise ValueError("read_logo returned None!")
     except Exception:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "No logotype file found")
     else:
