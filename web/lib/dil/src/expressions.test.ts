@@ -93,7 +93,7 @@ test.each([
   "Array.from({length: -1})",
   "rows.slice(...rows)",
   "(1).toFixed(11)",
-  "rows.sort()",
+  "rows.reverse()",
   "name.repeat(2)",
   "n++",
   "typeof n",

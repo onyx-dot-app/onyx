@@ -276,6 +276,27 @@ const tags = new Set(
     " "
   )
 );
+// Models write **bold** in card text, as in Markdown.
+function emphasis(text: string, key: string): View[] {
+  return text.split(/\*\*([^*]+)\*\*/).flatMap((part, i) => {
+    if (!part) return [];
+    const literal: View = {
+      tag: "literal",
+      key: key + "." + i,
+      props: new Map([["value", part]]),
+      children: [],
+    };
+    return i % 2
+      ? [{ ...literal, tag: "strong", props: new Map(), children: [literal] }]
+      : [literal];
+  });
+}
+// A grid's column count, also from CSS tracks: "200px 1fr", "repeat(3, 1fr)".
+function columnCount(value: Value | undefined) {
+  if (typeof value !== "string" || !Number.isNaN(Number(value))) return value;
+  const repeat = /^repeat\(\s*(\d+)/.exec(value);
+  return repeat ? Number(repeat[1]) : value.trim().split(/\s+/).length;
+}
 const controls = new Set([
   "slider",
   "timeline",
@@ -389,6 +410,8 @@ export function evaluateDil(
         p.has("title")
       )
         p.set("label", stringProp(p, "title"));
+      if (tag === "grid" && p.has("columns"))
+        p.set("columns", columnCount(p.get("columns")) ?? 2);
       const unit = p.get("unit");
       if (unit === "%" || unit === "USD" || unit === "$")
         p.set("unit", unit === "%" ? "percent" : "usd");
@@ -457,7 +480,11 @@ export function evaluateDil(
           text.trim() &&
           !(tag === "#literal" && text.trim() === "}" && nodes.at(-1) === node)
         )
-          result.push({ tag: "literal", key, props: p, children: [] });
+          result.push(
+            ...(tag === "#literal" && ["text", "item"].includes(parent)
+              ? emphasis(text, key)
+              : [{ tag: "literal", key, props: p, children: [] }])
+          );
         continue;
       }
       if (drawing || tag === "svg") {
@@ -555,8 +582,8 @@ export function evaluateDil(
         const attrs = drawingProps(tag, p);
         const children = walk(node.children, scope, key, true);
         if (
-          tag === "text"
-            ? children.some((x) => x.tag !== "literal")
+          tag === "text" || tag === "tspan"
+            ? children.some((x) => x.tag !== "literal" && x.tag !== "tspan")
             : children.some((x) => !x.drawing) ||
               (tag !== "g" && tag !== "svg" && children.length)
         )

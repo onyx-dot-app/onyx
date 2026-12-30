@@ -241,7 +241,12 @@ function token(s: string, key: number): Token | null {
     } else if (opener === '"' || opener === "'") {
       const last = raw.indexOf(opener, i + 1);
       if (last < 0) throw Error();
-      props.set(k, raw.slice(i + 1, last));
+      const text = raw.slice(i + 1, last);
+      // Models also quote an expression: x="{20+n*4}".
+      props.set(
+        k,
+        /^\{[^{}]+\}$/.test(text) ? expression(text.slice(1, -1)) : text
+      );
       i = last + 1;
     } else {
       // Accept an unquoted HTML value such as x=200.

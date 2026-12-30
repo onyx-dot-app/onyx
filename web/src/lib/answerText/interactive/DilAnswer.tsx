@@ -214,9 +214,7 @@ export function DilAnswer({ source, open, streaming, offset }: DilAnswerProps) {
           }),
           ...drawingEvents(v, name, commit, setPreview),
         },
-        tag === "text"
-          ? children.map((x) => stringProp(x.props, "value")).join("")
-          : content()
+        content()
       );
     }
     switch (tag) {
@@ -229,7 +227,7 @@ export function DilAnswer({ source, open, streaming, offset }: DilAnswerProps) {
       case "tabs": {
         const columns = Math.max(
           1,
-          Math.min(4, Math.round(numberProp(p, "columns", 2)))
+          Math.min(6, Math.round(numberProp(p, "columns", 2)))
         );
         const gap = Math.max(0, Math.min(6, numberProp(p, "gap", 2)));
         return (

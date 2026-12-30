@@ -10,6 +10,7 @@ const shapes = new Set([
   "polygon",
   "polyline",
   "text",
+  "tspan",
 ]);
 const coordinates = new Set(
   "x y x1 y1 x2 y2 cx cy r rx ry width height dx dy strokeWidth strokeDashoffset fontSize opacity fillOpacity strokeOpacity".split(

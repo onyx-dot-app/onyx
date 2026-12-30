@@ -223,6 +223,9 @@ it.each([
   ["[1,2].concat([3]).join('-')", "1-2-3"],
   ["(31/8).toFixed(2)", "3.88"],
   ["Array.from({length:4},(_,i)=>i*2)[3]", 6],
+  ["[[1,2],[3]].flat().length", 3],
+  ["[10,9,2].sort((a,b)=>a-b)[0]", 2],
+  ["[10,9,2].sort()[0]", "10"],
   ["[2,3].map(x=>{const y=x*3;return y+1})[1]", 10],
 ])("evaluates bounded data expression %s", (expr, expected) => {
   expect(
@@ -388,3 +391,21 @@ it.each([
 ])("rejects an invalid form part %s", (part) =>
   expect(() => run(part)).toThrow()
 );
+
+it("accepts tspans, quoted expressions, CSS grid columns and bold text", () => {
+  const card = run(
+    `{@body const n=4}<svg viewBox="0 0 100 100"><text x="{20+n}" y="5">Hi <tspan fill="#ff0000">you</tspan></text></svg>
+<grid columns="200px 1fr"><text>**Owner:** Ana</text></grid><grid columns="repeat(3, 1fr)"><text>1</text></grid>`
+  ).views[0]?.children;
+  const label = card?.[0]?.children[0];
+  expect(label?.drawing).toEqual({ x: 24, y: 5 });
+  expect(label?.children[1]?.drawing).toEqual({ fill: "#ff0000" });
+  expect(card?.[1]?.props.get("columns")).toBe(2);
+  expect(card?.[2]?.props.get("columns")).toBe(3);
+  expect(card?.[1]?.children[0]?.children.map((c) => c.tag)).toEqual([
+    "strong",
+    "literal",
+  ]);
+});
+it("rejects a comparator that does not give a number", () =>
+  expect(() => run('{@body const a=[1,2].sort((x,y)=>"a")}')).toThrow());

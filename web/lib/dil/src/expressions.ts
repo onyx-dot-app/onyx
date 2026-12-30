@@ -435,6 +435,14 @@ export class Evaluator {
               run(requireValue(first)),
               second ? finite(run(second)) : 0
             );
+          case "flat":
+            return array(data.flat(1));
+          case "sort": {
+            if (!first) return data.map((x) => String(scalar(x))).sort();
+            if (first.type !== "ArrowFunctionExpression") break;
+            const compare = this.callback(first, scope, depth, false);
+            return data.slice().sort((a, b) => finite(compare(a, b)));
+          }
           case "at":
             return data.at(finite(run(requireValue(first)))) ?? null;
           case "concat": {

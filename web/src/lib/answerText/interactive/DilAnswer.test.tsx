@@ -554,3 +554,12 @@ it("shows number and date fields", async () => {
   fireEvent.change(field, { target: { value: "6" } });
   expect(screen.getByText("12")).toBeVisible();
 });
+
+it("draws a tspan inside its text", async () => {
+  show(
+    `<card title="Login"><svg viewBox="0 0 200 40"><text x="5" y="20">No account? <tspan fill="#4f46e5">Sign up</tspan></text></svg></card>`
+  );
+  const link = await screen.findByText("Sign up");
+  expect(link.tagName).toBe("tspan");
+  expect(link.parentElement).toHaveTextContent("No account? Sign up");
+});

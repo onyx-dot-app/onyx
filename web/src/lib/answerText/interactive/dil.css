@@ -27,6 +27,12 @@
 .dil-grid[data-columns="4"] {
   --dil-columns: 4;
 }
+.dil-grid[data-columns="5"] {
+  --dil-columns: 5;
+}
+.dil-grid[data-columns="6"] {
+  --dil-columns: 6;
+}
 .dil-grid[data-columns="1"] {
   --dil-columns: 1;
 }
@@ -212,4 +218,14 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+/* A label over a shape does not take the shape's clicks. */
+.dil-drawing
+  text:not(
+    [role="button"],
+    [role="slider"],
+    [role="button"] *,
+    [role="slider"] *
+  ) {
+  pointer-events: none;
 }
