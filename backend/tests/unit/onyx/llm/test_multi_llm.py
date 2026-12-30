@@ -817,7 +817,10 @@ def test_qwen_gets_xhigh_as_its_highest_effort(
         max_input_tokens=100000,
         supports_reasoning=True,
     )
-    with patch("litellm.completion") as mock_completion:
+    with (
+        patch("litellm.completion") as mock_completion,
+        patch("onyx.llm.multi_llm._env_injection_enabled", return_value=False),
+    ):
         mock_completion.return_value = []
         messages: list[ChatCompletionMessage] = [UserMessage(content="Hi")]
         list(llm.stream_raw(messages, reasoning_effort=effort))
