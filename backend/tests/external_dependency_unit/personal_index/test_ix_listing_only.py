@@ -16,13 +16,21 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from onyx.background.celery.tasks.docprocessing.utils import should_index
+from onyx.background.celery.tasks.pruning.tasks import has_scheduled_prune
 from onyx.background.indexing import run_docfetching
 from onyx.background.indexing.run_docfetching import (
     add_rows_for_listed_documents,
     connector_document_extraction,
 )
+from onyx.configs.constants import OnyxCeleryTask
+from onyx.connectors.exceptions import CredentialExpiredError
 from onyx.connectors.interfaces import BaseConnector
-from onyx.connectors.models import ConnectorCheckpoint, SlimDocumentStub
+from onyx.connectors.models import (
+    ConnectorCheckpoint,
+    ConnectorFailure,
+    EntityFailure,
+    SlimDocumentStub,
+)
 from onyx.db.connector import mark_ccpair_with_indexing_trigger
 from onyx.db.enums import (
     ConnectorCredentialPairStatus,
@@ -36,6 +44,7 @@ from onyx.db.models import (
     Document,
     DocumentByConnectorCredentialPair,
     IndexAttempt,
+    IndexAttemptError,
     User,
 )
 from onyx.db.search_settings import get_current_search_settings
@@ -194,6 +203,11 @@ def setup(
                 get_document_batch_storage(
                     alice_pair_id, attempt_id, is_backfill=False
                 ).cleanup_all_batches()
+        db_session.execute(
+            delete(IndexAttemptError).where(
+                IndexAttemptError.index_attempt_id.in_(attempt_ids)
+            )
+        )
         db_session.execute(delete(IndexAttempt).where(IndexAttempt.id.in_(attempt_ids)))
         doc_ids = list(
             db_session.scalars(
@@ -355,6 +369,114 @@ def test_listing_only_attempt_fails_when_the_connector_cannot_list(
     attempt = setup.db_session.get(IndexAttempt, setup.attempt_ids[-1])
     assert attempt is not None
     assert attempt.status == IndexingStatus.FAILED
+
+
+def _listing_connector(setup: Setup, listing: list[Any]) -> FakeListingRecheckConnector:
+    token = user_token(setup.alice.email)
+    setup.fake.set_listing(token, listing)
+    connector = FakeListingRecheckConnector()
+    connector.set_integration_token_source(
+        StaticTokenSource(setup.integration_id, token)
+    )
+    return connector
+
+
+def _cleanup_calls(app: MagicMock) -> list[dict[str, Any]]:
+    return [
+        call.kwargs["kwargs"]
+        for call in app.send_task.call_args_list
+        if call.args[0] == OnyxCeleryTask.DOCUMENT_BATCH_BY_CC_PAIR_CLEANUP_TASK
+    ]
+
+
+def test_a_complete_listing_removes_the_rows_it_did_not_list(setup: Setup) -> None:
+    content, alice = setup.content_pair, setup.alice_pair
+    kept = setup.doc("kept", [(content, True), (alice, True)])
+    gone = setup.doc("gone", [(content, True), (alice, True)])
+    assert alice.last_pruned is None
+
+    app = _extract(setup, _listing_connector(setup, [_stub(kept)]))
+
+    calls = _cleanup_calls(app)
+    assert [call["document_ids"] for call in calls] == [[gone]]
+    assert calls[0]["connector_id"] == alice.connector_id
+    assert calls[0]["credential_id"] == alice.credential_id
+    assert calls[0]["prune_cc_pair_id"] is None
+    setup.db_session.expire_all()
+    refreshed = setup.db_session.scalars(
+        select(ConnectorCredentialPair).where(ConnectorCredentialPair.id == alice.id)
+    ).one()
+    assert refreshed.last_pruned is not None
+
+
+def test_a_listing_with_a_failure_removes_nothing(setup: Setup) -> None:
+    content, alice = setup.content_pair, setup.alice_pair
+    kept = setup.doc("kept", [(content, True), (alice, True)])
+    setup.doc("maybe", [(content, True), (alice, True)])
+    failure = ConnectorFailure(
+        failed_entity=EntityFailure(entity_id="folder-1"),
+        failure_message="could not list a folder",
+    )
+
+    app = _extract(setup, _listing_connector(setup, [_stub(kept), failure]))
+
+    assert _cleanup_calls(app) == []
+    setup.db_session.expire_all()
+    refreshed = setup.db_session.scalars(
+        select(ConnectorCredentialPair).where(ConnectorCredentialPair.id == alice.id)
+    ).one()
+    assert refreshed.last_pruned is None
+
+
+def test_a_resumed_listing_removes_nothing(setup: Setup) -> None:
+    """A run that continues the checkpoint of an earlier attempt did not list
+    the documents of that attempt."""
+    content, alice = setup.content_pair, setup.alice_pair
+    kept = setup.doc("kept", [(content, True), (alice, True)])
+    setup.doc("listed-before", [(content, True), (alice, True)])
+    setup.attempt(status=IndexingStatus.FAILED)
+
+    with patch.object(
+        run_docfetching,
+        "get_latest_valid_checkpoint",
+        return_value=(ConnectorCheckpoint(has_more=True), True),
+    ):
+        app = _extract(setup, _listing_connector(setup, [_stub(kept)]))
+
+    assert _cleanup_calls(app) == []
+
+
+def test_a_listing_only_pair_has_no_scheduled_prune(setup: Setup) -> None:
+    assert not has_scheduled_prune(setup.db_session, setup.alice_pair)
+    # Without a live content pair, the user pair indexes content and keeps
+    # its scheduled prune.
+    setup.content_pair.status = ConnectorCredentialPairStatus.DELETING
+    setup.db_session.commit()
+    assert has_scheduled_prune(setup.db_session, setup.alice_pair)
+
+
+def test_a_token_refused_during_the_listing_sets_the_pair_invalid(
+    setup: Setup,
+) -> None:
+    """The lister path: the user revoked the grant after validation passed."""
+    connector = FakeListingRecheckConnector()
+    connector.set_integration_token_source(
+        StaticTokenSource(
+            setup.integration_id,
+            error=CredentialExpiredError("The source refused the token (401)."),
+        )
+    )
+
+    with pytest.raises(CredentialExpiredError):
+        _extract(setup, connector)
+
+    setup.db_session.expire_all()
+    status = setup.db_session.scalars(
+        select(ConnectorCredentialPair.status).where(
+            ConnectorCredentialPair.id == setup.alice_pair.id
+        )
+    ).one()
+    assert status == ConnectorCredentialPairStatus.INVALID
 
 
 def _due(setup: Setup) -> bool:

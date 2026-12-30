@@ -152,6 +152,15 @@ With `"priority"`, the order came from a set (`active_queues`), not from the
 `-Q` list. It was random for each worker process, and a busy queue could hold
 off another queue of the same priority on that worker.
 
+**Prune slots.** Without `ALLOW_SIMULTANEOUS_PRUNING`, a pair that is not a
+personal index user pair starts no prune while another such pair's prune fence
+is active (`background/celery/tasks/pruning/tasks.py:_prune_slot_free`). User pairs (`role = USER`)
+have their own slots, `USER_PAIR_PRUNE_CONCURRENCY` (default half of
+`CELERY_WORKER_HEAVY_CONCURRENCY`, at least 1), and do not take the slot of the
+other pairs. A fence whose pair is gone counts as one of the other pairs.
+`_dispatch_due_prunes` dispatches the other pairs in ID order, then the due
+user pairs, the most overdue first, until their slots are full.
+
 On a self-hosted start, the primary worker runs
 `background/celery/tasks/pruning/tasks.py:reset_prune_fences_on_startup`
 (under `MULTI_TENANT` it skips the Redis reset). It
@@ -250,6 +259,14 @@ The first prune counts from the creation of the pair's credential (the
 connect), not from the template's creation: the first index already listed
 everything. Index attempts are not the anchor, because their cleanup moves the
 earliest one forward.
+A listing-only user pair (its template has a content pair) has no scheduled
+prune (`background/celery/tasks/pruning/tasks.py:has_scheduled_prune`): each of its index runs lists
+the whole window. A run that starts from no checkpoint and ends with no
+failure removes the pair's rows that it did not list, and its claims on nodes
+above no listed document (`background/indexing/listing_only.py:remove_unlisted_rows`,
+the same cleanup task and `prune_hierarchy_claims` as a prune), then sets
+`last_pruned`. A resumed, stopped or failed run removes nothing. A prune
+request (manual prune) still runs a prune.
 When a personal index content pair (`role = CONTENT`) lets a document go (its
 prune, or its deletion), `_plan_cleanup_batch__no_commit` also removes the rows
 of the user pairs of the same template: the document is deleted unless a pair

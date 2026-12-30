@@ -22,9 +22,11 @@ from onyx.background.indexing.checkpointing_utils import (
 )
 from onyx.background.indexing.listing_backpressure import ListingBackpressure
 from onyx.background.indexing.listing_only import (
+    ListingRecord,
     connector_can_list_only,
     ensure_listing_workspace,
     listing_only_content_pair,
+    remove_unlisted_rows,
 )
 from onyx.background.indexing.memory_tracer import MemoryTracer
 from onyx.cache.interface import CacheLockAcquisitionError, CacheLockLostError
@@ -1276,6 +1278,7 @@ def connector_document_extraction(
     # they run with no session open. A connection left idle in a transaction
     # for that long can be dropped by the database or a proxy.
     stub_batches_taken_over = 0
+    resuming_from_checkpoint = False
     with time_stage(IndexAttemptStage.CHECKPOINT_LOAD, index_attempt_id):
         if (
             index_attempt.from_beginning
@@ -1404,8 +1407,13 @@ def connector_document_extraction(
         with get_session_with_current_tenant() as db_session:
             ensure_source_node_exists(redis_client, db_session, db_connector.source)
 
+        # A listing-only run that lists the whole window from its start
+        # records what it lists, to remove the rows it did not list.
+        listing_record: ListingRecord | None = None
         if lists_only:
             ensure_listing_workspace(connector_runner.connector, db_connector)
+            if not resuming_from_checkpoint and not is_backfill:
+                listing_record = ListingRecord.start(db_connector.id, db_credential.id)
 
         while checkpoint.has_more:
             logger.debug(
@@ -1495,6 +1503,8 @@ def connector_document_extraction(
 
                 # Process hierarchy nodes batch - upsert to Postgres and cache in Redis
                 if hierarchy_node_batch:
+                    if listing_record is not None:
+                        listing_record.add_nodes(hierarchy_node_batch)
                     with time_stage(
                         IndexAttemptStage.HIERARCHY_UPSERT, index_attempt_id
                     ):
@@ -1519,6 +1529,8 @@ def connector_document_extraction(
                     # the ones dropped as unchanged.
                     document_count += listed_count
                     if lists_only:
+                        if listing_record is not None:
+                            listing_record.add_stubs(stub_batch)
                         add_rows_for_listed_documents(
                             stub_batch,
                             db_connector.id,
@@ -1687,6 +1699,19 @@ def connector_document_extraction(
             with get_session_with_current_tenant() as db_session:
                 mark_hierarchy_nodes_linked__no_commit(db_session, cc_pair_id)
                 db_session.commit()
+
+        # A failure can leave out documents the user still sees: then nothing
+        # is removed, as a prune with an incomplete listing removes nothing.
+        if listing_record is not None and total_failures == 0:
+            remove_unlisted_rows(
+                app,
+                tenant_id,
+                listing_record,
+                cc_pair_id=cc_pair_id,
+                connector_id=db_connector.id,
+                credential_id=db_credential.id,
+                source=db_connector.source,
+            )
 
         # Set total batches in database to signal extraction completion.
         # Used by check_for_indexing to determine if the index attempt is complete.

@@ -614,6 +614,20 @@ def get_connector_credential_pairs_for_user_parallel(
         )
 
 
+def get_user_pair_ids(db_session: Session, cc_pair_ids: Collection[int]) -> set[int]:
+    """The personal index user pairs (role USER) among ``cc_pair_ids``."""
+    if not cc_pair_ids:
+        return set()
+    return set(
+        db_session.scalars(
+            select(ConnectorCredentialPair.id).where(
+                ConnectorCredentialPair.id.in_(list(cc_pair_ids)),
+                ConnectorCredentialPair.role == CCPairRole.USER,
+            )
+        )
+    )
+
+
 def get_connector_credential_pairs(
     db_session: Session,
     ids: list[int] | None = None,

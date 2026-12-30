@@ -693,6 +693,8 @@ If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request. Set `DISAB
   <Accordion title="Pruning Configuration">
     `ALLOW_SIMULTANEOUS_PRUNING`: Allow simultaneous pruning operations
 
+    `USER_PAIR_PRUNE_CONCURRENCY`: The number of personal index connections that a scheduled prune can check at one time. These prunes do not wait for the prunes of other connectors. The default is half of `CELERY_WORKER_HEAVY_CONCURRENCY`, and at least 1.
+
     `MAX_PRUNING_DOCUMENT_RETRIEVAL_PER_MINUTE`: Maximum document retrieval rate during pruning
   </Accordion>
 

@@ -18,6 +18,7 @@ from onyx.db.models import Connector, ConnectorCredentialPair
 from onyx.server.documents.cc_pair import _cc_pair_run_kinds
 
 _CC_PAIR_API = "onyx.server.documents.cc_pair"
+_PRUNING_TASKS = "onyx.background.celery.tasks.pruning.tasks"
 
 DAY = 24 * 3600
 NOW = datetime.now(timezone.utc)
@@ -101,7 +102,11 @@ def test_template_without_prune_freq_uses_the_default() -> None:
 def test_run_kinds_list_the_default_prune_of_a_user_pair() -> None:
     pair = _pair(9, CCPairRole.USER, None, None)
     pair.connector.source = DocumentSource.MOCK_CONNECTOR
-    with patch(f"{_CC_PAIR_API}.fetch_latest_sync_record", return_value=None):
+    with (
+        patch(f"{_CC_PAIR_API}.fetch_latest_sync_record", return_value=None),
+        # The template has no content pair: the user pair is not listing-only.
+        patch(f"{_PRUNING_TASKS}.listing_only_content_pair", return_value=None),
+    ):
         user_kinds = _cc_pair_run_kinds(MagicMock(), pair)
         pair.role = CCPairRole.STANDARD
         standard_kinds = _cc_pair_run_kinds(MagicMock(), pair)

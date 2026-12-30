@@ -26,6 +26,36 @@ from onyx.redis.redis_pool import SCAN_ITER_COUNT_DEFAULT
 from onyx.redis.tenant_redis_client import TenantRedisClient
 
 
+def send_document_cleanup_task(
+    celery_app: Celery,
+    *,
+    task_id: str,
+    document_ids: list[str],
+    connector_id: int,
+    credential_id: int,
+    tenant_id: str,
+    prune_cc_pair_id: int | None,
+) -> None:
+    """Queues the removal of the pair's rows for ``document_ids``: a document
+    that no other pair links is deleted. ``prune_cc_pair_id`` counts the
+    failed documents for that pair's prune."""
+    celery_app.send_task(
+        OnyxCeleryTask.DOCUMENT_BATCH_BY_CC_PAIR_CLEANUP_TASK,
+        kwargs={
+            "document_ids": document_ids,
+            "connector_id": connector_id,
+            "credential_id": credential_id,
+            "tenant_id": tenant_id,
+            "prune_cc_pair_id": prune_cc_pair_id,
+        },
+        queue=OnyxCeleryQueues.CONNECTOR_DELETION,
+        task_id=task_id,
+        priority=OnyxCeleryPriority.MEDIUM,
+        ignore_result=True,
+        expires=CELERY_DOCUMENT_CLEANUP_TASK_EXPIRES,
+    )
+
+
 class RedisConnectorPrunePayload(BaseModel):
     id: str
     submitted: datetime
@@ -103,14 +133,19 @@ class RedisConnectorPrune:
 
     def get_active_task_count(self) -> int:
         """Count of active pruning tasks"""
-        count = 0
-        for _ in self.redis.sscan_iter(
+        return len(self.get_active_cc_pair_ids())
+
+    def get_active_cc_pair_ids(self) -> list[int]:
+        """The pairs with an active prune fence in the tenant."""
+        cc_pair_ids: list[int] = []
+        for key in self.redis.sscan_iter(
             OnyxRedisConstants.ACTIVE_FENCES,
             RedisConnectorPrune.FENCE_PREFIX + "*",
             count=SCAN_ITER_COUNT_DEFAULT,
         ):
-            count += 1
-        return count
+            key_str = key.decode("utf-8") if isinstance(key, bytes) else str(key)
+            cc_pair_ids.append(int(key_str.rsplit("_", 1)[-1]))
+        return cc_pair_ids
 
     @property
     def fenced(self) -> bool:
@@ -238,22 +273,14 @@ class RedisConnectorPrune:
             self.redis.sadd(self.taskset_key, custom_task_id)
             self.redis.expire(self.taskset_key, self.TASKSET_TTL)
 
-            celery_app.send_task(
-                OnyxCeleryTask.DOCUMENT_BATCH_BY_CC_PAIR_CLEANUP_TASK,
-                kwargs={
-                    "document_ids": doc_ids[
-                        start : start + DOCUMENT_CLEANUP_BATCH_SIZE
-                    ],
-                    "connector_id": cc_pair.connector_id,
-                    "credential_id": cc_pair.credential_id,
-                    "tenant_id": self.tenant_id,
-                    "prune_cc_pair_id": cc_pair.id,
-                },
-                queue=OnyxCeleryQueues.CONNECTOR_DELETION,
+            send_document_cleanup_task(
+                celery_app,
                 task_id=custom_task_id,
-                priority=OnyxCeleryPriority.MEDIUM,
-                ignore_result=True,
-                expires=CELERY_DOCUMENT_CLEANUP_TASK_EXPIRES,
+                document_ids=doc_ids[start : start + DOCUMENT_CLEANUP_BATCH_SIZE],
+                connector_id=cc_pair.connector_id,
+                credential_id=cc_pair.credential_id,
+                tenant_id=self.tenant_id,
+                prune_cc_pair_id=cc_pair.id,
             )
 
         return len(doc_ids)

@@ -1642,6 +1642,16 @@ ALLOW_SIMULTANEOUS_PRUNING = (
     os.environ.get("ALLOW_SIMULTANEOUS_PRUNING", "").lower() == "true"
 )
 
+# Scheduled prunes of personal index user pairs that run at one time. They do
+# not use the single prune slot of the other pairs. Default: half the heavy
+# worker concurrency.
+USER_PAIR_PRUNE_CONCURRENCY = max(
+    1,
+    _int_env_or_default(
+        "USER_PAIR_PRUNE_CONCURRENCY", CELERY_WORKER_HEAVY_CONCURRENCY // 2
+    ),
+)
+
 # This is the maximum rate at which documents are queried for a pruning job. 0 disables the limitation.
 MAX_PRUNING_DOCUMENT_RETRIEVAL_PER_MINUTE = int(
     os.environ.get("MAX_PRUNING_DOCUMENT_RETRIEVAL_PER_MINUTE", 0)

@@ -24,11 +24,19 @@ from onyx.background.celery.celery_utils import (
     extract_ids_from_runnable_connector,
 )
 from onyx.background.celery.tasks.beat_schedule import CLOUD_BEAT_MULTIPLIER_DEFAULT
+from onyx.background.celery.tasks.pruning.hierarchy_claims import (
+    prune_hierarchy_claims,
+)
 from onyx.background.celery.tasks.shared.indexing_callback import IndexingCallbackBase
 from onyx.background.celery.tasks.shared.prune_records import (
     reset_prune_and_cancel_sync_record,
 )
-from onyx.configs.app_configs import ALLOW_SIMULTANEOUS_PRUNING, JOB_TIMEOUT
+from onyx.background.indexing.listing_only import listing_only_content_pair
+from onyx.configs.app_configs import (
+    ALLOW_SIMULTANEOUS_PRUNING,
+    JOB_TIMEOUT,
+    USER_PAIR_PRUNE_CONCURRENCY,
+)
 from onyx.configs.constants import (
     CELERY_GENERIC_BEAT_LOCK_TIMEOUT,
     CELERY_PRUNING_LOCK_TIMEOUT,
@@ -54,6 +62,7 @@ from onyx.db.connector import mark_ccpair_as_pruned
 from onyx.db.connector_credential_pair import (
     get_connector_credential_pair_from_id,
     get_connector_credential_pairs,
+    get_user_pair_ids,
     lock_connector_credential_pair_row,
 )
 from onyx.db.connector_edit_requests import clear_exhausted_prune_request__no_commit
@@ -70,10 +79,8 @@ from onyx.db.enums import (
     SyncType,
 )
 from onyx.db.hierarchy import (
-    cleanup_unowned_hierarchy_nodes,
     get_hierarchy_node_ids_with_ancestors,
     persist_hierarchy_nodes_for_cc_pair,
-    remove_stale_hierarchy_node_cc_pair_entries,
     source_has_document_hierarchy_nodes,
     update_document_parent_hierarchy_nodes,
 )
@@ -98,7 +105,6 @@ from onyx.redis.redis_hierarchy import (
     HierarchyNodeCacheEntry,
     cache_hierarchy_nodes_batch,
     ensure_source_node_exists,
-    evict_hierarchy_nodes_from_cache,
     get_node_id_from_raw_id,
     get_source_node_id_from_cache,
 )
@@ -298,6 +304,15 @@ def scheduled_prune_freq(cc_pair: ConnectorCredentialPair) -> int | None:
     return cc_pair.connector.prune_freq
 
 
+def has_scheduled_prune(db_session: Session, cc_pair: ConnectorCredentialPair) -> bool:
+    """The pair gets scheduled prunes. A listing-only user pair (its template
+    has a content pair) gets none: each of its complete listings removes the
+    rows it did not list, as a prune does."""
+    if not scheduled_prune_freq(cc_pair):
+        return False
+    return listing_only_content_pair(db_session, cc_pair) is None
+
+
 def _is_pruning_due(cc_pair: ConnectorCredentialPair) -> bool:
     """Returns boolean indicating if pruning is due.
 
@@ -309,26 +324,31 @@ def _is_pruning_due(cc_pair: ConnectorCredentialPair) -> bool:
     TODO(rkuo): consider whether we should allow pruning to be immediately rescheduled
     if pruning fails (which is what it does now). A backoff could be reasonable.
     """
+    return _prune_due_at(cc_pair) is not None
 
+
+def _prune_due_at(cc_pair: ConnectorCredentialPair) -> datetime | None:
+    """When the pair's prune came due, or None when it is not due
+    (``_is_pruning_due``)."""
     # skip pruning if not active; a pending request waits, e.g. until resume
     if cc_pair.status != ConnectorCredentialPairStatus.ACTIVE:
-        return False
+        return None
 
     if cc_pair.prune_requested_at is not None:
-        return True
+        return cc_pair.prune_requested_at
 
     # skip pruning if no prune frequency is set
     # pruning can still be forced via the API which will run a pruning task directly
     prune_freq = scheduled_prune_freq(cc_pair)
     if not prune_freq:
-        return False
+        return None
 
     # skip pruning if the next scheduled prune time hasn't been reached yet
     last_pruned = cc_pair.last_pruned
     if not last_pruned:
         if not cc_pair.last_successful_index_time:
             # if we've never indexed, we can't prune
-            return False
+            return None
 
         # if never pruned, use the connector creation time. We could also
         # compute the completion time of the first successful index attempt, but
@@ -347,7 +367,90 @@ def _is_pruning_due(cc_pair: ConnectorCredentialPair) -> bool:
     if cc_pair.role == CCPairRole.USER:
         # User pairs that connect together would otherwise come due together.
         next_prune += prune_offset(cc_pair.id, prune_freq)
-    return datetime.now(timezone.utc) >= next_prune
+    return next_prune if datetime.now(timezone.utc) >= next_prune else None
+
+
+def _dispatch_due_prunes(
+    celery_app: Celery,
+    r: TenantRedisClient,
+    tenant_id: str,
+    lock_beat: RedisLock,
+    cc_pair_ids: list[int],
+) -> bool:
+    """Starts the due prunes. Returns whether one started."""
+    prune_dispatched = False
+    # Personal index user pairs that are due, as (due time, id). They
+    # dispatch after the other pairs, the most overdue first, into
+    # their own slots.
+    due_user_pairs: list[tuple[datetime, int]] = []
+    for cc_pair_id in cc_pair_ids:
+        lock_beat.reacquire()
+        with get_session_with_current_tenant() as db_session:
+            cc_pair = get_connector_credential_pair_from_id(
+                db_session=db_session,
+                cc_pair_id=cc_pair_id,
+            )
+            if not cc_pair:
+                logger.error("CC pair not found: %s", cc_pair_id)
+                continue
+
+            due_at = _prune_due_at(cc_pair)
+            if due_at is None:
+                logger.info("CC pair not due for pruning: %s", cc_pair_id)
+                continue
+
+            # Skip auto-scheduling during a prune failure backoff; a manual
+            # prune (API) bypasses this path and can still force a run.
+            if RedisConnector(tenant_id, cc_pair_id).prune.in_failure_backoff:
+                logger.info("CC pair in pruning failure backoff: %s", cc_pair_id)
+                continue
+
+            if cc_pair.role == CCPairRole.USER:
+                if cc_pair.prune_requested_at is None and not has_scheduled_prune(
+                    db_session, cc_pair
+                ):
+                    continue
+                due_user_pairs.append((due_at, cc_pair_id))
+                continue
+
+            if _dispatch_scheduled_prune(celery_app, cc_pair, db_session, r, tenant_id):
+                prune_dispatched = True
+
+    for _, cc_pair_id in sorted(due_user_pairs):
+        lock_beat.reacquire()
+        with get_session_with_current_tenant() as db_session:
+            cc_pair = get_connector_credential_pair_from_id(
+                db_session=db_session,
+                cc_pair_id=cc_pair_id,
+            )
+            if not cc_pair:
+                continue
+            if not _prune_slot_free(
+                db_session, RedisConnector(tenant_id, cc_pair_id), cc_pair
+            ):
+                # The most overdue pairs dispatch first, so the rest wait.
+                break
+            if _dispatch_scheduled_prune(celery_app, cc_pair, db_session, r, tenant_id):
+                prune_dispatched = True
+    return prune_dispatched
+
+
+def _dispatch_scheduled_prune(
+    celery_app: Celery,
+    cc_pair: ConnectorCredentialPair,
+    db_session: Session,
+    r: TenantRedisClient,
+    tenant_id: str,
+) -> bool:
+    """Starts the pair's due prune. Returns whether it started."""
+    payload_id = try_creating_prune_generator_task(
+        celery_app, cc_pair, db_session, r, tenant_id
+    )
+    if not payload_id:
+        logger.info("Pruning not created: %s", cc_pair.id)
+        return False
+    task_logger.info(f"Pruning queued: cc_pair={cc_pair.id} id={payload_id}")
+    return True
 
 
 @shared_task(  # ty: ignore[invalid-argument-type]
@@ -381,41 +484,9 @@ def check_for_pruning(self: Task, *, tenant_id: str) -> bool | None:
                 cc_pairs = get_connector_credential_pairs(db_session)
                 cc_pair_ids.extend(cc_pair_entry.id for cc_pair_entry in cc_pairs)
 
-            prune_dispatched = False
-            for cc_pair_id in cc_pair_ids:
-                lock_beat.reacquire()
-                with get_session_with_current_tenant() as db_session:
-                    cc_pair = get_connector_credential_pair_from_id(
-                        db_session=db_session,
-                        cc_pair_id=cc_pair_id,
-                    )
-                    if not cc_pair:
-                        logger.error("CC pair not found: %s", cc_pair_id)
-                        continue
-
-                    if not _is_pruning_due(cc_pair):
-                        logger.info("CC pair not due for pruning: %s", cc_pair_id)
-                        continue
-
-                    # Skip auto-scheduling during a prune failure backoff; a manual
-                    # prune (API) bypasses this path and can still force a run.
-                    if RedisConnector(tenant_id, cc_pair_id).prune.in_failure_backoff:
-                        logger.info(
-                            "CC pair in pruning failure backoff: %s", cc_pair_id
-                        )
-                        continue
-
-                    payload_id = try_creating_prune_generator_task(
-                        self.app, cc_pair, db_session, r, tenant_id
-                    )
-                    if not payload_id:
-                        logger.info("Pruning not created: %s", cc_pair_id)
-                        continue
-
-                    prune_dispatched = True
-                    task_logger.info(
-                        f"Pruning queued: cc_pair={cc_pair.id} id={payload_id}"
-                    )
+            prune_dispatched = _dispatch_due_prunes(
+                self.app, r, tenant_id, lock_beat, cc_pair_ids
+            )
 
             # Tenant-work-gating hook: mark only when at least one cc_pair
             # was actually due for pruning AND a prune task was dispatched.
@@ -474,6 +545,26 @@ def check_for_pruning(self: Task, *, tenant_id: str) -> bool | None:
     return True
 
 
+def _prune_slot_free(
+    db_session: Session,
+    redis_connector: RedisConnector,
+    cc_pair: ConnectorCredentialPair,
+) -> bool:
+    """Personal index user pairs prune up to USER_PAIR_PRUNE_CONCURRENCY at
+    one time. The other pairs keep one prune at a time, unless
+    ALLOW_SIMULTANEOUS_PRUNING, and a user pair prune does not take their
+    slot. A fence whose pair is gone counts as one of the other pairs."""
+    if ALLOW_SIMULTANEOUS_PRUNING:
+        return True
+    active_ids = redis_connector.prune.get_active_cc_pair_ids()
+    if not active_ids:
+        return True
+    active_user_ids = get_user_pair_ids(db_session, active_ids)
+    if cc_pair.role == CCPairRole.USER:
+        return len(active_user_ids) < USER_PAIR_PRUNE_CONCURRENCY
+    return all(cc_pair_id in active_user_ids for cc_pair_id in active_ids)
+
+
 def try_creating_prune_generator_task(
     celery_app: Celery,
     cc_pair: ConnectorCredentialPair,
@@ -492,14 +583,12 @@ def try_creating_prune_generator_task(
 
     redis_connector = RedisConnector(tenant_id, cc_pair.id)
 
-    if not ALLOW_SIMULTANEOUS_PRUNING:
-        count = redis_connector.prune.get_active_task_count()
-        if count > 0:
-            logger.info(
-                "try_creating_prune_generator_task: cc_pair=%s no simultaneous pruning allowed",
-                cc_pair.id,
-            )
-            return None
+    if not _prune_slot_free(db_session, redis_connector, cc_pair):
+        logger.info(
+            "try_creating_prune_generator_task: cc_pair=%s no prune slot free",
+            cc_pair.id,
+        )
+        return None
 
     # we need to serialize starting pruning since it can be triggered either via
     # celery beat or manually (API call)
@@ -921,35 +1010,15 @@ def connector_pruning_generator_task(
                 extraction_result=extraction_result,
                 yielded_node_ids={n.id for n in upserted_nodes},
             )
-            stale_removed = remove_stale_hierarchy_node_cc_pair_entries(
-                db_session=db_session,
+            prune_hierarchy_claims(
+                db_session,
+                redis_client,
+                source=source,
+                cc_pair_id=cc_pair_id,
                 connector_id=connector_id,
                 credential_id=credential_id,
-                live_hierarchy_node_ids=live_node_ids,
-                commit=True,
+                live_node_ids=live_node_ids,
             )
-            deleted_raw_ids, reparented_nodes = cleanup_unowned_hierarchy_nodes(
-                db_session=db_session,
-                source=source,
-                commit=True,
-            )
-            if deleted_raw_ids:
-                evict_hierarchy_nodes_from_cache(redis_client, source, deleted_raw_ids)
-            if reparented_nodes:
-                reparented_cache_entries = [
-                    HierarchyNodeCacheEntry.from_db_model(node)
-                    for node in reparented_nodes
-                ]
-                cache_hierarchy_nodes_batch(
-                    redis_client, source, reparented_cache_entries
-                )
-            if stale_removed or deleted_raw_ids or reparented_nodes:
-                task_logger.info(
-                    f"Hierarchy node pruning: cc_pair={cc_pair_id} "
-                    f"stale_entries_removed={stale_removed} "
-                    f"nodes_deleted={len(deleted_raw_ids)} "
-                    f"nodes_reparented={len(reparented_nodes)}"
-                )
     except Exception as e:
         task_logger.exception(
             f"Pruning exceptioned: cc_pair={cc_pair_id} connector={connector_id} payload_id={payload_id}"

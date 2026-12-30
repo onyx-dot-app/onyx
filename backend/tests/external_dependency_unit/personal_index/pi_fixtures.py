@@ -29,7 +29,12 @@ from onyx.connectors.interfaces import (
     SecondsSinceUnixEpoch,
     SlimCheckpointOutput,
 )
-from onyx.connectors.models import ConnectorCheckpoint, InputType, SlimDocumentStub
+from onyx.connectors.models import (
+    ConnectorCheckpoint,
+    ConnectorFailure,
+    InputType,
+    SlimDocumentStub,
+)
 from onyx.connectors.personal_index import build as recheck_build
 from onyx.connectors.personal_index.models import (
     AccessResult,
@@ -460,7 +465,7 @@ class FakeListingRecheckConnector(
 
     supports_listing_only: ClassVar[bool] = True
 
-    listings: ClassVar[dict[str, list[SlimDocumentStub]]] = {}
+    listings: ClassVar[dict[str, list[SlimDocumentStub | ConnectorFailure]]] = {}
     # Each listing call's token.
     listing_calls: ClassVar[list[str]] = []
 
@@ -478,7 +483,10 @@ class FakeListingRecheckConnector(
             cls.listing_calls = []
 
     @classmethod
-    def set_listing(cls, token: str, stubs: list[SlimDocumentStub]) -> None:
+    def set_listing(
+        cls, token: str, stubs: list[SlimDocumentStub | ConnectorFailure]
+    ) -> None:
+        """``stubs`` can hold a ConnectorFailure: the listing yields it."""
         with cls._lock:
             cls.listings[token] = list(stubs)
 
