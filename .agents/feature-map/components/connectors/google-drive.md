@@ -48,6 +48,14 @@ can apply before a run reads the credential. It is a credential-derived binding
 field, and `GoogleDriveCredentialBinding.validate_credential` rejects a
 credential of the other kind.
 
+**Personal index content pair.** With an admin content credential on the
+template (`supports_listing_only`), the CONTENT pair indexes each file one
+time, and each user pair only lists with the user's token: My Drive, shared
+with me, and the user's shared drives (`drives.list` as the user). The lister
+adds the user's row for each listed file that the content pair indexed. A
+share does not change `modifiedTime`, so the framework lists these pairs from
+the start.
+
 **Crawl.** Indexing, the stub listing, pruning and permission sync share one
 listing, the shard engine (see **Shard engine**), for a service account and
 for OAuth. `GoogleDriveConnector._plan_listing` plans it on the first call of
@@ -373,3 +381,6 @@ closes the others. Each page of a listing uses the client of the thread that rea
   `backend/tests/integration/tests/personal_index/test_dr_drive_end_to_end.py`.
   It registers each user's token on the mock (`POST /_mock/tokens`) and
   changes one user's access with `POST /_mock/access`.
+- Listing-only user pair (lists only the user's files, downloads nothing, a
+  file shared later is found from the start):
+  `backend/tests/external_dependency_unit/connectors/google_drive/test_dr_listing_only_mock_drive.py`.

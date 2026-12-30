@@ -621,6 +621,10 @@ class GoogleDriveConnector(
     same_content_for_every_reader: ClassVar[bool] = True
     # Google caps a batch request at 100 calls.
     recheck_batch_size: ClassVar[int] = 100
+    # With an admin content credential on the template, a user pair only
+    # lists the files that the user's token sees: My Drive, shared with me,
+    # and the shared drives that the user is a member of.
+    supports_listing_only: ClassVar[bool] = True
 
     @classmethod
     def personal_index_scope_covers(cls, granted: str, needed: str) -> bool:
