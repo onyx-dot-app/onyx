@@ -58,13 +58,18 @@ upstream_addresses() {
     echo "$addresses" | sort
   done
 }
+nginx_workers() { pgrep -f 'nginx: worker process$'; }
 loaded=$(upstream_addresses)
 while :; do
   sleep 2
   current=$(upstream_addresses) || continue
   if [ "$current" != "$loaded" ]; then
     echo "An upstream address changed, reloading nginx"
-    nginx -s reload && loaded=$current
+    workers=$(nginx_workers)
+    nginx -s reload
+    sleep 1
+    # nginx can still reject the config after the signal, and then keeps its workers.
+    [ "$(nginx_workers)" = "$workers" ] || loaded=$current
   fi
 done &
 
