@@ -3,7 +3,7 @@ import hashlib
 import io
 import re
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Iterator, Mapping
 from datetime import datetime, timezone
 from typing import Any, NoReturn
 from urllib.parse import urlparse
@@ -32,6 +32,7 @@ from onyx.connectors.interfaces import (
     CheckpointedConnector,
     CheckpointOutput,
     GenerateSlimDocumentOutput,
+    Resolver,
     SecondsSinceUnixEpoch,
     SlimConnector,
 )
@@ -365,6 +366,30 @@ def _build_attachment_doc_id(ticket_doc_id: str, attachment_id: str) -> str:
     return f"{ticket_doc_id}#attachment:{attachment_id}"
 
 
+def _parse_jsm_doc_id(jsm_base_url: str, doc_id: str) -> tuple[str, str | None] | None:
+    """Parse ``jsm:<base>/browse/<issueKey>[#attachment:<attachmentId>]``."""
+    prefix = f"jsm:{jsm_base_url.rstrip('/')}/browse/"
+    if not doc_id.startswith(prefix):
+        return None
+    remainder = doc_id[len(prefix) :]
+    if "#attachment:" in remainder:
+        issue_key, attachment_id = remainder.split("#attachment:", 1)
+        if not attachment_id or attachment_id.strip() != attachment_id:
+            return None
+    else:
+        issue_key, attachment_id = remainder, None
+
+    if (
+        not issue_key
+        or issue_key in (".", "..")
+        or issue_key.strip() != issue_key
+        or any(ch in issue_key for ch in ("/", "?", "#", "\\"))
+        or any(ch.isspace() for ch in issue_key)
+    ):
+        return None
+    return issue_key, attachment_id
+
+
 def _build_project_hierarchy_node(
     jsm_base_url: str, desk: ServiceDeskRef
 ) -> HierarchyNode:
@@ -378,7 +403,7 @@ def _build_project_hierarchy_node(
 
 
 class JiraServiceManagementConnector(
-    CheckpointedConnector[JiraServiceManagementCheckpoint], SlimConnector
+    CheckpointedConnector[JiraServiceManagementCheckpoint], SlimConnector, Resolver
 ):
     """Connector for Atlassian Jira Service Management (Cloud and Data Center).
 
@@ -675,8 +700,14 @@ class JiraServiceManagementConnector(
                 break
 
             for item in values:
-                if isinstance(item, dict):
-                    yield item
+                if not isinstance(item, dict):
+                    raise JiraServiceManagementApiError(
+                        f"Unusable record returned by Jira Service Management endpoint {path}",
+                        status_code=200,
+                        method="GET",
+                        url=path,
+                    )
+                yield item
 
             if data.get("isLastPage") is True:
                 break
@@ -751,16 +782,29 @@ class JiraServiceManagementConnector(
                 method="GET",
                 url="/request",
             )
-        values = [item for item in raw_values if isinstance(item, dict)]
+        if any(not isinstance(item, dict) for item in raw_values):
+            raise JiraServiceManagementApiError(
+                f"Unusable request record from Jira Service Management /request endpoint for service desk {service_desk_id} at start={start}",
+                status_code=200,
+                method="GET",
+                url="/request",
+            )
+        values: list[dict[str, Any]] = raw_values
         is_last_page = bool(data.get("isLastPage", len(raw_values) < _PAGE_LIMIT))
         if not is_last_page and not values:
             raise JiraServiceManagementApiError(
-                f"Empty or unusable non-final request page for service desk {service_desk_id} at start={start}",
+                f"Empty non-final request page for service desk {service_desk_id} at start={start}",
                 status_code=200,
                 method="GET",
                 url="/request",
             )
         return values, is_last_page
+
+    def _fetch_single_request(self, issue_key: str) -> dict[str, Any]:
+        return self._api_get(
+            f"/request/{issue_key}",
+            params={"expand": "participant,status,sla,requestType"},
+        )
 
     def _fetch_request_comments(self, issue_key: str) -> list[dict[str, Any]]:
         params: dict[str, Any] = {
@@ -1304,6 +1348,250 @@ class JiraServiceManagementConnector(
                     "Jira Service Management slim retrieval: stop signal detected"
                 )
             yield slim_batch
+
+    def _parse_reindex_targets(
+        self, errors: list[ConnectorFailure]
+    ) -> tuple[dict[str, list[tuple[str, str | None]]], list[ConnectorFailure]]:
+        requested_by_issue: dict[str, list[tuple[str, str | None]]] = {}
+        invalid_failures: list[ConnectorFailure] = []
+        seen_doc_ids: set[str] = set()
+
+        for failure in errors:
+            if failure.failed_document is None:
+                continue
+            doc_id = failure.failed_document.document_id
+            if doc_id in seen_doc_ids:
+                continue
+            seen_doc_ids.add(doc_id)
+
+            parsed = _parse_jsm_doc_id(self.jsm_base_url, doc_id)
+            if parsed is None:
+                invalid_failures.append(
+                    ConnectorFailure(
+                        failed_document=DocumentFailure(
+                            document_id=doc_id,
+                            document_link=failure.failed_document.document_link
+                            or doc_id,
+                        ),
+                        failure_message=(
+                            f"'{doc_id}' is not a Jira Service Management document ID "
+                            f"of the form jsm:{self.jsm_base_url}/browse/<ISSUE-KEY>"
+                        ),
+                    )
+                )
+                continue
+
+            issue_key, attachment_id = parsed
+            requested_by_issue.setdefault(issue_key, []).append((doc_id, attachment_id))
+
+        return requested_by_issue, invalid_failures
+
+    @staticmethod
+    def _make_reindex_failures(
+        doc_ids: list[str],
+        ticket_link: str,
+        message: str,
+        exception: Exception | None = None,
+    ) -> list[ConnectorFailure]:
+        return [
+            ConnectorFailure(
+                failed_document=DocumentFailure(
+                    document_id=doc_id, document_link=ticket_link
+                ),
+                failure_message=message,
+                exception=exception,
+            )
+            for doc_id in doc_ids
+        ]
+
+    def _reindex_requested_attachments(
+        self,
+        issue_key: str,
+        ticket_doc: Document,
+        desk: ServiceDeskRef,
+        pending_atts: list[tuple[str, str]],
+        ticket_link: str,
+    ) -> Generator[Document | ConnectorFailure, None, None]:
+        pending_doc_ids = [doc_id for doc_id, _ in pending_atts]
+        if not self.include_attachments:
+            yield from self._make_reindex_failures(
+                pending_doc_ids,
+                ticket_link,
+                "Attachment indexing is disabled on this Jira Service Management connector",
+            )
+            return
+
+        try:
+            attachments = self._fetch_request_attachments(issue_key)
+        except JiraServiceManagementApiError as e:
+            if e.status_code in _FATAL_HTTP_STATUS_CODES:
+                self._raise_mapped_api_error(e)
+            yield from self._make_reindex_failures(
+                pending_doc_ids,
+                ticket_link,
+                f"Failed to list attachments for JSM ticket {issue_key}: {e}",
+                e,
+            )
+            return
+
+        att_by_id: dict[str, dict[str, Any]] = {}
+        for att in attachments:
+            extracted_id = _extract_attachment_id(att)
+            if extracted_id is not None and extracted_id not in att_by_id:
+                att_by_id[extracted_id] = att
+
+        for doc_id, att_id in pending_atts:
+            att_record = att_by_id.get(att_id)
+            if att_record is None:
+                yield from self._make_reindex_failures(
+                    [doc_id],
+                    ticket_link,
+                    f"Attachment {att_id} was not found on JSM ticket {issue_key}",
+                )
+                continue
+            try:
+                att_doc = self._build_attachment_document(att_record, ticket_doc, desk)
+            except SSRFException:
+                raise
+            except Exception as e:
+                yield from self._make_reindex_failures(
+                    [doc_id],
+                    ticket_link,
+                    f"Failed to process attachment {att_id} on {issue_key}: {e}",
+                    e,
+                )
+                continue
+
+            if att_doc is None:
+                yield from self._make_reindex_failures(
+                    [doc_id],
+                    ticket_link,
+                    f"Attachment {att_id} on JSM ticket {issue_key} was skipped "
+                    "(unsupported, empty, or over size limit)",
+                )
+                continue
+            yield att_doc
+
+    def _fetch_reindex_ticket(
+        self,
+        issue_key: str,
+        desks_by_id: dict[str, ServiceDeskRef],
+        wants_ticket: bool,
+        target_doc_ids: list[str],
+        ticket_link: str,
+    ) -> tuple[Document, ServiceDeskRef] | list[ConnectorFailure]:
+        try:
+            req = self._fetch_single_request(issue_key)
+            desk = desks_by_id.get(str(req.get("serviceDeskId") or "").strip())
+            if desk is None:
+                return self._make_reindex_failures(
+                    target_doc_ids,
+                    ticket_link,
+                    f"JSM ticket {issue_key} is outside the connector's "
+                    "configured service desk or project scope",
+                )
+            comments = self._fetch_request_comments(issue_key) if wants_ticket else []
+            authoritative_updated_at = self._fetch_issue_updated_at(issue_key, req)
+            ticket_doc, _ = self._build_ticket_document(
+                req,
+                desk,
+                comments,
+                authoritative_updated_at=authoritative_updated_at,
+            )
+            return ticket_doc, desk
+        except JiraServiceManagementApiError as e:
+            if e.status_code in _FATAL_HTTP_STATUS_CODES:
+                self._raise_mapped_api_error(e)
+            return self._make_reindex_failures(
+                target_doc_ids,
+                ticket_link,
+                f"Failed to fetch JSM ticket {issue_key}: {e}",
+                e,
+            )
+        except (
+            SSRFException,
+            CredentialExpiredError,
+            InsufficientPermissionsError,
+        ):
+            raise
+        except Exception as e:
+            logger.exception("Failed to process JSM ticket %s for reindex", issue_key)
+            return self._make_reindex_failures(
+                target_doc_ids,
+                ticket_link,
+                f"Failed to process JSM ticket {issue_key}: {e}",
+                e,
+            )
+
+    def _reindex_single_issue(
+        self,
+        issue_key: str,
+        targets: list[tuple[str, str | None]],
+        desks_by_id: dict[str, ServiceDeskRef],
+        emitted_projects: set[str],
+    ) -> Generator[Document | ConnectorFailure | HierarchyNode, None, None]:
+        ticket_link = build_jira_url(self.jsm_base_url, issue_key)
+        wants_ticket = any(att_id is None for _, att_id in targets)
+        target_doc_ids = [doc_id for doc_id, _ in targets]
+
+        fetched = self._fetch_reindex_ticket(
+            issue_key, desks_by_id, wants_ticket, target_doc_ids, ticket_link
+        )
+        if isinstance(fetched, list):
+            yield from fetched
+            return
+
+        ticket_doc, desk = fetched
+        if desk.project_key not in emitted_projects:
+            yield _build_project_hierarchy_node(self.jsm_base_url, desk)
+            emitted_projects.add(desk.project_key)
+
+        handled_att_doc_ids: set[str] = set()
+        if wants_ticket:
+            yield ticket_doc
+            if self.include_attachments:
+                for item in self._yield_ticket_attachments(issue_key, ticket_doc, desk):
+                    if isinstance(item, Document):
+                        handled_att_doc_ids.add(item.id)
+                    elif item.failed_document is not None:
+                        handled_att_doc_ids.add(item.failed_document.document_id)
+                    yield item
+
+        pending_atts = [
+            (doc_id, att_id)
+            for doc_id, att_id in targets
+            if att_id is not None and doc_id not in handled_att_doc_ids
+        ]
+        if pending_atts:
+            yield from self._reindex_requested_attachments(
+                issue_key, ticket_doc, desk, pending_atts, ticket_link
+            )
+
+    @override
+    def reindex(
+        self,
+        errors: list[ConnectorFailure],
+        include_permissions: bool = False,  # noqa: ARG002
+    ) -> Generator[Document | ConnectorFailure | HierarchyNode, None, None]:
+        requested_by_issue, invalid_failures = self._parse_reindex_targets(errors)
+        yield from invalid_failures
+
+        if not requested_by_issue:
+            return
+
+        try:
+            desks = self._resolve_service_desks()
+        except JiraServiceManagementApiError as e:
+            self._raise_mapped_api_error(e)
+
+        desks_by_id: dict[str, ServiceDeskRef] = {d.id: d for d in desks}
+        emitted_projects: set[str] = set()
+
+        for issue_key, targets in requested_by_issue.items():
+            self.report_reindex_progress()
+            yield from self._reindex_single_issue(
+                issue_key, targets, desks_by_id, emitted_projects
+            )
 
     @override
     def validate_connector_settings(self) -> None:

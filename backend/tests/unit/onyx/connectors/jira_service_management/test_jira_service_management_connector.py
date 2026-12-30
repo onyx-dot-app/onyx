@@ -17,6 +17,7 @@ from onyx.connectors.exceptions import (
     UnexpectedValidationError,
     UnreachableValidationError,
 )
+from onyx.connectors.interfaces import Resolver
 from onyx.connectors.jira_service_management.config import (
     JiraServiceManagementConnectorConfig,
 )
@@ -30,6 +31,7 @@ from onyx.connectors.models import (
     ConnectorFailure,
     ConnectorMissingCredentialError,
     Document,
+    DocumentFailure,
     HierarchyNode,
     SlimDocument,
     TextSection,
@@ -1004,3 +1006,179 @@ def test_slim_docs_raises_on_non_final_empty_service_desk_page() -> None:
         pytest.raises(ConnectorValidationError, match="Empty non-final page"),
     ):
         list(conn.retrieve_all_slim_docs())
+
+
+def test_slim_docs_rejects_non_object_records_but_allows_empty_final_page() -> None:
+    conn = _make_connector(project_key="SUP")
+
+    # Genuinely empty final page succeeds cleanly
+    def fake_get_empty_final(url: str, **kwargs: Any) -> MagicMock:  # noqa: ARG001
+        if url.endswith("/rest/servicedeskapi/servicedesk"):
+            return _make_response(200, {"values": [_DESK_SUP], "isLastPage": True})
+        if url.endswith("/rest/servicedeskapi/request"):
+            return _make_response(200, {"values": [], "isLastPage": True})
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    with patch.object(conn._session, "get", side_effect=fake_get_empty_final):  # type: ignore[union-attr]
+        batches = list(conn.retrieve_all_slim_docs())
+    nodes = [
+        item for batch in batches for item in batch if isinstance(item, HierarchyNode)
+    ]
+    slim_docs = [
+        item for batch in batches for item in batch if isinstance(item, SlimDocument)
+    ]
+    assert len(nodes) == 1
+    assert slim_docs == []
+
+    # Final page with malformed null record raises instead of shrinking slim inventory
+    def fake_get_null_record(url: str, **kwargs: Any) -> MagicMock:  # noqa: ARG001
+        if url.endswith("/rest/servicedeskapi/servicedesk"):
+            return _make_response(200, {"values": [_DESK_SUP], "isLastPage": True})
+        if url.endswith("/rest/servicedeskapi/request"):
+            return _make_response(200, {"values": [None], "isLastPage": True})
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    with (
+        patch.object(conn._session, "get", side_effect=fake_get_null_record),  # type: ignore[union-attr]
+        pytest.raises(JiraServiceManagementApiError, match="Unusable request record"),
+    ):
+        list(conn.retrieve_all_slim_docs())
+
+    # Mixed page with valid and invalid entries also raises
+    def fake_get_mixed_records(url: str, **kwargs: Any) -> MagicMock:  # noqa: ARG001
+        if url.endswith("/rest/servicedeskapi/servicedesk"):
+            return _make_response(200, {"values": [_DESK_SUP], "isLastPage": True})
+        if url.endswith("/rest/servicedeskapi/request"):
+            return _make_response(
+                200, {"values": [_REQUEST_SUP_1, "corrupt"], "isLastPage": True}
+            )
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    with (
+        patch.object(conn._session, "get", side_effect=fake_get_mixed_records),  # type: ignore[union-attr]
+        pytest.raises(JiraServiceManagementApiError, match="Unusable request record"),
+    ):
+        list(conn.retrieve_all_slim_docs())
+
+    # Non-object record in _paginate_values (e.g. /servicedesk) raises too
+    with (
+        patch.object(
+            conn._session,  # type: ignore[union-attr]
+            "get",
+            return_value=_make_response(
+                200, {"values": [_DESK_SUP, None], "isLastPage": True}
+            ),
+        ),
+        pytest.raises(ConnectorValidationError, match="Unusable record"),
+    ):
+        list(conn.retrieve_all_slim_docs())
+
+
+def test_reindex_recovers_failed_ticket_and_attachments_without_window_filter() -> None:
+    conn = _make_connector(project_key="SUP", include_attachments=True)
+    assert isinstance(conn, Resolver)
+
+    att_url = f"{_BASE_URL}/rest/servicedeskapi/request/SUP-102/attachment/content/901"
+    att_record = {
+        "id": "901",
+        "filename": "notes.txt",
+        "mimeType": "text/plain",
+        "size": 19,
+        "created": {"iso8601": "2026-11-01T08:05:00+0000"},
+        "_links": {"content": att_url},
+    }
+
+    def fake_get(url: str, **kwargs: Any) -> MagicMock:  # noqa: ARG001
+        if url.endswith("/rest/servicedeskapi/servicedesk"):
+            return _make_response(
+                200, {"values": [_DESK_SUP, _DESK_HR], "isLastPage": True}
+            )
+        if url.endswith("/rest/servicedeskapi/request/SUP-102"):
+            return _make_response(200, _REQUEST_SUP_2)
+        if url.endswith("/rest/servicedeskapi/request/SUP-102/comment"):
+            return _make_response(200, {"values": [], "isLastPage": True})
+        if url.endswith("/rest/api/2/issue/SUP-102"):
+            return _make_response(
+                200, {"fields": {"updated": "2026-11-01T09:00:00.000+0000"}}
+            )
+        if url.endswith("/rest/servicedeskapi/request/SUP-102/attachment"):
+            return _make_response(200, {"values": [att_record], "isLastPage": True})
+        if url == att_url:
+            return _make_response(200, content=b"recovered logs text")
+        if url.endswith("/rest/servicedeskapi/request/HR-500"):
+            return _make_response(
+                200,
+                {**_REQUEST_SUP_2, "issueKey": "HR-500", "serviceDeskId": "2"},
+            )
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    ticket_doc_id = f"jsm:{_BASE_URL}/browse/SUP-102"
+    att_doc_id = f"{ticket_doc_id}#attachment:901"
+    out_of_scope_id = f"jsm:{_BASE_URL}/browse/HR-500"
+    malformed_id = "https://other.example.com/browse/SUP-102"
+
+    failures = [
+        ConnectorFailure(
+            failed_document=DocumentFailure(
+                document_id=ticket_doc_id,
+                document_link=f"{_BASE_URL}/browse/SUP-102",
+            ),
+            failure_message="transient comment failure",
+        ),
+        ConnectorFailure(
+            failed_document=DocumentFailure(
+                document_id=out_of_scope_id,
+                document_link=f"{_BASE_URL}/browse/HR-500",
+            ),
+            failure_message="out of scope",
+        ),
+        ConnectorFailure(
+            failed_document=DocumentFailure(
+                document_id=malformed_id,
+                document_link=malformed_id,
+            ),
+            failure_message="malformed",
+        ),
+    ]
+
+    with (
+        patch.object(conn._session, "get", side_effect=fake_get),  # type: ignore[union-attr]
+        patch(
+            "onyx.file_processing.extract_file_text.get_unstructured_api_key",
+            return_value=None,
+        ),
+    ):
+        items = list(conn.reindex(failures))
+
+    docs = [item for item in items if isinstance(item, Document)]
+    nodes = [item for item in items if isinstance(item, HierarchyNode)]
+    reindex_failures = [item for item in items if isinstance(item, ConnectorFailure)]
+
+    assert [n.raw_node_id for n in nodes] == ["SUP"]
+    assert {d.id for d in docs} == {ticket_doc_id, att_doc_id}
+    assert {
+        f.failed_document.document_id
+        for f in reindex_failures
+        if f.failed_document is not None
+    } == {out_of_scope_id, malformed_id}
+
+    # Attachment-only failure recovery also works without re-emitting the ticket doc
+    att_only_failure = [
+        ConnectorFailure(
+            failed_document=DocumentFailure(
+                document_id=att_doc_id,
+                document_link=f"{_BASE_URL}/browse/SUP-102",
+            ),
+            failure_message="attachment fetch failed",
+        )
+    ]
+    with (
+        patch.object(conn._session, "get", side_effect=fake_get),  # type: ignore[union-attr]
+        patch(
+            "onyx.file_processing.extract_file_text.get_unstructured_api_key",
+            return_value=None,
+        ),
+    ):
+        att_items = list(conn.reindex(att_only_failure))
+    att_docs = [item for item in att_items if isinstance(item, Document)]
+    assert [d.id for d in att_docs] == [att_doc_id]

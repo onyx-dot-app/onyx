@@ -11,14 +11,14 @@ For each ticket, this connector pulls:
 
 - Summary and request field values
 - Status, status category, and request type
-- SLA summary metadata
+- SLA summary metadata (`sla_names` and `sla_breached`)
 - Public customer comments (and optional agent-only internal comments)
 - Optional ticket attachments (extracted text as separate documents)
 
 Tickets are indexed under a dedicated `jsm:` document namespace so they do not overwrite documents indexed by the separate [Jira](/admins/connectors/official/jira) connector.
 
 <Warning>
-  Onyx does not sync Jira Service Management per-request or agent-only access rules. Access to indexed tickets is controlled exclusively by the connector's Onyx **Document Access** setting (**Everyone in Your Organization**, **Specific Groups**, or **Only Me**). **Include Internal Comments** is disabled by default; only enable it when every Onyx user granted access to this connector is authorized to view internal agent notes.
+  Onyx does not sync Jira Service Management per-request or agent-only access rules. Access to indexed tickets is controlled exclusively by the connector's Onyx **Document Access** setting. **Specific Groups** and **Only Me** are available only on Onyx Enterprise; on lower tiers, only **Everyone in Your Organization** can be selected. **Include Internal Comments** is disabled by default; only enable it when every Onyx user granted access to this connector is authorized to view internal agent notes.
 </Warning>
 
 ## Setting up
@@ -27,15 +27,15 @@ Tickets are indexed under a dedicated `jsm:` document namespace so they do not o
 
 Use a dedicated Jira Service Management account with read access to the service desks and requests you want to index. Onyx can index only what that account can read.
 
-- **Jira Cloud (standard API token):** Create an Atlassian API token from the connector account following Atlassian's [API token instructions](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/). Enter both the account's **Email** and **API Token** in Onyx.
+- **Jira Cloud (standard API token):** Create an Atlassian API token from the connector account following Atlassian's [API token instructions](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/). Enter both **Jira Service Management Account Email** and **API Token** in Onyx.
 - **Jira Cloud (Scoped API Token):** Enable **Scoped API Token** in the connector settings to route requests through `https://api.atlassian.com/ex/jira/{cloudId}`. Grant the token read access for Jira Service Management service desks and requests (and `read:jira-work` if you want authoritative issue update timestamps from `/rest/api/2/issue/{key}`).
-- **Jira Data Center:** Create a [personal access token](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) for the connector account. Leave **Email** empty and paste the token into **API Token**.
+- **Jira Data Center:** Create a [personal access token](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) for the connector account. Leave **Jira Service Management Account Email** empty and paste the token into **API Token**.
 
 ### Indexing
 
 <Steps>
-  <Step title="Connect a Jira Service Management account">
-    In Onyx, go to **Admin Panel → Connectors** and select **Jira Service Management**. Select **New Jira Service Management Account**, enter your credentials (**Email** + **API Token** for Jira Cloud, or **API Token** alone for Data Center), and select **Create**.
+  <Step title="Enter Jira Service Management account credentials">
+    In Onyx, go to **Admin Panel → Connectors** and select **Jira Service Management**. Select **New Jira Service Management Account** and enter **Jira Service Management Account Email** and **API Token** for Jira Cloud (or leave **Jira Service Management Account Email** empty and enter **API Token** for Data Center). These account fields are saved when you select **Create Connector** below.
   </Step>
   <Step title="Configure site and authentication options">
     - **Site URL**: Your Jira Service Management HTTPS base URL, such as `https://your-domain.atlassian.net`.
@@ -49,10 +49,10 @@ Use a dedicated Jira Service Management account with read access to the service 
     - **Comment Email Blacklist** (optional): Skip comments authored by specific email addresses, such as automated notification bots.
   </Step>
   <Step title="Choose document access">
-    Under **Document Access**, select **Everyone in Your Organization**, **Specific Groups**, or **Only Me**. Limit the credential scope and choose **Specific Groups** or **Only Me** when indexing restricted service desks or internal agent comments.
+    **Specific Groups** and **Only Me** are available only on Onyx Enterprise; on lower tiers, only **Everyone in Your Organization** can be selected. Under **Document Access**, select the intended audience. On Enterprise, limit the credential scope and choose **Specific Groups** or **Only Me** when indexing restricted service desks or internal agent comments.
   </Step>
   <Step title="Create the connector">
-    Select **Create Connector** and confirm the first indexing run completes in **Admin Panel → Indexing Status**.
+    Select **Create Connector** to save the account credentials and connector configuration, then confirm the first indexing run completes in **Admin Panel → Indexing Status**.
   </Step>
 </Steps>
 
@@ -70,5 +70,6 @@ Use a dedicated Jira Service Management account with read access to the service 
 - reporter
 - reporter_email
 - participants
-- SLA fields (sla_<name>)
+- sla_names
+- sla_breached
 ```
