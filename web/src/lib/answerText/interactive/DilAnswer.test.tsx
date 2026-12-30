@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@tests/setup/test-utils";
+import { WidgetSendContext } from "@/lib/widgets/sendContext";
 import { AnswerMarkdown } from "../components";
 
 const show = (dil: string) =>
@@ -493,4 +494,63 @@ it("spaces gantt ticks evenly for fractional times", async () => {
   expect(container.querySelectorAll(".dil-gantt rect")).toHaveLength(2);
   expect(screen.getByText("0.5")).toBeInTheDocument();
   expect(screen.getByText("4")).toBeInTheDocument();
+});
+
+const tripForm = `<card title="Trip">
+<input id="city" label="City" type="text"/>
+<toggle id="visa" label="Visa needed" value={false}/>
+<button label="Continue" send={"Plan a trip to "+city+", visa: "+visa}/>
+</card>`;
+
+it("sends a form's answers as the user's message, and says when it did not", async () => {
+  const send = jest.fn(async () => false);
+  render(
+    <WidgetSendContext.Provider value={send}>
+      <AnswerMarkdown content={"~~~dil\n" + tripForm + "\n~~~"} />
+    </WidgetSendContext.Provider>
+  );
+  fireEvent.change(await screen.findByRole("textbox", { name: "City" }), {
+    target: { value: "Rome\u200b" },
+  });
+  fireEvent.click(screen.getByRole("switch", { name: "Visa needed" }));
+  await act(async () =>
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }))
+  );
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledWith("Plan a trip to Rome, visa: true");
+  expect(screen.getByText("Could not send the visual's message")).toBeVisible();
+});
+
+it("does not send from a chat with no composer", async () => {
+  show(tripForm);
+  expect(
+    await screen.findByRole("button", { name: "Continue" })
+  ).toHaveAttribute("aria-disabled", "true");
+});
+
+it("does not send while the model writes the card", async () => {
+  const send = jest.fn(async () => true);
+  render(
+    <WidgetSendContext.Provider value={send}>
+      <AnswerMarkdown
+        streaming
+        content={"~~~dil\n" + tripForm.replace("</card>", "<text>")}
+      />
+    </WidgetSendContext.Provider>
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("shows number and date fields", async () => {
+  show(`<card title="Booking">
+<input id="people" label="People" type="number" value={2} min={1} max={9}/>
+<input id="day" label="Day" type="date" value="2027-01-05"/>
+<metric label="Seats" value={people*2}/><text>{day}</text></card>`);
+  expect(await screen.findByText("2027-01-05")).toBeVisible();
+  const people = screen.getByRole("group", { name: "People" });
+  const field = people.querySelector("input");
+  if (!field) throw Error("No field");
+  fireEvent.change(field, { target: { value: "6" } });
+  expect(screen.getByText("12")).toBeVisible();
 });

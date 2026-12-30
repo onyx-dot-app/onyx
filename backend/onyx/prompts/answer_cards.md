@@ -12,6 +12,7 @@ Use Markdown normally. For visuals or interactions write one fenced dil card. No
 ```
 Include only requested features. Each series needs one number per label. Types column/line/area/stack (stack on every stacked series)/histogram (adjacent bins)/dot (points only; numeric labels give an x scale)/waterfall (first value is the start, then changes; null draws the running total). Units number/usd/percent (8%=8). Second y-axis: axis="right" unit="percent" on that series. Chart min/max fix the y range; give small multiples the same range. Controls bind id directly:
 <choose id="r" label="Plan" options={["Basic","Pro"]} values={[1,2]} value={1}/>
+Forms, when you need input before the task: <input id="city" label="City" type="text"/> (text/number/date), <toggle id="visa" label="Visa needed" value={false}/>, sliders and choose, then <button label="Continue" send={`Plan a trip to ${city}, visa: ${visa}`}/>. A click sends that text as the user's next message.
 Expressions: const, arithmetic, ternary, Math, map/filter, sum/avg/min/max/round. For loops or complex logic put ONE synchronous JS block after controls directly inside card:
 <compute>const a=[]; for(let i=1;i<=4;i++) a.push(inputs.rate*i); return {a};</compute>
 Use result.a afterwards. No DOM/network/timers. Max 240 items.

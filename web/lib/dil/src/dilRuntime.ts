@@ -10,6 +10,7 @@ import {
   requireValue,
   type Scalar,
   type Scope,
+  type Value,
 } from "./expressions";
 import { hasScaleMismatch } from "./validation";
 import type { Series } from "./analysis";
@@ -22,6 +23,8 @@ export interface View {
   binding?: string;
   chart?: ChartData;
   click?: Changes;
+  /** The message that a button sends to the chat as the user. */
+  send?: string;
   hover?: Changes;
   drag?: { x?: DragAxis; y?: DragAxis };
   drawing?: Record<string, string | number>;
@@ -269,10 +272,27 @@ function readTableMarkup(children: View[], props: Scope) {
   props.set("columns", columns);
 }
 const tags = new Set(
-  "card box row grid list item text strong em br heading badge metric slider timeline choose select button chart target series heatmap gantt funnel donut pie tab tabs table progress divider detail".split(
+  "card box row grid list item text strong em br heading badge metric slider timeline choose select input toggle button chart target series heatmap gantt funnel donut pie tab tabs table progress divider detail".split(
     " "
   )
 );
+const controls = new Set([
+  "slider",
+  "timeline",
+  "choose",
+  "select",
+  "input",
+  "toggle",
+]);
+const datePattern = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
+// A number, a date, or text for every other type. A default that is not a
+// date leaves the date empty.
+function fieldValue(p: Scope, value: Value = ""): Scalar {
+  const type = stringProp(p, "type", "text");
+  if (type === "number") return finite(Number(scalar(value)));
+  const text = String(scalar(value));
+  return type === "date" && !datePattern.test(text) ? "" : text;
+}
 export function evaluateDil(
   root: Syntax,
   state: ReadonlyMap<string, Scalar>,
@@ -350,7 +370,7 @@ export function evaluateDil(
         if (
           name === "onChange" &&
           !drawing &&
-          ["slider", "timeline", "choose", "select"].includes(tag) &&
+          controls.has(tag) &&
           typeof v !== "string"
         ) {
           binding = changeBinding(v, setters);
@@ -372,10 +392,7 @@ export function evaluateDil(
       const unit = p.get("unit");
       if (unit === "%" || unit === "USD" || unit === "$")
         p.set("unit", unit === "%" ? "percent" : "usd");
-      if (
-        ["slider", "choose", "select", "timeline"].includes(tag) &&
-        !p.has("value")
-      ) {
+      if (controls.has(tag) && !p.has("value")) {
         const fallback = p.get("defaultValue") ?? p.get("default");
         if (fallback !== undefined) p.set("value", fallback);
       }
@@ -561,12 +578,7 @@ export function evaluateDil(
         !(parent === "row" && tag === "cell")
       )
         throw Error("Unknown tag");
-      if (
-        tag === "slider" ||
-        tag === "timeline" ||
-        tag === "choose" ||
-        tag === "select"
-      ) {
+      if (controls.has(tag)) {
         const name = binding ?? stringProp(p, "id");
         if (!binding) {
           binding = panel ? "control:" + panel + ":" + name : name;
@@ -592,6 +604,11 @@ export function evaluateDil(
           );
           if (n < min || n > max) throw Error();
           initial = n;
+        } else if (tag === "input") {
+          initial = fieldValue(p, state.get(binding) ?? initial);
+        } else if (tag === "toggle") {
+          initial = state.get(binding) ?? initial ?? false;
+          if (typeof initial !== "boolean") throw Error("Invalid toggle");
         } else {
           const raw = array(p.get("options"));
           const options = raw.map((o) =>
@@ -625,7 +642,8 @@ export function evaluateDil(
         p.set("value", initial);
         scope.set(name, initial);
       }
-      if (tag === "button" && !events.click) throw Error("Missing action");
+      if (tag === "button" && !events.click && !p.has("send"))
+        throw Error("Missing action");
       const children = walk(
         node.children,
         tag === "tab" ? new Map(scope) : scope,
@@ -648,6 +666,7 @@ export function evaluateDil(
           throw Error();
       }
       const view: View = { tag, key, props: p, children, binding, ...events };
+      if (tag === "button" && p.has("send")) view.send = stringProp(p, "send");
       if (tag === "heatmap") view.heatmap = heatmap(p);
       if (tag === "gantt") view.gantt = gantt(p);
       if (tag === "funnel") view.funnel = funnel(p);
@@ -701,8 +720,7 @@ export function evaluateDil(
   // Models often reference a control in a headline before drawing the control.
   const initial: Scope = new Map();
   for (const node of card?.children ?? []) {
-    if (!["timeline", "slider", "choose", "select"].includes(node.tag))
-      continue;
+    if (!controls.has(node.tag)) continue;
     const id = node.props.get("id");
     if (
       typeof id !== "string" ||
@@ -726,13 +744,20 @@ export function evaluateDil(
           ? start.value
           : first?.type === "Literal"
             ? first.value
-            : undefined;
+            : node.tag === "toggle"
+              ? false
+              : node.tag === "input" && node.props.get("type") !== "number"
+                ? ""
+                : undefined;
     if (
       typeof fallback === "number" ||
       typeof fallback === "boolean" ||
       typeof fallback === "string"
     ) {
-      const numeric = node.tag === "slider" || node.tag === "timeline";
+      const numeric =
+        node.tag === "slider" ||
+        node.tag === "timeline" ||
+        node.props.get("type") === "number";
       initial.set(
         id,
         state.get(id) ?? (numeric ? finite(Number(fallback)) : scalar(fallback))

@@ -22,7 +22,7 @@ import ChatUI, {
 } from "@/sections/chat/ChatUI";
 import { useCurrentIsStreamDraining } from "@/app/app/stores/useChatSessionStore";
 import { PublishedFilesPanelContext } from "@/sections/chat/PublishedFileCards";
-import { WidgetSendContext } from "@/sections/chat/WidgetCard";
+import { WidgetSendContext } from "@/lib/widgets/sendContext";
 import { useVoiceMode } from "@/providers/VoiceModeProvider";
 import { ChatToolsSlot } from "./DevMode";
 

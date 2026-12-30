@@ -12,6 +12,7 @@ import { richNodes } from "@opal/utils";
 import {
   Button,
   InputSlider,
+  InputSwitch,
   Tabs,
   Text,
   ProgressBar,
@@ -37,6 +38,8 @@ import { Heatmap } from "./Heatmap";
 import { Gantt } from "./Gantt";
 import { Funnel } from "./Funnel";
 import { Donut } from "./Donut";
+import { Field } from "./Field";
+import { SendButton } from "./SendButton";
 import { drawingEvents } from "./drawingEvents";
 import type { Changes } from "@onyx-ai/dil/events";
 import "./dil.css";
@@ -292,17 +295,28 @@ export function DilAnswer({ source, open, streaming, offset }: DilAnswerProps) {
           </AnswerDisclosure>
         );
       }
-      case "button":
+      case "button": {
+        const name =
+          label || children.map((x) => stringProp(x.props, "value")).join("");
+        if (v.send !== undefined)
+          return (
+            <SendButton
+              label={name}
+              message={v.send}
+              streaming={open}
+              onSend={() => v.click && commit(v.click)}
+            />
+          );
         return (
           <Button
             size="sm"
             prominence="secondary"
             onClick={() => commit(v.click ?? [])}
           >
-            {label ||
-              children.map((x) => stringProp(x.props, "value")).join("")}
+            {name}
           </Button>
         );
+      }
       case "metric": {
         const metric = p.get("value");
         return (
@@ -376,6 +390,32 @@ export function DilAnswer({ source, open, streaming, offset }: DilAnswerProps) {
           </div>
         );
       }
+      case "toggle":
+        return (
+          <label className="answer-choice">
+            <Text font="main-ui-action">{label}</Text>
+            <InputSwitch
+              aria-label={label}
+              checked={p.get("value") === true}
+              onCheckedChange={change}
+            />
+          </label>
+        );
+      case "input":
+        return (
+          <div className="answer-choice" role="group" aria-label={label}>
+            <Text font="main-ui-action">{label}</Text>
+            <Field
+              label={label}
+              type={stringProp(p, "type", "text")}
+              value={scalar(p.get("value"))}
+              min={p.has("min") ? numberProp(p, "min") : undefined}
+              max={p.has("max") ? numberProp(p, "max") : undefined}
+              placeholder={stringProp(p, "placeholder", "")}
+              onChange={change}
+            />
+          </div>
+        );
       case "select":
       case "choose": {
         const options = array(p.get("options")).map(scalar);

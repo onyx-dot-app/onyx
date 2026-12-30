@@ -207,3 +207,9 @@
   height: 0.625rem;
   border-radius: 2px;
 }
+.dil-send {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

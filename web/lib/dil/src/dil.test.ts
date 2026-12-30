@@ -361,3 +361,30 @@ it("drops unknown presentation attributes but rejects risky ones", () => {
     )
   ).toThrow();
 });
+
+const form = (state: [string, string | number | boolean][] = []) =>
+  evaluateDil(
+    createDilParser()(`<card title="Trip"><text>{city}{visa}</text>
+<input id="city" label="City"/><input id="people" label="People" type="number" value={2}/>
+<input id="day" label="Day" type="date" value="next week"/><toggle id="visa" label="Visa"/>
+<button label="Go" send={city+", "+people*2+", "+day+", "+visa}/></card>`),
+    new Map(state)
+  ).views[0]?.children;
+it("sends the current values of a form", () => {
+  expect(form()?.at(-1)?.send).toBe(", 4, , false");
+  expect(
+    form([
+      ["city", "Rome"],
+      ["people", 3],
+      ["day", "2027-01-05"],
+      ["visa", true],
+    ])?.at(-1)?.send
+  ).toBe("Rome, 6, 2027-01-05, true");
+});
+it.each([
+  '<input id="n" label="N" type="number" value="many"/>',
+  '<toggle id="t" label="T" value="yes"/>',
+  '<button label="Go"/>',
+])("rejects an invalid form part %s", (part) =>
+  expect(() => run(part)).toThrow()
+);

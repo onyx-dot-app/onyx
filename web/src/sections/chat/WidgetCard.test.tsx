@@ -2,10 +2,10 @@ import { createContext } from "react";
 import { act, fireEvent, render, screen } from "@tests/setup/test-utils";
 import {
   WidgetCard,
-  WidgetSendContext,
   WIDGET_ALIVE_TIMEOUT_MS,
   WIDGET_READY_TIMEOUT_MS,
 } from "@/sections/chat/WidgetCard";
+import { WidgetSendContext } from "@/lib/widgets/sendContext";
 import type { WidgetState } from "@/lib/timeline/chat/hooks/packetProcessor";
 
 const MockTheme = createContext("light");

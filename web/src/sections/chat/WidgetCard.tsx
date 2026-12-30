@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  createContext,
   memo,
   useContext,
   useEffect,
@@ -28,6 +27,7 @@ import {
   widgetThemeVariables,
   type WidgetThemeMode,
 } from "@onyx-ai/shared/widgets";
+import { WidgetSendContext } from "@/lib/widgets/sendContext";
 import { parseWidgetMessage } from "@/lib/widgets/messages";
 import { readWidgetFontFaces } from "@/lib/widgets/theme";
 import type { WidgetState } from "@/lib/timeline/chat/hooks/packetProcessor";
@@ -38,16 +38,6 @@ const MOUNT_MARGIN = "800px 0px";
 export const WIDGET_READY_TIMEOUT_MS = 5000;
 /** A visual whose bridge has not said `alive` for this long is gone. */
 export const WIDGET_ALIVE_TIMEOUT_MS = 5000;
-
-/**
- * Sends a visual's message as the user's next message; resolves to false
- * when the chat did not take it. The chat page provides it. A view without
- * a composer, such as a shared chat, does not, and visuals there send
- * nothing.
- */
-export const WidgetSendContext = createContext<
-  ((text: string) => Promise<boolean>) | null
->(null);
 
 interface WidgetCardProps {
   /** The visual's snake_case ID. */

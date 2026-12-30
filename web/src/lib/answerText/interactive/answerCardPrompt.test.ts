@@ -30,7 +30,7 @@ test("the example card in the backend prompt parses at every streaming prefix", 
 test.each(
   [
     ...prompt.matchAll(
-      /<(heatmap|gantt|funnel|donut|choose|compute)\b[^\n]*?(?:\/>|<\/compute>)/g
+      /<(heatmap|gantt|funnel|donut|choose|input|toggle|compute)\b[^\n]*?(?:\/>|<\/compute>)/g
     ),
   ].map((m) => [m[1], m[0]])
 )("the prompt's %s snippet is valid card source", (_, snippet) => {

@@ -687,7 +687,10 @@
   presentation attributes; `style`, event, `href` and `src` attributes still fail the card. The
   renderer hides a USD chart that looks off by 1,000× against the parent question. Playback
   advances timelines with requestAnimationFrame. `web/src/lib/answerText/interactive/state.ts` keeps control values for the mounted answer across Markdown updates; reload
-  resets them. An interrupted or invalid card shows a notice with its source.
+  resets them. `<input>` (text, number, date), `<toggle>` and the other controls make a form; a
+  `<button send={text}>` sends the text as the user's next message through `WidgetSendContext`
+  (`web/src/lib/answerText/interactive/SendButton.tsx`), and is off while the card streams and in
+  a view with no composer. In the mobile frame it uses the bridge's `sendPrompt`. An interrupted or invalid card shows a notice with its source.
 - **A user reads a diagram in an answer.** A closed ```` ```mermaid ````
   fence renders as a diagram in an Opal `DiagramPanel` (`lib/answerText/mermaidBlock.tsx`),
   in every view built on `lib/answerText/remarkPlugins.ts:markdownRemarkPlugins`:
@@ -771,7 +774,7 @@
   frame (the bridge keeps that state), and the page accepts it only while the
   frame has focus and the page's user activation is active, at most once a
   second, with invisible characters removed and blank runs collapsed,
-  through `WidgetSendContext`, which `views/AppPage.tsx` and the extension's
+  through `lib/widgets/sendContext.ts:WidgetSendContext`, which `views/AppPage.tsx` and the extension's
   `app/nrf/NRFPage.tsx` provide from
   `web/src/lib/chat/submitUserText.ts:useWidgetSend`, a stable callback over
   `useSubmitUserText`, the entry the composer also uses (answer a waiting question, send, or queue). It sends with
