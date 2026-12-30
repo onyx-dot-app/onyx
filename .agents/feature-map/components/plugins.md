@@ -1168,7 +1168,10 @@ only the configuration of a chat that does not exist yet.
     (`integrations/policy.py:linked_integrations`,
     `integrations/chat_tools.py`, `integrations/craft.py:_has_chat_tools`);
     `integrations/registry.py` has no handler for it. Sign-in and refresh take the
-    non-MCP manual path (`integrations/oauth.py:_complete_manual`).
+    non-MCP manual path (`integrations/oauth.py:_complete_manual`). A
+    source preset (`integrations/index_presets.py`, Notion today) fills the
+    OAuth client fields that a create with `config.source` leaves out;
+    `GET /admin/integrations/index-presets` lists the presets.
 
 ---
 

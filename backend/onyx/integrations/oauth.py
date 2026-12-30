@@ -113,7 +113,7 @@ from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 logger = setup_logger()
 
 # The redirect URI of an API integration with manual OAuth settings.
-_MANUAL_REDIRECT_URI = f"{WEB_DOMAIN}/oauth-config/callback"
+MANUAL_OAUTH_REDIRECT_URI = f"{WEB_DOMAIN}/oauth-config/callback"
 
 
 _MAX_PROVIDER_ERROR_LENGTH = 1024
@@ -128,7 +128,7 @@ INTEGRATION_OAUTH_ATTEMPTS = AuthorizationAttemptStore(
 def integration_oauth_redirect_uri(integration: Integration) -> str:
     if integration.kind is IntegrationKind.MCP:
         return mcp_oauth_redirect_uri()
-    return _MANUAL_REDIRECT_URI
+    return MANUAL_OAUTH_REDIRECT_URI
 
 
 def _configuration_fingerprint(

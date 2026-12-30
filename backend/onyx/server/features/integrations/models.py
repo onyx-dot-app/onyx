@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from onyx.configs.constants import DocumentSource
 from onyx.db.enums import (
     IntegrationAuthMethod,
     IntegrationAuthMode,
@@ -350,6 +351,24 @@ class IndexOnlyConfig(BaseModel):
     for a personal index template (kind ``index``). It has no actions."""
 
     shape: Literal[IntegrationShape.INDEX_ONLY] = IntegrationShape.INDEX_ONLY
+    # The source whose Onyx sign-in settings (GET
+    # /admin/integrations/index-presets) fill the OAuth client fields that
+    # the create leaves out. In a view: the source whose settings the
+    # client uses, if any.
+    source: DocumentSource | None = None
+
+
+class IndexPresetView(BaseModel):
+    """The OAuth settings that Onyx knows for a source's index-only
+    integration, and the steps in the vendor's console."""
+
+    source: DocumentSource
+    name: str
+    authorization_url: str
+    token_url: str
+    redirect_uri: str
+    console_url: str | None
+    setup_steps: list[CatalogSetupStep]
 
 
 IntegrationConfigInput = Annotated[

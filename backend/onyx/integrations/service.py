@@ -139,6 +139,11 @@ from onyx.integrations.connections import (
     sign_in_host,
     sign_in_settings_for,
 )
+from onyx.integrations.index_presets import (
+    index_preset,
+    index_preset_of,
+    with_index_preset,
+)
 from onyx.integrations.integration_catalog import (
     CATALOG,
     catalog_entry_of,
@@ -1058,6 +1063,31 @@ def _validate_sign_in(
         _validate_manual_oauth_url(oauth_client.token_url, "token_url")
 
 
+def _index_only_request(
+    request: IntegrationCreate,
+    config: IndexOnlyConfig,
+    *,
+    by_organization_manager: bool,
+) -> IntegrationCreate:
+    """The create with the source preset's OAuth settings where the admin
+    entered none."""
+    if not by_organization_manager:
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "An index-only integration serves personal index templates. Only an "
+            "organization-wide action manager can add one.",
+        )
+    if config.source is None:
+        return request
+    return request.model_copy(
+        update={
+            "oauth_client": with_index_preset(
+                index_preset(config.source), request.oauth_client
+            )
+        }
+    )
+
+
 def _validate_index_only_sign_in(
     auth_mode: IntegrationAuthMode,
     auth_method: IntegrationAuthMethod | None,
@@ -1638,11 +1668,9 @@ def create_integration__no_commit(
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Give the integration a name.")
     config = request.config
     shape = IntegrationShape(config.shape)
-    if shape is IntegrationShape.INDEX_ONLY and (personal or not organization_wide):
-        raise OnyxError(
-            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-            "An index-only integration serves personal index templates. Only an "
-            "organization-wide action manager can add one.",
+    if isinstance(config, IndexOnlyConfig):
+        request = _index_only_request(
+            request, config, by_organization_manager=organization_wide and not personal
         )
     auth_method = (
         None if request.auth_mode is IntegrationAuthMode.NONE else request.auth_method
@@ -2790,7 +2818,11 @@ def _config_view(
             uses_onyx_client=onyx,
         )
     if shape is IntegrationShape.INDEX_ONLY:
-        return IndexOnlyConfig()
+        client_row = get_oauth_client(db_session, integration.id)
+        preset = index_preset_of(
+            client_row.authorization_url if client_row is not None else None
+        )
+        return IndexOnlyConfig(source=preset.source if preset is not None else None)
     if shape is IntegrationShape.OPENAPI:
         api_app = get_api_app_for_integration(integration.id, db_session)
         if api_app is None or api_app.openapi_document is None:

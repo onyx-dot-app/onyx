@@ -8382,6 +8382,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/integrations/index-presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Index Presets
+         * @description The sources whose index-only integration Onyx can set up from a
+         *     client ID and secret: POST /admin/integrations with
+         *     ``{"shape": "index_only", "source": ...}``.
+         */
+        get: operations["list_index_presets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/integrations/openapi-import": {
         parameters: {
             query?: never;
@@ -19326,6 +19348,27 @@ export interface components {
              * @enum {string}
              */
             shape: "index_only";
+            source?: components["schemas"]["DocumentSource"] | null;
+        };
+        /**
+         * IndexPresetView
+         * @description The OAuth settings that Onyx knows for a source's index-only
+         *     integration, and the steps in the vendor's console.
+         */
+        IndexPresetView: {
+            source: components["schemas"]["DocumentSource"];
+            /** Name */
+            name: string;
+            /** Authorization Url */
+            authorization_url: string;
+            /** Token Url */
+            token_url: string;
+            /** Redirect Uri */
+            redirect_uri: string;
+            /** Console Url */
+            console_url: string | null;
+            /** Setup Steps */
+            setup_steps: components["schemas"]["CatalogSetupStep"][];
         };
         /** IndexedSourcesResponse */
         IndexedSourcesResponse: {
@@ -30222,6 +30265,7 @@ export type IndexAttemptStage = components['schemas']['IndexAttemptStage'];
 export type IndexAttemptStageMetricSnapshot = components['schemas']['IndexAttemptStageMetricSnapshot'];
 export type IndexAttemptStageMetricsResponse = components['schemas']['IndexAttemptStageMetricsResponse'];
 export type IndexOnlyConfig = components['schemas']['IndexOnlyConfig'];
+export type IndexPresetView = components['schemas']['IndexPresetView'];
 export type IndexedSourcesResponse = components['schemas']['IndexedSourcesResponse'];
 export type IndexingConnectorRow = components['schemas']['IndexingConnectorRow'];
 export type IndexingConnectorStatus = components['schemas']['IndexingConnectorStatus'];
@@ -45729,6 +45773,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RequestedServer"][];
+                };
+            };
+        };
+    };
+    list_index_presets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexPresetView"][];
                 };
             };
         };

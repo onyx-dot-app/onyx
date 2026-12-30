@@ -35,6 +35,8 @@ An index-only integration has only an OAuth client. It gives no actions, and cha
 - **Sign-in:** OAuth, with one connection for each user.
 - **OAuth client:** the authorization URL, the token URL, the client ID, the client secret and the scopes from the vendor's console.
 
+For some sources, Onyx knows the OAuth settings. `GET /admin/integrations/index-presets` lists these sources, the redirect URI and the steps in the vendor's console. For such a source, send `"source"` in the configuration (for example `{"shape": "index_only", "source": "notion"}`) and enter only the client ID and the client secret. Onyx adds the other OAuth settings.
+
 ### Integrations compared to Connectors
 
 [Connectors](/admins/connectors/overview) and integrations solve different problems.

@@ -17,7 +17,9 @@ from onyx.integrations.connections import (
     IntegrationStatus,
     integration_catalog_entry,
 )
+from onyx.integrations.index_presets import index_preset_views
 from onyx.integrations.models import RequestedServer
+from onyx.integrations.oauth import MANUAL_OAUTH_REDIRECT_URI
 from onyx.integrations.plugin_needs import requested_servers
 from onyx.integrations.service import (
     admin_actions,
@@ -49,6 +51,7 @@ from onyx.server.features.integrations.models import (
     ConnectionTestResult,
     GraphQLConfigInput,
     GraphQLIntrospectRequest,
+    IndexPresetView,
     IntegrationActionsResponse,
     IntegrationActionsUpdate,
     IntegrationAvailability,
@@ -80,6 +83,16 @@ def list_requested_integrations(
     db_session: Session = Depends(get_session),
 ) -> list[RequestedServer]:
     return requested_servers(user, db_session)
+
+
+@router.get("/index-presets")
+def list_index_presets(
+    _: User = Depends(require_permission(Permission.MANAGE_ACTIONS)),
+) -> list[IndexPresetView]:
+    """The sources whose index-only integration Onyx can set up from a
+    client ID and secret: POST /admin/integrations with
+    ``{"shape": "index_only", "source": ...}``."""
+    return index_preset_views(MANUAL_OAUTH_REDIRECT_URI)
 
 
 @router.post("/openapi-import")
