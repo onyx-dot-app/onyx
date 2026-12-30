@@ -67,10 +67,7 @@ from onyx.configs.app_configs import (
     USER_AUTH_SECRET,
     WEB_DOMAIN,
 )
-from onyx.db.engine.sql_engine import (
-    get_session_with_current_tenant,
-    get_session_with_tenant,
-)
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import SSOProviderType
 from onyx.db.models import SSOProvider, User
 from onyx.db.sso_provider import (
@@ -123,29 +120,10 @@ _COOKIE_SECURE = WEB_DOMAIN.startswith("https")
 
 
 @contextmanager
-def _workspace_session(tenant_id: str | None) -> Generator[Session, None, None]:
-    # Context var travels with the session so downstream login code agrees on
-    # the workspace this request belongs to.
-    if not MULTI_TENANT:
-        with get_session_with_current_tenant() as db_session:
-            yield db_session
-        return
-
-    if not tenant_id:
-        raise OnyxError(OnyxErrorCode.UNAUTHORIZED, _NO_WORKSPACE_DETAIL)
-    context_token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
-    try:
-        with get_session_with_tenant(tenant_id=tenant_id) as db_session:
-            yield db_session
-    finally:
-        CURRENT_TENANT_ID_CONTEXTVAR.reset(context_token)
-
-
-@contextmanager
 def _pinned_workspace(tenant_id: str | None) -> Generator[None, None, None]:
-    """Bind the callback's whole tail to one workspace. The override is what
-    keeps a pinned login there: session issuance and post-register read it
-    instead of re-deriving from the address."""
+    """Bind the authorize call, or the callback's whole tail, to one workspace.
+    The override is what keeps a pinned login there: session issuance and
+    post-register read it instead of re-deriving from the address."""
     if not MULTI_TENANT:
         yield
         return
@@ -160,15 +138,13 @@ def _pinned_workspace(tenant_id: str | None) -> Generator[None, None, None]:
         CURRENT_TENANT_ID_CONTEXTVAR.reset(tenant_token)
 
 
-async def get_authorize_session(
-    request: Request,
-) -> AsyncGenerator[Session, None]:
-    """Session for the authorize call, which has no session cookie to resolve a
-    workspace from and instead presents the pin discovery issued."""
+async def pin_authorize_workspace(request: Request) -> AsyncGenerator[None, None]:
+    """The authorize call has no session cookie to resolve a workspace from and
+    instead presents the pin discovery issued."""
     workspace_token = request.query_params.get(SSO_TENANT_TOKEN_PARAM)
     tenant_id = decode_sso_tenant_token(workspace_token) if workspace_token else None
-    with _workspace_session(tenant_id) as db_session:
-        yield db_session
+    with _pinned_workspace(tenant_id):
+        yield
 
 
 def _state_workspace(state_data: dict[str, Any]) -> str | None:
@@ -191,15 +167,33 @@ def _resolve_oidc_provider(
         SSOProviderType.OIDC,
     ):
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "unknown OIDC provider")
+    return provider, _login_config(provider)
+
+
+def _login_config(provider: SSOProvider) -> dict[str, Any]:
     if provider.config is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "unknown OIDC provider")
 
     raw_config = provider.config.get_value(apply_mask=False)
     try:
-        config = validate_sso_config(provider.provider_type, raw_config)
+        return validate_sso_config(provider.provider_type, raw_config)
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "unknown OIDC provider") from e
-    return provider, config
+
+
+async def _load_oidc_provider(
+    provider_name: str,
+) -> tuple[SSOProvider, dict[str, Any]]:
+    """The session closes before the caller calls the IdP, and its connection is
+    taken in a thread. Many sign-ins at once would otherwise use up the pool, and a
+    wait for a connection on the event loop stops the requests that could give one
+    back."""
+
+    def read() -> tuple[SSOProvider, dict[str, Any]]:
+        with get_session_with_current_tenant() as db_session:
+            return _resolve_oidc_provider(db_session, provider_name)
+
+    return await run_in_threadpool(read)
 
 
 def _pkce_enabled(config: dict[str, Any]) -> bool:
@@ -329,7 +323,9 @@ def _callback_uri(provider: SSOProvider, config: dict[str, Any]) -> str:
     return sso_login_callback_uri(provider, config, WEB_DOMAIN)
 
 
-@router.get("/{provider_name}/authorize")
+@router.get(
+    "/{provider_name}/authorize", dependencies=[Depends(pin_authorize_workspace)]
+)
 async def oidc_login_for_provider(
     provider_name: str,
     request: Request,
@@ -341,11 +337,11 @@ async def oidc_login_for_provider(
     mobile_redirect_uri: str | None = Query(None),
     app_state: str | None = Query(None),
     app_code_challenge: str | None = Query(None),
-    db_session: Session = Depends(get_authorize_session),
 ) -> Response:
+    provider, config = await _load_oidc_provider(provider_name)
     return await _authorize_response(
-        db_session,
-        provider_name,
+        provider,
+        config,
         request,
         redirect=redirect,
         mobile_redirect_uri=mobile_redirect_uri,
@@ -356,14 +352,14 @@ async def oidc_login_for_provider(
 
 
 async def sign_in_test_authorize_response(
-    db_session: Session, provider_name: str, request: Request
+    provider: SSOProvider, request: Request
 ) -> Response:
     """Start a sign-in test: the authorization URL of a real login, with a
     signed state that makes the callback stop before it reads or writes a
     user. Only the admin API calls this, so only an admin can mint that state."""
     return await _authorize_response(
-        db_session,
-        provider_name,
+        provider,
+        _login_config(provider),
         request,
         redirect=False,
         mobile_redirect_uri=None,
@@ -374,8 +370,8 @@ async def sign_in_test_authorize_response(
 
 
 async def _authorize_response(
-    db_session: Session,
-    provider_name: str,
+    provider: SSOProvider,
+    config: dict[str, Any],
     request: Request,
     *,
     redirect: bool,
@@ -384,7 +380,6 @@ async def _authorize_response(
     app_code_challenge: str | None,
     sign_in_test: bool,
 ) -> Response:
-    provider, config = _resolve_oidc_provider(db_session, provider_name)
     client = await _get_oauth_client(provider, config)
     redirect_uri = _callback_uri(provider, config)
     next_url = sanitize_next_url(request.query_params.get("next"))
@@ -392,7 +387,7 @@ async def _authorize_response(
     use_pkce = _pkce_enabled(config)
     state_data: dict[str, Any] = {
         "next_url": next_url,
-        "provider_name": provider_name,
+        "provider_name": provider.name,
         # Pins this flow's PKCE mode, so a provider edit mid-login cannot
         # make the callback disagree with the authorization request.
         "pkce": use_pkce,
@@ -465,21 +460,20 @@ class _CallbackFlow(BaseModel):
 
 
 async def _load_callback_flow(provider_name: str) -> _CallbackFlow:
-    with get_session_with_current_tenant() as db_session:
-        provider, config = _resolve_oidc_provider(db_session, provider_name)
-        return _CallbackFlow(
-            client=await _get_oauth_client(provider, config),
-            config=config,
-            redirect_uri=_callback_uri(provider, config),
-            allowed_email_domains=list(provider.allowed_email_domains),
-            provider_id=provider.id,
-            # A tenant-controlled OIDC IdP can assert any address, so its login
-            # may only vouch for a domain the workspace has verified. Google
-            # cannot assert a domain it does not own, so it is trusted as-is.
-            enforce_verified_domain=(
-                provider.provider_type is not SSOProviderType.GOOGLE_OAUTH
-            ),
-        )
+    provider, config = await _load_oidc_provider(provider_name)
+    return _CallbackFlow(
+        client=await _get_oauth_client(provider, config),
+        config=config,
+        redirect_uri=_callback_uri(provider, config),
+        allowed_email_domains=list(provider.allowed_email_domains),
+        provider_id=provider.id,
+        # A tenant-controlled OIDC IdP can assert any address, so its login
+        # may only vouch for a domain the workspace has verified. Google
+        # cannot assert a domain it does not own, so it is trusted as-is.
+        enforce_verified_domain=(
+            provider.provider_type is not SSOProviderType.GOOGLE_OAUTH
+        ),
+    )
 
 
 async def _exchange_code(
