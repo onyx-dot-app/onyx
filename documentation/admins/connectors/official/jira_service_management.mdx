@@ -35,7 +35,7 @@ Use a dedicated Jira Service Management account with read access to the service 
 
 <Steps>
   <Step title="Enter Jira Service Management account credentials">
-    In Onyx, go to **Admin Panel → Connectors** and select **Jira Service Management**. Select **New Jira Service Management Account** and enter **Jira Service Management Account Email** and **API Token** for Jira Cloud (or leave **Jira Service Management Account Email** empty and enter **API Token** for Data Center). These account fields are saved when you select **Create Connector** below.
+    In Onyx, go to **Admin Panel → Connectors** and select **Jira Service Management**. If no account is saved yet, the **New Jira Service Management Account** card opens automatically; select **New Jira Service Management Account** only if the credential fields are not already visible. Enter **Jira Service Management Account Email** and **API Token** for Jira Cloud (or leave **Jira Service Management Account Email** empty and enter **API Token** for Data Center). These account fields are saved when you select **Create Connector** below.
   </Step>
   <Step title="Configure site and authentication options">
     - **Site URL**: Your Jira Service Management HTTPS base URL, such as `https://your-domain.atlassian.net`.
@@ -51,8 +51,8 @@ Use a dedicated Jira Service Management account with read access to the service 
   <Step title="Choose document access">
     **Specific Groups** and **Only Me** are available only on Onyx Enterprise; on lower tiers, only **Everyone in Your Organization** can be selected. Under **Document Access**, select the intended audience. On Enterprise, limit the credential scope and choose **Specific Groups** or **Only Me** when indexing restricted service desks or internal agent comments.
   </Step>
-  <Step title="Create the connector">
-    Select **Create Connector** to save the account credentials and connector configuration, then confirm the first indexing run completes in **Admin Panel → Indexing Status**.
+  <Step title="Run connection checks and create the connector">
+    For a newly entered account, select **Start Checks** and resolve any check failures so **Create Connector** becomes available. Select **Create Connector** to save the account credentials and connector configuration, then confirm the first indexing run completes in **Admin Panel → Indexing Status**.
   </Step>
 </Steps>
 

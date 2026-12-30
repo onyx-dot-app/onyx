@@ -464,6 +464,8 @@ def test_incremental_poll_uses_authoritative_issue_updated_for_description_edits
     start = datetime(2026, 12, 7, 0, 0, tzinfo=timezone.utc).timestamp()
     end = datetime(2026, 12, 8, 0, 0, tzinfo=timezone.utc).timestamp()
 
+    comment_calls: list[str] = []
+
     def fake_get(url: str, **kwargs: Any) -> MagicMock:  # noqa: ARG001
         if url.endswith("/rest/servicedeskapi/servicedesk"):
             return _make_response(200, {"values": [_DESK_SUP], "isLastPage": True})
@@ -472,8 +474,10 @@ def test_incremental_poll_uses_authoritative_issue_updated_for_description_edits
                 200, {"values": [_REQUEST_SUP_1, _REQUEST_SUP_2], "isLastPage": True}
             )
         if url.endswith("/rest/servicedeskapi/request/SUP-101/comment"):
+            comment_calls.append("SUP-101")
             return _make_response(200, {"values": _COMMENTS_SUP_1, "isLastPage": True})
         if url.endswith("/rest/servicedeskapi/request/SUP-102/comment"):
+            comment_calls.append("SUP-102")
             return _make_response(200, {"values": [], "isLastPage": True})
         if url.endswith("/rest/api/2/issue/SUP-101"):
             return _make_response(
@@ -490,6 +494,7 @@ def test_incremental_poll_uses_authoritative_issue_updated_for_description_edits
 
     docs = [i for i in items if isinstance(i, Document)]
     assert [d.metadata["issue_key"] for d in docs] == ["SUP-101"]
+    assert comment_calls == ["SUP-101"]
     assert docs[0].doc_updated_at == datetime(2026, 12, 7, 11, 15, tzinfo=timezone.utc)
 
 
@@ -818,6 +823,10 @@ def test_per_ticket_failure_isolation_and_rate_limit_retry() -> None:
             return _make_response(
                 200, {"fields": {"updated": "2026-12-06T12:00:00.000+0000"}}
             )
+        if url.endswith("/rest/api/2/issue/SUP-102"):
+            return _make_response(
+                200, {"fields": {"updated": "2026-12-06T12:00:00.000+0000"}}
+            )
         if url.endswith("/rest/servicedeskapi/request/SUP-102/comment"):
             return _make_response(404, content=b"Not Found")
         raise AssertionError(f"Unexpected URL: {url}")
@@ -940,7 +949,7 @@ def test_scoped_token_routes_requests_via_atlassian_gateway_keeping_canonical_id
         seen_urls.append(url)
         if url.endswith("/_edge/tenant_info"):
             return _make_response(200, {"cloudId": "cloud-abc-123"})
-        if "/ex/jira/cloud-abc-123/rest/servicedeskapi/servicedesk" in url:
+        if url.endswith("/ex/jira/cloud-abc-123/rest/servicedeskapi/servicedesk"):
             return _make_response(200, {"values": [_DESK_SUP], "isLastPage": True})
         if (
             "/ex/jira/cloud-abc-123/rest/servicedeskapi/request" in url
@@ -1182,3 +1191,251 @@ def test_reindex_recovers_failed_ticket_and_attachments_without_window_filter() 
         att_items = list(conn.reindex(att_only_failure))
     att_docs = [item for item in att_items if isinstance(item, Document)]
     assert [d.id for d in att_docs] == [att_doc_id]
+
+
+def test_reindex_isolates_ticket_level_403_but_fails_credential_wide_403() -> None:
+    conn = _make_connector(project_key="SUP")
+    ticket_restricted = f"jsm:{_BASE_URL}/browse/SUP-403"
+    ticket_ok = f"jsm:{_BASE_URL}/browse/SUP-102"
+    failures = [
+        ConnectorFailure(
+            failed_document=DocumentFailure(
+                document_id=ticket_restricted,
+                document_link=f"{_BASE_URL}/browse/SUP-403",
+            ),
+            failure_message="prior failure",
+        ),
+        ConnectorFailure(
+            failed_document=DocumentFailure(
+                document_id=ticket_ok,
+                document_link=f"{_BASE_URL}/browse/SUP-102",
+            ),
+            failure_message="prior failure",
+        ),
+    ]
+
+    # 1. Ticket-level 403 (/servicedesk probe succeeds): records failure and continues to SUP-102
+    def fake_get_ticket_403(url: str, **kwargs: Any) -> MagicMock:  # noqa: ARG001
+        if url.endswith("/rest/servicedeskapi/servicedesk"):
+            return _make_response(200, {"values": [_DESK_SUP], "isLastPage": True})
+        if url.endswith("/rest/servicedeskapi/request/SUP-403"):
+            return _make_response(
+                403, content=b"You do not have permission to view this request"
+            )
+        if url.endswith("/rest/servicedeskapi/request/SUP-102"):
+            return _make_response(200, _REQUEST_SUP_2)
+        if url.endswith("/rest/servicedeskapi/request/SUP-102/comment"):
+            return _make_response(200, {"values": [], "isLastPage": True})
+        if url.endswith("/rest/api/2/issue/SUP-102"):
+            return _make_response(
+                200, {"fields": {"updated": "2026-11-01T09:00:00.000+0000"}}
+            )
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    with patch.object(conn._session, "get", side_effect=fake_get_ticket_403):  # type: ignore[union-attr]
+        items = list(conn.reindex(failures))
+
+    docs = [item for item in items if isinstance(item, Document)]
+    reindex_failures = [item for item in items if isinstance(item, ConnectorFailure)]
+    assert [d.id for d in docs] == [ticket_ok]
+    assert [
+        f.failed_document.document_id
+        for f in reindex_failures
+        if f.failed_document is not None
+    ] == [ticket_restricted]
+
+    # 2. Credential-wide 403 (/servicedesk probe also returns 403): aborts with InsufficientPermissionsError
+    servicedesk_calls = 0
+
+    def fake_get_cred_403(url: str, **kwargs: Any) -> MagicMock:  # noqa: ARG001
+        nonlocal servicedesk_calls
+        if url.endswith("/rest/servicedeskapi/servicedesk"):
+            servicedesk_calls += 1
+            if servicedesk_calls == 1:
+                return _make_response(200, {"values": [_DESK_SUP], "isLastPage": True})
+            return _make_response(403, content=b"Token lacks JSM scope")
+        if url.endswith("/rest/servicedeskapi/request/SUP-403"):
+            return _make_response(403, content=b"Token lacks JSM scope")
+        raise AssertionError(f"Should abort before fetching later tickets: {url}")
+
+    with (
+        patch.object(conn._session, "get", side_effect=fake_get_cred_403),  # type: ignore[union-attr]
+        pytest.raises(InsufficientPermissionsError),
+    ):
+        list(conn.reindex(failures))
+
+
+def test_scoped_token_routes_attachment_downloads_via_gateway_and_keeps_canonical_link() -> (
+    None
+):
+    conn = _make_connector(
+        project_key="SUP", scoped_token=True, include_attachments=True
+    )
+    canonical_att_url = f"{_BASE_URL}/rest/servicedeskapi/servicedesk/1/request/SUP-101/attachment/content/9001"
+    gateway_att_url = (
+        "https://api.atlassian.com/ex/jira/cloud-abc-123"
+        "/rest/servicedeskapi/servicedesk/1/request/SUP-101/attachment/content/9001"
+    )
+    att_record = {
+        "id": "9001",
+        "filename": "trace.txt",
+        "mimeType": "text/plain",
+        "size": 24,
+        "created": {"iso8601": "2026-12-06T12:00:00+0000"},
+        "_links": {"content": canonical_att_url},
+    }
+    seen_urls: list[str] = []
+
+    def fake_get(url: str, **kwargs: Any) -> MagicMock:  # noqa: ARG001
+        seen_urls.append(url)
+        if url == gateway_att_url:
+            return _make_response(200, content=b"scoped gateway attachment")
+        if url.endswith("/_edge/tenant_info"):
+            return _make_response(200, {"cloudId": "cloud-abc-123"})
+        if url.endswith("/ex/jira/cloud-abc-123/rest/servicedeskapi/servicedesk"):
+            return _make_response(200, {"values": [_DESK_SUP], "isLastPage": True})
+        if (
+            "/ex/jira/cloud-abc-123/rest/servicedeskapi/request" in url
+            and "/comment" not in url
+            and "/attachment" not in url
+            and not url.endswith("/SUP-101")
+        ):
+            return _make_response(200, {"values": [_REQUEST_SUP_1], "isLastPage": True})
+        if url.endswith("/ex/jira/cloud-abc-123/rest/servicedeskapi/request/SUP-101"):
+            return _make_response(200, _REQUEST_SUP_1)
+        if "/ex/jira/cloud-abc-123/rest/servicedeskapi/request/SUP-101/comment" in url:
+            return _make_response(200, {"values": [], "isLastPage": True})
+        if "/ex/jira/cloud-abc-123/rest/api/2/issue/SUP-101" in url:
+            return _make_response(
+                200, {"fields": {"updated": "2026-12-06T12:00:00.000+0000"}}
+            )
+        if (
+            "/ex/jira/cloud-abc-123/rest/servicedeskapi/request/SUP-101/attachment"
+            in url
+        ):
+            return _make_response(200, {"values": [att_record], "isLastPage": True})
+        if url == gateway_att_url:
+            return _make_response(200, content=b"scoped gateway attachment")
+        raise AssertionError(f"Unexpected or unrewritten URL: {url}")
+
+    with (
+        patch.object(conn._session, "get", side_effect=fake_get),  # type: ignore[union-attr]
+        patch(
+            "onyx.file_processing.extract_file_text.get_unstructured_api_key",
+            return_value=None,
+        ),
+    ):
+        items = _drain_checkpoints(conn)
+        att_doc_id = f"jsm:{_BASE_URL}/browse/SUP-101#attachment:9001"
+        reindex_items = list(
+            conn.reindex(
+                [
+                    ConnectorFailure(
+                        failed_document=DocumentFailure(
+                            document_id=att_doc_id,
+                            document_link=f"{_BASE_URL}/browse/SUP-101",
+                        ),
+                        failure_message="retry attachment",
+                    )
+                ]
+            )
+        )
+
+    att_docs = [d for d in items if isinstance(d, Document) and d.id == att_doc_id]
+    reindex_att_docs = [
+        d for d in reindex_items if isinstance(d, Document) and d.id == att_doc_id
+    ]
+    assert len(att_docs) == 1
+    assert len(reindex_att_docs) == 1
+    assert isinstance(att_docs[0].sections[0], TextSection)
+    assert att_docs[0].sections[0].link == canonical_att_url
+    assert isinstance(reindex_att_docs[0].sections[0], TextSection)
+    assert reindex_att_docs[0].sections[0].link == canonical_att_url
+    assert gateway_att_url in seen_urls
+    assert canonical_att_url not in seen_urls
+
+
+def test_slim_docs_detects_multipage_shift_and_absorbs_small_deletion_overlap() -> None:
+    conn = _make_connector(project_key="SUP")
+
+    def make_req(idx: int) -> dict[str, Any]:
+        return {
+            "issueId": str(30000 + idx),
+            "issueKey": f"SUP-{idx}",
+            "serviceDeskId": "1",
+            "createdDate": {"epochMillis": 1796000000000},
+        }
+
+    all_reqs = [make_req(i) for i in range(1, 7)]
+
+    # 1. Stable multi-page walk with boundary overlap emits every ticket once
+    def fake_get_stable(url: str, **kwargs: Any) -> MagicMock:
+        params = kwargs.get("params") or {}
+        if url.endswith("/rest/servicedeskapi/servicedesk"):
+            return _make_response(200, {"values": [_DESK_SUP], "isLastPage": True})
+        if url.endswith("/rest/servicedeskapi/request"):
+            start = int(params.get("start", 0))
+            chunk = all_reqs[start : start + 4]
+            return _make_response(
+                200, {"values": chunk, "isLastPage": start + 4 >= len(all_reqs)}
+            )
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    with patch.object(conn._session, "get", side_effect=fake_get_stable):  # type: ignore[union-attr]
+        slim_ids = [
+            item.id
+            for batch in conn.retrieve_all_slim_docs()
+            for item in batch
+            if isinstance(item, SlimDocument)
+        ]
+    assert slim_ids == [f"jsm:{_BASE_URL}/browse/SUP-{i}" for i in range(1, 7)]
+
+    # 2. Activity reorders page 0 mid-walk -> raises RuntimeError so pruning aborts
+    req_calls = 0
+
+    def fake_get_activity_shift(url: str, **kwargs: Any) -> MagicMock:
+        nonlocal req_calls
+        params = kwargs.get("params") or {}
+        if url.endswith("/rest/servicedeskapi/servicedesk"):
+            return _make_response(200, {"values": [_DESK_SUP], "isLastPage": True})
+        if url.endswith("/rest/servicedeskapi/request"):
+            req_calls += 1
+            start = int(params.get("start", 0))
+            if req_calls == 1:
+                return _make_response(
+                    200, {"values": all_reqs[0:4], "isLastPage": False}
+                )
+            if start > 0:
+                return _make_response(
+                    200, {"values": all_reqs[start : start + 4], "isLastPage": True}
+                )
+            # Post-walk page-0 check sees SUP-6 moved to the top after activity
+            reordered = [all_reqs[5], all_reqs[0], all_reqs[1], all_reqs[2]]
+            return _make_response(200, {"values": reordered, "isLastPage": False})
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    with (
+        patch.object(conn._session, "get", side_effect=fake_get_activity_shift),  # type: ignore[union-attr]
+        pytest.raises(RuntimeError, match="request ordering shifted"),
+    ):
+        list(conn.retrieve_all_slim_docs())
+
+    # 3. Large deletion shift breaks overlap anchor -> raises RuntimeError immediately
+    def fake_get_large_shift(url: str, **kwargs: Any) -> MagicMock:
+        params = kwargs.get("params") or {}
+        if url.endswith("/rest/servicedeskapi/servicedesk"):
+            return _make_response(200, {"values": [_DESK_SUP], "isLastPage": True})
+        if url.endswith("/rest/servicedeskapi/request"):
+            start = int(params.get("start", 0))
+            if start == 0:
+                return _make_response(
+                    200, {"values": all_reqs[0:4], "isLastPage": False}
+                )
+            return _make_response(200, {"values": [make_req(99)], "isLastPage": True})
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    with (
+        patch.object(conn._session, "get", side_effect=fake_get_large_shift),  # type: ignore[union-attr]
+        pytest.raises(RuntimeError, match="pagination shift detected"),
+    ):
+        list(conn.retrieve_all_slim_docs())

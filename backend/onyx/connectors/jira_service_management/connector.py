@@ -69,6 +69,7 @@ _JIRA_ISSUE_API_PREFIX = "/rest/api/2"
 _ATLASSIAN_GATEWAY_ORIGIN = ("https", "api.atlassian.com", 443)
 _ATTACHMENT_LINK_ID_RE = re.compile(r"/attachment/(?:(?:content|thumbnail)/)?([^/?#]+)")
 _PAGE_LIMIT = 50
+_SLIM_PAGE_OVERLAP = 5
 _MAX_RETRIES = 4
 _INITIAL_BACKOFF_SECONDS = 1.0
 _MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024  # 25 MiB safety cap per attachment
@@ -999,6 +1000,25 @@ class JiraServiceManagementConnector(
         )
         return doc, updated_at
 
+    def _resolve_attachment_download_url(self, content_url: str) -> str:
+        """Route site-host attachment links through the Atlassian gateway for scoped tokens."""
+        if not self.scoped_token:
+            return content_url
+        base_origin = _normalized_https_origin(self.jsm_base_url)
+        content_origin = _normalized_https_origin(content_url)
+        if base_origin is None or content_origin != base_origin:
+            return content_url
+        parsed_base = urlparse(self.jsm_base_url)
+        parsed_content = urlparse(content_url)
+        base_path = parsed_base.path.rstrip("/")
+        rel_path = parsed_content.path
+        if base_path and rel_path.startswith(base_path):
+            rel_path = rel_path[len(base_path) :]
+        gateway_url = f"{self._get_api_base_url()}{rel_path}"
+        if parsed_content.query:
+            gateway_url = f"{gateway_url}?{parsed_content.query}"
+        return gateway_url
+
     def _build_attachment_document(
         self,
         attachment: dict[str, Any],
@@ -1029,7 +1049,8 @@ class JiraServiceManagementConnector(
             )
             return None
 
-        response = self._request_raw(content_url, extra_headers={"Accept": "*/*"})
+        download_url = self._resolve_attachment_download_url(content_url)
+        response = self._request_raw(download_url, extra_headers={"Accept": "*/*"})
         if len(response.content) > _MAX_ATTACHMENT_BYTES:
             logger.warning(
                 "Skipping JSM attachment %s (downloaded %s bytes > limit)",
@@ -1159,8 +1180,13 @@ class JiraServiceManagementConnector(
         doc_id = _build_ticket_doc_id(self.jsm_base_url, issue_key)
         ticket_link = build_jira_url(self.jsm_base_url, issue_key)
         try:
-            comments = self._fetch_request_comments(issue_key)
             authoritative_updated_at = self._fetch_issue_updated_at(issue_key, req)
+            if authoritative_updated_at is not None and (
+                (start > 0 and authoritative_updated_at < start_dt)
+                or authoritative_updated_at > end_dt
+            ):
+                return
+            comments = self._fetch_request_comments(issue_key)
             ticket_doc, updated_at = self._build_ticket_document(
                 req,
                 desk,
@@ -1252,6 +1278,81 @@ class JiraServiceManagementConnector(
 
         return checkpoint
 
+    def _iter_desk_requests_for_slim(
+        self,
+        desk: ServiceDeskRef,
+        callback: IndexingHeartbeatInterface | None,
+    ) -> Iterator[dict[str, Any]]:
+        """Walk requests for one desk while absorbing small shifts and aborting on drift."""
+        offset = 0
+        pages_read = 0
+        seen_keys: set[str] = set()
+        initial_head_keys: list[str] | None = None
+        expected_overlap_keys: set[str] = set()
+
+        while True:
+            if callback is not None and callback.should_stop():
+                raise RuntimeError(
+                    "Jira Service Management slim retrieval: stop signal detected"
+                )
+            requests_page, is_last_page = self._fetch_request_page(desk.id, offset)
+            if not requests_page:
+                if not is_last_page:
+                    raise RuntimeError(
+                        f"Jira Service Management slim retrieval: empty non-final request page for service desk {desk.id} at offset {offset}"
+                    )
+                break
+
+            page_keys = [
+                str(req.get("issueKey") or req.get("issueId") or "").strip()
+                for req in requests_page
+            ]
+            if pages_read == 0:
+                initial_head_keys = page_keys
+            elif expected_overlap_keys and not any(
+                key in expected_overlap_keys for key in page_keys if key
+            ):
+                raise RuntimeError(
+                    f"Jira Service Management slim retrieval: pagination shift detected for service desk {desk.id} at offset {offset}"
+                )
+
+            pages_read += 1
+            for req, issue_key in zip(requests_page, page_keys, strict=True):
+                if not issue_key or issue_key in seen_keys:
+                    continue
+                seen_keys.add(issue_key)
+                yield req
+
+            if is_last_page:
+                break
+
+            overlap = (
+                min(_SLIM_PAGE_OVERLAP, len(requests_page) // 2)
+                if len(requests_page) >= 2
+                else 0
+            )
+            if overlap > 0:
+                expected_overlap_keys = {k for k in page_keys[-overlap:] if k}
+                offset += len(requests_page) - overlap
+            else:
+                expected_overlap_keys = set()
+                offset += len(requests_page)
+
+        if pages_read > 1 and initial_head_keys is not None:
+            if callback is not None and callback.should_stop():
+                raise RuntimeError(
+                    "Jira Service Management slim retrieval: stop signal detected"
+                )
+            post_page, _ = self._fetch_request_page(desk.id, 0)
+            post_head_keys = [
+                str(req.get("issueKey") or req.get("issueId") or "").strip()
+                for req in post_page
+            ]
+            if post_head_keys != initial_head_keys:
+                raise RuntimeError(
+                    f"Jira Service Management slim retrieval: request ordering shifted during multi-page traversal for service desk {desk.id}"
+                )
+
     @override
     def retrieve_all_slim_docs(
         self,
@@ -1281,66 +1382,44 @@ class JiraServiceManagementConnector(
                 )
                 emitted_projects.add(desk.project_key)
 
-            offset = 0
-            while True:
-                if callback is not None and callback.should_stop():
-                    raise RuntimeError(
-                        "Jira Service Management slim retrieval: stop signal detected"
+            for req in self._iter_desk_requests_for_slim(desk, callback):
+                issue_key = str(req.get("issueKey") or req.get("issueId") or "").strip()
+                if not issue_key:
+                    continue
+                doc_id = _build_ticket_doc_id(self.jsm_base_url, issue_key)
+                created_at = _parse_jsm_timestamp(req.get("createdDate"))
+                slim_batch.append(
+                    SlimDocument(
+                        id=doc_id,
+                        parent_hierarchy_raw_node_id=desk.project_key,
+                        doc_created_at=created_at,
                     )
-                requests_page, is_last_page = self._fetch_request_page(desk.id, offset)
-                if not requests_page:
-                    if not is_last_page:
-                        raise RuntimeError(
-                            f"Jira Service Management slim retrieval: empty non-final request page for service desk {desk.id} at offset {offset}"
-                        )
-                    break
+                )
 
-                for req in requests_page:
-                    issue_key = str(
-                        req.get("issueKey") or req.get("issueId") or ""
-                    ).strip()
-                    if not issue_key:
-                        continue
-                    doc_id = _build_ticket_doc_id(self.jsm_base_url, issue_key)
-                    created_at = _parse_jsm_timestamp(req.get("createdDate"))
-                    slim_batch.append(
-                        SlimDocument(
-                            id=doc_id,
-                            parent_hierarchy_raw_node_id=desk.project_key,
-                            doc_created_at=created_at,
-                        )
-                    )
-
-                    if self.include_attachments:
-                        for attachment in self._fetch_request_attachments(issue_key):
-                            att_id = _extract_attachment_id(attachment)
-                            if att_id is None:
-                                continue
-                            att_created = _parse_jsm_timestamp(
-                                attachment.get("created")
+                if self.include_attachments:
+                    for attachment in self._fetch_request_attachments(issue_key):
+                        att_id = _extract_attachment_id(attachment)
+                        if att_id is None:
+                            continue
+                        att_created = _parse_jsm_timestamp(attachment.get("created"))
+                        slim_batch.append(
+                            SlimDocument(
+                                id=_build_attachment_doc_id(doc_id, att_id),
+                                parent_hierarchy_raw_node_id=desk.project_key,
+                                doc_created_at=att_created or created_at,
                             )
-                            slim_batch.append(
-                                SlimDocument(
-                                    id=_build_attachment_doc_id(doc_id, att_id),
-                                    parent_hierarchy_raw_node_id=desk.project_key,
-                                    doc_created_at=att_created or created_at,
-                                )
+                        )
+
+                if len(slim_batch) >= self.batch_size:
+                    batch_len = len(slim_batch)
+                    yield slim_batch
+                    slim_batch = []
+                    if callback is not None:
+                        if callback.should_stop():
+                            raise RuntimeError(
+                                "Jira Service Management slim retrieval: stop signal detected"
                             )
-
-                    if len(slim_batch) >= self.batch_size:
-                        batch_len = len(slim_batch)
-                        yield slim_batch
-                        slim_batch = []
-                        if callback is not None:
-                            if callback.should_stop():
-                                raise RuntimeError(
-                                    "Jira Service Management slim retrieval: stop signal detected"
-                                )
-                            callback.progress("jsm_slim_retrieval", batch_len)
-
-                if is_last_page:
-                    break
-                offset += len(requests_page)
+                        callback.progress("jsm_slim_retrieval", batch_len)
 
         if slim_batch:
             if callback is not None and callback.should_stop():
@@ -1472,6 +1551,14 @@ class JiraServiceManagementConnector(
                 continue
             yield att_doc
 
+    def _verify_credential_access_after_ticket_403(self) -> None:
+        """Probe a credential-wide endpoint to separate ticket-level 403 from revoked access."""
+        try:
+            self._api_get("/servicedesk", params={"start": 0, "limit": 1})
+        except JiraServiceManagementApiError as probe_err:
+            if probe_err.status_code in _FATAL_HTTP_STATUS_CODES:
+                self._raise_mapped_api_error(probe_err)
+
     def _fetch_reindex_ticket(
         self,
         issue_key: str,
@@ -1482,14 +1569,42 @@ class JiraServiceManagementConnector(
     ) -> tuple[Document, ServiceDeskRef] | list[ConnectorFailure]:
         try:
             req = self._fetch_single_request(issue_key)
-            desk = desks_by_id.get(str(req.get("serviceDeskId") or "").strip())
-            if desk is None:
-                return self._make_reindex_failures(
-                    target_doc_ids,
-                    ticket_link,
-                    f"JSM ticket {issue_key} is outside the connector's "
-                    "configured service desk or project scope",
-                )
+        except JiraServiceManagementApiError as e:
+            if e.status_code == 401:
+                self._raise_mapped_api_error(e)
+            if e.status_code == 403:
+                self._verify_credential_access_after_ticket_403()
+            return self._make_reindex_failures(
+                target_doc_ids,
+                ticket_link,
+                f"Failed to fetch JSM ticket {issue_key}: {e}",
+                e,
+            )
+        except (
+            SSRFException,
+            CredentialExpiredError,
+            InsufficientPermissionsError,
+        ):
+            raise
+        except Exception as e:
+            logger.exception("Failed to fetch JSM ticket %s for reindex", issue_key)
+            return self._make_reindex_failures(
+                target_doc_ids,
+                ticket_link,
+                f"Failed to fetch JSM ticket {issue_key}: {e}",
+                e,
+            )
+
+        desk = desks_by_id.get(str(req.get("serviceDeskId") or "").strip())
+        if desk is None:
+            return self._make_reindex_failures(
+                target_doc_ids,
+                ticket_link,
+                f"JSM ticket {issue_key} is outside the connector's "
+                "configured service desk or project scope",
+            )
+
+        try:
             comments = self._fetch_request_comments(issue_key) if wants_ticket else []
             authoritative_updated_at = self._fetch_issue_updated_at(issue_key, req)
             ticket_doc, _ = self._build_ticket_document(
