@@ -36,6 +36,38 @@ class _LazyContent:
                 self._content = self._loader()
             return self._content
 
+    @property
+    def loaded(self) -> bool:
+        return self._content is not None
+
+
+class ModelImage(BaseModel):
+    """The bytes that a model gets for an attached image, or why it gets none."""
+
+    model_config = ConfigDict(frozen=True)
+
+    content: bytes | None = None
+    problem: str | None = None
+
+
+class SharedModelImages:
+    """What a model gets for one attached image, by size. The copies of a
+    descriptor share it, as they share `_LazyContent`."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._images: dict[str, ModelImage] = {}
+
+    def __deepcopy__(self, memo: dict[int, Any] | None = None) -> Self:
+        return self
+
+    def get(self, size: str, load: Callable[[], ModelImage]) -> ModelImage:
+        with self._lock:
+            image = self._images.get(size)
+            if image is None:
+                image = self._images[size] = load()
+            return image
+
 
 def install_lazy_content_loader(
     instance: BaseModel, loader: Callable[[], bytes]
@@ -199,6 +231,23 @@ class ChatLoadedFile(InMemoryChatFile):
     content_pending: bool = False
     # False for SKIPPED user files, which search cannot find.
     indexed: bool = True
+
+    def model_post_init(self, _context: Any) -> None:
+        # Outside the fields, as the lazy content is: no dump includes it.
+        object.__setattr__(self, "_model_images", SharedModelImages())
+
+    @property
+    def model_images(self) -> SharedModelImages:
+        images: SharedModelImages = object.__getattribute__(self, "__dict__")[
+            "_model_images"
+        ]
+        return images
+
+    @property
+    def content_loaded(self) -> bool:
+        """Whether reading `content` needs no storage read."""
+        lazy = object.__getattribute__(self, "__dict__").get("_lazy_content")
+        return not isinstance(lazy, _LazyContent) or lazy.loaded
 
     @classmethod
     def lazy_loaded(

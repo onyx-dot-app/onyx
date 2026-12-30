@@ -40,7 +40,11 @@
   to a model without vision, the model sees a text marker for each image, not
   the image. With `ENABLE_AZURE_IMAGE_CAP=true`, an Azure model gets at most 50
   images per request: the most recent ones, and a notice of how many were
-  dropped. No other provider has a cap.
+  dropped. Bedrock gets at most 20 images of one message.
+- **Large images.** The model gets a smaller copy of an attached image that a
+  provider would refuse. With many images each copy is smaller still, and then
+  the oldest images are left out, with a notice. Downloads, previews and tools
+  use the original.
 - **Incognito.** A usage-only session retains questions, their picked skills, text-file messages,
   image references, and full tool results in temporary history
   ([[#usage-only-history-shape]]). Request-only context reaches the current turn
@@ -354,9 +358,14 @@ rebuilds the next turn's first request without a new message
 **Images in history.** `chat/prompt_formatting.py:prepare_model_messages` runs
 on each request. It takes `LLMConfig.supports_images`, or the model catalog when
 that is unset. For a model without vision, history images become text markers.
-`chat/prompt_formatting.py:resolve_image_cap` sets the Azure cap, and
-`prepare_model_messages` then keeps the most recent images and appends a
-reminder notice for the dropped images. The cache-prefix estimate (`llm/model_request.py:cache_split_stats`)
+`chat/prompt_formatting.py:_select_request_images` fits the attached images into
+the request: `resolve_image_cap` sets the Azure cap, Bedrock gets 20 images per
+message, and `file_store/model_images.py:model_image` gives the bytes of each
+image. An image within `STANDARD_MODEL_IMAGE` goes out unchanged, another one as
+a stored JPEG copy, so each turn sends the same bytes. Above 20 images (tool
+images count too) or above `_max_image_bytes`, every image uses
+`COMPACT_MODEL_IMAGE`. Then the oldest images leave in groups of
+`_IMAGE_EVICTION_STEP`. A reminder notice counts the dropped images. The cache-prefix estimate (`llm/model_request.py:cache_split_stats`)
 counts what is sent, not the stored token counts.
 
 **Tool images.** `prepare_model_messages` also builds, on each request, the

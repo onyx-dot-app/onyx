@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, call, patch
 from uuid import uuid4
 
 from onyx.db.chat import delete_messages_and_files_from_chat_session
+from onyx.file_store.constants import MODEL_IMAGE_PREFIXES
 
 _MODULE = "onyx.db.chat"
 
@@ -47,13 +48,12 @@ def test_user_files_are_not_deleted(
 
     delete_messages_and_files_from_chat_session(uuid4(), db_session)
 
-    assert file_store.delete_file.call_count == 2
-    file_store.delete_file.assert_has_calls(
-        [
-            call(file_id="chat-file-1", error_on_missing=False),
-            call(file_id="chat-file-2", error_on_missing=False),
-        ]
-    )
+    # Each file goes before its image copies for models.
+    assert file_store.delete_file.call_args_list == [
+        call(file_id=f"{prefix}{file_id}", error_on_missing=False)
+        for file_id in ("chat-file-1", "chat-file-2")
+        for prefix in ("", *MODEL_IMAGE_PREFIXES)
+    ]
 
 
 @patch(f"{_MODULE}.delete_orphaned_search_docs")

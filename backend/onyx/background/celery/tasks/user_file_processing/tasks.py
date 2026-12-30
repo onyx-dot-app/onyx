@@ -66,7 +66,10 @@ from onyx.document_index.interfaces import (
     MetadataUpdateRequest,
     SecondaryIndexDocumentMissingError,
 )
+from onyx.file_store.constants import MODEL_IMAGE_PREFIXES
 from onyx.file_store.file_store import get_default_file_store
+from onyx.file_store.model_images import store_model_image
+from onyx.file_store.models import ChatFileType
 from onyx.file_store.staging import (
     build_tracking_raw_file_callback,
     delete_files_best_effort,
@@ -90,6 +93,7 @@ from onyx.redis.tenant_redis_client import TenantRedisClient
 from onyx.server.features.suggested_questions.scheduling import (
     request_refresh_for_new_documents,
 )
+from onyx.server.query_and_chat.chat_utils import mime_type_to_chat_file_type
 from onyx.utils.variable_functionality import global_version
 
 # How long a delete or a project sync waits for an indexing write of the file.
@@ -677,8 +681,21 @@ def process_user_file_impl(
 
             file_id = uf.file_id
             file_name = uf.name
+            is_image = (
+                mime_type_to_chat_file_type(uf.content_type) == ChatFileType.IMAGE
+            )
             skip_search_index = uf.incognito
         # DB connection returned to pool here; file I/O and indexing run without it.
+
+        if is_image:
+            try:
+                store_model_image(file_id)
+            except Exception:
+                # The first question that needs the copy makes it.
+                task_logger.warning(
+                    f"process_user_file_impl - No model copy of image id={user_file_id}",
+                    exc_info=True,
+                )
 
         try:
             documents, staged_csv_ids = _load_user_file_documents(
@@ -945,6 +962,8 @@ def delete_user_file_impl(
                     user_file_id_to_plaintext_file_name(_as_uuid(user_file_id)),
                     error_on_missing=False,
                 )
+                for prefix in MODEL_IMAGE_PREFIXES:
+                    file_store.delete_file(f"{prefix}{file_id}", error_on_missing=False)
             except Exception as e:
                 blob_deleted = False
                 task_logger.exception(

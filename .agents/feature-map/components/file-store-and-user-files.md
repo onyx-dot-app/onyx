@@ -256,6 +256,13 @@ query) searches these documents with `attached_document_ids` set to the
 artifacts that its database query keeps, with no ACL, and reports
 `content_indexed` from `index_status` ([[code-execution]]).
 
+**Image copies for models.** `file_store/model_images.py:model_image` stores
+the reduced JPEG of a large attached image under `MODEL_IMAGE_PREFIXES` +
+`file_id` (`FileOrigin.MODEL_IMAGE_COPY`). `process_user_file_impl` makes the
+standard copy of a new upload, and the first request that needs a copy makes a
+missing one ([[context-assembly]]). No route serves a copy. The user file delete
+and the hard chat delete remove the copies with the file.
+
 **Serving.** `server/query_and_chat/chat_backend.py:fetch_chat_file` resolves
 the id, calls `backend/onyx/access/access.py:user_can_access_chat_file`, and
 streams the blob. It sends `Content-Disposition: attachment` unless

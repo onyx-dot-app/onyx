@@ -17,3 +17,10 @@ AGENT_CHECKPOINT_FILE_PREFIX = "agent-checkpoint/"
 ARTIFACT_TEXT_FILE_PREFIX = "artifact_text_"
 ARTIFACT_TEXT_MAX_FILE_BYTES = 50 << 20
 ARTIFACT_TEXT_MAX_CHARS = 10_000_000
+
+# The reduced copies of an attached image that go to a model are one of these
+# prefixes + its file_id (model_images.py). Whoever deletes an attached file
+# deletes them too, after the file.
+MODEL_IMAGE_PREFIX = "model_image_"
+COMPACT_MODEL_IMAGE_PREFIX = "model_image_compact_"
+MODEL_IMAGE_PREFIXES = (MODEL_IMAGE_PREFIX, COMPACT_MODEL_IMAGE_PREFIX)

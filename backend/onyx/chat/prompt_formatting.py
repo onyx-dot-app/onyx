@@ -1,7 +1,11 @@
 """Prepare Onyx message content, attachments, reminders, and token estimates."""
 
+import base64
 import json
-from collections.abc import Callable, Sequence
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
+
+from pydantic import BaseModel, ConfigDict
 
 from onyx.agents.compaction import IMAGE_TOKEN_ESTIMATE
 from onyx.chat.models import PromptMetadata
@@ -12,8 +16,15 @@ from onyx.chat.tool_images import (
     tool_images,
 )
 from onyx.configs.app_configs import ENABLE_AZURE_IMAGE_CAP
-from onyx.file_store.models import ChatFileType, ChatLoadedFile
-from onyx.llm.interfaces import LLMConfig
+from onyx.file_store.model_images import (
+    COMPACT_MODEL_IMAGE,
+    STANDARD_MODEL_IMAGE,
+    ModelImageSize,
+    model_image,
+)
+from onyx.file_store.models import ChatFileType, ChatLoadedFile, ModelImage
+from onyx.llm.constants import LlmProviderNames
+from onyx.llm.interfaces import LLMConfig, ToolFamily
 from onyx.llm.models import (
     AssistantMessage,
     ImageContentPart,
@@ -29,10 +40,13 @@ from onyx.prompts.chat_prompts import (
     IMAGE_DROP_REMINDER,
     NO_TEXT_USER_MESSAGE,
     NON_VISION_IMAGE_MARKER,
+    UNUSABLE_IMAGE_MARKER,
 )
 from onyx.prompts.constants import SYSTEM_REMINDER_TAG_CLOSE, SYSTEM_REMINDER_TAG_OPEN
+from onyx.tools.tool_implementations.mcp.results import MAX_MCP_IMAGES_PER_REQUEST
 from onyx.utils.b64 import get_image_type_from_bytes
 from onyx.utils.logger import setup_logger
+from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
 
 logger = setup_logger()
 
@@ -44,6 +58,31 @@ logger = setup_logger()
 _AZURE_DEFAULT_IMAGE_CAP = 50
 
 _NON_VISION_MARKER_TOKEN_FALLBACK = 40
+
+# The documented limits of one request. The provider counts the base64 text of
+# the images, and the rest of the request needs room too.
+_IMAGE_SHARE_OF_REQUEST = 0.9
+_MAX_REQUEST_BYTES = 128 * 1000 * 1000  # Claude API; OpenAI and Gemini take more.
+_MAX_CLAUDE_REQUEST_BYTES = {
+    LlmProviderNames.AZURE.value: 32 * 1000 * 1000,
+    LlmProviderNames.VERTEX_AI.value: 30 * 1000 * 1000,
+}
+_BEDROCK_PROVIDERS = (
+    LlmProviderNames.BEDROCK.value,
+    LlmProviderNames.BEDROCK_CONVERSE.value,
+)
+_MAX_BEDROCK_REQUEST_BYTES = 20 * 1000 * 1000
+_MAX_BEDROCK_IMAGES_PER_MESSAGE = 20
+# Claude takes only smaller images in a request with more images than this.
+_MAX_STANDARD_IMAGES = 20
+# Images over a request limit are left out in groups, oldest first, so that a
+# new image changes the start of the request, which the provider caches, only
+# once per group.
+_IMAGE_EVICTION_STEP = 5
+_MAX_PARALLEL_IMAGE_LOADS = 8
+
+# The place of an image: its message and its part in that message.
+_ImagePosition = tuple[int, int]
 
 
 def prompt_metadata(message: Message) -> PromptMetadata:
@@ -102,39 +141,120 @@ def _user_content_parts(
     return parts
 
 
-def _select_recent_image_indices(
-    history: Sequence[Message], cap: int
-) -> tuple[set[tuple[int, int]], int]:
-    """Pick which (msg_idx, part_idx) positions to keep when the request has
-    more images than the cap. Walks messages newest-to-oldest (recency wins
-    across turns) but walks images within each message in attachment order
-    (earlier positions preferred). Project images are in the fixed preamble,
-    so newer user attachments take priority when the cap is reached.
+def _images_by_priority(
+    history: Sequence[Message],
+) -> dict[_ImagePosition, ImageContentPart | ChatLoadedFile]:
+    """The images of the user messages, the ones to keep first at the start:
+    messages newest to oldest (recency wins across turns), and the images of
+    one message in attachment order. Project images are in the fixed preamble,
+    so newer user attachments take priority. Reminder messages do not count,
+    so no slot goes to an image that would never reach the LLM."""
+    return {
+        (msg_idx, part_idx): part
+        for msg_idx, msg in reversed(list(enumerate(history)))
+        if isinstance(msg, UserMessage) and not prompt_metadata(msg).is_reminder
+        for part_idx, part in enumerate(_user_content_parts(msg))
+        if not isinstance(part, TextContentPart)
+    }
 
-    Returns the keep-set and the count of images that would be dropped. Only
-    image parts on non-reminder user messages count, so cap slots aren't
-    wasted on images that would never reach the LLM.
-    """
-    keep: set[tuple[int, int]] = set()
-    total = 0
-    for msg_idx in range(len(history) - 1, -1, -1):
-        msg = history[msg_idx]
-        if not isinstance(msg, UserMessage) or prompt_metadata(msg).is_reminder:
-            continue
-        for part_idx, part in enumerate(_user_content_parts(msg)):
-            if isinstance(part, TextContentPart):
-                continue
-            total += 1
-            if len(keep) < cap:
-                keep.add((msg_idx, part_idx))
-    return keep, max(0, total - cap)
+
+class _RequestImages(BaseModel):
+    """What a request sends of the images in its user messages."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kept: frozenset[_ImagePosition]
+    # The attached files among `kept`.
+    files: Mapping[_ImagePosition, ModelImage]
+    dropped_count: int
+
+
+def _max_image_bytes(llm_config: LLMConfig) -> int:
+    provider = llm_config.model_provider
+    request_bytes = _MAX_REQUEST_BYTES
+    if provider in _BEDROCK_PROVIDERS:
+        request_bytes = _MAX_BEDROCK_REQUEST_BYTES
+    elif llm_config.tool_family is ToolFamily.CLAUDE:
+        request_bytes = _MAX_CLAUDE_REQUEST_BYTES.get(provider, _MAX_REQUEST_BYTES)
+    return int(request_bytes * _IMAGE_SHARE_OF_REQUEST)
+
+
+def _select_request_images(
+    history: Sequence[Message], llm_config: LLMConfig, tool_image_count: int
+) -> _RequestImages:
+    """Fit the images of the user messages into the limits of the provider:
+    first with a smaller copy of each image, then without the oldest ones. The
+    result depends only on the history and the model, so it is the same in
+    each turn until a new image crosses a limit."""
+    images = _images_by_priority(history)
+    kept = list(images)
+    image_cap = resolve_image_cap(llm_config.model_provider)
+    if image_cap is not None:
+        kept = kept[:image_cap]
+    if llm_config.model_provider in _BEDROCK_PROVIDERS:
+        per_message: Counter[int] = Counter()
+        within: list[_ImagePosition] = []
+        for position in kept:
+            per_message[position[0]] += 1
+            if per_message[position[0]] <= _MAX_BEDROCK_IMAGES_PER_MESSAGE:
+                within.append(position)
+        kept = within
+
+    def load(size: ModelImageSize) -> dict[_ImagePosition, ModelImage]:
+        files = [
+            (position, image)
+            for position in kept
+            if isinstance(image := images[position], ChatLoadedFile)
+        ]
+        loaded = run_functions_tuples_in_parallel(
+            [(model_image, (image, size)) for _, image in files],
+            max_workers=_MAX_PARALLEL_IMAGE_LOADS,
+        )
+        return {
+            position: image for (position, _), image in zip(files, loaded, strict=True)
+        }
+
+    def sent_bytes(position: _ImagePosition) -> int:
+        file = files.get(position)
+        # Base64 makes 4 characters of 3 bytes.
+        return (len(file.content or b"") + 2) // 3 * 4 if file is not None else 0
+
+    max_bytes = _max_image_bytes(llm_config)
+    standard = len(kept) + tool_image_count <= _MAX_STANDARD_IMAGES
+    files = load(STANDARD_MODEL_IMAGE if standard else COMPACT_MODEL_IMAGE)
+    if standard and sum(map(sent_bytes, kept)) > max_bytes:
+        files = load(COMPACT_MODEL_IMAGE)
+    while kept and sum(map(sent_bytes, kept)) > max_bytes:
+        del kept[-_IMAGE_EVICTION_STEP:]
+
+    dropped_count = len(images) - len(kept)
+    if dropped_count:
+        logger.warning(
+            "Images left out of a request: provider=%s model=%s sent=%d dropped=%d",
+            llm_config.model_provider,
+            llm_config.model_name,
+            len(kept),
+            dropped_count,
+        )
+    return _RequestImages(
+        kept=frozenset(kept),
+        files={position: files[position] for position in kept if position in files},
+        dropped_count=dropped_count,
+    )
+
+
+def _marker_tokens(marker: str, token_counter: Callable[[str], int] | None) -> int:
+    return (
+        token_counter(marker)
+        if token_counter is not None
+        else _NON_VISION_MARKER_TOKEN_FALLBACK
+    )
 
 
 def _format_user_message(
     message: UserMessage,
     message_index: int,
-    supports_images: bool,
-    keep_images: set[tuple[int, int]] | None,
+    images: _RequestImages | None,
     token_counter: Callable[[str], int] | None = None,
 ) -> UserMessage:
     if isinstance(message.content, str) and not prompt_metadata(message).image_files:
@@ -149,32 +269,37 @@ def _format_user_message(
             if part.text.strip():
                 content.append(part.model_copy(deep=True))
             continue
-        if keep_images is not None and (message_index, part_index) not in keep_images:
+        if images is not None and (message_index, part_index) not in images.kept:
             continue
         # History can contain images even when the current model cannot accept
         # them (e.g. the user switched models mid-session). Sending them yields a
         # provider 400, so replay a text marker instead.
-        if not supports_images:
+        if images is None:
             marker = (
                 NON_VISION_IMAGE_MARKER.format(file_id=part.file_id)
                 if isinstance(part, ChatLoadedFile)
                 else "[Image omitted: the selected model does not support image input.]"
             )
             content.append(TextContentPart(text=marker))
-            image_tokens += (
-                token_counter(marker)
-                if token_counter is not None
-                else _NON_VISION_MARKER_TOKEN_FALLBACK
-            )
+            image_tokens += _marker_tokens(marker, token_counter)
         elif isinstance(part, ImageContentPart):
             content.append(part.model_copy(deep=True))
             image_tokens += IMAGE_TOKEN_ESTIMATE
         else:
-            # Materialization updates the descriptor; only the loader cache is shared.
-            part = part.model_copy()
+            image = images.files[(message_index, part_index)]
+            if image.problem is not None:
+                marker = UNUSABLE_IMAGE_MARKER.format(
+                    file_id=part.file_id, problem=image.problem
+                )
+                content.append(TextContentPart(text=marker))
+                image_tokens += _marker_tokens(marker, token_counter)
+                continue
             try:
-                image_type = get_image_type_from_bytes(part.content)
-                image_url = f"data:{image_type};base64,{part.to_base64()}"
+                data = image.content or b""
+                image_type = get_image_type_from_bytes(data)
+                image_url = (
+                    f"data:{image_type};base64,{base64.b64encode(data).decode()}"
+                )
                 content.extend(
                     [
                         TextContentPart(
@@ -260,26 +385,22 @@ def prepare_model_messages(  # noqa: C901
         )
 
     # Native images and file attachments share one request limit. Text markers use no slots.
-    image_cap = (
-        resolve_image_cap(llm_config.model_provider) if supports_image_input else None
-    )
-    keep_image_indices: set[tuple[int, int]] | None = None
-    image_drop_notice: str | None = None
-    if image_cap is not None:
-        keep_image_indices, dropped_image_count = _select_recent_image_indices(
-            history, image_cap
+    request_images = (
+        _select_request_images(
+            history,
+            llm_config,
+            # Not the count after the cap: it goes down again when old tool
+            # images leave, and would change the size of the attached images.
+            min(sum(map(len, result_images.values())), MAX_MCP_IMAGES_PER_REQUEST),
         )
-        if dropped_image_count > 0:
-            logger.warning(
-                "Image cap enforced: provider=%s model=%s cap=%d dropped=%d",
-                llm_config.model_provider,
-                llm_config.model_name,
-                image_cap,
-                dropped_image_count,
-            )
-            image_drop_notice = IMAGE_DROP_REMINDER.format(
-                dropped_count=dropped_image_count
-            )
+        if supports_image_input
+        else None
+    )
+    image_drop_notice = (
+        IMAGE_DROP_REMINDER.format(dropped_count=request_images.dropped_count)
+        if request_images is not None and request_images.dropped_count
+        else None
+    )
 
     shown_tool_images = capped_positions(
         [len(images) for images in result_images.values()]
@@ -295,9 +416,7 @@ def prepare_model_messages(  # noqa: C901
 
         elif isinstance(msg, UserMessage) and not prompt_metadata(msg).is_reminder:
             messages.append(
-                _format_user_message(
-                    msg, idx, supports_image_input, keep_image_indices, token_counter
-                )
+                _format_user_message(msg, idx, request_images, token_counter)
             )
 
         elif isinstance(msg, UserMessage) and prompt_metadata(msg).is_reminder:

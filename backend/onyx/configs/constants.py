@@ -539,6 +539,8 @@ class FileOrigin(str, Enum):
     INDEXING_CHECKPOINT = "indexing_checkpoint"
     INDEXING_STAGING = "indexing_staging"
     LOG_EXPORT = "log_export"
+    # A reduced copy of an attached image, for the model (file_store/model_images.py).
+    MODEL_IMAGE_COPY = "model_image_copy"
     PERM_SYNC_CHECKPOINT = "perm_sync_checkpoint"
     PLAINTEXT_CACHE = "plaintext_cache"
     OTHER = "other"

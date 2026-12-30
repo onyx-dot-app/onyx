@@ -94,6 +94,7 @@ from onyx.file_processing.file_types import PDF_MIME_TYPE
 from onyx.file_store.constants import (
     AGENT_CHECKPOINT_FILE_PREFIX,
     ARTIFACT_TEXT_FILE_PREFIX,
+    MODEL_IMAGE_PREFIXES,
 )
 from onyx.file_store.file_store import (
     FILE_SIZE_MISSING_SENTINEL,
@@ -639,7 +640,10 @@ def delete_messages_and_files_from_chat_session(
         }
         for file_id in file_ids:
             if file_id not in kept:
-                file_store.delete_file(file_id=file_id, error_on_missing=False)
+                for prefix in ("", *MODEL_IMAGE_PREFIXES):
+                    file_store.delete_file(
+                        file_id=f"{prefix}{file_id}", error_on_missing=False
+                    )
 
     # The media files of tool results (an MCP result's images, audio and
     # blobs) are in no message: their saved tool calls list them.
