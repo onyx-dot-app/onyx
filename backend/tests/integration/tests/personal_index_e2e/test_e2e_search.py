@@ -9,8 +9,6 @@ from uuid import uuid4
 import pytest
 
 from onyx.configs.constants import DocumentSource
-from onyx.redis.redis_pool import get_redis_client
-from shared_configs.contextvars import get_current_tenant_id
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.mock_llm import MockLLMScript
@@ -18,6 +16,7 @@ from tests.integration.common_utils.managers.user import UserManager
 from tests.integration.common_utils.personal_index_e2e import (
     MockDrive,
     World,
+    clear_recheck_cache,
     connect_with_sign_in,
     create_drive_integration,
     create_drive_template,
@@ -67,16 +66,6 @@ def _checks(drive: MockDrive, email: str, file_id: str) -> int:
     return sum(
         1 for call in drive.calls(email=email, op=_GET) if call["item_id"] == file_id
     )
-
-
-def _clear_recheck_cache(include_exclusions: bool = False) -> int:
-    redis = get_redis_client(tenant_id=get_current_tenant_id())
-    keys = list(redis.scan_iter(match="personal_index:recheck:*"))
-    if include_exclusions:
-        keys += list(redis.scan_iter(match="personal_index:excluded:*"))
-    if keys:
-        redis.delete(*keys)
-    return len(keys)
 
 
 def test_shared_file_is_indexed_once_and_each_user_finds_only_their_own(
@@ -240,7 +229,7 @@ def test_answers_are_cached(
     alice_only = _only(drive, _ALICE_DRIVE, _BOB_DRIVE, _CAROL_DRIVE)[0]
     document_id = pair_files(world.alice.pair_id)[alice_only]
     query = drive.file_name(alice_only)
-    _clear_recheck_cache()
+    clear_recheck_cache()
     drive.http.post("/_mock/calls/reset").raise_for_status()
 
     assert document_id in search(mock_llm, world.alice.user, query).document_ids
@@ -250,7 +239,7 @@ def test_answers_are_cached(
         assert document_id in search(mock_llm, world.alice.user, query).document_ids
     assert _checks(drive, _ALICE_DRIVE, alice_only) == cold
 
-    assert _clear_recheck_cache() >= 1
+    assert clear_recheck_cache() >= 1
     assert document_id in search(mock_llm, world.alice.user, query).document_ids
     assert _checks(drive, _ALICE_DRIVE, alice_only) > cold
 

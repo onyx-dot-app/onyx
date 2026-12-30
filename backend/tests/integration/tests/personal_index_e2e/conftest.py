@@ -11,10 +11,15 @@ import pytest
 from scripts.benchmark_google_drive_connector import start_mock_server
 
 from tests.integration.common_utils.personal_index_e2e import (
+    DEFAULT_CORPUS,
     MockDrive,
     World,
     build_world,
     loopback_oauth_allowed,
+)
+from tests.integration.common_utils.personal_index_e2e_source import (
+    MockSource,
+    start_mock_connector_server,
 )
 from tests.integration.common_utils.test_models import DATestUser
 from tests.integration.mock_services.mock_google_drive_server.mock_gdrive.patch_onyx import (
@@ -22,21 +27,8 @@ from tests.integration.mock_services.mock_google_drive_server.mock_gdrive.patch_
     process_env_for_mock,
 )
 
-# Small, with shares between the users. Text files and Google Docs need no
-# extraction service.
-DEFAULT_CORPUS = {
-    "seed": 1,
-    "num_users": 5,
-    "num_groups": 0,
-    "num_shared_drives": 0,
-    "files_per_user": 4,
-    "folders_per_container": 2,
-    "share_fraction": 0.6,
-    "shortcut_fraction": 0,
-    "mime_weights": {"text/plain": 1.0, "application/vnd.google-apps.document": 1.0},
-}
-
 _mock_server: tuple[subprocess.Popen[bytes], str] | None = None
+_mock_source_server: tuple[subprocess.Popen[bytes], str, int] | None = None
 
 
 def _ee() -> bool:
@@ -61,10 +53,25 @@ def pytest_celery_worker_extra_env(
 
 
 def pytest_sessionfinish(session: pytest.Session) -> None:  # noqa: ARG001
-    if _mock_server is not None:
-        process, _ = _mock_server
-        process.terminate()
-        process.wait(timeout=30)
+    for server in (_mock_server, _mock_source_server):
+        if server is not None:
+            process = server[0]
+            process.terminate()
+            process.wait(timeout=30)
+
+
+@pytest.fixture
+def mock_source() -> Iterator[MockSource]:
+    """The mock connector server, started once for the session, with no
+    state. The workers reach it on loopback through the template config."""
+    global _mock_source_server
+    if _mock_source_server is None:
+        _mock_source_server = start_mock_connector_server()
+    _, host, port = _mock_source_server
+    source = MockSource(host, port)
+    source.reset()
+    yield source
+    source.reset()
 
 
 @pytest.fixture(autouse=True)

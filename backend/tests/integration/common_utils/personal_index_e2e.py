@@ -7,9 +7,11 @@ A test plays the browser: it reads the authorization URL that Onyx returns,
 sends the same query to the mock's authorization endpoint with the user's
 consent, and posts the code and state that come back to Onyx's callback."""
 
+import json
 import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import parse_qsl, urlparse
 from uuid import UUID, uuid4
@@ -40,10 +42,13 @@ from onyx.db.models import (
 )
 from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.opensearch.client import OpenSearchIndexClient
+from onyx.redis.redis_pool import get_redis_client
+from shared_configs.contextvars import get_current_tenant_id
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.cc_pair import CCPairManager
 from tests.integration.common_utils.managers.chat import ChatSessionManager
+from tests.integration.common_utils.managers.credential import CredentialManager
 from tests.integration.common_utils.managers.index_attempt import IndexAttemptManager
 from tests.integration.common_utils.managers.mock_llm import (
     MockLLMScript,
@@ -69,6 +74,20 @@ MOCK_CLIENT_SECRET = "mock-drive-client-secret"
 # same query to the mock.
 GOOGLE_AUTHORIZATION_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 WAIT_S = 180
+
+# Small, with shares between the users. Text files and Google Docs need no
+# extraction service.
+DEFAULT_CORPUS: dict[str, Any] = {
+    "seed": 1,
+    "num_users": 5,
+    "num_groups": 0,
+    "num_shared_drives": 0,
+    "files_per_user": 4,
+    "folders_per_container": 2,
+    "share_fraction": 0.6,
+    "shortcut_fraction": 0,
+    "mime_weights": {"text/plain": 1.0, "application/vnd.google-apps.document": 1.0},
+}
 
 
 def poll[T](
@@ -263,6 +282,7 @@ def create_drive_template(
     connect_public: bool = True,
     group_ids: list[int] | None = None,
     config: dict[str, Any] | None = None,
+    prune_freq: int | None = None,
 ) -> int:
     """A Google Drive template on the integration. Returns the connector
     ID."""
@@ -281,6 +301,8 @@ def create_drive_template(
     }
     if group_ids is not None:
         body["connect_group_ids"] = group_ids
+    if prune_freq is not None:
+        body["prune_freq"] = prune_freq
     response = client.post(
         f"{API_SERVER_URL}/manage/admin/personal-index/templates",
         json=body,
@@ -288,6 +310,70 @@ def create_drive_template(
     )
     assert response.status_code == 200, response.text
     return int(response.json()["connector_id"])
+
+
+_SYNC_CONFIG = {
+    "include_my_drives": True,
+    "include_files_shared_with_me": False,
+    "include_shared_drives": False,
+}
+
+
+def create_drive_sync_pair(
+    admin: DATestUser,
+    drive: MockDrive,
+    integration_id: int | None = None,
+    *,
+    search_time_check: bool = False,
+    config: dict[str, Any] | None = None,
+) -> tuple[int, int]:
+    """A SYNC Drive connector on the mock's service account. Returns the
+    connector ID and the pair ID."""
+    key = drive.http.get("/_mock/service-account-key").json()
+    summary = drive.http.get("/_mock/corpus/summary").json()
+    name = f"pi-e2e-sync-{uuid4().hex[:8]}"
+    credential = CredentialManager.create(
+        admin,
+        credential_json={
+            "google_service_account_key": json.dumps(key),
+            "google_primary_admin": summary["admin_email"],
+            "authentication_method": "uploaded",
+        },
+        source=DocumentSource.GOOGLE_DRIVE,
+        name=name,
+    )
+    body: dict[str, Any] = {
+        "name": name,
+        "source": DocumentSource.GOOGLE_DRIVE.value,
+        "input_type": "poll",
+        "connector_specific_config": config or _SYNC_CONFIG,
+        "access_type": AccessType.SYNC.value,
+        "groups": [],
+        "search_time_check": search_time_check,
+    }
+    if search_time_check:
+        assert integration_id is not None
+        body["integration_id"] = integration_id
+    response = client.post(
+        f"{API_SERVER_URL}/manage/admin/connector", json=body, headers=admin.headers
+    )
+    assert response.status_code == 200, response.text
+    connector_id = int(response.json()["id"])
+    response = client.put(
+        f"{API_SERVER_URL}/manage/connector/{connector_id}/credential/{credential.id}",
+        json={
+            "name": name,
+            "access_type": AccessType.SYNC.value,
+            "manage_access": [],
+            "data_access": None,
+        },
+        headers=admin.headers,
+    )
+    assert response.status_code == 200, response.text
+    pair_id = int(response.json()["data"])
+    wait_for_index(pair_id, admin)
+    wait_for_metadata_sync(pair_id)
+    return connector_id, pair_id
 
 
 class ConnectAttempt(BaseModel):
@@ -463,14 +549,7 @@ def run_index(
 ) -> int:
     """Requests one index attempt of the pair; returns its attempt ID after
     it ends."""
-    pair = DATestCCPair(
-        id=pair_id,
-        name="",
-        connector_id=template_id,
-        credential_id=pair_credential_id(pair_id),
-        access_type=AccessType.PERSONAL,
-        groups=[],
-    )
+    pair = _pair(pair_id, template_id, AccessType.PERSONAL)
     earlier = attempt_ids(pair_id)
     assert CCPairManager.run_once(pair, from_beginning, admin) == 1
     attempt = IndexAttemptManager.wait_for_index_attempt_start(
@@ -482,6 +561,42 @@ def run_index(
         index_attempt_id=attempt.id, cc_pair_id=pair_id, user_performing_action=admin
     )
     return attempt.id
+
+
+def _pair(pair_id: int, connector_id: int, access_type: AccessType) -> DATestCCPair:
+    return DATestCCPair(
+        id=pair_id,
+        name="",
+        connector_id=connector_id,
+        credential_id=pair_credential_id(pair_id),
+        access_type=access_type,
+        groups=[],
+    )
+
+
+def prune(
+    pair_id: int,
+    connector_id: int,
+    admin: DATestUser,
+    access_type: AccessType = AccessType.PERSONAL,
+) -> None:
+    """Requests one prune of the pair and waits until it ends."""
+    pair = _pair(pair_id, connector_id, access_type)
+    after = datetime.now(timezone.utc)
+    CCPairManager.prune(pair, admin)
+    CCPairManager.wait_for_prune(pair, after, admin)
+
+
+def clear_recheck_cache(include_exclusions: bool = False) -> int:
+    """Deletes the cached re-check answers (and the exclusion sets), so the
+    next search asks the source again. Returns how many keys it deleted."""
+    redis = get_redis_client(tenant_id=get_current_tenant_id())
+    keys = list(redis.scan_iter(match="personal_index:recheck:*"))
+    if include_exclusions:
+        keys += list(redis.scan_iter(match="personal_index:excluded:*"))
+    if keys:
+        redis.delete(*keys)
+    return len(keys)
 
 
 def wait_for_metadata_sync(pair_id: int) -> None:
@@ -524,12 +639,19 @@ def file_id(document_id: str) -> str:
     return match.group(1)
 
 
+def pair_document_ids(pair_id: int) -> set[str]:
+    with get_session_with_current_tenant() as db_session:
+        return {
+            document.id for document in get_documents_for_cc_pair(db_session, pair_id)
+        }
+
+
 def pair_files(pair_id: int) -> dict[str, str]:
     """The Drive file ID of each document the pair holds, to its document
     ID."""
-    with get_session_with_current_tenant() as db_session:
-        documents = get_documents_for_cc_pair(db_session, pair_id)
-    return {file_id(document.id): document.id for document in documents}
+    return {
+        file_id(document_id): document_id for document_id in pair_document_ids(pair_id)
+    }
 
 
 def document_exists(document_id: str) -> bool:
