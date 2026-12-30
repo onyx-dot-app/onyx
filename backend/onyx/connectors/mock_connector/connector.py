@@ -9,11 +9,18 @@ from onyx.access.models import ExternalAccess
 from onyx.connectors.exceptions import CredentialExpiredError
 from onyx.connectors.interfaces import (
     CheckpointedConnectorWithPermSync,
+    CheckpointedSlimConnector,
     CheckpointOutput,
     PermissionRecheckConnector,
     SecondsSinceUnixEpoch,
+    SlimCheckpointOutput,
 )
-from onyx.connectors.models import ConnectorCheckpoint, ConnectorFailure, Document
+from onyx.connectors.models import (
+    ConnectorCheckpoint,
+    ConnectorFailure,
+    Document,
+    SlimDocumentStub,
+)
 from onyx.connectors.personal_index.models import AccessResult, DocumentAccessCheck
 from onyx.utils.logger import setup_logger
 
@@ -40,13 +47,16 @@ class SingleConnectorYield(BaseModel):
 
 class MockConnector(
     CheckpointedConnectorWithPermSync[MockConnectorCheckpoint],
+    CheckpointedSlimConnector[MockConnectorCheckpoint],
     PermissionRecheckConnector,
 ):
     """Reads its documents from the mock connector server. With a personal
-    index token source, it reads the documents and re-check answers that the
-    test set for the user's token; without one, it reads ``/get-documents``."""
+    index token source, it reads the documents, the slim listing and the
+    re-check answers that the test set for the user's token; without one, it
+    reads ``/get-documents``."""
 
     same_content_for_every_reader: ClassVar[bool] = True
+    supports_listing_only: ClassVar[bool] = True
 
     def __init__(
         self,
@@ -191,6 +201,24 @@ class MockConnector(
         return self._load_from_checkpoint_common(
             start, end, checkpoint, include_permissions=True
         )
+
+    @override
+    def retrieve_slim_docs_from_checkpoint(
+        self,
+        start: SecondsSinceUnixEpoch,  # noqa: ARG002
+        end: SecondsSinceUnixEpoch,  # noqa: ARG002
+        checkpoint: MockConnectorCheckpoint,  # noqa: ARG002
+        include_permissions: bool = False,  # noqa: ARG002
+    ) -> SlimCheckpointOutput[MockConnectorCheckpoint]:
+        """The document IDs that the test listed for the user's token, in one
+        call. Stubs, as a listing-only attempt adds rows only for stubs. A
+        pair with no token source (the content pair's prune) lists as the
+        admin, with the empty token."""
+        token = self._token() if self.token_source is not None else ""
+        data = self._personal_index_post("list", {"token": token})
+        for document_id in data["ids"]:
+            yield SlimDocumentStub(id=document_id)
+        return MockConnectorCheckpoint(has_more=False)
 
     @override
     def build_dummy_checkpoint(self) -> MockConnectorCheckpoint:
