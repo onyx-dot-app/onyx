@@ -15,6 +15,7 @@ import pytest
 import requests
 from atlassian import Confluence
 
+from onyx.connectors import outbound_http
 from onyx.connectors.airtable.airtable_connector import AirtableConnector
 from onyx.connectors.confluence.source_operations import (
     ConfluenceSourceOperations,
@@ -234,3 +235,16 @@ def test_a_silent_source_ends_the_request_with_an_error(
     assert not thread.is_alive(), "still waits for the source"
     assert errors, "the connector skipped the data"
     assert is_silent_source_error(errors[0])
+
+
+def test_the_adapter_ends_a_wait_for_the_response(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Plain HTTP connects at once, so only the read limit can end the request."""
+    monkeypatch.setattr(outbound_http, _TIMEOUT_CONSTANT, _TEST_TIMEOUT_SECONDS)
+    session = requests.Session()
+    session.mount("http://", outbound_http.SilentSourceTimeoutAdapter())
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        port = server.getsockname()[1]
+        with pytest.raises(requests.ReadTimeout):
+            session.get(f"http://127.0.0.1:{port}/")
