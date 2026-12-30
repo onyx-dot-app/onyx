@@ -79,11 +79,13 @@ export function useTabIndicator(
       if (!activeTab) {
         // No item is selected: hide the indicator, so that the next selection
         // does not slide in from a place that is no longer selected.
-        if (placedRef.current) {
-          placedRef.current = null;
-          setAnimate(false);
-          setStyle((shown) => ({ ...shown, opacity: 0 }));
-        }
+        // The placement can be gone already (a hidden list forgets it), so
+        // the opacity does not depend on it.
+        placedRef.current = null;
+        setAnimate(false);
+        setStyle((shown) =>
+          shown.opacity === 0 ? shown : { ...shown, opacity: 0 }
+        );
         return;
       }
       const tabRect = activeTab.getBoundingClientRect();
