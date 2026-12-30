@@ -1,4 +1,3 @@
-import time
 from typing import Any
 
 from onyx.configs.constants import DocumentSource
@@ -18,6 +17,7 @@ from onyx.connectors.jira.connector import (
     build_jql_query,
     make_checkpoint_callback,
     process_jira_issue,
+    scope_jql,
 )
 from onyx.connectors.jira.source_operations import JiraApiError
 from onyx.connectors.jira.utils import build_jira_url, get_issue_field
@@ -81,14 +81,23 @@ class JiraServiceManagementConnector(
     def _page(
         self,
         start: SecondsSinceUnixEpoch,
-        end: SecondsSinceUnixEpoch,
+        end: SecondsSinceUnixEpoch | None,
         checkpoint: JiraConnectorCheckpoint,
         *,
         slim: bool,
     ) -> list[JiraIssue]:
-        jql = build_jql_query(
-            project_key=self.project_key, jql_query=None, start=start, end=end
-        )
+        if end is None:
+            # Pruning uses offsets on Data Center. Keep edited tickets in the
+            # result set and sort by key so an edit cannot shift the next page.
+            jql = scope_jql(
+                project_key=self.project_key,
+                jql_query=None,
+                clause=f"updated >= {int(start * 1000)} ORDER BY key ASC",
+            )
+        else:
+            jql = build_jql_query(
+                project_key=self.project_key, jql_query=None, start=start, end=end
+            )
         offset = checkpoint.offset or 0
         issues = list(
             _perform_jql_search(
@@ -159,11 +168,10 @@ class JiraServiceManagementConnector(
         callback: IndexingHeartbeatInterface | None = None,
     ) -> GenerateSlimDocumentOutput:
         checkpoint = self.build_dummy_checkpoint()
-        until = time.time() if end is None else end
         while checkpoint.has_more:
             if callback and callback.should_stop():
                 raise RuntimeError("Service ticket listing interrupted")
-            page = self._page(start or 0, until, checkpoint, slim=True)
+            page = self._page(start or 0, end, checkpoint, slim=True)
             if callback:
                 callback.progress("jira_service_management", len(page))
             if page:

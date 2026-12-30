@@ -138,3 +138,32 @@ def test_server_offset_counts_unmatched_rows_and_prune_propagates_errors() -> No
     ):
         with pytest.raises(RuntimeError, match="unavailable"):
             list(reader.retrieve_all_slim_docs())
+
+
+def test_pruning_keeps_edited_rows_in_offset_pages() -> None:
+    reader = connector(cloud=False)
+    issues = [ticket("HELP-1"), ticket("HELP-2")]
+
+    def search_page(*, jql: str, start_at: int, **_kwargs: Any) -> list[dict[str, Any]]:
+        # The first ticket was edited after its page was read. A fixed end
+        # removes it from the next search and shifts the second row to offset 0.
+        rows = issues[1:] if start_at and "updated <=" in jql else issues
+        return rows[start_at : start_at + 1]
+
+    with (
+        patch("onyx.connectors.jira_service_management.connector._PAGE_SIZE", 1),
+        patch.object(
+            JiraSourceOperations, "search_issues", side_effect=search_page
+        ) as search,
+    ):
+        ids = [
+            d.id
+            for batch in reader.retrieve_all_slim_docs(start=10)
+            for d in batch
+            if isinstance(d, SlimDocument)
+        ]
+    assert ids == [f"jsm:{SITE}/browse/HELP-{n}" for n in (1, 2)]
+    assert all(
+        call.kwargs["jql"] == 'project = "HELP" AND updated >= 10000 ORDER BY key ASC'
+        for call in search.call_args_list
+    )

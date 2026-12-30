@@ -31,4 +31,6 @@ For Jira Cloud, [create an API token](/admins/connectors/official/jira#5-create-
 
 ## Check missing tickets
 
-If setup fails, check the current project key and the connector account's access. Use [Jira](/admins/connectors/official/jira) for software projects. If a ticket is missing, check its issue security level and your site's excluded labels. Onyx checks for changes on the refresh schedule. Pruning removes tickets that have left the project.
+If setup fails, check the current project key and the connector account's access. Use [Jira](/admins/connectors/official/jira) for software projects. If a ticket is missing, check its issue security level and your site's excluded labels. Onyx skips tickets when the description exceeds the size limit. The default limit is 100 KiB. On self-hosted deployments, check `JIRA_CONNECTOR_MAX_TICKET_SIZE` (in bytes).
+
+Onyx checks for changes on the refresh schedule. Pruning removes tickets that have left the project.
