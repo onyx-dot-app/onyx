@@ -14,11 +14,19 @@ from ee.onyx.server.reporting.usage_export_models import (
     USAGE_REPORT_MEDIA_TYPE,
     ChatMessageSkeleton,
     FlowType,
+    UsageReportJob,
+    UsageReportJobRequest,
     UsageReportMetadata,
+    UsageReportRequest,
 )
 from onyx.configs.constants import FileOrigin, MessageType, OnyxCeleryTask
 from onyx.db.models import ChatMessage, UsageReport, User
-from onyx.db.tasks import delete_open_task, get_task_with_id, register_task
+from onyx.db.tasks import (
+    delete_open_task,
+    get_all_tasks_with_prefix,
+    get_task_with_id,
+    register_task,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
@@ -272,7 +280,60 @@ def cancel_usage_report_job(db_session: Session, report_id: uuid.UUID) -> bool:
     )
 
 
-def register_usage_report_job(db_session: Session, report_id: uuid.UUID) -> None:
+def get_usage_report_jobs(db_session: Session) -> list[UsageReportJob]:
+    tasks = get_all_tasks_with_prefix(
+        db_session, OnyxCeleryTask.GENERATE_USAGE_REPORT_TASK
+    )
+    requests = {
+        task.task_id: UsageReportRequest.model_validate(task.details)
+        for task in tasks
+        if task.details is not None
+    }
+    user_ids = {
+        request.requestor_user_id
+        for request in requests.values()
+        if request.requestor_user_id is not None
+    }
+    emails: dict[uuid.UUID, str] = {}
+    if user_ids:
+        emails = dict(
+            db_session.execute(
+                select(User.id, User.email).where(  # ty: ignore[no-matching-overload]
+                    User.id.in_(user_ids)  # ty: ignore[unresolved-attribute]
+                )
+            )
+            .tuples()
+            .all()
+        )
+    jobs: list[UsageReportJob] = []
+    for task in tasks:
+        request = requests.get(task.task_id)
+        jobs.append(
+            UsageReportJob(
+                report_id=uuid.UUID(task.task_id),
+                status=task.status,
+                time_created=task.register_time,
+                request=(
+                    UsageReportJobRequest(
+                        requestor=(
+                            emails.get(request.requestor_user_id)
+                            if request.requestor_user_id
+                            else None
+                        ),
+                        period_from=request.period_from,
+                        period_to=request.period_to,
+                    )
+                    if request
+                    else None
+                ),
+            )
+        )
+    return jobs
+
+
+def register_usage_report_job(
+    db_session: Session, report_id: uuid.UUID, request: UsageReportRequest
+) -> None:
     acquire_advisory_xact_lock(
         db_session,
         advisory_lock_id("usage_report", f"{get_current_tenant_id()}:{report_id}"),
@@ -288,4 +349,5 @@ def register_usage_report_job(db_session: Session, report_id: uuid.UUID) -> None
         task_name=f"{OnyxCeleryTask.GENERATE_USAGE_REPORT_TASK}_{report_id}",
         db_session=db_session,
         task_id=str(report_id),
+        details=request.model_dump(mode="json"),
     )

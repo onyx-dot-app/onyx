@@ -40,11 +40,8 @@ import { humanReadableFormat, humanReadableFormatWithTime } from "@opal/time";
 import { GridSearchInput, SearchableListBody } from "@/lib/common/components";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import type { UsageReportMetadata } from "@onyx-ai/shared/api";
-import {
-  ReportPeriod,
-  UsageReportJob,
-} from "@/views/admin/UsageAndAnalyticsPage/types";
+import type { UsageReportJob, UsageReportMetadata } from "@onyx-ai/shared/api";
+import { ReportPeriod } from "@/views/admin/UsageAndAnalyticsPage/types";
 import {
   deleteUsageReport,
   generateUsageReport,
@@ -65,7 +62,7 @@ function isOpen(job: UsageReportJob): boolean {
 }
 
 function periodLabel(
-  report: UsageReportMetadata,
+  report: Pick<UsageReportMetadata, "period_from" | "period_to">,
   allTimeLabel: string,
   locale: string
 ): string {
@@ -82,11 +79,13 @@ interface PendingReportRowProps {
 }
 
 /**
- * A report that still builds: the row of a report, with no text yet. Its
- * button cancels the build.
+ * A report that still builds: the row of the report, with a loader for its
+ * icon. Its button cancels the build. A job from an earlier release does not
+ * say what was asked for, so its row has no text.
  */
 function PendingReportRow({ job }: PendingReportRowProps) {
   const t = useTranslations("admin.analytics");
+  const locale = useLocale();
   const { mutate } = useSWRConfig();
   const [cancelling, setCancelling] = useState(false);
 
@@ -104,28 +103,55 @@ function PendingReportRow({ job }: PendingReportRowProps) {
     }
   }
 
+  const cancelButton = (
+    <Button
+      icon={SvgX}
+      prominence="tertiary"
+      tooltip={t("reports.pendingRow.cancelButton.tooltip")}
+      tooltipSide="end"
+      aria-label={t("reports.pendingRow.cancelButton.tooltip")}
+      disabled={cancelling}
+      onClick={() => void cancel()}
+    />
+  );
+
+  if (!job.request) {
+    return (
+      <AttachmentItemButton
+        loading
+        prominence="secondary"
+        icon={IconLoader}
+        rightChildren={cancelButton}
+        data-testid="pending-report-row"
+      />
+    );
+  }
   return (
     <AttachmentItemButton
-      loading
       prominence="secondary"
       icon={IconLoader}
-      rightChildren={
-        <Button
-          icon={SvgX}
-          prominence="tertiary"
-          tooltip={t("reports.pendingRow.cancelButton.tooltip")}
-          tooltipSide="end"
-          aria-label={t("reports.pendingRow.cancelButton.tooltip")}
-          disabled={cancelling}
-          onClick={() => void cancel()}
-        />
-      }
+      title={periodLabel(
+        job.request,
+        t("reports.period.allTime.label"),
+        locale
+      )}
+      description={t("reports.row.description", {
+        requestor: requestorOf(
+          job.request,
+          t("reports.row.systemRequestor.label")
+        ),
+        time: humanReadableFormatWithTime(job.time_created, locale),
+      })}
+      rightChildren={cancelButton}
       data-testid="pending-report-row"
     />
   );
 }
 
-function requestorOf(report: UsageReportMetadata, systemLabel: string): string {
+function requestorOf(
+  report: Pick<UsageReportMetadata, "requestor">,
+  systemLabel: string
+): string {
   return report.requestor ?? systemLabel;
 }
 
