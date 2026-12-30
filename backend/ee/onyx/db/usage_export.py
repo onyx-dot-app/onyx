@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import IO, Optional
 
 from fastapi_users_db_sqlalchemy import UUID_ID
-from sqlalchemy import cast
+from sqlalchemy import cast, select
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Session
 
@@ -160,6 +160,7 @@ def get_all_usage_reports(db_session: Session) -> list[UsageReportMetadata]:
     return [
         UsageReportMetadata(
             report_name=r.report_name,
+            display_name=r.display_name,
             requestor=(
                 user_emails.get(r.requestor_user_id) if r.requestor_user_id else None
             ),
@@ -214,6 +215,52 @@ def write_usage_report(
     db_session.add(new_report)
     db_session.commit()
     return new_report
+
+
+def _get_usage_report(db_session: Session, report_name: str) -> UsageReport:
+    report = (
+        db_session.query(UsageReport)
+        .filter(UsageReport.report_name == report_name)
+        .first()
+    )
+    if report is None:
+        raise OnyxError(
+            OnyxErrorCode.NOT_FOUND, f"Usage report {report_name} not found"
+        )
+    return report
+
+
+def usage_report_download_name(db_session: Session, report_name: str) -> str:
+    """The file name of a downloaded report: the name that an admin gave it,
+    as a ZIP, or else the name of the stored file."""
+    display_name = db_session.scalar(
+        select(UsageReport.display_name).where(UsageReport.report_name == report_name)
+    )
+    if not display_name:
+        return report_name
+    if display_name.lower().endswith(".zip"):
+        return display_name
+    return f"{display_name}.zip"
+
+
+def rename_usage_report(
+    db_session: Session, report_name: str, display_name: str | None
+) -> None:
+    _get_usage_report(db_session, report_name).display_name = display_name
+    db_session.commit()
+
+
+def delete_usage_report(db_session: Session, report_name: str) -> None:
+    """Deletes the report row and its ZIP in one transaction, so a failed
+    file delete keeps the row and the admin can try again. The row points at
+    the file record, so it goes first."""
+    db_session.delete(_get_usage_report(db_session, report_name))
+    db_session.flush()
+    get_default_file_store().delete_file(
+        report_name, error_on_missing=False, db_session=db_session
+    )
+    # The file store commits only when it finds the file record.
+    db_session.commit()
 
 
 def register_usage_report_job(db_session: Session, report_id: uuid.UUID) -> None:

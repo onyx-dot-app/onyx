@@ -33,6 +33,8 @@ export default function UsagePage() {
   // The URL holds the tab, so a link to this page and Back or Forward change it.
   const tab = parseUsageTab(searchParams.get("tab"));
   const tabsId = useId();
+  // The Reports tab shows its own jobs. On the other tabs, the tab's spinner
+  // says that a report builds.
 
   // A shallow replace keeps the tab across a reload without a router navigation, which would refetch the page's data.
   function selectTab(value: string) {

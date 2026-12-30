@@ -405,6 +405,7 @@ def create_new_usage_report(
 
     return UsageReportMetadata(
         report_name=new_report.report_name,
+        display_name=new_report.display_name,
         requestor=requestor_email,
         time_created=new_report.time_created,
         period_from=new_report.period_from,
