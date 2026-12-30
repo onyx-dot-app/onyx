@@ -39,7 +39,7 @@ export default function UsageStats({
             // Zero lets a long value or detail line be cut.
             minWidth={0}
           >
-            <Text as="p" font="secondary-body" color="text-03">
+            <Text as="p" font="secondary-action" color="text-03">
               {stat.label}
             </Text>
             <Section alignItems="stretch" gap={0} height="fit">
