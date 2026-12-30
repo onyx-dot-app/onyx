@@ -6858,13 +6858,36 @@
         "title": "Utilisation système"
       },
       "summary": {
+        "busiestDay": {
+          "label": "Jour le plus actif"
+        },
+        "cacheReads": {
+          "detail": "Tokens lus depuis le cache",
+          "label": "Lectures du cache"
+        },
+        "cacheWrites": {
+          "detail": "Tokens écrits dans le cache",
+          "label": "Écritures du cache"
+        },
+        "noSpend": {
+          "detail": "Aucune dépense enregistrée"
+        },
         "spend": {
+          "detail": "Activité LLM en arrière-plan",
           "label": "Dépenses système"
         },
         "tokens": {
+          "detail": "Entrée (lectures du cache incluses) et sortie",
           "label": "Total des jetons"
         },
+        "topCategory": {
+          "label": "Catégorie principale"
+        },
+        "topModel": {
+          "label": "Modèle principal"
+        },
         "unattributed": {
+          "detail": "Utilisation sans fonctionnalité enregistrée",
           "label": "Dépenses non attribuées"
         }
       },

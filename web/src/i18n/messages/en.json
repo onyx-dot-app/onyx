@@ -6858,13 +6858,36 @@
         "title": "System Usage"
       },
       "summary": {
+        "busiestDay": {
+          "label": "Busiest Day"
+        },
+        "cacheReads": {
+          "detail": "Tokens read from the cache",
+          "label": "Cache Reads"
+        },
+        "cacheWrites": {
+          "detail": "Tokens written to the cache",
+          "label": "Cache Writes"
+        },
+        "noSpend": {
+          "detail": "No spend recorded"
+        },
         "spend": {
+          "detail": "Background LLM activity",
           "label": "System Spend"
         },
         "tokens": {
+          "detail": "Input (including cache reads) and output",
           "label": "Total Tokens"
         },
+        "topCategory": {
+          "label": "Top Category"
+        },
+        "topModel": {
+          "label": "Top Model"
+        },
         "unattributed": {
+          "detail": "Usage with no feature recorded",
           "label": "Unattributed Spend"
         }
       },

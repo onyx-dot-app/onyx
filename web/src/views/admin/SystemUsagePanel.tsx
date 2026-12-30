@@ -14,8 +14,12 @@ import {
 import { SvgCpu } from "@opal/icons";
 import { Content, Section } from "@opal/layouts";
 import { PageLoader } from "@opal/loaders";
+import { formatCalendarDay } from "@/lib/dateUtils";
 import { useSystemUsage } from "@/lib/usage/hooks";
-import type { SystemUsageCategory } from "@/lib/usage/systemUsage";
+import type {
+  SystemUsageCategory,
+  SystemUsageRecord,
+} from "@/lib/usage/systemUsage";
 import { formatCost, formatTokens } from "@/lib/utils";
 import { LoadFailed } from "@/lib/common/components";
 import UsageStats from "@/sections/usage/UsageStats";
@@ -91,6 +95,28 @@ function filterCategory(
     ...totals,
     total_tokens: totals.input_tokens + totals.output_tokens,
   };
+}
+
+interface TopSpend {
+  key: string;
+  costCents: number;
+}
+
+/** The key with the highest spend, or null when nothing was spent. */
+function topSpend(
+  records: SystemUsageRecord[],
+  keyOf: (record: SystemUsageRecord) => string
+): TopSpend | null {
+  const spend = new Map<string, number>();
+  for (const record of records) {
+    const key = keyOf(record);
+    spend.set(key, (spend.get(key) ?? 0) + record.cost_cents);
+  }
+  let top: TopSpend | null = null;
+  for (const [key, costCents] of spend) {
+    if (costCents > (top?.costCents ?? 0)) top = { key, costCents };
+  }
+  return top;
 }
 
 function buildColumns(t: SystemUsageTranslate): TableColumn<SystemUsageRow>[] {
@@ -203,6 +229,34 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
       }),
     [usage, model, provider]
   );
+  const shownRecords = useMemo(
+    () =>
+      records.filter(
+        (record) =>
+          (model === ALL_FILTER || record.model === model) &&
+          (provider === ALL_FILTER || record.provider === provider)
+      ),
+    [records, model, provider]
+  );
+  const topModel = topSpend(shownRecords, (record) => record.model);
+  const busiestDay = topSpend(shownRecords, (record) => record.day);
+  // A category is not always one flow, so its spend comes from the rows.
+  const topCategory = rows.reduce<TopSpend | null>(
+    (top, row) =>
+      row.cost_cents > (top?.costCents ?? 0)
+        ? { key: row.category, costCents: row.cost_cents }
+        : top,
+    null
+  );
+  const cacheReadTokens = rows.reduce(
+    (sum, row) => sum + row.cache_read_tokens,
+    0
+  );
+  const cacheWriteTokens = rows.reduce(
+    (sum, row) => sum + row.cache_creation_tokens,
+    0
+  );
+  const noSpend = t("summary.noSpend.detail");
   const totalCostCents = rows.reduce((sum, row) => sum + row.cost_cents, 0);
   const totalTokens = rows.reduce((sum, row) => sum + row.total_tokens, 0);
   const unattributedCostCents =
@@ -239,14 +293,50 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
             {
               label: t("summary.spend.label"),
               value: formatCost(totalCostCents, locale),
+              detail: t("summary.spend.detail"),
             },
             {
               label: t("summary.tokens.label"),
               value: formatTokens(totalTokens, locale),
+              detail: t("summary.tokens.detail"),
+            },
+            {
+              label: t("summary.cacheReads.label"),
+              value: formatTokens(cacheReadTokens, locale),
+              detail: t("summary.cacheReads.detail"),
+            },
+            {
+              label: t("summary.cacheWrites.label"),
+              value: formatTokens(cacheWriteTokens, locale),
+              detail: t("summary.cacheWrites.detail"),
             },
             {
               label: t("summary.unattributed.label"),
               value: formatCost(unattributedCostCents, locale),
+              detail: t("summary.unattributed.detail"),
+            },
+            {
+              label: t("summary.topCategory.label"),
+              value: topCategory ? categoryLabel(topCategory.key, t) : "—",
+              detail: topCategory
+                ? formatCost(topCategory.costCents, locale)
+                : noSpend,
+            },
+            {
+              label: t("summary.topModel.label"),
+              value: topModel?.key ?? "—",
+              detail: topModel
+                ? formatCost(topModel.costCents, locale)
+                : noSpend,
+            },
+            {
+              label: t("summary.busiestDay.label"),
+              value: busiestDay
+                ? formatCalendarDay(busiestDay.key, locale, { withYear: true })
+                : "—",
+              detail: busiestDay
+                ? formatCost(busiestDay.costCents, locale)
+                : noSpend,
             },
           ]}
         />

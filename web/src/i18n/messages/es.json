@@ -6858,13 +6858,36 @@
         "title": "Uso del sistema"
       },
       "summary": {
+        "busiestDay": {
+          "label": "Día de mayor uso"
+        },
+        "cacheReads": {
+          "detail": "Tokens leídos de la caché",
+          "label": "Lecturas de caché"
+        },
+        "cacheWrites": {
+          "detail": "Tokens escritos en la caché",
+          "label": "Escrituras de caché"
+        },
+        "noSpend": {
+          "detail": "No se registró gasto"
+        },
         "spend": {
+          "detail": "Actividad de LLM en segundo plano",
           "label": "Gasto del sistema"
         },
         "tokens": {
+          "detail": "Entrada (incluidas las lecturas de caché) y salida",
           "label": "Tokens totales"
         },
+        "topCategory": {
+          "label": "Categoría principal"
+        },
+        "topModel": {
+          "label": "Modelo principal"
+        },
         "unattributed": {
+          "detail": "Uso sin función registrada",
           "label": "Gasto sin atribuir"
         }
       },

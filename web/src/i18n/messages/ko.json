@@ -6858,13 +6858,36 @@
         "title": "시스템 사용량"
       },
       "summary": {
+        "busiestDay": {
+          "label": "가장 사용량이 많은 날"
+        },
+        "cacheReads": {
+          "detail": "캐시에서 읽은 토큰",
+          "label": "캐시 읽기"
+        },
+        "cacheWrites": {
+          "detail": "캐시에 기록한 토큰",
+          "label": "캐시 쓰기"
+        },
+        "noSpend": {
+          "detail": "기록된 지출 없음"
+        },
         "spend": {
+          "detail": "백그라운드 LLM 활동",
           "label": "시스템 비용"
         },
         "tokens": {
+          "detail": "입력(캐시 읽기 포함) 및 출력",
           "label": "총 토큰"
         },
+        "topCategory": {
+          "label": "최다 카테고리"
+        },
+        "topModel": {
+          "label": "최다 모델"
+        },
         "unattributed": {
+          "detail": "기능이 기록되지 않은 사용량",
           "label": "미귀속 비용"
         }
       },

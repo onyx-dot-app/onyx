@@ -1,10 +1,11 @@
 import { Card, Text } from "@opal/components";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
-import { Section } from "@opal/layouts";
+import { CardGrid, Section } from "@opal/layouts";
 import type { RichStr } from "@opal/types";
 
 export interface UsageStat {
   label: string | RichStr;
+  /** A cut value shows in full in a tooltip. */
   value: string;
   /** One line under the value. A cut line shows in full in a tooltip. */
   detail?: string | RichStr;
@@ -14,31 +15,33 @@ interface UsageStatsProps {
   stats: UsageStat[];
 }
 
-/** The totals of a usage panel, as one card of labelled numbers. */
+/** The totals of a usage panel, as one card of labelled figures, four across. */
 export default function UsageStats({ stats }: UsageStatsProps) {
   return (
     <Card border="solid" rounding={4} padding={3}>
-      <Section flexDirection="row" alignItems="start" wrap gap={8} height="fit">
+      <CardGrid columns="two-to-four" gap={4} columnGap={6}>
         {stats.map((stat) => (
           <Section
             key={toPlainString(stat.label)}
-            alignItems="start"
+            alignItems="stretch"
             gap={1}
-            // Columns of one width that can get narrow, so a long detail line
-            // is cut and shows in full in its tooltip.
-            width="auto"
-            grow={1}
-            basis={10}
-            shrink
             height="fit"
+            // A grid cell is as wide as its text unless its minimum is zero.
+            // Zero lets a long value or detail line be cut.
+            minWidth={0}
           >
             <Text as="p" font="secondary-body" color="text-03">
               {stat.label}
             </Text>
-            <Section alignItems="start" gap={0.5} height="fit">
+            <Section alignItems="stretch" gap={0} height="fit">
               {/* Text has no setting for digits of one width. */}
               <div className="tabular-nums">
-                <Text as="p" font="heading-section">
+                <Text
+                  as="p"
+                  font="heading-section"
+                  maxLines={1}
+                  overflowTooltip
+                >
                   {stat.value}
                 </Text>
               </div>
@@ -56,7 +59,7 @@ export default function UsageStats({ stats }: UsageStatsProps) {
             </Section>
           </Section>
         ))}
-      </Section>
+      </CardGrid>
     </Card>
   );
 }

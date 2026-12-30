@@ -6858,13 +6858,36 @@
         "title": "Systemnutzung"
       },
       "summary": {
+        "busiestDay": {
+          "label": "Aktivster Tag"
+        },
+        "cacheReads": {
+          "detail": "Aus dem Cache gelesene Tokens",
+          "label": "Cache-Lesezugriffe"
+        },
+        "cacheWrites": {
+          "detail": "In den Cache geschriebene Tokens",
+          "label": "Cache-Schreibzugriffe"
+        },
+        "noSpend": {
+          "detail": "Keine Ausgaben erfasst"
+        },
         "spend": {
+          "detail": "LLM-Aktivität im Hintergrund",
           "label": "Systemausgaben"
         },
         "tokens": {
+          "detail": "Eingabe (einschließlich Cache-Lesezugriffe) und Ausgabe",
           "label": "Token insgesamt"
         },
+        "topCategory": {
+          "label": "Top-Kategorie"
+        },
+        "topModel": {
+          "label": "Top-Modell"
+        },
         "unattributed": {
+          "detail": "Nutzung ohne erfasste Funktion",
           "label": "Nicht zugeordnete Ausgaben"
         }
       },

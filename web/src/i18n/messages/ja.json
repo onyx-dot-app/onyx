@@ -6858,13 +6858,36 @@
         "title": "システム使用状況"
       },
       "summary": {
+        "busiestDay": {
+          "label": "最も利用の多い日"
+        },
+        "cacheReads": {
+          "detail": "キャッシュから読み取ったトークン",
+          "label": "キャッシュ読み取り"
+        },
+        "cacheWrites": {
+          "detail": "キャッシュに書き込んだトークン",
+          "label": "キャッシュ書き込み"
+        },
+        "noSpend": {
+          "detail": "支出の記録はありません"
+        },
         "spend": {
+          "detail": "バックグラウンドのLLMアクティビティ",
           "label": "システム費用"
         },
         "tokens": {
+          "detail": "入力(キャッシュ読み取りを含む)と出力",
           "label": "合計トークン"
         },
+        "topCategory": {
+          "label": "最多カテゴリ"
+        },
+        "topModel": {
+          "label": "最多モデル"
+        },
         "unattributed": {
+          "detail": "機能が記録されていない利用",
           "label": "未帰属の費用"
         }
       },

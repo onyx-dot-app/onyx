@@ -6858,13 +6858,36 @@
         "title": "系统用量"
       },
       "summary": {
+        "busiestDay": {
+          "label": "用量最高的一天"
+        },
+        "cacheReads": {
+          "detail": "从缓存读取的令牌",
+          "label": "缓存读取"
+        },
+        "cacheWrites": {
+          "detail": "写入缓存的令牌",
+          "label": "缓存写入"
+        },
+        "noSpend": {
+          "detail": "没有支出记录"
+        },
         "spend": {
+          "detail": "后台 LLM 活动",
           "label": "系统支出"
         },
         "tokens": {
+          "detail": "输入(包括缓存读取)和输出",
           "label": "总 Token 数"
         },
+        "topCategory": {
+          "label": "最高类别"
+        },
+        "topModel": {
+          "label": "最高模型"
+        },
         "unattributed": {
+          "detail": "未记录功能的用量",
           "label": "未归属支出"
         }
       },
