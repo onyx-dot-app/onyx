@@ -31,7 +31,13 @@ module.exports = {
   coverageReporters: ["text-summary", "text"],
   coverageThreshold: {
     global: { statements: 95, branches: 90, functions: 95, lines: 95 },
-    "./src/**/*.ts": { statements: 90, branches: 80, functions: 90, lines: 90 },
+    // Jest resolves threshold globs from the working directory, not rootDir.
+    [`${__dirname}/src/**/*.ts`]: {
+      statements: 90,
+      branches: 80,
+      functions: 90,
+      lines: 90,
+    },
   },
   clearMocks: true,
 };

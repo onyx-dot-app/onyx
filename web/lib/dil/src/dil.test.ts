@@ -158,6 +158,9 @@ it("binds playback and emits atomic click and hover updates", () => {
 it.each([
   "<button onClick={()=>{setX(5);alert(1)}}/>",
   "<button onClick={()=>{x=3}}/>",
+  "<button onClick={()=>setX(...[5])}/>",
+  "<button onClick={()=>setX(n=>{return n+1})}/>",
+  "<button onClick={()=>setX((a,b)=>a)}/>",
   '<svg viewBox="0 0 20 20"><g onHover={foo}/></svg>',
   '<timeline id="t" min={0} max={5} duration={0}/>',
   '<svg viewBox="0 0 20 20"><circle dragX={setX} minX={20} maxX={0}/></svg>',
