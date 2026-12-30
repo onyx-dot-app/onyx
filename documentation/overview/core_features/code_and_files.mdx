@@ -1,0 +1,85 @@
+---
+title: "Artifacts"
+description: "Ask Onyx for spreadsheets, documents, slides, charts, and web pages, and preview each file in the chat"
+icon: "file-lines"
+---
+
+An artifact is a file that Onyx creates for you in a chat, such as an Excel workbook, a Word document, a PowerPoint deck, a PDF report, a chart, or an HTML page. Ask for the file in plain language, for example "Make a slide deck from this quarterly report" or "Clean up this CSV and give me an XLSX". Onyx writes and runs code in a private sandbox to make the file. Then Onyx shows a file card under the answer.
+
+Open the file card to preview the artifact in the Output Panel. Download it, or ask Onyx for changes. Onyx can save the changes as a new version of the same file.
+
+<Note>
+  Artifacts need chat sandboxes. If your deployment does not run a sandbox backend, Onyx cannot run code or create files in chat. Ask your admin.
+</Note>
+
+## Preview artifacts in the Output Panel
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/artifacts_output_panel.webp"
+  alt="A chat with an XLSX file that Onyx created, open in the Output Panel"
+/>
+
+Select a file card under an answer, pick a file from **Files** in the [Activity menu](/overview/core_features/chat#activity), or press **Cmd/Ctrl+Shift+E** to open the persistent Output Panel on the right side of the chat.
+
+Select the **Files** tab to browse all files from the chat. The Output Panel renders each file type natively:
+
+| File type | How it renders in the Output Panel |
+| --- | --- |
+| **Word, PowerPoint, PDF** | Page-by-page preview. Shows a download button if a preview cannot be generated. |
+| **Spreadsheets (CSV, XLSX)** | Interactive table view. |
+| **Images and SVG** | Rendered picture preview. |
+| **HTML** | Static isolated preview with no scripts, external network requests, or Onyx session access. Download the file to run scripts in your browser. |
+| **Code and Markdown** | Formatted text with line numbers. |
+
+Use the panel toolbar to work with files:
+
+- **Search files** and **Refresh files** to locate or reload generated files.
+- **Show source** / **Show preview** to toggle raw text on Markdown, CSV, HTML, and SVG files.
+- **Copy** and **Download** to export file content.
+- **View all files** to list every file in the chat.
+- **Expand panel** / **Restore panel** or drag the left border to resize the panel.
+
+## Your File Library
+
+When Onyx creates a deliverable in the sandbox and publishes it, the file appears as a download card under the answer and is saved in your personal **File Library**.
+
+Each published file keeps its earlier versions, and each version opens in the Output Panel. Across your chats, Onyx can:
+
+- **Publish and update versions**: publish a new file or add a new version to an existing file in your library.
+- **Search and read**: find your published files by name, title, or content, and read them.
+- **Reuse across chats**: copy any version of a published file into a new chat's sandbox working directory.
+- **Rename, restore, or delete**: rename files, restore an older version, or delete a file (deleting always requires your approval).
+
+Your published files also appear in your unscoped [Internal Search](/overview/core_features/internal_search) results. Other users, knowledge-scoped custom Agents, and Project chats never see your published files.
+
+Owners and viewers of a shared chat can download files published in that chat. Hard-deleting a chat deletes its published files.
+
+## How Onyx runs code
+
+Onyx creates artifacts and analyzes data in a chat sandbox. Each user receives an isolated, private sandbox (a Firecracker microVM on KVM-enabled Kubernetes clusters, or a container sandbox on Kubernetes or Docker). You never start or manage the sandbox yourself.
+
+- **Pre-installed Python libraries**: `pandas`, `NumPy`, `Matplotlib`, `openpyxl`, `python-docx`, `python-pptx`, `pdfplumber`, and `Pillow` are ready for calculations, spreadsheets, documents, presentations, PDF parsing, and image work.
+- **Automatic file access**: files attached to your chat or [Project](/overview/core_features/projects) are copied into the sandbox automatically so scripts can read them.
+- **Persistent session workspace**: files created in a chat stay in that chat's working directory across turns and save to object storage between sessions.
+- **Live streaming output**: watch shell commands, terminal output, and per-file diffs (with `+N -M` line counts) stream in the chat timeline as Onyx works.
+- **Network isolation**: outbound requests from the sandbox go through an Onyx proxy. The proxy applies your integration action policies and blocks access to internal services of the deployment.
+
+<Tip>
+  Onyx enables **Code Mode** by default. Even when a task does not need a sandbox file, the model can run short internal Python programs to call multiple search and integration actions in parallel. You see each individual action step in the timeline rather than the orchestration script.
+</Tip>
+
+<Note>
+  Chat sandboxes replace the legacy standalone Code Interpreter service. Python now runs directly through the sandbox shell tool, so no separate Code Interpreter configuration is required.
+</Note>
+
+## Availability and limits
+
+Sandbox tools are not shown in the chat actions menu and cannot be forced or toggled per message. They are unavailable in:
+
+- **Incognito Chats**
+- **Anonymous sessions**
+- **Multi-model turns**
+- **Slack and Discord bot conversations**
+
+If your deployment does not run a sandbox backend, Onyx cannot execute Python or shell commands in chat. Self-hosted admins can check sandbox runtime status and nodes at **Admin Panel → Sandbox Status** (hidden on Onyx Cloud).
