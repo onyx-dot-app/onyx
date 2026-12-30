@@ -4,54 +4,57 @@ Written 2026-12-30 (UTC). No PR was opened, merged, approved or enqueued.
 
 ## Short status
 
-- **Round 8 is on the open PRs** (stack 1 and stack 2, branches 02 to 18). All 13 round-7 bot
-  threads have a reply and are resolved.
-- **Round 9 (the last allowed round) is NOT on the PR branches.** The session's permission
-  system refused the force-with-lease push of the 17 PR branches. The round-9 commits are on
-  `wip/pi-r9/feat/personal-index-stack/02..18`. See "To finish round 9".
+- **Task 1 is done to the limit of the handoff.** Round 7, round 8 and round 9 are on the open
+  PRs (branches 02 to 18). Round 9 was the second and last extra review round. All bot threads
+  of rounds 7 and 8 have a reply and are resolved.
+- **Greptile after round 9:** 5/5 on 13 PRs. 9 new bot threads are open on 6 PRs (list below).
+  They have no reply: a fix for them is a round 10, which the handoff does not allow.
+- **CI is green on all 18 PRs**, with one stale entry on #20192 (see the table).
 - **Task 2 is pushed.** The Notion, ServiceNow, Drive content and e2e stacks are rebased on the
-  round-9 tip (`wip/pi-r9/feat/personal-index-stack/18-sync-check-config`, `d84bfe5407`), not on
-  the round-8 tip that the PR branch has now.
-- `wip/pi-r7/*` branches are still on the remote. The session could not delete a branch (the
-  proxy refuses a git delete, and the permission system refused the REST delete).
+  final tip of branch 18 (`e2bae023f2`). No PR was opened for them.
+- **Not done:** the `wip/pi-r7/*` and `wip/pi-r9/*` branches are still on the remote. The
+  session could not delete a branch (the proxy refuses a git delete, and the permission system
+  refused the REST delete).
 
 ## Task 1: the open PRs
 
-State after round 8, polled after all CI runs ended. "Round 9 local" is the commit that waits
-on `wip/pi-r9/...`.
-
-| PR | Branch | Pushed SHA (round 8) | Greptile | CI | Open bot threads | Round 9 local |
-| --- | --- | --- | --- | --- | --- | --- |
-| 20183 | 01-data-model | `9405116754` (no change) | 5/5 | pass | 0 | no change |
-| 20184 | 02-recheck-interface | `2f3ccf49e4` | 4/5 | pass | 1 | `4a7dd7eba6` |
-| 20185 | 03-templates | `bfd0e77513` | 4/5 | pass | 1 (declined) | `6be366b746` |
-| 20186 | 04-connect | `efba4f875c` | 4/5 | pass | 2 | `17b0f2d06c` |
-| 20187 | 05-predownload-gate | `152c3ab0fb` | 5/5 | pass | 0 | `16359b4b6d` |
-| 20188 | 06-revocation | `6682b96207` | 4/5 | `playwright-required` failed | 1 | `0d08084cd9` |
-| 20189 | 07-retrieval-check | `851dbca276` | 4/5 | pass | 2 | `c70c7b4d9f` |
-| 20190 | 08-hierarchy | `e2c0554823` | 5/5 | pass | 0 | `6cd7b18702` |
-| 20191 | 09-safety-net | `f1cf97d4a1` | 5/5 | pass | 0 | `9cd6877a1b` |
-| 20192 | 10-drive | `df651a57c5` | 4/5 | pass | 1 | `9ddcd813f7` |
-| 20193 | 11-drive-e2e | `dc5efad270` | 4/5 | `integration-tests (tests-pool-19)` failed | 1 | `a6c05cf3ca` |
-| 20195 | 12-content-role | `8ef6857b09` | 5/5 | pass | 0 | `1b10e8f329` |
-| 20196 | 13-content-credential | `24d8a85e76` | 4/5 | pass | 1 | `240e83214a` |
-| 20197 | 14-listing-only | `ad7b48c512` | 5/5 | pass | 0 | `5ce332c13b` |
-| 20198 | 15-first-listing-window | `20c90efb64` | 5/5 | pass | 0 | `6fa2bdbc68` |
-| 20199 | 16-sync-revoke | `67a1adf82d` | 5/5 | pass | 0 | `1f39358b5d` |
-| 20200 | 17-sync-conditional-grants | `601f944dd9` | 4/5 | `golang (./terraform-provider-onyx)` failed | 1 | `513fe74dd9` |
-| 20201 | 18-sync-check-config | `0344b61eec` | 5/5 | `integration-tests (tests-pool-19)` failed | 0 | `d84bfe5407` |
+| PR | Branch | Pushed SHA | Greptile | CI | Open bot threads |
+| --- | --- | --- | --- | --- | --- |
+| 20183 | 01-data-model | `9405116754` (no change) | 5/5 | pass | 0 |
+| 20184 | 02-recheck-interface | `4a7dd7eba6` | 5/5 | pass | 1 |
+| 20185 | 03-templates | `ab198ee5ff` | 5/5 | pass | 0 |
+| 20186 | 04-connect | `50ce87bad5` | 5/5 | pass | 0 |
+| 20187 | 05-predownload-gate | `2d5151cdcd` | 5/5 | pass | 0 |
+| 20188 | 06-revocation | `3c448a5ab4` | 5/5 | pass | 0 |
+| 20189 | 07-retrieval-check | `e74a355b07` | 4/5 | pass | 2 |
+| 20190 | 08-hierarchy | `00eabf3e31` | 3/5 | pass | 3 |
+| 20191 | 09-safety-net | `d3f97f9b5c` | 5/5 | pass | 0 |
+| 20192 | 10-drive | `28bf6a65bb` | 4/5 | pass, with one stale `backend-check` failure | 1 |
+| 20193 | 11-drive-e2e | `8ff2d2fd5c` | 4/5 | pass (full integration matrix) | 1 |
+| 20195 | 12-content-role | `43e77017db` | 5/5 | pass | 0 |
+| 20196 | 13-content-credential | `dce5b92460` | 5/5 | pass | 0 |
+| 20197 | 14-listing-only | `26a6d6c5e3` | 5/5 | pass | 0 |
+| 20198 | 15-first-listing-window | `0f541cc5b2` | 5/5 | pass | 0 |
+| 20199 | 16-sync-revoke | `ae86473828` | 5/5 | pass | 0 |
+| 20200 | 17-sync-conditional-grants | `0ab8ea5f59` | 4/5 | pass | 1 |
+| 20201 | 18-sync-check-config | `e2bae023f2` | 5/5 | pass (full integration matrix) | 0 |
 
 20203 was left alone.
 
-The CI failures were not examined. `tests-pool-19` fails on 20193 and 20201 (the two stack
-tips that run the full pool), so a test of the stack can be the cause. The Playwright and
-Terraform provider jobs do not look related to these diffs, but that is a guess.
+Notes on the table:
+
+- The Greptile scores are for the round-9 commits. After that review, one more push changed
+  one line of one test in branch 03 (the CI fix below). No new review was requested for it.
+- The pushes started many duplicate workflow runs, and GitHub cancelled some or did not start
+  them. The session ran those again. On #20192 the real Python Checks run passed, but a
+  `backend-check` entry from a cancelled duplicate run still shows as failed. A re-run from the
+  PR page, or the next push, clears it.
 
 ### WIP decision that the handoff named: option (a)
 
 Built as option (a). CONTENT pairs also gate.
 
-### Round 8 (pushed)
+### Round 8
 
 - Fixed 11 of the 13 round-7 findings. Defect classes: feature map rows that named wrong or
   missing paths; EE tests with no `RUN_EE_TESTS` gate; a user pair's credential error that
@@ -61,55 +64,68 @@ Built as option (a). CONTENT pairs also gate.
 - The three findings that were declined before stay declined: #20188 cleanup race, #20192 Drive
   download restriction, #20189 second pooled connection.
 
-### Round 9 (on `wip/pi-r9/*`, not on the PRs)
+### Round 9
 
-| PR | Thread | Defect class | Fix |
+All 11 threads have a reply and are resolved.
+
+| PR | Defect class | Fix |
+| --- | --- | --- |
+| 20184 | Logic written two times | `_refresh_with_lock` serves both refresh paths |
+| 20185 | Missing off-switch | **Declined**: product decision, see Decisions |
+| 20186 | EE test with no gate | `RUN_EE_TESTS` skip on two indexing tests |
+| 20186 | Fields that nothing reads | Removed three `MemberPairRow` fields |
+| 20188 | Type that is too wide | Type parameter on the two claim helpers |
+| 20189 | Request waits on a slow source call | The rejected-token report runs in a thread and joins only until the deadline. New test, which fails without the fix |
+| 20189 | Feature map row with missing paths | `PATHS.md` row lists the personal index database modules |
+| 20192 | Test in a commit before its dependency | `test_ha_user_pair_tree.py` moved to branch 11 |
+| 20193 | Loose test types | Typed the two Drive test helpers |
+| 20196 | Missing authorization check | The content credential now passes the credential use rule. New test. Description updated |
+| 20200 | Helper written two times | `target_token_source` has one definition |
+
+### CI fix after round 9
+
+`integration-tests (tests-pool-19)` failed on the two PRs that run the full matrix. Cause:
+four tests in `test_tc_templates_api.py` sent `input_type: "load_state"`, which the mock
+connector does not accept, so the create route answered 400, as it must. The tests now send
+`"poll"`. The full matrix passes on #20193 and #20201. The other round-8 failures were
+infrastructure: a cancelled job and a failed Go module download.
+
+### Open bot threads after round 9 (no reply, not fixed)
+
+| PR | Thread | Finding | First opinion |
 | --- | --- | --- | --- |
-| 20184 | 5093637000 | Logic written two times | `_refresh_with_lock` serves both refresh paths |
-| 20185 | 5093630090 | Missing off-switch | **Declined**: product decision, see Decisions |
-| 20186 | 5093632653 | Fields that nothing reads | Removed three `MemberPairRow` fields |
-| 20186 | 5093632659 | EE test with no gate | `RUN_EE_TESTS` skip on two tests |
-| 20188 | 5093622143 | Type that is too wide | Type parameter on the two claim helpers |
-| 20189 | 5093624654, 5093624660 | Request waits on a slow source call | The rejected-token report runs in a thread and joins only until the deadline. New test, which fails without the fix |
-| 20192 | 5093622059 | Test in the wrong commit | `test_ha_user_pair_tree.py` moved to 11 |
-| 20193 | 5093621607 | Loose test types | Typed the two Drive test helpers |
-| 20196 | 5093627129 | Missing authorization check | The content credential now passes the credential use rule. New test |
-| 20200 | 5093623393 | Helper written two times | `target_token_source` has one definition |
+| 20184 | 5094028301 | P2. Token-rejection helpers land before their first reader (#20186, #20189) | Valid by the stack rule. Costly to move; ask for an exception or move them |
+| 20189 | 5094029169 | P2. Two feature map pages do not list the document exclusion filter | Valid, small |
+| 20189 | 5094029176 | P2. A nonnumeric `PERSONAL_INDEX_RECHECK_BUDGET_S` breaks the import | Valid, small. The loader must log and return a default |
+| 20190 | 5094023710 | P1. The folder picker stops after one visible file when the first page has no child folder | Looks valid. Needs a test before a fix |
+| 20190 | 5094023713 | P1. The Postgres tool's `count=true` leaves out folders that need a re-check, but the listing shows them | Looks valid. Decide: count them, or change the text that says the count is exact |
+| 20190 | 5094023720 | P2. `access-control.md` leaves out the Postgres tool re-check and one exclusion | Valid, small |
+| 20192 | 5094018021 | P2. A test adds a second `_slim_ids` helper | Valid, small |
+| 20193 | 5094021632 | P2. Notice checks use string literals, not `RecheckNoticeReason` | Valid, small |
+| 20200 | 5094022566 | P2. `_sync_target` repeats `_content_target` | Valid, small |
 
-Checks at the round-9 tip: `ty` clean, `prek` clean, external dependency tests for the personal
-index, Drive and hierarchy 396 passed. `ty` was run at commits 02, 04, 06, 07, 08, 16, 17, 18.
-It was not run again at 10, 11 and 13 after the last amend.
-
-### To finish round 9
-
-1. Fetch. Check that each PR branch is at its "Pushed SHA (round 8)" in the table.
-2. For each branch 02 to 18, push `wip/pi-r9/feat/personal-index-stack/NN-...` to
-   `feat/personal-index-stack/NN-...` in one `git push --atomic` with one
-   `--force-with-lease=<branch>:<round 8 SHA>` for each branch.
-3. Reply to and resolve the 11 open threads (the table gives the content), then comment
-   `@greptile review` on each PR.
-4. The #20189 description has its round-9 line. The #20196 description does not: add one line
-   that the content credential must pass the credential use rule.
-5. Delete `wip/pi-r7/*` and `wip/pi-r9/*`.
+Checks at the final tip: `ty` clean at commits 02, 04, 06, 07, 08, 10, 11, 13, 14, 16, 17 and
+18; `prek` clean; external dependency tests for the personal index, Drive and hierarchy 396
+passed (run before the one-line CI fix).
 
 ## Task 2: new stacks (plain branches, no PRs)
 
-All are rebased on `d84bfe5407`. When round 9 lands on the PR branches with the same commits,
-no more rebase is necessary.
+All are rebased on `e2bae023f2`, the tip of `feat/personal-index-stack/18-sync-check-config`
+on the remote.
 
 ### Notion: `feat/personal-index-notion/01..09`
 
 | Branch | SHA |
 | --- | --- |
-| 01-mock-notion-server | `bcc304e771` |
-| 02-notion-user-token | `faf5ace4fc` |
-| 03-notion-listing | `8032bd7626` |
-| 04-notion-source-budget | `3275b983b6` |
-| 05-notion-recheck | `f7c5d2e74a` |
-| 06-index-only-integration | `4e078163b2` |
-| 07-notion-integration | `f8c49720ff` |
-| 08-notion-e2e | `c8f8ba2770` |
-| 09-notion-docs | `645ea541b3` |
+| 01-mock-notion-server | `dad05b2bc3` |
+| 02-notion-user-token | `5326beef26` |
+| 03-notion-listing | `d9c734d231` |
+| 04-notion-source-budget | `8c293c9370` |
+| 05-notion-recheck | `a8c712d1d0` |
+| 06-index-only-integration | `9846251ea0` |
+| 07-notion-integration | `4f39317c48` |
+| 08-notion-e2e | `bf93219c0a` |
+| 09-notion-docs | `3c83926cef` |
 
 Built:
 
@@ -133,8 +149,8 @@ tests cannot run in the session. N8 tests are written and not run.
 
 | Branch | SHA |
 | --- | --- |
-| 03-recheck (rebased) | `036bd35752` |
-| 04-template-mode (new, SN4) | `9c628acaab` |
+| 03-recheck (rebased) | `b64e6fe0e2` |
+| 04-template-mode (new, SN4) | `43f695d52d` |
 
 SN1 and SN2 have no change. SN4 is a new branch so that 03 is only a rebase.
 
@@ -142,7 +158,7 @@ Built in SN4: `requires_content_credential`, `supports_listing_only`,
 `set_personal_index_role`; a user listing with the user's token (knowledge base nodes, category
 nodes and article ids, one knowledge base for each call, no article body); a content pair check
 that refuses an instance with knowledge blocks or with an added read ACL on an article field,
-and a credential that cannot read the ACL table.
+and a credential that reads no ACL row.
 
 Tests: ServiceNow unit tests 51 passed (8 new, on the mock instance). `ty` and `prek` clean.
 Nothing ran against a real instance.
@@ -151,8 +167,8 @@ Nothing ran against a real instance.
 
 | Branch | SHA |
 | --- | --- |
-| 01-listing-only (rebased) | `501e850815` |
-| 02-content-role (new, DC2) | `8b47192485` |
+| 01-listing-only (rebased) | `be51a37e47` |
+| 02-content-role (new, DC2) | `372ff8c535` |
 
 Built in DC2: the CONTENT pair reads Docs without suggestions through
 `set_personal_index_role`; `personal_index_workspace()` returns the Workspace domain. The
@@ -167,19 +183,19 @@ credential and listing-only 125 passed.
 
 | Branch | SHA |
 | --- | --- |
-| 01-mock-drive-oauth | `9d7f5c440f` |
-| 02-mock-drive-controls | `822f80d143` |
-| 03-worker-env-hook | `f74f9b41e8` |
-| 04-e2e-harness | `a8fcd8c3ee` |
-| 05-onboarding | `be11ab72fb` |
-| 06-search | `b3fca35067` |
-| 07-lifecycle | `f08be25c44` |
-| 08-content-pair | `b6686124c9` |
-| 09-catalog-setup | `2bbec40966` |
-| 10-sync-check (WIP) | `b439d6d052` |
-| 11-safety-net (WIP) | `3481c6b1b0` |
-| 12-community-downgrade (WIP) | `48c1dfa677` |
-| 13-ci (new) | `f9f1c17f62` |
+| 01-mock-drive-oauth | `80eff10aa7` |
+| 02-mock-drive-controls | `96792674ae` |
+| 03-worker-env-hook | `ad2f234403` |
+| 04-e2e-harness | `6105d91a06` |
+| 05-onboarding | `ecff65bba1` |
+| 06-search | `030a604bb1` |
+| 07-lifecycle | `22731e80cd` |
+| 08-content-pair | `8fe7b331f5` |
+| 09-catalog-setup | `458efe7c49` |
+| 10-sync-check (WIP) | `9086421091` |
+| 11-safety-net (WIP) | `a0edfd0ae3` |
+| 12-community-downgrade (WIP) | `a2f283ac24` |
+| 13-ci (new) | `2640341c9c` |
 
 Done:
 
@@ -207,18 +223,24 @@ GitHub from the session.
 
 ## Decisions for you
 
-1. **Round-9 push.** Recommendation: push it (steps above). The commits are small and each
-   answers one bot thread.
-2. **#20185 off-switch.** Greptile asks for a way to turn the personal index off when no
+1. **The 9 open bot threads.** Recommendation: do one more round. Seven are small. The two P1
+   on #20190 (folder picker, Postgres tool count) need a test each before a fix.
+2. **Stored connector files and the re-check.** A background security review of the push
+   flagged `_user_can_access_connector_file` in `backend/onyx/access/access.py`. The stack
+   does not change it. It serves a stored file by the index ACL and does not run the personal
+   index re-check. If a personal index document has a stored file, a user who lost access at
+   the source can read that file by its id until the revoke task deletes the row.
+   Recommendation: check if a user pair document can have `Document.file_id`; if yes, run
+   `recheck_document_ids` in that function before the first release.
+3. **#20185 off-switch.** Greptile asks for a way to turn the personal index off when no
    feature flag provider is configured. Declined for now. Recommendation: add an environment
-   variable only if a self-hosted customer needs it; it is a new public setting with docs.
-3. **A user pair's credential error no longer pauses the pair** (round 8). Recommendation:
+   variable only if a self-hosted admin needs it; it is a new public setting with docs.
+4. **A user pair's credential error no longer pauses the pair** (round 8). Recommendation:
    keep. The user signs in again and the pair continues.
-4. **#20190 known limitation**: a moved file or a renamed folder keeps its first parent under
+5. **#20190 known limitation**: a moved file or a renamed folder keeps its first parent under
    `claim_only`. Recommendation: accept for the first release.
-5. **#20185 downgrade lock window and #20201 in-flight cache window**, as described on those
+6. **#20185 downgrade lock window and #20201 in-flight cache window**, as described on those
    PRs. Recommendation: accept; both are short and fail closed.
-6. **CI failures** on 20188, 20193, 20200, 20201 need a look. Start with `tests-pool-19`.
 7. **Notion N3** was built from the handoff line, with no detailed plan. "No inline database
    rows" was read as: a page does not include the text of the rows of a database inside it.
    It sits on branch 05. Recommendation: check the reading and the branch before review.
@@ -229,4 +251,6 @@ GitHub from the session.
    Recommendation: keep ServiceNow behind its release gate, verify the rule on a PDI, and
    decide if the per-user re-check must also request the article fields.
 9. **Drive workspace check** refuses a user from another domain. Recommendation: keep.
-10. **Branch cleanup**: delete `wip/pi-r7/*` now, and `wip/pi-r9/*` after round 9 is pushed.
+10. **e2e CI job** (`feat/personal-index-e2e/13-ci`) has not run. Recommendation: run the
+    e2e modules on a full stack first, then let the workflow change run on a draft PR.
+11. **Branch cleanup**: delete `wip/pi-r7/*` and `wip/pi-r9/*`. The session could not.
