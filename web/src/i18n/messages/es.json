@@ -794,7 +794,6 @@
             "label": "Elige el inicio del periodo"
           }
         },
-        "description": "Exporta el uso por usuario como un ZIP de archivos CSV. Los informes se generan en segundo plano y quedan disponibles aquí.",
         "empty": {
           "description": "Todavía no hay informes. Elige un periodo y genera el primero."
         },
@@ -839,7 +838,6 @@
             "label": "sistema"
           }
         },
-        "title": "Informes de uso",
         "toasts": {
           "ready": "Informe de uso listo.",
           "startFailed": "No se pudo iniciar la generación del informe: {message}",
@@ -848,6 +846,9 @@
         "failedRow": {
           "title": "No se pudo generar el informe",
           "description": "Solicitado el {time}. Genere un nuevo informe para volver a intentarlo."
+        },
+        "search": {
+          "item": "informes"
         }
       },
       "slackChannelChart": {

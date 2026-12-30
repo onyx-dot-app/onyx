@@ -594,7 +594,6 @@
         "src/views/admin/UsersPage/UserFilters.tsx",
         "src/views/admin/UsersPage/UsersTable.tsx",
         "src/views/admin/WebSearchPage/index.tsx",
-        "src/views/admin/UsageAndAnalyticsPage/UsageReports.tsx",
         "src/views/admin/connectors/AddConnectorPage/components/AddConnectorWrapper.tsx",
         "src/views/admin/connectors/AddConnectorPage/components/AuthenticationAccountCard.tsx",
         "src/views/admin/connectors/AddConnectorPage/sections/AuthenticationAccountSection.tsx",
