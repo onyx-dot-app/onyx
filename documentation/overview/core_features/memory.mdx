@@ -1,0 +1,73 @@
+---
+title: "Memory and Past Chats"
+description: "Let Onyx remember facts about you across chats and search your earlier chats"
+icon: "brain"
+---
+
+<video className="rounded-image" src="/assets/overview/core_features/memory_walkthrough.mp4" controls autoPlay muted loop playsInline aria-label="Walkthrough of Onyx Memory Explorer and memory preferences" />
+
+Onyx can remember facts about you across conversations in named Markdown files, and it can search your earlier chats when you ask about past discussions.
+
+## How memory files work
+
+Your memory is stored as private Markdown files owned by your account:
+
+- **`MEMORY.md`**: your main memory index, loaded into every chat's system prompt (up to 4,000 characters).
+- **Topic files**: up to 49 additional Markdown files (50 files total, up to 20,000 characters each) that store detailed notes and load on demand when relevant.
+
+When Onyx saves or updates a fact during a conversation, it applies the edit automatically without an approval prompt. The chat timeline shows an **Updated memory** step (or **Checking memory** when reading). Select **View memory** on the step to open the file that Onyx touched.
+
+## View and edit your memories
+
+Memory Explorer is read-only. You inspect your memory files in Settings and ask for changes in chat.
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/memory_explorer.webp"
+  alt="The Memory window with memory files in a folder tree, the content of one file, and the Tell Onyx what to change box"
+/>
+
+<Steps>
+  <Step title="Open Memory Explorer">
+    Go to **Settings → Chat Preferences → Memory** and select **View All** to open the **Memory files** window.
+  </Step>
+  <Step title="Inspect files and sources">
+    Browse `MEMORY.md` and topic files in the folder tree. Each file shows when it was last updated. Select the source number next to a line to see when Onyx recorded it and open the chat where it came from.
+  </Step>
+  <Step title="Request a change">
+    Type what you want to add, change, or forget in **Tell Onyx what to change** at the bottom of the window and press **Enter** (or ask directly in any chat, such as "Forget that I live in Berlin"). Onyx opens a new chat to apply the update.
+  </Step>
+</Steps>
+
+<Note>
+  Memory files do not keep edit history or an undo log. If you remove a fact, ask Onyx in chat to add it back if you need it later.
+</Note>
+
+## Memory and past-chat controls
+
+Manage how Onyx reads memories, writes memories, and searches your history under **Settings → Chat Preferences → Memory**:
+
+| Setting | What it controls | Notes |
+| --- | --- | --- |
+| **Reference Stored Memories** | Lets Onyx read `MEMORY.md` and topic files in your chats. | Read switch only. Turning this off does not stop Onyx from saving new memories. |
+| **Update Memories** | Lets Onyx save, edit, and remove memories as you chat. | Write switch. Ignores per-message action toggles. With this off, you cannot update memories. |
+| **Search Past Chats** | Lets Onyx search your earlier chats when you ask about them. | Controlled by you only. Searches only your own non-incognito, non-deleted chats (plus earlier parts of the current chat). |
+
+An admin can turn Memory on or off for the entire workspace at **Admin Panel → Chat Preferences → Actions & Tools → Memory**. When an admin disables Memory, Onyx stops reading and updating memory files, and hides **Reference Stored Memories** and **Update Memories** in user settings. **Search Past Chats** remains under your own control.
+
+## Daily memory tidying
+
+Once a day, Onyx tidies the memory of each user who chatted recently with **Update Memories** on. Onyx reviews your recent chats, `MEMORY.md`, and your newest topic files to:
+
+- Add useful facts that individual chats missed.
+- Rewrite entries that newer chats made outdated.
+- Merge duplicate bullets while preserving their source chat links.
+- Remove stale or transient notes so your memory stays compact.
+
+Each daily run adds at most 3 new entries to `MEMORY.md` and skips any file you edited while the pass was running. Daily tidying has no separate toggle; turn off **Update Memories** to stop it. Admins can assign a dedicated small **Memory Model** for memory tidying at **Admin Panel → Default Models**.
+
+## Privacy and limits
+
+- **Incognito Chats**: Incognito sessions can read memories when **Reference Stored Memories** is on, but they always refuse memory writes and tell you nothing was saved.
+- **Anonymous users**: Memory reading and writing are always disabled for anonymous sessions.
+- **Past-chat scope**: **Search Past Chats** only accesses your own non-incognito, non-deleted chats. It never reads other users' conversations.
