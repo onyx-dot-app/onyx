@@ -153,6 +153,14 @@ NON_VISION_IMAGE_MARKER = (
     "not support image input]"
 )
 
+# Before an attached image that goes out as a reduced copy. Without it, a model
+# invents the small text that it cannot read, instead of saying so.
+REDUCED_IMAGE_LABEL = (
+    "[attached image — file_id: {file_id} — reduced {reduction}, and you may see "
+    "it smaller still. Small text in it may be unreadable. Do not guess text or "
+    "numbers that you cannot read clearly: say that you cannot read them, and ask "
+    "for a crop of that part.]"
+)
 # In place of an attached image that no model can take.
 UNUSABLE_IMAGE_MARKER = (
     "[attached image — file_id: {file_id} — not shown: {problem}. Tell the user, "

@@ -5,7 +5,7 @@ they refuse."""
 import base64
 import warnings
 from collections import Counter
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from io import BytesIO
 from typing import IO, Any
 from unittest.mock import MagicMock
@@ -14,7 +14,11 @@ import pytest
 from PIL import Image, ImageDraw
 
 from onyx.chat import prompt_formatting, tool_images
-from onyx.chat.models import PromptMetadata
+from onyx.chat.models import (
+    PromptMetadata,
+    _read_incognito_message,
+    serialize_incognito_message,
+)
 from onyx.chat.prompt_formatting import prepare_model_messages
 from onyx.configs.constants import FileOrigin
 from onyx.db.file_record import FileRecordNotFoundError
@@ -33,6 +37,7 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
 )
+from onyx.tools.file_snapshot import SavedLoadedFile
 from onyx.tools.models import CustomToolCallSummary, ToolResultFile
 
 _MB = 1000 * 1000
@@ -181,6 +186,12 @@ def photo_50_mp() -> bytes:
 
 
 @pytest.fixture(scope="module")
+def panorama() -> bytes:
+    """Over the limit of a side, and small in bytes."""
+    return _encoded(_picture(8400, 1050), "JPEG", quality=90)
+
+
+@pytest.fixture(scope="module")
 def photo_12_mp() -> bytes:
     return _encoded(_picture(4032, 3024), "JPEG", quality=90)
 
@@ -215,10 +226,84 @@ def test_a_large_photo_reaches_the_model_in_each_turn(
     assert store.files["photo"] == photo_50_mp
 
 
-def test_the_steps_of_a_turn_read_a_copy_once(
-    store: _FileStore, photo_12_mp: bytes
+def test_the_model_learns_the_upright_size_of_a_reduced_photo(
+    store: _FileStore, photo_50_mp: bytes
 ) -> None:
-    history = _turn([_attached(store, "photo", photo_12_mp)])
+    messages = prepare_model_messages(
+        _turn([_attached(store, "photo", photo_50_mp)]), _config()
+    )
+    assert "reduced from 6144x8160 to" in _texts(messages)
+
+
+def _waiting_agent_image() -> ChatLoadedFile:
+    file = ChatLoadedFile.lazy_loaded(
+        file_id="gone",
+        file_type=ChatFileType.IMAGE,
+        filename="gone.jpg",
+        content_text=None,
+        token_count=1,
+        loader=lambda: b"",
+    )
+    return SavedLoadedFile.capture(file).restore()
+
+
+def _incognito_image() -> ChatLoadedFile:
+    saved = serialize_incognito_message(_turn([_waiting_agent_image()])[0])
+    metadata = _read_incognito_message(saved).metadata
+    assert isinstance(metadata, PromptMetadata) and metadata.image_files
+    return metadata.image_files[0]
+
+
+@pytest.mark.parametrize("restored", [_waiting_agent_image, _incognito_image])
+def test_a_deleted_image_of_a_restored_chat_is_left_out(
+    store: _FileStore,
+    monkeypatch: pytest.MonkeyPatch,
+    restored: Callable[[], ChatLoadedFile],
+) -> None:
+    """An agent that waits for an answer, and an incognito chat, restore their
+    images from the file store. Its read raises when the file was deleted."""
+    monkeypatch.setattr(
+        "onyx.file_store.file_store.get_default_file_store", lambda: store
+    )
+    small = _encoded(_picture(80, 60), "PNG")
+    history = _turn([restored()], [_attached(store, "kept", small)])
+    for _ in range(2):
+        messages = prepare_model_messages(history, _config())
+        assert _sent(messages) == [small]
+
+
+@pytest.mark.parametrize(
+    "image_format, options, size, one_at_a_time",
+    [
+        ("JPEG", {}, (8400, 4200), False),
+        ("JPEG", {"progressive": True}, (8400, 4200), True),
+        ("WEBP", {}, (8400, 1050), True),
+        ("PNG", {}, (8400, 1050), False),
+        ("PNG", {}, (8400, 4200), True),
+    ],
+)
+def test_an_image_that_takes_much_memory_is_reduced_alone(
+    store: _FileStore,
+    monkeypatch: pytest.MonkeyPatch,
+    image_format: str,
+    options: dict[str, Any],
+    size: tuple[int, int],
+    one_at_a_time: bool,
+) -> None:
+    lock = MagicMock()
+    monkeypatch.setattr(model_images, "_LARGE_REDUCTION", lock)
+    content = _encoded(Image.new("RGB", size, "red"), image_format, **options)
+    messages = prepare_model_messages(
+        _turn([_attached(store, "image", content)]), _config()
+    )
+    assert len(_provider(messages, "anthropic")) == 1
+    assert lock.__enter__.called is one_at_a_time
+
+
+def test_the_steps_of_a_turn_read_a_copy_once(
+    store: _FileStore, panorama: bytes
+) -> None:
+    history = _turn([_attached(store, "photo", panorama)])
     sent = [_sent(prepare_model_messages(history, _config())) for _ in range(3)]
     assert sent[0] == sent[1] == sent[2]
     assert store.reads["photo"] == 1
@@ -243,6 +328,12 @@ def test_the_steps_of_a_turn_read_a_copy_once(
         pytest.param(
             _encoded(Image.new("RGB", (3840, 2160), "white"), "PNG"),
             id="4K screenshot",
+        ),
+        pytest.param(
+            _encoded(_picture(4032, 3024), "JPEG", quality=60), id="12 MP photo"
+        ),
+        pytest.param(
+            _encoded(_picture(5712, 4284), "JPEG", quality=15), id="24 MP photo"
         ),
     ],
 )
@@ -274,12 +365,12 @@ def test_each_kind_of_large_image_becomes_readable(
     store: _FileStore, image_format: str, mode: str
 ) -> None:
     if mode == "I;16":
-        picture = Image.linear_gradient("L").resize((4400, 2200))
+        picture = Image.linear_gradient("L").resize((8400, 1050))
         picture = picture.convert("I").point(lambda value: value * 257).convert(mode)
     else:
-        picture = _picture(4400, 2200, mode)
+        picture = _picture(8400, 1050, mode)
     options: dict[str, Any] = (
-        {"save_all": True, "append_images": [_picture(4400, 2200, "P")]}
+        {"save_all": True, "append_images": [_picture(8400, 1050, "P")]}
         if image_format == "GIF"
         else {}
     )
@@ -289,7 +380,7 @@ def test_each_kind_of_large_image_becomes_readable(
     )
     (image,) = _provider(messages, "anthropic")
     assert image.format == "JPEG"
-    assert abs(image.width - 2 * image.height) <= 2
+    assert abs(image.width - 8 * image.height) <= 8
     if mode in ("RGB", "RGBA", "P", "CMYK"):
         red = image.convert("RGB").getpixel((image.width // 4, image.height // 6))
         blue = image.convert("RGB").getpixel((image.width * 3 // 4, image.height // 6))
@@ -302,6 +393,20 @@ def test_each_kind_of_large_image_becomes_readable(
         middle = grey.getpixel((10, grey.height // 2))
         assert isinstance(top, int) and isinstance(middle, int)
         assert top < 20 and 100 < middle < 156
+
+
+@pytest.mark.parametrize("text, background", [("white", 32), ("black", 255)])
+def test_text_on_a_transparent_background_stays_visible(
+    text: str, background: int
+) -> None:
+    picture = Image.new("RGBA", (800, 400), (0, 0, 0, 0))
+    ImageDraw.Draw(picture).rectangle((100, 100, 300, 300), fill=text)
+    with Image.open(BytesIO(downscaled_jpeg(_encoded(picture, "PNG"), 400))) as image:
+        grey = image.convert("L")
+        shown, empty = grey.getpixel((100, 100)), grey.getpixel((300, 100))
+    assert isinstance(shown, int) and isinstance(empty, int)
+    assert abs(empty - background) < 5
+    assert abs(shown - empty) > 200
 
 
 def test_a_transparent_16_bit_value_becomes_white() -> None:
@@ -322,6 +427,19 @@ def test_a_long_screenshot_stays_wide_enough_to_read(store: _FileStore) -> None:
     )
     (image,) = _provider(messages, "openai")
     assert image.width >= 700
+    label = (
+        "[attached image — file_id: long — reduced from 1200x12000 to "
+        f"{image.width}x{image.height} pixels"
+    )
+    assert label in _texts(messages)
+    assert "Do not guess text" in _texts(messages)
+
+    # A later turn reads only the copy, and sends the same text.
+    later = prepare_model_messages(
+        _turn([_attached(store, "long", content)]), _config("openai", "gpt-5.5")
+    )
+    assert later == messages
+    assert store.reads["long"] == 1
 
 
 @pytest.mark.parametrize("provider", ["anthropic", "bedrock", "vertex_ai", "azure"])
@@ -552,7 +670,7 @@ def test_bedrock_gets_at_most_20_images_in_a_message(store: _FileStore) -> None:
     "size, content, problem",
     [
         ((9000, 9000), None, "more than 64 megapixels"),
-        ((5000, 4000), 0.5, "damaged"),
+        ((8400, 1000), 0.5, "damaged"),
     ],
 )
 def test_an_image_that_no_model_can_take_becomes_a_text(
@@ -570,8 +688,8 @@ def test_an_image_that_no_model_can_take_becomes_a_text(
     assert "file_id: bad" in _texts(messages)
 
 
-def test_a_deleted_photo_leaves_no_copy(store: _FileStore, photo_12_mp: bytes) -> None:
-    photo = _attached(store, "photo", photo_12_mp)
+def test_a_deleted_photo_leaves_no_copy(store: _FileStore, panorama: bytes) -> None:
+    photo = _attached(store, "photo", panorama)
     # Its bytes are read before the delete, the copy is stored after it.
     assert photo.model_copy().content
     del store.files["photo"]
@@ -584,12 +702,12 @@ def test_a_deleted_photo_leaves_no_copy(store: _FileStore, photo_12_mp: bytes) -
 
 
 def test_a_store_that_fails_does_not_stop_the_question(
-    store: _FileStore, photo_12_mp: bytes, monkeypatch: pytest.MonkeyPatch
+    store: _FileStore, panorama: bytes, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def fail(*_: object, **__: object) -> None:
         raise ConnectionError("storage is down")
 
-    photo = _attached(store, "photo", photo_12_mp)
+    photo = _attached(store, "photo", panorama)
     assert photo.model_copy().content
     monkeypatch.setattr(store, "save_file", fail)
     monkeypatch.setattr(store, "read_file", fail)
@@ -598,14 +716,14 @@ def test_a_store_that_fails_does_not_stop_the_question(
 
 
 def test_a_new_upload_is_reduced_before_its_first_question(
-    store: _FileStore, photo_12_mp: bytes
+    store: _FileStore, panorama: bytes
 ) -> None:
-    store.files.update(photo=photo_12_mp, small=_encoded(_picture(80, 60), "PNG"))
+    store.files.update(photo=panorama, small=_encoded(_picture(80, 60), "PNG"))
     model_images.store_model_image("photo")
     model_images.store_model_image("small")
     assert set(store.files) == {"photo", "small", f"{MODEL_IMAGE_PREFIX}photo"}
     store.reads.clear()
-    prepare_model_messages(_turn([_attached(store, "photo", photo_12_mp)]), _config())
+    prepare_model_messages(_turn([_attached(store, "photo", panorama)]), _config())
     assert store.reads["photo"] == 0
     assert f"{COMPACT_MODEL_IMAGE_PREFIX}photo" not in store.files
 
@@ -619,9 +737,10 @@ def test_a_format_that_no_provider_takes_is_left_out(store: _FileStore) -> None:
     assert _sent(messages) == []
 
 
-def test_label_names_the_file(store: _FileStore, photo_12_mp: bytes) -> None:
+def test_label_of_an_unchanged_image_stays_the_same(store: _FileStore) -> None:
+    small = _encoded(_picture(80, 60), "PNG")
     (message,) = prepare_model_messages(
-        _turn([_attached(store, "photo", photo_12_mp)]), _config()
+        _turn([_attached(store, "photo", small)]), _config()
     )
     assert isinstance(message.content, list)
     assert TextContentPart(text="[attached image — file_id: photo]") in message.content

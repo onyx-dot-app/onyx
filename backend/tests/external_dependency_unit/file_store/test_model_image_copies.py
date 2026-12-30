@@ -50,7 +50,7 @@ def user(
 
 def _save_photo(origin: FileOrigin) -> str:
     photo = BytesIO()
-    Image.effect_noise((4032, 3024), 40).save(photo, format="JPEG")
+    Image.effect_noise((8400, 1000), 40).save(photo, format="JPEG")
     photo.seek(0)
     return get_default_file_store().save_file(
         content=photo,

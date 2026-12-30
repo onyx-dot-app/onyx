@@ -42,6 +42,7 @@ from onyx.prompts.chat_prompts import (
     IMAGE_DROP_REMINDER,
     NO_TEXT_USER_MESSAGE,
     NON_VISION_IMAGE_MARKER,
+    REDUCED_IMAGE_LABEL,
     UNUSABLE_IMAGE_MARKER,
 )
 from onyx.prompts.constants import SYSTEM_REMINDER_TAG_CLOSE, SYSTEM_REMINDER_TAG_OPEN
@@ -335,6 +336,10 @@ def _format_user_message(
                     [
                         TextContentPart(
                             text=f"[attached image — file_id: {part.file_id}]"
+                            if image.reduction is None
+                            else REDUCED_IMAGE_LABEL.format(
+                                file_id=part.file_id, reduction=image.reduction
+                            )
                         ),
                         ImageContentPart(
                             image_url=ImageUrlDetail(url=image_url, detail=None)

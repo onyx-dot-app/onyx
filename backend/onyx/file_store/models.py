@@ -42,11 +42,14 @@ class _LazyContent:
 
 
 class ModelImage(BaseModel):
-    """The bytes that a model gets for an attached image, or why it gets none."""
+    """The bytes that a model gets for an attached image, or why it gets none.
+    Both are None when the file cannot be read."""
 
     model_config = ConfigDict(frozen=True)
 
     content: bytes | None = None
+    # The sizes before and after, when `content` is a reduced copy.
+    reduction: str | None = None
     problem: str | None = None
 
 

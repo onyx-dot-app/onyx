@@ -362,7 +362,8 @@ that is unset. For a model without vision, history images become text markers.
 the request: `resolve_image_cap` sets the Azure cap, Bedrock gets 20 images per
 message, and `file_store/model_images.py:model_image` gives the bytes of each
 image. An image within `STANDARD_MODEL_IMAGE` goes out unchanged, another one as
-a stored JPEG copy, so each turn sends the same bytes. Above 20 images (tool
+a stored JPEG copy, so each turn sends the same bytes. `REDUCED_IMAGE_LABEL`
+tells the model both sizes and not to guess text that it cannot read. Above 20 images (tool
 images count too) or above `_max_image_bytes`, every image uses
 `COMPACT_MODEL_IMAGE`. Then the oldest images leave in groups of
 `_IMAGE_EVICTION_STEP`. A reminder notice counts the dropped images.

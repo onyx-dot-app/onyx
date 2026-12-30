@@ -32,6 +32,11 @@ logger = setup_logger()
 # 5 MB, so anything larger than this is shrunk before it is sent.
 RESIZE_ABOVE_BYTES = 3 * 1024 * 1024
 _RESIZED_MAX_DIMENSION_PX = 1024
+_WHITE = (255, 255, 255)
+_DARK = (32, 32, 32)
+# An image is light when nearly none of its visible pixels is darker than this.
+_LIGHT_FROM = 160
+_MAX_DARK_SHARE = 0.005
 
 
 class UnsupportedImageFormatError(ValueError):
@@ -188,10 +193,13 @@ def _resize_image_if_needed(image_data: bytes) -> bytes:
 
 
 def downscaled_jpeg(
-    image_data: bytes, max_side_px: int, max_pixels: int | None = None
+    image_data: bytes,
+    max_side_px: int,
+    max_pixels: int | None = None,
+    comment: str = "",
 ) -> bytes:
     """The image as a JPEG of at most `max_side_px` per side and `max_pixels`
-    in all."""
+    in all, with `comment` in its header."""
     with Image.open(BytesIO(image_data)) as img:
         size = fitted_size(img.size, max_side_px, max_pixels)
         # A JPEG is decoded at a reduced scale, so a large photo never loads at
@@ -209,7 +217,9 @@ def downscaled_jpeg(
         )
         image.thumbnail((max(size), max(size)), Image.Resampling.LANCZOS)
         output = BytesIO()
-        _to_jpeg_compatible(image).save(output, format="JPEG", quality=85)
+        _to_jpeg_compatible(image).save(
+            output, format="JPEG", quality=85, comment=comment
+        )
         return output.getvalue()
 
 
@@ -228,8 +238,9 @@ def fitted_size(
 
 def _to_jpeg_compatible(img: Image.Image) -> Image.Image:
     """JPEG stores only RGB or greyscale, so transparent and palette images are
-    flattened onto white. An RGB or greyscale PNG can still mark one colour as
-    transparent, so that is flattened too."""
+    flattened onto white, or onto a dark colour when what they show is light:
+    white text on a transparent background would disappear. An RGB or greyscale
+    PNG can still mark one colour as transparent, so that is flattened too."""
     if img.mode in ("RGB", "L") and "transparency" not in img.info:
         return img
     if img.mode.startswith("I;16"):
@@ -240,6 +251,9 @@ def _to_jpeg_compatible(img: Image.Image) -> Image.Image:
             return img
         img.info["transparency"] = transparent // 256
     rgba = img.convert("RGBA")
-    flattened = Image.new("RGB", rgba.size, (255, 255, 255))
-    flattened.paste(rgba, mask=rgba.getchannel("A"))
+    alpha = rgba.getchannel("A")
+    shown = rgba.convert("L").histogram(mask=alpha)
+    light = sum(shown[:_LIGHT_FROM]) < sum(shown) * _MAX_DARK_SHARE
+    flattened = Image.new("RGB", rgba.size, _DARK if light else _WHITE)
+    flattened.paste(rgba, mask=alpha)
     return flattened
