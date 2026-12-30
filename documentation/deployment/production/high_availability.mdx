@@ -39,6 +39,29 @@ api:
 
 When `autoscaling.enabled` is `true`, the chart ignores `replicaCount`.
 
+### Database connections
+
+More API replicas need more PostgreSQL connections. If the limit is too low, new API pods do not start and requests fail with HTTP `500`. The log shows `sorry, too many clients already`.
+
+The bundled PostgreSQL accepts 300 connections. This is enough for the default replicas, also during a rolling upgrade. To find the value for more replicas:
+
+- Count 100 connections for each API process. The number of processes is the maximum number of API replicas × `api.workers`.
+- Add 200 for the workers and bots.
+
+```yaml values.yaml
+postgresql:
+  cluster:
+    parameters:
+      max_connections: "800"  # 6 API replicas
+```
+
+- You can set other PostgreSQL server parameters in the same block. Put each value in quotes.
+- A change of `max_connections` restarts PostgreSQL. Requests that run at that moment can fail. Onyx then connects again.
+- An open connection uses about 5 MB of memory. The chart sets no memory limit for PostgreSQL. If you set one in `postgresql.cluster.resources`, use `3Gi` or more for 300 connections, and add 0.6 GiB for each further 100.
+- If you changed `max_connections` in the CloudNativePG `Cluster` yourself, set your value here before you upgrade to chart 0.18.4 or later. Otherwise, Helm replaces your value or stops the upgrade with a conflict.
+
+For an external PostgreSQL, set the limit in that service.
+
 ### KEDA
 
 Set `autoscaling.engine: keda` to create KEDA `ScaledObject` resources instead. You must install the KEDA operator yourself. Add KEDA triggers in `customTriggers`.

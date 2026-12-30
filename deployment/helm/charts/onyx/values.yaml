@@ -120,6 +120,16 @@ postgresql:
     storage:
       storageClass: ""
       size: 10Gi
+    # PostgreSQL server parameters. Your own keys are added to these.
+    parameters:
+      # The planner overestimates the access checks, so Postgres compiles code
+      # for longer than the query runs.
+      jit: "off"
+      # Each api-server process keeps up to 80 connections open, and a rolling
+      # upgrade runs the old and the new pod at the same time. With the
+      # PostgreSQL default of 100, the new pod cannot start. A change restarts
+      # the database. See SIZING.md before you add api-server replicas.
+      max_connections: "300"
     enableSuperuserAccess: true
     superuserSecret:
       name: onyx-postgresql  # keep in sync with auth.postgresql

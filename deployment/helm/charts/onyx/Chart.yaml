@@ -5,7 +5,7 @@ home: https://www.onyx.app/
 sources:
   - "https://github.com/onyx-dot-app/onyx"
 type: application
-version: 0.18.3
+version: 0.18.4
 appVersion: latest
 annotations:
   category: Productivity
@@ -20,6 +20,12 @@ annotations:
     - name: background
       image: docker.io/onyxdotapp/onyx-backend:latest
   artifacthub.io/changes: |
+    - kind: changed
+      description: The bundled PostgreSQL accepts 300 connections, not 100, so a
+        second api-server pod can start. The upgrade restarts PostgreSQL once and
+        breaks its open connections. If you changed max_connections in the CNPG
+        Cluster yourself, set postgresql.cluster.parameters.max_connections to
+        your value before you upgrade. An external database keeps its own setting.
     - kind: changed
       description: The bundled PostgreSQL runs with jit off, because JIT compilation
         took longer than the queries it compiled. The change is a configuration

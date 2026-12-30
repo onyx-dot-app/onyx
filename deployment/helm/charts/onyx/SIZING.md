@@ -37,6 +37,13 @@ Rough tiers, matching the `size` input of the terraform module in
 - **Scale the api-server out, not up.** Use the HPA with a CPU target only —
   idle api-server RSS (~1.1Gi) sits near the memory request, so a memory
   target pins the HPA at max.
+- **More api-server replicas need more database connections.** The bundled
+  Postgres accepts 300 (`postgresql.cluster.parameters.max_connections`), which
+  is enough for the default replicas and a rolling upgrade. Plan 100 for each
+  api-server process (`maxReplicas` × `api.workers`) plus 200 for the workers and
+  bots. An open connection uses about 5 MB, so 300 use about 1.8 GB with the
+  shared memory. If you set a memory limit for the database pod, use 3Gi or more
+  for 300 connections, and 0.6Gi more for each further 100.
 - **OpenSearch memory pressure is off-heap** (k-NN native memory + Lucene
   page cache). Raise the container memory as the index grows, but keep the
   Java heap at ~4g until you have heap-usage evidence — do not scale heap
@@ -112,6 +119,12 @@ api:
 celery_worker_docfetching:
   replicaCount: 2
 
+# If your Postgres is in-cluster: 6 api-server replicas × 100 + 200.
+postgresql:
+  cluster:
+    parameters:
+      max_connections: "800"
+
 # If your document index is in-cluster — working sets at this scale run
 # 5–6Gi+ (off-heap; keep heap at the default ~4g):
 opensearch:
@@ -133,6 +146,9 @@ opensearch:
 ```
 
 ## Large — org-wide, sustained re-indexes
+
+Use a managed Postgres at this size. Twelve api-server replicas and the extra
+workers need about 1,600 connections.
 
 ```yaml
 webserver:
