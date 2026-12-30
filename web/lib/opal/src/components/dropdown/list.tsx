@@ -106,6 +106,11 @@ interface DropdownListProps {
 
 const SCROLL_END_THRESHOLD_PX = 48;
 
+/** The browser skips the rows out of view in a list with more rows than this. */
+const LONG_LIST_ROWS = 50;
+/** How many rows of a long list the browser skips or shows as one. */
+const RUN_ROWS = 25;
+
 /** Controls that Tab stops on inside the list. */
 const TABBABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]';
@@ -659,7 +664,19 @@ function Rows({
   create,
 }: RowsProps) {
   const strings = useOpalStrings();
+  const isLong =
+    groups.reduce((count, group) => count + group.rows.length, 0) >
+    LONG_LIST_ROWS;
   let index = create ? 1 : 0;
+  // A browser can leave the skipped rows out of what it tells a screen reader,
+  // so each row of a long list says its place.
+  let position = create ? 1 : 0;
+  const setSize = isLong
+    ? groups.reduce(
+        (count, group) => count + (group.folded ? 0 : group.rows.length),
+        position
+      )
+    : undefined;
 
   return (
     <>
@@ -678,6 +695,7 @@ function Rows({
           role={mode === "picker" ? "option" : "menuitem"}
           tabIndex={-1}
           {...(mode === "picker" && { "aria-selected": false })}
+          {...(isLong && { "aria-posinset": 1, "aria-setsize": setSize })}
           aria-label={strings.comboBoxCreateOption(
             strings.comboBoxCreate,
             create.text
@@ -693,8 +711,9 @@ function Rows({
         const isFoldable = group.foldable && group.title !== undefined;
         // The title claims its stop before the rows claim theirs.
         const headerIndex = isFoldable ? index++ : -1;
-        const rows = group.rows.map((row) => {
+        const allRows = group.rows.map((row) => {
           const rowIndex = group.folded ? -1 : index++;
+          const hasPlace = isLong && !group.folded;
           return (
             <Row
               key={rowKey(row)}
@@ -711,9 +730,16 @@ function Rows({
                   row.value === exactValue)
               }
               onActivate={onActivate}
+              position={hasPlace ? ++position : undefined}
+              setSize={hasPlace ? setSize : undefined}
             />
           );
         });
+        const rows = isLong ? (
+          <SkippableRows group={group} rows={allRows} />
+        ) : (
+          allRows
+        );
         // A foldable group's title is its fold control and a keyboard stop
         // of its own; its rows are its children, withheld while folded. The
         // group names itself by the title; the header is the stop, with the
@@ -766,4 +792,41 @@ function Rows({
       })}
     </>
   );
+}
+
+interface SkippableRowsProps {
+  group: RowGroup;
+  /** The rendered rows of the group, in order. */
+  rows: React.ReactNode[];
+}
+
+/**
+ * The rows of a long list, in runs that the browser neither styles nor lays
+ * out while they are out of view (`content-visibility`). All rows stay in the
+ * page, so find in page, assistive technology and the keyboard reach them.
+ */
+function SkippableRows({ group, rows }: SkippableRowsProps) {
+  const runs: React.ReactNode[] = [];
+  for (let start = 0; start < rows.length; start += RUN_ROWS) {
+    const run = group.rows.slice(start, start + RUN_ROWS);
+    const described = run.filter(
+      (row) => row.kind !== "custom" && row.description !== undefined
+    ).length;
+    const style: React.CSSProperties &
+      Record<`--opal-dropdown-${string}`, number> = {
+      "--opal-dropdown-plain-rows": run.length - described,
+      "--opal-dropdown-described-rows": described,
+    };
+    runs.push(
+      <div
+        key={start}
+        role="presentation"
+        className="opal-dropdown-run"
+        style={style}
+      >
+        {rows.slice(start, start + RUN_ROWS)}
+      </div>
+    );
+  }
+  return runs;
 }

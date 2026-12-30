@@ -138,6 +138,8 @@ The element the list positions against and matches in width, when that is not th
 
 The floating card also caps its height to the available space inside clipping ancestors and the viewport. The search field stays visible while the rows scroll.
 
+A list of more than 50 rows puts them in runs of 25 with `content-visibility: auto`, so the browser does not style or lay out the runs out of view. All rows stay in the page. Each row of such a list has `aria-setsize` and `aria-posinset`.
+
 ## Items
 
 | Kind     | Fields                                                                                                                                                                                                                                                   | Enter                                                                                                                |
