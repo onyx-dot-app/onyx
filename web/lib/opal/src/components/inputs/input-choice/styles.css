@@ -40,7 +40,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  align-self: stretch;
+  /* A set height, not a stretch: a stretch does nothing on a button that has
+     a height of its own, and the button then sits at the top. */
+  height: var(--choice-size);
   flex: 1 1 auto;
   min-width: var(--choice-size);
   padding-inline: 0.25rem;
