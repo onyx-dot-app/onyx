@@ -28,27 +28,29 @@ export default function UsageStats({ stats }: UsageStatsProps) {
           <Section
             key={stat.label}
             alignItems="start"
-            gap={0.5}
+            gap={1}
             width="fit"
             height="fit"
           >
-            <Text font="secondary-body" color="text-03">
+            <Text font="main-ui-body" color="text-03">
               {stat.label}
             </Text>
-            {/* Text has no setting for digits of one width. */}
-            <span className="tabular-nums">
-              <Text font="heading-section">{stat.value}</Text>
-            </span>
-            {stat.detail !== undefined && (
-              <Text
-                font="secondary-body"
-                color="text-03"
-                maxLines={1}
-                overflowTooltip
-              >
-                {stat.detail}
-              </Text>
-            )}
+            <Section alignItems="start" gap={0.5} width="fit" height="fit">
+              {/* Text has no setting for digits of one width. */}
+              <span className="tabular-nums">
+                <Text font="heading-section">{stat.value}</Text>
+              </span>
+              {stat.detail !== undefined && (
+                <Text
+                  font="figure-small-label"
+                  color="text-02"
+                  maxLines={1}
+                  overflowTooltip
+                >
+                  {stat.detail}
+                </Text>
+              )}
+            </Section>
           </Section>
         ))}
       </Section>
