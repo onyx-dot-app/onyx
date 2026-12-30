@@ -828,7 +828,8 @@
           "deleteButton": {
             "tooltip": "Bericht löschen",
             "ariaLabel": "Bericht für {label} löschen"
-          }
+          },
+          "arrivedStatus": "Ihr Bericht ist fertig."
         },
         "toasts": {
           "startFailed": "Die Berichterstellung konnte nicht gestartet werden: {message}",

@@ -828,7 +828,8 @@
           "deleteButton": {
             "tooltip": "보고서 삭제",
             "ariaLabel": "{label} 보고서 삭제"
-          }
+          },
+          "arrivedStatus": "보고서가 준비되었습니다."
         },
         "toasts": {
           "startFailed": "보고서 생성을 시작하지 못했습니다: {message}",

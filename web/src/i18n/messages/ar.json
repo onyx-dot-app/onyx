@@ -828,7 +828,8 @@
           "deleteButton": {
             "tooltip": "حذف التقرير",
             "ariaLabel": "حذف تقرير {label}"
-          }
+          },
+          "arrivedStatus": "تقريرك جاهز."
         },
         "toasts": {
           "startFailed": "فشل بدء إنشاء التقرير: {message}",

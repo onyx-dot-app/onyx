@@ -828,7 +828,8 @@
           "deleteButton": {
             "tooltip": "Eliminar informe",
             "ariaLabel": "Eliminar el informe de {label}"
-          }
+          },
+          "arrivedStatus": "Su informe está listo."
         },
         "toasts": {
           "startFailed": "No se pudo iniciar la generación del informe: {message}",

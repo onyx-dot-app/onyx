@@ -828,7 +828,8 @@
           "deleteButton": {
             "tooltip": "Delete Report",
             "ariaLabel": "Delete report for {label}"
-          }
+          },
+          "arrivedStatus": "Your report is ready."
         },
         "toasts": {
           "startFailed": "Failed to start report generation: {message}",

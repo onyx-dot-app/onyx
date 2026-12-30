@@ -828,7 +828,8 @@
           "deleteButton": {
             "tooltip": "Supprimer le rapport",
             "ariaLabel": "Supprimer le rapport pour {label}"
-          }
+          },
+          "arrivedStatus": "Votre rapport est prêt."
         },
         "toasts": {
           "startFailed": "Échec du lancement de la génération du rapport : {message}",

@@ -828,7 +828,8 @@
           "deleteButton": {
             "tooltip": "删除报告",
             "ariaLabel": "删除 {label} 的报告"
-          }
+          },
+          "arrivedStatus": "您的报告已准备就绪。"
         },
         "toasts": {
           "startFailed": "启动报告生成失败：{message}",

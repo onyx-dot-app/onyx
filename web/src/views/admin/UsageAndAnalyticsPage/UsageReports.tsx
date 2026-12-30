@@ -520,7 +520,7 @@ export default function UsageReports() {
   );
   const allTimeLabel = t("reports.period.allTime.label");
   const systemLabel = t("reports.row.systemRequestor.label");
-  // A report matches on its period, its requestor or the time that it finished.
+  // A report matches on its name, its period, its requestor or the time that it finished.
   // The text is made one time for each list, not at each key that is typed.
   // A query has no line break, so it cannot match across two fields.
   const searchableReports = useMemo(
@@ -551,6 +551,10 @@ export default function UsageReports() {
     // The layout of the access token list in the user's settings.
     <Card border="solid" padding={1} rounding={4}>
       <Section alignItems="stretch" gap={0} height="fit">
+        {/* The unread dot has no text, so a screen reader gets the news here. */}
+        <span role="status" className="sr-only">
+          {arrivedReportName ? t("reports.row.arrivedStatus") : ""}
+        </span>
         <Section flexDirection="row" padding={1} gap={2} height="fit">
           <GridSearchInput
             search={search}

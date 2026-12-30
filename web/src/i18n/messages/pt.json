@@ -828,7 +828,8 @@
           "deleteButton": {
             "tooltip": "Excluir relatório",
             "ariaLabel": "Excluir o relatório de {label}"
-          }
+          },
+          "arrivedStatus": "Seu relatório está pronto."
         },
         "toasts": {
           "startFailed": "Falha ao iniciar a geração do relatório: {message}",

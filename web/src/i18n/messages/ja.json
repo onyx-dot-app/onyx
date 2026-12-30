@@ -828,7 +828,8 @@
           "deleteButton": {
             "tooltip": "レポートを削除",
             "ariaLabel": "{label} のレポートを削除"
-          }
+          },
+          "arrivedStatus": "レポートの準備ができました。"
         },
         "toasts": {
           "startFailed": "レポート作成の開始に失敗しました: {message}",
