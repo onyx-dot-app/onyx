@@ -54,6 +54,7 @@ from onyx.connectors.jira.utils import (
     get_comment_strs,
     get_issue_field,
     get_named_field,
+    issue_field_text,
     rich_text,
 )
 from onyx.connectors.models import (
@@ -356,6 +357,7 @@ def process_jira_issue(
     issue: JiraIssue,
     comment_email_blacklist: tuple[str, ...] = (),
     labels_to_skip: set[str] | None = None,
+    additional_fields_to_index: tuple[str, ...] = (),
     parent_hierarchy_raw_node_id: str | None = None,
 ) -> Document | None:
     issue_key: str = _issue_key(issue)
@@ -370,14 +372,22 @@ def process_jira_issue(
             )
             return None
 
+    # A customized project may not have a description field at all; the
+    # issue still indexes from its summary, additional fields, and comments.
     description: str = rich_text(get_issue_field(issue, "description"))
+
+    additional_field_strs: list[str] = []
+    for field_key in additional_fields_to_index:
+        if field_text := issue_field_text(get_issue_field(issue, field_key)):
+            additional_field_strs.append(field_text)
 
     comments: list[str] = get_comment_strs(
         issue=issue,
         comment_email_blacklist=comment_email_blacklist,
     )
-    ticket_content = f"{description}\n" + "\n".join(
-        [f"Comment: {comment}" for comment in comments if comment]
+    ticket_content = "\n".join(
+        [description, *additional_field_strs]
+        + [f"Comment: {comment}" for comment in comments if comment]
     )
 
     if len(ticket_content.encode("utf-8")) > JIRA_CONNECTOR_MAX_TICKET_SIZE:
@@ -487,6 +497,7 @@ class JiraConnector(
         # tickets.
         labels_to_skip: list[str] = JIRA_CONNECTOR_LABELS_TO_SKIP,
         jql_query: str | None = None,
+        additional_fields_to_index: list[str] | None = None,
         scoped_token: bool = False,
     ) -> None:
         self.batch_size = batch_size
@@ -500,6 +511,7 @@ class JiraConnector(
         self._comment_email_blacklist = comment_email_blacklist or []
         self.labels_to_skip = set(labels_to_skip)
         self.jql_query = (jql_query or "").strip() or None
+        self._additional_fields_to_index = additional_fields_to_index or []
         self.scoped_token = scoped_token
         self._source_operations: JiraSourceOperations | None = None
         # Cache project permissions to avoid fetching them repeatedly across runs
@@ -510,6 +522,14 @@ class JiraConnector(
     @property
     def comment_email_blacklist(self) -> tuple:
         return tuple(email.strip() for email in self._comment_email_blacklist)
+
+    @property
+    def additional_fields_to_index(self) -> tuple[str, ...]:
+        return tuple(
+            field_key.strip()
+            for field_key in self._additional_fields_to_index
+            if field_key.strip()
+        )
 
     @property
     def source_operations(self) -> JiraSourceOperations:
@@ -797,6 +817,7 @@ class JiraConnector(
             issue=issue,
             comment_email_blacklist=self.comment_email_blacklist,
             labels_to_skip=self.labels_to_skip,
+            additional_fields_to_index=self.additional_fields_to_index,
             parent_hierarchy_raw_node_id=parent_hierarchy_raw_node_id,
         ):
             if include_permissions:
