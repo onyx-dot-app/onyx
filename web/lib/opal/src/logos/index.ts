@@ -89,6 +89,7 @@ export { default as SvgSalesforce } from "@opal/logos/salesforce";
 export { default as SvgSearXNG } from "@opal/logos/searxng";
 export { default as SvgSentry } from "@opal/logos/sentry";
 export { default as SvgSerper } from "@opal/logos/serper";
+export { default as SvgServiceNow } from "@opal/logos/servicenow";
 export { default as SvgSharePoint } from "@opal/logos/sharepoint";
 export { default as SvgSlack } from "@opal/logos/slack";
 export { default as SvgSlab } from "@opal/logos/slab";

@@ -77,6 +77,12 @@ from onyx.connectors.microsoft_utils.models import (
 from onyx.connectors.microsoft_utils.sharepoint_principals import (
     SharepointPrincipalType,
 )
+from onyx.connectors.servicenow.models import (
+    ServiceNowArticle,
+    ServiceNowCategory,
+    ServiceNowKnowledgeBase,
+    ServiceNowSlimArticle,
+)
 from onyx.connectors.sharepoint.models import (
     SharepointDrive,
     SitePagesPage,
@@ -403,6 +409,30 @@ def _configure_youtrack_spy(spy: MagicMock) -> None:
     )
 
 
+def _configure_servicenow_spy(spy: MagicMock) -> None:
+    """One knowledge base with one category and one article, so the article
+    check reaches every read of an index run."""
+    kb_id = "b" * 32
+    article = {
+        "sys_id": "e" * 32,
+        "kb_knowledge_base": kb_id,
+        "sys_created_on": "2026-01-01 00:00:00",
+        "sys_updated_on": "2026-01-01 00:00:00",
+    }
+    spy.list_knowledge_bases.return_value = [
+        ServiceNowKnowledgeBase(sys_id=kb_id, title="IT")
+    ]
+    spy.list_categories.return_value = [
+        ServiceNowCategory(sys_id="c" * 32, kb_knowledge_base=kb_id)
+    ]
+    spy.iterate_slim_articles.side_effect = lambda **_kwargs: iter(
+        [[ServiceNowSlimArticle.model_validate(article)]]
+    )
+    spy.iterate_articles.side_effect = lambda **_kwargs: iter(
+        [[ServiceNowArticle.model_validate(article)]]
+    )
+
+
 def _configure_zendesk_spy(spy: MagicMock) -> None:
     """One article with an author and one ticket, so the checks reach the
     author read and the comment read."""
@@ -612,6 +642,7 @@ _SPY_CONFIGURATIONS: dict[DocumentSource, list[Callable[[MagicMock], None]]] = {
     DocumentSource.GITHUB: [_configure_github_spy, _configure_github_user_owner_spy],
     DocumentSource.SLACK: [_configure_slack_spy],
     DocumentSource.YOUTRACK: [_configure_youtrack_spy],
+    DocumentSource.SERVICENOW: [_configure_servicenow_spy],
     DocumentSource.ZENDESK: [_configure_zendesk_spy],
     DocumentSource.AZURE_DATALAKE: [_configure_azure_datalake_spy],
     DocumentSource.EGNYTE: [_configure_egnyte_spy],
@@ -639,6 +670,13 @@ _CONNECTOR_CONFIGS: dict[DocumentSource, list[dict[str, Any]]] = {
     ],
     DocumentSource.YOUTRACK: [
         {"base_url": "https://example.youtrack.cloud", "projects": ["ABC"]}
+    ],
+    # The knowledge base check reads only when knowledge bases are set.
+    DocumentSource.SERVICENOW: [
+        {
+            "base_url": "https://example.service-now.com",
+            "knowledge_base_ids": ["b" * 32],
+        }
     ],
     # The root page check reads a page only when a root page is set.
     DocumentSource.NOTION: [{"root_page_id": "17ab3186873d418fb899c3f6a43f68de"}],

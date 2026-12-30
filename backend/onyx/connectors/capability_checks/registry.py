@@ -42,6 +42,9 @@ from onyx.connectors.linear.capability_checks import build_linear_indexing_check
 from onyx.connectors.notion.capability_checks import build_notion_indexing_checks
 from onyx.connectors.onedrive.capability_checks import build_onedrive_indexing_checks
 from onyx.connectors.outlook.capability_checks import build_outlook_indexing_checks
+from onyx.connectors.servicenow.capability_checks import (
+    build_servicenow_indexing_checks,
+)
 from onyx.connectors.sharepoint.capability_checks import (
     build_sharepoint_indexing_checks,
 )
@@ -70,6 +73,7 @@ _INDEXING_CHECKS_BY_SOURCE: dict[DocumentSource, list[CapabilityCheck]] = {
     DocumentSource.SHAREPOINT: build_sharepoint_indexing_checks(),
     DocumentSource.GITHUB: build_github_indexing_checks(),
     DocumentSource.YOUTRACK: build_youtrack_indexing_checks(),
+    DocumentSource.SERVICENOW: build_servicenow_indexing_checks(),
     DocumentSource.ZENDESK: build_zendesk_indexing_checks(),
     DocumentSource.ASANA: build_asana_indexing_checks(),
     DocumentSource.AZURE_DATALAKE: build_azure_datalake_indexing_checks(),

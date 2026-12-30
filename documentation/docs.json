@@ -321,6 +321,7 @@
                       "admins/connectors/official/s3/s3-compatible"
                     ]
                   },
+                  "admins/connectors/official/servicenow",
                   {
                     "group": "Slack",
                     "pages": [

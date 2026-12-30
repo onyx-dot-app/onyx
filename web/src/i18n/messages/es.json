@@ -560,6 +560,9 @@
         "youtrack": {
           "description": "Gestor de incidencias y de proyectos"
         },
+        "servicenow": {
+          "description": "Artículos de bases de conocimiento"
+        },
         "dealcloud": {
           "description": "Operaciones, empresas y contactos"
         },
@@ -2764,6 +2767,19 @@
             }
           }
         },
+        "servicenow": {
+          "description": "Configurar el conector de ServiceNow",
+          "fields": {
+            "base_url": {
+              "label": "URL de la instancia de ServiceNow",
+              "description": "La dirección de su instancia, p. ej. https://example.service-now.com."
+            },
+            "knowledge_base_ids": {
+              "label": "Bases de conocimiento",
+              "description": "Opcional. El sys_id de cada base de conocimiento que se indexará. Déjelo vacío para indexar todas las bases de conocimiento que la credencial puede leer."
+            }
+          }
+        },
         "dealcloud": {
           "description": "Configurar el conector de DealCloud",
           "fields": {
@@ -4104,7 +4120,8 @@
           "oauthClient": "Cliente OAuth",
           "apiToken": "Token de API",
           "botToken": "Token del bot",
-          "botAndOrgAdminTokens": "Tokens del bot y de administrador"
+          "botAndOrgAdminTokens": "Tokens del bot y de administrador",
+          "basicAuth": "Nombre de usuario y contraseña"
         },
         "descriptions": {
           "sharepointClientSecret": "Si seleccionas este modo, el conector de SharePoint usará un secreto de cliente para autenticarse. Deberás proporcionar el ID de cliente y el secreto de cliente.",
@@ -4120,7 +4137,9 @@
           "zendeskOAuthClient": "El conector inicia sesión con un cliente OAuth del Centro de administración de Zendesk. Establezca el tipo de cliente en Confidencial. Proporcione el ID y el secreto del cliente.",
           "zendeskApiToken": "El conector inicia sesión con el correo electrónico y el token de API de un agente. Zendesk deja de aceptar tokens de API el 30 de abril de 2027. Use un cliente OAuth para los conectores nuevos.",
           "slackBotToken": "El conector inicia sesión con el token del bot de una app de Slack. El bot se une solo a los canales públicos. Para indexar un canal privado, invite al bot a ese canal.",
-          "slackOrgAdmin": "Solo para Slack Enterprise Grid. El conector lee los canales con el token del bot. Con el token de administrador de la organización, encuentra cada canal privado de su alcance y agrega el bot, así que nadie tiene que invitarlo. Los miembros del canal ven que el bot se une. Establezca Acceso a documentos en Sincronizar con Slack para que solo los miembros del canal puedan buscar los mensajes privados. Los cambios de membresía se aplican en la siguiente sincronización de permisos."
+          "slackOrgAdmin": "Solo para Slack Enterprise Grid. El conector lee los canales con el token del bot. Con el token de administrador de la organización, encuentra cada canal privado de su alcance y agrega el bot, así que nadie tiene que invitarlo. Los miembros del canal ven que el bot se une. Establezca Acceso a documentos en Sincronizar con Slack para que solo los miembros del canal puedan buscar los mensajes privados. Los cambios de membresía se aplican en la siguiente sincronización de permisos.",
+          "servicenowBasic": "El conector inicia sesión como un usuario de ServiceNow con autenticación básica. Use un usuario que pueda leer cada base de conocimiento que se indexará.",
+          "servicenowOAuthClient": "El conector inicia sesión con un cliente OAuth de la instancia y la concesión de credenciales de cliente. La instancia debe permitir esta concesión. El cliente debe ejecutarse como un usuario que pueda leer cada base de conocimiento que se indexará."
         }
       },
       "oauth": {

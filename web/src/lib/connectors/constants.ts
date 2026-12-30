@@ -48,6 +48,7 @@ import {
   SvgLoopio,
   SvgLumApps,
   SvgYouTrack,
+  SvgServiceNow,
   SvgMediaWiki,
   SvgNotion,
   SvgOneDrive,
@@ -154,6 +155,7 @@ export const SOURCE_DESCRIPTION_KEYS = {
   [ValidSources.Braintrust]: "sources.braintrust.description",
   [ValidSources.Lumapps]: "sources.lumapps.description",
   [ValidSources.YouTrack]: "sources.youtrack.description",
+  [ValidSources.ServiceNow]: "sources.servicenow.description",
   [ValidSources.DealCloud]: "sources.dealcloud.description",
   [ValidSources.AzureDatalake]: "sources.azureDatalake.description",
   [ValidSources.Smb]: "sources.smb.description",
@@ -417,6 +419,12 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     icon: SvgYouTrack,
     displayName: "YouTrack",
     category: SourceCategory.TicketingAndTaskManagement,
+  },
+  servicenow: {
+    icon: SvgServiceNow,
+    displayName: "ServiceNow",
+    category: SourceCategory.Wiki,
+    docs: `${DOCS_ADMINS_PATH}/connectors/official/servicenow`,
   },
   freshdesk: {
     icon: SvgFreshdesk,

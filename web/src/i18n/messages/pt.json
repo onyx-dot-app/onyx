@@ -560,6 +560,9 @@
         "youtrack": {
           "description": "Rastreador de issues e gestão de projetos"
         },
+        "servicenow": {
+          "description": "Artigos de bases de conhecimento"
+        },
         "dealcloud": {
           "description": "Negócios, empresas e contatos"
         },
@@ -2764,6 +2767,19 @@
             }
           }
         },
+        "servicenow": {
+          "description": "Configurar o conector do ServiceNow",
+          "fields": {
+            "base_url": {
+              "label": "URL da instância do ServiceNow",
+              "description": "O endereço da sua instância, por exemplo https://example.service-now.com."
+            },
+            "knowledge_base_ids": {
+              "label": "Bases de conhecimento",
+              "description": "Opcional. O sys_id de cada base de conhecimento a indexar. Deixe vazio para indexar todas as bases de conhecimento que a credencial pode ler."
+            }
+          }
+        },
         "dealcloud": {
           "description": "Configurar o conector do DealCloud",
           "fields": {
@@ -4104,7 +4120,8 @@
           "oauthClient": "Cliente OAuth",
           "apiToken": "Token de API",
           "botToken": "Token do bot",
-          "botAndOrgAdminTokens": "Tokens do bot e de administrador"
+          "botAndOrgAdminTokens": "Tokens do bot e de administrador",
+          "basicAuth": "Nome de usuário e senha"
         },
         "descriptions": {
           "sharepointClientSecret": "Neste modo, o conector do SharePoint usa um segredo do cliente para se autenticar. Você precisa informar o ID do cliente e o segredo do cliente.",
@@ -4120,7 +4137,9 @@
           "zendeskOAuthClient": "O conector entra com um cliente OAuth da Central de administração do Zendesk. Defina o tipo de cliente como Confidencial. Informe o ID e o segredo do cliente.",
           "zendeskApiToken": "O conector entra com o e-mail e o token de API de um agente. O Zendesk deixa de aceitar tokens de API em 30 de abril de 2027. Use um cliente OAuth para novos conectores.",
           "slackBotToken": "O conector entra com o token do bot de um app do Slack. O bot entra sozinho nos canais públicos. Para indexar um canal privado, convide o bot para ele.",
-          "slackOrgAdmin": "Somente para Slack Enterprise Grid. O conector lê os canais com o token do bot. Com o token de administrador da organização, ele encontra cada canal privado no seu escopo e adiciona o bot, então ninguém precisa convidar o bot. Os membros do canal veem o bot entrar. Defina Acesso aos documentos como Sincronizar com Slack para que só os membros do canal possam pesquisar as mensagens privadas. As alterações de membros se aplicam na próxima sincronização de permissões."
+          "slackOrgAdmin": "Somente para Slack Enterprise Grid. O conector lê os canais com o token do bot. Com o token de administrador da organização, ele encontra cada canal privado no seu escopo e adiciona o bot, então ninguém precisa convidar o bot. Os membros do canal veem o bot entrar. Defina Acesso aos documentos como Sincronizar com Slack para que só os membros do canal possam pesquisar as mensagens privadas. As alterações de membros se aplicam na próxima sincronização de permissões.",
+          "servicenowBasic": "O conector entra como um usuário do ServiceNow com autenticação básica. Use um usuário que possa ler cada base de conhecimento a indexar.",
+          "servicenowOAuthClient": "O conector entra com um cliente OAuth da instância e a concessão de credenciais de cliente. A instância deve permitir essa concessão. O cliente deve ser executado como um usuário que possa ler cada base de conhecimento a indexar."
         }
       },
       "oauth": {

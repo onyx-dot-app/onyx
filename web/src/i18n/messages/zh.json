@@ -560,6 +560,9 @@
         "youtrack": {
           "description": "问题跟踪与项目管理"
         },
+        "servicenow": {
+          "description": "知识库文章"
+        },
         "dealcloud": {
           "description": "交易、公司与联系人"
         },
@@ -2764,6 +2767,19 @@
             }
           }
         },
+        "servicenow": {
+          "description": "配置 ServiceNow 连接器",
+          "fields": {
+            "base_url": {
+              "label": "ServiceNow 实例 URL",
+              "description": "您的实例地址，例如 https://example.service-now.com。"
+            },
+            "knowledge_base_ids": {
+              "label": "知识库",
+              "description": "可选。要索引的每个知识库的 sys_id。留空则索引凭据可读取的所有知识库。"
+            }
+          }
+        },
         "dealcloud": {
           "description": "配置 DealCloud 连接器",
           "fields": {
@@ -4104,7 +4120,8 @@
           "oauthClient": "OAuth 客户端",
           "apiToken": "API 令牌",
           "botToken": "机器人令牌",
-          "botAndOrgAdminTokens": "机器人和组织管理员令牌"
+          "botAndOrgAdminTokens": "机器人和组织管理员令牌",
+          "basicAuth": "用户名和密码"
         },
         "descriptions": {
           "sharepointClientSecret": "选择此模式后，SharePoint 连接器将使用客户端密钥进行身份验证。你需要提供客户端 ID 和客户端密钥。",
@@ -4120,7 +4137,9 @@
           "zendeskOAuthClient": "连接器使用 Zendesk 管理中心中的 OAuth 客户端登录。将客户端类型设为“机密”，并提供客户端 ID 和密钥。",
           "zendeskApiToken": "连接器使用客服人员的电子邮件和 API 令牌登录。Zendesk 将于 2027 年 4 月 30 日停止接受 API 令牌。新连接器请使用 OAuth 客户端。",
           "slackBotToken": "连接器使用 Slack 应用的机器人令牌登录。机器人会自动加入公开频道。要索引私有频道，请将机器人邀请到该频道。",
-          "slackOrgAdmin": "仅适用于 Slack Enterprise Grid。连接器使用机器人令牌读取频道，并使用组织管理员令牌查找其范围内的每个私有频道并添加机器人，因此无需邀请机器人。频道成员会看到机器人加入。请将“文档访问”设置为“与 Slack 同步”，以便只有频道成员可以搜索私有消息。成员变更会在下一次权限同步时生效。"
+          "slackOrgAdmin": "仅适用于 Slack Enterprise Grid。连接器使用机器人令牌读取频道，并使用组织管理员令牌查找其范围内的每个私有频道并添加机器人，因此无需邀请机器人。频道成员会看到机器人加入。请将“文档访问”设置为“与 Slack 同步”，以便只有频道成员可以搜索私有消息。成员变更会在下一次权限同步时生效。",
+          "servicenowBasic": "连接器使用基本身份验证以 ServiceNow 用户身份登录。请使用可以读取每个要索引的知识库的用户。",
+          "servicenowOAuthClient": "连接器使用实例的 OAuth 客户端和客户端凭据授权登录。实例必须允许此授权。客户端必须以可以读取每个要索引的知识库的用户身份运行。"
         }
       },
       "oauth": {
