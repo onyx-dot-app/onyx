@@ -794,6 +794,36 @@ def test_reasoning_off_for_openrouter_glm_uses_lowest_accepted_level(
         )
 
 
+@pytest.mark.parametrize(
+    "model_provider, model_name, effort, expected_effort",
+    [
+        ("openai_compatible", "Qwen/Qwen3.8-27B", ReasoningEffort.HIGH, "xhigh"),
+        ("openai_compatible", "Qwen/Qwen3.8-27B", ReasoningEffort.XHIGH, "xhigh"),
+        ("openai_compatible", "Qwen/Qwen3.8-27B", ReasoningEffort.MEDIUM, "medium"),
+        ("openai_compatible", "Qwen/Qwen3.6-27B", ReasoningEffort.HIGH, "high"),
+        ("ollama_chat", "qwen3.8:27b", ReasoningEffort.HIGH, "high"),
+    ],
+)
+def test_qwen_gets_xhigh_as_its_highest_effort(
+    model_provider: str,
+    model_name: str,
+    effort: ReasoningEffort,
+    expected_effort: str,
+) -> None:
+    llm = LitellmLLM(
+        api_key="test_key",
+        model_provider=model_provider,
+        model_name=model_name,
+        max_input_tokens=100000,
+        supports_reasoning=True,
+    )
+    with patch("litellm.completion") as mock_completion:
+        mock_completion.return_value = []
+        messages: list[ChatCompletionMessage] = [UserMessage(content="Hi")]
+        list(llm.stream_raw(messages, reasoning_effort=effort))
+        assert mock_completion.call_args.kwargs["reasoning_effort"] == expected_effort
+
+
 def test_keeps_temperature_for_other_models(
     default_multi_llm: LitellmLLM,
 ) -> None:

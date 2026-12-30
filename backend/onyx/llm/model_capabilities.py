@@ -893,6 +893,26 @@ def glm_lowest_reasoning_level_is_low(model_name: str) -> bool:
     return version is not None and version >= _GLM_ALWAYS_REASONING_MIN_VERSION
 
 
+# The chat templates of the open Qwen 3.8 models accept only the efforts "low",
+# "medium" and "xhigh", and raise on "high".
+_QWEN_XHIGH_NOT_HIGH_MIN_VERSION = (3, 8)
+
+# Only a dot separates the minor version: "qwen3-8b" is Qwen 3 with 8B parameters.
+_QWEN_VERSION_PATTERN = re.compile(r"(?:^|[^a-z0-9])qwen-?(\d+)(?:\.(\d+))?")
+
+
+def parse_qwen_version(model_name: str) -> tuple[int, int] | None:
+    match = _QWEN_VERSION_PATTERN.search(model_name.lower())
+    if match is None:
+        return None
+    return (int(match.group(1)), int(match.group(2) or 0))
+
+
+def qwen_highest_effort_is_xhigh(model_name: str) -> bool:
+    version = parse_qwen_version(model_name)
+    return version is not None and version >= _QWEN_XHIGH_NOT_HIGH_MIN_VERSION
+
+
 def model_identity_names(
     model_name: str, deployment_name: str | None, base_model: str | None = None
 ) -> list[str]:

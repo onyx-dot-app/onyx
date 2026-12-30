@@ -89,6 +89,7 @@ from onyx.llm.model_capabilities import (
     openai_chat_variant_rejects_reasoning,
     openai_model_rejects_reasoning_effort,
     openai_model_supports_reasoning_none,
+    qwen_highest_effort_is_xhigh,
     resolve_reasoning_param_style,
 )
 from onyx.llm.model_capabilities import (
@@ -1499,7 +1500,18 @@ class LitellmLLM(LLM):
                             )
 
             else:
-                if reasoning_effort in [
+                if (
+                    reasoning_effort in (ReasoningEffort.HIGH, ReasoningEffort.XHIGH)
+                    and is_openai_compatible_proxy
+                    and any(
+                        qwen_highest_effort_is_xhigh(name)
+                        for name in model_identity_names
+                    )
+                ):
+                    # Only for endpoints that pass the effort on unchanged:
+                    # LiteLLM turns xhigh into no thinking for Ollama.
+                    optional_kwargs["reasoning_effort"] = ReasoningEffort.XHIGH.value
+                elif reasoning_effort in [
                     ReasoningEffort.LOW,
                     ReasoningEffort.MEDIUM,
                     ReasoningEffort.HIGH,
