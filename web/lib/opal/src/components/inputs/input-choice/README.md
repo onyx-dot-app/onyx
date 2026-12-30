@@ -5,6 +5,10 @@
 Picks one of a few options that show side by side in a tinted strip. Use it for two to five
 short options. `InputSingleSelect` holds a longer set.
 
+The strip has the look of the `contained` list of `Tabs`: a tinted bar, and one surface that slides
+from the selected option to the next. An option is 36px tall (`size="md"`) or 28px (`size="sm"`),
+and a click anywhere in an option selects it. Reduced motion turns the slide off.
+
 ## Props
 
 | Prop            | Type                     | Default | Description                                                                                            |
@@ -13,7 +17,7 @@ short options. `InputSingleSelect` holds a longer set.
 | `value`         | `T \| null`              | —       | The selected value. `null` selects no option                                                           |
 | `onValueChange` | `(value: T) => void`     | —       | Fires on each click, also on the selected option                                                       |
 | `label`         | `string`                 | —       | The accessible name of the group                                                                       |
-| `size`          | `"md" \| "sm"`           | `"md"`  | Button size                                                                                            |
+| `size`          | `"md" \| "sm"`           | `"md"`  | 36px or 28px                                                                                           |
 | `disabled`      | `boolean`                | `false` | Disables every option                                                                                  |
 | `iconOnly`      | `boolean`                | `false` | An option with an icon shows the icon alone; its label becomes the accessible name and default tooltip |
 | `readOnly`      | `boolean`                | `false` | Shows only the selected icon and label. Omit `onValueChange`.                                          |

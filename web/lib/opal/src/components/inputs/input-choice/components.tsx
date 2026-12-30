@@ -8,7 +8,9 @@ import { useInputDisabled } from "@opal/components/inputs/disabled";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import { Content, Section } from "@opal/layouts";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
-import { cn } from "@opal/utils";
+import { mergeRefs } from "@opal/utils";
+import { useRef } from "react";
+import { useTabIndicator } from "@opal/components/tabs/hooks";
 import "@opal/components/inputs/input-choice/styles.css";
 
 export interface InputChoiceOption<T extends string> {
@@ -42,23 +44,52 @@ type InputChoiceStripProps = Omit<
   "className" | "role" | "style"
 >;
 
-export function InputChoiceStrip(props: InputChoiceStripProps) {
+const OPTION_SELECTOR = ".opal-input-choice-option";
+
+/**
+ * The strip, and the surface of the selected option. The surface slides from
+ * option to option, as the surface of `Tabs` does.
+ */
+export function InputChoiceStrip({
+  ref,
+  children,
+  ...props
+}: InputChoiceStripProps) {
+  const stripRef = useRef<HTMLDivElement>(null);
+  const { style, animate } = useTabIndicator(
+    stripRef,
+    stripRef,
+    undefined,
+    OPTION_SELECTOR
+  );
   return (
     <div
-      className="opal-input-choice inline-flex max-w-full shrink-0 items-center overflow-x-auto bg-background-tint-02"
+      ref={mergeRefs(stripRef, ref)}
+      className="opal-input-choice"
       role="group"
       {...props}
-    />
+    >
+      <div
+        className="opal-input-choice-surface"
+        data-animate={animate || undefined}
+        style={{
+          transform: `translate(${style.left}px, ${style.top}px)`,
+          width: style.width,
+          height: style.height,
+          opacity: style.opacity,
+        }}
+      />
+      {children}
+    </div>
   );
 }
 
-function choiceSurface(selected: boolean) {
-  return cn(
-    "opal-input-choice-option shrink-0 border",
-    selected
-      ? "bg-background-neutral-00 border-border-01 shadow-box-00"
-      : "border-transparent"
-  );
+function optionAttributes(selected: boolean, size: ButtonProps["size"]) {
+  return {
+    className: "opal-input-choice-option",
+    "data-state": selected ? "active" : "inactive",
+    "data-size": size === "sm" ? "sm" : undefined,
+  };
 }
 
 export function InputChoiceButton({
@@ -66,7 +97,7 @@ export function InputChoiceButton({
   ...props
 }: ButtonProps & { selected: boolean }) {
   return (
-    <span className={choiceSurface(selected)}>
+    <span {...optionAttributes(selected, props.size)}>
       <Button
         prominence="internal"
         interaction={selected ? "active" : undefined}
@@ -90,7 +121,7 @@ export function InputChoice<T extends string>(props: InputChoiceProps<T>) {
         const selected = option.value === value;
         if (props.readOnly) {
           return selected ? (
-            <span key={option.value} className={choiceSurface(true)}>
+            <span key={option.value} {...optionAttributes(true, "md")}>
               <Section width="auto" height="auto" padding={[1, 1.5]}>
                 <Content
                   icon={option.icon}
