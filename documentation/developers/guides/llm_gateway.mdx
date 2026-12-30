@@ -225,7 +225,7 @@ The `@ai-sdk/openai-compatible` provider uses the gateway's Chat Completions end
 
 Gateway requests use the calling user's Onyx permissions. If the user loses access to a model, the gateway no longer exposes or accepts that model for the user.
 
-Administrators can review token use and estimated model cost under **Admin Panel → Usage**. Gateway generation requests follow the workspace, user, and group budgets. The token-count endpoint only counts tokens and consumes no budget. [Configure spending limits](/admins/advanced_configs/spending_limits).
+Administrators can review token use and estimated model cost on the **Usage** tab of **Admin Panel → Usage & Analytics**. Gateway generation requests follow the workspace, user, and group budgets. The token-count endpoint only counts tokens and consumes no budget. [Configure spending limits](/admins/advanced_configs/spending_limits).
 
 ## Native passthrough
 
@@ -246,7 +246,7 @@ Both default to on.
 | `402` | The workspace plan does not include the gateway. Upgrade to Enterprise. |
 | `FEATURE_DISABLED` | An administrator turned the gateway off in **Admin Panel** > **LLM Gateway**. |
 | Model not found (`404`) | Copy the model ID again from **Settings** > **3rd Party Access** > **LLM Gateway**. The provider ID is part of the identifier. |
-| Rate limited (`429`) | Ask an administrator to review the user, group, or workspace spending limit in **Admin Panel** > **Usage**. |
+| Rate limited (`429`) | Ask an administrator to review the user, group, or workspace spending limit in **Admin Panel** > **Spending Limits**. |
 | Model unavailable | Ask an administrator to configure the provider or enable the model in **Admin Panel → AI Providers**. |
 | Wrong token counts | `count_tokens` falls back to a rough local estimate when the provider cannot be reached. |
 
