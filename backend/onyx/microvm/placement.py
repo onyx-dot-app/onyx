@@ -38,12 +38,13 @@ import secrets
 import time
 from collections import Counter
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from uuid import UUID
 
 from pydantic import SecretStr
 
-from onyx.cache.interface import CacheBackend, CacheLock
+from onyx.cache.interface import CacheBackend, CacheLock, CacheLockLostError
+from onyx.cache.renewed_lock import RenewedCacheLock
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.microvm.agent_client import (
@@ -179,8 +180,8 @@ def sandbox_placement_lock(
 
     Yields None when `blocking` is False and another holder has the lock.
     """
-    lock = tenant_cache.lock(
-        _PLACEMENT_LOCK_PREFIX + str(sandbox_id), timeout=_LOCK_LEASE_SECONDS
+    lock = RenewedCacheLock(
+        tenant_cache, _PLACEMENT_LOCK_PREFIX + str(sandbox_id), _LOCK_LEASE_SECONDS
     )
     acquired = (
         lock.acquire(blocking_timeout=PLACEMENT_LOCK_WAIT_SECONDS)
@@ -197,7 +198,7 @@ def sandbox_placement_lock(
     try:
         yield lock
     finally:
-        if lock.owned():
+        with suppress(CacheLockLostError):
             lock.release()
 
 

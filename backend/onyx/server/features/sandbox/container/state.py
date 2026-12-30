@@ -4,12 +4,18 @@ One record per sandbox: its running container, the daemon instance and the
 last activity. The guest daemon key lives in the shared per-sandbox key
 record (`onyx.microvm.registry`), by attempt, so encryption key rotation
 covers it. Starts, stops and purges hold the sandbox's container lock.
+
+A holder that was frozen for longer than the lock's lease can wake up next to
+its successor. A write with `confirm_held` (raises when the lock was lost)
+cannot replace the successor's state: a write of the successor after the read
+fails the compare-and-set, and one before the read fails the check.
 """
 
 from collections.abc import Callable
 from uuid import UUID
 
 from onyx.cache.interface import CacheBackend, CacheLock
+from onyx.cache.renewed_lock import RenewedCacheLock
 from onyx.server.features.sandbox.container.models import ContainerRecord
 from onyx.server.features.sandbox.firecracker.harness_state import (
     StateContentionError,
@@ -28,9 +34,25 @@ def get_container_record(
 
 
 def set_container_record(
-    tenant_cache: CacheBackend, sandbox_id: UUID, record: ContainerRecord
+    tenant_cache: CacheBackend,
+    sandbox_id: UUID,
+    record: ContainerRecord,
+    *,
+    confirm_held: Callable[[], None] | None = None,
 ) -> None:
-    tenant_cache.set(RECORD_PREFIX + str(sandbox_id), record.model_dump_json())
+    key = RECORD_PREFIX + str(sandbox_id)
+    payload = record.model_dump_json()
+    for _ in range(_CAS_TRIES):
+        raw = tenant_cache.get(key)
+        if confirm_held is not None:
+            confirm_held()
+        if (
+            tenant_cache.set_if_absent(key, payload)
+            if raw is None
+            else tenant_cache.replace_if_value(key, raw, payload)
+        ):
+            return
+    raise StateContentionError(key)
 
 
 def update_container_record(
@@ -55,7 +77,11 @@ def update_container_record(
 
 
 def clear_container_record(
-    tenant_cache: CacheBackend, sandbox_id: UUID, *, name: str | None = None
+    tenant_cache: CacheBackend,
+    sandbox_id: UUID,
+    *,
+    name: str | None = None,
+    confirm_held: Callable[[], None] | None = None,
 ) -> None:
     """Delete the record; with `name`, only while it names that container."""
     key = RECORD_PREFIX + str(sandbox_id)
@@ -64,6 +90,8 @@ def clear_container_record(
         return
     for _ in range(_CAS_TRIES):
         raw = tenant_cache.get(key)
+        if confirm_held is not None:
+            confirm_held()
         if raw is None or ContainerRecord.model_validate_json(raw).name != name:
             return
         if tenant_cache.delete_if_value(key, raw):
@@ -72,6 +100,6 @@ def clear_container_record(
 
 
 def container_lock(
-    tenant_cache: CacheBackend, sandbox_id: UUID, ttl_seconds: float
+    tenant_cache: CacheBackend, sandbox_id: UUID, hold_seconds: float
 ) -> CacheLock:
-    return tenant_cache.lock(_LOCK_PREFIX + str(sandbox_id), timeout=ttl_seconds)
+    return RenewedCacheLock(tenant_cache, _LOCK_PREFIX + str(sandbox_id), hold_seconds)

@@ -170,11 +170,19 @@ def sessions_on_instance(
 
 
 def mark_session_on_instance(
-    cache: CacheBackend, sandbox_id: UUID, session_id: UUID, instance: tuple[int, int]
+    cache: CacheBackend,
+    sandbox_id: UUID,
+    session_id: UUID,
+    instance: tuple[int, int],
+    *,
+    confirm_held: Callable[[], None] | None = None,
 ) -> None:
-    """Record a session as set up on `instance`; drop other instances."""
+    """Record a session as set up on `instance`; drop other instances.
+    `confirm_held` raises when the caller lost the sandbox lock."""
 
     def change(table: SessionInstanceTable) -> SessionInstanceTable:
+        if confirm_held is not None:
+            confirm_held()
         sessions = {sid: i for sid, i in table.sessions.items() if i == instance}
         sessions[str(session_id)] = instance
         return SessionInstanceTable(sessions=sessions)
@@ -346,4 +354,24 @@ def record_attempt(cache: CacheBackend, sandbox_id: UUID, attempt: int) -> None:
                 return
         elif int(raw) >= attempt or cache.replace_if_value(key, raw, str(attempt)):
             return
+    raise StateContentionError(key)
+
+
+def claim_next_attempt(
+    cache: CacheBackend, sandbox_id: UUID, confirm_held: Callable[[], None]
+) -> int:
+    """Raise the stored attempt by one and return it. Two callers never get
+    the same attempt. `confirm_held` raises when the caller lost the sandbox
+    lock."""
+    key = LAST_ATTEMPT_PREFIX + str(sandbox_id)
+    for _ in range(_CAS_TRIES):
+        raw = cache.get(key)
+        confirm_held()
+        attempt = 1 if raw is None else int(raw) + 1
+        if (
+            cache.set_if_absent(key, str(attempt))
+            if raw is None
+            else cache.replace_if_value(key, raw, str(attempt))
+        ):
+            return attempt
     raise StateContentionError(key)

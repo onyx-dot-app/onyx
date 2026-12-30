@@ -567,7 +567,11 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   record). The record is written under the placement lock only while the
   placement is still that instance. Session setup takes no command slot.
   The stop renews its sandbox lock before each session's save and keeps the
-  VM if it lost the lock. A session with no directory keeps its last save.
+  VM if it lost the lock. The sandbox lock of both backends is a
+  `backend/onyx/cache/renewed_lock.py:RenewedCacheLock`: a killed holder blocks
+  the sandbox for at most 90 seconds. Container writes under the lock check that
+  it is still held between the read and the compare-and-set (`confirm_held`).
+  A session with no directory keeps its last save.
   The browser profile (the user's sign-ins) is the session named by the
   sandbox ID (`chrome/` in it): the browser calls restore it like a chat
   session before Chrome starts (and set up the chat's own session, where its

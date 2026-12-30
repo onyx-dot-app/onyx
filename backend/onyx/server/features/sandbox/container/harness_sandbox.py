@@ -14,8 +14,10 @@ Celery sweep stops idle containers after it saves their sessions
 """
 
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from enum import Enum
+from functools import partial
 from uuid import UUID
 
 from pydantic import JsonValue
@@ -71,10 +73,9 @@ from onyx.server.features.sandbox.fair_use import (
     sandbox_start_admission,
 )
 from onyx.server.features.sandbox.firecracker.harness_state import (
-    last_attempt,
+    claim_next_attempt,
     mark_session_on_instance,
     note_wanted,
-    record_attempt,
     sessions_on_instance,
     wanted_since,
 )
@@ -103,8 +104,12 @@ logger = setup_logger()
 # path, which waits longer.
 _HEALTH_TIMEOUT_SECONDS = 5.0
 _HEALTH_POLL_SECONDS = 0.25
-_LOCK_LEASE_SECONDS = 10 * 60.0
+_LOCK_HOLD_SECONDS = 10 * 60.0
 _NO_BROWSER = "The browser is not available in container sandboxes yet."
+
+
+class _StillUsedError(Exception):
+    """A call uses the sandbox that an idle stop wanted to delete."""
 
 
 class IdleStopOutcome(str, Enum):
@@ -200,6 +205,7 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
         sandbox_id: UUID,
         record: ContainerRecord,
         deadline: float,
+        lock: CacheLock,
     ) -> ContainerInstance | None:
         """Init the daemon as a new generation unless it runs as the
         recorded one. None when it does not answer by `deadline`. Hold the
@@ -213,6 +219,7 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
         if health.initialized and health.generation == record.generation:
             return ContainerInstance(record, daemon)
         generation = max(record.generation, health.generation) + 1
+        _confirm_held(lock)
         daemon.init(
             generation=generation,
             scratch_gib=0,
@@ -223,7 +230,9 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
         record = record.model_copy(
             update={"generation": generation, "last_active": int(time.time())}
         )
-        set_container_record(tenant_cache, sandbox_id, record)
+        set_container_record(
+            tenant_cache, sandbox_id, record, confirm_held=partial(_confirm_held, lock)
+        )
         logger.info(
             "sandbox_container_initialized sandbox=%s name=%s generation=%d",
             sandbox_id,
@@ -240,13 +249,17 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
         pull, which can take minutes."""
         sandbox_id = sandbox.sandbox_id
         self.runtime.prepare()
-        _renew_lock(lock, _LOCK_LEASE_SECONDS)
+        _renew_lock(lock, _LOCK_HOLD_SECONDS)
+        confirm_held = partial(_confirm_held, lock)
         deadline = time.monotonic() + self._start_timeout
-        attempt = last_attempt(tenant_cache, sandbox_id) + 1
-        record_attempt(tenant_cache, sandbox_id, attempt)
+        attempt = claim_next_attempt(tenant_cache, sandbox_id, confirm_held)
         credentials = new_daemon_credentials()
         set_sandbox_daemon_key(
-            tenant_cache, sandbox_id, attempt=attempt, key=credentials.key
+            tenant_cache,
+            sandbox_id,
+            attempt=attempt,
+            key=credentials.key,
+            confirm_held=confirm_held,
         )
         name = container_name(sandbox_id, attempt)
         try:
@@ -270,23 +283,44 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                 last_active=int(time.time()),
             )
             # Before Init: the orphan sweep keeps a container with a record.
-            set_container_record(tenant_cache, sandbox_id, record)
-            instance = self._initialize(tenant_cache, sandbox_id, record, deadline)
+            set_container_record(
+                tenant_cache, sandbox_id, record, confirm_held=confirm_held
+            )
+        except BaseException:
+            self._discard(tenant_cache, sandbox_id, name, attempt)
+            raise
+        try:
+            instance = self._initialize(
+                tenant_cache, sandbox_id, record, deadline, lock
+            )
             if instance is None:
                 raise HarnessSandboxError(
                     "The sandbox started, but its daemon did not answer in time. "
                     "Run the call again."
                 )
         except BaseException:
-            self._discard(tenant_cache, sandbox_id, name, attempt)
+            # The record names the container now, so the next lock holder may
+            # use it.
+            self._discard(tenant_cache, sandbox_id, name, attempt, confirm_held)
             raise
         return instance
 
     def _discard(
-        self, tenant_cache: CacheBackend, sandbox_id: UUID, name: str, attempt: int
+        self,
+        tenant_cache: CacheBackend,
+        sandbox_id: UUID,
+        name: str,
+        attempt: int,
+        confirm_unused: Callable[[], None] | None = None,
     ) -> None:
         """Delete a container and its records; a failed delete leaves an
-        orphan for the sweep."""
+        orphan for the sweep. `confirm_unused` raises when the container must
+        stay. The record goes first then: from there on no call can use the
+        container, also when this process is frozen before the delete."""
+        if confirm_unused is not None:
+            clear_container_record(
+                tenant_cache, sandbox_id, name=name, confirm_held=confirm_unused
+            )
         try:
             self.runtime.delete(name)
         except Exception:
@@ -300,7 +334,7 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
         self, tenant_cache: CacheBackend, sandbox: HarnessSandboxKey
     ) -> ContainerInstance:
         sandbox_id = sandbox.sandbox_id
-        lock = container_lock(tenant_cache, sandbox_id, _LOCK_LEASE_SECONDS)
+        lock = container_lock(tenant_cache, sandbox_id, _LOCK_HOLD_SECONDS)
         if not lock.acquire(blocking_timeout=self._start_timeout):
             raise SandboxProvisionContentionError(
                 f"sandbox {sandbox_id} is starting or stopping on another worker"
@@ -324,7 +358,7 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                         self._moved(tenant_cache, sandbox_id, record, found) or record
                     )
                     instance = self._initialize(
-                        tenant_cache, sandbox_id, record, deadline
+                        tenant_cache, sandbox_id, record, deadline, lock
                     )
                     if instance is not None:
                         return instance
@@ -343,11 +377,20 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                         sandbox_id,
                         record.name,
                     )
-                    self._discard(tenant_cache, sandbox_id, record.name, record.attempt)
+                    self._discard(
+                        tenant_cache,
+                        sandbox_id,
+                        record.name,
+                        record.attempt,
+                        partial(_confirm_held, lock),
+                    )
                 return self._create(tenant_cache, sandbox, lock)
+        except CacheLockLostError as e:
+            raise SandboxProvisionContentionError(
+                f"sandbox {sandbox_id} was started on another worker"
+            ) from e
         finally:
-            if lock.owned():
-                lock.release()
+            _release(lock)
 
     def _instance(self, sandbox: HarnessSandboxKey) -> ContainerInstance:
         tenant_cache = get_cache_backend(tenant_id=sandbox.tenant_id)
@@ -417,7 +460,7 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
         ref: HarnessSandboxRef,
         instance: ContainerInstance,
     ) -> None:
-        lock = container_lock(tenant_cache, ref.sandbox_id, _LOCK_LEASE_SECONDS)
+        lock = container_lock(tenant_cache, ref.sandbox_id, _LOCK_HOLD_SECONDS)
         if not lock.acquire(blocking_timeout=self._start_timeout):
             raise SandboxProvisionContentionError(
                 f"sandbox {ref.sandbox_id} is stopping on another worker"
@@ -434,16 +477,23 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                     "Run the call again."
                 )
             mark_session_on_instance(
-                tenant_cache, ref.sandbox_id, ref.session_id, instance.files_identity
+                tenant_cache,
+                ref.sandbox_id,
+                ref.session_id,
+                instance.files_identity,
+                confirm_held=partial(_confirm_held, lock),
             )
+        except CacheLockLostError as e:
+            raise SandboxProvisionContentionError(
+                f"sandbox {ref.sandbox_id} was changed on another worker"
+            ) from e
         finally:
-            if lock.owned():
-                lock.release()
+            _release(lock)
 
     def _stop(
         self, tenant_id: str, tenant_cache: CacheBackend, sandbox_id: UUID
     ) -> None:
-        lock = container_lock(tenant_cache, sandbox_id, _LOCK_LEASE_SECONDS)
+        lock = container_lock(tenant_cache, sandbox_id, _LOCK_HOLD_SECONDS)
         held = lock.acquire(blocking_timeout=self._start_timeout)
         if not held:
             # A purge does not wait for a stuck holder; the purge mark keeps
@@ -463,8 +513,8 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
             finally:
                 clear_container_record(tenant_cache, sandbox_id, name=record.name)
         finally:
-            if held and lock.owned():
-                lock.release()
+            if held:
+                _release(lock)
 
     def _forget_sandbox(self, tenant_cache: CacheBackend, sandbox_id: UUID) -> None:
         clear_container_record(tenant_cache, sandbox_id)
@@ -530,7 +580,7 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
             return IdleStopOutcome.NOT_IDLE
         if self._file_archives is None:
             return IdleStopOutcome.NO_SAVES
-        lock = container_lock(tenant_cache, sandbox_id, _LOCK_LEASE_SECONDS)
+        lock = container_lock(tenant_cache, sandbox_id, _LOCK_HOLD_SECONDS)
         if not lock.acquire(blocking=False):
             return IdleStopOutcome.LOCKED
         try:
@@ -549,7 +599,11 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                 return IdleStopOutcome.BUSY
             try:
                 # Before the busy check: it waits for a restarting daemon.
-                instance = self._instance_for_save(tenant_cache, sandbox_id, record)
+                instance = self._instance_for_save(
+                    tenant_cache, sandbox_id, record, lock
+                )
+            except CacheLockLostError:
+                raise
             except Exception:
                 logger.warning(
                     "sandbox_container_idle_check_failed sandbox=%s",
@@ -577,23 +631,38 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                     renew_lease=lambda: _renew_lock(lock, SESSION_SAVE_MAX_SECONDS),
                 ):
                     return IdleStopOutcome.KEPT
+
+            def confirm_unused() -> None:
                 if cancelled() or self.is_busy(
                     tenant_id=tenant_id, sandbox_id=sandbox_id
                 ):
-                    return IdleStopOutcome.BUSY
-            self._discard(tenant_cache, sandbox_id, record.name, record.attempt)
+                    raise _StillUsedError
+                _confirm_held(lock)
+
+            self._discard(
+                tenant_cache, sandbox_id, record.name, record.attempt, confirm_unused
+            )
             logger.info(
                 "sandbox_container_idle_stop sandbox=%s name=%s",
                 sandbox_id,
                 record.name,
             )
             return IdleStopOutcome.STOPPED
+        except _StillUsedError:
+            return IdleStopOutcome.BUSY
+        except CacheLockLostError:
+            # Another caller may use the sandbox now: keep the container.
+            logger.warning("sandbox_container_stop_lock_lost sandbox=%s", sandbox_id)
+            return IdleStopOutcome.LOCKED
         finally:
-            if lock.owned():
-                lock.release()
+            _release(lock)
 
     def _instance_for_save(
-        self, tenant_cache: CacheBackend, sandbox_id: UUID, record: ContainerRecord
+        self,
+        tenant_cache: CacheBackend,
+        sandbox_id: UUID,
+        record: ContainerRecord,
+        lock: CacheLock,
     ) -> ContainerInstance | None:
         """The container's daemon for a stop's saves. A restarted daemon is
         initialized again first: its files survived. None when the
@@ -609,7 +678,11 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
             return None
         record = self._moved(tenant_cache, sandbox_id, record, found) or record
         instance = self._initialize(
-            tenant_cache, sandbox_id, record, time.monotonic() + self._start_timeout
+            tenant_cache,
+            sandbox_id,
+            record,
+            time.monotonic() + self._start_timeout,
+            lock,
         )
         if instance is None:
             raise HarnessSandboxError(f"the daemon of {record.name} does not answer")
@@ -677,8 +750,19 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
         return idle
 
 
-def _renew_lock(lock: CacheLock, seconds: float) -> None:
+def _confirm_held(lock: CacheLock) -> None:
     """Raises when the lock was lost: no later write."""
     if not lock.owned():
         raise CacheLockLostError("sandbox container lock lost")
+
+
+def _release(lock: CacheLock) -> None:
+    try:
+        lock.release()
+    except CacheLockLostError:
+        logger.warning("sandbox_container_lock_lost_before_release")
+
+
+def _renew_lock(lock: CacheLock, seconds: float) -> None:
+    _confirm_held(lock)
     lock.extend(seconds)
