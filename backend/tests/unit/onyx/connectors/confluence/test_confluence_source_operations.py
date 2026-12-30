@@ -28,6 +28,7 @@ from onyx.connectors.exceptions import (
     InsufficientPermissionsError,
 )
 from onyx.connectors.interfaces import CredentialsProviderInterface
+from onyx.connectors.outbound_http import SILENT_SOURCE_TIMEOUT_SECONDS
 from tests.unit.onyx.connectors.confluence.confluence_gateway_fakes import (
     gateway_with_client,
 )
@@ -103,7 +104,10 @@ def test_download_attachment_retries_server_errors() -> None:
 
     assert content == b"file bytes"
     assert sdk.session.get.call_count == 2
-    sdk.session.get.assert_called_with(_WIKI_BASE + "/download/attachments/1/spec.pdf")
+    sdk.session.get.assert_called_with(
+        _WIKI_BASE + "/download/attachments/1/spec.pdf",
+        timeout=SILENT_SOURCE_TIMEOUT_SECONDS,
+    )
 
 
 def test_download_attachment_uses_the_refreshed_client() -> None:

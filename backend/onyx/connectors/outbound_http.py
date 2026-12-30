@@ -1,7 +1,12 @@
 """The SSRF policy of the HTTP requests connectors send to admin-configured
 endpoints, such as a self-hosted server URL."""
 
+from collections.abc import Mapping
+from typing import Any
+
 import requests
+from requests.adapters import HTTPAdapter
+from typing_extensions import override
 
 from onyx.server.security.models import connector_ssrf_enforced
 from onyx.server.security.store import get_security_settings
@@ -11,6 +16,35 @@ from onyx.utils.url import (
     mount_ssrf_guard,
     validate_outbound_http_url,
 )
+
+# Ends a request to a source that accepts the connection and then sends nothing,
+# for clients that would wait forever. It counts the silence between two reads,
+# not the full request, so a slow download that goes on never reaches it.
+SILENT_SOURCE_TIMEOUT_SECONDS = 10 * 60
+
+
+class SilentSourceTimeoutAdapter(HTTPAdapter):
+    """For the session of a client library that sends every request without a
+    timeout and has no option for one."""
+
+    @override
+    def send(
+        self,
+        request: requests.PreparedRequest,
+        stream: bool = False,
+        timeout: Any = None,
+        verify: bool | str = True,
+        cert: Any = None,
+        proxies: Mapping[str, str] | None = None,
+    ) -> requests.Response:
+        return super().send(
+            request,
+            stream=stream,
+            timeout=timeout or SILENT_SOURCE_TIMEOUT_SECONDS,
+            verify=verify,
+            cert=cert,
+            proxies=proxies,
+        )
 
 
 def connector_outbound_params() -> OutboundSSRFParams:

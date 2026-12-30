@@ -3,8 +3,7 @@ from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
-from requests import Response
-from requests.adapters import HTTPAdapter
+from requests import Response, Session
 from simple_salesforce import Salesforce, SFType
 from simple_salesforce.api import exception_handler
 from simple_salesforce.exceptions import SalesforceRefusedRequest
@@ -12,6 +11,7 @@ from typing_extensions import override
 from urllib3.util.retry import Retry
 
 from onyx.connectors.cross_connector_utils.rate_limit_wrapper import rate_limit_builder
+from onyx.connectors.outbound_http import SilentSourceTimeoutAdapter
 from onyx.connectors.salesforce.blacklist import (
     SALESFORCE_BLACKLISTED_OBJECTS,
     SALESFORCE_BLACKLISTED_PREFIXES,
@@ -86,13 +86,15 @@ class OnyxSalesforce(Salesforce):
     def __init__(
         self,
         *args: Any,
+        session: Session | None = None,
         refresh_callback: Callable[[str], SalesforceSessionCredentials] | None = None,
         **kwargs: Any,
     ) -> None:
         self._oauth_refresh_callback = refresh_callback
-        super().__init__(*args, **kwargs)
-
-        self._mount_retry_adapter()
+        # The SDK signs in from its constructor, so the session is ready before it.
+        session = session or Session()
+        self._mount_retry_adapter(session)
+        super().__init__(*args, session=session, **kwargs)
 
         self.parent_types: set[str] = set()
         self.child_types: set[str] = set()
@@ -177,7 +179,8 @@ class OnyxSalesforce(Salesforce):
             self.api_usage = self.parse_api_usage(sforce_limit_info)
         return result
 
-    def _mount_retry_adapter(self) -> None:
+    @staticmethod
+    def _mount_retry_adapter(session: Session) -> None:
         """Retry idempotent requests after stale connections or transient 5xx errors."""
         retry = Retry(
             total=_SF_RETRY_TOTAL,
@@ -189,9 +192,9 @@ class OnyxSalesforce(Salesforce):
             # urllib3 defaults to idempotent methods; let the SDK raise final errors.
             raise_on_status=False,
         )
-        adapter = HTTPAdapter(max_retries=retry)
-        self.session.mount("https://", adapter)
-        self.session.mount("http://", adapter)
+        adapter = SilentSourceTimeoutAdapter(max_retries=retry)
+        session.mount("https://", adapter)
+        session.mount("http://", adapter)
 
     def initialize(self) -> bool:
         """Eventually cache all first run client state with this method"""
@@ -353,7 +356,9 @@ class OnyxSalesforce(Salesforce):
         exceptions=(SalesforceRefusedRequest,),
     )
     def describe_type(self, name: str) -> Any:
-        sf_object = SFType(name, self.session_id, self.sf_instance)
+        sf_object = SFType(
+            name, self.session_id, self.sf_instance, session=self.session
+        )
         try:
             result = sf_object.describe()
             return result

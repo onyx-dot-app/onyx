@@ -6,6 +6,7 @@ from typing import Any, cast
 
 import requests
 from pyairtable import Api as AirtableApi
+from pyairtable import retry_strategy
 from pyairtable.api.types import RecordDict
 from pyairtable.models.schema import TableSchema
 
@@ -32,6 +33,7 @@ from onyx.connectors.models import (
     SlimDocument,
     TextSection,
 )
+from onyx.connectors.outbound_http import SilentSourceTimeoutAdapter
 from onyx.file_processing.extract_file_text import extract_file_text, get_file_ext
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.logger import setup_logger
@@ -154,7 +156,12 @@ class AirtableConnector(LoadConnector, SlimConnector):
         )
 
     def load_credentials(self, credentials: dict[str, Any]) -> dict[str, Any] | None:
-        self._airtable_client = AirtableApi(credentials["airtable_access_token"])
+        client = AirtableApi(credentials["airtable_access_token"])
+        # pyairtable 3.0.1 accepts a timeout but does not use it.
+        client.session.mount(
+            "https://", SilentSourceTimeoutAdapter(max_retries=retry_strategy())
+        )
+        self._airtable_client = client
         return None
 
     @property

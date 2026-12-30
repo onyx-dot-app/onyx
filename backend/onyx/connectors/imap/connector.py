@@ -34,6 +34,7 @@ from onyx.connectors.models import (
     DocumentFailure,
     TextSection,
 )
+from onyx.connectors.outbound_http import SILENT_SOURCE_TIMEOUT_SECONDS
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -139,6 +140,7 @@ class ImapConnector(
             host=self._host,
             port=self._port,
             ssl_context=ssl.create_default_context(),
+            timeout=SILENT_SOURCE_TIMEOUT_SECONDS,
         )
         status, _data = mail_client.login(user=username, password=password)
 

@@ -59,7 +59,10 @@ from onyx.connectors.exceptions import (
     InsufficientPermissionsError,
 )
 from onyx.connectors.interfaces import CredentialsProviderInterface
-from onyx.connectors.outbound_http import connector_http_session
+from onyx.connectors.outbound_http import (
+    SILENT_SOURCE_TIMEOUT_SECONDS,
+    connector_http_session,
+)
 from onyx.connectors.source_operations import (
     OperationConsumes,
     SourceOperations,
@@ -2012,7 +2015,9 @@ class ConfluenceSourceOperations(SourceOperations):
         )
 
         def download(confluence: Confluence) -> bytes:
-            response = confluence.session.get(link)
+            response = confluence.session.get(
+                link, timeout=SILENT_SOURCE_TIMEOUT_SECONDS
+            )
             response.raise_for_status()
             return response.content
 

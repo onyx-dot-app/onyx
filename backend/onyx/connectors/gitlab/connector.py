@@ -32,6 +32,7 @@ from onyx.connectors.models import (
     TextSection,
 )
 from onyx.connectors.outbound_http import (
+    SILENT_SOURCE_TIMEOUT_SECONDS,
     connector_http_session,
     validate_connector_url,
 )
@@ -211,6 +212,7 @@ class GitlabConnector(LoadConnector, PollConnector):
         self.gitlab_client = gitlab.Gitlab(
             gitlab_url,
             private_token=credentials["gitlab_access_token"],
+            timeout=SILENT_SOURCE_TIMEOUT_SECONDS,
             session=connector_http_session(_GitlabSession(gitlab_url)),
         )
         return None

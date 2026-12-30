@@ -22,6 +22,7 @@ from onyx.connectors.models import (
     HierarchyNode,
     TextSection,
 )
+from onyx.connectors.outbound_http import SILENT_SOURCE_TIMEOUT_SECONDS
 from onyx.file_processing.html_utils import (
     parse_html_page_basic,
     strip_excessive_newlines_and_spaces,
@@ -57,6 +58,7 @@ class LoopioConnector(LoadConnector, PollConnector):
             token_url=LOOPIO_AUTH_URL,
             client_id=self.loopio_client_id,
             client_secret=self.loopio_client_token,
+            timeout=SILENT_SOURCE_TIMEOUT_SECONDS,
         )
         page = 0
         stop_at_page = 1
@@ -67,6 +69,7 @@ class LoopioConnector(LoadConnector, PollConnector):
                 LOOPIO_DATA_URL + resource,
                 headers={"Accept": "application/json"},
                 params=params,
+                timeout=SILENT_SOURCE_TIMEOUT_SECONDS,
             )
             if response.status_code == 400:
                 logger.error(
