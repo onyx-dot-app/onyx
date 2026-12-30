@@ -2,6 +2,7 @@ import base64
 import smtplib
 import threading
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -54,6 +55,10 @@ logger = setup_logger()
 
 # A mail server that stops answering must not hold the caller forever.
 _EMAIL_SEND_TIMEOUT_SECONDS = 30
+
+# Sign-in emails wait for the mail server here, and not in asyncio's default
+# threads, which the password check of each sign-in needs.
+AUTH_EMAIL_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="auth-email")
 
 # No sesv2 type stubs are installed.
 _ses_client: Any = None

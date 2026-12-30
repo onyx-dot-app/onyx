@@ -81,6 +81,7 @@ from starlette.routing import BaseRoute
 from onyx.auth.api_key import get_hashed_api_key_from_request
 from onyx.auth.disposable_email_validator import is_disposable_email
 from onyx.auth.email_utils import (
+    AUTH_EMAIL_POOL,
     send_forgot_password_email,
     send_user_verification_email,
 )
@@ -116,6 +117,7 @@ from onyx.auth.session_tokens import (
     record_session_rejection,
 )
 from onyx.auth.signup_rate_limit import enforce_signup_rate_limit
+from onyx.auth.utils import run_auth_lookup
 from onyx.browser_extension.tokens import redeem_extension_token
 from onyx.configs.app_configs import (
     AUTH_BACKEND,
@@ -2014,9 +2016,18 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             claims["tenant_id"] = tenant_id
             token = generate_jwt(claims, self.reset_password_token_secret)
 
+        # Audited in the thread: a cancelled request does not stop the send.
+        def send_and_audit() -> None:
+            send_forgot_password_email(user.email, token=token)
+            emit_audit_event(
+                AuditAction.PASSWORD_FORGOT,
+                AuditOutcome.SUCCESS,
+                actor=AuditActor(user_id=str(user.id), email=user.email),
+            )
+
         with _user_workspace(tenant_id):
             try:
-                send_forgot_password_email(user.email, token=token)
+                await run_auth_lookup(AUTH_EMAIL_POOL, send_and_audit)
             except Exception as e:
                 logger.error(
                     "Failed to send password reset email to %s: %s", user.email, e
@@ -2025,12 +2036,6 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     OnyxErrorCode.SERVICE_UNAVAILABLE,
                     "Failed to send the password reset email.",
                 ) from e
-
-            emit_audit_event(
-                AuditAction.PASSWORD_FORGOT,
-                AuditOutcome.SUCCESS,
-                actor=AuditActor(user_id=str(user.id), email=user.email),
-            )
 
     def _reset_claims(self, token: str) -> dict[str, Any]:
         try:
@@ -2112,16 +2117,22 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         # Branding and audit attribution belong to the address owner even
         # when the browser carries a different workspace's cookie.
         tenant_id = _tenant_for_email(user.email)
+
+        # Audited in the thread: a cancelled request does not stop the send.
+        def send_and_audit(user_count: int) -> None:
+            send_user_verification_email(
+                user.email, token, new_organization=user_count == 1
+            )
+            emit_audit_event(
+                AuditAction.EMAIL_VERIFY,
+                AuditOutcome.SUCCESS,
+                actor=AuditActor(user_id=str(user.id), email=user.email),
+            )
+
         with _user_workspace(tenant_id):
             try:
-                user_count = await get_user_count()
-                send_user_verification_email(
-                    user.email, token, new_organization=user_count == 1
-                )
-                emit_audit_event(
-                    AuditAction.EMAIL_VERIFY,
-                    AuditOutcome.SUCCESS,
-                    actor=AuditActor(user_id=str(user.id), email=user.email),
+                await run_auth_lookup(
+                    AUTH_EMAIL_POOL, partial(send_and_audit, await get_user_count())
                 )
             except Exception as e:
                 # The count, the branding lookup and the SMTP call all land here,
