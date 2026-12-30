@@ -269,3 +269,25 @@ def test_mcp_endpoint_lists_its_tool_for_a_valid_token(mock: TestClient) -> None
         headers=headers,
     ).json()
     assert call["result"]["content"][0]["text"] == _USER
+
+
+def test_mcp_discovery_documents_name_the_forwarded_base(mock: TestClient) -> None:
+    """A product server answers 401 with its resource metadata, which names
+    the mock as the authorization server, at the base a forwarder sends."""
+    base = "https://127.0.0.1:9443"
+    headers = {"x-forwarded-base": base}
+    unauthorized = mock.post("/mcp/drive", json={}, headers=headers)
+    assert unauthorized.status_code == 401
+    challenge = unauthorized.headers["www-authenticate"]
+    metadata_url = f"{base}/.well-known/oauth-protected-resource/mcp/drive"
+    assert f'resource_metadata="{metadata_url}"' in challenge
+
+    resource = mock.get(
+        "/.well-known/oauth-protected-resource/mcp/drive", headers=headers
+    ).json()
+    assert resource["resource"] == f"{base}/mcp/drive"
+    assert resource["authorization_servers"] == [base]
+
+    server = mock.get("/.well-known/oauth-authorization-server", headers=headers)
+    assert server.json()["issuer"] == base
+    assert server.json()["token_endpoint"] == f"{base}/token"

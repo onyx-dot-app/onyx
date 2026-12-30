@@ -436,20 +436,86 @@ async def reset_oauth(request: Request) -> dict[str, str]:
     return {"status": "reset"}
 
 
+# A forwarder in front of the mock (an https front) sends its own base URL
+# here, so the discovery documents name the URLs that the client called.
+_FORWARDED_BASE = "x-forwarded-base"
+
+
+def _public_base(request: Request) -> str:
+    return request.headers.get(_FORWARDED_BASE) or str(request.base_url).rstrip("/")
+
+
+async def _mcp(request: Request, resource_path: str) -> Response:
+    api = _server(request).api
+    principal = api.authenticate({k.lower(): v for k, v in request.headers.items()})
+    if principal is None:
+        metadata = (
+            f"{_public_base(request)}/.well-known/oauth-protected-resource/"
+            f"{resource_path}"
+        )
+        return JSONResponse(
+            {"error": "invalid_token"},
+            status_code=401,
+            headers={
+                "www-authenticate": (
+                    f'Bearer error="invalid_token", resource_metadata="{metadata}"'
+                )
+            },
+        )
+    return mcp_answer(await request.body(), principal.email, api.mcp_calls)
+
+
 @app.post("/mcp")
 async def mcp(request: Request) -> Response:
     """A minimal MCP server (streamable HTTP with JSON answers) with one
     read-only tool, as Google's Drive MCP server stands in the sign-in: Onyx
     lists its tools with the new token."""
-    api = _server(request).api
-    principal = api.authenticate({k.lower(): v for k, v in request.headers.items()})
-    if principal is None:
-        return JSONResponse(
-            {"error": "invalid_token"},
-            status_code=401,
-            headers={"www-authenticate": 'Bearer error="invalid_token"'},
-        )
-    return mcp_answer(await request.body(), principal.email, api.mcp_calls)
+    return await _mcp(request, "mcp")
+
+
+@app.post("/mcp/{product}")
+async def product_mcp(request: Request, product: str) -> Response:
+    """The same server at one path per product, as the catalog's Google
+    Workspace entry has one MCP server per product."""
+    return await _mcp(request, f"mcp/{product}")
+
+
+@app.get("/mcp/{product}")
+async def product_mcp_stream(product: str) -> Response:  # noqa: ARG001
+    return Response(status_code=405)
+
+
+@app.get("/.well-known/oauth-protected-resource/{resource_path:path}")
+async def protected_resource_metadata(
+    request: Request, resource_path: str
+) -> dict[str, Any]:
+    """RFC 9728 metadata of an MCP server, as Google's MCP servers publish
+    it: the mock is its own authorization server."""
+    base = _public_base(request)
+    return {
+        "resource": f"{base}/{resource_path}",
+        "authorization_servers": [base],
+        "bearer_methods_supported": ["header"],
+    }
+
+
+@app.get("/.well-known/oauth-authorization-server")
+@app.get("/.well-known/openid-configuration")
+async def authorization_server_metadata(request: Request) -> dict[str, Any]:
+    """RFC 8414 metadata of the mock's OAuth server (oauth_flow.py)."""
+    base = _public_base(request)
+    return {
+        "issuer": base,
+        "authorization_endpoint": f"{base}/o/oauth2/v2/auth",
+        "token_endpoint": f"{base}/token",
+        "response_types_supported": ["code"],
+        "grant_types_supported": ["authorization_code", "refresh_token"],
+        "code_challenge_methods_supported": ["S256"],
+        "token_endpoint_auth_methods_supported": [
+            "client_secret_post",
+            "client_secret_basic",
+        ],
+    }
 
 
 @app.get("/mcp")
