@@ -144,7 +144,7 @@ class NotionApi:
             **self._common(db, "database"),
             "title": rich_text(db.title),
             "description": [],
-            "is_inline": db.parent_id is not None,
+            "is_inline": db.parent_id is not None and not db.full_page,
             "data_sources": [
                 {"id": ds_id, "name": self.ws.objects[ds_id].title}
                 for ds_id in db.data_source_ids

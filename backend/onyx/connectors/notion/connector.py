@@ -142,6 +142,10 @@ class BlockReadOutput(BaseModel):
     # Whether any text was found. In slim mode `blocks` is not retained, so this
     # carries the "would the page produce content" signal for the emit predicate.
     has_content: bool = False
+    # A database read: its column names, in the order of the first row.
+    columns: list[str] = []
+    # A template's documents of the databases on the page (headers only).
+    database_documents: list[Document] = []
 
 
 class _ProcessBlock(BaseModel):
@@ -174,6 +178,41 @@ def _is_error_response(error: NotionApiError) -> bool:
         error.status_code is not None
         and error.status_code >= 400
         and not error.is_rate_limited
+    )
+
+
+def _same_id(left: str | None, right: str | None) -> bool:
+    """Notion ids with or without dashes name the same object."""
+    if left is None or right is None:
+        return False
+    return left.replace("-", "").lower() == right.replace("-", "").lower()
+
+
+def _database_header(title: str, columns: list[str]) -> str:
+    """The line that names a database and its columns on a template's page."""
+    name = f"Database {title}" if title else "Database"
+    return f"{name}: columns {', '.join(columns)}" if columns else name
+
+
+def _database_document(
+    database_id: str,
+    title: str,
+    header: str,
+    *,
+    parent_raw_id: str,
+    is_slim: bool,
+) -> Document:
+    """A template's document of a database: its title and columns, never its
+    rows. A reader who opens the database sees them; each row is its own
+    document with its own access."""
+    link = f"https://notion.so/{database_id.replace('-', '')}"
+    return Document(
+        id=database_id,
+        sections=[] if is_slim else [TextSection(link=link, text=header)],
+        source=DocumentSource.NOTION,
+        semantic_identifier=title or f"Untitled database with ID {database_id}",
+        metadata={},
+        parent_hierarchy_raw_node_id=parent_raw_id,
     )
 
 
@@ -233,6 +272,13 @@ class NotionConnector(
         # Personal index template: read only the text that every reader of a
         # page sees (set_personal_index_role).
         self._reader_neutral = False
+        # Template: the database objects read in this run, by id; None for a
+        # database that Notion does not return.
+        self._database_objects: dict[str, dict[str, Any] | None] = {}
+        # Listing: the databases that the token reads, by id.
+        self._readable_databases: dict[str, NotionPage] = {}
+        # Listing: the databases whose document stub the listing yielded.
+        self._listed_database_ids: set[str] = set()
 
     @property
     def source_operations(self) -> NotionSourceOperations:
@@ -630,6 +676,7 @@ class NotionConnector(
         result_pages: list[str] = []
         hierarchy_nodes: list[HierarchyNode] = []
         has_content = False
+        columns: list[str] = []
 
         # Create hierarchy node for this database if not already yielded.
         # Notion URLs omit dashes from UUIDs: https://notion.so/17ab3186873d418fb899c3f6a43f68de
@@ -661,6 +708,9 @@ class NotionConnector(
                 for result in data["results"]:
                     obj_id = result["id"]
                     obj_type = result["object"]
+                    if not columns and result.get("properties"):
+                        # Each row carries every property of the data source.
+                        columns = list(result["properties"])
                     text = self._properties_to_str(result.get("properties", {}))
                     if text:
                         has_content = True
@@ -712,6 +762,7 @@ class NotionConnector(
             child_page_ids=result_pages,
             hierarchy_nodes=hierarchy_nodes,
             has_content=has_content,
+            columns=columns,
         )
 
     def _read_blocks(
@@ -739,6 +790,7 @@ class NotionConnector(
         child_pages: list[str] = []
         hierarchy_nodes: list[HierarchyNode] = []
         has_content = False
+        database_documents: list[Document] = []
 
         open_block_ids: set[str] = {base_block_id}
 
@@ -775,10 +827,40 @@ class NotionConnector(
                     hierarchy_nodes.extend(db_output.hierarchy_nodes)
                     # A template leaves the rows out: each row is a page with
                     # its own access, and a reader of this page does not
-                    # always read each row.
+                    # always read each row. The database gets a document of
+                    # its own with its title and columns, which the re-check
+                    # shows only to a user who reads the database; each row
+                    # stays its own document.
                     if not self._reader_neutral:
                         result_blocks.extend(db_output.blocks)
                         has_content = has_content or db_output.has_content
+                    elif self._is_database_of_page(result_block_id, page_id):
+                        header = _database_header(db_title, db_output.columns)
+                        has_content = True
+                        # Only an inline database of this page also puts its
+                        # title and columns in the page text: it has the
+                        # page's access, so each reader of the page sees them.
+                        # A full-page child database can have less access
+                        # than the page, and a linked view shows a database
+                        # that is somewhere else; the page names neither.
+                        if not is_slim and self._is_inline_database(result_block_id):
+                            result_blocks.append(
+                                NotionBlock(
+                                    id=result_block_id, text=header, prefix="\n"
+                                )
+                            )
+                        # Headers only: a template never stores the rows as
+                        # a table (TabularSection), because a row can have
+                        # its own access.
+                        database_documents.append(
+                            _database_document(
+                                result_block_id,
+                                db_title,
+                                header,
+                                parent_raw_id=page_id,
+                                is_slim=is_slim,
+                            )
+                        )
 
                     if self.recursive_index_enabled:
                         child_pages.extend(db_output.child_page_ids)
@@ -906,7 +988,47 @@ class NotionConnector(
             child_page_ids=child_pages,
             hierarchy_nodes=hierarchy_nodes,
             has_content=bool(result_blocks) or has_content,
+            database_documents=database_documents,
         )
+
+    def _is_database_of_page(self, database_id: str, page_id: str) -> bool:
+        """True when ``database_id`` is a database whose parent is the page
+        (directly or through blocks of the page). A linked view's block is
+        not a database that Notion returns, so it fails closed."""
+        database = self._database_object(database_id)
+        if database is None:
+            return False
+        parent = database.get("parent") or {}
+        if parent.get("type") == "page_id":
+            parent_id = parent.get("page_id")
+        elif parent.get("type") == "block_id" and parent.get("block_id"):
+            parent_id = self._resolve_block_parent(parent["block_id"])
+        else:
+            return False
+        return _same_id(parent_id, page_id)
+
+    def _is_inline_database(self, database_id: str) -> bool:
+        database = self._database_object(database_id)
+        return database is not None and database.get("is_inline") is True
+
+    def _database_object(self, database_id: str) -> dict[str, Any] | None:
+        """The database object, read once per run. None when Notion does not
+        return it."""
+        if database_id not in self._database_objects:
+            try:
+                self._database_objects[database_id] = (
+                    self.source_operations.get_database(database_id=database_id)
+                )
+            except NotionApiError as e:
+                if not _is_error_response(e):
+                    raise
+                logger.info(
+                    "Database '%s' is not readable (%s): the page does not name it.",
+                    database_id,
+                    e.status_code,
+                )
+                self._database_objects[database_id] = None
+        return self._database_objects[database_id]
 
     def _read_page_title(self, page: NotionPage) -> str | None:
         """Extracts the title from a Notion page"""
@@ -995,6 +1117,7 @@ class NotionConnector(
                 # Yield database hierarchy nodes discovered in this page's blocks
                 for db_node in block_output.hierarchy_nodes:
                     yield db_node
+                yield from block_output.database_documents
 
                 if is_slim:
                     # Same emit/skip predicate as the full build below; yields a
@@ -1384,6 +1507,9 @@ class NotionConnector(
                 nodes: list[HierarchyNode] = []
                 self._readable_nodes(db_id, nodes)
                 yield from nodes
+                stub = self._database_stub(db_id)
+                if stub is not None:
+                    yield stub
             checkpoint.data_source_to_database = dict(self._data_source_to_database_map)
             self._next_listing_step(
                 checkpoint, response, next_phase=NotionListingPhase.PAGES
@@ -1422,6 +1548,30 @@ class NotionConnector(
 
         checkpoint.has_more = False
         return checkpoint
+
+    def _database_stub(self, database_id: str) -> SlimDocumentStub | None:
+        """The user's claim on the document of a database that the token
+        reads (a template stores one for a database on a page), once."""
+        database = self._readable_databases.get(database_id)
+        if (
+            not self._reader_neutral
+            or database is None
+            or database_id in self._listed_database_ids
+        ):
+            return None
+        self._listed_database_ids.add(database_id)
+        return SlimDocumentStub(
+            id=database_id,
+            parent_hierarchy_raw_node_id=self._get_parent_raw_id(
+                database.parent, page_id=database_id
+            ),
+            doc_created_at=datetime_to_utc(
+                datetime.fromisoformat(database.created_time)
+            ),
+            doc_updated_at=datetime_to_utc(
+                datetime.fromisoformat(database.last_edited_time)
+            ),
+        )
 
     def _listing_search_page(
         self, object_type: NotionSearchObjectType, checkpoint: NotionListingCheckpoint
@@ -1503,6 +1653,7 @@ class NotionConnector(
         parent_id = self._get_parent_raw_id(obj.parent, page_id=obj.id)
         self._readable_nodes(parent_id, nodes, depth + 1)
         if is_database:
+            self._readable_databases[raw_id] = obj
             display_name = obj.database_name or f"Database {raw_id}"
             node_type = HierarchyNodeType.DATABASE
         else:

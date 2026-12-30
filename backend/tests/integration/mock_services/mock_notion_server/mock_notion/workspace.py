@@ -102,6 +102,8 @@ class NotionObject:
     properties: dict[str, Any] = field(default_factory=dict)
     # A database's data source ids.
     data_source_ids: list[str] = field(default_factory=list)
+    # A database that is a full page, not inline in its parent page.
+    full_page: bool = False
 
 
 @dataclass
@@ -217,6 +219,7 @@ class Workspace:
             edited=now,
             in_trash=spec.in_trash,
             access=dict(spec.access),
+            full_page=spec.full_page,
         )
         self.objects[db_id] = db
         for index, source in enumerate(sources):

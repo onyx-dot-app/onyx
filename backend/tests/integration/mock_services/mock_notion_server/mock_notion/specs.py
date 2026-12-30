@@ -84,6 +84,9 @@ class DatabaseSpec(_Strict):
     data_sources: list[DataSourceSpec] = Field(default_factory=list)
     access: dict[str, AccessLevel] = Field(default_factory=dict)
     in_trash: bool = False
+    # A database with a page parent is inline in the page, unless it is a
+    # full-page database (a sub-page that can have its own access).
+    full_page: bool = False
 
 
 class PageSpec(_Strict):

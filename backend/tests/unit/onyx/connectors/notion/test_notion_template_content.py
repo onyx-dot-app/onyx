@@ -3,7 +3,12 @@ server: a template reads only the text that every reader of a page sees."""
 
 import pytest
 
-from onyx.connectors.models import Document
+from onyx.connectors.models import (
+    Document,
+    HierarchyNode,
+    SlimDocument,
+    TextSection,
+)
 from onyx.connectors.notion.connector import NotionConnector
 from onyx.db.enums import CCPairRole
 from tests.unit.onyx.connectors.notion.notion_mock_helpers import (
@@ -15,6 +20,7 @@ _PAGE = "20000000-0000-4000-8000-000000000001"
 _DATABASE = "20000000-0000-4000-8000-0000000000d1"
 _ROW = "20000000-0000-4000-8000-000000000002"
 _BARE = "20000000-0000-4000-8000-000000000003"
+_FULL_PAGE_DATABASE = "20000000-0000-4000-8000-0000000000d2"
 _WORKSPACE = "bbbbbbbb-0000-4000-8000-000000000000"
 _ADMIN_TOKEN = "secret_admin"
 
@@ -25,15 +31,30 @@ def _text(content: str) -> dict:
 
 _CORPUS = {
     "workspace": {"id": _WORKSPACE, "name": "Acme"},
-    "members": [{"id": "alice", "email": "alice@example.com"}],
-    "databases": [{"id": _DATABASE, "title": "Tasks", "parent": _PAGE}],
+    "members": [
+        {"id": "alice", "email": "alice@example.com"},
+        {"id": "bob", "email": "bob@example.com"},
+    ],
+    "databases": [
+        {"id": _DATABASE, "title": "Tasks", "parent": _PAGE},
+        # A full-page child database whose access is narrower than its page.
+        {
+            "id": _FULL_PAGE_DATABASE,
+            "title": "Salaries",
+            "parent": _PAGE,
+            "full_page": True,
+            "access": {"alice": "full", "bob": "none"},
+        },
+    ],
     "pages": [
         {
             "id": _PAGE,
             "title": "Plan",
-            "access": {"alice": "full"},
+            "access": {"alice": "full", "bob": "full"},
             "text": ["Shared plan text."],
             "blocks": [
+                # A linked view of a database that lives somewhere else.
+                {"type": "child_database", "child_database": {"title": "Roadmap"}},
                 {
                     "type": "synced_block",
                     "synced_block": {"synced_from": None},
@@ -84,6 +105,7 @@ _CORPUS = {
         {
             "id": _BARE,
             "title": "Bare",
+            "access": {"alice": "full"},
             "properties": {
                 "Total": {
                     "id": "total",
@@ -176,3 +198,128 @@ def test_the_workspace_of_a_user_sign_in(workspace: MockNotion) -> None:
     connector.set_integration_token_source(FakeTokenSource(token))
 
     assert connector.personal_index_workspace() == _WORKSPACE
+
+
+@pytest.mark.usefixtures("workspace")
+@pytest.mark.parametrize("role", [CCPairRole.CONTENT, CCPairRole.USER])
+def test_a_template_names_the_database_and_gives_it_a_headers_document(
+    role: CCPairRole,
+) -> None:
+    texts = _page_texts(role)
+
+    # The page names the database and its columns, never a row's values.
+    assert "Database Tasks: columns" in texts[_PAGE]
+    assert "Status" in texts[_PAGE]
+    # The database has a document of its own: the same headers, no rows.
+    database = texts[_DATABASE]
+    assert database.startswith("Database Tasks: columns")
+    assert "Status" in database
+    assert "Row status text." not in database
+
+
+@pytest.mark.usefixtures("workspace")
+def test_a_standard_pair_stores_no_database_document() -> None:
+    assert _DATABASE not in _page_texts(CCPairRole.STANDARD)
+
+
+@pytest.mark.usefixtures("workspace")
+def test_a_template_prune_keeps_the_database_document() -> None:
+    connector = NotionConnector(recursive_index_enabled=False)
+    connector.load_credentials({"notion_integration_token": _ADMIN_TOKEN})
+    connector.set_personal_index_role(CCPairRole.CONTENT)
+
+    ids = {
+        item.id
+        for batch in connector.retrieve_all_slim_docs()
+        for item in batch
+        if isinstance(item, SlimDocument)
+    }
+
+    assert {_PAGE, _DATABASE} <= ids
+
+
+@pytest.mark.parametrize(
+    ("shared", "claims_database"), [([_PAGE], True), ([_BARE], False)]
+)
+def test_a_user_listing_claims_a_database_document_only_when_it_reads_it(
+    workspace: MockNotion, shared: list[str], claims_database: bool
+) -> None:
+    token = workspace.connect("alice", shared)["access_token"]
+    connector = NotionConnector(recursive_index_enabled=False)
+    connector.set_integration_token_source(FakeTokenSource(token))
+    connector.set_personal_index_role(CCPairRole.USER)
+
+    ids = {
+        item.id
+        for batch in connector.retrieve_all_slim_docs()
+        for item in batch
+        if not isinstance(item, HierarchyNode)
+    }
+
+    assert (_DATABASE in ids) is claims_database
+
+
+@pytest.mark.usefixtures("workspace")
+def test_a_template_database_document_has_no_table() -> None:
+    """A template never stores a database's rows as a table, even with a
+    file store: a row can have its own access."""
+    staged: list[str] = []
+    connector = NotionConnector(recursive_index_enabled=False)
+    connector.load_credentials({"notion_integration_token": _ADMIN_TOKEN})
+    connector.set_personal_index_role(CCPairRole.CONTENT)
+    connector.set_raw_file_callback(
+        lambda _file, content_type: staged.append(content_type) or "file"
+    )
+    database = next(
+        item
+        for batch in connector.load_from_state()
+        for item in batch
+        if isinstance(item, Document) and item.id == _DATABASE
+    )
+
+    assert [type(section) for section in database.sections] == [TextSection]
+    assert staged == []
+
+
+@pytest.mark.usefixtures("workspace")
+@pytest.mark.parametrize("role", [CCPairRole.CONTENT, CCPairRole.USER])
+def test_a_template_page_does_not_name_a_full_page_child_database(
+    role: CCPairRole,
+) -> None:
+    """A full-page child database can have less access than its page: only
+    the database's own document, which the re-check shows per user, holds
+    its title."""
+    texts = _page_texts(role)
+
+    assert "Salaries" not in texts[_PAGE]
+    assert texts[_FULL_PAGE_DATABASE].startswith("Database Salaries")
+
+
+@pytest.mark.usefixtures("workspace")
+@pytest.mark.parametrize("role", [CCPairRole.CONTENT, CCPairRole.USER])
+def test_a_template_page_does_not_name_a_linked_database_view(
+    role: CCPairRole,
+) -> None:
+    texts = _page_texts(role)
+
+    assert "Roadmap" not in texts[_PAGE]
+    assert not any("Roadmap" in text for text in texts.values())
+
+
+def test_a_page_reader_without_database_access_does_not_claim_it(
+    workspace: MockNotion,
+) -> None:
+    token = workspace.connect("bob", [_PAGE])["access_token"]
+    connector = NotionConnector(recursive_index_enabled=False)
+    connector.set_integration_token_source(FakeTokenSource(token))
+    connector.set_personal_index_role(CCPairRole.USER)
+
+    ids = {
+        item.id
+        for batch in connector.retrieve_all_slim_docs()
+        for item in batch
+        if not isinstance(item, HierarchyNode)
+    }
+
+    assert _PAGE.replace("-", "") in {i.replace("-", "") for i in ids}
+    assert _FULL_PAGE_DATABASE not in ids
