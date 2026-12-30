@@ -90,15 +90,20 @@ async def upsert_saml_user(email: str) -> User:
                 # the first user in the tenant (or their email is in
                 # get_default_admin_user_emails()) and the Basic default group
                 # otherwise — this replaces the old explicit role assignment.
-                user = await user_manager.create(
-                    UserCreate(
-                        email=email,
-                        password=secure_random_password,  # Pass raw password, not hash
-                        is_verified=True,  # SAML users are pre-verified by their IdP
-                    ),
-                )
-
-                return user
+                try:
+                    return await user_manager.create(
+                        UserCreate(
+                            email=email,
+                            password=secure_random_password,  # Pass raw password, not hash
+                            is_verified=True,  # SAML users are pre-verified by their IdP
+                        ),
+                    )
+                except exceptions.UserAlreadyExists:
+                    # A parallel login or sign-up made the account first.
+                    user = await user_manager.get_by_email(email)
+                    if not user.account_type.is_web_login():
+                        raise
+                    return await user_manager.claim_unverified_account(user)
 
 
 async def prepare_from_fastapi_request(request: Request) -> dict[str, Any]:

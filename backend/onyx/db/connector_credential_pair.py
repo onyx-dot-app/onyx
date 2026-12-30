@@ -1039,6 +1039,26 @@ def _update_connector_credential_pair(
     db_session.commit()
 
 
+def advance_cc_pair_status__no_commit(
+    db_session: Session,
+    cc_pair_id: int,
+    *,
+    from_statuses: Collection[ConnectorCredentialPairStatus],
+    to_status: ConnectorCredentialPairStatus,
+) -> None:
+    """Moves the pair to ``to_status`` only while its stored status is one of
+    ``from_statuses``. The database checks the status in the write, so a pause
+    or a deletion that commits after the caller read the pair stays."""
+    db_session.execute(
+        update(ConnectorCredentialPair)
+        .where(
+            ConnectorCredentialPair.id == cc_pair_id,
+            ConnectorCredentialPair.status.in_(from_statuses),
+        )
+        .values(status=to_status)
+    )
+
+
 def update_connector_credential_pair_from_id(
     db_session: Session,
     cc_pair_id: int,
