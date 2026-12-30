@@ -1,0 +1,673 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Autumn relaunch</title>
+  </head>
+  <body>
+    <main class="page">
+      <header>
+        <h1>Autumn relaunch</h1>
+        <p>
+          Week <b>6</b> of <b>14</b> of the plan, <b>60</b> days until Orchard
+          Lane Bookshop reopens on <b>Sat Oct 24</b>. Sales goal <b>$4,200</b> a
+          week by <b>Nov 15</b>. Illustrative values.
+        </p>
+      </header>
+
+      <div role="tablist" aria-label="Views">
+        <button
+          type="button"
+          role="tab"
+          id="tab-overview"
+          aria-controls="overview"
+          aria-selected="true"
+        >
+          Overview
+        </button>
+        <button type="button" role="tab" id="tab-events" aria-controls="events">
+          Events
+        </button>
+        <button type="button" role="tab" id="tab-orders" aria-controls="orders">
+          Stock orders
+        </button>
+        <button type="button" role="tab" id="tab-sales" aria-controls="sales">
+          Sales and visitors
+        </button>
+      </div>
+
+      <section role="tabpanel" id="overview" aria-labelledby="tab-overview">
+        <div class="grid" role="group" aria-label="Key numbers">
+          <div class="tile">
+            <span class="label">Events this week</span
+            ><span class="stat">2<small>events</small></span
+            ><span class="label">of 3 planned</span>
+          </div>
+          <div class="tile">
+            <span class="label">Sales, 7-day average</span
+            ><span class="stat" style="color: var(--color-caution)"
+              >$512<small>per day</small></span
+            ><span class="label">Target $600</span>
+          </div>
+          <div class="tile">
+            <span class="label">Visitors, 7-day average</span
+            ><span class="stat">148<small>per day</small></span
+            ><span class="label">Target 140</span>
+          </div>
+          <div class="tile">
+            <span class="label">Newsletter sign-ups</span
+            ><span class="stat">37<small>this week</small></span
+            ><span class="label">Goal 50</span>
+          </div>
+        </div>
+        <div class="grid start">
+          <div class="card">
+            <h3>Next event</h3>
+            <div>
+              <span class="pill">Today · 6:30 PM</span
+              ><span class="label">Week 6 of 14</span>
+            </div>
+            <p class="display">Poetry evening · 40 seats</p>
+            <p>
+              Four local poets read for ten minutes each. Doors open at 6:00 PM,
+              and the tea table closes at 8:00 PM.
+            </p>
+            <div class="note">
+              <p>
+                Set up first (20 min): move the two front tables, set out 40
+                chairs, test the microphone.
+              </p>
+              <p>
+                Stock on the counter: the four poets' books, 6 copies each · the
+                autumn list · gift cards.
+              </p>
+            </div>
+            <footer>Then tomorrow · 10:00 AM: Story hour</footer>
+          </div>
+          <div class="card">
+            <h3>This week</h3>
+            <div class="label">
+              Planned events from the shop calendar. Done means the till has a
+              sale tagged with the event that day.
+            </div>
+            <ul class="list">
+              <li>
+                <span>Mon Aug 24</span>
+                <div>
+                  <div>
+                    <span class="pill quiet">Not logged</span>Window display
+                    change
+                  </div>
+                  <div>
+                    <span class="pill quiet">Not logged</span>Supplier call · 30
+                    min
+                  </div>
+                </div>
+              </li>
+              <li>
+                <span><b>Today</b></span>
+                <div>
+                  <div>
+                    <span class="pill">10:00 AM</span>School visit (optional)
+                  </div>
+                  <div>
+                    <span class="pill">6:30 PM</span>Poetry evening · 40 seats
+                  </div>
+                </div>
+              </li>
+              <li>
+                <span>Wed Aug 26</span>
+                <div>
+                  <div><span class="pill dashed">10:00 AM</span>Story hour</div>
+                </div>
+              </li>
+              <li>
+                <span>Thu Aug 27</span>
+                <div>
+                  <div>
+                    <span class="pill dashed">2:00 PM</span>Stock count ·
+                    fiction
+                  </div>
+                </div>
+              </li>
+              <li>
+                <span>Fri Aug 28</span>
+                <div>
+                  <div>
+                    <span class="pill dashed">5:30 PM</span>Book club · 12 seats
+                  </div>
+                </div>
+              </li>
+              <li>
+                <span>Sat Aug 29</span>
+                <div>
+                  <div>
+                    <span class="pill dashed">11:00 AM</span>Author signing · 60
+                    seats
+                  </div>
+                </div>
+              </li>
+              <li>
+                <span>Sun Aug 30</span>
+                <div><span class="label">Closed</span></div>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section role="tabpanel" id="events" aria-labelledby="tab-events" hidden>
+        <div class="grid">
+          <div class="card">
+            <h3>Weekly seats</h3>
+            <div class="label">
+              Planned seats from the calendar against seats booked, weeks 1 to
+              14.
+            </div>
+            <div class="legend">
+              <span
+                ><i class="swatch" style="--tone: var(--series-quiet)"></i
+                >Planned</span
+              ><span><i class="swatch tone-1"></i>Booked</span>
+            </div>
+            <div class="chart">
+              <canvas
+                id="seats"
+                role="img"
+                aria-label="Seats by week: 62 of 70 planned seats booked in week 5, and 124 seats planned for the reopening week"
+              ></canvas>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Largest event</h3>
+            <div class="label">
+              The largest planned event each week against the largest that ran,
+              in seats.
+            </div>
+            <div class="legend">
+              <span
+                ><i class="swatch" style="--tone: var(--series-quiet)"></i
+                >Planned</span
+              ><span><i class="swatch tone-1"></i>Largest event</span>
+            </div>
+            <div class="chart">
+              <canvas
+                id="largest"
+                role="img"
+                aria-label="Largest event by week: 40 seats so far, and 120 seats planned for the reopening"
+              ></canvas>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Sign-ups at events</h3>
+            <div class="label">
+              Newsletter sign-ups collected at events each week, against a goal
+              of 15.
+            </div>
+            <div class="legend">
+              <span><i class="swatch tone-3"></i>Sign-ups</span
+              ><span><i class="swatch dashed"></i>Goal</span>
+            </div>
+            <div class="chart">
+              <canvas
+                id="event-signups"
+                role="img"
+                aria-label="Sign-ups at events by week: 9, 12, 8, 16 and 14 in weeks 1 to 5, against a goal of 15"
+              ></canvas>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Volunteer hours</h3>
+            <div class="label">
+              Hours that volunteers gave each week, weeks 1 to 5.
+            </div>
+            <div class="chart">
+              <canvas
+                id="hours"
+                role="img"
+                aria-label="Volunteer hours by week: 11, 14, 9, 18 and 16 in weeks 1 to 5"
+              ></canvas>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section role="tabpanel" id="orders" aria-labelledby="tab-orders" hidden>
+        <div class="grid start">
+          <div class="card">
+            <h3>Next stock order</h3>
+            <div><span class="pill dashed">Tomorrow · 9:00 AM</span></div>
+            <p class="display">Fiction and children's restock</p>
+            <p class="label">
+              One call of 45 min, then a 15 min check of the delivery slot.
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th></th>
+                  <th>Title</th>
+                  <th class="num">Copies</th>
+                  <th>Supplier</th>
+                  <th>Last order</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="label">1</td>
+                  <td>The Salt Road</td>
+                  <td class="num">24</td>
+                  <td class="label">Fernhill</td>
+                  <td>18 copies, sold in 5 weeks<small>Jul 14</small></td>
+                </tr>
+                <tr>
+                  <td class="label">2</td>
+                  <td>A Field Guide to Small Rivers</td>
+                  <td class="num">12</td>
+                  <td class="label">Fernhill</td>
+                  <td>12 copies, sold in 7 weeks<small>Jul 14</small></td>
+                </tr>
+                <tr>
+                  <td class="label">3</td>
+                  <td>Nine Lanterns (the illustrated edition, with the map)</td>
+                  <td class="num">30</td>
+                  <td class="label">Pennywhistle · boxed</td>
+                  <td>20 copies, sold in 3 weeks<small>Jul 28</small></td>
+                </tr>
+                <tr>
+                  <td class="label">4a</td>
+                  <td>The Hedgehog Who Counted (board book)</td>
+                  <td class="num">16</td>
+                  <td class="label">Pennywhistle</td>
+                  <td>16 copies, 4 left<small>Jul 28</small></td>
+                </tr>
+                <tr>
+                  <td class="label">4b</td>
+                  <td>The Hedgehog Who Counted (picture book)</td>
+                  <td class="num">10</td>
+                  <td></td>
+                  <td>10 copies, 6 left<small>Jul 28</small></td>
+                </tr>
+                <tr>
+                  <td class="label">5</td>
+                  <td>Bread for Beginners</td>
+                  <td class="num">8</td>
+                  <td class="label">Fernhill</td>
+                  <td>8 copies, sold in 9 weeks<small>Jun 30</small></td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="note">
+              <p>
+                Ask Fernhill first: they hold the price until the end of the
+                month.
+              </p>
+              <p>
+                Nine Lanterns: order the boxed copies, and add 10 once all 30
+                sell in under 3 weeks.
+              </p>
+              <p>Board books: keep 4 on the low shelf by the door.</p>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Last delivery</h3>
+            <div class="label">Tue Aug 11 · Fernhill, order 2 of the plan</div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Title</th>
+                  <th>Copies and price</th>
+                  <th class="num">Cost, USD</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>The Salt Road</td>
+                  <td>18 × $9.50</td>
+                  <td class="num">171</td>
+                </tr>
+                <tr>
+                  <td>A Field Guide to Small Rivers</td>
+                  <td>12 × $14.00</td>
+                  <td class="num">168</td>
+                </tr>
+                <tr>
+                  <td>Bread for Beginners</td>
+                  <td>8 × $11.25</td>
+                  <td class="num">90</td>
+                </tr>
+                <tr>
+                  <td>The Long Winter Garden</td>
+                  <td>10 × $12.40</td>
+                  <td class="num">124</td>
+                </tr>
+                <tr>
+                  <td>Letters from the Lighthouse Keeper</td>
+                  <td>6 × $8.50</td>
+                  <td class="num">51</td>
+                </tr>
+                <tr>
+                  <td>Maps of Places That Moved</td>
+                  <td>5 × $21.00</td>
+                  <td class="num">105</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section role="tabpanel" id="sales" aria-labelledby="tab-sales" hidden>
+        <div class="grid">
+          <div class="card">
+            <h3>Sales per day</h3>
+            <div class="label">
+              From the till, USD. Days under the target are in red.
+            </div>
+            <div class="legend">
+              <span><i class="swatch tone-1"></i>Sales</span
+              ><span><i class="swatch dashed"></i>Target</span>
+            </div>
+            <div class="chart">
+              <canvas
+                id="daily-sales"
+                role="img"
+                aria-label="Sales per day for the last 9 days: 7 days under the target of 600 dollars, and the best day at 710 dollars"
+              ></canvas>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Visitors per day</h3>
+            <div class="label">
+              From the door counter. Days under the target are grayed out.
+            </div>
+            <div class="legend">
+              <span><i class="swatch tone-8"></i>Visitors</span
+              ><span><i class="swatch dashed"></i>Target</span>
+            </div>
+            <div class="chart">
+              <canvas
+                id="visitors"
+                role="img"
+                aria-label="Visitors per day for the last 9 days: 4 days at or over the target of 140 visitors"
+              ></canvas>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Weekly sales</h3>
+            <div class="label">
+              Weekly sales from the till, USD, with the goal and its date.
+            </div>
+            <div class="legend">
+              <span><i class="swatch tone-1"></i>Weekly sales</span
+              ><span><i class="swatch dashed"></i>Goal</span>
+            </div>
+            <div class="chart">
+              <canvas
+                id="weekly-sales"
+                role="img"
+                aria-label="Weekly sales: 3,580 dollars in the week of August 17, against a goal of 4,200 dollars by November 15"
+              ></canvas>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Newsletter sign-ups</h3>
+            <div class="label">
+              Sign-ups per day, last 28 days, against a goal of 8 a day.
+            </div>
+            <div class="legend">
+              <span><i class="swatch tone-3"></i>Sign-ups</span
+              ><span><i class="swatch dashed"></i>Goal</span>
+            </div>
+            <div class="chart">
+              <canvas
+                id="signups"
+                role="img"
+                aria-label="Newsletter sign-ups per day for the last 28 days: most days under the goal of 8, with 14 on the last day"
+              ></canvas>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script type="application/json" id="data">
+      {
+        "weeks": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14"
+        ],
+        "seatsPlanned": [
+          40, 52, 48, 60, 70, 72, 80, 76, 90, 96, 88, 104, 110, 124
+        ],
+        "seatsBooked": [31, 44, 39, 57, 62],
+        "largestPlanned": [
+          20, 24, 24, 30, 40, 40, 45, 40, 60, 60, 50, 80, 60, 120
+        ],
+        "largestRan": [18, 24, 20, 28, 40],
+        "eventSignups": [9, 12, 8, 16, 14],
+        "eventSignupGoal": 15,
+        "volunteerHours": [11, 14, 9, 18, 16],
+        "days": [
+          "Aug 17",
+          "Aug 18",
+          "Aug 19",
+          "Aug 20",
+          "Aug 21",
+          "Aug 22",
+          "Aug 23",
+          "Aug 24",
+          "Aug 25"
+        ],
+        "dailySales": [540, 480, 520, 390, 610, 710, 460, 430, 464],
+        "dailySalesTarget": 600,
+        "dailyVisitors": [132, 118, 151, 109, 164, 203, 126, 135, 148],
+        "dailyVisitorTarget": 140,
+        "salesWeeks": [
+          "Jul 20",
+          "Jul 27",
+          "Aug 3",
+          "Aug 10",
+          "Aug 17",
+          "Aug 24",
+          "Aug 31",
+          "Sep 7",
+          "Sep 14",
+          "Sep 21",
+          "Sep 28",
+          "Oct 5",
+          "Oct 12",
+          "Oct 19",
+          "Oct 26",
+          "Nov 2",
+          "Nov 9"
+        ],
+        "weeklySales": [3210, 3050, 3340, 3120, 3580],
+        "weeklySalesGoal": 4200,
+        "signupDays": 28,
+        "signups": [
+          5, 9, 3, 4, 1, 6, 7, 5, 8, 2, 1, 0, 3, 2, 4, 3, 5, 4, 4, 6, 2, 3, 4,
+          2, 3, 5, 6, 14
+        ],
+        "signupGoal": 8
+      }
+    </script>
+    <script src="/widget-libs/chart.js"></script>
+    <script>
+      onyx.applyChartTheme(Chart);
+      const data = JSON.parse(document.getElementById("data").textContent);
+      const MUTED = "var(--series-quiet)";
+      const dollars = (value) => "$" + value.toLocaleString("en-US");
+      const padded = (values, length) =>
+        Array.from({ length }, (unused, index) => values[index] ?? null);
+
+      function target(label, value, length, endLabel) {
+        return {
+          type: "line",
+          label,
+          endLabel,
+          data: Array.from({ length }, () => value),
+          borderColor: "var(--color-text-muted)",
+          borderDash: [4, 4],
+          borderWidth: 1,
+          pointRadius: 0,
+        };
+      }
+
+      function chart(id, type, labels, datasets, yTicks) {
+        return new Chart(document.getElementById(id), {
+          type,
+          data: { labels, datasets },
+          options: {
+            plugins: { legend: { display: false } },
+            scales: {
+              y: {
+                beginAtZero: true,
+                ticks: yTicks ? { callback: yTicks } : {},
+              },
+            },
+          },
+        });
+      }
+
+      const weekCount = data.weeks.length;
+
+      chart("seats", "bar", data.weeks, [
+        { label: "Planned", data: data.seatsPlanned, backgroundColor: MUTED },
+        { label: "Booked", data: padded(data.seatsBooked, weekCount) },
+      ]);
+      chart("largest", "line", data.weeks, [
+        {
+          label: "Planned",
+          data: data.largestPlanned,
+          borderColor: MUTED,
+          endLabel: "Reopening " + data.largestPlanned.at(-1),
+        },
+        { label: "Largest event", data: padded(data.largestRan, weekCount) },
+      ]);
+      chart(
+        "event-signups",
+        "bar",
+        data.weeks.slice(0, data.eventSignups.length),
+        [
+          {
+            label: "Sign-ups",
+            data: data.eventSignups,
+            backgroundColor: "var(--color-series-3)",
+          },
+          target(
+            "Goal",
+            data.eventSignupGoal,
+            data.eventSignups.length,
+            "Goal " + data.eventSignupGoal
+          ),
+        ]
+      );
+      chart("hours", "line", data.weeks.slice(0, data.volunteerHours.length), [
+        {
+          label: "Hours",
+          data: data.volunteerHours,
+          endLabel: String(data.volunteerHours.at(-1)),
+        },
+      ]);
+
+      chart(
+        "daily-sales",
+        "bar",
+        data.days,
+        [
+          {
+            label: "Sales",
+            data: data.dailySales,
+            backgroundColor: data.dailySales.map((value) =>
+              value < data.dailySalesTarget
+                ? "var(--color-negative)"
+                : "var(--color-series-1)"
+            ),
+          },
+          target(
+            "Target",
+            data.dailySalesTarget,
+            data.days.length,
+            "Target " + dollars(data.dailySalesTarget)
+          ),
+        ],
+        dollars
+      );
+      chart("visitors", "bar", data.days, [
+        {
+          label: "Visitors",
+          data: data.dailyVisitors,
+          backgroundColor: data.dailyVisitors.map((value) =>
+            value < data.dailyVisitorTarget ? MUTED : "var(--color-series-8)"
+          ),
+        },
+        target(
+          "Target",
+          data.dailyVisitorTarget,
+          data.days.length,
+          "Target " + data.dailyVisitorTarget
+        ),
+      ]);
+      const salesWeekCount = data.salesWeeks.length;
+      chart(
+        "weekly-sales",
+        "line",
+        data.salesWeeks,
+        [
+          {
+            label: "Weekly sales",
+            data: padded(data.weeklySales, salesWeekCount),
+            endLabel: dollars(data.weeklySales.at(-1)),
+          },
+          {
+            ...target(
+              "Goal",
+              data.weeklySalesGoal,
+              salesWeekCount,
+              "Goal " + dollars(data.weeklySalesGoal) + " by Nov 15"
+            ),
+            pointRadius: (context) =>
+              context.dataIndex === salesWeekCount - 1 ? 4 : 0,
+            pointBackgroundColor: "var(--color-surface)",
+          },
+        ],
+        dollars
+      );
+      const signupDays = Array.from(
+        { length: data.signupDays },
+        (unused, index) => {
+          const day = new Date(2026, 6, 29 + index);
+          return day.toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+          });
+        }
+      );
+      chart("signups", "bar", signupDays, [
+        {
+          label: "Sign-ups",
+          data: data.signups,
+          backgroundColor: "var(--color-series-3)",
+        },
+        target(
+          "Goal",
+          data.signupGoal,
+          data.signupDays,
+          "Goal " + data.signupGoal
+        ),
+      ]);
+    </script>
+  </body>
+</html>

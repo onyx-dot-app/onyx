@@ -46,7 +46,8 @@ const BASE_ELEMENTS = new Set([
 ]);
 const ONYX_CLASSES = new Set([
   "card", "grid", "tile", "stat", "label", "chart", "slider-row", "primary",
-  "quiet", "swatch", "question", "options", "option", "actions",
+  "quiet", "swatch", "question", "options", "option", "actions", "page",
+  "display", "pill", "dashed", "note", "list", "legend", "num", "start",
 ]);
 const LIGHT_DARK = /light-dark\((?:[^()]|\([^()]*\))*\)/gi;
 const FIXED_COLOR = /#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b|\b(?:rgb|hsl)a?\(/gi;
@@ -107,6 +108,14 @@ function checkColors(text, start, where, css) {
 const ids = new Set(
   [...source.matchAll(/(?<![-\w])id\s*=\s*["']?([^"'\s>]+)|\bsetAttribute\(\s*(["'])id\2\s*,\s*(["'])([^"']+)\3/gi)].map((found) => found[1] ?? found[4])
 );
+// The frame runs the tabs from their roles: a tab is a button that names its panel.
+for (const match of markup.matchAll(/<([a-z][\w-]*)\b[^>]*\brole\s*=\s*["']?tab["'\s>][^>]*/gi)) {
+  const panel = /\baria-controls\s*=\s*["']?([^"'\s>]+)/i.exec(match[0]);
+  if (match[1].toLowerCase() !== "button")
+    errors.push(`line ${lineOf(match.index)}: a tab is a <button type="button" role="tab">, so the keyboard reaches it.`);
+  if (!panel || !ids.has(panel[1]))
+    errors.push(`line ${lineOf(match.index)}: this tab shows no panel. Give it aria-controls with the id of its role="tabpanel" element.`);
+}
 // The rules for script code, in a script element or an event handler attribute.
 function checkCode(code, start) {
   const bare = code.replace(TOKEN, (token, quote, offset) => {
@@ -170,8 +179,9 @@ for (const match of source.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) 
 }
 for (const match of markup.matchAll(/\son[a-z]+\s*=\s*(["'])([\s\S]*?)\1/gi))
   checkCode(match[2], valueStart(match, match[2]));
+// A chart in a function that runs after the call comes first in the text only.
 if (firstChart >= 0 && (chartTheme < 0 || chartTheme > firstChart))
-  errors.push(`line ${lineOf(firstChart)}: call onyx.applyChartTheme(Chart) once before the first chart, so charts take the Onyx look.`);
+  (chartTheme < 0 ? errors : warnings).push(`line ${lineOf(firstChart)}: call onyx.applyChartTheme(Chart) once before the first chart, so charts take the Onyx look.`);
 if (firstChart >= 0 && (chartLibrary < 0 || chartLibrary > firstChart))
   errors.push(`line ${lineOf(firstChart)}: load Chart.js with <script src="/widget-libs/chart.js"></script> before the script that uses it.`);
 

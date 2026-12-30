@@ -210,12 +210,14 @@ ${svgDefaults([`:where(${RAMP_CLASSES}) > :where(text.ts, text ~ text)`], { fill
 .onyx-view-toggle { position: absolute; top: 12px; inset-inline-end: 16px; z-index: 1; display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--color-surface); }
 .onyx-view-toggle button { display: grid; place-items: center; width: 28px; height: 24px; padding: 0; border: 0; border-radius: 6px; color: var(--color-text-muted); background: transparent; }
 .onyx-view-toggle button[aria-pressed="true"] { color: var(--color-text); background: var(--color-background); box-shadow: 0 0 0 1px var(--color-border); }
-.onyx-chart-table { position: absolute; top: 0; inset-inline: 0; overflow: auto; background: var(--color-background); }
-/* The table view takes its rows' height, up to a limit, instead of the
-   chart's; the chart and its legend hide. */
-.onyx-table-view { height: auto !important; }
-.onyx-table-view > canvas { display: none !important; }
-.onyx-table-view > .onyx-chart-table { position: static; max-height: 480px; }
+/* The table view lies over the chart's box and scrolls in it, under its
+   header row. The chart keeps its place unseen, so the box keeps the
+   chart's size at every width and nothing around it moves. */
+.onyx-chart-table { position: absolute; inset: 0; overflow: auto; }
+.onyx-chart-table:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.onyx-chart-table thead th { position: sticky; top: 0; border-bottom: 0; background: var(--onyx-surface, var(--color-background)); box-shadow: inset 0 -1px 0 var(--color-border); }
+.onyx-table-view { position: relative; }
+.onyx-table-view > canvas { visibility: hidden !important; }
 /* A table wider than its column scrolls sideways on its own. */
 table.onyx-wide { display: block; overflow-x: auto; }
 table.onyx-wide :is(th, td) { white-space: nowrap; }
@@ -234,4 +236,67 @@ table.onyx-wide :is(th, td) { white-space: nowrap; }
 }
 .onyx-chart-table th, .onyx-chart-table td { padding: 8px 0; }
 .onyx-chart-table :is(th, td) + :is(th, td) { text-align: end; }
+`;
+
+/**
+ * The look of a hosted page, after the base styles and only in a page's
+ * frame: the whole window with 24px at its sides, a display face for the
+ * title and the key numbers, filled cards in rows of up to four, tabs,
+ * pills, dense tables and lists, and a legend above each chart. Each rule
+ * is in `:where()`, as the base rules are, so a page's own rule wins.
+ */
+export const PAGE_STYLE = `
+:root { --font-display: var(--font-voice, ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif); --series-quiet: color-mix(in srgb, var(--color-text) 12%, var(--color-surface)); }
+body { line-height: 20px; }
+:where(.page) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 24px 24px 32px; }
+:where(.page > header) { margin-bottom: 12px; }
+:where(h1) { margin: 0 0 6px; font: 400 24px/1.25 var(--font-display); }
+:where(p) { max-width: 640px; }
+:where(h1 + p) { max-width: 540px; margin: 0; color: var(--color-text-muted); }
+:where(b, strong) { font-weight: 600; color: var(--color-text); }
+:where(small, .label) { font-size: 12px; line-height: 16px; }
+:where(h3) { margin-bottom: 10px; }
+:where(h3 + .label) { margin-top: 0; }
+:where(.display) { margin: 10px 0 8px; font: 400 22px/1.25 var(--font-display); }
+:where(.grid) { grid-template-columns: repeat(auto-fit, minmax(max(min(100%, 260px), (100% - 48px) / 4), 1fr)); gap: 16px; }
+:where(.grid > *) { min-width: 0; }
+:where(.grid.start) { align-items: start; }
+:where(.card, .tile) { --onyx-surface: var(--color-surface); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; padding: 16px; }
+:where(.card > .question, .card > .actions) { margin-inline: -16px; }
+:where(.card p) { max-width: 720px; }
+:where(.card > footer) { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--color-border); font-size: 12px; line-height: 16px; color: var(--color-text-muted); }
+:where(.card) :where(select, textarea, input:not([type="range"], [type="checkbox"], [type="radio"])) { background-color: var(--color-background); }
+:where(button:not(.primary, [type="submit"]):hover) { background: var(--fill-ghost-hover); }
+:where(.tile) { gap: 0; }
+:where(.stat) { margin: 8px 0; font: 400 28px/1.2 var(--font-display); letter-spacing: 0; }
+:where(.stat small) { margin-inline-start: 6px; font: 400 14px var(--font-sans); }
+:where(.note) { margin-top: 8px; padding-inline-start: 13px; font-size: 12px; line-height: 20px; color: var(--color-text-muted); }
+:where(.note > p) { max-width: none; margin: 0; }
+:where(.pill) { display: inline-flex; align-items: center; height: 21px; margin-inline-end: 12px; padding: 0 7px; border: 1px solid; border-radius: 999px; font-size: 12px; font-weight: 500; line-height: 1; white-space: nowrap; vertical-align: middle; }
+:where(.pill.dashed, .pill.quiet) { color: var(--color-text-muted); }
+:where(.pill.dashed) { border-style: dashed; }
+:where(.list) { margin: 0; padding: 0; list-style: none; }
+:where(.card > .label + .list) { margin-top: 14px; }
+:where(.list > li) { display: flex; padding: 9px 0; border-bottom: 1px solid var(--color-border); }
+:where(.list > li:last-child) { padding-bottom: 0; border-bottom: 0; }
+:where(.list > li > :first-child) { flex: none; width: 98px; font-size: 12px; line-height: 21px; color: var(--color-text-muted); }
+:where(.list > li > :last-child) { display: grid; flex: 1; gap: 5px; min-width: 0; }
+:where(th) { font-size: 12px; font-weight: 400; }
+:where(th, td) { padding: 5px 0; vertical-align: baseline; }
+:where(:is(th, td) + :is(th, td)) { padding-inline-start: 16px; }
+:where(td small) { display: block; }
+:where(.card > .label + table) { margin-top: 8px; }
+:where(.num) { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+:where([role="tablist"]) { display: flex; overflow-x: auto; margin-bottom: 10px; box-shadow: inset 0 -1px 0 var(--color-border); }
+:where([role="tab"]) { flex: none; height: 36px; padding: 0 12px; font-weight: 400; color: var(--color-text-muted); background: transparent; border: 0; border-bottom: 1px solid transparent; border-radius: 0; }
+:where([role="tab"]:hover) { color: var(--color-text); background: transparent; }
+:where([role="tab"][aria-selected="true"]) { color: var(--color-text); border-bottom-color: var(--color-text); }
+:where([role="tab"]):focus-visible { outline-offset: -2px; }
+:where([role="tabpanel"]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+:where(.chart) { height: 190px; margin-top: 12px; }
+:where(.legend) { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; font-size: 12px; line-height: 16px; color: var(--color-text-muted); }
+:where(.legend > *) { display: inline-flex; align-items: center; gap: 6px; }
+:where(.swatch) { flex: none; border-radius: 2px; }
+:where(.swatch.dashed) { width: 14px; height: 0; border-top: 1.5px dashed var(--tone, var(--color-text-muted)); border-radius: 0; background: none; }
+.onyx-view-toggle { background: color-mix(in srgb, var(--color-text) 8%, transparent); }
 `;

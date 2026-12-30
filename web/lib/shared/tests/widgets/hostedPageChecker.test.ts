@@ -55,6 +55,66 @@ describe("the hosted-page skill's checker", () => {
     expect(status).toBe(0);
   });
 
+  test("passes a page in the page look, with tabs, without a warning", () => {
+    const { status, output } = check(
+      resolve(
+        __dirname,
+        "../../../../src/lib/widgets/__fixtures__/hosted-page-tabs.html"
+      )
+    );
+    expect(output.trim()).toMatch(/^ok: hosted-page-tabs\.html is \d+ KB\.$/);
+    expect(status).toBe(0);
+  });
+
+  test("passes the skill's page layout example without a warning", () => {
+    const example = /## Page layout[\s\S]*?```html\n([\s\S]*?)```/.exec(
+      readFileSync(join(SKILL, "SKILL.md"), "utf8")
+    )?.[1];
+    expect(example).toContain('role="tablist"');
+    const { status, output } = checkPage(example ?? "");
+    expect(output.trim()).toMatch(/^ok: page\.html is \d+ KB\.$/);
+    expect(status).toBe(0);
+  });
+
+  test("refuses a tab that the frame cannot run", () => {
+    const { status, output } = checkPage(`
+      <div role="tablist" aria-label="Views">
+        <button type="button" role="tab" aria-controls="one" aria-selected="true">One</button>
+        <button type="button" role="tab" aria-controls="missing">Two</button>
+        <button type="button" role="tab">Three</button>
+        <a role="tab" aria-controls="one">Four</a>
+      </div>
+      <section role="tabpanel" id="one"></section>`);
+    expect(status).toBe(1);
+    expect(output.match(/^error:/gm)).toHaveLength(3);
+    expect(output).toContain("line 4: this tab shows no panel");
+    expect(output).toContain("line 5: this tab shows no panel");
+    expect(output).toContain(
+      'line 6: a tab is a <button type="button" role="tab">'
+    );
+  });
+
+  test("warns about a chart that comes before the chart theme in the text, and refuses a page without the theme", () => {
+    const charts = (theme: string) =>
+      checkPage(`<canvas id="c"></canvas>
+        <script src="/widget-libs/chart.js"></script>
+        <script>
+          function draw() { return new Chart(document.getElementById("c"), {}); }
+          ${theme}
+          draw();
+        </script>`);
+    const late = charts("onyx.applyChartTheme(Chart);");
+    expect(late.status).toBe(0);
+    expect(late.output).toContain(
+      "warning: line 4: call onyx.applyChartTheme(Chart) once before the first chart"
+    );
+    const none = charts("");
+    expect(none.status).toBe(1);
+    expect(none.output).toContain(
+      "error: line 4: call onyx.applyChartTheme(Chart) once before the first chart"
+    );
+  });
+
   test("accepts the library addresses that the frame points at its copies, and no other", () => {
     for (const src of [
       "/widget-libs/chart.js",
@@ -139,6 +199,9 @@ describe("the hosted-page skill's checker", () => {
         .page table { color: #ff0000; }
         .mine { color: light-dark(rgb(1 2 3), rgb(4 5 6)); white-space: nowrap; }
         .page a { background: white; }
+        .pill { border-radius: 4px; }
+        .my-list .pill.dashed { margin: 0; }
+        .my-list .pill.mine { margin: 0; }
         .mine::before { background: url( "data:image/png;base64,AAAA" ); }
       </style>
       <script type="application/json">{"note": "<!-- kept", "more": "-->", "html": "<img src='https://example.com/a.png'>"}</script>
@@ -170,9 +233,13 @@ describe("the hosted-page skill's checker", () => {
     expect(output).toContain("the fixed color #ff0000 in a style rule");
     expect(output).toContain("the fixed color white in a style rule");
     expect(output).toContain(
-      "line 12: the fixed color #00ff00 in a style attribute"
+      "line 15: the fixed color #00ff00 in a style attribute"
     );
-    expect(output.match(/^warning:/gm)).toHaveLength(4);
+    expect(output).toContain('the rule for ".pill" changes the Onyx look');
+    expect(output).toContain(
+      'the rule for ".my-list .pill.dashed" changes the Onyx look'
+    );
+    expect(output.match(/^warning:/gm)).toHaveLength(6);
     expect(output).not.toContain("error:");
   });
 });

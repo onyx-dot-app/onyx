@@ -1,8 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { BASE_STYLE } from "@/lib/widgets/baseStyle";
+import { BASE_STYLE, PAGE_STYLE } from "@/lib/widgets/baseStyle";
 import { WIDGET_BRIDGE_SCRIPT } from "@/lib/widgets/bridge";
 import {
+  WIDGET_TOKENS,
   WIDGET_VARIABLE_TOKENS,
   WIDGET_ICON_STYLES,
   WIDGET_LIBRARY_PATH,
@@ -218,4 +219,45 @@ test("the hosted-page skill names exactly the functions of a page's onyx.data", 
   );
   expect(members.length).toBeGreaterThan(3);
   expect([...named].sort()).toEqual([...members].sort());
+});
+
+test("the hosted-page skill or the guidance names each class of the page look, and the skill's checker knows it", () => {
+  const taught = readFileSync(HOSTED_PAGE_SKILL, "utf8") + guidanceText();
+  const checker = readFileSync(
+    path.join(path.dirname(HOSTED_PAGE_SKILL), "scripts/check_page.js"),
+    "utf8"
+  );
+  const known = new Set(
+    Array.from(
+      /ONYX_CLASSES = new Set\(\[([\s\S]*?)\]\)/
+        .exec(checker)![1]!
+        .matchAll(/"([a-z-]+)"/g),
+      ([, name]) => name!
+    )
+  );
+  const classes = new Set(
+    Array.from(
+      PAGE_STYLE.matchAll(/\.([a-z][a-z0-9-]*)(?![\w-])/g),
+      ([, name]) => name!
+    ).filter((name) => !name.startsWith("onyx-"))
+  );
+  expect(classes.size).toBeGreaterThan(15);
+  expect(
+    [...classes].filter(
+      (name) => !new RegExp(`[\`\\s"]${name}(?![\\w-])`).test(taught)
+    )
+  ).toEqual([]);
+  expect([...classes].filter((name) => !known.has(name))).toEqual([]);
+});
+
+test("each variable that the hosted-page skill names is one of the frame's, or the page look defines it", () => {
+  const named = new Set(
+    readFileSync(HOSTED_PAGE_SKILL, "utf8").match(/--[a-z][a-z0-9-]*/g)
+  );
+  expect(named).toContain("--color-caution");
+  expect(
+    [...named].filter(
+      (name) => !(name in WIDGET_TOKENS) && !PAGE_STYLE.includes(`${name}:`)
+    )
+  ).toEqual([]);
 });

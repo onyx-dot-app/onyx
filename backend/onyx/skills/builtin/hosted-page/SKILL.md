@@ -46,14 +46,15 @@ Do not publish the file as a new file: the automation's page stays as it was. Su
 | Document | Onyx supplies all of it | Onyx still supplies the head: the charset, the viewport, the fonts and the theme. From your `<head>`, only `<style>` and `<script>` elements have an effect |
 | Text | The reply explains the visual, which holds no prose | The page explains itself: a title, a line with its scope and date, section headings, and short notes where a reader needs them |
 | Title | A snake_case ID | A sentence case title on publish, and a lowercase file name with hyphens |
-| Width | The chat column, 340 to 760px | The window, from a 360px phone to a wide desktop. The guide's advice for a narrow column, and its expanded view, do not apply |
+| Width | The chat column, 340 to 760px | The whole window, from a 360px phone to a wide desktop. The guide's advice for a narrow column, and its expanded view, do not apply |
+| Look | Outlined cards, and a legend under the chart | The page look of [Page layout](#page-layout): filled cards, a display face for the title and the key numbers, and a legend above the chart. The guide's sizes for `card`, `tile`, `stat`, `label` and `chart` are other sizes in a page |
 | Height | At most 1600px | Any height. The page scrolls |
 | Streaming | Draws in as you write it | Loads complete, so a script may fill in values and build table rows, in place of the guide's rule that every row and value is in the markup. Labels, headings and controls stay in the markup. A script changes a label's text only when a control changes what its value means |
 | `sendPrompt` | Sends a message to the chat | Does nothing. A page cannot talk to the chat. Leave out every `sendPrompt` call and "ask the chat" button that the guide's examples show, and the message length rules |
 | Theme switch | Updates in place | The page loads again in the new theme, so it needs no `onyx.onThemeChange` |
 | Data | Shown once, in the answer | A snapshot that people open later. See [Data that ages](#data-that-ages). A page can also keep [saved data](#saved-data), which a visual cannot |
 
-Everything else is the same: the helper classes (`card`, `grid`, `tile`, `stat`, `label`, `chart`, `tone-N`), the theme variables, the Tabler icons, `onyx.applyChartTheme(Chart)`, the chart and table switch that a card with a chart gets, the number formats and the accessibility rules.
+Everything else is the same: the guide's helper classes, the theme variables, the Tabler icons, `onyx.applyChartTheme(Chart)`, the chart and table switch that a card with a chart gets, the number formats and the accessibility rules.
 
 ## What a page cannot do
 
@@ -162,18 +163,52 @@ You can read and write a page's saved data from the chat too, with the page's `l
 
 ## Page layout
 
-`template.html` is a complete dashboard that follows these rules. Start from it.
+`template.html` is a complete dashboard in the page look. Start from it. A page's frame gives these, in light and dark mode:
 
-- **Container.** One `<main class="page">` with `max-width: 1080px`, centered, with 24px padding and 32px at the bottom. A table-heavy page may go to 1280px.
-- **Header.** An `h1` with the page's subject, and a `label` line under it with the scope and the date of the data.
-- **A dashboard or report.** Page-wide filters sit at the end of the header row. A control that changes the numbers, such as a what-if slider, gets its own `card` under the header. Then key numbers as a `grid` of `tile`, then charts, then tables. Each chart and each table sits in a `card` with an `h3` and a `label` line.
-- **A tool** (a calculator, a converter, a planner). The controls come first, in their own section under the header and without a card around the page, and the results sit right under them, as the `interactive` module says. Each field has a visible label, above it or at its start, and room for an error line under it.
-- **Columns.** Put two charts side by side with `grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr))` and a 12px gap, so they stack on a phone. This is the guide's column rule with `min()` added, so that a column is never wider than a phone. A chart beside a long table stretches, so stack those.
+| Write | For |
+|---|---|
+| `<main class="page">` | The container: the whole window, with 24px at its sides. Give it no `max-width` |
+| An `h1`, then a `p` | The title in the display face, and one line with the scope and the date of the data. The key values of the line go in `<b>` |
+| `role="tablist"`, `role="tab"`, `role="tabpanel"` | Tabs, for a page with several views. The frame shows the selected tab's panel and moves between tabs with the arrow keys, so write no script for them |
+| `grid`, `grid start` | A row of up to four tiles or cards, 16px apart, that wraps down to one on a phone. The cards of a row have one height. With `start`, each card keeps its own height: use it for a row of cards with text or lists |
+| `tile` | A key number: a `label`, a `stat` and a `label` line under it. The unit goes after the value, in a `<small>`. A value that is off target takes `style="color: var(--color-caution)"` |
+| `card` | A chart, a table, a list or a text, under an `h3` and a `label` line. A `<footer>` in it is a muted last line under a rule |
+| `display` | A larger line in the display face, such as the name of the next item. The font is `var(--font-display)` |
+| `pill`, `pill dashed`, `pill quiet` | A small outline label before a text: for what is fixed, what is planned, and what is missing |
+| `list` | A `ul` of rows under hairlines. Each `li` has a muted first element, such as a date, and a second element with one `div` for each line |
+| `note` | A muted, indented block of small lines, under a table or a text |
+| `num` | On a `th` or `td`: a right-aligned column of numbers. A `<small>` in a cell is a muted second line, and a `td` with `label` is a muted row number |
+| `legend` | A chart's legend, between the `label` line and the `chart` area: one `<span><i class="swatch tone-1"></i>Name</span>` for each entry. `swatch dashed` is the key of a dashed line |
+
+```html
+<div role="tablist" aria-label="Views">
+  <button type="button" role="tab" id="tab-overview" aria-controls="overview" aria-selected="true">Overview</button>
+  <button type="button" role="tab" id="tab-orders" aria-controls="orders">Orders</button>
+</div>
+<section role="tabpanel" id="overview" aria-labelledby="tab-overview">
+  <div class="grid">
+    <div class="tile"><span class="label">Sales, 7-day average</span><span class="stat" style="color: var(--color-caution)">$512<small>per day</small></span><span class="label">Target $600</span></div>
+  </div>
+</section>
+<section role="tabpanel" id="orders" aria-labelledby="tab-orders" hidden>
+  <div class="card">
+    <h3>Next order</h3>
+    <div><span class="pill dashed">Tomorrow · 9:00 AM</span></div>
+    <p class="display">Fiction restock</p>
+    <footer>Then Friday: the children's shelf</footer>
+  </div>
+</section>
+```
+
+- **Header.** The `h1` names the page's subject. Page-wide filters sit at the end of the header row.
+- **A dashboard or report.** Key numbers come first, as a `grid` of `tile`, then charts, then tables, each in a `card` in a `grid`. A control that changes the numbers, such as a what-if slider, gets its own `card` under the header. Each tab's panel holds its own rows.
+- **A tool** (a calculator, a converter, a planner). The controls come first, in their own section under the header, and the results sit right under them, as the `interactive` module says. Each field has a visible label, above it or at its start, and room for an error line under it.
+- **Charts.** A `chart` area is 190px tall in a page. Write the legend in markup and turn off the chart's own with `plugins: { legend: { display: false } }`. Bars that a rule colors take an array of colors, and the `label` line states the rule. A series that only gives context, such as a plan beside the actual values, takes `var(--series-quiet)`. A target is a dashed line dataset with an `endLabel`, as the guide says. A chart beside a long table stretches, so put those in two rows.
 - **Narrow screens.** You cannot preview the page, so rely on rules that wrap. Give a table at most four columns at 360px: hide the others under 560px with a media query, as the template does.
-- **Background.** Leave `html` and `body` alone. Onyx supplies the background, the font and the text color.
-- **Your CSS.** A rule styles your own class names: `.page-title`, `.deal-table`. A rule that ends in a base element or an Onyx class, such as `table`, `.page table` or `.card`, changes the Onyx look of that element, so give the element a class of your own. Spacing follows the guide's scale: 4, 8, 12, 16, 24 and 32px.
+- **Background.** Leave `html` and `body` alone. Onyx supplies the background, the fonts and the text color.
+- **Your CSS.** The page look needs none. A rule styles your own class names: `.page-head`, `.deal-table`. A rule that ends in a base element or an Onyx class, such as `table`, `.page table` or `.card`, changes the Onyx look of that element, so give the element a class of your own. Spacing follows the guide's scale: 4, 8, 12, 16, 24 and 32px.
 - **Units.** Each chart's `label` line states its unit, as the guide says, because the chart's table view shows plain numbers. A table column states its unit in its heading or in each value. A currency amount keeps its symbol.
-- **Controls.** Every filter and field has a visible label, and the first view already shows a result. One `render()` function updates every number, chart and table from the state, and each chart's `aria-label` with its key values. Controls call it on `input`. A slider or a text field is at most 560px wide, also on a wide page.
+- **Controls.** Every filter and field has a visible label, and the first view already shows a result. One `render()` function updates every number, chart and table from the state, and each chart's `aria-label` with its key values. Controls call it on `input`. A slider or a text field is at most 560px wide.
 - **Invalid and empty states.** For invalid input, show the message by the field, keep the last valid result and dim it. A filter that matches nothing hides the table and shows a sentence.
 - **No comments** in the code, as in a visual.
 

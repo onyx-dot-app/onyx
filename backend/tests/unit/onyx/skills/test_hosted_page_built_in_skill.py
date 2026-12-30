@@ -75,3 +75,33 @@ def test_the_libraries_in_the_skill_are_the_guides() -> None:
     assert set(re.findall(r"`(/widget-libs/[\w.-]+\.js)`", _SKILL_MD)) == guide
     assert set(re.findall(r'"(/widget-libs/[\w.-]+\.js)"', _CHECKER)) == guide
     assert set(re.findall(r'src="(/widget-libs/[\w.-]+\.js)"', _TEMPLATE)) <= guide
+
+
+def test_the_template_is_in_the_page_look() -> None:
+    assert '<main class="page">' in _TEMPLATE
+    # The page look fills the window, and the frame runs the tabs.
+    assert "max-width" not in _TEMPLATE.split("</style>")[0].split("@media")[0]
+    tabs = re.findall(r'role="tab"[^>]*aria-controls="([\w-]+)"', _TEMPLATE)
+    assert len(tabs) > 1
+    panels = re.findall(r'role="tabpanel" id="([\w-]+)"', _TEMPLATE)
+    assert tabs == panels
+    assert 'addEventListener("click"' not in _TEMPLATE
+
+
+def test_the_checker_knows_the_classes_of_the_page_layout() -> None:
+    layout = _SKILL_MD.split("## Page layout")[1].split("```html")[0]
+    rows = re.findall(r"^\| ([^|]+) \|", layout, flags=re.MULTILINE)
+
+    def names(constant: str) -> set[str]:
+        return set(
+            re.findall(r'"([a-z0-9-]+)"', _CHECKER.split(constant)[1].split("]);")[0])
+        )
+
+    named = {
+        name
+        for row in rows
+        for cell in re.findall(r"`([a-z -]+)`", row)
+        for name in cell.split()
+    } - names("BASE_ELEMENTS")
+    assert {"pill", "dashed", "legend"} <= named
+    assert named <= names("ONYX_CLASSES")

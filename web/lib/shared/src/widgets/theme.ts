@@ -68,6 +68,8 @@ export const WIDGET_TOKENS = {
     dark: "background-neutral-01",
   },
   "--font-voice": "font-ibm-plex-serif",
+  // A hosted page's off-target value: an amber at 4.5:1 or more on a card.
+  "--color-caution": { light: "neon-amber-90", dark: "theme-amber-05" },
 } as const satisfies Record<string, PaletteToken>;
 
 /** Widget variable name, such as `--color-text`, to its value. */

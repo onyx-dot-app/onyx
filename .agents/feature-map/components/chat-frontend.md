@@ -714,7 +714,10 @@
   and starts the bridge before it writes the visual's code. The runtime
   installs the styles from `lib/widgets/baseStyle.ts` and the bridge from
   `lib/widgets/bridge.ts`. `lib/widgets/guidance.test.ts` checks the helper
-  classes against the guide. After each render the bridge lays out diagrams: it centers node
+  classes against the guide. A hosted page's frame adds `PAGE_STYLE` of the
+  same file, the page look that the `hosted-page` skill teaches, and there
+  the bridge runs `role="tab"` buttons and sets the page's chart defaults.
+  A chat visual gets neither. After each render the bridge lays out diagrams: it centers node
   texts, routes `.edge` paths named by `data-from`/`data-to` (and any edge
   through a box that is not one of its ends) around the boxes with
   orthogonal segments, keeps edge labels clear of boxes, edges and
@@ -739,7 +742,10 @@
   `onyx.applyChartTheme(Chart)` themes Chart.js with CSS colours, so a
   theme change only clears the colour cache and updates each chart. A chart
   in a `.card` with 1–40 labels gets a chart/table switch (`onyxTable`
-  plugin; `options.plugins.onyxTable: false` opts out). A
+  plugin; `options.plugins.onyxTable: false` opts out). The table lies over
+  the chart's box and scrolls in it, so the switch changes no height. A
+  dataset's `endLabel` is a text that the `onyxEndLabel` plugin draws at
+  its last point. A
   visual's `sendPrompt` sends once per trusted pointer or key action in the
   frame (the bridge keeps that state), and the page accepts it only while the
   frame has focus and the page's user activation is active, at most once a
