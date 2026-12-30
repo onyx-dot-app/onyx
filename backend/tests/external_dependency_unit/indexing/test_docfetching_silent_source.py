@@ -87,6 +87,7 @@ def _status_after(
 
     run = _Run()
     monkeypatch.setattr(source_wait, "time", run)
+    monkeypatch.setattr(source_wait, "_waiting_since", None)
     monkeypatch.setattr(docfetching_tasks, "start_heartbeat", run.start_heartbeat)
     monkeypatch.setattr(
         docfetching_tasks,
@@ -117,8 +118,22 @@ def _silent_before_the_first_listing(run: _Run, _attempt_id: int) -> None:
     run.pass_time(DOCFETCHING_SOURCE_WAIT_LIMIT_SECONDS)
 
 
+def _silent_before_and_in_the_first_listing(run: _Run, attempt_id: int) -> None:
+    def connector() -> Iterator[Any]:
+        run.pass_time(DOCFETCHING_SOURCE_WAIT_LIMIT_SECONDS / 2)
+        yield from ()
+
+    run.pass_time(DOCFETCHING_SOURCE_WAIT_LIMIT_SECONDS / 2)
+    list(_timed_connector_runs(connector(), attempt_id))
+
+
 @pytest.mark.parametrize(
-    "run_connector", [_silent_first_listing, _silent_before_the_first_listing]
+    "run_connector",
+    [
+        _silent_first_listing,
+        _silent_before_the_first_listing,
+        _silent_before_and_in_the_first_listing,
+    ],
 )
 def test_a_silent_source_fails_the_run(
     run_connector: Callable[[_Run, int], None],
