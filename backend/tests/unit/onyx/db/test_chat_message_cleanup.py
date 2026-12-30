@@ -41,6 +41,7 @@ def test_user_files_are_not_deleted(
                     {"id": "chat-file-1", "type": "image"},
                     {"id": "user-file-1", "type": "document", "user_file_id": "uf-1"},
                     {"id": "chat-file-2", "type": "image"},
+                    {"id": "chat-file-3", "type": "document"},
                 ],
             ),
         ]
@@ -48,11 +49,14 @@ def test_user_files_are_not_deleted(
 
     delete_messages_and_files_from_chat_session(uuid4(), db_session)
 
-    # Each file goes before its image copies for models.
+    # Each file goes before its copies for models, which only an image has.
     assert file_store.delete_file.call_args_list == [
-        call(file_id=f"{prefix}{file_id}", error_on_missing=False)
-        for file_id in ("chat-file-1", "chat-file-2")
-        for prefix in ("", *MODEL_IMAGE_PREFIXES)
+        *(
+            call(file_id=f"{prefix}{file_id}", error_on_missing=False)
+            for file_id in ("chat-file-1", "chat-file-2")
+            for prefix in ("", *MODEL_IMAGE_PREFIXES)
+        ),
+        call(file_id="chat-file-3", error_on_missing=False),
     ]
 
 
