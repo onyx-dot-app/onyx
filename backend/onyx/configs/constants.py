@@ -192,9 +192,10 @@ CELERY_DOCUMENT_SYNC_BEAT_LOCK_TIMEOUT: int = lock_timeout_from_env(
 CELERY_PRIMARY_WORKER_LOCK_TIMEOUT = 120
 
 
-# hard timeout applied by the watchdog to the indexing connector run
-# to handle hung connectors
-CELERY_INDEXING_WATCHDOG_CONNECTOR_TIMEOUT = 3 * 60 * 60  # 3 hours (in seconds)
+# A docfetching run whose source gives no document, failure or checkpoint for this
+# long is stuck. A first listing without a checkpoint can take many hours, and
+# MAX_SERVER_WAIT_SECONDS lets a rate limit pause a run for 24 hours.
+DOCFETCHING_SOURCE_WAIT_LIMIT_SECONDS = 36 * 60 * 60
 
 # how long the indexing watchdog waits for a spawned subprocess to exit after
 # SIGTERM before escalating to SIGKILL. Kept short because we only fall into this
