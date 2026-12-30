@@ -39,7 +39,7 @@ An interrupted concurrent build leaves an INVALID index. A retry drops it and
 builds it again.
 
 Revision ID: b7e41c90d2fa
-Revises: 6df789784adb
+Revises: b7d1e4a92c36
 Create Date: 2026-12-25 09:00:00.000000
 
 """
@@ -53,7 +53,7 @@ from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "b7e41c90d2fa"
-down_revision = "6df789784adb"
+down_revision = "b7d1e4a92c36"
 branch_labels = None
 depends_on = None
 
