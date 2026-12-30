@@ -1,3 +1,6 @@
+import csv
+import io
+import tempfile
 from collections.abc import Generator
 from datetime import datetime
 from itertools import islice
@@ -33,6 +36,7 @@ from onyx.connectors.models import (
     HierarchyNode,
     ImageSection,
     SlimDocument,
+    TabularSection,
     TextSection,
 )
 from onyx.connectors.notion.config import page_id_from_url
@@ -94,6 +98,12 @@ class BlockReadOutput(BaseModel):
     # Whether any text was found. In slim mode `blocks` is not retained, so this
     # carries the "would the page produce content" signal for the emit predicate.
     has_content: bool = False
+    # A database read: its column names, in the order of the first row.
+    columns: list[str] = []
+    # A database read: the file store id of its rows as a CSV, if staged.
+    csv_file_id: str | None = None
+    # The documents of the databases on a page, yielded after the page.
+    database_documents: list[Document] = []
 
 
 class _ProcessBlock(BaseModel):
@@ -126,6 +136,39 @@ def _is_error_response(error: NotionApiError) -> bool:
         error.status_code is not None
         and error.status_code >= 400
         and not error.is_rate_limited
+    )
+
+
+def _database_header(title: str, columns: list[str]) -> str:
+    """The line that names a database and its columns on its page."""
+    name = f"Database {title}" if title else "Database"
+    return f"{name}: columns {', '.join(columns)}" if columns else name
+
+
+def _database_document(
+    database_id: str,
+    title: str,
+    header: str,
+    csv_file_id: str | None,
+    *,
+    parent_raw_id: str,
+    is_slim: bool,
+) -> Document:
+    """The document of a database on a page: its title and columns, and its
+    rows as a table."""
+    link = f"https://notion.so/{database_id.replace('-', '')}"
+    sections: list[TextSection | TabularSection] = []
+    if not is_slim:
+        sections.append(TextSection(link=link, text=header))
+        if csv_file_id is not None:
+            sections.append(TabularSection(csv_file_id=csv_file_id, link=link))
+    return Document(
+        id=database_id,
+        sections=sections,
+        source=DocumentSource.NOTION,
+        semantic_identifier=title or f"Untitled database with ID {database_id}",
+        metadata={},
+        parent_hierarchy_raw_node_id=parent_raw_id,
     )
 
 
@@ -418,8 +461,9 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
         )
 
     @staticmethod
-    def _properties_to_str(properties: dict[str, Any]) -> str:
-        """Converts Notion properties to a string"""
+    def _property_values(properties: dict[str, Any]) -> dict[str, str]:
+        """The readable value of each Notion property, by property name.
+        Properties with no readable value are left out."""
 
         def _recurse_list_properties(inner_list: list[Any]) -> str | None:
             list_properties: list[str | None] = []
@@ -490,7 +534,7 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
             logger.debug("Unreadable property from innermost prop: %s", sub_inner_dict)
             return None
 
-        result = ""
+        result: dict[str, str] = {}
         for prop_name, prop in properties.items():
             if not prop or not isinstance(prop, dict):
                 continue
@@ -500,10 +544,8 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
             except Exception as e:
                 logger.warning("Error recursing properties for %s: %s", prop_name, e)
                 continue
-            # Not a perfect way to format Notion database tables but there's no perfect representation
-            # since this must be represented as plaintext
             if inner_value:
-                result += f"{prop_name}: {inner_value}\t"
+                result[prop_name] = inner_value
 
         return result
 
@@ -520,13 +562,20 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
             database_id: The ID of the database
             database_parent_raw_id: The raw ID of the database's parent (containing page or workspace)
             database_name: The name of the database (from child_database block title)
-            is_slim: When True (pruning enumeration), row text is not retained —
+            is_slim: When True (pruning enumeration), row values are not read —
                 only IDs, hierarchy nodes, and the has_content signal
+
+        The rows go into one CSV in the file store (the database's table), not
+        into the text of the page that holds the database.
         """
-        result_blocks: list[NotionBlock] = []
         result_pages: list[str] = []
         hierarchy_nodes: list[HierarchyNode] = []
         has_content = False
+        columns: list[str] = []
+        # Spills to disk past 1 MB, so a large database never sits on the heap.
+        table = tempfile.SpooledTemporaryFile(max_size=1024 * 1024, mode="w+b")
+        table_text = io.TextIOWrapper(table, encoding="utf-8", newline="")
+        writer = csv.writer(table_text, lineterminator="\n")
 
         # Create hierarchy node for this database if not already yielded.
         # Notion URLs omit dashes from UUIDs: https://notion.so/17ab3186873d418fb899c3f6a43f68de
@@ -558,12 +607,17 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
                 for result in data["results"]:
                     obj_id = result["id"]
                     obj_type = result["object"]
-                    text = self._properties_to_str(result.get("properties", {}))
-                    if text:
-                        has_content = True
-                        if not is_slim:
-                            result_blocks.append(
-                                NotionBlock(id=obj_id, text=text, prefix="\n")
+                    properties = result.get("properties", {})
+                    if not columns and properties:
+                        # Each row carries every property of the data source.
+                        columns = list(properties)
+                        writer.writerow(columns)
+                    if not is_slim and properties:
+                        values = self._property_values(properties)
+                        if values:
+                            has_content = True
+                            writer.writerow(
+                                [values.get(column, "") for column in columns]
                             )
 
                     if not self.recursive_index_enabled:
@@ -604,11 +658,25 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
 
                 cursor = data["next_cursor"]
 
+        csv_file_id = None
+        with table_text:
+            if has_content and self.raw_file_callback is not None:
+                table_text.flush()
+                table.seek(0)
+                csv_file_id = self.raw_file_callback(table, "text/csv")
+            elif has_content:
+                logger.warning(
+                    "No raw file callback: database '%s' is indexed without its rows.",
+                    database_id,
+                )
+
         return BlockReadOutput(
-            blocks=result_blocks,
+            blocks=[],
             child_page_ids=result_pages,
             hierarchy_nodes=hierarchy_nodes,
             has_content=has_content,
+            columns=columns,
+            csv_file_id=csv_file_id,
         )
 
     def _read_blocks(
@@ -636,6 +704,7 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
         child_pages: list[str] = []
         hierarchy_nodes: list[HierarchyNode] = []
         has_content = False
+        database_documents: list[Document] = []
 
         open_block_ids: set[str] = {base_block_id}
 
@@ -667,11 +736,26 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
                         database_name=db_title or None,
                         is_slim=is_slim,
                     )
-                    # A database on a page often looks like a table, we need to include it for the contents
-                    # of the page but the children (cells) should be processed as other Documents
-                    result_blocks.extend(db_output.blocks)
+                    # The page names the database and its columns. The rows
+                    # go into the database's own document, as a table; each
+                    # row page is also a document of its own.
+                    header = _database_header(db_title, db_output.columns)
+                    has_content = True
+                    if not is_slim:
+                        result_blocks.append(
+                            NotionBlock(id=result_block_id, text=header, prefix="\n")
+                        )
+                    database_documents.append(
+                        _database_document(
+                            result_block_id,
+                            db_title,
+                            header,
+                            db_output.csv_file_id,
+                            parent_raw_id=page_id,
+                            is_slim=is_slim,
+                        )
+                    )
                     hierarchy_nodes.extend(db_output.hierarchy_nodes)
-                    has_content = has_content or db_output.has_content
 
                     if self.recursive_index_enabled:
                         child_pages.extend(db_output.child_page_ids)
@@ -791,6 +875,7 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
             child_page_ids=child_pages,
             hierarchy_nodes=hierarchy_nodes,
             has_content=bool(result_blocks) or has_content,
+            database_documents=database_documents,
         )
 
     def _read_page_title(self, page: NotionPage) -> str | None:
@@ -875,6 +960,7 @@ class NotionConnector(LoadConnector, PollConnector, SlimConnector):
                 # Yield database hierarchy nodes discovered in this page's blocks
                 for db_node in block_output.hierarchy_nodes:
                     yield db_node
+                yield from block_output.database_documents
 
                 if is_slim:
                     # Same emit/skip predicate as the full build below; yields a

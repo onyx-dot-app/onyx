@@ -204,7 +204,8 @@ class TestSlimCoverage:
 
         full_doc_ids = {i.id for i in full_items if isinstance(i, Document)}
         slim_doc_ids = {i.id for i in slim_items if isinstance(i, SlimDocument)}
-        assert full_doc_ids == {"page-a", "page-b", "page-c", "page-e"}
+        # db-1 is on page-a: its table is a document of its own.
+        assert full_doc_ids == {"page-a", "page-b", "page-c", "page-e", "db-1"}
         # Equality both ways: page-f (blank + untitled) is skipped by indexing,
         # so slim must not emit it either — else its stale doc would never prune
         assert slim_doc_ids == full_doc_ids
@@ -240,7 +241,7 @@ class TestSlimCoverage:
             items = _flatten(connector.retrieve_all_slim_docs())
 
         slim_doc_ids = {i.id for i in items if isinstance(i, SlimDocument)}
-        assert slim_doc_ids == {"page-a", "page-b", "page-c", "page-e"}
+        assert slim_doc_ids == {"page-a", "page-b", "page-c", "page-e", "db-1"}
         mocks["iter_search"].assert_not_called()
 
     def test_non_recursive_mode_does_not_follow_children(self) -> None:
@@ -250,7 +251,7 @@ class TestSlimCoverage:
             items = _flatten(connector.retrieve_all_slim_docs())
 
         slim_doc_ids = {i.id for i in items if isinstance(i, SlimDocument)}
-        assert slim_doc_ids == {"page-a", "page-b"}
+        assert slim_doc_ids == {"page-a", "page-b", "db-1"}
         node_ids = {i.raw_node_id for i in items if isinstance(i, HierarchyNode)}
         assert node_ids == {"ws-1", "db-1", "page-a"}
         mocks["_fetch_page"].assert_not_called()

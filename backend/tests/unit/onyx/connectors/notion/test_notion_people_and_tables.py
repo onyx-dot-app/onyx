@@ -39,7 +39,7 @@ class TestPeoplePropertyExtraction:
                 ],
             }
         }
-        result = NotionConnector._properties_to_str(properties)
+        result = " ".join(NotionConnector._property_values(properties).values())
         assert "Arturo Martinez" in result, (
             f"Expected 'Arturo Martinez' in extracted text, got: {result!r}"
         )
@@ -68,7 +68,7 @@ class TestPeoplePropertyExtraction:
                 ],
             }
         }
-        result = NotionConnector._properties_to_str(properties)
+        result = " ".join(NotionConnector._property_values(properties).values())
         assert "Arturo Martinez" in result, (
             f"Expected 'Arturo Martinez' in extracted text, got: {result!r}"
         )
@@ -93,7 +93,7 @@ class TestPeoplePropertyExtraction:
                 ],
             }
         }
-        result = NotionConnector._properties_to_str(properties)
+        result = " ".join(NotionConnector._property_values(properties).values())
         assert "Onyx Integration" in result, (
             f"Expected 'Onyx Integration' in extracted text, got: {result!r}"
         )
@@ -115,7 +115,7 @@ class TestPeoplePropertyExtraction:
                 ],
             }
         }
-        result = NotionConnector._properties_to_str(properties)
+        result = " ".join(NotionConnector._property_values(properties).values())
         assert "Ghost User" in result, (
             f"Expected 'Ghost User' in extracted text, got: {result!r}"
         )
@@ -153,7 +153,7 @@ class TestPeoplePropertyExtraction:
                 "status": {"name": "In Progress", "id": "status-1"},
             },
         }
-        result = NotionConnector._properties_to_str(properties)
+        result = " ".join(NotionConnector._property_values(properties).values())
         assert "Arturo Martinez" in result
         assert "In Progress" in result
 

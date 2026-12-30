@@ -9,6 +9,18 @@ Onyx reads pages and database content that you share with a Notion connection. L
 
 Onyx checks for content changes on the connector's **Refresh Every** schedule. The default is **30 minutes**. A refresh interval does not guarantee that changes appear within that time. Without a root page, Onyx uses Notion's search API and fetches pages edited within each indexing window. With a root page configured, Onyx traverses that page and its children on each run.
 
+### Databases on a page
+
+When a page holds a database, Onyx indexes three things:
+
+- The page text contains one line that names the database and its columns, for example `Database Tasks: columns Name, Status`. The row values are not in the page text.
+- The database is a document of its own. It contains the same line and a table of all its rows, one row per database entry.
+- Each row page is also a document of its own, when Onyx follows child pages.
+
+<Note>
+  Connectors that indexed before this change still have the row values in the page text. To get the new format, open **Admin Panel → Indexing Status**, select the Notion connector, and select **Manage Index → Full Re-index**.
+</Note>
+
 ## Before you begin
 
 You need an Onyx administrator account and a Notion internal connection token. If you need a new connection, ask a Notion workspace owner to create it. You also need permission to share the target pages with that connection. Workspace members can share pages with an existing connection when their page permissions and workspace policies allow it. Enterprise workspace owners can restrict who manages connection access.
