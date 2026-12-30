@@ -284,9 +284,10 @@ def publish(
     artifact: _VersionOf | None = None,
     expected_version: int | None = None,
     version_reason: str | None = None,
-    max_bytes: int = PUBLISH_FILES_MAX_BYTES,
+    max_bytes: int | None = None,
 ) -> list[PublishedFile]:
-    """Copy files from the VM to the file store, each of at most `max_bytes`,
+    """Copy files from the VM to the file store, each of at most `max_bytes`
+    (PUBLISH_FILES_MAX_BYTES when None),
     as the next version of an artifact (`db/chat.py:save_chat_artifact`): the
     root chat's artifact at the file's path, or `artifact`, whose name stays,
     and whose newest version's title stays unless the file gives one, with
@@ -313,7 +314,13 @@ def publish(
             render_until: float | None = None
             for requested in files:
                 cancellation.check()
-                data = sandbox.read_file(ref, requested.path, max_bytes=max_bytes)
+                data = sandbox.read_file(
+                    ref,
+                    requested.path,
+                    max_bytes=PUBLISH_FILES_MAX_BYTES
+                    if max_bytes is None
+                    else max_bytes,
+                )
                 if render_until is None:
                     render_until = time.monotonic() + RENDER_PREVIEW_BUDGET_SECONDS
                 path = posixpath.normpath(
